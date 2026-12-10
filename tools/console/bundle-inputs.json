@@ -38138,7 +38138,7 @@
       "format": "esm"
     },
     "src/security-ir-cases.mjs": {
-      "bytes": 2325,
+      "bytes": 2256,
       "imports": [],
       "format": "esm"
     },
@@ -44246,7 +44246,7 @@
           "bytesInOutput": 3577
         },
         "src/security-ir-cases.mjs": {
-          "bytesInOutput": 1501
+          "bytesInOutput": 1434
         },
         "src/migration-hub.jsx": {
           "bytesInOutput": 10109
@@ -44408,7 +44408,7 @@
           "bytesInOutput": 10104
         }
       },
-      "bytes": 3442106
+      "bytes": 3442039
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

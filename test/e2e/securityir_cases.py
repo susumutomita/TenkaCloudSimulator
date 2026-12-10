@@ -39,6 +39,8 @@ def main():
             listing = ir.list_cases()
             assert listing['total'] == 1 and listing['items'][0]['caseId'] == case
             ir.update_case(caseId=case, title='Renamed incident', watchersToAdd=[{'email': 'second@example.com'}], watchersToDelete=[{'email': 'watcher@example.com'}])
+            refused('ConflictException', 409, lambda: ir.update_case_status(caseId=case, caseStatus='Containment, Eradication and Recovery'))
+            assert ir.update_case_status(caseId=case, caseStatus='Detection and Analysis')['caseStatus'] == 'Detection and Analysis'
             assert ir.update_case_status(caseId=case, caseStatus='Containment, Eradication and Recovery')['caseStatus'] == 'Containment, Eradication and Recovery'
             refused('ConflictException', 409, lambda: ir.update_case_status(caseId=case, caseStatus='Submitted'))
             refused('UnknownOperationException', 501, lambda: ir.create_case_comment(caseId=case, body='note'))

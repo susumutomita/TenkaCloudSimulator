@@ -26,7 +26,7 @@ const (
 // securityIRTransitions lists the self-managed transitions that
 // UpdateCaseStatus documents. Closing goes through CloseCase.
 var securityIRTransitions = map[string][]string{
-	"Submitted":                             {"Detection and Analysis", "Containment, Eradication and Recovery", "Post-incident Activities"},
+	"Submitted":                             {"Detection and Analysis"},
 	"Detection and Analysis":                {"Containment, Eradication and Recovery", "Post-incident Activities"},
 	"Containment, Eradication and Recovery": {"Detection and Analysis", "Post-incident Activities"},
 	"Post-incident Activities":              {"Containment, Eradication and Recovery", "Detection and Analysis"},
@@ -265,6 +265,10 @@ func (q *request) securityIRUpdateFields(doc map[string]any) error {
 func securityIRSameDetails(have, want any) error {
 	h, _ := have.(map[string]any)
 	for key, value := range want.(map[string]any) {
+		// The email identifies a watcher and is compared without case already.
+		if key == "email" {
+			continue
+		}
 		if h[key] != value {
 			return securityIRRefusal("ValidationException", "The element to delete differs from the stored one in "+key+".")
 		}

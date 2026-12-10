@@ -193,11 +193,15 @@ func TestSecurityIRStatusTransitionsFollowTheSelfManagedTable(t *testing.T) {
 				return h.ir("POST", "/v1/cases/"+id+"/update-case-status", map[string]any{"caseStatus": status})
 			}
 			if from != "Submitted" {
-				expect(t, move(from), 201, "")
+				expect(t, move("Detection and Analysis"), 201, "")
+				if from != "Detection and Analysis" {
+					expect(t, move(from), 201, "")
+				}
 			}
 			before := irDump(t, h)
 			r := move(to)
-			if from != to && to != "Submitted" {
+			// The pinned reference allows Submitted only to move to Detection and Analysis.
+			if from != to && to != "Submitted" && (from != "Submitted" || to == "Detection and Analysis") {
 				expect(t, r, 201, "")
 				if h.irGet(id)["caseStatus"] != to {
 					t.Fatalf("%s -> %s not stored", from, to)
@@ -348,6 +352,11 @@ func TestSecurityIRUpdateCaseRefusalsChangeNothing(t *testing.T) {
 	if irDump(t, h) != before {
 		t.Fatal("refused UpdateCase changed stored state")
 	}
+	// A watcher is matched by email without regard to case.
+	expect(t, update(map[string]any{"watchersToDelete": watcher("WATCHER@EXAMPLE.com")}), 200, "")
+	if w, _ := h.irGet(id)["watchers"].([]any); len(w) != 0 {
+		t.Fatalf("case-insensitive delete left %v", w)
+	}
 	expect(t, h.ir("POST", "/v1/cases/9999999999/update-case", map[string]any{"title": "x"}), 404, "ResourceNotFoundException")
 	expect(t, h.ir("POST", "/v1/cases/"+other+"/update-case", map[string]any{"title": "ok"}), 200, "")
 	if h.irGet(id)["title"] != "Suspicious sign-ins" {
@@ -415,6 +424,7 @@ func TestSecurityIRListCasesPagesAndBindsTokens(t *testing.T) {
 func TestSecurityIRCasesSurviveARestart(t *testing.T) {
 	h := irHarness(t)
 	id := h.irCreate(map[string]any{"tags": map[string]any{"k": "v"}})
+	expect(t, h.ir("POST", "/v1/cases/"+id+"/update-case-status", map[string]any{"caseStatus": "Detection and Analysis"}), 201, "")
 	expect(t, h.ir("POST", "/v1/cases/"+id+"/update-case-status", map[string]any{"caseStatus": "Containment, Eradication and Recovery"}), 201, "")
 	expect(t, h.ir("POST", "/v1/cases/"+id+"/update-case", map[string]any{"watchersToAdd": []any{map[string]any{"email": "late@example.com"}}}), 200, "")
 	closedID := h.irCreate(nil)

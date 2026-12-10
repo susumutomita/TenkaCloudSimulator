@@ -7,7 +7,7 @@ Quota == 2
 Baseline == [c \in CaseIds |-> "none"]
 Statuses == {"none","Submitted","Detection","Containment","PostIncident","Closed"}
 Allowed(from,to) ==
-  \/ (from="Submitted" /\ to \in {"Detection","Containment","PostIncident"})
+  \/ (from="Submitted" /\ to = "Detection")
   \/ (from="Detection" /\ to \in {"Containment","PostIncident"})
   \/ (from="Containment" /\ to \in {"Detection","PostIncident"})
   \/ (from="PostIncident" /\ to \in {"Containment","Detection"})

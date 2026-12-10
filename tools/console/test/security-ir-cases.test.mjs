@@ -3,13 +3,13 @@ import test from 'node:test';
 import {nextStatuses, securityIRCase, watcherProblem} from '../src/security-ir-cases.mjs';
 
 test('self-managed case statuses offer exactly the documented transitions', () => {
-  assert.deepEqual(nextStatuses('Submitted'), ['Detection and Analysis', 'Containment, Eradication and Recovery', 'Post-incident Activities']);
+  assert.deepEqual(nextStatuses('Submitted'), ['Detection and Analysis']);
   assert.deepEqual(nextStatuses('Detection and Analysis'), ['Containment, Eradication and Recovery', 'Post-incident Activities']);
   assert.deepEqual(nextStatuses('Containment, Eradication and Recovery'), ['Detection and Analysis', 'Post-incident Activities']);
   assert.deepEqual(nextStatuses('Post-incident Activities'), ['Containment, Eradication and Recovery', 'Detection and Analysis']);
   for (const status of ['Closed', 'Acknowledged', 'Ready to Close', 'unknown']) assert.deepEqual(nextStatuses(status), []);
   const list = nextStatuses('Submitted'); list.push('x');
-  assert.equal(nextStatuses('Submitted').length, 3);
+  assert.equal(nextStatuses('Submitted').length, 1);
   for (const from of ['Detection and Analysis', 'Containment, Eradication and Recovery', 'Post-incident Activities'])
     assert.ok(!nextStatuses(from).includes('Submitted') && !nextStatuses(from).includes(from));
 });

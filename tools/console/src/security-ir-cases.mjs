@@ -2,7 +2,7 @@ export const caseOperations = ['GetCase', 'UpdateCase', 'UpdateCaseStatus', 'Clo
 
 // The self-managed transitions documented for UpdateCaseStatus. Closing is a separate operation.
 const transitions = {
-  'Submitted': ['Detection and Analysis', 'Containment, Eradication and Recovery', 'Post-incident Activities'],
+  'Submitted': ['Detection and Analysis'],
   'Detection and Analysis': ['Containment, Eradication and Recovery', 'Post-incident Activities'],
   'Containment, Eradication and Recovery': ['Detection and Analysis', 'Post-incident Activities'],
   'Post-incident Activities': ['Containment, Eradication and Recovery', 'Detection and Analysis'],
