@@ -6,6 +6,8 @@ import {useLocale} from './i18n.jsx';
 import SESMail from './ses-mail.jsx';
 import SESTemplatePreview from './ses-template-preview.jsx';
 import AccountProfile from './account-profile.jsx';
+import SimpleWorkflow from './swf-workflows.jsx';
+const swfOperations=['ListDomains','ListOpenWorkflowExecutions','ListClosedWorkflowExecutions','GetWorkflowExecutionHistory','RegisterDomain','StartWorkflowExecution','TerminateWorkflowExecution'];
 import ResourceSearch from './resource-explorer-search.jsx';
 import ArcRoutingControls from './arc-routing.jsx';
 import {arcOperations} from './arc-routing.mjs';
@@ -680,7 +682,7 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
  </Modal>;
  const confirmModal=!batchDefinition&&<Modal visible={!!confirm} onDismiss={()=>setConfirm(null)} header={t('Delete ','削除: ')+phrase(singular)}
    footer={<Box float="right"><SpaceBetween direction="horizontal" size="xs"><Button onClick={()=>setConfirm(null)}>{t('Cancel','キャンセル')}</Button><Button variant="primary" onClick={()=>remove(confirm)}>{t('Delete','削除')}</Button></SpaceBetween></Box>}>
-   {t('Delete','削除')} <strong>{identity(confirm||{})}</strong>? {t('This sends ','次の操作を送信します: ')}<code>{resource.operations.delete?.name}</code>.
+   {t('Delete','削除')} <strong>{identity(confirm||{})}</strong>? {t('This sends ','次の操作を送信します: ')}<code>{resource?.operations.delete?.name}</code>.
   </Modal>;
  if(page==='create'&&createOp&&appBlock){
   return <ContentLayout header={<SpaceBetween size="s">{crumbs(createLabel)}<Header variant="h1">{createLabel}</Header></SpaceBetween>}>
@@ -883,6 +885,8 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
     <ArcRoutingControls key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='account' && service.operations.includes('GetAccountInformation') ?
     <AccountProfile key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> :
+    service.model==='swf' && swfOperations.every(op=>service.operations.includes(op)) ?
+    <SimpleWorkflow key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> :
     service.model==='polly' && ['PutLexicon','GetLexicon','ListLexicons','DeleteLexicon'].every(op=>service.operations.includes(op)) ?
     <PollyLexicons key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> : service.model!=='discovery'&&<>
    {appBlock&&crumbs()}

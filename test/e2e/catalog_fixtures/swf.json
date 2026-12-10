@@ -1,0 +1,825 @@
+{
+  "client": "swf",
+  "denied": "AccessDeniedException",
+  "denied_status": 400,
+  "steps": [
+    {
+      "op": "register_domain",
+      "args": {
+        "name": "fixture-domain",
+        "description": "fixture",
+        "workflowExecutionRetentionPeriodInDays": "7",
+        "tags": [
+          {
+            "key": "team",
+            "value": "a"
+          }
+        ]
+      }
+    },
+    {
+      "op": "register_domain",
+      "args": {
+        "name": "fixture-domain",
+        "workflowExecutionRetentionPeriodInDays": "7"
+      },
+      "error": "DomainAlreadyExistsFault",
+      "status": 400
+    },
+    {
+      "op": "describe_domain",
+      "args": {
+        "name": "fixture-domain"
+      },
+      "expect": {
+        "domainInfo.status": "REGISTERED",
+        "domainInfo.arn": "arn:aws:swf::000000000000:/domain/fixture-domain",
+        "configuration.workflowExecutionRetentionPeriodInDays": "7"
+      },
+      "save": {
+        "arn": "domainInfo.arn"
+      }
+    },
+    {
+      "op": "list_domains",
+      "args": {
+        "registrationStatus": "REGISTERED"
+      },
+      "expect": {
+        "domainInfos#count": 1
+      }
+    },
+    {
+      "op": "register_workflow_type",
+      "args": {
+        "domain": "fixture-domain",
+        "name": "order",
+        "version": "1",
+        "defaultTaskList": {
+          "name": "decisions"
+        },
+        "defaultExecutionStartToCloseTimeout": "3600",
+        "defaultTaskStartToCloseTimeout": "60",
+        "defaultChildPolicy": "TERMINATE"
+      }
+    },
+    {
+      "op": "register_activity_type",
+      "args": {
+        "domain": "fixture-domain",
+        "name": "charge",
+        "version": "1",
+        "defaultTaskList": {
+          "name": "workers"
+        },
+        "defaultTaskStartToCloseTimeout": "300",
+        "defaultTaskScheduleToStartTimeout": "300",
+        "defaultTaskScheduleToCloseTimeout": "900",
+        "defaultTaskHeartbeatTimeout": "120"
+      }
+    },
+    {
+      "op": "describe_workflow_type",
+      "args": {
+        "domain": "fixture-domain",
+        "workflowType": {
+          "name": "order",
+          "version": "1"
+        }
+      },
+      "expect": {
+        "typeInfo.status": "REGISTERED",
+        "configuration.defaultChildPolicy": "TERMINATE"
+      }
+    },
+    {
+      "op": "describe_activity_type",
+      "args": {
+        "domain": "fixture-domain",
+        "activityType": {
+          "name": "charge",
+          "version": "1"
+        }
+      },
+      "expect": {
+        "typeInfo.status": "REGISTERED",
+        "configuration.defaultTaskList.name": "workers"
+      }
+    },
+    {
+      "op": "list_workflow_types",
+      "args": {
+        "domain": "fixture-domain",
+        "registrationStatus": "REGISTERED"
+      },
+      "expect": {
+        "typeInfos#count": 1
+      }
+    },
+    {
+      "op": "list_activity_types",
+      "args": {
+        "domain": "fixture-domain",
+        "registrationStatus": "REGISTERED"
+      },
+      "expect": {
+        "typeInfos#count": 1
+      }
+    },
+    {
+      "op": "start_workflow_execution",
+      "args": {
+        "domain": "fixture-domain",
+        "workflowId": "order-1",
+        "workflowType": {
+          "name": "order",
+          "version": "1"
+        },
+        "input": "{\"n\":1}",
+        "tagList": [
+          "fixture"
+        ]
+      },
+      "save": {
+        "run1": "runId"
+      }
+    },
+    {
+      "op": "start_workflow_execution",
+      "args": {
+        "domain": "fixture-domain",
+        "workflowId": "order-1",
+        "workflowType": {
+          "name": "order",
+          "version": "1"
+        }
+      },
+      "error": "WorkflowExecutionAlreadyStartedFault",
+      "status": 400
+    },
+    {
+      "op": "count_pending_decision_tasks",
+      "args": {
+        "domain": "fixture-domain",
+        "taskList": {
+          "name": "decisions"
+        }
+      },
+      "expect": {
+        "count": 1
+      }
+    },
+    {
+      "op": "poll_for_decision_task",
+      "args": {
+        "domain": "fixture-domain",
+        "taskList": {
+          "name": "decisions"
+        },
+        "identity": "fixture-decider"
+      },
+      "expect": {
+        "startedEventId": 3,
+        "workflowType.name": "order",
+        "events#count": 3
+      },
+      "save": {
+        "dt1": "taskToken"
+      }
+    },
+    {
+      "op": "respond_decision_task_completed",
+      "args": {
+        "taskToken": "${dt1}",
+        "executionContext": "ctx-1",
+        "decisions": [
+          {
+            "decisionType": "RecordMarker",
+            "recordMarkerDecisionAttributes": {
+              "markerName": "start"
+            }
+          },
+          {
+            "decisionType": "ScheduleActivityTask",
+            "scheduleActivityTaskDecisionAttributes": {
+              "activityType": {
+                "name": "charge",
+                "version": "1"
+              },
+              "activityId": "a1",
+              "input": "xa1"
+            }
+          },
+          {
+            "decisionType": "ScheduleActivityTask",
+            "scheduleActivityTaskDecisionAttributes": {
+              "activityType": {
+                "name": "charge",
+                "version": "1"
+              },
+              "activityId": "a2",
+              "input": "xa2"
+            }
+          },
+          {
+            "decisionType": "ScheduleActivityTask",
+            "scheduleActivityTaskDecisionAttributes": {
+              "activityType": {
+                "name": "charge",
+                "version": "1"
+              },
+              "activityId": "a3",
+              "input": "xa3"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "op": "respond_decision_task_completed",
+      "args": {
+        "taskToken": "${dt1}",
+        "decisions": []
+      },
+      "error": "UnknownResourceFault",
+      "status": 400
+    },
+    {
+      "op": "count_pending_activity_tasks",
+      "args": {
+        "domain": "fixture-domain",
+        "taskList": {
+          "name": "workers"
+        }
+      },
+      "expect": {
+        "count": 3
+      }
+    },
+    {
+      "op": "poll_for_activity_task",
+      "args": {
+        "domain": "fixture-domain",
+        "taskList": {
+          "name": "workers"
+        },
+        "identity": "fixture-worker"
+      },
+      "expect": {
+        "activityId": "a1",
+        "input": "xa1"
+      },
+      "save": {
+        "at1": "taskToken"
+      }
+    },
+    {
+      "op": "poll_for_activity_task",
+      "args": {
+        "domain": "fixture-domain",
+        "taskList": {
+          "name": "workers"
+        },
+        "identity": "fixture-worker"
+      },
+      "expect": {
+        "activityId": "a2",
+        "input": "xa2"
+      },
+      "save": {
+        "at2": "taskToken"
+      }
+    },
+    {
+      "op": "poll_for_activity_task",
+      "args": {
+        "domain": "fixture-domain",
+        "taskList": {
+          "name": "workers"
+        },
+        "identity": "fixture-worker"
+      },
+      "expect": {
+        "activityId": "a3",
+        "input": "xa3"
+      },
+      "save": {
+        "at3": "taskToken"
+      }
+    },
+    {
+      "op": "record_activity_task_heartbeat",
+      "args": {
+        "taskToken": "${at1}",
+        "details": "half"
+      },
+      "expect": {
+        "cancelRequested": false
+      }
+    },
+    {
+      "op": "respond_activity_task_completed",
+      "args": {
+        "taskToken": "${at1}",
+        "result": "paid"
+      }
+    },
+    {
+      "op": "respond_activity_task_failed",
+      "args": {
+        "taskToken": "${at2}",
+        "reason": "declined",
+        "details": "card"
+      }
+    },
+    {
+      "op": "respond_activity_task_canceled",
+      "args": {
+        "taskToken": "${at3}",
+        "details": "abandoned"
+      }
+    },
+    {
+      "op": "respond_activity_task_completed",
+      "args": {
+        "taskToken": "${at1}"
+      },
+      "error": "UnknownResourceFault",
+      "status": 400
+    },
+    {
+      "op": "poll_for_decision_task",
+      "args": {
+        "domain": "fixture-domain",
+        "taskList": {
+          "name": "decisions"
+        }
+      },
+      "save": {
+        "dt2": "taskToken"
+      }
+    },
+    {
+      "op": "respond_decision_task_completed",
+      "args": {
+        "taskToken": "${dt2}",
+        "decisions": [
+          {
+            "decisionType": "CompleteWorkflowExecution",
+            "completeWorkflowExecutionDecisionAttributes": {
+              "result": "done"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "op": "describe_workflow_execution",
+      "args": {
+        "domain": "fixture-domain",
+        "execution": {
+          "workflowId": "order-1",
+          "runId": "${run1}"
+        }
+      },
+      "expect": {
+        "executionInfo.executionStatus": "CLOSED",
+        "executionInfo.closeStatus": "COMPLETED",
+        "latestExecutionContext": "ctx-1",
+        "openCounts.openActivityTasks": 0
+      }
+    },
+    {
+      "op": "get_workflow_execution_history",
+      "args": {
+        "domain": "fixture-domain",
+        "execution": {
+          "workflowId": "order-1",
+          "runId": "${run1}"
+        },
+        "maximumPageSize": 5
+      },
+      "expect": {
+        "events#count": 5,
+        "events[0].eventType": "WorkflowExecutionStarted"
+      },
+      "save": {
+        "page": "nextPageToken"
+      }
+    },
+    {
+      "op": "get_workflow_execution_history",
+      "args": {
+        "domain": "fixture-domain",
+        "execution": {
+          "workflowId": "order-1",
+          "runId": "${run1}"
+        },
+        "maximumPageSize": 5,
+        "nextPageToken": "${page}"
+      },
+      "expect": {
+        "events[0].eventId": 6
+      }
+    },
+    {
+      "op": "list_closed_workflow_executions",
+      "args": {
+        "domain": "fixture-domain",
+        "startTimeFilter": {
+          "oldestDate": 1
+        },
+        "closeStatusFilter": {
+          "status": "COMPLETED"
+        }
+      },
+      "expect": {
+        "executionInfos#count": 1
+      }
+    },
+    {
+      "op": "count_closed_workflow_executions",
+      "args": {
+        "domain": "fixture-domain",
+        "startTimeFilter": {
+          "oldestDate": 1
+        }
+      },
+      "expect": {
+        "count": 1
+      }
+    },
+    {
+      "op": "start_workflow_execution",
+      "args": {
+        "domain": "fixture-domain",
+        "workflowId": "order-2",
+        "workflowType": {
+          "name": "order",
+          "version": "1"
+        }
+      },
+      "save": {
+        "run2": "runId"
+      }
+    },
+    {
+      "op": "signal_workflow_execution",
+      "args": {
+        "domain": "fixture-domain",
+        "workflowId": "order-2",
+        "signalName": "ping",
+        "input": "1"
+      }
+    },
+    {
+      "op": "request_cancel_workflow_execution",
+      "args": {
+        "domain": "fixture-domain",
+        "workflowId": "order-2"
+      }
+    },
+    {
+      "op": "list_open_workflow_executions",
+      "args": {
+        "domain": "fixture-domain",
+        "startTimeFilter": {
+          "oldestDate": 1
+        },
+        "executionFilter": {
+          "workflowId": "order-2"
+        }
+      },
+      "expect": {
+        "executionInfos#count": 1,
+        "executionInfos[0].cancelRequested": true
+      }
+    },
+    {
+      "op": "count_open_workflow_executions",
+      "args": {
+        "domain": "fixture-domain",
+        "startTimeFilter": {
+          "oldestDate": 1
+        }
+      },
+      "expect": {
+        "count": 1
+      }
+    },
+    {
+      "op": "poll_for_decision_task",
+      "args": {
+        "domain": "fixture-domain",
+        "taskList": {
+          "name": "decisions"
+        }
+      },
+      "expect": {
+        "events#count": 5
+      },
+      "save": {
+        "dt3": "taskToken"
+      }
+    },
+    {
+      "op": "start_workflow_execution",
+      "args": {
+        "domain": "fixture-domain",
+        "workflowId": "order-3",
+        "workflowType": {
+          "name": "order",
+          "version": "1"
+        }
+      },
+      "save": {
+        "run3": "runId"
+      }
+    },
+    {
+      "op": "terminate_workflow_execution",
+      "args": {
+        "domain": "fixture-domain",
+        "workflowId": "order-3",
+        "reason": "fixture",
+        "details": "done"
+      }
+    },
+    {
+      "op": "describe_workflow_execution",
+      "args": {
+        "domain": "fixture-domain",
+        "execution": {
+          "workflowId": "order-3",
+          "runId": "${run3}"
+        }
+      },
+      "expect": {
+        "executionInfo.closeStatus": "TERMINATED"
+      }
+    },
+    {
+      "op": "tag_resource",
+      "args": {
+        "resourceArn": "${arn}",
+        "tags": [
+          {
+            "key": "env",
+            "value": "ci"
+          }
+        ]
+      }
+    },
+    {
+      "op": "list_tags_for_resource",
+      "args": {
+        "resourceArn": "${arn}"
+      },
+      "expect": {
+        "tags#count": 2
+      }
+    },
+    {
+      "op": "untag_resource",
+      "args": {
+        "resourceArn": "${arn}",
+        "tagKeys": [
+          "env"
+        ]
+      }
+    },
+    {
+      "op": "list_tags_for_resource",
+      "args": {
+        "resourceArn": "${arn}"
+      },
+      "expect": {
+        "tags#count": 1
+      }
+    },
+    {
+      "op": "delete_workflow_type",
+      "args": {
+        "domain": "fixture-domain",
+        "workflowType": {
+          "name": "order",
+          "version": "1"
+        }
+      },
+      "error": "TypeNotDeprecatedFault",
+      "status": 400
+    },
+    {
+      "op": "register_workflow_type",
+      "args": {
+        "domain": "fixture-domain",
+        "name": "spare",
+        "version": "1"
+      }
+    },
+    {
+      "op": "deprecate_workflow_type",
+      "args": {
+        "domain": "fixture-domain",
+        "workflowType": {
+          "name": "spare",
+          "version": "1"
+        }
+      }
+    },
+    {
+      "op": "undeprecate_workflow_type",
+      "args": {
+        "domain": "fixture-domain",
+        "workflowType": {
+          "name": "spare",
+          "version": "1"
+        }
+      }
+    },
+    {
+      "op": "deprecate_workflow_type",
+      "args": {
+        "domain": "fixture-domain",
+        "workflowType": {
+          "name": "spare",
+          "version": "1"
+        }
+      }
+    },
+    {
+      "op": "delete_workflow_type",
+      "args": {
+        "domain": "fixture-domain",
+        "workflowType": {
+          "name": "spare",
+          "version": "1"
+        }
+      }
+    },
+    {
+      "op": "register_activity_type",
+      "args": {
+        "domain": "fixture-domain",
+        "name": "spare",
+        "version": "1"
+      }
+    },
+    {
+      "op": "deprecate_activity_type",
+      "args": {
+        "domain": "fixture-domain",
+        "activityType": {
+          "name": "spare",
+          "version": "1"
+        }
+      }
+    },
+    {
+      "op": "undeprecate_activity_type",
+      "args": {
+        "domain": "fixture-domain",
+        "activityType": {
+          "name": "spare",
+          "version": "1"
+        }
+      }
+    },
+    {
+      "op": "deprecate_activity_type",
+      "args": {
+        "domain": "fixture-domain",
+        "activityType": {
+          "name": "spare",
+          "version": "1"
+        }
+      }
+    },
+    {
+      "op": "delete_activity_type",
+      "args": {
+        "domain": "fixture-domain",
+        "activityType": {
+          "name": "spare",
+          "version": "1"
+        }
+      }
+    },
+    {
+      "op": "register_domain",
+      "args": {
+        "name": "spare-domain",
+        "workflowExecutionRetentionPeriodInDays": "1"
+      }
+    },
+    {
+      "op": "deprecate_domain",
+      "args": {
+        "name": "spare-domain"
+      }
+    },
+    {
+      "op": "list_domains",
+      "args": {
+        "registrationStatus": "DEPRECATED"
+      },
+      "expect": {
+        "domainInfos#count": 1
+      }
+    },
+    {
+      "op": "undeprecate_domain",
+      "args": {
+        "name": "spare-domain"
+      }
+    }
+  ],
+  "after_restart": [
+    {
+      "op": "describe_workflow_execution",
+      "args": {
+        "domain": "fixture-domain",
+        "execution": {
+          "workflowId": "order-1",
+          "runId": "${run1}"
+        }
+      },
+      "expect": {
+        "executionInfo.closeStatus": "COMPLETED"
+      }
+    },
+    {
+      "op": "describe_workflow_execution",
+      "args": {
+        "domain": "fixture-domain",
+        "execution": {
+          "workflowId": "order-2",
+          "runId": "${run2}"
+        }
+      },
+      "expect": {
+        "executionInfo.executionStatus": "OPEN"
+      }
+    },
+    {
+      "op": "respond_decision_task_completed",
+      "args": {
+        "taskToken": "${dt3}",
+        "decisions": [
+          {
+            "decisionType": "CancelWorkflowExecution",
+            "cancelWorkflowExecutionDecisionAttributes": {
+              "details": "after restart"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "op": "describe_workflow_execution",
+      "args": {
+        "domain": "fixture-domain",
+        "execution": {
+          "workflowId": "order-2",
+          "runId": "${run2}"
+        }
+      },
+      "expect": {
+        "executionInfo.closeStatus": "CANCELED"
+      }
+    },
+    {
+      "op": "list_tags_for_resource",
+      "args": {
+        "resourceArn": "${arn}"
+      },
+      "expect": {
+        "tags#count": 1
+      }
+    }
+  ],
+  "isolation": [
+    {
+      "op": "describe_domain",
+      "args": {
+        "name": "fixture-domain"
+      },
+      "error": "UnknownResourceFault",
+      "status": 400
+    }
+  ],
+  "cleanup": [
+    {
+      "op": "list_open_workflow_executions",
+      "args": {
+        "domain": "fixture-domain",
+        "startTimeFilter": {
+          "oldestDate": 1
+        }
+      },
+      "expect": {
+        "executionInfos#count": 0
+      }
+    }
+  ]
+}
