@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
 	"net/http/httptest"
@@ -218,6 +220,26 @@ func TestSWFRefusalsChangeNothing(t *testing.T) {
 		{"RespondDecisionTaskCompleted", m{"taskToken": token, "decisions": []any{m{"decisionType": "ScheduleActivityTask", "scheduleActivityTaskDecisionAttributes": m{"activityType": m{"name": "a:b", "version": "1"}, "activityId": "x"}}}}, 400, "ValidationException"},
 		{"RespondActivityTaskCompleted", m{"taskToken": "unknown"}, 400, "UnknownResourceFault"},
 		{"RespondDecisionTaskCompleted", m{"taskToken": "unknown"}, 400, "UnknownResourceFault"},
+		// Naming rules of every identifier a request carries.
+		{"RegisterDomain", m{"name": "x\x01y", "workflowExecutionRetentionPeriodInDays": "1"}, 400, "ValidationException"},
+		{"RegisterWorkflowType", m{"domain": "d", "name": "n", "version": "1|2"}, 400, "ValidationException"},
+		{"StartWorkflowExecution", m{"domain": "d", "workflowId": "w2", "workflowType": m{"name": "wf", "version": "1"}, "taskList": m{"name": "a/b"}}, 400, "ValidationException"},
+		{"GetWorkflowExecutionHistory", m{"domain": "d", "execution": m{"workflowId": "w:1", "runId": run}}, 400, "ValidationException"},
+		{"StartWorkflowExecution", m{"domain": "missing", "workflowId": "w2", "workflowType": m{"name": "wf", "version": "1"}}, 400, "UnknownResourceFault"},
+		// A resource ARN that is not a domain ARN, and a tag outside the documented characters.
+		{"TagResource", m{"resourceArn": "arn:aws:swf:us-east-1", "tags": []any{m{"key": "a", "value": "b"}}}, 400, "ValidationException"},
+		{"TagResource", m{"resourceArn": "arn:aws:swf::000000000000:domain/d", "tags": []any{m{"key": "a", "value": "b"}}}, 400, "ValidationException"},
+		{"TagResource", m{"resourceArn": "arn:aws:swf::000000000000:/domain/d", "tags": []any{m{"key": "a", "value": "b!"}}}, 400, "ValidationException"},
+		// Malformed decision attributes are refused before anything is recorded.
+		{"RespondDecisionTaskCompleted", m{"taskToken": token, "decisions": []any{m{"decisionType": "RecordMarker"}}}, 400, "ValidationException"},
+		{"RespondDecisionTaskCompleted", m{"taskToken": token, "decisions": []any{m{"decisionType": "ScheduleActivityTask", "scheduleActivityTaskDecisionAttributes": m{"activityType": m{"name": "act", "version": "1"}, "activityId": "a|1"}}}}, 400, "ValidationException"},
+		{"RespondDecisionTaskCompleted", m{"taskToken": token, "decisions": []any{m{"decisionType": "ScheduleActivityTask", "scheduleActivityTaskDecisionAttributes": m{"activityType": m{"name": "act", "version": "1"}, "activityId": "a1", "taskList": m{"name": "a:b"}}}}}, 400, "ValidationException"},
+		{"RespondDecisionTaskCompleted", m{"taskToken": token, "decisions": []any{m{"decisionType": "ScheduleActivityTask", "scheduleActivityTaskDecisionAttributes": m{"activityType": m{"name": "act", "version": "1"}, "activityId": "a1", "scheduleToStartTimeout": "soon"}}}}, 400, "ValidationException"},
+		{"RespondDecisionTaskCompleted", m{"taskToken": token, "decisions": []any{m{"decisionType": "ScheduleActivityTask", "scheduleActivityTaskDecisionAttributes": m{"activityType": m{"name": "act", "version": "1"}, "activityId": "a1", "taskPriority": "high"}}}}, 400, "ValidationException"},
+		// A page token that does not decode is refused by every paged operation.
+		{"ListOpenWorkflowExecutions", m{"domain": "d", "startTimeFilter": m{"oldestDate": 1}, "nextPageToken": "!!"}, 400, "ValidationException"},
+		{"GetWorkflowExecutionHistory", m{"domain": "d", "execution": m{"workflowId": "w1", "runId": run}, "nextPageToken": "!!"}, 400, "ValidationException"},
+		{"PollForDecisionTask", m{"domain": "d", "taskList": m{"name": "dl"}, "nextPageToken": "!!"}, 400, "ValidationException"},
 	}
 	for _, c := range cases {
 		r := h.swf(c.op, c.in)
@@ -718,6 +740,31 @@ func TestSWFDamagedRowsFailClosed(t *testing.T) {
 	if tags != "not json" {
 		t.Fatal("the damaged row was rewritten")
 	}
+	for _, c := range []struct {
+		name, damage, op, read string
+		in                     func(run string) m
+	}{
+		{"execution tags", `UPDATE swf_executions SET tags='not json'`, "DescribeWorkflowExecution", `SELECT tags FROM swf_executions`,
+			func(run string) m { return m{"domain": "d", "execution": m{"workflowId": "w", "runId": run}} }},
+		{"execution configuration", `UPDATE swf_executions SET config='null'`, "DescribeWorkflowExecution", `SELECT config FROM swf_executions`,
+			func(run string) m { return m{"domain": "d", "execution": m{"workflowId": "w", "runId": run}} }},
+		{"type configuration", `UPDATE swf_types SET config='not json' WHERE name='wf'`, "DescribeWorkflowType", `SELECT config FROM swf_types WHERE name='wf'`,
+			func(string) m { return m{"domain": "d", "workflowType": m{"name": "wf", "version": "1"}} }},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			h := swfHarness(t)
+			swfSetup(h, "1")
+			run := h.swfStart("w")
+			inject(t, h.db, c.damage)
+			var before, after string
+			_ = h.db.QueryRow(c.read).Scan(&before)
+			expect(t, h.swf(c.op, c.in(run)), 500, "")
+			_ = h.db.QueryRow(c.read).Scan(&after)
+			if after != before {
+				t.Fatalf("the damaged row was rewritten: %q", after)
+			}
+		})
+	}
 }
 
 func TestSWFPriorityOrdersDecisionTasks(t *testing.T) {
@@ -1132,6 +1179,26 @@ func TestSWFEventLimitRecordsOneTerminationAndNoLaterTask(t *testing.T) {
 			t.Fatal("an activity token for a closed execution was returned")
 		}
 	})
+	t.Run("a close decision after the limit", func(t *testing.T) {
+		h := swfHarness(t)
+		swfSetup(h, "5")
+		run := h.swfStart("w")
+		tok := str(h.swfDecision("dl").body["taskToken"])
+		swfAtLimit(t, h, run, swfMaxEvents-1)
+		// The marker takes the last slot, so the execution is terminated and the
+		// close decision that follows it neither closes it again nor is recorded.
+		h.swfOK("RespondDecisionTaskCompleted", m{"taskToken": tok, "decisions": []any{marker("a"), m{"decisionType": "CompleteWorkflowExecution", "completeWorkflowExecutionDecisionAttributes": m{"result": "r"}}}})
+		info := h.swfOK("DescribeWorkflowExecution", m{"domain": "d", "execution": m{"workflowId": "w", "runId": run}}).body["executionInfo"].(m)
+		if info["closeStatus"] != "TERMINATED" {
+			t.Fatalf("close status %v", info["closeStatus"])
+		}
+		if n := swfCount(t, h, `SELECT COUNT(*) FROM swf_events WHERE type='WorkflowExecutionTerminated'`); n != 1 {
+			t.Fatalf("%d terminations", n)
+		}
+		if n := swfCount(t, h, `SELECT COUNT(*) FROM swf_events WHERE type IN ('WorkflowExecutionCompleted','MarkerRecorded')`); n != 0 {
+			t.Fatalf("%d events recorded after the limit", n)
+		}
+	})
 }
 
 func TestSWFActivityResultAtTheEventLimitQueuesNoDecisionTask(t *testing.T) {
@@ -1152,5 +1219,479 @@ func TestSWFActivityResultAtTheEventLimitQueuesNoDecisionTask(t *testing.T) {
 	}
 	if h.swfOK("DescribeWorkflowExecution", m{"domain": "d", "execution": m{"workflowId": "w", "runId": run}}).body["executionInfo"].(m)["closeStatus"] != "TERMINATED" {
 		t.Fatal("not terminated")
+	}
+}
+
+func TestSWFStartTakesEachSettingFromTheRequestOrRefusesWithDefaultUndefinedFault(t *testing.T) {
+	h := swfHarness(t)
+	swfSetup(h, "1")
+	// A workflow type without defaults: every required setting must come with the request.
+	h.swfOK("RegisterWorkflowType", m{"domain": "d", "name": "bare", "version": "1"})
+	given := m{"name": "given"}
+	for _, c := range []struct {
+		in         m
+		code, text string
+	}{
+		{m{}, "DefaultUndefinedFault", "A task list must be given"},
+		{m{"taskList": given}, "DefaultUndefinedFault", "An executionStartToCloseTimeout must be given"},
+		{m{"taskList": given, "executionStartToCloseTimeout": "60"}, "DefaultUndefinedFault", "A taskStartToCloseTimeout must be given"},
+		{m{"taskList": given, "executionStartToCloseTimeout": "60", "taskStartToCloseTimeout": "1.5"}, "ValidationException", "taskStartToCloseTimeout must be a whole number of seconds or NONE"},
+		{m{"taskList": given, "executionStartToCloseTimeout": "60", "taskStartToCloseTimeout": "NONE"}, "DefaultUndefinedFault", "A childPolicy must be given"},
+		{m{"taskList": given, "executionStartToCloseTimeout": "60", "taskStartToCloseTimeout": "NONE", "childPolicy": "ABANDON", "taskPriority": "high"}, "ValidationException", "taskPriority must be an integer"},
+	} {
+		in := m{"domain": "d", "workflowId": "b", "workflowType": m{"name": "bare", "version": "1"}}
+		for k, v := range c.in {
+			in[k] = v
+		}
+		if r := h.swf("StartWorkflowExecution", in); r.status != 400 || r.code() != c.code || !strings.Contains(r.raw, c.text) {
+			t.Errorf("%v: got %d %s %s", c.in, r.status, r.code(), r.raw)
+		}
+	}
+	if n := swfCount(t, h, `SELECT COUNT(*) FROM swf_executions`); n != 0 {
+		t.Fatalf("a refused start stored %d executions", n)
+	}
+	role := "arn:aws:iam::000000000000:role/swf-lambda"
+	run := str(h.swfOK("StartWorkflowExecution", m{"domain": "d", "workflowId": "b", "workflowType": m{"name": "bare", "version": "1"}, "taskList": given,
+		"executionStartToCloseTimeout": "60", "taskStartToCloseTimeout": "NONE", "childPolicy": "ABANDON", "taskPriority": "-3", "lambdaRole": role}).body["runId"])
+	cfg := h.swfOK("DescribeWorkflowExecution", m{"domain": "d", "execution": m{"workflowId": "b", "runId": run}}).body["executionConfiguration"].(m)
+	if cfg["taskList"].(m)["name"] != "given" || cfg["taskPriority"] != "-3" || cfg["lambdaRole"] != role || cfg["childPolicy"] != "ABANDON" ||
+		cfg["taskStartToCloseTimeout"] != "NONE" || cfg["executionStartToCloseTimeout"] != "60" {
+		t.Fatalf("configuration %v", cfg)
+	}
+	first := h.swfOK("GetWorkflowExecutionHistory", m{"domain": "d", "execution": m{"workflowId": "b", "runId": run}}).body["events"].([]any)[0].(m)
+	started := first["workflowExecutionStartedEventAttributes"].(m)
+	if started["lambdaRole"] != role || started["taskPriority"] != "-3" || started["taskList"].(m)["name"] != "given" {
+		t.Fatalf("started event %v", started)
+	}
+	// The first decision task waits on the given list, not on a default.
+	if n := h.swfOK("CountPendingDecisionTasks", m{"domain": "d", "taskList": given}).body["count"].(json.Number).String(); n != "1" {
+		t.Fatalf("pending on the given list: %s", n)
+	}
+}
+
+func TestSWFExecutionTimeoutIsCappedAtOneYear(t *testing.T) {
+	h := swfHarness(t)
+	h.swfOK("RegisterDomain", m{"name": "d", "workflowExecutionRetentionPeriodInDays": "1"})
+	// 99999999 seconds is more than three years.
+	h.swfOK("RegisterWorkflowType", m{"domain": "d", "name": "long", "version": "1", "defaultTaskList": m{"name": "dl"},
+		"defaultExecutionStartToCloseTimeout": "99999999", "defaultTaskStartToCloseTimeout": "NONE", "defaultChildPolicy": "ABANDON"})
+	begin := h.now
+	run := str(h.swfOK("StartWorkflowExecution", m{"domain": "d", "workflowId": "w", "workflowType": m{"name": "long", "version": "1"}}).body["runId"])
+	describe := func() m {
+		return h.swfOK("DescribeWorkflowExecution", m{"domain": "d", "execution": m{"workflowId": "w", "runId": run}}).body["executionInfo"].(m)
+	}
+	year := 365 * 24 * time.Hour
+	h.now = begin.Add(year - time.Millisecond)
+	if info := describe(); info["executionStatus"] != "OPEN" {
+		t.Fatalf("closed before a year: %v", info)
+	}
+	h.now = begin.Add(year)
+	info := describe()
+	closed, _ := info["closeTimestamp"].(json.Number).Float64()
+	if info["closeStatus"] != "TIMED_OUT" || int64(closed) != begin.Add(year).Unix() {
+		t.Fatalf("not timed out at one year: %v", info)
+	}
+}
+
+func TestSWFDecisionPollStartsAtThePreviousTaskRunsBackwardsAndRefusesAForgedToken(t *testing.T) {
+	h := swfHarness(t)
+	swfSetup(h, "1")
+	h.swfStart("w")
+	first := h.swfDecision("dl")
+	h.swfOK("RespondDecisionTaskCompleted", m{"taskToken": first.body["taskToken"], "decisions": []any{
+		m{"decisionType": "RecordMarker", "recordMarkerDecisionAttributes": m{"markerName": "mk"}}}})
+	h.swfOK("SignalWorkflowExecution", m{"domain": "d", "workflowId": "w", "signalName": "go"})
+	ids := func(r reply) string {
+		var out []string
+		for _, e := range r.body["events"].([]any) {
+			out = append(out, e.(m)["eventId"].(json.Number).String())
+		}
+		return strings.Join(out, ",")
+	}
+	// Events 1-8; the previous decision task started at event 3.
+	second := h.swfOK("PollForDecisionTask", m{"domain": "d", "taskList": m{"name": "dl"}, "startAtPreviousStartedEvent": true})
+	if ids(second) != "3,4,5,6,7,8" || second.body["previousStartedEventId"].(json.Number).String() != "3" {
+		t.Fatalf("from the previous started event: %s %v", ids(second), second.body["previousStartedEventId"])
+	}
+	h.swfOK("RespondDecisionTaskCompleted", m{"taskToken": second.body["taskToken"], "decisions": []any{}})
+	h.swfOK("SignalWorkflowExecution", m{"domain": "d", "workflowId": "w", "signalName": "again"})
+	poll := m{"domain": "d", "taskList": m{"name": "dl"}, "reverseOrder": true, "maximumPageSize": 3}
+	third := h.swfOK("PollForDecisionTask", poll)
+	if ids(third) != "12,11,10" || third.body["startedEventId"].(json.Number).String() != "12" {
+		t.Fatalf("newest first: %s", ids(third))
+	}
+	poll["nextPageToken"] = third.body["nextPageToken"]
+	rest := h.swfOK("PollForDecisionTask", poll)
+	if ids(rest) != "9,8,7" || rest.body["taskToken"] != third.body["taskToken"] {
+		t.Fatalf("next page: %s %v", ids(rest), rest.body["taskToken"])
+	}
+	// Page tokens are not signed; one that names no decision task is refused.
+	raw, _ := json.Marshal(swfTokenBody{Operation: "PollForDecisionTask", Region: "us-east-1", Scope: swfScope("d\x00dl"), Key: "no-task", Issued: h.now.UnixMilli()})
+	forged := h.swf("PollForDecisionTask", m{"domain": "d", "taskList": m{"name": "dl"}, "nextPageToken": base64.RawURLEncoding.EncodeToString(raw)})
+	if forged.status != 400 || forged.code() != "ValidationException" || !strings.Contains(forged.raw, "The nextPageToken is not valid") {
+		t.Fatalf("forged token: %d %s", forged.status, forged.raw)
+	}
+}
+
+func TestSWFScheduleActivityTaskRecordsTheDocumentedFailureCause(t *testing.T) {
+	h := swfHarness(t)
+	swfSetup(h, "1")
+	h.swfOK("RegisterActivityType", m{"domain": "d", "name": "bare", "version": "1"})
+	h.swfOK("RegisterActivityType", m{"domain": "d", "name": "old", "version": "1", "defaultTaskList": m{"name": "al"}})
+	h.swfOK("DeprecateActivityType", m{"domain": "d", "activityType": m{"name": "old", "version": "1"}})
+	run := h.swfStart("w")
+	schedule := func(name, id string, extra m) m {
+		attrs := m{"activityType": m{"name": name, "version": "1"}, "activityId": id}
+		for k, v := range extra {
+			attrs[k] = v
+		}
+		return m{"decisionType": "ScheduleActivityTask", "scheduleActivityTaskDecisionAttributes": attrs}
+	}
+	list := m{"name": "bl"}
+	h.swfOK("RespondDecisionTaskCompleted", m{"taskToken": h.swfDecision("dl").body["taskToken"], "decisions": []any{
+		schedule("old", "a1", nil),
+		schedule("bare", "a2", nil),
+		schedule("bare", "a3", m{"taskList": list}),
+		schedule("bare", "a4", m{"taskList": list, "scheduleToCloseTimeout": "100"}),
+		schedule("bare", "a5", m{"taskList": list, "scheduleToCloseTimeout": "100", "scheduleToStartTimeout": "50"}),
+		schedule("bare", "a6", m{"taskList": list, "scheduleToCloseTimeout": "100", "scheduleToStartTimeout": "50", "startToCloseTimeout": "20", "taskPriority": "7"}),
+	}})
+	events := h.swfOK("GetWorkflowExecutionHistory", m{"domain": "d", "execution": m{"workflowId": "w", "runId": run}}).body["events"].([]any)
+	causes := []string{"ACTIVITY_TYPE_DEPRECATED", "DEFAULT_TASK_LIST_UNDEFINED", "DEFAULT_SCHEDULE_TO_CLOSE_TIMEOUT_UNDEFINED",
+		"DEFAULT_SCHEDULE_TO_START_TIMEOUT_UNDEFINED", "DEFAULT_START_TO_CLOSE_TIMEOUT_UNDEFINED"}
+	if len(events) != 11 {
+		t.Fatalf("%d events", len(events))
+	}
+	for i, cause := range causes {
+		e := events[4+i].(m)
+		if e["eventType"] != "ScheduleActivityTaskFailed" || e["scheduleActivityTaskFailedEventAttributes"].(m)["cause"] != cause {
+			t.Fatalf("decision %d: %v", i, e)
+		}
+	}
+	scheduled := events[9].(m)["activityTaskScheduledEventAttributes"].(m)
+	if events[9].(m)["eventType"] != "ActivityTaskScheduled" || scheduled["activityId"] != "a6" || scheduled["taskPriority"] != "7" ||
+		scheduled["taskList"].(m)["name"] != "bl" || scheduled["heartbeatTimeout"] != nil {
+		t.Fatalf("scheduled %v", events[9])
+	}
+	// A failed decision wakes the decider.
+	if events[10].(m)["eventType"] != "DecisionTaskScheduled" {
+		t.Fatalf("last event %v", events[10])
+	}
+	counts := h.swfOK("DescribeWorkflowExecution", m{"domain": "d", "execution": m{"workflowId": "w", "runId": run}}).body["openCounts"].(m)
+	if counts["openActivityTasks"].(json.Number).String() != "1" || counts["openDecisionTasks"].(json.Number).String() != "1" {
+		t.Fatalf("open counts %v", counts)
+	}
+}
+
+func TestSWFOpenActivityTasksAreLimitedToOneThousandPerExecution(t *testing.T) {
+	h := swfHarness(t)
+	swfSetup(h, "1")
+	run := h.swfStart("w")
+	tok := h.swfDecision("dl").body["taskToken"]
+	inject(t, h.db, fmt.Sprintf(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<999)
+		INSERT INTO swf_tasks(token,region,domain,run_id,kind,task_list,priority,seq,activity_id,activity_name,activity_version,input,
+		scheduled_event,started_event,scheduled_ms,started_ms,heartbeat_ms,heartbeat_details,to_start,to_close,start_to_close,heartbeat)
+		SELECT 'seeded-'||i,'us-east-1','d','%s','activity','al',0,100000+i,'seeded-'||i,'act','1','',2,0,%d,0,0,'','NONE','NONE','NONE','' FROM n`, run, h.now.UnixMilli()))
+	sched := func(id string) m {
+		return m{"decisionType": "ScheduleActivityTask", "scheduleActivityTaskDecisionAttributes": m{"activityType": m{"name": "act", "version": "1"}, "activityId": id}}
+	}
+	h.swfOK("RespondDecisionTaskCompleted", m{"taskToken": tok, "decisions": []any{sched("one-thousandth"), sched("one-too-many")}})
+	events := h.swfOK("GetWorkflowExecutionHistory", m{"domain": "d", "execution": m{"workflowId": "w", "runId": run}, "reverseOrder": true, "maximumPageSize": 3}).body["events"].([]any)
+	failed := events[1].(m)["scheduleActivityTaskFailedEventAttributes"]
+	if events[2].(m)["eventType"] != "ActivityTaskScheduled" || failed == nil || failed.(m)["cause"] != "OPEN_ACTIVITIES_LIMIT_EXCEEDED" || failed.(m)["activityId"] != "one-too-many" {
+		t.Fatalf("events %v", events)
+	}
+	if n := swfCount(t, h, `SELECT COUNT(*) FROM swf_tasks WHERE kind='activity'`); n != 1000 {
+		t.Fatalf("%d open activity tasks", n)
+	}
+}
+
+func TestSWFLimitsOfDomainsPerRegionAndExecutionsPerDomain(t *testing.T) {
+	h := swfHarness(t)
+	for i := 0; i < 100; i++ {
+		h.swfOK("RegisterDomain", m{"name": fmt.Sprint("d", i), "workflowExecutionRetentionPeriodInDays": "1"})
+	}
+	r := h.swf("RegisterDomain", m{"name": "over", "workflowExecutionRetentionPeriodInDays": "1"})
+	if r.status != 400 || r.code() != "LimitExceededFault" || !strings.Contains(r.raw, "100 domains per Region") {
+		t.Fatalf("101st domain: %d %s", r.status, r.raw)
+	}
+	expect(t, h.swf("DescribeDomain", m{"name": "over"}), 400, "UnknownResourceFault")
+	h.swfIn("ap-northeast-1", "RegisterDomain", m{"name": "over", "workflowExecutionRetentionPeriodInDays": "1"})
+	expect(t, h.swfIn("ap-northeast-1", "DescribeDomain", m{"name": "over"}), 200, "")
+
+	// Closed executions within their retention count toward the 5000 per domain.
+	h.swfOK("RegisterWorkflowType", m{"domain": "d0", "name": "wf", "version": "1", "defaultTaskList": m{"name": "dl"},
+		"defaultExecutionStartToCloseTimeout": "60", "defaultTaskStartToCloseTimeout": "10", "defaultChildPolicy": "ABANDON"})
+	inject(t, h.db, fmt.Sprintf(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<4999)
+		INSERT INTO swf_executions(region,domain,run_id,workflow_id,type_name,type_version,status,close_status,start_ms,close_ms,tags,config,
+		cancel_requested,last_activity_ms,context,next_event,pending,deadline_ms)
+		SELECT 'us-east-1','d0','seeded-'||i,'seeded-'||i,'wf','1','CLOSED','TERMINATED',%[1]d,%[1]d,'[]','{}',0,0,'',2,0,0 FROM n`, h.now.UnixMilli()))
+	start := func(region, id string) reply {
+		return h.swfIn(region, "StartWorkflowExecution", m{"domain": "d0", "workflowId": id, "workflowType": m{"name": "wf", "version": "1"}})
+	}
+	expect(t, start("us-east-1", "last"), 200, "")
+	r = start("us-east-1", "over")
+	if r.status != 400 || r.code() != "LimitExceededFault" || !strings.Contains(r.raw, "5000 executions per domain") {
+		t.Fatalf("5001st execution: %d %s", r.status, r.raw)
+	}
+	if n := swfCount(t, h, `SELECT COUNT(*) FROM swf_executions WHERE workflow_id='over'`); n != 0 {
+		t.Fatal("the refused execution was stored")
+	}
+}
+
+func TestSWFTypeListsFilterByNameAndStatusRunBackwardsAndPage(t *testing.T) {
+	h := swfHarness(t)
+	h.swfOK("RegisterDomain", m{"name": "d", "workflowExecutionRetentionPeriodInDays": "1"})
+	h.swfOK("RegisterWorkflowType", m{"domain": "d", "name": "a", "version": "1", "description": "first"})
+	h.swfOK("RegisterWorkflowType", m{"domain": "d", "name": "a", "version": "2"})
+	// An empty duration is the same as leaving the default out.
+	h.swfOK("RegisterWorkflowType", m{"domain": "d", "name": "b", "version": "1", "defaultTaskStartToCloseTimeout": ""})
+	h.swfOK("DeprecateWorkflowType", m{"domain": "d", "workflowType": m{"name": "a", "version": "2"}})
+	desc := h.swfOK("DescribeWorkflowType", m{"domain": "d", "workflowType": m{"name": "b", "version": "1"}}).body
+	if cfg, _ := desc["configuration"].(m); cfg["defaultTaskStartToCloseTimeout"] != nil {
+		t.Fatalf("an empty default was stored: %v", desc)
+	}
+	names := func(r reply) string {
+		var out []string
+		for _, info := range r.body["typeInfos"].([]any) {
+			wt := info.(m)["workflowType"].(m)
+			out = append(out, str(wt["name"])+"/"+str(wt["version"]))
+		}
+		return strings.Join(out, ",")
+	}
+	list := func(in m) reply {
+		in["domain"] = "d"
+		return h.swfOK("ListWorkflowTypes", in)
+	}
+	registered := list(m{"registrationStatus": "REGISTERED"})
+	if names(registered) != "a/1,b/1" || registered.body["typeInfos"].([]any)[0].(m)["description"] != "first" {
+		t.Fatalf("registered %v", registered.body)
+	}
+	for _, c := range []struct {
+		in   m
+		want string
+	}{
+		{m{"registrationStatus": "REGISTERED", "name": "a"}, "a/1"},
+		{m{"registrationStatus": "DEPRECATED", "name": "a"}, "a/2"},
+		{m{"registrationStatus": "DEPRECATED", "name": "b"}, ""},
+		{m{"registrationStatus": "REGISTERED", "reverseOrder": true}, "b/1,a/1"},
+	} {
+		if got := names(list(c.in)); got != c.want {
+			t.Errorf("%v: %s", c.in, got)
+		}
+	}
+	page := list(m{"registrationStatus": "REGISTERED", "maximumPageSize": 1})
+	token := str(page.body["nextPageToken"])
+	if names(page) != "a/1" || token == "" {
+		t.Fatalf("first page %v", page.body)
+	}
+	if rest := list(m{"registrationStatus": "REGISTERED", "maximumPageSize": 1, "nextPageToken": token}); names(rest) != "b/1" || rest.body["nextPageToken"] != nil {
+		t.Fatalf("second page %v", rest.body)
+	}
+	// The token belongs to the filters it was issued for.
+	expect(t, h.swf("ListWorkflowTypes", m{"domain": "d", "registrationStatus": "REGISTERED", "name": "b", "maximumPageSize": 1, "nextPageToken": token}), 400, "ValidationException")
+}
+
+func TestSWFCloseTimeFilterSelectsAndOrdersByCloseTime(t *testing.T) {
+	h := swfHarness(t)
+	swfSetup(h, "30")
+	base := h.now
+	h.swfStart("x")
+	h.now = base.Add(time.Minute)
+	h.swfStart("y")
+	h.now = base.Add(2 * time.Minute)
+	h.swfOK("TerminateWorkflowExecution", m{"domain": "d", "workflowId": "y"})
+	h.now = base.Add(3 * time.Minute)
+	h.swfOK("TerminateWorkflowExecution", m{"domain": "d", "workflowId": "x"})
+	ids := func(in m) string {
+		in["domain"] = "d"
+		var out []string
+		for _, info := range h.swfOK("ListClosedWorkflowExecutions", in).body["executionInfos"].([]any) {
+			out = append(out, str(info.(m)["execution"].(m)["workflowId"]))
+		}
+		return strings.Join(out, ",")
+	}
+	between := base.Add(150 * time.Second).Unix()
+	for _, c := range []struct {
+		in   m
+		want string
+	}{
+		{m{"closeTimeFilter": m{"oldestDate": 1}}, "x,y"},
+		{m{"closeTimeFilter": m{"oldestDate": 1}, "reverseOrder": true}, "y,x"},
+		{m{"startTimeFilter": m{"oldestDate": 1}}, "y,x"},
+		{m{"closeTimeFilter": m{"oldestDate": between}}, "x"},
+		{m{"closeTimeFilter": m{"oldestDate": 1, "latestDate": between}}, "y"},
+	} {
+		if got := ids(c.in); got != c.want {
+			t.Errorf("%v: %s", c.in, got)
+		}
+	}
+}
+
+func TestSWFPolicySnapshotFailureRefusesWithoutChange(t *testing.T) {
+	h := swfHarness(t)
+	swfSetup(h, "1")
+	h.swfStart("w")
+	tok := h.swfDecision("dl").body["taskToken"]
+	h.engine.cfg.AuthorizeSnapshot = func(context.Context, string) (func(string, string) string, error) {
+		return nil, errors.New("policy store offline")
+	}
+	expect(t, h.swf("RegisterDomain", m{"name": "n", "workflowExecutionRetentionPeriodInDays": "1"}), 500, "")
+	expect(t, h.swf("RespondDecisionTaskCompleted", m{"taskToken": tok, "decisions": []any{m{"decisionType": "CompleteWorkflowExecution"}}}), 500, "")
+	h.engine.cfg.AuthorizeSnapshot = func(context.Context, string) (func(string, string) string, error) { return nil, nil }
+	expect(t, h.swf("RegisterDomain", m{"name": "n", "workflowExecutionRetentionPeriodInDays": "1"}), 500, "")
+	h.engine.cfg.AuthorizeSnapshot = nil
+	expect(t, h.swf("DescribeDomain", m{"name": "n"}), 400, "UnknownResourceFault")
+	// The decision task is still open and completes once the policy can be read.
+	h.swfOK("RespondDecisionTaskCompleted", m{"taskToken": tok, "decisions": []any{m{"decisionType": "CompleteWorkflowExecution"}}})
+}
+
+// swfDirect serves SWF operations on db without HTTP, with a clock the caller
+// can move and one action the caller's policy denies.
+func swfDirect(t *testing.T, db *sql.DB, clock *time.Time, deny string) func(string, map[string]any) (map[string]any, error) {
+	cfg := Config{Regions: []string{"us-east-1"}, Account: "000000000000", DefaultPrincipal: "simulator-admin", Now: func() time.Time { return *clock },
+		Authorize: func(_ context.Context, _, action, _ string) (string, error) {
+			if action == deny {
+				return "explicit-deny", nil
+			}
+			return "allowed", nil
+		}}
+	e, err := New(db, cfg, []*Service{simpleWorkflow})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := e.bindings[0]
+	return func(op string, input map[string]any) (map[string]any, error) {
+		return (&request{e: e, b: b, op: b.ops[op], official: b.model.Operations[op], principal: "simulator-admin", ctx: t.Context(), w: httptest.NewRecorder(), region: "us-east-1", input: input}).execute()
+	}
+}
+
+func TestSWFEachRequestIsAtomicUnderStorageFaults(t *testing.T) {
+	type call = func(string, map[string]any) (map[string]any, error)
+	must := func(t *testing.T, c call, op string, in m) map[string]any {
+		t.Helper()
+		out, err := c(op, in)
+		if err != nil {
+			t.Fatal(op, err)
+		}
+		return out
+	}
+	prepare := func(t *testing.T, c call, ids ...string) {
+		must(t, c, "RegisterDomain", m{"name": "d", "workflowExecutionRetentionPeriodInDays": "5"})
+		must(t, c, "RegisterWorkflowType", m{"domain": "d", "name": "wf", "version": "1", "defaultTaskList": m{"name": "dl"}, "defaultExecutionStartToCloseTimeout": "100", "defaultTaskStartToCloseTimeout": "10", "defaultChildPolicy": "ABANDON"})
+		must(t, c, "RegisterActivityType", m{"domain": "d", "name": "act", "version": "1", "defaultTaskList": m{"name": "al"}, "defaultTaskScheduleToCloseTimeout": "100", "defaultTaskScheduleToStartTimeout": "100", "defaultTaskStartToCloseTimeout": "100"})
+		for _, id := range ids {
+			must(t, c, "StartWorkflowExecution", m{"domain": "d", "workflowId": id, "workflowType": m{"name": "wf", "version": "1"}})
+		}
+	}
+	decision := func(t *testing.T, c call) any {
+		return must(t, c, "PollForDecisionTask", m{"domain": "d", "taskList": m{"name": "dl"}})["taskToken"]
+	}
+	schedule := func(name string, extra m) m {
+		attrs := m{"activityType": m{"name": name, "version": "1"}, "activityId": "a"}
+		for k, v := range extra {
+			attrs[k] = v
+		}
+		return m{"decisionType": "ScheduleActivityTask", "scheduleActivityTaskDecisionAttributes": attrs}
+	}
+	activity := func(t *testing.T, c call) any {
+		prepare(t, c, "w")
+		must(t, c, "RespondDecisionTaskCompleted", m{"taskToken": decision(t, c), "decisions": []any{schedule("act", nil)}})
+		return must(t, c, "PollForActivityTask", m{"domain": "d", "taskList": m{"name": "al"}})["taskToken"]
+	}
+	execution := func(t *testing.T, c call) m {
+		prepare(t, c, "w")
+		out := must(t, c, "ListOpenWorkflowExecutions", m{"domain": "d", "startTimeFilter": m{"oldestDate": time.Unix(1, 0)}})
+		return out["executionInfos"].([]any)[0].(map[string]any)["execution"].(map[string]any)
+	}
+	oldest := m{"oldestDate": time.Unix(1, 0)}
+	for _, c := range []struct {
+		name, deny string
+		mode       faultMode
+		prep       func(t *testing.T, c call, clock *time.Time) (string, m)
+	}{
+		{"poll decision task", "", faultAtomic, func(t *testing.T, c call, _ *time.Time) (string, m) {
+			prepare(t, c, "w")
+			return "PollForDecisionTask", m{"domain": "d", "taskList": m{"name": "dl"}}
+		}},
+		{"poll the next page of a decision task", "", faultAtomic, func(t *testing.T, c call, _ *time.Time) (string, m) {
+			prepare(t, c, "w")
+			for _, s := range []string{"a", "b", "c"} {
+				must(t, c, "SignalWorkflowExecution", m{"domain": "d", "workflowId": "w", "signalName": s})
+			}
+			page := must(t, c, "PollForDecisionTask", m{"domain": "d", "taskList": m{"name": "dl"}, "maximumPageSize": int64(2)})
+			return "PollForDecisionTask", m{"domain": "d", "taskList": m{"name": "dl"}, "maximumPageSize": int64(2), "nextPageToken": page["nextPageToken"]}
+		}},
+		{"poll activity task", "", faultAtomic, func(t *testing.T, c call, _ *time.Time) (string, m) {
+			prepare(t, c, "w")
+			must(t, c, "RespondDecisionTaskCompleted", m{"taskToken": decision(t, c), "decisions": []any{schedule("act", nil)}})
+			return "PollForActivityTask", m{"domain": "d", "taskList": m{"name": "al"}}
+		}},
+		{"complete activity task", "", faultAtomic, func(t *testing.T, c call, _ *time.Time) (string, m) {
+			return "RespondActivityTaskCompleted", m{"taskToken": activity(t, c), "result": "r"}
+		}},
+		{"record heartbeat", "", faultAtomic, func(t *testing.T, c call, _ *time.Time) (string, m) {
+			return "RecordActivityTaskHeartbeat", m{"taskToken": activity(t, c), "details": "half"}
+		}},
+		{"signal", "", faultAtomic, func(t *testing.T, c call, _ *time.Time) (string, m) {
+			prepare(t, c, "w")
+			return "SignalWorkflowExecution", m{"domain": "d", "workflowId": "w", "signalName": "s"}
+		}},
+		{"request cancel", "", faultAtomic, func(t *testing.T, c call, _ *time.Time) (string, m) {
+			prepare(t, c, "w")
+			return "RequestCancelWorkflowExecution", m{"domain": "d", "workflowId": "w"}
+		}},
+		{"complete the execution", "", faultAtomic, func(t *testing.T, c call, _ *time.Time) (string, m) {
+			prepare(t, c, "w")
+			return "RespondDecisionTaskCompleted", m{"taskToken": decision(t, c), "decisions": []any{m{"decisionType": "CompleteWorkflowExecution"}}}
+		}},
+		{"a failed schedule wakes the decider", "", faultAtomic, func(t *testing.T, c call, _ *time.Time) (string, m) {
+			prepare(t, c, "w")
+			return "RespondDecisionTaskCompleted", m{"taskToken": decision(t, c), "decisions": []any{schedule("ghost", nil)}}
+		}},
+		{"a denied decision is recorded as refused", "swf:RecordMarker", faultAtomic, func(t *testing.T, c call, _ *time.Time) (string, m) {
+			prepare(t, c, "w")
+			return "RespondDecisionTaskCompleted", m{"taskToken": decision(t, c), "decisions": []any{m{"decisionType": "RecordMarker", "recordMarkerDecisionAttributes": m{"markerName": "x"}}}}
+		}},
+		{"register workflow type", "", faultAtomic, func(t *testing.T, c call, _ *time.Time) (string, m) {
+			must(t, c, "RegisterDomain", m{"name": "d", "workflowExecutionRetentionPeriodInDays": "5"})
+			return "RegisterWorkflowType", m{"domain": "d", "name": "wf", "version": "1"}
+		}},
+		{"list workflow types", "", faultAtomic, func(t *testing.T, c call, _ *time.Time) (string, m) {
+			prepare(t, c)
+			return "ListWorkflowTypes", m{"domain": "d", "registrationStatus": "REGISTERED"}
+		}},
+		{"list domains", "", faultAtomic, func(t *testing.T, c call, _ *time.Time) (string, m) {
+			prepare(t, c)
+			return "ListDomains", m{"registrationStatus": "REGISTERED"}
+		}},
+		{"describe execution", "", faultAtomic, func(t *testing.T, c call, _ *time.Time) (string, m) {
+			return "DescribeWorkflowExecution", m{"domain": "d", "execution": execution(t, c)}
+		}},
+		{"read history", "", faultAtomic, func(t *testing.T, c call, _ *time.Time) (string, m) {
+			return "GetWorkflowExecutionHistory", m{"domain": "d", "execution": execution(t, c)}
+		}},
+		{"list open executions", "", faultAtomic, func(t *testing.T, c call, _ *time.Time) (string, m) {
+			prepare(t, c, "w")
+			return "ListOpenWorkflowExecutions", m{"domain": "d", "startTimeFilter": oldest}
+		}},
+		// Settlement commits before the request runs, so a fault after it
+		// leaves the settled state; a retry must then answer.
+		{"settle every kind of deadline", "", faultRecover, func(t *testing.T, c call, clock *time.Time) (string, m) {
+			prepare(t, c, "decision", "activity", "execution")
+			decision(t, c) // the decision task of "decision" starts and is never answered
+			must(t, c, "RespondDecisionTaskCompleted", m{"taskToken": decision(t, c), "decisions": []any{schedule("act", m{"scheduleToStartTimeout": "5"})}})
+			*clock = clock.Add(200 * time.Second)
+			return "CountClosedWorkflowExecutions", m{"domain": "d", "closeTimeFilter": oldest}
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			sweepFaultsMode(t, c.mode, func(t *testing.T, db *sql.DB) func(context.Context) error {
+				clock := time.Date(2026, 11, 6, 12, 0, 0, 0, time.UTC)
+				call := swfDirect(t, db, &clock, c.deny)
+				op, input := c.prep(t, call, &clock)
+				return func(context.Context) error { _, err := call(op, input); return err }
+			})
+		})
 	}
 }
