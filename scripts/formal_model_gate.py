@@ -9674,3 +9674,45 @@ REQUIRED_SOURCE_SCOPES['SimpleWorkflowExecution'] = {
     'test/e2e/catalog_fixtures/swf.json',
     'test/e2e/swf_workflow.py',
 }
+
+BASE_MODELS.add('CloudTrailEventHistory')
+BASE_INVARIANTS['CloudTrailEventHistory'] = {
+    'TypeOK',
+    'ExecutedRequestRecorded',
+    'FailedRequestFrame',
+    'RecordRegionFrame',
+    'BoundedHistory',
+    'LookupRegion',
+    'LookupWindow',
+    'LoggingRefusalFrame',
+    'LoggingRegionFrame',
+}
+REQUIRED_MUTANTS['CloudTrailEventHistory'] = {
+    'RecordFailedRequest',
+    'SkipRefusedRequest',
+    'RecordInAnotherRegion',
+    'DropNewestAtBound',
+    'NoHistoryBound',
+    'PruneEveryRegion',
+    'BoundAcrossRegions',
+    'LookupEveryRegion',
+    'LookupIgnoresRetention',
+    'IgnoreLoggingDeny',
+    'AcceptImplicitDeny',
+    'StartMissingTrail',
+    'WriteEveryRegion',
+}
+REQUIRED_SOURCE_SCOPES['CloudTrailEventHistory'] = {
+    'internal/aws/catalog/cloudtrail_events.go',
+    'internal/aws/catalog/cloudtrail_events_test.go',
+    'internal/aws/catalog/services_management.go',
+    'internal/aws/catalog/services_management_test.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/cloudtrail.json',
+    'test/e2e/catalog_fixtures/cloudtrail.json',
+    'test/e2e/cloudtrail_events.py',
+    'formal/CloudTrailEventHistory.tla',
+    'formal/CloudTrailEventHistory.cfg',
+    'internal/server/cloudtrail_events_test.go',
+}

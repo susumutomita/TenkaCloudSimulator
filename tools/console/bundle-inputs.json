@@ -12126,13 +12126,94 @@
       ],
       "format": "esm"
     },
+    "src/cloudtrail-events.mjs": {
+      "bytes": 7341,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/cloudtrail-events.jsx": {
+      "bytes": 6683,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/box/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/box"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/form-field/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/form-field"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/input/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/input"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/key-value-pairs/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/key-value-pairs"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/select/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/select"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/cloudtrail-events.mjs",
+          "kind": "import-statement",
+          "original": "./cloudtrail-events.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/cloudtrail-trails.mjs": {
       "bytes": 9624,
       "imports": [],
       "format": "esm"
     },
     "src/cloudtrail-trails.jsx": {
-      "bytes": 6749,
+      "bytes": 7209,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -12188,6 +12269,11 @@
           "path": "src/i18n.jsx",
           "kind": "import-statement",
           "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/cloudtrail-events.jsx",
+          "kind": "import-statement",
+          "original": "./cloudtrail-events.jsx"
         },
         {
           "path": "src/cloudtrail-trails.mjs",
@@ -45114,7 +45200,13 @@
           "bytesInOutput": 6999
         },
         "src/cloudtrail-trails.jsx": {
-          "bytesInOutput": 5220
+          "bytesInOutput": 5641
+        },
+        "src/cloudtrail-events.jsx": {
+          "bytesInOutput": 5773
+        },
+        "src/cloudtrail-events.mjs": {
+          "bytesInOutput": 3947
         },
         "src/cloudtrail-trails.mjs": {
           "bytesInOutput": 5221
@@ -45156,7 +45248,7 @@
           "bytesInOutput": 0
         },
         "src/main.jsx": {
-          "bytesInOutput": 60333
+          "bytesInOutput": 60340
         },
         "node_modules/@cloudscape-design/global-styles/index.css": {
           "bytesInOutput": 0
@@ -47199,10 +47291,10 @@
           "bytesInOutput": 14854
         },
         "src/cognito-password.jsx": {
-          "bytesInOutput": 8546
+          "bytesInOutput": 8547
         },
         "src/simpledb.jsx": {
-          "bytesInOutput": 18922
+          "bytesInOutput": 18927
         },
         "src/simpledb-client.mjs": {
           "bytesInOutput": 4452
@@ -47211,10 +47303,10 @@
           "bytesInOutput": 0
         },
         "src/route53-console.jsx": {
-          "bytesInOutput": 10103
+          "bytesInOutput": 10104
         }
       },
-      "bytes": 3697184
+      "bytes": 3707339
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

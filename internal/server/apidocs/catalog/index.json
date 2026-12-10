@@ -268,7 +268,7 @@
  {
   "model": "cloudtrail",
   "official": 60,
-  "operations": 6,
+  "operations": 10,
   "protocol": "json",
   "title": "AWS CloudTrail"
  },

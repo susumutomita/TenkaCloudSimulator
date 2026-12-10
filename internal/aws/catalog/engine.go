@@ -77,6 +77,9 @@ type Config struct {
 	// ValidatePCS checks the subnets, security groups and instance profile of a
 	// PCS write in the native EC2 and IAM stores, inside the writing transaction.
 	ValidatePCS func(context.Context, *sql.Tx, PCSReferences) error
+	// CloudTrailEventHistory makes the engine store one CloudTrail management
+	// event for every catalog request it executes, when AWS CloudTrail is bound.
+	CloudTrailEventHistory bool
 }
 
 // binding joins one reviewed specification with its official model.
@@ -108,6 +111,9 @@ type Engine struct {
 	reOnce  sync.Once
 	reKinds map[[2]string]string
 	reTypes []reTypeEntry
+	// cloudTrailEvents is set when AWS CloudTrail is bound and the composition
+	// asks for its event history: every executed catalog request then stores one event.
+	cloudTrailEvents bool
 }
 
 // New validates every reviewed specification against its embedded official
@@ -134,6 +140,12 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 	e := &Engine{cfg: cfg, store: s, byTarget: map[string]*binding{}, bySigning: map[string][]*binding{}, byQuery: map[string]*binding{}}
 	seen := map[string]bool{}
 	for _, spec := range services {
+		if spec != nil && spec.Model == "cloudtrail" {
+			if _, err := db.Exec(cloudTrailSchema); err != nil {
+				return nil, err
+			}
+			e.cloudTrailEvents = cfg.CloudTrailEventHistory
+		}
 		if spec != nil && spec.Model == "budgets" {
 			if _, err := db.Exec(budgetSchema); err != nil {
 				return nil, err
@@ -671,6 +683,12 @@ func (e *Engine) run(w http.ResponseWriter, r *http.Request, b *binding, op *Op,
 			return
 		}
 	}
+	principal := r.Header.Get("X-Simulator-Principal")
+	if principal == "" {
+		principal = e.cfg.DefaultPrincipal
+	}
+	w, audited := e.audited(w, r, b, op, region, principal)
+	defer audited()
 	official := b.model.Operations[op.Name]
 	input := map[string]any{}
 	if official.Input != "" {
@@ -687,10 +705,6 @@ func (e *Engine) run(w http.ResponseWriter, r *http.Request, b *binding, op *Op,
 	} else if len(raw) > 0 {
 		e.fail(w, b, op, invalid("This operation accepts no input members."))
 		return
-	}
-	principal := r.Header.Get("X-Simulator-Principal")
-	if principal == "" {
-		principal = e.cfg.DefaultPrincipal
 	}
 	q := &request{e: e, b: b, op: op, official: official, region: region, principal: principal, input: input, ctx: r.Context(), w: w, header: r.Header}
 	output, err := q.execute()

@@ -609,7 +609,11 @@
     "DeleteTrail",
     "DescribeTrails",
     "GetTrail",
+    "GetTrailStatus",
     "ListTrails",
+    "LookupEvents",
+    "StartLogging",
+    "StopLogging",
     "UpdateTrail"
   ],
   "codeartifact": [

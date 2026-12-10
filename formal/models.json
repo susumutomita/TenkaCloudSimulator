@@ -54606,6 +54606,183 @@
           "expect_invariant": "ActivityTokenSingleUse"
         }
       ]
+    },
+    {
+      "id": "CloudTrailEventHistory",
+      "model": "formal/CloudTrailEventHistory.tla",
+      "config": "formal/CloudTrailEventHistory.cfg",
+      "bounds": "Two Regions. Either a four-step engine clock with four requests that are executed, refused or failed, a one-step retention window and two stored events per Region; or one trail per Region with three authorization decisions. The two parts share no state and are explored separately.",
+      "properties": [
+        "TypeOK",
+        "ExecutedRequestRecorded",
+        "FailedRequestFrame",
+        "RecordRegionFrame",
+        "BoundedHistory",
+        "LookupRegion",
+        "LookupWindow",
+        "LoggingRefusalFrame",
+        "LoggingRegionFrame"
+      ],
+      "limits": "The finite model checks which requests store an event and where, the per-Region bound and frame, the Region and retention filters of a lookup, and that a refused StartLogging or StopLogging changes no trail. It abstracts the HTTP wire, the event record, lookup attributes, page tokens, SQLite and the console, which are exercised by native tests and a boto3 script. It is not a proof of the Go code.",
+      "source_scope": [
+        "internal/aws/catalog/cloudtrail_events.go",
+        "internal/aws/catalog/cloudtrail_events_test.go",
+        "internal/aws/catalog/services_management.go",
+        "internal/aws/catalog/services_management_test.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/cloudtrail.json",
+        "test/e2e/catalog_fixtures/cloudtrail.json",
+        "test/e2e/cloudtrail_events.py",
+        "formal/CloudTrailEventHistory.tla",
+        "formal/CloudTrailEventHistory.cfg",
+        "internal/server/cloudtrail_events_test.go"
+      ],
+      "mutants": [
+        {
+          "id": "RecordFailedRequest",
+          "edits": [
+            {
+              "old": "written == status \\in {\"ok\",\"refused\"}",
+              "new": "written == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedRequestFrame"
+        },
+        {
+          "id": "SkipRefusedRequest",
+          "edits": [
+            {
+              "old": "written == status \\in {\"ok\",\"refused\"}",
+              "new": "written == (status = \"ok\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExecutedRequestRecorded"
+        },
+        {
+          "id": "RecordInAnotherRegion",
+          "edits": [
+            {
+              "old": "target == r",
+              "new": "target == CHOOSE s \\in Regions : s # r",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExecutedRequestRecorded"
+        },
+        {
+          "id": "DropNewestAtBound",
+          "edits": [
+            {
+              "old": "x.seq <= y.seq",
+              "new": "x.seq >= y.seq",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExecutedRequestRecorded"
+        },
+        {
+          "id": "NoHistoryBound",
+          "edits": [
+            {
+              "old": "IF Cardinality(mine) > Limit THEN live \\ {oldest} ELSE live",
+              "new": "live",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "BoundedHistory"
+        },
+        {
+          "id": "PruneEveryRegion",
+          "edits": [
+            {
+              "old": "x.region # r \\/ x.time + Retention >= now",
+              "new": "x.time + Retention >= now",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RecordRegionFrame"
+        },
+        {
+          "id": "BoundAcrossRegions",
+          "edits": [
+            {
+              "old": "mine == In(live,r)",
+              "new": "mine == live",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RecordRegionFrame"
+        },
+        {
+          "id": "LookupEveryRegion",
+          "edits": [
+            {
+              "old": "e.region = r /\\ e.time + Retention >= now",
+              "new": "e.time + Retention >= now",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "LookupRegion"
+        },
+        {
+          "id": "LookupIgnoresRetention",
+          "edits": [
+            {
+              "old": "e.region = r /\\ e.time + Retention >= now",
+              "new": "e.region = r",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "LookupWindow"
+        },
+        {
+          "id": "IgnoreLoggingDeny",
+          "edits": [
+            {
+              "old": "allowed == decision=\"allow\"",
+              "new": "allowed == decision # \"implicit\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "LoggingRefusalFrame"
+        },
+        {
+          "id": "AcceptImplicitDeny",
+          "edits": [
+            {
+              "old": "allowed == decision=\"allow\"",
+              "new": "allowed == decision # \"deny\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "LoggingRefusalFrame"
+        },
+        {
+          "id": "StartMissingTrail",
+          "edits": [
+            {
+              "old": "present == trail[r] # \"absent\"",
+              "new": "present == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "LoggingRefusalFrame"
+        },
+        {
+          "id": "WriteEveryRegion",
+          "edits": [
+            {
+              "old": "scope == {r}",
+              "new": "scope == Regions",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "LoggingRegionFrame"
+        }
+      ]
     }
   ]
 }

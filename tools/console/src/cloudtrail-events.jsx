@@ -1,0 +1,83 @@
+import React, {useEffect, useMemo, useState} from 'react';
+import Alert from '@cloudscape-design/components/alert';
+import Box from '@cloudscape-design/components/box';
+import Button from '@cloudscape-design/components/button';
+import Container from '@cloudscape-design/components/container';
+import FormField from '@cloudscape-design/components/form-field';
+import Header from '@cloudscape-design/components/header';
+import Input from '@cloudscape-design/components/input';
+import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
+import Select from '@cloudscape-design/components/select';
+import SpaceBetween from '@cloudscape-design/components/space-between';
+import Table from '@cloudscape-design/components/table';
+import {useLocale} from './i18n.jsx';
+import {CLOUDTRAIL_LOOKUP_KEYS, cloudTrailEventHistory, cloudTrailEventsClient, cloudTrailLoggingState} from './cloudtrail-events.mjs';
+
+function useController(create, deps) {
+  const [, redraw] = useState(0);
+  const controller = useMemo(() => create(() => redraw(n => n + 1)), deps);
+  return controller;
+}
+
+export function CloudTrailEventHistory({request, region}) {
+  const {t} = useLocale();
+  const history = useController(onChange => cloudTrailEventHistory(cloudTrailEventsClient({request, region}), onChange), [request, region]);
+  const [key, setKey] = useState('');
+  const [value, setValue] = useState('');
+  useEffect(() => { history.search({key:'', value:''}); return history.cancel; }, [history]);
+  const view = history.state();
+  const none = {value:'', label:t('No attribute', '属性なし')};
+  const options = [none, ...CLOUDTRAIL_LOOKUP_KEYS.map(name => ({value:name, label:name}))];
+  return <Container header={<Header variant="h2" description={t(
+    'Management events of requests this simulator executed for its catalog services in this Region during the last 90 days. Request and response bodies are not recorded.',
+    'このリージョンでシミュレーターがカタログサービス向けに実行したリクエストの、過去 90 日間の管理イベントです。リクエストとレスポンスの本文は記録しません。')}
+    actions={<SpaceBetween direction="horizontal" size="xs">
+      <Button disabled={view.busy || view.page === 0} onClick={() => history.previous()}>{t('Previous page', '前のページ')}</Button>
+      <Button disabled={view.busy || !history.hasNext()} onClick={() => history.next()}>{t('Next page', '次のページ')}</Button>
+    </SpaceBetween>}>{t('Event history', 'イベント履歴')}</Header>}>
+    <SpaceBetween size="m">
+      <SpaceBetween direction="horizontal" size="s" alignItems="end">
+        <FormField label={t('Lookup attribute', '検索属性')}><Select selectedOption={options.find(option => option.value === key)} options={options}
+          onChange={({detail}) => { setKey(detail.selectedOption.value); if (!detail.selectedOption.value) setValue(''); }}/></FormField>
+        <FormField label={t('Attribute value', '属性値')}><Input value={value} disabled={!key} onChange={({detail}) => setValue(detail.value)}/></FormField>
+        <Button variant="primary" disabled={view.busy || (!!key && !value)} onClick={() => history.search({key, value})}>{t('Look up events', 'イベントを検索')}</Button>
+      </SpaceBetween>
+      {!!view.error && <Alert type="error" header={t('Could not look up events', 'イベントを検索できませんでした')}>{view.error}</Alert>}
+      {view.busy && <Box role="status">{t('Looking up events…', 'イベントを検索中…')}</Box>}
+      {view.events && <Table ariaLabels={{tableLabel:t('Event history', 'イベント履歴')}} trackBy="id" items={view.events} wrapLines columnDefinitions={[
+        {id:'time', header:t('Event time (UTC)', 'イベント時刻 (UTC)'), minWidth:210, cell:row => <time dateTime={row.time}>{row.time}</time>},
+        {id:'name', header:t('Event name', 'イベント名'), minWidth:180, cell:row => row.name},
+        {id:'source', header:t('Event source', 'イベントソース'), minWidth:220, cell:row => row.source},
+        {id:'user', header:t('User name', 'ユーザー名'), minWidth:160, cell:row => row.user},
+        {id:'readOnly', header:t('Read-only', '読み取り専用'), minWidth:120, cell:row => row.readOnly ? t('Yes', 'はい') : t('No', 'いいえ')},
+        {id:'error', header:t('Error code', 'エラーコード'), minWidth:200, cell:row => row.errorCode || '-'},
+        {id:'id', header:t('Event ID', 'イベント ID'), minWidth:320, cell:row => <code className="resource-identifier">{row.id}</code>},
+      ]} header={<Header variant="h3" counter={'(' + view.events.length + ')'}>{t('Page', 'ページ') + ' ' + (view.page + 1)}</Header>}
+        empty={<Box textAlign="center">{t('No events match this lookup', 'この条件に一致するイベントはありません')}</Box>}/>}
+    </SpaceBetween>
+  </Container>;
+}
+
+export function CloudTrailLogging({request, region, arn}) {
+  const {t} = useLocale();
+  const logging = useController(onChange => cloudTrailLoggingState(cloudTrailEventsClient({request, region}), onChange), [request, region]);
+  useEffect(() => { logging.select(arn); return logging.clear; }, [logging, arn]);
+  const view = logging.state();
+  const status = view.arn === arn ? view.status : null;
+  const never = t('Never', 'なし');
+  return <Container header={<Header variant="h2" description={t(
+    'Saved logging state only. No log file is delivered, and the event history does not depend on it.',
+    '保存されたログ記録の状態のみです。ログファイルは配信されず、イベント履歴はこの状態に依存しません。')}
+    actions={status && <Button disabled={view.busy} onClick={() => logging.setLogging(!status.logging)}>
+      {status.logging ? t('Stop logging', 'ログ記録を停止') : t('Start logging', 'ログ記録を開始')}</Button>}>{t('Logging state', 'ログ記録の状態')}</Header>}>
+    <SpaceBetween size="m">
+      {!!view.error && <Alert type="error" header={t('Could not read or change the logging state', 'ログ記録の状態を取得または変更できませんでした')}>{view.error}</Alert>}
+      {view.busy && <Box role="status">{t('Working…', '処理中…')}</Box>}
+      {status && <KeyValuePairs columns={3} items={[
+        {label:t('Logging', 'ログ記録'), value:status.logging ? t('On', 'オン') : t('Off', 'オフ')},
+        {label:t('Last started (UTC)', '最終開始時刻 (UTC)'), value:status.started || never},
+        {label:t('Last stopped (UTC)', '最終停止時刻 (UTC)'), value:status.stopped || never},
+      ]}/>}
+    </SpaceBetween>
+  </Container>;
+}

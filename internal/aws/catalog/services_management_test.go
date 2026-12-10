@@ -111,7 +111,7 @@ func TestCloudTrailTrailsUseOfficialDefaultsAndRefusals(t *testing.T) {
 	if trails := listed.body["Trails"].([]any); len(trails) != 1 || trails[0].(map[string]any)["HomeRegion"] != "us-east-1" {
 		t.Fatalf("list %v", listed.body)
 	}
-	expect(t, h.json1("cloudtrail", "StartLogging", map[string]any{"Name": "audit"}), 501, "UnknownOperationException")
+	expect(t, h.json1("cloudtrail", "GetEventSelectors", map[string]any{"TrailName": "audit"}), 501, "UnknownOperationException")
 	expect(t, h.json1("cloudtrail", "DeleteTrail", map[string]any{"Name": created.body["TrailARN"]}), 200, "")
 	expect(t, h.json1("cloudtrail", "GetTrail", map[string]any{"Name": "audit"}), 400, "TrailNotFoundException")
 }

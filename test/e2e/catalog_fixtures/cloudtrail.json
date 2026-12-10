@@ -9,14 +9,23 @@
   {"op": "create_trail", "args": {"Name": "fixture-trail", "S3BucketName": "fixture-audit-logs"}, "error": "TrailAlreadyExistsException"},
   {"op": "create_trail", "args": {"Name": "bad--name", "S3BucketName": "fixture-audit-logs"}, "error": "InvalidTrailNameException"},
   {"op": "create_trail", "args": {"Name": "org-trail", "S3BucketName": "fixture-audit-logs", "IsOrganizationTrail": true}, "error": "OrganizationsNotInUseException"},
-  {"op": "start_logging", "args": {"Name": "fixture-trail"}, "error": "UnknownOperationException", "status": 501},
+  {"op": "get_trail_status", "args": {"Name": "fixture-trail"}, "expect": {"IsLogging": false}},
+  {"op": "start_logging", "args": {"Name": "fixture-trail"}},
+  {"op": "get_trail_status", "args": {"Name": "${trail}"}, "expect": {"IsLogging": true}},
+  {"op": "stop_logging", "args": {"Name": "${trail}"}},
+  {"op": "start_logging", "args": {"Name": "missing-trail"}, "error": "TrailNotFoundException"},
+  {"op": "lookup_events", "args": {"LookupAttributes": [{"AttributeKey": "EventName", "AttributeValue": "StopLogging"}]}, "expect": {"Events#count": 1, "Events[0].EventName": "StopLogging", "Events[0].EventSource": "cloudtrail.amazonaws.com", "Events[0].ReadOnly": "false"}},
+  {"op": "lookup_events", "args": {"LookupAttributes": [{"AttributeKey": "ResourceType", "AttributeValue": "AWS::CloudTrail::Trail"}]}, "error": "InvalidLookupAttributesException"},
+  {"op": "get_event_selectors", "args": {"TrailName": "fixture-trail"}, "error": "UnknownOperationException", "status": 501},
   {"op": "get_trail", "args": {"Name": "missing-trail"}, "error": "TrailNotFoundException"}
  ],
  "isolation": [
   {"op": "list_trails", "args": {}, "expect": {"Trails#count": 0}}
  ],
  "after_restart": [
-  {"op": "get_trail", "args": {"Name": "${trail}"}, "expect": {"Trail.S3KeyPrefix": "audit", "Trail.LogFileValidationEnabled": true}}
+  {"op": "get_trail", "args": {"Name": "${trail}"}, "expect": {"Trail.S3KeyPrefix": "audit", "Trail.LogFileValidationEnabled": true}},
+  {"op": "get_trail_status", "args": {"Name": "${trail}"}, "expect": {"IsLogging": false}},
+  {"op": "lookup_events", "args": {"LookupAttributes": [{"AttributeKey": "EventName", "AttributeValue": "StopLogging"}]}, "expect": {"Events#count": 1}}
  ],
  "cleanup": [
   {"op": "delete_trail", "args": {"Name": "fixture-trail"}},
