@@ -154,7 +154,12 @@ def main(selected=None):
     borrowed = [f for f in fixtures if 'model' in json.loads(f.read_text())]
     metered = [f for f in fixtures if f.stem in ('ce', 'billingconductor')]
     savings = [f for f in fixtures if f.stem == 'savingsplans']
-    own = [f for f in fixtures if f not in borrowed and f not in metered and f not in savings]
+    # Firewall Manager needs the organization and the Shield Advanced subscription
+    # of its own team, which the Organizations and Shield fixtures also create.
+    firewall = [f for f in fixtures if f.stem == 'fms']
+    own = [f for f in fixtures if f not in borrowed and f not in metered and f not in savings and f not in firewall]
+    if firewall:
+        run_group(firewall)
     if metered:
         from cost_explorer import FLAGS
         for fixture in metered:

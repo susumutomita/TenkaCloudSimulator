@@ -35,7 +35,7 @@ func TestSecurity2CheckHooksApplyDocumentedRules(t *testing.T) {
 		}
 		return out
 	}
-	appsList := newFirewallResource("AppsList", "ListId", "ListUpdateToken")
+	appsList := newFirewallResource("AppsList", 50, "ListId", "ListUpdateToken")
 	cases := []struct {
 		name  string
 		check func(map[string]any) error
