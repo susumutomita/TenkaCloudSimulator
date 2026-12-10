@@ -54606,6 +54606,150 @@
           "expect_invariant": "ActivityTokenSingleUse"
         }
       ]
+    },
+    {
+      "id": "CodeDeployDeployments",
+      "model": "formal/CodeDeployDeployments.tla",
+      "config": "formal/CodeDeployDeployments.cfg",
+      "bounds": "Two deployment groups that can each be created twice, two deployment slots, a four-step engine clock (a deployment starts one step and fails two steps after its creation), an allow or deny decision on every call, and three values of the stop request's rollback flag.",
+      "properties": [
+        "TypeOK",
+        "RefusedCallFrame",
+        "OneActivePerGroup",
+        "NoOrphanDeployment",
+        "CompletionIsFinal",
+        "StopRequestRecorded"
+      ],
+      "limits": "The finite model checks that a refused call changes nothing, that a deployment group has at most one deployment that is not completed, that deleting a group removes its deployments and a recreated group does not inherit them, that a Failed or Stopped deployment keeps its status as the clock advances, and that a stop records the rollback flag of the accepted request. It abstracts the HTTP wire, SQLite, input validation, the separate IAM actions and resources of each call, pagination, Regions, applications, deployment configurations, the account concurrency quota, the rollback message and the console; those are exercised by the native tests and the SDK flows. It is not a proof of the Go code.",
+      "source_scope": [
+        "internal/aws/catalog/codedeploy_groups.go",
+        "internal/aws/catalog/codedeploy_deployments.go",
+        "internal/aws/catalog/codedeploy_test.go",
+        "internal/aws/catalog/services_compute.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/codedeploy.json",
+        "test/e2e/catalog_fixtures/codedeploy.json",
+        "test/e2e/codedeploy_deployments.py",
+        "formal/CodeDeployDeployments.tla",
+        "formal/CodeDeployDeployments.cfg"
+      ],
+      "mutants": [
+        {
+          "id": "CreateDeploymentIgnoresDeny",
+          "edits": [
+            {
+              "old": "ok == allowed /\\ exists[g] /\\ ~Busy(g)",
+              "new": "ok == exists[g] /\\ ~Busy(g)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedCallFrame"
+        },
+        {
+          "id": "StopIgnoresDeny",
+          "edits": [
+            {
+              "old": "ok == allowed /\\ Active(dep[i],clock)",
+              "new": "ok == Active(dep[i],clock)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedCallFrame"
+        },
+        {
+          "id": "DeleteGroupIgnoresDeny",
+          "edits": [
+            {
+              "old": "ok == allowed /\\ exists[g]\n      next",
+              "new": "ok == exists[g]\n      next",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedCallFrame"
+        },
+        {
+          "id": "SecondActiveDeploymentInGroup",
+          "edits": [
+            {
+              "old": "ok == allowed /\\ exists[g] /\\ ~Busy(g)",
+              "new": "ok == allowed /\\ exists[g]",
+              "count": 1
+            },
+            {
+              "old": "permit' = (allowed /\\ exists[g] /\\ ~Busy(g))",
+              "new": "permit' = (allowed /\\ exists[g])",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OneActivePerGroup"
+        },
+        {
+          "id": "DeploymentInMissingGroup",
+          "edits": [
+            {
+              "old": "ok == allowed /\\ exists[g] /\\ ~Busy(g)",
+              "new": "ok == allowed /\\ ~Busy(g)",
+              "count": 1
+            },
+            {
+              "old": "permit' = (allowed /\\ exists[g] /\\ ~Busy(g))",
+              "new": "permit' = (allowed /\\ ~Busy(g))",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoOrphanDeployment"
+        },
+        {
+          "id": "DeleteGroupKeepsDeployments",
+          "edits": [
+            {
+              "old": "IF dep[i].group = g THEN Absent ELSE dep[i]",
+              "new": "dep[i]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoOrphanDeployment"
+        },
+        {
+          "id": "StopCompletedDeployment",
+          "edits": [
+            {
+              "old": "ok == allowed /\\ Active(dep[i],clock)",
+              "new": "ok == allowed /\\ dep[i].live",
+              "count": 1
+            },
+            {
+              "old": "permit' = (allowed /\\ Active(dep[i],clock))",
+              "new": "permit' = (allowed /\\ dep[i].live)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CompletionIsFinal"
+        },
+        {
+          "id": "StopLosesRollbackRequest",
+          "edits": [
+            {
+              "old": "![i].stopped = clock, ![i].ask = ask]",
+              "new": "![i].stopped = clock]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StopRequestRecorded"
+        },
+        {
+          "id": "SucceededStatus",
+          "edits": [
+            {
+              "old": "THEN \"InProgress\" ELSE \"Failed\"",
+              "new": "THEN \"InProgress\" ELSE \"Succeeded\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        }
+      ]
     }
   ]
 }

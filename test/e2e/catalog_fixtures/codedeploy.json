@@ -1,8 +1,8 @@
 {
  "client": "codedeploy",
  "steps": [
-  {"op": "create_application", "args": {"applicationName": "fixture-app", "computePlatform": "ECS", "tags": [{"Key": "team", "Value": "a"}]}, "save": {"app": "applicationId"}},
-  {"op": "get_application", "args": {"applicationName": "fixture-app"}, "expect": {"application.computePlatform": "ECS", "application.applicationId": "${app}", "application.linkedToGitHub": false}},
+  {"op": "create_application", "args": {"applicationName": "fixture-app", "tags": [{"Key": "team", "Value": "a"}]}, "save": {"app": "applicationId"}},
+  {"op": "get_application", "args": {"applicationName": "fixture-app"}, "expect": {"application.computePlatform": "Server", "application.applicationId": "${app}", "application.linkedToGitHub": false}},
   {"op": "list_applications", "args": {}, "expect": {"applications": ["fixture-app"]}},
   {"op": "create_deployment_config", "args": {"deploymentConfigName": "fixture-half", "minimumHealthyHosts": {"type": "FLEET_PERCENT", "value": 50}}, "save": {"config": "deploymentConfigId"}},
   {"op": "get_deployment_config", "args": {"deploymentConfigName": "fixture-half"}, "expect": {"deploymentConfigInfo.deploymentConfigId": "${config}", "deploymentConfigInfo.minimumHealthyHosts.value": 50, "deploymentConfigInfo.computePlatform": "Server"}},
@@ -12,20 +12,48 @@
   {"op": "tag_resource", "args": {"ResourceArn": "arn:aws:codedeploy:us-east-1:000000000000:deploymentconfig:fixture-half", "Tags": [{"Key": "k", "Value": "v"}]}},
   {"op": "untag_resource", "args": {"ResourceArn": "arn:aws:codedeploy:us-east-1:000000000000:deploymentconfig:fixture-half", "TagKeys": ["k"]}},
   {"op": "list_tags_for_resource", "args": {"ResourceArn": "arn:aws:codedeploy:us-east-1:000000000000:application:fixture-app"}, "expect": {"Tags[0].Key": "team"}},
-  {"op": "create_deployment", "args": {"applicationName": "fixture-app"}, "error": "UnknownOperationException", "status": 501},
+  {"op": "create_deployment_group", "args": {"applicationName": "fixture-app", "deploymentGroupName": "fixture-group", "serviceRoleArn": "arn:aws:iam::000000000000:role/fixture-deploy", "deploymentConfigName": "fixture-half", "ec2TagFilters": [{"Key": "Name", "Value": "web", "Type": "KEY_AND_VALUE"}], "autoRollbackConfiguration": {"enabled": true, "events": ["DEPLOYMENT_FAILURE"]}, "tags": [{"Key": "stage", "Value": "prod"}]}, "save": {"group": "deploymentGroupId"}},
+  {"op": "create_deployment_group", "args": {"applicationName": "fixture-app", "deploymentGroupName": "fixture-group", "serviceRoleArn": "arn:aws:iam::000000000000:role/fixture-deploy"}, "error": "DeploymentGroupAlreadyExistsException", "status": 400},
+  {"op": "create_deployment_group", "args": {"applicationName": "fixture-app", "deploymentGroupName": "fixture-asg", "serviceRoleArn": "arn:aws:iam::000000000000:role/fixture-deploy", "autoScalingGroups": ["web-asg"]}, "error": "InvalidAutoScalingGroupException", "status": 400},
+  {"op": "get_deployment_group", "args": {"applicationName": "fixture-app", "deploymentGroupName": "fixture-group"}, "expect": {"deploymentGroupInfo.deploymentGroupId": "${group}", "deploymentGroupInfo.deploymentConfigName": "fixture-half", "deploymentGroupInfo.computePlatform": "Server", "deploymentGroupInfo.ec2TagFilters[0].Key": "Name"}},
+  {"op": "list_deployment_groups", "args": {"applicationName": "fixture-app"}, "expect": {"applicationName": "fixture-app", "deploymentGroups": ["fixture-group"]}},
+  {"op": "list_tags_for_resource", "args": {"ResourceArn": "arn:aws:codedeploy:us-east-1:000000000000:deploymentgroup:fixture-app/fixture-group"}, "expect": {"Tags[0].Key": "stage"}},
+  {"op": "delete_deployment_config", "args": {"deploymentConfigName": "fixture-half"}, "error": "DeploymentConfigInUseException", "status": 400},
+  {"op": "create_deployment", "args": {"applicationName": "fixture-app", "deploymentGroupName": "fixture-group", "revision": {"revisionType": "GitHub", "gitHubLocation": {"repository": "o/r", "commitId": "abc"}}}, "error": "InvalidRevisionException", "status": 400},
+  {"op": "create_deployment", "args": {"applicationName": "fixture-app", "deploymentGroupName": "fixture-group", "description": "fixture", "revision": {"revisionType": "S3", "s3Location": {"bucket": "fixture-artifacts", "key": "web.zip", "bundleType": "zip"}}}, "save": {"deployment": "deploymentId"}},
+  {"op": "create_deployment", "args": {"applicationName": "fixture-app", "deploymentGroupName": "fixture-group", "revision": {"revisionType": "S3", "s3Location": {"bucket": "fixture-artifacts", "key": "web.zip", "bundleType": "zip"}}}, "error": "DeploymentLimitExceededException", "status": 400},
+  {"op": "list_deployments", "args": {"applicationName": "fixture-app", "deploymentGroupName": "fixture-group"}, "expect": {"deployments": ["${deployment}"]}},
+  {"op": "batch_get_deployments", "args": {"deploymentIds": ["${deployment}"]}, "expect": {"deploymentsInfo[0].deploymentId": "${deployment}", "deploymentsInfo[0].deploymentConfigName": "fixture-half"}},
+  {"op": "get_deployment", "args": {"deploymentId": "${deployment}"}, "expect": {"deploymentInfo.description": "fixture", "deploymentInfo.creator": "user", "deploymentInfo.revision.s3Location.key": "web.zip"}, "until": {"deploymentInfo.status": "Failed"}},
+  {"op": "get_deployment", "args": {"deploymentId": "${deployment}"}, "expect": {"deploymentInfo.errorInformation.code": "NO_INSTANCES", "deploymentInfo.autoRollbackConfiguration.enabled": true}},
+  {"op": "stop_deployment", "args": {"deploymentId": "${deployment}"}, "error": "DeploymentAlreadyCompletedException", "status": 400},
+  {"op": "create_deployment", "args": {"applicationName": "fixture-app", "deploymentGroupName": "fixture-group", "revision": {"revisionType": "S3", "s3Location": {"bucket": "fixture-artifacts", "key": "web.zip", "bundleType": "zip"}}}, "save": {"second": "deploymentId"}},
+  {"op": "stop_deployment", "args": {"deploymentId": "${second}", "autoRollbackEnabled": true}, "expect": {"status": "Succeeded"}},
+  {"op": "get_deployment", "args": {"deploymentId": "${second}"}, "expect": {"deploymentInfo.status": "Stopped"}},
+  {"op": "get_deployment_group", "args": {"applicationName": "fixture-app", "deploymentGroupName": "fixture-group"}, "expect": {"deploymentGroupInfo.lastAttemptedDeployment.deploymentId": "${second}", "deploymentGroupInfo.lastAttemptedDeployment.status": "Stopped"}},
+  {"op": "update_deployment_group", "args": {"applicationName": "fixture-app", "currentDeploymentGroupName": "fixture-group"}, "error": "UnknownOperationException", "status": 501},
+  {"op": "get_deployment", "args": {"deploymentId": "d-ZZZZZZZZZ"}, "error": "DeploymentDoesNotExistException", "status": 400},
   {"op": "get_application", "args": {"applicationName": "missing"}, "error": "ApplicationDoesNotExistException"}
  ],
  "isolation": [
-  {"op": "list_applications", "args": {}, "expect": {"applications#count": 0}}
+  {"op": "list_applications", "args": {}, "expect": {"applications#count": 0}},
+  {"op": "list_deployments", "args": {}, "expect": {"deployments#count": 0}}
  ],
  "after_restart": [
   {"op": "get_application", "args": {"applicationName": "fixture-app"}, "expect": {"application.applicationId": "${app}"}},
-  {"op": "get_deployment_config", "args": {"deploymentConfigName": "fixture-half"}, "expect": {"deploymentConfigInfo.minimumHealthyHosts.type": "FLEET_PERCENT"}}
+  {"op": "get_deployment_config", "args": {"deploymentConfigName": "fixture-half"}, "expect": {"deploymentConfigInfo.minimumHealthyHosts.type": "FLEET_PERCENT"}},
+  {"op": "get_deployment_group", "args": {"applicationName": "fixture-app", "deploymentGroupName": "fixture-group"}, "expect": {"deploymentGroupInfo.deploymentGroupId": "${group}"}},
+  {"op": "get_deployment", "args": {"deploymentId": "${deployment}"}, "expect": {"deploymentInfo.status": "Failed", "deploymentInfo.errorInformation.code": "NO_INSTANCES"}},
+  {"op": "get_deployment", "args": {"deploymentId": "${second}"}, "expect": {"deploymentInfo.status": "Stopped"}},
+  {"op": "list_deployments", "args": {"includeOnlyStatuses": ["Stopped"]}, "expect": {"deployments": ["${second}"]}}
  ],
  "cleanup": [
+  {"op": "delete_deployment_group", "args": {"applicationName": "fixture-app", "deploymentGroupName": "fixture-group"}},
+  {"op": "get_deployment", "args": {"deploymentId": "${deployment}"}, "error": "DeploymentDoesNotExistException"},
   {"op": "delete_deployment_config", "args": {"deploymentConfigName": "fixture-half"}},
   {"op": "delete_application", "args": {"applicationName": "fixture-app"}},
   {"op": "list_applications", "args": {}, "expect": {"applications#count": 0}},
-  {"op": "list_deployment_configs", "args": {}, "expect": {"deploymentConfigsList#count": 0}}
+  {"op": "list_deployment_configs", "args": {}, "expect": {"deploymentConfigsList#count": 0}},
+  {"op": "list_deployments", "args": {}, "expect": {"deployments#count": 0}}
  ]
 }

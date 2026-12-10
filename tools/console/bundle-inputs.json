@@ -39124,6 +39124,87 @@
       ],
       "format": "esm"
     },
+    "src/codedeploy-deployments.mjs": {
+      "bytes": 7797,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/codedeploy-deployments.jsx": {
+      "bytes": 14377,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/form-field/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/form-field"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/input/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/input"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/pagination/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/pagination"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/select/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/select"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/status-indicator/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/status-indicator"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/codedeploy-deployments.mjs",
+          "kind": "import-statement",
+          "original": "./codedeploy-deployments.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/wellarchitected-review.jsx": {
       "bytes": 15455,
       "imports": [
@@ -41214,7 +41295,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 88507,
+      "bytes": 88740,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -41405,6 +41486,16 @@
           "path": "src/flink-applications.jsx",
           "kind": "import-statement",
           "original": "./flink-applications.jsx"
+        },
+        {
+          "path": "src/codedeploy-deployments.jsx",
+          "kind": "import-statement",
+          "original": "./codedeploy-deployments.jsx"
+        },
+        {
+          "path": "src/codedeploy-deployments.mjs",
+          "kind": "import-statement",
+          "original": "./codedeploy-deployments.mjs"
         },
         {
           "path": "src/flink-applications.mjs",
@@ -45156,7 +45247,7 @@
           "bytesInOutput": 0
         },
         "src/main.jsx": {
-          "bytesInOutput": 60333
+          "bytesInOutput": 60344
         },
         "node_modules/@cloudscape-design/global-styles/index.css": {
           "bytesInOutput": 0
@@ -46776,7 +46867,7 @@
           "bytesInOutput": 3265
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 59795
+          "bytesInOutput": 59860
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10339
@@ -46933,6 +47024,12 @@
         },
         "src/flink-applications.mjs": {
           "bytesInOutput": 2647
+        },
+        "src/codedeploy-deployments.jsx": {
+          "bytesInOutput": 11214
+        },
+        "src/codedeploy-deployments.mjs": {
+          "bytesInOutput": 3716
         },
         "src/wellarchitected-review.jsx": {
           "bytesInOutput": 12271
@@ -47175,34 +47272,34 @@
           "bytesInOutput": 8320
         },
         "src/sns.jsx": {
-          "bytesInOutput": 17018
+          "bytesInOutput": 17024
         },
         "src/sns-client.mjs": {
-          "bytesInOutput": 3842
+          "bytesInOutput": 3844
         },
         "src/sns.css": {
           "bytesInOutput": 0
         },
         "src/ssm-documents.jsx": {
-          "bytesInOutput": 7482
+          "bytesInOutput": 7483
         },
         "src/ssm-document-client.mjs": {
-          "bytesInOutput": 3411
+          "bytesInOutput": 3419
         },
         "src/ssm-documents.css": {
           "bytesInOutput": 0
         },
         "src/ssm-inventory.jsx": {
-          "bytesInOutput": 4399
+          "bytesInOutput": 4400
         },
         "src/support-console.jsx": {
-          "bytesInOutput": 14854
+          "bytesInOutput": 14859
         },
         "src/cognito-password.jsx": {
-          "bytesInOutput": 8546
+          "bytesInOutput": 8547
         },
         "src/simpledb.jsx": {
-          "bytesInOutput": 18922
+          "bytesInOutput": 18927
         },
         "src/simpledb-client.mjs": {
           "bytesInOutput": 4452
@@ -47211,10 +47308,10 @@
           "bytesInOutput": 0
         },
         "src/route53-console.jsx": {
-          "bytesInOutput": 10103
+          "bytesInOutput": 10104
         }
       },
-      "bytes": 3697184
+      "bytes": 3712220
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
