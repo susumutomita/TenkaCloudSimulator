@@ -6,6 +6,7 @@ import {useLocale} from './i18n.jsx';
 import SESMail from './ses-mail.jsx';
 import SESTemplatePreview from './ses-template-preview.jsx';
 import AccountProfile from './account-profile.jsx';
+import LicenseAssociations from './license-associations.jsx';
 import B2BIJobs from './b2bi-jobs.jsx';
 import SavingsPlans from './savings-plans.jsx';
 import ResourceSearch from './resource-explorer-search.jsx';
@@ -895,6 +896,8 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
    {dataExchangeAvailable(service) && <DataExchangeAssets key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='b2bi' && ['StartTransformerJob','GetTransformerJob'].every(op=>service.operations.includes(op)) && <B2BIJobs key={region} region={region} request={request}/>}
    {service.model==='dlm' && <DlmSchedules key={region} region={region} request={request}/>}
+   {service.model==='license-manager' && ['UpdateLicenseSpecificationsForResource','ListAssociationsForLicenseConfiguration','ListUsageForLicenseConfiguration','ListLicenseSpecificationsForResource'].every(op=>service.operations.includes(op)) &&
+    <LicenseAssociations key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='outposts' && ['GetSiteAddress','UpdateSiteAddress'].every(op=>service.operations.includes(op)) && <OutpostsSites key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='apprunner'&&appRunnerOperations.every(op=>service.operations.includes(op))&&
     <AppRunnerServices key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}

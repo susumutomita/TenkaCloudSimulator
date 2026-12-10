@@ -737,7 +737,7 @@
  {
   "model": "license-manager",
   "official": 62,
-  "operations": 8,
+  "operations": 12,
   "protocol": "json",
   "title": "AWS License Manager"
  },

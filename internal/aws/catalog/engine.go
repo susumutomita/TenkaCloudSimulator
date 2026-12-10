@@ -278,6 +278,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == "license-manager" {
+			if _, err := db.Exec(lmSchema); err != nil {
+				return nil, err
+			}
+		}
 		if spec.Model == "glacier" {
 			if _, err := db.Exec(glacierSchema); err != nil {
 				return nil, err
@@ -972,7 +977,8 @@ func (b *binding) status(code, kind string) int {
 	if b.spec.Model == arcClusterModel && code == "AccessDeniedException" {
 		return http.StatusBadRequest
 	}
-	if (b.spec.Model == "service-quotas" || b.spec.Model == "organizations") && code == "AccessDeniedException" {
+	// The License Manager API reference documents AccessDeniedException as HTTP 400.
+	if (b.spec.Model == "service-quotas" || b.spec.Model == "organizations" || b.spec.Model == "license-manager") && code == "AccessDeniedException" {
 		return http.StatusBadRequest
 	}
 	// The Cloud Control API documents this named exception as HTTP 500.

@@ -297,6 +297,121 @@
     },
     "type": "object"
    },
+   "LicenseConfigurationAssociation": {
+    "additionalProperties": false,
+    "properties": {
+     "AmiAssociationScope": {
+      "type": "string"
+     },
+     "AssociationTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "ResourceArn": {
+      "type": "string"
+     },
+     "ResourceOwnerId": {
+      "type": "string"
+     },
+     "ResourceType": {
+      "enum": [
+       "EC2_INSTANCE",
+       "EC2_HOST",
+       "EC2_AMI",
+       "RDS",
+       "SYSTEMS_MANAGER_MANAGED_INSTANCE"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "LicenseConfigurationUsage": {
+    "additionalProperties": false,
+    "properties": {
+     "AssociationTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "ConsumedLicenses": {
+      "type": "integer"
+     },
+     "ResourceArn": {
+      "type": "string"
+     },
+     "ResourceOwnerId": {
+      "type": "string"
+     },
+     "ResourceStatus": {
+      "type": "string"
+     },
+     "ResourceType": {
+      "enum": [
+       "EC2_INSTANCE",
+       "EC2_HOST",
+       "EC2_AMI",
+       "RDS",
+       "SYSTEMS_MANAGER_MANAGED_INSTANCE"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "LicenseSpecification": {
+    "additionalProperties": false,
+    "properties": {
+     "AmiAssociationScope": {
+      "type": "string"
+     },
+     "LicenseConfigurationArn": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "LicenseConfigurationArn"
+    ],
+    "type": "object"
+   },
+   "ListAssociationsForLicenseConfigurationRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "LicenseConfigurationArn": {
+      "type": "string"
+     },
+     "MaxResults": {
+      "type": "integer"
+     },
+     "NextToken": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "LicenseConfigurationArn"
+    ],
+    "type": "object"
+   },
+   "ListAssociationsForLicenseConfigurationResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "LicenseConfigurationAssociations": {
+      "items": {
+       "$ref": "#/components/schemas/LicenseConfigurationAssociation"
+      },
+      "type": "array"
+     },
+     "NextToken": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "ListLicenseConfigurationsRequest": {
     "additionalProperties": false,
     "properties": {
@@ -336,6 +451,39 @@
     },
     "type": "object"
    },
+   "ListLicenseSpecificationsForResourceRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "MaxResults": {
+      "type": "integer"
+     },
+     "NextToken": {
+      "type": "string"
+     },
+     "ResourceArn": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "ResourceArn"
+    ],
+    "type": "object"
+   },
+   "ListLicenseSpecificationsForResourceResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "LicenseSpecifications": {
+      "items": {
+       "$ref": "#/components/schemas/LicenseSpecification"
+      },
+      "type": "array"
+     },
+     "NextToken": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "ListTagsForResourceRequest": {
     "additionalProperties": false,
     "properties": {
@@ -356,6 +504,45 @@
        "$ref": "#/components/schemas/Tag"
       },
       "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "ListUsageForLicenseConfigurationRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "Filters": {
+      "items": {
+       "$ref": "#/components/schemas/Filter"
+      },
+      "type": "array"
+     },
+     "LicenseConfigurationArn": {
+      "type": "string"
+     },
+     "MaxResults": {
+      "type": "integer"
+     },
+     "NextToken": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "LicenseConfigurationArn"
+    ],
+    "type": "object"
+   },
+   "ListUsageForLicenseConfigurationResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "LicenseConfigurationUsageList": {
+      "items": {
+       "$ref": "#/components/schemas/LicenseConfigurationUsage"
+      },
+      "type": "array"
+     },
+     "NextToken": {
+      "type": "string"
      }
     },
     "type": "object"
@@ -533,11 +720,40 @@
     "additionalProperties": false,
     "properties": {},
     "type": "object"
+   },
+   "UpdateLicenseSpecificationsForResourceRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "AddLicenseSpecifications": {
+      "items": {
+       "$ref": "#/components/schemas/LicenseSpecification"
+      },
+      "type": "array"
+     },
+     "RemoveLicenseSpecifications": {
+      "items": {
+       "$ref": "#/components/schemas/LicenseSpecification"
+      },
+      "type": "array"
+     },
+     "ResourceArn": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "ResourceArn"
+    ],
+    "type": "object"
+   },
+   "UpdateLicenseSpecificationsForResourceResponse": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
    }
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official AWS License Manager API (2018-08-01). Every other official operation returns HTTP 501 UnknownOperationException. License configurations are stored metadata: no instance, host, AMI or database is discovered, associated or counted, license rules and product information filters are not evaluated, so ConsumedLicenses stays 0 and the consumed and managed resource summaries stay empty. ListLicenseConfigurations selects by LicenseConfigurationArns only and refuses Filters; a missing ARN is refused instead of omitted. Seller-issued licenses, grants, tokens, checkouts, report generators, conversion tasks, asset groups, inventory and service settings return UnknownOperationException with HTTP 501.",
+  "description": "Bounded simulator subset of the official AWS License Manager API (2018-08-01). Every other official operation returns HTTP 501 UnknownOperationException. License configurations are stored in each Region (at most 25, the documented default quota) and are named only by their ARN. No instance, host, AMI or database is discovered or launched, and license rules, product information filters, DisassociateWhenNotFound and LicenseExpiry are stored but never evaluated. UpdateLicenseSpecificationsForResource records synthetic associations: the caller names an EC2 instance ARN of this account and Region or an AMI ARN of this Region, and the simulator does not check that the resource exists. Each associated instance counts as one running instance consuming one license; an AMI consumes none. Instances are associated only with configurations that count Instance and have no license rules, because the simulator knows no vCPU, core, socket or tenancy. Hosts, RDS and Systems Manager resources are refused with InvalidParameterValueException. Removals apply before additions in one transaction, and a refused request changes nothing. A deactivated configuration accepts no new association; one that is already associated or not associated, a repeated configuration, an empty request and more than 10 configurations on one resource (the documented quota) are refused with InvalidParameterValueException; at most 10,000 associations per Region are stored (a simulator bound). With LicenseCountHardLimit and LicenseCount set, an instance that would exceed the count is refused with LicenseUsageException; a soft limit lets ConsumedLicenses exceed LicenseCount. Lowering LicenseCount later is accepted and only blocks new instances. ConsumedLicenses and the consumed and managed resource summaries are derived from the stored associations on each read. DeleteLicenseConfiguration refuses a configuration with associations, and deactivating one or adding license rules to one with associated instances is refused, both with InvalidParameterValueException. ListUsageForLicenseConfiguration lists instances only and omits ResourceStatus; its filters resourceArn, resourceType and resourceAccount take exactly one value (FilterLimitExceededException otherwise). AmiAssociationScope accepts cross-account for an AMI and is stored without effect, as the simulator has one account. The three association list operations page in association order with an opaque NextToken bound to the operation, Region and request; a page holds MaxResults and at most 100 items (the simulator's choice, as the API reference states no bound). CreateLicenseConfiguration, ListLicenseConfigurations and ListLicenseSpecificationsForResource are authorized on \"*\"; ListLicenseSpecificationsForResource returns an empty list for a resource without associations; the others are authorized on the license configuration, as the service authorization reference lists. AccessDeniedException is returned with HTTP 400, as the API reference documents. ListLicenseConfigurations selects by LicenseConfigurationArns only and refuses Filters; a missing ARN is refused instead of omitted. Seller-issued licenses, grants, tokens, checkouts, report generators, conversion tasks, asset groups, inventory, failure history and service settings return UnknownOperationException with HTTP 501.",
   "title": "AWS License Manager (simulator catalog)",
   "version": "2018-08-01"
  },
@@ -557,11 +773,15 @@
         "AWSLicenseManager.CreateLicenseConfiguration",
         "AWSLicenseManager.DeleteLicenseConfiguration",
         "AWSLicenseManager.GetLicenseConfiguration",
+        "AWSLicenseManager.ListAssociationsForLicenseConfiguration",
         "AWSLicenseManager.ListLicenseConfigurations",
+        "AWSLicenseManager.ListLicenseSpecificationsForResource",
         "AWSLicenseManager.ListTagsForResource",
+        "AWSLicenseManager.ListUsageForLicenseConfiguration",
         "AWSLicenseManager.TagResource",
         "AWSLicenseManager.UntagResource",
-        "AWSLicenseManager.UpdateLicenseConfiguration"
+        "AWSLicenseManager.UpdateLicenseConfiguration",
+        "AWSLicenseManager.UpdateLicenseSpecificationsForResource"
        ],
        "type": "string"
       }
@@ -583,12 +803,24 @@
          "summary": "X-Amz-Target: AWSLicenseManager.GetLicenseConfiguration",
          "value": {}
         },
+        "ListAssociationsForLicenseConfiguration": {
+         "summary": "X-Amz-Target: AWSLicenseManager.ListAssociationsForLicenseConfiguration",
+         "value": {}
+        },
         "ListLicenseConfigurations": {
          "summary": "X-Amz-Target: AWSLicenseManager.ListLicenseConfigurations",
          "value": {}
         },
+        "ListLicenseSpecificationsForResource": {
+         "summary": "X-Amz-Target: AWSLicenseManager.ListLicenseSpecificationsForResource",
+         "value": {}
+        },
         "ListTagsForResource": {
          "summary": "X-Amz-Target: AWSLicenseManager.ListTagsForResource",
+         "value": {}
+        },
+        "ListUsageForLicenseConfiguration": {
+         "summary": "X-Amz-Target: AWSLicenseManager.ListUsageForLicenseConfiguration",
          "value": {}
         },
         "TagResource": {
@@ -601,6 +833,10 @@
         },
         "UpdateLicenseConfiguration": {
          "summary": "X-Amz-Target: AWSLicenseManager.UpdateLicenseConfiguration",
+         "value": {}
+        },
+        "UpdateLicenseSpecificationsForResource": {
+         "summary": "X-Amz-Target: AWSLicenseManager.UpdateLicenseSpecificationsForResource",
          "value": {}
         }
        },
@@ -647,7 +883,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official AWS License Manager API (2018-08-01). Every other official operation returns HTTP 501 UnknownOperationException. License configurations are stored metadata: no instance, host, AMI or database is discovered, associated or counted, license rules and product information filters are not evaluated, so ConsumedLicenses stays 0 and the consumed and managed resource summaries stay empty. ListLicenseConfigurations selects by LicenseConfigurationArns only and refuses Filters; a missing ARN is refused instead of omitted. Seller-issued licenses, grants, tokens, checkouts, report generators, conversion tasks, asset groups, inventory and service settings return UnknownOperationException with HTTP 501.",
+   "description": "Bounded simulator subset of the official AWS License Manager API (2018-08-01). Every other official operation returns HTTP 501 UnknownOperationException. License configurations are stored in each Region (at most 25, the documented default quota) and are named only by their ARN. No instance, host, AMI or database is discovered or launched, and license rules, product information filters, DisassociateWhenNotFound and LicenseExpiry are stored but never evaluated. UpdateLicenseSpecificationsForResource records synthetic associations: the caller names an EC2 instance ARN of this account and Region or an AMI ARN of this Region, and the simulator does not check that the resource exists. Each associated instance counts as one running instance consuming one license; an AMI consumes none. Instances are associated only with configurations that count Instance and have no license rules, because the simulator knows no vCPU, core, socket or tenancy. Hosts, RDS and Systems Manager resources are refused with InvalidParameterValueException. Removals apply before additions in one transaction, and a refused request changes nothing. A deactivated configuration accepts no new association; one that is already associated or not associated, a repeated configuration, an empty request and more than 10 configurations on one resource (the documented quota) are refused with InvalidParameterValueException; at most 10,000 associations per Region are stored (a simulator bound). With LicenseCountHardLimit and LicenseCount set, an instance that would exceed the count is refused with LicenseUsageException; a soft limit lets ConsumedLicenses exceed LicenseCount. Lowering LicenseCount later is accepted and only blocks new instances. ConsumedLicenses and the consumed and managed resource summaries are derived from the stored associations on each read. DeleteLicenseConfiguration refuses a configuration with associations, and deactivating one or adding license rules to one with associated instances is refused, both with InvalidParameterValueException. ListUsageForLicenseConfiguration lists instances only and omits ResourceStatus; its filters resourceArn, resourceType and resourceAccount take exactly one value (FilterLimitExceededException otherwise). AmiAssociationScope accepts cross-account for an AMI and is stored without effect, as the simulator has one account. The three association list operations page in association order with an opaque NextToken bound to the operation, Region and request; a page holds MaxResults and at most 100 items (the simulator's choice, as the API reference states no bound). CreateLicenseConfiguration, ListLicenseConfigurations and ListLicenseSpecificationsForResource are authorized on \"*\"; ListLicenseSpecificationsForResource returns an empty list for a resource without associations; the others are authorized on the license configuration, as the service authorization reference lists. AccessDeniedException is returned with HTTP 400, as the API reference documents. ListLicenseConfigurations selects by LicenseConfigurationArns only and refuses Filters; a missing ARN is refused instead of omitted. Seller-issued licenses, grants, tokens, checkouts, report generators, conversion tasks, asset groups, inventory, failure history and service settings return UnknownOperationException with HTTP 501.",
    "name": "AWS License Manager"
   }
  ],

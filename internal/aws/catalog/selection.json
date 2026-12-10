@@ -1642,11 +1642,15 @@
     "CreateLicenseConfiguration",
     "DeleteLicenseConfiguration",
     "GetLicenseConfiguration",
+    "ListAssociationsForLicenseConfiguration",
     "ListLicenseConfigurations",
+    "ListLicenseSpecificationsForResource",
     "ListTagsForResource",
+    "ListUsageForLicenseConfiguration",
     "TagResource",
     "UntagResource",
-    "UpdateLicenseConfiguration"
+    "UpdateLicenseConfiguration",
+    "UpdateLicenseSpecificationsForResource"
   ],
   "location": [
     "CreateGeofenceCollection",

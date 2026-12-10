@@ -1,0 +1,113 @@
+// Requests and response checks of the AWS License Manager association panel.
+// The panel sends the same json-1.1 operations an SDK sends and shows only
+// what they return.
+
+export const lmTarget = 'AWSLicenseManager';
+export const lmPageSize = 20;
+export const lmPageLimit = 50;
+
+export function lmRequest(operation, region, input = {}) {
+  return {path: '/', options: {method: 'POST', headers: {
+    'Content-Type': 'application/x-amz-json-1.1', 'X-Amz-Target': lmTarget + '.' + operation,
+    'X-Simulator-Service': 'license-manager', 'X-Simulator-Region': region}, body: JSON.stringify(input)}};
+}
+
+// lmCall sends one operation and returns its parsed output. A success with an
+// empty body (UpdateLicenseSpecificationsForResource) is an empty object; a
+// failure raises the service's message.
+export async function lmCall(request, region, operation, input, signal) {
+  const {path, options} = lmRequest(operation, region, input);
+  const response = await request(path, {...options, signal});
+  const text = await response.text();
+  let output = {};
+  if (text) {
+    try { output = JSON.parse(text); } catch { throw Error('Invalid License Manager ' + operation + ' response.'); }
+  }
+  if (response.ok === false) throw Error(output.message || output.Message || 'HTTP ' + response.status);
+  return output;
+}
+
+// lmPage reads one page. The first page sends no NextToken; a later page sends
+// exactly the token the previous page returned.
+export async function lmPage(request, region, operation, member, input, token, signal) {
+  const body = {...input, MaxResults: lmPageSize};
+  if (token) body.NextToken = token;
+  const output = await lmCall(request, region, operation, body, signal);
+  if (!Array.isArray(output?.[member])) throw Error('Invalid License Manager ' + operation + ' response.');
+  if (output.NextToken !== undefined && (typeof output.NextToken !== 'string' || !output.NextToken))
+    throw Error('Invalid License Manager ' + operation + ' token.');
+  return {items: output[member], next: output.NextToken || ''};
+}
+
+// lmAll follows NextToken until the service stops sending one. A list that
+// still has a token after lmPageLimit pages is reported as truncated.
+export async function lmAll(request, region, operation, member, input, signal) {
+  const items = [];
+  let token = '';
+  for (let page = 0; page < lmPageLimit; page += 1) {
+    const result = await lmPage(request, region, operation, member, input, token, signal);
+    items.push(...result.items);
+    token = result.next;
+    if (!token) return {items, truncated: false};
+  }
+  return {items, truncated: true};
+}
+
+// The pager keeps the token of every page it reached, so Previous returns to
+// exactly the page it came from and the first page stays tokenless.
+export function pagerStart() { return {tokens: [''], index: 0}; }
+export function pagerNext(pager, next) {
+  if (!next) return pager;
+  const tokens = pager.tokens.slice(0, pager.index + 1).concat(next);
+  return {tokens, index: pager.index + 1};
+}
+export function pagerPrevious(pager) {
+  return pager.index > 0 ? {tokens: pager.tokens, index: pager.index - 1} : pager;
+}
+
+const types = new Set(['EC2_INSTANCE', 'EC2_AMI', 'EC2_HOST', 'RDS', 'SYSTEMS_MANAGER_MANAGED_INSTANCE']);
+
+// associationRows checks ListAssociationsForLicenseConfiguration items.
+// AssociationTime is epoch seconds on the wire.
+export function associationRows(items) {
+  return items.map(item => {
+    if (typeof item?.ResourceArn !== 'string' || !types.has(item.ResourceType) || !Number.isFinite(item.AssociationTime))
+      throw Error('Invalid License Manager association.');
+    return {resource: item.ResourceArn, type: item.ResourceType, owner: item.ResourceOwnerId || '',
+      scope: item.AmiAssociationScope || '', time: new Date(item.AssociationTime * 1000).toISOString()};
+  });
+}
+
+export function usageRows(items) {
+  return associationRows(items).map((row, i) => {
+    const consumed = items[i].ConsumedLicenses;
+    if (!Number.isInteger(consumed)) throw Error('Invalid License Manager usage.');
+    return {...row, consumed};
+  });
+}
+
+export function specificationRows(items) {
+  return items.map(item => {
+    if (typeof item?.LicenseConfigurationArn !== 'string') throw Error('Invalid License Manager license specification.');
+    return {configuration: item.LicenseConfigurationArn, scope: item.AmiAssociationScope || ''};
+  });
+}
+
+// consumptionFacts projects GetLicenseConfiguration onto what the panel shows.
+export function consumptionFacts(output) {
+  if (typeof output?.LicenseConfigurationArn !== 'string' || !Number.isInteger(output.ConsumedLicenses))
+    throw Error('Invalid License Manager license configuration.');
+  const limit = Number.isInteger(output.LicenseCount) ? output.LicenseCount : null;
+  return {
+    arn: output.LicenseConfigurationArn, name: output.Name || '', counting: output.LicenseCountingType || '',
+    status: output.Status || '', consumed: output.ConsumedLicenses, limit, hard: output.LicenseCountHardLimit === true,
+    exceeded: limit !== null && output.ConsumedLicenses > limit,
+  };
+}
+
+// specificationInput builds the UpdateLicenseSpecificationsForResource body
+// for one configuration and one resource.
+export function specificationInput(mode, resource, configuration) {
+  const member = mode === 'remove' ? 'RemoveLicenseSpecifications' : 'AddLicenseSpecifications';
+  return {ResourceArn: resource.trim(), [member]: [{LicenseConfigurationArn: configuration}]};
+}
