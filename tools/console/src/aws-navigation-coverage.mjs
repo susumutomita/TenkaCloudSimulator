@@ -65,6 +65,7 @@ export const AWS_NAVIGATION_COVERAGE = Object.freeze([
 
   product('budgets', 'AWS Budgets', 'cloud-financial-management', model('budgets', 'DescribeBudgets')),
   product('cost-explorer', 'AWS Cost Explorer', 'cloud-financial-management', model('ce', 'GetCostAndUsage', 'catalog-panel')),
+  product('savings-plans', 'Savings Plans', 'cloud-financial-management', model('savingsplans', 'DescribeSavingsPlans', 'catalog-panel')),
   // Data Exports contains the Legacy CUR export, but its two simulator
   // model bindings differ in Region and delivery behavior.
   // https://docs.aws.amazon.com/cur/latest/userguide/dataexports-manage.html
