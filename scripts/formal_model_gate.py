@@ -9511,3 +9511,48 @@ REQUIRED_SOURCE_SCOPES['SavingsPlanPurchase'] = {
     'tools/console/bundle-inputs.json',
     'tools/console/test/savings-plans.test.mjs',
 }
+
+# AWS Global Accelerator listeners and endpoint groups: parents, ports, quotas and refusal frames.
+BASE_MODELS.add('GlobalAcceleratorListeners')
+BASE_INVARIANTS['GlobalAcceleratorListeners'] = {
+    'TypeOK',
+    'ListenerParent',
+    'GroupParent',
+    'OneGroupPerRegion',
+    'UniquePorts',
+    'EndpointQuota',
+    'OverridesOutsideListeners',
+    'FailedWriteFrame',
+}
+REQUIRED_MUTANTS['GlobalAcceleratorListeners'] = {
+    'UnknownOutcome',
+    'ListenerOnCustomAccelerator',
+    'DeleteAcceleratorWithListeners',
+    'DeleteListenerWithGroups',
+    'SecondGroupInRegion',
+    'OverlappingListenerPorts',
+    'UpdateIntoOverlap',
+    'EndpointOverQuota',
+    'OverrideIntoListenerPort',
+    'ListenerCoversOverride',
+    'UpdateCoversOverride',
+    'WriteWithoutPermission',
+}
+REQUIRED_SOURCE_SCOPES['GlobalAcceleratorListeners'] = {
+    'internal/aws/catalog/globalaccelerator.go',
+    'internal/aws/catalog/globalaccelerator_test.go',
+    'internal/aws/catalog/services_network.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/globalaccelerator.json',
+    'internal/server/apidocs/catalog/globalaccelerator.json',
+    'test/e2e/catalog_fixtures/globalaccelerator.json',
+    'test/e2e/global_accelerator_listeners.py',
+    'tools/console/src/global-accelerator.jsx',
+    'tools/console/src/global-accelerator.mjs',
+    'tools/console/test/global-accelerator.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}

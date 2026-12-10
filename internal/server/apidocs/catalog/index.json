@@ -569,7 +569,7 @@
  {
   "model": "globalaccelerator",
   "official": 56,
-  "operations": 18,
+  "operations": 30,
   "protocol": "json",
   "title": "AWS Global Accelerator"
  },

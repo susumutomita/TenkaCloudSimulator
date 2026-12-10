@@ -203,6 +203,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == gaModel {
+			if _, err := db.Exec(gaSchema); err != nil {
+				return nil, err
+			}
+		}
 		if spec.Model == arcConfigModel || spec.Model == arcClusterModel {
 			if _, err := db.Exec(arcSchema); err != nil {
 				return nil, err
@@ -972,7 +977,8 @@ func (b *binding) status(code, kind string) int {
 	if b.spec.Model == arcClusterModel && code == "AccessDeniedException" {
 		return http.StatusBadRequest
 	}
-	if (b.spec.Model == "service-quotas" || b.spec.Model == "organizations") && code == "AccessDeniedException" {
+	// The Global Accelerator API reference documents AccessDeniedException as HTTP 400.
+	if (b.spec.Model == "service-quotas" || b.spec.Model == "organizations" || b.spec.Model == gaModel) && code == "AccessDeniedException" {
 		return http.StatusBadRequest
 	}
 	// The Cloud Control API documents this named exception as HTTP 500.

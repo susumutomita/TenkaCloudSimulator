@@ -54028,6 +54028,175 @@
           "expect_invariant": "StoredStateOnlyByRequests"
         }
       ]
+    },
+    {
+      "id": "GlobalAcceleratorListeners",
+      "model": "formal/GlobalAcceleratorListeners.tla",
+      "config": "formal/GlobalAcceleratorListeners.cfg",
+      "bounds": "One standard and one custom routing accelerator, two listeners holding one port each out of three, one endpoint group Region, an endpoint quota of one, port overrides with one endpoint port, and an authorized or denied, valid or invalid outcome for every request.",
+      "properties": [
+        "TypeOK",
+        "ListenerParent",
+        "GroupParent",
+        "OneGroupPerRegion",
+        "UniquePorts",
+        "EndpointQuota",
+        "OverridesOutsideListeners",
+        "FailedWriteFrame"
+      ],
+      "limits": "The finite model checks parent existence for listeners and endpoint groups, one endpoint group per listener and Region, port uniqueness per accelerator, the endpoint quota, endpoint ports of port overrides outside listener ports, and that a refused request changes nothing. It abstracts port ranges to single ports, the listener quota, health check settings, weights, traffic dials, idempotency tokens, paging, the HTTP wire and SQLite, which the native Go tests and the boto3 script exercise. No health check or route selection exists to model.",
+      "source_scope": [
+        "internal/aws/catalog/globalaccelerator.go",
+        "internal/aws/catalog/globalaccelerator_test.go",
+        "internal/aws/catalog/services_network.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/globalaccelerator.json",
+        "internal/server/apidocs/catalog/globalaccelerator.json",
+        "test/e2e/catalog_fixtures/globalaccelerator.json",
+        "test/e2e/global_accelerator_listeners.py",
+        "tools/console/src/global-accelerator.jsx",
+        "tools/console/src/global-accelerator.mjs",
+        "tools/console/test/global-accelerator.test.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "UnknownOutcome",
+          "edits": [
+            {
+              "old": "THEN \"ok\" ELSE \"refused\"",
+              "new": "THEN \"done\" ELSE \"refused\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        },
+        {
+          "id": "ListenerOnCustomAccelerator",
+          "edits": [
+            {
+              "old": "st.acc[a] /\\ Kind[a] = \"standard\" /\\ ~PortTaken(a, p, l)",
+              "new": "st.acc[a] /\\ TRUE /\\ ~PortTaken(a, p, l)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ListenerParent"
+        },
+        {
+          "id": "DeleteAcceleratorWithListeners",
+          "edits": [
+            {
+              "old": "Step(permit, st.acc[a] /\\ ~\\E m \\in L : Live(m) /\\ st.lis[m].acc = a,",
+              "new": "Step(permit, st.acc[a],",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ListenerParent"
+        },
+        {
+          "id": "DeleteListenerWithGroups",
+          "edits": [
+            {
+              "old": "Step(permit, Live(l) /\\ st.grp[l].n = 0, [st EXCEPT !.lis[l] = NoListener])",
+              "new": "Step(permit, Live(l), [st EXCEPT !.lis[l] = NoListener])",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "GroupParent"
+        },
+        {
+          "id": "SecondGroupInRegion",
+          "edits": [
+            {
+              "old": "Step(permit, Live(l) /\\ st.grp[l].n = 0, [st EXCEPT !.grp[l].n",
+              "new": "Step(permit, Live(l), [st EXCEPT !.grp[l].n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OneGroupPerRegion"
+        },
+        {
+          "id": "OverlappingListenerPorts",
+          "edits": [
+            {
+              "old": "Kind[a] = \"standard\" /\\ ~PortTaken(a, p, l)",
+              "new": "Kind[a] = \"standard\" /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UniquePorts"
+        },
+        {
+          "id": "UpdateIntoOverlap",
+          "edits": [
+            {
+              "old": "Live(l) /\\ ~PortTaken(st.lis[l].acc, p, l)",
+              "new": "Live(l) /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UniquePorts"
+        },
+        {
+          "id": "EndpointOverQuota",
+          "edits": [
+            {
+              "old": "st.grp[l].eps < MaxEndpoints",
+              "new": "st.grp[l].eps < 2",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "EndpointQuota"
+        },
+        {
+          "id": "OverrideIntoListenerPort",
+          "edits": [
+            {
+              "old": " /\\ ~ListenerPortIn(st.lis[l].acc, e)",
+              "new": "",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OverridesOutsideListeners"
+        },
+        {
+          "id": "ListenerCoversOverride",
+          "edits": [
+            {
+              "old": "~PortTaken(a, p, l) /\\ ~OverrideUses(a, p)",
+              "new": "~PortTaken(a, p, l)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OverridesOutsideListeners"
+        },
+        {
+          "id": "UpdateCoversOverride",
+          "edits": [
+            {
+              "old": " /\\ ~OverrideUses(st.lis[l].acc, p),",
+              "new": ",",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OverridesOutsideListeners"
+        },
+        {
+          "id": "WriteWithoutPermission",
+          "edits": [
+            {
+              "old": "st' = IF permit /\\ valid THEN next ELSE st",
+              "new": "st' = IF valid THEN next ELSE st",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        }
+      ]
     }
   ]
 }
