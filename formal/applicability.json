@@ -141,7 +141,7 @@
     },
     {
       "path": "internal/aws/catalog/arc_test.go",
-      "sha256": "e8ba3fca9cbbbf15498fc392ecd1adb16c80b79c2f6d6387ea1a3730c983cea5",
+      "sha256": "03df700ffb049d351001e2e34da536fc267c4533978f93e47fa75c9629afb83b",
       "disposition": "modeled",
       "reason": "Native tests of wire shapes, refusals without side effects, quotas, IAM, pagination, restart, storage faults and legacy rows.",
       "models": [
