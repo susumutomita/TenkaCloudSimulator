@@ -51165,6 +51165,126 @@
           "expect_invariant": "MigrationComplete"
         }
       ]
+    },
+    {
+      "id": "IncidentManagerRecords",
+      "model": "formal/IncidentManagerRecords.tla",
+      "config": "formal/IncidentManagerRecords.cfg",
+      "bounds": "One replication set with deletion protection, two incident slots, three dedupe choices (two shared strings and none), at most two timeline events on the first incident, an authorization-and-validation outcome for every request, and a reopen attempt.",
+      "properties": [
+        "TypeOK",
+        "NeedsReplicationSet",
+        "OneOpenPerDedupe",
+        "FailedWriteFrame",
+        "AbsorbedStartChangesNothing",
+        "ResolvedStaysResolved",
+        "DeleteClearsAllData",
+        "ProtectionSurvivesDelete",
+        "EventsNeedIncident"
+      ],
+      "limits": "The finite model checks the replication set prerequisite, deduplication into an open incident, that a resolved incident is never reopened, deletion protection, deletion of all data with the replication set, the timeline bound and unchanged state after a refused request. It abstracts the HTTP wire, SQLite, client tokens, related items, tags, pagination, the engine clock and the console, which native tests, SDK scripts and the panel unit test exercise.",
+      "source_scope": [
+        "internal/aws/catalog/ssm_incidents.go",
+        "internal/aws/catalog/ssm_incidents_test.go",
+        "internal/aws/catalog/services_ops.go",
+        "internal/aws/catalog/services_ops_test.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/ssm-incidents.json",
+        "internal/server/apidocs/catalog/ssm-incidents.json",
+        "internal/server/apidocs/catalog/index.json",
+        "test/e2e/catalog_fixtures/ssm-incidents.json",
+        "tools/console/src/incident-manager.jsx",
+        "tools/console/src/incident-manager.mjs",
+        "tools/console/src/catalog.jsx",
+        "tools/console/test/incident-manager.test.mjs",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "StartWithoutReplicationSet",
+          "edits": [
+            {
+              "old": "startOk == ok /\\ db.set /\\ (",
+              "new": "startOk == ok /\\ (",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NeedsReplicationSet"
+        },
+        {
+          "id": "SkipDeduplication",
+          "edits": [
+            {
+              "old": "dup == d # \"u\" /\\",
+              "new": "dup == FALSE /\\",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OneOpenPerDedupe"
+        },
+        {
+          "id": "AllowReopenAsSuccess",
+          "edits": [
+            {
+              "old": "[] k=\"reopen\" -> FALSE",
+              "new": "[] k=\"reopen\" -> ok",
+              "count": 1
+            },
+            {
+              "old": "[] k=\"reopen\" -> db",
+              "new": "[] k=\"reopen\" -> IF db.st1=\"resolved\" THEN [db EXCEPT !.st1=\"open\"] ELSE db",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ResolvedStaysResolved"
+        },
+        {
+          "id": "DeleteProtectedSet",
+          "edits": [
+            {
+              "old": "[] OTHER -> ok /\\ db.set /\\ ~db.prot",
+              "new": "[] OTHER -> ok /\\ db.set",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ProtectionSurvivesDelete"
+        },
+        {
+          "id": "KeepDataWhenSetDeleted",
+          "edits": [
+            {
+              "old": "[] OTHER -> Empty",
+              "new": "[] OTHER -> [Empty EXCEPT !.dd1=db.dd1]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeleteClearsAllData"
+        },
+        {
+          "id": "CommitRefusedStart",
+          "edits": [
+            {
+              "old": "[] k=\"start\" -> startOk",
+              "new": "[] k=\"start\" -> startOk \\/ ~ok",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NeedsReplicationSet"
+        },
+        {
+          "id": "ExceedEventBound",
+          "edits": [
+            {
+              "old": "db.ev<2",
+              "new": "db.ev<3",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        }
+      ]
     }
   ]
 }

@@ -8629,3 +8629,43 @@ REQUIRED_SOURCE_SCOPES['PollyLexicons'] = {
     'tools/console/bundle-digests.json',
     'tools/console/bundle-inputs.json',
 }
+
+BASE_MODELS.add('IncidentManagerRecords')
+BASE_INVARIANTS['IncidentManagerRecords'] = {
+    'TypeOK',
+    'NeedsReplicationSet',
+    'OneOpenPerDedupe',
+    'FailedWriteFrame',
+    'AbsorbedStartChangesNothing',
+    'ResolvedStaysResolved',
+    'DeleteClearsAllData',
+    'ProtectionSurvivesDelete',
+    'EventsNeedIncident',
+}
+REQUIRED_MUTANTS['IncidentManagerRecords'] = {
+    'StartWithoutReplicationSet',
+    'SkipDeduplication',
+    'AllowReopenAsSuccess',
+    'DeleteProtectedSet',
+    'KeepDataWhenSetDeleted',
+    'CommitRefusedStart',
+    'ExceedEventBound',
+}
+REQUIRED_SOURCE_SCOPES['IncidentManagerRecords'] = {
+    'internal/aws/catalog/ssm_incidents.go',
+    'internal/aws/catalog/ssm_incidents_test.go',
+    'internal/aws/catalog/services_ops.go',
+    'internal/aws/catalog/services_ops_test.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/ssm-incidents.json',
+    'internal/server/apidocs/catalog/ssm-incidents.json',
+    'internal/server/apidocs/catalog/index.json',
+    'test/e2e/catalog_fixtures/ssm-incidents.json',
+    'tools/console/src/incident-manager.jsx',
+    'tools/console/src/incident-manager.mjs',
+    'tools/console/src/catalog.jsx',
+    'tools/console/test/incident-manager.test.mjs',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}
