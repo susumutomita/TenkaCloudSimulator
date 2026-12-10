@@ -12,7 +12,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
 import Table from '@cloudscape-design/components/table';
 import {useLocale} from './i18n.jsx';
-import {acceleratorRows, gaAll, gaCall, gaEndpointIds, gaErrorMessages, gaErrorState, gaPortRanges, gaRegion, groupRows, listenerRows} from './global-accelerator.mjs';
+import {gaCall, gaEndpointIds, gaErrorMessages, gaErrorState, gaKeep, gaLoadList, gaPortRanges, gaRegion} from './global-accelerator.mjs';
 
 const exact = value => <code style={{overflowWrap: 'anywhere'}}>{value}</code>;
 const regions = ['us-east-1', 'us-west-2', 'ap-northeast-1', 'eu-west-1'];
@@ -35,41 +35,25 @@ export default function GlobalAcceleratorListeners({request, onPending}) {
 
   useEffect(() => {
     const controller = new AbortController();
-    report('accelerators', '');
-    (async () => {
-      const found = await gaAll(request, gaRegion, 'ListAccelerators', 'Accelerators', {}, controller.signal);
-      if (controller.signal.aborted) return;
-      const rows = acceleratorRows(found.items);
-      setAccelerators({rows, truncated: found.truncated});
-      if (!rows.some(row => row.arn === accelerator)) setAccelerator(rows[0]?.arn || '');
-    })().catch(cause => { if (!controller.signal.aborted) report('accelerators', cause.message); });
+    gaLoadList(request, 'accelerators', '', controller.signal, {report, publish: found => {
+      setAccelerators(found); setAccelerator(current => gaKeep(found.rows, current));
+    }});
     return () => controller.abort();
   }, [request, revision]);
 
   useEffect(() => {
     setListeners(null);
-    report('listeners', '');
-    if (!accelerator) return;
     const controller = new AbortController();
-    (async () => {
-      const found = await gaAll(request, gaRegion, 'ListListeners', 'Listeners', {AcceleratorArn: accelerator}, controller.signal);
-      if (controller.signal.aborted) return;
-      const rows = listenerRows(found.items);
-      setListeners({rows, truncated: found.truncated});
-      if (!rows.some(row => row.arn === listener)) setListener(rows[0]?.arn || '');
-    })().catch(cause => { if (!controller.signal.aborted) report('listeners', cause.message); });
+    gaLoadList(request, 'listeners', accelerator, controller.signal, {report, publish: found => {
+      setListeners(found); setListener(current => gaKeep(found.rows, current));
+    }});
     return () => controller.abort();
   }, [request, accelerator, revision]);
 
   useEffect(() => {
     setGroups(null);
-    report('groups', '');
-    if (!listener) return;
     const controller = new AbortController();
-    (async () => {
-      const found = await gaAll(request, gaRegion, 'ListEndpointGroups', 'EndpointGroups', {ListenerArn: listener}, controller.signal);
-      if (!controller.signal.aborted) setGroups({rows: groupRows(found.items), truncated: found.truncated});
-    })().catch(cause => { if (!controller.signal.aborted) report('groups', cause.message); });
+    gaLoadList(request, 'groups', listener, controller.signal, {report, publish: setGroups});
     return () => controller.abort();
   }, [request, listener, revision]);
 

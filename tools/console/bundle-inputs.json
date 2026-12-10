@@ -39180,12 +39180,12 @@
       "format": "esm"
     },
     "src/global-accelerator.mjs": {
-      "bytes": 5407,
+      "bytes": 7060,
       "imports": [],
       "format": "esm"
     },
     "src/global-accelerator.jsx": {
-      "bytes": 11655,
+      "bytes": 10637,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -48302,13 +48302,13 @@
           "bytesInOutput": 2348
         },
         "src/global-accelerator.jsx": {
-          "bytesInOutput": 8796
+          "bytesInOutput": 8184
         },
         "node_modules/@cloudscape-design/components/column-layout/index.js": {
           "bytesInOutput": 344
         },
         "src/global-accelerator.mjs": {
-          "bytesInOutput": 3018
+          "bytesInOutput": 3695
         },
         "src/event-deliveries.jsx": {
           "bytesInOutput": 3257
@@ -48449,10 +48449,10 @@
           "bytesInOutput": 5092
         },
         "src/beanstalk-environments.jsx": {
-          "bytesInOutput": 7636
+          "bytesInOutput": 7637
         },
         "src/beanstalk-environments.mjs": {
-          "bytesInOutput": 2920
+          "bytesInOutput": 2922
         },
         "src/cloud9-memberships.jsx": {
           "bytesInOutput": 4236
@@ -48686,7 +48686,7 @@
           "bytesInOutput": 10104
         }
       },
-      "bytes": 3858723
+      "bytes": 3858791
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

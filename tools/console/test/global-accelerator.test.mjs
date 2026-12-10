@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import {transformSync} from 'esbuild';
 import * as ga from '../src/global-accelerator.mjs';
-import {acceleratorRows, gaAll, gaCall, gaEndpointIds, gaErrorMessages, gaErrorState, gaPageLimit, gaPortRanges, gaRegion, gaRequest, groupRows, listenerRows} from '../src/global-accelerator.mjs';
+import {acceleratorRows, gaAll, gaCall, gaEndpointIds, gaErrorMessages, gaErrorState, gaKeep, gaLoadList, gaPageLimit, gaPortRanges, gaRegion, gaRequest, groupRows, listenerRows} from '../src/global-accelerator.mjs';
 
 function answering(...outputs) {
   const calls = [];
@@ -92,6 +92,61 @@ test('each list keeps its own named error and only that list clears it', () => {
   errors = gaErrorState(errors, 'listeners', '');
   assert.deepEqual(gaErrorMessages(errors).map(item => item.source), ['groups']);
   assert.throws(() => gaErrorState(errors, 'other', 'x'), /Unknown error source/);
+});
+
+// failing answers every list read in us-west-2 and fails only the named operation.
+function failing(operation) {
+  const calls = [];
+  const lists = {
+    ListAccelerators: {Accelerators: [{AcceleratorArn: 'acc', Name: 'one'}]},
+    ListListeners: {Listeners: [{ListenerArn: 'lis', PortRanges: [{FromPort: 80, ToPort: 80}]}]},
+    ListEndpointGroups: {EndpointGroups: [{EndpointGroupArn: 'grp', EndpointGroupRegion: 'us-east-1', EndpointDescriptions: []}]},
+  };
+  const request = async (path, options) => {
+    const name = options.headers['X-Amz-Target'].split('.')[1];
+    calls.push({name, region: options.headers['X-Simulator-Region'], input: JSON.parse(options.body)});
+    if (name === operation) return {ok: false, status: 400, text: async () => JSON.stringify({message: name + ' failed'})};
+    return {ok: true, status: 200, text: async () => JSON.stringify(lists[name])};
+  };
+  return {request, calls};
+}
+
+test('each list is read with its own operation and parent, and its failure is reported under that list only', async () => {
+  const sources = {accelerators: ['ListAccelerators', '', {}], listeners: ['ListListeners', 'acc', {AcceleratorArn: 'acc'}],
+    groups: ['ListEndpointGroups', 'lis', {ListenerArn: 'lis'}]};
+  for (const [broken, [operation]] of Object.entries(sources)) {
+    const {request, calls} = failing(operation);
+    let errors = {accelerators: 'old', listeners: 'old', groups: 'old', change: 'kept'};
+    const published = {};
+    for (const [source, [, parent]] of Object.entries(sources))
+      await gaLoadList(request, source, parent, undefined, {report: (from, message) => { errors = gaErrorState(errors, from, message); },
+        publish: found => { published[source] = found.rows.map(row => row.arn); }});
+    assert.deepEqual(calls.map(call => [call.name, call.region, call.input]), Object.values(sources).map(([name, , input]) => [name, 'us-west-2', input]));
+    assert.deepEqual(gaErrorMessages(errors).map(item => [item.source, item.label[0], item.message]),
+      [[broken, {accelerators: 'Accelerators', listeners: 'Listeners', groups: 'Endpoint groups'}[broken], operation + ' failed'], ['change', 'Change', 'kept']]);
+    const rows = {accelerators: ['acc'], listeners: ['lis'], groups: ['grp']};
+    delete rows[broken];
+    assert.deepEqual(published, rows);
+  }
+});
+
+test('a list whose parent is not chosen reads nothing and clears its error; an aborted read reports nothing', async () => {
+  const {request, calls} = failing('ListListeners');
+  const reports = [];
+  const sink = {report: (source, message) => reports.push([source, message]), publish: () => assert.fail('nothing to publish')};
+  await gaLoadList(request, 'listeners', '', undefined, sink);
+  await gaLoadList(request, 'groups', '', undefined, sink);
+  assert.deepEqual(calls, []);
+  assert.deepEqual(reports, [['listeners', ''], ['groups', '']]);
+  const controller = new AbortController();
+  const read = gaLoadList(request, 'listeners', 'acc', controller.signal, sink);
+  controller.abort();
+  await read;
+  assert.deepEqual(reports, [['listeners', ''], ['groups', ''], ['listeners', '']]);
+  await assert.rejects(gaLoadList(request, 'other', '', undefined, sink), /Unknown list/);
+  assert.equal(gaKeep([{arn: 'a'}, {arn: 'b'}], 'b'), 'b');
+  assert.equal(gaKeep([{arn: 'a'}, {arn: 'b'}], 'gone'), 'a');
+  assert.equal(gaKeep([], 'gone'), '');
 });
 
 test('the panel and the generic catalog requests go to us-west-2 whatever Region is selected', async () => {

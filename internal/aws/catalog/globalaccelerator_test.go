@@ -6,11 +6,15 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http/httptest"
+	"net/url"
 	"reflect"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/ncruces/go-sqlite3"
+	sqlitedriver "github.com/ncruces/go-sqlite3/driver"
 )
 
 type gaHarness struct {
@@ -817,4 +821,58 @@ func TestGlobalAcceleratorGroupReadSurvivesConcurrentDeletes(t *testing.T) {
 		t.Fatalf("missing group: %v", err)
 	}
 	expect(t, h.ga("DescribeEndpointGroup", map[string]any{"EndpointGroupArn": g}), 400, "EndpointGroupNotFoundException")
+}
+
+// ListEndpointGroups reads the listener and the list of its groups in one
+// transaction. Right before the group statement runs, another connection
+// tries to delete the group and its listener, as concurrent
+// DeleteEndpointGroup and DeleteListener requests could: the delete cannot
+// land between the two reads, so the list still shows the group.
+func TestGlobalAcceleratorListEndpointGroupsReadsInOneTransaction(t *testing.T) {
+	h := newGA(t)
+	l := h.listener("a", 80, 80)
+	g := str(h.group(l, "us-east-1", nil)["EndpointGroupArn"])
+	var seq int
+	var name, path string
+	if err := h.db.QueryRow("PRAGMA database_list").Scan(&seq, &name, &path); err != nil {
+		t.Fatal(err)
+	}
+	other, err := sql.Open("sqlite3", (&url.URL{Scheme: "file", Path: path, RawQuery: url.Values{"_pragma": {"busy_timeout(0)", "foreign_keys(ON)"}}.Encode()}).String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer other.Close()
+	fired, inTransaction := 0, false
+	var deleted error
+	conn, err := h.db.Conn(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = conn.Raw(func(raw any) error {
+		c := raw.(sqlitedriver.Conn).Raw()
+		return c.Trace(sqlite3.TRACE_STMT, func(_ sqlite3.TraceEvent, _ any, text any) error {
+			if s, _ := text.(string); fired == 0 && strings.Contains(s, "FROM aws_ga_endpoint_groups WHERE listener_arn=?") {
+				fired++
+				inTransaction = !c.GetAutocommit()
+				if _, deleted = other.Exec("DELETE FROM aws_ga_endpoint_groups WHERE arn=?", g); deleted == nil {
+					_, deleted = other.Exec("DELETE FROM aws_ga_listeners WHERE arn=?", l)
+				}
+			}
+			return nil
+		})
+	})
+	if closeErr := conn.Close(); err != nil || closeErr != nil {
+		t.Fatal(err, closeErr)
+	}
+	r := h.ga("ListEndpointGroups", map[string]any{"ListenerArn": l})
+	if fired != 1 {
+		t.Fatalf("the group statement ran %d times", fired)
+	}
+	if !inTransaction || deleted == nil {
+		t.Fatalf("the group statement ran outside the listener's transaction (in transaction %v, delete error %v)", inTransaction, deleted)
+	}
+	expect(t, r, 200, "")
+	if groups, _ := r.body["EndpointGroups"].([]any); len(groups) != 1 || str(groups[0].(map[string]any)["EndpointGroupArn"]) != g {
+		t.Fatalf("groups read beside a concurrent delete: %v", r.body)
+	}
 }

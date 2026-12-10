@@ -86,6 +86,35 @@ export function groupRows(items) {
   });
 }
 
+// The three lists of the panel: the operation that reads each, its output
+// member, the input naming its parent (none for accelerators) and its rows.
+export const gaLists = {
+  accelerators: {operation: 'ListAccelerators', member: 'Accelerators', input: () => ({}), rows: items => acceleratorRows(items)},
+  listeners: {operation: 'ListListeners', member: 'Listeners', input: parent => ({AcceleratorArn: parent}), rows: items => listenerRows(items), parent: true},
+  groups: {operation: 'ListEndpointGroups', member: 'EndpointGroups', input: parent => ({ListenerArn: parent}), rows: items => groupRows(items), parent: true},
+};
+
+// gaLoadList reads one list in us-west-2 and reports under that list's own
+// error source: it clears the list's error, reads nothing when the list's
+// parent is not chosen, publishes {rows, truncated} on success and the
+// message on failure. An aborted read publishes and reports nothing.
+export async function gaLoadList(request, source, parent, signal, {report, publish}) {
+  const list = gaLists[source];
+  if (!list) throw Error('Unknown list ' + source + '.');
+  report(source, '');
+  if (list.parent && !parent) return;
+  try {
+    const found = await gaAll(request, gaRegion, list.operation, list.member, list.input(parent), signal);
+    if (signal?.aborted) return;
+    publish({rows: list.rows(found.items), truncated: found.truncated});
+  } catch (cause) {
+    if (!signal?.aborted) report(source, cause.message);
+  }
+}
+
+// gaKeep keeps the chosen ARN while it is still listed; otherwise the first.
+export const gaKeep = (rows, chosen) => rows.some(row => row.arn === chosen) ? chosen : rows[0]?.arn || '';
+
 // Each list and the write actions keep their own error, so a failure of one
 // list is shown with its name and cleared only when that list loads again.
 export const gaErrorSources = ['accelerators', 'listeners', 'groups', 'change'];
