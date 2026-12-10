@@ -1,4 +1,4 @@
-"""PCS control-plane lifecycle through stock boto3 against the built binary.
+"""PCS control-plane lifecycle, including queue associations, through stock boto3 against the built binary.
 
 Native EC2 and IAM resources are created through their own SDK clients, PCS
 validates its references against them, statuses follow the engine clock, and

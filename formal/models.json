@@ -50471,7 +50471,7 @@
         "internal/server/server.go",
         "internal/server/apidocs/catalog/pcs.json",
         "internal/server/apidocs/catalog/index.json",
-        "test/e2e/pcs_lifecycle.py",
+        "test/e2e/pcs_queue_associations.py",
         "test/e2e/catalog_fixtures/pcs.json",
         "tools/console/src/pcs-cluster.jsx",
         "tools/console/src/pcs-cluster.mjs",
@@ -50479,8 +50479,7 @@
         "tools/console/test/pcs-cluster.test.mjs",
         "internal/server/web/app.js",
         "tools/console/bundle-digests.json",
-        "tools/console/bundle-inputs.json",
-        "test/e2e/pcs_queue_associations.py"
+        "tools/console/bundle-inputs.json"
       ],
       "mutants": [
         {

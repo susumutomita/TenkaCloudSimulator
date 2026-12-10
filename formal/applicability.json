@@ -661,7 +661,7 @@
       ]
     },
     {
-      "path": "test/e2e/pcs_lifecycle.py",
+      "path": "test/e2e/pcs_queue_associations.py",
       "sha256": "b78a1a25eaddb8626010ebc0161f72dbfc480e407340d63f3295e1ae52b44666",
       "disposition": "modeled",
       "reason": "PCS lifecycle, UpdateCluster merge, limits, native reference checks and their tests, covered by PCSClusterLifecycle.",

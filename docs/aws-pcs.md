@@ -78,4 +78,4 @@ In **AWS service catalog**, **AWS Parallel Computing Service**, open a cluster. 
 
 References: [PCS API reference](https://docs.aws.amazon.com/pcs/latest/APIReference/Welcome.html), [PCS endpoints and quotas](https://docs.aws.amazon.com/general/latest/gr/pcs.html), [launch templates for PCS](https://docs.aws.amazon.com/pcs/latest/userguide/working-with_launch-templates.html).
 
-Run `python3 -B test/e2e/pcs_lifecycle.py` against `dist/tenkacloud-simulator` for an SDK walk through EC2, IAM and PCS with a restart; CI does not run it.
+Run `python3 -B test/e2e/pcs_queue_associations.py` against `dist/tenkacloud-simulator` for an SDK walk through EC2, IAM and PCS with a restart; CI does not run it.

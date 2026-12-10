@@ -8463,7 +8463,6 @@ REQUIRED_SOURCE_SCOPES['PCSClusterLifecycle'] = {
     'internal/server/server.go',
     'internal/server/apidocs/catalog/pcs.json',
     'internal/server/apidocs/catalog/index.json',
-    'test/e2e/pcs_lifecycle.py',
     'test/e2e/catalog_fixtures/pcs.json',
     'tools/console/src/pcs-cluster.jsx',
     'tools/console/src/pcs-cluster.mjs',
