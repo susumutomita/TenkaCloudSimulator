@@ -9163,6 +9163,8 @@ REQUIRED_MUTANTS['ManagedFlinkApplications'] = {
     'DeleteWithoutMatchingStamp',
 }
 REQUIRED_SOURCE_SCOPES['ManagedFlinkApplications'] = {
+    'formal/ManagedFlinkApplications.tla',
+    'formal/ManagedFlinkApplications.cfg',
     'internal/aws/catalog/flink.go',
     'internal/aws/catalog/flink_test.go',
     'internal/aws/catalog/models/kinesisanalyticsv2.json',

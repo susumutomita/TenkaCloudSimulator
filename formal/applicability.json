@@ -40,16 +40,48 @@
     {
       "path": "formal/ManagedFlinkApplications.cfg",
       "sha256": "896e9366a961a1013f3f681f962cc29ce9f08c4fa863b41dfc8443aaae913b3d",
-      "disposition": "needs-review",
-      "reason": "",
-      "models": []
+      "disposition": "modeled",
+      "reason": "#73: Implements, tests or generates the Flink application, version and tag workflow checked by ManagedFlinkApplications; the wire, SQLite, tags, pagination and console are covered by native, fixture, console and SDK tests.",
+      "models": [
+        {
+          "id": "ManagedFlinkApplications",
+          "properties": [
+            "TypeOK",
+            "FailedWriteFrame",
+            "PeerFrame",
+            "StaleNeverCommits",
+            "CreateStartsAtOne",
+            "UpdateAdvancesByOne",
+            "DeleteNeedsMatchingStamp",
+            "DeleteRemovesVersions",
+            "VersionsContiguous"
+          ],
+          "limits": "The finite model checks that a refused request changes nothing, that a request changes only its own Region, that a stale version never commits, that a version number advances by one with no gap, that a delete needs the matching create timestamp and removes every version, and that a duplicate create is refused. It abstracts the HTTP wire, SQLite, tags, pagination and the console, which are exercised by native tests and SDK clients, and models no Flink job because the simulator runs none."
+        }
+      ]
     },
     {
       "path": "formal/ManagedFlinkApplications.tla",
       "sha256": "6569c18b51bc08ba856a8925b7a9b3c8976abde744f7edb76eb903b32f2fdcea",
-      "disposition": "needs-review",
-      "reason": "",
-      "models": []
+      "disposition": "modeled",
+      "reason": "#73: Implements, tests or generates the Flink application, version and tag workflow checked by ManagedFlinkApplications; the wire, SQLite, tags, pagination and console are covered by native, fixture, console and SDK tests.",
+      "models": [
+        {
+          "id": "ManagedFlinkApplications",
+          "properties": [
+            "TypeOK",
+            "FailedWriteFrame",
+            "PeerFrame",
+            "StaleNeverCommits",
+            "CreateStartsAtOne",
+            "UpdateAdvancesByOne",
+            "DeleteNeedsMatchingStamp",
+            "DeleteRemovesVersions",
+            "VersionsContiguous"
+          ],
+          "limits": "The finite model checks that a refused request changes nothing, that a request changes only its own Region, that a stale version never commits, that a version number advances by one with no gap, that a delete needs the matching create timestamp and removes every version, and that a duplicate create is refused. It abstracts the HTTP wire, SQLite, tags, pagination and the console, which are exercised by native tests and SDK clients, and models no Flink job because the simulator runs none."
+        }
+      ]
     },
     {
       "path": "formal/models.json",

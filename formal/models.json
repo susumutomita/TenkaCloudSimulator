@@ -52814,6 +52814,8 @@
       ],
       "limits": "The finite model checks that a refused request changes nothing, that a request changes only its own Region, that a stale version never commits, that a version number advances by one with no gap, that a delete needs the matching create timestamp and removes every version, and that a duplicate create is refused. It abstracts the HTTP wire, SQLite, tags, pagination and the console, which are exercised by native tests and SDK clients, and models no Flink job because the simulator runs none.",
       "source_scope": [
+        "formal/ManagedFlinkApplications.tla",
+        "formal/ManagedFlinkApplications.cfg",
         "internal/aws/catalog/flink.go",
         "internal/aws/catalog/flink_test.go",
         "internal/aws/catalog/models/kinesisanalyticsv2.json",
