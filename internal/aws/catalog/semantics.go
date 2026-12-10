@@ -1824,8 +1824,9 @@ func (q *request) output(r row, parent *row) map[string]any {
 	if q.official.Output == "" {
 		return out
 	}
-	if q.b.spec.Model == erModel && r.Kind == "schemaMapping" {
-		// The official output is the resource shape itself: derive the flag.
+	if _, has := q.b.model.shape(q.official.Output).Members["hasWorkflows"]; has && q.b.spec.Model == erModel && r.Kind == "schemaMapping" {
+		// The official output is the resource shape itself: derive the flag
+		// only for an output that carries it, so a write never fails after commit.
 		document := map[string]any{}
 		for k, v := range r.Document {
 			document[k] = v

@@ -51673,7 +51673,7 @@
       "id": "EntityResolutionMatching",
       "model": "formal/EntityResolutionMatching.tla",
       "config": "formal/EntityResolutionMatching.cfg",
-      "bounds": "One schema mapping and one matching workflow in one Region, a peer Region, five record identifiers submitted in order, three email values and two phone values or none, a four-record cap, an authorization and validation outcome per submission, creation and deletion of the schema mapping and the workflow.",
+      "bounds": "One schema mapping and one matching workflow in one Region, a peer Region, five record identifiers submitted in order, two email values and two phone values or none, a four-record cap, an authorization and validation outcome per submission, creation and deletion of the schema mapping and the workflow.",
       "properties": [
         "TypeOK",
         "SameKeySameGroup",

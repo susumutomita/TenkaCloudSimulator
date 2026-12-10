@@ -542,7 +542,11 @@ func TestEntityResolutionLimitsAndPagination(t *testing.T) {
 	for i := 1; i < 50; i++ {
 		expect(t, h.schema(fmt.Sprintf("s%02d", i)), 200, "")
 	}
-	expect(t, h.schema("one-too-many"), 402, "ExceedsLimitException")
+	schemaOver := h.schema("one-too-many")
+	expect(t, schemaOver, 402, "ExceedsLimitException")
+	if schemaOver.body["quotaName"] != "Schema mappings" || schemaOver.body["quotaValue"] == nil {
+		t.Fatalf("schema quota members: %v", schemaOver.body)
+	}
 }
 
 func TestEntityResolutionRegionsAreIsolated(t *testing.T) {
@@ -753,6 +757,15 @@ func TestEntityResolutionBridgeKeepsTheEarliestFounder(t *testing.T) {
 	if n := h.count("aws_er_records"); n != 5 {
 		t.Fatalf("records: %d", n)
 	}
+	// A record that matches a later group by the first rule and an earlier
+	// one by the second rule still joins the earliest record's group.
+	expect(t, h.rest("POST", "/matchingworkflows", erWorkflowInput("people2", erTableA)), 200, "")
+	one, _, _ := erMatched(t, h.match("people2", erTableA, "r1", map[string]any{"email": "a@example.com", "phone": "1"}))
+	two, _, _ := erMatched(t, h.match("people2", erTableA, "r2", map[string]any{"email": "b@example.com", "phone": "2"}))
+	three, rule, ids := erMatched(t, h.match("people2", erTableA, "r3", map[string]any{"email": "b@example.com", "phone": "1"}))
+	if three != one || two == one || rule != "by-email" || !reflect.DeepEqual(ids, []string{"r1", "r2", "r3"}) {
+		t.Fatalf("first rule decided the merge: %s (r1 %s, r2 %s) %q %v", three, one, two, rule, ids)
+	}
 }
 
 func TestEntityResolutionRoleArnIsNotRestrictedBeyondTheModel(t *testing.T) {
@@ -774,6 +787,9 @@ func TestEntityResolutionReportsDamagedWorkflowRowsInsteadOfHidingThem(t *testin
 	}
 	expect(t, h.rest("GET", "/schemas/customers", nil), 500, "")
 	expect(t, h.rest("GET", "/schemas", nil), 500, "")
+	// A write whose output has no hasWorkflows member never fails after commit.
+	expect(t, h.schema("another"), 200, "")
+	expect(t, h.rest("GET", "/schemas/another", nil), 500, "")
 	var doc string
 	if err := h.db.QueryRow("SELECT document FROM aws_catalog_resources WHERE kind='matchingWorkflow'").Scan(&doc); err != nil || doc != "not json" {
 		t.Fatalf("damaged row changed: %q %v", doc, err)

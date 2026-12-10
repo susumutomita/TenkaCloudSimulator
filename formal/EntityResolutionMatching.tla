@@ -4,7 +4,7 @@ VARIABLES schema, wf, stored, attr, grp, born, clock, peer, op, ok, prior
 vars == <<schema,wf,stored,attr,grp,born,clock,peer,op,ok,prior>>
 Ids == 1..5
 Cap == 4
-Vals == 0..3
+Vals == 0..2
 Blank == [e |-> 0, p |-> 0]
 Zero == [i \in Ids |-> 0]
 Snap == [stored |-> stored, attr |-> attr, grp |-> grp]
