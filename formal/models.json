@@ -49110,6 +49110,103 @@
           "expect_invariant": "StopReport"
         }
       ]
+    },
+    {
+      "id": "VerifiedPermissionsDecision",
+      "model": "formal/VerifiedPermissionsDecision.tla",
+      "config": "formal/VerifiedPermissionsDecision.cfg",
+      "bounds": "Two policy identifiers, both effects, a policy inside or outside the documented Cedar subset, and for one request every combination of satisfied, unsatisfied and erroring policies.",
+      "properties": [
+        "TypeOK",
+        "RefusedStoresNothing",
+        "ForbidOverridesPermit",
+        "AllowNeedsSatisfiedPermit",
+        "DefaultDeny",
+        "DeterminingPoliciesSatisfied",
+        "ErrorsNeverDetermine"
+      ],
+      "limits": "The finite model checks the decision algorithm (default deny, forbid overrides permit, determining policies, evaluation errors) and that a refused policy changes nothing. It abstracts Cedar parsing and expression evaluation, entities, the HTTP wire and SQLite, which are exercised by native tests and SDK clients. Bounded model checking is not a proof of the implementation.",
+      "source_scope": [
+        "internal/aws/catalog/verifiedpermissions.go",
+        "internal/aws/catalog/verifiedpermissions_cedar.go",
+        "internal/aws/catalog/services_security.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/engine.go",
+        "tools/console/src/verified-permissions.jsx",
+        "tools/console/src/verified-permissions.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "PermitOverridesForbid",
+          "edits": [
+            {
+              "old": "IF forbids # {} THEN \"DENY\" ELSE IF permits # {} THEN \"ALLOW\" ELSE \"DENY\"",
+              "new": "IF permits # {} THEN \"ALLOW\" ELSE \"DENY\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ForbidOverridesPermit"
+        },
+        {
+          "id": "DefaultAllow",
+          "edits": [
+            {
+              "old": "IF forbids # {} THEN \"DENY\" ELSE IF permits # {} THEN \"ALLOW\" ELSE \"DENY\"",
+              "new": "IF forbids # {} THEN \"DENY\" ELSE \"ALLOW\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AllowNeedsSatisfiedPermit"
+        },
+        {
+          "id": "ErroringPermitDetermines",
+          "edits": [
+            {
+              "old": "permits == {p \\in stored : effect[p]=\"Permit\" /\\ st[p]=\"sat\"}",
+              "new": "permits == {p \\in stored : effect[p]=\"Permit\" /\\ st[p] # \"unsat\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AllowNeedsSatisfiedPermit"
+        },
+        {
+          "id": "StoreRefusedPolicy",
+          "edits": [
+            {
+              "old": "ELSE /\\ UNCHANGED <<stored,effect>> /\\ last'=\"refused\"",
+              "new": "ELSE /\\ stored'=stored \\cup {p} /\\ UNCHANGED effect /\\ last'=\"refused\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedStoresNothing"
+        },
+        {
+          "id": "DefaultDenyNamesPolicies",
+          "edits": [
+            {
+              "old": "determining'=IF forbids # {} THEN forbids ELSE permits",
+              "new": "determining'=IF forbids # {} THEN forbids ELSE IF permits # {} THEN permits ELSE stored",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DefaultDeny"
+        },
+        {
+          "id": "ForbidIgnoresSatisfaction",
+          "edits": [
+            {
+              "old": "forbids == {p \\in stored : effect[p]=\"Forbid\" /\\ st[p]=\"sat\"}",
+              "new": "forbids == {p \\in stored : effect[p]=\"Forbid\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DefaultDeny"
+        }
+      ]
     }
   ]
 }

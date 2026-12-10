@@ -17,6 +17,7 @@ import CodePipelineStages from './codepipeline-stages.jsx';
 import {codePipelineIdentity,codePipelineStages,codePipelineStagesAvailable} from './codepipeline-stages.mjs';
 import CloudMapInstances from './cloud-map-instances.jsx';
 import Cloud9Memberships from './cloud9-memberships.jsx';
+import VerifiedPermissionsCheck from './verified-permissions.jsx';
 import MigrationHub from './migration-hub.jsx';
 import {membershipOperations} from './cloud9-memberships.mjs';
 import {contentOperations} from './codecommit-content.mjs';
@@ -750,6 +751,8 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
         write={()=>{if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);
           return ()=>{endCatalogWrite(owner);if(alive.current)setBusy(false)}}}/>}
     {!loading&&service.model==='wellarchitected'&&resource.kind==='workload'&&detail?.WorkloadId&&service.operations.includes('GetAnswer')&&<WorkloadReview key={region+'-'+detail.WorkloadId} request={request} region={region} id={detail.WorkloadId} lock={lockCustomReview} onWorkload={latest=>setDetail(current=>current?.WorkloadId===latest.WorkloadId?latest:current)}/>}
+    {!loading&&page==='detail'&&service.model==='verifiedpermissions'&&resource.kind==='policyStore'&&detail?.policyStoreId&&service.operations.includes('IsAuthorized')&&
+      <VerifiedPermissionsCheck key={region+'-'+detail.policyStoreId} policyStoreId={detail.policyStoreId} region={region} request={request} t={t}/>}
     {!loading&&service.model==='codecommit'&&resource.kind==='repository'&&detail?.repositoryId&&detail.repositoryName&&
       contentOperations.every(operation=>service.operations.includes(operation))&&<CodeCommitContent key={region+'-'+detail.repositoryId}
         request={request} region={region} repository={detail} onSaving={value=>{setBusy(value);onSaving(value)}}/>}

@@ -8123,3 +8123,35 @@ REQUIRED_SOURCE_SCOPES['StandaloneAccountProfile'] = {
     'tools/console/src/account-profile.jsx',
     'tools/console/src/catalog.jsx',
 }
+
+BASE_MODELS.add('VerifiedPermissionsDecision')
+BASE_INVARIANTS['VerifiedPermissionsDecision'] = {
+    'TypeOK',
+    'RefusedStoresNothing',
+    'ForbidOverridesPermit',
+    'AllowNeedsSatisfiedPermit',
+    'DefaultDeny',
+    'DeterminingPoliciesSatisfied',
+    'ErrorsNeverDetermine',
+}
+REQUIRED_MUTANTS['VerifiedPermissionsDecision'] = {
+    'PermitOverridesForbid',
+    'DefaultAllow',
+    'ErroringPermitDetermines',
+    'StoreRefusedPolicy',
+    'DefaultDenyNamesPolicies',
+    'ForbidIgnoresSatisfaction',
+}
+REQUIRED_SOURCE_SCOPES['VerifiedPermissionsDecision'] = {
+    'internal/aws/catalog/verifiedpermissions.go',
+    'internal/aws/catalog/verifiedpermissions_cedar.go',
+    'internal/aws/catalog/services_security.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/engine.go',
+    'tools/console/src/verified-permissions.jsx',
+    'tools/console/src/verified-permissions.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}
