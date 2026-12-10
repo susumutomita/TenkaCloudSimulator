@@ -342,6 +342,9 @@ func (b *binding) signingName() string {
 
 func bind(spec *Service) (*binding, error) {
 	model, err := loadModel(spec.Model)
+	if err == nil && spec.Model == "managedblockchain" {
+		relaxManagedBlockchainARNPattern(model)
+	}
 	if err != nil {
 		return nil, err
 	}

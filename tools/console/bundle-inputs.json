@@ -37477,7 +37477,7 @@
       "format": "esm"
     },
     "src/managedblockchain-fabric.jsx": {
-      "bytes": 10462,
+      "bytes": 10455,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -45642,7 +45642,7 @@
           "bytesInOutput": 5436
         },
         "src/managedblockchain-fabric.jsx": {
-          "bytesInOutput": 7948
+          "bytesInOutput": 7942
         },
         "src/managedblockchain-fabric.mjs": {
           "bytesInOutput": 1664
@@ -45969,7 +45969,7 @@
           "bytesInOutput": 10103
         }
       },
-      "bytes": 3583271
+      "bytes": 3583265
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

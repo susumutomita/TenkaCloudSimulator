@@ -169,9 +169,40 @@ func TestManagedBlockchainFabricLifecycleOverTheWire(t *testing.T) {
 func TestManagedBlockchainRefusalsChangeNothing(t *testing.T) {
 	h := newMB(t)
 	bad := map[string]func(map[string]any){
-		"ethereum": func(i map[string]any) { i["Framework"] = "ETHEREUM" },
-		"version":  func(i map[string]any) { i["FrameworkVersion"] = "9.9" },
-		"edition":  func(i map[string]any) { delete(i, "FrameworkConfiguration") },
+		"ethereum":  func(i map[string]any) { i["Framework"] = "ETHEREUM" },
+		"version":   func(i map[string]any) { i["FrameworkVersion"] = "9.9" },
+		"oldfabric": func(i map[string]any) { i["FrameworkVersion"] = "1.4" },
+		"lowercase": func(i map[string]any) {
+			i["MemberConfiguration"].(map[string]any)["FrameworkConfiguration"].(map[string]any)["Fabric"].(map[string]any)["AdminPassword"] = "aaaaaaa1"
+		},
+		"uppercase": func(i map[string]any) {
+			i["MemberConfiguration"].(map[string]any)["FrameworkConfiguration"].(map[string]any)["Fabric"].(map[string]any)["AdminPassword"] = "AAAAAAA1"
+		},
+		"nodigit": func(i map[string]any) {
+			i["MemberConfiguration"].(map[string]any)["FrameworkConfiguration"].(map[string]any)["Fabric"].(map[string]any)["AdminPassword"] = "Aaaaaaaaa"
+		},
+		"quote": func(i map[string]any) {
+			i["MemberConfiguration"].(map[string]any)["FrameworkConfiguration"].(map[string]any)["Fabric"].(map[string]any)["AdminPassword"] = "Aa1\"aaaaa"
+		},
+		"at": func(i map[string]any) {
+			i["MemberConfiguration"].(map[string]any)["FrameworkConfiguration"].(map[string]any)["Fabric"].(map[string]any)["AdminPassword"] = "Aa1@aaaaa"
+		},
+		"slash": func(i map[string]any) {
+			i["MemberConfiguration"].(map[string]any)["FrameworkConfiguration"].(map[string]any)["Fabric"].(map[string]any)["AdminPassword"] = "Aa1/aaaaa"
+		},
+		"backslash": func(i map[string]any) {
+			i["MemberConfiguration"].(map[string]any)["FrameworkConfiguration"].(map[string]any)["Fabric"].(map[string]any)["AdminPassword"] = "Aa1\\aaaa"
+		},
+		"apostrophe": func(i map[string]any) {
+			i["MemberConfiguration"].(map[string]any)["FrameworkConfiguration"].(map[string]any)["Fabric"].(map[string]any)["AdminPassword"] = "Aa1'aaaaa"
+		},
+		"space": func(i map[string]any) {
+			i["MemberConfiguration"].(map[string]any)["FrameworkConfiguration"].(map[string]any)["Fabric"].(map[string]any)["AdminPassword"] = "Aa1 aaaaa"
+		},
+		"trailinghyphen": func(i map[string]any) { i["MemberConfiguration"].(map[string]any)["Name"] = "org-" },
+		"doublehyphen":   func(i map[string]any) { i["MemberConfiguration"].(map[string]any)["Name"] = "or--g" },
+		"digitfirst":     func(i map[string]any) { i["MemberConfiguration"].(map[string]any)["Name"] = "1org" },
+		"edition":        func(i map[string]any) { delete(i, "FrameworkConfiguration") },
 		"fabric": func(i map[string]any) {
 			i["MemberConfiguration"].(map[string]any)["FrameworkConfiguration"] = map[string]any{}
 		},
@@ -246,7 +277,12 @@ func TestManagedBlockchainDocumentedLimits(t *testing.T) {
 		expect(t, h.node(n, m, "bc.c5.xlarge"), 200, "")
 	}
 	expect(t, h.node(n, m, "bc.t3.small"), 429, "ResourceLimitExceededException")
-	expect(t, h.node(n, m, "bc.r5.large"), 400, "InvalidRequestException")
+	for _, bad := range []string{"bc.r5.large", "bc.t3.nano", "bc.m5.24xlarge", "bc.c5.small", "bc.t3", "BC.T3.SMALL"} {
+		expect(t, h.node(n, m, bad), 400, "InvalidRequestException")
+	}
+	if h.count("aws_mb_nodes") != mbStandardNodes {
+		t.Fatal("a refused instance type stored a node")
+	}
 	// Deleting a network frees its quota.
 	first := h.call("GET", "/networks?status=AVAILABLE&maxResults=10", nil).body["Networks"].([]any)[0].(map[string]any)["Id"].(string)
 	members := h.call("GET", "/networks/"+first+"/members", nil).body["Members"].([]any)
@@ -346,26 +382,49 @@ func TestManagedBlockchainAuthorizationPrecedesDisclosureAndMutation(t *testing.
 	expect(t, h.call("POST", mbTagPath(memberARN), map[string]any{"Tags": map[string]any{"a": "b"}}), 403, "AccessDeniedException")
 	h.policy.deny["managedblockchain:ListTagsForResource"] = true
 	expect(t, h.call("GET", mbTagPath("arn:aws:managedblockchain:us-east-1:000000000000:nodes/nd-MISSING"), nil), 403, "AccessDeniedException")
-	// The create operations make no tag-permission check of their own.
-	h.policy.calls = nil
+	// A create request that carries tags must also be allowed to tag what it
+	// creates, and a refusal stores nothing.
 	delete(h.policy.deny, "managedblockchain:ListTagsForResource")
+	h.policy.deny["managedblockchain:TagResource"] = true
+	before := h.count("aws_mb_networks") + h.count("aws_mb_members") + h.count("aws_mb_nodes") + h.count("aws_catalog_idempotency")
 	in := mbNetworkInput("tagged", "STARTER")
 	in["Tags"] = map[string]any{"k": "v"}
-	expect(t, h.call("POST", "/networks", in), 200, "")
-	for _, call := range h.policy.calls {
-		if strings.Contains(call, "TagResource") {
-			t.Fatalf("extra tag check %s", call)
-		}
+	expect(t, h.call("POST", "/networks", in), 403, "AccessDeniedException")
+	memberTagged := mbNetworkInput("member-tagged", "STARTER")
+	memberTagged["MemberConfiguration"].(map[string]any)["Tags"] = map[string]any{"k": "v"}
+	expect(t, h.call("POST", "/networks", memberTagged), 403, "AccessDeniedException")
+	nodeTagged := map[string]any{"ClientRequestToken": "tagged-node", "MemberId": m, "Tags": map[string]any{"k": "v"}, "NodeConfiguration": map[string]any{"InstanceType": "bc.t3.small"}}
+	expect(t, h.call("POST", "/networks/"+n+"/nodes", nodeTagged), 403, "AccessDeniedException")
+	if after := h.count("aws_mb_networks") + h.count("aws_mb_members") + h.count("aws_mb_nodes") + h.count("aws_catalog_idempotency"); after != before {
+		t.Fatalf("a refused tagged create stored state: %d rows became %d", before, after)
 	}
+	// Untagged creates need no tag permission.
+	expect(t, h.call("POST", "/networks", mbNetworkInput("untagged", "STARTER")), 200, "")
+	delete(h.policy.deny, "managedblockchain:TagResource")
+	expect(t, h.call("POST", "/networks", in), 200, "")
+	expect(t, h.call("POST", "/networks/"+n+"/nodes", nodeTagged), 200, "")
 }
 
 func TestManagedBlockchainTagLimitsAndAccessorsStayGeneric(t *testing.T) {
 	h := newMB(t)
 	n, m := h.network("net", "STARTER")
 	arn := "arn:aws:managedblockchain:us-east-1:000000000000:members/" + m
-	// The model's ARN pattern needs five non-empty segments after "arn:", which
-	// a network ARN (empty account) lacks, so networks are tagged at creation.
-	expect(t, h.call("POST", mbTagPath("arn:aws:managedblockchain:us-east-1::networks/"+n), map[string]any{"Tags": map[string]any{"a": "b"}}), 400, "InvalidRequestException")
+	// A network ARN has an empty account segment and is tagged after creation too.
+	netARN := "arn:aws:managedblockchain:us-east-1::networks/" + n
+	expect(t, h.call("POST", mbTagPath(netARN), map[string]any{"Tags": map[string]any{"a": "b"}}), 200, "")
+	if got := h.call("GET", mbTagPath(netARN), nil).body["Tags"].(map[string]any); got["a"] != "b" {
+		t.Fatalf("network tags %v", got)
+	}
+	if h.call("GET", "/networks/"+n, nil).body["Network"].(map[string]any)["Tags"].(map[string]any)["a"] != "b" {
+		t.Fatal("network tag not visible on Get")
+	}
+	expect(t, h.call("DELETE", mbTagPath(netARN)+"?tagKeys=a", nil), 200, "")
+	if got := h.call("GET", mbTagPath(netARN), nil).body["Tags"].(map[string]any); len(got) != 0 {
+		t.Fatalf("network tags after untag %v", got)
+	}
+	expect(t, h.call("GET", mbTagPath("arn:aws:managedblockchain:us-east-1::networks/n-MISSING"), nil), 404, "ResourceNotFoundException")
+	expect(t, h.in("ap-northeast-1", "GET", mbTagPath(netARN), nil), 404, "ResourceNotFoundException")
+	expect(t, h.call("GET", mbTagPath("arn:aws:managedblockchain:us-east-1:111111111111:networks/"+n), nil), 404, "ResourceNotFoundException")
 	tags := map[string]any{}
 	for i := range 50 {
 		tags[fmt.Sprintf("k%d", i)] = "v"

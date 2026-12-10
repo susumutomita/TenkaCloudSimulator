@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -248,6 +249,11 @@ func (q *request) mbCreateNode(network, member string) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if len(tags) > 0 {
+		if err := q.authorizeAction(mbService+":TagResource", q.mbNodeARN(id)); err != nil {
+			return nil, err
+		}
+	}
 	var out map[string]any
 	err = q.commit(func(tx *sql.Tx) error {
 		if ids, replay, err := q.mbReplay(tx); err != nil || replay {
@@ -273,8 +279,8 @@ func (q *request) mbCreateNode(network, member string) (map[string]any, error) {
 		maxNodes := mbStarterNodes
 		if net.Edition == "STANDARD" {
 			maxNodes = mbStandardNodes
-			if !mbStandardType.MatchString(instance) {
-				return invalid("Standard Edition nodes use the bc.t3, bc.m5 or bc.c5 instance families.")
+			if !slices.Contains(mbStandardTypes, instance) {
+				return invalid("Standard Edition nodes use %s.", strings.Join(mbStandardTypes, ", "))
 			}
 		} else if instance != "bc.t3.small" && instance != "bc.t3.medium" {
 			return invalid("Starter Edition nodes use bc.t3.small or bc.t3.medium.")

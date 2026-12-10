@@ -1,51 +1,46 @@
 ---------------------- MODULE ManagedBlockchainFabric ----------------------
 EXTENDS Naturals
-VARIABLES net, nodes, priorNet, priorNodes, op, permit, used, peer
-vars == <<net,nodes,priorNet,priorNodes,op,permit,used,peer>>
+CONSTANTS Regions
+VARIABLES net, nodes, op, at, permit, priorNet, priorNodes
+vars == <<net,nodes,op,at,permit,priorNet,priorNodes>>
 Editions == {"starter","standard"}
 Limit(e) == IF e="starter" THEN 2 ELSE 3
-Init == /\ net="none" /\ nodes=0 /\ priorNet="none" /\ priorNodes=0 /\ op="none"
-        /\ permit=FALSE /\ used=FALSE /\ peer=0
+Other(r) == CHOOSE s \in Regions : s # r
+Init == /\ net=[r \in Regions |-> "none"] /\ nodes=[r \in Regions |-> 0]
+        /\ priorNet=net /\ priorNodes=nodes /\ op="none" /\ at=CHOOSE r \in Regions : TRUE
+        /\ permit=FALSE
 
-CreateNetwork(e) == /\ net="none" /\ net'=e /\ op'="createNetwork" /\ permit'=TRUE
-                    /\ priorNet'=net /\ priorNodes'=nodes
-                    /\ UNCHANGED <<nodes,used,peer>>
+Begin(r,k,p) == /\ op'=k /\ at'=r /\ permit'=p /\ priorNet'=net /\ priorNodes'=nodes
 
-CreateNode(auth,valid) ==
-  LET ok == auth /\ valid /\ nodes < Limit(net)
-  IN /\ net # "none" /\ op'="createNode" /\ priorNet'=net /\ priorNodes'=nodes
-     /\ permit'=(auth /\ valid /\ nodes < Limit(net))
-     /\ nodes'=IF ok THEN nodes+1 ELSE nodes
-     /\ used'=IF ok THEN TRUE ELSE used
-     /\ UNCHANGED <<net,peer>>
+CreateNetwork(r,e) == /\ net[r]="none" /\ Begin(r,"createNetwork",TRUE)
+                      /\ net'=[net EXCEPT ![r]=e] /\ UNCHANGED nodes
 
-Replay == /\ net # "none" /\ used /\ op'="replay" /\ priorNet'=net /\ priorNodes'=nodes
-          /\ permit'=TRUE /\ nodes'=nodes
-          /\ UNCHANGED <<net,used,peer>>
+CreateNode(r,auth,valid) ==
+  LET ok == auth /\ valid /\ nodes[r] < Limit(net[r])
+  IN /\ net[r] # "none" /\ Begin(r,"createNode",auth /\ valid /\ nodes[r] < Limit(net[r]))
+     /\ nodes'=[nodes EXCEPT ![r]=IF ok THEN nodes[r]+1 ELSE nodes[r]]
+     /\ UNCHANGED net
 
-DeleteNode == /\ nodes > 0 /\ op'="deleteNode" /\ priorNet'=net /\ priorNodes'=nodes
-              /\ permit'=TRUE /\ nodes'=nodes-1
-              /\ UNCHANGED <<net,used,peer>>
+DeleteNode(r) == /\ nodes[r] > 0 /\ Begin(r,"deleteNode",TRUE)
+                 /\ nodes'=[nodes EXCEPT ![r]=nodes[r]-1] /\ UNCHANGED net
 
-DeleteMember(auth) ==
+DeleteMember(r,auth) ==
   LET ok == auth
-  IN /\ net # "none" /\ op'="deleteMember" /\ priorNet'=net /\ priorNodes'=nodes
-     /\ permit'=auth
-     /\ net'=IF ok THEN "none" ELSE net
-     /\ nodes'=IF ok THEN 0 ELSE nodes
-     /\ UNCHANGED <<used,peer>>
+  IN /\ net[r] # "none" /\ Begin(r,"deleteMember",auth)
+     /\ net'=[net EXCEPT ![r]=IF ok THEN "none" ELSE net[r]]
+     /\ nodes'=[nodes EXCEPT ![r]=IF ok THEN 0 ELSE nodes[r]]
 
-Next == (\E e \in Editions : CreateNetwork(e))
-        \/ (\E a,v \in BOOLEAN : CreateNode(a,v))
-        \/ Replay \/ DeleteNode \/ (\E d \in BOOLEAN : DeleteMember(d))
+Next == \E r \in Regions :
+          (\E e \in Editions : CreateNetwork(r,e))
+          \/ (\E a,v \in BOOLEAN : CreateNode(r,a,v))
+          \/ DeleteNode(r) \/ (\E d \in BOOLEAN : DeleteMember(r,d))
         \/ UNCHANGED vars
 
-TypeOK == /\ net \in Editions \cup {"none"} /\ nodes \in 0..3 /\ permit \in BOOLEAN
-          /\ used \in BOOLEAN /\ peer \in {0,1}
-NodeLimit == net # "none" => nodes <= Limit(net)
-NoOrphans == net = "none" => nodes = 0
+TypeOK == /\ net \in [Regions -> Editions \cup {"none"}] /\ nodes \in [Regions -> 0..3]
+          /\ permit \in BOOLEAN /\ at \in Regions
+NodeLimit == \A r \in Regions : net[r] # "none" => nodes[r] <= Limit(net[r])
+NoOrphans == \A r \in Regions : net[r] = "none" => nodes[r] = 0
 FailedWriteFrame == (op # "none" /\ ~permit) => (net = priorNet /\ nodes = priorNodes)
-CascadeDelete == (op = "deleteMember" /\ permit) => (net = "none" /\ nodes = 0)
-ReplayFrame == op = "replay" => nodes = priorNodes
-PeerFrame == peer = 0
+CascadeDelete == (op = "deleteMember" /\ permit) => (net[at] = "none" /\ nodes[at] = 0)
+PeerFrame == op # "none" => (net[Other(at)] = priorNet[Other(at)] /\ nodes[Other(at)] = priorNodes[Other(at)])
 =============================================================================

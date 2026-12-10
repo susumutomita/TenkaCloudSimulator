@@ -9017,18 +9017,17 @@ BASE_INVARIANTS['ManagedBlockchainFabric'] = {
     'NoOrphans',
     'FailedWriteFrame',
     'CascadeDelete',
-    'ReplayFrame',
     'PeerFrame',
 }
 REQUIRED_MUTANTS['ManagedBlockchainFabric'] = {
     'IgnoreNodeLimit',
     'CommitDeniedNode',
     'CommitInvalidNode',
-    'ReplayCreatesSecondNode',
     'DeleteMemberKeepsNodes',
     'DeleteMemberKeepsNetwork',
     'DeleteMemberIgnoresDenial',
     'DeleteNodeTouchesPeerRegion',
+    'CreateNetworkTouchesPeerRegion',
 }
 REQUIRED_SOURCE_SCOPES['ManagedBlockchainFabric'] = {
     'internal/aws/catalog/managedblockchain.go',

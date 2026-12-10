@@ -51,12 +51,13 @@ const (
 )
 
 var (
-	// The Fabric versions Managed Blockchain offers could not be read from
-	// the pinned model or an offline page; these two are the ones this
-	// simulator accepts.
-	mbFabricVersions = []string{"1.4", "2.2"}
-	mbStandardType   = regexp.MustCompile(`^bc\.(t3|m5|c5)\.[a-z0-9]+$`)
-	mbIDAlphabet     = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+	// The current Fabric guide documents version 2.2 only.
+	mbFabricVersions = []string{"2.2"}
+	// Standard Edition instance types of the Fabric guide.
+	mbStandardTypes = []string{"bc.t3.small", "bc.t3.medium", "bc.t3.large", "bc.t3.xlarge",
+		"bc.m5.large", "bc.m5.xlarge", "bc.m5.2xlarge", "bc.m5.4xlarge",
+		"bc.c5.large", "bc.c5.xlarge", "bc.c5.2xlarge", "bc.c5.4xlarge"}
+	mbIDAlphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
 )
 
 func mbFault(kind, code, format string, args ...any) error {
@@ -215,7 +216,7 @@ func (q *request) mbReplay(tx *sql.Tx) (string, bool, error) {
 	if err != nil {
 		return "", false, err
 	}
-	if previous != fingerprint(q.input, "ClientRequestToken") {
+	if previous != q.mbFingerprint() {
 		return "", false, &fault{kind: "mismatch", message: "The client request token was already used with different parameters."}
 	}
 	return ids, true, nil
@@ -237,7 +238,7 @@ func (q *request) mbRemember(tx *sql.Tx, ids string) error {
 		return &fault{kind: "limit", message: "The simulator client-token budget is exhausted."}
 	}
 	return exactlyOne(tx.Exec("INSERT INTO aws_catalog_idempotency VALUES(?,?,?,?,?,?,?)",
-		mbService, q.region, q.op.Name, token, fingerprint(q.input, "ClientRequestToken"), ids, q.now().Unix()))
+		mbService, q.region, q.op.Name, token, q.mbFingerprint(), ids, q.now().Unix()))
 }
 
 // ----- networks -----
@@ -285,6 +286,17 @@ func (q *request) mbCreateNetwork() (map[string]any, error) {
 	memberID, err := mbNewID("m-")
 	if err != nil {
 		return nil, err
+	}
+	// A create request that carries tags must also be allowed to tag the new resource.
+	if len(networkTags) > 0 {
+		if err := q.authorizeAction(mbService+":TagResource", q.mbNetworkARN(networkID)); err != nil {
+			return nil, err
+		}
+	}
+	if len(memberTags) > 0 {
+		if err := q.authorizeAction(mbService+":TagResource", q.mbMemberARN(memberID)); err != nil {
+			return nil, err
+		}
 	}
 	var out map[string]any
 	err = q.commit(func(tx *sql.Tx) error {
@@ -489,4 +501,26 @@ func mbValidateMember(member map[string]any) error {
 		return invalid("The administrator password needs a lowercase letter, an uppercase letter and a digit.")
 	}
 	return nil
+}
+
+// mbFingerprint identifies a create request for replay. The administrator
+// password is left out: it is never stored, so it must not persist as a hash.
+func (q *request) mbFingerprint() string {
+	raw, _ := json.Marshal(q.input)
+	var clone map[string]any
+	_ = json.Unmarshal(raw, &clone)
+	if fabric, ok := lookupPath(clone, "MemberConfiguration.FrameworkConfiguration.Fabric").(map[string]any); ok {
+		delete(fabric, "AdminPassword")
+	}
+	return fingerprint(clone, "ClientRequestToken")
+}
+
+// relaxManagedBlockchainARNPattern lets an ARN with an empty account segment
+// through the shared ArnString pattern: network and proposal ARNs have one
+// (arn:aws:managedblockchain:<region>::networks/<id>) but the model's
+// pattern needs five non-empty segments.
+func relaxManagedBlockchainARNPattern(model *Model) {
+	if shape := model.Shapes["ArnString"]; shape != nil && shape.Pattern == `^arn:.+:.+:.+:.+:.+` {
+		shape.Pattern = `^arn:.+:.+:.+:.*:.+`
+	}
 }

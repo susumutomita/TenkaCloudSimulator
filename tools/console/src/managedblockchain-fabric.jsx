@@ -110,7 +110,7 @@ export default function ManagedBlockchainFabric({region, request, onPending}) {
         <FormField label={t('Edition', 'エディション')}><Select selectedOption={{value: form.edition, label: form.edition}} disabled={busy}
           options={editions.map(v => ({value: v, label: v}))} onChange={({detail}) => setForm(f => ({...f, edition: detail.selectedOption.value}))}/></FormField>
         <FormField label={t('Framework version', 'フレームワークバージョン')}><Select selectedOption={{value: form.version, label: form.version}} disabled={busy}
-          options={['1.4', '2.2'].map(v => ({value: v, label: v}))} onChange={({detail}) => setForm(f => ({...f, version: detail.selectedOption.value}))}/></FormField>
+          options={['2.2'].map(v => ({value: v, label: v}))} onChange={({detail}) => setForm(f => ({...f, version: detail.selectedOption.value}))}/></FormField>
         <FormField label={t('First member name', '最初のメンバー名')}><Input value={form.member} disabled={busy} onChange={({detail}) => setForm(f => ({...f, member: detail.value}))}/></FormField>
         <FormField label={t('Administrator user name', '管理者ユーザー名')}><Input value={form.username} disabled={busy} onChange={({detail}) => setForm(f => ({...f, username: detail.value}))}/></FormField>
         <FormField label={t('Administrator password', '管理者パスワード')} constraintText={t('Validated and never stored.', '検証のみで保存されません。')}><Input type="password" value={form.password} disabled={busy} onChange={({detail}) => setForm(f => ({...f, password: detail.value}))}/></FormField>
