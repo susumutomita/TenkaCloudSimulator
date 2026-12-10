@@ -1,0 +1,1330 @@
+{
+ "components": {
+  "schemas": {
+   "DeploymentConditionalField": {
+    "additionalProperties": false,
+    "properties": {
+     "comparator": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "value": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "DeploymentData": {
+    "additionalProperties": false,
+    "properties": {
+     "createdAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "deletedAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "deploymentArn": {
+      "type": "string"
+     },
+     "id": {
+      "maxLength": 128,
+      "minLength": 2,
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "patternName": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "resourceGroup": {
+      "type": "string"
+     },
+     "specifications": {
+      "additionalProperties": {
+       "maxLength": 1500,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxProperties": 100,
+      "minProperties": 1,
+      "type": "object"
+     },
+     "status": {
+      "enum": [
+       "COMPLETED",
+       "CREATING",
+       "DELETE_IN_PROGRESS",
+       "DELETE_INITIATING",
+       "DELETE_FAILED",
+       "DELETED",
+       "FAILED",
+       "IN_PROGRESS",
+       "VALIDATING"
+      ],
+      "type": "string"
+     },
+     "tags": {
+      "additionalProperties": {
+       "maxLength": 256,
+       "minLength": 0,
+       "type": "string"
+      },
+      "maxProperties": 200,
+      "minProperties": 1,
+      "type": "object"
+     },
+     "workloadName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "DeploymentDataSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "createdAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "id": {
+      "maxLength": 128,
+      "minLength": 2,
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "patternName": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "status": {
+      "enum": [
+       "COMPLETED",
+       "CREATING",
+       "DELETE_IN_PROGRESS",
+       "DELETE_INITIATING",
+       "DELETE_FAILED",
+       "DELETED",
+       "FAILED",
+       "IN_PROGRESS",
+       "VALIDATING"
+      ],
+      "type": "string"
+     },
+     "workloadName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "DeploymentEventDataSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "description": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "status": {
+      "enum": [
+       "CANCELED",
+       "CANCELING",
+       "COMPLETED",
+       "CREATED",
+       "FAILED",
+       "IN_PROGRESS",
+       "PENDING",
+       "TIMED_OUT"
+      ],
+      "type": "string"
+     },
+     "statusReason": {
+      "type": "string"
+     },
+     "timestamp": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     }
+    },
+    "type": "object"
+   },
+   "DeploymentFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "enum": [
+       "WORKLOAD_NAME",
+       "DEPLOYMENT_STATUS"
+      ],
+      "type": "string"
+     },
+     "values": {
+      "items": {
+       "maxLength": 100,
+       "minLength": 1,
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "DeploymentSpecificationsField": {
+    "additionalProperties": false,
+    "properties": {
+     "allowedValues": {
+      "items": {
+       "maxLength": 1500,
+       "minLength": 1,
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "conditionals": {
+      "items": {
+       "$ref": "#/components/schemas/DeploymentConditionalField"
+      },
+      "maxItems": 5,
+      "minItems": 1,
+      "type": "array"
+     },
+     "description": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "required": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "WorkloadData": {
+    "additionalProperties": false,
+    "properties": {
+     "description": {
+      "type": "string"
+     },
+     "displayName": {
+      "type": "string"
+     },
+     "documentationUrl": {
+      "type": "string"
+     },
+     "iconUrl": {
+      "type": "string"
+     },
+     "status": {
+      "enum": [
+       "ACTIVE",
+       "INACTIVE",
+       "DISABLED",
+       "DELETED"
+      ],
+      "type": "string"
+     },
+     "statusMessage": {
+      "type": "string"
+     },
+     "workloadName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "WorkloadDataSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "displayName": {
+      "type": "string"
+     },
+     "workloadName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "WorkloadDeploymentPatternData": {
+    "additionalProperties": false,
+    "properties": {
+     "deploymentPatternName": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "description": {
+      "type": "string"
+     },
+     "displayName": {
+      "type": "string"
+     },
+     "specifications": {
+      "items": {
+       "$ref": "#/components/schemas/DeploymentSpecificationsField"
+      },
+      "maxItems": 100,
+      "minItems": 1,
+      "type": "array"
+     },
+     "status": {
+      "enum": [
+       "ACTIVE",
+       "INACTIVE",
+       "DISABLED",
+       "DELETED"
+      ],
+      "type": "string"
+     },
+     "statusMessage": {
+      "type": "string"
+     },
+     "workloadName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "workloadVersionName": {
+      "maxLength": 30,
+      "minLength": 5,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "WorkloadDeploymentPatternDataSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "deploymentPatternName": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "description": {
+      "type": "string"
+     },
+     "displayName": {
+      "type": "string"
+     },
+     "status": {
+      "enum": [
+       "ACTIVE",
+       "INACTIVE",
+       "DISABLED",
+       "DELETED"
+      ],
+      "type": "string"
+     },
+     "statusMessage": {
+      "type": "string"
+     },
+     "workloadName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "workloadVersionName": {
+      "maxLength": 30,
+      "minLength": 5,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   }
+  }
+ },
+ "info": {
+  "description": "Bounded simulator subset of the official AWS Launch Wizard API (2018-05-10). Every other official operation returns HTTP 501 UnknownOperationException. Launch Wizard workloads and deployment patterns are an AWS-owned catalog that no operation lets a caller author, so the simulator has none of its own: they come only from a JSON file the operator names with --launchwizard-workloads-file, and every workload, pattern and specification field in it is the operator's local definition, not AWS content. The file is validated whole at start-up (a bad file stops the start), is read once and applies to every Region. Without the file ListWorkloads returns an empty list and every workload name answers ResourceNotFoundException. CreateDeployment validates the specifications against the selected pattern of the operator file and records the deployment, but never provisions anything: no EC2 instance, CloudFormation stack, resource group or software installation is made. A valid request stores the deployment with status FAILED and two events, SpecificationValidation (COMPLETED) and ResourceProvisioning (FAILED, with the reason that the simulator does not provision Launch Wizard workloads). The statuses COMPLETED, CREATING, IN_PROGRESS, VALIDATING and the DELETE_ statuses are never stored, resourceGroup is never reported, and the event names are the simulator's own because AWS documents none. Specification checks (the simulator's reading of the model and the Launch Wizard for SAP guide): every specification name must be a field of the pattern, a field with allowedValues takes only those values, and a field whose required is Yes must be present when all of its conditionals hold (Equal: the named field carries the value; NotEqual: it is absent or carries another value). The meaning of conditionals and the values of required are not documented by AWS; the file uses Yes and No. A workload or pattern whose status is not ACTIVE is refused with ValidationException. Content inside stringified JSON values is not checked, as the SAP guide says the dry run does not check it either. Specifications are stored and returned by GetDeployment as given (passwords included); whether AWS masks them is not verified. dryRun follows the API reference: after authorization and the same validation it answers DryRunOperation and stores nothing; a caller denied CreateDeployment (or TagResource for a tagged request) receives UnauthorizedOperation. Both answer HTTP 400, as the simulator's Migration Hub dry run does; the AWS status codes of these two errors are not documented. DeleteDeployment removes the deployment and its events at once, because nothing was provisioned to clean up, and answers status DELETED; GetDeployment then answers ResourceNotFoundException. Deleted deployments are not retained, so deletedAt is never reported and a DEPLOYMENT_STATUS filter of DELETED matches nothing. The Active deployments quota of 75 per Region (endpoints and quotas page) is counted inside the write transaction and answers ResourceLimitException; the Deployments quota of 300 cannot be reached because deleted deployments are removed, and the In-progress deployments quota of 10 cannot be reached because no deployment is ever in progress. Deployment names need not be unique (no rule is documented). Deployment IDs are UUIDs (the AWS format is not documented). ListDeployments filters WORKLOAD_NAME and DEPLOYMENT_STATUS: values of one filter are joined with OR as documented, several filters with AND (the simulator's choice), a filter without a name is refused with ValidationException and one without values matches nothing. List operations default to 100 items per page (no default is documented) and their nextToken is bound to the operation, Region and filters. Tags: at most 200 per deployment (the model's map limit applied to the stored total, answering ValidationException) and tag keys beginning with aws: are refused. IAM actions follow the service authorization reference: CreateDeployment, DeleteDeployment, GetDeployment, TagResource, UntagResource and ListTagsForResource are checked on the deployment ARN (arn:aws:launchwizard:\u003cregion\u003e:\u003caccount\u003e:deployment/\u003cid\u003e); a CreateDeployment that carries tags is also checked for launchwizard:TagResource on the new deployment. ListDeployments, ListDeploymentEvents and the four workload operations have no resource type and are checked on *. Authorization comes before any lookup. Condition keys (aws:RequestTag, aws:ResourceTag, aws:TagKeys) are not evaluated. Deployments are kept per Region in the team's SQLite database and survive a restart; start-up writes no row. GetDeploymentPatternVersion, ListDeploymentPatternVersions and UpdateDeployment are absent from the pinned model and are not served.",
+  "title": "AWS Launch Wizard (simulator catalog)",
+  "version": "2018-05-10"
+ },
+ "openapi": "3.1.0",
+ "paths": {
+  "/createDeployment": {
+   "post": {
+    "operationId": "launch-wizardCreateDeployment",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "launchwizard"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "deploymentPatternName": {
+          "maxLength": 256,
+          "minLength": 1,
+          "type": "string"
+         },
+         "dryRun": {
+          "type": "boolean"
+         },
+         "name": {
+          "maxLength": 50,
+          "minLength": 1,
+          "type": "string"
+         },
+         "specifications": {
+          "additionalProperties": {
+           "maxLength": 1500,
+           "minLength": 1,
+           "type": "string"
+          },
+          "maxProperties": 100,
+          "minProperties": 1,
+          "type": "object"
+         },
+         "tags": {
+          "additionalProperties": {
+           "maxLength": 256,
+           "minLength": 0,
+           "type": "string"
+          },
+          "maxProperties": 200,
+          "minProperties": 1,
+          "type": "object"
+         },
+         "workloadName": {
+          "maxLength": 100,
+          "minLength": 1,
+          "type": "string"
+         }
+        },
+        "required": [
+         "deploymentPatternName",
+         "name",
+         "specifications",
+         "workloadName"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "deploymentId": {
+           "maxLength": 128,
+           "minLength": 2,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "CreateDeployment",
+    "tags": [
+     "AWS Launch Wizard"
+    ]
+   }
+  },
+  "/deleteDeployment": {
+   "post": {
+    "operationId": "launch-wizardDeleteDeployment",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "launchwizard"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "deploymentId": {
+          "maxLength": 128,
+          "minLength": 2,
+          "type": "string"
+         }
+        },
+        "required": [
+         "deploymentId"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "status": {
+           "enum": [
+            "COMPLETED",
+            "CREATING",
+            "DELETE_IN_PROGRESS",
+            "DELETE_INITIATING",
+            "DELETE_FAILED",
+            "DELETED",
+            "FAILED",
+            "IN_PROGRESS",
+            "VALIDATING"
+           ],
+           "type": "string"
+          },
+          "statusReason": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DeleteDeployment",
+    "tags": [
+     "AWS Launch Wizard"
+    ]
+   }
+  },
+  "/getDeployment": {
+   "post": {
+    "operationId": "launch-wizardGetDeployment",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "launchwizard"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "deploymentId": {
+          "maxLength": 128,
+          "minLength": 2,
+          "type": "string"
+         }
+        },
+        "required": [
+         "deploymentId"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "deployment": {
+           "$ref": "#/components/schemas/DeploymentData"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetDeployment",
+    "tags": [
+     "AWS Launch Wizard"
+    ]
+   }
+  },
+  "/getWorkload": {
+   "post": {
+    "operationId": "launch-wizardGetWorkload",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "launchwizard"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "workloadName": {
+          "maxLength": 100,
+          "minLength": 1,
+          "type": "string"
+         }
+        },
+        "required": [
+         "workloadName"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "workload": {
+           "$ref": "#/components/schemas/WorkloadData"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetWorkload",
+    "tags": [
+     "AWS Launch Wizard"
+    ]
+   }
+  },
+  "/getWorkloadDeploymentPattern": {
+   "post": {
+    "operationId": "launch-wizardGetWorkloadDeploymentPattern",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "launchwizard"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "deploymentPatternName": {
+          "maxLength": 256,
+          "minLength": 1,
+          "type": "string"
+         },
+         "workloadName": {
+          "maxLength": 100,
+          "minLength": 1,
+          "type": "string"
+         }
+        },
+        "required": [
+         "deploymentPatternName",
+         "workloadName"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "workloadDeploymentPattern": {
+           "$ref": "#/components/schemas/WorkloadDeploymentPatternData"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetWorkloadDeploymentPattern",
+    "tags": [
+     "AWS Launch Wizard"
+    ]
+   }
+  },
+  "/listDeploymentEvents": {
+   "post": {
+    "operationId": "launch-wizardListDeploymentEvents",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "launchwizard"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "deploymentId": {
+          "maxLength": 128,
+          "minLength": 2,
+          "type": "string"
+         },
+         "maxResults": {
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+         },
+         "nextToken": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "type": "string"
+         }
+        },
+        "required": [
+         "deploymentId"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "deploymentEvents": {
+           "items": {
+            "$ref": "#/components/schemas/DeploymentEventDataSummary"
+           },
+           "type": "array"
+          },
+          "nextToken": {
+           "maxLength": 1024,
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListDeploymentEvents",
+    "tags": [
+     "AWS Launch Wizard"
+    ]
+   }
+  },
+  "/listDeployments": {
+   "post": {
+    "operationId": "launch-wizardListDeployments",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "launchwizard"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "filters": {
+          "items": {
+           "$ref": "#/components/schemas/DeploymentFilter"
+          },
+          "minItems": 1,
+          "type": "array"
+         },
+         "maxResults": {
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+         },
+         "nextToken": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "type": "string"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "deployments": {
+           "items": {
+            "$ref": "#/components/schemas/DeploymentDataSummary"
+           },
+           "type": "array"
+          },
+          "nextToken": {
+           "maxLength": 1024,
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListDeployments",
+    "tags": [
+     "AWS Launch Wizard"
+    ]
+   }
+  },
+  "/listWorkloadDeploymentPatterns": {
+   "post": {
+    "operationId": "launch-wizardListWorkloadDeploymentPatterns",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "launchwizard"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "maxResults": {
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+         },
+         "nextToken": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "type": "string"
+         },
+         "workloadName": {
+          "maxLength": 100,
+          "minLength": 1,
+          "type": "string"
+         }
+        },
+        "required": [
+         "workloadName"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "nextToken": {
+           "maxLength": 1024,
+           "minLength": 1,
+           "type": "string"
+          },
+          "workloadDeploymentPatterns": {
+           "items": {
+            "$ref": "#/components/schemas/WorkloadDeploymentPatternDataSummary"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListWorkloadDeploymentPatterns",
+    "tags": [
+     "AWS Launch Wizard"
+    ]
+   }
+  },
+  "/listWorkloads": {
+   "post": {
+    "operationId": "launch-wizardListWorkloads",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "launchwizard"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "maxResults": {
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+         },
+         "nextToken": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "type": "string"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "nextToken": {
+           "maxLength": 1024,
+           "minLength": 1,
+           "type": "string"
+          },
+          "workloads": {
+           "items": {
+            "$ref": "#/components/schemas/WorkloadDataSummary"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListWorkloads",
+    "tags": [
+     "AWS Launch Wizard"
+    ]
+   }
+  },
+  "/tags/{resourceArn}": {
+   "delete": {
+    "operationId": "launch-wizardUntagResource",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "launchwizard"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "resourceArn",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "tagKeys",
+      "schema": {
+       "items": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+       },
+       "maxItems": 200,
+       "minItems": 1,
+       "type": "array"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {},
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "UntagResource",
+    "tags": [
+     "AWS Launch Wizard"
+    ]
+   },
+   "get": {
+    "operationId": "launch-wizardListTagsForResource",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "launchwizard"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "resourceArn",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "tags": {
+           "additionalProperties": {
+            "maxLength": 256,
+            "minLength": 0,
+            "type": "string"
+           },
+           "maxProperties": 200,
+           "minProperties": 1,
+           "type": "object"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListTagsForResource",
+    "tags": [
+     "AWS Launch Wizard"
+    ]
+   },
+   "post": {
+    "operationId": "launch-wizardTagResource",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "launchwizard"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "resourceArn",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "tags": {
+          "additionalProperties": {
+           "maxLength": 256,
+           "minLength": 0,
+           "type": "string"
+          },
+          "maxProperties": 200,
+          "minProperties": 1,
+          "type": "object"
+         }
+        },
+        "required": [
+         "tags"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {},
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "TagResource",
+    "tags": [
+     "AWS Launch Wizard"
+    ]
+   }
+  }
+ },
+ "servers": [
+  {
+   "description": "This simulator only",
+   "url": "/"
+  }
+ ],
+ "tags": [
+  {
+   "description": "Bounded simulator subset of the official AWS Launch Wizard API (2018-05-10). Every other official operation returns HTTP 501 UnknownOperationException. Launch Wizard workloads and deployment patterns are an AWS-owned catalog that no operation lets a caller author, so the simulator has none of its own: they come only from a JSON file the operator names with --launchwizard-workloads-file, and every workload, pattern and specification field in it is the operator's local definition, not AWS content. The file is validated whole at start-up (a bad file stops the start), is read once and applies to every Region. Without the file ListWorkloads returns an empty list and every workload name answers ResourceNotFoundException. CreateDeployment validates the specifications against the selected pattern of the operator file and records the deployment, but never provisions anything: no EC2 instance, CloudFormation stack, resource group or software installation is made. A valid request stores the deployment with status FAILED and two events, SpecificationValidation (COMPLETED) and ResourceProvisioning (FAILED, with the reason that the simulator does not provision Launch Wizard workloads). The statuses COMPLETED, CREATING, IN_PROGRESS, VALIDATING and the DELETE_ statuses are never stored, resourceGroup is never reported, and the event names are the simulator's own because AWS documents none. Specification checks (the simulator's reading of the model and the Launch Wizard for SAP guide): every specification name must be a field of the pattern, a field with allowedValues takes only those values, and a field whose required is Yes must be present when all of its conditionals hold (Equal: the named field carries the value; NotEqual: it is absent or carries another value). The meaning of conditionals and the values of required are not documented by AWS; the file uses Yes and No. A workload or pattern whose status is not ACTIVE is refused with ValidationException. Content inside stringified JSON values is not checked, as the SAP guide says the dry run does not check it either. Specifications are stored and returned by GetDeployment as given (passwords included); whether AWS masks them is not verified. dryRun follows the API reference: after authorization and the same validation it answers DryRunOperation and stores nothing; a caller denied CreateDeployment (or TagResource for a tagged request) receives UnauthorizedOperation. Both answer HTTP 400, as the simulator's Migration Hub dry run does; the AWS status codes of these two errors are not documented. DeleteDeployment removes the deployment and its events at once, because nothing was provisioned to clean up, and answers status DELETED; GetDeployment then answers ResourceNotFoundException. Deleted deployments are not retained, so deletedAt is never reported and a DEPLOYMENT_STATUS filter of DELETED matches nothing. The Active deployments quota of 75 per Region (endpoints and quotas page) is counted inside the write transaction and answers ResourceLimitException; the Deployments quota of 300 cannot be reached because deleted deployments are removed, and the In-progress deployments quota of 10 cannot be reached because no deployment is ever in progress. Deployment names need not be unique (no rule is documented). Deployment IDs are UUIDs (the AWS format is not documented). ListDeployments filters WORKLOAD_NAME and DEPLOYMENT_STATUS: values of one filter are joined with OR as documented, several filters with AND (the simulator's choice), a filter without a name is refused with ValidationException and one without values matches nothing. List operations default to 100 items per page (no default is documented) and their nextToken is bound to the operation, Region and filters. Tags: at most 200 per deployment (the model's map limit applied to the stored total, answering ValidationException) and tag keys beginning with aws: are refused. IAM actions follow the service authorization reference: CreateDeployment, DeleteDeployment, GetDeployment, TagResource, UntagResource and ListTagsForResource are checked on the deployment ARN (arn:aws:launchwizard:\u003cregion\u003e:\u003caccount\u003e:deployment/\u003cid\u003e); a CreateDeployment that carries tags is also checked for launchwizard:TagResource on the new deployment. ListDeployments, ListDeploymentEvents and the four workload operations have no resource type and are checked on *. Authorization comes before any lookup. Condition keys (aws:RequestTag, aws:ResourceTag, aws:TagKeys) are not evaluated. Deployments are kept per Region in the team's SQLite database and survive a restart; start-up writes no row. GetDeploymentPatternVersion, ListDeploymentPatternVersions and UpdateDeployment are absent from the pinned model and are not served.",
+   "name": "AWS Launch Wizard"
+  }
+ ],
+ "x-simulator-source": {
+  "package": "botocore",
+  "version": "1.41.6",
+  "file": "botocore/data/launch-wizard/2018-05-10/service-2.json",
+  "sha256": "0ba1b071d64cdf9837c10b4e807d8cd8fd60bd193dc4544c1276ec1d95a828fd",
+  "license": "Apache-2.0"
+ }
+}

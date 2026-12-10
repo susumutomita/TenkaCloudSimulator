@@ -735,6 +735,13 @@
   "title": "AWS Lake Formation"
  },
  {
+  "model": "launch-wizard",
+  "official": 12,
+  "operations": 12,
+  "protocol": "rest-json",
+  "title": "AWS Launch Wizard"
+ },
+ {
   "model": "lexv2-models",
   "official": 102,
   "operations": 13,

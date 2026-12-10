@@ -24,6 +24,8 @@ AWS Data Exchange は、所有する S3_SNAPSHOT データセットのリビジ�
 
 AWS Savings Plans は、プランと状態・タグ・clientToken を、チームごとの SQLite に保存する。AWS の価格データである提供内容（オファリング）と料金は公式 API で作成できないため、本体は何も持たず、オペレーターが `--savingsplans-offerings-file` で渡す合成データの JSON だけを起動時に厳密に検証して読み込む（不正なファイルは起動を止め、一部だけ読むことはない）。購入は記録のみで支払い・請求・割引・利用率は扱わず、状態は常にエンジンの時計で読み取り時に評価する。公式モデルの 10 操作を提供し、グローバルサービスとして us-east-1 の署名のみ受け付ける。[仕様](../aws-savings-plans.md)
 
+AWS Launch Wizard は、デプロイとそのイベント・タグをリージョンごとにチームの SQLite に保存する。ワークロードとデプロイパターンは AWS が所有するカタログで公式 API では作成できないため、本体は何も持たず、オペレーターが `--launchwizard-workloads-file` で渡すローカルのワークロード定義 JSON だけを起動時に厳密に検証して読み込む（不正なファイルは起動を止める）。CreateDeployment は選択したパターンの仕様項目（名前・許可値・条件付き必須）で specifications を検証し、dryRun は DryRunOperation を返して何も保存しない。実際のプロビジョニングは行わないため、受け付けたデプロイは常に FAILED と、その理由を記した ResourceProvisioning イベントで記録し、DeleteDeployment は即座に削除して DELETED を返す。アクティブなデプロイはリージョンごとに公式クォータの 75 件まで。公式モデルの 12 操作を提供する。[仕様](../aws-launch-wizard.md)
+
 Amazon Managed Blockchain は、Hyperledger Fabric のネットワーク、最初のメンバー、ピアノードのコントロールプレーンだけをチームごとの SQLite に保存する。台帳・ピア・認証局は動作しないためトランザクションは存在せず、台帳照会を担う別サービスは実装しない。メンバー追加、提案、投票、招待は（同一アカウントでの自己招待・自己投票も可能だが）今回の範囲外として 501 を返し、最後のメンバーの削除がネットワークの削除を兼ねる。[仕様と制限](../aws-managed-blockchain.md)
 
 Amazon Simple Workflow Service は、ドメイン、ワークフロー／アクティビティタイプ、実行、履歴イベント、決定タスクとアクティビティタスクをチームごとの SQLite にリージョン別に保存する。デシジョン（ScheduleActivityTask、RecordMarker、実行の完了・失敗・キャンセル）のみ実行し、それ以外の決定は全体を ValidationException で拒否する。バックグラウンドワーカーは持たず、タイムアウトと保持期間は次に読み書きされた時点の注入時計で確定する。ポーリングは接続を保持せず即座に空の結果を返す。[操作と制限](../aws-swf.md)

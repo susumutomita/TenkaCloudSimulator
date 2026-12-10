@@ -21,6 +21,9 @@ type ProviderConfig struct {
 	// SavingsPlans is the validated operator-supplied synthetic offerings file; nil means none.
 	SavingsPlans *catalog.SavingsPlansCatalog
 
+	// LaunchWizard is the validated operator-supplied workload definitions file; nil means none.
+	LaunchWizard *catalog.LaunchWizardCatalog
+
 	FirehoseS3Delivery bool
 	configureInstances func(*sql.DB, *aws.StackStore) error
 	closeInstances     func() error
