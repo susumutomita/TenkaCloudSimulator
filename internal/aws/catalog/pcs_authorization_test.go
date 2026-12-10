@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 func pcsGrantOnly(h *harness, action string, resources ...string) {
@@ -208,12 +209,20 @@ func TestPCSLegacyFlatARNCanonicalPoliciesAndReopen(t *testing.T) {
 	}
 	pcsGrantOnly(h, "DeleteComputeNodeGroup", parent, canonicalGroup)
 	expect(t, h.json1("pcs", "DeleteComputeNodeGroup", map[string]any{"clusterIdentifier": cluster, "computeNodeGroupIdentifier": group}), 400, "ConflictException")
+	// Rows of the earlier release were never checked against the current rules,
+	// so they stay CREATING however long the clock runs: no update is admitted,
+	// and cleanup is by deletion.
+	h.now = h.now.Add(24 * time.Hour)
 	pcsGrantOnly(h, "UpdateQueue", parent, canonicalQueue)
-	expect(t, h.json1("pcs", "UpdateQueue", map[string]any{"clusterIdentifier": cluster, "queueIdentifier": queue, "computeNodeGroupConfigurations": []any{}}), 200, "")
-	pcsGrantOnly(h, "DeleteComputeNodeGroup", parent, canonicalGroup)
-	expect(t, h.json1("pcs", "DeleteComputeNodeGroup", map[string]any{"clusterIdentifier": cluster, "computeNodeGroupIdentifier": group}), 200, "")
+	expect(t, h.json1("pcs", "UpdateQueue", map[string]any{"clusterIdentifier": cluster, "queueIdentifier": queue, "computeNodeGroupConfigurations": []any{}}), 400, "ConflictException")
+	pcsGrantOnly(h, "GetQueue", parent, canonicalQueue)
+	if got := h.json1("pcs", "GetQueue", map[string]any{"clusterIdentifier": cluster, "queueIdentifier": queue}); got.body["queue"].(map[string]any)["status"] != "CREATING" {
+		t.Fatal("a row of the earlier release was promoted")
+	}
 	pcsGrantOnly(h, "DeleteQueue", parent, canonicalQueue)
 	expect(t, h.json1("pcs", "DeleteQueue", map[string]any{"clusterIdentifier": cluster, "queueIdentifier": queue}), 200, "")
+	pcsGrantOnly(h, "DeleteComputeNodeGroup", parent, canonicalGroup)
+	expect(t, h.json1("pcs", "DeleteComputeNodeGroup", map[string]any{"clusterIdentifier": cluster, "computeNodeGroupIdentifier": group}), 200, "")
 	pcsGrantOnly(h, "DeleteCluster", parent)
 	expect(t, h.json1("pcs", "DeleteCluster", map[string]any{"clusterIdentifier": cluster}), 200, "")
 }

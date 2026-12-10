@@ -470,7 +470,7 @@ func TestPCSUpdateClusterMergesNestedSlurmSettings(t *testing.T) {
 	}
 	// A nested member is merged, a list is replaced.
 	replaced := []any{map[string]any{"parameterName": "Epilog", "parameterValue": "/y"}}
-	done = h.json1("pcs", "UpdateCluster", map[string]any{"clusterIdentifier": "merge", "slurmConfiguration": map[string]any{"accounting": map[string]any{"defaultPurgeTimeInDays": 7}, "slurmCustomSettings": replaced}})
+	done = h.json1("pcs", "UpdateCluster", map[string]any{"clusterIdentifier": "merge", "slurmConfiguration": map[string]any{"accounting": map[string]any{"mode": "NONE", "defaultPurgeTimeInDays": 7}, "slurmCustomSettings": replaced}})
 	expect(t, done, 200, "")
 	slurm = done.body["cluster"].(map[string]any)["slurmConfiguration"].(map[string]any)
 	if n, _ := Number(lookupPath(slurm, "accounting.defaultPurgeTimeInDays")); n != 7 || lookupPath(slurm, "accounting.mode") != "NONE" ||
@@ -478,11 +478,13 @@ func TestPCSUpdateClusterMergesNestedSlurmSettings(t *testing.T) {
 		t.Fatalf("nested merge: %v", slurm)
 	}
 	for name, body := range map[string]map[string]any{
-		"empty":      {},
-		"accounting": {"accounting": map[string]any{"mode": "STANDARD"}},
-		"rest":       {"slurmRest": map[string]any{"mode": "STANDARD"}},
-		"range":      {"scaleDownIdleTimeInSeconds": 0},
-		"networking": nil,
+		"empty":                   {},
+		"accounting":              {"accounting": map[string]any{"mode": "STANDARD"}},
+		"accounting without mode": {"accounting": map[string]any{"defaultPurgeTimeInDays": 5}},
+		"rest":                    {"slurmRest": map[string]any{"mode": "STANDARD"}},
+		"rest without mode":       {"slurmRest": map[string]any{}},
+		"range":                   {"scaleDownIdleTimeInSeconds": 0},
+		"networking":              nil,
 	} {
 		in := map[string]any{"clusterIdentifier": "merge", "slurmConfiguration": body}
 		if body == nil {

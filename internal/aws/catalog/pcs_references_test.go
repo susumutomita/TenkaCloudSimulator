@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"reflect"
 	"testing"
+	"time"
 )
 
 // The reference hook runs in the writing transaction with exactly the
@@ -110,4 +111,53 @@ func TestPCSUpdateClusterOnSparseAndDamagedRows(t *testing.T) {
 	if !reflect.DeepEqual(frame, groupCatalogFrame(t, h.db)) {
 		t.Fatal("a refused write changed the damaged cluster")
 	}
+}
+
+// A cluster stored by an earlier release may hold settings the current rules
+// refuse (an unknown scheduler version, accounting STANDARD, two subnets). It
+// carries no lifecycle mark, so no time makes it ACTIVE: reads show CREATING,
+// no update or child is admitted, and it can be tagged and deleted.
+func TestPCSClusterOfAnEarlierReleaseIsNeverPromoted(t *testing.T) {
+	h := newPCSHarness(t)
+	cluster := pcsNativeCluster(t, h, "earlier")
+	if _, err := h.db.Exec(`UPDATE aws_catalog_resources SET document=json_set(json_remove(document,'$.simulatorLifecycle'),
+		'$.scheduler.version','23.02','$.networking.subnetIds',json('["subnet-0a1b2c3d","subnet-0a1b2c3e"]'),
+		'$.networking.networkType','IPV6','$.slurmConfiguration.accounting',json('{"mode":"STANDARD"}')) WHERE service='pcs' AND id=?`, cluster); err != nil {
+		t.Fatal(err)
+	}
+	h.now = h.now.Add(48 * time.Hour)
+	got := h.json1("pcs", "GetCluster", map[string]any{"clusterIdentifier": cluster})
+	expect(t, got, 200, "")
+	if got.body["cluster"].(map[string]any)["status"] != "CREATING" {
+		t.Fatalf("a cluster of an earlier release was promoted: %v", got.body)
+	}
+	if list := h.json1("pcs", "ListClusters", map[string]any{}).body["clusters"].([]any); list[0].(map[string]any)["status"] != "CREATING" {
+		t.Fatal("the list promoted it")
+	}
+	frame := groupCatalogFrame(t, h.db)
+	expect(t, h.json1("pcs", "UpdateCluster", map[string]any{"clusterIdentifier": cluster, "slurmConfiguration": map[string]any{"scaleDownIdleTimeInSeconds": 60}}), 400, "ConflictException")
+	expect(t, h.json1("pcs", "CreateComputeNodeGroup", pcsGroupInput(cluster, "child")), 400, "ConflictException")
+	if !reflect.DeepEqual(frame, groupCatalogFrame(t, h.db)) {
+		t.Fatal("a refused request changed the cluster")
+	}
+	arn := str(got.body["cluster"].(map[string]any)["arn"])
+	expect(t, h.json1("pcs", "TagResource", map[string]any{"resourceArn": arn, "tags": map[string]any{"k": "v"}}), 200, "")
+	expect(t, h.json1("pcs", "DeleteCluster", map[string]any{"clusterIdentifier": cluster}), 200, "")
+}
+
+// A retry of CreateCluster with the same client token while the cluster is
+// still CREATING returns that cluster, not a refusal for the CREATING quota.
+func TestPCSCreateClusterTokenReplayWhileCreating(t *testing.T) {
+	h := newPCSHarness(t)
+	input := map[string]any{"clusterName": "replay", "scheduler": map[string]any{"type": "SLURM", "version": "24.11"}, "size": "SMALL",
+		"networking": map[string]any{"subnetIds": []any{"subnet-0a1b2c3d"}}, "clientToken": "replay-token-1"}
+	first := h.json1("pcs", "CreateCluster", input)
+	expect(t, first, 200, "")
+	again := h.json1("pcs", "CreateCluster", input)
+	expect(t, again, 200, "")
+	if first.body["cluster"].(map[string]any)["id"] != again.body["cluster"].(map[string]any)["id"] || again.body["cluster"].(map[string]any)["status"] != "CREATING" {
+		t.Fatalf("replay %v", again.body)
+	}
+	other := map[string]any{"clusterName": "another", "scheduler": input["scheduler"], "size": "SMALL", "networking": input["networking"], "clientToken": "replay-token-2"}
+	expect(t, h.json1("pcs", "CreateCluster", other), 400, "ServiceQuotaExceededException")
 }

@@ -41,11 +41,20 @@ var pcsSlurmVersions = []string{"23.11", "24.05", "24.11"}
 // pcsMaxCustomSettings is a simulator bound; AWS documents none.
 const pcsMaxCustomSettings = 50
 
+// pcsLifecycle marks a document written by a release whose rules (names,
+// references, limits and the supported Slurm settings) it satisfied when it was
+// stored. It is a private member: the official output shapes do not carry it.
+const pcsLifecycle = "simulatorLifecycle"
+
+func pcsInitLifecycle(document map[string]any) { document[pcsLifecycle] = int64(1) }
+
 // pcsEffective is the stored row as the engine clock sees it: a resource whose
 // creation interval has elapsed is ACTIVE. The stored row is not rewritten by a
-// read; a write that follows stores what the read showed.
+// read; a write that follows stores what the read showed. A row stored by an
+// earlier release carries no mark, was never checked against these rules and
+// stays CREATING: it can be read, tagged and deleted, and is never promoted.
 func pcsEffective(r row, now time.Time) row {
-	if r.Service != "pcs" || r.Document["status"] != "CREATING" {
+	if r.Service != "pcs" || r.Document["status"] != "CREATING" || r.Document[pcsLifecycle] == nil {
 		return r
 	}
 	created, err := time.Parse(time.RFC3339Nano, fmt.Sprint(r.Document["createdAt"]))
@@ -71,6 +80,7 @@ func (q *request) pcsRows(db querier, kind string) ([]row, error) {
 }
 
 func pcsInitCluster(document map[string]any) {
+	pcsInitLifecycle(document)
 	// Documented defaults: scaleDownIdleTimeInSeconds 600, networkType IPV4.
 	slurm, _ := document["slurmConfiguration"].(map[string]any)
 	if slurm == nil {
@@ -93,15 +103,17 @@ func pcsInitCluster(document map[string]any) {
 // so only their NONE mode is admitted.
 func pcsSlurmSettings(slurm map[string]any) error {
 	if accounting, ok := slurm["accounting"].(map[string]any); ok {
-		if mode, sent := accounting["mode"]; sent && mode != "NONE" {
-			return invalid("Slurm accounting needs slurmdbd, which the simulator does not run; only mode NONE is supported.")
+		// The model documents STANDARD as the default of mode, so an accounting
+		// object without a mode would mean STANDARD, which is not supported.
+		if accounting["mode"] != "NONE" {
+			return invalid("Slurm accounting needs slurmdbd, which the simulator does not run; send mode NONE.")
 		}
 		if days, ok := Number(accounting["defaultPurgeTimeInDays"]); ok && days == 0 {
 			return invalid("defaultPurgeTimeInDays must not be 0.")
 		}
 	}
-	if rest, ok := slurm["slurmRest"].(map[string]any); ok && rest["mode"] != nil && rest["mode"] != "NONE" {
-		return invalid("The Slurm REST API needs slurmrestd, which the simulator does not run; only mode NONE is supported.")
+	if rest, ok := slurm["slurmRest"].(map[string]any); ok && rest["mode"] != "NONE" {
+		return invalid("The Slurm REST API needs slurmrestd, which the simulator does not run; send mode NONE.")
 	}
 	return pcsCustomSettings(slurm["slurmCustomSettings"])
 }
