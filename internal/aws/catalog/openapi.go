@@ -83,6 +83,13 @@ func (b *binding) openAPI() map[string]any {
 			responses["400"] = map[string]any{"description": "Modeled Organizations exception in __type, including AccessDeniedException for IAM or member SCP refusals."}
 			responses["500"] = map[string]any{"description": "The organization transaction or backing store failed."}
 		}
+		if b.spec.Model == "license-manager" {
+			// The License Manager API reference gives every client error,
+			// AccessDeniedException included, HTTP 400.
+			delete(responses, "403")
+			responses["400"] = map[string]any{"description": "Modeled License Manager exception in __type, including AccessDeniedException for local identity policy refusals, InvalidParameterValueException, LicenseUsageException, FilterLimitExceededException and ResourceLimitExceededException."}
+			responses["500"] = map[string]any{"description": "ServerInternalException when the local license transaction or storage fails."}
+		}
 		if b.spec.Model == "service-quotas" {
 			delete(responses, "403")
 			responses["400"] = map[string]any{"description": "Modeled Service Quotas exception in __type, including AccessDeniedException, IllegalArgumentException, NoSuchResourceException, InvalidPaginationTokenException, ResourceAlreadyExistsException and QuotaExceededException."}

@@ -9541,6 +9541,7 @@ REQUIRED_MUTANTS['AWSLicenseManagerAssociations'] = {
     'ReportUnknownOperation',
 }
 REQUIRED_SOURCE_SCOPES['AWSLicenseManagerAssociations'] = {
+    'internal/aws/catalog/openapi.go',
     'internal/aws/catalog/licensemanager.go',
     'internal/aws/catalog/licensemanager_test.go',
     'internal/aws/catalog/services_ops.go',

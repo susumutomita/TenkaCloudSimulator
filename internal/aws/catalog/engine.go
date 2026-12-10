@@ -831,6 +831,10 @@ func (e *Engine) fail(w http.ResponseWriter, b *binding, op *Op, err error) {
 	if f.kind == "denied" && b.usesModeledForbidden(name) {
 		code, status = "ForbiddenException", http.StatusForbidden
 	}
+	// The License Manager API reference documents ServerInternalException (HTTP 500) for internal failures.
+	if b.spec.Model == "license-manager" && f.kind == "internal" {
+		code, status = "ServerInternalException", http.StatusInternalServerError
+	}
 	if b.spec.Model == "budgets" && f.kind == "internal" && b.model.Operations[name] != nil && slices.Contains(b.model.Operations[name].Errors, "InternalErrorException") {
 		code, status = "InternalErrorException", http.StatusInternalServerError
 	}

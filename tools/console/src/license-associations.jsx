@@ -1,4 +1,4 @@
-import React, {useEffect, useRef, useState} from 'react';
+import React, {useEffect, useReducer, useRef, useState} from 'react';
 import Alert from '@cloudscape-design/components/alert';
 import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
@@ -12,8 +12,8 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
 import Table from '@cloudscape-design/components/table';
 import {useLocale} from './i18n.jsx';
-import {associationRows, consumptionFacts, lmAll, lmCall, lmPage, pagerNext, pagerPrevious, pagerStart, specificationInput,
-  specificationRows, usageRows} from './license-associations.mjs';
+import {associationRows, consumptionFacts, limitLabel, lmAll, lmCall, lmPage, pagerNext, pagerPrevious, pagerStart, panelReduce, panelStart,
+  specificationInput, specificationRows, usageRows} from './license-associations.mjs';
 
 const exact = value => <code style={{overflowWrap: 'anywhere'}}>{value}</code>;
 
@@ -25,23 +25,26 @@ export default function LicenseAssociations({region, request, onPending}) {
   const [configs, setConfigs] = useState(null), [config, setConfig] = useState('');
   const [facts, setFacts] = useState(null), [rows, setRows] = useState(null), [usage, setUsage] = useState(null);
   const [pager, setPager] = useState(pagerStart()), [next, setNext] = useState('');
-  const [resource, setResource] = useState(''), [specs, setSpecs] = useState(null);
-  const [error, setError] = useState(''), [notice, setNotice] = useState(''), [busy, setBusy] = useState(false), [revision, setRevision] = useState(0);
+  const [resource, setResource] = useState('');
+  const [panel, dispatch] = useReducer(panelReduce, panelStart);
+  const [busy, setBusy] = useState(false), [revision, setRevision] = useState(0);
+  const {errors, notice, specs} = panel;
   const pending = useRef(null);
   useEffect(() => () => { if (pending.current) { pending.current.abort(); pending.current = null; onPending(false); } }, []);
 
   useEffect(() => {
     const controller = new AbortController();
+    dispatch({type: 'cleared', section: 'list'});
     lmAll(request, region, 'ListLicenseConfigurations', 'LicenseConfigurations', {}, controller.signal)
       .then(result => { if (!controller.signal.aborted) setConfigs(result); })
-      .catch(cause => { if (!controller.signal.aborted) setError(cause.message); });
+      .catch(cause => { if (!controller.signal.aborted) dispatch({type: 'failed', section: 'list', message: cause.message}); });
     return () => controller.abort();
   }, [request, region, revision]);
 
   useEffect(() => {
     if (!config) return undefined;
     const controller = new AbortController();
-    setError(''); setRows(null); setUsage(null); setFacts(null);
+    dispatch({type: 'cleared', section: 'details'}); setRows(null); setUsage(null); setFacts(null);
     async function load() {
       const signal = controller.signal;
       const got = consumptionFacts(await lmCall(request, region, 'GetLicenseConfiguration', {LicenseConfigurationArn: config}, signal));
@@ -52,33 +55,36 @@ export default function LicenseAssociations({region, request, onPending}) {
       setFacts(got); setRows(associationRows(page.items)); setNext(page.next);
       setUsage({rows: usageRows(used.items), truncated: used.truncated});
     }
-    load().catch(cause => { if (!controller.signal.aborted) setError(cause.message); });
+    load().catch(cause => { if (!controller.signal.aborted) dispatch({type: 'failed', section: 'details', message: cause.message}); });
     return () => controller.abort();
   }, [request, region, config, pager, revision]);
 
-  async function run(action) {
+  async function run(section, action) {
     if (pending.current) return;
     const controller = new AbortController();
-    pending.current = controller; setBusy(true); onPending(true); setError(''); setNotice('');
+    pending.current = controller; setBusy(true); onPending(true); dispatch({type: 'cleared', section});
     try {
-      const message = await action(controller.signal);
-      if (pending.current === controller) setNotice(message);
+      await action(controller.signal);
     } catch (cause) {
-      if (pending.current === controller) setError(cause.message);
+      if (pending.current === controller) dispatch({type: 'failed', section, message: cause.message});
     } finally {
       if (pending.current === controller) { pending.current = null; setBusy(false); onPending(false); }
     }
   }
-  const update = mode => run(async signal => {
-    await lmCall(request, region, 'UpdateLicenseSpecificationsForResource', specificationInput(mode, resource, config), signal);
+  async function readSpecs(target, signal) {
+    const found = await lmAll(request, region, 'ListLicenseSpecificationsForResource', 'LicenseSpecifications', {ResourceArn: target}, signal);
+    dispatch({type: 'specs', resource: target, rows: specificationRows(found.items), truncated: found.truncated});
+  }
+  // A write refreshes the details and the configurations of the written
+  // resource, so the lookup table never shows a state from before the write.
+  const update = mode => run('write', async signal => {
+    const target = resource.trim();
+    await lmCall(request, region, 'UpdateLicenseSpecificationsForResource', specificationInput(mode, target, config), signal);
+    dispatch({type: 'written', message: mode === 'add' ? t('Associated', '関連付けました') : t('Disassociated', '関連付けを解除しました')});
     setPager(pagerStart()); setRevision(value => value + 1);
-    return mode === 'add' ? t('Associated', '関連付けました') : t('Disassociated', '関連付けを解除しました');
+    await readSpecs(target, signal).catch(cause => dispatch({type: 'failed', section: 'lookup', message: cause.message}));
   });
-  const lookup = () => run(async signal => {
-    const found = await lmAll(request, region, 'ListLicenseSpecificationsForResource', 'LicenseSpecifications', {ResourceArn: resource.trim()}, signal);
-    setSpecs({rows: specificationRows(found.items), truncated: found.truncated});
-    return '';
-  });
+  const lookup = () => run('lookup', signal => readSpecs(resource.trim(), signal));
 
   const options = (configs?.items || []).map(item => ({value: item.LicenseConfigurationArn, label: item.Name, description: item.LicenseConfigurationArn}));
   const truncated = list => list?.truncated &&
@@ -92,31 +98,36 @@ export default function LicenseAssociations({region, request, onPending}) {
     '合成された関連付けです。関連付けたインスタンスは 1 台の実行中インスタンスとして数え、存在は確認しません。')}>
     {t('License associations', 'ライセンスの関連付け')}</Header>}>
     <SpaceBetween size="m">
-      {error && <Alert type="error">{error}</Alert>}
-      {notice && <Alert type="success">{notice}</Alert>}
+      {errors.list && <Alert type="error">{errors.list}</Alert>}
       {truncated(configs)}
       <FormField label={t('License configuration', 'ライセンス設定')}>
         <Select selectedOption={options.find(o => o.value === config) || null} options={options} disabled={busy || !configs}
           placeholder={configs ? t('Choose a license configuration', 'ライセンス設定を選択') : t('Loading', '読み込み中')}
           empty={t('No license configurations', 'ライセンス設定はありません')}
-          onChange={({detail}) => { setConfig(detail.selectedOption.value); setPager(pagerStart()); setNotice(''); }}/>
+          onChange={({detail}) => { setConfig(detail.selectedOption.value); setPager(pagerStart()); dispatch({type: 'written', message: ''}); }}/>
       </FormField>
       {facts && <KeyValuePairs columns={4} items={[
         {label: t('Counting type', 'カウント方式'), value: facts.counting},
         {label: t('Status', 'ステータス'), value: facts.status},
         {label: t('Consumed licenses', '消費ライセンス数'), value: facts.limit === null ? String(facts.consumed) : facts.consumed + ' / ' + facts.limit},
-        {label: t('Limit', '上限'), value: facts.limit === null ? t('None', 'なし') : facts.exceeded ?
-          <StatusIndicator type="warning">{t('Soft limit exceeded', 'ソフト上限を超過')}</StatusIndicator> :
-          facts.hard ? t('Hard limit', 'ハード上限') : t('Soft limit', 'ソフト上限')}]}/>}
+        {label: t('Limit', '上限'), value: {
+          none: t('None', 'なし'), hard: t('Hard limit', 'ハード上限'), soft: t('Soft limit', 'ソフト上限'),
+          'soft-exceeded': <StatusIndicator type="warning">{t('Soft limit exceeded', 'ソフト上限を超過')}</StatusIndicator>,
+          'hard-exceeded': <StatusIndicator type="warning">{t('Over the hard limit: new instances are refused', 'ハード上限を超過: 新しいインスタンスは拒否されます')}</StatusIndicator>,
+        }[limitLabel(facts)]}]}/>}
+      {errors.details && <Alert type="error">{errors.details}</Alert>}
       {config && <FormField label={t('Resource ARN (EC2 instance or AMI)', 'リソース ARN (EC2 インスタンスまたは AMI)')}
         secondaryControl={<SpaceBetween direction="horizontal" size="xs">
           <Button disabled={busy || !resource.trim()} onClick={() => update('add')}>{t('Associate', '関連付け')}</Button>
           <Button disabled={busy || !resource.trim()} onClick={() => update('remove')}>{t('Disassociate', '関連付けを解除')}</Button>
           <Button disabled={busy || !resource.trim()} onClick={lookup}>{t('Show its configurations', 'このリソースの設定を表示')}</Button>
         </SpaceBetween>}>
-        <Input value={resource} disabled={busy} onChange={({detail}) => setResource(detail.value)}
+        <Input value={resource} disabled={busy} onChange={({detail}) => { setResource(detail.value); dispatch({type: 'resource', resource: detail.value}); }}
           placeholder="arn:aws:ec2:region:account:instance/i-..."/>
       </FormField>}
+      {errors.write && <Alert type="error">{errors.write}</Alert>}
+      {notice && <Alert type="success">{notice}</Alert>}
+      {errors.lookup && <Alert type="error">{errors.lookup}</Alert>}
       {specs && <>{truncated(specs)}<Table variant="embedded" items={specs.rows} trackBy="configuration"
         header={<Header counter={'(' + specs.rows.length + ')'}>{t('Configurations of the resource', 'リソースのライセンス設定')}</Header>}
         empty={<Box textAlign="center" color="inherit">{t('No license configurations', 'ライセンス設定はありません')}</Box>}

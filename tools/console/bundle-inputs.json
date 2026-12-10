@@ -37472,12 +37472,12 @@
       "format": "esm"
     },
     "src/license-associations.mjs": {
-      "bytes": 5451,
+      "bytes": 6978,
       "imports": [],
       "format": "esm"
     },
     "src/license-associations.jsx": {
-      "bytes": 10549,
+      "bytes": 11715,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -46559,10 +46559,10 @@
           "bytesInOutput": 5436
         },
         "src/license-associations.jsx": {
-          "bytesInOutput": 8034
+          "bytesInOutput": 8900
         },
         "src/license-associations.mjs": {
-          "bytesInOutput": 2703
+          "bytesInOutput": 3418
         },
         "src/b2bi-jobs.jsx": {
           "bytesInOutput": 4531
@@ -46958,7 +46958,7 @@
           "bytesInOutput": 10103
         }
       },
-      "bytes": 3668675
+      "bytes": 3670256
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

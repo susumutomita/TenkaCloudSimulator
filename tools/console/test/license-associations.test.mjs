@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {associationRows, consumptionFacts, lmAll, lmCall, lmPage, lmPageLimit, lmPageSize, lmRequest, pagerNext, pagerPrevious,
-  pagerStart, specificationInput, specificationRows, usageRows} from '../src/license-associations.mjs';
+import {associationRows, consumptionFacts, limitLabel, lmAll, lmCall, lmPage, lmPageLimit, lmPageSize, lmRequest, pagerNext, pagerPrevious,
+  pagerStart, panelReduce, panelStart, specificationInput, specificationRows, usageRows} from '../src/license-associations.mjs';
 
 // answering returns a fake fetch that serves each output in turn. A number is
 // an HTTP status with an empty body; an object with __status fails with it.
@@ -107,4 +107,43 @@ test('consumption facts show the count, the limit and a soft limit that was exce
 test('an association change names one configuration and the trimmed resource', () => {
   assert.deepEqual(specificationInput('add', ' ' + vm + ' ', config), {ResourceArn: vm, AddLicenseSpecifications: [{LicenseConfigurationArn: config}]});
   assert.deepEqual(specificationInput('remove', vm, config), {ResourceArn: vm, RemoveLicenseSpecifications: [{LicenseConfigurationArn: config}]});
+});
+
+test('a hard limit whose count was lowered below consumption is reported as over the hard limit, not as a soft limit', () => {
+  const base = {LicenseConfigurationArn: config, ConsumedLicenses: 3};
+  assert.equal(limitLabel(consumptionFacts({...base, LicenseCount: 2, LicenseCountHardLimit: true})), 'hard-exceeded');
+  assert.equal(limitLabel(consumptionFacts({...base, LicenseCount: 2})), 'soft-exceeded');
+  assert.equal(limitLabel(consumptionFacts({...base, LicenseCount: 5, LicenseCountHardLimit: true})), 'hard');
+  assert.equal(limitLabel(consumptionFacts({...base, LicenseCount: 5})), 'soft');
+  assert.equal(limitLabel(consumptionFacts(base)), 'none');
+});
+
+test('each panel section keeps its own error and a failed lookup clears the configurations it showed', () => {
+  let state = panelReduce(panelStart, {type: 'specs', resource: vm, rows: [{configuration: config, scope: ''}], truncated: false});
+  state = panelReduce(state, {type: 'failed', section: 'details', message: 'details failed'});
+  state = panelReduce(state, {type: 'failed', section: 'write', message: 'write failed'});
+  assert.deepEqual(state.errors, {list: '', details: 'details failed', write: 'write failed', lookup: ''});
+  assert.equal(state.specs.resource, vm, 'a failure elsewhere keeps the lookup result');
+  state = panelReduce(state, {type: 'failed', section: 'lookup', message: 'lookup failed'});
+  assert.equal(state.specs, null);
+  assert.equal(state.errors.details, 'details failed');
+  assert.equal(state.errors.lookup, 'lookup failed');
+  state = panelReduce(state, {type: 'cleared', section: 'details'});
+  assert.equal(state.errors.details, '');
+  assert.equal(state.errors.write, 'write failed');
+});
+
+test('a successful write clears only the write error, and the lookup table belongs to one resource', () => {
+  const other = 'arn:aws:ec2:us-east-1::image/ami-0123456789abcdef0';
+  let state = panelReduce(panelStart, {type: 'failed', section: 'lookup', message: 'lookup failed'});
+  state = panelReduce(state, {type: 'failed', section: 'write', message: 'write failed'});
+  state = panelReduce(state, {type: 'written', message: 'Associated'});
+  assert.deepEqual(state.errors, {list: '', details: '', write: '', lookup: 'lookup failed'});
+  assert.equal(state.notice, 'Associated');
+  state = panelReduce(state, {type: 'specs', resource: vm, rows: [], truncated: false});
+  assert.equal(state.errors.lookup, '');
+  assert.equal(panelReduce(state, {type: 'resource', resource: ' ' + vm + ' '}).specs.resource, vm);
+  assert.equal(panelReduce(state, {type: 'resource', resource: other}).specs, null, 'another resource never shows these configurations');
+  assert.equal(panelReduce(state, {type: 'unknown'}), state);
+  assert.equal(panelReduce(panelReduce(state, {type: 'failed', section: 'write', message: 'x'}), {type: 'failed', section: 'list', message: 'y'}).notice, '');
 });

@@ -111,3 +111,40 @@ export function specificationInput(mode, resource, configuration) {
   const member = mode === 'remove' ? 'RemoveLicenseSpecifications' : 'AddLicenseSpecifications';
   return {ResourceArn: resource.trim(), [member]: [{LicenseConfigurationArn: configuration}]};
 }
+
+// limitLabel names the state of a configuration's count. A hard limit can be
+// exceeded too: LicenseCount may be lowered below the current consumption,
+// which only blocks new instances.
+export function limitLabel(facts) {
+  if (facts.limit === null) return 'none';
+  if (facts.exceeded) return facts.hard ? 'hard-exceeded' : 'soft-exceeded';
+  return facts.hard ? 'hard' : 'soft';
+}
+
+// The panel keeps one error per section, so a failed lookup never hides or
+// takes the place of a list, details or write error, and the configurations
+// of a resource are shown only for the resource they were read for.
+export const panelStart = {errors: {list: '', details: '', write: '', lookup: ''}, notice: '', specs: null};
+
+export function panelReduce(state, action) {
+  const errors = {...state.errors};
+  switch (action.type) {
+  case 'failed':
+    errors[action.section] = action.message;
+    return {...state, errors, notice: action.section === 'write' ? '' : state.notice,
+      specs: action.section === 'lookup' ? null : state.specs};
+  case 'cleared':
+    errors[action.section] = '';
+    return {...state, errors};
+  case 'written':
+    errors.write = '';
+    return {...state, errors, notice: action.message};
+  case 'specs':
+    errors.lookup = '';
+    return {...state, errors, specs: {resource: action.resource, rows: action.rows, truncated: action.truncated}};
+  case 'resource':
+    return {...state, specs: state.specs?.resource === action.resource.trim() ? state.specs : null};
+  default:
+    return state;
+  }
+}

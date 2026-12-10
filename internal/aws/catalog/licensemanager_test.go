@@ -666,10 +666,126 @@ func TestLicenseManagerDamagedAssociationStorageFailsWithoutChanges(t *testing.T
 	stored := configuration()
 	expect(t, h.lm("GetLicenseConfiguration", map[string]any{"LicenseConfigurationArn": config}), 500, "")
 	expect(t, h.lm("ListLicenseConfigurations", map[string]any{}), 500, "")
-	expect(t, h.lm("ListUsageForLicenseConfiguration", map[string]any{"LicenseConfigurationArn": config}), 500, "")
+	expect(t, h.lm("ListUsageForLicenseConfiguration", map[string]any{"LicenseConfigurationArn": config}), 500, "ServerInternalException")
 	expect(t, h.lm("UpdateLicenseConfiguration", map[string]any{"LicenseConfigurationArn": config, "Description": "changed"}), 500, "")
 	expect(t, h.lm("DeleteLicenseConfiguration", map[string]any{"LicenseConfigurationArn": config}), 500, "")
 	if configuration() != stored {
 		t.Fatal("a failed request changed the configuration")
+	}
+}
+
+// The served API reference lists the statuses the wire answers: client errors,
+// AccessDeniedException included, are HTTP 400 and storage failures HTTP 500.
+func TestLicenseManagerServedReferenceMatchesTheWireStatuses(t *testing.T) {
+	h := lmHarness(t)
+	doc := h.engine.OpenAPI()["license-manager"]
+	responses := doc["paths"].(map[string]any)["/"].(map[string]any)["post"].(map[string]any)["responses"].(map[string]any)
+	if _, ok := responses["403"]; ok {
+		t.Fatalf("the reference still lists 403: %v", responses)
+	}
+	for _, status := range []string{"200", "400", "500", "501"} {
+		if _, ok := responses[status]; !ok {
+			t.Fatalf("the reference omits %s: %v", status, responses)
+		}
+	}
+	if !strings.Contains(responses["400"].(map[string]any)["description"].(string), "AccessDeniedException") || !strings.Contains(responses["500"].(map[string]any)["description"].(string), "ServerInternalException") {
+		t.Fatalf("descriptions %v", responses)
+	}
+	h.policy.deny["license-manager:ListLicenseConfigurations"] = true
+	expect(t, h.lm("ListLicenseConfigurations", map[string]any{}), 400, "AccessDeniedException")
+	if _, err := h.db.Exec("PRAGMA foreign_keys=OFF; DROP TABLE aws_license_manager_associations; PRAGMA foreign_keys=ON"); err != nil {
+		t.Fatal(err)
+	}
+	expect(t, h.lm("ListLicenseSpecificationsForResource", map[string]any{"ResourceArn": lmInstanceARN("us-east-1", 1)}), 500, "ServerInternalException")
+}
+
+func TestLicenseManagerCreateWithTagsRequiresTagResource(t *testing.T) {
+	h := lmHarness(t)
+	tags := []any{map[string]any{"Key": "team", "Value": "a"}}
+	count := func() int {
+		var n int
+		if err := h.db.QueryRow("SELECT count(*) FROM aws_catalog_resources WHERE service='license-manager'").Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	h.policy.calls = nil
+	arn := lmCreate(t, h, map[string]any{"Name": "tagged", "LicenseCountingType": "Instance", "Tags": tags})
+	want := []string{"simulator-admin license-manager:CreateLicenseConfiguration *", "simulator-admin license-manager:TagResource " + arn}
+	if !reflect.DeepEqual(h.policy.calls, want) {
+		t.Fatalf("authorization calls %v", h.policy.calls)
+	}
+	// Without tags, TagResource is not needed.
+	h.policy.deny["license-manager:TagResource"] = true
+	lmCreate(t, h, map[string]any{"Name": "untagged", "LicenseCountingType": "Instance"})
+	before := count()
+	expect(t, h.lm("CreateLicenseConfiguration", map[string]any{"Name": "denied", "LicenseCountingType": "Instance", "Tags": tags}), 400, "AccessDeniedException")
+	cfg := h.engine.cfg
+	cfg.Authorize = func(_ context.Context, _, action, _ string) (string, error) {
+		if action == "license-manager:TagResource" {
+			return "implicitDeny", nil
+		}
+		return "allowed", nil
+	}
+	engine, err := New(h.db, cfg, []*Service{licenseManager})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.engine = engine
+	expect(t, h.lm("CreateLicenseConfiguration", map[string]any{"Name": "implicit", "LicenseCountingType": "Instance", "Tags": tags}), 400, "AccessDeniedException")
+	if count() != before {
+		t.Fatal("a create refused for its tags stored a configuration")
+	}
+}
+
+func TestLicenseManagerRefusesDeletingAConfigurationWithOneAssociation(t *testing.T) {
+	h := lmHarness(t)
+	config := lmCreate(t, h, map[string]any{"Name": "single", "LicenseCountingType": "Instance"})
+	expect(t, h.lmAssociate(lmImageARN("us-east-1", 1), config), 200, "")
+	before := lmState(t, h)
+	expect(t, h.lm("DeleteLicenseConfiguration", map[string]any{"LicenseConfigurationArn": config}), 400, "InvalidParameterValueException")
+	if lmState(t, h) != before {
+		t.Fatal("a refused delete changed state")
+	}
+}
+
+func TestLicenseManagerPagesHoldAtMostOneHundredItems(t *testing.T) {
+	h := lmHarness(t)
+	config := lmCreate(t, h, map[string]any{"Name": "large", "LicenseCountingType": "Instance"})
+	tx, err := h.db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for n := 1; n <= 101; n++ {
+		if _, err := tx.Exec("INSERT INTO aws_license_manager_associations(region,configuration,resource,resource_type,owner,scope,created_ms) VALUES('us-east-1',?,?,'EC2_INSTANCE','000000000000','',0)", config, lmInstanceARN("us-east-1", n)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	for _, op := range []string{"ListAssociationsForLicenseConfiguration", "ListUsageForLicenseConfiguration"} {
+		member := map[string]string{"ListAssociationsForLicenseConfiguration": "LicenseConfigurationAssociations", "ListUsageForLicenseConfiguration": "LicenseConfigurationUsageList"}[op]
+		first := h.lm(op, map[string]any{"LicenseConfigurationArn": config, "MaxResults": 500})
+		token, _ := first.body["NextToken"].(string)
+		if len(first.body[member].([]any)) != 100 || token == "" {
+			t.Fatalf("%s first page %d items, token %q", op, len(first.body[member].([]any)), token)
+		}
+		rest := h.lm(op, map[string]any{"LicenseConfigurationArn": config, "MaxResults": 500, "NextToken": token})
+		if items := rest.body[member].([]any); len(items) != 1 || items[0].(map[string]any)["ResourceArn"] != lmInstanceARN("us-east-1", 101) || rest.body["NextToken"] != nil {
+			t.Fatalf("%s second page %s", op, rest.raw)
+		}
+	}
+}
+
+func TestLicenseManagerSpecificationsOfAResourceNeedAnARN(t *testing.T) {
+	h := lmHarness(t)
+	for _, resource := range []string{"not-an-arn", "i-0123456789abcdef0", "arn:aws:ec2"} {
+		expect(t, h.lm("ListLicenseSpecificationsForResource", map[string]any{"ResourceArn": resource}), 400, "InvalidParameterValueException")
+	}
+	for _, resource := range []string{lmImageARN("us-east-1", 1), "arn:aws:ec2:us-east-1:000000000000:dedicated-host/h-0123456789abcdef0"} {
+		if got := h.lm("ListLicenseSpecificationsForResource", map[string]any{"ResourceArn": resource}); got.status != 200 || len(got.body["LicenseSpecifications"].([]any)) != 0 {
+			t.Fatalf("%s: %s", resource, got.raw)
+		}
 	}
 }

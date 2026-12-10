@@ -45,6 +45,7 @@ const (
 var (
 	lmConfigARN = regexp.MustCompile(`^arn:aws:license-manager:([a-z0-9-]+):([0-9]{12}):license-configuration:lic-[0-9a-f]{32}$`)
 	lmInstance  = regexp.MustCompile(`^arn:aws:ec2:([a-z0-9-]+):([0-9]{12}):instance/i-(?:[0-9a-f]{8}|[0-9a-f]{17})$`)
+	lmAnyARN    = regexp.MustCompile(`^arn:aws:[a-z0-9-]+:[a-z0-9-]*:(?:[0-9]{12})?:.+$`)
 	lmImage     = regexp.MustCompile(`^arn:aws:ec2:([a-z0-9-]+)::image/ami-(?:[0-9a-f]{8}|[0-9a-f]{17})$`)
 )
 
@@ -60,6 +61,15 @@ func lmCheckConfigurationARNs(input map[string]any) error {
 				return invalid("LicenseConfigurationArns must hold license configuration ARNs.")
 			}
 		}
+	}
+	return nil
+}
+
+// lmCheckResourceARN refuses a ResourceArn that is not an ARN. Any well-formed
+// ARN may be read: a resource without associations has an empty list.
+func lmCheckResourceARN(input map[string]any) error {
+	if text, _ := input["ResourceArn"].(string); !lmAnyARN.MatchString(text) {
+		return invalid("ResourceArn must be an ARN.")
 	}
 	return nil
 }
