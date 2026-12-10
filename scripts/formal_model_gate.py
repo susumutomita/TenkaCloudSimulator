@@ -9052,4 +9052,5 @@ REQUIRED_SOURCE_SCOPES['SavingsPlanPurchase'] = {
     'internal/server/web/app.js',
     'tools/console/bundle-digests.json',
     'tools/console/bundle-inputs.json',
+    'tools/console/test/savings-plans.test.mjs',
 }
