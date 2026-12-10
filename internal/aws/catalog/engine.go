@@ -203,6 +203,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == flinkModel {
+			if _, err := db.Exec(flinkSchema); err != nil {
+				return nil, err
+			}
+		}
 		if spec.Model == arcConfigModel || spec.Model == arcClusterModel {
 			if _, err := db.Exec(arcSchema); err != nil {
 				return nil, err

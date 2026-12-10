@@ -1588,6 +1588,18 @@
     "UntagResource",
     "UpdateStreamMode"
   ],
+  "kinesisanalyticsv2": [
+    "CreateApplication",
+    "DeleteApplication",
+    "DescribeApplication",
+    "DescribeApplicationVersion",
+    "ListApplicationVersions",
+    "ListApplications",
+    "ListTagsForResource",
+    "TagResource",
+    "UntagResource",
+    "UpdateApplication"
+  ],
   "kinesisvideo": [
     "CreateSignalingChannel",
     "CreateStream",
