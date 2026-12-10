@@ -8614,6 +8614,39 @@ REQUIRED_SOURCE_SCOPES['CodeArtifactPackages'] = {
     'tools/console/bundle-inputs.json',
 }
 
+BASE_MODELS.add('ImageBuilderLifecycle')
+BASE_INVARIANTS['ImageBuilderLifecycle'] = {
+    'TypeOK',
+    'StatusMonotone',
+    'CancelledIsFinal',
+    'AvailableIsFinal',
+    'DeleteNeedsTerminal',
+    'TestsOffNeverTesting',
+    'PeerFrame',
+}
+REQUIRED_MUTANTS['ImageBuilderLifecycle'] = {
+    'TickBeyondBound',
+    'RestartLifecycleOnTick',
+    'ForgetCancellation',
+    'CancelFinishedImage',
+    'DeleteRunningImage',
+    'PeerDeleteTouchesImage',
+    'TestAlthoughDisabled',
+    'CancelTouchesPeerRegion',
+}
+REQUIRED_SOURCE_SCOPES['ImageBuilderLifecycle'] = {
+    'internal/aws/catalog/imagebuilder_build.go',
+    'internal/aws/catalog/imagebuilder_image.go',
+    'internal/aws/catalog/imagebuilder_build_test.go',
+    'internal/aws/catalog/services_compute.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/imagebuilder.json',
+    'formal/ImageBuilderLifecycle.tla',
+    'formal/ImageBuilderLifecycle.cfg',
+    'test/e2e/catalog_fixtures/imagebuilder.json',
+    'test/e2e/imagebuilder_build.py',
+}
+
 BASE_MODELS.add('VerifiedPermissionsDecision')
 BASE_INVARIANTS['VerifiedPermissionsDecision'] = {
     'TypeOK',
