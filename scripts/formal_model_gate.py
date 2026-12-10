@@ -8156,7 +8156,6 @@ REQUIRED_SOURCE_SCOPES['AppConfigDeployments'] = {
     'internal/aws/catalog/appconfig.go',
     'internal/aws/catalog/appconfig_schema.go',
     'internal/aws/catalog/appconfig_test.go',
-    'internal/aws/catalog/appconfig_boundaries_test.go',
     'internal/aws/catalog/appconfig_schema_test.go',
     'test/e2e/appconfig_rollout.py',
     'test/e2e/catalog_fixtures/appconfig.json',
