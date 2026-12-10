@@ -12,7 +12,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
 import Table from '@cloudscape-design/components/table';
 import {useLocale} from './i18n.jsx';
-import {acceleratorRows, gaAll, gaCall, gaEndpointIds, gaPortRanges, groupRows, listenerRows} from './global-accelerator.mjs';
+import {acceleratorRows, gaAll, gaCall, gaEndpointIds, gaErrorMessages, gaErrorState, gaPortRanges, gaRegion, groupRows, listenerRows} from './global-accelerator.mjs';
 
 const exact = value => <code style={{overflowWrap: 'anywhere'}}>{value}</code>;
 const regions = ['us-east-1', 'us-west-2', 'ap-northeast-1', 'eu-west-1'];
@@ -20,64 +20,68 @@ const token = () => Math.random().toString(36).slice(2) + Date.now().toString(36
 
 // Listeners and endpoint groups of one standard accelerator, read and changed
 // through the native API. Nothing routes traffic and no health check runs.
-export default function GlobalAcceleratorListeners({region, request, onPending}) {
+// Every request goes to us-west-2, the only Region of the Global Accelerator API.
+export default function GlobalAcceleratorListeners({request, onPending}) {
   const {t} = useLocale();
   const [accelerators, setAccelerators] = useState(null), [accelerator, setAccelerator] = useState('');
   const [listeners, setListeners] = useState(null), [listener, setListener] = useState('');
   const [groups, setGroups] = useState(null);
   const [ports, setPorts] = useState(''), [protocol, setProtocol] = useState('TCP');
   const [groupRegion, setGroupRegion] = useState('us-east-1'), [endpoints, setEndpoints] = useState('');
-  const [error, setError] = useState(''), [busy, setBusy] = useState(false), [revision, setRevision] = useState(0);
+  const [errors, setErrors] = useState({}), [busy, setBusy] = useState(false), [revision, setRevision] = useState(0);
+  const report = (source, message) => setErrors(current => gaErrorState(current, source, message));
   const pending = useRef(null);
   useEffect(() => () => { if (pending.current) { pending.current.abort(); onPending(false); } }, []);
 
   useEffect(() => {
     const controller = new AbortController();
-    setError('');
+    report('accelerators', '');
     (async () => {
-      const found = await gaAll(request, region, 'ListAccelerators', 'Accelerators', {}, controller.signal);
+      const found = await gaAll(request, gaRegion, 'ListAccelerators', 'Accelerators', {}, controller.signal);
       if (controller.signal.aborted) return;
       const rows = acceleratorRows(found.items);
       setAccelerators({rows, truncated: found.truncated});
       if (!rows.some(row => row.arn === accelerator)) setAccelerator(rows[0]?.arn || '');
-    })().catch(cause => { if (!controller.signal.aborted) setError(cause.message); });
+    })().catch(cause => { if (!controller.signal.aborted) report('accelerators', cause.message); });
     return () => controller.abort();
-  }, [request, region, revision]);
+  }, [request, revision]);
 
   useEffect(() => {
     setListeners(null);
+    report('listeners', '');
     if (!accelerator) return;
     const controller = new AbortController();
     (async () => {
-      const found = await gaAll(request, region, 'ListListeners', 'Listeners', {AcceleratorArn: accelerator}, controller.signal);
+      const found = await gaAll(request, gaRegion, 'ListListeners', 'Listeners', {AcceleratorArn: accelerator}, controller.signal);
       if (controller.signal.aborted) return;
       const rows = listenerRows(found.items);
       setListeners({rows, truncated: found.truncated});
       if (!rows.some(row => row.arn === listener)) setListener(rows[0]?.arn || '');
-    })().catch(cause => { if (!controller.signal.aborted) setError(cause.message); });
+    })().catch(cause => { if (!controller.signal.aborted) report('listeners', cause.message); });
     return () => controller.abort();
-  }, [request, region, accelerator, revision]);
+  }, [request, accelerator, revision]);
 
   useEffect(() => {
     setGroups(null);
+    report('groups', '');
     if (!listener) return;
     const controller = new AbortController();
     (async () => {
-      const found = await gaAll(request, region, 'ListEndpointGroups', 'EndpointGroups', {ListenerArn: listener}, controller.signal);
+      const found = await gaAll(request, gaRegion, 'ListEndpointGroups', 'EndpointGroups', {ListenerArn: listener}, controller.signal);
       if (!controller.signal.aborted) setGroups({rows: groupRows(found.items), truncated: found.truncated});
-    })().catch(cause => { if (!controller.signal.aborted) setError(cause.message); });
+    })().catch(cause => { if (!controller.signal.aborted) report('groups', cause.message); });
     return () => controller.abort();
-  }, [request, region, listener, revision]);
+  }, [request, listener, revision]);
 
   async function change(operation, input) {
     if (pending.current) return;
     const controller = new AbortController();
-    pending.current = controller; setBusy(true); onPending(true); setError('');
+    pending.current = controller; setBusy(true); onPending(true); report('change', '');
     try {
-      await gaCall(request, region, operation, input(), controller.signal);
+      await gaCall(request, gaRegion, operation, input(), controller.signal);
       if (!controller.signal.aborted) setRevision(value => value + 1);
     } catch (cause) {
-      if (!controller.signal.aborted) setError(cause.message);
+      if (!controller.signal.aborted) report('change', cause.message);
     } finally {
       if (pending.current === controller) { pending.current = null; setBusy(false); onPending(false); }
     }
@@ -91,8 +95,8 @@ export default function GlobalAcceleratorListeners({region, request, onPending})
     actions={<Button onClick={() => setRevision(value => value + 1)} disabled={busy}>{t('Refresh', '更新')}</Button>}>
     {t('Listeners and endpoint groups', 'リスナーとエンドポイントグループ')}</Header>}>
     <SpaceBetween size="m">
-      {error && <Alert type="error">{error}</Alert>}
-      {!accelerators && !error && <StatusIndicator type="loading">{t('Loading', '読み込み中')}</StatusIndicator>}
+      {gaErrorMessages(errors).map(item => <Alert key={item.source} type="error" header={t(...item.label)}>{item.message}</Alert>)}
+      {!accelerators && !errors.accelerators && <StatusIndicator type="loading">{t('Loading', '読み込み中')}</StatusIndicator>}
       {truncated(accelerators)}
       {accelerators && <FormField label={t('Accelerator', 'アクセラレーター')}>
         <Select disabled={busy || options.length === 0} selectedOption={options.find(o => o.value === accelerator) || null}

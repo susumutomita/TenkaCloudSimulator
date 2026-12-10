@@ -3,6 +3,7 @@ package catalog
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"net/http/httptest"
 	"reflect"
@@ -20,13 +21,36 @@ type gaHarness struct {
 func newGA(t *testing.T) *gaHarness {
 	t.Helper()
 	h := &gaHarness{harness: newHarness(t, globalAccelerator)}
+	gaServeWest(h.harness, globalAccelerator)
 	h.accelerator = h.createAccelerator("a")
 	return h
 }
 
+// gaServeWest restarts a harness engine with us-west-2 among its Regions, the
+// only Region of the Global Accelerator API.
+func gaServeWest(h *harness, services ...*Service) {
+	h.t.Helper()
+	cfg := h.engine.cfg
+	cfg.Regions = []string{"us-east-1", gaRegion, "ap-northeast-1"}
+	engine, err := New(h.db, cfg, services)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	h.engine = engine
+}
+
+// gaIn sends one Global Accelerator operation signed for region.
+func gaIn(h *harness, region, op string, in map[string]any) reply {
+	h.t.Helper()
+	data, _ := json.Marshal(in)
+	req := newJSONRequest(h, gaModel, op, data, region)
+	req.Header.Set("Content-Type", "application/x-amz-json-1.1")
+	return h.do(req)
+}
+
 func (h *gaHarness) ga(op string, in map[string]any) reply {
 	h.t.Helper()
-	return h.json1(gaModel, op, in)
+	return gaIn(h.harness, gaRegion, op, in)
 }
 
 func (h *gaHarness) createAccelerator(name string) string {
@@ -335,36 +359,38 @@ func TestGlobalAcceleratorRefusesInvalidEndpointGroupsWithoutChangingState(t *te
 		in   map[string]any
 		code string
 	}{
-		"second group in Region":    {"CreateEndpointGroup", create(l, "us-east-1", nil), "EndpointGroupAlreadyExistsException"},
-		"unserved Region":           {"CreateEndpointGroup", create(l, "eu-central-1", nil), "InvalidArgumentException"},
-		"missing listener":          {"CreateEndpointGroup", create(l+"0", "ap-northeast-1", nil), "ListenerNotFoundException"},
-		"interval 20":               {"CreateEndpointGroup", create(l, "ap-northeast-1", map[string]any{"HealthCheckIntervalSeconds": 20}), "InvalidArgumentException"},
-		"threshold 11":              {"CreateEndpointGroup", create(l, "ap-northeast-1", map[string]any{"ThresholdCount": 11}), "InvalidArgumentException"},
-		"dial over 100":             {"CreateEndpointGroup", create(l, "ap-northeast-1", map[string]any{"TrafficDialPercentage": 100.5}), "InvalidArgumentException"},
-		"path pattern":              {"CreateEndpointGroup", create(l, "ap-northeast-1", map[string]any{"HealthCheckPath": "health"}), "InvalidArgumentException"},
-		"load balancer elsewhere":   {"CreateEndpointGroup", create(l, "ap-northeast-1", endpoint("arn:aws:elasticloadbalancing:us-east-1:000000000000:loadbalancer/net/n/0123456789abcdef")), "InvalidArgumentException"},
-		"other account":             {"CreateEndpointGroup", create(l, "ap-northeast-1", endpoint("arn:aws:elasticloadbalancing:ap-northeast-1:111111111111:loadbalancer/net/n/0123456789abcdef")), "InvalidArgumentException"},
-		"gateway load balancer":     {"CreateEndpointGroup", create(l, "ap-northeast-1", endpoint("arn:aws:elasticloadbalancing:ap-northeast-1:000000000000:loadbalancer/gwy/n/0123456789abcdef")), "InvalidArgumentException"},
-		"short instance id":         {"CreateEndpointGroup", create(l, "ap-northeast-1", endpoint("i-0123")), "InvalidArgumentException"},
-		"subnet endpoint":           {"CreateEndpointGroup", create(l, "ap-northeast-1", endpoint("subnet-0123456789abcdef0")), "InvalidArgumentException"},
-		"attachment":                {"CreateEndpointGroup", create(l, "ap-northeast-1", map[string]any{"EndpointConfigurations": []any{map[string]any{"EndpointId": "i-01234567", "AttachmentArn": "arn:aws:globalaccelerator::000000000000:attachment/x"}}}), "InvalidArgumentException"},
-		"duplicate endpoint":        {"CreateEndpointGroup", create(l, "ap-northeast-1", map[string]any{"EndpointConfigurations": []any{map[string]any{"EndpointId": "i-01234567"}, map[string]any{"EndpointId": "i-01234567"}}}), "InvalidArgumentException"},
-		"eleven endpoints":          {"CreateEndpointGroup", create(l, "ap-northeast-1", map[string]any{"EndpointConfigurations": eleven}), "InvalidArgumentException"},
-		"override into listener":    {"CreateEndpointGroup", create(other, "ap-northeast-1", map[string]any{"PortOverrides": []any{map[string]any{"ListenerPort": 443, "EndpointPort": 80}}}), "InvalidArgumentException"},
-		"endpoint port reused":      {"CreateEndpointGroup", create(other, "ap-northeast-1", map[string]any{"PortOverrides": []any{map[string]any{"ListenerPort": 443, "EndpointPort": 8080}}}), "InvalidArgumentException"},
-		"listener port twice":       {"UpdateEndpointGroup", map[string]any{"EndpointGroupArn": g, "PortOverrides": []any{map[string]any{"ListenerPort": 80, "EndpointPort": 1}, map[string]any{"ListenerPort": 80, "EndpointPort": 2}}}, "InvalidArgumentException"},
-		"override missing port":     {"UpdateEndpointGroup", map[string]any{"EndpointGroupArn": g, "PortOverrides": []any{map[string]any{"ListenerPort": 80}}}, "InvalidArgumentException"},
-		"listener covers override":  {"UpdateListener", map[string]any{"ListenerArn": other, "PortRanges": gaRangesInput(8000, 8100)}, "InvalidPortRangeException"},
-		"new listener covers it":    {"CreateListener", map[string]any{"AcceleratorArn": h.accelerator, "PortRanges": gaRangesInput(8080, 8080), "Protocol": "TCP", "IdempotencyToken": "z"}, "InvalidPortRangeException"},
-		"add existing endpoint":     {"AddEndpoints", map[string]any{"EndpointGroupArn": g, "EndpointConfigurations": []any{map[string]any{"EndpointId": "i-01234567"}, map[string]any{"EndpointId": "i-01234567"}}}, "InvalidArgumentException"},
-		"remove absent endpoint":    {"RemoveEndpoints", map[string]any{"EndpointGroupArn": g, "EndpointIdentifiers": []any{map[string]any{"EndpointId": "i-01234567"}}}, "InvalidArgumentException"},
-		"update missing group":      {"UpdateEndpointGroup", map[string]any{"EndpointGroupArn": g + "0", "TrafficDialPercentage": 1}, "EndpointGroupNotFoundException"},
-		"add to missing group":      {"AddEndpoints", map[string]any{"EndpointGroupArn": g + "0", "EndpointConfigurations": []any{}}, "EndpointGroupNotFoundException"},
-		"malformed group":           {"RemoveEndpoints", map[string]any{"EndpointGroupArn": "group", "EndpointIdentifiers": []any{map[string]any{"EndpointId": "i-01234567"}}}, "InvalidArgumentException"},
-		"remove twice in a request": {"RemoveEndpoints", map[string]any{"EndpointGroupArn": g, "EndpointIdentifiers": []any{map[string]any{"EndpointId": "i-89abcdef"}, map[string]any{"EndpointId": "i-89abcdef"}}}, "InvalidArgumentException"},
-		"add endpoint in group":     {"AddEndpoints", map[string]any{"EndpointGroupArn": g, "EndpointConfigurations": []any{map[string]any{"EndpointId": "i-89abcdef"}}}, "InvalidArgumentException"},
-		"endpoint without id":       {"CreateEndpointGroup", create(l, "ap-northeast-1", map[string]any{"EndpointConfigurations": []any{map[string]any{"Weight": 1}}}), "InvalidArgumentException"},
-		"malformed listener":        {"CreateEndpointGroup", create(h.accelerator, "ap-northeast-1", nil), "InvalidArgumentException"},
+		"second group in Region":     {"CreateEndpointGroup", create(l, "us-east-1", nil), "EndpointGroupAlreadyExistsException"},
+		"unserved Region":            {"CreateEndpointGroup", create(l, "eu-central-1", nil), "InvalidArgumentException"},
+		"missing listener":           {"CreateEndpointGroup", create(l+"0", "ap-northeast-1", nil), "ListenerNotFoundException"},
+		"interval 20":                {"CreateEndpointGroup", create(l, "ap-northeast-1", map[string]any{"HealthCheckIntervalSeconds": 20}), "InvalidArgumentException"},
+		"threshold 11":               {"CreateEndpointGroup", create(l, "ap-northeast-1", map[string]any{"ThresholdCount": 11}), "InvalidArgumentException"},
+		"dial over 100":              {"CreateEndpointGroup", create(l, "ap-northeast-1", map[string]any{"TrafficDialPercentage": 100.5}), "InvalidArgumentException"},
+		"path pattern":               {"CreateEndpointGroup", create(l, "ap-northeast-1", map[string]any{"HealthCheckPath": "health"}), "InvalidArgumentException"},
+		"load balancer elsewhere":    {"CreateEndpointGroup", create(l, "ap-northeast-1", endpoint("arn:aws:elasticloadbalancing:us-east-1:000000000000:loadbalancer/net/n/0123456789abcdef")), "InvalidArgumentException"},
+		"other account":              {"CreateEndpointGroup", create(l, "ap-northeast-1", endpoint("arn:aws:elasticloadbalancing:ap-northeast-1:111111111111:loadbalancer/net/n/0123456789abcdef")), "InvalidArgumentException"},
+		"gateway load balancer":      {"CreateEndpointGroup", create(l, "ap-northeast-1", endpoint("arn:aws:elasticloadbalancing:ap-northeast-1:000000000000:loadbalancer/gwy/n/0123456789abcdef")), "InvalidArgumentException"},
+		"short instance id":          {"CreateEndpointGroup", create(l, "ap-northeast-1", endpoint("i-0123")), "InvalidArgumentException"},
+		"subnet endpoint":            {"CreateEndpointGroup", create(l, "ap-northeast-1", endpoint("subnet-0123456789abcdef0")), "InvalidArgumentException"},
+		"attachment":                 {"CreateEndpointGroup", create(l, "ap-northeast-1", map[string]any{"EndpointConfigurations": []any{map[string]any{"EndpointId": "i-01234567", "AttachmentArn": "arn:aws:globalaccelerator::000000000000:attachment/x"}}}), "InvalidArgumentException"},
+		"duplicate endpoint":         {"CreateEndpointGroup", create(l, "ap-northeast-1", map[string]any{"EndpointConfigurations": []any{map[string]any{"EndpointId": "i-01234567"}, map[string]any{"EndpointId": "i-01234567"}}}), "InvalidArgumentException"},
+		"eleven endpoints":           {"CreateEndpointGroup", create(l, "ap-northeast-1", map[string]any{"EndpointConfigurations": eleven}), "InvalidArgumentException"},
+		"override into listener":     {"CreateEndpointGroup", create(other, "ap-northeast-1", map[string]any{"PortOverrides": []any{map[string]any{"ListenerPort": 443, "EndpointPort": 80}}}), "InvalidArgumentException"},
+		"endpoint port reused":       {"CreateEndpointGroup", create(other, "ap-northeast-1", map[string]any{"PortOverrides": []any{map[string]any{"ListenerPort": 443, "EndpointPort": 8080}}}), "InvalidArgumentException"},
+		"listener port twice":        {"UpdateEndpointGroup", map[string]any{"EndpointGroupArn": g, "PortOverrides": []any{map[string]any{"ListenerPort": 80, "EndpointPort": 1}, map[string]any{"ListenerPort": 80, "EndpointPort": 2}}}, "InvalidArgumentException"},
+		"override missing port":      {"UpdateEndpointGroup", map[string]any{"EndpointGroupArn": g, "PortOverrides": []any{map[string]any{"ListenerPort": 80}}}, "InvalidArgumentException"},
+		"override of a foreign port": {"UpdateEndpointGroup", map[string]any{"EndpointGroupArn": g, "PortOverrides": []any{map[string]any{"ListenerPort": 5555, "EndpointPort": 9000}}}, "InvalidArgumentException"},
+		"listener drops override":    {"UpdateListener", map[string]any{"ListenerArn": l, "PortRanges": gaRangesInput(81, 81)}, "InvalidPortRangeException"},
+		"listener covers override":   {"UpdateListener", map[string]any{"ListenerArn": other, "PortRanges": gaRangesInput(8000, 8100)}, "InvalidPortRangeException"},
+		"new listener covers it":     {"CreateListener", map[string]any{"AcceleratorArn": h.accelerator, "PortRanges": gaRangesInput(8080, 8080), "Protocol": "TCP", "IdempotencyToken": "z"}, "InvalidPortRangeException"},
+		"add existing endpoint":      {"AddEndpoints", map[string]any{"EndpointGroupArn": g, "EndpointConfigurations": []any{map[string]any{"EndpointId": "i-01234567"}, map[string]any{"EndpointId": "i-01234567"}}}, "InvalidArgumentException"},
+		"remove absent endpoint":     {"RemoveEndpoints", map[string]any{"EndpointGroupArn": g, "EndpointIdentifiers": []any{map[string]any{"EndpointId": "i-01234567"}}}, "InvalidArgumentException"},
+		"update missing group":       {"UpdateEndpointGroup", map[string]any{"EndpointGroupArn": g + "0", "TrafficDialPercentage": 1}, "EndpointGroupNotFoundException"},
+		"add to missing group":       {"AddEndpoints", map[string]any{"EndpointGroupArn": g + "0", "EndpointConfigurations": []any{}}, "EndpointGroupNotFoundException"},
+		"malformed group":            {"RemoveEndpoints", map[string]any{"EndpointGroupArn": "group", "EndpointIdentifiers": []any{map[string]any{"EndpointId": "i-01234567"}}}, "InvalidArgumentException"},
+		"remove twice in a request":  {"RemoveEndpoints", map[string]any{"EndpointGroupArn": g, "EndpointIdentifiers": []any{map[string]any{"EndpointId": "i-89abcdef"}, map[string]any{"EndpointId": "i-89abcdef"}}}, "InvalidArgumentException"},
+		"add endpoint in group":      {"AddEndpoints", map[string]any{"EndpointGroupArn": g, "EndpointConfigurations": []any{map[string]any{"EndpointId": "i-89abcdef"}}}, "InvalidArgumentException"},
+		"endpoint without id":        {"CreateEndpointGroup", create(l, "ap-northeast-1", map[string]any{"EndpointConfigurations": []any{map[string]any{"Weight": 1}}}), "InvalidArgumentException"},
+		"malformed listener":         {"CreateEndpointGroup", create(h.accelerator, "ap-northeast-1", nil), "InvalidArgumentException"},
 	} {
 		t.Run(name, func(t *testing.T) { h.t = t; h.refused(c.op, c.in, 400, c.code) })
 	}
@@ -428,7 +454,7 @@ func TestGlobalAcceleratorAuthorizationPrecedesDisclosureAndMutation(t *testing.
 	}
 }
 
-func TestGlobalAcceleratorStateSurvivesRestartAndIgnoresRequestRegion(t *testing.T) {
+func TestGlobalAcceleratorStateSurvivesRestart(t *testing.T) {
 	h := newGA(t)
 	l := h.listener("a", 80, 80)
 	g := str(h.group(l, "ap-northeast-1", map[string]any{"EndpointConfigurations": []any{map[string]any{"EndpointId": "i-01234567", "Weight": 3}}})["EndpointGroupArn"])
@@ -442,9 +468,37 @@ func TestGlobalAcceleratorStateSurvivesRestartAndIgnoresRequestRegion(t *testing
 	if !reflect.DeepEqual(before.body, after.body) {
 		t.Fatalf("restart changed the group:\n%v\n%v", before.body, after.body)
 	}
-	// The control plane is global: a request signed for another Region sees the same listener.
-	req := newJSONRequest(h.harness, gaModel, "DescribeListener", []byte(`{"ListenerArn":"`+l+`"}`), "ap-northeast-1")
-	expect(t, h.do(req), 200, "")
+}
+
+// AWS runs every Global Accelerator API operation in us-west-2; a request
+// signed for any other served Region is refused before anything is read or
+// written, accelerators included.
+func TestGlobalAcceleratorRefusesRequestsOutsideUSWest2(t *testing.T) {
+	h := newGA(t)
+	l := h.listener("a", 80, 80)
+	for _, region := range []string{"us-east-1", "ap-northeast-1"} {
+		for _, c := range []struct {
+			op string
+			in map[string]any
+		}{
+			{"CreateAccelerator", map[string]any{"Name": "b", "Enabled": false, "IdempotencyToken": "b"}},
+			{"ListAccelerators", map[string]any{}},
+			{"DescribeAccelerator", map[string]any{"AcceleratorArn": h.accelerator}},
+			{"CreateListener", map[string]any{"AcceleratorArn": h.accelerator, "PortRanges": gaRangesInput(90, 90), "Protocol": "TCP", "IdempotencyToken": "x"}},
+			{"DescribeListener", map[string]any{"ListenerArn": l}},
+			{"DeleteListener", map[string]any{"ListenerArn": l}},
+			{"CreateCrossAccountAttachment", map[string]any{"Name": "x", "IdempotencyToken": "x"}},
+		} {
+			before := h.snapshot()
+			h.policy.calls = nil
+			r := gaIn(h.harness, region, c.op, c.in)
+			expect(t, r, 400, "InvalidArgumentException")
+			if !strings.Contains(r.raw, "us-west-2") || len(h.policy.calls) != 0 || h.snapshot() != before {
+				t.Fatalf("%s in %s: %s, authorization %v", c.op, region, r.raw, h.policy.calls)
+			}
+		}
+	}
+	expect(t, h.ga("DescribeListener", map[string]any{"ListenerArn": l}), 200, "")
 }
 
 // Accelerators stored by the previous release (generic rows with no listener
@@ -631,7 +685,7 @@ func TestGlobalAcceleratorIdempotencyTokensReplayOrRefuse(t *testing.T) {
 	h.refused("CreateEndpointGroup", group, 400, "InvalidArgumentException")
 	expect(t, h.ga("DeleteListener", map[string]any{"ListenerArn": l}), 200, "")
 	h.refused("CreateListener", in, 400, "InvalidArgumentException")
-	// After the documented 24-hour lifetime the token creates afresh.
+	// After the simulator's 24-hour token lifetime (the API reference documents none) the token creates afresh.
 	h.now = h.now.Add(24*time.Hour + time.Second)
 	expect(t, h.ga("CreateListener", in), 200, "")
 	// A full token budget refuses a create before anything is stored.
@@ -701,4 +755,66 @@ func TestGlobalAcceleratorStartupRefusesForeignObjectInPlaceOfTables(t *testing.
 	if _, err := New(h.db, h.engine.cfg, []*Service{globalAccelerator}); err == nil {
 		t.Fatal("start-up accepted a view in place of the listener table")
 	}
+}
+
+// The served reference names the status the wire answers for an IAM denial:
+// HTTP 400, as the Global Accelerator API reference documents, and no 403.
+func TestGlobalAcceleratorReferenceAndWireAgreeOnAccessDenied(t *testing.T) {
+	h := newGA(t)
+	h.policy.deny["globalaccelerator:ListAccelerators"] = true
+	denied := h.ga("ListAccelerators", map[string]any{})
+	expect(t, denied, 400, "AccessDeniedException")
+	responses := h.binding(gaModel).openAPI()["paths"].(map[string]any)["/"].(map[string]any)["post"].(map[string]any)["responses"].(map[string]any)
+	if _, ok := responses["403"]; ok {
+		t.Fatalf("reference still lists HTTP 403: %v", responses)
+	}
+	if description := fmt.Sprint(responses[fmt.Sprint(denied.status)]); !strings.Contains(description, "AccessDeniedException") {
+		t.Fatalf("reference response %d does not name AccessDeniedException: %v", denied.status, responses)
+	}
+}
+
+// deletingQuerier deletes an endpoint group and its listener before any
+// second statement it serves, as concurrent DeleteEndpointGroup and
+// DeleteListener requests could between two reads.
+type deletingQuerier struct {
+	db              *sql.DB
+	group, listener string
+	served          int
+}
+
+func (d *deletingQuerier) before() {
+	if d.served++; d.served == 2 {
+		_, _ = d.db.Exec("DELETE FROM aws_ga_endpoint_groups WHERE arn=?", d.group)
+		_, _ = d.db.Exec("DELETE FROM aws_ga_listeners WHERE arn=?", d.listener)
+	}
+}
+
+func (d *deletingQuerier) QueryRow(query string, args ...any) *sql.Row {
+	d.before()
+	return d.db.QueryRow(query, args...)
+}
+
+func (d *deletingQuerier) Query(query string, args ...any) (*sql.Rows, error) {
+	d.before()
+	return d.db.Query(query, args...)
+}
+
+// A group read concurrently with the deletion of the group and its listener
+// is either read whole or reported as EndpointGroupNotFoundException, never
+// as an internal error.
+func TestGlobalAcceleratorGroupReadSurvivesConcurrentDeletes(t *testing.T) {
+	h := newGA(t)
+	l := h.listener("a", 80, 80)
+	g := str(h.group(l, "us-east-1", nil)["EndpointGroupArn"])
+	group, listener, err := gaReadGroup(&deletingQuerier{db: h.db, group: g, listener: l}, g)
+	if err != nil || group.ARN != g || listener.ARN != l {
+		t.Fatalf("read of a group deleted after the first statement: %v %v %v", group, listener, err)
+	}
+	if _, err := h.db.Exec("DELETE FROM aws_ga_endpoint_groups WHERE arn=?", g); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := gaReadGroup(h.db, g); !strings.Contains(fmt.Sprint(err), "does not exist") {
+		t.Fatalf("missing group: %v", err)
+	}
+	expect(t, h.ga("DescribeEndpointGroup", map[string]any{"EndpointGroupArn": g}), 400, "EndpointGroupNotFoundException")
 }

@@ -18,6 +18,8 @@ import (
 // the tables hold the configuration the official API describes.
 const (
 	gaModel = "globalaccelerator"
+	// The only Region of the Global Accelerator API endpoint.
+	gaRegion = "us-west-2"
 
 	// Documented quotas of "Quotas for AWS Global Accelerator" in the developer
 	// guide and the Global Accelerator endpoints and quotas page.
@@ -107,29 +109,50 @@ type gaGroup struct {
 const gaListenerColumns = "arn,accelerator_arn,protocol,client_affinity,port_ranges,seq"
 const gaGroupColumns = "arn,listener_arn,accelerator_arn,region,traffic_dial,health_port,health_protocol,health_path,interval_seconds,threshold,port_overrides,endpoints,seq"
 
+func gaListenerFields(l *gaListener, ranges *string) []any {
+	return []any{&l.ARN, &l.AcceleratorARN, &l.Protocol, &l.Affinity, ranges, &l.Seq}
+}
+
+func gaListenerFinish(l *gaListener, ranges string) error {
+	if err := gaDecode(ranges, &l.Ranges); err != nil || len(l.Ranges) == 0 {
+		return errors.New("global accelerator listener port ranges are corrupt; preserved for explicit repair")
+	}
+	return nil
+}
+
 func gaScanListener(s scanner) (gaListener, error) {
 	var l gaListener
 	var ranges string
-	if err := s.Scan(&l.ARN, &l.AcceleratorARN, &l.Protocol, &l.Affinity, &ranges, &l.Seq); err != nil {
+	if err := s.Scan(gaListenerFields(&l, &ranges)...); err != nil {
 		return l, err
 	}
-	if err := gaDecode(ranges, &l.Ranges); err != nil || len(l.Ranges) == 0 {
-		return l, errors.New("global accelerator listener port ranges are corrupt; preserved for explicit repair")
+	return l, gaListenerFinish(&l, ranges)
+}
+
+func gaGroupFields(g *gaGroup, overrides, endpoints *string) []any {
+	return []any{&g.ARN, &g.ListenerARN, &g.AcceleratorARN, &g.Region, &g.Dial, &g.HealthPort, &g.HealthProtocol,
+		&g.HealthPath, &g.Interval, &g.Threshold, overrides, endpoints, &g.Seq}
+}
+
+func gaGroupFinish(g *gaGroup, overrides, endpoints string) error {
+	if gaDecode(overrides, &g.Overrides) != nil || gaDecode(endpoints, &g.Endpoints) != nil {
+		return errors.New("global accelerator endpoint group is corrupt; preserved for explicit repair")
 	}
-	return l, nil
+	return nil
 }
 
 func gaScanGroup(s scanner) (gaGroup, error) {
 	var g gaGroup
 	var overrides, endpoints string
-	if err := s.Scan(&g.ARN, &g.ListenerARN, &g.AcceleratorARN, &g.Region, &g.Dial, &g.HealthPort, &g.HealthProtocol,
-		&g.HealthPath, &g.Interval, &g.Threshold, &overrides, &endpoints, &g.Seq); err != nil {
+	if err := s.Scan(gaGroupFields(&g, &overrides, &endpoints)...); err != nil {
 		return g, err
 	}
-	if gaDecode(overrides, &g.Overrides) != nil || gaDecode(endpoints, &g.Endpoints) != nil {
-		return g, errors.New("global accelerator endpoint group is corrupt; preserved for explicit repair")
-	}
-	return g, nil
+	return g, gaGroupFinish(&g, overrides, endpoints)
+}
+
+// gaPrefixed qualifies a column list with a table alias.
+func gaPrefixed(alias, columns string) string {
+	return alias + "." + strings.ReplaceAll(columns, ",", ","+alias+".")
 }
 
 // gaDecode reads one stored JSON array and refuses trailing data.
@@ -492,6 +515,10 @@ func gaCheckRanges(tx querier, accelerator, self string, ranges []gaPortRange) e
 			if gaCovers(ranges, o.EndpointPort) {
 				return gaPortError("The port ranges cover endpoint port %d of a port override in %s; endpoint ports cannot overlap listener port ranges.", o.EndpointPort, g.ARN)
 			}
+			// A listener keeps every port its own port overrides name.
+			if g.ListenerARN == self && !gaCovers(ranges, o.ListenerPort) {
+				return gaPortError("The port ranges drop listener port %d, which a port override in %s names; change the override first.", o.ListenerPort, g.ARN)
+			}
 		}
 	}
 	return nil
@@ -805,6 +832,10 @@ func gaCheckGroup(tx querier, g gaGroup) error {
 	}
 	for _, o := range g.Overrides {
 		for _, l := range listeners {
+			// An override names a port its own listener receives traffic on.
+			if l.ARN == g.ListenerARN && !gaCovers(l.Ranges, o.ListenerPort) {
+				return gaInvalid("Listener port %d of a port override is not a port of the listener %s.", o.ListenerPort, l.ARN)
+			}
 			if gaCovers(l.Ranges, o.EndpointPort) {
 				return gaInvalid("Endpoint port %d overlaps a port range of the listener %s; endpoint ports cannot overlap listener port ranges.", o.EndpointPort, l.ARN)
 			}
@@ -921,15 +952,24 @@ func (q *request) gaGroupTarget() (string, error) {
 
 // gaReadGroup reads a group and its listener for the document.
 func gaReadGroup(db querier, arn string) (gaGroup, gaListener, error) {
-	g, err := gaGroupByARN(db, arn)
+	// One statement reads the group with its listener, so no delete can fall
+	// between the two rows.
+	var g gaGroup
+	var l gaListener
+	var overrides, endpoints, ranges string
+	err := db.QueryRow("SELECT "+gaPrefixed("g", gaGroupColumns)+","+gaPrefixed("l", gaListenerColumns)+
+		" FROM aws_ga_endpoint_groups g JOIN aws_ga_listeners l ON l.arn=g.listener_arn WHERE g.arn=?", arn).
+		Scan(append(gaGroupFields(&g, &overrides, &endpoints), gaListenerFields(&l, &ranges)...)...)
 	if errors.Is(err, sql.ErrNoRows) {
-		return g, gaListener{}, gaNotFound("EndpointGroupNotFoundException", "endpoint group", arn)
+		return g, l, gaNotFound("EndpointGroupNotFoundException", "endpoint group", arn)
 	}
 	if err != nil {
-		return g, gaListener{}, err
+		return g, l, err
 	}
-	l, err := gaListenerByARN(db, g.ListenerARN)
-	return g, l, err
+	if err := gaGroupFinish(&g, overrides, endpoints); err != nil {
+		return g, l, err
+	}
+	return g, l, gaListenerFinish(&l, ranges)
 }
 
 func (q *request) gaDescribeGroup() (map[string]any, error) {
@@ -944,6 +984,17 @@ func (q *request) gaDescribeGroup() (map[string]any, error) {
 	return map[string]any{"EndpointGroup": gaGroupDocument(g, l)}, nil
 }
 
+// gaRead runs a listener read and the list of its groups in one transaction,
+// so a concurrent delete cannot fall between them.
+func (q *request) gaRead(read func(querier) error) error {
+	tx, err := q.e.store.db.BeginTx(q.ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	return read(tx)
+}
+
 func (q *request) gaListGroups() (map[string]any, error) {
 	arn, err := q.gaListenerTarget()
 	if err != nil {
@@ -953,37 +1004,36 @@ func (q *request) gaListGroups() (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	db := q.e.store.db
-	l, err := gaReadListener(db, arn)
-	if err != nil {
-		return nil, err
-	}
-	rows, err := db.Query("SELECT "+gaGroupColumns+" FROM aws_ga_endpoint_groups WHERE listener_arn=? AND seq>? ORDER BY seq LIMIT ?", arn, after, limit+1)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	groups := []any{}
-	var last int64
-	more := false
-	for rows.Next() {
-		g, err := gaScanGroup(rows)
+	out := map[string]any{}
+	err = q.gaRead(func(db querier) error {
+		l, err := gaReadListener(db, arn)
 		if err != nil {
-			return nil, err
+			return err
 		}
-		if len(groups) == limit {
-			more = true
-			break
+		rows, err := db.Query("SELECT "+gaGroupColumns+" FROM aws_ga_endpoint_groups WHERE listener_arn=? AND seq>? ORDER BY seq LIMIT ?", arn, after, limit+1)
+		if err != nil {
+			return err
 		}
-		groups = append(groups, gaGroupDocument(g, l))
-		last = g.Seq
-	}
-	if err := rows.Err(); err != nil {
+		defer rows.Close()
+		groups := []any{}
+		var last int64
+		for rows.Next() {
+			g, err := gaScanGroup(rows)
+			if err != nil {
+				return err
+			}
+			if len(groups) == limit {
+				out["NextToken"] = pageToken(q.op.Name, q.region, arn, last)
+				break
+			}
+			groups = append(groups, gaGroupDocument(g, l))
+			last = g.Seq
+		}
+		out["EndpointGroups"] = groups
+		return rows.Err()
+	})
+	if err != nil {
 		return nil, err
-	}
-	out := map[string]any{"EndpointGroups": groups}
-	if more {
-		out["NextToken"] = pageToken(q.op.Name, q.region, arn, last)
 	}
 	return out, nil
 }

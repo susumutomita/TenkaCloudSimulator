@@ -28,7 +28,7 @@ def main():
         team = Team(directory)
         team.start()
         try:
-            ga = team.client('globalaccelerator', region='us-west-2')
+            ga = team.client('globalaccelerator')
             acc = ga.create_accelerator(Name='edge', Enabled=False, IdempotencyToken='acc')['Accelerator']['AcceleratorArn']
             web = ga.create_listener(AcceleratorArn=acc, PortRanges=[{'FromPort': 80, 'ToPort': 80}, {'FromPort': 443, 'ToPort': 443}],
                                      Protocol='TCP', IdempotencyToken='web')['Listener']
@@ -36,6 +36,9 @@ def main():
             # Ports are unique for the accelerator, whatever the protocol.
             refused(lambda: ga.create_listener(AcceleratorArn=acc, PortRanges=[{'FromPort': 443, 'ToPort': 450}], Protocol='UDP', IdempotencyToken='dup'),
                     'InvalidPortRangeException')
+            # Every Global Accelerator operation runs in us-west-2 only; another Region is refused.
+            east = team.client('globalaccelerator', region='us-east-1')
+            refused(lambda: east.list_listeners(AcceleratorArn=acc), 'InvalidArgumentException')
             game = ga.create_listener(AcceleratorArn=acc, PortRanges=[{'FromPort': 7000, 'ToPort': 7010}], Protocol='UDP',
                                       ClientAffinity='SOURCE_IP', IdempotencyToken='game')['Listener']['ListenerArn']
             tokyo = ga.create_endpoint_group(ListenerArn=web['ListenerArn'], EndpointGroupRegion='ap-northeast-1', IdempotencyToken='tokyo',
@@ -72,7 +75,7 @@ def main():
 
             team.stop()
             team.start()
-            ga = team.client('globalaccelerator', region='us-west-2')
+            ga = team.client('globalaccelerator')
             after = ga.describe_endpoint_group(EndpointGroupArn=group)['EndpointGroup']
             assert len(after['EndpointDescriptions']) == 9 and after['HealthCheckIntervalSeconds'] == 10
             assert [l['ListenerArn'] for l in ga.list_listeners(AcceleratorArn=acc)['Listeners']] == [web['ListenerArn'], game]

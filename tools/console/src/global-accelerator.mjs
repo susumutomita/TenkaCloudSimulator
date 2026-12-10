@@ -2,6 +2,8 @@
 // the same JSON 1.1 operations an SDK sends and shows only what they return.
 
 export const gaTarget = 'GlobalAccelerator_V20180706';
+// AWS serves every Global Accelerator API operation from US West (Oregon) only.
+export const gaRegion = 'us-west-2';
 export const gaPageLimit = 50;
 export const gaOperations = ['ListAccelerators', 'ListListeners', 'CreateListener', 'DeleteListener',
   'ListEndpointGroups', 'CreateEndpointGroup', 'DeleteEndpointGroup'];
@@ -82,4 +84,22 @@ export function groupRows(items) {
       health: (item.HealthCheckProtocol || '') + ':' + (item.HealthCheckPort ?? ''),
       endpoints: item.EndpointDescriptions.map(e => ({id: e.EndpointId, weight: e.Weight, state: e.HealthState || ''}))};
   });
+}
+
+// Each list and the write actions keep their own error, so a failure of one
+// list is shown with its name and cleared only when that list loads again.
+export const gaErrorSources = ['accelerators', 'listeners', 'groups', 'change'];
+
+export function gaErrorState(errors, source, message) {
+  if (!gaErrorSources.includes(source)) throw Error('Unknown error source ' + source + '.');
+  const next = {...errors};
+  if (message) next[source] = message;
+  else delete next[source];
+  return next;
+}
+
+export function gaErrorMessages(errors) {
+  const labels = {accelerators: ['Accelerators', 'アクセラレーター'], listeners: ['Listeners', 'リスナー'],
+    groups: ['Endpoint groups', 'エンドポイントグループ'], change: ['Change', '変更']};
+  return gaErrorSources.filter(source => errors[source]).map(source => ({source, label: labels[source], message: errors[source]}));
 }

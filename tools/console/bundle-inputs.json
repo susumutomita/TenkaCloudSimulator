@@ -38299,12 +38299,12 @@
       "format": "esm"
     },
     "src/global-accelerator.mjs": {
-      "bytes": 4394,
+      "bytes": 5407,
       "imports": [],
       "format": "esm"
     },
     "src/global-accelerator.jsx": {
-      "bytes": 11242,
+      "bytes": 11655,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -41006,7 +41006,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 85659,
+      "bytes": 85786,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -43177,10 +43177,10 @@
           "bytesInOutput": 51
         },
         "node_modules/react-dom/cjs/react-dom.production.js": {
-          "bytesInOutput": 3673
+          "bytesInOutput": 3674
         },
         "node_modules/react-dom/index.js": {
-          "bytesInOutput": 259
+          "bytesInOutput": 260
         },
         "node_modules/react-is/cjs/react-is.production.min.js": {
           "bytesInOutput": 1974
@@ -46543,7 +46543,7 @@
           "bytesInOutput": 3265
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 58079
+          "bytesInOutput": 58126
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10339
@@ -46630,13 +46630,13 @@
           "bytesInOutput": 2348
         },
         "src/global-accelerator.jsx": {
-          "bytesInOutput": 8612
+          "bytesInOutput": 8796
         },
         "node_modules/@cloudscape-design/components/column-layout/index.js": {
           "bytesInOutput": 344
         },
         "src/global-accelerator.mjs": {
-          "bytesInOutput": 2465
+          "bytesInOutput": 3018
         },
         "src/event-deliveries.jsx": {
           "bytesInOutput": 3257
@@ -46963,7 +46963,7 @@
           "bytesInOutput": 10103
         }
       },
-      "bytes": 3668854
+      "bytes": 3669640
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

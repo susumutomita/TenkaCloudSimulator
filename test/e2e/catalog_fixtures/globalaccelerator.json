@@ -48,6 +48,6 @@
   {"op": "delete_accelerator", "args": {"AcceleratorArn": "${acc}"}},
   {"op": "delete_custom_routing_accelerator", "args": {"AcceleratorArn": "${custom}"}},
   {"op": "delete_cross_account_attachment", "args": {"AttachmentArn": "${att}"}},
-  {"op": "list_accelerators", "args": {}, "expect": {"Accelerators#count": 0}}
+  {"op": "describe_accelerator", "args": {"AcceleratorArn": "${acc}"}, "error": "AcceleratorNotFoundException"}
  ]
 }

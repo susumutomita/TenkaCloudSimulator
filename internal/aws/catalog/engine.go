@@ -770,6 +770,10 @@ func (e *Engine) region(r *http.Request, b *binding) (string, error) {
 				if b.spec.Model == "savingsplans" && region != "us-east-1" {
 					return "", invalid("The Savings Plans endpoint is in us-east-1.")
 				}
+				// AWS runs every Global Accelerator API operation in US West (Oregon) only.
+				if b.spec.Model == gaModel && region != gaRegion {
+					return "", invalid("All Global Accelerator API operations run in US West (Oregon) us-west-2.")
+				}
 				_, name, _ := strings.Cut(r.Header.Get("X-Amz-Target"), ".")
 				if op := b.ops[name]; b.spec.Model == "ce" && op != nil && op.Kind == Query && region != "us-east-1" {
 					return "", invalid("The Cost Explorer query endpoint is in us-east-1.")

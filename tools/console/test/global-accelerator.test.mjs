@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {acceleratorRows, gaAll, gaCall, gaEndpointIds, gaPageLimit, gaPortRanges, gaRequest, groupRows, listenerRows} from '../src/global-accelerator.mjs';
+import fs from 'node:fs';
+import vm from 'node:vm';
+import {transformSync} from 'esbuild';
+import * as ga from '../src/global-accelerator.mjs';
+import {acceleratorRows, gaAll, gaCall, gaEndpointIds, gaErrorMessages, gaErrorState, gaPageLimit, gaPortRanges, gaRegion, gaRequest, groupRows, listenerRows} from '../src/global-accelerator.mjs';
 
 function answering(...outputs) {
   const calls = [];
@@ -77,4 +81,32 @@ test('rows show what the API returned and refuse other shapes', () => {
   assert.throws(() => acceleratorRows([{}]), /Invalid accelerator/);
   assert.throws(() => listenerRows([{ListenerArn: 'l'}]), /Invalid listener/);
   assert.throws(() => groupRows([{EndpointGroupArn: 'g'}]), /Invalid endpoint group/);
+});
+
+test('each list keeps its own named error and only that list clears it', () => {
+  let errors = gaErrorState({}, 'listeners', 'listener list failed');
+  errors = gaErrorState(errors, 'groups', 'group list failed');
+  errors = gaErrorState(errors, 'accelerators', '');
+  assert.deepEqual(gaErrorMessages(errors).map(item => [item.source, item.label[0], item.message]),
+    [['listeners', 'Listeners', 'listener list failed'], ['groups', 'Endpoint groups', 'group list failed']]);
+  errors = gaErrorState(errors, 'listeners', '');
+  assert.deepEqual(gaErrorMessages(errors).map(item => item.source), ['groups']);
+  assert.throws(() => gaErrorState(errors, 'other', 'x'), /Unknown error source/);
+});
+
+test('the panel and the generic catalog requests go to us-west-2 whatever Region is selected', async () => {
+  assert.equal(gaRegion, 'us-west-2');
+  const {request, calls} = answering({Accelerators: []});
+  await gaAll(request, gaRegion, 'ListAccelerators', 'Accelerators', {}, undefined);
+  assert.equal(calls[0].options.headers['X-Simulator-Region'], 'us-west-2');
+  const source = fs.readFileSync(new URL('../src/catalog.jsx', import.meta.url), 'utf8');
+  const compiled = transformSync(source, {loader: 'jsx', format: 'cjs', target: 'es2022'}).code;
+  const view = {exports: {}};
+  vm.runInNewContext(compiled, {module: view, exports: view.exports, console, URLSearchParams,
+    require: id => id === './global-accelerator.mjs' ? ga : id === './i18n.jsx' ? {useLocale: () => ({t: en => en})} : {}});
+  const service = {model: 'globalaccelerator', protocol: 'json', jsonVersion: '1.1', targetPrefix: 'GlobalAccelerator_V20180706', inputShapes: {}};
+  const {options} = view.exports.buildCatalogRequest(service, {name: 'ListAccelerators', members: []}, {}, 'ap-northeast-1');
+  assert.equal(options.headers['X-Simulator-Region'], 'us-west-2');
+  const other = view.exports.buildCatalogRequest({...service, model: 'shield'}, {name: 'ListProtections', members: []}, {}, 'ap-northeast-1');
+  assert.equal(other.options.headers['X-Simulator-Region'], 'ap-northeast-1');
 });
