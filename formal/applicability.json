@@ -18,21 +18,21 @@
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "a69fe68e6993cff22fef74ca0230cc29ee3ab7691fbb4e1da2b618582c2051c4",
+      "sha256": "cd4a08df9042d1497e0693490abf20562c318e9813a6cbf5b12f713d88e834f7",
       "disposition": "documentation",
       "reason": "Regenerated service table with the new MWAA bounds.",
       "models": []
     },
     {
       "path": "docs/aws-mwaa.md",
-      "sha256": "cada870904e7823aa76d8b0c055d0cd6f5b7643e1a9c4caa4e12e536feca7ac7",
+      "sha256": "cff03be9d341b58efd7bc2029d6513795de11165f0ead305f570e152b533eaf9",
       "disposition": "documentation",
       "reason": "Records the pinned model rules, the simulator decisions and the unverified items.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "51a26c2486d7feeac3299939210610e2719d03bccfcb061a7301393c51f60020",
+      "sha256": "a4e91ea46e09a2340be7d5ae01cbbe4a0beaa76c3c936fe17377dbe62c188f33",
       "disposition": "documentation",
       "reason": "Describes the MWAA environment model and what it refuses.",
       "models": []
@@ -55,13 +55,13 @@
             "DeleteRemoves",
             "VersionFamilyStable"
           ],
-          "limits": "The finite model checks worker-range and single-scheduler-on-micro rules on every environment it creates or updates, that an update never changes the Airflow major-version family, that a refused write changes nothing, Region isolation, the per-Region limit, that deletion removes the environment, and that elapsed time never advances an environment past CREATING. The implementation re-checks only the members an update supplies, so rows written by an earlier release are not modelled. It abstracts the HTTP wire, SQLite, the documented value sets, the KMS reference check and the console, which native tests, SDK scripts and browser checks exercise."
+          "limits": "The finite model checks an ordered worker range (abstracted to one flag) and single-scheduler-on-micro rules on every environment it creates or updates, that an update never changes the Airflow major-version family, that a refused write changes nothing, Region isolation, the per-Region limit, that deletion removes the environment, and that elapsed time never advances an environment past CREATING. The implementation re-checks only the members an update supplies, so rows written by an earlier release are not modelled. It abstracts the HTTP wire, SQLite, the documented value sets, the KMS reference check and the console, which native tests, SDK scripts and browser checks exercise."
         }
       ]
     },
     {
       "path": "formal/MWAAEnvironmentRules.tla",
-      "sha256": "d710bad5c35bf47fe3bead9065dddde8bb6b64f99752fec4a26941093f62488f",
+      "sha256": "6ecbbb4399c1e21c73f0c341a276f9a88522e15e734b58da60c0e60686ff3adb",
       "disposition": "modeled",
       "reason": "Finite model of the MWAA environment rules, refused writes, Region isolation and status.",
       "models": [
@@ -77,20 +77,20 @@
             "DeleteRemoves",
             "VersionFamilyStable"
           ],
-          "limits": "The finite model checks worker-range and single-scheduler-on-micro rules on every environment it creates or updates, that an update never changes the Airflow major-version family, that a refused write changes nothing, Region isolation, the per-Region limit, that deletion removes the environment, and that elapsed time never advances an environment past CREATING. The implementation re-checks only the members an update supplies, so rows written by an earlier release are not modelled. It abstracts the HTTP wire, SQLite, the documented value sets, the KMS reference check and the console, which native tests, SDK scripts and browser checks exercise."
+          "limits": "The finite model checks an ordered worker range (abstracted to one flag) and single-scheduler-on-micro rules on every environment it creates or updates, that an update never changes the Airflow major-version family, that a refused write changes nothing, Region isolation, the per-Region limit, that deletion removes the environment, and that elapsed time never advances an environment past CREATING. The implementation re-checks only the members an update supplies, so rows written by an earlier release are not modelled. It abstracts the HTTP wire, SQLite, the documented value sets, the KMS reference check and the console, which native tests, SDK scripts and browser checks exercise."
         }
       ]
     },
     {
       "path": "formal/models.json",
-      "sha256": "aad508312c2542fa324aac1008d6341b1a0fa8ad5a3d8af3a0c16d449d7e4961",
+      "sha256": "8e8080bd82cd1914d5d80c8b86af3836382771c047f6e120747bd93b98f55a58",
       "disposition": "formal-infrastructure",
       "reason": "Registers the MWAA environment finite model and its mutants.",
       "models": []
     },
     {
       "path": "internal/aws/catalog/mwaa.go",
-      "sha256": "98268c632780a829939cef0ca3c224f264406dba7a2ac26fb1129dc667edb9d0",
+      "sha256": "2e1731c33b442a0af8efb5b17035c51736e3ef5819e8b82328a46b80673863cb",
       "disposition": "modeled",
       "reason": "Documented value sets, quotas, defaults, KMS reference check and LastUpdate for MWAA environments.",
       "models": [
@@ -106,13 +106,13 @@
             "DeleteRemoves",
             "VersionFamilyStable"
           ],
-          "limits": "The finite model checks worker-range and single-scheduler-on-micro rules on every environment it creates or updates, that an update never changes the Airflow major-version family, that a refused write changes nothing, Region isolation, the per-Region limit, that deletion removes the environment, and that elapsed time never advances an environment past CREATING. The implementation re-checks only the members an update supplies, so rows written by an earlier release are not modelled. It abstracts the HTTP wire, SQLite, the documented value sets, the KMS reference check and the console, which native tests, SDK scripts and browser checks exercise."
+          "limits": "The finite model checks an ordered worker range (abstracted to one flag) and single-scheduler-on-micro rules on every environment it creates or updates, that an update never changes the Airflow major-version family, that a refused write changes nothing, Region isolation, the per-Region limit, that deletion removes the environment, and that elapsed time never advances an environment past CREATING. The implementation re-checks only the members an update supplies, so rows written by an earlier release are not modelled. It abstracts the HTTP wire, SQLite, the documented value sets, the KMS reference check and the console, which native tests, SDK scripts and browser checks exercise."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/mwaa_test.go",
-      "sha256": "321675a6bd49035087bb572b07ccbb73278a1ea79547c6d45e28e0b073c4fbff",
+      "sha256": "9ea085e12119bc19be586747eac41bf262db1302acfc7bb3e77fbbd7195c456f",
       "disposition": "test-support",
       "reason": "Checks wire shapes, documented refusals without side effects, limits, restart, Region isolation, IAM, pagination, 501 and earlier-release rows over HTTP.",
       "models": []
@@ -569,13 +569,13 @@
             "DeleteRemoves",
             "VersionFamilyStable"
           ],
-          "limits": "The finite model checks worker-range and single-scheduler-on-micro rules on every environment it creates or updates, that an update never changes the Airflow major-version family, that a refused write changes nothing, Region isolation, the per-Region limit, that deletion removes the environment, and that elapsed time never advances an environment past CREATING. The implementation re-checks only the members an update supplies, so rows written by an earlier release are not modelled. It abstracts the HTTP wire, SQLite, the documented value sets, the KMS reference check and the console, which native tests, SDK scripts and browser checks exercise."
+          "limits": "The finite model checks an ordered worker range (abstracted to one flag) and single-scheduler-on-micro rules on every environment it creates or updates, that an update never changes the Airflow major-version family, that a refused write changes nothing, Region isolation, the per-Region limit, that deletion removes the environment, and that elapsed time never advances an environment past CREATING. The implementation re-checks only the members an update supplies, so rows written by an earlier release are not modelled. It abstracts the HTTP wire, SQLite, the documented value sets, the KMS reference check and the console, which native tests, SDK scripts and browser checks exercise."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/services_integration.go",
-      "sha256": "d712f9835548fc90e9b27925d870629cfa61c2df133d099435659b732684d727",
+      "sha256": "b1bf18c1b2d8ab911415c689841d1cb3b115f937ddb1b06c0ea3572c3d487d91",
       "disposition": "modeled",
       "reason": "Binds MWAA validation, defaults and the accepted WorkerReplacementStrategy; restates the service bounds.",
       "models": [
@@ -625,13 +625,13 @@
             "DeleteRemoves",
             "VersionFamilyStable"
           ],
-          "limits": "The finite model checks worker-range and single-scheduler-on-micro rules on every environment it creates or updates, that an update never changes the Airflow major-version family, that a refused write changes nothing, Region isolation, the per-Region limit, that deletion removes the environment, and that elapsed time never advances an environment past CREATING. The implementation re-checks only the members an update supplies, so rows written by an earlier release are not modelled. It abstracts the HTTP wire, SQLite, the documented value sets, the KMS reference check and the console, which native tests, SDK scripts and browser checks exercise."
+          "limits": "The finite model checks an ordered worker range (abstracted to one flag) and single-scheduler-on-micro rules on every environment it creates or updates, that an update never changes the Airflow major-version family, that a refused write changes nothing, Region isolation, the per-Region limit, that deletion removes the environment, and that elapsed time never advances an environment past CREATING. The implementation re-checks only the members an update supplies, so rows written by an earlier release are not modelled. It abstracts the HTTP wire, SQLite, the documented value sets, the KMS reference check and the console, which native tests, SDK scripts and browser checks exercise."
         }
       ]
     },
     {
       "path": "internal/server/apidocs/catalog/mwaa.json",
-      "sha256": "3326450e658deb4a8fd13f994315a82978d9a2dc97ee1e6ca2df93fcc6f54567",
+      "sha256": "f58c907e2c2a0220efe94079738adcdaa01892d4774147fb9df9d47d912409c8",
       "disposition": "presentation",
       "reason": "Generated local Scalar reference for the selected MWAA operations.",
       "models": []
