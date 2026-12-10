@@ -721,7 +721,7 @@
     },
     {
       "path": "internal/aws/catalog/mq_broker.go",
-      "sha256": "5000c69f0b80a40cbfea768cc564f5288e5bcfcf00e51e378a8b65d0cbd7951d",
+      "sha256": "46fc937224a00f1a45815abce40d406849e020e8abb6863a0cd859fc591d8400",
       "disposition": "modeled",
       "reason": "#80: Implements, tests or generates the Amazon MQ configuration, broker and user workflow checked by MQBrokerLifecycle; the wire, SQLite, users, pagination and console are covered by native, fixture and console tests.",
       "models": [
