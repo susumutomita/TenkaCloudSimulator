@@ -706,10 +706,18 @@
     "CreatePipeline",
     "DeletePipeline",
     "GetPipeline",
+    "GetPipelineExecution",
+    "GetPipelineState",
+    "ListActionExecutions",
+    "ListPipelineExecutions",
     "ListPipelines",
     "ListTagsForResource",
+    "PutApprovalResult",
+    "StartPipelineExecution",
+    "StopPipelineExecution",
     "TagResource",
-    "UntagResource"
+    "UntagResource",
+    "UpdatePipeline"
   ],
   "comprehend": [
     "CreateFlywheel",

@@ -36,6 +36,8 @@ type Config struct {
 	FirehoseS3   FirehoseSink
 	// DataExchangeS3 is the trusted local S3 bridge for Data Exchange jobs.
 	DataExchangeS3 *DataExchangeObjects
+	// CodePipelineS3 is the trusted local IAM and S3 bridge for pipeline actions.
+	CodePipelineS3 *CodePipelineObjects
 	// EventQueueSend writes one EventBridge delivery into a Standard SQS queue
 	// of the simulator account inside the caller's transaction and returns the
 	// message ID. A queue that cannot take the message is an *EventDeliveryFailure.
@@ -210,6 +212,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == flinkModel {
 			if _, err := db.Exec(flinkSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == "codepipeline" {
+			if _, err := db.Exec(codePipelineSchema); err != nil {
 				return nil, err
 			}
 		}

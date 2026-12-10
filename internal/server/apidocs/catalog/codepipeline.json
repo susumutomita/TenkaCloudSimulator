@@ -91,6 +91,279 @@
     ],
     "type": "object"
    },
+   "ActionExecution": {
+    "additionalProperties": false,
+    "properties": {
+     "actionExecutionId": {
+      "type": "string"
+     },
+     "errorDetails": {
+      "$ref": "#/components/schemas/ErrorDetails"
+     },
+     "externalExecutionId": {
+      "maxLength": 1500,
+      "minLength": 1,
+      "type": "string"
+     },
+     "externalExecutionUrl": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "lastStatusChange": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "lastUpdatedBy": {
+      "type": "string"
+     },
+     "logStreamARN": {
+      "maxLength": 250,
+      "minLength": 1,
+      "type": "string"
+     },
+     "percentComplete": {
+      "maximum": 100,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "status": {
+      "enum": [
+       "InProgress",
+       "Abandoned",
+       "Succeeded",
+       "Failed"
+      ],
+      "type": "string"
+     },
+     "summary": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "token": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ActionExecutionDetail": {
+    "additionalProperties": false,
+    "properties": {
+     "actionExecutionId": {
+      "type": "string"
+     },
+     "actionName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "input": {
+      "$ref": "#/components/schemas/ActionExecutionInput"
+     },
+     "lastUpdateTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "output": {
+      "$ref": "#/components/schemas/ActionExecutionOutput"
+     },
+     "pipelineExecutionId": {
+      "type": "string"
+     },
+     "pipelineVersion": {
+      "minimum": 1,
+      "type": "integer"
+     },
+     "stageName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "startTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "status": {
+      "enum": [
+       "InProgress",
+       "Abandoned",
+       "Succeeded",
+       "Failed"
+      ],
+      "type": "string"
+     },
+     "updatedBy": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ActionExecutionFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "latestInPipelineExecution": {
+      "$ref": "#/components/schemas/LatestInPipelineExecutionFilter"
+     },
+     "pipelineExecutionId": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ActionExecutionInput": {
+    "additionalProperties": false,
+    "properties": {
+     "actionTypeId": {
+      "$ref": "#/components/schemas/ActionTypeId"
+     },
+     "configuration": {
+      "additionalProperties": {
+       "maxLength": 1000,
+       "minLength": 1,
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "inputArtifacts": {
+      "items": {
+       "$ref": "#/components/schemas/ArtifactDetail"
+      },
+      "type": "array"
+     },
+     "namespace": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "region": {
+      "maxLength": 30,
+      "minLength": 4,
+      "type": "string"
+     },
+     "resolvedConfiguration": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "roleArn": {
+      "maxLength": 1024,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ActionExecutionOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "executionResult": {
+      "$ref": "#/components/schemas/ActionExecutionResult"
+     },
+     "outputArtifacts": {
+      "items": {
+       "$ref": "#/components/schemas/ArtifactDetail"
+      },
+      "type": "array"
+     },
+     "outputVariables": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "type": "object"
+     }
+    },
+    "type": "object"
+   },
+   "ActionExecutionResult": {
+    "additionalProperties": false,
+    "properties": {
+     "errorDetails": {
+      "$ref": "#/components/schemas/ErrorDetails"
+     },
+     "externalExecutionId": {
+      "type": "string"
+     },
+     "externalExecutionSummary": {
+      "type": "string"
+     },
+     "externalExecutionUrl": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "logStreamARN": {
+      "maxLength": 250,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ActionRevision": {
+    "additionalProperties": false,
+    "properties": {
+     "created": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "revisionChangeId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "revisionId": {
+      "maxLength": 1500,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "revisionId",
+     "revisionChangeId",
+     "created"
+    ],
+    "type": "object"
+   },
+   "ActionState": {
+    "additionalProperties": false,
+    "properties": {
+     "actionName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "currentRevision": {
+      "$ref": "#/components/schemas/ActionRevision"
+     },
+     "entityUrl": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "latestExecution": {
+      "$ref": "#/components/schemas/ActionExecution"
+     },
+     "revisionUrl": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "ActionTypeId": {
     "additionalProperties": false,
     "properties": {
@@ -131,6 +404,80 @@
      "provider",
      "version"
     ],
+    "type": "object"
+   },
+   "ApprovalResult": {
+    "additionalProperties": false,
+    "properties": {
+     "status": {
+      "enum": [
+       "Approved",
+       "Rejected"
+      ],
+      "type": "string"
+     },
+     "summary": {
+      "maxLength": 512,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "required": [
+     "summary",
+     "status"
+    ],
+    "type": "object"
+   },
+   "ArtifactDetail": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "s3location": {
+      "$ref": "#/components/schemas/S3Location"
+     }
+    },
+    "type": "object"
+   },
+   "ArtifactRevision": {
+    "additionalProperties": false,
+    "properties": {
+     "created": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "name": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "revisionChangeIdentifier": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "revisionId": {
+      "maxLength": 1500,
+      "minLength": 1,
+      "type": "string"
+     },
+     "revisionSummary": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "revisionUrl": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
     "type": "object"
    },
    "ArtifactStore": {
@@ -213,6 +560,51 @@
       },
       "maxItems": 5,
       "minItems": 1,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "ConditionExecution": {
+    "additionalProperties": false,
+    "properties": {
+     "lastStatusChange": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "status": {
+      "enum": [
+       "InProgress",
+       "Failed",
+       "Errored",
+       "Succeeded",
+       "Cancelled",
+       "Abandoned",
+       "Overridden"
+      ],
+      "type": "string"
+     },
+     "summary": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ConditionState": {
+    "additionalProperties": false,
+    "properties": {
+     "latestExecution": {
+      "$ref": "#/components/schemas/ConditionExecution"
+     },
+     "ruleStates": {
+      "items": {
+       "$ref": "#/components/schemas/RuleState"
+      },
       "type": "array"
      }
     },
@@ -313,6 +705,45 @@
     ],
     "type": "object"
    },
+   "ErrorDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "code": {
+      "type": "string"
+     },
+     "message": {
+      "maxLength": 5000,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ExecutionTrigger": {
+    "additionalProperties": false,
+    "properties": {
+     "triggerDetail": {
+      "maxLength": 1024,
+      "minLength": 0,
+      "type": "string"
+     },
+     "triggerType": {
+      "enum": [
+       "CreatePipeline",
+       "StartPipelineExecution",
+       "PollForSourceChanges",
+       "Webhook",
+       "CloudWatchEvent",
+       "PutActionRevision",
+       "WebhookV2",
+       "ManualRollback",
+       "AutomatedRollback"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "FailureConditions": {
     "additionalProperties": false,
     "properties": {
@@ -335,6 +766,33 @@
      },
      "retryConfiguration": {
       "$ref": "#/components/schemas/RetryConfiguration"
+     }
+    },
+    "type": "object"
+   },
+   "GetPipelineExecutionInput": {
+    "additionalProperties": false,
+    "properties": {
+     "pipelineExecutionId": {
+      "type": "string"
+     },
+     "pipelineName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "pipelineName",
+     "pipelineExecutionId"
+    ],
+    "type": "object"
+   },
+   "GetPipelineExecutionOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "pipelineExecution": {
+      "$ref": "#/components/schemas/PipelineExecution"
      }
     },
     "type": "object"
@@ -365,6 +823,55 @@
      },
      "pipeline": {
       "$ref": "#/components/schemas/PipelineDeclaration"
+     }
+    },
+    "type": "object"
+   },
+   "GetPipelineStateInput": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "type": "object"
+   },
+   "GetPipelineStateOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "created": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "pipelineName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "pipelineVersion": {
+      "minimum": 1,
+      "type": "integer"
+     },
+     "stageStates": {
+      "items": {
+       "$ref": "#/components/schemas/StageState"
+      },
+      "type": "array"
+     },
+     "updated": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
      }
     },
     "type": "object"
@@ -531,6 +1038,114 @@
     ],
     "type": "object"
    },
+   "LatestInPipelineExecutionFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "pipelineExecutionId": {
+      "type": "string"
+     },
+     "startTimeRange": {
+      "enum": [
+       "Latest",
+       "All"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "pipelineExecutionId",
+     "startTimeRange"
+    ],
+    "type": "object"
+   },
+   "ListActionExecutionsInput": {
+    "additionalProperties": false,
+    "properties": {
+     "filter": {
+      "$ref": "#/components/schemas/ActionExecutionFilter"
+     },
+     "maxResults": {
+      "maximum": 100,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "nextToken": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "pipelineName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "pipelineName"
+    ],
+    "type": "object"
+   },
+   "ListActionExecutionsOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "actionExecutionDetails": {
+      "items": {
+       "$ref": "#/components/schemas/ActionExecutionDetail"
+      },
+      "type": "array"
+     },
+     "nextToken": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListPipelineExecutionsInput": {
+    "additionalProperties": false,
+    "properties": {
+     "filter": {
+      "$ref": "#/components/schemas/PipelineExecutionFilter"
+     },
+     "maxResults": {
+      "maximum": 100,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "nextToken": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "pipelineName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "pipelineName"
+    ],
+    "type": "object"
+   },
+   "ListPipelineExecutionsOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "nextToken": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "pipelineExecutionSummaries": {
+      "items": {
+       "$ref": "#/components/schemas/PipelineExecutionSummary"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
    "ListPipelinesInput": {
     "additionalProperties": false,
     "properties": {
@@ -695,6 +1310,149 @@
     ],
     "type": "object"
    },
+   "PipelineExecution": {
+    "additionalProperties": false,
+    "properties": {
+     "artifactRevisions": {
+      "items": {
+       "$ref": "#/components/schemas/ArtifactRevision"
+      },
+      "type": "array"
+     },
+     "executionMode": {
+      "enum": [
+       "QUEUED",
+       "SUPERSEDED",
+       "PARALLEL"
+      ],
+      "type": "string"
+     },
+     "executionType": {
+      "enum": [
+       "STANDARD",
+       "ROLLBACK"
+      ],
+      "type": "string"
+     },
+     "pipelineExecutionId": {
+      "type": "string"
+     },
+     "pipelineName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "pipelineVersion": {
+      "minimum": 1,
+      "type": "integer"
+     },
+     "rollbackMetadata": {
+      "$ref": "#/components/schemas/PipelineRollbackMetadata"
+     },
+     "status": {
+      "enum": [
+       "Cancelled",
+       "InProgress",
+       "Stopped",
+       "Stopping",
+       "Succeeded",
+       "Superseded",
+       "Failed"
+      ],
+      "type": "string"
+     },
+     "statusSummary": {
+      "type": "string"
+     },
+     "trigger": {
+      "$ref": "#/components/schemas/ExecutionTrigger"
+     },
+     "variables": {
+      "items": {
+       "$ref": "#/components/schemas/ResolvedPipelineVariable"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "PipelineExecutionFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "succeededInStage": {
+      "$ref": "#/components/schemas/SucceededInStageFilter"
+     }
+    },
+    "type": "object"
+   },
+   "PipelineExecutionSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "executionMode": {
+      "enum": [
+       "QUEUED",
+       "SUPERSEDED",
+       "PARALLEL"
+      ],
+      "type": "string"
+     },
+     "executionType": {
+      "enum": [
+       "STANDARD",
+       "ROLLBACK"
+      ],
+      "type": "string"
+     },
+     "lastUpdateTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "pipelineExecutionId": {
+      "type": "string"
+     },
+     "rollbackMetadata": {
+      "$ref": "#/components/schemas/PipelineRollbackMetadata"
+     },
+     "sourceRevisions": {
+      "items": {
+       "$ref": "#/components/schemas/SourceRevision"
+      },
+      "type": "array"
+     },
+     "startTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "status": {
+      "enum": [
+       "Cancelled",
+       "InProgress",
+       "Stopped",
+       "Stopping",
+       "Succeeded",
+       "Superseded",
+       "Failed"
+      ],
+      "type": "string"
+     },
+     "statusSummary": {
+      "type": "string"
+     },
+     "stopTrigger": {
+      "$ref": "#/components/schemas/StopExecutionTrigger"
+     },
+     "trigger": {
+      "$ref": "#/components/schemas/ExecutionTrigger"
+     }
+    },
+    "type": "object"
+   },
    "PipelineMetadata": {
     "additionalProperties": false,
     "properties": {
@@ -721,6 +1479,15 @@
        "number",
        "string"
       ]
+     }
+    },
+    "type": "object"
+   },
+   "PipelineRollbackMetadata": {
+    "additionalProperties": false,
+    "properties": {
+     "rollbackTargetPipelineExecutionId": {
+      "type": "string"
      }
     },
     "type": "object"
@@ -788,6 +1555,26 @@
     ],
     "type": "object"
    },
+   "PipelineVariable": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "value": {
+      "maxLength": 1000,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "value"
+    ],
+    "type": "object"
+   },
    "PipelineVariableDeclaration": {
     "additionalProperties": false,
     "properties": {
@@ -812,6 +1599,65 @@
     ],
     "type": "object"
    },
+   "PutApprovalResultInput": {
+    "additionalProperties": false,
+    "properties": {
+     "actionName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "pipelineName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "result": {
+      "$ref": "#/components/schemas/ApprovalResult"
+     },
+     "stageName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "token": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "pipelineName",
+     "stageName",
+     "actionName",
+     "result",
+     "token"
+    ],
+    "type": "object"
+   },
+   "PutApprovalResultOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "approvedAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     }
+    },
+    "type": "object"
+   },
+   "ResolvedPipelineVariable": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "resolvedValue": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "RetryConfiguration": {
     "additionalProperties": false,
     "properties": {
@@ -821,6 +1667,27 @@
        "ALL_ACTIONS"
       ],
       "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "RetryStageMetadata": {
+    "additionalProperties": false,
+    "properties": {
+     "autoStageRetryAttempt": {
+      "minimum": 1,
+      "type": "integer"
+     },
+     "latestRetryTrigger": {
+      "enum": [
+       "AutomatedStageRetry",
+       "ManualStageRetry"
+      ],
+      "type": "string"
+     },
+     "manualStageRetryAttempt": {
+      "minimum": 1,
+      "type": "integer"
      }
     },
     "type": "object"
@@ -883,6 +1750,114 @@
     ],
     "type": "object"
    },
+   "RuleExecution": {
+    "additionalProperties": false,
+    "properties": {
+     "errorDetails": {
+      "$ref": "#/components/schemas/ErrorDetails"
+     },
+     "externalExecutionId": {
+      "maxLength": 1500,
+      "minLength": 1,
+      "type": "string"
+     },
+     "externalExecutionUrl": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "lastStatusChange": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "lastUpdatedBy": {
+      "type": "string"
+     },
+     "ruleExecutionId": {
+      "maxLength": 200,
+      "minLength": 1,
+      "type": "string"
+     },
+     "status": {
+      "enum": [
+       "InProgress",
+       "Abandoned",
+       "Succeeded",
+       "Failed"
+      ],
+      "type": "string"
+     },
+     "summary": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "token": {
+      "maxLength": 200,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "RuleRevision": {
+    "additionalProperties": false,
+    "properties": {
+     "created": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "revisionChangeId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "revisionId": {
+      "maxLength": 1500,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "revisionId",
+     "revisionChangeId",
+     "created"
+    ],
+    "type": "object"
+   },
+   "RuleState": {
+    "additionalProperties": false,
+    "properties": {
+     "currentRevision": {
+      "$ref": "#/components/schemas/RuleRevision"
+     },
+     "entityUrl": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "latestExecution": {
+      "$ref": "#/components/schemas/RuleExecution"
+     },
+     "revisionUrl": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ruleName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "RuleTypeId": {
     "additionalProperties": false,
     "properties": {
@@ -913,6 +1888,119 @@
      "category",
      "provider"
     ],
+    "type": "object"
+   },
+   "S3Location": {
+    "additionalProperties": false,
+    "properties": {
+     "bucket": {
+      "maxLength": 63,
+      "minLength": 3,
+      "type": "string"
+     },
+     "key": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "SourceRevision": {
+    "additionalProperties": false,
+    "properties": {
+     "actionName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "revisionId": {
+      "maxLength": 1500,
+      "minLength": 1,
+      "type": "string"
+     },
+     "revisionSummary": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "revisionUrl": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "actionName"
+    ],
+    "type": "object"
+   },
+   "SourceRevisionOverride": {
+    "additionalProperties": false,
+    "properties": {
+     "actionName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "revisionType": {
+      "enum": [
+       "COMMIT_ID",
+       "IMAGE_DIGEST",
+       "S3_OBJECT_VERSION_ID",
+       "S3_OBJECT_KEY"
+      ],
+      "type": "string"
+     },
+     "revisionValue": {
+      "maxLength": 1500,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "actionName",
+     "revisionType",
+     "revisionValue"
+    ],
+    "type": "object"
+   },
+   "StageConditionState": {
+    "additionalProperties": false,
+    "properties": {
+     "conditionStates": {
+      "items": {
+       "$ref": "#/components/schemas/ConditionState"
+      },
+      "type": "array"
+     },
+     "latestExecution": {
+      "$ref": "#/components/schemas/StageConditionsExecution"
+     }
+    },
+    "type": "object"
+   },
+   "StageConditionsExecution": {
+    "additionalProperties": false,
+    "properties": {
+     "status": {
+      "enum": [
+       "InProgress",
+       "Failed",
+       "Errored",
+       "Succeeded",
+       "Cancelled",
+       "Abandoned",
+       "Overridden"
+      ],
+      "type": "string"
+     },
+     "summary": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
     "type": "object"
    },
    "StageDeclaration": {
@@ -949,6 +2037,181 @@
      "name",
      "actions"
     ],
+    "type": "object"
+   },
+   "StageExecution": {
+    "additionalProperties": false,
+    "properties": {
+     "pipelineExecutionId": {
+      "type": "string"
+     },
+     "status": {
+      "enum": [
+       "Cancelled",
+       "InProgress",
+       "Failed",
+       "Stopped",
+       "Stopping",
+       "Succeeded",
+       "Skipped"
+      ],
+      "type": "string"
+     },
+     "type": {
+      "enum": [
+       "STANDARD",
+       "ROLLBACK"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "pipelineExecutionId",
+     "status"
+    ],
+    "type": "object"
+   },
+   "StageState": {
+    "additionalProperties": false,
+    "properties": {
+     "actionStates": {
+      "items": {
+       "$ref": "#/components/schemas/ActionState"
+      },
+      "type": "array"
+     },
+     "beforeEntryConditionState": {
+      "$ref": "#/components/schemas/StageConditionState"
+     },
+     "inboundExecution": {
+      "$ref": "#/components/schemas/StageExecution"
+     },
+     "inboundExecutions": {
+      "items": {
+       "$ref": "#/components/schemas/StageExecution"
+      },
+      "type": "array"
+     },
+     "inboundTransitionState": {
+      "$ref": "#/components/schemas/TransitionState"
+     },
+     "latestExecution": {
+      "$ref": "#/components/schemas/StageExecution"
+     },
+     "onFailureConditionState": {
+      "$ref": "#/components/schemas/StageConditionState"
+     },
+     "onSuccessConditionState": {
+      "$ref": "#/components/schemas/StageConditionState"
+     },
+     "retryStageMetadata": {
+      "$ref": "#/components/schemas/RetryStageMetadata"
+     },
+     "stageName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "StartPipelineExecutionInput": {
+    "additionalProperties": false,
+    "properties": {
+     "clientRequestToken": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "sourceRevisions": {
+      "items": {
+       "$ref": "#/components/schemas/SourceRevisionOverride"
+      },
+      "maxItems": 50,
+      "minItems": 0,
+      "type": "array"
+     },
+     "variables": {
+      "items": {
+       "$ref": "#/components/schemas/PipelineVariable"
+      },
+      "maxItems": 50,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "type": "object"
+   },
+   "StartPipelineExecutionOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "pipelineExecutionId": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "StopExecutionTrigger": {
+    "additionalProperties": false,
+    "properties": {
+     "reason": {
+      "maxLength": 200,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "StopPipelineExecutionInput": {
+    "additionalProperties": false,
+    "properties": {
+     "abandon": {
+      "type": "boolean"
+     },
+     "pipelineExecutionId": {
+      "type": "string"
+     },
+     "pipelineName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "reason": {
+      "maxLength": 200,
+      "type": "string"
+     }
+    },
+    "required": [
+     "pipelineName",
+     "pipelineExecutionId"
+    ],
+    "type": "object"
+   },
+   "StopPipelineExecutionOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "pipelineExecutionId": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "SucceededInStageFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "stageName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
     "type": "object"
    },
    "SuccessConditions": {
@@ -1012,6 +2275,30 @@
     "properties": {},
     "type": "object"
    },
+   "TransitionState": {
+    "additionalProperties": false,
+    "properties": {
+     "disabledReason": {
+      "maxLength": 300,
+      "minLength": 1,
+      "type": "string"
+     },
+     "enabled": {
+      "type": "boolean"
+     },
+     "lastChangedAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "lastChangedBy": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "UntagResourceInput": {
     "additionalProperties": false,
     "properties": {
@@ -1037,11 +2324,32 @@
     "additionalProperties": false,
     "properties": {},
     "type": "object"
+   },
+   "UpdatePipelineInput": {
+    "additionalProperties": false,
+    "properties": {
+     "pipeline": {
+      "$ref": "#/components/schemas/PipelineDeclaration"
+     }
+    },
+    "required": [
+     "pipeline"
+    ],
+    "type": "object"
+   },
+   "UpdatePipelineOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "pipeline": {
+      "$ref": "#/components/schemas/PipelineDeclaration"
+     }
+    },
+    "type": "object"
    }
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official AWS CodePipeline API (2015-07-09). Every other official operation returns HTTP 501 UnknownOperationException. Pipelines are stored declarations at version 1 after the documented structural checks: at least two stages, source actions only and always in the first stage, unique stage and action names, and exactly one artifact store setting. Action providers, roles and artifact buckets are stored without contacting them; GetPipeline returns no metadata. Only AWS-owned actions are accepted. Pipeline executions, approvals, stage transitions, jobs, webhooks, custom action types and UpdatePipeline return UnknownOperationException with HTTP 501.",
+  "description": "Bounded simulator subset of the official AWS CodePipeline API (2015-07-09). Every other official operation returns HTTP 501 UnknownOperationException. Pipelines are stored declarations after the documented structural checks: 2 to 50 stages, 1 to 50 actions in a stage, source actions only and always in the first stage, unique stage and action names, AWS-owned actions only, and exactly one artifact store setting. The simulator's request bound of 4,096 decoded values is reached before the documented 1,000 actions of a pipeline. UpdatePipeline replaces the declaration and adds 1 to the version; GetPipeline returns the current version or one of the 100 most recent earlier versions (a simulator bound), with the pipeline ARN and both dates as metadata. CreatePipeline and UpdatePipeline check iam:PassRole on the pipeline role and on the RoleArn of a CloudFormation action, and codestar-connections:PassConnection on the ConnectionArn of a connection source action. StartPipelineExecution runs only pipelines whose every action is an Amazon S3 source (version 1, PollForSourceChanges false), an Amazon S3 deploy with Extract false, or a manual approval without NotificationArn, in SUPERSEDED or QUEUED mode with one unencrypted artifactStore; any other pipeline, and the variables and sourceRevisions members, are refused with ValidationException and no execution is recorded. Neither creating a pipeline nor a change of a source object starts an execution. An S3 source action copies the current version of the object from a versioned bucket of the Region into the artifact bucket; an S3 deploy action copies that stored artifact to BucketName and ObjectKey. Both act as the pipeline role: it must exist in the local IAM store, trust codepipeline.amazonaws.com, and its policy must allow s3:GetBucketVersioning, s3:GetObject and s3:GetObjectVersion on the source, s3:PutObject and s3:GetObject on the artifact, and s3:PutObject on the destination. A missing permission, bucket, object or versioning setting fails the action and the execution; errorDetails codes are simulator choices from the FailureType values. Actions of one runOrder run together and the next runOrder starts when all succeeded. A stage holds one execution at a time; in SUPERSEDED mode the newest waiting execution replaces older waiting ones, in QUEUED mode they enter in start order and the 51st unfinished execution is refused with ConcurrentPipelineExecutionsLimitExceededException. A manual approval waits for PutApprovalResult and fails when its timeout (timeoutInMinutes, 7 days by default) has passed on the engine clock, evaluated by the next request for that pipeline. StopPipelineExecution waits for open approvals or, with abandon, marks them Abandoned. UpdatePipeline cancels waiting executions at once and an execution inside a stage after its open approvals complete. GetPipelineState, GetPipelineExecution, ListPipelineExecutions and ListActionExecutions read the same rows. Finished executions leave the history 12 months after their start time; the simulator also keeps at most 1,000 finished executions per pipeline. currentRevision, entityUrl, revisionUrl, revisionSummary and externalExecutionId are never returned, and the latestInPipelineExecution filter is refused with ValidationException. Stage transitions, retries, rollbacks, condition overrides, jobs, webhooks, custom action types, action and rule type listings, rule executions, deploy targets and PutActionRevision return UnknownOperationException with HTTP 501.",
   "title": "AWS CodePipeline (simulator catalog)",
   "version": "2015-07-09"
  },
@@ -1061,10 +2369,18 @@
         "CodePipeline_20150709.CreatePipeline",
         "CodePipeline_20150709.DeletePipeline",
         "CodePipeline_20150709.GetPipeline",
+        "CodePipeline_20150709.GetPipelineExecution",
+        "CodePipeline_20150709.GetPipelineState",
+        "CodePipeline_20150709.ListActionExecutions",
+        "CodePipeline_20150709.ListPipelineExecutions",
         "CodePipeline_20150709.ListPipelines",
         "CodePipeline_20150709.ListTagsForResource",
+        "CodePipeline_20150709.PutApprovalResult",
+        "CodePipeline_20150709.StartPipelineExecution",
+        "CodePipeline_20150709.StopPipelineExecution",
         "CodePipeline_20150709.TagResource",
-        "CodePipeline_20150709.UntagResource"
+        "CodePipeline_20150709.UntagResource",
+        "CodePipeline_20150709.UpdatePipeline"
        ],
        "type": "string"
       }
@@ -1086,6 +2402,22 @@
          "summary": "X-Amz-Target: CodePipeline_20150709.GetPipeline",
          "value": {}
         },
+        "GetPipelineExecution": {
+         "summary": "X-Amz-Target: CodePipeline_20150709.GetPipelineExecution",
+         "value": {}
+        },
+        "GetPipelineState": {
+         "summary": "X-Amz-Target: CodePipeline_20150709.GetPipelineState",
+         "value": {}
+        },
+        "ListActionExecutions": {
+         "summary": "X-Amz-Target: CodePipeline_20150709.ListActionExecutions",
+         "value": {}
+        },
+        "ListPipelineExecutions": {
+         "summary": "X-Amz-Target: CodePipeline_20150709.ListPipelineExecutions",
+         "value": {}
+        },
         "ListPipelines": {
          "summary": "X-Amz-Target: CodePipeline_20150709.ListPipelines",
          "value": {}
@@ -1094,12 +2426,28 @@
          "summary": "X-Amz-Target: CodePipeline_20150709.ListTagsForResource",
          "value": {}
         },
+        "PutApprovalResult": {
+         "summary": "X-Amz-Target: CodePipeline_20150709.PutApprovalResult",
+         "value": {}
+        },
+        "StartPipelineExecution": {
+         "summary": "X-Amz-Target: CodePipeline_20150709.StartPipelineExecution",
+         "value": {}
+        },
+        "StopPipelineExecution": {
+         "summary": "X-Amz-Target: CodePipeline_20150709.StopPipelineExecution",
+         "value": {}
+        },
         "TagResource": {
          "summary": "X-Amz-Target: CodePipeline_20150709.TagResource",
          "value": {}
         },
         "UntagResource": {
          "summary": "X-Amz-Target: CodePipeline_20150709.UntagResource",
+         "value": {}
+        },
+        "UpdatePipeline": {
+         "summary": "X-Amz-Target: CodePipeline_20150709.UpdatePipeline",
          "value": {}
         }
        },
@@ -1146,7 +2494,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official AWS CodePipeline API (2015-07-09). Every other official operation returns HTTP 501 UnknownOperationException. Pipelines are stored declarations at version 1 after the documented structural checks: at least two stages, source actions only and always in the first stage, unique stage and action names, and exactly one artifact store setting. Action providers, roles and artifact buckets are stored without contacting them; GetPipeline returns no metadata. Only AWS-owned actions are accepted. Pipeline executions, approvals, stage transitions, jobs, webhooks, custom action types and UpdatePipeline return UnknownOperationException with HTTP 501.",
+   "description": "Bounded simulator subset of the official AWS CodePipeline API (2015-07-09). Every other official operation returns HTTP 501 UnknownOperationException. Pipelines are stored declarations after the documented structural checks: 2 to 50 stages, 1 to 50 actions in a stage, source actions only and always in the first stage, unique stage and action names, AWS-owned actions only, and exactly one artifact store setting. The simulator's request bound of 4,096 decoded values is reached before the documented 1,000 actions of a pipeline. UpdatePipeline replaces the declaration and adds 1 to the version; GetPipeline returns the current version or one of the 100 most recent earlier versions (a simulator bound), with the pipeline ARN and both dates as metadata. CreatePipeline and UpdatePipeline check iam:PassRole on the pipeline role and on the RoleArn of a CloudFormation action, and codestar-connections:PassConnection on the ConnectionArn of a connection source action. StartPipelineExecution runs only pipelines whose every action is an Amazon S3 source (version 1, PollForSourceChanges false), an Amazon S3 deploy with Extract false, or a manual approval without NotificationArn, in SUPERSEDED or QUEUED mode with one unencrypted artifactStore; any other pipeline, and the variables and sourceRevisions members, are refused with ValidationException and no execution is recorded. Neither creating a pipeline nor a change of a source object starts an execution. An S3 source action copies the current version of the object from a versioned bucket of the Region into the artifact bucket; an S3 deploy action copies that stored artifact to BucketName and ObjectKey. Both act as the pipeline role: it must exist in the local IAM store, trust codepipeline.amazonaws.com, and its policy must allow s3:GetBucketVersioning, s3:GetObject and s3:GetObjectVersion on the source, s3:PutObject and s3:GetObject on the artifact, and s3:PutObject on the destination. A missing permission, bucket, object or versioning setting fails the action and the execution; errorDetails codes are simulator choices from the FailureType values. Actions of one runOrder run together and the next runOrder starts when all succeeded. A stage holds one execution at a time; in SUPERSEDED mode the newest waiting execution replaces older waiting ones, in QUEUED mode they enter in start order and the 51st unfinished execution is refused with ConcurrentPipelineExecutionsLimitExceededException. A manual approval waits for PutApprovalResult and fails when its timeout (timeoutInMinutes, 7 days by default) has passed on the engine clock, evaluated by the next request for that pipeline. StopPipelineExecution waits for open approvals or, with abandon, marks them Abandoned. UpdatePipeline cancels waiting executions at once and an execution inside a stage after its open approvals complete. GetPipelineState, GetPipelineExecution, ListPipelineExecutions and ListActionExecutions read the same rows. Finished executions leave the history 12 months after their start time; the simulator also keeps at most 1,000 finished executions per pipeline. currentRevision, entityUrl, revisionUrl, revisionSummary and externalExecutionId are never returned, and the latestInPipelineExecution filter is refused with ValidationException. Stage transitions, retries, rollbacks, condition overrides, jobs, webhooks, custom action types, action and rule type listings, rule executions, deploy targets and PutActionRevision return UnknownOperationException with HTTP 501.",
    "name": "AWS CodePipeline"
   }
  ],
