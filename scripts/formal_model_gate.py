@@ -8566,6 +8566,8 @@ BASE_INVARIANTS['SignerRevocation'] = {
     'RevocationRecordKept',
     'RevokedOnlyFromActive',
     'RevokedStays',
+    'EffectiveNotFuture',
+    'EffectiveNeverLater',
     'FailedWriteFrame',
     'StatusMatchesState',
     'ExpiredNotShown',
@@ -8579,6 +8581,8 @@ REQUIRED_MUTANTS['SignerRevocation'] = {
     'SignDespiteRefusal',
     'ReportRevocationAtTheEffectiveTime',
     'ShowExpiredJob',
+    'AcceptFutureEffectiveTime',
+    'MoveEffectiveTimeLater',
 }
 REQUIRED_SOURCE_SCOPES['SignerRevocation'] = {
     'formal/SignerRevocation.tla',

@@ -52,7 +52,7 @@ export default function SignerJobs({request, region, profile, busy, write, onPro
   }
   const sign = () => run(signal => signPayload(request, region, profile, payload, signal), result => setSigned(result));
   const revokeOne = id => run(signal => revokeJob(request, region, id, reason, signal));
-  const revokeThis = () => run(signal => revokeProfile(request, region, profile, reason, Math.floor(Date.now() / 1000), signal),
+  const revokeThis = () => run(signal => revokeProfile(request, region, profile, reason, Math.floor(Date.now() / 1000) - 60, signal),
     () => onProfile({...profile, status: 'Revoked'}));
 
   const disabled = loading || busy;

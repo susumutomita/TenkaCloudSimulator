@@ -50898,7 +50898,7 @@
       "id": "SignerRevocation",
       "model": "formal/SignerRevocation.tla",
       "config": "formal/SignerRevocation.cfg",
-      "bounds": "One signing profile with at most two signatures, one tracked signing job, a clock of five steps with a two-step job retention, and every combination of authorization, validation and storage outcome for sign, revoke-job, revoke-profile and cancel.",
+      "bounds": "One signing profile with at most two signatures, one tracked signing job, a clock of five steps with a three-step job retention (two of validity and one after expiry), and every combination of authorization, validation and storage outcome for sign, revoke-job, revoke-profile (first and repeated, with every effective time) and cancel.",
       "properties": [
         "TypeOK",
         "KeyStable",
@@ -50906,11 +50906,13 @@
         "RevocationRecordKept",
         "RevokedOnlyFromActive",
         "RevokedStays",
+        "EffectiveNotFuture",
+        "EffectiveNeverLater",
         "FailedWriteFrame",
         "StatusMatchesState",
         "ExpiredNotShown"
       ],
-      "limits": "The finite model checks key reuse, signing only with an Active profile, once-only revocation records, the revoked profile state, rollback of refused writes, revocation status against stored state and job expiry on read. It does not model the JWS envelope, the ECDSA signature, the HTTP wire, SQLite or pagination, which native tests and the boto3 script exercise, and bounded model checking is not a proof of the implementation.",
+      "limits": "The finite model checks key reuse, signing only with an Active profile, once-only job revocation records, the revoked profile state, effective times that are never in the future and never move later, rollback of refused writes, revocation status against stored state and job expiry on read. It does not model the JWS envelope, the ECDSA signature, validity period ranges, overrides, the HTTP wire, SQLite or pagination, which native tests and the boto3 script exercise, and bounded model checking is not a proof of the implementation.",
       "source_scope": [
         "formal/SignerRevocation.tla",
         "formal/SignerRevocation.cfg",
@@ -50964,17 +50966,6 @@
           "expect_invariant": "RevocationRecordKept"
         },
         {
-          "id": "RevokeCanceledProfile",
-          "edits": [
-            {
-              "old": "profile=\"active\"\n  IN /\\ op'=\"revokeProfile\"",
-              "new": "profile # \"revoked\"\n  IN /\\ op'=\"revokeProfile\"",
-              "count": 1
-            }
-          ],
-          "expect_invariant": "RevokedOnlyFromActive"
-        },
-        {
           "id": "CancelRevokedProfile",
           "edits": [
             {
@@ -51017,6 +51008,39 @@
             }
           ],
           "expect_invariant": "ExpiredNotShown"
+        },
+        {
+          "id": "RevokeCanceledProfile",
+          "edits": [
+            {
+              "old": "fresh == profile=\"active\"",
+              "new": "fresh == profile # \"revoked\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RevokedOnlyFromActive"
+        },
+        {
+          "id": "AcceptFutureEffectiveTime",
+          "edits": [
+            {
+              "old": "/\\ durable /\\ e <= clock /\\ (fresh",
+              "new": "/\\ durable /\\ (fresh",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "EffectiveNotFuture"
+        },
+        {
+          "id": "MoveEffectiveTimeLater",
+          "edits": [
+            {
+              "old": "repeat == profile=\"revoked\" /\\ e <= effective",
+              "new": "repeat == profile=\"revoked\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "EffectiveNeverLater"
         }
       ]
     }

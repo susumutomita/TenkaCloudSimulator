@@ -47,9 +47,26 @@ const (
 	signerJobsPerRegion   = 1000 // simulator limit, not an AWS quota
 	signerDefaultPage     = 25   // simulator choice: the model states no default page size
 	signerKeyLifetimeYear = 30
-	// The official StartSigningJob documentation keeps jobs viewable for two years.
-	signerRetentionYears = 2
+	// The developer guide deletes signing jobs six months after their signature expires.
+	signerRetentionMonths = 6
+	// The developer guide gives 135 months as the maximum validity supported. The day limit is
+	// the simulator's conversion of those months at 365.25 days a year.
+	signerMaxValidityMonths = 135
+	signerMaxValidityYears  = 11
+	signerMaxValidityDays   = 4109
 )
+
+// signerDisplayNames are the display names the developer guide lists for the two platforms.
+var signerDisplayNames = map[string]string{"AWSLambda-SHA384-ECDSA": "AWS Lambda", signerNotation: "Notation for container registries"}
+
+// signerPeriod checks a signature validity period against the supported range.
+func signerPeriod(value float64, ok bool, unit string) error {
+	limit := map[string]float64{"DAYS": signerMaxValidityDays, "MONTHS": signerMaxValidityMonths, "YEARS": signerMaxValidityYears}[unit]
+	if !ok || limit == 0 || value != float64(int64(value)) || value < 1 || value > limit {
+		return signerInvalid("signatureValidityPeriod needs a whole value of at least 1 and a type of DAYS, MONTHS or YEARS, and may not exceed 135 months (11 years or 4109 days).")
+	}
+	return nil
+}
 
 var signerPlatformIDs = []string{"AWSLambda-SHA384-ECDSA", signerNotation}
 
@@ -108,17 +125,19 @@ func signerKnownPlatform(id string) bool {
 }
 
 // signerValidity adds the profile's signature validity period to the signing
-// time. A missing period is the documented default of 135 months.
+// time. A missing period is the documented default of 135 months. A period an
+// earlier release stored outside the supported range is refused with a
+// ValidationException, because the profile can no longer sign truthfully.
 func signerValidity(profile row, from time.Time) (time.Time, error) {
 	period, _ := profile.Document["signatureValidityPeriod"].(map[string]any)
-	value, kind := int64(135), "MONTHS"
-	if period != nil {
+	value, kind := float64(signerMaxValidityMonths), "MONTHS"
+	if profile.Document["signatureValidityPeriod"] != nil {
 		n, ok := Number(period["value"])
 		unit, _ := period["type"].(string)
-		if !ok || n < 1 || n != float64(int64(n)) || n > 1000000 || unit != "DAYS" && unit != "MONTHS" && unit != "YEARS" {
-			return time.Time{}, errors.New("stored signature validity period is not valid; preserved for explicit repair")
+		if err := signerPeriod(n, ok, unit); err != nil {
+			return time.Time{}, signerInvalid("The stored signature validity period of this profile is outside the range the simulator supports; create a new profile.")
 		}
-		value, kind = int64(n), unit
+		value, kind = n, unit
 	}
 	switch kind {
 	case "DAYS":
@@ -238,6 +257,9 @@ func signerSignPayload(q *request) (map[string]any, error) {
 	if platform, _ := profile.Document["platformId"].(string); platform != signerNotation {
 		return nil, signerInvalid("SignPayload requires a profile of the %s platform.", signerNotation)
 	}
+	if profile.Document["overrides"] != nil {
+		return nil, signerInvalid("The signing profile has overrides, which the simulator does not apply; create a profile without them.")
+	}
 	payload, _ := q.input["payload"].([]byte)
 	now := q.now()
 	expires, err := signerValidity(profile, now)
@@ -281,7 +303,7 @@ func signerSignPayload(q *request) (map[string]any, error) {
 		_, err = tx.Exec(`INSERT INTO aws_signer_jobs(job_id, region, profile_arn, profile_name, profile_version, platform_id, seq,
  created_ms, expires_ms, visible_until_ms, requested_by) VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
 			id, q.region, arn, profile.Name, dataText(profile.Document["profileVersion"]), signerNotation, seq,
-			now.UnixMilli(), expires.UnixMilli(), now.AddDate(signerRetentionYears, 0, 0).UnixMilli(), q.principal)
+			now.UnixMilli(), expires.UnixMilli(), expires.AddDate(0, signerRetentionMonths, 0).UnixMilli(), q.principal)
 		return err
 	})
 	if err != nil {
@@ -319,7 +341,7 @@ func (q *request) signerJobMembers(j *signerJob) map[string]any {
 	out := map[string]any{
 		"jobId": j.id, "platformId": j.platform, "profileName": j.name, "profileVersion": j.version,
 		"createdAt": signerTime(j.created), "signatureExpiresAt": signerTime(j.expires), "status": "Succeeded",
-		"jobOwner": q.e.cfg.Account, "jobInvoker": q.e.cfg.Account,
+		"jobOwner": q.e.cfg.Account, "jobInvoker": q.e.cfg.Account, "platformDisplayName": signerDisplayNames[j.platform],
 	}
 	return out
 }
@@ -344,17 +366,6 @@ func signerDescribeJob(q *request) (map[string]any, error) {
 	}
 	out := q.signerJobMembers(j)
 	out["completedAt"], out["requestedBy"] = out["createdAt"], j.requestedBy
-	// The profile never changes after creation except for its status, so its
-	// overrides and parameters are read from the row the job names.
-	if profile, err := findARN(q.e.store.db, "signer", j.profileARN); err == nil {
-		for _, member := range []string{"overrides", "signingParameters"} {
-			if v, ok := profile.Document[member]; ok {
-				out[member] = v
-			}
-		}
-	} else if !errors.Is(err, sql.ErrNoRows) {
-		return nil, err
-	}
 	if j.revoked.Valid {
 		out["revocationRecord"] = map[string]any{"reason": j.reason.String, "revokedAt": signerTime(j.revoked.Int64), "revokedBy": j.revokedBy.String}
 	}
@@ -457,11 +468,29 @@ func signerRevokeProfile(q *request) (map[string]any, error) {
 	if version := dataText(q.input["profileVersion"]); version != dataText(profile.Document["profileVersion"]) {
 		return nil, signerNotFound("The signing profile has no version %s.", version)
 	}
-	if status, _ := profile.Document["status"].(string); status != "Active" {
-		return nil, signerInvalid("Only an Active signing profile can be revoked; this one is %s.", status)
-	}
 	effective, _ := q.input["effectiveTime"].(time.Time)
 	now := q.now()
+	// The developer guide requires an effective start time that is not in the future.
+	if effective.After(now) {
+		return nil, signerInvalid("The effective time of a revocation cannot be in the future.")
+	}
+	status, _ := profile.Document["status"].(string)
+	var first map[string]any
+	switch status {
+	case "Active":
+	case "Revoked":
+		// The guide allows repeating a revocation to move its effective time earlier, never later.
+		first, _ = profile.Document["revocationRecord"].(map[string]any)
+		stored, err := time.Parse(time.RFC3339Nano, dataText(first["revocationEffectiveFrom"]))
+		if err != nil {
+			return nil, errors.New("stored signing profile revocation is not valid; preserved for explicit repair")
+		}
+		if effective.After(stored) {
+			return nil, signerInvalid("A repeated revocation can move the effective time earlier, not later.")
+		}
+	default:
+		return nil, signerInvalid("Only an Active signing profile can be revoked; this one is %s.", status)
+	}
 	return map[string]any{}, q.commit(func(tx *sql.Tx) error {
 		current, err := signerProfile(tx, arn)
 		if err != nil {
@@ -475,8 +504,13 @@ func signerRevokeProfile(q *request) (map[string]any, error) {
 			next[k] = v
 		}
 		next["status"], next["statusReason"] = "Revoked", dataText(q.input["reason"])
-		next["revocationRecord"] = map[string]any{"revocationEffectiveFrom": effective.UTC().Format(time.RFC3339Nano),
-			"revokedAt": now.Format(time.RFC3339Nano), "revokedBy": q.principal}
+		record := map[string]any{"revokedAt": now.Format(time.RFC3339Nano), "revokedBy": q.principal}
+		if first != nil {
+			// A repeat keeps who revoked the profile and when; only the effective time and reason change.
+			record["revokedAt"], record["revokedBy"] = first["revokedAt"], first["revokedBy"]
+		}
+		record["revocationEffectiveFrom"] = effective.UTC().Format(time.RFC3339Nano)
+		next["revocationRecord"] = record
 		current.Document = next
 		return updateRow(tx, current)
 	})

@@ -366,10 +366,10 @@ func TestSignerJobsAreDescribedListedAndPaged(t *testing.T) {
 			t.Errorf("%s = %v, want %s", k, d.body[k], v)
 		}
 	}
-	if len(str(d.body["profileVersion"])) != 10 || d.body["signingParameters"].(map[string]any)["team"] != "alpha" || d.body["createdAt"] != d.body["completedAt"] {
+	if len(str(d.body["profileVersion"])) != 10 || d.body["platformDisplayName"] != "Notation for container registries" || d.body["createdAt"] != d.body["completedAt"] {
 		t.Fatalf("job %v", d.body)
 	}
-	for _, absent := range []string{"source", "signedObject", "signingMaterial", "revocationRecord", "statusReason", "platformDisplayName"} {
+	for _, absent := range []string{"source", "signedObject", "signingMaterial", "revocationRecord", "statusReason", "overrides", "signingParameters"} {
 		if _, ok := d.body[absent]; ok {
 			t.Errorf("%s must not be reported", absent)
 		}
@@ -484,7 +484,7 @@ func TestSignerProfileRevocationDrivesRevocationStatus(t *testing.T) {
 	version, profileARN, versionARN := str(created["profileVersion"]), str(created["arn"]), str(created["profileVersionArn"])
 	id, _ := l.signed("status_profile", []byte("x"))
 	jobARN := "arn:aws:signer:us-east-1:" + signerAccount + ":/signing-jobs/" + id
-	effective := l.now.Add(time.Hour)
+	effective := l.now.Add(-2 * time.Hour)
 	status := func(at time.Time, profile, job string) []any {
 		t.Helper()
 		r := l.rest("GET", "/revocations?platformId="+notation+"&signatureTimestamp="+fmt.Sprint(at.Unix())+"&profileVersionArn="+url.QueryEscape(profile)+"&jobArn="+url.QueryEscape(job)+"&certificateHashes=abc&certificateHashes=def", nil)
@@ -507,6 +507,7 @@ func TestSignerProfileRevocationDrivesRevocationStatus(t *testing.T) {
 	expect(t, l.rest("PUT", "/signing-profiles/status_profile/revoke", map[string]any{"profileVersion": version, "reason": "r"}), 400, "ValidationException")
 	expect(t, revoke(version, map[string]any{"reason": ""}), 400, "ValidationException")
 	expect(t, revoke(version, map[string]any{"effectiveTime": "yesterday"}), 400, "ValidationException")
+	expect(t, revoke(version, map[string]any{"effectiveTime": l.now.Add(time.Second).Unix() + 1}), 400, "ValidationException")
 	expect(t, l.rest("PUT", "/signing-profiles/missing_profile/revoke", map[string]any{"profileVersion": version, "reason": "r", "effectiveTime": 1}), 404, "ResourceNotFoundException")
 	expect(t, l.call("ap-northeast-1", "", "PUT", "/signing-profiles/status_profile/revoke", map[string]any{"profileVersion": version, "reason": "r", "effectiveTime": 1}), 404, "ResourceNotFoundException")
 	if l.snapshot() != before {
@@ -522,7 +523,26 @@ func TestSignerProfileRevocationDrivesRevocationStatus(t *testing.T) {
 		t.Fatalf("listing %v", listed)
 	}
 	revoked := l.snapshot()
-	expect(t, revoke(version, nil), 400, "ValidationException")
+	// A repeated revocation may move the effective time earlier or keep it, never later.
+	expect(t, revoke(version, map[string]any{"effectiveTime": effective.Add(time.Second).Unix()}), 400, "ValidationException")
+	expect(t, revoke("0000000000", nil), 404, "ResourceNotFoundException")
+	if l.snapshot() != revoked {
+		t.Fatal("refused repeats changed the revocation")
+	}
+	l.now = l.now.Add(time.Hour)
+	l.call("us-east-1", "second-admin", "PUT", "/signing-profiles/status_profile/revoke", map[string]any{"profileVersion": version, "reason": "earlier", "effectiveTime": effective.Unix()})
+	if g := l.rest("GET", "/signing-profiles/status_profile", nil); asFloat(g.body["revocationRecord"].(map[string]any)["revocationEffectiveFrom"]) != float64(effective.Unix()) || g.body["statusReason"] != "earlier" || g.body["revocationRecord"].(map[string]any)["revokedBy"] != "simulator-admin" {
+		t.Fatalf("an equal effective time must keep the first revoker and replace the reason: %v", g.body)
+	}
+	earlier := effective.Add(-time.Hour)
+	expect(t, revoke(version, map[string]any{"effectiveTime": earlier.Unix(), "reason": "moved"}), 200, "")
+	g := l.rest("GET", "/signing-profiles/status_profile", nil)
+	record = g.body["revocationRecord"].(map[string]any)
+	if asFloat(record["revocationEffectiveFrom"]) != float64(earlier.Unix()) || g.body["statusReason"] != "moved" || record["revokedBy"] != "simulator-admin" || asFloat(record["revokedAt"]) != float64(l.now.Add(-time.Hour).Unix()) {
+		t.Fatalf("moved revocation %v", g.body)
+	}
+	effective = earlier
+	revoked = l.snapshot()
 	expect(t, l.rest("DELETE", "/signing-profiles/status_profile", nil), 404, "ResourceNotFoundException")
 	expect(t, l.sign("status_profile", []byte("y")), 400, "ValidationException")
 	if l.snapshot() != revoked {
@@ -707,15 +727,16 @@ func TestSignerStateSurvivesARestartAndRegionsStayApart(t *testing.T) {
 	}
 }
 
-func TestSignerJobsExpireAfterTwoYearsOnReadAndAfterEveryPeriod(t *testing.T) {
+func TestSignerJobsAreKeptSixMonthsAfterTheSignatureExpiresAndEvaluatedOnRead(t *testing.T) {
 	l := newSignerLab(t)
-	l.profile("clock_profile", notation, nil)
+	// The signature of this profile expires one month after signing, so its job is visible for seven.
+	l.profile("clock_profile", notation, map[string]any{"signatureValidityPeriod": map[string]any{"value": 1, "type": "MONTHS"}})
 	first, _ := l.signed("clock_profile", []byte("a"))
-	l.now = l.now.AddDate(1, 11, 30)
+	l.now = time.Date(2027, 6, 6, 11, 59, 59, 0, time.UTC)
 	if r := l.rest("GET", "/signing-jobs/"+first, nil); r.status != 200 {
-		t.Fatalf("a job is still visible just under two years after it ran: %s", r.raw)
+		t.Fatalf("a job is visible until six months after its signature expires: %s", r.raw)
 	}
-	l.now = time.Date(2028, 11, 6, 12, 0, 0, 0, time.UTC)
+	l.now = time.Date(2027, 6, 6, 12, 0, 0, 0, time.UTC)
 	expect(t, l.rest("GET", "/signing-jobs/"+first, nil), 404, "ResourceNotFoundException")
 	expect(t, l.rest("PUT", "/signing-jobs/"+first+"/revoke", map[string]any{"reason": "r"}), 404, "ResourceNotFoundException")
 	if jobs := l.rest("GET", "/signing-jobs", nil).body["jobs"].([]any); len(jobs) != 0 {
@@ -732,7 +753,9 @@ func TestSignerJobsExpireAfterTwoYearsOnReadAndAfterEveryPeriod(t *testing.T) {
 	if rows != 1 {
 		t.Fatalf("%d rows", rows)
 	}
-	l.now = l.now.AddDate(2, 0, 1)
+	l.now = time.Date(2028, 1, 6, 11, 59, 59, 0, time.UTC)
+	expect(t, l.rest("GET", "/signing-jobs/"+second, nil), 200, "")
+	l.now = time.Date(2028, 1, 6, 12, 0, 0, 0, time.UTC)
 	expect(t, l.rest("GET", "/signing-jobs/"+second, nil), 404, "ResourceNotFoundException")
 	third, _ := l.signed("clock_profile", []byte("c"))
 	expect(t, l.rest("GET", "/signing-jobs/"+third, nil), 200, "")
@@ -741,6 +764,101 @@ func TestSignerJobsExpireAfterTwoYearsOnReadAndAfterEveryPeriod(t *testing.T) {
 	// The key outlives the jobs: the same certificate signs in the third period.
 	_, sig := l.signed("clock_profile", []byte("d"))
 	verifyEnvelope(t, sig, []byte("d"))
+}
+
+func TestSignerDefaultValidityKeepsAJobFor141Months(t *testing.T) {
+	l := newSignerLab(t)
+	l.profile("default_clock", notation, nil)
+	id, _ := l.signed("default_clock", []byte("a"))
+	l.now = time.Date(2038, 8, 6, 11, 59, 59, 0, time.UTC)
+	expect(t, l.rest("GET", "/signing-jobs/"+id, nil), 200, "")
+	l.now = time.Date(2038, 8, 6, 12, 0, 0, 0, time.UTC)
+	expect(t, l.rest("GET", "/signing-jobs/"+id, nil), 404, "ResourceNotFoundException")
+}
+
+func TestSignerValidityPeriodsAndOverridesAreCheckedAtCreation(t *testing.T) {
+	l := newSignerLab(t)
+	for name, input := range map[string]map[string]any{
+		"zero days":          {"signatureValidityPeriod": map[string]any{"value": 0, "type": "DAYS"}},
+		"negative months":    {"signatureValidityPeriod": map[string]any{"value": -5, "type": "MONTHS"}},
+		"missing value":      {"signatureValidityPeriod": map[string]any{"type": "YEARS"}},
+		"missing type":       {"signatureValidityPeriod": map[string]any{"value": 3}},
+		"empty period":       {"signatureValidityPeriod": map[string]any{}},
+		"136 months":         {"signatureValidityPeriod": map[string]any{"value": 136, "type": "MONTHS"}},
+		"12 years":           {"signatureValidityPeriod": map[string]any{"value": 12, "type": "YEARS"}},
+		"4110 days":          {"signatureValidityPeriod": map[string]any{"value": 4110, "type": "DAYS"}},
+		"2000000 days":       {"signatureValidityPeriod": map[string]any{"value": 2000000, "type": "DAYS"}},
+		"100000 years":       {"signatureValidityPeriod": map[string]any{"value": 100000, "type": "YEARS"}},
+		"fractional months":  {"signatureValidityPeriod": map[string]any{"value": 1.5, "type": "MONTHS"}},
+		"unknown unit":       {"signatureValidityPeriod": map[string]any{"value": 1, "type": "HOURS"}},
+		"override algorithm": {"overrides": map[string]any{"signingConfiguration": map[string]any{"encryptionAlgorithm": "RSA", "hashAlgorithm": "SHA1"}}},
+		"override image":     {"overrides": map[string]any{"signingImageFormat": "JSONDetached"}},
+		"empty override":     {"overrides": map[string]any{}},
+		"override on lambda": {"platformId": lambdaSigner, "overrides": map[string]any{"signingImageFormat": "JSON"}},
+	} {
+		input["platformId"] = notation
+		if p, ok := input["platformId"]; ok && name == "override on lambda" {
+			input["platformId"] = lambdaSigner
+			_ = p
+		}
+		before := l.snapshot()
+		if r := l.rest("PUT", "/signing-profiles/refused_profile", input); r.status != 400 || r.code() != "ValidationException" {
+			t.Errorf("%s: got %d %s %s", name, r.status, r.code(), r.raw)
+		}
+		if l.snapshot() != before {
+			t.Fatalf("%s: a refused profile changed state", name)
+		}
+	}
+	for name, period := range map[string]map[string]any{"135 months": {"value": 135, "type": "MONTHS"}, "11 years": {"value": 11, "type": "YEARS"},
+		"4109 days": {"value": 4109, "type": "DAYS"}, "1 day": {"value": 1, "type": "DAYS"}} {
+		profile := "ok_" + strings.ReplaceAll(name, " ", "_")
+		l.profile(profile, notation, map[string]any{"signatureValidityPeriod": period})
+		id, _ := l.signed(profile, []byte("x"))
+		d := l.rest("GET", "/signing-jobs/"+id, nil)
+		if d.body["signatureExpiresAt"] == nil || asFloat(d.body["signatureExpiresAt"]) <= float64(l.now.Unix()) {
+			t.Errorf("%s: no representable expiry in %v", name, d.body)
+		}
+	}
+	g := l.rest("GET", "/signing-profiles/ok_1_day", nil)
+	if g.body["platformDisplayName"] != "Notation for container registries" || g.body["overrides"] != nil {
+		t.Fatal(g.body)
+	}
+	l.profile("lambda_display", lambdaSigner, nil)
+	if l.rest("GET", "/signing-profiles/lambda_display", nil).body["platformDisplayName"] != "AWS Lambda" {
+		t.Fatal("the Lambda display name is documented")
+	}
+}
+
+func TestSignerProfilesStoredByAnEarlierReleaseAreRefusedForSigningNotFailed(t *testing.T) {
+	// The earlier release accepted any period and any overrides. Such rows stay readable;
+	// signing with them answers ValidationException instead of 500 or a silent wrong result.
+	for name, statement := range map[string]string{
+		"zero value":                `UPDATE aws_catalog_resources SET document=json_set(document,'$.signatureValidityPeriod.value',0) WHERE name='legacy_profile'`,
+		"negative value":            `UPDATE aws_catalog_resources SET document=json_set(document,'$.signatureValidityPeriod.value',-5) WHERE name='legacy_profile'`,
+		"unknown unit":              `UPDATE aws_catalog_resources SET document=json_set(document,'$.signatureValidityPeriod.type','HOURS') WHERE name='legacy_profile'`,
+		"missing type":              `UPDATE aws_catalog_resources SET document=json_remove(document,'$.signatureValidityPeriod.type') WHERE name='legacy_profile'`,
+		"missing value":             `UPDATE aws_catalog_resources SET document=json_remove(document,'$.signatureValidityPeriod.value') WHERE name='legacy_profile'`,
+		"empty period":              `UPDATE aws_catalog_resources SET document=json_set(document,'$.signatureValidityPeriod',json('{}')) WHERE name='legacy_profile'`,
+		"huge days":                 `UPDATE aws_catalog_resources SET document=json_set(document,'$.signatureValidityPeriod',json('{"value":2000000,"type":"DAYS"}')) WHERE name='legacy_profile'`,
+		"huge years":                `UPDATE aws_catalog_resources SET document=json_set(document,'$.signatureValidityPeriod',json('{"value":100000,"type":"YEARS"}')) WHERE name='legacy_profile'`,
+		"applied-looking overrides": `UPDATE aws_catalog_resources SET document=json_set(document,'$.overrides',json('{"signingConfiguration":{"encryptionAlgorithm":"RSA","hashAlgorithm":"SHA1"}}')) WHERE name='legacy_profile'`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			l := newSignerLab(t)
+			l.profile("legacy_profile", notation, nil)
+			inject(t, l.db, statement)
+			before := l.snapshot()
+			if r := l.sign("legacy_profile", []byte("y")); r.status != 400 || r.code() != "ValidationException" {
+				t.Fatalf("got %d %s", r.status, r.raw)
+			}
+			if l.snapshot() != before {
+				t.Fatal("a refused signature changed state")
+			}
+			if r := l.rest("GET", "/signing-profiles/legacy_profile", nil); r.status != 200 {
+				t.Fatalf("the profile stays readable: %s", r.raw)
+			}
+		})
+	}
 }
 
 func TestSignerJobLimitIsPerRegionAndIgnoresExpiredJobs(t *testing.T) {
@@ -802,8 +920,6 @@ func TestSignerRowsOfThePreviousVersionAreReadAndDamageIsReported(t *testing.T) 
 		"profile status":   `UPDATE aws_catalog_resources SET document=json_set(document,'$.status','Weird') WHERE name='legacy_profile'`,
 		"profile platform": `UPDATE aws_catalog_resources SET document=json_set(document,'$.platformId','Other') WHERE name='legacy_profile'`,
 		"profile version":  `UPDATE aws_catalog_resources SET document=json_remove(document,'$.profileVersion') WHERE name='legacy_profile'`,
-		"validity unit":    `UPDATE aws_catalog_resources SET document=json_set(document,'$.signatureValidityPeriod.type','HOURS') WHERE name='legacy_profile'`,
-		"validity value":   `UPDATE aws_catalog_resources SET document=json_set(document,'$.signatureValidityPeriod.value',0) WHERE name='legacy_profile'`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			l := newSignerLab(t)

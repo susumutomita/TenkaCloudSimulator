@@ -104,7 +104,12 @@ var signer = &Service{
 			ARNMember: "arn", NameMember: "profileName", Unique: true, Limit: 100,
 			Generate: map[string]any{"arn": "$arn", "profileVersion": "$id", "status": "Active",
 				"profileVersionArn":       "$fmt:arn:{partition}:signer:{region}:{account}:/signing-profiles/{name}/{id}",
-				"signatureValidityPeriod": map[string]any{"value": 135, "type": "MONTHS"}}},
+				"signatureValidityPeriod": map[string]any{"value": 135, "type": "MONTHS"}},
+			InitDocument: func(document map[string]any) {
+				if name := signerDisplayNames[dataText(document["platformId"])]; name != "" {
+					document["platformDisplayName"] = name
+				}
+			}},
 	},
 	Ops: []Op{
 		{Name: "PutSigningProfile", Kind: Create, Resource: "signingProfile", Check: signingProfile},
@@ -122,13 +127,14 @@ var signer = &Service{
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn"},
 	},
 	Bounds: []string{
-		"Signing profiles are metadata for the AWS-managed AWSLambda-SHA384-ECDSA and Notation-OCI-SHA384-ECDSA platforms; signingMaterial and other platforms are refused. SignPayload signs with a profile of the Notation platform only. The first signature of a profile generates an ECDSA P-384 key pair with the Go standard library and a self-signed certificate valid for 30 years from that moment. The key is stored unencrypted as PKCS#8 in the team's local SQLite database, is never returned, and is not in an HSM or any AWS-managed store. The certificate is not issued by AWS, is not trusted by any verifier and says so in its subject. Do not use these keys outside the simulator.",
+		"Signing profiles are metadata for the AWS-managed AWSLambda-SHA384-ECDSA and Notation-OCI-SHA384-ECDSA platforms; signingMaterial, overrides and other platforms are refused with ValidationException because the simulator signs with the platform defaults and would not apply them. New profiles store platformDisplayName; profiles created by an earlier release do not have it. signingParameters are stored and returned on the profile only. The display names AWS Lambda and Notation for container registries come from the developer guide. A signatureValidityPeriod needs both a whole value of at least 1 and a type, and may not exceed 135 months, which the developer guide gives as the maximum supported: 135 MONTHS, 11 YEARS or 4109 DAYS (the day limit is the simulator's conversion). Canceled and revoked profiles are never deleted, unlike the retention the developer guide describes. A profile that an earlier release stored with overrides or a period outside this range stays readable and is refused for signing with ValidationException.",
+		"SignPayload signs with a profile of the Notation platform only. The first signature of a profile generates an ECDSA P-384 key pair with the Go standard library and a self-signed certificate valid for 30 years from that moment. The key is stored unencrypted as PKCS#8 in the team's local SQLite database, is never returned, and is not in an HSM or any AWS-managed store. The certificate is not issued by AWS, is not trusted by any verifier and says so in its subject. Do not use these keys outside the simulator.",
 		"SignPayload accepts a payload of 1 to 4096 bytes whose payloadFormat is application/vnd.cncf.notary.payload.v1+json and signs the bytes as given: the payload is not parsed as a Notary payload. The returned signature is a JWS JSON serialization laid out like a Notary Project signature (protected header with alg ES384, cty, crit, signingScheme, signingTime and expiry, the certificate in the header x5c member, and the raw r and s values) and is verifiable offline with the certificate it carries. It was not checked against the notation client, it carries no timestamp countersignature, and its certificate chain is the single self-signed certificate. The metadata output member is not returned: its keys are not documented in the model.",
-		"SignPayload creates a signing job that stores its profile, times and requester but neither the payload nor the signature. The signature expires after the profile's signatureValidityPeriod (135 months when not set), added to the signing time with calendar arithmetic; the expiry is recorded and returned, and is not enforced by any operation. A profile that is Canceled or Revoked, or that belongs to the AWSLambda-SHA384-ECDSA platform, cannot sign. A Region keeps at most 1000 jobs, a simulator limit; beyond it SignPayload returns TooManyRequestsException. Jobs are visible through DescribeSigningJob and ListSigningJobs for two years after they were performed, evaluated against the engine clock when read, and are removed by the next SignPayload in the Region after that.",
-		"DescribeSigningJob and ListSigningJobs return the members a payload job has: no source, signedObject or signingMaterial, and no platformDisplayName, because no display name is documented in the model. jobOwner and jobInvoker are the simulator account, and requestedBy is the authenticated principal. ListSigningJobs lists in creation order with at most 25 jobs per page when maxResults is not given (a simulator choice) and a NextToken bound to the same filters and Region; its status filter accepts the three modeled values and only Succeeded matches.",
-		"RevokeSignature marks a job revoked once, with the caller and the reason (1 to 500 characters); revoking again is refused with ValidationException. RevokeSigningProfile requires the current profileVersion and an Active profile, sets its status to Revoked, copies the reason into statusReason and records the effective time, the time and the caller in revocationRecord; a profile that is Canceled or Revoked is refused with ValidationException, and CancelSigningProfile refuses a Revoked profile with ResourceNotFoundException because the operation models no other error. These transition rules are local choices that were not checked against AWS.",
+		"SignPayload creates a signing job that stores its profile, times and requester but neither the payload nor the signature. The signature expires after the profile's signatureValidityPeriod (135 months when not set), added to the signing time with calendar arithmetic; the expiry is recorded and returned, and is not enforced by any operation. A profile that is Canceled or Revoked, or that belongs to the AWSLambda-SHA384-ECDSA platform, cannot sign. A Region keeps at most 1000 jobs, a simulator limit; beyond it SignPayload returns TooManyRequestsException. Following the developer guide, a job is visible through DescribeSigningJob and ListSigningJobs until six months after its signature expires, evaluated against the engine clock when read, and is removed by the next SignPayload in the Region after that.",
+		"DescribeSigningJob and ListSigningJobs return the members a payload job has: no source, signedObject or signingMaterial, and neither overrides nor signingParameters because the job applied none. jobOwner and jobInvoker are the simulator account, and requestedBy is the authenticated principal. ListSigningJobs lists in creation order with at most 25 jobs per page when maxResults is not given (a simulator choice) and a NextToken bound to the same filters and Region; its status filter accepts the three modeled values and only Succeeded matches.",
+		"RevokeSignature marks a job revoked once, with the caller and the reason (1 to 500 characters); revoking again is refused with ValidationException. RevokeSigningProfile requires the current profileVersion and an effective time that is not in the future, as the developer guide states. It moves an Active profile to Revoked, copies the reason into statusReason and records the effective time, the time and the caller in revocationRecord. Repeating the revocation of a Revoked profile may move the effective time earlier or keep it, never later (ValidationException), and replaces the reason while keeping who revoked the profile and when. A Canceled profile is refused with ValidationException, and CancelSigningProfile refuses a Revoked profile with ResourceNotFoundException because the operation models no other error. The refusals other than the two effective-time rules are local choices that were not checked against AWS.",
 		"GetRevocationStatus returns profileVersionArn when that profile version is Revoked and the signatureTimestamp is after the effective time, and jobArn when the job is revoked; certificateHashes are accepted and never reported because certificates are not revoked locally. An unknown profile or job is reported as not revoked, since the operation models no not-found error. platformId must be one of the two supported platforms, and both ARNs must belong to the simulator account and Region. The policy condition key signer:ProfileVersion is not supplied to policy evaluation.",
-		"StartSigningJob (it needs an S3 source and destination, which Signer does not have in the simulator), GetSigningPlatform, ListSigningPlatforms (their display names and algorithm options are not documented in the model) and the profile permission operations return UnknownOperationException with HTTP 501. Nothing signs an object, an image or a Lambda package.",
+		"StartSigningJob (it needs an S3 source and destination, which Signer does not have in the simulator), GetSigningPlatform, ListSigningPlatforms (their algorithm and image format options are not documented in the pinned model or the pages read) and the profile permission operations return UnknownOperationException with HTTP 501. Nothing signs an object, an image or a Lambda package.",
 		"PutSigningProfile for an existing profile name, including a canceled one, is refused; profile versions are never replaced. CancelSigningProfile keeps the profile with status Canceled, and ListSigningProfiles lists canceled and revoked profiles as well; its includeCanceled and statuses members are refused.",
 	},
 }
@@ -137,8 +143,6 @@ var signer = &Service{
 // customer signing certificate.
 var signerPlatforms = map[string]bool{"AWSLambda-SHA384-ECDSA": true, "Notation-OCI-SHA384-ECDSA": true}
 
-// signingProfile keeps profiles on platforms whose signing material AWS
-// manages, so no certificate or key reference is stored.
 // signerCancelable keeps a revoked profile revoked: cancelling only moves an
 // Active profile to Canceled.
 func signerCancelable(previous, _ map[string]any) error {
@@ -148,12 +152,26 @@ func signerCancelable(previous, _ map[string]any) error {
 	return nil
 }
 
+// signingProfile keeps profiles on platforms whose signing material AWS
+// manages, so no certificate or key reference is stored. It refuses the
+// members the simulator would store without applying.
 func signingProfile(input map[string]any) error {
 	if platform, _ := input["platformId"].(string); !signerPlatforms[platform] {
 		return Failure("ValidationException", "The simulator supports only the AWSLambda-SHA384-ECDSA and Notation-OCI-SHA384-ECDSA platforms.")
 	}
 	if _, ok := input["signingMaterial"]; ok {
 		return Failure("ValidationException", "AWS-managed signing platforms do not take signing material.")
+	}
+	if _, ok := input["overrides"]; ok {
+		return Failure("ValidationException", "The simulator signs with the platform defaults and does not apply overrides.")
+	}
+	if period, ok := input["signatureValidityPeriod"]; ok {
+		m, _ := period.(map[string]any)
+		value, hasValue := Number(m["value"])
+		unit, _ := m["type"].(string)
+		if err := signerPeriod(value, hasValue, unit); err != nil {
+			return err
+		}
 	}
 	return nil
 }
