@@ -35,6 +35,8 @@ import VerifiedPermissionsCheck from './verified-permissions.jsx';
 import SecurityIRCaseActions from './security-ir-cases.jsx';
 import {caseOperations} from './security-ir-cases.mjs';
 import GlacierJobs from './glacier-jobs.jsx';
+import SignerJobs from './signer-jobs.jsx';
+import {signerProfile} from './signer-jobs.mjs';
 import {glacierVault} from './glacier-jobs.mjs';
 import PrivateCAAuthority from './private-ca.jsx';
 import AcmCertificate from './acm-certificate.jsx';
@@ -781,6 +783,11 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
         onCase={latest=>{setDetail(latest);setItems(rows=>rows.map(row=>row.caseArn===latest.caseArn?{...row,...latest}:row))}}
         write={()=>{if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);
           return ()=>{endCatalogWrite(owner);if(alive.current)setBusy(false)}}}/>}
+    {!loading&&page==='detail'&&signerProfile(service,resource,detail,region)&&<SignerJobs key={region+'|'+detail.arn+'|'+detail.profileVersion}
+      profile={signerProfile(service,resource,detail,region)} region={region} request={request} busy={busy} t={t}
+      onProfile={latest=>setDetail(current=>current?.arn===latest.arn?{...current,status:latest.status}:current)}
+      write={()=>{if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);
+        return ()=>{endCatalogWrite(owner);if(alive.current)setBusy(false)}}}/>}
     {!loading&&page==='detail'&&glacierVault(service,resource,detail,region)&&<GlacierJobs key={region+'|'+detail.VaultARN+'|'+detail.CreationDate}
       name={detail.VaultName} arn={detail.VaultARN} region={region} request={request} busy={busy} t={t}
       onVault={latest=>setDetail(current=>current?.VaultARN===latest.VaultARN?latest:current)}
