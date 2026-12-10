@@ -295,6 +295,25 @@ func TestMacieFindingsExpireAfterNinetyDays(t *testing.T) {
 	}
 }
 
+func TestMacieJobRemovesAFindingExactlyNinetyDaysOld(t *testing.T) {
+	l := newMacieLab(t)
+	l.bucket("us-east-1", "b")
+	l.bucket("us-east-1", "empty")
+	l.object("b", "a.txt", "EMP-1")
+	id := l.identifier("employee", `EMP-\d`, nil)
+	l.job([]string{id}, "b")
+	l.now = l.now.Add(macieRetention - time.Millisecond)
+	l.job([]string{id}, "empty")
+	if l.rows("SELECT count(*) FROM aws_macie_findings") != 1 {
+		t.Fatal("a finding one millisecond short of 90 days was removed")
+	}
+	l.now = l.now.Add(time.Millisecond)
+	l.job([]string{id}, "empty")
+	if l.rows("SELECT count(*) FROM aws_macie_findings") != 0 {
+		t.Fatal("a finding that no read returns any more was kept")
+	}
+}
+
 func TestMacieLimitsCountStoredStateInsideTheTransaction(t *testing.T) {
 	l := newMacieLab(t)
 	l.bucket("us-east-1", "b")

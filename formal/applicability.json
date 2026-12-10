@@ -983,7 +983,7 @@
     },
     {
       "path": "internal/aws/catalog/macie_boundaries_test.go",
-      "sha256": "e72614994a55e6ce4519bd1e317ff2ae23864ec30fad306c4c1795023a9dc370",
+      "sha256": "d71bad5711b075db53aa84f33950fdaeeb456ca51b156ae7a657d74b30fcf95e",
       "disposition": "modeled",
       "reason": "Implements, tests or specifies the Amazon Macie classification job checked by MacieClassificationJob: a job and its findings commit together or not at all, findings report only classifiable objects that reach the threshold, a client token runs once, a job is COMPLETE at creation, and retention is measured on read.",
       "models": [
@@ -1027,7 +1027,7 @@
     },
     {
       "path": "internal/aws/catalog/macie_jobs.go",
-      "sha256": "eb7e22f0fbd3e4d8f94090d5249ad18cf5c081a279ca7922ac0670977856751e",
+      "sha256": "8a96e6bbcc278e6958e7ab42ae03c410585972eb7f425f014a9cf36b5d327b9b",
       "disposition": "modeled",
       "reason": "Implements, tests or specifies the Amazon Macie classification job checked by MacieClassificationJob: a job and its findings commit together or not at all, findings report only classifiable objects that reach the threshold, a client token runs once, a job is COMPLETE at creation, and retention is measured on read.",
       "models": [

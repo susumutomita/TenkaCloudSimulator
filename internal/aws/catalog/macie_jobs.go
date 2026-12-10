@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"sort"
 	"strings"
@@ -315,7 +316,7 @@ func (q *request) maciePage(scope string, total int) (from, to int, err error) {
 	}
 	if token, ok := q.input["nextToken"].(string); ok {
 		after, valid := pageAfter(token, q.op.Name, q.region, scope)
-		if !valid || after > int64(total) {
+		if !valid || after > math.MaxInt32 || after > int64(total) {
 			return 0, 0, invalid("The nextToken is not valid for this request.")
 		}
 		from = int(after)
