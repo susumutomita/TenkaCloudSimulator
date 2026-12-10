@@ -42,6 +42,10 @@ type Op struct {
 	// CheckReplacement validates read-only views of the old and new stored
 	// documents in the update transaction before writing an existing row.
 	CheckReplacement func(previous, next map[string]any) error
+	// Patch runs after an update replaced the members it supplied. It receives
+	// a copy of the document as it was stored and the new document, and merges
+	// nested members the request did not mention back into the new one.
+	Patch func(previous, document map[string]any) error
 	// Action is the documented IAM action when it differs from the
 	// operation name (for example budgets:ModifyBudget for CreateBudget).
 	Action    string

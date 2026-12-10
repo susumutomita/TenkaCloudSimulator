@@ -1,14 +1,12 @@
 # PCS queue associations
 
-The local PCS catalog stores cluster, compute node group and queue metadata.
-Resources remain `CREATING`. No Slurm controller, compute instances, scheduler,
-job submission, or provisioned network is available.
+The PCS catalog stores cluster, compute node group and queue configuration; see
+[AWS Parallel Computing Service](aws-pcs.md) for the lifecycle, limits and
+reference checks. No Slurm controller, compute instance, scheduler or job exists.
 
-Native `CreateComputeNodeGroup`, `UpdateComputeNodeGroup`, `CreateQueue`, and
-`UpdateQueue` outside association-only detachment refuse an unprovisioned parent
-with HTTP 400 `ConflictException`, naming the actual authorized cluster. The backend cannot
-produce an `ACTIVE` scheduler. A stored `ACTIVE` label is not a provisioning
-witness and is refused as unavailable; no status toggle enables admission.
+A queue is admitted only into an `ACTIVE` cluster and updated only while it is
+`ACTIVE`; otherwise the request is refused with HTTP 400 `ConflictException`
+naming the actual cluster or queue.
 
 Earlier saved group and queue configurations remain readable. Their group IDs
 resolve within the same Region and persisted parent cluster; names and ARNs are
@@ -19,11 +17,6 @@ transaction and preserves saved Slurm settings. Requests with additional setting
 or with an omitted association list do not qualify. Invalid or missing references
 are refused without a partial replacement. The simulator requires an ID in every configuration entry;
 the official member is optional, so this is a local bound.
-
-The lower-level persistence component retains its association validation,
-transactional reference checks, cancellation rollback and idempotency tests on
-historical configuration. Those tests do not demonstrate a successful current
-AWS PCS admission or a running scheduler.
 
 `DeleteComputeNodeGroup` returns `ConflictException` while a live queue in that
 cluster names its ID. This check runs in the deleting transaction. Remove all
@@ -61,11 +54,10 @@ Local identity-policy denials retain the simulator's HTTP 403 boundary. The
 PCS API reference also defines a service `AccessDeniedException` with HTTP 400;
 those additional service-side failure conditions are not all reproduced here.
 
-`UpdateCluster` remains unsupported. The official operation permits only
-`ACTIVE`, `UPDATE_FAILED`, or `SUSPENDED` clusters with `ACTIVE` child resources;
-these local configuration records do not reach those lifecycle states. Other
-stored dependencies, including subnets, instance profiles and launch templates,
-are not provisioned or resolved by this association check.
+`UpdateCluster` is supported for `slurmConfiguration` only; see
+[AWS Parallel Computing Service](aws-pcs.md#scheduling-limits). Subnets and
+instance profiles are checked in the native EC2 and IAM stores. Launch templates
+are not, because the simulator has no EC2 launch template store.
 
 Primary references:
 

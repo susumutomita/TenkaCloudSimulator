@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -355,7 +356,7 @@ var pcs = &Service{
 	Model: "pcs", Title: "AWS Parallel Computing Service", IAMPrefix: "pcs", Issues: []int{109},
 	Resources: []*Resource{
 		{Kind: "cluster", Shape: "Cluster", Summary: "ClusterSummary", ID: "alnum:10:pcs_", ARN: "arn:{partition}:pcs:{region}:{account}:cluster/{id}",
-			ARNMember: "arn", NameMember: "name", IDMember: "id", Unique: true, Limit: 20, Aliases: map[string]string{"clusterName": "name"},
+			ARNMember: "arn", NameMember: "name", IDMember: "id", Unique: true, Limit: 20, Aliases: map[string]string{"clusterName": "name"}, InitDocument: pcsInitCluster,
 			Generate: map[string]any{"status": "CREATING", "createdAt": "$now", "modifiedAt": "$now"}},
 		{Kind: "computeNodeGroup", Shape: "ComputeNodeGroup", Summary: "ComputeNodeGroupSummary", Parent: "cluster", ParentMember: "clusterId", ID: "alnum:10:pcs_",
 			ARN:       "arn:{partition}:pcs:{region}:{account}:cluster/{parent}/computenodegroup/{id}",
@@ -370,6 +371,8 @@ var pcs = &Service{
 		{Name: "CreateCluster", Kind: Create, Resource: "cluster", Check: pcsCluster},
 		{Name: "GetCluster", Kind: Read, Resource: "cluster", Lookup: "clusterIdentifier"},
 		{Name: "ListClusters", Kind: List, Resource: "cluster"},
+		{Name: "UpdateCluster", Kind: Update, Resource: "cluster", Lookup: "clusterIdentifier", Fields: []string{"slurmConfiguration"},
+			Accept: []string{"clientToken"}, Touch: []string{"modifiedAt"}, Check: pcsUpdateCluster, Patch: pcsPatchCluster},
 		{Name: "DeleteCluster", Kind: Delete, Resource: "cluster", Lookup: "clusterIdentifier", Accept: []string{"clientToken"}},
 		{Name: "CreateComputeNodeGroup", Kind: Create, Resource: "computeNodeGroup", Parent: "clusterIdentifier", Check: pcsNodeGroup},
 		{Name: "GetComputeNodeGroup", Kind: Read, Resource: "computeNodeGroup", Parent: "clusterIdentifier", Lookup: "computeNodeGroupIdentifier"},
@@ -382,17 +385,18 @@ var pcs = &Service{
 		{Name: "GetQueue", Kind: Read, Resource: "queue", Parent: "clusterIdentifier", Lookup: "queueIdentifier"},
 		{Name: "ListQueues", Kind: List, Resource: "queue", Parent: "clusterIdentifier"},
 		{Name: "UpdateQueue", Kind: Update, Resource: "queue", Parent: "clusterIdentifier", Lookup: "queueIdentifier",
-			Fields: []string{"computeNodeGroupConfigurations", "slurmConfiguration"}, Accept: []string{"clientToken"}, Touch: []string{"modifiedAt"}},
+			Fields: []string{"computeNodeGroupConfigurations", "slurmConfiguration"}, Accept: []string{"clientToken"}, Touch: []string{"modifiedAt"}, Check: pcsQueueUpdate},
 		{Name: "DeleteQueue", Kind: Delete, Resource: "queue", Parent: "clusterIdentifier", Lookup: "queueIdentifier", Accept: []string{"clientToken"}},
 		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn"},
 		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn"},
 	},
 	Bounds: []string{
-		"CreateCluster stores pending CREATING configuration only: no Slurm controller, accounting database, REST endpoint, compute instance, launch or network interface exists, a cluster reports no endpoints or authKey, and no job can be submitted. Native CreateComputeNodeGroup, UpdateComputeNodeGroup, CreateQueue and UpdateQueue other than association-only detachment refuse an unprovisioned parent with ConflictException. A saved ACTIVE label cannot certify the unavailable provisioning backend. Historical saved groups and queues remain readable, taggable and deletable; an explicit empty UpdateQueue association list without any other changed setting remains available for cleanup. RegisterComputeNodeGroupInstance and UpdateCluster return UnknownOperationException with HTTP 501.",
-		"UpdateCluster is not implemented because its slurmConfiguration is a partial update of nested settings (scale-down time, custom settings, accounting, Slurm REST) that the stored model would replace as a whole. The persistence component beneath native availability retains whole-member replacement semantics for historical configuration tests; it does not demonstrate successful current scheduler admission. The cluster name or ID of a child operation may be either, as the official identifier pattern allows.",
-		"CreateQueue input requires one or more computeNodeGroupConfigurations entries before the availability refusal. Saved subnet, security-group, launch-template, AMI, instance-profile and instance-type settings are metadata, not proof of a ready dependency. This slice does not add launch-template or instance-profile admission, or provision PCS. Supplied queue compute node group IDs must exist in the same stored cluster and Region; historical persistence-component writes validate these IDs in their transaction. A compute node group's scaling minimum must not exceed its maximum, and a SPOT purchase option is the only one that accepts spotOptions. Deleting a cluster that still has compute node groups or queues, and deleting a compute node group that a queue names, behave as stored dependents: both are refused with ConflictException. An explicit empty UpdateQueue computeNodeGroupConfigurations list removes those associations.",
-		"Names are 3 to 40 characters for clusters and 3 to 25 for compute node groups and queues, begin with a letter and hold letters, digits and hyphens; the official pattern's pcs_ exclusion is implied by that rule. The scheduler type is SLURM with a version stored as given. New compute node group and queue ARNs contain their cluster ID, as the official PCS IAM resource definitions require. Valid old flat child ARNs remain stored and readable; authorization uses only the canonical hierarchical ARN, and ARN-taking tag operations also accept its exact canonical alias for those rows. Resource counts per Region (20 clusters, 50 compute node groups and 50 queues per cluster) are local limits.",
+		"This is configuration only. No Slurm controller, accounting database, REST endpoint, compute instance, launch or network interface exists, no job can be submitted, and no node is ever reported: a cluster reports no endpoints, authKey or jwtAuth, and ACTIVE means that the configuration was accepted and its creation interval has elapsed on the engine clock, not that a scheduler runs. The creation interval is 2 seconds, a simulator choice because AWS documents that creation takes time and no duration. A cluster, compute node group or queue is CREATING until then and ACTIVE afterwards; the status is evaluated when it is read and is stored by the next write. CREATING, ACTIVE and the other documented statuses are the only ones the model lists: UPDATING, DELETING, the failure states and SUSPENDED are never reported, because updates and deletions finish within the request. RegisterComputeNodeGroupInstance returns UnknownOperationException with HTTP 501: it would hand a node a scheduler endpoint and shared secret, and none exists.",
+		"Admission follows the documented rules. Only 1 cluster can be CREATING per Region (ServiceQuotaExceededException). A compute node group or queue is admitted only into an ACTIVE cluster (ConflictException naming the cluster). A compute node group or queue is updated only while ACTIVE. UpdateCluster, which the model documents for ACTIVE, UPDATE_FAILED or SUSPENDED clusters whose queues and compute node groups are all ACTIVE, merges its slurmConfiguration into the stored one: scaleDownIdleTimeInSeconds, accounting and slurmRest members it does not mention keep their values, nested members are merged, and slurmCustomSettings replaces the stored list. UpdateCluster changes no networking, and clientToken on updates and deletions is accepted without replay (a repeated update has the same effect). Deleting a cluster that still has compute node groups or queues, and a compute node group that a queue names, is refused with ConflictException.",
+		"Scheduling limits. The Slurm configuration is stored and readable in the cluster: scaleDownIdleTimeInSeconds (1 to 10000000, default 600), slurmCustomSettings, accounting and slurmRest. Parameter names of slurmCustomSettings are not checked against the Slurm settings PCS supports, which AWS documents only in its user guide; at most 50 settings are stored, a simulator bound. Accounting and slurmRest accept only mode NONE because slurmdbd and slurmrestd do not run. The scheduler type is SLURM with version 23.11, 24.05 or 24.11 as documented. The size is one of SMALL (32 compute nodes and 256 jobs), MEDIUM (512 and 8192) or LARGE (2048 and 16384) as documented; these are configuration limits, not allocated nodes or job throughput. The sum of maxInstanceCount over the compute node groups of a cluster must not exceed its node count (ServiceQuotaExceededException): AWS documents the node count of each size, and that it bounds this sum is the simulator's reading. minInstanceCount must be 0, because the simulator launches no instance and cannot keep a minimum running.",
+		"References. CreateCluster requires exactly 1 subnet, as documented, and checks in the native EC2 store that it exists in the Region and that every security group exists in the same VPC; networkType IPV6 is refused. CreateComputeNodeGroup and UpdateComputeNodeGroup check that every subnet exists in the Region and lies in the VPC of the cluster, and that the iamInstanceProfileArn is a native IAM instance profile of this account whose role name starts with AWSPCS, as documented (the documented path /aws-pcs/ cannot occur: native IAM roles have only the path /). Updates check the subnets and the profile only when the request names them. These checks run in the transaction that writes. Not checked: the launch template (no native EC2 launch template store exists, so customLaunchTemplate and its version are stored as given), the AMI, the instance types, the permissions of the profile's role (pcs:RegisterComputeNodeGroupInstance), free addresses in the subnet, and the Spot options. Queue configurations name compute node groups of the same cluster by ID, and each must exist.",
+		"Names are 3 to 40 characters for clusters and 3 to 25 for compute node groups and queues, begin with a letter and hold letters, digits and hyphens; the official pattern's pcs_ exclusion is implied by that rule. New compute node group and queue ARNs contain their cluster ID, as the official PCS IAM resource definitions require; valid old flat child ARNs remain stored and readable, and authorization uses only the canonical hierarchical ARN. Resource counts per Region (20 clusters, 50 compute node groups and 50 queues per cluster) are local limits, not AWS defaults. An explicit empty UpdateQueue computeNodeGroupConfigurations list removes the associations. A compute node group's scaling minimum must not exceed its maximum, and a SPOT purchase option is the only one that accepts spotOptions. The cluster name or ID of a child operation may be either, as the official identifier pattern allows.",
 	},
 }
 
@@ -404,7 +408,24 @@ func pcsName(input map[string]any, member string, high int) error {
 }
 
 func pcsCluster(input map[string]any) error {
-	return pcsName(input, "clusterName", 40)
+	if err := pcsName(input, "clusterName", 40); err != nil {
+		return err
+	}
+	scheduler, _ := input["scheduler"].(map[string]any)
+	if version, _ := scheduler["version"].(string); !slices.Contains(pcsSlurmVersions, version) {
+		return invalid("scheduler version must be one of %s.", strings.Join(pcsSlurmVersions, ", "))
+	}
+	networking, _ := input["networking"].(map[string]any)
+	if subnets, _ := networking["subnetIds"].([]any); len(subnets) != 1 {
+		return invalid("networking.subnetIds must hold exactly 1 subnet; PCS currently supports only 1.")
+	}
+	if networking["networkType"] == "IPV6" {
+		return invalid("networkType IPV6 is not supported: the simulator creates no network interface.")
+	}
+	if slurm, ok := input["slurmConfiguration"].(map[string]any); ok {
+		return pcsSlurmSettings(slurm)
+	}
+	return nil
 }
 
 func pcsNodeGroup(input map[string]any) error {
@@ -416,16 +437,22 @@ func pcsNodeGroup(input map[string]any) error {
 
 // pcsNodeGroupMerged applies the scaling and purchase rules to a whole
 // compute node group document.
-func pcsNodeGroupMerged(document, _ map[string]any) error {
+func pcsNodeGroupMerged(document, supplied map[string]any) error {
 	if scaling, ok := document["scalingConfiguration"].(map[string]any); ok {
 		low, _ := Number(scaling["minInstanceCount"])
 		high, _ := Number(scaling["maxInstanceCount"])
 		if low > high {
 			return invalid("minInstanceCount must not exceed maxInstanceCount.")
 		}
+		if _, sent := supplied["scalingConfiguration"]; sent && low > 0 {
+			return invalid("minInstanceCount must be 0: the simulator launches no instances, so it cannot keep a minimum running.")
+		}
 	}
 	if _, ok := document["spotOptions"]; ok && document["purchaseOption"] != "SPOT" {
 		return invalid("spotOptions applies only to the SPOT purchase option.")
+	}
+	if slurm, ok := document["slurmConfiguration"].(map[string]any); ok {
+		return pcsCustomSettings(slurm["slurmCustomSettings"])
 	}
 	return nil
 }
@@ -437,6 +464,16 @@ func pcsQueue(input map[string]any) error {
 	groups, _ := input["computeNodeGroupConfigurations"].([]any)
 	if len(groups) == 0 {
 		return invalid("CreateQueue requires at least one compute node group configuration.")
+	}
+	if slurm, ok := input["slurmConfiguration"].(map[string]any); ok {
+		return pcsCustomSettings(slurm["slurmCustomSettings"])
+	}
+	return nil
+}
+
+func pcsQueueUpdate(input map[string]any) error {
+	if slurm, ok := input["slurmConfiguration"].(map[string]any); ok {
+		return pcsCustomSettings(slurm["slurmCustomSettings"])
 	}
 	return nil
 }

@@ -35,7 +35,7 @@ func pcsIAMSeed(t *testing.T, h *harness) (string, string, string) {
 }
 
 func TestPCSOfficialActionResourceTable(t *testing.T) {
-	actions := []string{"CreateCluster", "ListClusters", "GetCluster", "DeleteCluster", "CreateComputeNodeGroup", "ListComputeNodeGroups", "GetComputeNodeGroup", "UpdateComputeNodeGroup", "DeleteComputeNodeGroup", "CreateQueue", "ListQueues", "GetQueue", "UpdateQueue", "DeleteQueue", "TagResource", "UntagResource", "ListTagsForResource"}
+	actions := []string{"CreateCluster", "ListClusters", "GetCluster", "UpdateCluster", "DeleteCluster", "CreateComputeNodeGroup", "ListComputeNodeGroups", "GetComputeNodeGroup", "UpdateComputeNodeGroup", "DeleteComputeNodeGroup", "CreateQueue", "ListQueues", "GetQueue", "UpdateQueue", "DeleteQueue", "TagResource", "UntagResource", "ListTagsForResource"}
 	expected := map[string]bool{}
 	for _, action := range actions {
 		expected[action] = true
@@ -53,6 +53,7 @@ func TestPCSOfficialActionResourceTable(t *testing.T) {
 			h := newPCSHarness(t)
 			cluster, group, queue := pcsIAMSeed(t, h)
 			other, _ := pcsAssociationSeed(t, h, "other-real")
+			h.now = h.now.Add(pcsSettleInterval)
 			parent := "arn:aws:pcs:us-east-1:000000000000:cluster/" + cluster
 			groupARN := parent + "/computenodegroup/" + group
 			queueARN := parent + "/queue/" + queue
@@ -66,6 +67,8 @@ func TestPCSOfficialActionResourceTable(t *testing.T) {
 				targets = []string{"*"}
 			case "GetCluster", "DeleteCluster":
 				input["clusterIdentifier"] = cluster
+			case "UpdateCluster":
+				input = map[string]any{"clusterIdentifier": cluster, "slurmConfiguration": map[string]any{"scaleDownIdleTimeInSeconds": 60}}
 			case "CreateComputeNodeGroup":
 				input = map[string]any{"clusterIdentifier": cluster, "computeNodeGroupName": "new-compute", "subnetIds": []any{"subnet-0a1b2c3d"}, "instanceConfigs": []any{map[string]any{"instanceType": "c6i.large"}}, "scalingConfiguration": map[string]any{"minInstanceCount": 0, "maxInstanceCount": 2}, "customLaunchTemplate": map[string]any{"id": "lt-0123456789abcdef0", "version": "1"}, "iamInstanceProfileArn": "arn:aws:iam::000000000000:instance-profile/pcs"}
 			case "ListComputeNodeGroups", "ListQueues":
@@ -124,16 +127,7 @@ func TestPCSOfficialActionResourceTable(t *testing.T) {
 				}
 			}
 			pcsGrantOnly(h, operation, targets...)
-			got := h.json1("pcs", operation, input)
-			switch operation {
-			case "CreateComputeNodeGroup", "CreateQueue", "UpdateComputeNodeGroup":
-				expect(t, got, 400, "ConflictException")
-				if got.body["resourceId"] != cluster || got.body["resourceType"] != "cluster" {
-					t.Fatal("wrong availability target", got.body)
-				}
-			default:
-				expect(t, got, 200, "")
-			}
+			expect(t, h.json1("pcs", operation, input), 200, "")
 
 		})
 	}

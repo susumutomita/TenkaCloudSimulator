@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -270,20 +271,60 @@ func TestOutpostsSitesAndOutpostsAreStoredRecords(t *testing.T) {
 
 func TestPCSClustersNodeGroupsAndQueues(t *testing.T) {
 	h := newPCSHarness(t)
+	tick := func() { h.now = h.now.Add(pcsSettleInterval) }
 	cluster := map[string]any{"clusterName": "hpc", "scheduler": map[string]any{"type": "SLURM", "version": "24.11"}, "size": "SMALL",
-		"networking": map[string]any{"subnetIds": []any{"subnet-0a1b2c3d"}}, "tags": map[string]any{"team": "a"}}
+		"networking": map[string]any{"subnetIds": []any{"subnet-0a1b2c3d"}}, "tags": map[string]any{"team": "a"},
+		"slurmConfiguration": map[string]any{"scaleDownIdleTimeInSeconds": 120, "slurmCustomSettings": []any{map[string]any{"parameterName": "Prolog", "parameterValue": "/x"}}, "accounting": map[string]any{"mode": "NONE"}}}
 	created := h.json1("pcs", "CreateCluster", cluster)
 	expect(t, created, 200, "")
 	c := created.body["cluster"].(map[string]any)
 	id := str(c["id"])
 	if !strings.HasPrefix(id, "pcs_") || c["name"] != "hpc" || c["status"] != "CREATING" || c["arn"] != "arn:aws:pcs:us-east-1:000000000000:cluster/"+id ||
-		c["endpoints"] != nil || c["createdAt"] == nil {
+		c["endpoints"] != nil || c["createdAt"] == nil || lookupPath(c, "networking.networkType") != "IPV4" || lookupPath(c, "slurmConfiguration.authKey") != nil {
 		t.Fatalf("cluster %v", c)
 	}
+	// Only one cluster can be CREATING per Region.
+	other := map[string]any{"clusterName": "second", "scheduler": cluster["scheduler"], "size": "SMALL", "networking": cluster["networking"]}
+	expect(t, h.json1("pcs", "CreateCluster", other), 400, "ServiceQuotaExceededException")
+	tick()
+	got := h.json1("pcs", "GetCluster", map[string]any{"clusterIdentifier": "hpc"})
+	if status := got.body["cluster"].(map[string]any)["status"]; status != "ACTIVE" {
+		t.Fatalf("cluster status %v", status)
+	}
 	expect(t, h.json1("pcs", "CreateCluster", cluster), 400, "ConflictException")
-	for _, name := range []string{"ab", "9hpc", "pcs_hpc", "has space", strings.Repeat("a", 41)} {
-		bad := map[string]any{"clusterName": name, "scheduler": cluster["scheduler"], "size": "SMALL", "networking": cluster["networking"]}
-		expect(t, h.json1("pcs", "CreateCluster", bad), 400, "ValidationException")
+	for name, mutate := range map[string]func(map[string]any){
+		"short name":      func(m map[string]any) { m["clusterName"] = "ab" },
+		"digit start":     func(m map[string]any) { m["clusterName"] = "9hpc" },
+		"reserved prefix": func(m map[string]any) { m["clusterName"] = "pcs_hpc" },
+		"space":           func(m map[string]any) { m["clusterName"] = "has space" },
+		"long":            func(m map[string]any) { m["clusterName"] = strings.Repeat("a", 41) },
+		"version":         func(m map[string]any) { m["scheduler"] = map[string]any{"type": "SLURM", "version": "99.1"} },
+		"two subnets": func(m map[string]any) {
+			m["networking"] = map[string]any{"subnetIds": []any{"subnet-0a1b2c3d", "subnet-0a1b2c3e"}}
+		},
+		"ipv6": func(m map[string]any) {
+			m["networking"] = map[string]any{"subnetIds": []any{"subnet-0a1b2c3d"}, "networkType": "IPV6"}
+		},
+		"accounting": func(m map[string]any) {
+			m["slurmConfiguration"] = map[string]any{"accounting": map[string]any{"mode": "STANDARD"}}
+		},
+		"slurm rest": func(m map[string]any) {
+			m["slurmConfiguration"] = map[string]any{"slurmRest": map[string]any{"mode": "STANDARD"}}
+		},
+		"purge zero": func(m map[string]any) {
+			m["slurmConfiguration"] = map[string]any{"accounting": map[string]any{"mode": "NONE", "defaultPurgeTimeInDays": 0}}
+		},
+		"duplicate setting": func(m map[string]any) {
+			setting := map[string]any{"parameterName": "Prolog", "parameterValue": "x"}
+			m["slurmConfiguration"] = map[string]any{"slurmCustomSettings": []any{setting, setting}}
+		},
+		"scale down range": func(m map[string]any) { m["slurmConfiguration"] = map[string]any{"scaleDownIdleTimeInSeconds": 0} },
+	} {
+		bad := map[string]any{"clusterName": "other", "scheduler": cluster["scheduler"], "size": "SMALL", "networking": cluster["networking"]}
+		mutate(bad)
+		if r := h.json1("pcs", "CreateCluster", bad); r.status != 400 || r.code() != "ValidationException" {
+			t.Fatalf("%s: %d %s", name, r.status, r.raw)
+		}
 	}
 	for _, key := range []string{"hpc", id} {
 		got := h.json1("pcs", "GetCluster", map[string]any{"clusterIdentifier": key})
@@ -293,28 +334,25 @@ func TestPCSClustersNodeGroupsAndQueues(t *testing.T) {
 		}
 	}
 	expect(t, h.json1("pcs", "GetCluster", map[string]any{"clusterIdentifier": "missing"}), 400, "ResourceNotFoundException")
-	listed := h.json1("pcs", "ListClusters", map[string]any{})
-	if list, _ := listed.body["clusters"].([]any); len(list) != 1 {
+	if list, _ := h.json1("pcs", "ListClusters", map[string]any{}).body["clusters"].([]any); len(list) != 1 || list[0].(map[string]any)["status"] != "ACTIVE" {
 		t.Fatalf("clusters %v", list)
 	}
 
-	group := map[string]any{"clusterIdentifier": "hpc", "computeNodeGroupName": "compute", "subnetIds": []any{"subnet-0a1b2c3d"},
-		"customLaunchTemplate": map[string]any{"id": "lt-0123456789abcdef0", "version": "1"}, "iamInstanceProfileArn": "arn:aws:iam::000000000000:instance-profile/pcs",
-		"scalingConfiguration": map[string]any{"minInstanceCount": 0, "maxInstanceCount": 4}, "instanceConfigs": []any{map[string]any{"instanceType": "c6i.large"}}, "clientToken": "token-1234"}
-	expect(t, h.json1("pcs", "CreateComputeNodeGroup", group), 400, "ConflictException")
-	// Historical configuration exercises the persistence contract below the
-	// unavailable scheduler boundary; it does not provision a native group.
-	made := pcsStoredConfiguration(t, h, "CreateComputeNodeGroup", group)
-	g := made["computeNodeGroup"].(map[string]any)
+	group := pcsGroupInput("hpc", "compute")
+	group["scalingConfiguration"] = map[string]any{"minInstanceCount": 0, "maxInstanceCount": 20}
+	group["clientToken"] = "token-1234"
+	made := h.json1("pcs", "CreateComputeNodeGroup", group)
+	expect(t, made, 200, "")
+	g := made.body["computeNodeGroup"].(map[string]any)
 	gid := str(g["id"])
 	if g["clusterId"] != id || g["status"] != "CREATING" || g["purchaseOption"] != "ONDEMAND" || g["arn"] != "arn:aws:pcs:us-east-1:000000000000:cluster/"+id+"/computenodegroup/"+gid {
 		t.Fatalf("group %v", g)
 	}
-	replay := pcsStoredConfiguration(t, h, "CreateComputeNodeGroup", group)
-	if str(replay["computeNodeGroup"].(map[string]any)["id"]) != gid {
-		t.Fatal("historical storage token replay changed identity")
+	if replay := h.json1("pcs", "CreateComputeNodeGroup", group); str(replay.body["computeNodeGroup"].(map[string]any)["id"]) != gid {
+		t.Fatal("token replay changed identity")
 	}
 	group["clientToken"] = "token-5678"
+	group["scalingConfiguration"] = map[string]any{"minInstanceCount": 0, "maxInstanceCount": 1}
 	expect(t, h.json1("pcs", "CreateComputeNodeGroup", group), 400, "ConflictException")
 	for name, mutate := range map[string]func(map[string]any){
 		"short name":  func(m map[string]any) { m["computeNodeGroupName"] = "ab" },
@@ -322,41 +360,55 @@ func TestPCSClustersNodeGroupsAndQueues(t *testing.T) {
 		"scaling order": func(m map[string]any) {
 			m["scalingConfiguration"] = map[string]any{"minInstanceCount": 5, "maxInstanceCount": 4}
 		},
-		"spot options on demand": func(m map[string]any) {
-			m["spotOptions"] = map[string]any{"allocationStrategy": "lowest-price"}
+		"positive minimum": func(m map[string]any) {
+			m["scalingConfiguration"] = map[string]any{"minInstanceCount": 1, "maxInstanceCount": 4}
 		},
+		"spot options on demand": func(m map[string]any) { m["spotOptions"] = map[string]any{"allocationStrategy": "lowest-price"} },
 	} {
-		bad := map[string]any{}
-		for k, v := range group {
-			bad[k] = v
-		}
-		bad["computeNodeGroupName"] = "other"
+		bad := pcsGroupInput("hpc", "other")
 		bad["clientToken"] = "token-" + name
 		mutate(bad)
 		if r := h.json1("pcs", "CreateComputeNodeGroup", bad); r.status != 400 || r.code() != "ValidationException" {
 			t.Fatalf("%s: %d %s", name, r.status, r.raw)
 		}
 	}
+	// A SMALL cluster scales to 32 nodes: 20 are taken, so 13 more do not fit.
+	big := pcsGroupInput("hpc", "toolarge")
+	big["scalingConfiguration"] = map[string]any{"minInstanceCount": 0, "maxInstanceCount": 13}
+	expect(t, h.json1("pcs", "CreateComputeNodeGroup", big), 400, "ServiceQuotaExceededException")
+	big["scalingConfiguration"] = map[string]any{"minInstanceCount": 0, "maxInstanceCount": 12}
+	expect(t, h.json1("pcs", "CreateComputeNodeGroup", big), 200, "")
 	expect(t, h.json1("pcs", "CreateComputeNodeGroup", map[string]any{"clusterIdentifier": "missing", "computeNodeGroupName": "compute", "subnetIds": []any{"s"}, "customLaunchTemplate": group["customLaunchTemplate"],
 		"iamInstanceProfileArn": group["iamInstanceProfileArn"], "scalingConfiguration": group["scalingConfiguration"], "instanceConfigs": group["instanceConfigs"]}), 400, "ResourceNotFoundException")
+	tick()
 	for _, key := range []string{"compute", gid} {
 		expect(t, h.json1("pcs", "GetComputeNodeGroup", map[string]any{"clusterIdentifier": id, "computeNodeGroupIdentifier": key}), 200, "")
 	}
 	expect(t, h.json1("pcs", "GetComputeNodeGroup", map[string]any{"clusterIdentifier": "hpc", "computeNodeGroupIdentifier": "absent"}), 400, "ResourceNotFoundException")
-	if list := h.json1("pcs", "ListComputeNodeGroups", map[string]any{"clusterIdentifier": "hpc"}).body["computeNodeGroups"].([]any); len(list) != 1 {
+	if list := h.json1("pcs", "ListComputeNodeGroups", map[string]any{"clusterIdentifier": "hpc"}).body["computeNodeGroups"].([]any); len(list) != 2 {
 		t.Fatalf("groups %v", list)
 	}
-	historicalUpdate := map[string]any{"clusterIdentifier": "hpc", "computeNodeGroupIdentifier": "compute", "purchaseOption": "SPOT", "spotOptions": map[string]any{"allocationStrategy": "capacity-optimized"}, "scalingConfiguration": map[string]any{"minInstanceCount": 1, "maxInstanceCount": 8}, "clientToken": "token-update"}
-	expect(t, h.json1("pcs", "UpdateComputeNodeGroup", historicalUpdate), 400, "ConflictException")
-	if _, err := pcsStorageMutation(h, t.Context(), "UpdateComputeNodeGroup", historicalUpdate); err != nil {
-		t.Fatal(err)
+	update := map[string]any{"clusterIdentifier": "hpc", "computeNodeGroupIdentifier": "compute", "purchaseOption": "SPOT", "spotOptions": map[string]any{"allocationStrategy": "capacity-optimized"}, "scalingConfiguration": map[string]any{"minInstanceCount": 0, "maxInstanceCount": 8}, "clientToken": "token-update"}
+	expect(t, h.json1("pcs", "UpdateComputeNodeGroup", update), 200, "")
+	for _, mutate := range []map[string]any{
+		{"scalingConfiguration": map[string]any{"minInstanceCount": 9, "maxInstanceCount": 8}},
+		{"scalingConfiguration": map[string]any{"minInstanceCount": 1, "maxInstanceCount": 8}},
+		{"scalingConfiguration": map[string]any{"minInstanceCount": 0, "maxInstanceCount": 21}},
+		{"purchaseOption": "ONDEMAND"},
+	} {
+		in := map[string]any{"clusterIdentifier": "hpc", "computeNodeGroupIdentifier": "compute"}
+		for k, v := range mutate {
+			in[k] = v
+		}
+		if r := h.json1("pcs", "UpdateComputeNodeGroup", in); r.status != 400 {
+			t.Fatalf("update %v accepted: %s", mutate, r.raw)
+		}
 	}
-	expect(t, h.json1("pcs", "UpdateComputeNodeGroup", map[string]any{"clusterIdentifier": "hpc", "computeNodeGroupIdentifier": "compute", "scalingConfiguration": map[string]any{"minInstanceCount": 9, "maxInstanceCount": 8}}), 400, "ValidationException")
-	expect(t, h.json1("pcs", "UpdateComputeNodeGroup", map[string]any{"clusterIdentifier": "hpc", "computeNodeGroupIdentifier": "compute", "purchaseOption": "ONDEMAND"}), 400, "ValidationException")
 	expect(t, h.json1("pcs", "UpdateComputeNodeGroup", map[string]any{"clusterIdentifier": "hpc", "computeNodeGroupIdentifier": "missing", "amiId": "ami-0123"}), 400, "ResourceNotFoundException")
 
-	queue := pcsStoredConfiguration(t, h, "CreateQueue", map[string]any{"clusterIdentifier": "hpc", "queueName": "main", "computeNodeGroupConfigurations": []any{map[string]any{"computeNodeGroupId": gid}}, "tags": map[string]any{"q": "1"}})
-	q := queue["queue"].(map[string]any)
+	queue := h.json1("pcs", "CreateQueue", map[string]any{"clusterIdentifier": "hpc", "queueName": "main", "computeNodeGroupConfigurations": []any{map[string]any{"computeNodeGroupId": gid}}, "tags": map[string]any{"q": "1"}})
+	expect(t, queue, 200, "")
+	q := queue.body["queue"].(map[string]any)
 	qid := str(q["id"])
 	if q["clusterId"] != id || q["status"] != "CREATING" || q["arn"] != "arn:aws:pcs:us-east-1:000000000000:cluster/"+id+"/queue/"+qid {
 		t.Fatalf("queue %v", q)
@@ -365,7 +417,7 @@ func TestPCSClustersNodeGroupsAndQueues(t *testing.T) {
 		"computeNodeGroupConfigurations": []any{map[string]any{"computeNodeGroupId": gid}}}), 400, "ConflictException")
 	expect(t, h.json1("pcs", "CreateQueue", map[string]any{"clusterIdentifier": "hpc", "queueName": "1"}), 400, "ValidationException")
 	expect(t, h.json1("pcs", "CreateQueue", map[string]any{"clusterIdentifier": "hpc", "queueName": "9queue"}), 400, "ValidationException")
-	expect(t, h.json1("pcs", "CreateQueue", map[string]any{"clusterIdentifier": "hpc", "queueName": "9queue"}), 400, "ValidationException")
+	tick()
 	expect(t, h.json1("pcs", "GetQueue", map[string]any{"clusterIdentifier": "hpc", "queueIdentifier": qid}), 200, "")
 	expect(t, h.json1("pcs", "GetQueue", map[string]any{"clusterIdentifier": "hpc", "queueIdentifier": "absent"}), 400, "ResourceNotFoundException")
 	if list := h.json1("pcs", "ListQueues", map[string]any{"clusterIdentifier": "hpc"}).body["queues"].([]any); len(list) != 1 {
@@ -386,14 +438,64 @@ func TestPCSClustersNodeGroupsAndQueues(t *testing.T) {
 	expect(t, h.json1("pcs", "DeleteCluster", map[string]any{"clusterIdentifier": "hpc"}), 400, "ConflictException")
 	expect(t, h.json1("pcs", "DeleteQueue", map[string]any{"clusterIdentifier": "hpc", "queueIdentifier": "main", "clientToken": "token-del"}), 200, "")
 	expect(t, h.json1("pcs", "DeleteQueue", map[string]any{"clusterIdentifier": "hpc", "queueIdentifier": "main"}), 400, "ResourceNotFoundException")
-	expect(t, h.json1("pcs", "DeleteComputeNodeGroup", map[string]any{"clusterIdentifier": "hpc", "computeNodeGroupIdentifier": "compute"}), 200, "")
+	for _, name := range []string{"compute", "toolarge"} {
+		expect(t, h.json1("pcs", "DeleteComputeNodeGroup", map[string]any{"clusterIdentifier": "hpc", "computeNodeGroupIdentifier": name}), 200, "")
+	}
 	expect(t, h.json1("pcs", "DeleteComputeNodeGroup", map[string]any{"clusterIdentifier": "hpc", "computeNodeGroupIdentifier": "compute"}), 400, "ResourceNotFoundException")
 	expect(t, h.json1("pcs", "DeleteCluster", map[string]any{"clusterIdentifier": "hpc", "clientToken": "token-del2"}), 200, "")
 	expect(t, h.json1("pcs", "DeleteCluster", map[string]any{"clusterIdentifier": "hpc"}), 400, "ResourceNotFoundException")
 
-	// Unbound operations answer 501.
-	expect(t, h.json1("pcs", "UpdateCluster", map[string]any{"clusterIdentifier": "hpc", "slurmConfiguration": map[string]any{"scaleDownIdleTimeInSeconds": 60}}), 501, "UnknownOperationException")
+	// RegisterComputeNodeGroupInstance would hand a node a scheduler endpoint
+	// and key. No node and no scheduler exists, so it stays unbound.
 	expect(t, h.json1("pcs", "RegisterComputeNodeGroupInstance", map[string]any{"clusterIdentifier": "hpc", "bootstrapId": "x"}), 501, "UnknownOperationException")
+}
+
+func TestPCSUpdateClusterMergesNestedSlurmSettings(t *testing.T) {
+	h := newPCSHarness(t)
+	settings := []any{map[string]any{"parameterName": "Prolog", "parameterValue": "/x"}}
+	cluster := map[string]any{"clusterName": "merge", "scheduler": map[string]any{"type": "SLURM", "version": "24.05"}, "size": "MEDIUM",
+		"networking":         map[string]any{"subnetIds": []any{"subnet-0a1b2c3d"}},
+		"slurmConfiguration": map[string]any{"scaleDownIdleTimeInSeconds": 120, "slurmCustomSettings": settings, "accounting": map[string]any{"mode": "NONE", "defaultPurgeTimeInDays": 30}}}
+	expect(t, h.json1("pcs", "CreateCluster", cluster), 200, "")
+	update := map[string]any{"clusterIdentifier": "merge", "slurmConfiguration": map[string]any{"scaleDownIdleTimeInSeconds": 60}}
+	expect(t, h.json1("pcs", "UpdateCluster", update), 400, "ConflictException")
+	h.now = h.now.Add(pcsSettleInterval)
+	update["clientToken"] = "update-token-1"
+	done := h.json1("pcs", "UpdateCluster", update)
+	expect(t, done, 200, "")
+	slurm := done.body["cluster"].(map[string]any)["slurmConfiguration"].(map[string]any)
+	if n, _ := Number(slurm["scaleDownIdleTimeInSeconds"]); n != 60 || !reflect.DeepEqual(slurm["slurmCustomSettings"], settings) ||
+		lookupPath(slurm, "accounting.mode") != "NONE" || lookupPath(slurm, "accounting.defaultPurgeTimeInDays") == nil {
+		t.Fatalf("siblings not preserved: %v", slurm)
+	}
+	// A nested member is merged, a list is replaced.
+	replaced := []any{map[string]any{"parameterName": "Epilog", "parameterValue": "/y"}}
+	done = h.json1("pcs", "UpdateCluster", map[string]any{"clusterIdentifier": "merge", "slurmConfiguration": map[string]any{"accounting": map[string]any{"defaultPurgeTimeInDays": 7}, "slurmCustomSettings": replaced}})
+	expect(t, done, 200, "")
+	slurm = done.body["cluster"].(map[string]any)["slurmConfiguration"].(map[string]any)
+	if n, _ := Number(lookupPath(slurm, "accounting.defaultPurgeTimeInDays")); n != 7 || lookupPath(slurm, "accounting.mode") != "NONE" ||
+		!reflect.DeepEqual(slurm["slurmCustomSettings"], replaced) {
+		t.Fatalf("nested merge: %v", slurm)
+	}
+	for name, body := range map[string]map[string]any{
+		"empty":      {},
+		"accounting": {"accounting": map[string]any{"mode": "STANDARD"}},
+		"rest":       {"slurmRest": map[string]any{"mode": "STANDARD"}},
+		"range":      {"scaleDownIdleTimeInSeconds": 0},
+		"networking": nil,
+	} {
+		in := map[string]any{"clusterIdentifier": "merge", "slurmConfiguration": body}
+		if body == nil {
+			in = map[string]any{"clusterIdentifier": "merge", "networking": map[string]any{"securityGroupIds": []any{"sg-1"}}}
+		}
+		if r := h.json1("pcs", "UpdateCluster", in); r.status != 400 || r.code() != "ValidationException" {
+			t.Fatalf("%s accepted: %d %s", name, r.status, r.raw)
+		}
+	}
+	// Documented rule: every group and queue must be ACTIVE first.
+	group := pcsGroupInput("merge", "busy")
+	expect(t, h.json1("pcs", "CreateComputeNodeGroup", group), 200, "")
+	expect(t, h.json1("pcs", "UpdateCluster", update), 400, "ConflictException")
 }
 
 func TestServerlessRepositoryApplicationsAndPolicies(t *testing.T) {

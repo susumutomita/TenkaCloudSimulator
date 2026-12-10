@@ -58,6 +58,9 @@ type Config struct {
 	// ValidateRDSPrivatePostgres is optional trusted native EC2 composition.
 	// Run only for authorized, explicitly private standalone PostgreSQL writes.
 	ValidateRDSPrivatePostgres func(context.Context, *sql.Tx, RDSPrivatePostgresRefs) error
+	// ValidatePCS checks the subnets, security groups and instance profile of a
+	// PCS write in the native EC2 and IAM stores, inside the writing transaction.
+	ValidatePCS func(context.Context, *sql.Tx, PCSReferences) error
 }
 
 // binding joins one reviewed specification with its official model.
