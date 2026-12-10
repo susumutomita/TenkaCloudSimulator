@@ -375,6 +375,10 @@ Resource Explorer の `Search` と `ListResources` は、リクエスト時に�
 
 AWS catalog は SAR のアプリケーション行に加え、SQLite の `aws_sar_versions` にアプリケーションごとのバージョンを保存する。`CreateApplication` は最初のバージョンを同じトランザクションで作成し、`CreateApplicationVersion` は SemVer と JSON/YAML の `TemplateBody` を検証してから `ParameterDefinitions` と `RequiredCapabilities` を導出して保存する（本文は保持しない）。解釈できないテンプレート、S3 URL、重複バージョン、上限超過は何も保存せず拒否する。アプリケーション削除はバージョンを連鎖削除する。シミュレーターの CloudFormation には change set もテンプレート URL もないため、`CreateCloudFormationChangeSet` / `CreateCloudFormationTemplate` / `GetCloudFormationTemplate` は 501 のままで、実在しない識別子は返さない。[範囲と制限](../aws-serverlessrepo.md)
 
+### Resilience Hub のアプリケーションバージョン
+
+AWS catalog は Resilience Hub のポリシー行とアプリケーション行に加え、SQLite の `aws_resiliencehub_versions` にアプリケーションごとのドラフト（identifier 0）と公開済みバージョン（1 から連番）を保存する。`PutDraftAppVersionTemplate` は API リファレンスが列挙するメンバーだけを持つ JSON のトポロジーテンプレートを検証してそのまま保存し、`PublishAppVersion` は同じ書き込みトランザクションの中でドラフトと次の番号を読んで不変のコピーを作る。認可はアプリケーション ARN に対して参照より先に行い、認可後に削除・置換されたアプリケーションへは書き込まない。アプリケーション削除はバージョンを連鎖削除する。評価（assessment）は実リソースの構成と非公開の規則から RTO/RPO を推定する処理であり、ローカルで結果を作ると架空のデータになるため、`StartAppAssessment` などは 501 のままにしている。[操作と制限](../aws-resilience-hub.md)
+
 ### Well-Architected workload reviews
 
 The AWS catalog binds regional custom lens ARNs and its existing workload rows in SQLite. Import validates the supplied schema and ordered risk rules, publication enables attachment, and each answer updates its workload risk counts inside the same transaction. A milestone copies the historical workload, lens definition and answers. Later edits, disassociation and lens removal preserve that copy. [Scope and API workflow](../wellarchitected-custom-lenses.md)

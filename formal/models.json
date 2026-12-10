@@ -54606,6 +54606,176 @@
           "expect_invariant": "ActivityTokenSingleUse"
         }
       ]
+    },
+    {
+      "id": "ResilienceHubAppVersions",
+      "model": "formal/ResilienceHubAppVersions.tla",
+      "config": "formal/ResilienceHubAppVersions.cfg",
+      "bounds": "One application in one Region that can be created, deleted and created again, two templates, a limit of two published versions, and the actions store draft and publish, each with an independent authorization outcome and, for a draft, a validation outcome.",
+      "properties": [
+        "TypeOK",
+        "PublishedFromDraft",
+        "PublishedBound",
+        "RefusedWriteFrame",
+        "DraftLeavesPublished",
+        "PublishCopiesDraft",
+        "NoVersionsWithoutApp"
+      ],
+      "limits": "The finite model checks that a refused write changes nothing, that a publish copies the draft and keeps it, that storing a draft leaves published versions alone, that nothing is published without a draft or beyond the limit and that a deleted application keeps no draft or version. It abstracts template parsing and quotas, version names, the byte budget, HTTP, SQLite, pagination and time filters, Region isolation, concurrency and the console, which native tests, the SDK fixture and script and the panel unit test exercise. It is bounded model checking, not a proof of the implementation.",
+      "source_scope": [
+        "internal/aws/catalog/resiliencehub_versions.go",
+        "internal/aws/catalog/resiliencehub_versions_test.go",
+        "internal/aws/catalog/services_ops.go",
+        "internal/aws/catalog/services_ops_test.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/resiliencehub.json",
+        "internal/server/apidocs/catalog/resiliencehub.json",
+        "internal/server/apidocs/catalog/index.json",
+        "test/e2e/catalog_fixtures/resiliencehub.json",
+        "test/e2e/resiliencehub_versions.py",
+        "tools/console/src/resiliencehub-versions.jsx",
+        "tools/console/src/resiliencehub-versions.mjs",
+        "tools/console/src/catalog.jsx",
+        "tools/console/test/resiliencehub-versions.test.mjs",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "PublishWithoutDraft",
+          "edits": [
+            {
+              "old": "LET ok == app=\"live\" /\\ allowed /\\ draft # None /\\ Len(published) < MaxPublished",
+              "new": "LET ok == app=\"live\" /\\ allowed /\\ Len(published) < MaxPublished",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PublishedFromDraft"
+        },
+        {
+          "id": "PublishBeyondLimit",
+          "edits": [
+            {
+              "old": "LET ok == app=\"live\" /\\ allowed /\\ draft # None /\\ Len(published) < MaxPublished",
+              "new": "LET ok == app=\"live\" /\\ allowed /\\ draft # None",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PublishedBound"
+        },
+        {
+          "id": "StoreDeniedDraft",
+          "edits": [
+            {
+              "old": "LET ok == app=\"live\" /\\ allowed /\\ valid",
+              "new": "LET ok == app=\"live\" /\\ valid",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedWriteFrame"
+        },
+        {
+          "id": "StoreInvalidDraft",
+          "edits": [
+            {
+              "old": "LET ok == app=\"live\" /\\ allowed /\\ valid",
+              "new": "LET ok == app=\"live\" /\\ allowed",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedWriteFrame"
+        },
+        {
+          "id": "PublishWhenDenied",
+          "edits": [
+            {
+              "old": "LET ok == app=\"live\" /\\ allowed /\\ draft # None /\\ Len(published) < MaxPublished",
+              "new": "LET ok == app=\"live\" /\\ draft # None /\\ Len(published) < MaxPublished",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedWriteFrame"
+        },
+        {
+          "id": "DraftRewritesRelease",
+          "edits": [
+            {
+              "old": "/\\ published'=published",
+              "new": "/\\ published'=IF ok /\\ Len(published) > 0 THEN [published EXCEPT ![Len(published)]=t] ELSE published",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DraftLeavesPublished"
+        },
+        {
+          "id": "PublishClearsDraft",
+          "edits": [
+            {
+              "old": "/\\ draft'=draft",
+              "new": "/\\ draft'=IF ok THEN None ELSE draft",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PublishCopiesDraft"
+        },
+        {
+          "id": "PublishReplacesRelease",
+          "edits": [
+            {
+              "old": "published'=IF ok THEN Append(published,draft) ELSE published",
+              "new": "published'=IF ok THEN <<draft>> ELSE published",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PublishCopiesDraft"
+        },
+        {
+          "id": "DeleteKeepsVersions",
+          "edits": [
+            {
+              "old": "/\\ draft'=None /\\ published' = << >>\n          /\\ priorDraft'=None",
+              "new": "/\\ draft'=None /\\ published'=published\n          /\\ priorDraft'=None",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoVersionsWithoutApp"
+        },
+        {
+          "id": "DeleteKeepsDraft",
+          "edits": [
+            {
+              "old": "/\\ draft'=None /\\ published' = << >>\n          /\\ priorDraft'=None",
+              "new": "/\\ draft'=draft /\\ published' = << >>\n          /\\ priorDraft'=None",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoVersionsWithoutApp"
+        },
+        {
+          "id": "StoreDraftWithoutApp",
+          "edits": [
+            {
+              "old": "LET ok == app=\"live\" /\\ allowed /\\ valid",
+              "new": "LET ok == allowed /\\ valid",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedWriteFrame"
+        },
+        {
+          "id": "StoreUnknownTemplate",
+          "edits": [
+            {
+              "old": "draft'=IF ok THEN t ELSE draft",
+              "new": "draft'=IF ok THEN t + 2 ELSE draft",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        }
+      ]
     }
   ]
 }
