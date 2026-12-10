@@ -520,7 +520,7 @@
  {
   "model": "fms",
   "official": 42,
-  "operations": 15,
+  "operations": 24,
   "protocol": "json",
   "title": "AWS Firewall Manager"
  },

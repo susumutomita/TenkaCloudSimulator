@@ -54606,6 +54606,198 @@
           "expect_invariant": "ActivityTokenSingleUse"
         }
       ]
+    },
+    {
+      "id": "FirewallManagerShieldPolicy",
+      "model": "formal/FirewallManagerShieldPolicy.tla",
+      "config": "formal/FirewallManagerShieldPolicy.cfg",
+      "bounds": "One team account, at most two successive local organizations, one default administrator association, one Shield Advanced subscription that can start and lapse, two local resources, one policy in audit or remediation mode with the account in or out of scope, allowed and denied callers, and one compliance read.",
+      "properties": [
+        "TypeOK",
+        "RefusedWriteFrame",
+        "NoInheritedPolicy",
+        "DisassociationClears",
+        "RemediationProtects",
+        "OnlyScopedRemediationProtects",
+        "ComplianceOnRead"
+      ],
+      "limits": "The finite model checks that refused administrator and policy writes change nothing, that an association does not carry policies into a later organization, that disassociation removes the policy and keeps protections, that only an in-scope remediation policy creates protections and then covers every local resource, and that a compliance read reports every resource while the subscription is not in force. It abstracts the HTTP wire, SQLite, Regions, tags, pagination, the Shield Advanced protection quota and the console, which are exercised by native tests and SDK clients. It is not a proof of the Go code.",
+      "source_scope": [
+        "internal/aws/catalog/fms_admin.go",
+        "internal/aws/catalog/fms_policy.go",
+        "internal/aws/catalog/fms_compliance.go",
+        "internal/aws/catalog/fms_test.go",
+        "internal/aws/catalog/fms_boundaries_test.go",
+        "internal/aws/catalog/fms_faults_test.go",
+        "internal/aws/fms_resources.go",
+        "internal/aws/fms_resources_test.go",
+        "internal/server/fms_participant_test.go",
+        "internal/server/server.go",
+        "internal/aws/catalog/services_security2.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/models/fms.json",
+        "internal/aws/catalog/selection.json",
+        "test/e2e/catalog_fixtures/fms.json",
+        "test/e2e/aws_catalog_fixtures.py",
+        "test/e2e/fms_shield_policy.py",
+        "internal/aws/catalog/services_security2_test.go"
+      ],
+      "mutants": [
+        {
+          "id": "AssociateDespiteDeny",
+          "edits": [
+            {
+              "old": "fresh == allow /\\ org # 0 /\\ admin # org",
+              "new": "fresh == TRUE /\\ org # 0 /\\ admin # org",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedWriteFrame"
+        },
+        {
+          "id": "AssociateWithoutOrganization",
+          "edits": [
+            {
+              "old": "fresh == allow /\\ org # 0 /\\ admin # org",
+              "new": "fresh == allow /\\ TRUE /\\ admin # org",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedWriteFrame"
+        },
+        {
+          "id": "KeepPoliciesOfDeletedOrganization",
+          "edits": [
+            {
+              "old": "policy'=IF fresh THEN NoPolicy ELSE policy",
+              "new": "policy'=policy",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoInheritedPolicy"
+        },
+        {
+          "id": "DisassociateDespiteDeny",
+          "edits": [
+            {
+              "old": "gone == allow /\\ InForce",
+              "new": "gone == TRUE /\\ InForce",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedWriteFrame"
+        },
+        {
+          "id": "DisassociateKeepsPolicies",
+          "edits": [
+            {
+              "old": "policy'=IF gone THEN [mode |-> \"none\", scope |-> FALSE, org |-> 0] ELSE policy",
+              "new": "policy'=policy",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DisassociationClears"
+        },
+        {
+          "id": "PutDespiteDeny",
+          "edits": [
+            {
+              "old": "ok == allow /\\ InForce /\\ sub",
+              "new": "ok == TRUE /\\ InForce /\\ sub",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedWriteFrame"
+        },
+        {
+          "id": "PutWithoutAdministrator",
+          "edits": [
+            {
+              "old": "ok == allow /\\ InForce /\\ sub",
+              "new": "ok == allow /\\ TRUE /\\ sub",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedWriteFrame"
+        },
+        {
+          "id": "PutWithoutSubscription",
+          "edits": [
+            {
+              "old": "ok == allow /\\ InForce /\\ sub",
+              "new": "ok == allow /\\ InForce /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedWriteFrame"
+        },
+        {
+          "id": "SkipRemediation",
+          "edits": [
+            {
+              "old": "protected'=IF apply THEN protected \\cup resources ELSE protected",
+              "new": "protected'=protected",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RemediationProtects"
+        },
+        {
+          "id": "ProtectTargetOutsideTheStore",
+          "edits": [
+            {
+              "old": "protected'=IF apply THEN protected \\cup resources ELSE protected",
+              "new": "protected'=IF apply THEN protected \\cup resources \\cup {\"z\"} ELSE protected",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        },
+        {
+          "id": "RemediateOutOfScope",
+          "edits": [
+            {
+              "old": "apply == ok /\\ mode=\"remediate\" /\\ scope",
+              "new": "apply == ok /\\ mode=\"remediate\" /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OnlyScopedRemediationProtects"
+        },
+        {
+          "id": "AuditCreatesProtections",
+          "edits": [
+            {
+              "old": "apply == ok /\\ mode=\"remediate\" /\\ scope",
+              "new": "apply == ok /\\ TRUE /\\ scope",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OnlyScopedRemediationProtects"
+        },
+        {
+          "id": "DeleteDespiteDeny",
+          "edits": [
+            {
+              "old": "removed == allow /\\ InForce",
+              "new": "removed == TRUE /\\ InForce",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedWriteFrame"
+        },
+        {
+          "id": "ReportIgnoringLapsedSubscription",
+          "edits": [
+            {
+              "old": "shown'=(IF sub THEN resources \\ protected ELSE resources)",
+              "new": "shown'=(resources \\ protected)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ComplianceOnRead"
+        }
+      ]
     }
   ]
 }

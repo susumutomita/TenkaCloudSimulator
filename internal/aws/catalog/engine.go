@@ -70,7 +70,11 @@ type Config struct {
 	// ShieldResource reports whether a CloudFront distribution, Route 53 hosted
 	// zone or Application Load Balancer named by ARN exists in the native store.
 	ShieldResource func(ctx context.Context, tx *sql.Tx, kind, arn string) (bool, error)
-	KMSKey         func(ctx context.Context, tx *sql.Tx, region, key string) (arn string, exists, enabled bool, err error)
+	// FirewallManagerResources lists the ARNs of the native load balancers of a
+	// Region, or of the native CloudFront distributions, that a Firewall
+	// Manager policy of that resource type covers.
+	FirewallManagerResources func(ctx context.Context, tx *sql.Tx, resourceType, region string) ([]string, error)
+	KMSKey                   func(ctx context.Context, tx *sql.Tx, region, key string) (arn string, exists, enabled bool, err error)
 	// ValidateRDSPrivatePostgres is optional trusted native EC2 composition.
 	// Run only for authorized, explicitly private standalone PostgreSQL writes.
 	ValidateRDSPrivatePostgres func(context.Context, *sql.Tx, RDSPrivatePostgresRefs) error
@@ -280,6 +284,12 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == "shield" {
 			if _, err := db.Exec(shieldSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == "fms" {
+			// A Shield Advanced policy reads the Shield Advanced subscription.
+			if _, err := db.Exec(fmsSchema + shieldSchema); err != nil {
 				return nil, err
 			}
 		}
