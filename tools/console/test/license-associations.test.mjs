@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {associationRows, consumptionFacts, limitLabel, lmAll, lmCall, lmPage, lmPageLimit, lmPageSize, lmRequest, pagerNext, pagerPrevious,
-  pagerStart, panelReduce, panelStart, specificationInput, specificationRows, usageRows} from '../src/license-associations.mjs';
+  pagerStart, panelReduce, panelStart, readSpecifications, specificationInput, specificationRows, updateSpecifications, usageRows} from '../src/license-associations.mjs';
 
 // answering returns a fake fetch that serves each output in turn. A number is
 // an HTTP status with an empty body; an object with __status fails with it.
@@ -146,4 +146,45 @@ test('a successful write clears only the write error, and the lookup table belon
   assert.equal(panelReduce(state, {type: 'resource', resource: other}).specs, null, 'another resource never shows these configurations');
   assert.equal(panelReduce(state, {type: 'unknown'}), state);
   assert.equal(panelReduce(panelReduce(state, {type: 'failed', section: 'write', message: 'x'}), {type: 'failed', section: 'list', message: 'y'}).notice, '');
+});
+
+test('Associate and Disassociate write, then re-read the configurations of the trimmed resource for the lookup table', async () => {
+  for (const mode of ['add', 'remove']) {
+    const {request, calls} = answering(200, {LicenseSpecifications: mode === 'add' ? [{LicenseConfigurationArn: config}] : []});
+    const actions = [];
+    let written = 0;
+    // The table showed the resource's configurations from before the write.
+    let state = panelReduce(panelStart, {type: 'specs', resource: vm, rows: mode === 'add' ? [] : [{configuration: config, scope: ''}], truncated: false});
+    await updateSpecifications({request, region: 'us-east-1', mode, resource: ' ' + vm + ' ', configuration: config,
+      dispatch: action => { actions.push(action.type); state = panelReduce(state, action); }, notice: 'done', written: () => { written += 1; assert.equal(calls.length, 1); }});
+    assert.deepEqual(calls.map(call => call.options.headers['X-Amz-Target']),
+      ['AWSLicenseManager.UpdateLicenseSpecificationsForResource', 'AWSLicenseManager.ListLicenseSpecificationsForResource']);
+    assert.deepEqual(JSON.parse(calls[0].options.body), specificationInput(mode, vm, config));
+    assert.deepEqual(JSON.parse(calls[1].options.body), {ResourceArn: vm, MaxResults: lmPageSize});
+    assert.deepEqual(actions, ['written', 'specs']);
+    assert.equal(written, 1);
+    assert.equal(state.notice, 'done');
+    assert.deepEqual(state.specs, {resource: vm, rows: mode === 'add' ? [{configuration: config, scope: ''}] : [], truncated: false});
+  }
+});
+
+test('a failed re-read after a write clears the old configurations, and a failed write reports nothing and reads nothing', async () => {
+  const {request, calls} = answering(200, {__status: 500, message: 'storage'});
+  let state = panelReduce(panelStart, {type: 'specs', resource: vm, rows: [], truncated: false});
+  await updateSpecifications({request, region: 'us-east-1', mode: 'add', resource: vm, configuration: config, notice: 'Associated',
+    dispatch: action => { state = panelReduce(state, action); }});
+  assert.equal(calls.length, 2);
+  assert.equal(state.notice, 'Associated');
+  assert.equal(state.specs, null, 'the table from before the write is not shown');
+  assert.equal(state.errors.lookup, 'storage');
+  const refused = answering({__status: 400, message: 'The license configuration enforces a hard limit of 1 licenses.'});
+  const actions = [];
+  await assert.rejects(updateSpecifications({request: refused.request, region: 'us-east-1', mode: 'add', resource: vm, configuration: config, notice: 'Associated',
+    dispatch: action => actions.push(action), written: () => assert.fail('no refresh after a failed write')}), /hard limit of 1/);
+  assert.deepEqual(actions, []);
+  assert.equal(refused.calls.length, 1);
+  const lookup = answering({LicenseSpecifications: [{LicenseConfigurationArn: config, AmiAssociationScope: 'cross-account'}]});
+  const found = [];
+  await readSpecifications(lookup.request, 'us-east-1', vm, undefined, action => found.push(action));
+  assert.deepEqual(found, [{type: 'specs', resource: vm, rows: [{configuration: config, scope: 'cross-account'}], truncated: false}]);
 });

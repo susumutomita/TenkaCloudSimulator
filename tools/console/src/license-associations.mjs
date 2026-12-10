@@ -112,6 +112,30 @@ export function specificationInput(mode, resource, configuration) {
   return {ResourceArn: resource.trim(), [member]: [{LicenseConfigurationArn: configuration}]};
 }
 
+// readSpecifications reads every configuration of one resource and hands it
+// to the panel for that resource only.
+export async function readSpecifications(request, region, resource, signal, dispatch) {
+  const found = await lmAll(request, region, 'ListLicenseSpecificationsForResource', 'LicenseSpecifications', {ResourceArn: resource}, signal);
+  dispatch({type: 'specs', resource, rows: specificationRows(found.items), truncated: found.truncated});
+}
+
+// updateSpecifications associates or disassociates one resource and then
+// re-reads that resource's configurations, so the lookup table never shows a
+// state from before the write. A failed write throws before anything is
+// reported; a failed re-read is a lookup error, which clears the table.
+// written runs after the write, before the re-read.
+export async function updateSpecifications({request, region, mode, resource, configuration, signal, dispatch, notice, written = () => {}}) {
+  const target = resource.trim();
+  await lmCall(request, region, 'UpdateLicenseSpecificationsForResource', specificationInput(mode, target, configuration), signal);
+  dispatch({type: 'written', message: notice});
+  written();
+  try {
+    await readSpecifications(request, region, target, signal, dispatch);
+  } catch (cause) {
+    dispatch({type: 'failed', section: 'lookup', message: cause.message});
+  }
+}
+
 // limitLabel names the state of a configuration's count. A hard limit can be
 // exceeded too: LicenseCount may be lowered below the current consumption,
 // which only blocks new instances.

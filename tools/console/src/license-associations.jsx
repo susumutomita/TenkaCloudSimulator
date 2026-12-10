@@ -13,7 +13,7 @@ import StatusIndicator from '@cloudscape-design/components/status-indicator';
 import Table from '@cloudscape-design/components/table';
 import {useLocale} from './i18n.jsx';
 import {associationRows, consumptionFacts, limitLabel, lmAll, lmCall, lmPage, pagerNext, pagerPrevious, pagerStart, panelReduce, panelStart,
-  specificationInput, specificationRows, usageRows} from './license-associations.mjs';
+  readSpecifications, updateSpecifications, usageRows} from './license-associations.mjs';
 
 const exact = value => <code style={{overflowWrap: 'anywhere'}}>{value}</code>;
 
@@ -71,20 +71,12 @@ export default function LicenseAssociations({region, request, onPending}) {
       if (pending.current === controller) { pending.current = null; setBusy(false); onPending(false); }
     }
   }
-  async function readSpecs(target, signal) {
-    const found = await lmAll(request, region, 'ListLicenseSpecificationsForResource', 'LicenseSpecifications', {ResourceArn: target}, signal);
-    dispatch({type: 'specs', resource: target, rows: specificationRows(found.items), truncated: found.truncated});
-  }
   // A write refreshes the details and the configurations of the written
   // resource, so the lookup table never shows a state from before the write.
-  const update = mode => run('write', async signal => {
-    const target = resource.trim();
-    await lmCall(request, region, 'UpdateLicenseSpecificationsForResource', specificationInput(mode, target, config), signal);
-    dispatch({type: 'written', message: mode === 'add' ? t('Associated', '関連付けました') : t('Disassociated', '関連付けを解除しました')});
-    setPager(pagerStart()); setRevision(value => value + 1);
-    await readSpecs(target, signal).catch(cause => dispatch({type: 'failed', section: 'lookup', message: cause.message}));
-  });
-  const lookup = () => run('lookup', signal => readSpecs(resource.trim(), signal));
+  const update = mode => run('write', signal => updateSpecifications({request, region, mode, resource, configuration: config, signal, dispatch,
+    notice: mode === 'add' ? t('Associated', '関連付けました') : t('Disassociated', '関連付けを解除しました'),
+    written: () => { setPager(pagerStart()); setRevision(value => value + 1); }}));
+  const lookup = () => run('lookup', signal => readSpecifications(request, region, resource.trim(), signal, dispatch));
 
   const options = (configs?.items || []).map(item => ({value: item.LicenseConfigurationArn, label: item.Name, description: item.LicenseConfigurationArn}));
   const truncated = list => list?.truncated &&

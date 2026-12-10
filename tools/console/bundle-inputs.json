@@ -37543,12 +37543,12 @@
       "format": "esm"
     },
     "src/license-associations.mjs": {
-      "bytes": 6978,
+      "bytes": 8337,
       "imports": [],
       "format": "esm"
     },
     "src/license-associations.jsx": {
-      "bytes": 11715,
+      "bytes": 11235,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -48149,7 +48149,7 @@
           "bytesInOutput": 3265
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 62688
+          "bytesInOutput": 62689
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10339
@@ -48176,10 +48176,10 @@
           "bytesInOutput": 1393
         },
         "src/license-associations.jsx": {
-          "bytesInOutput": 8900
+          "bytesInOutput": 8620
         },
         "src/license-associations.mjs": {
-          "bytesInOutput": 3418
+          "bytesInOutput": 3943
         },
         "src/b2bi-jobs.jsx": {
           "bytesInOutput": 4531
@@ -48449,7 +48449,7 @@
           "bytesInOutput": 5092
         },
         "src/beanstalk-environments.jsx": {
-          "bytesInOutput": 7635
+          "bytesInOutput": 7636
         },
         "src/beanstalk-environments.mjs": {
           "bytesInOutput": 2920
@@ -48686,7 +48686,7 @@
           "bytesInOutput": 10104
         }
       },
-      "bytes": 3858476
+      "bytes": 3858723
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
