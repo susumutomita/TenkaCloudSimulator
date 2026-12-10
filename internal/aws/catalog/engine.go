@@ -260,6 +260,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == "ram" {
+			if err := e.initRAM(); err != nil {
+				return nil, err
+			}
+		}
 		if spec.Model == erModel {
 			if _, err := db.Exec(erSchemaSQL); err != nil {
 				return nil, err

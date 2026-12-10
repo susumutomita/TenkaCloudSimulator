@@ -55098,6 +55098,118 @@
           "expect_invariant": "PassRoleRequired"
         }
       ]
+    },
+    {
+      "id": "ResourceShareInvitations",
+      "model": "formal/ResourceShareInvitations.tla",
+      "config": "formal/ResourceShareInvitations.cfg",
+      "bounds": "One resource share with two principal accounts (the simulator account and another account), at most one pending invitation, answers accepted or rejected, valid and invalid requests, and share deletion.",
+      "properties": [
+        "TypeOK",
+        "RefusedFrame",
+        "InvitationMatchesAssociation",
+        "ForeignInvitationUnanswered",
+        "AnswerOnce",
+        "PendingQuota"
+      ],
+      "limits": "The finite model checks that an invitation exists exactly while its principal is associated, that only the simulator account can answer and only once, the pending-invitation quota and that a refused call changes nothing. It does not model Regions, which native tests check. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination and the frontend, which are exercised by native tests and SDK clients, and it does not prove the implementation.",
+      "source_scope": [
+        "internal/aws/catalog/ram.go",
+        "internal/aws/catalog/ram_test.go",
+        "internal/aws/catalog/services_security.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/ram.json",
+        "test/e2e/catalog_fixtures/ram.json",
+        "test/e2e/ram_invitations.py",
+        "tools/console/src/ram-sharing.jsx",
+        "tools/console/src/ram-sharing.mjs",
+        "tools/console/src/catalog.jsx",
+        "tools/console/test/ram-sharing.test.mjs",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "KeepInvitationOnDisassociate",
+          "edits": [
+            {
+              "old": "inv'=IF good THEN [inv EXCEPT ![p]=\"none\"] ELSE inv",
+              "new": "inv'=inv",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "InvitationMatchesAssociation"
+        },
+        {
+          "id": "SkipInvitationOnAssociate",
+          "edits": [
+            {
+              "old": "inv'=IF good /\\ fresh THEN [inv EXCEPT ![p]=\"PENDING\"] ELSE inv",
+              "new": "inv'=inv",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "InvitationMatchesAssociation"
+        },
+        {
+          "id": "KeepInvitationOnShareDelete",
+          "edits": [
+            {
+              "old": "/\\ assoc'={} /\\ inv'=Baseline /\\ final'=Baseline",
+              "new": "/\\ assoc'={} /\\ inv'=inv /\\ final'=Baseline",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "InvitationMatchesAssociation"
+        },
+        {
+          "id": "AnswerAnotherAccountsInvitation",
+          "edits": [
+            {
+              "old": "good == valid /\\ p=\"self\" /\\ inv[p]=\"PENDING\"",
+              "new": "good == valid /\\ inv[p]=\"PENDING\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ForeignInvitationUnanswered"
+        },
+        {
+          "id": "AnswerTwice",
+          "edits": [
+            {
+              "old": "good == valid /\\ p=\"self\" /\\ inv[p]=\"PENDING\"",
+              "new": "good == valid /\\ p=\"self\" /\\ inv[p]#\"none\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AnswerOnce"
+        },
+        {
+          "id": "IgnorePendingQuota",
+          "edits": [
+            {
+              "old": "good == valid /\\ (~fresh \\/ Pending(inv) < 1)",
+              "new": "good == valid",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PendingQuota"
+        },
+        {
+          "id": "CommitRefusedAssociation",
+          "edits": [
+            {
+              "old": "/\\ assoc'=IF good THEN assoc \\cup {p} ELSE assoc",
+              "new": "/\\ assoc'=assoc \\cup {p}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        }
+      ]
     }
   ]
 }
