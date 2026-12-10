@@ -28,13 +28,17 @@
   {"op": "update_answer", "args": {"WorkloadId": "${workload}", "LensAlias": "${lens}", "QuestionId": "inspections", "SelectedChoices": ["schedule", "evidence"], "Notes": "after"}, "expect": {"Answer.Risk": "NONE"}},
   {"op": "get_milestone", "args": {"WorkloadId": "${workload}", "MilestoneNumber": 1}, "expect": {"Milestone.Workload.WorkloadName": "fixture-shop", "Milestone.MilestoneName": "Initial inspection"}},
   {"op": "list_milestones", "args": {"WorkloadId": "${workload}"}, "expect": {"MilestoneSummaries#count": 1}},
-  {"op": "get_answer", "args": {"WorkloadId": "${workload}", "LensAlias": "${lens}", "QuestionId": "inspections", "MilestoneNumber": 1}, "expect": {"Answer.Risk": "HIGH", "Answer.Notes": "before"}}
+  {"op": "get_answer", "args": {"WorkloadId": "${workload}", "LensAlias": "${lens}", "QuestionId": "inspections", "MilestoneNumber": 1}, "expect": {"Answer.Risk": "HIGH", "Answer.Notes": "before"}},
+  {"op": "disassociate_lenses", "args": {"WorkloadId": "${workload}", "LensAliases": ["${lens}"]}},
+  {"op": "list_lens_reviews", "args": {"WorkloadId": "${workload}"}, "expect": {"LensReviewSummaries#count": 0}}
  ],
  "isolation": [
   {"op": "list_workloads", "args": {}, "expect": {"WorkloadSummaries#count": 0}},
   {"op": "list_lenses", "args": {}, "expect": {"LensSummaries#count": 0}}
  ],
  "after_restart": [
+  {"op": "list_lens_reviews", "args": {"WorkloadId": "${workload}"}, "expect": {"LensReviewSummaries#count": 0}},
+  {"op": "associate_lenses", "args": {"WorkloadId": "${workload}", "LensAliases": ["${lens}"]}},
   {"op": "get_workload", "args": {"WorkloadId": "${workload}"}, "expect": {"Workload.Notes": "Reviewed with the team", "Workload.Tags": {"k": "v"}}},
   {"op": "get_answer", "args": {"WorkloadId": "${workload}", "LensAlias": "${lens}", "QuestionId": "inspections"}, "expect": {"Answer.Risk": "NONE", "Answer.SelectedChoices": ["schedule", "evidence"], "Answer.Notes": "after"}},
   {"op": "get_answer", "args": {"WorkloadId": "${workload}", "LensAlias": "${lens}", "QuestionId": "inspections", "MilestoneNumber": 1}, "expect": {"Answer.Risk": "HIGH", "Answer.Notes": "before"}}

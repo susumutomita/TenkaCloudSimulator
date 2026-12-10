@@ -48722,10 +48722,11 @@
         "FirstSnapshot",
         "DistinctMilestones",
         "CleanReassociation",
+        "RestoreReassociation",
         "Cleanup",
         "PositiveOperations"
       ],
-      "limits": "The model represents the successful operation sequence and refused local commits. SQLite constraints, actual IAM, risk expression parsing, concurrent interleavings within a team, paging, exact wire shapes, quotas, and restart require native or external client tests.",
+      "limits": "The model represents the successful operation sequence, atomic moves between current and detached answers, and refused local commits. SQLite constraints, actual IAM, risk expression parsing, concurrent interleavings within a team, paging, exact wire shapes, quotas, and restart require native or external client tests.",
       "source_scope": [
         "internal/aws/catalog/engine.go",
         "internal/aws/catalog/semantics.go",
@@ -48870,19 +48871,41 @@
           "id": "PreserveDetachedAnswers",
           "edits": [
             {
-              "old": "k=9 -> [x EXCEPT !.attached=FALSE, !.answer=Blank]",
-              "new": "k=9 -> [x EXCEPT !.attached=FALSE]",
+              "old": "k=9 -> [x EXCEPT !.attached=FALSE, !.answer=Blank, !.saved=x.answer]",
+              "new": "k=9 -> [x EXCEPT !.attached=FALSE, !.saved=x.answer]",
               "count": 1
             }
           ],
           "expect_invariant": "CleanReassociation"
         },
         {
+          "id": "DropDetachedAnswers",
+          "edits": [
+            {
+              "old": "k=9 -> [x EXCEPT !.attached=FALSE, !.answer=Blank, !.saved=x.answer]",
+              "new": "k=9 -> [x EXCEPT !.attached=FALSE, !.answer=Blank, !.saved=Blank]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RestoreReassociation"
+        },
+        {
+          "id": "RestoreEmptyAnswers",
+          "edits": [
+            {
+              "old": "k=10 -> [x EXCEPT !.attached=TRUE, !.answer=x.saved, !.saved=Blank]",
+              "new": "k=10 -> [x EXCEPT !.attached=TRUE, !.answer=Blank, !.saved=Blank]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RestoreReassociation"
+        },
+        {
           "id": "EraseHistoryOnLensRemoval",
           "edits": [
             {
-              "old": "k=12 -> [x EXCEPT !.lens=\"none\"]",
-              "new": "k=12 -> [x EXCEPT !.lens=\"none\", !.marks= <<>>]",
+              "old": "k=12 -> [x EXCEPT !.lens=\"none\", !.saved=Blank]",
+              "new": "k=12 -> [x EXCEPT !.lens=\"none\", !.saved=Blank, !.marks= <<>>]",
               "count": 1
             }
           ],
