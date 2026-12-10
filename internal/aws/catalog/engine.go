@@ -77,6 +77,9 @@ type Config struct {
 	// ValidatePCS checks the subnets, security groups and instance profile of a
 	// PCS write in the native EC2 and IAM stores, inside the writing transaction.
 	ValidatePCS func(context.Context, *sql.Tx, PCSReferences) error
+	// ServiceCatalogStacks creates and deletes the local CloudFormation
+	// stacks of AWS Service Catalog provisioned products. nil refuses them.
+	ServiceCatalogStacks *ServiceCatalogStacks
 }
 
 // binding joins one reviewed specification with its official model.
@@ -210,6 +213,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == "acm-pca" {
 			if _, err := db.Exec(pcaSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == "servicecatalog" {
+			if _, err := db.Exec(scSchema); err != nil {
 				return nil, err
 			}
 		}

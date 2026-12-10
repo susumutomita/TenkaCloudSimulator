@@ -1,11 +1,155 @@
 {
  "components": {
   "schemas": {
+   "AccessLevelFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "Key": {
+      "enum": [
+       "Account",
+       "Role",
+       "User"
+      ],
+      "type": "string"
+     },
+     "Value": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "AssociatePrincipalWithPortfolioInput": {
+    "additionalProperties": false,
+    "properties": {
+     "AcceptLanguage": {
+      "maxLength": 100,
+      "type": "string"
+     },
+     "PortfolioId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "PrincipalARN": {
+      "maxLength": 1000,
+      "minLength": 1,
+      "type": "string"
+     },
+     "PrincipalType": {
+      "enum": [
+       "IAM",
+       "IAM_PATTERN"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "PortfolioId",
+     "PrincipalARN",
+     "PrincipalType"
+    ],
+    "type": "object"
+   },
+   "AssociatePrincipalWithPortfolioOutput": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+   },
+   "AssociateProductWithPortfolioInput": {
+    "additionalProperties": false,
+    "properties": {
+     "AcceptLanguage": {
+      "maxLength": 100,
+      "type": "string"
+     },
+     "PortfolioId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ProductId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "SourcePortfolioId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ProductId",
+     "PortfolioId"
+    ],
+    "type": "object"
+   },
+   "AssociateProductWithPortfolioOutput": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+   },
    "BudgetDetail": {
     "additionalProperties": false,
     "properties": {
      "BudgetName": {
       "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "CloudWatchDashboard": {
+    "additionalProperties": false,
+    "properties": {
+     "Name": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "CodeStarParameters": {
+    "additionalProperties": false,
+    "properties": {
+     "ArtifactPath": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Branch": {
+      "maxLength": 250,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ConnectionArn": {
+      "maxLength": 1224,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Repository": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ConnectionArn",
+     "Repository",
+     "Branch",
+     "ArtifactPath"
+    ],
+    "type": "object"
+   },
+   "ConstraintSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "Description": {
+      "maxLength": 2000,
+      "type": "string"
+     },
+     "Type": {
+      "maxLength": 1024,
       "minLength": 1,
       "type": "string"
      }
@@ -69,6 +213,151 @@
     },
     "type": "object"
    },
+   "CreateProductInput": {
+    "additionalProperties": false,
+    "properties": {
+     "AcceptLanguage": {
+      "maxLength": 100,
+      "type": "string"
+     },
+     "Description": {
+      "maxLength": 8191,
+      "type": "string"
+     },
+     "Distributor": {
+      "maxLength": 8191,
+      "type": "string"
+     },
+     "IdempotencyToken": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Name": {
+      "maxLength": 8191,
+      "type": "string"
+     },
+     "Owner": {
+      "maxLength": 8191,
+      "type": "string"
+     },
+     "ProductType": {
+      "enum": [
+       "CLOUD_FORMATION_TEMPLATE",
+       "MARKETPLACE",
+       "TERRAFORM_OPEN_SOURCE",
+       "TERRAFORM_CLOUD",
+       "EXTERNAL"
+      ],
+      "maxLength": 8191,
+      "type": "string"
+     },
+     "ProvisioningArtifactParameters": {
+      "$ref": "#/components/schemas/ProvisioningArtifactProperties"
+     },
+     "SourceConnection": {
+      "$ref": "#/components/schemas/SourceConnection"
+     },
+     "SupportDescription": {
+      "maxLength": 8191,
+      "type": "string"
+     },
+     "SupportEmail": {
+      "maxLength": 254,
+      "type": "string"
+     },
+     "SupportUrl": {
+      "maxLength": 2083,
+      "type": "string"
+     },
+     "Tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "maxItems": 20,
+      "type": "array"
+     }
+    },
+    "required": [
+     "Name",
+     "Owner",
+     "ProductType",
+     "IdempotencyToken"
+    ],
+    "type": "object"
+   },
+   "CreateProductOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "ProductViewDetail": {
+      "$ref": "#/components/schemas/ProductViewDetail"
+     },
+     "ProvisioningArtifactDetail": {
+      "$ref": "#/components/schemas/ProvisioningArtifactDetail"
+     },
+     "Tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "maxItems": 50,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "CreateProvisioningArtifactInput": {
+    "additionalProperties": false,
+    "properties": {
+     "AcceptLanguage": {
+      "maxLength": 100,
+      "type": "string"
+     },
+     "IdempotencyToken": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Parameters": {
+      "$ref": "#/components/schemas/ProvisioningArtifactProperties"
+     },
+     "ProductId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ProductId",
+     "Parameters",
+     "IdempotencyToken"
+    ],
+    "type": "object"
+   },
+   "CreateProvisioningArtifactOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "Info": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "maxProperties": 100,
+      "minProperties": 1,
+      "type": "object"
+     },
+     "ProvisioningArtifactDetail": {
+      "$ref": "#/components/schemas/ProvisioningArtifactDetail"
+     },
+     "Status": {
+      "enum": [
+       "AVAILABLE",
+       "CREATING",
+       "FAILED"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "DeletePortfolioInput": {
     "additionalProperties": false,
     "properties": {
@@ -88,6 +377,58 @@
     "type": "object"
    },
    "DeletePortfolioOutput": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+   },
+   "DeleteProductInput": {
+    "additionalProperties": false,
+    "properties": {
+     "AcceptLanguage": {
+      "maxLength": 100,
+      "type": "string"
+     },
+     "Id": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "Id"
+    ],
+    "type": "object"
+   },
+   "DeleteProductOutput": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+   },
+   "DeleteProvisioningArtifactInput": {
+    "additionalProperties": false,
+    "properties": {
+     "AcceptLanguage": {
+      "maxLength": 100,
+      "type": "string"
+     },
+     "ProductId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ProvisioningArtifactId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ProductId",
+     "ProvisioningArtifactId"
+    ],
+    "type": "object"
+   },
+   "DeleteProvisioningArtifactOutput": {
     "additionalProperties": false,
     "properties": {},
     "type": "object"
@@ -138,6 +479,483 @@
     },
     "type": "object"
    },
+   "DescribeProductAsAdminInput": {
+    "additionalProperties": false,
+    "properties": {
+     "AcceptLanguage": {
+      "maxLength": 100,
+      "type": "string"
+     },
+     "Id": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Name": {
+      "maxLength": 8191,
+      "type": "string"
+     },
+     "SourcePortfolioId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "DescribeProductAsAdminOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "Budgets": {
+      "items": {
+       "$ref": "#/components/schemas/BudgetDetail"
+      },
+      "type": "array"
+     },
+     "ProductViewDetail": {
+      "$ref": "#/components/schemas/ProductViewDetail"
+     },
+     "ProvisioningArtifactSummaries": {
+      "items": {
+       "$ref": "#/components/schemas/ProvisioningArtifactSummary"
+      },
+      "type": "array"
+     },
+     "TagOptions": {
+      "items": {
+       "$ref": "#/components/schemas/TagOptionDetail"
+      },
+      "type": "array"
+     },
+     "Tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "maxItems": 50,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "DescribeProductInput": {
+    "additionalProperties": false,
+    "properties": {
+     "AcceptLanguage": {
+      "maxLength": 100,
+      "type": "string"
+     },
+     "Id": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Name": {
+      "maxLength": 8191,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "DescribeProductOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "Budgets": {
+      "items": {
+       "$ref": "#/components/schemas/BudgetDetail"
+      },
+      "type": "array"
+     },
+     "LaunchPaths": {
+      "items": {
+       "$ref": "#/components/schemas/LaunchPath"
+      },
+      "type": "array"
+     },
+     "ProductViewSummary": {
+      "$ref": "#/components/schemas/ProductViewSummary"
+     },
+     "ProvisioningArtifacts": {
+      "items": {
+       "$ref": "#/components/schemas/ProvisioningArtifact"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "DescribeProvisionedProductInput": {
+    "additionalProperties": false,
+    "properties": {
+     "AcceptLanguage": {
+      "maxLength": 100,
+      "type": "string"
+     },
+     "Id": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Name": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "DescribeProvisionedProductOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "CloudWatchDashboards": {
+      "items": {
+       "$ref": "#/components/schemas/CloudWatchDashboard"
+      },
+      "type": "array"
+     },
+     "ProvisionedProductDetail": {
+      "$ref": "#/components/schemas/ProvisionedProductDetail"
+     }
+    },
+    "type": "object"
+   },
+   "DescribeProvisioningArtifactInput": {
+    "additionalProperties": false,
+    "properties": {
+     "AcceptLanguage": {
+      "maxLength": 100,
+      "type": "string"
+     },
+     "IncludeProvisioningArtifactParameters": {
+      "type": "boolean"
+     },
+     "ProductId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ProductName": {
+      "maxLength": 8191,
+      "type": "string"
+     },
+     "ProvisioningArtifactId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ProvisioningArtifactName": {
+      "maxLength": 8192,
+      "type": "string"
+     },
+     "Verbose": {
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "DescribeProvisioningArtifactOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "Info": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "maxProperties": 100,
+      "minProperties": 1,
+      "type": "object"
+     },
+     "ProvisioningArtifactDetail": {
+      "$ref": "#/components/schemas/ProvisioningArtifactDetail"
+     },
+     "ProvisioningArtifactParameters": {
+      "items": {
+       "$ref": "#/components/schemas/ProvisioningArtifactParameter"
+      },
+      "type": "array"
+     },
+     "Status": {
+      "enum": [
+       "AVAILABLE",
+       "CREATING",
+       "FAILED"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "DescribeRecordInput": {
+    "additionalProperties": false,
+    "properties": {
+     "AcceptLanguage": {
+      "maxLength": 100,
+      "type": "string"
+     },
+     "Id": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "PageSize": {
+      "maximum": 20,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "PageToken": {
+      "maxLength": 2024,
+      "type": "string"
+     }
+    },
+    "required": [
+     "Id"
+    ],
+    "type": "object"
+   },
+   "DescribeRecordOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "NextPageToken": {
+      "maxLength": 2024,
+      "type": "string"
+     },
+     "RecordDetail": {
+      "$ref": "#/components/schemas/RecordDetail"
+     },
+     "RecordOutputs": {
+      "items": {
+       "$ref": "#/components/schemas/RecordOutput"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "DisassociatePrincipalFromPortfolioInput": {
+    "additionalProperties": false,
+    "properties": {
+     "AcceptLanguage": {
+      "maxLength": 100,
+      "type": "string"
+     },
+     "PortfolioId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "PrincipalARN": {
+      "maxLength": 1000,
+      "minLength": 1,
+      "type": "string"
+     },
+     "PrincipalType": {
+      "enum": [
+       "IAM",
+       "IAM_PATTERN"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "PortfolioId",
+     "PrincipalARN"
+    ],
+    "type": "object"
+   },
+   "DisassociatePrincipalFromPortfolioOutput": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+   },
+   "DisassociateProductFromPortfolioInput": {
+    "additionalProperties": false,
+    "properties": {
+     "AcceptLanguage": {
+      "maxLength": 100,
+      "type": "string"
+     },
+     "PortfolioId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ProductId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ProductId",
+     "PortfolioId"
+    ],
+    "type": "object"
+   },
+   "DisassociateProductFromPortfolioOutput": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+   },
+   "LastSync": {
+    "additionalProperties": false,
+    "properties": {
+     "LastSuccessfulSyncProvisioningArtifactId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "LastSuccessfulSyncTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "LastSyncStatus": {
+      "enum": [
+       "SUCCEEDED",
+       "FAILED"
+      ],
+      "type": "string"
+     },
+     "LastSyncStatusMessage": {
+      "type": "string"
+     },
+     "LastSyncTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     }
+    },
+    "type": "object"
+   },
+   "LaunchPath": {
+    "additionalProperties": false,
+    "properties": {
+     "Id": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Name": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "LaunchPathSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "ConstraintSummaries": {
+      "items": {
+       "$ref": "#/components/schemas/ConstraintSummary"
+      },
+      "type": "array"
+     },
+     "Id": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Name": {
+      "type": "string"
+     },
+     "Tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "maxItems": 50,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "ListLaunchPathsInput": {
+    "additionalProperties": false,
+    "properties": {
+     "AcceptLanguage": {
+      "maxLength": 100,
+      "type": "string"
+     },
+     "PageSize": {
+      "maximum": 20,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "PageToken": {
+      "maxLength": 2024,
+      "type": "string"
+     },
+     "ProductId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ProductId"
+    ],
+    "type": "object"
+   },
+   "ListLaunchPathsOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "LaunchPathSummaries": {
+      "items": {
+       "$ref": "#/components/schemas/LaunchPathSummary"
+      },
+      "type": "array"
+     },
+     "NextPageToken": {
+      "maxLength": 2024,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListPortfoliosForProductInput": {
+    "additionalProperties": false,
+    "properties": {
+     "AcceptLanguage": {
+      "maxLength": 100,
+      "type": "string"
+     },
+     "PageSize": {
+      "maximum": 100,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "PageToken": {
+      "maxLength": 2024,
+      "type": "string"
+     },
+     "ProductId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ProductId"
+    ],
+    "type": "object"
+   },
+   "ListPortfoliosForProductOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "NextPageToken": {
+      "maxLength": 2024,
+      "type": "string"
+     },
+     "PortfolioDetails": {
+      "items": {
+       "$ref": "#/components/schemas/PortfolioDetail"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
    "ListPortfoliosInput": {
     "additionalProperties": false,
     "properties": {
@@ -169,6 +987,113 @@
        "$ref": "#/components/schemas/PortfolioDetail"
       },
       "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "ListPrincipalsForPortfolioInput": {
+    "additionalProperties": false,
+    "properties": {
+     "AcceptLanguage": {
+      "maxLength": 100,
+      "type": "string"
+     },
+     "PageSize": {
+      "maximum": 20,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "PageToken": {
+      "maxLength": 2024,
+      "type": "string"
+     },
+     "PortfolioId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "PortfolioId"
+    ],
+    "type": "object"
+   },
+   "ListPrincipalsForPortfolioOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "NextPageToken": {
+      "maxLength": 2024,
+      "type": "string"
+     },
+     "Principals": {
+      "items": {
+       "$ref": "#/components/schemas/Principal"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "ListProvisioningArtifactsInput": {
+    "additionalProperties": false,
+    "properties": {
+     "AcceptLanguage": {
+      "maxLength": 100,
+      "type": "string"
+     },
+     "ProductId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ProductId"
+    ],
+    "type": "object"
+   },
+   "ListProvisioningArtifactsOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "NextPageToken": {
+      "maxLength": 2024,
+      "type": "string"
+     },
+     "ProvisioningArtifactDetails": {
+      "items": {
+       "$ref": "#/components/schemas/ProvisioningArtifactDetail"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "ParameterConstraints": {
+    "additionalProperties": false,
+    "properties": {
+     "AllowedPattern": {
+      "type": "string"
+     },
+     "AllowedValues": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "ConstraintDescription": {
+      "type": "string"
+     },
+     "MaxLength": {
+      "type": "string"
+     },
+     "MaxValue": {
+      "type": "string"
+     },
+     "MinLength": {
+      "type": "string"
+     },
+     "MinValue": {
+      "type": "string"
      }
     },
     "type": "object"
@@ -206,6 +1131,786 @@
       "maxLength": 50,
       "minLength": 1,
       "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "Principal": {
+    "additionalProperties": false,
+    "properties": {
+     "PrincipalARN": {
+      "maxLength": 1000,
+      "minLength": 1,
+      "type": "string"
+     },
+     "PrincipalType": {
+      "enum": [
+       "IAM",
+       "IAM_PATTERN"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ProductViewDetail": {
+    "additionalProperties": false,
+    "properties": {
+     "CreatedTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "ProductARN": {
+      "maxLength": 150,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ProductViewSummary": {
+      "$ref": "#/components/schemas/ProductViewSummary"
+     },
+     "SourceConnection": {
+      "$ref": "#/components/schemas/SourceConnectionDetail"
+     },
+     "Status": {
+      "enum": [
+       "AVAILABLE",
+       "CREATING",
+       "FAILED"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ProductViewSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "Distributor": {
+      "type": "string"
+     },
+     "HasDefaultPath": {
+      "type": "boolean"
+     },
+     "Id": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Name": {
+      "maxLength": 8191,
+      "type": "string"
+     },
+     "Owner": {
+      "maxLength": 8191,
+      "type": "string"
+     },
+     "ProductId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ShortDescription": {
+      "maxLength": 8191,
+      "type": "string"
+     },
+     "SupportDescription": {
+      "maxLength": 8191,
+      "type": "string"
+     },
+     "SupportEmail": {
+      "maxLength": 254,
+      "type": "string"
+     },
+     "SupportUrl": {
+      "maxLength": 2083,
+      "type": "string"
+     },
+     "Type": {
+      "enum": [
+       "CLOUD_FORMATION_TEMPLATE",
+       "MARKETPLACE",
+       "TERRAFORM_OPEN_SOURCE",
+       "TERRAFORM_CLOUD",
+       "EXTERNAL"
+      ],
+      "maxLength": 8191,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ProvisionProductInput": {
+    "additionalProperties": false,
+    "properties": {
+     "AcceptLanguage": {
+      "maxLength": 100,
+      "type": "string"
+     },
+     "NotificationArns": {
+      "items": {
+       "maxLength": 1224,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 5,
+      "type": "array"
+     },
+     "PathId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "PathName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ProductId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ProductName": {
+      "maxLength": 8191,
+      "type": "string"
+     },
+     "ProvisionToken": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ProvisionedProductName": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ProvisioningArtifactId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ProvisioningArtifactName": {
+      "maxLength": 8192,
+      "type": "string"
+     },
+     "ProvisioningParameters": {
+      "items": {
+       "$ref": "#/components/schemas/ProvisioningParameter"
+      },
+      "type": "array"
+     },
+     "ProvisioningPreferences": {
+      "$ref": "#/components/schemas/ProvisioningPreferences"
+     },
+     "Tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "maxItems": 50,
+      "type": "array"
+     }
+    },
+    "required": [
+     "ProvisionedProductName",
+     "ProvisionToken"
+    ],
+    "type": "object"
+   },
+   "ProvisionProductOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "RecordDetail": {
+      "$ref": "#/components/schemas/RecordDetail"
+     }
+    },
+    "type": "object"
+   },
+   "ProvisionedProductDetail": {
+    "additionalProperties": false,
+    "properties": {
+     "Arn": {
+      "maxLength": 1224,
+      "minLength": 1,
+      "type": "string"
+     },
+     "CreatedTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "Id": {
+      "type": "string"
+     },
+     "IdempotencyToken": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "LastProvisioningRecordId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "LastRecordId": {
+      "type": "string"
+     },
+     "LastSuccessfulProvisioningRecordId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "LaunchRoleArn": {
+      "maxLength": 1224,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Name": {
+      "maxLength": 1224,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ProductId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ProvisioningArtifactId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Status": {
+      "enum": [
+       "AVAILABLE",
+       "UNDER_CHANGE",
+       "TAINTED",
+       "ERROR",
+       "PLAN_IN_PROGRESS"
+      ],
+      "type": "string"
+     },
+     "StatusMessage": {
+      "type": "string"
+     },
+     "Type": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ProvisioningArtifact": {
+    "additionalProperties": false,
+    "properties": {
+     "CreatedTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "Description": {
+      "maxLength": 8192,
+      "type": "string"
+     },
+     "Guidance": {
+      "enum": [
+       "DEFAULT",
+       "DEPRECATED"
+      ],
+      "type": "string"
+     },
+     "Id": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Name": {
+      "maxLength": 8192,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ProvisioningArtifactDetail": {
+    "additionalProperties": false,
+    "properties": {
+     "Active": {
+      "type": "boolean"
+     },
+     "CreatedTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "Description": {
+      "maxLength": 8192,
+      "type": "string"
+     },
+     "Guidance": {
+      "enum": [
+       "DEFAULT",
+       "DEPRECATED"
+      ],
+      "type": "string"
+     },
+     "Id": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Name": {
+      "maxLength": 8192,
+      "type": "string"
+     },
+     "SourceRevision": {
+      "maxLength": 512,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Type": {
+      "enum": [
+       "CLOUD_FORMATION_TEMPLATE",
+       "MARKETPLACE_AMI",
+       "MARKETPLACE_CAR",
+       "TERRAFORM_OPEN_SOURCE",
+       "TERRAFORM_CLOUD",
+       "EXTERNAL"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ProvisioningArtifactParameter": {
+    "additionalProperties": false,
+    "properties": {
+     "DefaultValue": {
+      "type": "string"
+     },
+     "Description": {
+      "type": "string"
+     },
+     "IsNoEcho": {
+      "type": "boolean"
+     },
+     "ParameterConstraints": {
+      "$ref": "#/components/schemas/ParameterConstraints"
+     },
+     "ParameterKey": {
+      "maxLength": 1000,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ParameterType": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ProvisioningArtifactProperties": {
+    "additionalProperties": false,
+    "properties": {
+     "Description": {
+      "maxLength": 8192,
+      "type": "string"
+     },
+     "DisableTemplateValidation": {
+      "type": "boolean"
+     },
+     "Info": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "maxProperties": 100,
+      "minProperties": 1,
+      "type": "object"
+     },
+     "Name": {
+      "maxLength": 8192,
+      "type": "string"
+     },
+     "Type": {
+      "enum": [
+       "CLOUD_FORMATION_TEMPLATE",
+       "MARKETPLACE_AMI",
+       "MARKETPLACE_CAR",
+       "TERRAFORM_OPEN_SOURCE",
+       "TERRAFORM_CLOUD",
+       "EXTERNAL"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ProvisioningArtifactSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "CreatedTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "Description": {
+      "maxLength": 8192,
+      "type": "string"
+     },
+     "Id": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Name": {
+      "maxLength": 8192,
+      "type": "string"
+     },
+     "ProvisioningArtifactMetadata": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "maxProperties": 100,
+      "minProperties": 1,
+      "type": "object"
+     }
+    },
+    "type": "object"
+   },
+   "ProvisioningParameter": {
+    "additionalProperties": false,
+    "properties": {
+     "Key": {
+      "maxLength": 1000,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Value": {
+      "maxLength": 4096,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ProvisioningPreferences": {
+    "additionalProperties": false,
+    "properties": {
+     "StackSetAccounts": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "StackSetFailureToleranceCount": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "StackSetFailureTolerancePercentage": {
+      "maximum": 100,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "StackSetMaxConcurrencyCount": {
+      "minimum": 1,
+      "type": "integer"
+     },
+     "StackSetMaxConcurrencyPercentage": {
+      "maximum": 100,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "StackSetRegions": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "RecordDetail": {
+    "additionalProperties": false,
+    "properties": {
+     "CreatedTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "LaunchRoleArn": {
+      "maxLength": 1224,
+      "minLength": 1,
+      "type": "string"
+     },
+     "PathId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ProductId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ProvisionedProductId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ProvisionedProductName": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ProvisionedProductType": {
+      "type": "string"
+     },
+     "ProvisioningArtifactId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "RecordErrors": {
+      "items": {
+       "$ref": "#/components/schemas/RecordError"
+      },
+      "type": "array"
+     },
+     "RecordId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "RecordTags": {
+      "items": {
+       "$ref": "#/components/schemas/RecordTag"
+      },
+      "maxItems": 50,
+      "type": "array"
+     },
+     "RecordType": {
+      "type": "string"
+     },
+     "Status": {
+      "enum": [
+       "CREATED",
+       "IN_PROGRESS",
+       "IN_PROGRESS_IN_ERROR",
+       "SUCCEEDED",
+       "FAILED"
+      ],
+      "type": "string"
+     },
+     "UpdatedTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     }
+    },
+    "type": "object"
+   },
+   "RecordError": {
+    "additionalProperties": false,
+    "properties": {
+     "Code": {
+      "type": "string"
+     },
+     "Description": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "RecordOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "Description": {
+      "type": "string"
+     },
+     "OutputKey": {
+      "type": "string"
+     },
+     "OutputValue": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "RecordTag": {
+    "additionalProperties": false,
+    "properties": {
+     "Key": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Value": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ScanProvisionedProductsInput": {
+    "additionalProperties": false,
+    "properties": {
+     "AcceptLanguage": {
+      "maxLength": 100,
+      "type": "string"
+     },
+     "AccessLevelFilter": {
+      "$ref": "#/components/schemas/AccessLevelFilter"
+     },
+     "PageSize": {
+      "maximum": 20,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "PageToken": {
+      "maxLength": 2024,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ScanProvisionedProductsOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "NextPageToken": {
+      "maxLength": 2024,
+      "type": "string"
+     },
+     "ProvisionedProducts": {
+      "items": {
+       "$ref": "#/components/schemas/ProvisionedProductDetail"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "SearchProductsAsAdminInput": {
+    "additionalProperties": false,
+    "properties": {
+     "AcceptLanguage": {
+      "maxLength": 100,
+      "type": "string"
+     },
+     "Filters": {
+      "additionalProperties": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      "type": "object"
+     },
+     "PageSize": {
+      "maximum": 20,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "PageToken": {
+      "maxLength": 2024,
+      "type": "string"
+     },
+     "PortfolioId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ProductSource": {
+      "enum": [
+       "ACCOUNT"
+      ],
+      "type": "string"
+     },
+     "SortBy": {
+      "enum": [
+       "Title",
+       "VersionCount",
+       "CreationDate"
+      ],
+      "type": "string"
+     },
+     "SortOrder": {
+      "enum": [
+       "ASCENDING",
+       "DESCENDING"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "SearchProductsAsAdminOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "NextPageToken": {
+      "maxLength": 2024,
+      "type": "string"
+     },
+     "ProductViewDetails": {
+      "items": {
+       "$ref": "#/components/schemas/ProductViewDetail"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "SourceConnection": {
+    "additionalProperties": false,
+    "properties": {
+     "ConnectionParameters": {
+      "$ref": "#/components/schemas/SourceConnectionParameters"
+     },
+     "Type": {
+      "enum": [
+       "CODESTAR"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "ConnectionParameters"
+    ],
+    "type": "object"
+   },
+   "SourceConnectionDetail": {
+    "additionalProperties": false,
+    "properties": {
+     "ConnectionParameters": {
+      "$ref": "#/components/schemas/SourceConnectionParameters"
+     },
+     "LastSync": {
+      "$ref": "#/components/schemas/LastSync"
+     },
+     "Type": {
+      "enum": [
+       "CODESTAR"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "SourceConnectionParameters": {
+    "additionalProperties": false,
+    "properties": {
+     "CodeStar": {
+      "$ref": "#/components/schemas/CodeStarParameters"
      }
     },
     "type": "object"
@@ -253,6 +1958,49 @@
       "maxLength": 256,
       "minLength": 1,
       "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "TerminateProvisionedProductInput": {
+    "additionalProperties": false,
+    "properties": {
+     "AcceptLanguage": {
+      "maxLength": 100,
+      "type": "string"
+     },
+     "IgnoreErrors": {
+      "type": "boolean"
+     },
+     "ProvisionedProductId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ProvisionedProductName": {
+      "maxLength": 1224,
+      "minLength": 1,
+      "type": "string"
+     },
+     "RetainPhysicalResources": {
+      "type": "boolean"
+     },
+     "TerminateToken": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "TerminateToken"
+    ],
+    "type": "object"
+   },
+   "TerminateProvisionedProductOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "RecordDetail": {
+      "$ref": "#/components/schemas/RecordDetail"
      }
     },
     "type": "object"
@@ -319,11 +2067,158 @@
      }
     },
     "type": "object"
+   },
+   "UpdateProductInput": {
+    "additionalProperties": false,
+    "properties": {
+     "AcceptLanguage": {
+      "maxLength": 100,
+      "type": "string"
+     },
+     "AddTags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "maxItems": 20,
+      "type": "array"
+     },
+     "Description": {
+      "maxLength": 8191,
+      "type": "string"
+     },
+     "Distributor": {
+      "maxLength": 8191,
+      "type": "string"
+     },
+     "Id": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Name": {
+      "maxLength": 8191,
+      "type": "string"
+     },
+     "Owner": {
+      "maxLength": 8191,
+      "type": "string"
+     },
+     "RemoveTags": {
+      "items": {
+       "maxLength": 128,
+       "minLength": 1,
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "SourceConnection": {
+      "$ref": "#/components/schemas/SourceConnection"
+     },
+     "SupportDescription": {
+      "maxLength": 8191,
+      "type": "string"
+     },
+     "SupportEmail": {
+      "maxLength": 254,
+      "type": "string"
+     },
+     "SupportUrl": {
+      "maxLength": 2083,
+      "type": "string"
+     }
+    },
+    "required": [
+     "Id"
+    ],
+    "type": "object"
+   },
+   "UpdateProductOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "ProductViewDetail": {
+      "$ref": "#/components/schemas/ProductViewDetail"
+     },
+     "Tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "maxItems": 50,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "UpdateProvisioningArtifactInput": {
+    "additionalProperties": false,
+    "properties": {
+     "AcceptLanguage": {
+      "maxLength": 100,
+      "type": "string"
+     },
+     "Active": {
+      "type": "boolean"
+     },
+     "Description": {
+      "maxLength": 8192,
+      "type": "string"
+     },
+     "Guidance": {
+      "enum": [
+       "DEFAULT",
+       "DEPRECATED"
+      ],
+      "type": "string"
+     },
+     "Name": {
+      "maxLength": 8192,
+      "type": "string"
+     },
+     "ProductId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ProvisioningArtifactId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ProductId",
+     "ProvisioningArtifactId"
+    ],
+    "type": "object"
+   },
+   "UpdateProvisioningArtifactOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "Info": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "maxProperties": 100,
+      "minProperties": 1,
+      "type": "object"
+     },
+     "ProvisioningArtifactDetail": {
+      "$ref": "#/components/schemas/ProvisioningArtifactDetail"
+     },
+     "Status": {
+      "enum": [
+       "AVAILABLE",
+       "CREATING",
+       "FAILED"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
    }
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official AWS Service Catalog API (2015-12-10). Every other official operation returns HTTP 501 UnknownOperationException. Portfolios are stored metadata: products, provisioning artifacts, launches, provisioned products, constraints, principal and product associations, sharing, TagOptions and budgets are not implemented and return UnknownOperationException with HTTP 501. Tags are set only at creation; UpdatePortfolio refuses AddTags and RemoveTags, and AcceptLanguage is accepted only as en.",
+  "description": "Bounded simulator subset of the official AWS Service Catalog API (2015-12-10). Every other official operation returns HTTP 501 UnknownOperationException. Portfolios, products (ProductType CLOUD_FORMATION_TEMPLATE only), provisioning artifacts (versions, Type CLOUD_FORMATION_TEMPLATE), principal and product associations, launch paths, provisioned products and their records are native. Constraints, portfolio sharing and organizations access, TagOptions, budgets, service actions, provisioned product plans, UpdateProvisionedProduct, UpdateProvisionedProductProperties, ImportAsProvisionedProduct, GetProvisionedProductOutputs, ListRecordHistory, SearchProducts, SearchProvisionedProducts, DescribeProvisioningParameters, CopyProduct, ListPortfolioAccess and the engine workflow callbacks answer UnknownOperationException with HTTP 501. A version's template comes only from Info LoadTemplateFromURL naming an https Amazon S3 URL (virtual-hosted or path-style; a Region in the host must be the request's Region) of an existing object of at most 51,200 bytes (simulator limit) in a local bucket of the same Region. The template is read and copied when the version is created and validated by the local CloudFormation engine unless DisableTemplateValidation is true; later changes to the object do not change the version. ImportFromPhysicalId, GitHub and other URLs, SourceConnection, MARKETPLACE, TERRAFORM and EXTERNAL types are refused with InvalidParametersException. No s3:GetObject is checked for the template read, as the service authorization reference lists no dependent action for these operations. ProvisionProduct creates a stack named SC-\u003caccount\u003e-\u003cprovisioned product ID\u003e (simulator naming) in the local CloudFormation engine with the caller's own identity policy, as for an end user without a launch constraint: cloudformation:CreateStack on the stack and every resource permission the stack needs, and DeleteStack plus resource permissions on termination. Templates declaring AWS::EC2::Instance are refused, because a local instance completes after the request. The request is synchronous: the answer carries the finished record (SUCCEEDED, or FAILED with the engine's error code and message, the provisioned product then ERROR). A provisioned product left UNDER_CHANGE by a stopped process is reported as ERROR on read and can be terminated; TerminateProvisionedProduct deletes the stack (by ID, or by the reserved name if the creation never recorded one), RetainPhysicalResources keeps it and IgnoreErrors removes the provisioned product even when the deletion fails. Records have no outputs: RecordOutputs is empty and stack outputs are not disclosed. Launch access: a portfolio grants a simulator identity when it holds PrincipalType IAM arn:aws:iam::\u003caccount\u003e:user/\u003cname\u003e or role/\u003cname\u003e, or an IAM_PATTERN arn:aws:iam:::user/... or role/... whose resource part matches with * and ? wildcards. Group ARNs are accepted and grant nobody, because simulator identities have no group membership. The simulator administrator is not an IAM principal and reaches every product through every portfolio. DescribeProduct, ListLaunchPaths and ProvisionProduct answer ResourceNotFoundException without a launch path; PathId or PathName is required when there are several. Inactive or DEPRECATED versions cannot be launched and inactive ones are hidden from DescribeProduct. IAM actions follow the service authorization reference: servicecatalog:\u003cOperation\u003e on the product ARN (arn:aws:catalog:\u003cregion\u003e:\u003caccount\u003e:product/\u003cid\u003e) for product and version operations, ListLaunchPaths, ListPortfoliosForProduct, DescribeProduct and ProvisionProduct; on the portfolio ARN for DeletePortfolio and the principal operations; on * for the product association operations, SearchProductsAsAdmin, DescribeProvisionedProduct, ScanProvisionedProducts, DescribeRecord and TerminateProvisionedProduct. A product named by a Name that does not exist is authorized against product/*. A denial answers AccessDeniedException with HTTP 403; the API reference documents every modeled Service Catalog error as HTTP 400, and the status of the unmodeled AccessDeniedException is not verified. Quotas from the AWS Service Catalog endpoints and quotas page: 100 portfolios, 350 products and 100 versions per product per Region, 150 products and 100 principals per portfolio, 10 IAM_PATTERN principals per portfolio, 20 tags per product and 50 per provisioned product; exceeding one answers LimitExceededException where the operation models it. Simulator limits: 100 live provisioned products per Region and 1,000 records per Region, of which the oldest records of terminated provisioned products are removed first; a request that would exceed either answers InvalidParametersException. Provisioned product names are unique in the account across Regions (DuplicateResourceException). Paged operations take PageSize up to 20 (100 for ListPortfoliosForProduct), default 20 (simulator choice), and return a NextPageToken bound to the operation, Region and scope; a foreign token answers InvalidParametersException. ListProvisioningArtifacts returns every version. SearchProductsAsAdmin refuses Filters, SortBy and SortOrder and lists in creation order. ScanProvisionedProducts takes AccessLevelFilter Key User (default, the caller's own) or Account with Value self; Role is refused. DescribeProvisionedProduct and TerminateProvisionedProduct act on any provisioned product of the account. DescribeRecord refuses a PageToken with ValidationException, the engine's default, because the operation models only ResourceNotFoundException. CreateProduct and CreateProvisioningArtifact replay the result for a repeated IdempotencyToken with the same input while the product (and version) exists and refuse a different input with InvalidParametersException; ProvisionProduct does the same for ProvisionToken while the provisioned product exists. DeletePortfolio refuses a portfolio with associated products or principals, DeleteProduct a product associated with a portfolio (ResourceInUseException), and DeleteProvisioningArtifact the last version (InvalidParametersException). Several products or versions with one name make a name lookup fail with InvalidParametersException. Portfolio tags are set only at creation; UpdatePortfolio refuses AddTags and RemoveTags. AcceptLanguage is accepted only as en.",
   "title": "AWS Service Catalog (simulator catalog)",
   "version": "2015-12-10"
  },
@@ -340,11 +2235,34 @@
       "required": true,
       "schema": {
        "enum": [
+        "AWS242ServiceCatalogService.AssociatePrincipalWithPortfolio",
+        "AWS242ServiceCatalogService.AssociateProductWithPortfolio",
         "AWS242ServiceCatalogService.CreatePortfolio",
+        "AWS242ServiceCatalogService.CreateProduct",
+        "AWS242ServiceCatalogService.CreateProvisioningArtifact",
         "AWS242ServiceCatalogService.DeletePortfolio",
+        "AWS242ServiceCatalogService.DeleteProduct",
+        "AWS242ServiceCatalogService.DeleteProvisioningArtifact",
         "AWS242ServiceCatalogService.DescribePortfolio",
+        "AWS242ServiceCatalogService.DescribeProduct",
+        "AWS242ServiceCatalogService.DescribeProductAsAdmin",
+        "AWS242ServiceCatalogService.DescribeProvisionedProduct",
+        "AWS242ServiceCatalogService.DescribeProvisioningArtifact",
+        "AWS242ServiceCatalogService.DescribeRecord",
+        "AWS242ServiceCatalogService.DisassociatePrincipalFromPortfolio",
+        "AWS242ServiceCatalogService.DisassociateProductFromPortfolio",
+        "AWS242ServiceCatalogService.ListLaunchPaths",
         "AWS242ServiceCatalogService.ListPortfolios",
-        "AWS242ServiceCatalogService.UpdatePortfolio"
+        "AWS242ServiceCatalogService.ListPortfoliosForProduct",
+        "AWS242ServiceCatalogService.ListPrincipalsForPortfolio",
+        "AWS242ServiceCatalogService.ListProvisioningArtifacts",
+        "AWS242ServiceCatalogService.ProvisionProduct",
+        "AWS242ServiceCatalogService.ScanProvisionedProducts",
+        "AWS242ServiceCatalogService.SearchProductsAsAdmin",
+        "AWS242ServiceCatalogService.TerminateProvisionedProduct",
+        "AWS242ServiceCatalogService.UpdatePortfolio",
+        "AWS242ServiceCatalogService.UpdateProduct",
+        "AWS242ServiceCatalogService.UpdateProvisioningArtifact"
        ],
        "type": "string"
       }
@@ -354,24 +2272,116 @@
      "content": {
       "application/x-amz-json-1.1": {
        "examples": {
+        "AssociatePrincipalWithPortfolio": {
+         "summary": "X-Amz-Target: AWS242ServiceCatalogService.AssociatePrincipalWithPortfolio",
+         "value": {}
+        },
+        "AssociateProductWithPortfolio": {
+         "summary": "X-Amz-Target: AWS242ServiceCatalogService.AssociateProductWithPortfolio",
+         "value": {}
+        },
         "CreatePortfolio": {
          "summary": "X-Amz-Target: AWS242ServiceCatalogService.CreatePortfolio",
+         "value": {}
+        },
+        "CreateProduct": {
+         "summary": "X-Amz-Target: AWS242ServiceCatalogService.CreateProduct",
+         "value": {}
+        },
+        "CreateProvisioningArtifact": {
+         "summary": "X-Amz-Target: AWS242ServiceCatalogService.CreateProvisioningArtifact",
          "value": {}
         },
         "DeletePortfolio": {
          "summary": "X-Amz-Target: AWS242ServiceCatalogService.DeletePortfolio",
          "value": {}
         },
+        "DeleteProduct": {
+         "summary": "X-Amz-Target: AWS242ServiceCatalogService.DeleteProduct",
+         "value": {}
+        },
+        "DeleteProvisioningArtifact": {
+         "summary": "X-Amz-Target: AWS242ServiceCatalogService.DeleteProvisioningArtifact",
+         "value": {}
+        },
         "DescribePortfolio": {
          "summary": "X-Amz-Target: AWS242ServiceCatalogService.DescribePortfolio",
+         "value": {}
+        },
+        "DescribeProduct": {
+         "summary": "X-Amz-Target: AWS242ServiceCatalogService.DescribeProduct",
+         "value": {}
+        },
+        "DescribeProductAsAdmin": {
+         "summary": "X-Amz-Target: AWS242ServiceCatalogService.DescribeProductAsAdmin",
+         "value": {}
+        },
+        "DescribeProvisionedProduct": {
+         "summary": "X-Amz-Target: AWS242ServiceCatalogService.DescribeProvisionedProduct",
+         "value": {}
+        },
+        "DescribeProvisioningArtifact": {
+         "summary": "X-Amz-Target: AWS242ServiceCatalogService.DescribeProvisioningArtifact",
+         "value": {}
+        },
+        "DescribeRecord": {
+         "summary": "X-Amz-Target: AWS242ServiceCatalogService.DescribeRecord",
+         "value": {}
+        },
+        "DisassociatePrincipalFromPortfolio": {
+         "summary": "X-Amz-Target: AWS242ServiceCatalogService.DisassociatePrincipalFromPortfolio",
+         "value": {}
+        },
+        "DisassociateProductFromPortfolio": {
+         "summary": "X-Amz-Target: AWS242ServiceCatalogService.DisassociateProductFromPortfolio",
+         "value": {}
+        },
+        "ListLaunchPaths": {
+         "summary": "X-Amz-Target: AWS242ServiceCatalogService.ListLaunchPaths",
          "value": {}
         },
         "ListPortfolios": {
          "summary": "X-Amz-Target: AWS242ServiceCatalogService.ListPortfolios",
          "value": {}
         },
+        "ListPortfoliosForProduct": {
+         "summary": "X-Amz-Target: AWS242ServiceCatalogService.ListPortfoliosForProduct",
+         "value": {}
+        },
+        "ListPrincipalsForPortfolio": {
+         "summary": "X-Amz-Target: AWS242ServiceCatalogService.ListPrincipalsForPortfolio",
+         "value": {}
+        },
+        "ListProvisioningArtifacts": {
+         "summary": "X-Amz-Target: AWS242ServiceCatalogService.ListProvisioningArtifacts",
+         "value": {}
+        },
+        "ProvisionProduct": {
+         "summary": "X-Amz-Target: AWS242ServiceCatalogService.ProvisionProduct",
+         "value": {}
+        },
+        "ScanProvisionedProducts": {
+         "summary": "X-Amz-Target: AWS242ServiceCatalogService.ScanProvisionedProducts",
+         "value": {}
+        },
+        "SearchProductsAsAdmin": {
+         "summary": "X-Amz-Target: AWS242ServiceCatalogService.SearchProductsAsAdmin",
+         "value": {}
+        },
+        "TerminateProvisionedProduct": {
+         "summary": "X-Amz-Target: AWS242ServiceCatalogService.TerminateProvisionedProduct",
+         "value": {}
+        },
         "UpdatePortfolio": {
          "summary": "X-Amz-Target: AWS242ServiceCatalogService.UpdatePortfolio",
+         "value": {}
+        },
+        "UpdateProduct": {
+         "summary": "X-Amz-Target: AWS242ServiceCatalogService.UpdateProduct",
+         "value": {}
+        },
+        "UpdateProvisioningArtifact": {
+         "summary": "X-Amz-Target: AWS242ServiceCatalogService.UpdateProvisioningArtifact",
          "value": {}
         }
        },
@@ -418,7 +2428,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official AWS Service Catalog API (2015-12-10). Every other official operation returns HTTP 501 UnknownOperationException. Portfolios are stored metadata: products, provisioning artifacts, launches, provisioned products, constraints, principal and product associations, sharing, TagOptions and budgets are not implemented and return UnknownOperationException with HTTP 501. Tags are set only at creation; UpdatePortfolio refuses AddTags and RemoveTags, and AcceptLanguage is accepted only as en.",
+   "description": "Bounded simulator subset of the official AWS Service Catalog API (2015-12-10). Every other official operation returns HTTP 501 UnknownOperationException. Portfolios, products (ProductType CLOUD_FORMATION_TEMPLATE only), provisioning artifacts (versions, Type CLOUD_FORMATION_TEMPLATE), principal and product associations, launch paths, provisioned products and their records are native. Constraints, portfolio sharing and organizations access, TagOptions, budgets, service actions, provisioned product plans, UpdateProvisionedProduct, UpdateProvisionedProductProperties, ImportAsProvisionedProduct, GetProvisionedProductOutputs, ListRecordHistory, SearchProducts, SearchProvisionedProducts, DescribeProvisioningParameters, CopyProduct, ListPortfolioAccess and the engine workflow callbacks answer UnknownOperationException with HTTP 501. A version's template comes only from Info LoadTemplateFromURL naming an https Amazon S3 URL (virtual-hosted or path-style; a Region in the host must be the request's Region) of an existing object of at most 51,200 bytes (simulator limit) in a local bucket of the same Region. The template is read and copied when the version is created and validated by the local CloudFormation engine unless DisableTemplateValidation is true; later changes to the object do not change the version. ImportFromPhysicalId, GitHub and other URLs, SourceConnection, MARKETPLACE, TERRAFORM and EXTERNAL types are refused with InvalidParametersException. No s3:GetObject is checked for the template read, as the service authorization reference lists no dependent action for these operations. ProvisionProduct creates a stack named SC-\u003caccount\u003e-\u003cprovisioned product ID\u003e (simulator naming) in the local CloudFormation engine with the caller's own identity policy, as for an end user without a launch constraint: cloudformation:CreateStack on the stack and every resource permission the stack needs, and DeleteStack plus resource permissions on termination. Templates declaring AWS::EC2::Instance are refused, because a local instance completes after the request. The request is synchronous: the answer carries the finished record (SUCCEEDED, or FAILED with the engine's error code and message, the provisioned product then ERROR). A provisioned product left UNDER_CHANGE by a stopped process is reported as ERROR on read and can be terminated; TerminateProvisionedProduct deletes the stack (by ID, or by the reserved name if the creation never recorded one), RetainPhysicalResources keeps it and IgnoreErrors removes the provisioned product even when the deletion fails. Records have no outputs: RecordOutputs is empty and stack outputs are not disclosed. Launch access: a portfolio grants a simulator identity when it holds PrincipalType IAM arn:aws:iam::\u003caccount\u003e:user/\u003cname\u003e or role/\u003cname\u003e, or an IAM_PATTERN arn:aws:iam:::user/... or role/... whose resource part matches with * and ? wildcards. Group ARNs are accepted and grant nobody, because simulator identities have no group membership. The simulator administrator is not an IAM principal and reaches every product through every portfolio. DescribeProduct, ListLaunchPaths and ProvisionProduct answer ResourceNotFoundException without a launch path; PathId or PathName is required when there are several. Inactive or DEPRECATED versions cannot be launched and inactive ones are hidden from DescribeProduct. IAM actions follow the service authorization reference: servicecatalog:\u003cOperation\u003e on the product ARN (arn:aws:catalog:\u003cregion\u003e:\u003caccount\u003e:product/\u003cid\u003e) for product and version operations, ListLaunchPaths, ListPortfoliosForProduct, DescribeProduct and ProvisionProduct; on the portfolio ARN for DeletePortfolio and the principal operations; on * for the product association operations, SearchProductsAsAdmin, DescribeProvisionedProduct, ScanProvisionedProducts, DescribeRecord and TerminateProvisionedProduct. A product named by a Name that does not exist is authorized against product/*. A denial answers AccessDeniedException with HTTP 403; the API reference documents every modeled Service Catalog error as HTTP 400, and the status of the unmodeled AccessDeniedException is not verified. Quotas from the AWS Service Catalog endpoints and quotas page: 100 portfolios, 350 products and 100 versions per product per Region, 150 products and 100 principals per portfolio, 10 IAM_PATTERN principals per portfolio, 20 tags per product and 50 per provisioned product; exceeding one answers LimitExceededException where the operation models it. Simulator limits: 100 live provisioned products per Region and 1,000 records per Region, of which the oldest records of terminated provisioned products are removed first; a request that would exceed either answers InvalidParametersException. Provisioned product names are unique in the account across Regions (DuplicateResourceException). Paged operations take PageSize up to 20 (100 for ListPortfoliosForProduct), default 20 (simulator choice), and return a NextPageToken bound to the operation, Region and scope; a foreign token answers InvalidParametersException. ListProvisioningArtifacts returns every version. SearchProductsAsAdmin refuses Filters, SortBy and SortOrder and lists in creation order. ScanProvisionedProducts takes AccessLevelFilter Key User (default, the caller's own) or Account with Value self; Role is refused. DescribeProvisionedProduct and TerminateProvisionedProduct act on any provisioned product of the account. DescribeRecord refuses a PageToken with ValidationException, the engine's default, because the operation models only ResourceNotFoundException. CreateProduct and CreateProvisioningArtifact replay the result for a repeated IdempotencyToken with the same input while the product (and version) exists and refuse a different input with InvalidParametersException; ProvisionProduct does the same for ProvisionToken while the provisioned product exists. DeletePortfolio refuses a portfolio with associated products or principals, DeleteProduct a product associated with a portfolio (ResourceInUseException), and DeleteProvisioningArtifact the last version (InvalidParametersException). Several products or versions with one name make a name lookup fail with InvalidParametersException. Portfolio tags are set only at creation; UpdatePortfolio refuses AddTags and RemoveTags. AcceptLanguage is accepted only as en.",
    "name": "AWS Service Catalog"
   }
  ],

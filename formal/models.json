@@ -54028,6 +54028,183 @@
           "expect_invariant": "StoredStateOnlyByRequests"
         }
       ]
+    },
+    {
+      "id": "ServiceCatalogProvisioning",
+      "model": "formal/ServiceCatalogProvisioning.tla",
+      "config": "formal/ServiceCatalogProvisioning.cfg",
+      "bounds": "One portfolio, one product version that can be deprecated, one provisioned product, product and principal associations, an IAM and a CloudFormation decision per provisioning, deletion success, IgnoreErrors and RetainPhysicalResources per termination, and a process stop at any point of a running request.",
+      "properties": [
+        "TypeOK",
+        "RefusalFrame",
+        "LaunchRequiresAccess",
+        "AvailableHasStack",
+        "FailedProvisionNoStack",
+        "InterruptedReadsAsError",
+        "TerminationRemovesStack",
+        "FailedTerminationKeepsProduct",
+        "PortfolioDeleteGuard"
+      ],
+      "limits": "The finite model checks the reservation, stack request and outcome steps of provisioning and termination, refusals without change, launch access through associations, the on-read ERROR of an interrupted request and the portfolio deletion guard. It abstracts the HTTP wire, SQLite, the CloudFormation compiler, pagination, quotas and the console, which are exercised by native Go tests, the boto3 fixture and the e2e script. It is not a proof of the Go code.",
+      "source_scope": [
+        "internal/aws/catalog/servicecatalog.go",
+        "internal/aws/catalog/servicecatalog_access.go",
+        "internal/aws/catalog/servicecatalog_provision.go",
+        "internal/aws/catalog/servicecatalog_test.go",
+        "internal/aws/catalog/servicecatalog_boundaries_test.go",
+        "internal/aws/catalog/services_management.go",
+        "internal/aws/catalog/models/servicecatalog.json",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/servicecatalog_stacks.go",
+        "internal/aws/servicecatalog_stacks_test.go",
+        "internal/server/server.go",
+        "test/e2e/catalog_fixtures/servicecatalog.json",
+        "test/e2e/servicecatalog_provision.py",
+        "test/e2e/aws_catalog_fixtures.py",
+        "tools/console/src/service-catalog.jsx",
+        "tools/console/src/service-catalog.mjs",
+        "tools/console/test/service-catalog.test.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "UnknownProvisionedStatus",
+          "edits": [
+            {
+              "old": "pp'=IF outcome=\"ok\" THEN \"available\" ELSE \"error\"",
+              "new": "pp'=IF outcome=\"ok\" THEN \"available\" ELSE \"failed\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        },
+        {
+          "id": "RecordRefusedProvisioning",
+          "edits": [
+            {
+              "old": "/\\ UNCHANGED <<pp,stack,record,busy,req,outcome,access,lastOp>>",
+              "new": "/\\ record'=\"failed\" /\\ UNCHANGED <<pp,stack,busy,req,outcome,access,lastOp>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalFrame"
+        },
+        {
+          "id": "LaunchWithoutGrant",
+          "edits": [
+            {
+              "old": "ok == iam /\\ portfolio=\"live\" /\\ assoc /\\ grant /\\ version=\"active\"",
+              "new": "ok == iam /\\ portfolio=\"live\" /\\ assoc /\\ TRUE /\\ version=\"active\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "LaunchRequiresAccess"
+        },
+        {
+          "id": "LaunchWithoutAssociation",
+          "edits": [
+            {
+              "old": "ok == iam /\\ portfolio=\"live\" /\\ assoc /\\ grant /\\ version=\"active\"",
+              "new": "ok == iam /\\ portfolio=\"live\" /\\ TRUE /\\ grant /\\ version=\"active\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "LaunchRequiresAccess"
+        },
+        {
+          "id": "LaunchDespiteIAMDenial",
+          "edits": [
+            {
+              "old": "ok == iam /\\ portfolio=\"live\" /\\ assoc /\\ grant /\\ version=\"active\"",
+              "new": "ok == TRUE /\\ portfolio=\"live\" /\\ assoc /\\ grant /\\ version=\"active\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "LaunchRequiresAccess"
+        },
+        {
+          "id": "ReportAvailableAfterFailure",
+          "edits": [
+            {
+              "old": "pp'=IF outcome=\"ok\" THEN \"available\" ELSE \"error\"",
+              "new": "pp'=IF outcome=\"ok\" THEN \"available\" ELSE \"available\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AvailableHasStack"
+        },
+        {
+          "id": "CreateStackDespiteFailure",
+          "edits": [
+            {
+              "old": "stack'=IF outcome=\"ok\" THEN \"exists\" ELSE stack",
+              "new": "stack'=\"exists\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedProvisionNoStack"
+        },
+        {
+          "id": "ReportInterruptedAsUnderChange",
+          "edits": [
+            {
+              "old": "Eff == IF pp=\"under\" /\\ ~busy THEN \"error\" ELSE pp",
+              "new": "Eff == pp",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "InterruptedReadsAsError"
+        },
+        {
+          "id": "KeepStackOnTermination",
+          "edits": [
+            {
+              "old": "stack'=IF ~retain /\\ outcome=\"ok\" THEN \"none\" ELSE stack",
+              "new": "stack'=stack",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TerminationRemovesStack"
+        },
+        {
+          "id": "RemoveProductOnFailedDeletion",
+          "edits": [
+            {
+              "old": "ELSE /\\ pp'=\"error\" /\\ record'=\"failed\"",
+              "new": "ELSE /\\ pp'=\"none\" /\\ record'=\"failed\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedTerminationKeepsProduct"
+        },
+        {
+          "id": "DeleteUsedPortfolio",
+          "edits": [
+            {
+              "old": "portfolio=\"live\" /\\ ~assoc /\\ ~grant",
+              "new": "portfolio=\"live\" /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PortfolioDeleteGuard"
+        },
+        {
+          "id": "AssociateDeletedPortfolio",
+          "edits": [
+            {
+              "old": "Associate(on) == /\\ req=\"idle\" /\\ portfolio=\"live\"",
+              "new": "Associate(on) == /\\ req=\"idle\" /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PortfolioDeleteGuard"
+        }
+      ]
     }
   ]
 }

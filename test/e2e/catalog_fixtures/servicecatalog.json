@@ -6,16 +6,47 @@
   {"op": "list_portfolios", "args": {"AcceptLanguage": "en"}, "expect": {"PortfolioDetails#count": 1, "PortfolioDetails[0].Id": "${portfolio}"}},
   {"op": "update_portfolio", "args": {"Id": "${portfolio}", "Description": "updated"}, "expect": {"PortfolioDetail.Description": "updated", "Tags#count": 1}},
   {"op": "list_portfolios", "args": {"AcceptLanguage": "jp"}, "error": "InvalidParametersException"},
-  {"op": "create_product", "args": {"Name": "fixture-product", "Owner": "Platform", "ProductType": "CLOUD_FORMATION_TEMPLATE"}, "error": "UnknownOperationException", "status": 501},
+  {"op": "create_product", "args": {"Name": "fixture-product", "Owner": "Platform", "ProductType": "CLOUD_FORMATION_TEMPLATE", "ProvisioningArtifactParameters": {"Name": "v1", "Info": {"LoadTemplateFromURL": "https://raw.githubusercontent.com/example/templates/main/app.json"}}}, "error": "InvalidParametersException", "status": 400},
+  {"op": "create_product", "args": {"Name": "fixture-product", "Owner": "Platform", "ProductType": "CLOUD_FORMATION_TEMPLATE", "Tags": [{"Key": "tier", "Value": "web"}], "ProvisioningArtifactParameters": {"Name": "v1", "Info": {"LoadTemplateFromURL": "${template_url}"}}}, "save": {"product": "ProductViewDetail.ProductViewSummary.ProductId", "v1": "ProvisioningArtifactDetail.Id"}, "expect": {"ProductViewDetail.Status": "AVAILABLE", "ProvisioningArtifactDetail.Guidance": "DEFAULT", "Tags#count": 1}},
+  {"op": "describe_product_as_admin", "args": {"Id": "${product}"}, "expect": {"ProductViewDetail.ProductARN": "arn:aws:catalog:us-east-1:000000000000:product/${product}", "ProvisioningArtifactSummaries#count": 1}},
+  {"op": "update_product", "args": {"Id": "${product}", "Owner": "Platform team"}, "expect": {"ProductViewDetail.ProductViewSummary.Owner": "Platform team"}},
+  {"op": "search_products_as_admin", "args": {}, "expect": {"ProductViewDetails#count": 1}},
+  {"op": "create_provisioning_artifact", "args": {"ProductId": "${product}", "Parameters": {"Name": "v2", "Info": {"LoadTemplateFromURL": "${template_url}"}}}, "save": {"v2": "ProvisioningArtifactDetail.Id"}, "expect": {"Info.TemplateUrl": "${template_url}"}},
+  {"op": "update_provisioning_artifact", "args": {"ProductId": "${product}", "ProvisioningArtifactId": "${v1}", "Guidance": "DEPRECATED"}, "expect": {"ProvisioningArtifactDetail.Guidance": "DEPRECATED"}},
+  {"op": "describe_provisioning_artifact", "args": {"ProductId": "${product}", "ProvisioningArtifactName": "v2", "Verbose": true}, "expect": {"ProvisioningArtifactDetail.Id": "${v2}", "Info.TemplateUrl": "${template_url}"}},
+  {"op": "list_provisioning_artifacts", "args": {"ProductId": "${product}"}, "expect": {"ProvisioningArtifactDetails#count": 2}},
+  {"op": "associate_product_with_portfolio", "args": {"PortfolioId": "${portfolio}", "ProductId": "${product}"}},
+  {"op": "list_portfolios_for_product", "args": {"ProductId": "${product}"}, "expect": {"PortfolioDetails#count": 1, "PortfolioDetails[0].Id": "${portfolio}"}},
+  {"op": "associate_principal_with_portfolio", "args": {"PortfolioId": "${portfolio}", "PrincipalARN": "arn:aws:iam::000000000000:role/fixture", "PrincipalType": "IAM"}},
+  {"op": "list_principals_for_portfolio", "args": {"PortfolioId": "${portfolio}"}, "expect": {"Principals#count": 1, "Principals[0].PrincipalType": "IAM"}},
+  {"op": "list_launch_paths", "args": {"ProductId": "${product}"}, "save": {"path": "LaunchPathSummaries[0].Id"}, "expect": {"LaunchPathSummaries#count": 1, "LaunchPathSummaries[0].Name": "Fixture portfolio"}},
+  {"op": "describe_product", "args": {"Id": "${product}"}, "expect": {"ProvisioningArtifacts#count": 2, "LaunchPaths[0].Id": "${path}"}},
+  {"op": "provision_product", "args": {"ProductId": "${product}", "ProvisioningArtifactId": "${v1}", "ProvisionedProductName": "fixture-deprecated", "ProvisioningParameters": [{"Key": "Name", "Value": "sc-fixture-old"}]}, "error": "InvalidParametersException", "status": 400},
+  {"op": "provision_product", "args": {"ProductId": "${product}", "ProvisioningArtifactId": "${v2}", "PathId": "${path}", "ProvisionedProductName": "fixture-web", "ProvisioningParameters": [{"Key": "Name", "Value": "sc-fixture-web"}]}, "save": {"pp": "RecordDetail.ProvisionedProductId", "record": "RecordDetail.RecordId"}, "expect": {"RecordDetail.Status": "SUCCEEDED", "RecordDetail.ProvisionedProductType": "CFN_STACK"}},
+  {"op": "describe_provisioned_product", "args": {"Name": "fixture-web"}, "expect": {"ProvisionedProductDetail.Status": "AVAILABLE", "ProvisionedProductDetail.Id": "${pp}"}},
+  {"op": "scan_provisioned_products", "args": {"AccessLevelFilter": {"Key": "Account", "Value": "self"}}, "expect": {"ProvisionedProducts#count": 1}},
+  {"op": "describe_record", "args": {"Id": "${record}"}, "expect": {"RecordDetail.Status": "SUCCEEDED", "RecordOutputs#count": 0}},
+  {"op": "delete_portfolio", "args": {"Id": "${portfolio}"}, "error": "ResourceInUseException", "status": 400},
+  {"op": "delete_product", "args": {"Id": "${product}"}, "error": "ResourceInUseException", "status": 400},
+  {"op": "create_constraint", "args": {"PortfolioId": "${portfolio}", "ProductId": "${product}", "Parameters": "{}", "Type": "LAUNCH"}, "error": "UnknownOperationException", "status": 501},
   {"op": "describe_portfolio", "args": {"Id": "port-missing000000"}, "error": "ResourceNotFoundException"}
  ],
  "isolation": [
-  {"op": "list_portfolios", "args": {}, "expect": {"PortfolioDetails#count": 0}}
+  {"op": "list_portfolios", "args": {}, "expect": {"PortfolioDetails#count": 0}},
+  {"op": "search_products_as_admin", "args": {}, "expect": {"ProductViewDetails#count": 0}}
  ],
  "after_restart": [
-  {"op": "describe_portfolio", "args": {"Id": "${portfolio}"}, "expect": {"PortfolioDetail.Description": "updated"}}
+  {"op": "describe_portfolio", "args": {"Id": "${portfolio}"}, "expect": {"PortfolioDetail.Description": "updated"}},
+  {"op": "list_principals_for_portfolio", "args": {"PortfolioId": "${portfolio}"}, "expect": {"Principals#count": 1}},
+  {"op": "describe_provisioned_product", "args": {"Id": "${pp}"}, "expect": {"ProvisionedProductDetail.Status": "AVAILABLE"}}
  ],
  "cleanup": [
+  {"op": "terminate_provisioned_product", "args": {"ProvisionedProductId": "${pp}"}, "expect": {"RecordDetail.Status": "SUCCEEDED"}},
+  {"op": "describe_provisioned_product", "args": {"Id": "${pp}"}, "error": "ResourceNotFoundException"},
+  {"op": "delete_provisioning_artifact", "args": {"ProductId": "${product}", "ProvisioningArtifactId": "${v1}"}},
+  {"op": "disassociate_principal_from_portfolio", "args": {"PortfolioId": "${portfolio}", "PrincipalARN": "arn:aws:iam::000000000000:role/fixture"}},
+  {"op": "disassociate_product_from_portfolio", "args": {"PortfolioId": "${portfolio}", "ProductId": "${product}"}},
+  {"op": "delete_product", "args": {"Id": "${product}"}},
   {"op": "delete_portfolio", "args": {"Id": "${portfolio}"}},
   {"op": "list_portfolios", "args": {}, "expect": {"PortfolioDetails#count": 0}}
  ]

@@ -9511,3 +9511,57 @@ REQUIRED_SOURCE_SCOPES['SavingsPlanPurchase'] = {
     'tools/console/bundle-inputs.json',
     'tools/console/test/savings-plans.test.mjs',
 }
+
+
+# AWS Service Catalog provisioning: reservation, local stack request, outcome, access and cleanup.
+BASE_MODELS.add('ServiceCatalogProvisioning')
+BASE_INVARIANTS['ServiceCatalogProvisioning'] = {
+    'TypeOK',
+    'RefusalFrame',
+    'LaunchRequiresAccess',
+    'AvailableHasStack',
+    'FailedProvisionNoStack',
+    'InterruptedReadsAsError',
+    'TerminationRemovesStack',
+    'FailedTerminationKeepsProduct',
+    'PortfolioDeleteGuard',
+}
+REQUIRED_MUTANTS['ServiceCatalogProvisioning'] = {
+    'UnknownProvisionedStatus',
+    'RecordRefusedProvisioning',
+    'LaunchWithoutGrant',
+    'LaunchWithoutAssociation',
+    'LaunchDespiteIAMDenial',
+    'ReportAvailableAfterFailure',
+    'CreateStackDespiteFailure',
+    'ReportInterruptedAsUnderChange',
+    'KeepStackOnTermination',
+    'RemoveProductOnFailedDeletion',
+    'DeleteUsedPortfolio',
+    'AssociateDeletedPortfolio',
+}
+REQUIRED_SOURCE_SCOPES['ServiceCatalogProvisioning'] = {
+    'internal/aws/catalog/servicecatalog.go',
+    'internal/aws/catalog/servicecatalog_access.go',
+    'internal/aws/catalog/servicecatalog_provision.go',
+    'internal/aws/catalog/servicecatalog_test.go',
+    'internal/aws/catalog/servicecatalog_boundaries_test.go',
+    'internal/aws/catalog/services_management.go',
+    'internal/aws/catalog/models/servicecatalog.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/servicecatalog_stacks.go',
+    'internal/aws/servicecatalog_stacks_test.go',
+    'internal/server/server.go',
+    'test/e2e/catalog_fixtures/servicecatalog.json',
+    'test/e2e/servicecatalog_provision.py',
+    'test/e2e/aws_catalog_fixtures.py',
+    'tools/console/src/service-catalog.jsx',
+    'tools/console/src/service-catalog.mjs',
+    'tools/console/test/service-catalog.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}

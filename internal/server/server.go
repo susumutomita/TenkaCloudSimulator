@@ -239,6 +239,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	catalogConfig.KMSKey = aws.LocalKMSKey
 	catalogConfig.ShieldResource = aws.LocalShieldResource
 	catalogConfig.ValidatePCS = aws.ValidatePCSReferences
+	catalogConfig.ServiceCatalogStacks = aws.ServiceCatalogStacks(stacks)
 	catalogConfig.DeliverCURReport = aws.DeliverCURReport
 	catalogConfig.B2BI = aws.LocalB2BIObjects()
 	catalogConfig.CostExplorerMicrosPerByteDay = options.CostExplorerMicrosPerByteDay

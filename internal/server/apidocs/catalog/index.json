@@ -1108,7 +1108,7 @@
  {
   "model": "servicecatalog",
   "official": 90,
-  "operations": 5,
+  "operations": 28,
   "protocol": "json",
   "title": "AWS Service Catalog"
  },
