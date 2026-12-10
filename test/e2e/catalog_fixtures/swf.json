@@ -1,6 +1,6 @@
 {
   "client": "swf",
-  "denied": "AccessDeniedException",
+  "denied": "OperationNotPermittedFault",
   "denied_status": 400,
   "steps": [
     {

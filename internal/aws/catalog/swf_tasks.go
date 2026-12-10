@@ -83,6 +83,9 @@ func (q *request) swfPollDecision(tx *sql.Tx, page swfPage, scope string, now in
 		if err := x.settle(tx, now); err != nil {
 			return nil, err
 		}
+		if x.status != "OPEN" {
+			return map[string]any{"taskToken": "", "startedEventId": int64(0)}, nil
+		}
 	}
 	prefix = t.token + "|"
 	events, err := x.events(tx, false)
@@ -130,6 +133,9 @@ func (q *request) swfPollActivity(tx *sql.Tx, now int64) (map[string]any, error)
 	if err := x.settle(tx, now); err != nil {
 		return nil, err
 	}
+	if x.status != "OPEN" {
+		return map[string]any{"taskToken": "", "startedEventId": int64(0)}, nil
+	}
 	out := map[string]any{"taskToken": t.token, "activityId": t.activityID, "startedEventId": t.startedEvent,
 		"workflowExecution": swfWorkflowExecution(x), "activityType": map[string]any{"name": t.activityName, "version": t.activityVersion}}
 	if t.input != "" {
@@ -153,7 +159,26 @@ func (q *request) swfRespond() (map[string]any, error) {
 	if err == nil {
 		resource = q.swfDomainARN(issued)
 	}
-	return q.swfRun(resource, issued, func(tx *sql.Tx) (map[string]any, error) {
+	if err := q.swfAuthorize(resource); err != nil {
+		return nil, err
+	}
+	// Each decision is authorized as its own swf action before the transaction
+	// starts, so no policy lookup runs while the database is held.
+	var allowed []bool
+	if q.op.Name == "RespondDecisionTaskCompleted" && issued != "" {
+		decisions, err := swfValidateDecisions(q.input)
+		if err != nil {
+			return nil, err
+		}
+		for _, decision := range decisions {
+			verdict, err := q.swfEvaluate("swf:"+decision["type"].(string), resource)
+			if err != nil {
+				return nil, err
+			}
+			allowed = append(allowed, verdict == "allowed")
+		}
+	}
+	return q.swfTransact(issued, func(tx *sql.Tx) (map[string]any, error) {
 		if issued == "" {
 			return nil, swfNotFound("Unknown task token.")
 		}
@@ -182,7 +207,7 @@ func (q *request) swfRespond() (map[string]any, error) {
 			return nil, err
 		}
 		if kind == "decision" {
-			return nil, q.swfDecide(tx, d, x, t, now)
+			return nil, q.swfDecide(tx, d, x, t, now, allowed)
 		}
 		if q.op.Name == "RecordActivityTaskHeartbeat" {
 			details, _ := q.input["details"].(string)

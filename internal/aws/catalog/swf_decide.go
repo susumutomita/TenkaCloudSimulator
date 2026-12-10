@@ -92,7 +92,7 @@ func swfValidateSchedule(i int, a map[string]any) error {
 }
 
 // swfDecide completes one started decision task.
-func (q *request) swfDecide(tx *sql.Tx, d *swfDomain, x *swfExec, t *swfTask, now int64) error {
+func (q *request) swfDecide(tx *sql.Tx, d *swfDomain, x *swfExec, t *swfTask, now int64, allowed []bool) error {
 	decisions, err := swfValidateDecisions(q.input)
 	if err != nil {
 		return err
@@ -111,8 +111,15 @@ func (q *request) swfDecide(tx *sql.Tx, d *swfDomain, x *swfExec, t *swfTask, no
 	}
 	unhandled, wake := x.pending, false
 	x.pending = false
-	for _, decision := range decisions {
+	for i, decision := range decisions {
 		typ, attrs := decision["type"].(string), decision["attrs"].(map[string]any)
+		if i >= len(allowed) || !allowed[i] {
+			if err = q.swfRefuseDecision(tx, x, typ, attrs, completedID, now); err != nil {
+				return err
+			}
+			wake = true
+			continue
+		}
 		switch typ {
 		case "RecordMarker":
 			marker := map[string]any{"markerName": attrs["markerName"], "decisionTaskCompletedEventId": completedID}
@@ -256,7 +263,7 @@ func (q *request) swfScheduleActivity(tx *sql.Tx, d *swfDomain, x *swfExec, a ma
 		}
 	}
 	scheduledID, err := x.event(tx, now, "ActivityTaskScheduled", "activityTaskScheduledEventAttributes", attrs)
-	if err != nil {
+	if err != nil || x.status != "OPEN" {
 		return false, err
 	}
 	x.lastActivity = now
@@ -270,4 +277,23 @@ func asFault(err error, target **fault) bool {
 		*target = f
 	}
 	return ok
+}
+
+// swfRefuseDecision records the failed event the model names for a decision
+// the caller's policy does not allow, with cause OPERATION_NOT_PERMITTED.
+func (q *request) swfRefuseDecision(tx *sql.Tx, x *swfExec, typ string, attrs map[string]any, completedID, now int64) error {
+	const cause = "OPERATION_NOT_PERMITTED"
+	switch typ {
+	case "ScheduleActivityTask":
+		_, err := x.event(tx, now, "ScheduleActivityTaskFailed", "scheduleActivityTaskFailedEventAttributes",
+			map[string]any{"activityType": attrs["activityType"], "activityId": attrs["activityId"], "cause": cause, "decisionTaskCompletedEventId": completedID})
+		return err
+	case "RecordMarker":
+		_, err := x.event(tx, now, "RecordMarkerFailed", "recordMarkerFailedEventAttributes",
+			map[string]any{"markerName": attrs["markerName"], "cause": cause, "decisionTaskCompletedEventId": completedID})
+		return err
+	}
+	failed := map[string]string{"CompleteWorkflowExecution": "CompleteWorkflowExecutionFailed", "FailWorkflowExecution": "FailWorkflowExecutionFailed", "CancelWorkflowExecution": "CancelWorkflowExecutionFailed"}[typ]
+	_, err := x.event(tx, now, failed, string(failed[0]|0x20)+failed[1:]+"EventAttributes", map[string]any{"cause": cause, "decisionTaskCompletedEventId": completedID})
+	return err
 }

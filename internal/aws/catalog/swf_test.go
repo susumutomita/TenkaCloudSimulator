@@ -486,14 +486,14 @@ func TestSWFAuthorizationPrecedesDisclosureAndMutation(t *testing.T) {
 	} {
 		h.policy.deny["swf:"+c.op] = true
 		r := h.swf(c.op, c.in)
-		if r.status != 400 || r.code() != "AccessDeniedException" {
+		if r.status != 400 || r.code() != "OperationNotPermittedFault" {
 			t.Errorf("%s: %d %s", c.op, r.status, r.raw)
 		}
 		delete(h.policy.deny, "swf:"+c.op)
 	}
 	// Denial scoped to one domain and a wildcard-only denial for unknown tokens.
 	h.policy.deny["swf:DescribeDomain "+dom+"d"] = true
-	expect(t, h.swf("DescribeDomain", m{"name": "d"}), 400, "AccessDeniedException")
+	expect(t, h.swf("DescribeDomain", m{"name": "d"}), 400, "OperationNotPermittedFault")
 	h.swfOK("RegisterDomain", m{"name": "other", "workflowExecutionRetentionPeriodInDays": "1"})
 	h.swfOK("DescribeDomain", m{"name": "other"})
 	delete(h.policy.deny, "swf:DescribeDomain "+dom+"d")
@@ -501,7 +501,7 @@ func TestSWFAuthorizationPrecedesDisclosureAndMutation(t *testing.T) {
 		t.Fatal("denied calls changed state")
 	}
 	h.policy.deny["swf:RespondDecisionTaskCompleted "+dom+"*"] = true
-	expect(t, h.swf("RespondDecisionTaskCompleted", m{"taskToken": "nonsense"}), 400, "AccessDeniedException")
+	expect(t, h.swf("RespondDecisionTaskCompleted", m{"taskToken": "nonsense"}), 400, "OperationNotPermittedFault")
 	h.swfOK("RespondDecisionTaskCompleted", m{"taskToken": tok, "decisions": []any{}})
 	h.policy.err = fmt.Errorf("policy store offline")
 	expect(t, h.swf("DescribeDomain", m{"name": "d"}), 500, "")
@@ -849,4 +849,109 @@ func TestSWFDeadlinesRepeatAcrossPeriodsAndSurviveRestart(t *testing.T) {
 	if h.swfOK("DescribeWorkflowExecution", m{"domain": "d", "execution": m{"workflowId": "a", "runId": run}}).body["executionInfo"].(m)["closeStatus"] != "TIMED_OUT" {
 		t.Fatal("the execution timeout did not apply after repeated task periods")
 	}
+}
+
+func TestSWFDeniedDecisionsRecordOperationNotPermitted(t *testing.T) {
+	sched := m{"decisionType": "ScheduleActivityTask", "scheduleActivityTaskDecisionAttributes": m{"activityType": m{"name": "act", "version": "1"}, "activityId": "a"}}
+	marker := m{"decisionType": "RecordMarker", "recordMarkerDecisionAttributes": m{"markerName": "mk"}}
+	for _, c := range []struct {
+		decision m
+		action   string
+		failed   string
+	}{
+		{sched, "ScheduleActivityTask", "ScheduleActivityTaskFailed"},
+		{marker, "RecordMarker", "RecordMarkerFailed"},
+		{m{"decisionType": "CompleteWorkflowExecution"}, "CompleteWorkflowExecution", "CompleteWorkflowExecutionFailed"},
+		{m{"decisionType": "FailWorkflowExecution"}, "FailWorkflowExecution", "FailWorkflowExecutionFailed"},
+		{m{"decisionType": "CancelWorkflowExecution"}, "CancelWorkflowExecution", "CancelWorkflowExecutionFailed"},
+	} {
+		t.Run(c.action, func(t *testing.T) {
+			h := swfHarness(t)
+			swfSetup(h, "1")
+			run := h.swfStart("w")
+			tok := str(h.swfDecision("dl").body["taskToken"])
+			// The decision action is denied while the response action stays allowed.
+			h.policy.deny["swf:"+c.action] = true
+			h.swfOK("RespondDecisionTaskCompleted", m{"taskToken": tok, "decisions": []any{c.decision}})
+			delete(h.policy.deny, "swf:"+c.action)
+			events := h.swfOK("GetWorkflowExecutionHistory", m{"domain": "d", "execution": m{"workflowId": "w", "runId": run}, "reverseOrder": true}).body["events"].([]any)
+			if events[1].(m)["eventType"] != c.failed || events[0].(m)["eventType"] != "DecisionTaskScheduled" {
+				t.Fatalf("history tail %v", events[:2])
+			}
+			key := string(c.failed[0]|0x20) + c.failed[1:] + "EventAttributes"
+			if events[1].(m)[key].(m)["cause"] != "OPERATION_NOT_PERMITTED" {
+				t.Fatalf("cause %v", events[1])
+			}
+			detail := h.swfOK("DescribeWorkflowExecution", m{"domain": "d", "execution": m{"workflowId": "w", "runId": run}}).body
+			if detail["executionInfo"].(m)["executionStatus"] != "OPEN" || detail["openCounts"].(m)["openActivityTasks"].(json.Number).String() != "0" {
+				t.Fatalf("a refused decision took effect: %v", detail)
+			}
+			// The same decision runs once the action is allowed.
+			tok = str(h.swfDecision("dl").body["taskToken"])
+			h.swfOK("RespondDecisionTaskCompleted", m{"taskToken": tok, "decisions": []any{c.decision}})
+			after := h.swfEventTypes("w", run)
+			if after[len(after)-1] == c.failed || after[len(after)-1] == "DecisionTaskCompleted" {
+				t.Fatalf("allowed decision did not run: %v", after)
+			}
+		})
+	}
+}
+
+func TestSWFAuthorizesBothDomainARNForms(t *testing.T) {
+	h := swfHarness(t)
+	swfSetup(h, "1")
+	h.policy.deny["swf:DescribeDomain arn:aws:swf:us-east-1:000000000000:/domain/d"] = true
+	expect(t, h.swf("DescribeDomain", m{"name": "d"}), 400, "OperationNotPermittedFault")
+	delete(h.policy.deny, "swf:DescribeDomain arn:aws:swf:us-east-1:000000000000:/domain/d")
+	h.policy.deny["swf:DescribeDomain arn:aws:swf::000000000000:/domain/d"] = true
+	expect(t, h.swf("DescribeDomain", m{"name": "d"}), 400, "OperationNotPermittedFault")
+	delete(h.policy.deny, "swf:DescribeDomain arn:aws:swf::000000000000:/domain/d")
+	// A Region-qualified ARN of the request's Region names the domain; another Region's does not.
+	h.swfOK("TagResource", m{"resourceArn": "arn:aws:swf:us-east-1:000000000000:/domain/d", "tags": []any{m{"key": "a", "value": "b"}}})
+	expect(t, h.swf("TagResource", m{"resourceArn": "arn:aws:swf:ap-northeast-1:000000000000:/domain/d", "tags": []any{m{"key": "a", "value": "b"}}}), 400, "UnknownResourceFault")
+}
+
+func TestSWFEventLimitTerminatesOnlyThatExecution(t *testing.T) {
+	h := swfHarness(t)
+	swfSetup(h, "5")
+	run := h.swfStart("big")
+	other := h.swfStart("small")
+	inject(t, h.db, fmt.Sprintf(`UPDATE swf_executions SET next_event=%d WHERE run_id='%s'`, swfMaxEvents-1, run))
+	h.swfOK("SignalWorkflowExecution", m{"domain": "d", "workflowId": "big", "signalName": "last-but-one"})
+	h.swfOK("SignalWorkflowExecution", m{"domain": "d", "workflowId": "big", "signalName": "one-too-many"})
+	detail := h.swfOK("DescribeWorkflowExecution", m{"domain": "d", "execution": m{"workflowId": "big", "runId": run}})
+	if detail.body["executionInfo"].(m)["closeStatus"] != "TERMINATED" {
+		t.Fatalf("not terminated: %v", detail.body)
+	}
+	events := h.swfOK("GetWorkflowExecutionHistory", m{"domain": "d", "execution": m{"workflowId": "big", "runId": run}, "reverseOrder": true}).body["events"].([]any)
+	last := events[0].(m)
+	if last["eventId"].(json.Number).String() != fmt.Sprint(swfMaxEvents) || last["workflowExecutionTerminatedEventAttributes"].(m)["cause"] != "EVENT_LIMIT_EXCEEDED" {
+		t.Fatalf("limit event %v", last)
+	}
+	// Nothing else in the domain is affected.
+	h.swfOK("SignalWorkflowExecution", m{"domain": "d", "workflowId": "small", "signalName": "ok"})
+	h.swfOK("TerminateWorkflowExecution", m{"domain": "d", "workflowId": "small"})
+	h.swfStart("fresh")
+	h.swfOK("ListOpenWorkflowExecutions", m{"domain": "d", "startTimeFilter": m{"oldestDate": 1}})
+	if h.swfDecision("dl").body["taskToken"] == "" {
+		t.Fatal("polls stopped working")
+	}
+	expect(t, h.swf("SignalWorkflowExecution", m{"domain": "d", "workflowId": "big", "signalName": "s"}), 400, "UnknownResourceFault")
+	_ = other
+}
+
+func TestSWFEventLimitDuringTimeoutSettlementDoesNotBreakTheDomain(t *testing.T) {
+	h := swfHarness(t)
+	swfSetup(h, "5")
+	h.swfOK("RegisterWorkflowType", m{"domain": "d", "name": "short", "version": "1", "defaultTaskList": m{"name": "sl"}, "defaultExecutionStartToCloseTimeout": "100",
+		"defaultTaskStartToCloseTimeout": "10", "defaultChildPolicy": "ABANDON"})
+	run := str(h.swfOK("StartWorkflowExecution", m{"domain": "d", "workflowId": "a", "workflowType": m{"name": "short", "version": "1"}}).body["runId"])
+	h.swfOK("PollForDecisionTask", m{"domain": "d", "taskList": m{"name": "sl"}})
+	inject(t, h.db, fmt.Sprintf(`UPDATE swf_executions SET next_event=%d WHERE run_id='%s'`, swfMaxEvents, run))
+	h.now = h.now.Add(11 * time.Second)
+	h.swfOK("ListOpenWorkflowExecutions", m{"domain": "d", "startTimeFilter": m{"oldestDate": 1}})
+	if h.swfOK("DescribeWorkflowExecution", m{"domain": "d", "execution": m{"workflowId": "a", "runId": run}}).body["executionInfo"].(m)["closeStatus"] != "TERMINATED" {
+		t.Fatal("the execution at the limit was not terminated")
+	}
+	h.swfStart("b")
 }

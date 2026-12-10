@@ -766,9 +766,13 @@ func (e *Engine) fail(w http.ResponseWriter, b *binding, op *Op, err error) {
 	if f.kind == "denied" && b.spec.Model == "kinesis" && op != nil && op.Kind == Native {
 		code, status = "AccessDeniedException", http.StatusBadRequest
 	}
-	// SWF reports an IAM denial as a client error. The model lists no exception for it.
+	// Every SWF operation models OperationNotPermittedFault for a caller without
+	// sufficient permissions. Use that fault with the status of its model shape.
 	if f.kind == "denied" && b.spec.Model == "swf" {
-		status = http.StatusBadRequest
+		code, status = "OperationNotPermittedFault", http.StatusBadRequest
+		if shape := b.model.Shapes[code]; shape != nil && shape.Error != nil && shape.Error.HTTPStatus != 0 {
+			status = shape.Error.HTTPStatus
+		}
 	}
 	if f.kind == "denied" && b.usesModeledForbidden(name) {
 		code, status = "ForbiddenException", http.StatusForbidden

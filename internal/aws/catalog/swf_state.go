@@ -82,10 +82,23 @@ func (x *swfExec) save(tx *sql.Tx) error {
 	return err
 }
 
-// event appends one history event. It refuses to grow past the bound.
+var swfClosingEvents = map[string]bool{"WorkflowExecutionCompleted": true, "WorkflowExecutionFailed": true, "WorkflowExecutionCanceled": true,
+	"WorkflowExecutionTimedOut": true, "WorkflowExecutionTerminated": true}
+
+// event appends one history event. The last of the swfMaxEvents slots is kept
+// for the event that closes the execution: when any other event would take it,
+// the execution is terminated with cause EVENT_LIMIT_EXCEEDED instead and that
+// event is dropped. Nothing is recorded on an execution that is closed.
 func (x *swfExec) event(tx *sql.Tx, ts int64, typ, key string, attrs map[string]any) (int64, error) {
-	if x.nextEvent > swfMaxEvents {
-		return 0, swfFault("LimitExceededFault", "limit", "The simulator keeps at most 25000 history events per execution.")
+	if x.status != "OPEN" {
+		return 0, nil
+	}
+	if x.nextEvent >= swfMaxEvents && !swfClosingEvents[typ] {
+		if _, err := x.event(tx, ts, "WorkflowExecutionTerminated", "workflowExecutionTerminatedEventAttributes",
+			map[string]any{"childPolicy": x.cfg["childPolicy"], "cause": "EVENT_LIMIT_EXCEEDED"}); err != nil {
+			return 0, err
+		}
+		return 0, x.closeExec(tx, ts, "TERMINATED")
 	}
 	id := x.nextEvent
 	x.nextEvent++
@@ -196,6 +209,9 @@ func swfSeconds2(value string) int64 {
 // task, unless one is already queued. While one is being worked on, the
 // request for another is held in pending until that task completes.
 func (x *swfExec) scheduleDecision(tx *sql.Tx, ts int64) error {
+	if x.status != "OPEN" {
+		return nil
+	}
 	tasks, err := x.tasks(tx)
 	if err != nil {
 		return err
@@ -214,7 +230,7 @@ func (x *swfExec) scheduleDecision(tx *sql.Tx, ts int64) error {
 	}
 	attrs["startToCloseTimeout"] = x.cfg["taskTimeout"]
 	id, err := x.event(tx, ts, "DecisionTaskScheduled", "decisionTaskScheduledEventAttributes", attrs)
-	if err != nil {
+	if err != nil || x.status != "OPEN" {
 		return err
 	}
 	return x.insertTask(tx, &swfTask{kind: "decision", taskList: x.cfg["taskList"], priority: x.priorityValue(), scheduledEvent: id, scheduled: ts,
@@ -224,6 +240,9 @@ func (x *swfExec) scheduleDecision(tx *sql.Tx, ts int64) error {
 // closeExec records the final status. Open tasks are dropped. A domain whose
 // retention is zero keeps no record of the closed execution.
 func (x *swfExec) closeExec(tx *sql.Tx, ts int64, status string) error {
+	if x.status != "OPEN" {
+		return nil
+	}
 	x.status, x.closeStatus, x.closed, x.pending, x.deadline = "CLOSED", status, ts, false, 0
 	if _, err := tx.Exec(`DELETE FROM swf_tasks WHERE region=? AND domain=? AND run_id=?`, x.region, x.domain, x.runID); err != nil {
 		return err
