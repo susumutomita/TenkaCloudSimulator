@@ -185,8 +185,10 @@ func shieldResourceFault(format string, args ...any) error {
 	return &fault{kind: "validation", code: "InvalidResourceException", message: sprintf(format, args...)}
 }
 
-// shieldChecked refuses an ARN that is not a protectable resource of this
-// account, or is of a type the simulator holds no native store for.
+// shieldChecked refuses an ARN that does not name a protectable resource type,
+// or names a type the simulator holds no native store for. It does not check
+// the account: an ARN of another account is refused later because the native
+// store holds no such resource.
 func (q *request) shieldChecked(arn string) (string, error) {
 	kind, _ := shieldClassify(arn)
 	if kind == "" {

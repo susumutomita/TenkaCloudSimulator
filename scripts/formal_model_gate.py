@@ -8679,6 +8679,7 @@ BASE_INVARIANTS['ShieldProtectionGroups'] = {
     'DeletedOnlyAfterTerm',
     'AutoRenewOnlyInWindow',
     'RefusedFrame',
+    'ChangedOnlyWhileActive',
 }
 REQUIRED_MUTANTS['ShieldProtectionGroups'] = {
     'ProtectWithoutSubscription',
@@ -8689,6 +8690,9 @@ REQUIRED_MUTANTS['ShieldProtectionGroups'] = {
     'ChangeAutoRenewEarly',
     'ApplyDeniedRequest',
     'KeepProtectionsAfterSubscriptionDelete',
+    'ProtectAfterTermEnded',
+    'UpdateGroupAfterTermEnded',
+    'CreateGroupAfterTermEnded',
 }
 REQUIRED_SOURCE_SCOPES['ShieldProtectionGroups'] = {
     'internal/aws/catalog/shield_state.go',

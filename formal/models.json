@@ -51298,9 +51298,10 @@
         "MembersAreProtected",
         "DeletedOnlyAfterTerm",
         "AutoRenewOnlyInWindow",
-        "RefusedFrame"
+        "RefusedFrame",
+        "ChangedOnlyWhileActive"
       ],
-      "limits": "The finite model checks that protections and groups are created and changed only under an active subscription (removing them needs none), that a protection is created only for a resource found in a native store at that moment (a later deletion of the resource leaves the protection, as documented), that the computed members follow from the protections that exist (MembersAreProtected restates that definition and is not an independent check), that a subscription is deleted only after its term and AutoRenew changes only in the last 30 days, and that a refused request changes nothing. It abstracts resource types beyond two, tags, pagination, limits and quotas, response team access, proactive engagement, the HTTP wire, SQLite, the length of a term, rows stored by the earlier generic implementation and the console. Native tests and SDK scripts exercise the wire and storage; the console panel has a unit test for its request helpers.",
+      "limits": "The finite model checks that protections and groups are created and changed only under an active subscription, including after a term ended without renewal and before DeleteSubscription (ChangedOnlyWhileActive checks a ghost record of the subscription state under each accepted creation or change; removing them needs none), that a protection is created only for a resource found in a native store at that moment (a later deletion of the resource leaves the protection, as documented), that the computed members follow from the protections that exist (MembersAreProtected restates that definition and is not an independent check), that a subscription is deleted only after its term and AutoRenew changes only in the last 30 days, and that a refused request changes nothing. It abstracts resource types beyond two, tags, pagination, limits and quotas, response team access, proactive engagement, the HTTP wire, SQLite, the length of a term, rows stored by the earlier generic implementation and the console. Native tests and SDK scripts exercise the wire and storage; the console panel has a unit test for its request helpers.",
       "source_scope": [
         "internal/aws/catalog/shield_state.go",
         "internal/aws/catalog/shield_ops.go",
@@ -51415,6 +51416,39 @@
             }
           ],
           "expect_invariant": "ProtectionsNeedSubscription"
+        },
+        {
+          "id": "ProtectAfterTermEnded",
+          "edits": [
+            {
+              "old": "valid == sub \\in Active /\\ r \\in native",
+              "new": "valid == sub # \"none\" /\\ r \\in native",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ChangedOnlyWhileActive"
+        },
+        {
+          "id": "UpdateGroupAfterTermEnded",
+          "edits": [
+            {
+              "old": "valid == sub \\in Active /\\ Shape(p,t,m)",
+              "new": "valid == (creating => sub \\in Active) /\\ Shape(p,t,m)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ChangedOnlyWhileActive"
+        },
+        {
+          "id": "CreateGroupAfterTermEnded",
+          "edits": [
+            {
+              "old": "valid == sub \\in Active /\\ Shape(p,t,m)",
+              "new": "valid == (IF creating THEN sub # \"none\" ELSE sub \\in Active) /\\ Shape(p,t,m)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ChangedOnlyWhileActive"
         }
       ]
     }

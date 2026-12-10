@@ -453,6 +453,57 @@ func TestShieldGroupMemberCountIsBounded(t *testing.T) {
 	}
 }
 
+// An ARBITRARY group may list exactly the documented number of Members, and
+// one more is refused, on create and on update. UpdateProtectionGroup does
+// not model LimitsExceededException, so it answers InvalidParameterException.
+func TestShieldProtectionGroupMemberLimitIsInclusive(t *testing.T) {
+	h := shieldHarness(t)
+	h.subscribe()
+	members := func(n int) []any {
+		out := make([]any, n)
+		for i := range out {
+			out[i] = fmt.Sprintf("arn:aws:cloudfront::000000000000:distribution/M%d", i)
+		}
+		return out
+	}
+	group := func(op, id string, n int) reply {
+		return h.shield(op, map[string]any{"ProtectionGroupId": id, "Aggregation": "SUM", "Pattern": "ARBITRARY", "Members": members(n)})
+	}
+	over := group("CreateProtectionGroup", "over", shieldMemberLimit+1)
+	expect(t, over, 400, "LimitsExceededException")
+	if !strings.Contains(over.raw, "at most 1000 members") {
+		t.Fatalf("over the limit: %s", over.raw)
+	}
+	expect(t, group("CreateProtectionGroup", "full", shieldMemberLimit), 200, "")
+	expect(t, group("UpdateProtectionGroup", "full", shieldMemberLimit+1), 400, "InvalidParameterException")
+	expect(t, group("UpdateProtectionGroup", "full", shieldMemberLimit), 200, "")
+	expect(t, h.shield("DescribeProtectionGroup", map[string]any{"ProtectionGroupId": "over"}), 400, "ResourceNotFoundException")
+}
+
+// CreateProtection, CreateProtectionGroup, ListProtections and
+// ListProtectionGroups name no resource type in the service authorization
+// reference, so each is authorized once on "*" and never on a protection or
+// protection group ARN.
+func TestShieldCreateAndListAreAuthorizedOnEveryResource(t *testing.T) {
+	h := shieldHarness(t, shieldCF)
+	h.subscribe()
+	for _, c := range []struct {
+		op string
+		in map[string]any
+	}{
+		{"CreateProtection", map[string]any{"Name": "edge", "ResourceArn": shieldCF}},
+		{"ListProtections", nil},
+		{"CreateProtectionGroup", map[string]any{"ProtectionGroupId": "g", "Aggregation": "SUM", "Pattern": "ALL"}},
+		{"ListProtectionGroups", nil},
+	} {
+		h.policy.calls = nil
+		expect(t, h.shield(c.op, c.in), 200, "")
+		if want := "simulator-admin shield:" + c.op + " *"; len(h.policy.calls) != 1 || h.policy.calls[0] != want {
+			t.Fatalf("%s must be authorized once on *, got %v", c.op, h.policy.calls)
+		}
+	}
+}
+
 func TestShieldNoAttackEverHappens(t *testing.T) {
 	h := shieldHarness(t)
 	list := h.shield("ListAttacks", nil)
