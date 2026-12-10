@@ -1129,7 +1129,7 @@
  {
   "model": "ssm-incidents",
   "official": 31,
-  "operations": 8,
+  "operations": 26,
   "protocol": "rest-json",
   "title": "AWS Systems Manager Incident Manager"
  },

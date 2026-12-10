@@ -2394,14 +2394,32 @@
     "UntagResource"
   ],
   "ssm-incidents": [
+    "CreateReplicationSet",
     "CreateResponsePlan",
+    "CreateTimelineEvent",
+    "DeleteIncidentRecord",
+    "DeleteReplicationSet",
     "DeleteResponsePlan",
+    "DeleteTimelineEvent",
+    "GetIncidentRecord",
+    "GetReplicationSet",
     "GetResponsePlan",
+    "GetTimelineEvent",
+    "ListIncidentRecords",
+    "ListRelatedItems",
+    "ListReplicationSets",
     "ListResponsePlans",
     "ListTagsForResource",
+    "ListTimelineEvents",
+    "StartIncident",
     "TagResource",
     "UntagResource",
-    "UpdateResponsePlan"
+    "UpdateDeletionProtection",
+    "UpdateIncidentRecord",
+    "UpdateRelatedItems",
+    "UpdateReplicationSet",
+    "UpdateResponsePlan",
+    "UpdateTimelineEvent"
   ],
   "sso-admin": [
     "CreateInstance",
