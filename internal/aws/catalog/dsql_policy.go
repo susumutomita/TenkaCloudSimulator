@@ -146,28 +146,26 @@ func dsqlNoPolicy(id string) error {
 }
 
 func (q *request) dsqlPutPolicy() (map[string]any, error) {
-	r, err := q.dsqlTarget()
-	if err != nil {
-		return nil, err
-	}
 	text, _ := q.input["policy"].(string)
 	bypass, _ := q.input["bypassPolicyLockoutSafetyCheck"].(bool)
-	if err := q.dsqlCheckPolicy(text, r.ARN, bypass); err != nil {
-		return nil, err
-	}
-	return q.dsqlChange(func(tx *sql.Tx) (map[string]any, error) {
-		_, version, present, err := q.dsqlStoredPolicy(tx, r.ID)
-		if err != nil {
+	return q.dsqlInCluster(func(tx *sql.Tx, r row) (map[string]any, error) {
+		if err := q.dsqlCheckPolicy(text, r.ARN, bypass); err != nil {
 			return nil, err
 		}
-		if err := q.dsqlExpected(r.ID, version, present); err != nil {
-			return nil, err
-		}
-		version++
-		if _, err := tx.ExecContext(q.ctx, "INSERT OR REPLACE INTO aws_dsql_policies VALUES(?,?,?,?,1)", q.region, r.ID, text, version); err != nil {
-			return nil, err
-		}
-		return map[string]any{"policyVersion": strconv.FormatInt(version, 10)}, nil
+		return q.dsqlOnce(tx, func(tx *sql.Tx) (map[string]any, error) {
+			_, version, present, err := q.dsqlStoredPolicy(tx, r.ID)
+			if err != nil {
+				return nil, err
+			}
+			if err := q.dsqlExpected(r.ID, version, present); err != nil {
+				return nil, err
+			}
+			version++
+			if _, err := tx.ExecContext(q.ctx, "INSERT OR REPLACE INTO aws_dsql_policies VALUES(?,?,?,?,1)", q.region, r.ID, text, version); err != nil {
+				return nil, err
+			}
+			return map[string]any{"policyVersion": strconv.FormatInt(version, 10)}, nil
+		})
 	})
 }
 
@@ -187,24 +185,22 @@ func (q *request) dsqlGetPolicy() (map[string]any, error) {
 }
 
 func (q *request) dsqlDeletePolicy() (map[string]any, error) {
-	r, err := q.dsqlTarget()
-	if err != nil {
-		return nil, err
-	}
-	return q.dsqlChange(func(tx *sql.Tx) (map[string]any, error) {
-		_, version, present, err := q.dsqlStoredPolicy(tx, r.ID)
-		if err != nil {
-			return nil, err
-		}
-		if !present {
-			return nil, dsqlNoPolicy(r.ID)
-		}
-		if err := q.dsqlExpected(r.ID, version, true); err != nil {
-			return nil, err
-		}
-		if _, err := tx.ExecContext(q.ctx, "UPDATE aws_dsql_policies SET policy='', present=0 WHERE region=? AND cluster=?", q.region, r.ID); err != nil {
-			return nil, err
-		}
-		return map[string]any{"policyVersion": strconv.FormatInt(version, 10)}, nil
+	return q.dsqlInCluster(func(tx *sql.Tx, r row) (map[string]any, error) {
+		return q.dsqlOnce(tx, func(tx *sql.Tx) (map[string]any, error) {
+			_, version, present, err := q.dsqlStoredPolicy(tx, r.ID)
+			if err != nil {
+				return nil, err
+			}
+			if !present {
+				return nil, dsqlNoPolicy(r.ID)
+			}
+			if err := q.dsqlExpected(r.ID, version, true); err != nil {
+				return nil, err
+			}
+			if _, err := tx.ExecContext(q.ctx, "UPDATE aws_dsql_policies SET policy='', present=0 WHERE region=? AND cluster=?", q.region, r.ID); err != nil {
+				return nil, err
+			}
+			return map[string]any{"policyVersion": strconv.FormatInt(version, 10)}, nil
+		})
 	})
 }
