@@ -791,6 +791,19 @@
     "UpdateDataSet",
     "UpdateRevision"
   ],
+  "datapipeline": [
+    "ActivatePipeline",
+    "CreatePipeline",
+    "DeactivatePipeline",
+    "DeletePipeline",
+    "DescribeObjects",
+    "DescribePipelines",
+    "GetPipelineDefinition",
+    "ListPipelines",
+    "PutPipelineDefinition",
+    "QueryObjects",
+    "ValidatePipelineDefinition"
+  ],
   "datazone": [
     "CreateDomain",
     "CreateProject",

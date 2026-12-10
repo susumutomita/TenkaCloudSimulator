@@ -54957,6 +54957,147 @@
           "expect_invariant": "TerminatedIsFinal"
         }
       ]
+    },
+    {
+      "id": "DataPipelineCopyRun",
+      "model": "formal/DataPipelineCopyRun.tla",
+      "config": "formal/DataPipelineCopyRun.cfg",
+      "bounds": "One pipeline run slot with at most two activations, a valid or invalid definition, an iam:PassRole decision on the named role, the engine clock reaching the start time or not, source availability and role permission as independent outcomes, cancellation before the run starts.",
+      "properties": [
+        "TypeOK",
+        "InvalidNeverActivates",
+        "PassRoleRequired",
+        "NoEarlyCopy",
+        "UnsuccessfulLeavesOutput",
+        "CanceledNeverCopies",
+        "FinishedCopiesOnce",
+        "RoleGate",
+        "ExecutedOnlyWhenDue"
+      ],
+      "limits": "The finite model checks that only a valid definition activates and only when the caller may pass its role, that no copy happens before the start time or after cancellation, that a run that fails or is canceled leaves the output exactly as before while a finished run wrote it once, and that the role permission gates the copy. It abstracts the HTTP wire, SQLite transactions and savepoints, Region isolation, the S3 byte comparison, IAM policy evaluation and the console, which are exercised by native tests, SDK clients and the e2e script. Bounded model checking is not an implementation proof.",
+      "source_scope": [
+        "internal/aws/catalog/datapipeline.go",
+        "internal/aws/catalog/datapipeline_definition.go",
+        "internal/aws/catalog/datapipeline_test.go",
+        "internal/aws/catalog/models/datapipeline.json",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/services.go",
+        "internal/aws/datapipeline_bridge.go",
+        "internal/aws/datapipeline_bridge_test.go",
+        "test/e2e/catalog_fixtures/datapipeline.json",
+        "test/e2e/datapipeline_copy.py",
+        "tools/console/src/datapipeline.jsx",
+        "tools/console/src/datapipeline.mjs",
+        "tools/console/src/catalog.jsx",
+        "tools/console/test/datapipeline.test.mjs",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json",
+        "internal/aws/datapipeline_run_test.go"
+      ],
+      "mutants": [
+        {
+          "id": "ActivateInvalidDefinition",
+          "edits": [
+            {
+              "old": "Activate == /\\ defValid /\\ passOk",
+              "new": "Activate == /\\ TRUE /\\ passOk",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "InvalidNeverActivates"
+        },
+        {
+          "id": "CopyAtActivation",
+          "edits": [
+            {
+              "old": "UNCHANGED <<defValid,passOk,out,writes,lastSrc,lastPerm>>",
+              "new": "/\\ out'=\"new\" /\\ UNCHANGED <<defValid,passOk,writes,lastSrc,lastPerm>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoEarlyCopy"
+        },
+        {
+          "id": "ExecuteBeforeStartTime",
+          "edits": [
+            {
+              "old": "/\\ run=\"scheduled\" /\\ due\n     /\\ run'=IF ok",
+              "new": "/\\ run=\"scheduled\"\n     /\\ run'=IF ok",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExecutedOnlyWhenDue"
+        },
+        {
+          "id": "ExecuteCanceledRun",
+          "edits": [
+            {
+              "old": "/\\ run=\"scheduled\" /\\ due\n     /\\ run'=IF ok",
+              "new": "/\\ (run=\"scheduled\" \\/ run=\"canceled\") /\\ due\n     /\\ run'=IF ok",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CanceledNeverCopies"
+        },
+        {
+          "id": "CancelStillCopies",
+          "edits": [
+            {
+              "old": "UNCHANGED <<defValid,passOk,due,out,before,writes,base,acts,lastSrc,lastPerm>>",
+              "new": "out'=\"new\" /\\ UNCHANGED <<defValid,passOk,due,before,writes,base,acts,lastSrc,lastPerm>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UnsuccessfulLeavesOutput"
+        },
+        {
+          "id": "FailedRunWritesOutput",
+          "edits": [
+            {
+              "old": "out'=IF ok THEN \"new\" ELSE out",
+              "new": "out'=\"new\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UnsuccessfulLeavesOutput"
+        },
+        {
+          "id": "WriteTwice",
+          "edits": [
+            {
+              "old": "writes'=IF ok THEN writes+1 ELSE writes",
+              "new": "writes'=IF ok THEN writes+2 ELSE writes",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FinishedCopiesOnce"
+        },
+        {
+          "id": "IgnoreRolePermission",
+          "edits": [
+            {
+              "old": "LET ok == src /\\ perm",
+              "new": "LET ok == src",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RoleGate"
+        },
+        {
+          "id": "ActivateWithoutPassRole",
+          "edits": [
+            {
+              "old": "Activate == /\\ defValid /\\ passOk /\\ acts<2",
+              "new": "Activate == /\\ defValid /\\ TRUE /\\ acts<2",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PassRoleRequired"
+        }
+      ]
     }
   ]
 }

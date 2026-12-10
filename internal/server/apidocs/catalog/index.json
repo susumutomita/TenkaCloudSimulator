@@ -357,6 +357,13 @@
   "title": "AWS Data Exchange"
  },
  {
+  "model": "datapipeline",
+  "official": 19,
+  "operations": 11,
+  "protocol": "json",
+  "title": "AWS Data Pipeline"
+ },
+ {
   "model": "datazone",
   "official": 172,
   "operations": 13,
