@@ -18,21 +18,21 @@
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "d4b77bcca8858165ecb5731f378e374bf5500b9a7d8f5c056462f720b9a60268",
+      "sha256": "b2fb472b1595ba2105ad70672d76b0158cc8d5fbdf3692d3f1182c3631df59fd",
       "disposition": "documentation",
       "reason": "#107: Generated service table, regenerated for the Elastic Beanstalk Bounds wording and operations.",
       "models": []
     },
     {
       "path": "docs/aws-elasticbeanstalk.md",
-      "sha256": "81a6abffa595022bad9267e12161917ea76fa90309fd929773139c147cd8634e",
+      "sha256": "2885296a1d9792beed8e7826db168da3a0098dea0904cedd8db14eda9f675ead",
       "disposition": "documentation",
       "reason": "#107: Documents the Elastic Beanstalk environment lifecycle, its limits and what was not verified.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "5c45085091bf0113cb57120862be986455d4241d7c9d4476df036a7038080887",
+      "sha256": "62c987580cee2c8683be69a6bc0ed0af6242555631e8758bcfa7e8fc4c0a074e",
       "disposition": "documentation",
       "reason": "#107: Adds one Japanese paragraph on Elastic Beanstalk environments.",
       "models": []
@@ -56,13 +56,13 @@
             "TerminatedUnlisted",
             "RegionIsolation"
           ],
-          "limits": "The finite model checks that no environment ever reports healthy, that a failed deployment keeps the previous version, that only a Ready environment is updated or terminated, that refused or denied requests change nothing, that a failure is not visible before it happens, that terminated environments are not listed by default and that another Region is untouched. It abstracts the Query wire, SQLite, pagination, tags, limits and the console, which native tests and SDK clients exercise; it does not prove the implementation."
+          "limits": "The finite model checks that the health an environment reports is never Green, that a failed update keeps the previous version, that only a Ready environment is updated or terminated, that refused or denied requests change neither the environment nor its events, that an event is not listed before its time, that terminated environments are not in the default listing and that a request in one Region never changes another. Each property is stated over variables the actions set, and each mutant edits an action. It abstracts the Query wire, SQLite, pagination, tags, limits and the console, which native tests and SDK clients exercise; it does not prove the implementation."
         }
       ]
     },
     {
       "path": "formal/BeanstalkEnvironmentDeployments.tla",
-      "sha256": "ea8d06eaa731821d53d89591713a98631b0f3066469d5a5af8b4dcba7ef5331d",
+      "sha256": "6d548aa28689793428b17161415123f3d7ce16f4d7eb966779084bfbf0cd9686",
       "disposition": "modeled",
       "reason": "#107: Implements, tests or generates the Elastic Beanstalk environment lifecycle checked by BeanstalkEnvironmentDeployments (launches and updates always fail, only Ready environments change, refused requests change nothing, Regions are isolated).",
       "models": [
@@ -79,20 +79,20 @@
             "TerminatedUnlisted",
             "RegionIsolation"
           ],
-          "limits": "The finite model checks that no environment ever reports healthy, that a failed deployment keeps the previous version, that only a Ready environment is updated or terminated, that refused or denied requests change nothing, that a failure is not visible before it happens, that terminated environments are not listed by default and that another Region is untouched. It abstracts the Query wire, SQLite, pagination, tags, limits and the console, which native tests and SDK clients exercise; it does not prove the implementation."
+          "limits": "The finite model checks that the health an environment reports is never Green, that a failed update keeps the previous version, that only a Ready environment is updated or terminated, that refused or denied requests change neither the environment nor its events, that an event is not listed before its time, that terminated environments are not in the default listing and that a request in one Region never changes another. Each property is stated over variables the actions set, and each mutant edits an action. It abstracts the Query wire, SQLite, pagination, tags, limits and the console, which native tests and SDK clients exercise; it does not prove the implementation."
         }
       ]
     },
     {
       "path": "formal/models.json",
-      "sha256": "493687a995e55c4ffde0dab541e8bbf36e9ae5d4a253a62d2d4f2fe23f65844e",
+      "sha256": "ae7c715825d2f0d25c8fbab71ae53aec188b7a46e831106bf5150bb481f8efa1",
       "disposition": "formal-infrastructure",
       "reason": "#107: Registers BeanstalkEnvironmentDeployments with its properties, limits, scope and ten mutants.",
       "models": []
     },
     {
       "path": "internal/aws/catalog/beanstalk_environments.go",
-      "sha256": "a8b4be0f3e1f6f6d60ab6da4cbe0c5c4e79644303802539ecbf878d62f40c682",
+      "sha256": "b142baea9a2b3e8deeb5d999b51900c6a23bfff16dde0c9a9e9f08a6a65913d8",
       "disposition": "modeled",
       "reason": "#107: Implements, tests or generates the Elastic Beanstalk environment lifecycle checked by BeanstalkEnvironmentDeployments (launches and updates always fail, only Ready environments change, refused requests change nothing, Regions are isolated).",
       "models": [
@@ -109,13 +109,13 @@
             "TerminatedUnlisted",
             "RegionIsolation"
           ],
-          "limits": "The finite model checks that no environment ever reports healthy, that a failed deployment keeps the previous version, that only a Ready environment is updated or terminated, that refused or denied requests change nothing, that a failure is not visible before it happens, that terminated environments are not listed by default and that another Region is untouched. It abstracts the Query wire, SQLite, pagination, tags, limits and the console, which native tests and SDK clients exercise; it does not prove the implementation."
+          "limits": "The finite model checks that the health an environment reports is never Green, that a failed update keeps the previous version, that only a Ready environment is updated or terminated, that refused or denied requests change neither the environment nor its events, that an event is not listed before its time, that terminated environments are not in the default listing and that a request in one Region never changes another. Each property is stated over variables the actions set, and each mutant edits an action. It abstracts the Query wire, SQLite, pagination, tags, limits and the console, which native tests and SDK clients exercise; it does not prove the implementation."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/beanstalk_environments_test.go",
-      "sha256": "12770b45eccee937b6c0fb135f0b834738a13c328a7477bba29f6b0b9ef5b42d",
+      "sha256": "128d75307e4c34d0bc3feb5207838bac49eeb05452d2ace9d9ffceb9cc498b0f",
       "disposition": "modeled",
       "reason": "#107: Implements, tests or generates the Elastic Beanstalk environment lifecycle checked by BeanstalkEnvironmentDeployments (launches and updates always fail, only Ready environments change, refused requests change nothing, Regions are isolated).",
       "models": [
@@ -132,13 +132,13 @@
             "TerminatedUnlisted",
             "RegionIsolation"
           ],
-          "limits": "The finite model checks that no environment ever reports healthy, that a failed deployment keeps the previous version, that only a Ready environment is updated or terminated, that refused or denied requests change nothing, that a failure is not visible before it happens, that terminated environments are not listed by default and that another Region is untouched. It abstracts the Query wire, SQLite, pagination, tags, limits and the console, which native tests and SDK clients exercise; it does not prove the implementation."
+          "limits": "The finite model checks that the health an environment reports is never Green, that a failed update keeps the previous version, that only a Ready environment is updated or terminated, that refused or denied requests change neither the environment nor its events, that an event is not listed before its time, that terminated environments are not in the default listing and that a request in one Region never changes another. Each property is stated over variables the actions set, and each mutant edits an action. It abstracts the Query wire, SQLite, pagination, tags, limits and the console, which native tests and SDK clients exercise; it does not prove the implementation."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "cf38a7a6ed3cd2ae1afd35d479ccfa66d8ce5c9a1d142a25caf301167cecc88b",
+      "sha256": "0077f5c2851f47f9b9b96b14f07b31915b7cb90e66cc0e781a20d91ea7d32325",
       "disposition": "modeled",
       "reason": "#107: Implements, tests or generates the Elastic Beanstalk environment lifecycle checked by BeanstalkEnvironmentDeployments (launches and updates always fail, only Ready environments change, refused requests change nothing, Regions are isolated).",
       "models": [
@@ -764,7 +764,7 @@
             "TerminatedUnlisted",
             "RegionIsolation"
           ],
-          "limits": "The finite model checks that no environment ever reports healthy, that a failed deployment keeps the previous version, that only a Ready environment is updated or terminated, that refused or denied requests change nothing, that a failure is not visible before it happens, that terminated environments are not listed by default and that another Region is untouched. It abstracts the Query wire, SQLite, pagination, tags, limits and the console, which native tests and SDK clients exercise; it does not prove the implementation."
+          "limits": "The finite model checks that the health an environment reports is never Green, that a failed update keeps the previous version, that only a Ready environment is updated or terminated, that refused or denied requests change neither the environment nor its events, that an event is not listed before its time, that terminated environments are not in the default listing and that a request in one Region never changes another. Each property is stated over variables the actions set, and each mutant edits an action. It abstracts the Query wire, SQLite, pagination, tags, limits and the console, which native tests and SDK clients exercise; it does not prove the implementation."
         }
       ]
     },
@@ -806,7 +806,7 @@
             "TerminatedUnlisted",
             "RegionIsolation"
           ],
-          "limits": "The finite model checks that no environment ever reports healthy, that a failed deployment keeps the previous version, that only a Ready environment is updated or terminated, that refused or denied requests change nothing, that a failure is not visible before it happens, that terminated environments are not listed by default and that another Region is untouched. It abstracts the Query wire, SQLite, pagination, tags, limits and the console, which native tests and SDK clients exercise; it does not prove the implementation."
+          "limits": "The finite model checks that the health an environment reports is never Green, that a failed update keeps the previous version, that only a Ready environment is updated or terminated, that refused or denied requests change neither the environment nor its events, that an event is not listed before its time, that terminated environments are not in the default listing and that a request in one Region never changes another. Each property is stated over variables the actions set, and each mutant edits an action. It abstracts the Query wire, SQLite, pagination, tags, limits and the console, which native tests and SDK clients exercise; it does not prove the implementation."
         }
       ]
     },
@@ -1223,7 +1223,7 @@
             "TerminatedUnlisted",
             "RegionIsolation"
           ],
-          "limits": "The finite model checks that no environment ever reports healthy, that a failed deployment keeps the previous version, that only a Ready environment is updated or terminated, that refused or denied requests change nothing, that a failure is not visible before it happens, that terminated environments are not listed by default and that another Region is untouched. It abstracts the Query wire, SQLite, pagination, tags, limits and the console, which native tests and SDK clients exercise; it does not prove the implementation."
+          "limits": "The finite model checks that the health an environment reports is never Green, that a failed update keeps the previous version, that only a Ready environment is updated or terminated, that refused or denied requests change neither the environment nor its events, that an event is not listed before its time, that terminated environments are not in the default listing and that a request in one Region never changes another. Each property is stated over variables the actions set, and each mutant edits an action. It abstracts the Query wire, SQLite, pagination, tags, limits and the console, which native tests and SDK clients exercise; it does not prove the implementation."
         }
       ]
     },
@@ -1740,13 +1740,13 @@
             "TerminatedUnlisted",
             "RegionIsolation"
           ],
-          "limits": "The finite model checks that no environment ever reports healthy, that a failed deployment keeps the previous version, that only a Ready environment is updated or terminated, that refused or denied requests change nothing, that a failure is not visible before it happens, that terminated environments are not listed by default and that another Region is untouched. It abstracts the Query wire, SQLite, pagination, tags, limits and the console, which native tests and SDK clients exercise; it does not prove the implementation."
+          "limits": "The finite model checks that the health an environment reports is never Green, that a failed update keeps the previous version, that only a Ready environment is updated or terminated, that refused or denied requests change neither the environment nor its events, that an event is not listed before its time, that terminated environments are not in the default listing and that a request in one Region never changes another. Each property is stated over variables the actions set, and each mutant edits an action. It abstracts the Query wire, SQLite, pagination, tags, limits and the console, which native tests and SDK clients exercise; it does not prove the implementation."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/services_compute2.go",
-      "sha256": "d43ea923dfe9862d8f950d6fb0e43ddddeee69b491d83057e8dfc47e314b784a",
+      "sha256": "d54ca6c24874c90b602ff421765e2b0429b8fee6d0c980415a97f5a2b758b4a6",
       "disposition": "modeled",
       "reason": "#107: Implements, tests or generates the Elastic Beanstalk environment lifecycle checked by BeanstalkEnvironmentDeployments (launches and updates always fail, only Ready environments change, refused requests change nothing, Regions are isolated).",
       "models": [
@@ -1782,7 +1782,7 @@
             "TerminatedUnlisted",
             "RegionIsolation"
           ],
-          "limits": "The finite model checks that no environment ever reports healthy, that a failed deployment keeps the previous version, that only a Ready environment is updated or terminated, that refused or denied requests change nothing, that a failure is not visible before it happens, that terminated environments are not listed by default and that another Region is untouched. It abstracts the Query wire, SQLite, pagination, tags, limits and the console, which native tests and SDK clients exercise; it does not prove the implementation."
+          "limits": "The finite model checks that the health an environment reports is never Green, that a failed update keeps the previous version, that only a Ready environment is updated or terminated, that refused or denied requests change neither the environment nor its events, that an event is not listed before its time, that terminated environments are not in the default listing and that a request in one Region never changes another. Each property is stated over variables the actions set, and each mutant edits an action. It abstracts the Query wire, SQLite, pagination, tags, limits and the console, which native tests and SDK clients exercise; it does not prove the implementation."
         }
       ]
     },
@@ -1805,13 +1805,13 @@
             "TerminatedUnlisted",
             "RegionIsolation"
           ],
-          "limits": "The finite model checks that no environment ever reports healthy, that a failed deployment keeps the previous version, that only a Ready environment is updated or terminated, that refused or denied requests change nothing, that a failure is not visible before it happens, that terminated environments are not listed by default and that another Region is untouched. It abstracts the Query wire, SQLite, pagination, tags, limits and the console, which native tests and SDK clients exercise; it does not prove the implementation."
+          "limits": "The finite model checks that the health an environment reports is never Green, that a failed update keeps the previous version, that only a Ready environment is updated or terminated, that refused or denied requests change neither the environment nor its events, that an event is not listed before its time, that terminated environments are not in the default listing and that a request in one Region never changes another. Each property is stated over variables the actions set, and each mutant edits an action. It abstracts the Query wire, SQLite, pagination, tags, limits and the console, which native tests and SDK clients exercise; it does not prove the implementation."
         }
       ]
     },
     {
       "path": "internal/server/apidocs/catalog/elasticbeanstalk.json",
-      "sha256": "2be4fe73b8739897bed5e3b1c721a4bc8f71d95ab52f6a4ac8bff12126f0a6de",
+      "sha256": "911811983cea1f22d7d740b18ce81c28c4bfed85185c74a39ef0a376f7cda6dc",
       "disposition": "presentation",
       "reason": "#107: Generated local reference or console asset for Elastic Beanstalk.",
       "models": []
@@ -2025,7 +2025,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "145f54ad11795ecf0604a99da8a811c3a2e54132666e4bf90a9e9c0947b16c25",
+      "sha256": "e96a27d3b1e697c489abda62994b0612b65090c1923075f54a2fb2b55fd72cd9",
       "disposition": "modeled",
       "reason": "#107: Implements, tests or generates the Elastic Beanstalk environment lifecycle checked by BeanstalkEnvironmentDeployments (launches and updates always fail, only Ready environments change, refused requests change nothing, Regions are isolated).",
       "models": [
@@ -3108,13 +3108,13 @@
             "TerminatedUnlisted",
             "RegionIsolation"
           ],
-          "limits": "The finite model checks that no environment ever reports healthy, that a failed deployment keeps the previous version, that only a Ready environment is updated or terminated, that refused or denied requests change nothing, that a failure is not visible before it happens, that terminated environments are not listed by default and that another Region is untouched. It abstracts the Query wire, SQLite, pagination, tags, limits and the console, which native tests and SDK clients exercise; it does not prove the implementation."
+          "limits": "The finite model checks that the health an environment reports is never Green, that a failed update keeps the previous version, that only a Ready environment is updated or terminated, that refused or denied requests change neither the environment nor its events, that an event is not listed before its time, that terminated environments are not in the default listing and that a request in one Region never changes another. Each property is stated over variables the actions set, and each mutant edits an action. It abstracts the Query wire, SQLite, pagination, tags, limits and the console, which native tests and SDK clients exercise; it does not prove the implementation."
         }
       ]
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "0db6455fdebd0670594d539b175a473662bdd79ea81cf10e4cd1e42c5420ea36",
+      "sha256": "1d803367d09583aa7cda46637f860582a6d1fc068189ce3c69c48b37dbc551bd",
       "disposition": "formal-infrastructure",
       "reason": "#107: Registers the BeanstalkEnvironmentDeployments invariants, mutants and source scope in the gate.",
       "models": []
@@ -3145,7 +3145,7 @@
             "TerminatedUnlisted",
             "RegionIsolation"
           ],
-          "limits": "The finite model checks that no environment ever reports healthy, that a failed deployment keeps the previous version, that only a Ready environment is updated or terminated, that refused or denied requests change nothing, that a failure is not visible before it happens, that terminated environments are not listed by default and that another Region is untouched. It abstracts the Query wire, SQLite, pagination, tags, limits and the console, which native tests and SDK clients exercise; it does not prove the implementation."
+          "limits": "The finite model checks that the health an environment reports is never Green, that a failed update keeps the previous version, that only a Ready environment is updated or terminated, that refused or denied requests change neither the environment nor its events, that an event is not listed before its time, that terminated environments are not in the default listing and that a request in one Region never changes another. Each property is stated over variables the actions set, and each mutant edits an action. It abstracts the Query wire, SQLite, pagination, tags, limits and the console, which native tests and SDK clients exercise; it does not prove the implementation."
         }
       ]
     },
@@ -3168,13 +3168,13 @@
             "TerminatedUnlisted",
             "RegionIsolation"
           ],
-          "limits": "The finite model checks that no environment ever reports healthy, that a failed deployment keeps the previous version, that only a Ready environment is updated or terminated, that refused or denied requests change nothing, that a failure is not visible before it happens, that terminated environments are not listed by default and that another Region is untouched. It abstracts the Query wire, SQLite, pagination, tags, limits and the console, which native tests and SDK clients exercise; it does not prove the implementation."
+          "limits": "The finite model checks that the health an environment reports is never Green, that a failed update keeps the previous version, that only a Ready environment is updated or terminated, that refused or denied requests change neither the environment nor its events, that an event is not listed before its time, that terminated environments are not in the default listing and that a request in one Region never changes another. Each property is stated over variables the actions set, and each mutant edits an action. It abstracts the Query wire, SQLite, pagination, tags, limits and the console, which native tests and SDK clients exercise; it does not prove the implementation."
         }
       ]
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "d80522559cd96c59c70e2d28ed647837fbc7d2b2eebcbebfc690d1f4dae21e78",
+      "sha256": "7867e91536e2e08bc5ba8ea1a127d1f0b79dde2eedd122f173a8f4df0db055f3",
       "disposition": "modeled",
       "reason": "#107: Implements, tests or generates the Elastic Beanstalk environment lifecycle checked by BeanstalkEnvironmentDeployments (launches and updates always fail, only Ready environments change, refused requests change nothing, Regions are isolated).",
       "models": [
@@ -3528,13 +3528,13 @@
             "TerminatedUnlisted",
             "RegionIsolation"
           ],
-          "limits": "The finite model checks that no environment ever reports healthy, that a failed deployment keeps the previous version, that only a Ready environment is updated or terminated, that refused or denied requests change nothing, that a failure is not visible before it happens, that terminated environments are not listed by default and that another Region is untouched. It abstracts the Query wire, SQLite, pagination, tags, limits and the console, which native tests and SDK clients exercise; it does not prove the implementation."
+          "limits": "The finite model checks that the health an environment reports is never Green, that a failed update keeps the previous version, that only a Ready environment is updated or terminated, that refused or denied requests change neither the environment nor its events, that an event is not listed before its time, that terminated environments are not in the default listing and that a request in one Region never changes another. Each property is stated over variables the actions set, and each mutant edits an action. It abstracts the Query wire, SQLite, pagination, tags, limits and the console, which native tests and SDK clients exercise; it does not prove the implementation."
         }
       ]
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "71cfbe0d1e34488467994221cf1b417dd6d1ce32ea88f06ec1651b56499fa164",
+      "sha256": "d0a4cca6678c32ca3542e0a5d04f5ed17bb8703a4c71ae7110f567a5fc93a8e4",
       "disposition": "modeled",
       "reason": "#107: Implements, tests or generates the Elastic Beanstalk environment lifecycle checked by BeanstalkEnvironmentDeployments (launches and updates always fail, only Ready environments change, refused requests change nothing, Regions are isolated).",
       "models": [
@@ -3888,13 +3888,13 @@
             "TerminatedUnlisted",
             "RegionIsolation"
           ],
-          "limits": "The finite model checks that no environment ever reports healthy, that a failed deployment keeps the previous version, that only a Ready environment is updated or terminated, that refused or denied requests change nothing, that a failure is not visible before it happens, that terminated environments are not listed by default and that another Region is untouched. It abstracts the Query wire, SQLite, pagination, tags, limits and the console, which native tests and SDK clients exercise; it does not prove the implementation."
+          "limits": "The finite model checks that the health an environment reports is never Green, that a failed update keeps the previous version, that only a Ready environment is updated or terminated, that refused or denied requests change neither the environment nor its events, that an event is not listed before its time, that terminated environments are not in the default listing and that a request in one Region never changes another. Each property is stated over variables the actions set, and each mutant edits an action. It abstracts the Query wire, SQLite, pagination, tags, limits and the console, which native tests and SDK clients exercise; it does not prove the implementation."
         }
       ]
     },
     {
       "path": "tools/console/src/beanstalk-environments.jsx",
-      "sha256": "660031164b166b78d173c86f3c7fcc2188aa1dded758b037c8015b411726863d",
+      "sha256": "7f50f5db663e85341546a1f5b4ce189c7291f87435b0689211bc7854b42c87b2",
       "disposition": "modeled",
       "reason": "#107: Implements, tests or generates the Elastic Beanstalk environment lifecycle checked by BeanstalkEnvironmentDeployments (launches and updates always fail, only Ready environments change, refused requests change nothing, Regions are isolated).",
       "models": [
@@ -3911,13 +3911,13 @@
             "TerminatedUnlisted",
             "RegionIsolation"
           ],
-          "limits": "The finite model checks that no environment ever reports healthy, that a failed deployment keeps the previous version, that only a Ready environment is updated or terminated, that refused or denied requests change nothing, that a failure is not visible before it happens, that terminated environments are not listed by default and that another Region is untouched. It abstracts the Query wire, SQLite, pagination, tags, limits and the console, which native tests and SDK clients exercise; it does not prove the implementation."
+          "limits": "The finite model checks that the health an environment reports is never Green, that a failed update keeps the previous version, that only a Ready environment is updated or terminated, that refused or denied requests change neither the environment nor its events, that an event is not listed before its time, that terminated environments are not in the default listing and that a request in one Region never changes another. Each property is stated over variables the actions set, and each mutant edits an action. It abstracts the Query wire, SQLite, pagination, tags, limits and the console, which native tests and SDK clients exercise; it does not prove the implementation."
         }
       ]
     },
     {
       "path": "tools/console/src/beanstalk-environments.mjs",
-      "sha256": "48f9601400ad6efc30dcb32baf53aaf1ce2bb6a24eac9b4e3c8f26291be19e58",
+      "sha256": "ace469c22f882ee22fefa04abd8a6f2405fa350471f76ba8202ecaa88555268c",
       "disposition": "modeled",
       "reason": "#107: Implements, tests or generates the Elastic Beanstalk environment lifecycle checked by BeanstalkEnvironmentDeployments (launches and updates always fail, only Ready environments change, refused requests change nothing, Regions are isolated).",
       "models": [
@@ -3934,7 +3934,7 @@
             "TerminatedUnlisted",
             "RegionIsolation"
           ],
-          "limits": "The finite model checks that no environment ever reports healthy, that a failed deployment keeps the previous version, that only a Ready environment is updated or terminated, that refused or denied requests change nothing, that a failure is not visible before it happens, that terminated environments are not listed by default and that another Region is untouched. It abstracts the Query wire, SQLite, pagination, tags, limits and the console, which native tests and SDK clients exercise; it does not prove the implementation."
+          "limits": "The finite model checks that the health an environment reports is never Green, that a failed update keeps the previous version, that only a Ready environment is updated or terminated, that refused or denied requests change neither the environment nor its events, that an event is not listed before its time, that terminated environments are not in the default listing and that a request in one Region never changes another. Each property is stated over variables the actions set, and each mutant edits an action. It abstracts the Query wire, SQLite, pagination, tags, limits and the console, which native tests and SDK clients exercise; it does not prove the implementation."
         }
       ]
     },
@@ -4380,13 +4380,13 @@
             "TerminatedUnlisted",
             "RegionIsolation"
           ],
-          "limits": "The finite model checks that no environment ever reports healthy, that a failed deployment keeps the previous version, that only a Ready environment is updated or terminated, that refused or denied requests change nothing, that a failure is not visible before it happens, that terminated environments are not listed by default and that another Region is untouched. It abstracts the Query wire, SQLite, pagination, tags, limits and the console, which native tests and SDK clients exercise; it does not prove the implementation."
+          "limits": "The finite model checks that the health an environment reports is never Green, that a failed update keeps the previous version, that only a Ready environment is updated or terminated, that refused or denied requests change neither the environment nor its events, that an event is not listed before its time, that terminated environments are not in the default listing and that a request in one Region never changes another. Each property is stated over variables the actions set, and each mutant edits an action. It abstracts the Query wire, SQLite, pagination, tags, limits and the console, which native tests and SDK clients exercise; it does not prove the implementation."
         }
       ]
     },
     {
       "path": "tools/console/test/beanstalk-environments.test.mjs",
-      "sha256": "ad870812cfd590124c519240385912a9444ef285cff2467004fd6fa2487d2b2d",
+      "sha256": "fe0be788c53352a7e6d4268e389164676ede0e8bfb2c7c66875d2a33a22c3019",
       "disposition": "modeled",
       "reason": "#107: Implements, tests or generates the Elastic Beanstalk environment lifecycle checked by BeanstalkEnvironmentDeployments (launches and updates always fail, only Ready environments change, refused requests change nothing, Regions are isolated).",
       "models": [
@@ -4403,7 +4403,7 @@
             "TerminatedUnlisted",
             "RegionIsolation"
           ],
-          "limits": "The finite model checks that no environment ever reports healthy, that a failed deployment keeps the previous version, that only a Ready environment is updated or terminated, that refused or denied requests change nothing, that a failure is not visible before it happens, that terminated environments are not listed by default and that another Region is untouched. It abstracts the Query wire, SQLite, pagination, tags, limits and the console, which native tests and SDK clients exercise; it does not prove the implementation."
+          "limits": "The finite model checks that the health an environment reports is never Green, that a failed update keeps the previous version, that only a Ready environment is updated or terminated, that refused or denied requests change neither the environment nor its events, that an event is not listed before its time, that terminated environments are not in the default listing and that a request in one Region never changes another. Each property is stated over variables the actions set, and each mutant edits an action. It abstracts the Query wire, SQLite, pagination, tags, limits and the console, which native tests and SDK clients exercise; it does not prove the implementation."
         }
       ]
     }
