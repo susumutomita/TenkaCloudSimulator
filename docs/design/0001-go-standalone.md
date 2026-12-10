@@ -28,6 +28,8 @@ Amazon Managed Blockchain は、Hyperledger Fabric のネットワーク、最�
 
 Amazon Simple Workflow Service は、ドメイン、ワークフロー／アクティビティタイプ、実行、履歴イベント、決定タスクとアクティビティタスクをチームごとの SQLite にリージョン別に保存する。デシジョン（ScheduleActivityTask、RecordMarker、実行の完了・失敗・キャンセル）のみ実行し、それ以外の決定は全体を ValidationException で拒否する。バックグラウンドワーカーは持たず、タイムアウトと保持期間は次に読み書きされた時点の注入時計で確定する。ポーリングは接続を保持せず即座に空の結果を返す。[操作と制限](../aws-swf.md)
 
+Amazon Elastic VMware Service は、環境の作成リクエストを公式モデルと文書化された規則（VLAN CIDR の範囲と重複、ホスト名の一意性、リージョンあたり 3 環境のクォータなど）で検証し、チームごとの SQLite にリージョン別に保存する。DNS 検証、VLAN サブネットやベアメタルホストのプロビジョニング、VMware Cloud Foundation のデプロイは行わないため、環境は時間が経っても CREATING のままで、ホストと VLAN の一覧は初期化中の環境に対する ValidationException を返す。ホスト削除と Elastic IP の関連付けは HTTP 501 で拒否する。[操作と制限](../aws-evs.md)
+
 Amazon Verified Permissions は、ポリシーストアごとにスキーマと静的 Cedar ポリシーを SQLite に保存し、リポジトリ内の Go 実装による限定的な Cedar サブセットで IsAuthorized と BatchIsAuthorized を評価する。サブセット外のポリシーとスキーマは作成・更新時に拒否して保存せず、ポリシーテンプレート、ID ソース、トークン系操作は HTTP 501 を返す。評価は Cedar の意味論に従い、既定は拒否、forbid が permit に優先する。[サブセットと制限](../aws-verifiedpermissions.md)
 
 AWS Signer は Notation プロファイルの SignPayload を実装する。プロファイルごとに最初の署名時に生成する ECDSA P-384 の鍵を SQLite に保存し、返す署名は同梱の証明書でオフライン検証できる。署名ジョブは署名の有効期限から 6 か月後まで（エンジンの時計で読み取り時に判定）保持し、ジョブとプロファイルの取り消しを記録する。プロファイルの取り消しの有効時刻は未来を指定できず、繰り返しによって前にだけ動かせる。シミュレーターが適用できない overrides と範囲外の署名有効期間は作成時に拒否する。S3 を要する StartSigningJob、プラットフォーム一覧、プロファイル権限は実装せず 501 を返す。[操作と制限](../aws-signer.md)

@@ -123,7 +123,7 @@ and [onboarding guide](https://docs.cloud.google.com/universal-ledger/getting-st
 | --- | --- | --- |
 | #167 | Amazon Comprehend Medical | Only Detect*, Infer* and analysis-job operations. |
 | #176 | Amazon Machine Learning | Data sources read S3, RDS or Redshift; models train; predictions infer; endpoints are provisioned. |
-| #230 | Amazon Elastic VMware Service | Every operation provisions VMware Cloud Foundation on bare-metal hosts, VLANs and Elastic IPs. |
+| #230 | Amazon Elastic VMware Service | Every operation provisions VMware Cloud Foundation on bare-metal hosts, VLANs and Elastic IPs. The simulator separately stores environment requests that stay CREATING and answers the documented refusals for hosts and VLANs. [Local workflow](aws-evs.md) |
 | #96 | AWS End User Messaging Social | Every resource links a WhatsApp Business Account through Meta, or sends templates and messages to Meta. |
 | #102 | Savings Plans | Plans are purchased commitments; offerings and rates are AWS price data. |
 | #213 | AWS Trusted Advisor | Checks and recommendations are AWS-owned data. |

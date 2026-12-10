@@ -9674,3 +9674,55 @@ REQUIRED_SOURCE_SCOPES['SimpleWorkflowExecution'] = {
     'test/e2e/catalog_fixtures/swf.json',
     'test/e2e/swf_workflow.py',
 }
+
+
+# Amazon Elastic VMware Service environments: Region quota, unique host names, refused-write framing,
+# authorization before disclosure, Region isolation and no deployment past CREATING.
+BASE_MODELS.add('EVSEnvironments')
+BASE_INVARIANTS['EVSEnvironments'] = {
+    'TypeOK',
+    'RegionQuota',
+    'UniqueHostNames',
+    'HostOwnership',
+    'RefusedFrame',
+    'AuthorizedDisclosure',
+    'RegionIsolation',
+    'NeverDeployed',
+}
+REQUIRED_MUTANTS['EVSEnvironments'] = {
+    'IgnoreExplicitDeny',
+    'CreateTagsWithoutTagResource',
+    'CommitInvalidInput',
+    'CommitAfterStorageFailure',
+    'DeleteWithoutPermission',
+    'ExceedRegionQuota',
+    'ShareHostName',
+    'KeepHostNameOnDelete',
+    'DiscloseBeforeAuthorization',
+    'ReadAcrossRegions',
+    'DeployAfterTime',
+    'ListHostsAfterTime',
+    'UnboundedClock',
+}
+REQUIRED_SOURCE_SCOPES['EVSEnvironments'] = {
+    'internal/aws/catalog/evs.go',
+    'internal/aws/catalog/evs_test.go',
+    'internal/aws/catalog/models/evs.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/services.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/semantics.go',
+    'formal/EVSEnvironments.tla',
+    'formal/EVSEnvironments.cfg',
+    'test/e2e/catalog_fixtures/evs.json',
+    'test/e2e/evs_environment.py',
+    'test/e2e/aws_catalog_fixtures.py',
+    'tools/console/src/evs-environments.jsx',
+    'tools/console/src/evs-environments.mjs',
+    'tools/console/test/evs-environments.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'tools/console/src/aws-navigation-coverage.mjs',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}

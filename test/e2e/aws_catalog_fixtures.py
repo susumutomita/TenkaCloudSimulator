@@ -224,6 +224,10 @@ def run_group(fixtures, owner_flags=()):
                 if model == 'acm':
                     from acm_certificates import fixture_values
                     saved.update(fixture_values())
+                if model == 'evs':
+                    # Licence keys of the documented form, generated per run.
+                    from evs_environment import licence_key
+                    saved.update(solution_key=licence_key(), vsan_key=licence_key())
                 if model == 'managedblockchain':
                     # Generated per run so no literal password sits in the fixture.
                     saved['admin_password'] = 'Aa1' + secrets.token_hex(6)
