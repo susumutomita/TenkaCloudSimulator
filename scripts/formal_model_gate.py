@@ -8133,11 +8133,9 @@ BASE_INVARIANTS['DataExchangeAssets'] = {
     'CompletedAddsOne',
     'SnapshotKeepsBytes',
     'FinalizedReadOnly',
-    'FinalIsSticky',
     'ExportAtomic',
     'ExportCopiesAsset',
     'DeniedExportWritesNothing',
-    'PeerRegionFrame',
 }
 REQUIRED_MUTANTS['DataExchangeAssets'] = {
     'ImportDespiteDeny',
@@ -8145,11 +8143,9 @@ REQUIRED_MUTANTS['DataExchangeAssets'] = {
     'CompleteWithoutStoring',
     'AliasLiveSource',
     'ImportIntoFinalizedRevision',
-    'ReopenFinalizedRevision',
     'PartialExport',
     'ExportLiveSource',
     'IgnoreDestinationDeny',
-    'ImportIntoPeerRegion',
 }
 REQUIRED_SOURCE_SCOPES['DataExchangeAssets'] = {
     'internal/aws/catalog/dataexchange_assets.go',

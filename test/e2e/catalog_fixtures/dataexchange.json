@@ -398,6 +398,28 @@
    }
   },
   {
+   "op": "update_revision",
+   "args": {
+    "DataSetId": "${dataset}",
+    "RevisionId": "${revision}",
+    "Finalized": false
+   },
+   "expect": {
+    "Finalized": false
+   }
+  },
+  {
+   "op": "update_revision",
+   "args": {
+    "DataSetId": "${dataset}",
+    "RevisionId": "${revision}",
+    "Finalized": true
+   },
+   "expect": {
+    "Finalized": true
+   }
+  },
+  {
    "op": "delete_data_set",
    "args": {
     "DataSetId": "${dataset}"

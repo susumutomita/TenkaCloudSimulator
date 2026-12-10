@@ -4,7 +4,7 @@ The simulator serves the **owned** half of AWS Data Exchange for S3 snapshots: d
 
 | Area | Operations | Local behavior |
 | --- | --- | --- |
-| Data sets and revisions | CreateDataSet, GetDataSet, ListDataSets, UpdateDataSet, DeleteDataSet, CreateRevision, GetRevision, ListDataSetRevisions, UpdateRevision, DeleteRevision | Unchanged generic catalog rows. A finalized revision is "read-only" in the model's words, so UpdateRevision cannot set `Finalized` back to false (ConflictException). Deleting a revision or data set removes its assets and jobs in the same transaction; a re-created revision starts empty. |
+| Data sets and revisions | CreateDataSet, GetDataSet, ListDataSets, UpdateDataSet, DeleteDataSet, CreateRevision, GetRevision, ListDataSetRevisions, UpdateRevision, DeleteRevision | Generic catalog rows. A finalized revision is read-only (the model: "After it's in this read-only state"): it accepts no import, UpdateAsset or DeleteAsset (ConflictException) until UpdateRevision sets `Finalized` to false again, as the user guide's "De-finalize" describes. Deleting a revision removes its assets and jobs in the same transaction and a re-created revision starts empty; a data set that still has revisions cannot be deleted (ConflictException). |
 | Jobs | CreateJob, GetJob, ListJobs, StartJob, CancelJob | `IMPORT_ASSETS_FROM_S3` and `EXPORT_ASSETS_TO_S3` only. CreateJob stores a `WAITING` job. StartJob runs the whole transfer in one SQLite transaction and returns HTTP 202; the job is then `COMPLETED` or `ERROR` (`IN_PROGRESS` is never observed, there is no background worker). CancelJob (HTTP 204) accepts only `WAITING` jobs, as documented; any other state is ConflictException. |
 | Assets | GetAsset, ListRevisionAssets, UpdateAsset, DeleteAsset | `S3_SNAPSHOT` assets with `AssetDetails.S3SnapshotAsset.Size`. The asset keeps its bytes when the source object changes or is deleted. ListRevisionAssets sorts by name, descending, as documented. UpdateAsset renames; DeleteAsset removes the asset and its bytes. |
 
@@ -27,10 +27,11 @@ These are local limits, not AWS quotas. AWS allows 100 assets per import or expo
 | Limit | Value | Refusal |
 | --- | --- | --- |
 | Assets per job | 1-4 | ValidationException at CreateJob |
-| Asset size | 1 MiB | `SERVICE_QUOTA_EXCEEDED_EXCEPTION` job error |
-| Assets per revision | 32 | `SERVICE_QUOTA_EXCEEDED_EXCEPTION` job error |
+| Asset size | 1 MiB | `SERVICE_QUOTA_EXCEEDED_EXCEPTION` job error (`LimitName` "Asset size in GB", `LimitValue` the limit in GB) |
+| Assets per revision | 32 | `SERVICE_QUOTA_EXCEEDED_EXCEPTION` job error (`LimitName` "Assets per revision", `LimitValue` 32, the simulator's value) |
 | Unexpired jobs per revision | 64 | ConflictException at CreateJob |
 | Asset name or S3 key | 1-1024 bytes of printable UTF-8 | ValidationException |
+| Asset bytes plus job records per Region | 32 MiB; every job is charged its details and a 4 KiB reserve for its errors | An import ends in `SERVICE_QUOTA_EXCEEDED_EXCEPTION` and stores nothing; CreateJob is refused (ValidationException) |
 
 The local S3 store's own limits (8 MiB object, 64 MiB total) also apply to exports.
 
@@ -38,4 +39,4 @@ The local S3 store's own limits (8 MiB object, 64 MiB total) also apply to expor
 
 Open **AWS service catalog**, select **AWS Data Exchange**, choose a data set and revision, then import an S3 object, export or rename a selected asset, and start or cancel waiting jobs. The panel lists assets and jobs through the same native API as boto3 and Scalar. `test/e2e/dataexchange_assets.py` drives the workflow, including a restart, against the built binary; it is run by hand and no CI step runs it. The SDK fixture `test/e2e/catalog_fixtures/dataexchange.json` runs in `test/e2e/aws_catalog_fixtures.py`.
 
-`formal/DataExchangeAssets.tla` checks the finite properties (atomic failure, byte snapshot, read-only finalized revisions, atomic export, Region isolation). Bounded model checking is not a proof of the implementation.
+`formal/DataExchangeAssets.tla` checks the finite properties (atomic failure, byte snapshot, read-only finalized revisions until de-finalized, atomic export). Region isolation and the byte budgets are not modeled; native tests cover them. Bounded model checking is not a proof of the implementation.

@@ -84,6 +84,16 @@ func newDX(t *testing.T) *dxEnv {
 	h := newHarness(t, dataExchange)
 	e := &dxEnv{t: t, h: h, implicit: map[string]bool{}}
 	h.engine.cfg.DataExchangeS3 = dxFakeS3()
+	base := h.engine.cfg.Authorize
+	h.engine.cfg.Authorize = func(ctx context.Context, principal, action, resource string) (string, error) {
+		decision, err := base(ctx, principal, action, resource)
+		e.mu.Lock()
+		defer e.mu.Unlock()
+		if err == nil && decision == "allowed" && (e.implicit[action] || e.implicit[action+" "+resource]) {
+			return "implicitDeny", nil
+		}
+		return decision, err
+	}
 	h.engine.cfg.AuthorizeSnapshot = dxSnapshot(e)
 	inject(t, h.db, dxFakeSchema)
 	e.bucket("us-east-1", "src")
@@ -306,16 +316,14 @@ func TestDataExchangeImportEditExportRoundTrip(t *testing.T) {
 	}
 	e.ok("DELETE", f.assetsPath()+"/"+assetID, nil, 204)
 	expect(t, e.api("GET", f.assetsPath()+"/"+assetID, nil), 404, "ResourceNotFoundException")
-	// Finalizing makes the revision read-only; it is never reopened.
-	e.ok("PATCH", "/v1/data-sets/"+f.dataSet+"/revisions/"+f.revision, map[string]any{"Finalized": true}, 200)
+	// Finalizing makes the revision read-only until it is de-finalized.
+	revPath := "/v1/data-sets/" + f.dataSet + "/revisions/" + f.revision
+	e.ok("PATCH", revPath, map[string]any{"Finalized": true}, 200)
 	remaining := str(assets[0]["Id"])
 	for name, call := range map[string]func() reply{
 		"update": func() reply { return e.api("PATCH", f.assetsPath()+"/"+remaining, map[string]any{"Name": "x"}) },
 		"delete": func() reply { return e.api("DELETE", f.assetsPath()+"/"+remaining, nil) },
 		"import": func() reply { return e.api("POST", "/v1/jobs", f.importDetails("data/a.bin")) },
-		"reopen": func() reply {
-			return e.api("PATCH", "/v1/data-sets/"+f.dataSet+"/revisions/"+f.revision, map[string]any{"Finalized": false})
-		},
 	} {
 		r := e.unchanged(name, call, 409, "ConflictException")
 		if r.body["ResourceType"] != "REVISION" {
@@ -328,6 +336,14 @@ func TestDataExchangeImportEditExportRoundTrip(t *testing.T) {
 	if _, ok := e.read("us-east-1", "dst", "again"); !ok {
 		t.Fatal("finalized revision was not exported")
 	}
+	// De-finalizing makes the assets editable again; finalizing is repeatable.
+	if got := e.ok("PATCH", revPath, map[string]any{"Finalized": false}, 200).body["Finalized"]; got != false {
+		t.Fatalf("de-finalize %v", got)
+	}
+	e.ok("PATCH", f.assetsPath()+"/"+remaining, map[string]any{"Name": "edited"}, 200)
+	e.run(f, "data/a.bin")
+	e.ok("PATCH", revPath, map[string]any{"Finalized": true}, 200)
+	e.unchanged("update after refinalize", func() reply { return e.api("PATCH", f.assetsPath()+"/"+remaining, map[string]any{"Name": "y"}) }, 409, "ConflictException")
 }
 
 func TestDataExchangeJobShapeRefusalsChangeNothing(t *testing.T) {
@@ -602,19 +618,17 @@ func TestDataExchangeAuthorizationPrecedesDisclosureAndMutation(t *testing.T) {
 		}},
 	}
 	for _, c := range calls {
-		for _, decision := range []string{"explicit", "implicit"} {
-			e.h.policy.deny["dataexchange:"+c.action] = decision == "explicit"
-			if decision == "implicit" {
-				delete(e.h.policy.deny, "dataexchange:"+c.action)
-				e.h.policy.err = nil
+		for _, decision := range []string{"explicit-deny", "implicitDeny"} {
+			if decision == "explicit-deny" {
+				e.h.policy.deny["dataexchange:"+c.action] = true
+			} else {
+				e.implicit["dataexchange:"+c.action] = true
 			}
-			if decision == "implicit" {
-				continue
-			}
-			e.unchanged(c.action+" on existing", func() reply { return c.do(f.dataSet, f.revision, assetID, waiting) }, 403, "AccessDeniedException")
+			e.unchanged(c.action+" "+decision+" on existing", func() reply { return c.do(f.dataSet, f.revision, assetID, waiting) }, 403, "AccessDeniedException")
 			// Existence is not disclosed to a caller that is denied.
-			e.unchanged(c.action+" on unknown", func() reply { return c.do(unknown, unknown, unknown, unknown) }, 403, "AccessDeniedException")
+			e.unchanged(c.action+" "+decision+" on unknown", func() reply { return c.do(unknown, unknown, unknown, unknown) }, 403, "AccessDeniedException")
 			delete(e.h.policy.deny, "dataexchange:"+c.action)
+			delete(e.implicit, "dataexchange:"+c.action)
 		}
 	}
 	// The ARNs match the service authorization reference.
@@ -1076,4 +1090,75 @@ func mustJSON(t *testing.T, v any) string {
 		t.Fatal(err)
 	}
 	return string(b)
+}
+
+// The Region budget covers asset bytes and job records: the call that would
+// pass it ends in ERROR and stores nothing, while smaller work still fits.
+func TestDataExchangeRegionBudgetBoundsAssetsAndJobs(t *testing.T) {
+	e := newDX(t)
+	big := bytes.Repeat([]byte{7}, dxMaxAssetBytes)
+	keys := []string{"big0", "big1", "big2", "big3"}
+	for _, key := range keys {
+		e.object("us-east-1", "src", key, big)
+	}
+	e.object("us-east-1", "src", "tiny", []byte("x"))
+	stored := func() int64 {
+		var n int64
+		if err := e.h.db.QueryRow("SELECT coalesce(sum(size),0) FROM aws_dx_assets").Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	first := e.fixture()
+	for i := 0; i < dxMaxRevisionAssets/4-1; i++ {
+		e.run(first, keys...)
+	}
+	filled := stored()
+	second := e.fixture()
+	id := e.job(second.importDetails(keys...))
+	before := e.dump()
+	e.ok("PATCH", "/v1/jobs/"+id, nil, 202)
+	job := e.ok("GET", "/v1/jobs/"+id, nil, 200).body
+	errs, _ := job["Errors"].([]any)
+	if job["State"] != "ERROR" || len(errs) != 1 || errs[0].(map[string]any)["Code"] != "SERVICE_QUOTA_EXCEEDED_EXCEPTION" || !strings.Contains(str(errs[0].(map[string]any)["Message"]), "per Region") {
+		t.Fatalf("budget refusal %v", job)
+	}
+	if stored() != filled || len(e.assets(second)) != 0 {
+		t.Fatal("a refused import stored bytes")
+	}
+	_ = before
+	// A small asset still fits in the remaining room, up to but never beyond the budget.
+	e.run(second, "tiny")
+	var used int64
+	if err := e.h.db.QueryRow("SELECT (SELECT coalesce(sum(size),0) FROM aws_dx_assets)+(SELECT coalesce(sum(length(details)+?),0) FROM aws_dx_jobs)", dxJobErrorReserve).Scan(&used); err != nil || used > dxRegionBytes {
+		t.Fatalf("budget exceeded: %d %v", used, err)
+	}
+	// Job records are charged too, to the byte: one byte over is refused and changes nothing.
+	third := e.fixture()
+	probe := e.job(third.importDetails("tiny"))
+	var size, arn string
+	if err := e.h.db.QueryRow("SELECT length(details),revision FROM aws_dx_jobs WHERE id=?", probe).Scan(&size, &arn); err != nil {
+		t.Fatal(err)
+	}
+	var detail int64
+	fmt.Sscan(size, &detail)
+	spent := func() int64 {
+		var n int64
+		if err := e.h.db.QueryRow("SELECT (SELECT coalesce(sum(size),0) FROM aws_dx_assets)+(SELECT coalesce(sum(length(details)+?),0) FROM aws_dx_jobs)", dxJobErrorReserve).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	// Leave room for exactly one more job of this size plus one byte less than it needs.
+	filler := int64(dxRegionBytes) - spent() - (detail + dxJobErrorReserve) + 1 - dxJobErrorReserve
+	inject(t, e.h.db, fmt.Sprintf("INSERT INTO aws_dx_jobs(id,region,revision,dataset,revid,type,state,details,errors,created_ms,updated_ms) VALUES('%s','us-east-1','%s','d','r','IMPORT_ASSETS_FROM_S3','WAITING',printf('%%.*c',%d,'x'),'[]',%d,%d)",
+		strings.Repeat("f", 32), arn, filler, e.h.now.UnixMilli(), e.h.now.UnixMilli()))
+	over := e.dump()
+	e.unchanged("job one byte over the budget", func() reply { return e.api("POST", "/v1/jobs", third.importDetails("tiny")) }, 400, "ValidationException")
+	_ = over
+	inject(t, e.h.db, "UPDATE aws_dx_jobs SET details=substr(details,2) WHERE id='"+strings.Repeat("f", 32)+"'")
+	e.ok("POST", "/v1/jobs", third.importDetails("tiny"), 201)
+	if spent() != dxRegionBytes {
+		t.Fatalf("the budget is not used to the byte: %d", spent())
+	}
 }

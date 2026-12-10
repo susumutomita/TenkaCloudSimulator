@@ -25,7 +25,11 @@ const (
 	dxMaxRevisionAssets = 32
 	dxMaxRevisionJobs   = 64
 	dxMaxTextBytes      = 1024
-	dxDefaultPage       = 100
+	// One Region holds at most this many bytes of assets plus job rows; every
+	// job is charged its details and a fixed reserve for its recorded errors.
+	dxRegionBytes     = 32 << 20
+	dxJobErrorReserve = 4096
+	dxDefaultPage     = 100
 	// JobEntry documents that jobs are deleted 90 days after they are created.
 	dxJobRetention = 90 * 24 * time.Hour
 	dxTimeFormat   = "2006-01-02T15:04:05.000Z"
@@ -67,6 +71,21 @@ var (
 type DataExchangeObjects struct {
 	Read  func(ctx context.Context, tx *sql.Tx, region, bucket, key string) ([]byte, error)
 	Write func(ctx context.Context, tx *sql.Tx, region, bucket, key string, data []byte) error
+}
+
+// dxRoom refuses bytes that would exceed the Region's asset and job budget.
+func (q *request) dxRoom(tx *sql.Tx, more int) error {
+	var used int64
+	err := tx.QueryRowContext(q.ctx, `SELECT
+ coalesce((SELECT sum(a.size) FROM aws_dx_assets a JOIN aws_catalog_resources r ON r.arn=a.revision WHERE r.region=?),0)
+ +coalesce((SELECT sum(length(details)+?) FROM aws_dx_jobs WHERE region=?),0)`, q.region, dxJobErrorReserve, q.region).Scan(&used)
+	if err != nil {
+		return err
+	}
+	if used+int64(more) > dxRegionBytes {
+		return &fault{kind: "limit", message: fmt.Sprintf("The simulator stores at most %d MiB of assets and job records per Region.", dxRegionBytes>>20)}
+	}
+	return nil
 }
 
 func dxText(s string, limit int) bool {
@@ -529,6 +548,9 @@ func dxCreateJob(q *request) (map[string]any, error) {
 		if live >= dxMaxRevisionJobs {
 			return dxConflict("REVISION", revision, fmt.Sprintf("The simulator keeps at most %d jobs per revision for 90 days.", dxMaxRevisionJobs))
 		}
+		if err := q.dxRoom(tx, len(stored)+dxJobErrorReserve); err != nil {
+			return err
+		}
 		job = dxJob{id: id, dataSet: dataSet, revision: revision, revisionARN: rev.ARN, kind: kind, state: "WAITING", details: string(stored), errors: "[]", created: now, updated: now}
 		return exactlyOne(tx.ExecContext(q.ctx, `INSERT INTO aws_dx_jobs(id,region,revision,dataset,revid,type,state,details,errors,created_ms,updated_ms) VALUES(?,?,?,?,?,?,'WAITING',?,'[]',?,?)`,
 			id, q.region, rev.ARN, dataSet, revision, kind, job.details, now, now))
@@ -645,9 +667,10 @@ func (q *request) dxImport(tx *sql.Tx, decide func(string, string) string, job d
 		return nil, err
 	}
 	if existing+len(sources) > dxMaxRevisionAssets {
-		return []any{dxJobError("SERVICE_QUOTA_EXCEEDED_EXCEPTION", fmt.Sprintf("The simulator keeps at most %d assets per revision.", dxMaxRevisionAssets), map[string]any{"ResourceType": "REVISION", "ResourceId": job.revision})}, nil
+		return []any{dxJobError("SERVICE_QUOTA_EXCEEDED_EXCEPTION", fmt.Sprintf("The simulator keeps at most %d assets per revision.", dxMaxRevisionAssets), map[string]any{"ResourceType": "REVISION", "ResourceId": job.revision, "LimitName": "Assets per revision", "LimitValue": dxMaxRevisionAssets})}, nil
 	}
 	objects := make([][]byte, len(sources))
+	total := 0
 	for i, source := range sources {
 		bucket, key := source["Bucket"].(string), source["Key"].(string)
 		where := map[string]any{"ImportAssetsFromS3JobErrorDetails": []any{map[string]any{"Bucket": bucket, "Key": key}}}
@@ -662,9 +685,17 @@ func (q *request) dxImport(tx *sql.Tx, decide func(string, string) string, job d
 			return nil, err
 		}
 		if len(data) > dxMaxAssetBytes {
-			return []any{dxJobError("SERVICE_QUOTA_EXCEEDED_EXCEPTION", fmt.Sprintf("The simulator accepts assets of at most %d bytes.", dxMaxAssetBytes), map[string]any{"Details": where})}, nil
+			return []any{dxJobError("SERVICE_QUOTA_EXCEEDED_EXCEPTION", fmt.Sprintf("The simulator accepts assets of at most %d bytes.", dxMaxAssetBytes), map[string]any{"Details": where, "LimitName": "Asset size in GB", "LimitValue": float64(dxMaxAssetBytes) / (1 << 30)})}, nil
 		}
+		total += len(data)
 		objects[i] = data
+	}
+	if err := q.dxRoom(tx, total); err != nil {
+		var f *fault
+		if errors.As(err, &f) {
+			return []any{dxJobError("SERVICE_QUOTA_EXCEEDED_EXCEPTION", f.message, nil)}, nil
+		}
+		return nil, err
 	}
 	now := q.now().UnixMilli()
 	for i, source := range sources {
@@ -745,15 +776,4 @@ func (q *request) dxExport(tx *sql.Tx, decide func(string, string) string, job d
 	}
 	_, err := tx.ExecContext(q.ctx, "RELEASE dx_export")
 	return nil, err
-}
-
-// dxNoUnfinalize keeps the documented read-only state of a finalized revision:
-// its assets cannot change, so it cannot be reopened.
-func dxNoUnfinalize(previous, next map[string]any) error {
-	was, _ := previous["Finalized"].(bool)
-	is, _ := next["Finalized"].(bool)
-	if was && !is {
-		return dxConflict("REVISION", "", "A finalized revision is read-only and cannot be reopened.")
-	}
-	return nil
 }

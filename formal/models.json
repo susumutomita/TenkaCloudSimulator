@@ -51673,20 +51673,18 @@
       "id": "DataExchangeAssets",
       "model": "formal/DataExchangeAssets.tla",
       "config": "formal/DataExchangeAssets.cfg",
-      "bounds": "One owned S3_SNAPSHOT revision with room for one asset, one source object that changes once, one peer Region, an import with presence, authorization, size and storage outcomes, two export destinations with independent authorization, finalize and reopen.",
+      "bounds": "One owned S3_SNAPSHOT revision with room for one asset, one source object that changes once, an import with presence, authorization, size and storage outcomes, two export destinations with independent authorization, finalize and de-finalize.",
       "properties": [
         "TypeOK",
         "FailedJobStoresNothing",
         "CompletedAddsOne",
         "SnapshotKeepsBytes",
         "FinalizedReadOnly",
-        "FinalIsSticky",
         "ExportAtomic",
         "ExportCopiesAsset",
-        "DeniedExportWritesNothing",
-        "PeerRegionFrame"
+        "DeniedExportWritesNothing"
       ],
-      "limits": "The finite model checks that a failed or refused job stores nothing, that an import copies the bytes read once and keeps them when the source changes, that a finalized revision stays read-only, that an export writes every destination or none and only the asset's bytes, and that a peer Region is untouched. It abstracts the HTTP wire, SQLite, pagination, retention and the console, which native tests, the SDK fixture and the boto3 round trip exercise; bounded model checking is not a proof of the implementation.",
+      "limits": "The finite model checks that a failed or refused job stores nothing, that an import copies the bytes read once and keeps them when the source changes, that a finalized revision's assets do not change until it is de-finalized, and that an export writes every destination or none and only the asset's bytes. It abstracts the HTTP wire, SQLite, Regions and teams, pagination, retention, byte budgets and the console, which native tests, the SDK fixture and the boto3 round trip exercise; bounded model checking is not a proof of the implementation.",
       "source_scope": [
         "internal/aws/catalog/dataexchange_assets.go",
         "internal/aws/catalog/dataexchange_assets_test.go",
@@ -51746,8 +51744,8 @@
           "id": "AliasLiveSource",
           "edits": [
             {
-              "old": "SourceChange == /\\ src'=2 /\\ UNCHANGED <<final,wasFinal,frozen,assets,before,job,taken,held,d1,d2,permit,wrote,peer>>",
-              "new": "SourceChange == /\\ src'=2 /\\ held'=(IF assets>0 THEN 2 ELSE held) /\\ UNCHANGED <<final,wasFinal,frozen,assets,before,job,taken,d1,d2,permit,wrote,peer>>",
+              "old": "SourceChange == /\\ src'=2 /\\ UNCHANGED <<final,frozen,assets,before,job,taken,held,d1,d2,permit,wrote>>",
+              "new": "SourceChange == /\\ src'=2 /\\ held'=(IF assets>0 THEN 2 ELSE held) /\\ UNCHANGED <<final,frozen,assets,before,job,taken,d1,d2,permit,wrote>>",
               "count": 1
             }
           ],
@@ -51763,17 +51761,6 @@
             }
           ],
           "expect_invariant": "FinalizedReadOnly"
-        },
-        {
-          "id": "ReopenFinalizedRevision",
-          "edits": [
-            {
-              "old": "Reopen == /\\ final'=final",
-              "new": "Reopen == /\\ final'=FALSE",
-              "count": 1
-            }
-          ],
-          "expect_invariant": "FinalIsSticky"
         },
         {
           "id": "PartialExport",
@@ -51812,22 +51799,6 @@
             }
           ],
           "expect_invariant": "DeniedExportWritesNothing"
-        },
-        {
-          "id": "ImportIntoPeerRegion",
-          "edits": [
-            {
-              "old": "/\\ before'=assets\n",
-              "new": "/\\ before'=assets /\\ peer'=IF ok THEN 1 ELSE peer\n",
-              "count": 1
-            },
-            {
-              "old": "UNCHANGED <<final,wasFinal,frozen,src,d1,d2,permit,wrote,peer>>",
-              "new": "UNCHANGED <<final,wasFinal,frozen,src,d1,d2,permit,wrote>>",
-              "count": 1
-            }
-          ],
-          "expect_invariant": "PeerRegionFrame"
         }
       ]
     }
