@@ -52370,6 +52370,125 @@
           "expect_invariant": "RefusedFrame"
         }
       ]
+    },
+    {
+      "id": "SavingsPlanPurchase",
+      "model": "formal/SavingsPlanPurchase.tla",
+      "config": "formal/SavingsPlanPurchase.cfg",
+      "bounds": "Two plan slots, one operator-supplied offering plus one unknown offering, two client tokens plus none, queue delays of 0 to 2 ticks, a three-tick term, a one-tick return window, a clock of at most five ticks, one return allowed in the modeled year, and purchase, queued deletion, return and clock steps.",
+      "properties": [
+        "TypeOK",
+        "OnlyCatalogOfferings",
+        "TokenOnce",
+        "DeletedBeforeStart",
+        "ReturnWindow",
+        "ReturnLimit",
+        "StoredStateOnlyByRequests"
+      ],
+      "limits": "The finite model checks that a plan exists only for an operator-supplied offering, that a client token creates at most one plan, that a queued purchase is deleted only before it starts, that a return happens only inside the documented window and under the yearly limit, and that the clock alone never changes stored state. It abstracts the HTTP wire, SQLite, IAM, tags, amounts and paging, which native tests and the SDK script exercise, and it does not prove the Go implementation.",
+      "source_scope": [
+        "internal/aws/catalog/savingsplans.go",
+        "internal/aws/catalog/savingsplans_catalog.go",
+        "internal/aws/catalog/savingsplans_test.go",
+        "internal/aws/catalog/models/savingsplans.json",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/services.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/semantics.go",
+        "cmd/simulator/main.go",
+        "cmd/simulator/savingsplans_flag_test.go",
+        "internal/server/server.go",
+        "internal/server/sakura_provider.go",
+        "test/e2e/catalog_fixtures/savingsplans.json",
+        "test/e2e/savings_plans.py",
+        "test/e2e/savings_plans_workflow.py",
+        "test/e2e/aws_catalog_fixtures.py",
+        "tools/console/src/savings-plans.jsx",
+        "tools/console/src/savings-plans.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "AcceptUnknownOffering",
+          "edits": [
+            {
+              "old": "/\\ off \\in Offerings\n",
+              "new": "/\\ TRUE\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OnlyCatalogOfferings"
+        },
+        {
+          "id": "IgnoreClientToken",
+          "edits": [
+            {
+              "old": "/\\ ~Taken(tok)\n",
+              "new": "/\\ TRUE\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TokenOnce"
+        },
+        {
+          "id": "DeleteStartedPurchase",
+          "edits": [
+            {
+              "old": "/\\ Eff(plans[s]) = \"queued\"\n  /\\ plans' = [plans EXCEPT ![s].st = \"deleted\"",
+              "new": "/\\ plans[s].st = \"queued\"\n  /\\ plans' = [plans EXCEPT ![s].st = \"deleted\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeletedBeforeStart"
+        },
+        {
+          "id": "ReturnOutsideWindow",
+          "edits": [
+            {
+              "old": "  /\\ clock <= plans[s].start + Window\n",
+              "new": "",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReturnWindow"
+        },
+        {
+          "id": "ReturnQueuedPurchase",
+          "edits": [
+            {
+              "old": "/\\ Eff(plans[s]) = \"active\"\n  /\\ clock <= plans[s].start + Window",
+              "new": "/\\ plans[s].st \\in {\"queued\",\"active\"}\n  /\\ clock <= plans[s].start + Window",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReturnWindow"
+        },
+        {
+          "id": "ExceedReturnLimit",
+          "edits": [
+            {
+              "old": "  /\\ returns < Limit\n",
+              "new": "",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReturnLimit"
+        },
+        {
+          "id": "PromoteQueuedOnTick",
+          "edits": [
+            {
+              "old": "Tick == /\\ clock < 5 /\\ clock' = clock + 1 /\\ UNCHANGED <<plans,returns>>",
+              "new": "Tick == /\\ clock < 5 /\\ clock' = clock + 1 /\\ plans' = [s \\in Slots |-> IF plans[s].st = \"queued\" /\\ plans[s].start <= clock + 1 THEN [plans[s] EXCEPT !.st = \"active\"] ELSE plans[s]] /\\ UNCHANGED returns",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StoredStateOnlyByRequests"
+        }
+      ]
     }
   ]
 }

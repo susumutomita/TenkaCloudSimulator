@@ -3,6 +3,7 @@ package server
 import (
 	"database/sql"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/provider"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/sakura"
 	"net"
@@ -16,6 +17,9 @@ type ProviderConfig struct {
 
 	// CostExplorerMicrosPerByteDay enables locally priced S3 observations on native CUR delivery.
 	CostExplorerMicrosPerByteDay int64
+
+	// SavingsPlans is the validated operator-supplied synthetic offerings file; nil means none.
+	SavingsPlans *catalog.SavingsPlansCatalog
 
 	FirehoseS3Delivery bool
 	configureInstances func(*sql.DB, *aws.StackStore) error

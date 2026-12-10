@@ -2326,6 +2326,18 @@
     "UpdateExperiment",
     "UpdateNotebookInstanceLifecycleConfig"
   ],
+  "savingsplans": [
+    "CreateSavingsPlan",
+    "DeleteQueuedSavingsPlan",
+    "DescribeSavingsPlanRates",
+    "DescribeSavingsPlans",
+    "DescribeSavingsPlansOfferingRates",
+    "DescribeSavingsPlansOfferings",
+    "ListTagsForResource",
+    "ReturnSavingsPlan",
+    "TagResource",
+    "UntagResource"
+  ],
   "security-ir": [
     "CancelMembership",
     "CloseCase",

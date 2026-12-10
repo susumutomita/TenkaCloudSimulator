@@ -1,0 +1,1431 @@
+{
+ "components": {
+  "schemas": {
+   "ParentSavingsPlanOffering": {
+    "additionalProperties": false,
+    "properties": {
+     "currency": {
+      "enum": [
+       "CNY",
+       "USD"
+      ],
+      "type": "string"
+     },
+     "durationSeconds": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "offeringId": {
+      "type": "string"
+     },
+     "paymentOption": {
+      "enum": [
+       "All Upfront",
+       "Partial Upfront",
+       "No Upfront"
+      ],
+      "type": "string"
+     },
+     "planDescription": {
+      "type": "string"
+     },
+     "planType": {
+      "enum": [
+       "Compute",
+       "EC2Instance",
+       "SageMaker"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "SavingsPlan": {
+    "additionalProperties": false,
+    "properties": {
+     "commitment": {
+      "type": "string"
+     },
+     "currency": {
+      "enum": [
+       "CNY",
+       "USD"
+      ],
+      "type": "string"
+     },
+     "description": {
+      "type": "string"
+     },
+     "ec2InstanceFamily": {
+      "type": "string"
+     },
+     "end": {
+      "type": "string"
+     },
+     "offeringId": {
+      "type": "string"
+     },
+     "paymentOption": {
+      "enum": [
+       "All Upfront",
+       "Partial Upfront",
+       "No Upfront"
+      ],
+      "type": "string"
+     },
+     "productTypes": {
+      "items": {
+       "enum": [
+        "EC2",
+        "Fargate",
+        "Lambda",
+        "SageMaker"
+       ],
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "recurringPaymentAmount": {
+      "type": "string"
+     },
+     "region": {
+      "type": "string"
+     },
+     "returnableUntil": {
+      "type": "string"
+     },
+     "savingsPlanArn": {
+      "type": "string"
+     },
+     "savingsPlanId": {
+      "type": "string"
+     },
+     "savingsPlanType": {
+      "enum": [
+       "Compute",
+       "EC2Instance",
+       "SageMaker"
+      ],
+      "type": "string"
+     },
+     "start": {
+      "type": "string"
+     },
+     "state": {
+      "enum": [
+       "payment-pending",
+       "payment-failed",
+       "active",
+       "retired",
+       "queued",
+       "queued-deleted",
+       "pending-return",
+       "returned"
+      ],
+      "type": "string"
+     },
+     "tags": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "termDurationInSeconds": {
+      "type": "integer"
+     },
+     "upfrontPaymentAmount": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "SavingsPlanFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "enum": [
+       "region",
+       "ec2-instance-family",
+       "commitment",
+       "upfront",
+       "term",
+       "savings-plan-type",
+       "payment-option",
+       "start",
+       "end"
+      ],
+      "type": "string"
+     },
+     "values": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "SavingsPlanOffering": {
+    "additionalProperties": false,
+    "properties": {
+     "currency": {
+      "enum": [
+       "CNY",
+       "USD"
+      ],
+      "type": "string"
+     },
+     "description": {
+      "type": "string"
+     },
+     "durationSeconds": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "offeringId": {
+      "type": "string"
+     },
+     "operation": {
+      "maxLength": 255,
+      "type": "string"
+     },
+     "paymentOption": {
+      "enum": [
+       "All Upfront",
+       "Partial Upfront",
+       "No Upfront"
+      ],
+      "type": "string"
+     },
+     "planType": {
+      "enum": [
+       "Compute",
+       "EC2Instance",
+       "SageMaker"
+      ],
+      "type": "string"
+     },
+     "productTypes": {
+      "items": {
+       "enum": [
+        "EC2",
+        "Fargate",
+        "Lambda",
+        "SageMaker"
+       ],
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "properties": {
+      "items": {
+       "$ref": "#/components/schemas/SavingsPlanOfferingProperty"
+      },
+      "type": "array"
+     },
+     "serviceCode": {
+      "maxLength": 255,
+      "type": "string"
+     },
+     "usageType": {
+      "maxLength": 255,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "SavingsPlanOfferingFilterElement": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "enum": [
+       "region",
+       "instanceFamily"
+      ],
+      "type": "string"
+     },
+     "values": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "SavingsPlanOfferingProperty": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "enum": [
+       "region",
+       "instanceFamily"
+      ],
+      "type": "string"
+     },
+     "value": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "SavingsPlanOfferingRate": {
+    "additionalProperties": false,
+    "properties": {
+     "operation": {
+      "maxLength": 255,
+      "type": "string"
+     },
+     "productType": {
+      "enum": [
+       "EC2",
+       "Fargate",
+       "Lambda",
+       "SageMaker"
+      ],
+      "type": "string"
+     },
+     "properties": {
+      "items": {
+       "$ref": "#/components/schemas/SavingsPlanOfferingRateProperty"
+      },
+      "type": "array"
+     },
+     "rate": {
+      "type": "string"
+     },
+     "savingsPlanOffering": {
+      "$ref": "#/components/schemas/ParentSavingsPlanOffering"
+     },
+     "serviceCode": {
+      "enum": [
+       "AmazonEC2",
+       "AmazonECS",
+       "AmazonEKS",
+       "AWSLambda",
+       "AmazonSageMaker"
+      ],
+      "type": "string"
+     },
+     "unit": {
+      "enum": [
+       "Hrs",
+       "Lambda-GB-Second",
+       "Request"
+      ],
+      "type": "string"
+     },
+     "usageType": {
+      "maxLength": 255,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "SavingsPlanOfferingRateFilterElement": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "enum": [
+       "region",
+       "instanceFamily",
+       "instanceType",
+       "productDescription",
+       "tenancy",
+       "productId"
+      ],
+      "type": "string"
+     },
+     "values": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "SavingsPlanOfferingRateProperty": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "value": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "SavingsPlanRate": {
+    "additionalProperties": false,
+    "properties": {
+     "currency": {
+      "enum": [
+       "CNY",
+       "USD"
+      ],
+      "type": "string"
+     },
+     "operation": {
+      "maxLength": 255,
+      "type": "string"
+     },
+     "productType": {
+      "enum": [
+       "EC2",
+       "Fargate",
+       "Lambda",
+       "SageMaker"
+      ],
+      "type": "string"
+     },
+     "properties": {
+      "items": {
+       "$ref": "#/components/schemas/SavingsPlanRateProperty"
+      },
+      "type": "array"
+     },
+     "rate": {
+      "type": "string"
+     },
+     "serviceCode": {
+      "enum": [
+       "AmazonEC2",
+       "AmazonECS",
+       "AmazonEKS",
+       "AWSLambda",
+       "AmazonSageMaker"
+      ],
+      "type": "string"
+     },
+     "unit": {
+      "enum": [
+       "Hrs",
+       "Lambda-GB-Second",
+       "Request"
+      ],
+      "type": "string"
+     },
+     "usageType": {
+      "maxLength": 255,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "SavingsPlanRateFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "enum": [
+       "region",
+       "instanceType",
+       "productDescription",
+       "tenancy",
+       "productType",
+       "serviceCode",
+       "usageType",
+       "operation"
+      ],
+      "type": "string"
+     },
+     "values": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "SavingsPlanRateProperty": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "enum": [
+       "region",
+       "instanceType",
+       "instanceFamily",
+       "productDescription",
+       "tenancy"
+      ],
+      "type": "string"
+     },
+     "value": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   }
+  }
+ },
+ "info": {
+  "description": "Bounded simulator subset of the official AWS Savings Plans API (2019-06-28). Every other official operation returns HTTP 501 UnknownOperationException. Savings Plans offerings and offering rates are AWS price data that no operation lets a caller author, so the simulator has none of its own: they come only from a JSON file the operator names with --savingsplans-offerings-file, and every offering and rate in it is operator-supplied synthetic data, not an AWS price. The file is validated whole at start-up (a bad file stops the start), is read once, and cannot be changed while the process runs. Without the file DescribeSavingsPlansOfferings and DescribeSavingsPlansOfferingRates return empty lists and CreateSavingsPlan with any offering ID answers ResourceNotFoundException. A purchase is a stored record: no payment, invoice, refund, billing or usage discount exists, and Savings Plans utilization and coverage reports (Cost Explorer) are not part of this service and are not available. A plan keeps a snapshot of its offering and rates, so it stays described after a restart without the file. CreateSavingsPlan without purchaseTime is active at once from the engine clock; a purchaseTime up to 94,608,000 seconds ahead queues the purchase and it becomes active when the clock reaches it, with no background process: the state is evaluated on every read. A plan is retired once its term ends. purchaseTime before the current second is refused. The states payment-pending, payment-failed and pending-return are never reported because no payment exists. DeleteQueuedSavingsPlan accepts only a plan whose purchase has not started and reports it as queued-deleted. ReturnSavingsPlan follows the user guide: the plan must be active, have an hourly commitment of 100 or less, have started within the last seven days of the same UTC calendar month, and at most ten plans can be returned per UTC calendar year (ServiceQuotaExceededException); any other refusal is ValidationException (the API reference does not say which exception each reason uses, so this is the simulator's choice). A returned plan is reported as returned at once. Which error a missing purchaser or seller of record would raise is not simulated. CreateSavingsPlan checks commitment (0.001 to 1,000,000, at most five decimal places) and, for the Partial Upfront payment option only, requires a whole-number upfrontPaymentAmount of 50 to 99 percent of commitment times the term in hours; other payment options refuse it. The API reference does not say whether the amount is required for Partial Upfront, so the simulator requires it rather than choose a default. upfrontPaymentAmount and recurringPaymentAmount of a plan are derived from commitment and term (All Upfront pays the whole term up front, No Upfront pays the commitment hourly, Partial Upfront pays the remainder per hour) and are printed with at most five decimals; the exact AWS formatting and meaning of recurringPaymentAmount are not verified. start and end are written as UTC timestamps with milliseconds; their exact AWS format is not verified. returnableUntil is the earlier of seven days after start and the end of start's UTC month for an hourly commitment of 100 or less, otherwise start. ClientToken makes CreateSavingsPlan and ReturnSavingsPlan idempotent for 24 hours per operation: the same token with the same parameters answers the first result and a different request answers ValidationException (the pinned model has no idempotency exception). At most 10,000 tokens are kept. At most 200 plans exist per team database including queued-deleted and returned ones, which stay listed (a local limit that answers ServiceQuotaExceededException), and at most 50 tags per plan; tag keys are 1 to 128 and values at most 256 characters (local limits). DescribeSavingsPlans combines savingsPlanArns, savingsPlanIds, states and filters with AND and the values of each with OR; the AWS combination rule is not documented. Filter names region, ec2-instance-family, savings-plan-type, payment-option and term (seconds) match exactly; commitment, upfront, start and end are refused with ValidationException because their matching rules are not documented. maxResults is 1 to 1,000 and defaults to 100 (a simulator choice); a page token is bound to its operation and filters. Offering and rate listings treat maxResults 0 as the default page size and filter name productId of the rate listing is refused because the simulator holds no product identifier. The service is global with ARNs without a Region and is served at us-east-1 only; plan state is not isolated per Region because it does not exist per Region. IAM actions are checked exactly as the service authorization reference lists them: CreateSavingsPlan and the Describe offering operations and DescribeSavingsPlans on *, the other operations on the plan ARN. Condition keys (aws:RequestTag, aws:ResourceTag, aws:TagKeys) are not evaluated. A plan ID longer than 128 characters is refused with ValidationException. Every other operation answers HTTP 501 UnknownOperationException.",
+  "title": "AWS Savings Plans (simulator catalog)",
+  "version": "2019-06-28"
+ },
+ "openapi": "3.1.0",
+ "paths": {
+  "/CreateSavingsPlan": {
+   "post": {
+    "operationId": "savingsplansCreateSavingsPlan",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "savingsplans"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "clientToken": {
+          "type": "string"
+         },
+         "commitment": {
+          "type": "string"
+         },
+         "purchaseTime": {
+          "description": "Epoch seconds in JSON protocols",
+          "type": [
+           "number",
+           "string"
+          ]
+         },
+         "savingsPlanOfferingId": {
+          "type": "string"
+         },
+         "tags": {
+          "additionalProperties": {
+           "type": "string"
+          },
+          "type": "object"
+         },
+         "upfrontPaymentAmount": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "commitment",
+         "savingsPlanOfferingId"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "savingsPlanId": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "CreateSavingsPlan",
+    "tags": [
+     "AWS Savings Plans"
+    ]
+   }
+  },
+  "/DeleteQueuedSavingsPlan": {
+   "post": {
+    "operationId": "savingsplansDeleteQueuedSavingsPlan",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "savingsplans"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "savingsPlanId": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "savingsPlanId"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {},
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DeleteQueuedSavingsPlan",
+    "tags": [
+     "AWS Savings Plans"
+    ]
+   }
+  },
+  "/DescribeSavingsPlanRates": {
+   "post": {
+    "operationId": "savingsplansDescribeSavingsPlanRates",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "savingsplans"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "filters": {
+          "items": {
+           "$ref": "#/components/schemas/SavingsPlanRateFilter"
+          },
+          "type": "array"
+         },
+         "maxResults": {
+          "maximum": 1000,
+          "minimum": 1,
+          "type": "integer"
+         },
+         "nextToken": {
+          "maxLength": 1024,
+          "type": "string"
+         },
+         "savingsPlanId": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "savingsPlanId"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "nextToken": {
+           "maxLength": 1024,
+           "type": "string"
+          },
+          "savingsPlanId": {
+           "type": "string"
+          },
+          "searchResults": {
+           "items": {
+            "$ref": "#/components/schemas/SavingsPlanRate"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DescribeSavingsPlanRates",
+    "tags": [
+     "AWS Savings Plans"
+    ]
+   }
+  },
+  "/DescribeSavingsPlans": {
+   "post": {
+    "operationId": "savingsplansDescribeSavingsPlans",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "savingsplans"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "filters": {
+          "items": {
+           "$ref": "#/components/schemas/SavingsPlanFilter"
+          },
+          "type": "array"
+         },
+         "maxResults": {
+          "maximum": 1000,
+          "minimum": 1,
+          "type": "integer"
+         },
+         "nextToken": {
+          "maxLength": 1024,
+          "type": "string"
+         },
+         "savingsPlanArns": {
+          "items": {
+           "type": "string"
+          },
+          "maxItems": 100,
+          "type": "array"
+         },
+         "savingsPlanIds": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "states": {
+          "items": {
+           "enum": [
+            "payment-pending",
+            "payment-failed",
+            "active",
+            "retired",
+            "queued",
+            "queued-deleted",
+            "pending-return",
+            "returned"
+           ],
+           "type": "string"
+          },
+          "type": "array"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "nextToken": {
+           "maxLength": 1024,
+           "type": "string"
+          },
+          "savingsPlans": {
+           "items": {
+            "$ref": "#/components/schemas/SavingsPlan"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DescribeSavingsPlans",
+    "tags": [
+     "AWS Savings Plans"
+    ]
+   }
+  },
+  "/DescribeSavingsPlansOfferingRates": {
+   "post": {
+    "operationId": "savingsplansDescribeSavingsPlansOfferingRates",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "savingsplans"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "filters": {
+          "items": {
+           "$ref": "#/components/schemas/SavingsPlanOfferingRateFilterElement"
+          },
+          "type": "array"
+         },
+         "maxResults": {
+          "maximum": 1000,
+          "minimum": 0,
+          "type": "integer"
+         },
+         "nextToken": {
+          "maxLength": 1024,
+          "type": "string"
+         },
+         "operations": {
+          "items": {
+           "maxLength": 255,
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "products": {
+          "items": {
+           "enum": [
+            "EC2",
+            "Fargate",
+            "Lambda",
+            "SageMaker"
+           ],
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "savingsPlanOfferingIds": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "savingsPlanPaymentOptions": {
+          "items": {
+           "enum": [
+            "All Upfront",
+            "Partial Upfront",
+            "No Upfront"
+           ],
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "savingsPlanTypes": {
+          "items": {
+           "enum": [
+            "Compute",
+            "EC2Instance",
+            "SageMaker"
+           ],
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "serviceCodes": {
+          "items": {
+           "enum": [
+            "AmazonEC2",
+            "AmazonECS",
+            "AmazonEKS",
+            "AWSLambda",
+            "AmazonSageMaker"
+           ],
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "usageTypes": {
+          "items": {
+           "maxLength": 255,
+           "type": "string"
+          },
+          "type": "array"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "nextToken": {
+           "maxLength": 1024,
+           "type": "string"
+          },
+          "searchResults": {
+           "items": {
+            "$ref": "#/components/schemas/SavingsPlanOfferingRate"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DescribeSavingsPlansOfferingRates",
+    "tags": [
+     "AWS Savings Plans"
+    ]
+   }
+  },
+  "/DescribeSavingsPlansOfferings": {
+   "post": {
+    "operationId": "savingsplansDescribeSavingsPlansOfferings",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "savingsplans"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "currencies": {
+          "items": {
+           "enum": [
+            "CNY",
+            "USD"
+           ],
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "descriptions": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "durations": {
+          "items": {
+           "minimum": 0,
+           "type": "integer"
+          },
+          "type": "array"
+         },
+         "filters": {
+          "items": {
+           "$ref": "#/components/schemas/SavingsPlanOfferingFilterElement"
+          },
+          "type": "array"
+         },
+         "maxResults": {
+          "maximum": 1000,
+          "minimum": 0,
+          "type": "integer"
+         },
+         "nextToken": {
+          "maxLength": 1024,
+          "type": "string"
+         },
+         "offeringIds": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "operations": {
+          "items": {
+           "maxLength": 255,
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "paymentOptions": {
+          "items": {
+           "enum": [
+            "All Upfront",
+            "Partial Upfront",
+            "No Upfront"
+           ],
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "planTypes": {
+          "items": {
+           "enum": [
+            "Compute",
+            "EC2Instance",
+            "SageMaker"
+           ],
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "productType": {
+          "enum": [
+           "EC2",
+           "Fargate",
+           "Lambda",
+           "SageMaker"
+          ],
+          "type": "string"
+         },
+         "serviceCodes": {
+          "items": {
+           "maxLength": 255,
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "usageTypes": {
+          "items": {
+           "maxLength": 255,
+           "type": "string"
+          },
+          "type": "array"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "nextToken": {
+           "maxLength": 1024,
+           "type": "string"
+          },
+          "searchResults": {
+           "items": {
+            "$ref": "#/components/schemas/SavingsPlanOffering"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DescribeSavingsPlansOfferings",
+    "tags": [
+     "AWS Savings Plans"
+    ]
+   }
+  },
+  "/ListTagsForResource": {
+   "post": {
+    "operationId": "savingsplansListTagsForResource",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "savingsplans"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "resourceArn": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "resourceArn"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "tags": {
+           "additionalProperties": {
+            "type": "string"
+           },
+           "type": "object"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListTagsForResource",
+    "tags": [
+     "AWS Savings Plans"
+    ]
+   }
+  },
+  "/ReturnSavingsPlan": {
+   "post": {
+    "operationId": "savingsplansReturnSavingsPlan",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "savingsplans"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "clientToken": {
+          "type": "string"
+         },
+         "savingsPlanId": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "savingsPlanId"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "savingsPlanId": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ReturnSavingsPlan",
+    "tags": [
+     "AWS Savings Plans"
+    ]
+   }
+  },
+  "/TagResource": {
+   "post": {
+    "operationId": "savingsplansTagResource",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "savingsplans"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "resourceArn": {
+          "type": "string"
+         },
+         "tags": {
+          "additionalProperties": {
+           "type": "string"
+          },
+          "type": "object"
+         }
+        },
+        "required": [
+         "resourceArn",
+         "tags"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {},
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "TagResource",
+    "tags": [
+     "AWS Savings Plans"
+    ]
+   }
+  },
+  "/UntagResource": {
+   "post": {
+    "operationId": "savingsplansUntagResource",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "savingsplans"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "resourceArn": {
+          "type": "string"
+         },
+         "tagKeys": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         }
+        },
+        "required": [
+         "resourceArn",
+         "tagKeys"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {},
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "UntagResource",
+    "tags": [
+     "AWS Savings Plans"
+    ]
+   }
+  }
+ },
+ "servers": [
+  {
+   "description": "This simulator only",
+   "url": "/"
+  }
+ ],
+ "tags": [
+  {
+   "description": "Bounded simulator subset of the official AWS Savings Plans API (2019-06-28). Every other official operation returns HTTP 501 UnknownOperationException. Savings Plans offerings and offering rates are AWS price data that no operation lets a caller author, so the simulator has none of its own: they come only from a JSON file the operator names with --savingsplans-offerings-file, and every offering and rate in it is operator-supplied synthetic data, not an AWS price. The file is validated whole at start-up (a bad file stops the start), is read once, and cannot be changed while the process runs. Without the file DescribeSavingsPlansOfferings and DescribeSavingsPlansOfferingRates return empty lists and CreateSavingsPlan with any offering ID answers ResourceNotFoundException. A purchase is a stored record: no payment, invoice, refund, billing or usage discount exists, and Savings Plans utilization and coverage reports (Cost Explorer) are not part of this service and are not available. A plan keeps a snapshot of its offering and rates, so it stays described after a restart without the file. CreateSavingsPlan without purchaseTime is active at once from the engine clock; a purchaseTime up to 94,608,000 seconds ahead queues the purchase and it becomes active when the clock reaches it, with no background process: the state is evaluated on every read. A plan is retired once its term ends. purchaseTime before the current second is refused. The states payment-pending, payment-failed and pending-return are never reported because no payment exists. DeleteQueuedSavingsPlan accepts only a plan whose purchase has not started and reports it as queued-deleted. ReturnSavingsPlan follows the user guide: the plan must be active, have an hourly commitment of 100 or less, have started within the last seven days of the same UTC calendar month, and at most ten plans can be returned per UTC calendar year (ServiceQuotaExceededException); any other refusal is ValidationException (the API reference does not say which exception each reason uses, so this is the simulator's choice). A returned plan is reported as returned at once. Which error a missing purchaser or seller of record would raise is not simulated. CreateSavingsPlan checks commitment (0.001 to 1,000,000, at most five decimal places) and, for the Partial Upfront payment option only, requires a whole-number upfrontPaymentAmount of 50 to 99 percent of commitment times the term in hours; other payment options refuse it. The API reference does not say whether the amount is required for Partial Upfront, so the simulator requires it rather than choose a default. upfrontPaymentAmount and recurringPaymentAmount of a plan are derived from commitment and term (All Upfront pays the whole term up front, No Upfront pays the commitment hourly, Partial Upfront pays the remainder per hour) and are printed with at most five decimals; the exact AWS formatting and meaning of recurringPaymentAmount are not verified. start and end are written as UTC timestamps with milliseconds; their exact AWS format is not verified. returnableUntil is the earlier of seven days after start and the end of start's UTC month for an hourly commitment of 100 or less, otherwise start. ClientToken makes CreateSavingsPlan and ReturnSavingsPlan idempotent for 24 hours per operation: the same token with the same parameters answers the first result and a different request answers ValidationException (the pinned model has no idempotency exception). At most 10,000 tokens are kept. At most 200 plans exist per team database including queued-deleted and returned ones, which stay listed (a local limit that answers ServiceQuotaExceededException), and at most 50 tags per plan; tag keys are 1 to 128 and values at most 256 characters (local limits). DescribeSavingsPlans combines savingsPlanArns, savingsPlanIds, states and filters with AND and the values of each with OR; the AWS combination rule is not documented. Filter names region, ec2-instance-family, savings-plan-type, payment-option and term (seconds) match exactly; commitment, upfront, start and end are refused with ValidationException because their matching rules are not documented. maxResults is 1 to 1,000 and defaults to 100 (a simulator choice); a page token is bound to its operation and filters. Offering and rate listings treat maxResults 0 as the default page size and filter name productId of the rate listing is refused because the simulator holds no product identifier. The service is global with ARNs without a Region and is served at us-east-1 only; plan state is not isolated per Region because it does not exist per Region. IAM actions are checked exactly as the service authorization reference lists them: CreateSavingsPlan and the Describe offering operations and DescribeSavingsPlans on *, the other operations on the plan ARN. Condition keys (aws:RequestTag, aws:ResourceTag, aws:TagKeys) are not evaluated. A plan ID longer than 128 characters is refused with ValidationException. Every other operation answers HTTP 501 UnknownOperationException.",
+   "name": "AWS Savings Plans"
+  }
+ ],
+ "x-simulator-source": {
+  "package": "botocore",
+  "version": "1.41.6",
+  "file": "botocore/data/savingsplans/2019-06-28/service-2.json",
+  "sha256": "6d90ddd16098f9bf13f8f8acb20931cba5430e3295ef6ab910d03adf0dbf73eb",
+  "license": "Apache-2.0"
+ }
+}

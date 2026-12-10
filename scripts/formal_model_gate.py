@@ -9009,3 +9009,47 @@ REQUIRED_SOURCE_SCOPES['EventBridgeRouting'] = {
     'tools/console/bundle-digests.json',
     'tools/console/bundle-inputs.json',
 }
+
+BASE_MODELS.add('SavingsPlanPurchase')
+BASE_INVARIANTS['SavingsPlanPurchase'] = {
+    'TypeOK',
+    'OnlyCatalogOfferings',
+    'TokenOnce',
+    'DeletedBeforeStart',
+    'ReturnWindow',
+    'ReturnLimit',
+    'StoredStateOnlyByRequests',
+}
+REQUIRED_MUTANTS['SavingsPlanPurchase'] = {
+    'AcceptUnknownOffering',
+    'IgnoreClientToken',
+    'DeleteStartedPurchase',
+    'ReturnOutsideWindow',
+    'ReturnQueuedPurchase',
+    'ExceedReturnLimit',
+    'PromoteQueuedOnTick',
+}
+REQUIRED_SOURCE_SCOPES['SavingsPlanPurchase'] = {
+    'internal/aws/catalog/savingsplans.go',
+    'internal/aws/catalog/savingsplans_catalog.go',
+    'internal/aws/catalog/savingsplans_test.go',
+    'internal/aws/catalog/models/savingsplans.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/services.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/semantics.go',
+    'cmd/simulator/main.go',
+    'cmd/simulator/savingsplans_flag_test.go',
+    'internal/server/server.go',
+    'internal/server/sakura_provider.go',
+    'test/e2e/catalog_fixtures/savingsplans.json',
+    'test/e2e/savings_plans.py',
+    'test/e2e/savings_plans_workflow.py',
+    'test/e2e/aws_catalog_fixtures.py',
+    'tools/console/src/savings-plans.jsx',
+    'tools/console/src/savings-plans.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}
