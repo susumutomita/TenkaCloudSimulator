@@ -28,6 +28,8 @@ Amazon Managed Blockchain は、Hyperledger Fabric のネットワーク、最�
 
 Amazon Simple Workflow Service は、ドメイン、ワークフロー／アクティビティタイプ、実行、履歴イベント、決定タスクとアクティビティタスクをチームごとの SQLite にリージョン別に保存する。デシジョン（ScheduleActivityTask、RecordMarker、実行の完了・失敗・キャンセル）のみ実行し、それ以外の決定は全体を ValidationException で拒否する。バックグラウンドワーカーは持たず、タイムアウトと保持期間は次に読み書きされた時点の注入時計で確定する。ポーリングは接続を保持せず即座に空の結果を返す。[操作と制限](../aws-swf.md)
 
+Amazon Athena は、ワークグループとデータカタログの設定に加えて、クエリ実行（StartQueryExecution、GetQueryExecution、StopQueryExecution、GetQueryResults、ListQueryExecutions）をチームごとの SQLite にリージョン別に保存する。実行できるのはシミュレーター同梱の組み込みテーブル SimulatorLocal.demo.sales に対する SELECT の限定サブセットだけで、組み込み SQLite が評価する。管理されたクエリ結果を有効にしたワークグループだけが対象で、S3 の出力先、Glue、フェデレーションカタログ、KMS 暗号化、サブセット外の SQL は InvalidRequestException で拒否する。実行状態は保存した送信時刻・取消時刻とエンジンの時計から読み取りごとに算出し、バックグラウンド処理は持たない。結果は完了から 24 時間、履歴は 45 日で読めなくなる。詳細と未検証事項は docs/aws-athena.md に記載する。
+
 Amazon Verified Permissions は、ポリシーストアごとにスキーマと静的 Cedar ポリシーを SQLite に保存し、リポジトリ内の Go 実装による限定的な Cedar サブセットで IsAuthorized と BatchIsAuthorized を評価する。サブセット外のポリシーとスキーマは作成・更新時に拒否して保存せず、ポリシーテンプレート、ID ソース、トークン系操作は HTTP 501 を返す。評価は Cedar の意味論に従い、既定は拒否、forbid が permit に優先する。[サブセットと制限](../aws-verifiedpermissions.md)
 
 AWS Signer は Notation プロファイルの SignPayload を実装する。プロファイルごとに最初の署名時に生成する ECDSA P-384 の鍵を SQLite に保存し、返す署名は同梱の証明書でオフライン検証できる。署名ジョブは署名の有効期限から 6 か月後まで（エンジンの時計で読み取り時に判定）保持し、ジョブとプロファイルの取り消しを記録する。プロファイルの取り消しの有効時刻は未来を指定できず、繰り返しによって前にだけ動かせる。シミュレーターが適用できない overrides と範囲外の署名有効期間は作成時に拒否する。S3 を要する StartSigningJob、プラットフォーム一覧、プロファイル権限は実装せず 501 を返す。[操作と制限](../aws-signer.md)

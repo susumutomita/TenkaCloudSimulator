@@ -16,6 +16,28 @@
     ],
     "type": "object"
    },
+   "AthenaError": {
+    "additionalProperties": false,
+    "properties": {
+     "ErrorCategory": {
+      "maximum": 3,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "ErrorMessage": {
+      "type": "string"
+     },
+     "ErrorType": {
+      "maximum": 9999,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "Retryable": {
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
    "Classification": {
     "additionalProperties": false,
     "properties": {
@@ -62,6 +84,51 @@
     },
     "required": [
      "Enabled"
+    ],
+    "type": "object"
+   },
+   "ColumnInfo": {
+    "additionalProperties": false,
+    "properties": {
+     "CaseSensitive": {
+      "type": "boolean"
+     },
+     "CatalogName": {
+      "type": "string"
+     },
+     "Label": {
+      "type": "string"
+     },
+     "Name": {
+      "type": "string"
+     },
+     "Nullable": {
+      "enum": [
+       "NOT_NULL",
+       "NULLABLE",
+       "UNKNOWN"
+      ],
+      "type": "string"
+     },
+     "Precision": {
+      "type": "integer"
+     },
+     "Scale": {
+      "type": "integer"
+     },
+     "SchemaName": {
+      "type": "string"
+     },
+     "TableName": {
+      "type": "string"
+     },
+     "Type": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "Name",
+     "Type"
     ],
     "type": "object"
    },
@@ -301,6 +368,15 @@
     },
     "type": "object"
    },
+   "Datum": {
+    "additionalProperties": false,
+    "properties": {
+     "VarCharValue": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "DeleteDataCatalogInput": {
     "additionalProperties": false,
     "properties": {
@@ -450,6 +526,77 @@
     },
     "type": "object"
    },
+   "GetQueryExecutionInput": {
+    "additionalProperties": false,
+    "properties": {
+     "QueryExecutionId": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "QueryExecutionId"
+    ],
+    "type": "object"
+   },
+   "GetQueryExecutionOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "QueryExecution": {
+      "$ref": "#/components/schemas/QueryExecution"
+     }
+    },
+    "type": "object"
+   },
+   "GetQueryResultsInput": {
+    "additionalProperties": false,
+    "properties": {
+     "MaxResults": {
+      "maximum": 1000,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "NextToken": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "QueryExecutionId": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "QueryResultType": {
+      "enum": [
+       "DATA_MANIFEST",
+       "DATA_ROWS"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "QueryExecutionId"
+    ],
+    "type": "object"
+   },
+   "GetQueryResultsOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "NextToken": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ResultSet": {
+      "$ref": "#/components/schemas/ResultSet"
+     },
+     "UpdateCount": {
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
    "GetWorkGroupInput": {
     "additionalProperties": false,
     "properties": {
@@ -517,6 +664,46 @@
       "maxLength": 1024,
       "minLength": 1,
       "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListQueryExecutionsInput": {
+    "additionalProperties": false,
+    "properties": {
+     "MaxResults": {
+      "maximum": 50,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "NextToken": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "WorkGroup": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListQueryExecutionsOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "NextToken": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "QueryExecutionIds": {
+      "items": {
+       "maxLength": 128,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 50,
+      "minItems": 1,
+      "type": "array"
      }
     },
     "type": "object"
@@ -672,6 +859,157 @@
     },
     "type": "object"
    },
+   "QueryExecution": {
+    "additionalProperties": false,
+    "properties": {
+     "EngineVersion": {
+      "$ref": "#/components/schemas/EngineVersion"
+     },
+     "ExecutionParameters": {
+      "items": {
+       "maxLength": 1024,
+       "minLength": 1,
+       "type": "string"
+      },
+      "minItems": 1,
+      "type": "array"
+     },
+     "ManagedQueryResultsConfiguration": {
+      "$ref": "#/components/schemas/ManagedQueryResultsConfiguration"
+     },
+     "Query": {
+      "maxLength": 262144,
+      "minLength": 1,
+      "type": "string"
+     },
+     "QueryExecutionContext": {
+      "$ref": "#/components/schemas/QueryExecutionContext"
+     },
+     "QueryExecutionId": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "QueryResultsS3AccessGrantsConfiguration": {
+      "$ref": "#/components/schemas/QueryResultsS3AccessGrantsConfiguration"
+     },
+     "ResultConfiguration": {
+      "$ref": "#/components/schemas/ResultConfiguration"
+     },
+     "ResultReuseConfiguration": {
+      "$ref": "#/components/schemas/ResultReuseConfiguration"
+     },
+     "StatementType": {
+      "enum": [
+       "DDL",
+       "DML",
+       "UTILITY"
+      ],
+      "type": "string"
+     },
+     "Statistics": {
+      "$ref": "#/components/schemas/QueryExecutionStatistics"
+     },
+     "Status": {
+      "$ref": "#/components/schemas/QueryExecutionStatus"
+     },
+     "SubstatementType": {
+      "type": "string"
+     },
+     "WorkGroup": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "QueryExecutionContext": {
+    "additionalProperties": false,
+    "properties": {
+     "Catalog": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Database": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "QueryExecutionStatistics": {
+    "additionalProperties": false,
+    "properties": {
+     "DataManifestLocation": {
+      "type": "string"
+     },
+     "DataScannedInBytes": {
+      "type": "integer"
+     },
+     "DpuCount": {
+      "type": "number"
+     },
+     "EngineExecutionTimeInMillis": {
+      "type": "integer"
+     },
+     "QueryPlanningTimeInMillis": {
+      "type": "integer"
+     },
+     "QueryQueueTimeInMillis": {
+      "type": "integer"
+     },
+     "ResultReuseInformation": {
+      "$ref": "#/components/schemas/ResultReuseInformation"
+     },
+     "ServicePreProcessingTimeInMillis": {
+      "type": "integer"
+     },
+     "ServiceProcessingTimeInMillis": {
+      "type": "integer"
+     },
+     "TotalExecutionTimeInMillis": {
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "QueryExecutionStatus": {
+    "additionalProperties": false,
+    "properties": {
+     "AthenaError": {
+      "$ref": "#/components/schemas/AthenaError"
+     },
+     "CompletionDateTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "State": {
+      "enum": [
+       "QUEUED",
+       "RUNNING",
+       "SUCCEEDED",
+       "FAILED",
+       "CANCELLED"
+      ],
+      "type": "string"
+     },
+     "StateChangeReason": {
+      "type": "string"
+     },
+     "SubmissionDateTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     }
+    },
+    "type": "object"
+   },
    "QueryResultsS3AccessGrantsConfiguration": {
     "additionalProperties": false,
     "properties": {
@@ -746,6 +1084,83 @@
     },
     "type": "object"
    },
+   "ResultReuseByAgeConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "Enabled": {
+      "type": "boolean"
+     },
+     "MaxAgeInMinutes": {
+      "maximum": 10080,
+      "minimum": 0,
+      "type": "integer"
+     }
+    },
+    "required": [
+     "Enabled"
+    ],
+    "type": "object"
+   },
+   "ResultReuseConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "ResultReuseByAgeConfiguration": {
+      "$ref": "#/components/schemas/ResultReuseByAgeConfiguration"
+     }
+    },
+    "type": "object"
+   },
+   "ResultReuseInformation": {
+    "additionalProperties": false,
+    "properties": {
+     "ReusedPreviousResult": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "ReusedPreviousResult"
+    ],
+    "type": "object"
+   },
+   "ResultSet": {
+    "additionalProperties": false,
+    "properties": {
+     "ResultSetMetadata": {
+      "$ref": "#/components/schemas/ResultSetMetadata"
+     },
+     "Rows": {
+      "items": {
+       "$ref": "#/components/schemas/Row"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "ResultSetMetadata": {
+    "additionalProperties": false,
+    "properties": {
+     "ColumnInfo": {
+      "items": {
+       "$ref": "#/components/schemas/ColumnInfo"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "Row": {
+    "additionalProperties": false,
+    "properties": {
+     "Data": {
+      "items": {
+       "$ref": "#/components/schemas/Datum"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
    "S3LoggingConfiguration": {
     "additionalProperties": false,
     "properties": {
@@ -765,6 +1180,79 @@
     "required": [
      "Enabled"
     ],
+    "type": "object"
+   },
+   "StartQueryExecutionInput": {
+    "additionalProperties": false,
+    "properties": {
+     "ClientRequestToken": {
+      "maxLength": 128,
+      "minLength": 32,
+      "type": "string"
+     },
+     "EngineConfiguration": {
+      "$ref": "#/components/schemas/EngineConfiguration"
+     },
+     "ExecutionParameters": {
+      "items": {
+       "maxLength": 1024,
+       "minLength": 1,
+       "type": "string"
+      },
+      "minItems": 1,
+      "type": "array"
+     },
+     "QueryExecutionContext": {
+      "$ref": "#/components/schemas/QueryExecutionContext"
+     },
+     "QueryString": {
+      "maxLength": 262144,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ResultConfiguration": {
+      "$ref": "#/components/schemas/ResultConfiguration"
+     },
+     "ResultReuseConfiguration": {
+      "$ref": "#/components/schemas/ResultReuseConfiguration"
+     },
+     "WorkGroup": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "QueryString"
+    ],
+    "type": "object"
+   },
+   "StartQueryExecutionOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "QueryExecutionId": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "StopQueryExecutionInput": {
+    "additionalProperties": false,
+    "properties": {
+     "QueryExecutionId": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "QueryExecutionId"
+    ],
+    "type": "object"
+   },
+   "StopQueryExecutionOutput": {
+    "additionalProperties": false,
+    "properties": {},
     "type": "object"
    },
    "Tag": {
@@ -1103,7 +1591,7 @@
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official Amazon Athena API (2017-05-18). Every other official operation returns HTTP 501 UnknownOperationException. Workgroups and data catalogs are stored configuration: no query, calculation, notebook, session or capacity reservation runs, and StartQueryExecution and other execution APIs return UnknownOperationException with HTTP 501. The default primary workgroup and AwsDataCatalog are not pre-created. UpdateWorkGroup changes only Description and State; ConfigurationUpdates is refused. Workgroups hold no named queries, prepared statements or notebooks, so RecursiveDeleteOption has no further effect. FEDERATED data catalogs are refused because they provision connectors; Lambda, Glue and Hive catalog parameters are stored without contacting the named functions or metastores.",
+  "description": "Bounded simulator subset of the official Amazon Athena API (2017-05-18). Every other official operation returns HTTP 501 UnknownOperationException. StartQueryExecution, GetQueryExecution, StopQueryExecution, GetQueryResults and ListQueryExecutions run SELECT statements against one built-in table, SimulatorLocal.demo.sales (order_id integer, product varchar, region varchar, quantity integer; 12 sample rows bundled with the simulator), evaluated by the embedded SQLite. No Athena engine, Glue, S3, Lambda or registered data catalog is used, and the built-in catalog is not a data catalog resource: ListDataCatalogs does not return it. Calculations, sessions, notebooks, named queries, prepared statements, capacity reservations, BatchGetQueryExecution, GetQueryRuntimeStatistics and every other official operation return UnknownOperationException with HTTP 501. Supported SQL: SELECT * or column names FROM the table (qualified, or resolved through QueryExecutionContext; the defaults AwsDataCatalog and default are not queryable), WHERE with =, \u003c\u003e, !=, \u003c, \u003c=, \u003e, \u003e= between a column and a literal of its type joined by AND, OR and parentheses nested up to 32 deep, ORDER BY columns with ASC or DESC, LIMIT, one trailing semicolon. Everything else, an unknown column, another catalog or database and a statement over 16,384 bytes (a simulator limit) is refused with InvalidRequestException and stores nothing. A table other than sales in SimulatorLocal.demo is stored as an execution that ends FAILED with AthenaError category 2 and type 1110; no other failure exists. A query runs only in an existing ENABLED workgroup of the Region whose ManagedQueryResultsConfiguration is enabled without EncryptionConfiguration; an omitted WorkGroup means primary, which is not pre-created. A workgroup without an output location is refused with InvalidRequestException (No output location provided), and so are a workgroup with an S3 OutputLocation, a workgroup with any other setting that would change a query (BytesScannedCutoffPerQuery, EngineVersion, PublishCloudWatchMetricsEnabled or RequesterPaysEnabled set to true and the like), and the request members ResultConfiguration, ExecutionParameters, EngineConfiguration and an enabled ResultReuseByAgeConfiguration. A KMS key named for managed results is stored without contacting KMS. An execution is QUEUED for 1 second and RUNNING for 1 second, then SUCCEEDED or FAILED; these timings are simulator choices and the state is computed from the stored submission time on every read, with no background work. StopQueryExecution turns a QUEUED or RUNNING execution CANCELLED and discards its result; on a finished execution it changes nothing and succeeds (the answer of AWS in that case was not verified). Statistics, EngineVersion, SubstatementType and ResultConfiguration are not returned. GetQueryResults answers only for a SUCCEEDED execution, for 24 hours after its completion as documented for managed query results. The first row holds the column names (how Athena answers a SELECT; the pages read for this contract do not state it), ColumnInfo carries Name, Label, Type and Nullable UNKNOWN only, UpdateCount is 0, DATA_MANIFEST is refused and a request without MaxResults uses the maximum page size of 1,000 rows, as the code sample of the user guide page Start query execution says. Executions leave the history 45 days after submission, the documented query history; they are then unknown to every operation and deleted by the next StartQueryExecution of the Region. ListQueryExecutions returns the newest first, 50 per page without MaxResults and for MaxResults 0 (simulator choices). A Region keeps at most 1,000 executions (a simulator limit) and runs at most the documented Active DML queries quota at once (200 in us-east-1, 150 in us-east-2, us-west-2, ap-northeast-1, eu-central-1 and eu-west-1, 100 in ap-northeast-2, ap-south-1, ap-southeast-1, ap-southeast-2 and eu-west-2, 20 elsewhere); beyond either, StartQueryExecution answers TooManyRequestsException. A ClientRequestToken returns the original QueryExecutionId for identical parameters as long as that execution is in the history (the window of AWS is not documented) and InvalidRequestException for different ones. Each of the five operations is authorized as athena:\u003cOperation\u003e on the workgroup ARN, the only resource the service authorization reference lists; an unknown QueryExecutionId is reported only to a caller allowed on workgroup/*. Up to 1,000 workgroups per Region, the documented quota. The default primary workgroup and AwsDataCatalog are not pre-created, and a workgroup named primary is an ordinary one that can be deleted. UpdateWorkGroup changes only Description and State; ConfigurationUpdates is refused, so managed query results are chosen at CreateWorkGroup, which refuses ResultConfiguration.OutputLocation beside them. DeleteWorkGroup refuses a workgroup that has executions in its history unless RecursiveDeleteOption is true, and then deletes them with it. Workgroups hold no named queries, prepared statements or notebooks. FEDERATED data catalogs are refused because they provision connectors; Lambda, Glue and Hive catalog parameters are stored without contacting the named functions or metastores.",
   "title": "Amazon Athena (simulator catalog)",
   "version": "2017-05-18"
  },
@@ -1125,10 +1613,15 @@
         "AmazonAthena.DeleteDataCatalog",
         "AmazonAthena.DeleteWorkGroup",
         "AmazonAthena.GetDataCatalog",
+        "AmazonAthena.GetQueryExecution",
+        "AmazonAthena.GetQueryResults",
         "AmazonAthena.GetWorkGroup",
         "AmazonAthena.ListDataCatalogs",
+        "AmazonAthena.ListQueryExecutions",
         "AmazonAthena.ListTagsForResource",
         "AmazonAthena.ListWorkGroups",
+        "AmazonAthena.StartQueryExecution",
+        "AmazonAthena.StopQueryExecution",
         "AmazonAthena.TagResource",
         "AmazonAthena.UntagResource",
         "AmazonAthena.UpdateDataCatalog",
@@ -1162,6 +1655,14 @@
          "summary": "X-Amz-Target: AmazonAthena.GetDataCatalog",
          "value": {}
         },
+        "GetQueryExecution": {
+         "summary": "X-Amz-Target: AmazonAthena.GetQueryExecution",
+         "value": {}
+        },
+        "GetQueryResults": {
+         "summary": "X-Amz-Target: AmazonAthena.GetQueryResults",
+         "value": {}
+        },
         "GetWorkGroup": {
          "summary": "X-Amz-Target: AmazonAthena.GetWorkGroup",
          "value": {}
@@ -1170,12 +1671,24 @@
          "summary": "X-Amz-Target: AmazonAthena.ListDataCatalogs",
          "value": {}
         },
+        "ListQueryExecutions": {
+         "summary": "X-Amz-Target: AmazonAthena.ListQueryExecutions",
+         "value": {}
+        },
         "ListTagsForResource": {
          "summary": "X-Amz-Target: AmazonAthena.ListTagsForResource",
          "value": {}
         },
         "ListWorkGroups": {
          "summary": "X-Amz-Target: AmazonAthena.ListWorkGroups",
+         "value": {}
+        },
+        "StartQueryExecution": {
+         "summary": "X-Amz-Target: AmazonAthena.StartQueryExecution",
+         "value": {}
+        },
+        "StopQueryExecution": {
+         "summary": "X-Amz-Target: AmazonAthena.StopQueryExecution",
          "value": {}
         },
         "TagResource": {
@@ -1238,7 +1751,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official Amazon Athena API (2017-05-18). Every other official operation returns HTTP 501 UnknownOperationException. Workgroups and data catalogs are stored configuration: no query, calculation, notebook, session or capacity reservation runs, and StartQueryExecution and other execution APIs return UnknownOperationException with HTTP 501. The default primary workgroup and AwsDataCatalog are not pre-created. UpdateWorkGroup changes only Description and State; ConfigurationUpdates is refused. Workgroups hold no named queries, prepared statements or notebooks, so RecursiveDeleteOption has no further effect. FEDERATED data catalogs are refused because they provision connectors; Lambda, Glue and Hive catalog parameters are stored without contacting the named functions or metastores.",
+   "description": "Bounded simulator subset of the official Amazon Athena API (2017-05-18). Every other official operation returns HTTP 501 UnknownOperationException. StartQueryExecution, GetQueryExecution, StopQueryExecution, GetQueryResults and ListQueryExecutions run SELECT statements against one built-in table, SimulatorLocal.demo.sales (order_id integer, product varchar, region varchar, quantity integer; 12 sample rows bundled with the simulator), evaluated by the embedded SQLite. No Athena engine, Glue, S3, Lambda or registered data catalog is used, and the built-in catalog is not a data catalog resource: ListDataCatalogs does not return it. Calculations, sessions, notebooks, named queries, prepared statements, capacity reservations, BatchGetQueryExecution, GetQueryRuntimeStatistics and every other official operation return UnknownOperationException with HTTP 501. Supported SQL: SELECT * or column names FROM the table (qualified, or resolved through QueryExecutionContext; the defaults AwsDataCatalog and default are not queryable), WHERE with =, \u003c\u003e, !=, \u003c, \u003c=, \u003e, \u003e= between a column and a literal of its type joined by AND, OR and parentheses nested up to 32 deep, ORDER BY columns with ASC or DESC, LIMIT, one trailing semicolon. Everything else, an unknown column, another catalog or database and a statement over 16,384 bytes (a simulator limit) is refused with InvalidRequestException and stores nothing. A table other than sales in SimulatorLocal.demo is stored as an execution that ends FAILED with AthenaError category 2 and type 1110; no other failure exists. A query runs only in an existing ENABLED workgroup of the Region whose ManagedQueryResultsConfiguration is enabled without EncryptionConfiguration; an omitted WorkGroup means primary, which is not pre-created. A workgroup without an output location is refused with InvalidRequestException (No output location provided), and so are a workgroup with an S3 OutputLocation, a workgroup with any other setting that would change a query (BytesScannedCutoffPerQuery, EngineVersion, PublishCloudWatchMetricsEnabled or RequesterPaysEnabled set to true and the like), and the request members ResultConfiguration, ExecutionParameters, EngineConfiguration and an enabled ResultReuseByAgeConfiguration. A KMS key named for managed results is stored without contacting KMS. An execution is QUEUED for 1 second and RUNNING for 1 second, then SUCCEEDED or FAILED; these timings are simulator choices and the state is computed from the stored submission time on every read, with no background work. StopQueryExecution turns a QUEUED or RUNNING execution CANCELLED and discards its result; on a finished execution it changes nothing and succeeds (the answer of AWS in that case was not verified). Statistics, EngineVersion, SubstatementType and ResultConfiguration are not returned. GetQueryResults answers only for a SUCCEEDED execution, for 24 hours after its completion as documented for managed query results. The first row holds the column names (how Athena answers a SELECT; the pages read for this contract do not state it), ColumnInfo carries Name, Label, Type and Nullable UNKNOWN only, UpdateCount is 0, DATA_MANIFEST is refused and a request without MaxResults uses the maximum page size of 1,000 rows, as the code sample of the user guide page Start query execution says. Executions leave the history 45 days after submission, the documented query history; they are then unknown to every operation and deleted by the next StartQueryExecution of the Region. ListQueryExecutions returns the newest first, 50 per page without MaxResults and for MaxResults 0 (simulator choices). A Region keeps at most 1,000 executions (a simulator limit) and runs at most the documented Active DML queries quota at once (200 in us-east-1, 150 in us-east-2, us-west-2, ap-northeast-1, eu-central-1 and eu-west-1, 100 in ap-northeast-2, ap-south-1, ap-southeast-1, ap-southeast-2 and eu-west-2, 20 elsewhere); beyond either, StartQueryExecution answers TooManyRequestsException. A ClientRequestToken returns the original QueryExecutionId for identical parameters as long as that execution is in the history (the window of AWS is not documented) and InvalidRequestException for different ones. Each of the five operations is authorized as athena:\u003cOperation\u003e on the workgroup ARN, the only resource the service authorization reference lists; an unknown QueryExecutionId is reported only to a caller allowed on workgroup/*. Up to 1,000 workgroups per Region, the documented quota. The default primary workgroup and AwsDataCatalog are not pre-created, and a workgroup named primary is an ordinary one that can be deleted. UpdateWorkGroup changes only Description and State; ConfigurationUpdates is refused, so managed query results are chosen at CreateWorkGroup, which refuses ResultConfiguration.OutputLocation beside them. DeleteWorkGroup refuses a workgroup that has executions in its history unless RecursiveDeleteOption is true, and then deletes them with it. Workgroups hold no named queries, prepared statements or notebooks. FEDERATED data catalogs are refused because they provision connectors; Lambda, Glue and Hive catalog parameters are stored without contacting the named functions or metastores.",
    "name": "Amazon Athena"
   }
  ],

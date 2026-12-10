@@ -2,16 +2,17 @@ package catalog
 
 import "strings"
 
-// Reviewed bounded specifications for analytics services. Each binds only
-// official operations whose effect is configuration metadata: no query,
-// crawl, job run, record, shard, search cluster or data movement is executed.
+// Reviewed bounded specifications for analytics services. Unless a service's
+// Bounds say otherwise, each binds only official operations whose effect is
+// configuration metadata: no query, crawl, job run, record, shard, search
+// cluster or data movement is executed.
 
 var athena = &Service{
 	Model: "athena", Title: "Amazon Athena", IAMPrefix: "athena", Issues: []int{61},
 	Resources: []*Resource{
 		{Kind: "workGroup", Shape: "WorkGroup", Summary: "WorkGroupSummary", ID: "name",
 			ARN:        "arn:{partition}:athena:{region}:{account}:workgroup/{name}",
-			NameMember: "Name", Unique: true, Limit: 50,
+			NameMember: "Name", Unique: true, Limit: 1000,
 			Generate: map[string]any{"State": "ENABLED", "CreationTime": "$now"}},
 		{Kind: "dataCatalog", Shape: "DataCatalog", Summary: "DataCatalogSummary", ID: "name",
 			ARN:        "arn:{partition}:athena:{region}:{account}:datacatalog/{name}",
@@ -19,11 +20,16 @@ var athena = &Service{
 			Generate: map[string]any{"CatalogName": "$name"}},
 	},
 	Ops: []Op{
-		{Name: "CreateWorkGroup", Kind: Create, Resource: "workGroup"},
+		{Name: "CreateWorkGroup", Kind: Create, Resource: "workGroup", Check: athenaWorkGroupCheck},
 		{Name: "GetWorkGroup", Kind: Read, Resource: "workGroup", Lookup: "WorkGroup"},
 		{Name: "ListWorkGroups", Kind: List, Resource: "workGroup"},
 		{Name: "UpdateWorkGroup", Kind: Update, Resource: "workGroup", Lookup: "WorkGroup", Fields: []string{"Description", "State"}},
-		{Name: "DeleteWorkGroup", Kind: Delete, Resource: "workGroup", Lookup: "WorkGroup", Accept: []string{"RecursiveDeleteOption"}},
+		{Name: "DeleteWorkGroup", Kind: Delete, Resource: "workGroup", Lookup: "WorkGroup", Accept: []string{"RecursiveDeleteOption"}, CheckInUse: athenaWorkGroupInUse},
+		{Name: "StartQueryExecution", Kind: Native, Handle: athenaOperation((*request).athenaStart)},
+		{Name: "GetQueryExecution", Kind: Native, Handle: athenaOperation((*request).athenaGet)},
+		{Name: "StopQueryExecution", Kind: Native, Handle: athenaOperation((*request).athenaStop)},
+		{Name: "GetQueryResults", Kind: Native, Handle: athenaOperation((*request).athenaResults)},
+		{Name: "ListQueryExecutions", Kind: Native, Handle: athenaOperation((*request).athenaList)},
 		{Name: "CreateDataCatalog", Kind: Create, Resource: "dataCatalog", Check: athenaCatalogType},
 		{Name: "GetDataCatalog", Kind: Read, Resource: "dataCatalog", Lookup: "Name"},
 		{Name: "ListDataCatalogs", Kind: List, Resource: "dataCatalog"},
@@ -34,8 +40,14 @@ var athena = &Service{
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "ResourceARN"},
 	},
 	Bounds: []string{
-		"Workgroups and data catalogs are stored configuration: no query, calculation, notebook, session or capacity reservation runs, and StartQueryExecution and other execution APIs return UnknownOperationException with HTTP 501.",
-		"The default primary workgroup and AwsDataCatalog are not pre-created. UpdateWorkGroup changes only Description and State; ConfigurationUpdates is refused. Workgroups hold no named queries, prepared statements or notebooks, so RecursiveDeleteOption has no further effect.",
+		"StartQueryExecution, GetQueryExecution, StopQueryExecution, GetQueryResults and ListQueryExecutions run SELECT statements against one built-in table, SimulatorLocal.demo.sales (order_id integer, product varchar, region varchar, quantity integer; 12 sample rows bundled with the simulator), evaluated by the embedded SQLite. No Athena engine, Glue, S3, Lambda or registered data catalog is used, and the built-in catalog is not a data catalog resource: ListDataCatalogs does not return it. Calculations, sessions, notebooks, named queries, prepared statements, capacity reservations, BatchGetQueryExecution, GetQueryRuntimeStatistics and every other official operation return UnknownOperationException with HTTP 501.",
+		"Supported SQL: SELECT * or column names FROM the table (qualified, or resolved through QueryExecutionContext; the defaults AwsDataCatalog and default are not queryable), WHERE with =, <>, !=, <, <=, >, >= between a column and a literal of its type joined by AND, OR and parentheses nested up to 32 deep, ORDER BY columns with ASC or DESC, LIMIT, one trailing semicolon. Everything else, an unknown column, another catalog or database and a statement over 16,384 bytes (a simulator limit) is refused with InvalidRequestException and stores nothing. A table other than sales in SimulatorLocal.demo is stored as an execution that ends FAILED with AthenaError category 2 and type 1110; no other failure exists.",
+		"A query runs only in an existing ENABLED workgroup of the Region whose ManagedQueryResultsConfiguration is enabled without EncryptionConfiguration; an omitted WorkGroup means primary, which is not pre-created. A workgroup without an output location is refused with InvalidRequestException (No output location provided), and so are a workgroup with an S3 OutputLocation, a workgroup with any other setting that would change a query (BytesScannedCutoffPerQuery, EngineVersion, PublishCloudWatchMetricsEnabled or RequesterPaysEnabled set to true and the like), and the request members ResultConfiguration, ExecutionParameters, EngineConfiguration and an enabled ResultReuseByAgeConfiguration. A KMS key named for managed results is stored without contacting KMS.",
+		"An execution is QUEUED for 1 second and RUNNING for 1 second, then SUCCEEDED or FAILED; these timings are simulator choices and the state is computed from the stored submission time on every read, with no background work. StopQueryExecution turns a QUEUED or RUNNING execution CANCELLED and discards its result; on a finished execution it changes nothing and succeeds (the answer of AWS in that case was not verified). Statistics, EngineVersion, SubstatementType and ResultConfiguration are not returned.",
+		"GetQueryResults answers only for a SUCCEEDED execution, for 24 hours after its completion as documented for managed query results. The first row holds the column names (how Athena answers a SELECT; the pages read for this contract do not state it), ColumnInfo carries Name, Label, Type and Nullable UNKNOWN only, UpdateCount is 0, DATA_MANIFEST is refused and a request without MaxResults uses the maximum page size of 1,000 rows, as the code sample of the user guide page Start query execution says.",
+		"Executions leave the history 45 days after submission, the documented query history; they are then unknown to every operation and deleted by the next StartQueryExecution of the Region. ListQueryExecutions returns the newest first, 50 per page without MaxResults and for MaxResults 0 (simulator choices). A Region keeps at most 1,000 executions (a simulator limit) and runs at most the documented Active DML queries quota at once (200 in us-east-1, 150 in us-east-2, us-west-2, ap-northeast-1, eu-central-1 and eu-west-1, 100 in ap-northeast-2, ap-south-1, ap-southeast-1, ap-southeast-2 and eu-west-2, 20 elsewhere); beyond either, StartQueryExecution answers TooManyRequestsException.",
+		"A ClientRequestToken returns the original QueryExecutionId for identical parameters as long as that execution is in the history (the window of AWS is not documented) and InvalidRequestException for different ones. Each of the five operations is authorized as athena:<Operation> on the workgroup ARN, the only resource the service authorization reference lists; an unknown QueryExecutionId is reported only to a caller allowed on workgroup/*.",
+		"Up to 1,000 workgroups per Region, the documented quota. The default primary workgroup and AwsDataCatalog are not pre-created, and a workgroup named primary is an ordinary one that can be deleted. UpdateWorkGroup changes only Description and State; ConfigurationUpdates is refused, so managed query results are chosen at CreateWorkGroup, which refuses ResultConfiguration.OutputLocation beside them. DeleteWorkGroup refuses a workgroup that has executions in its history unless RecursiveDeleteOption is true, and then deletes them with it. Workgroups hold no named queries, prepared statements or notebooks.",
 		"FEDERATED data catalogs are refused because they provision connectors; Lambda, Glue and Hive catalog parameters are stored without contacting the named functions or metastores.",
 	},
 }

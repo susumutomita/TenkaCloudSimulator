@@ -9674,3 +9674,44 @@ REQUIRED_SOURCE_SCOPES['SimpleWorkflowExecution'] = {
     'test/e2e/catalog_fixtures/swf.json',
     'test/e2e/swf_workflow.py',
 }
+BASE_MODELS.add('AthenaQueryExecutions')
+BASE_INVARIANTS['AthenaQueryExecutions'] = {
+    'TypeOK',
+    'AdmittedOnly',
+    'ActiveWithinQuota',
+    'RowsOnlyWhenSucceeded',
+    'CancelledHasNoResult',
+    'FailedHasNoResult',
+    'TerminalStable',
+    'NoOrphans',
+    'OwnRegionRemoval',
+    'PlainDeleteOnlyEmpty',
+}
+REQUIRED_MUTANTS['AthenaQueryExecutions'] = {
+    'UnboundedClock',
+    'StartWhenDenied',
+    'StartUnsupportedStatement',
+    'StartAfterStorageFailure',
+    'StartWithoutManagedResults',
+    'IgnoreActiveQuota',
+    'ResultsBeforeCompletion',
+    'StopKeepsResult',
+    'FailedQueryKeepsRows',
+    'StopFinishedExecution',
+    'DeleteLeavesExecutions',
+    'DeleteRemovesOtherRegion',
+    'DeleteNonEmptyWithoutRecursive',
+}
+REQUIRED_SOURCE_SCOPES['AthenaQueryExecutions'] = {
+    'internal/aws/catalog/athena_queries.go',
+    'internal/aws/catalog/athena_sql.go',
+    'internal/aws/catalog/athena_queries_test.go',
+    'internal/aws/catalog/athena_sql_test.go',
+    'internal/aws/catalog/athena_auth_test.go',
+    'internal/aws/catalog/services_analytics.go',
+    'internal/aws/catalog/models/athena.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/engine.go',
+    'test/e2e/catalog_fixtures/athena.json',
+    'test/e2e/athena_queries.py',
+}

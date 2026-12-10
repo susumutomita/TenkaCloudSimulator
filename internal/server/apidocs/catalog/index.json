@@ -107,7 +107,7 @@
  {
   "model": "athena",
   "official": 70,
-  "operations": 13,
+  "operations": 18,
   "protocol": "json",
   "title": "Amazon Athena"
  },
