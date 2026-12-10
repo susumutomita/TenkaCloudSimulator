@@ -233,7 +233,13 @@ def run_group(fixtures, owner_flags=()):
                     direct(a, 'GET', SINK+'/'+ident, expected=404)
                 bound = set(services[fixture.get('model', name)]['operations'])
                 assert called <= bound, f'{name} called operations the model does not bind: {sorted(called - bound)}'
-                missing = bound - called
+                # A fixture may exempt single operations that can never succeed in a
+                # real-time run, each with the reason. Every other operation still must.
+                exempt = fixture.get('not_exercised', {})
+                assert set(exempt) <= bound and all(isinstance(reason, str) and reason for reason in exempt.values()), \
+                    f'{name} exempts operations the model does not bind or gives no reason: {sorted(exempt)}'
+                assert not set(exempt) & called, f'{name} exempts operations that succeeded: {sorted(set(exempt) & called)}'
+                missing = bound - called - set(exempt)
                 assert 'model' in fixture or not missing, f'{name} bound operations were not exercised: {sorted(missing)}'
         finally:
             for team in (a, b):

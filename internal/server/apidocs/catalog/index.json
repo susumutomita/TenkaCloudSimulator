@@ -1122,7 +1122,7 @@
  {
   "model": "shield",
   "official": 36,
-  "operations": 11,
+  "operations": 31,
   "protocol": "json",
   "title": "AWS Shield"
  },
