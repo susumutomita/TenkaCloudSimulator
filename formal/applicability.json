@@ -81,9 +81,9 @@
     },
     {
       "path": "docs/contributing/software-factory.md",
-      "sha256": "259be3d7be26a34272b43d8ca456d9304647520849fe70de4bd29ef19efc1a06",
+      "sha256": "55e3487de10ecd9c4a409ed76e0fc292acb6eaf0bdee046806747a61c6126e29",
       "disposition": "documentation",
-      "reason": "Integration: says that hosted CI runs the factory acceptance gate in a full run only, and that make test and make before-commit still run it.",
+      "reason": "Integration: says that hosted CI runs the factory acceptance gate in a full run only and the controller tests in the checks job of every run, and that make test and make before-commit still run both.",
       "models": []
     },
     {
@@ -91,6 +91,20 @@
       "sha256": "a03aa3df8da66681b0a6949abe7acc4f4d9e1dcc1a60d1c217afc73ac3ed79c3",
       "disposition": "documentation",
       "reason": "Documents or links the Amazon Lightsail disk and static IP records, or regenerates the service table from them. Documents the Glue visual job run scope, limits, IAM (iam:PassRole and job role S3 access) rules, and the regenerated catalog table. Documents the EMR cluster and S3DistCp step contract, limits and unsupported operations. Adds the Japanese design paragraph for AWS Data Pipeline. Integration: keeps the Glue, EMR, Lightsail and Data Pipeline paragraphs as written, each separated from its neighbours by one blank line.",
+      "models": []
+    },
+    {
+      "path": "docs/s3-multipart.md",
+      "sha256": "8c0fb7dae90f60db316b528a7efeaaea0b07096d9814e968a08990b7b27556ab",
+      "disposition": "documentation",
+      "reason": "Integration: says that the launcher's offline refusal test runs in the console-acceptance job of a full run, not in the quick run of a pull request or a main push.",
+      "models": []
+    },
+    {
+      "path": "docs/sakura-sdk-compatibility.md",
+      "sha256": "05c7b97f5dd470bcda3f36c8940cb23ac02cf78ec4939382881bb822bd7834c8",
+      "disposition": "documentation",
+      "reason": "Integration: says that the Sakura SDK workflow runs only for changes to the paths of its filter and on a manual run.",
       "models": []
     },
     {
@@ -6692,9 +6706,9 @@
     },
     {
       "path": "test/ci/release_pipeline.py",
-      "sha256": "52d4a8da58d901e07d11f49bdb02b5816891cc54d5269611418022924de294d2",
+      "sha256": "bef83c50c151da7edf776d0cf47349743d8d4f3b0c115dc90bdea8c2434dfb67",
       "disposition": "test-support",
-      "reason": "Integration: pins the quick and full runs of ci.yml (which jobs and steps carry the full-run condition, that the quick checks start no Go test or build and list the make test-scripts commands, the Go version pin count with the go-static job) and runs the gate script of the ci job with each job result set to success, failure, cancelled and skipped in turn, in a quick and in a full run.",
+      "reason": "Integration: pins the quick and full runs of ci.yml (which jobs and steps carry the full-run condition, that the quick checks start no Go test or build and list the make test-scripts commands, the Go version pin count with the go-static job) and runs the gate script of the ci job with each job result set to success, failure, cancelled and skipped in turn, in a quick and in a full run. It also fails when a quick job or the gate is switched off (a condition, a shell, defaults, continue-on-error, an extra step) and when make test-scripts gains a gate the quick step lacks.",
       "models": []
     },
     {
@@ -6871,9 +6885,16 @@
     },
     {
       "path": "test/platform/README.md",
-      "sha256": "704370196680254e0cb36b2574634f4d691820777004c0a619e6f09104007569",
+      "sha256": "e6b1dfe80db8eedd4410abb38118baf19a762cf0cfc756ce1ae61d58fe5e2162",
       "disposition": "test-support",
       "reason": "Integration: says that the SDK lifecycle script runs in the platform-audit job of a full run, not on pull requests.",
+      "models": []
+    },
+    {
+      "path": "test/platform/sdk-lifecycle.py",
+      "sha256": "0ad0566bfc35c57cac3a8b8824abdffd21881045d7af42801c0858c24118eb23",
+      "disposition": "test-support",
+      "reason": "Integration: the docstring and one comment say that the platform-audit job of a full run invokes this runner; no test changes.",
       "models": []
     },
     {
