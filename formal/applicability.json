@@ -85,7 +85,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "0353a74554ca9b1789d72caa701f16be230cafca7fdfa3c0f2b86d3b5625ffd5",
+      "sha256": "f97fb478f284e30698c47e9e30c7e1e567a23b83ad656fc8a9bcf951bab817d1",
       "disposition": "formal-infrastructure",
       "reason": "Registers the ServiceCatalogProvisioning model with its properties, limits, source scope and mutants.",
       "models": []
@@ -2298,7 +2298,7 @@
     },
     {
       "path": "internal/aws/catalog/servicecatalog.go",
-      "sha256": "31e3365fd3372e6b922263546202e747b4bf3c1e3fa450768514128dddbfc054",
+      "sha256": "2b4d8ee493e96d54116f69f2cb3159958146f598f40b687d9ce739a39a9bc8aa",
       "disposition": "modeled",
       "reason": "AWS Service Catalog products, versions, launch access and provisioning into local CloudFormation stacks, with tests, fixture, console panel, model and generated files (#208).",
       "models": [
@@ -2321,7 +2321,7 @@
     },
     {
       "path": "internal/aws/catalog/servicecatalog_access.go",
-      "sha256": "4374149bd2b1c9a8da903ea2e07cb799e8ea6064c1bb496d224d7456210ae73d",
+      "sha256": "04e87b51c4b80368e1be19081a6c68591fd0992d82f9a16d180b65e831ddff7f",
       "disposition": "modeled",
       "reason": "AWS Service Catalog products, versions, launch access and provisioning into local CloudFormation stacks, with tests, fixture, console panel, model and generated files (#208).",
       "models": [
@@ -2344,7 +2344,30 @@
     },
     {
       "path": "internal/aws/catalog/servicecatalog_boundaries_test.go",
-      "sha256": "fd7a3c9231d7e9308b836a5ceae2aada2f7080bd30dde816a2c5c65f23817050",
+      "sha256": "bed6f0919751a78e4f35989a1b4f2cb4ee6ccc90976c399195fa1a1ea378271b",
+      "disposition": "modeled",
+      "reason": "AWS Service Catalog products, versions, launch access and provisioning into local CloudFormation stacks, with tests, fixture, console panel, model and generated files (#208).",
+      "models": [
+        {
+          "id": "ServiceCatalogProvisioning",
+          "properties": [
+            "TypeOK",
+            "RefusalFrame",
+            "LaunchRequiresAccess",
+            "AvailableHasStack",
+            "FailedProvisionNoStack",
+            "InterruptedReadsAsError",
+            "TerminationRemovesStack",
+            "FailedTerminationKeepsProduct",
+            "PortfolioDeleteGuard"
+          ],
+          "limits": "The finite model checks the reservation, stack request and outcome steps of provisioning and termination, refusals without change, launch access through associations, the on-read ERROR of an interrupted request and the portfolio deletion guard. It abstracts the HTTP wire, SQLite, the CloudFormation compiler, pagination, quotas and the console, which are exercised by native Go tests, the boto3 fixture and the e2e script. It is not a proof of the Go code."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/servicecatalog_edges_test.go",
+      "sha256": "7e07550305d04fc7aab5349fb9668887bb1a1dbfa6a79d14ad4546901df47dbf",
       "disposition": "modeled",
       "reason": "AWS Service Catalog products, versions, launch access and provisioning into local CloudFormation stacks, with tests, fixture, console panel, model and generated files (#208).",
       "models": [
@@ -2367,7 +2390,7 @@
     },
     {
       "path": "internal/aws/catalog/servicecatalog_provision.go",
-      "sha256": "1d891604bf1f38699b1298c6a5d27044e34e4c7346f577790b2bc6fa7e2ed0ea",
+      "sha256": "e4f1d25882f4a6bd53eac9c8603fc473130a4c9fe0a085f9c366de7adfc80f00",
       "disposition": "modeled",
       "reason": "AWS Service Catalog products, versions, launch access and provisioning into local CloudFormation stacks, with tests, fixture, console panel, model and generated files (#208).",
       "models": [
@@ -2491,7 +2514,7 @@
     },
     {
       "path": "internal/aws/servicecatalog_stacks_test.go",
-      "sha256": "3fc76ef35e902b292bf9445bc19f6d5866d0b4f2ab8ae50538c692cb90456268",
+      "sha256": "43d4d583f8eee73c29ea5a962d26db49b520ede74d5154f32217a052c27be7ea",
       "disposition": "modeled",
       "reason": "AWS Service Catalog products, versions, launch access and provisioning into local CloudFormation stacks, with tests, fixture, console panel, model and generated files (#208).",
       "models": [
@@ -5410,7 +5433,7 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "18a9dae7d732261d560a1900ada2f9d11b7a7f750356f40039cbdb659dfdbef3",
+      "sha256": "5485269faa2130525630c0081b1e418375bfd8fed4444f229a0f204e9c7fe7cf",
       "disposition": "formal-infrastructure",
       "reason": "Adds the ServiceCatalogProvisioning base invariants, required mutants and source scope.",
       "models": []
