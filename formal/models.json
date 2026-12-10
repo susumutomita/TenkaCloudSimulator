@@ -54606,6 +54606,176 @@
           "expect_invariant": "ActivityTokenSingleUse"
         }
       ]
+    },
+    {
+      "id": "AutoScalingCapacity",
+      "model": "formal/AutoScalingCapacity.tla",
+      "config": "formal/AutoScalingCapacity.cfg",
+      "bounds": "One launch configuration and one Auto Scaling group in one Region, sizes 0 to 2, a clock of four ticks, a default cooldown of two ticks and a policy cooldown of one, create and delete of both resources, SetDesiredCapacity, execution of a simple scaling policy with adjustments of -2 to 2 with and without its own cooldown, and an update of the limits, each with every authorization outcome and with HonorCooldown on and off.",
+      "properties": [
+        "TypeOK",
+        "DesiredWithinLimits",
+        "ReferenceHeld",
+        "RefusedFrame",
+        "HonoredCooldown",
+        "CooldownFollowsChange",
+        "SameCapacityFrame"
+      ],
+      "limits": "The finite model checks that the desired capacity of a group stays inside its minimum and maximum size through manual changes, policy executions and changes of the limits, that a group always references an existing launch configuration, that a refused or denied request changes nothing, that a request that honors the cooldown is never applied while the cooldown runs, that a change of the desired capacity starts a cooldown of the policy's own length or else the default length at the time of the change, and that a request for the capacity the group already has changes nothing. Each property is stated over variables the actions set, and each mutant edits an action. It abstracts the Query wire, SQLite, Regions, step adjustments, percentage rounding, tags, quotas, pagination and the console, which native tests and SDK clients exercise; it does not prove the implementation.",
+      "source_scope": [
+        "internal/aws/catalog/autoscaling_groups.go",
+        "internal/aws/catalog/autoscaling_groups_test.go",
+        "internal/aws/catalog/autoscaling_policies.go",
+        "internal/aws/catalog/autoscaling_policies_test.go",
+        "internal/aws/catalog/services_compute2.go",
+        "internal/aws/catalog/services_compute2_test.go",
+        "internal/aws/catalog/openapi.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/autoscaling.json",
+        "test/e2e/catalog_fixtures/autoscaling.json",
+        "test/e2e/autoscaling_groups.py",
+        "tools/console/src/autoscaling-groups.jsx",
+        "tools/console/src/autoscaling-groups.mjs",
+        "tools/console/test/autoscaling-groups.test.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "AcceptCapacityOutsideLimits",
+          "edits": [
+            {
+              "old": "IF permit /\\ min <= n /\\ n <= max /\\ ~(honor /\\ Cooling)",
+              "new": "IF permit /\\ ~(honor /\\ Cooling) /\\ n = n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DesiredWithinLimits"
+        },
+        {
+          "id": "PolicyIgnoresLimits",
+          "edits": [
+            {
+              "old": "Apply(Clamp(desired+adjustment,min,max),",
+              "new": "Apply(desired+adjustment,",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DesiredWithinLimits"
+        },
+        {
+          "id": "KeepCapacityOutsideNewLimits",
+          "edits": [
+            {
+              "old": "/\\ desired'=Clamp(desired,lo,hi)",
+              "new": "/\\ desired'=desired",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DesiredWithinLimits"
+        },
+        {
+          "id": "DeleteReferencedLaunchConfiguration",
+          "edits": [
+            {
+              "old": "IF permit /\\ ~group",
+              "new": "IF permit",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReferenceHeld"
+        },
+        {
+          "id": "CreateGroupWithoutLaunchConfiguration",
+          "edits": [
+            {
+              "old": "IF permit /\\ lc /\\ lo <= n",
+              "new": "IF permit /\\ lo <= n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReferenceHeld"
+        },
+        {
+          "id": "StartCooldownOnRefusal",
+          "edits": [
+            {
+              "old": "/\\ UNCHANGED <<clock,lc,group,min,max,desired,until,honored,wasCooling,kind,at>>\n\n\\* A change",
+              "new": "/\\ until'=clock+DefaultCooldown /\\ UNCHANGED <<clock,lc,group,min,max,desired,honored,wasCooling,kind,at>>\n\n\\* A change",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "ManualChangeIgnoresHonoredCooldown",
+          "edits": [
+            {
+              "old": "/\\ n <= max /\\ ~(honor /\\ Cooling)",
+              "new": "/\\ n <= max",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "HonoredCooldown"
+        },
+        {
+          "id": "PolicyIgnoresHonoredCooldown",
+          "edits": [
+            {
+              "old": "IF permit /\\ ~(honor /\\ Cooling)\n        THEN Apply(Clamp",
+              "new": "IF permit\n        THEN Apply(Clamp",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "HonoredCooldown"
+        },
+        {
+          "id": "PolicyCooldownIgnored",
+          "edits": [
+            {
+              "old": "THEN /\\ desired'=n /\\ until'=clock+Length(k)",
+              "new": "THEN /\\ desired'=n /\\ until'=clock+DefaultCooldown",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CooldownFollowsChange"
+        },
+        {
+          "id": "NoCooldownAfterChange",
+          "edits": [
+            {
+              "old": "THEN /\\ desired'=n /\\ until'=clock+Length(k)",
+              "new": "THEN /\\ desired'=n /\\ until'=until",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CooldownFollowsChange"
+        },
+        {
+          "id": "NoCooldownAfterLimitChange",
+          "edits": [
+            {
+              "old": "THEN until'=clock+Length(\"update\") /\\ last'=\"applied\"",
+              "new": "THEN until'=until /\\ last'=\"applied\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CooldownFollowsChange"
+        },
+        {
+          "id": "CooldownOnUnchangedCapacity",
+          "edits": [
+            {
+              "old": "ELSE /\\ last'=\"same\" /\\ UNCHANGED <<desired,until>>",
+              "new": "ELSE /\\ last'=\"same\" /\\ until'=clock+DefaultCooldown /\\ UNCHANGED desired",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SameCapacityFrame"
+        }
+      ]
     }
   ]
 }

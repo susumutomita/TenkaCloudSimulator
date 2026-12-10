@@ -38703,6 +38703,98 @@
       ],
       "format": "esm"
     },
+    "src/beanstalk-environments.mjs": {
+      "bytes": 5648,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/autoscaling-groups.mjs": {
+      "bytes": 10424,
+      "imports": [
+        {
+          "path": "src/beanstalk-environments.mjs",
+          "kind": "import-statement",
+          "original": "./beanstalk-environments.mjs"
+        }
+      ],
+      "format": "esm"
+    },
+    "src/autoscaling-groups.jsx": {
+      "bytes": 8651,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/box/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/box"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/checkbox/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/checkbox"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/form-field/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/form-field"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/input/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/input"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/status-indicator/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/status-indicator"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/autoscaling-groups.mjs",
+          "kind": "import-statement",
+          "original": "./autoscaling-groups.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/imagebuilder-builds.mjs": {
       "bytes": 3954,
       "imports": [],
@@ -39722,11 +39814,6 @@
           "original": "@cloudscape-design/components/textarea"
         }
       ],
-      "format": "esm"
-    },
-    "src/beanstalk-environments.mjs": {
-      "bytes": 5648,
-      "imports": [],
       "format": "esm"
     },
     "src/beanstalk-environments.jsx": {
@@ -41214,7 +41301,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 88507,
+      "bytes": 88832,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -41370,6 +41457,16 @@
           "path": "src/dlm-schedules.jsx",
           "kind": "import-statement",
           "original": "./dlm-schedules.jsx"
+        },
+        {
+          "path": "src/autoscaling-groups.jsx",
+          "kind": "import-statement",
+          "original": "./autoscaling-groups.jsx"
+        },
+        {
+          "path": "src/autoscaling-groups.mjs",
+          "kind": "import-statement",
+          "original": "./autoscaling-groups.mjs"
         },
         {
           "path": "src/imagebuilder-builds.jsx",
@@ -45156,7 +45253,7 @@
           "bytesInOutput": 0
         },
         "src/main.jsx": {
-          "bytesInOutput": 60333
+          "bytesInOutput": 60341
         },
         "node_modules/@cloudscape-design/global-styles/index.css": {
           "bytesInOutput": 0
@@ -46776,7 +46873,7 @@
           "bytesInOutput": 3265
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 59795
+          "bytesInOutput": 59920
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10339
@@ -46898,6 +46995,15 @@
         "src/dlm-schedules.mjs": {
           "bytesInOutput": 812
         },
+        "src/autoscaling-groups.jsx": {
+          "bytesInOutput": 7335
+        },
+        "src/beanstalk-environments.mjs": {
+          "bytesInOutput": 2913
+        },
+        "src/autoscaling-groups.mjs": {
+          "bytesInOutput": 5589
+        },
         "src/imagebuilder-builds.jsx": {
           "bytesInOutput": 4948
         },
@@ -46978,9 +47084,6 @@
         },
         "src/beanstalk-environments.jsx": {
           "bytesInOutput": 7635
-        },
-        "src/beanstalk-environments.mjs": {
-          "bytesInOutput": 2920
         },
         "src/cloud9-memberships.jsx": {
           "bytesInOutput": 4233
@@ -47196,13 +47299,13 @@
           "bytesInOutput": 4399
         },
         "src/support-console.jsx": {
-          "bytesInOutput": 14854
+          "bytesInOutput": 14859
         },
         "src/cognito-password.jsx": {
-          "bytesInOutput": 8546
+          "bytesInOutput": 8547
         },
         "src/simpledb.jsx": {
-          "bytesInOutput": 18922
+          "bytesInOutput": 18927
         },
         "src/simpledb-client.mjs": {
           "bytesInOutput": 4452
@@ -47211,10 +47314,10 @@
           "bytesInOutput": 0
         },
         "src/route53-console.jsx": {
-          "bytesInOutput": 10103
+          "bytesInOutput": 10104
         }
       },
-      "bytes": 3697184
+      "bytes": 3710246
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

@@ -418,7 +418,7 @@ func (b *binding) queryPaths(ops []Op, schemas map[string]any, tag string) map[s
 				"schema": map[string]any{"$ref": "#/components/schemas/" + op.Name + "Request"}, "example": example}}},
 			"responses": map[string]any{
 				"200": map[string]any{"description": "XML " + op.Name + "Response with the projected official output shape.", "content": map[string]any{"text/xml": map[string]any{"schema": map[string]any{"$ref": "#/components/schemas/" + op.Name + "Response"}}}},
-				"400": failure("Modeled fault or common Query error (InvalidParameterValue, InvalidAction, MissingAction, MissingParameter, MalformedQueryString)."),
+				"400": failure("Modeled fault or common Query error (" + queryCommonErrors(b.spec.Model) + "InvalidParameterValue, InvalidAction, MissingAction, MissingParameter, MalformedQueryString)."),
 				"403": failure("AccessDenied from local identity policy evaluation."),
 				"404": failure("Modeled not-found fault."),
 				"501": failure("UnknownOperationException: official operation not implemented by the simulator."),
@@ -578,4 +578,13 @@ func (b *binding) timestreamReference(paths map[string]map[string]any, schemas m
 		"requestBody": map[string]any{"required": true, "content": map[string]any{media: map[string]any{"schema": b.schema(op.Input, schemas, 0), "example": example}}},
 		"responses":   map[string]any{"200": map[string]any{"description": "The native response from this local table.", "content": map[string]any{media: map[string]any{"schema": b.schema(op.Output, schemas, 0)}}}, "400": map[string]any{"description": "A modeled LiveAnalytics error."}},
 	}}
+}
+
+// queryCommonErrors names the documented common Query errors a service's
+// native operations return beside the ones every Query service uses.
+func queryCommonErrors(model string) string {
+	if model == "autoscaling" {
+		return "ValidationError, "
+	}
+	return ""
 }

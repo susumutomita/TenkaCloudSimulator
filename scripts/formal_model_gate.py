@@ -9674,3 +9674,47 @@ REQUIRED_SOURCE_SCOPES['SimpleWorkflowExecution'] = {
     'test/e2e/catalog_fixtures/swf.json',
     'test/e2e/swf_workflow.py',
 }
+BASE_MODELS.add('AutoScalingCapacity')
+BASE_INVARIANTS['AutoScalingCapacity'] = {
+    'TypeOK',
+    'DesiredWithinLimits',
+    'ReferenceHeld',
+    'RefusedFrame',
+    'HonoredCooldown',
+    'CooldownFollowsChange',
+    'SameCapacityFrame',
+}
+REQUIRED_MUTANTS['AutoScalingCapacity'] = {
+    'AcceptCapacityOutsideLimits',
+    'PolicyIgnoresLimits',
+    'KeepCapacityOutsideNewLimits',
+    'DeleteReferencedLaunchConfiguration',
+    'CreateGroupWithoutLaunchConfiguration',
+    'StartCooldownOnRefusal',
+    'ManualChangeIgnoresHonoredCooldown',
+    'PolicyIgnoresHonoredCooldown',
+    'PolicyCooldownIgnored',
+    'NoCooldownAfterChange',
+    'NoCooldownAfterLimitChange',
+    'CooldownOnUnchangedCapacity',
+}
+REQUIRED_SOURCE_SCOPES['AutoScalingCapacity'] = {
+    'internal/aws/catalog/autoscaling_groups.go',
+    'internal/aws/catalog/autoscaling_groups_test.go',
+    'internal/aws/catalog/autoscaling_policies.go',
+    'internal/aws/catalog/autoscaling_policies_test.go',
+    'internal/aws/catalog/services_compute2.go',
+    'internal/aws/catalog/services_compute2_test.go',
+    'internal/aws/catalog/openapi.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/autoscaling.json',
+    'test/e2e/catalog_fixtures/autoscaling.json',
+    'test/e2e/autoscaling_groups.py',
+    'tools/console/src/autoscaling-groups.jsx',
+    'tools/console/src/autoscaling-groups.mjs',
+    'tools/console/test/autoscaling-groups.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}

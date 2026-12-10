@@ -13,15 +13,46 @@
   {"op": "create_launch_configuration", "args": {"LaunchConfigurationName": "fixture-bad", "ImageId": "ami-0123456789abcdef0", "InstanceType": "t3.micro", "BlockDeviceMappings": [{"DeviceName": "/dev/sdb", "Ebs": {"VolumeSize": 8, "VolumeType": "io1"}}]}, "error": "InvalidParameterValue", "status": 400},
   {"op": "describe_launch_configurations", "args": {"LaunchConfigurationNames": ["fixture-missing"]}, "error": "InvalidParameterValue", "status": 400},
   {"op": "delete_launch_configuration", "args": {"LaunchConfigurationName": "fixture-missing"}, "error": "InvalidParameterValue", "status": 400},
-  {"op": "create_auto_scaling_group", "args": {"AutoScalingGroupName": "fixture-group", "LaunchConfigurationName": "fixture-web", "MinSize": 0, "MaxSize": 1, "AvailabilityZones": ["us-east-1a"]}, "error": "UnknownOperationException", "status": 501}
+  {"op": "create_auto_scaling_group", "args": {"AutoScalingGroupName": "fixture-group", "LaunchConfigurationName": "fixture-web", "MinSize": 1, "MaxSize": 8, "DesiredCapacity": 2, "DefaultCooldown": 3600, "AvailabilityZones": ["us-east-1a"], "Tags": [{"Key": "team", "Value": "web", "PropagateAtLaunch": true}]}},
+  {"op": "create_auto_scaling_group", "args": {"AutoScalingGroupName": "fixture-group", "LaunchConfigurationName": "fixture-web", "MinSize": 1, "MaxSize": 8}, "error": "AlreadyExists", "status": 400},
+  {"op": "create_auto_scaling_group", "args": {"AutoScalingGroupName": "fixture-ghost", "LaunchConfigurationName": "fixture-missing", "MinSize": 1, "MaxSize": 8}, "error": "ValidationError", "status": 400},
+  {"op": "create_auto_scaling_group", "args": {"AutoScalingGroupName": "fixture-template", "LaunchTemplate": {"LaunchTemplateName": "fixture"}, "MinSize": 1, "MaxSize": 8}, "error": "ValidationError", "status": 400},
+  {"op": "describe_auto_scaling_groups", "args": {"AutoScalingGroupNames": ["fixture-group"]}, "expect": {"AutoScalingGroups#count": 1, "AutoScalingGroups[0].LaunchConfigurationName": "fixture-web", "AutoScalingGroups[0].MinSize": 1, "AutoScalingGroups[0].MaxSize": 8, "AutoScalingGroups[0].DesiredCapacity": 2, "AutoScalingGroups[0].DefaultCooldown": 3600, "AutoScalingGroups[0].HealthCheckType": "EC2", "AutoScalingGroups[0].Instances#count": 0, "AutoScalingGroups[0].Tags#count": 1, "AutoScalingGroups[0].Tags[0].ResourceType": "auto-scaling-group", "AutoScalingGroups[0].Tags[0].PropagateAtLaunch": true}},
+  {"op": "delete_launch_configuration", "args": {"LaunchConfigurationName": "fixture-web"}, "error": "ResourceInUse", "status": 400},
+  {"op": "update_auto_scaling_group", "args": {"AutoScalingGroupName": "fixture-group", "MaxSize": 20, "HealthCheckGracePeriod": 30}},
+  {"op": "update_auto_scaling_group", "args": {"AutoScalingGroupName": "fixture-group", "MinSize": 30}, "error": "ValidationError", "status": 400},
+  {"op": "put_scaling_policy", "args": {"AutoScalingGroupName": "fixture-group", "PolicyName": "fixture-out", "AdjustmentType": "PercentChangeInCapacity", "ScalingAdjustment": 50, "MinAdjustmentMagnitude": 2}, "expect": {"Alarms#count": 0}},
+  {"op": "put_scaling_policy", "args": {"AutoScalingGroupName": "fixture-group", "PolicyName": "fixture-steps", "PolicyType": "StepScaling", "AdjustmentType": "ChangeInCapacity", "StepAdjustments": [{"MetricIntervalLowerBound": 0, "MetricIntervalUpperBound": 10, "ScalingAdjustment": 1}, {"MetricIntervalLowerBound": 10, "ScalingAdjustment": 3}]}},
+  {"op": "put_scaling_policy", "args": {"AutoScalingGroupName": "fixture-group", "PolicyName": "fixture-track", "PolicyType": "TargetTrackingScaling", "TargetTrackingConfiguration": {"TargetValue": 50, "PredefinedMetricSpecification": {"PredefinedMetricType": "ASGAverageCPUUtilization"}}}, "error": "ValidationError", "status": 400},
+  {"op": "put_scaling_policy", "args": {"AutoScalingGroupName": "fixture-group", "PolicyName": "fixture-gap", "PolicyType": "StepScaling", "AdjustmentType": "ChangeInCapacity", "StepAdjustments": [{"MetricIntervalLowerBound": 0, "MetricIntervalUpperBound": 10, "ScalingAdjustment": 1}, {"MetricIntervalLowerBound": 20, "ScalingAdjustment": 3}]}, "error": "ValidationError", "status": 400},
+  {"op": "describe_policies", "args": {"AutoScalingGroupName": "fixture-group"}, "expect": {"ScalingPolicies#count": 2, "ScalingPolicies[0].PolicyName": "fixture-out", "ScalingPolicies[0].PolicyType": "SimpleScaling", "ScalingPolicies[0].Enabled": true, "ScalingPolicies[1].StepAdjustments#count": 2, "ScalingPolicies[1].MetricAggregationType": "Average"}},
+  {"op": "set_desired_capacity", "args": {"AutoScalingGroupName": "fixture-group", "DesiredCapacity": 4, "HonorCooldown": true}},
+  {"op": "set_desired_capacity", "args": {"AutoScalingGroupName": "fixture-group", "DesiredCapacity": 21}, "error": "ValidationError", "status": 400},
+  {"op": "set_desired_capacity", "args": {"AutoScalingGroupName": "fixture-group", "DesiredCapacity": 5, "HonorCooldown": true}, "error": "ScalingActivityInProgress", "status": 400},
+  {"op": "execute_policy", "args": {"AutoScalingGroupName": "fixture-group", "PolicyName": "fixture-out", "HonorCooldown": true}, "error": "ScalingActivityInProgress", "status": 400},
+  {"op": "execute_policy", "args": {"AutoScalingGroupName": "fixture-group", "PolicyName": "fixture-out"}},
+  {"op": "describe_auto_scaling_groups", "args": {}, "expect": {"AutoScalingGroups[0].DesiredCapacity": 6}},
+  {"op": "execute_policy", "args": {"PolicyName": "fixture-steps", "MetricValue": 65, "BreachThreshold": 50}},
+  {"op": "execute_policy", "args": {"PolicyName": "fixture-steps", "MetricValue": 40, "BreachThreshold": 50}, "error": "ValidationError", "status": 400},
+  {"op": "describe_auto_scaling_groups", "args": {"MaxRecords": 1}, "expect": {"AutoScalingGroups#count": 1, "AutoScalingGroups[0].DesiredCapacity": 9, "AutoScalingGroups[0].MaxSize": 20}},
+  {"op": "describe_account_limits", "args": {}, "error": "UnknownOperationException", "status": 501}
  ],
  "isolation": [
-  {"op": "describe_launch_configurations", "args": {}, "expect": {"LaunchConfigurations#count": 0}}
+  {"op": "describe_launch_configurations", "args": {}, "expect": {"LaunchConfigurations#count": 0}},
+  {"op": "describe_auto_scaling_groups", "args": {}, "expect": {"AutoScalingGroups#count": 0}},
+  {"op": "describe_policies", "args": {}, "expect": {"ScalingPolicies#count": 0}}
  ],
  "after_restart": [
+  {"op": "describe_auto_scaling_groups", "args": {"AutoScalingGroupNames": ["fixture-group"]}, "expect": {"AutoScalingGroups[0].DesiredCapacity": 9, "AutoScalingGroups[0].HealthCheckGracePeriod": 30, "AutoScalingGroups[0].Tags[0].Key": "team"}},
+  {"op": "describe_policies", "args": {"PolicyNames": ["fixture-steps"]}, "expect": {"ScalingPolicies#count": 1, "ScalingPolicies[0].StepAdjustments[1].ScalingAdjustment": 3}},
+  {"op": "set_desired_capacity", "args": {"AutoScalingGroupName": "fixture-group", "DesiredCapacity": 2, "HonorCooldown": true}, "error": "ScalingActivityInProgress", "status": 400},
   {"op": "describe_launch_configurations", "args": {"LaunchConfigurationNames": ["fixture-web"]}, "expect": {"LaunchConfigurations[0].ImageId": "ami-0123456789abcdef0", "LaunchConfigurations[0].BlockDeviceMappings[0].Ebs.Iops": 3000, "LaunchConfigurations[0].UserData": "IyEvYmluL3NoCmVjaG8gaGVsbG8K"}}
  ],
  "cleanup": [
+  {"op": "delete_policy", "args": {"AutoScalingGroupName": "fixture-group", "PolicyName": "fixture-out"}},
+  {"op": "delete_auto_scaling_group", "args": {"AutoScalingGroupName": "fixture-group"}},
+  {"op": "describe_policies", "args": {}, "expect": {"ScalingPolicies#count": 0}},
+  {"op": "describe_auto_scaling_groups", "args": {}, "expect": {"AutoScalingGroups#count": 0}},
   {"op": "delete_launch_configuration", "args": {"LaunchConfigurationName": "fixture-web"}},
   {"op": "delete_launch_configuration", "args": {"LaunchConfigurationName": "fixture-plain"}},
   {"op": "describe_launch_configurations", "args": {}, "expect": {"LaunchConfigurations#count": 0}}
