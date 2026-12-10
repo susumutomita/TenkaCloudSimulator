@@ -373,9 +373,9 @@ func TestPageTokensFitEveryOfficialTokenMember(t *testing.T) {
 			if op.Kind != List {
 				continue
 			}
-			// Only the two Outposts lists issue their own official-form token;
-			// the assertion after the loop checks that token against the same
-			// official member.
+			// Only the two Outposts lists issue their own official-form token,
+			// so this branch checks that token, instead of the shared one, against
+			// the list's official token member and checks that it round-trips.
 			if b.spec.Model == "outposts" && (name == "ListSites" || name == "ListOutposts") {
 				own := outpostsToken(name, "us-east-1", "scope", 1<<40)
 				q := &request{b: b, op: op, official: b.model.Operations[name]}
