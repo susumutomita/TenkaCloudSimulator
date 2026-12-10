@@ -227,7 +227,7 @@ function Console(){
   const request=useCallback(async(path,options={},identity=principal)=>{
     const r=await fetch(path,{...options,headers:{'X-Simulator-Principal':identity,...options.headers}});
     if(r.status===401){location.assign('/_simulator/login');throw Error('Sign in to continue.');}
-    if(!r.ok){const text=await r.text();let message=value(readXML(text),'Message');try{const j=JSON.parse(text);message=j.message||(typeof j.error==='object'?j.error?.message:j.error)||message}catch{};const failure=Error((value(readXML(text),'Code')||r.status)+': '+(message||text));failure.code=r.headers.get('X-Amzn-ErrorType')?.split(':')[0];throw failure;}
+    if(!r.ok){const text=await r.text();let message=value(readXML(text),'Message'),detail;try{const j=JSON.parse(text);detail=j;message=j.message||(typeof j.error==='object'?j.error?.message:j.error)||message}catch{};const failure=Error((value(readXML(text),'Code')||r.status)+': '+(message||text));failure.code=r.headers.get('X-Amzn-ErrorType')?.split(':')[0];if(typeof detail?.resourceType==='string')failure.resourceType=detail.resourceType;throw failure;}
     return r;
   },[principal]);
   async function signOut(){
