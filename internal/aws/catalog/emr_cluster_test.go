@@ -423,6 +423,31 @@ func TestEMRRefusalsStoreNothing(t *testing.T) {
 	}
 }
 
+func TestEMRRunJobFlowNamesTheMalformedProfileOrDestination(t *testing.T) {
+	// Both are refused before any IAM lookup, with a message naming the member,
+	// rather than as a role or instance profile that does not exist.
+	h, _ := newEMRHarness(t)
+	profile := emrRun("demo", false, emrStepConfig("a", "inbkt/a/", "outbkt/a/"))
+	profile["JobFlowRole"] = "team/EMR_Profile"
+	for name, c := range map[string]struct {
+		in      map[string]any
+		message string
+	}{
+		"profile path":         {profile, "JobFlowRole must be the name of an IAM instance profile."},
+		"destination bucket":   {emrRun("demo", false, emrStepConfig("a", "inbkt/a/", "outbkt")), "--dest must be a literal s3://BUCKET/PREFIX/"},
+		"destination segments": {emrRun("demo", false, emrStepConfig("a", "inbkt/a/", "outbkt/a/../b/")), "--dest must not contain empty"},
+	} {
+		r := h.emr("RunJobFlow", c.in)
+		if r.status != 400 || r.code() != "ValidationException" || !strings.Contains(r.raw, c.message) {
+			t.Errorf("%s: want 400 ValidationException %q, got %d %s: %s", name, c.message, r.status, r.code(), r.raw)
+		}
+	}
+	var clusters int
+	if err := h.db.QueryRow("SELECT count(*) FROM aws_emr_clusters").Scan(&clusters); err != nil || clusters != 0 {
+		t.Fatalf("refused requests stored %d clusters: %v", clusters, err)
+	}
+}
+
 func TestEMRAddStepsRefusals(t *testing.T) {
 	h, _ := newEMRHarness(t)
 	id := h.emrCluster(true)
