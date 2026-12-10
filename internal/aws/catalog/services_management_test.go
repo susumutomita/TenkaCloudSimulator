@@ -91,7 +91,9 @@ func TestAppConfigChildrenAndDeletionProtection(t *testing.T) {
 	sign(req, "appconfig", "us-east-1")
 	expect(t, h.do(req), 204, "")
 	expect(t, h.rest("appconfig", "DELETE", "/applications/"+appID, nil), 204, "")
-	expect(t, h.rest("appconfig", "POST", "/applications/"+appID+"/environments/x/deployments", map[string]any{}), 501, "UnknownOperationException")
+	// Account settings and extensions stay unbound.
+	expect(t, h.rest("appconfig", "GET", "/settings", nil), 501, "UnknownOperationException")
+	expect(t, h.rest("appconfig", "POST", "/extensions", map[string]any{"Name": "x", "Actions": map[string]any{}}), 501, "UnknownOperationException")
 }
 
 func TestCloudTrailTrailsUseOfficialDefaultsAndRefusals(t *testing.T) {

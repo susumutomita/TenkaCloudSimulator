@@ -6,6 +6,7 @@ import {useLocale} from './i18n.jsx';
 import SESMail from './ses-mail.jsx';
 import SESTemplatePreview from './ses-template-preview.jsx';
 import AccountProfile from './account-profile.jsx';
+import AppConfigRollout from './appconfig-rollout.jsx';
 import {LensLibrary,WorkloadReview} from './wellarchitected-review.jsx';
 import AppStreamAppBlockForm from './appstream-app-block.jsx';
 import ResourceGroupMembers from './resource-group-members.jsx';
@@ -780,6 +781,7 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
        <FormField label={<>{t('Tag value','タグ値')}<i>{' - '+t('optional','任意')}</i></>} controlId="catalog-tag-value"><Input value={tagForm.value} onChange={e=>setTagForm(f=>({...f,value:e.detail.value}))}/></FormField>
       </ColumnLayout><Button formAction="submit" disabled={busy} loading={busy}>{t('Add tag','タグを追加')}</Button></SpaceBetween></form>:undefined}/>}
     {confirmModal}{batchModal}
+    {service.model==='appconfig'&&service.operations.includes('StartDeployment')&&service.operations.includes('ValidateConfiguration')&&<AppConfigRollout key={region} request={request} region={region} lock={lockCustomReview}/>}
    </SpaceBetween>
   </ContentLayout>;
  }

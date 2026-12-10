@@ -36,15 +36,15 @@ var appConfig = &Service{
 		{Name: "UpdateApplication", Kind: Update, Resource: "application", Lookup: "ApplicationId", Fields: []string{"Name", "Description"}},
 		{Name: "DeleteApplication", Kind: Delete, Resource: "application", Lookup: "ApplicationId"},
 		{Name: "CreateEnvironment", Kind: Create, Resource: "environment", Parent: "ApplicationId"},
-		{Name: "GetEnvironment", Kind: Read, Resource: "environment", Parent: "ApplicationId", Lookup: "EnvironmentId"},
-		{Name: "ListEnvironments", Kind: List, Resource: "environment", Parent: "ApplicationId"},
+		{Name: "GetEnvironment", Kind: Read, Resource: "environment", Parent: "ApplicationId", Lookup: "EnvironmentId", Handle: (*request).acEnvironmentRead},
+		{Name: "ListEnvironments", Kind: List, Resource: "environment", Parent: "ApplicationId", Handle: (*request).acEnvironmentRead},
 		{Name: "UpdateEnvironment", Kind: Update, Resource: "environment", Parent: "ApplicationId", Lookup: "EnvironmentId", Fields: []string{"Name", "Description", "Monitors"}},
 		{Name: "DeleteEnvironment", Kind: Delete, Resource: "environment", Parent: "ApplicationId", Lookup: "EnvironmentId", Accept: []string{"DeletionProtectionCheck"}},
 		{Name: "CreateConfigurationProfile", Kind: Create, Resource: "configurationProfile", Parent: "ApplicationId", Check: appConfigProfile},
 		{Name: "GetConfigurationProfile", Kind: Read, Resource: "configurationProfile", Parent: "ApplicationId", Lookup: "ConfigurationProfileId"},
 		{Name: "ListConfigurationProfiles", Kind: List, Resource: "configurationProfile", Parent: "ApplicationId", Filters: map[string]string{"Type": "Type"}},
 		{Name: "UpdateConfigurationProfile", Kind: Update, Resource: "configurationProfile", Parent: "ApplicationId", Lookup: "ConfigurationProfileId",
-			Fields: []string{"Name", "Description", "RetrievalRoleArn", "Validators", "KmsKeyIdentifier"}},
+			Fields: []string{"Name", "Description", "RetrievalRoleArn", "Validators", "KmsKeyIdentifier"}, Check: appConfigValidators},
 		{Name: "DeleteConfigurationProfile", Kind: Delete, Resource: "configurationProfile", Parent: "ApplicationId", Lookup: "ConfigurationProfileId", Accept: []string{"DeletionProtectionCheck"}},
 		{Name: "CreateDeploymentStrategy", Kind: Create, Resource: "deploymentStrategy", Check: appConfigStrategy},
 		{Name: "GetDeploymentStrategy", Kind: Read, Resource: "deploymentStrategy", Lookup: "DeploymentStrategyId"},
@@ -52,14 +52,25 @@ var appConfig = &Service{
 		{Name: "UpdateDeploymentStrategy", Kind: Update, Resource: "deploymentStrategy", Lookup: "DeploymentStrategyId",
 			Fields: []string{"Description", "DeploymentDurationInMinutes", "FinalBakeTimeInMinutes", "GrowthFactor", "GrowthType"}},
 		{Name: "DeleteDeploymentStrategy", Kind: Delete, Resource: "deploymentStrategy", Lookup: "DeploymentStrategyId"},
+		{Name: "CreateHostedConfigurationVersion", Kind: Create, Resource: "configurationProfile", Parent: "ApplicationId", Lookup: "ConfigurationProfileId", Handle: (*request).appConfigOperation},
+		{Name: "GetHostedConfigurationVersion", Kind: Read, Resource: "configurationProfile", Parent: "ApplicationId", Lookup: "ConfigurationProfileId", Handle: (*request).appConfigOperation},
+		{Name: "ListHostedConfigurationVersions", Kind: List, Resource: "configurationProfile", Parent: "ApplicationId", Lookup: "ConfigurationProfileId", Handle: (*request).appConfigOperation},
+		{Name: "DeleteHostedConfigurationVersion", Kind: Delete, Resource: "configurationProfile", Parent: "ApplicationId", Lookup: "ConfigurationProfileId", Handle: (*request).appConfigOperation},
+		{Name: "ValidateConfiguration", Kind: Read, Resource: "configurationProfile", Parent: "ApplicationId", Lookup: "ConfigurationProfileId", Handle: (*request).appConfigOperation},
+		{Name: "StartDeployment", Kind: Create, Resource: "environment", Parent: "ApplicationId", Lookup: "EnvironmentId", Handle: (*request).appConfigOperation},
+		{Name: "GetDeployment", Kind: Read, Resource: "environment", Parent: "ApplicationId", Lookup: "EnvironmentId", Handle: (*request).appConfigOperation},
+		{Name: "ListDeployments", Kind: List, Resource: "environment", Parent: "ApplicationId", Lookup: "EnvironmentId", Handle: (*request).appConfigOperation},
+		{Name: "StopDeployment", Kind: Update, Resource: "environment", Parent: "ApplicationId", Lookup: "EnvironmentId", Handle: (*request).appConfigOperation},
 		{Name: "TagResource", Kind: Tag, Lookup: "ResourceArn"},
 		{Name: "UntagResource", Kind: Untag, Lookup: "ResourceArn"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "ResourceArn"},
 	},
 	Bounds: []string{
-		"Applications, environments, configuration profiles and deployment strategies are stored metadata: no configuration is read from its LocationUri, validated, deployed, polled or rolled back, and CloudWatch alarm monitors are never evaluated.",
-		"Environments stay READY_FOR_DEPLOYMENT; StartDeployment, hosted configuration versions, extensions and account settings return UnknownOperationException with HTTP 501.",
-		"Predefined AppConfig.* deployment strategies are not listed, ReplicateTo SSM_DOCUMENT is refused, and deleting an application that still has environments or configuration profiles is refused.",
+		"Applications, environments, configuration profiles and deployment strategies are stored metadata: no configuration is read from a profile's external LocationUri, no extension, CloudWatch alarm monitor or AWS Lambda validator is ever run, and predefined AppConfig.* deployment strategies, ReplicateTo SSM_DOCUMENT, account settings, extensions and GetConfiguration return an error or UnknownOperationException with HTTP 501.",
+		"Hosted configuration versions are stored for profiles whose LocationUri is hosted, up to 50 versions per profile, 8 MiB per team and 256 KiB per request (the official limit is 2,048 KB). Version numbers only increase; versions are listed newest first, which the official documentation does not state. Profiles of type AWS.AppConfig.FeatureFlags and profiles with a KmsKeyIdentifier are refused for hosted versions. Content is not validated when a version is created.",
+		"JSON_SCHEMA validators are checked when a profile is saved and run by ValidateConfiguration and StartDeployment. The simulator implements a draft-4 subset (type, properties, required, additionalProperties, items, enum, numeric and length bounds, pattern as RE2, uniqueItems, allOf, anyOf, oneOf, not and local definitions references) and refuses any other keyword. A failure returns BadRequestException with Reason InvalidConfiguration and Details.InvalidConfiguration.",
+		"StartDeployment deploys a hosted version, given by number or unique label, with a LINEAR custom strategy. EXPONENTIAL strategies, Tags, KmsKeyIdentifier and DynamicExtensionParameters are refused, and one deployment runs per environment at a time. State, PercentageComplete, CompletedAt and EventLog are computed on every read from the engine clock, the strategy copied at start and the documented linear schedule, so nothing runs in the background and a restart changes nothing.",
+		"StopDeployment rolls back a DEPLOYING deployment, or with AllowRevert a BAKING one, and reverts the latest COMPLETE deployment within 72 hours. The environment State follows the latest deployment. Deleting an environment, profile or strategy used by an in-progress deployment, or a hosted version it deploys, is refused. The simulator serves no data plane: GetLatestConfiguration, StartConfigurationSession, client targeting, bake-time alarms and automatic rollback do not exist.",
 		"DeletionProtectionCheck is accepted because no configuration retrieval is ever recorded, so deletion protection never blocks a deletion.",
 	},
 }
@@ -71,6 +82,9 @@ var appConfigLocations = regexp.MustCompile(`^(ssm-parameter|ssm-document|codepi
 // types, feature flags only in the hosted store, and a retrieval role for
 // every source except the hosted store and CodePipeline.
 func appConfigProfile(input map[string]any) error {
+	if err := appConfigValidators(input); err != nil {
+		return err
+	}
 	location, _ := input["LocationUri"].(string)
 	if location != "hosted" && !appConfigLocations.MatchString(location) {
 		return Failure("BadRequestException", "LocationUri must be hosted or a documented ssm-parameter, ssm-document, codepipeline, secretsmanager or s3 location.")

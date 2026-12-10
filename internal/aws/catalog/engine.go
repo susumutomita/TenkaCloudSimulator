@@ -143,6 +143,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == "appconfig" {
+			if err := e.initAppConfig(); err != nil {
+				return nil, err
+			}
+		}
 		if spec.Model == "codecommit" {
 			if _, err := db.Exec(gitSchema); err != nil {
 				return nil, err
@@ -680,6 +685,11 @@ func (e *Engine) fail(w http.ResponseWriter, b *binding, op *Op, err error) {
 		}
 	}
 	if b.spec.Model == "pcs" && writePCSModeledError(w, b.model, code, status, f.message, err) {
+		return
+	}
+	var invalidConfiguration *acInvalidConfiguration
+	if b.spec.Model == "appconfig" && code == "BadRequestException" && errors.As(err, &invalidConfiguration) {
+		writeAppConfigInvalid(w, b.model, status, invalidConfiguration)
 		return
 	}
 	writeError(w, b.model, code, status, f.message)

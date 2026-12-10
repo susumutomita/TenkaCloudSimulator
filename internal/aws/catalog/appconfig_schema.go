@@ -1,0 +1,563 @@
+package catalog
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"math"
+	"regexp"
+	"slices"
+	"sort"
+	"strings"
+	"unicode/utf8"
+)
+
+// AppConfig documents JSON Schema draft 4 for free-form validators. The
+// simulator implements the bounded subset below and refuses every other
+// keyword when the validator is stored, so a schema never silently ignores a
+// constraint that a caller believes is enforced.
+const (
+	acSchemaMaxDepth     = 32
+	acInstanceMaxDepth   = 64
+	acInstanceMaxNodes   = 100000
+	acMaxViolations      = 50
+	acSchemaMaxNodes     = 2000
+	acValuePreviewLength = 200
+)
+
+// acAnnotations never constrain an instance.
+var acAnnotations = map[string]bool{"$schema": true, "id": true, "title": true, "description": true, "default": true, "definitions": true}
+
+type acSchema struct {
+	types                      []string
+	properties                 map[string]*acSchema
+	required                   []string
+	additional                 *acSchema
+	additionalFalse            bool
+	items                      *acSchema
+	enum                       []any
+	hasEnum                    bool
+	minimum, maximum           *float64
+	exclusiveMin, exclusiveMax bool
+	minLength, maxLength       *int
+	pattern                    *regexp.Regexp
+	patternText                string
+	minItems, maxItems         *int
+	uniqueItems                bool
+	minProperties              *int
+	maxProperties              *int
+	allOf, anyOf, oneOf        []*acSchema
+	not                        *acSchema
+	ref                        string
+	target                     *acSchema
+}
+
+type acCompiler struct {
+	definitions map[string]*acSchema
+	pending     []*acSchema
+	nodes       int
+}
+
+// acCompileSchema parses and checks one JSON Schema document.
+func acCompileSchema(text string) (*acSchema, error) {
+	raw, err := acParseJSON([]byte(text))
+	if err != nil {
+		return nil, err
+	}
+	object, ok := raw.(map[string]any)
+	if !ok {
+		return nil, fmt.Errorf("a JSON Schema validator must be a JSON object")
+	}
+	c := &acCompiler{definitions: map[string]*acSchema{}}
+	if defs, ok := object["definitions"]; ok {
+		table, ok := defs.(map[string]any)
+		if !ok {
+			return nil, fmt.Errorf("definitions must be an object")
+		}
+		names := make([]string, 0, len(table))
+		for name := range table {
+			names = append(names, name)
+		}
+		sort.Strings(names)
+		for _, name := range names {
+			schema, err := c.compile(table[name], "#/definitions/"+name, 1)
+			if err != nil {
+				return nil, err
+			}
+			c.definitions[name] = schema
+		}
+	}
+	root, err := c.compile(object, "#", 0)
+	if err != nil {
+		return nil, err
+	}
+	for _, s := range c.pending {
+		name, ok := strings.CutPrefix(s.ref, "#/definitions/")
+		target := c.definitions[name]
+		if !ok || target == nil {
+			return nil, fmt.Errorf("$ref %q must name an entry of the schema's own definitions", s.ref)
+		}
+		s.target = target
+	}
+	return root, nil
+}
+
+func (c *acCompiler) compile(raw any, at string, depth int) (*acSchema, error) {
+	c.nodes++
+	if c.nodes > acSchemaMaxNodes || depth > acSchemaMaxDepth {
+		return nil, fmt.Errorf("the JSON Schema exceeds the simulator's bounded size or nesting at %s", at)
+	}
+	object, ok := raw.(map[string]any)
+	if !ok {
+		return nil, fmt.Errorf("the schema at %s must be a JSON object", at)
+	}
+	s := &acSchema{}
+	keys := make([]string, 0, len(object))
+	for key := range object {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	for _, key := range keys {
+		value := object[key]
+		var err error
+		switch key {
+		case "type":
+			s.types, err = acTypes(value, at)
+		case "properties":
+			table, ok := value.(map[string]any)
+			if !ok {
+				return nil, fmt.Errorf("properties at %s must be an object", at)
+			}
+			s.properties = map[string]*acSchema{}
+			for name, sub := range table {
+				if s.properties[name], err = c.compile(sub, at+"/properties/"+name, depth+1); err != nil {
+					return nil, err
+				}
+			}
+		case "required":
+			list, ok := value.([]any)
+			if !ok || len(list) == 0 {
+				return nil, fmt.Errorf("required at %s must be a non-empty array", at)
+			}
+			for _, item := range list {
+				name, ok := item.(string)
+				if !ok || slices.Contains(s.required, name) {
+					return nil, fmt.Errorf("required at %s must list distinct strings", at)
+				}
+				s.required = append(s.required, name)
+			}
+		case "additionalProperties":
+			if allowed, ok := value.(bool); ok {
+				s.additionalFalse = !allowed
+			} else if s.additional, err = c.compile(value, at+"/additionalProperties", depth+1); err != nil {
+				return nil, err
+			}
+		case "items":
+			if _, tuple := value.([]any); tuple {
+				return nil, fmt.Errorf("tuple items at %s are not supported by the simulator", at)
+			}
+			s.items, err = c.compile(value, at+"/items", depth+1)
+		case "enum":
+			list, ok := value.([]any)
+			if !ok || len(list) == 0 {
+				return nil, fmt.Errorf("enum at %s must be a non-empty array", at)
+			}
+			s.enum, s.hasEnum = list, true
+		case "minimum", "maximum":
+			number, ok := acNumber(value)
+			if !ok {
+				return nil, fmt.Errorf("%s at %s must be a number", key, at)
+			}
+			if key == "minimum" {
+				s.minimum = &number
+			} else {
+				s.maximum = &number
+			}
+		case "exclusiveMinimum", "exclusiveMaximum":
+			flag, ok := value.(bool)
+			if !ok {
+				return nil, fmt.Errorf("%s at %s must be a boolean", key, at)
+			}
+			if key == "exclusiveMinimum" {
+				s.exclusiveMin = flag
+			} else {
+				s.exclusiveMax = flag
+			}
+		case "minLength", "maxLength", "minItems", "maxItems", "minProperties", "maxProperties":
+			n, ok := acNumber(value)
+			if !ok || n < 0 || n != math.Trunc(n) || n > 1<<31 {
+				return nil, fmt.Errorf("%s at %s must be a non-negative integer", key, at)
+			}
+			count := int(n)
+			switch key {
+			case "minLength":
+				s.minLength = &count
+			case "maxLength":
+				s.maxLength = &count
+			case "minItems":
+				s.minItems = &count
+			case "maxItems":
+				s.maxItems = &count
+			case "minProperties":
+				s.minProperties = &count
+			default:
+				s.maxProperties = &count
+			}
+		case "pattern":
+			text, ok := value.(string)
+			if !ok {
+				return nil, fmt.Errorf("pattern at %s must be a string", at)
+			}
+			if s.pattern, err = regexp.Compile(text); err != nil {
+				return nil, fmt.Errorf("pattern at %s is not a supported RE2 expression", at)
+			}
+			s.patternText = text
+		case "uniqueItems":
+			flag, ok := value.(bool)
+			if !ok {
+				return nil, fmt.Errorf("uniqueItems at %s must be a boolean", at)
+			}
+			s.uniqueItems = flag
+		case "allOf", "anyOf", "oneOf":
+			list, ok := value.([]any)
+			if !ok || len(list) == 0 {
+				return nil, fmt.Errorf("%s at %s must be a non-empty array", key, at)
+			}
+			var subs []*acSchema
+			for i, item := range list {
+				sub, err := c.compile(item, fmt.Sprintf("%s/%s/%d", at, key, i), depth+1)
+				if err != nil {
+					return nil, err
+				}
+				subs = append(subs, sub)
+			}
+			switch key {
+			case "allOf":
+				s.allOf = subs
+			case "anyOf":
+				s.anyOf = subs
+			default:
+				s.oneOf = subs
+			}
+		case "not":
+			s.not, err = c.compile(value, at+"/not", depth+1)
+		case "$ref":
+			text, ok := value.(string)
+			if !ok || !strings.HasPrefix(text, "#/definitions/") {
+				return nil, fmt.Errorf("$ref at %s must be a local #/definitions/<name> reference", at)
+			}
+			s.ref = text
+			c.pending = append(c.pending, s)
+		default:
+			if !acAnnotations[key] {
+				return nil, fmt.Errorf("the JSON Schema keyword %q at %s is not supported by the simulator", key, at)
+			}
+		}
+		if err != nil {
+			return nil, err
+		}
+	}
+	return s, nil
+}
+
+func acTypes(value any, at string) ([]string, error) {
+	valid := []string{"string", "number", "integer", "boolean", "object", "array", "null"}
+	var names []string
+	switch v := value.(type) {
+	case string:
+		names = []string{v}
+	case []any:
+		for _, item := range v {
+			name, ok := item.(string)
+			if !ok {
+				return nil, fmt.Errorf("type at %s must name JSON Schema types", at)
+			}
+			names = append(names, name)
+		}
+	}
+	if len(names) == 0 {
+		return nil, fmt.Errorf("type at %s must name JSON Schema types", at)
+	}
+	for _, name := range names {
+		if !slices.Contains(valid, name) {
+			return nil, fmt.Errorf("type %q at %s is not a JSON Schema type", name, at)
+		}
+	}
+	return names, nil
+}
+
+func acNumber(value any) (float64, bool) {
+	n, ok := value.(json.Number)
+	if !ok {
+		return 0, false
+	}
+	f, err := n.Float64()
+	return f, err == nil && !math.IsInf(f, 0)
+}
+
+// acParseJSON reads exactly one bounded JSON value, keeping numbers exact.
+func acParseJSON(data []byte) (any, error) {
+	if !utf8.Valid(data) {
+		return nil, fmt.Errorf("the content is not valid UTF-8 JSON")
+	}
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.UseNumber()
+	var value any
+	if err := decoder.Decode(&value); err != nil {
+		return nil, fmt.Errorf("the content is not valid JSON")
+	}
+	if decoder.More() {
+		return nil, fmt.Errorf("the content is not a single JSON value")
+	}
+	nodes := 0
+	var walk func(any, int) error
+	walk = func(v any, depth int) error {
+		nodes++
+		if nodes > acInstanceMaxNodes || depth > acInstanceMaxDepth {
+			return fmt.Errorf("the JSON content exceeds the simulator's bounded size or nesting")
+		}
+		switch x := v.(type) {
+		case map[string]any:
+			for _, item := range x {
+				if err := walk(item, depth+1); err != nil {
+					return err
+				}
+			}
+		case []any:
+			for _, item := range x {
+				if err := walk(item, depth+1); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	}
+	if err := walk(value, 0); err != nil {
+		return nil, err
+	}
+	return value, nil
+}
+
+// acViolation is one InvalidConfigurationDetail.
+type acViolation struct{ Constraint, Location, Reason, Value string }
+
+type acRun struct {
+	violations []acViolation
+}
+
+func (r *acRun) add(constraint, at, reason string, value any) {
+	if len(r.violations) >= acMaxViolations {
+		return
+	}
+	encoded, _ := json.Marshal(value)
+	text := string(encoded)
+	if len(text) > acValuePreviewLength {
+		text = text[:acValuePreviewLength]
+		for !utf8.ValidString(text) {
+			text = text[:len(text)-1]
+		}
+	}
+	r.violations = append(r.violations, acViolation{Constraint: constraint, Location: at, Reason: reason, Value: text})
+}
+
+// acValidate checks one parsed instance and returns every violation found,
+// in a deterministic order, up to a fixed cap.
+func (s *acSchema) validate(value any) []acViolation {
+	run := &acRun{}
+	s.check(value, "#", run, 0)
+	return run.violations
+}
+
+func acTypeOf(value any) string {
+	switch v := value.(type) {
+	case nil:
+		return "null"
+	case bool:
+		return "boolean"
+	case json.Number:
+		if f, ok := acNumber(v); ok && f == math.Trunc(f) {
+			return "integer"
+		}
+		return "number"
+	case string:
+		return "string"
+	case []any:
+		return "array"
+	}
+	return "object"
+}
+
+func (s *acSchema) matches(value any) bool {
+	probe := &acRun{}
+	s.check(value, "#", probe, 0)
+	return len(probe.violations) == 0
+}
+
+func (s *acSchema) check(value any, at string, run *acRun, depth int) {
+	if depth > 4*acSchemaMaxDepth+acInstanceMaxDepth {
+		run.add("$ref", at, "the schema recursion exceeds the simulator's bound", value)
+		return
+	}
+	if s.target != nil {
+		s.target.check(value, at, run, depth+1)
+	}
+	kind := acTypeOf(value)
+	if len(s.types) > 0 {
+		ok := false
+		for _, want := range s.types {
+			if want == kind || want == "number" && kind == "integer" {
+				ok = true
+			}
+		}
+		if !ok {
+			run.add("type: "+strings.Join(s.types, ","), at, fmt.Sprintf("expected type %s, found %s", strings.Join(s.types, " or "), kind), value)
+		}
+	}
+	if s.hasEnum {
+		found := false
+		for _, candidate := range s.enum {
+			if acEqual(candidate, value) {
+				found = true
+			}
+		}
+		if !found {
+			run.add("enum", at, "the value is not one of the allowed enum values", value)
+		}
+	}
+	if f, ok := acNumber(value); ok {
+		if s.minimum != nil && (f < *s.minimum || s.exclusiveMin && f == *s.minimum) {
+			run.add(fmt.Sprintf("minimum: %v", *s.minimum), at, fmt.Sprintf("the value is below the %sminimum %v", acExclusive(s.exclusiveMin), *s.minimum), value)
+		}
+		if s.maximum != nil && (f > *s.maximum || s.exclusiveMax && f == *s.maximum) {
+			run.add(fmt.Sprintf("maximum: %v", *s.maximum), at, fmt.Sprintf("the value is above the %smaximum %v", acExclusive(s.exclusiveMax), *s.maximum), value)
+		}
+	}
+	if text, ok := value.(string); ok {
+		length := utf8.RuneCountInString(text)
+		if s.minLength != nil && length < *s.minLength {
+			run.add(fmt.Sprintf("minLength: %d", *s.minLength), at, "the string is shorter than minLength", value)
+		}
+		if s.maxLength != nil && length > *s.maxLength {
+			run.add(fmt.Sprintf("maxLength: %d", *s.maxLength), at, "the string is longer than maxLength", value)
+		}
+		if s.pattern != nil && !s.pattern.MatchString(text) {
+			run.add("pattern: "+s.patternText, at, "the string does not match the pattern", value)
+		}
+	}
+	if list, ok := value.([]any); ok {
+		if s.minItems != nil && len(list) < *s.minItems {
+			run.add(fmt.Sprintf("minItems: %d", *s.minItems), at, "the array has fewer items than minItems", value)
+		}
+		if s.maxItems != nil && len(list) > *s.maxItems {
+			run.add(fmt.Sprintf("maxItems: %d", *s.maxItems), at, "the array has more items than maxItems", value)
+		}
+		if s.uniqueItems {
+			for i := range list {
+				for j := i + 1; j < len(list); j++ {
+					if acEqual(list[i], list[j]) {
+						run.add("uniqueItems", at, fmt.Sprintf("items %d and %d are equal", i, j), value)
+						i, j = len(list), len(list)
+					}
+				}
+			}
+		}
+		if s.items != nil {
+			for i, item := range list {
+				s.items.check(item, fmt.Sprintf("%s/%d", at, i), run, depth+1)
+			}
+		}
+	}
+	if object, ok := value.(map[string]any); ok {
+		if s.minProperties != nil && len(object) < *s.minProperties {
+			run.add(fmt.Sprintf("minProperties: %d", *s.minProperties), at, "the object has fewer properties than minProperties", value)
+		}
+		if s.maxProperties != nil && len(object) > *s.maxProperties {
+			run.add(fmt.Sprintf("maxProperties: %d", *s.maxProperties), at, "the object has more properties than maxProperties", value)
+		}
+		for _, name := range s.required {
+			if _, present := object[name]; !present {
+				run.add("required: "+name, at, fmt.Sprintf("required property %s is missing", name), value)
+			}
+		}
+		names := make([]string, 0, len(object))
+		for name := range object {
+			names = append(names, name)
+		}
+		sort.Strings(names)
+		for _, name := range names {
+			child := at + "/" + strings.NewReplacer("~", "~0", "/", "~1").Replace(name)
+			if sub, declared := s.properties[name]; declared {
+				sub.check(object[name], child, run, depth+1)
+			} else if s.additionalFalse {
+				run.add("additionalProperties: false", child, fmt.Sprintf("property %s is not allowed", name), object[name])
+			} else if s.additional != nil {
+				s.additional.check(object[name], child, run, depth+1)
+			}
+		}
+	}
+	for _, sub := range s.allOf {
+		sub.check(value, at, run, depth+1)
+	}
+	if len(s.anyOf) > 0 && !slices.ContainsFunc(s.anyOf, func(sub *acSchema) bool { return sub.matches(value) }) {
+		run.add("anyOf", at, "the value matches none of the anyOf schemas", value)
+	}
+	if len(s.oneOf) > 0 {
+		count := 0
+		for _, sub := range s.oneOf {
+			if sub.matches(value) {
+				count++
+			}
+		}
+		if count != 1 {
+			run.add("oneOf", at, fmt.Sprintf("the value matches %d of the oneOf schemas instead of exactly one", count), value)
+		}
+	}
+	if s.not != nil && s.not.matches(value) {
+		run.add("not", at, "the value matches the forbidden not schema", value)
+	}
+}
+
+func acExclusive(flag bool) string {
+	if flag {
+		return "exclusive "
+	}
+	return ""
+}
+
+// acEqual compares two parsed JSON values; numbers compare by value.
+func acEqual(a, b any) bool {
+	switch x := a.(type) {
+	case json.Number:
+		y, ok := b.(json.Number)
+		if !ok {
+			return false
+		}
+		fx, okx := acNumber(x)
+		fy, oky := acNumber(y)
+		return okx && oky && fx == fy
+	case []any:
+		y, ok := b.([]any)
+		if !ok || len(x) != len(y) {
+			return false
+		}
+		for i := range x {
+			if !acEqual(x[i], y[i]) {
+				return false
+			}
+		}
+		return true
+	case map[string]any:
+		y, ok := b.(map[string]any)
+		if !ok || len(x) != len(y) {
+			return false
+		}
+		for key, item := range x {
+			other, present := y[key]
+			if !present || !acEqual(item, other) {
+				return false
+			}
+		}
+		return true
+	}
+	return a == b
+}

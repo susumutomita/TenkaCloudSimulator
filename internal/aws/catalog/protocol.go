@@ -332,7 +332,12 @@ func writeOutput(w http.ResponseWriter, model *Model, op *Operation, output map[
 				}
 			default:
 				if shape.Payload == name {
-					if text, ok := value.(string); ok && model.shape(member.Shape).Type != "structure" {
+					if text, ok := value.(string); ok && model.shape(member.Shape).Type == "blob" {
+						// A blob payload is raw bytes on the wire; the engine carries it as base64 text.
+						if decoded, err := base64.StdEncoding.DecodeString(text); err == nil {
+							raw = decoded
+						}
+					} else if ok && model.shape(member.Shape).Type != "structure" {
 						raw = []byte(text)
 					} else {
 						encoded, _ := json.Marshal(value)
@@ -344,7 +349,10 @@ func writeOutput(w http.ResponseWriter, model *Model, op *Operation, output map[
 			}
 		}
 	}
-	w.Header().Set("Content-Type", contentType(model))
+	if w.Header().Get("Content-Type") == "" {
+		// A modeled Content-Type header member (a hosted blob) is the caller's own media type.
+		w.Header().Set("Content-Type", contentType(model))
+	}
 	if raw == nil {
 		raw, _ = json.Marshal(body)
 	}

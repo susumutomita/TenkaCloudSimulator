@@ -49110,6 +49110,181 @@
           "expect_invariant": "StopReport"
         }
       ]
+    },
+    {
+      "id": "AppConfigDeployments",
+      "model": "formal/AppConfigDeployments.tla",
+      "config": "formal/AppConfigDeployments.cfg",
+      "bounds": "One environment, two hosted version numbers plus one absent number, two deployments, duration two, bake one and revert window zero abstract time units, clock 0..4, percentage levels 0..2, three dependent resources (environment, profile, strategy), refused and accepted start/stop/delete steps, ticks and percentage observations.",
+      "properties": [
+        "TypeOK",
+        "OneInProgress",
+        "RefusedFrame",
+        "NumbersStrict",
+        "NoReuse",
+        "StopRules",
+        "RevertRules",
+        "PctMonotonic",
+        "StoppedFrozen",
+        "StoppedTerminal",
+        "InUseIntact"
+      ],
+      "limits": "Bounded model checking is not an implementation proof and does not establish Go/SQL refinement. Time is abstracted to small integers (the 72-hour revert window is the instant of completion (zero units) and percentages are three levels), so the real growth schedule, event history, tags, ARNs, pagination, wire shapes, authorization, concurrency and SQLite faults are not modeled and are exercised by native tests, the SDK rollout check and the Scalar/console entry points. One environment stands for the per-environment rule; cross-environment isolation and environment-deletion cascades are outside the model.",
+      "source_scope": [
+        "internal/aws/catalog/appconfig.go",
+        "internal/aws/catalog/appconfig_schema.go",
+        "internal/aws/catalog/appconfig_test.go",
+        "internal/aws/catalog/appconfig_boundaries_test.go",
+        "internal/aws/catalog/appconfig_schema_test.go",
+        "test/e2e/appconfig_rollout.py",
+        "test/e2e/catalog_fixtures/appconfig.json",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/services_management.go",
+        "internal/aws/catalog/protocol.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/appconfig.json",
+        "internal/server/apidocs/catalog/appconfig.json"
+      ],
+      "mutants": [
+        {
+          "id": "AllowSecondInProgress",
+          "edits": [
+            {
+              "old": "/\\ ~Busy /\\ res=AllRes",
+              "new": "/\\ TRUE /\\ res=AllRes",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OneInProgress"
+        },
+        {
+          "id": "BurnNumberOnRefusedStart",
+          "edits": [
+            {
+              "old": "/\\ last'=\"refused\" /\\ snap'=Core /\\ nextDep'=nextDep\n",
+              "new": "/\\ last'=\"refused\" /\\ snap'=Core /\\ nextDep'=nextDep+1\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "ReuseDeploymentNumber",
+          "edits": [
+            {
+              "old": "/\\ nextDep'=nextDep+1 /\\ last'=\"none\"",
+              "new": "/\\ nextDep'=nextDep /\\ last'=\"none\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NumbersStrict"
+        },
+        {
+          "id": "ReuseVersionNumber",
+          "edits": [
+            {
+              "old": "nextVer'=nextVer /\\ UNCHANGED <<now,nextDep,dep,issuedV,res>>",
+              "new": "nextVer'=v /\\ UNCHANGED <<now,nextDep,dep,issuedV,res>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoReuse"
+        },
+        {
+          "id": "StopBakingWithoutRevert",
+          "edits": [
+            {
+              "old": "ELSE IF ~allow THEN \"none\"",
+              "new": "ELSE IF ~allow /\\ s # \"BAKING\" THEN \"none\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StopRules"
+        },
+        {
+          "id": "RevertOutsideWindow",
+          "edits": [
+            {
+              "old": "ELSE IF now-done<=Window /\\ n=nextDep-1 THEN",
+              "new": "ELSE IF n=nextDep-1 THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RevertRules"
+        },
+        {
+          "id": "RevertNonLatest",
+          "edits": [
+            {
+              "old": "ELSE IF now-done<=Window /\\ n=nextDep-1 THEN",
+              "new": "ELSE IF now-done<=Window THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RevertRules"
+        },
+        {
+          "id": "RollbackPercentageDrops",
+          "edits": [
+            {
+              "old": "CASE dep[n].stop=\"rolledBack\" -> PctAt(n, dep[n].stopAt)",
+              "new": "CASE dep[n].stop=\"rolledBack\" -> PctAt(n, dep[n].start)",
+              "count": 1
+            },
+            {
+              "old": "IF kind=\"reverted\" THEN 2 ELSE PctAt(n,now)",
+              "new": "IF kind=\"reverted\" THEN 2 ELSE PctAt(n,d.start)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PctMonotonic"
+        },
+        {
+          "id": "StoppedPercentageKeepsGrowing",
+          "edits": [
+            {
+              "old": "CASE dep[n].stop=\"rolledBack\" -> PctAt(n, dep[n].stopAt)",
+              "new": "CASE dep[n].stop=\"rolledBack\" -> PctAt(n, now)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StoppedFrozen"
+        },
+        {
+          "id": "StoppedDeploymentResumes",
+          "edits": [
+            {
+              "old": "IF d.stop=\"rolledBack\" THEN \"ROLLED_BACK\"",
+              "new": "IF d.stop=\"rolledBack\" /\\ now=d.stopAt THEN \"ROLLED_BACK\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StoppedTerminal"
+        },
+        {
+          "id": "DeleteInUseVersion",
+          "edits": [
+            {
+              "old": "IF \\E n \\in Deps : InProg(n) /\\ dep[n].ver=v",
+              "new": "IF FALSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "InUseIntact"
+        },
+        {
+          "id": "DeleteInUseResource",
+          "edits": [
+            {
+              "old": "IF Busy THEN Refuse",
+              "new": "IF FALSE THEN Refuse",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "InUseIntact"
+        }
+      ]
     }
   ]
 }

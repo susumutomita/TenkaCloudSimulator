@@ -8123,3 +8123,48 @@ REQUIRED_SOURCE_SCOPES['StandaloneAccountProfile'] = {
     'tools/console/src/account-profile.jsx',
     'tools/console/src/catalog.jsx',
 }
+
+BASE_MODELS.add('AppConfigDeployments')
+BASE_INVARIANTS['AppConfigDeployments'] = {
+    'TypeOK',
+    'OneInProgress',
+    'RefusedFrame',
+    'NumbersStrict',
+    'NoReuse',
+    'StopRules',
+    'RevertRules',
+    'PctMonotonic',
+    'StoppedFrozen',
+    'StoppedTerminal',
+    'InUseIntact',
+}
+REQUIRED_MUTANTS['AppConfigDeployments'] = {
+    'AllowSecondInProgress',
+    'BurnNumberOnRefusedStart',
+    'ReuseDeploymentNumber',
+    'ReuseVersionNumber',
+    'StopBakingWithoutRevert',
+    'RevertOutsideWindow',
+    'RevertNonLatest',
+    'RollbackPercentageDrops',
+    'StoppedPercentageKeepsGrowing',
+    'StoppedDeploymentResumes',
+    'DeleteInUseVersion',
+    'DeleteInUseResource',
+}
+REQUIRED_SOURCE_SCOPES['AppConfigDeployments'] = {
+    'internal/aws/catalog/appconfig.go',
+    'internal/aws/catalog/appconfig_schema.go',
+    'internal/aws/catalog/appconfig_test.go',
+    'internal/aws/catalog/appconfig_boundaries_test.go',
+    'internal/aws/catalog/appconfig_schema_test.go',
+    'test/e2e/appconfig_rollout.py',
+    'test/e2e/catalog_fixtures/appconfig.json',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/services_management.go',
+    'internal/aws/catalog/protocol.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/appconfig.json',
+    'internal/server/apidocs/catalog/appconfig.json',
+}
