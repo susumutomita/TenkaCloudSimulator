@@ -2218,15 +2218,36 @@
     "UpdateGroup",
     "UpdateGroupQuery"
   ],
+  "route53-recovery-cluster": [
+    "GetRoutingControlState",
+    "ListRoutingControls",
+    "UpdateRoutingControlState",
+    "UpdateRoutingControlStates"
+  ],
   "route53-recovery-control-config": [
     "CreateCluster",
+    "CreateControlPanel",
+    "CreateRoutingControl",
+    "CreateSafetyRule",
     "DeleteCluster",
+    "DeleteControlPanel",
+    "DeleteRoutingControl",
+    "DeleteSafetyRule",
     "DescribeCluster",
+    "DescribeControlPanel",
+    "DescribeRoutingControl",
+    "DescribeSafetyRule",
     "ListClusters",
+    "ListControlPanels",
+    "ListRoutingControls",
+    "ListSafetyRules",
     "ListTagsForResource",
     "TagResource",
     "UntagResource",
-    "UpdateCluster"
+    "UpdateCluster",
+    "UpdateControlPanel",
+    "UpdateRoutingControl",
+    "UpdateSafetyRule"
   ],
   "rtbfabric": [
     "CreateRequesterGateway",

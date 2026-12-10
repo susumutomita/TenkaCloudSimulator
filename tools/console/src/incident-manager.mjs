@@ -92,3 +92,19 @@ export function detailRows(data) {
     created: epochText(record.creationTime), resolved: epochText(record.resolvedTime), modifiedBy: record.lastModifiedBy || '-',
     dedupe: record.dedupeString || '-', source: record.incidentRecordSource?.source || '-'};
 }
+
+// readData parses a reply body. Several operations answer 204 with no body.
+export async function readData(response) {
+  const body = await response.text();
+  return body.trim() ? JSON.parse(body) : {};
+}
+
+// callApi sends one descriptor through the console's shared request function,
+// which throws for non-2xx replies, and returns the parsed body ({} when empty).
+export async function callApi(request, descriptor, {region, signal}) {
+  const response = await request(descriptor.path, {method: descriptor.method, signal, body: descriptor.body,
+    headers: {'Content-Type': 'application/json', 'X-Simulator-Service': 'ssm-incidents', 'X-Simulator-Region': region}});
+  const data = await readData(response);
+  if (response.ok === false) throw Error(data?.message || 'Request failed.');
+  return data;
+}

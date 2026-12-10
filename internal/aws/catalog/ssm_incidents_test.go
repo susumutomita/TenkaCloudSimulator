@@ -454,8 +454,14 @@ func TestReplicationSetLifecycle(t *testing.T) {
 	expect(t, update(map[string]any{}), 400, "ValidationException")
 	expect(t, update(map[string]any{"addRegionAction": map[string]any{"regionName": "us-east-1"}, "deleteRegionAction": map[string]any{"regionName": "us-east-1"}}), 400, "ValidationException")
 	expect(t, update(map[string]any{"deleteRegionAction": map[string]any{"regionName": "eu-west-1"}}), 400, "ValidationException")
+	// A Region can be deleted only 24 hours after it was added; the clock decides.
+	remove := map[string]any{"deleteRegionAction": map[string]any{"regionName": "ap-northeast-1"}}
+	expect(t, update(remove), 409, "ConflictException")
+	h.now = h.now.Add(24*time.Hour - time.Millisecond)
+	expect(t, update(remove), 409, "ConflictException")
+	h.now = h.now.Add(time.Millisecond)
 	expect(t, update(map[string]any{"deleteRegionAction": map[string]any{"regionName": "us-east-1"}}), 204, "")
-	expect(t, update(map[string]any{"deleteRegionAction": map[string]any{"regionName": "ap-northeast-1"}}), 400, "ValidationException")
+	expect(t, update(remove), 400, "ValidationException")
 	// Four Regions would exceed the documented maximum of three.
 	h2 := newHarness(t, incidentManager)
 	h2.engine.cfg.Regions = []string{"us-east-1", "ap-northeast-1", "us-west-2", "eu-west-1"}
@@ -508,17 +514,31 @@ func TestIncidentRefusalsAndTagTargets(t *testing.T) {
 	expect(t, h.rest("ssm-incidents", "GET", "/tags/"+url.PathEscape(childARN), nil), 400, "ValidationException")
 }
 
-func TestIncidentTemplateTagsNeedTagPermissionAndDenialsPrecedeLookups(t *testing.T) {
+func TestIncidentStartNeedsNoTagPermissionButCreateReplicationSetWithTagsDoes(t *testing.T) {
+	h := incHarness(t)
+	h.policy.deny["ssm-incidents:TagResource"] = true
+	tagged := map[string]any{"regions": map[string]any{"us-east-1": map[string]any{}}, "tags": map[string]any{"a": "b"}}
+	rows, next := incRows(t, h)
+	expect(t, incPost(h, "createReplicationSet", tagged), 403, "AccessDeniedException")
+	if r, n := incRows(t, h); r != rows || n != next {
+		t.Fatal("a create denied for tagging must store nothing")
+	}
+	// Without tags the same caller may create the set.
+	expect(t, incPost(h, "createReplicationSet", map[string]any{"regions": tagged["regions"]}), 201, "")
+	// StartIncident maps to StartIncident only, so template tags need no TagResource permission.
+	plan := incPlan(t, h, "tagged", map[string]any{"incidentTags": map[string]any{"team": "a"}})
+	arn := incStart(t, h, plan, nil)
+	// ListTagsForResource is a different action and stays allowed.
+	if got := h.rest("ssm-incidents", "GET", "/tags/"+url.PathEscape(arn), nil); got.body["tags"].(map[string]any)["team"] != "a" {
+		t.Fatalf("template tags %v", got.body)
+	}
+}
+
+func TestIncidentDenialsPrecedeLookups(t *testing.T) {
 	h := incHarness(t)
 	set := incSet(t, h, "us-east-1")
 	plan := incPlan(t, h, "deny", map[string]any{"incidentTags": map[string]any{"team": "a"}})
 	rows, next := incRows(t, h)
-	h.policy.deny["ssm-incidents:TagResource"] = true
-	expect(t, incPost(h, "startIncident", map[string]any{"responsePlanArn": plan}), 403, "AccessDeniedException")
-	if r, n := incRows(t, h); r != rows || n != next {
-		t.Fatal("a start denied for tagging must store nothing")
-	}
-	delete(h.policy.deny, "ssm-incidents:TagResource")
 	arn := incStart(t, h, plan, nil)
 	event := incPost(h, "createTimelineEvent", map[string]any{"incidentRecordArn": arn, "eventTime": "2026-11-06T12:00:00Z", "eventType": "Note", "eventData": "x"})
 	related := map[string]any{"itemToAdd": map[string]any{"identifier": map[string]any{"type": "OTHER", "value": map[string]any{"url": "https://x.test"}}}}

@@ -115,6 +115,13 @@ func incidentsCreateSet(q *request) (map[string]any, error) {
 	if err := q.authorize("*"); err != nil {
 		return nil, err
 	}
+	if tags, _ := q.input["tags"].(map[string]any); len(tags) > 0 {
+		// The service authorization reference maps CreateReplicationSet to
+		// CreateReplicationSet and TagResource.
+		if err := q.authorizeAction("ssm-incidents:TagResource", "*"); err != nil {
+			return nil, err
+		}
+	}
 	regions, _ := q.input["regions"].(map[string]any)
 	names := make([]string, 0, len(regions))
 	for name := range regions {
@@ -235,6 +242,8 @@ func incidentsUpdateSet(q *request) (map[string]any, error) {
 			regionMap[name] = info
 		case !present:
 			return invalid("The replication set does not contain %s.", name)
+		case incidentsRegionTooNew(regionMap[name], q.now()):
+			return &fault{kind: "conflict", message: "A Region can be deleted from a replication set only 24 hours after it was added."}
 		case len(regionMap) == 1:
 			return invalid("The final Region cannot be removed with UpdateReplicationSet; delete the replication set.")
 		default:
@@ -393,12 +402,6 @@ func incidentsStart(q *request) (map[string]any, error) {
 		given, _ := template["incidentTags"].(map[string]any)
 		for key, value := range given {
 			tags[key], _ = value.(string)
-		}
-		if len(tags) > 0 {
-			// The documentation requires TagResource permission on the incident.
-			if err := q.authorizeAction("ssm-incidents:TagResource", arn); err != nil {
-				return err
-			}
 		}
 		now := q.now().Format(time.RFC3339Nano)
 		doc := map[string]any{"arn": arn, "title": template["title"], "impact": template["impact"], "status": "OPEN",
@@ -890,7 +893,16 @@ func incidentsRefuseTrigger(input map[string]any) error {
 func incidentsTagTarget(input map[string]any) error {
 	arn, _ := input["resourceArn"].(string)
 	if strings.Contains(arn, "/timeline-event/") || strings.Contains(arn, "/related-item/") {
-		return Failure("ValidationException", "Only response plans and incident records carry tags.")
+		return Failure("ValidationException", "Only response plans, replication sets and incident records carry tags.")
 	}
 	return nil
+}
+
+// incidentsRegionTooNew reports whether a Region was added less than 24 hours
+// before now. The user guide says deleting it sooner fails.
+func incidentsRegionTooNew(info any, now time.Time) bool {
+	fields, _ := info.(map[string]any)
+	text, _ := fields["statusUpdateDateTime"].(string)
+	added, err := time.Parse(time.RFC3339Nano, text)
+	return err == nil && now.Before(added.Add(24*time.Hour))
 }

@@ -11,7 +11,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
 import Table from '@cloudscape-design/components/table';
 import {useLocale} from './i18n.jsx';
-import {describe, detailRows, eventRows, followPages, impactLabel, incidentRows, noteRequest, relatedRows, replicationRow, resolveRequest} from './incident-manager.mjs';
+import {callApi, describe, detailRows, eventRows, followPages, impactLabel, incidentRows, noteRequest, relatedRows, replicationRow, resolveRequest} from './incident-manager.mjs';
 
 // Incident Manager view over the native API under the selected principal.
 // Nothing is paged, engaged, posted or run: engagements and runbooks are only
@@ -29,13 +29,7 @@ export default function IncidentManager({region, request}) {
     pending.current = handle; setLoading(true); setError('');
     return handle;
   }
-  async function call(descriptor, handle) {
-    const response = await request(descriptor.path, {method: descriptor.method, signal: handle.signal, body: descriptor.body,
-      headers: {'Content-Type': 'application/json', 'X-Simulator-Service': 'ssm-incidents', 'X-Simulator-Region': region}});
-    const data = await response.json();
-    if (response.ok === false) throw Error(data?.message || 'Request failed.');
-    return data;
-  }
+  const call = (descriptor, handle) => callApi(request, descriptor, {region, signal: handle.signal});
   const pages = (operation, input, parse, handle) => followPages(async token => {
     const page = parse(await call(describe(operation, token ? {...input, nextToken: token} : input), handle));
     return page;

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {describe, detailRows, epochText, eventRows, followPages, impactLabel, incidentRows, noteRequest, relatedRows, replicationRow, resolveRequest} from '../src/incident-manager.mjs';
+import {callApi, describe, detailRows, epochText, eventRows, followPages, impactLabel, incidentRows, noteRequest, relatedRows, replicationRow, resolveRequest} from '../src/incident-manager.mjs';
 
 const arn = 'arn:aws:ssm-incidents::000000000000:incident-record/p/1';
 
@@ -58,4 +58,22 @@ test('show the replication set and an incident record', () => {
   assert.deepEqual(detailRows({incidentRecord: record}), {arn, title: 'T', summary: '', status: 'OPEN', impact: 3, created: '1970-01-01T00:00:00.000Z',
     resolved: '-', modifiedBy: '-', dedupe: 'd', source: 'aws.ssm-incidents.custom'});
   assert.throws(() => detailRows({incidentRecord: {...record, status: 'x'}}), /Invalid/);
+});
+
+test('resolve succeeds when the server answers 204 with no body', async () => {
+  const sent = [];
+  const request = async (path, options) => { sent.push({path, options}); return new Response(null, {status: 204}); };
+  const data = await callApi(request, resolveRequest(arn), {region: 'us-east-1', signal: undefined});
+  assert.deepEqual(data, {});
+  assert.equal(sent[0].path, '/updateIncidentRecord');
+  assert.equal(sent[0].options.method, 'POST');
+  assert.equal(sent[0].options.headers['X-Simulator-Region'], 'us-east-1');
+  assert.equal(sent[0].options.headers['X-Simulator-Service'], 'ssm-incidents');
+});
+
+test('read a JSON reply body and report a failed reply with its message', async () => {
+  const ok = async () => new Response(JSON.stringify({replicationSetArns: ['a']}), {status: 200});
+  assert.deepEqual(await callApi(ok, describe('ListReplicationSets'), {region: 'us-east-1'}), {replicationSetArns: ['a']});
+  const failed = async () => ({ok: false, text: async () => '{"message":"denied"}'});
+  await assert.rejects(callApi(failed, describe('ListReplicationSets'), {region: 'us-east-1'}), /denied/);
 });
