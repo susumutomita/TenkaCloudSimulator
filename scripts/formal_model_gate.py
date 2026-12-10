@@ -8583,6 +8583,7 @@ REQUIRED_MUTANTS['BeanstalkEnvironmentDeployments'] = {
     'TouchPeerRegion',
 }
 REQUIRED_SOURCE_SCOPES['BeanstalkEnvironmentDeployments'] = {
+    'tools/console/test/beanstalk-environments.test.mjs',
     'internal/aws/catalog/beanstalk_environments.go',
     'internal/aws/catalog/beanstalk_environments_test.go',
     'internal/aws/catalog/services_compute2.go',

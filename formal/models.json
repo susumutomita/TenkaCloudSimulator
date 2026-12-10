@@ -50924,6 +50924,7 @@
         "test/e2e/beanstalk_environments.py",
         "tools/console/src/beanstalk-environments.jsx",
         "tools/console/src/beanstalk-environments.mjs",
+        "tools/console/test/beanstalk-environments.test.mjs",
         "tools/console/src/catalog.jsx",
         "internal/server/web/app.js",
         "tools/console/bundle-digests.json",
