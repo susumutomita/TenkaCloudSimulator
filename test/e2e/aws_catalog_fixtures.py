@@ -208,6 +208,9 @@ def run_group(fixtures, owner_flags=()):
                 if model == 'xray':
                     from xray_traces import fixture_values
                     saved.update(fixture_values())
+                if model == 'acm':
+                    from acm_certificates import fixture_values
+                    saved.update(fixture_values())
                 run_steps(a, fixture, fixture['steps'], saved, called)
                 if model == 'application-autoscaling':
                     observe_target_tracking(a, saved['table'], saved['table_id'], saved['metric_namespace'], saved['metric_name'])

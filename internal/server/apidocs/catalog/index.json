@@ -9,7 +9,7 @@
  {
   "model": "acm",
   "official": 16,
-  "operations": 9,
+  "operations": 13,
   "protocol": "json",
   "title": "AWS Certificate Manager"
  },

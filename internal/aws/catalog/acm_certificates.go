@@ -1,0 +1,608 @@
+package catalog
+
+import (
+	"bytes"
+	"crypto"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/pbkdf2"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/sha256"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"database/sql"
+	"encoding/asn1"
+	"encoding/pem"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+)
+
+// AWS Certificate Manager keeps one local certificate beside the catalog row
+// of every certificate that exists: a private certificate signed by a local
+// AWS Private CA authority, or an imported one. A certificate request that no
+// authority signs has no certificate and no key, so it has no row here. Every
+// row follows its catalog row, so deleting the certificate deletes the key.
+const acmSchema = `
+CREATE TABLE IF NOT EXISTS aws_acm_certificates(
+ arn TEXT PRIMARY KEY REFERENCES aws_catalog_resources(arn) ON DELETE CASCADE,
+ certificate BLOB NOT NULL CHECK(typeof(certificate)='blob' AND length(certificate)>0),
+ chain TEXT NOT NULL,
+ pkcs8 BLOB NOT NULL CHECK(typeof(pkcs8)='blob' AND length(pkcs8)>0));`
+
+const (
+	// acmPrivateValidity is the validity of a certificate issued from a local
+	// authority. The simulator chooses it; no source states the ACM value.
+	acmPrivateValidity = 395 * 24 * time.Hour
+	// maxACMChainCertificates bounds an imported chain; a simulator budget.
+	maxACMChainCertificates = 10
+	// acmExportIterations is the PBKDF2 cost of an exported private key.
+	acmExportIterations = 100000
+)
+
+var (
+	acmRequestKeys = []string{"RSA_2048", "EC_prime256v1", "EC_secp384r1"}
+
+	oidPBES2      = asn1.ObjectIdentifier{1, 2, 840, 113549, 1, 5, 13}
+	oidPBKDF2     = asn1.ObjectIdentifier{1, 2, 840, 113549, 1, 5, 12}
+	oidHMACSHA256 = asn1.ObjectIdentifier{1, 2, 840, 113549, 2, 9}
+	oidAES256CBC  = asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 1, 42}
+
+	acmSignatureNames = map[x509.SignatureAlgorithm]string{
+		x509.SHA1WithRSA: "SHA1WITHRSA", x509.SHA256WithRSA: "SHA256WITHRSA", x509.SHA384WithRSA: "SHA384WITHRSA", x509.SHA512WithRSA: "SHA512WITHRSA",
+		x509.ECDSAWithSHA1: "SHA1WITHECDSA", x509.ECDSAWithSHA256: "SHA256WITHECDSA", x509.ECDSAWithSHA384: "SHA384WITHECDSA", x509.ECDSAWithSHA512: "SHA512WITHECDSA",
+	}
+	acmKeyUsageNames = []struct {
+		bit  x509.KeyUsage
+		name string
+	}{
+		{x509.KeyUsageDigitalSignature, "DIGITAL_SIGNATURE"}, {x509.KeyUsageContentCommitment, "NON_REPUDIATION"},
+		{x509.KeyUsageKeyEncipherment, "KEY_ENCIPHERMENT"}, {x509.KeyUsageDataEncipherment, "DATA_ENCIPHERMENT"},
+		{x509.KeyUsageKeyAgreement, "KEY_AGREEMENT"}, {x509.KeyUsageCertSign, "CERTIFICATE_SIGNING"},
+		{x509.KeyUsageCRLSign, "CRL_SIGNING"}, {x509.KeyUsageEncipherOnly, "ENCIPHER_ONLY"}, {x509.KeyUsageDecipherOnly, "DECIPHER_ONLY"},
+	}
+	acmExtendedKeyUsageNames = map[x509.ExtKeyUsage][2]string{
+		x509.ExtKeyUsageServerAuth:      {"TLS_WEB_SERVER_AUTHENTICATION", "1.3.6.1.5.5.7.3.1"},
+		x509.ExtKeyUsageClientAuth:      {"TLS_WEB_CLIENT_AUTHENTICATION", "1.3.6.1.5.5.7.3.2"},
+		x509.ExtKeyUsageCodeSigning:     {"CODE_SIGNING", "1.3.6.1.5.5.7.3.3"},
+		x509.ExtKeyUsageEmailProtection: {"EMAIL_PROTECTION", "1.3.6.1.5.5.7.3.4"},
+		x509.ExtKeyUsageIPSECEndSystem:  {"IPSEC_END_SYSTEM", "1.3.6.1.5.5.7.3.5"},
+		x509.ExtKeyUsageIPSECTunnel:     {"IPSEC_TUNNEL", "1.3.6.1.5.5.7.3.6"},
+		x509.ExtKeyUsageIPSECUser:       {"IPSEC_USER", "1.3.6.1.5.5.7.3.7"},
+		x509.ExtKeyUsageTimeStamping:    {"TIME_STAMPING", "1.3.6.1.5.5.7.3.8"},
+		x509.ExtKeyUsageOCSPSigning:     {"OCSP_SIGNING", "1.3.6.1.5.5.7.3.9"},
+		x509.ExtKeyUsageAny:             {"ANY", "2.5.29.37.0"},
+	}
+)
+
+func acmFailure(code, format string, args ...any) error {
+	return &fault{kind: "validation", code: code, message: fmt.Sprintf(format, args...)}
+}
+
+// acmCheckRequest refuses request members whose official effect the local
+// workflow does not perform.
+func acmCheckRequest(input map[string]any) error {
+	if domain, _ := input["DomainName"].(string); len(domain) > 64 {
+		return Failure("InvalidParameterException", "DomainName becomes the Common Name and cannot exceed 64 octets; put a longer name in SubjectAlternativeNames.")
+	}
+	if _, ok := input["ManagedBy"]; ok {
+		return Failure("InvalidParameterException", "Certificates managed by another service are not supported by the simulator.")
+	}
+	if _, ok := input["DomainValidationOptions"]; ok {
+		return Failure("InvalidParameterException", "The simulator performs no domain validation, so DomainValidationOptions would be ignored.")
+	}
+	if algorithm, ok := input["KeyAlgorithm"].(string); ok && !containsString(acmRequestKeys, algorithm) {
+		return Failure("InvalidParameterException", "The simulator accepts the key algorithms RSA_2048, EC_prime256v1 and EC_secp384r1 for a certificate request; the other listed algorithms are for imported certificates only.")
+	}
+	if _, private := input["CertificateAuthorityArn"]; private {
+		if _, ok := input["Options"]; ok {
+			return Failure("InvalidParameterException", "Options apply to public certificates; a certificate from a private authority carries none.")
+		}
+	}
+	return nil
+}
+
+func containsString(list []string, value string) bool {
+	for _, item := range list {
+		if item == value {
+			return true
+		}
+	}
+	return false
+}
+
+// acmCheckImport refuses what the local import does not support.
+func acmCheckImport(input map[string]any) error {
+	if _, ok := input["CertificateArn"]; ok {
+		return Failure("InvalidParameterException", "Reimporting a certificate is not supported by the simulator; delete the certificate and import it again.")
+	}
+	return nil
+}
+
+// acmCheckExport refuses a passphrase the official documentation excludes.
+func acmCheckExport(input map[string]any) error {
+	passphrase, _ := input["Passphrase"].([]byte)
+	for _, b := range passphrase {
+		if b > 0x7f || b == '#' || b == '$' || b == '%' {
+			return Failure("ValidationException", "Passphrase may use any ASCII character except #, $ and %.")
+		}
+	}
+	return nil
+}
+
+// acmCheckOptions limits UpdateCertificateOptions to certificates the
+// options describe.
+func acmCheckOptions(document, _ map[string]any) error {
+	if document["Type"] != "AMAZON_ISSUED" {
+		return Failure("InvalidStateException", "Certificate options apply only to certificates requested through ACM without a private authority.")
+	}
+	return nil
+}
+
+// acmMaterial is what a certificate stores beside its catalog row.
+type acmMaterial struct {
+	certificate []byte
+	chain       string
+	pkcs8       []byte
+	authority   *row
+}
+
+func (m *acmMaterial) store(tx *sql.Tx, arn string) error {
+	return exactlyOne(tx.Exec("INSERT INTO aws_acm_certificates(arn, certificate, chain, pkcs8) VALUES(?,?,?,?)", arn, m.certificate, m.chain, m.pkcs8))
+}
+
+func acmSerial(certificate *x509.Certificate) string {
+	hexa := fmt.Sprintf("%x", certificate.SerialNumber)
+	if len(hexa)%2 == 1 {
+		hexa = "0" + hexa
+	}
+	parts := make([]string, 0, len(hexa)/2)
+	for i := 0; i < len(hexa); i += 2 {
+		parts = append(parts, hexa[i:i+2])
+	}
+	return strings.Join(parts, ":")
+}
+
+// acmKeyAlgorithm names the key of a certificate with the official enum.
+func acmKeyAlgorithm(public crypto.PublicKey) (string, bool) {
+	switch key := public.(type) {
+	case *rsa.PublicKey:
+		name := fmt.Sprintf("RSA_%d", key.N.BitLen())
+		return name, containsString([]string{"RSA_1024", "RSA_2048", "RSA_3072", "RSA_4096"}, name)
+	case *ecdsa.PublicKey:
+		switch key.Curve {
+		case elliptic.P256():
+			return "EC_prime256v1", true
+		case elliptic.P384():
+			return "EC_secp384r1", true
+		case elliptic.P521():
+			return "EC_secp521r1", true
+		}
+	}
+	return "", false
+}
+
+// acmDescribe stores the members of a parsed certificate in a document.
+func acmDescribe(document map[string]any, certificate *x509.Certificate, algorithm string) {
+	document["Serial"] = acmSerial(certificate)
+	document["Subject"] = certificate.Subject.String()
+	document["Issuer"] = certificate.Issuer.String()
+	document["NotBefore"] = certificate.NotBefore.UTC().Format(time.RFC3339Nano)
+	document["NotAfter"] = certificate.NotAfter.UTC().Format(time.RFC3339Nano)
+	document["KeyAlgorithm"] = algorithm
+	if name, ok := acmSignatureNames[certificate.SignatureAlgorithm]; ok {
+		document["SignatureAlgorithm"] = name
+	}
+	domain := certificate.Subject.CommonName
+	if domain == "" {
+		domain = certificate.DNSNames[0]
+	}
+	document["DomainName"] = domain
+	names := []any{}
+	for _, name := range certificate.DNSNames {
+		names = append(names, name)
+	}
+	if len(names) > 0 {
+		document["SubjectAlternativeNames"] = names
+	}
+	usages := []any{}
+	for _, usage := range acmKeyUsageNames {
+		if certificate.KeyUsage&usage.bit != 0 {
+			usages = append(usages, map[string]any{"Name": usage.name})
+		}
+	}
+	if len(usages) > 0 {
+		document["KeyUsages"] = usages
+	}
+	extended := []any{}
+	for _, usage := range certificate.ExtKeyUsage {
+		if known, ok := acmExtendedKeyUsageNames[usage]; ok {
+			extended = append(extended, map[string]any{"Name": known[0], "OID": known[1]})
+		}
+	}
+	for _, oid := range certificate.UnknownExtKeyUsage {
+		extended = append(extended, map[string]any{"Name": "CUSTOM", "OID": oid.String()})
+	}
+	if len(extended) > 0 {
+		document["ExtendedKeyUsages"] = extended
+	}
+}
+
+// acmPEM encodes one PEM block ending in a newline, so that the blocks the
+// official export guide concatenates stay separate.
+func acmPEM(kind string, der []byte) string {
+	return string(pem.EncodeToMemory(&pem.Block{Type: kind, Bytes: der}))
+}
+
+func acmChainPEM(certificates ...*x509.Certificate) string {
+	var chain strings.Builder
+	for _, certificate := range certificates {
+		chain.WriteString(acmPEM("CERTIFICATE", certificate.Raw))
+	}
+	return chain.String()
+}
+
+// acmIssue signs a private certificate with a local Private CA authority. It
+// returns nil when the request names no authority. The key pair is generated
+// here, outside the write transaction; the authority row is checked again
+// where the certificate is stored.
+func (q *request) acmIssue(r *row) (*acmMaterial, error) {
+	arn, ok := q.input["CertificateAuthorityArn"].(string)
+	if !ok {
+		return nil, nil
+	}
+	missing := acmFailure("InvalidArnException", "The certificate authority %s does not exist in this Region.", arn)
+	authorityRow, err := findARN(q.e.store.db, "acm-pca", arn)
+	if errors.Is(err, sql.ErrNoRows) || err == nil && (authorityRow.Region != q.region || authorityRow.Kind != "certificateAuthority") {
+		return nil, missing
+	}
+	if err != nil {
+		return nil, err
+	}
+	now := q.now()
+	if status := pcaStatus(authorityRow.Document, now); status != "ACTIVE" {
+		return nil, acmFailure("InvalidParameterException", "The certificate authority must be ACTIVE to issue certificates; it is %s.", status)
+	}
+	authority, err := q.pcaLoad(arn)
+	if err != nil {
+		return nil, err
+	}
+	key, err := authority.signer()
+	if err != nil {
+		return nil, acmFailure("InvalidParameterException", "%v", err)
+	}
+	if authority.certificate == nil {
+		return nil, errors.New("an ACTIVE certificate authority has no stored certificate")
+	}
+	issued := now.Truncate(time.Second)
+	notAfter := issued.Add(acmPrivateValidity)
+	if notAfter.After(authority.certificate.NotAfter) {
+		return nil, acmFailure("InvalidParameterException", "The certificate authority expires at %s, before the %d-day validity of a certificate.", authority.certificate.NotAfter.UTC().Format(time.RFC3339), acmPrivateValidity/(24*time.Hour))
+	}
+	algorithm := dataText(q.input["KeyAlgorithm"])
+	if algorithm == "" {
+		algorithm = "RSA_2048"
+	}
+	if want := pcaKeyAlgorithms[algorithm].family; want != pcaFamily(key) {
+		return nil, acmFailure("InvalidParameterException", "The %s key algorithm %s does not match the %s key of the certificate authority; the algorithm family must match.", want, algorithm, pcaFamily(key))
+	}
+	certificateKey, err := pcaKeyAlgorithms[algorithm].generate()
+	if err != nil {
+		return nil, err
+	}
+	domain := dataText(q.input["DomainName"])
+	names := []string{domain}
+	if sans, ok := q.input["SubjectAlternativeNames"].([]any); ok {
+		for _, item := range sans {
+			if name := dataText(item); !containsString(names, name) {
+				names = append(names, name)
+			}
+		}
+	}
+	der, err := x509.CreateCertificateRequest(rand.Reader, &x509.CertificateRequest{Subject: pkix.Name{CommonName: domain}, DNSNames: names}, certificateKey)
+	if err != nil {
+		return nil, acmFailure("InvalidParameterException", "The domain names cannot be encoded in a certificate: %v", err)
+	}
+	csr, err := x509.ParseCertificateRequest(der)
+	if err != nil {
+		return nil, err
+	}
+	signature := pcaSignatures[dataText(lookupPath(authorityRow.Document, "CertificateAuthorityConfiguration.SigningAlgorithm"))]
+	signed, _, err := pcaSign(pcaEndEntityTemplate, csr, issued, notAfter, signature.algorithm, authority)
+	if err != nil {
+		return nil, acmFailure("InvalidParameterException", "The certificate cannot be signed: %v", err)
+	}
+	certificate, err := x509.ParseCertificate(signed)
+	if err != nil {
+		return nil, err
+	}
+	pkcs8, err := x509.MarshalPKCS8PrivateKey(certificateKey)
+	if err != nil {
+		return nil, err
+	}
+	chain := []*x509.Certificate{authority.certificate}
+	if authority.chain != "" {
+		rest, err := pcaParseCertificates([]byte(authority.chain), "CertificateChain")
+		if err != nil {
+			return nil, fmt.Errorf("the stored certificate chain of the authority is unusable: %v", err)
+		}
+		chain = append(chain, rest...)
+	}
+	acmDescribe(r.Document, certificate, algorithm)
+	r.Document["Status"] = "ISSUED"
+	r.Document["Type"] = "PRIVATE"
+	delete(r.Document, "Options")
+	r.Document["IssuedAt"] = now.Format(time.RFC3339Nano)
+	r.Document["Exported"] = false
+	return &acmMaterial{certificate: signed, chain: acmChainPEM(chain...), pkcs8: pkcs8, authority: &authorityRow}, nil
+}
+
+// acmSignatureFamily is the key family of the CA that made a signature.
+func acmSignatureFamily(algorithm x509.SignatureAlgorithm) string {
+	switch algorithm {
+	case x509.SHA1WithRSA, x509.SHA256WithRSA, x509.SHA384WithRSA, x509.SHA512WithRSA, x509.SHA256WithRSAPSS, x509.SHA384WithRSAPSS, x509.SHA512WithRSAPSS:
+		return "RSA"
+	case x509.ECDSAWithSHA1, x509.ECDSAWithSHA256, x509.ECDSAWithSHA384, x509.ECDSAWithSHA512:
+		return "ECDSA"
+	}
+	return ""
+}
+
+// acmListed applies the filters of ListCertificates the simulator supports.
+func acmListed(document, input map[string]any) bool {
+	includes, _ := input["Includes"].(map[string]any)
+	types := []any{"RSA_1024", "RSA_2048"}
+	if given, ok := includes["keyTypes"].([]any); ok {
+		types = given
+	}
+	if !slices.Contains(types, document["KeyAlgorithm"]) {
+		return false
+	}
+	statuses, ok := input["CertificateStatuses"].([]any)
+	return !ok || slices.Contains(statuses, document["Status"])
+}
+
+// acmCheckList refuses the filters and sort orders the simulator does not apply.
+func acmCheckList(input map[string]any) error {
+	if includes, ok := input["Includes"].(map[string]any); ok {
+		for member := range includes {
+			if member != "keyTypes" {
+				return Failure("ValidationException", "Includes."+member+" is not supported by the simulator; only keyTypes is.")
+			}
+		}
+	}
+	return nil
+}
+
+// acmParseKey reads one unencrypted PEM private key.
+func acmParseKey(data []byte) (crypto.Signer, error) {
+	block, rest := pem.Decode(bytes.TrimSpace(data))
+	if block == nil || len(bytes.TrimSpace(rest)) != 0 {
+		return nil, acmFailure("InvalidParameterException", "PrivateKey must be exactly one PEM block.")
+	}
+	if block.Type == "ENCRYPTED PRIVATE KEY" || len(block.Headers) != 0 {
+		return nil, acmFailure("InvalidParameterException", "The private key must be unencrypted.")
+	}
+	var parsed any
+	var err error
+	switch block.Type {
+	case "PRIVATE KEY":
+		parsed, err = x509.ParsePKCS8PrivateKey(block.Bytes)
+	case "RSA PRIVATE KEY":
+		parsed, err = x509.ParsePKCS1PrivateKey(block.Bytes)
+	case "EC PRIVATE KEY":
+		parsed, err = x509.ParseECPrivateKey(block.Bytes)
+	default:
+		return nil, acmFailure("InvalidParameterException", "PrivateKey must be a PEM PRIVATE KEY, RSA PRIVATE KEY or EC PRIVATE KEY block.")
+	}
+	signer, ok := parsed.(crypto.Signer)
+	if err != nil || !ok {
+		return nil, acmFailure("InvalidParameterException", "PrivateKey is not a usable RSA or elliptic curve private key.")
+	}
+	return signer, nil
+}
+
+// acmImport imports one certificate with its private key and optional chain.
+func (q *request) acmImport() (map[string]any, error) {
+	body, _ := q.input["Certificate"].([]byte)
+	keyData, _ := q.input["PrivateKey"].([]byte)
+	chainData, _ := q.input["CertificateChain"].([]byte)
+	// prepareCreate stores request members; the certificate, key and chain
+	// are stored in their own table, so only the tags go through it.
+	tags := q.input["Tags"]
+	q.input = map[string]any{}
+	if tags != nil {
+		q.input["Tags"] = tags
+	}
+	r, _, err := q.prepareCreate(0)
+	if err != nil {
+		return nil, err
+	}
+	if err := q.authorize(r.ARN); err != nil {
+		return nil, err
+	}
+	certificates, err := pcaParseCertificates(body, "Certificate")
+	if err != nil {
+		return nil, acmFailure("InvalidParameterException", "%v", err)
+	}
+	if len(certificates) != 1 {
+		return nil, acmFailure("InvalidParameterException", "Certificate must be exactly one PEM CERTIFICATE block.")
+	}
+	certificate := certificates[0]
+	key, err := acmParseKey(keyData)
+	if err != nil {
+		return nil, err
+	}
+	var chain []*x509.Certificate
+	if len(bytes.TrimSpace(chainData)) > 0 {
+		if chain, err = pcaParseCertificates(chainData, "CertificateChain"); err != nil {
+			return nil, acmFailure("InvalidParameterException", "%v", err)
+		}
+		if len(chain) > maxACMChainCertificates {
+			return nil, acmFailure("InvalidParameterException", "The simulator accepts a CertificateChain of at most %d certificates.", maxACMChainCertificates)
+		}
+	}
+	algorithm, supported := acmKeyAlgorithm(certificate.PublicKey)
+	now := q.now()
+	switch {
+	case !supported:
+		return nil, acmFailure("InvalidParameterException", "The certificate key must be RSA 1024, 2048, 3072 or 4096 bits, or ECDSA P-256, P-384 or P-521.")
+	case !pcaSameKey(key.Public(), certificate.PublicKey):
+		return nil, acmFailure("InvalidParameterException", "The private key does not match the public key of the certificate.")
+	case now.Before(certificate.NotBefore) || now.After(certificate.NotAfter):
+		return nil, acmFailure("InvalidParameterException", "The certificate must be valid at the time of import.")
+	case acmSignatureFamily(certificate.SignatureAlgorithm) != "" && acmSignatureFamily(certificate.SignatureAlgorithm) != pcaFamily(key):
+		return nil, acmFailure("InvalidParameterException", "The cryptographic algorithm of an imported certificate must match the algorithm of the signing CA: this %s certificate is signed with %s.", pcaFamily(key), certificate.SignatureAlgorithm)
+	case slices.ContainsFunc(certificate.OCSPServer, func(url string) bool { return len(url) > 1000 }):
+		return nil, acmFailure("InvalidParameterException", "The OCSP authority URL of the certificate must not exceed 1000 characters.")
+	case len(certificate.Issuer.Names) == 0:
+		return nil, acmFailure("InvalidParameterException", "The Issuer field of the certificate must not be empty.")
+	case certificate.Subject.CommonName == "" && len(certificate.DNSNames) == 0:
+		return nil, acmFailure("InvalidParameterException", "The simulator needs a subject common name or a DNS subject alternative name to name the certificate.")
+	}
+	child := certificate
+	for i, issuer := range chain {
+		if child.CheckSignatureFrom(issuer) != nil {
+			return nil, acmFailure("InvalidParameterException", "Certificate %d of CertificateChain did not sign the certificate before it; order the chain from the issuer of the certificate to the root.", i+1)
+		}
+		child = issuer
+	}
+	pkcs8, err := x509.MarshalPKCS8PrivateKey(key)
+	if err != nil {
+		return nil, err
+	}
+	acmDescribe(r.Document, certificate, algorithm)
+	r.Document["Status"] = "ISSUED"
+	r.Document["Type"] = "IMPORTED"
+	r.Document["ImportedAt"] = now.Format(time.RFC3339Nano)
+	delete(r.Document, "Options")
+	r.Name = fmt.Sprint(r.Document["DomainName"])
+	material := &acmMaterial{certificate: certificate.Raw, chain: acmChainPEM(chain...), pkcs8: pkcs8}
+	err = q.commit(func(tx *sql.Tx) error {
+		if err := insertNewResource(tx, q.resource(), &r, nil); err != nil {
+			return err
+		}
+		return material.store(tx, r.ARN)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"CertificateArn": r.ARN}, nil
+}
+
+// acmLoad returns an ISSUED certificate with its stored material.
+func (q *request) acmLoad() (row, *acmMaterial, error) {
+	r, _, err := q.lookup()
+	if err != nil {
+		return r, nil, err
+	}
+	if r.Document["Status"] != "ISSUED" {
+		return r, nil, acmFailure("RequestInProgressException", "The certificate request is pending validation; the simulator never validates a public certificate, so none is issued.")
+	}
+	material := &acmMaterial{}
+	err = q.e.store.db.QueryRowContext(q.ctx, "SELECT certificate, chain, pkcs8 FROM aws_acm_certificates WHERE arn=?", r.ARN).Scan(&material.certificate, &material.chain, &material.pkcs8)
+	if errors.Is(err, sql.ErrNoRows) {
+		return r, nil, errors.New("an issued certificate has no stored certificate")
+	}
+	return r, material, err
+}
+
+func (q *request) acmGet() (map[string]any, error) {
+	_, material, err := q.acmLoad()
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]any{"Certificate": acmPEM("CERTIFICATE", material.certificate)}
+	if material.chain != "" {
+		out["CertificateChain"] = material.chain
+	}
+	return out, nil
+}
+
+type acmPBKDF2 struct {
+	Salt       []byte
+	Iterations int
+	KeyLength  int
+	PRF        pkix.AlgorithmIdentifier
+}
+
+type acmPBES2 struct {
+	KDF    pkix.AlgorithmIdentifier
+	Scheme pkix.AlgorithmIdentifier
+}
+
+type acmEncryptedKey struct {
+	Algorithm pkix.AlgorithmIdentifier
+	Data      []byte
+}
+
+// acmEncryptKey encrypts a PKCS #8 private key as RFC 8018 PBES2 with
+// PBKDF2-HMAC-SHA256 and AES-256-CBC, the "ENCRYPTED PRIVATE KEY" PEM that
+// OpenSSL reads.
+func acmEncryptKey(pkcs8, passphrase []byte) string {
+	// The calls below cannot fail: the key length is 32 bytes, the iteration
+	// count and key length are in range and every encoded structure is made
+	// of byte strings, integers and object identifiers.
+	salt, iv := make([]byte, 16), make([]byte, aes.BlockSize)
+	rand.Read(salt)
+	rand.Read(iv)
+	secret, _ := pbkdf2.Key(sha256.New, string(passphrase), salt, acmExportIterations, 32)
+	block, _ := aes.NewCipher(secret)
+	padding := aes.BlockSize - len(pkcs8)%aes.BlockSize
+	plain := append(append([]byte{}, pkcs8...), bytes.Repeat([]byte{byte(padding)}, padding)...)
+	sealed := make([]byte, len(plain))
+	cipher.NewCBCEncrypter(block, iv).CryptBlocks(sealed, plain)
+	kdf, _ := asn1.Marshal(acmPBKDF2{Salt: salt, Iterations: acmExportIterations, KeyLength: 32, PRF: pkix.AlgorithmIdentifier{Algorithm: oidHMACSHA256, Parameters: asn1.NullRawValue}})
+	ivDER, _ := asn1.Marshal(iv)
+	params, _ := asn1.Marshal(acmPBES2{
+		KDF:    pkix.AlgorithmIdentifier{Algorithm: oidPBKDF2, Parameters: asn1.RawValue{FullBytes: kdf}},
+		Scheme: pkix.AlgorithmIdentifier{Algorithm: oidAES256CBC, Parameters: asn1.RawValue{FullBytes: ivDER}},
+	})
+	der, _ := asn1.Marshal(acmEncryptedKey{Algorithm: pkix.AlgorithmIdentifier{Algorithm: oidPBES2, Parameters: asn1.RawValue{FullBytes: params}}, Data: sealed})
+	return acmPEM("ENCRYPTED PRIVATE KEY", der)
+}
+
+func (q *request) acmExport() (map[string]any, error) {
+	r, material, err := q.acmLoad()
+	if err != nil {
+		return nil, err
+	}
+	if r.Document["Type"] != "PRIVATE" {
+		return nil, acmFailure("ValidationException", "The simulator exports only certificates issued from a private certificate authority; this certificate is %v.", r.Document["Type"])
+	}
+	passphrase, _ := q.input["Passphrase"].([]byte)
+	key := acmEncryptKey(material.pkcs8, passphrase)
+	if r.Document["Exported"] != true {
+		r.Document["Exported"] = true
+		err := q.commit(func(tx *sql.Tx) error {
+			current, err := findARN(tx, r.Service, r.ARN)
+			if err != nil || current.Generation != r.Generation {
+				return &fault{kind: "conflict", message: "The certificate changed while it was exported; read it again before retrying."}
+			}
+			return updateRow(tx, r)
+		})
+		if err != nil {
+			return nil, err
+		}
+	}
+	return map[string]any{"Certificate": acmPEM("CERTIFICATE", material.certificate), "CertificateChain": material.chain, "PrivateKey": key}, nil
+}
+
+// acmSummarize lists usage names, the form of CertificateSummary, where
+// CertificateDetail lists objects.
+func acmSummarize(document map[string]any) {
+	for _, member := range []string{"KeyUsages", "ExtendedKeyUsages"} {
+		if items, ok := document[member].([]any); ok {
+			names := make([]any, len(items))
+			for i, item := range items {
+				names[i] = item.(map[string]any)["Name"]
+			}
+			document[member] = names
+		}
+	}
+}

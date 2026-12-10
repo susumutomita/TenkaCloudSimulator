@@ -51451,6 +51451,223 @@
           "expect_invariant": "ChangedOnlyWhileActive"
         }
       ]
+    },
+    {
+      "id": "ACMCertificates",
+      "model": "formal/ACMCertificates.tla",
+      "config": "formal/ACMCertificates.cfg",
+      "bounds": "One certificate and one Private CA authority whose state changes at any time (absent, pending, active or disabled). Request with or without an authority, import whose key, validity and encryption each match or not, get, export with a valid or invalid passphrase, and delete, each with three authorization decisions and a storage outcome.",
+      "properties": [
+        "TypeOK",
+        "KeyIffIssued",
+        "PrivateNeedsActiveAuthority",
+        "PublicNeverIssued",
+        "ImportChecked",
+        "GetOnlyIssued",
+        "ExportOnlyPrivate",
+        "DeleteRemovesKey",
+        "RefusalFrame"
+      ],
+      "limits": "The finite model checks which certificates hold a key, that a private certificate is signed only while its authority is ACTIVE, that a public request is never issued, that an import is accepted only when its key matches, it is valid and its key is unencrypted, that only a private certificate is exported and only encrypted, removal of the key with the certificate and refusal without change. It abstracts X.509 encoding, signatures, chains, key algorithms, passphrase characters, PBES2 encryption, validity periods, the certificate limit, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script, OpenSSL and the console helper test exercise.",
+      "source_scope": [
+        "internal/aws/catalog/acm_certificates.go",
+        "internal/aws/catalog/acm_certificates_test.go",
+        "internal/aws/catalog/services_security.go",
+        "internal/aws/catalog/services_security_test.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/acm.json",
+        "internal/server/apidocs/catalog/index.json",
+        "test/e2e/catalog_fixtures/acm.json",
+        "test/e2e/aws_catalog_fixtures.py",
+        "test/e2e/acm_certificates.py",
+        "tools/console/test/acm-certificate.test.mjs",
+        "tools/console/src/acm-certificate.jsx",
+        "tools/console/src/acm-certificate.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "IssueWithoutActiveAuthority",
+          "edits": [
+            {
+              "old": "CanRequest(withCA) == /\\ cert=\"none\" /\\ (withCA => auth=\"active\")",
+              "new": "CanRequest(withCA) == /\\ cert=\"none\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PrivateNeedsActiveAuthority"
+        },
+        {
+          "id": "IssueFromPendingAuthority",
+          "edits": [
+            {
+              "old": "(withCA => auth=\"active\")",
+              "new": "(withCA => auth \\in {\"active\",\"pending\"})",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PrivateNeedsActiveAuthority"
+        },
+        {
+          "id": "PublicRequestHoldsKey",
+          "edits": [
+            {
+              "old": "/\\ key'=IF doRequest /\\ withCA THEN \"held\" ELSE key",
+              "new": "/\\ key'=IF doRequest THEN \"held\" ELSE key",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "KeyIffIssued"
+        },
+        {
+          "id": "PublicRequestIsSigned",
+          "edits": [
+            {
+              "old": "/\\ signed'=IF doRequest /\\ withCA THEN auth ELSE signed",
+              "new": "/\\ signed'=IF doRequest THEN auth ELSE signed",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PublicNeverIssued"
+        },
+        {
+          "id": "ImportMismatchedKey",
+          "edits": [
+            {
+              "old": "CanImport(m,v,e) == cert=\"none\" /\\ m /\\ v /\\ ~e",
+              "new": "CanImport(m,v,e) == cert=\"none\" /\\ v /\\ ~e",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ImportChecked"
+        },
+        {
+          "id": "ImportInvalidCertificate",
+          "edits": [
+            {
+              "old": "CanImport(m,v,e) == cert=\"none\" /\\ m /\\ v /\\ ~e",
+              "new": "CanImport(m,v,e) == cert=\"none\" /\\ m /\\ ~e",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ImportChecked"
+        },
+        {
+          "id": "ImportEncryptedKey",
+          "edits": [
+            {
+              "old": "CanImport(m,v,e) == cert=\"none\" /\\ m /\\ v /\\ ~e",
+              "new": "CanImport(m,v,e) == cert=\"none\" /\\ m /\\ v",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ImportChecked"
+        },
+        {
+          "id": "ImportWithoutKey",
+          "edits": [
+            {
+              "old": "/\\ key'=IF doImport THEN \"held\" ELSE key",
+              "new": "/\\ key'=key",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "KeyIffIssued"
+        },
+        {
+          "id": "GetPendingCertificate",
+          "edits": [
+            {
+              "old": "CanGet == cert \\in {\"private\",\"imported\"}",
+              "new": "CanGet == cert # \"none\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "GetOnlyIssued"
+        },
+        {
+          "id": "ExportImportedCertificate",
+          "edits": [
+            {
+              "old": "CanExport(p) == cert=\"private\" /\\ p",
+              "new": "CanExport(p) == cert \\in {\"private\",\"imported\"} /\\ p",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExportOnlyPrivate"
+        },
+        {
+          "id": "ExportPublicRequest",
+          "edits": [
+            {
+              "old": "CanExport(p) == cert=\"private\" /\\ p",
+              "new": "CanExport(p) == cert # \"none\" /\\ p",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExportOnlyPrivate"
+        },
+        {
+          "id": "ExportWithoutEncryption",
+          "edits": [
+            {
+              "old": "/\\ out'=IF d=\"allow\" /\\ CanExport(p) THEN \"encrypted\" ELSE \"none\"",
+              "new": "/\\ out'=IF d=\"allow\" /\\ CanExport(p) THEN \"plain\" ELSE \"none\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExportOnlyPrivate"
+        },
+        {
+          "id": "KeepKeyAfterDelete",
+          "edits": [
+            {
+              "old": "/\\ key'=IF doDelete THEN \"none\" ELSE key",
+              "new": "/\\ key'=key",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "KeyIffIssued"
+        },
+        {
+          "id": "RequestAfterExplicitDeny",
+          "edits": [
+            {
+              "old": "LET doRequest == d=\"allow\" /\\ durable /\\ CanRequest(withCA)",
+              "new": "LET doRequest == durable /\\ CanRequest(withCA)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalFrame"
+        },
+        {
+          "id": "ImportOnImplicitDeny",
+          "edits": [
+            {
+              "old": "LET doImport == d=\"allow\" /\\ durable /\\ CanImport(m,v,e)",
+              "new": "LET doImport == d # \"deny\" /\\ durable /\\ CanImport(m,v,e)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalFrame"
+        },
+        {
+          "id": "DeleteAfterStorageFailure",
+          "edits": [
+            {
+              "old": "LET doDelete == d=\"allow\" /\\ durable /\\ CanDelete",
+              "new": "LET doDelete == d=\"allow\" /\\ CanDelete",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalFrame"
+        }
+      ]
     }
   ]
 }

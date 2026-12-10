@@ -1,0 +1,53 @@
+// Reads behind the AWS Certificate Manager certificate panel. GetCertificate
+// returns public PEM text only. The console never calls ExportCertificate, and
+// this module refuses any response that holds something other than the
+// expected CERTIFICATE blocks, so it never offers a private key for download.
+export const acmCertificateOperations = ['GetCertificate'];
+
+const day = 86400000;
+
+// pemBlockCount counts the PEM blocks of one label in a text made only of
+// such blocks, and returns 0 for any other text.
+export function pemBlockCount(text, label) {
+  if (typeof text !== 'string') return 0;
+  const block = new RegExp('-----BEGIN ' + label + '-----\\n(?:[A-Za-z0-9+/=]+\\n)+-----END ' + label + '-----', 'g');
+  const found = text.match(block) || [];
+  return found.length && found.join('\n') === text.trim() ? found.length : 0;
+}
+
+function certificateId(arn) {
+  const id = typeof arn === 'string' ? arn.split(':certificate/')[1] : '';
+  return /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id || '') ? id : '';
+}
+
+// acmCertificateRead fetches the certificate or its chain and names the file it
+// is saved as. kind is certificate or chain.
+export async function acmCertificateRead(request, service, region, arn, kind, signal) {
+  const member = {certificate: 'Certificate', chain: 'CertificateChain'}[Object.hasOwn({certificate: 1, chain: 1}, kind) ? kind : ''];
+  const id = certificateId(arn);
+  if (!member || !id) throw Error('Unknown AWS Certificate Manager read.');
+  const response = await request('/', {
+    method: 'POST', signal, redirect: 'error',
+    headers: {'Content-Type': 'application/x-amz-json-' + service.jsonVersion, 'X-Simulator-Region': region,
+      'X-Amz-Target': service.targetPrefix + '.GetCertificate'},
+    body: JSON.stringify({CertificateArn: arn}),
+  });
+  const output = await response.json();
+  if (!response.ok) throw Error(output.message || output.__type || String(response.status));
+  const text = output[member];
+  if (kind === 'chain' && text === undefined) throw Error('This certificate has no certificate chain.');
+  const count = pemBlockCount(text, 'CERTIFICATE');
+  if (!count || kind === 'certificate' && count !== 1) throw Error('Invalid AWS Certificate Manager response.');
+  return {name: id + (kind === 'chain' ? '-chain.pem' : '.pem'), text: text.trim() + '\n'};
+}
+
+// certificateValidity projects the status and the validity window from a
+// DescribeCertificate result. The JSON protocol carries epoch seconds.
+export function certificateValidity(detail, now) {
+  const time = value => typeof value === 'number' && Number.isFinite(value) ? Math.round(value * 1000) : null;
+  const notBefore = time(detail?.NotBefore), notAfter = time(detail?.NotAfter);
+  const status = typeof detail?.Status === 'string' ? detail.Status : '';
+  if (notBefore === null || notAfter === null) return {status, issued: false};
+  return {status, issued: true, notBefore, notAfter, expired: now > notAfter,
+    remainingDays: now > notAfter ? 0 : Math.floor((notAfter - now) / day)};
+}

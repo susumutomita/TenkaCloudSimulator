@@ -984,6 +984,12 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 			return nil, err
 		}
 	}
+	var certificate *acmMaterial
+	if r.Service == "acm" {
+		if certificate, err = q.acmIssue(&r); err != nil {
+			return nil, err
+		}
+	}
 	token, _ := q.input[tokenMember].(string)
 	request := fingerprint(q.input, tokenMember)
 	tx, err := q.beginMutation()
@@ -1072,6 +1078,14 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 	}
 	if authorityKey != nil {
 		if err := authorityKey.store(tx, r.ARN); err != nil {
+			return nil, err
+		}
+	}
+	if certificate != nil {
+		if err := pcaUnchanged(tx, *certificate.authority, "InvalidParameterException"); err != nil {
+			return nil, err
+		}
+		if err := certificate.store(tx, r.ARN); err != nil {
 			return nil, err
 		}
 	}
@@ -1563,6 +1577,9 @@ func (q *request) list() (map[string]any, error) {
 	for member := range q.op.Filters {
 		consumed[member] = true
 	}
+	if q.b.spec.Model == "acm" {
+		consumed["Includes"], consumed["CertificateStatuses"] = true, true
+	}
 	if err := q.rejectUnconsumed(consumed); err != nil {
 		return nil, err
 	}
@@ -1604,6 +1621,9 @@ func (q *request) list() (map[string]any, error) {
 	filtered := rows[:0]
 	for _, r := range rows {
 		if mskClusters && !strings.HasPrefix(r.Name, prefix) {
+			continue
+		}
+		if q.b.spec.Model == "acm" && !acmListed(r.Document, q.input) {
 			continue
 		}
 		keep := true
@@ -1748,6 +1768,9 @@ func (q *request) responseDocument(res *Resource, r row, shapeName string) map[s
 	}
 	if q.b.spec.Model == "acm-pca" {
 		doc["Status"] = pcaStatus(doc, q.now())
+	}
+	if q.b.spec.Model == "acm" && shapeName == "CertificateSummary" {
+		acmSummarize(doc)
 	}
 	// ApplicationTag identifies an application group. The supported plain and
 	// query groups expose their ordinary tags through the tag operations.
