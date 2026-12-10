@@ -18,21 +18,21 @@
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "01350c656f935de67aeeacd14e28414bffce9b29826c8259ecab91d9d58307c4",
+      "sha256": "75bf66ae5773ffc9e847f977e88c879acc1bba52e8ae3a5d007949467e4e1de8",
       "disposition": "documentation",
       "reason": "#73: Regenerated service table with the new Managed Service for Apache Flink row.",
       "models": []
     },
     {
       "path": "docs/aws-managed-flink.md",
-      "sha256": "236d35fd085f3c7044dbbe751610bbc0b75930e9ca5eebc14e3550f520a79e1a",
+      "sha256": "96ade07d26dfd77f939a41beca3332e66f7143e3b14e494ad15b162525e585a5",
       "disposition": "documentation",
       "reason": "#73: Documents the Flink operations, rules, refusals, limits and what could not be verified.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "b90aaa70b2d9911bcac1f79f87e9ef7ecc3262fb2797cc16966896a3b1f7b017",
+      "sha256": "b47ec1f66f8ae730368a04b6bb35317f05d7420afc3ddaa7abe9ac619b1c504d",
       "disposition": "documentation",
       "reason": "#73: Adds one paragraph on the Flink application control plane.",
       "models": []
@@ -62,7 +62,7 @@
     },
     {
       "path": "formal/ManagedFlinkApplications.tla",
-      "sha256": "6569c18b51bc08ba856a8925b7a9b3c8976abde744f7edb76eb903b32f2fdcea",
+      "sha256": "d7e082699eeb4d28a7bee8b9860691fa987ae27aa8a03b8c5655e4d466d66321",
       "disposition": "modeled",
       "reason": "#73: Implements, tests or generates the Flink application, version and tag workflow checked by ManagedFlinkApplications; the wire, SQLite, tags, pagination and console are covered by native, fixture, console and SDK tests.",
       "models": [
@@ -811,7 +811,7 @@
     },
     {
       "path": "internal/aws/catalog/flink.go",
-      "sha256": "e1e8341dc9cd4f041f91425906fc8647d89d465d48ac07ba20e6cdd1dfd8679c",
+      "sha256": "e7a35edf83beed9ed868db9e1e4771213d5a750c480bbd407143951abdb1bde0",
       "disposition": "modeled",
       "reason": "#73: Implements, tests or generates the Flink application, version and tag workflow checked by ManagedFlinkApplications; the wire, SQLite, tags, pagination and console are covered by native, fixture, console and SDK tests.",
       "models": [
@@ -834,7 +834,7 @@
     },
     {
       "path": "internal/aws/catalog/flink_test.go",
-      "sha256": "ac373507c7278bcea28062c4c45103c6c34d8a8c8fa805bc767fcbbecf5063ad",
+      "sha256": "3ac844f1723bd38a081eddb5e17e293df0e885a4f07847908ec0d18e19b168d2",
       "disposition": "modeled",
       "reason": "#73: Implements, tests or generates the Flink application, version and tag workflow checked by ManagedFlinkApplications; the wire, SQLite, tags, pagination and console are covered by native, fixture, console and SDK tests.",
       "models": [
@@ -2159,7 +2159,7 @@
     },
     {
       "path": "internal/aws/catalog/services_analytics2.go",
-      "sha256": "eaa8b9f9660d02047855be43f155fe5d5be68d1b3e559382c95d9856f64b2fc9",
+      "sha256": "7d12004b511b2329f2693549079034ab68ed5207b93fa6afd9a4ab9d8ccab6f0",
       "disposition": "modeled",
       "reason": "#73: Implements, tests or generates the Flink application, version and tag workflow checked by ManagedFlinkApplications; the wire, SQLite, tags, pagination and console are covered by native, fixture, console and SDK tests.",
       "models": [
@@ -2448,14 +2448,14 @@
     },
     {
       "path": "internal/server/apidocs/catalog/kinesisanalyticsv2.json",
-      "sha256": "17c3dfc1178a66c979b60fa9b20bcb7bc27680f7492d2f35f192924a1c22be5a",
+      "sha256": "1fc09309c345a59888a53e7eaaa946bcbfef21af7de0e7046035e47fba5fcf00",
       "disposition": "presentation",
       "reason": "#73: Flink console panel, its generated bundle or the generated local Scalar reference; the navigation ledger entry for the new model.",
       "models": []
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "6105c8265713337d480b0366e98bc1546ba38e1e49f5edcbbc414da67da308a3",
+      "sha256": "8cc82e396f2f6ce6a9c316406be4046f85c682214ee4c6e16fb8cc5bd6102248",
       "disposition": "modeled",
       "reason": "#73: Implements, tests or generates the Flink application, version and tag workflow checked by ManagedFlinkApplications; the wire, SQLite, tags, pagination and console are covered by native, fixture, console and SDK tests.",
       "models": [
@@ -3655,7 +3655,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "aef2b493da4c1f85c074d36d3d046071645ebfc4d64dd22180407aac57977fd6",
+      "sha256": "01418c47a389158b588e636df903af8334c1b3b25294507cda33581f1c4b4384",
       "disposition": "modeled",
       "reason": "#73: Implements, tests or generates the Flink application, version and tag workflow checked by ManagedFlinkApplications; the wire, SQLite, tags, pagination and console are covered by native, fixture, console and SDK tests.",
       "models": [
@@ -4082,7 +4082,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "3031d54e37cfdc9bba85f4511c90ffca334bddb4009941aee5f297f4d98755d8",
+      "sha256": "af470f5e23e04792faed9a77d4fa2ec9b0cd575f95ee5e996a1b153f0f39a695",
       "disposition": "modeled",
       "reason": "#73: Implements, tests or generates the Flink application, version and tag workflow checked by ManagedFlinkApplications; the wire, SQLite, tags, pagination and console are covered by native, fixture, console and SDK tests.",
       "models": [
@@ -5036,14 +5036,14 @@
     },
     {
       "path": "tools/console/src/flink-applications.mjs",
-      "sha256": "694b8cdfd74ffc624326977a870565397ffcc60e346b0e8fcbbf58135ec80d52",
+      "sha256": "007c686638d8d6c4a2eafd28a56ca303dbddf946ed55339adb694d24da361b90",
       "disposition": "presentation",
       "reason": "#73: Flink console panel, its generated bundle or the generated local Scalar reference; the navigation ledger entry for the new model.",
       "models": []
     },
     {
       "path": "tools/console/test/flink-applications.test.mjs",
-      "sha256": "c2070a83a66c35ff99e0f2ad8946a00f1c1a918d8f77fc149d0310981c9f0f5e",
+      "sha256": "e9a225aec432b9ca9eaeb123e190b96699c122d7d583c59b442a76ed889e2fbc",
       "disposition": "presentation",
       "reason": "#73: Flink console panel, its generated bundle or the generated local Scalar reference; the navigation ledger entry for the new model.",
       "models": []
