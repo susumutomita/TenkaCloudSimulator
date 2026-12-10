@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
@@ -251,17 +252,14 @@ func (q *request) lmHardLimit(tx *sql.Tx, config row) error {
 	return nil
 }
 
+// lmInt reads a stored number; stored documents decode numbers as json.Number.
 func lmInt(value any) (int64, bool) {
-	switch n := stored(value).(type) {
-	case int64:
-		return n, true
-	case float64:
-		return int64(n), n == float64(int64(n))
-	case interface{ Int64() (int64, error) }:
-		v, err := n.Int64()
-		return v, err == nil
+	n, ok := value.(json.Number)
+	if !ok {
+		return 0, false
 	}
-	return 0, false
+	v, err := n.Int64()
+	return v, err == nil
 }
 
 func lmConsumed(q *request, db querier, configuration string) (int64, error) {
