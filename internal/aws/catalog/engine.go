@@ -66,6 +66,8 @@ type Config struct {
 	// ValidateRDSPrivatePostgres is optional trusted native EC2 composition.
 	// Run only for authorized, explicitly private standalone PostgreSQL writes.
 	ValidateRDSPrivatePostgres func(context.Context, *sql.Tx, RDSPrivatePostgresRefs) error
+	// EMR is trusted native IAM and S3 composition for EMR clusters and S3DistCp steps.
+	EMR *EMRBridge
 	// ValidatePCS checks the subnets, security groups and instance profile of a
 	// PCS write in the native EC2 and IAM stores, inside the writing transaction.
 	ValidatePCS func(context.Context, *sql.Tx, PCSReferences) error
@@ -131,6 +133,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec != nil && spec.Model == "events" {
 			if _, err := db.Exec(eventsSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec != nil && spec.Model == "emr" {
+			if _, err := db.Exec(emrSchema); err != nil {
 				return nil, err
 			}
 		}

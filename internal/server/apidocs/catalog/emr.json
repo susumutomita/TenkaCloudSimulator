@@ -1,6 +1,98 @@
 {
  "components": {
   "schemas": {
+   "AddJobFlowStepsInput": {
+    "additionalProperties": false,
+    "properties": {
+     "ExecutionRoleArn": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     },
+     "JobFlowId": {
+      "maxLength": 256,
+      "minLength": 0,
+      "type": "string"
+     },
+     "Steps": {
+      "items": {
+       "$ref": "#/components/schemas/StepConfig"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "JobFlowId",
+     "Steps"
+    ],
+    "type": "object"
+   },
+   "AddJobFlowStepsOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "StepIds": {
+      "items": {
+       "maxLength": 256,
+       "minLength": 0,
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "Application": {
+    "additionalProperties": false,
+    "properties": {
+     "AdditionalInfo": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "Args": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "Name": {
+      "type": "string"
+     },
+     "Version": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "AutoScalingPolicy": {
+    "additionalProperties": false,
+    "properties": {
+     "Constraints": {
+      "$ref": "#/components/schemas/ScalingConstraints"
+     },
+     "Rules": {
+      "items": {
+       "$ref": "#/components/schemas/ScalingRule"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "Constraints",
+     "Rules"
+    ],
+    "type": "object"
+   },
+   "AutoTerminationPolicy": {
+    "additionalProperties": false,
+    "properties": {
+     "IdleTimeout": {
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
    "BlockPublicAccessConfiguration": {
     "additionalProperties": false,
     "properties": {
@@ -39,6 +131,515 @@
      "CreationDateTime",
      "CreatedByArn"
     ],
+    "type": "object"
+   },
+   "BootstrapActionConfig": {
+    "additionalProperties": false,
+    "properties": {
+     "Name": {
+      "maxLength": 256,
+      "minLength": 0,
+      "type": "string"
+     },
+     "ScriptBootstrapAction": {
+      "$ref": "#/components/schemas/ScriptBootstrapActionConfig"
+     }
+    },
+    "required": [
+     "Name",
+     "ScriptBootstrapAction"
+    ],
+    "type": "object"
+   },
+   "CancelStepsInfo": {
+    "additionalProperties": false,
+    "properties": {
+     "Reason": {
+      "type": "string"
+     },
+     "Status": {
+      "enum": [
+       "SUBMITTED",
+       "FAILED"
+      ],
+      "type": "string"
+     },
+     "StepId": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "CancelStepsInput": {
+    "additionalProperties": false,
+    "properties": {
+     "ClusterId": {
+      "maxLength": 256,
+      "minLength": 0,
+      "type": "string"
+     },
+     "StepCancellationOption": {
+      "enum": [
+       "SEND_INTERRUPT",
+       "TERMINATE_PROCESS"
+      ],
+      "type": "string"
+     },
+     "StepIds": {
+      "items": {
+       "maxLength": 256,
+       "minLength": 0,
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "ClusterId",
+     "StepIds"
+    ],
+    "type": "object"
+   },
+   "CancelStepsOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "CancelStepsInfoList": {
+      "items": {
+       "$ref": "#/components/schemas/CancelStepsInfo"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "CloudWatchAlarmDefinition": {
+    "additionalProperties": false,
+    "properties": {
+     "ComparisonOperator": {
+      "enum": [
+       "GREATER_THAN_OR_EQUAL",
+       "GREATER_THAN",
+       "LESS_THAN",
+       "LESS_THAN_OR_EQUAL"
+      ],
+      "type": "string"
+     },
+     "Dimensions": {
+      "items": {
+       "$ref": "#/components/schemas/MetricDimension"
+      },
+      "type": "array"
+     },
+     "EvaluationPeriods": {
+      "type": "integer"
+     },
+     "MetricName": {
+      "type": "string"
+     },
+     "Namespace": {
+      "type": "string"
+     },
+     "Period": {
+      "type": "integer"
+     },
+     "Statistic": {
+      "enum": [
+       "SAMPLE_COUNT",
+       "AVERAGE",
+       "SUM",
+       "MINIMUM",
+       "MAXIMUM"
+      ],
+      "type": "string"
+     },
+     "Threshold": {
+      "minimum": 0,
+      "type": "number"
+     },
+     "Unit": {
+      "enum": [
+       "NONE",
+       "SECONDS",
+       "MICRO_SECONDS",
+       "MILLI_SECONDS",
+       "BYTES",
+       "KILO_BYTES",
+       "MEGA_BYTES",
+       "GIGA_BYTES",
+       "TERA_BYTES",
+       "BITS",
+       "KILO_BITS",
+       "MEGA_BITS",
+       "GIGA_BITS",
+       "TERA_BITS",
+       "PERCENT",
+       "COUNT",
+       "BYTES_PER_SECOND",
+       "KILO_BYTES_PER_SECOND",
+       "MEGA_BYTES_PER_SECOND",
+       "GIGA_BYTES_PER_SECOND",
+       "TERA_BYTES_PER_SECOND",
+       "BITS_PER_SECOND",
+       "KILO_BITS_PER_SECOND",
+       "MEGA_BITS_PER_SECOND",
+       "GIGA_BITS_PER_SECOND",
+       "TERA_BITS_PER_SECOND",
+       "COUNT_PER_SECOND"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "ComparisonOperator",
+     "MetricName",
+     "Period",
+     "Threshold"
+    ],
+    "type": "object"
+   },
+   "CloudWatchLogConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "Enabled": {
+      "type": "boolean"
+     },
+     "EncryptionKeyArn": {
+      "maxLength": 10280,
+      "minLength": 0,
+      "type": "string"
+     },
+     "LogGroupName": {
+      "maxLength": 10280,
+      "minLength": 0,
+      "type": "string"
+     },
+     "LogStreamNamePrefix": {
+      "maxLength": 10280,
+      "minLength": 0,
+      "type": "string"
+     },
+     "LogTypes": {
+      "additionalProperties": {
+       "items": {
+        "maxLength": 10280,
+        "minLength": 0,
+        "type": "string"
+       },
+       "type": "array"
+      },
+      "type": "object"
+     }
+    },
+    "required": [
+     "Enabled"
+    ],
+    "type": "object"
+   },
+   "Cluster": {
+    "additionalProperties": false,
+    "properties": {
+     "Applications": {
+      "items": {
+       "$ref": "#/components/schemas/Application"
+      },
+      "type": "array"
+     },
+     "AutoScalingRole": {
+      "maxLength": 10280,
+      "minLength": 0,
+      "type": "string"
+     },
+     "AutoTerminate": {
+      "type": "boolean"
+     },
+     "ClusterArn": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     },
+     "Configurations": {
+      "items": {
+       "$ref": "#/components/schemas/Configuration"
+      },
+      "type": "array"
+     },
+     "CustomAmiId": {
+      "maxLength": 256,
+      "minLength": 0,
+      "type": "string"
+     },
+     "EbsRootVolumeIops": {
+      "type": "integer"
+     },
+     "EbsRootVolumeSize": {
+      "type": "integer"
+     },
+     "EbsRootVolumeThroughput": {
+      "type": "integer"
+     },
+     "Ec2InstanceAttributes": {
+      "$ref": "#/components/schemas/Ec2InstanceAttributes"
+     },
+     "ExtendedSupport": {
+      "type": "boolean"
+     },
+     "Id": {
+      "type": "string"
+     },
+     "InstanceCollectionType": {
+      "enum": [
+       "INSTANCE_FLEET",
+       "INSTANCE_GROUP"
+      ],
+      "type": "string"
+     },
+     "KerberosAttributes": {
+      "$ref": "#/components/schemas/KerberosAttributes"
+     },
+     "LogEncryptionKmsKeyId": {
+      "type": "string"
+     },
+     "LogUri": {
+      "type": "string"
+     },
+     "MasterPublicDnsName": {
+      "type": "string"
+     },
+     "MonitoringConfiguration": {
+      "$ref": "#/components/schemas/MonitoringConfiguration"
+     },
+     "Name": {
+      "type": "string"
+     },
+     "NormalizedInstanceHours": {
+      "type": "integer"
+     },
+     "OSReleaseLabel": {
+      "type": "string"
+     },
+     "OutpostArn": {
+      "maxLength": 2048,
+      "minLength": 0,
+      "type": "string"
+     },
+     "PlacementGroups": {
+      "items": {
+       "$ref": "#/components/schemas/PlacementGroupConfig"
+      },
+      "type": "array"
+     },
+     "ReleaseLabel": {
+      "type": "string"
+     },
+     "RepoUpgradeOnBoot": {
+      "enum": [
+       "SECURITY",
+       "NONE"
+      ],
+      "type": "string"
+     },
+     "RequestedAmiVersion": {
+      "type": "string"
+     },
+     "RunningAmiVersion": {
+      "type": "string"
+     },
+     "ScaleDownBehavior": {
+      "enum": [
+       "TERMINATE_AT_INSTANCE_HOUR",
+       "TERMINATE_AT_TASK_COMPLETION"
+      ],
+      "type": "string"
+     },
+     "SecurityConfiguration": {
+      "maxLength": 10280,
+      "minLength": 0,
+      "type": "string"
+     },
+     "ServiceRole": {
+      "type": "string"
+     },
+     "Status": {
+      "$ref": "#/components/schemas/ClusterStatus"
+     },
+     "StepConcurrencyLevel": {
+      "type": "integer"
+     },
+     "Tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "type": "array"
+     },
+     "TerminationProtected": {
+      "type": "boolean"
+     },
+     "UnhealthyNodeReplacement": {
+      "type": "boolean"
+     },
+     "VisibleToAllUsers": {
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "ClusterStateChangeReason": {
+    "additionalProperties": false,
+    "properties": {
+     "Code": {
+      "enum": [
+       "INTERNAL_ERROR",
+       "VALIDATION_ERROR",
+       "INSTANCE_FAILURE",
+       "INSTANCE_FLEET_TIMEOUT",
+       "BOOTSTRAP_FAILURE",
+       "USER_REQUEST",
+       "STEP_FAILURE",
+       "ALL_STEPS_COMPLETED"
+      ],
+      "type": "string"
+     },
+     "Message": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ClusterStatus": {
+    "additionalProperties": false,
+    "properties": {
+     "ErrorDetails": {
+      "items": {
+       "$ref": "#/components/schemas/ErrorDetail"
+      },
+      "type": "array"
+     },
+     "State": {
+      "enum": [
+       "STARTING",
+       "BOOTSTRAPPING",
+       "RUNNING",
+       "WAITING",
+       "TERMINATING",
+       "TERMINATED",
+       "TERMINATED_WITH_ERRORS"
+      ],
+      "type": "string"
+     },
+     "StateChangeReason": {
+      "$ref": "#/components/schemas/ClusterStateChangeReason"
+     },
+     "Timeline": {
+      "$ref": "#/components/schemas/ClusterTimeline"
+     }
+    },
+    "type": "object"
+   },
+   "ClusterSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "ClusterArn": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     },
+     "Id": {
+      "type": "string"
+     },
+     "Name": {
+      "type": "string"
+     },
+     "NormalizedInstanceHours": {
+      "type": "integer"
+     },
+     "OutpostArn": {
+      "maxLength": 2048,
+      "minLength": 0,
+      "type": "string"
+     },
+     "Status": {
+      "$ref": "#/components/schemas/ClusterStatus"
+     }
+    },
+    "type": "object"
+   },
+   "ClusterTimeline": {
+    "additionalProperties": false,
+    "properties": {
+     "CreationDateTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "EndDateTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "ReadyDateTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     }
+    },
+    "type": "object"
+   },
+   "ComputeLimits": {
+    "additionalProperties": false,
+    "properties": {
+     "MaximumCapacityUnits": {
+      "type": "integer"
+     },
+     "MaximumCoreCapacityUnits": {
+      "type": "integer"
+     },
+     "MaximumOnDemandCapacityUnits": {
+      "type": "integer"
+     },
+     "MinimumCapacityUnits": {
+      "type": "integer"
+     },
+     "UnitType": {
+      "enum": [
+       "InstanceFleetUnits",
+       "Instances",
+       "VCPU"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "UnitType",
+     "MinimumCapacityUnits",
+     "MaximumCapacityUnits"
+    ],
+    "type": "object"
+   },
+   "Configuration": {
+    "additionalProperties": false,
+    "properties": {
+     "Classification": {
+      "type": "string"
+     },
+     "Configurations": {
+      "items": {
+       "$ref": "#/components/schemas/Configuration"
+      },
+      "type": "array"
+     },
+     "Properties": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "type": "object"
+     }
+    },
     "type": "object"
    },
    "CreateSecurityConfigurationInput": {
@@ -100,6 +701,27 @@
     "properties": {},
     "type": "object"
    },
+   "DescribeClusterInput": {
+    "additionalProperties": false,
+    "properties": {
+     "ClusterId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "ClusterId"
+    ],
+    "type": "object"
+   },
+   "DescribeClusterOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "Cluster": {
+      "$ref": "#/components/schemas/Cluster"
+     }
+    },
+    "type": "object"
+   },
    "DescribeSecurityConfigurationInput": {
     "additionalProperties": false,
     "properties": {
@@ -135,6 +757,152 @@
     },
     "type": "object"
    },
+   "DescribeStepInput": {
+    "additionalProperties": false,
+    "properties": {
+     "ClusterId": {
+      "type": "string"
+     },
+     "StepId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "ClusterId",
+     "StepId"
+    ],
+    "type": "object"
+   },
+   "DescribeStepOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "Step": {
+      "$ref": "#/components/schemas/Step"
+     }
+    },
+    "type": "object"
+   },
+   "EbsBlockDeviceConfig": {
+    "additionalProperties": false,
+    "properties": {
+     "VolumeSpecification": {
+      "$ref": "#/components/schemas/VolumeSpecification"
+     },
+     "VolumesPerInstance": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "VolumeSpecification"
+    ],
+    "type": "object"
+   },
+   "EbsConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "EbsBlockDeviceConfigs": {
+      "items": {
+       "$ref": "#/components/schemas/EbsBlockDeviceConfig"
+      },
+      "type": "array"
+     },
+     "EbsOptimized": {
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "Ec2InstanceAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "AdditionalMasterSecurityGroups": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "AdditionalSlaveSecurityGroups": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "Ec2AvailabilityZone": {
+      "type": "string"
+     },
+     "Ec2KeyName": {
+      "type": "string"
+     },
+     "Ec2SubnetId": {
+      "type": "string"
+     },
+     "EmrManagedMasterSecurityGroup": {
+      "type": "string"
+     },
+     "EmrManagedSlaveSecurityGroup": {
+      "type": "string"
+     },
+     "IamInstanceProfile": {
+      "type": "string"
+     },
+     "RequestedEc2AvailabilityZones": {
+      "items": {
+       "maxLength": 256,
+       "minLength": 0,
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "RequestedEc2SubnetIds": {
+      "items": {
+       "maxLength": 256,
+       "minLength": 0,
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "ServiceAccessSecurityGroup": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ErrorDetail": {
+    "additionalProperties": false,
+    "properties": {
+     "ErrorCode": {
+      "type": "string"
+     },
+     "ErrorData": {
+      "items": {
+       "additionalProperties": {
+        "type": "string"
+       },
+       "type": "object"
+      },
+      "type": "array"
+     },
+     "ErrorMessage": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "FailureDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "LogFile": {
+      "type": "string"
+     },
+     "Message": {
+      "type": "string"
+     },
+     "Reason": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "GetBlockPublicAccessConfigurationInput": {
     "additionalProperties": false,
     "properties": {},
@@ -156,6 +924,441 @@
     ],
     "type": "object"
    },
+   "HadoopJarStepConfig": {
+    "additionalProperties": false,
+    "properties": {
+     "Args": {
+      "items": {
+       "maxLength": 10280,
+       "minLength": 0,
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "Jar": {
+      "maxLength": 10280,
+      "minLength": 0,
+      "type": "string"
+     },
+     "MainClass": {
+      "maxLength": 10280,
+      "minLength": 0,
+      "type": "string"
+     },
+     "Properties": {
+      "items": {
+       "$ref": "#/components/schemas/KeyValue"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "Jar"
+    ],
+    "type": "object"
+   },
+   "HadoopStepConfig": {
+    "additionalProperties": false,
+    "properties": {
+     "Args": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "Jar": {
+      "type": "string"
+     },
+     "MainClass": {
+      "type": "string"
+     },
+     "Properties": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "type": "object"
+     }
+    },
+    "type": "object"
+   },
+   "InstanceFleetConfig": {
+    "additionalProperties": false,
+    "properties": {
+     "Context": {
+      "maxLength": 256,
+      "minLength": 0,
+      "type": "string"
+     },
+     "InstanceFleetType": {
+      "enum": [
+       "MASTER",
+       "CORE",
+       "TASK"
+      ],
+      "type": "string"
+     },
+     "InstanceTypeConfigs": {
+      "items": {
+       "$ref": "#/components/schemas/InstanceTypeConfig"
+      },
+      "type": "array"
+     },
+     "LaunchSpecifications": {
+      "$ref": "#/components/schemas/InstanceFleetProvisioningSpecifications"
+     },
+     "Name": {
+      "maxLength": 256,
+      "minLength": 0,
+      "type": "string"
+     },
+     "ResizeSpecifications": {
+      "$ref": "#/components/schemas/InstanceFleetResizingSpecifications"
+     },
+     "TargetOnDemandCapacity": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "TargetSpotCapacity": {
+      "minimum": 0,
+      "type": "integer"
+     }
+    },
+    "required": [
+     "InstanceFleetType"
+    ],
+    "type": "object"
+   },
+   "InstanceFleetProvisioningSpecifications": {
+    "additionalProperties": false,
+    "properties": {
+     "OnDemandSpecification": {
+      "$ref": "#/components/schemas/OnDemandProvisioningSpecification"
+     },
+     "SpotSpecification": {
+      "$ref": "#/components/schemas/SpotProvisioningSpecification"
+     }
+    },
+    "type": "object"
+   },
+   "InstanceFleetResizingSpecifications": {
+    "additionalProperties": false,
+    "properties": {
+     "OnDemandResizeSpecification": {
+      "$ref": "#/components/schemas/OnDemandResizingSpecification"
+     },
+     "SpotResizeSpecification": {
+      "$ref": "#/components/schemas/SpotResizingSpecification"
+     }
+    },
+    "type": "object"
+   },
+   "InstanceGroupConfig": {
+    "additionalProperties": false,
+    "properties": {
+     "AutoScalingPolicy": {
+      "$ref": "#/components/schemas/AutoScalingPolicy"
+     },
+     "BidPrice": {
+      "maxLength": 256,
+      "minLength": 0,
+      "type": "string"
+     },
+     "Configurations": {
+      "items": {
+       "$ref": "#/components/schemas/Configuration"
+      },
+      "type": "array"
+     },
+     "CustomAmiId": {
+      "maxLength": 256,
+      "minLength": 0,
+      "type": "string"
+     },
+     "EbsConfiguration": {
+      "$ref": "#/components/schemas/EbsConfiguration"
+     },
+     "InstanceCount": {
+      "type": "integer"
+     },
+     "InstanceRole": {
+      "enum": [
+       "MASTER",
+       "CORE",
+       "TASK"
+      ],
+      "type": "string"
+     },
+     "InstanceType": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Market": {
+      "enum": [
+       "ON_DEMAND",
+       "SPOT"
+      ],
+      "type": "string"
+     },
+     "Name": {
+      "maxLength": 256,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "required": [
+     "InstanceRole",
+     "InstanceType",
+     "InstanceCount"
+    ],
+    "type": "object"
+   },
+   "InstanceTypeConfig": {
+    "additionalProperties": false,
+    "properties": {
+     "BidPrice": {
+      "maxLength": 256,
+      "minLength": 0,
+      "type": "string"
+     },
+     "BidPriceAsPercentageOfOnDemandPrice": {
+      "minimum": 0,
+      "type": "number"
+     },
+     "Configurations": {
+      "items": {
+       "$ref": "#/components/schemas/Configuration"
+      },
+      "type": "array"
+     },
+     "CustomAmiId": {
+      "maxLength": 256,
+      "minLength": 0,
+      "type": "string"
+     },
+     "EbsConfiguration": {
+      "$ref": "#/components/schemas/EbsConfiguration"
+     },
+     "InstanceType": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Priority": {
+      "minimum": 0,
+      "type": "number"
+     },
+     "WeightedCapacity": {
+      "minimum": 0,
+      "type": "integer"
+     }
+    },
+    "required": [
+     "InstanceType"
+    ],
+    "type": "object"
+   },
+   "JobFlowInstancesConfig": {
+    "additionalProperties": false,
+    "properties": {
+     "AdditionalMasterSecurityGroups": {
+      "items": {
+       "maxLength": 256,
+       "minLength": 0,
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "AdditionalSlaveSecurityGroups": {
+      "items": {
+       "maxLength": 256,
+       "minLength": 0,
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "Ec2KeyName": {
+      "maxLength": 256,
+      "minLength": 0,
+      "type": "string"
+     },
+     "Ec2SubnetId": {
+      "maxLength": 256,
+      "minLength": 0,
+      "type": "string"
+     },
+     "Ec2SubnetIds": {
+      "items": {
+       "maxLength": 256,
+       "minLength": 0,
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "EmrManagedMasterSecurityGroup": {
+      "maxLength": 256,
+      "minLength": 0,
+      "type": "string"
+     },
+     "EmrManagedSlaveSecurityGroup": {
+      "maxLength": 256,
+      "minLength": 0,
+      "type": "string"
+     },
+     "HadoopVersion": {
+      "maxLength": 256,
+      "minLength": 0,
+      "type": "string"
+     },
+     "InstanceCount": {
+      "type": "integer"
+     },
+     "InstanceFleets": {
+      "items": {
+       "$ref": "#/components/schemas/InstanceFleetConfig"
+      },
+      "type": "array"
+     },
+     "InstanceGroups": {
+      "items": {
+       "$ref": "#/components/schemas/InstanceGroupConfig"
+      },
+      "type": "array"
+     },
+     "KeepJobFlowAliveWhenNoSteps": {
+      "type": "boolean"
+     },
+     "MasterInstanceType": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Placement": {
+      "$ref": "#/components/schemas/PlacementType"
+     },
+     "ServiceAccessSecurityGroup": {
+      "maxLength": 256,
+      "minLength": 0,
+      "type": "string"
+     },
+     "SlaveInstanceType": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "TerminationProtected": {
+      "type": "boolean"
+     },
+     "UnhealthyNodeReplacement": {
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "KerberosAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "ADDomainJoinPassword": {
+      "maxLength": 256,
+      "minLength": 0,
+      "type": "string"
+     },
+     "ADDomainJoinUser": {
+      "maxLength": 256,
+      "minLength": 0,
+      "type": "string"
+     },
+     "CrossRealmTrustPrincipalPassword": {
+      "maxLength": 256,
+      "minLength": 0,
+      "type": "string"
+     },
+     "KdcAdminPassword": {
+      "maxLength": 256,
+      "minLength": 0,
+      "type": "string"
+     },
+     "Realm": {
+      "maxLength": 256,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "required": [
+     "Realm",
+     "KdcAdminPassword"
+    ],
+    "type": "object"
+   },
+   "KeyValue": {
+    "additionalProperties": false,
+    "properties": {
+     "Key": {
+      "maxLength": 10280,
+      "minLength": 0,
+      "type": "string"
+     },
+     "Value": {
+      "maxLength": 10280,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListClustersInput": {
+    "additionalProperties": false,
+    "properties": {
+     "ClusterStates": {
+      "items": {
+       "enum": [
+        "STARTING",
+        "BOOTSTRAPPING",
+        "RUNNING",
+        "WAITING",
+        "TERMINATING",
+        "TERMINATED",
+        "TERMINATED_WITH_ERRORS"
+       ],
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "CreatedAfter": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "CreatedBefore": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "Marker": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListClustersOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "Clusters": {
+      "items": {
+       "$ref": "#/components/schemas/ClusterSummary"
+      },
+      "type": "array"
+     },
+     "Marker": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "ListSecurityConfigurationsInput": {
     "additionalProperties": false,
     "properties": {
@@ -174,6 +1377,209 @@
      "SecurityConfigurations": {
       "items": {
        "$ref": "#/components/schemas/SecurityConfigurationSummary"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "ListStepsInput": {
+    "additionalProperties": false,
+    "properties": {
+     "ClusterId": {
+      "type": "string"
+     },
+     "Marker": {
+      "type": "string"
+     },
+     "StepIds": {
+      "items": {
+       "maxLength": 10280,
+       "minLength": 0,
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "StepStates": {
+      "items": {
+       "enum": [
+        "PENDING",
+        "CANCEL_PENDING",
+        "RUNNING",
+        "COMPLETED",
+        "CANCELLED",
+        "FAILED",
+        "INTERRUPTED"
+       ],
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "ClusterId"
+    ],
+    "type": "object"
+   },
+   "ListStepsOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "Marker": {
+      "type": "string"
+     },
+     "Steps": {
+      "items": {
+       "$ref": "#/components/schemas/StepSummary"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "ManagedScalingPolicy": {
+    "additionalProperties": false,
+    "properties": {
+     "ComputeLimits": {
+      "$ref": "#/components/schemas/ComputeLimits"
+     },
+     "ScalingStrategy": {
+      "enum": [
+       "DEFAULT",
+       "ADVANCED"
+      ],
+      "type": "string"
+     },
+     "UtilizationPerformanceIndex": {
+      "maximum": 100,
+      "minimum": 1,
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "MetricDimension": {
+    "additionalProperties": false,
+    "properties": {
+     "Key": {
+      "type": "string"
+     },
+     "Value": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "MonitoringConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "CloudWatchLogConfiguration": {
+      "$ref": "#/components/schemas/CloudWatchLogConfiguration"
+     }
+    },
+    "type": "object"
+   },
+   "OnDemandCapacityReservationOptions": {
+    "additionalProperties": false,
+    "properties": {
+     "CapacityReservationPreference": {
+      "enum": [
+       "open",
+       "none"
+      ],
+      "type": "string"
+     },
+     "CapacityReservationResourceGroupArn": {
+      "maxLength": 256,
+      "minLength": 0,
+      "type": "string"
+     },
+     "UsageStrategy": {
+      "enum": [
+       "use-capacity-reservations-first"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "OnDemandProvisioningSpecification": {
+    "additionalProperties": false,
+    "properties": {
+     "AllocationStrategy": {
+      "enum": [
+       "lowest-price",
+       "prioritized"
+      ],
+      "type": "string"
+     },
+     "CapacityReservationOptions": {
+      "$ref": "#/components/schemas/OnDemandCapacityReservationOptions"
+     }
+    },
+    "required": [
+     "AllocationStrategy"
+    ],
+    "type": "object"
+   },
+   "OnDemandResizingSpecification": {
+    "additionalProperties": false,
+    "properties": {
+     "AllocationStrategy": {
+      "enum": [
+       "lowest-price",
+       "prioritized"
+      ],
+      "type": "string"
+     },
+     "CapacityReservationOptions": {
+      "$ref": "#/components/schemas/OnDemandCapacityReservationOptions"
+     },
+     "TimeoutDurationMinutes": {
+      "minimum": 0,
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "PlacementGroupConfig": {
+    "additionalProperties": false,
+    "properties": {
+     "InstanceRole": {
+      "enum": [
+       "MASTER",
+       "CORE",
+       "TASK"
+      ],
+      "type": "string"
+     },
+     "PlacementStrategy": {
+      "enum": [
+       "SPREAD",
+       "PARTITION",
+       "CLUSTER",
+       "NONE"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "InstanceRole"
+    ],
+    "type": "object"
+   },
+   "PlacementType": {
+    "additionalProperties": false,
+    "properties": {
+     "AvailabilityZone": {
+      "maxLength": 10280,
+      "minLength": 0,
+      "type": "string"
+     },
+     "AvailabilityZones": {
+      "items": {
+       "maxLength": 256,
+       "minLength": 0,
+       "type": "string"
       },
       "type": "array"
      }
@@ -216,6 +1622,297 @@
     "properties": {},
     "type": "object"
    },
+   "RunJobFlowInput": {
+    "additionalProperties": false,
+    "properties": {
+     "AdditionalInfo": {
+      "maxLength": 10280,
+      "minLength": 0,
+      "type": "string"
+     },
+     "AmiVersion": {
+      "maxLength": 256,
+      "minLength": 0,
+      "type": "string"
+     },
+     "Applications": {
+      "items": {
+       "$ref": "#/components/schemas/Application"
+      },
+      "type": "array"
+     },
+     "AutoScalingRole": {
+      "maxLength": 10280,
+      "minLength": 0,
+      "type": "string"
+     },
+     "AutoTerminationPolicy": {
+      "$ref": "#/components/schemas/AutoTerminationPolicy"
+     },
+     "BootstrapActions": {
+      "items": {
+       "$ref": "#/components/schemas/BootstrapActionConfig"
+      },
+      "type": "array"
+     },
+     "Configurations": {
+      "items": {
+       "$ref": "#/components/schemas/Configuration"
+      },
+      "type": "array"
+     },
+     "CustomAmiId": {
+      "maxLength": 256,
+      "minLength": 0,
+      "type": "string"
+     },
+     "EbsRootVolumeIops": {
+      "type": "integer"
+     },
+     "EbsRootVolumeSize": {
+      "type": "integer"
+     },
+     "EbsRootVolumeThroughput": {
+      "type": "integer"
+     },
+     "ExtendedSupport": {
+      "type": "boolean"
+     },
+     "Instances": {
+      "$ref": "#/components/schemas/JobFlowInstancesConfig"
+     },
+     "JobFlowRole": {
+      "maxLength": 10280,
+      "minLength": 0,
+      "type": "string"
+     },
+     "KerberosAttributes": {
+      "$ref": "#/components/schemas/KerberosAttributes"
+     },
+     "LogEncryptionKmsKeyId": {
+      "maxLength": 10280,
+      "minLength": 0,
+      "type": "string"
+     },
+     "LogUri": {
+      "maxLength": 10280,
+      "minLength": 0,
+      "type": "string"
+     },
+     "ManagedScalingPolicy": {
+      "$ref": "#/components/schemas/ManagedScalingPolicy"
+     },
+     "MonitoringConfiguration": {
+      "$ref": "#/components/schemas/MonitoringConfiguration"
+     },
+     "Name": {
+      "maxLength": 256,
+      "minLength": 0,
+      "type": "string"
+     },
+     "NewSupportedProducts": {
+      "items": {
+       "$ref": "#/components/schemas/SupportedProductConfig"
+      },
+      "type": "array"
+     },
+     "OSReleaseLabel": {
+      "maxLength": 256,
+      "minLength": 0,
+      "type": "string"
+     },
+     "PlacementGroupConfigs": {
+      "items": {
+       "$ref": "#/components/schemas/PlacementGroupConfig"
+      },
+      "type": "array"
+     },
+     "ReleaseLabel": {
+      "maxLength": 256,
+      "minLength": 0,
+      "type": "string"
+     },
+     "RepoUpgradeOnBoot": {
+      "enum": [
+       "SECURITY",
+       "NONE"
+      ],
+      "type": "string"
+     },
+     "ScaleDownBehavior": {
+      "enum": [
+       "TERMINATE_AT_INSTANCE_HOUR",
+       "TERMINATE_AT_TASK_COMPLETION"
+      ],
+      "type": "string"
+     },
+     "SecurityConfiguration": {
+      "maxLength": 10280,
+      "minLength": 0,
+      "type": "string"
+     },
+     "ServiceRole": {
+      "maxLength": 10280,
+      "minLength": 0,
+      "type": "string"
+     },
+     "StepConcurrencyLevel": {
+      "type": "integer"
+     },
+     "Steps": {
+      "items": {
+       "$ref": "#/components/schemas/StepConfig"
+      },
+      "type": "array"
+     },
+     "SupportedProducts": {
+      "items": {
+       "maxLength": 256,
+       "minLength": 0,
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "Tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "type": "array"
+     },
+     "VisibleToAllUsers": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "Name",
+     "Instances"
+    ],
+    "type": "object"
+   },
+   "RunJobFlowOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "ClusterArn": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     },
+     "JobFlowId": {
+      "maxLength": 256,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "S3MonitoringConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "EncryptionKeyArn": {
+      "maxLength": 10280,
+      "minLength": 0,
+      "type": "string"
+     },
+     "LogUri": {
+      "maxLength": 10280,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ScalingAction": {
+    "additionalProperties": false,
+    "properties": {
+     "Market": {
+      "enum": [
+       "ON_DEMAND",
+       "SPOT"
+      ],
+      "type": "string"
+     },
+     "SimpleScalingPolicyConfiguration": {
+      "$ref": "#/components/schemas/SimpleScalingPolicyConfiguration"
+     }
+    },
+    "required": [
+     "SimpleScalingPolicyConfiguration"
+    ],
+    "type": "object"
+   },
+   "ScalingConstraints": {
+    "additionalProperties": false,
+    "properties": {
+     "MaxCapacity": {
+      "type": "integer"
+     },
+     "MinCapacity": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "MinCapacity",
+     "MaxCapacity"
+    ],
+    "type": "object"
+   },
+   "ScalingRule": {
+    "additionalProperties": false,
+    "properties": {
+     "Action": {
+      "$ref": "#/components/schemas/ScalingAction"
+     },
+     "Description": {
+      "type": "string"
+     },
+     "Name": {
+      "type": "string"
+     },
+     "Trigger": {
+      "$ref": "#/components/schemas/ScalingTrigger"
+     }
+    },
+    "required": [
+     "Name",
+     "Action",
+     "Trigger"
+    ],
+    "type": "object"
+   },
+   "ScalingTrigger": {
+    "additionalProperties": false,
+    "properties": {
+     "CloudWatchAlarmDefinition": {
+      "$ref": "#/components/schemas/CloudWatchAlarmDefinition"
+     }
+    },
+    "required": [
+     "CloudWatchAlarmDefinition"
+    ],
+    "type": "object"
+   },
+   "ScriptBootstrapActionConfig": {
+    "additionalProperties": false,
+    "properties": {
+     "Args": {
+      "items": {
+       "maxLength": 10280,
+       "minLength": 0,
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "Path": {
+      "maxLength": 10280,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "required": [
+     "Path"
+    ],
+    "type": "object"
+   },
    "SecurityConfigurationSummary": {
     "additionalProperties": false,
     "properties": {
@@ -233,11 +1930,339 @@
      }
     },
     "type": "object"
+   },
+   "SimpleScalingPolicyConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "AdjustmentType": {
+      "enum": [
+       "CHANGE_IN_CAPACITY",
+       "PERCENT_CHANGE_IN_CAPACITY",
+       "EXACT_CAPACITY"
+      ],
+      "type": "string"
+     },
+     "CoolDown": {
+      "type": "integer"
+     },
+     "ScalingAdjustment": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "ScalingAdjustment"
+    ],
+    "type": "object"
+   },
+   "SpotProvisioningSpecification": {
+    "additionalProperties": false,
+    "properties": {
+     "AllocationStrategy": {
+      "enum": [
+       "capacity-optimized",
+       "price-capacity-optimized",
+       "lowest-price",
+       "diversified",
+       "capacity-optimized-prioritized"
+      ],
+      "type": "string"
+     },
+     "BlockDurationMinutes": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "TimeoutAction": {
+      "enum": [
+       "SWITCH_TO_ON_DEMAND",
+       "TERMINATE_CLUSTER"
+      ],
+      "type": "string"
+     },
+     "TimeoutDurationMinutes": {
+      "minimum": 0,
+      "type": "integer"
+     }
+    },
+    "required": [
+     "TimeoutDurationMinutes",
+     "TimeoutAction"
+    ],
+    "type": "object"
+   },
+   "SpotResizingSpecification": {
+    "additionalProperties": false,
+    "properties": {
+     "AllocationStrategy": {
+      "enum": [
+       "capacity-optimized",
+       "price-capacity-optimized",
+       "lowest-price",
+       "diversified",
+       "capacity-optimized-prioritized"
+      ],
+      "type": "string"
+     },
+     "TimeoutDurationMinutes": {
+      "minimum": 0,
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "Step": {
+    "additionalProperties": false,
+    "properties": {
+     "ActionOnFailure": {
+      "enum": [
+       "TERMINATE_JOB_FLOW",
+       "TERMINATE_CLUSTER",
+       "CANCEL_AND_WAIT",
+       "CONTINUE"
+      ],
+      "type": "string"
+     },
+     "Config": {
+      "$ref": "#/components/schemas/HadoopStepConfig"
+     },
+     "EncryptionKeyArn": {
+      "type": "string"
+     },
+     "ExecutionRoleArn": {
+      "maxLength": 2048,
+      "minLength": 0,
+      "type": "string"
+     },
+     "Id": {
+      "type": "string"
+     },
+     "LogUri": {
+      "type": "string"
+     },
+     "Name": {
+      "type": "string"
+     },
+     "Status": {
+      "$ref": "#/components/schemas/StepStatus"
+     }
+    },
+    "type": "object"
+   },
+   "StepConfig": {
+    "additionalProperties": false,
+    "properties": {
+     "ActionOnFailure": {
+      "enum": [
+       "TERMINATE_JOB_FLOW",
+       "TERMINATE_CLUSTER",
+       "CANCEL_AND_WAIT",
+       "CONTINUE"
+      ],
+      "type": "string"
+     },
+     "HadoopJarStep": {
+      "$ref": "#/components/schemas/HadoopJarStepConfig"
+     },
+     "Name": {
+      "maxLength": 256,
+      "minLength": 0,
+      "type": "string"
+     },
+     "StepMonitoringConfiguration": {
+      "$ref": "#/components/schemas/StepMonitoringConfiguration"
+     }
+    },
+    "required": [
+     "Name",
+     "HadoopJarStep"
+    ],
+    "type": "object"
+   },
+   "StepMonitoringConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "S3MonitoringConfiguration": {
+      "$ref": "#/components/schemas/S3MonitoringConfiguration"
+     }
+    },
+    "type": "object"
+   },
+   "StepStateChangeReason": {
+    "additionalProperties": false,
+    "properties": {
+     "Code": {
+      "enum": [
+       "NONE"
+      ],
+      "type": "string"
+     },
+     "Message": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "StepStatus": {
+    "additionalProperties": false,
+    "properties": {
+     "FailureDetails": {
+      "$ref": "#/components/schemas/FailureDetails"
+     },
+     "State": {
+      "enum": [
+       "PENDING",
+       "CANCEL_PENDING",
+       "RUNNING",
+       "COMPLETED",
+       "CANCELLED",
+       "FAILED",
+       "INTERRUPTED"
+      ],
+      "type": "string"
+     },
+     "StateChangeReason": {
+      "$ref": "#/components/schemas/StepStateChangeReason"
+     },
+     "Timeline": {
+      "$ref": "#/components/schemas/StepTimeline"
+     }
+    },
+    "type": "object"
+   },
+   "StepSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "ActionOnFailure": {
+      "enum": [
+       "TERMINATE_JOB_FLOW",
+       "TERMINATE_CLUSTER",
+       "CANCEL_AND_WAIT",
+       "CONTINUE"
+      ],
+      "type": "string"
+     },
+     "Config": {
+      "$ref": "#/components/schemas/HadoopStepConfig"
+     },
+     "EncryptionKeyArn": {
+      "type": "string"
+     },
+     "Id": {
+      "type": "string"
+     },
+     "LogUri": {
+      "type": "string"
+     },
+     "Name": {
+      "type": "string"
+     },
+     "Status": {
+      "$ref": "#/components/schemas/StepStatus"
+     }
+    },
+    "type": "object"
+   },
+   "StepTimeline": {
+    "additionalProperties": false,
+    "properties": {
+     "CreationDateTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "EndDateTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "StartDateTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     }
+    },
+    "type": "object"
+   },
+   "SupportedProductConfig": {
+    "additionalProperties": false,
+    "properties": {
+     "Args": {
+      "items": {
+       "maxLength": 10280,
+       "minLength": 0,
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "Name": {
+      "maxLength": 256,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "Tag": {
+    "additionalProperties": false,
+    "properties": {
+     "Key": {
+      "type": "string"
+     },
+     "Value": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "TerminateJobFlowsInput": {
+    "additionalProperties": false,
+    "properties": {
+     "JobFlowIds": {
+      "items": {
+       "maxLength": 10280,
+       "minLength": 0,
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "JobFlowIds"
+    ],
+    "type": "object"
+   },
+   "VolumeSpecification": {
+    "additionalProperties": false,
+    "properties": {
+     "Iops": {
+      "type": "integer"
+     },
+     "SizeInGB": {
+      "type": "integer"
+     },
+     "Throughput": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "VolumeType": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "VolumeType",
+     "SizeInGB"
+    ],
+    "type": "object"
    }
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official Amazon EMR API (2009-03-31). Every other official operation returns HTTP 501 UnknownOperationException. Security configurations and the Regional block public access setting are stored records: no cluster, instance group, step, notebook, studio or session exists, nothing is launched and no security group rule is checked or changed. RunJobFlow and every other official operation return UnknownOperationException with HTTP 501, including Studio operations because a Studio returns a web address. A security configuration is a JSON document that must parse as an object; its contents are stored without being checked against EMR's encryption, authentication and authorization schema, and no certificate, key or role it names is resolved. It cannot be updated and has no tags, and its ARN is a simulator form used only for authorization, because AWS gives security configurations none. The block public access setting defaults to blocking public security group rules with port 22 permitted, as AWS does. After PutBlockPublicAccessConfiguration, the metadata reports the time of the change and the account root ARN as the creator because the simulator does not authenticate callers, and the default reports a creation time of 0. Port ranges must have MinRange not above MaxRange and must not repeat. The limit of 100 security configurations per Region is local.",
+  "description": "Bounded simulator subset of the official Amazon EMR API (2009-03-31). Every other official operation returns HTTP 501 UnknownOperationException. Security configurations and the Regional block public access setting are stored records. RunJobFlow, ListClusters, DescribeCluster, AddJobFlowSteps, ListSteps, DescribeStep, CancelSteps and TerminateJobFlows serve clusters and steps backed by SQLite; every other official operation (including AddTags, instance group and fleet operations, notebooks and Studio) returns UnknownOperationException with HTTP 501. No instance, Hadoop, Spark or JVM exists and no log is written. Only emr-6.15.0 with one MASTER m5.xlarge ON_DEMAND instance is accepted; StepConcurrencyLevel must be 1 and TerminationProtected false. Applications, Configurations, LogUri, BootstrapActions, SecurityConfiguration, key, subnet, Spot, fleets and every other member are refused with ValidationException, not ignored. ServiceRole must be an existing native IAM role that trusts elasticmapreduce.amazonaws.com. JobFlowRole must be an existing native instance profile whose single role has the profile's name and trusts ec2.amazonaws.com. The caller needs iam:PassRole for both roles; RunJobFlow itself asks for no tagging action, and the tagging action AddTags is not bound. The only step is S3DistCp: Jar command-runner.jar, ActionOnFailure CONTINUE, Args exactly [s3-dist-cp, --src=s3://BUCKET/PREFIX/, --dest=s3://BUCKET/PREFIX/] with literal prefixes ending in a slash, no empty, dot or dot-dot segments, no wildcards, and no overlap inside one bucket. A step copies the current objects of the source prefix to the destination in the cluster's Region, keeping relative keys, bytes and Content-Type, as a new S3 version for each file, with the permissions of the instance profile role: s3:ListBucket on the source bucket, s3:GetObject on each source key, s3:PutObject on each destination key (an explicit deny applies). Zero-byte keys ending in a slash are not copied. A step copies at most 16 files and 8 MiB in total, a simulator limit, and fails with FailureDetails otherwise (AccessDenied, NoSuchBucket, NoInput, LimitExceeded, InvalidInstanceProfile, KeyTooLong, SourceChanged). A step is all or nothing: AWS may leave a partial copy after a failure, the simulator writes nothing. Buckets are resolved when the step runs, not when it is accepted. Nothing runs in the background. Times are simulator choices: a cluster is STARTING for 2 seconds, a step starts at least 3 seconds after submission, a cancel request is CANCEL_PENDING for 1 second and TERMINATING lasts 1 second. A due step runs inside the first request that reads its cluster, so its Start and End times are that request's time, and its work is serialized so it runs once. RUNNING means a step is waiting, WAITING a kept-alive cluster without one; a cluster that is not kept alive terminates (ALL_STEPS_COMPLETED) when its queue is empty. CancelSteps cancels only a step that has not started; both StepCancellationOption values behave alike. Pending steps of a terminated cluster become CANCELLED. Simulator limits: 64 live clusters per Region (ValidationException beyond), 256 steps per cluster, 16 steps per request, 8 tags, 16 step IDs for CancelSteps, 10 cluster IDs for TerminateJobFlows, 10 step IDs in a ListSteps filter, 50 results per page with a Marker bound to the operation, caller, Region, cluster and filters. The newest 256 terminated clusters per Region are kept and older ones are deleted when the next RunJobFlow arrives. Unknown or other-Region clusters answer InvalidRequestException (reads, CancelSteps) or ValidationException (RunJobFlow, AddJobFlowSteps, TerminateJobFlows); denial comes before existence. RunJobFlow is not idempotent. The elasticmapreduce:ExecutionRoleArn member of AddJobFlowSteps is refused. A security configuration is a JSON document that must parse as an object; its contents are stored without being checked against EMR's encryption, authentication and authorization schema, and no certificate, key or role it names is resolved. It cannot be updated and has no tags, and its ARN is a simulator form used only for authorization, because AWS gives security configurations none. The block public access setting defaults to blocking public security group rules with port 22 permitted, as AWS does. After PutBlockPublicAccessConfiguration, the metadata reports the time of the change and the account root ARN as the creator because the simulator does not authenticate callers, and the default reports a creation time of 0. Port ranges must have MinRange not above MaxRange and must not repeat. The limit of 100 security configurations per Region is local.",
   "title": "Amazon EMR (simulator catalog)",
   "version": "2009-03-31"
  },
@@ -254,12 +2279,20 @@
       "required": true,
       "schema": {
        "enum": [
+        "ElasticMapReduce.AddJobFlowSteps",
+        "ElasticMapReduce.CancelSteps",
         "ElasticMapReduce.CreateSecurityConfiguration",
         "ElasticMapReduce.DeleteSecurityConfiguration",
+        "ElasticMapReduce.DescribeCluster",
         "ElasticMapReduce.DescribeSecurityConfiguration",
+        "ElasticMapReduce.DescribeStep",
         "ElasticMapReduce.GetBlockPublicAccessConfiguration",
+        "ElasticMapReduce.ListClusters",
         "ElasticMapReduce.ListSecurityConfigurations",
-        "ElasticMapReduce.PutBlockPublicAccessConfiguration"
+        "ElasticMapReduce.ListSteps",
+        "ElasticMapReduce.PutBlockPublicAccessConfiguration",
+        "ElasticMapReduce.RunJobFlow",
+        "ElasticMapReduce.TerminateJobFlows"
        ],
        "type": "string"
       }
@@ -269,6 +2302,14 @@
      "content": {
       "application/x-amz-json-1.1": {
        "examples": {
+        "AddJobFlowSteps": {
+         "summary": "X-Amz-Target: ElasticMapReduce.AddJobFlowSteps",
+         "value": {}
+        },
+        "CancelSteps": {
+         "summary": "X-Amz-Target: ElasticMapReduce.CancelSteps",
+         "value": {}
+        },
         "CreateSecurityConfiguration": {
          "summary": "X-Amz-Target: ElasticMapReduce.CreateSecurityConfiguration",
          "value": {}
@@ -277,20 +2318,44 @@
          "summary": "X-Amz-Target: ElasticMapReduce.DeleteSecurityConfiguration",
          "value": {}
         },
+        "DescribeCluster": {
+         "summary": "X-Amz-Target: ElasticMapReduce.DescribeCluster",
+         "value": {}
+        },
         "DescribeSecurityConfiguration": {
          "summary": "X-Amz-Target: ElasticMapReduce.DescribeSecurityConfiguration",
+         "value": {}
+        },
+        "DescribeStep": {
+         "summary": "X-Amz-Target: ElasticMapReduce.DescribeStep",
          "value": {}
         },
         "GetBlockPublicAccessConfiguration": {
          "summary": "X-Amz-Target: ElasticMapReduce.GetBlockPublicAccessConfiguration",
          "value": {}
         },
+        "ListClusters": {
+         "summary": "X-Amz-Target: ElasticMapReduce.ListClusters",
+         "value": {}
+        },
         "ListSecurityConfigurations": {
          "summary": "X-Amz-Target: ElasticMapReduce.ListSecurityConfigurations",
          "value": {}
         },
+        "ListSteps": {
+         "summary": "X-Amz-Target: ElasticMapReduce.ListSteps",
+         "value": {}
+        },
         "PutBlockPublicAccessConfiguration": {
          "summary": "X-Amz-Target: ElasticMapReduce.PutBlockPublicAccessConfiguration",
+         "value": {}
+        },
+        "RunJobFlow": {
+         "summary": "X-Amz-Target: ElasticMapReduce.RunJobFlow",
+         "value": {}
+        },
+        "TerminateJobFlows": {
+         "summary": "X-Amz-Target: ElasticMapReduce.TerminateJobFlows",
          "value": {}
         }
        },
@@ -337,7 +2402,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official Amazon EMR API (2009-03-31). Every other official operation returns HTTP 501 UnknownOperationException. Security configurations and the Regional block public access setting are stored records: no cluster, instance group, step, notebook, studio or session exists, nothing is launched and no security group rule is checked or changed. RunJobFlow and every other official operation return UnknownOperationException with HTTP 501, including Studio operations because a Studio returns a web address. A security configuration is a JSON document that must parse as an object; its contents are stored without being checked against EMR's encryption, authentication and authorization schema, and no certificate, key or role it names is resolved. It cannot be updated and has no tags, and its ARN is a simulator form used only for authorization, because AWS gives security configurations none. The block public access setting defaults to blocking public security group rules with port 22 permitted, as AWS does. After PutBlockPublicAccessConfiguration, the metadata reports the time of the change and the account root ARN as the creator because the simulator does not authenticate callers, and the default reports a creation time of 0. Port ranges must have MinRange not above MaxRange and must not repeat. The limit of 100 security configurations per Region is local.",
+   "description": "Bounded simulator subset of the official Amazon EMR API (2009-03-31). Every other official operation returns HTTP 501 UnknownOperationException. Security configurations and the Regional block public access setting are stored records. RunJobFlow, ListClusters, DescribeCluster, AddJobFlowSteps, ListSteps, DescribeStep, CancelSteps and TerminateJobFlows serve clusters and steps backed by SQLite; every other official operation (including AddTags, instance group and fleet operations, notebooks and Studio) returns UnknownOperationException with HTTP 501. No instance, Hadoop, Spark or JVM exists and no log is written. Only emr-6.15.0 with one MASTER m5.xlarge ON_DEMAND instance is accepted; StepConcurrencyLevel must be 1 and TerminationProtected false. Applications, Configurations, LogUri, BootstrapActions, SecurityConfiguration, key, subnet, Spot, fleets and every other member are refused with ValidationException, not ignored. ServiceRole must be an existing native IAM role that trusts elasticmapreduce.amazonaws.com. JobFlowRole must be an existing native instance profile whose single role has the profile's name and trusts ec2.amazonaws.com. The caller needs iam:PassRole for both roles; RunJobFlow itself asks for no tagging action, and the tagging action AddTags is not bound. The only step is S3DistCp: Jar command-runner.jar, ActionOnFailure CONTINUE, Args exactly [s3-dist-cp, --src=s3://BUCKET/PREFIX/, --dest=s3://BUCKET/PREFIX/] with literal prefixes ending in a slash, no empty, dot or dot-dot segments, no wildcards, and no overlap inside one bucket. A step copies the current objects of the source prefix to the destination in the cluster's Region, keeping relative keys, bytes and Content-Type, as a new S3 version for each file, with the permissions of the instance profile role: s3:ListBucket on the source bucket, s3:GetObject on each source key, s3:PutObject on each destination key (an explicit deny applies). Zero-byte keys ending in a slash are not copied. A step copies at most 16 files and 8 MiB in total, a simulator limit, and fails with FailureDetails otherwise (AccessDenied, NoSuchBucket, NoInput, LimitExceeded, InvalidInstanceProfile, KeyTooLong, SourceChanged). A step is all or nothing: AWS may leave a partial copy after a failure, the simulator writes nothing. Buckets are resolved when the step runs, not when it is accepted. Nothing runs in the background. Times are simulator choices: a cluster is STARTING for 2 seconds, a step starts at least 3 seconds after submission, a cancel request is CANCEL_PENDING for 1 second and TERMINATING lasts 1 second. A due step runs inside the first request that reads its cluster, so its Start and End times are that request's time, and its work is serialized so it runs once. RUNNING means a step is waiting, WAITING a kept-alive cluster without one; a cluster that is not kept alive terminates (ALL_STEPS_COMPLETED) when its queue is empty. CancelSteps cancels only a step that has not started; both StepCancellationOption values behave alike. Pending steps of a terminated cluster become CANCELLED. Simulator limits: 64 live clusters per Region (ValidationException beyond), 256 steps per cluster, 16 steps per request, 8 tags, 16 step IDs for CancelSteps, 10 cluster IDs for TerminateJobFlows, 10 step IDs in a ListSteps filter, 50 results per page with a Marker bound to the operation, caller, Region, cluster and filters. The newest 256 terminated clusters per Region are kept and older ones are deleted when the next RunJobFlow arrives. Unknown or other-Region clusters answer InvalidRequestException (reads, CancelSteps) or ValidationException (RunJobFlow, AddJobFlowSteps, TerminateJobFlows); denial comes before existence. RunJobFlow is not idempotent. The elasticmapreduce:ExecutionRoleArn member of AddJobFlowSteps is refused. A security configuration is a JSON document that must parse as an object; its contents are stored without being checked against EMR's encryption, authentication and authorization schema, and no certificate, key or role it names is resolved. It cannot be updated and has no tags, and its ARN is a simulator form used only for authorization, because AWS gives security configurations none. The block public access setting defaults to blocking public security group rules with port 22 permitted, as AWS does. After PutBlockPublicAccessConfiguration, the metadata reports the time of the change and the account root ARN as the creator because the simulator does not authenticate callers, and the default reports a creation time of 0. Port ranges must have MinRange not above MaxRange and must not repeat. The limit of 100 security configurations per Region is local.",
    "name": "Amazon EMR"
   }
  ],
