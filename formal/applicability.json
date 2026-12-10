@@ -183,9 +183,151 @@
     {
       "path": "internal/server/apidocs/catalog/index.json",
       "sha256": "ae192f18b43f1475c336aa6504cf2477c40f484114e6eb8c5edb31f07d557c15",
-      "disposition": "presentation",
-      "reason": "Console panel for re:Post Private administrators and roles, its generated bundle and the served API reference.",
-      "models": []
+      "disposition": "modeled",
+      "reason": "Shared file in this model's scope; it carries the re:Post Private access operations, panel or limits and no change to the modeled behavior.",
+      "models": [
+        {
+          "id": "BedrockFoundationCatalog",
+          "properties": [
+            "AuthorityFirst",
+            "ActionResource",
+            "LocalInventory",
+            "IdentityFields",
+            "ReadOutcome",
+            "NoGeneration"
+          ],
+          "limits": "Shared generated or catalog file that this model scopes; the re:Post Private change only adds operations and limits for one more service. Checks the admitted identity projection, authorization target, rejection and absence of inference. It abstracts Go decoding, URL/ARN spelling, SQLite guardrails, IAM policy evaluation, process restart, SDK and browser rendering."
+        },
+        {
+          "id": "BudgetUsageThreshold",
+          "properties": [
+            "Admitted",
+            "ActualSpend",
+            "StrictBoundary",
+            "DeliveryOnce",
+            "SentUntilRollover",
+            "PendingOnly",
+            "NoIAMChange",
+            "MonthReset",
+            "OnlyObservedRead",
+            "AtomicRefusal",
+            "DeleteCleanup",
+            "NewGeneration",
+            "PeerIsolated",
+            "RestartPreserves",
+            "TypeOK"
+          ],
+          "limits": "Shared generated or catalog file that this model scopes; the re:Post Private change only adds operations and limits for one more service. Native SDK and SQLite checks cover numeric percentage/absolute thresholds, current version measurements, dependency generations, IAM grants, concrete receipt data, wire types, restart and failures. The finite model has one threshold, one pending proposal and a two-period history."
+        },
+        {
+          "id": "MigrationHubTracking",
+          "properties": [
+            "TypeOK",
+            "RefusalFrame",
+            "PeerFrame",
+            "NoForeignRead",
+            "ActualInventory",
+            "LinksRequireInventory",
+            "History",
+            "ReportedApplication",
+            "ImportCleanup",
+            "PositiveOperations",
+            "Cleanup"
+          ],
+          "limits": "Shared generated or catalog file that this model scopes; the re:Post Private change only adds operations and limits for one more service. Models row visibility, source membership, historical reports and independent cleanup. CSV parsing, S3 snapshot isolation, SQLite trigger/commit behavior, timestamps, IAM names and policy evaluation, cursor encoding, team process authentication, SDK wire shapes and browser behavior require separate checks."
+        },
+        {
+          "id": "OrganizationsMembership",
+          "properties": [
+            "TypeOK",
+            "RefusalAtomic",
+            "OtherTeamPreserved",
+            "ActualDirectory",
+            "CreationReceipt",
+            "NativeGeneration",
+            "OneCorrectParent",
+            "MembershipHistory",
+            "NoOrphanAttachments"
+          ],
+          "limits": "Shared generated or catalog file that this model scopes; the re:Post Private change only adds operations and limits for one more service. Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks."
+        },
+        {
+          "id": "OrganizationsSCP",
+          "properties": [
+            "TypeOK",
+            "MemberDecision",
+            "ManagementDecision",
+            "UnknownPrincipalDenied"
+          ],
+          "limits": "Shared generated or catalog file that this model scopes; the re:Post Private change only adds operations and limits for one more service. The model abstracts per-level policy sets to their combined per-action outcomes. It does not parse JSON, authenticate a principal or enforce other AWS services. Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks."
+        },
+        {
+          "id": "XRayTraceStore",
+          "properties": [
+            "TypeOK",
+            "RefusedFrame",
+            "FullFrame",
+            "StoredDocument",
+            "RegionFrame",
+            "SegmentCap",
+            "TraceCap",
+            "NoExpiredRead",
+            "PrivateRead",
+            "RegionRead",
+            "DefaultRule",
+            "RuleCap"
+          ],
+          "limits": "Shared generated or catalog file that this model scopes; the re:Post Private change only adds operations and limits for one more service. The finite model checks that a denied, invalid, out-of-window or failed write changes nothing, that a full store refuses instead of evicting, replacement of a stored segment, Region isolation of writes and reads, expiry on read, the segment and trace caps and the permanent Default sampling rule. One document stands for each document of a request. It abstracts the HTTP wire, JSON validation, the byte budget, trace summaries, pagination tokens, SQLite and the console, which are exercised by native tests and SDK clients. Sampling rule authorization, updates and tags are not modeled. The sampling-rule invariants (DefaultRule, RuleCap) and the read invariants (NoExpiredRead, PrivateRead, RegionRead) restate the model's own guards and are not evidence that the Go code matches; the evidence-bearing invariants are RefusedFrame, FullFrame, StoredDocument, RegionFrame, SegmentCap and TraceCap."
+        },
+        {
+          "id": "GlacierArchiveJobs",
+          "properties": [
+            "TypeOK",
+            "RefusalFrame",
+            "OutputOnlyFromHeldJob",
+            "PopulatedVaultKept",
+            "RetrievalNeedsArchive",
+            "JobsKeepTheirCopy",
+            "IdempotentCreate",
+            "InventoryCurrent",
+            "DeletedVaultIsEmpty",
+            "PeerFrame"
+          ],
+          "limits": "Shared generated or catalog file that this model scopes; the re:Post Private change only adds operations and limits for one more service. The finite model checks that a refused request changes nothing, that job output is given only to a permitted caller for a completed job that is still held, the vault deletion rule and its cleanup, the inventory taken at initiation, the copy an archive job keeps, and the other Region. Validity stands for the tree hash, request members, retrieval policy and simulator limits as one outcome. It abstracts archive bytes, byte ranges, checksums, pagination, the HTTP wire, SQLite and the console, which Go tests and the SDK exercise; it does not prove that the implementation refines it."
+        },
+        {
+          "id": "PrivateCALifecycle",
+          "properties": [
+            "TypeOK",
+            "ActiveIssuer",
+            "RootSelfIssue",
+            "ProvenRequester",
+            "UniqueSerials",
+            "ActiveOwnsCertificate",
+            "RevokedStays",
+            "RevokedWereIssued",
+            "RevokeFrame",
+            "DeleteRemovesKey",
+            "DeleteOnlyInactive",
+            "LegacyNeverSigns",
+            "RefusalFrame"
+          ],
+          "limits": "Shared generated or catalog file that this model scopes; the re:Post Private change only adds operations and limits for one more service. The finite model checks which states may sign, how an authority becomes ACTIVE, refusal without change, the permanence of a revocation mark and removal of the key with the authority. It abstracts X.509 encoding, signatures, chain verification, validity periods, expiry, idempotency tokens, the certificate budget, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script and the console helper test exercise."
+        },
+        {
+          "id": "DSQLClusterPeering",
+          "properties": [
+            "TypeOK",
+            "ProtectedNeverDeleted",
+            "MutualActive",
+            "RefusedFrame",
+            "StaleFrame",
+            "VersionMonotonic",
+            "PolicyNeedsCluster"
+          ],
+          "limits": "Shared generated or catalog file that this model scopes; the re:Post Private change only adds operations and limits for one more service. The finite model checks deletion protection, mutual peering, paired deletion, unchanged state after a refused request, policy version conflicts and removal of the policy with its cluster. It abstracts single-Region clusters, encryption and KMS, tags, client tokens, the lockout check, the HTTP wire, SQLite, the length of a clock step and the console. Native tests and SDK scripts exercise the wire and storage; the console panel has a unit test for its request helpers."
+        }
+      ]
     },
     {
       "path": "internal/server/apidocs/catalog/repostspace.json",
