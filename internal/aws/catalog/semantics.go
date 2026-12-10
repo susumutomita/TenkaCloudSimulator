@@ -1577,6 +1577,9 @@ func (q *request) list() (map[string]any, error) {
 	for member := range q.op.Filters {
 		consumed[member] = true
 	}
+	if q.b.spec.Model == "acm" {
+		consumed["Includes"], consumed["CertificateStatuses"] = true, true
+	}
 	if err := q.rejectUnconsumed(consumed); err != nil {
 		return nil, err
 	}
@@ -1618,6 +1621,9 @@ func (q *request) list() (map[string]any, error) {
 	filtered := rows[:0]
 	for _, r := range rows {
 		if mskClusters && !strings.HasPrefix(r.Name, prefix) {
+			continue
+		}
+		if q.b.spec.Model == "acm" && !acmListed(r.Document, q.input) {
 			continue
 		}
 		keep := true

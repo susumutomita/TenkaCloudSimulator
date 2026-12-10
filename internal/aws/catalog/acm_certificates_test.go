@@ -46,7 +46,7 @@ func (l *acmLab) acmOK(op string, input any) map[string]any {
 // activeRoot returns an ACTIVE root authority.
 func (l *acmLab) activeRoot() string {
 	l.t.Helper()
-	arn, _, _ := l.root("EC_prime256v1", pcaEC, "Lab Root")
+	arn, _, _ := l.root("RSA_2048", pcaRSA, "Lab Root")
 	return arn
 }
 
@@ -155,11 +155,11 @@ func decryptKey(t *testing.T, text string, passphrase string) (crypto.Signer, er
 func TestACMPrivateCertificateIsSignedByTheLocalAuthority(t *testing.T) {
 	l := newACMLab(t)
 	authority, root, rootText := l.root("RSA_2048", pcaRSA, "Lab Root RSA")
-	arn := l.request(authority, map[string]any{"SubjectAlternativeNames": []string{"api.lab.example", "www.lab.example"}, "KeyAlgorithm": "EC_secp384r1",
+	arn := l.request(authority, map[string]any{"SubjectAlternativeNames": []string{"api.lab.example", "www.lab.example"},
 		"Tags": []map[string]string{{"Key": "team", "Value": "blue"}}})
 	detail := l.describeCertificate(arn)
 	for member, want := range map[string]string{"Status": "ISSUED", "Type": "PRIVATE", "CertificateAuthorityArn": authority, "DomainName": "www.lab.example",
-		"KeyAlgorithm": "EC_secp384r1", "SignatureAlgorithm": "SHA256WITHRSA", "RenewalEligibility": "INELIGIBLE"} {
+		"KeyAlgorithm": "RSA_2048", "SignatureAlgorithm": "SHA256WITHRSA", "RenewalEligibility": "INELIGIBLE"} {
 		if str(detail[member]) != want {
 			t.Fatalf("%s = %v, want %s: %v", member, detail[member], want, detail)
 		}
@@ -172,7 +172,7 @@ func TestACMPrivateCertificateIsSignedByTheLocalAuthority(t *testing.T) {
 	}
 	body := l.acmOK("GetCertificate", map[string]any{"CertificateArn": arn})
 	leaf := pcaOne(t, strings.TrimSuffix(str(body["Certificate"]), "\n"))
-	if str(body["CertificateChain"]) != rootText {
+	if str(body["CertificateChain"]) != rootText+"\n" || !strings.HasSuffix(str(body["Certificate"]), "-----END CERTIFICATE-----\n") {
 		t.Fatalf("the chain is the authority certificate: %q", body["CertificateChain"])
 	}
 	if err := l.verify(leaf, root); err != nil {
@@ -214,8 +214,8 @@ func TestACMPrivateCertificateIsSignedByTheLocalAuthority(t *testing.T) {
 
 func TestACMSubordinateAuthorityChainIsReturned(t *testing.T) {
 	l := newACMLab(t)
-	root, _, rootText := l.root("EC_prime256v1", pcaEC, "Lab Root")
-	sub, subCert, subText := l.subordinate(root, pcaEC, "EC_prime256v1", pcaEC, "Lab Sub")
+	root, _, rootText := l.root("RSA_2048", pcaRSA, "Lab Root")
+	sub, subCert, subText := l.subordinate(root, pcaRSA, "RSA_2048", pcaRSA, "Lab Sub")
 	arn := l.request(sub, nil)
 	body := l.acmOK("GetCertificate", map[string]any{"CertificateArn": arn})
 	if want := strings.TrimSpace(subText) + "\n" + strings.TrimSpace(rootText); strings.TrimSpace(str(body["CertificateChain"])) != want {
@@ -230,7 +230,7 @@ func TestACMSubordinateAuthorityChainIsReturned(t *testing.T) {
 func TestACMExportEncryptsTheKeyWithThePassphrase(t *testing.T) {
 	l := newACMLab(t)
 	authority, root, _ := l.root("EC_prime256v1", pcaEC, "Lab Root")
-	arn := l.request(authority, nil)
+	arn := l.request(authority, map[string]any{"KeyAlgorithm": "EC_prime256v1"})
 	out := l.acmOK("ExportCertificate", map[string]any{"CertificateArn": arn, "Passphrase": []byte("correct horse")})
 	leaf := pcaOne(t, strings.TrimSuffix(str(out["Certificate"]), "\n"))
 	if err := l.verify(leaf, root); err != nil {
@@ -253,7 +253,7 @@ func TestACMExportEncryptsTheKeyWithThePassphrase(t *testing.T) {
 	if again := str(l.acmOK("ExportCertificate", map[string]any{"CertificateArn": arn, "Passphrase": []byte("correct horse")})["PrivateKey"]); again == text {
 		t.Fatal("each export uses a fresh salt and IV")
 	}
-	for _, passphrase := range []string{"abc", "has#hash", "has$dollar", "has%percent", "tab\tchar", "café au lait"} {
+	for _, passphrase := range []string{"abc", "has#hash", "has$dollar", "has%percent", "café au lait"} {
 		l.refusedACM(passphrase, "ExportCertificate", map[string]any{"CertificateArn": arn, "Passphrase": []byte(passphrase)}, 400, "ValidationException")
 	}
 }
@@ -309,17 +309,46 @@ func TestACMRequestRefusalsChangeNothing(t *testing.T) {
 		}
 		l.refusedACM(c.name, "RequestCertificate", input, 400, c.code)
 	}
-	// An authority in another Region is not found.
-	other := l.in("ap-northeast-1", "CreateCertificateAuthority", map[string]any{"CertificateAuthorityType": "ROOT", "CertificateAuthorityConfiguration": map[string]any{
-		"KeyAlgorithm": "EC_prime256v1", "SigningAlgorithm": pcaEC, "Subject": map[string]any{"CommonName": "Tokyo"}}})
-	expect(t, other, 200, "")
-	l.refusedACM("other region", "RequestCertificate", map[string]any{"DomainName": "www.lab.example", "CertificateAuthorityArn": other.body["CertificateAuthorityArn"]}, 400, "InvalidArnException")
+	// An ACTIVE authority in another Region is not found.
+	tokyo := str(l.in("ap-northeast-1", "CreateCertificateAuthority", map[string]any{"CertificateAuthorityType": "ROOT", "CertificateAuthorityConfiguration": map[string]any{
+		"KeyAlgorithm": "RSA_2048", "SigningAlgorithm": pcaRSA, "Subject": map[string]any{"CommonName": "Tokyo"}}}).body["CertificateAuthorityArn"])
+	csr := str(l.in("ap-northeast-1", "GetCertificateAuthorityCsr", map[string]any{"CertificateAuthorityArn": tokyo}).body["Csr"])
+	issued := str(l.in("ap-northeast-1", "IssueCertificate", pcaIssueInput(tokyo, csr, pcaRSA, pcaRootTemplate, pcaDays(3650))).body["CertificateArn"])
+	text := str(l.in("ap-northeast-1", "GetCertificate", map[string]any{"CertificateAuthorityArn": tokyo, "CertificateArn": issued}).body["Certificate"])
+	expect(t, l.in("ap-northeast-1", "ImportCertificateAuthorityCertificate", map[string]any{"CertificateAuthorityArn": tokyo, "Certificate": []byte(text)}), 200, "")
+	if l.in("ap-northeast-1", "DescribeCertificateAuthority", map[string]any{"CertificateAuthorityArn": tokyo}).body["CertificateAuthority"].(map[string]any)["Status"] != "ACTIVE" {
+		t.Fatal("the authority in the other Region must be ACTIVE")
+	}
+	l.refusedACM("other region", "RequestCertificate", map[string]any{"DomainName": "www.lab.example", "CertificateAuthorityArn": tokyo}, 400, "InvalidArnException")
+}
+
+func TestACMPrivateKeyFamilyMustMatchTheAuthority(t *testing.T) {
+	l := newACMLab(t)
+	rsaCA := l.activeRoot()
+	ecCA, _, _ := l.root("EC_prime256v1", pcaEC, "Lab EC Root")
+	for _, c := range []struct{ authority, algorithm string }{{rsaCA, "EC_prime256v1"}, {rsaCA, "EC_secp384r1"}, {ecCA, "RSA_2048"}} {
+		l.refusedACM(c.algorithm, "RequestCertificate", map[string]any{"DomainName": "www.lab.example", "CertificateAuthorityArn": c.authority, "KeyAlgorithm": c.algorithm}, 400, "InvalidParameterException")
+	}
+	l.refusedACM("default key", "RequestCertificate", map[string]any{"DomainName": "www.lab.example", "CertificateAuthorityArn": ecCA}, 400, "InvalidParameterException")
+	arn := l.request(ecCA, map[string]any{"KeyAlgorithm": "EC_secp384r1"})
+	if detail := l.describeCertificate(arn); detail["KeyAlgorithm"] != "EC_secp384r1" || detail["SignatureAlgorithm"] != pcaEC {
+		t.Fatalf("%v", detail)
+	}
+}
+
+func TestACMDomainNameBecomesTheCommonNameAndStaysWithinSixtyFourOctets(t *testing.T) {
+	l := newACMLab(t)
+	authority := l.activeRoot()
+	long := strings.Repeat("a", 60) + ".example.com"
+	l.refusedACM("long name", "RequestCertificate", map[string]any{"DomainName": long, "CertificateAuthorityArn": authority}, 400, "InvalidParameterException")
+	l.refusedACM("long public name", "RequestCertificate", map[string]any{"DomainName": long}, 400, "InvalidParameterException")
+	l.request(authority, map[string]any{"DomainName": strings.Repeat("a", 52) + ".example.com", "SubjectAlternativeNames": []string{long}})
 }
 
 func TestACMRequestRefusesAnAuthorityThatExpiresBeforeTheCertificate(t *testing.T) {
 	l := newACMLab(t)
-	authority := l.create("ROOT", "EC_prime256v1", pcaEC, "Short Root")
-	issued := l.issue(authority, l.csr(authority), pcaEC, pcaRootTemplate, 30)
+	authority := l.create("ROOT", "RSA_2048", pcaRSA, "Short Root")
+	issued := l.issue(authority, l.csr(authority), pcaRSA, pcaRootTemplate, 30)
 	_, text, _ := l.get(authority, issued)
 	l.ok("ImportCertificateAuthorityCertificate", map[string]any{"CertificateAuthorityArn": authority, "Certificate": []byte(text)})
 	l.refusedACM("short authority", "RequestCertificate", map[string]any{"DomainName": "www.lab.example", "CertificateAuthorityArn": authority}, 400, "InvalidParameterException")
@@ -405,9 +434,21 @@ func TestACMImportStoresTheCertificateAndItsKey(t *testing.T) {
 		c.Subject = pkix.Name{CommonName: "Import Root"}
 		c.IsCA, c.KeyUsage, c.ExtKeyUsage, c.DNSNames = true, x509.KeyUsageCertSign, nil, nil
 	}, nil)
-	for name, key := range map[string]crypto.Signer{"rsa": rsaKey, "p256": ecKey(t, elliptic.P256()), "p384": ecKey(t, elliptic.P384()), "p521": ecKey(t, elliptic.P521())} {
-		leaf := l.importable(t, key, nil, authority)
-		arn := str(l.acmOK("ImportCertificate", map[string]any{"Certificate": []byte(leaf.text), "PrivateKey": []byte(leaf.keyText), "CertificateChain": []byte(authority.text),
+	rsaAuthority := l.importable(t, rsaKey, func(c *x509.Certificate) {
+		c.Subject = pkix.Name{CommonName: "Import RSA Root"}
+		c.IsCA, c.KeyUsage, c.ExtKeyUsage, c.DNSNames = true, x509.KeyUsageCertSign, nil, nil
+	}, nil)
+	leafKey, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, key := range map[string]crypto.Signer{"rsa": leafKey, "p256": ecKey(t, elliptic.P256()), "p384": ecKey(t, elliptic.P384()), "p521": ecKey(t, elliptic.P521())} {
+		signer := authority
+		if name == "rsa" {
+			signer = rsaAuthority
+		}
+		leaf := l.importable(t, key, nil, signer)
+		arn := str(l.acmOK("ImportCertificate", map[string]any{"Certificate": []byte(leaf.text), "PrivateKey": []byte(leaf.keyText), "CertificateChain": []byte(signer.text),
 			"Tags": []map[string]string{{"Key": "name", "Value": name}}})["CertificateArn"])
 		detail := l.describeCertificate(arn)
 		if detail["Status"] != "ISSUED" || detail["Type"] != "IMPORTED" || detail["DomainName"] != "imported.lab.example" || detail["RenewalEligibility"] != "INELIGIBLE" {
@@ -421,14 +462,16 @@ func TestACMImportStoresTheCertificateAndItsKey(t *testing.T) {
 			t.Fatalf("%s: %s", name, usages)
 		}
 		got := l.acmOK("GetCertificate", map[string]any{"CertificateArn": arn})
-		if strings.TrimSpace(str(got["Certificate"])) != strings.TrimSpace(leaf.text) || strings.TrimSpace(str(got["CertificateChain"])) != strings.TrimSpace(authority.text) {
+		if strings.TrimSpace(str(got["Certificate"])) != strings.TrimSpace(leaf.text) || strings.TrimSpace(str(got["CertificateChain"])) != strings.TrimSpace(signer.text) {
 			t.Fatalf("%s: GetCertificate must return what was imported", name)
 		}
 		l.refusedACM(name, "ExportCertificate", map[string]any{"CertificateArn": arn, "Passphrase": []byte("passphrase")}, 400, "ValidationException")
 		l.refusedACM(name, "UpdateCertificateOptions", map[string]any{"CertificateArn": arn, "Options": map[string]any{"CertificateTransparencyLoggingPreference": "ENABLED"}}, 400, "InvalidStateException")
 	}
 	// ListCertificates reports every stored certificate.
-	if list := l.acmOK("ListCertificates", map[string]any{})["CertificateSummaryList"].([]any); len(list) != 4 {
+	if def := l.acmOK("ListCertificates", map[string]any{})["CertificateSummaryList"].([]any); len(def) != 1 {
+		t.Fatalf("the default lists the one RSA_2048 certificate: %v", def)
+	} else if list := l.acmOK("ListCertificates", map[string]any{"Includes": map[string]any{"keyTypes": []string{"RSA_2048", "EC_prime256v1", "EC_secp384r1", "EC_secp521r1"}}})["CertificateSummaryList"].([]any); len(list) != 4 {
 		t.Fatalf("%v", list)
 	} else if summary := list[0].(map[string]any); fmt.Sprint(summary["KeyUsages"]) != "[DIGITAL_SIGNATURE KEY_ENCIPHERMENT]" || fmt.Sprint(summary["ExtendedKeyUsages"]) != "[TLS_WEB_SERVER_AUTHENTICATION]" {
 		t.Fatalf("the summary lists usage names: %v", summary)
@@ -627,13 +670,9 @@ func TestACMRequestReportsDamagedAuthorityState(t *testing.T) {
 		"certificate": "DELETE FROM aws_pca_authority_certificates WHERE ca_arn=?",
 		"chain":       "UPDATE aws_pca_authority_certificates SET chain='junk' WHERE ca_arn=?",
 	} {
-		sub, _, _ := l.subordinate(root, pcaEC, "EC_prime256v1", pcaEC, "Sub "+name)
+		sub, _, _ := l.subordinate(root, pcaRSA, "RSA_2048", pcaRSA, "Sub "+name)
 		l.exec(statement, sub)
-		status, code := 500, "InternalFailure"
-		if name != "key" {
-			status, code = 400, "InvalidParameterException"
-		}
-		l.refusedACM(name, "RequestCertificate", map[string]any{"DomainName": "www.lab.example", "CertificateAuthorityArn": sub}, status, code)
+		l.refusedACM(name, "RequestCertificate", map[string]any{"DomainName": "www.lab.example", "CertificateAuthorityArn": sub}, 500, "InternalFailure")
 	}
 }
 
@@ -643,4 +682,73 @@ func TestACMRequestRefusesWhenTheAuthorityChangesBeforeCommit(t *testing.T) {
 	// The trigger changes the authority row inside the request's own transaction.
 	inject(t, l.db, "CREATE TRIGGER acm_race AFTER INSERT ON aws_catalog_resources WHEN NEW.service='acm' BEGIN UPDATE aws_catalog_resources SET generation=generation+1 WHERE service='acm-pca'; END")
 	l.refusedACM("changed authority", "RequestCertificate", map[string]any{"DomainName": "www.lab.example", "CertificateAuthorityArn": authority}, 400, "InvalidParameterException")
+}
+
+func TestACMImportRefusesAlgorithmFamiliesThatDiffer(t *testing.T) {
+	l := newACMLab(t)
+	rsaKey, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rsaCA := l.importable(t, rsaKey, func(c *x509.Certificate) {
+		c.Subject = pkix.Name{CommonName: "RSA Root"}
+		c.IsCA, c.KeyUsage, c.ExtKeyUsage, c.DNSNames = true, x509.KeyUsageCertSign, nil, nil
+	}, nil)
+	ecLeaf := l.importable(t, ecKey(t, elliptic.P256()), nil, rsaCA)
+	rsaLeaf := l.importable(t, func() crypto.Signer { k, _ := rsa.GenerateKey(rand.Reader, 2048); return k }(), nil, rsaCA)
+	for name, chain := range map[string][]byte{"with the chain": []byte(rsaCA.text), "without a chain": nil} {
+		input := map[string]any{"Certificate": []byte(ecLeaf.text), "PrivateKey": []byte(ecLeaf.keyText)}
+		if chain != nil {
+			input["CertificateChain"] = chain
+		}
+		l.refusedACM(name, "ImportCertificate", input, 400, "InvalidParameterException")
+	}
+	l.acmOK("ImportCertificate", map[string]any{"Certificate": []byte(rsaLeaf.text), "PrivateKey": []byte(rsaLeaf.keyText), "CertificateChain": []byte(rsaCA.text)})
+	oversized := l.importable(t, ecKey(t, elliptic.P256()), func(c *x509.Certificate) { c.OCSPServer = []string{"http://" + strings.Repeat("a", 1000)} }, nil)
+	l.refusedACM("ocsp", "ImportCertificate", map[string]any{"Certificate": []byte(oversized.text), "PrivateKey": []byte(oversized.keyText)}, 400, "InvalidParameterException")
+	exact := l.importable(t, ecKey(t, elliptic.P256()), func(c *x509.Certificate) { c.OCSPServer = []string{"http://" + strings.Repeat("a", 993)} }, nil)
+	l.acmOK("ImportCertificate", map[string]any{"Certificate": []byte(exact.text), "PrivateKey": []byte(exact.keyText)})
+}
+
+func TestACMListCertificatesDefaultsToRSAKeysAndAppliesIncludes(t *testing.T) {
+	l := newACMLab(t)
+	rsaCA := l.activeRoot()
+	ecCA, _, _ := l.root("EC_prime256v1", pcaEC, "Lab EC Root")
+	rsaCert := l.request(rsaCA, nil)
+	ecCert := l.request(ecCA, map[string]any{"KeyAlgorithm": "EC_prime256v1"})
+	public := str(l.acmOK("RequestCertificate", map[string]any{"DomainName": "public.lab.example"})["CertificateArn"])
+	listed := func(input map[string]any) string {
+		arns := []string{}
+		for _, item := range l.acmOK("ListCertificates", input)["CertificateSummaryList"].([]any) {
+			arns = append(arns, str(item.(map[string]any)["CertificateArn"]))
+		}
+		return strings.Join(arns, ",")
+	}
+	if got := listed(map[string]any{}); got != rsaCert+","+public {
+		t.Fatalf("the default lists RSA_1024 and RSA_2048 certificates only: %s", got)
+	}
+	if got := listed(map[string]any{"Includes": map[string]any{"keyTypes": []string{"EC_prime256v1"}}}); got != ecCert {
+		t.Fatalf("keyTypes: %s", got)
+	}
+	if got := listed(map[string]any{"Includes": map[string]any{"keyTypes": []string{"EC_prime256v1", "RSA_2048"}}, "CertificateStatuses": []string{"ISSUED"}}); got != rsaCert+","+ecCert {
+		t.Fatalf("statuses: %s", got)
+	}
+	l.refusedACM("usage filter", "ListCertificates", map[string]any{"Includes": map[string]any{"keyUsage": []string{"DIGITAL_SIGNATURE"}}}, 400, "ValidationException")
+	// A private certificate reports whether it has been exported.
+	summary := func(arn string) map[string]any {
+		for _, item := range l.acmOK("ListCertificates", map[string]any{"Includes": map[string]any{"keyTypes": []string{"RSA_2048", "EC_prime256v1"}}})["CertificateSummaryList"].([]any) {
+			if str(item.(map[string]any)["CertificateArn"]) == arn {
+				return item.(map[string]any)
+			}
+		}
+		t.Fatal("not listed")
+		return nil
+	}
+	if summary(rsaCert)["Exported"] != false || summary(public)["Exported"] != nil {
+		t.Fatalf("Exported exists for private certificates only: %v %v", summary(rsaCert), summary(public))
+	}
+	l.acmOK("ExportCertificate", map[string]any{"CertificateArn": rsaCert, "Passphrase": []byte("tab\tallowed")})
+	if summary(rsaCert)["Exported"] != true || summary(ecCert)["Exported"] != false {
+		t.Fatal("an export marks only its own certificate as exported")
+	}
 }

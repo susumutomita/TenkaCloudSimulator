@@ -29,7 +29,7 @@ def fixture_values():
     certificate = x509.CertificateBuilder().subject_name(name).issuer_name(name).public_key(key.public_key()).serial_number(0x1234) \
         .not_valid_before(datetime.now(timezone.utc) - timedelta(days=1)).not_valid_after(datetime.now(timezone.utc) + timedelta(days=36500)) \
         .add_extension(x509.SubjectAlternativeName([x509.DNSName('imported.fixture.example')]), critical=False).sign(key, hashes.SHA256())
-    return {'importCertificate': certificate.public_bytes(serialization.Encoding.PEM).decode().rstrip('\n'),
+    return {'importCertificate': certificate.public_bytes(serialization.Encoding.PEM).decode(),
             'importKey': key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()).decode()}
 
 
@@ -62,14 +62,14 @@ def main():
             got = acm.get_certificate(CertificateArn=arn)
             leaf = x509.load_pem_x509_certificate(got['Certificate'].encode())
             leaf.verify_directly_issued_by(root_cert)
-            assert got['CertificateChain'].strip() == root_pem.strip()
+            assert got['CertificateChain'] == root_pem + '\n' and got['Certificate'].endswith('-----END CERTIFICATE-----\n')
             assert leaf.public_key().curve.name == 'secp384r1'
             assert leaf.extensions.get_extension_for_class(x509.SubjectAlternativeName).value.get_values_for_type(x509.DNSName) == [
                 'svc.lab.example', 'alt.lab.example']
 
             # The exported key is encrypted; OpenSSL and cryptography decrypt it only with the passphrase.
             exported = acm.export_certificate(CertificateArn=arn, Passphrase=b'correct horse')
-            assert exported['PrivateKey'].startswith('-----BEGIN ENCRYPTED PRIVATE KEY-----')
+            assert exported['PrivateKey'].startswith('-----BEGIN ENCRYPTED PRIVATE KEY-----') and exported['PrivateKey'].endswith('-----\n')
             key = serialization.load_pem_private_key(exported['PrivateKey'].encode(), b'correct horse')
             assert key.public_key().public_numbers() == leaf.public_key().public_numbers()
             try:
@@ -84,6 +84,12 @@ def main():
             assert subprocess.run(['openssl', 'pkcs8', '-in', '/dev/stdin', '-passin', 'pass:wrong horse'], input=exported['PrivateKey'],
                                   capture_output=True, text=True).returncode != 0
             assert 'BEGIN PRIVATE KEY' not in json.dumps(exported)
+            # The export guide concatenates the three PEM values; each must end in a newline.
+            with tempfile.NamedTemporaryFile('w', suffix='.pem') as combined:
+                combined.write(exported['Certificate'] + exported['CertificateChain'] + exported['PrivateKey'])
+                combined.flush()
+                listing = subprocess.run(['openssl', 'storeutl', '-noout', '-certs', '-passin', 'pass:correct horse', combined.name], capture_output=True, text=True)
+                assert listing.stdout.count('Total found: 2') == 1, listing.stdout + listing.stderr
             refused('ValidationException', lambda: acm.export_certificate(CertificateArn=arn, Passphrase=b'bad#passphrase'), 400)
 
             # Import: key, certificate and chain are parsed; a mismatched key is refused.

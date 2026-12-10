@@ -213,7 +213,8 @@
    "op": "request_certificate",
    "args": {
     "DomainName": "private.fixture.example",
-    "CertificateAuthorityArn": "${ca}"
+    "CertificateAuthorityArn": "${ca}",
+    "KeyAlgorithm": "EC_prime256v1"
    },
    "save": {
     "private": "CertificateArn"
@@ -235,11 +236,10 @@
    "args": {
     "CertificateArn": "${private}"
    },
-   "expect": {
-    "CertificateChain": "${rootPem}"
-   },
+   "expect": {},
    "expect_contains": {
-    "Certificate": "-----BEGIN CERTIFICATE-----"
+    "Certificate": "-----BEGIN CERTIFICATE-----",
+    "CertificateChain": "-----BEGIN CERTIFICATE-----"
    }
   },
   {
@@ -337,8 +337,9 @@
    "args": {
     "CertificateArn": "${private}"
    },
-   "expect": {
-    "CertificateChain": "${rootPem}"
+   "expect": {},
+   "expect_contains": {
+    "CertificateChain": "-----BEGIN CERTIFICATE-----"
    }
   }
  ],
