@@ -396,3 +396,25 @@ func TestXRaySamplingRuleOperationsAuthorizeTheRuleARN(t *testing.T) {
 		t.Fatalf("authorization calls %v", h.policy.calls)
 	}
 }
+
+func TestXRaySamplingRuleOperationsRefuseTheARNOfAnotherKind(t *testing.T) {
+	h := xrayHarness(t)
+	created := xrayCall(h, "us-east-1", "/CreateGroup", map[string]any{"GroupName": "errors", "FilterExpression": "fault = true"})
+	expect(t, created, 200, "")
+	groupARN := str(created.body["Group"].(map[string]any)["GroupARN"])
+	read := func() string {
+		got := xrayCall(h, "us-east-1", "/GetGroup", map[string]any{"GroupARN": groupARN})
+		expect(t, got, 200, "")
+		return got.raw
+	}
+	before := read()
+	rows, next := xrayStoredRows(t, h)
+	expect(t, xrayCall(h, "us-east-1", "/UpdateSamplingRule", map[string]any{"SamplingRuleUpdate": map[string]any{"RuleARN": groupARN, "FixedRate": 0.5}}), 400, "InvalidRequestException")
+	expect(t, xrayCall(h, "us-east-1", "/DeleteSamplingRule", map[string]any{"RuleARN": groupARN}), 400, "InvalidRequestException")
+	if got := read(); got != before {
+		t.Fatalf("a group changed through a sampling rule operation:\n%s\n%s", before, got)
+	}
+	if r, n := xrayStoredRows(t, h); r != rows || n != next {
+		t.Fatalf("rows %d,%d became %d,%d", rows, next, r, n)
+	}
+}

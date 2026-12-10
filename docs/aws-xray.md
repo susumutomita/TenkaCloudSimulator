@@ -51,7 +51,7 @@ These are simulator limits, not AWS quotas. A document beyond a limit is refused
 
 ## Trace summaries
 
-`TimeRangeType` is `TraceId` (the default, the time in the trace ID) or `Event` (the time the simulator last stored a segment of the trace). `Service` is refused, as are `Sampling: true`, `SamplingStrategy` and a non-empty `FilterExpression`; each returns `InvalidRequestException` instead of an unfiltered result. `NextToken` is valid only for the same Region, time range type and window.
+`TimeRangeType` is `TraceId` (the default, the time in the trace ID) or `Event` (the time the simulator last stored a segment of the trace). `Service` is refused, as are `Sampling: true`, `SamplingStrategy` and a non-empty `FilterExpression`; each returns `InvalidRequestException` instead of an unfiltered result. `NextToken` is valid only for the same Region, time range type and window. With `TimeRangeType` `Event` the page key is the trace's last update time, so a trace that receives a segment between two page requests can be returned twice or skipped.
 
 A summary carries only what the stored segments say:
 
@@ -70,7 +70,7 @@ Nothing consumes sampling rules: `GetSamplingTargets` returns HTTP 501 and no se
 
 ## Authorization and errors
 
-Each operation is evaluated as `xray:<Operation>` before any state is read. The three trace operations and `GetSamplingRules` use resource `*`. Sampling rule writes use the rule ARN, and `CreateSamplingRule` without a name is evaluated on `sampling-rule/*`. A denied request returns HTTP 403 `AccessDeniedException` and changes nothing. Invalid input returns HTTP 400 `InvalidRequestException`. A storage failure returns HTTP 500 and rolls the request back. [IAM actions for X-Ray](https://docs.aws.amazon.com/service-authorization/latest/reference/list_awsx-ray.html)
+Each operation is evaluated as `xray:<Operation>` before any state is read. The three trace operations and `GetSamplingRules` use resource `*`. Sampling rule writes use the rule ARN, and `CreateSamplingRule` without a name is evaluated on `sampling-rule/*`. A denied request returns HTTP 403 `AccessDeniedException` and changes nothing. `TagResource` and `UntagResource` on the Default rule's ARN are refused with HTTP 400 `InvalidRequestException` before the policy is evaluated, because the answer depends only on the ARN text. Invalid input returns HTTP 400 `InvalidRequestException`. A storage failure returns HTTP 500 and rolls the request back. [IAM actions for X-Ray](https://docs.aws.amazon.com/service-authorization/latest/reference/list_awsx-ray.html)
 
 ## Not simulated
 
