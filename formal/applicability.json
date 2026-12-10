@@ -18,14 +18,14 @@
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "90b1042aa006bb95fc71633c2d3eb5d823ed303b49185cf62a5a46e64d0e02ba",
+      "sha256": "675a13996a273c564be001a79ef0f7ff6fa96ff9ff9a72e5b8a8ffb07ae16f52",
       "disposition": "documentation",
       "reason": "Regenerated service table with the bound User Notifications operations and Bounds.",
       "models": []
     },
     {
       "path": "docs/aws-user-notifications.md",
-      "sha256": "61ddf93bf457584f7f6f22f1524560245fef151e37f038d5c558d682c24004ae",
+      "sha256": "675a5b41c2a0492e34b063d67e092998d8fca55d2f0a571c88dee697f11f513f",
       "disposition": "documentation",
       "reason": "Documents the User Notifications operations, the CodeCommit event source, status derivation, quotas, retention, Regions, IAM, error members and the differences from AWS, including notification hubs (#214).",
       "models": []
@@ -1107,7 +1107,7 @@
     },
     {
       "path": "internal/aws/catalog/notifications_test.go",
-      "sha256": "2354498fcd09d73dec6165169f11358c024b6365771fe421f2f92dea8d13fd3e",
+      "sha256": "8aff68a414f1f1804b0511aeb7b5894af9e372f9c059299f624eab8246b757bf",
       "disposition": "modeled",
       "reason": "User Notifications configurations, event rules, channels and notifications from actual CodeCommit branch changes, with tests, fixtures, console panel and generated files (#214).",
       "models": [
@@ -2642,7 +2642,7 @@
     },
     {
       "path": "internal/aws/catalog/services_ops.go",
-      "sha256": "615565bda79af03b52f48cbc8ba08cdd63d3a165d2cd2bfbe5fa0fbfe886e52e",
+      "sha256": "e2d8b634035800c6ac2690b8b37e0e99177213d40123e1e11c0f8d2716ea4ef6",
       "disposition": "modeled",
       "reason": "User Notifications configurations, event rules, channels and notifications from actual CodeCommit branch changes, with tests, fixtures, console panel and generated files (#214).",
       "models": [
@@ -3181,7 +3181,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/notifications.json",
-      "sha256": "040efc043c06203a6a9f1c4ae48ab2d3afd21dbb4a6ee9522f761622d6ad0f21",
+      "sha256": "2a41fa030bc406e4fe18ed779978d973119fd382633b67ef28cea267dbde89d8",
       "disposition": "presentation",
       "reason": "Generated API reference for the bound User Notifications operations.",
       "models": []
@@ -6321,7 +6321,7 @@
     },
     {
       "path": "tools/console/test/user-notifications.test.mjs",
-      "sha256": "d3d8594bbfa8f790cfc2088e1f6dd4a1bc31f99ee0576bef99920480fb03f710",
+      "sha256": "106e1cf4be4ba2a9ff7d4170821aa35025c39917c9956b6fb5f9cb7831af1be6",
       "disposition": "modeled",
       "reason": "User Notifications configurations, event rules, channels and notifications from actual CodeCommit branch changes, with tests, fixtures, console panel and generated files (#214).",
       "models": [
