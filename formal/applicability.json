@@ -115,7 +115,7 @@
     },
     {
       "path": "internal/aws/catalog/codebuild_builds_test.go",
-      "sha256": "01c545a0582dd85d6db912d82a3f741d9c9bb69ca9fedf3fce9151aff38adcc1",
+      "sha256": "fc59b33434e801f5e54709399e543f88671ff2291482b7806823637277398ebf",
       "disposition": "modeled",
       "reason": "#136: Implements, tests or generates the CodeBuild build lifecycle checked by CodeBuildBuildLifecycle (project limit on clock-computed status, timeout, final statuses, stop, delete, build numbers, phases after a failure).",
       "models": [
