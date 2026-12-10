@@ -18,7 +18,7 @@
     },
     {
       "path": "docs/aws-athena.md",
-      "sha256": "025eb61273731dca7e6149342f546d0bd9bfc79559f02d79253454060698ae87",
+      "sha256": "eff30778721c12d69ab7fb98b1dbf7ff1030a063c6472f6e2d91217950c07318",
       "disposition": "documentation",
       "reason": "New contract page for Amazon Athena: sources read, operations, the built-in table, the SQL subset, lifecycle, limits, errors and authorization.",
       "models": []
@@ -149,7 +149,7 @@
     },
     {
       "path": "internal/aws/catalog/athena_queries_test.go",
-      "sha256": "91780fb9245e767d2329cebdf4313893b68905a4039517f5148c6c03d6c27206",
+      "sha256": "cfec12d935ce9ce39a0f9e06637df5dfe9fa047f4dc6ce72db46925c7959b743",
       "disposition": "modeled",
       "reason": "#61: Implements, tests, generates or registers the Amazon Athena query execution workflow checked by AthenaQueryExecutions (admission of a start, the active-query quota, result visibility, terminal states and workgroup deletion). SQL evaluation, authorization of reads, idempotency, pagination, lifetimes, the wire, SQLite and the console are covered by native tests and boto3 flows, not by the model. For a shared file the change only adds the Athena lines.",
       "models": [

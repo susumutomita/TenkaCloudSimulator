@@ -135,7 +135,7 @@ An execution older than 45 days is unknown to every operation and is deleted by 
 
 ## Authorization
 
-Each of the five operations is authorized as `athena:<Operation>` on `arn:aws:athena:<region>:<account>:workgroup/<name>`, the only resource type and action the service authorization reference lists for them; it lists no dependent action. `GetQueryExecution`, `StopQueryExecution` and `GetQueryResults` are authorized on the workgroup the execution ran in. For an unknown `QueryExecutionId` the caller is authorized on `workgroup/*` first, so only a caller allowed on every workgroup learns that an ID does not exist. The model notes that querying an external catalog needs `athena:GetDataCatalog`; the built-in table is not in a registered data catalog, so that action is not checked. Condition keys are not evaluated. Authorization precedes every read of state, and a denied or refused call changes nothing.
+Each of the five operations is authorized as `athena:<Operation>` on `arn:aws:athena:<region>:<account>:workgroup/<name>`, the only resource type and action the service authorization reference lists for them; it lists no dependent action. `GetQueryExecution`, `StopQueryExecution` and `GetQueryResults` are authorized on the workgroup the execution ran in. For an unknown `QueryExecutionId` the caller is authorized on `workgroup/*` first, so only a caller allowed on every workgroup learns that an ID does not exist. The model notes that querying an external catalog needs `athena:GetDataCatalog`; the built-in table is not in a registered data catalog, so that action is not checked. Condition keys are not evaluated. Nothing about stored state is disclosed before the caller is authorized, and a denied or refused call changes nothing.
 
 ## Dependencies
 

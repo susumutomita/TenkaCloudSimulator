@@ -1062,3 +1062,14 @@ func TestAthenaACancelledRequestStoresNothing(t *testing.T) {
 		t.Fatal("a cancelled stop cancelled the execution")
 	}
 }
+
+func TestAthenaWorkGroupsAreLimitedToTheDocumentedQuotaPerRegion(t *testing.T) {
+	h := newAthenaLab(t)
+	for i := 0; i < 1000; i++ {
+		if r := h.athena("CreateWorkGroup", map[string]any{"Name": fmt.Sprintf("wg-%04d", i)}); r.status != 200 {
+			t.Fatalf("workgroup %d: %s", i, r.raw)
+		}
+	}
+	expect(t, h.athena("CreateWorkGroup", map[string]any{"Name": "one-too-many"}), 400, "InvalidRequestException")
+	expect(t, h.athenaIn("ap-northeast-1", "CreateWorkGroup", map[string]any{"Name": "one-too-many"}), 200, "")
+}
