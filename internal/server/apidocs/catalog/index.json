@@ -471,7 +471,7 @@
  {
   "model": "emr",
   "official": 60,
-  "operations": 6,
+  "operations": 14,
   "protocol": "json",
   "title": "Amazon EMR"
  },

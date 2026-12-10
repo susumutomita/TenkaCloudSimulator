@@ -9752,3 +9752,37 @@ REQUIRED_SOURCE_SCOPES['GlueVisualJobRun'] = {
     'formal/GlueVisualJobRun.tla',
     'formal/GlueVisualJobRun.cfg',
 }
+
+# Amazon EMR clusters and S3DistCp steps: ordering, single execution, cancel, termination and rollback.
+BASE_MODELS.add('EmrClusterSteps')
+BASE_INVARIANTS['EmrClusterSteps'] = {
+    'TypeOK',
+    'StepRunsOnce',
+    'FifoOrder',
+    'NoRunAfterCancel',
+    'RegionIsolation',
+    'FailedStepWritesNothing',
+    'KeptAliveNeverAutoTerminates',
+    'TerminatedIsFinal',
+}
+REQUIRED_MUTANTS['EmrClusterSteps'] = {
+    'RerunCompletedStep',
+    'RunOutOfOrder',
+    'RunCancelledStep',
+    'ActOnAnotherRegionCluster',
+    'KeepFailedStepWrites',
+    'AutoTerminateKeptCluster',
+    'RunInTerminatedCluster',
+}
+REQUIRED_SOURCE_SCOPES['EmrClusterSteps'] = {
+    'internal/aws/catalog/emr_cluster.go',
+    'internal/aws/catalog/emr_validate.go',
+    'internal/aws/catalog/emr_cluster_test.go',
+    'internal/aws/catalog/emr_faults_test.go',
+    'internal/aws/emr_bridge.go',
+    'internal/aws/emr_bridge_test.go',
+    'internal/aws/catalog/services_analytics2.go',
+    'internal/aws/catalog/services_analytics2_test.go',
+    'test/e2e/emr_cluster_steps.py',
+    'test/e2e/catalog_fixtures/emr.json',
+}

@@ -169,7 +169,7 @@ export const AWS_NAVIGATION_LIMITS = Object.freeze([
   limitation('athena', 'StartQueryExecution', 'not-selected'),
   limitation('cloudtrail', 'StartLogging', 'not-selected'),
   limitation('ecr', 'InitiateLayerUpload', 'not-selected'),
-  limitation('emr', 'RunJobFlow', 'not-selected'),
+  limitation('emr', 'AddInstanceFleet', 'not-selected'),
   limitation('emr-serverless', 'StartJobRun', 'not-selected'),
   limitation('appconfig', 'StartDeployment', 'not-selected'),
   limitation('kinesis', 'SplitShard', 'not-selected'),

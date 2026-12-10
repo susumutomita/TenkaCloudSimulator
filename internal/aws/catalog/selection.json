@@ -1042,12 +1042,20 @@
     "UpdateEnvironment"
   ],
   "emr": [
+    "AddJobFlowSteps",
+    "CancelSteps",
     "CreateSecurityConfiguration",
     "DeleteSecurityConfiguration",
+    "DescribeCluster",
     "DescribeSecurityConfiguration",
+    "DescribeStep",
     "GetBlockPublicAccessConfiguration",
+    "ListClusters",
     "ListSecurityConfigurations",
-    "PutBlockPublicAccessConfiguration"
+    "ListSteps",
+    "PutBlockPublicAccessConfiguration",
+    "RunJobFlow",
+    "TerminateJobFlows"
   ],
   "emr-containers": [
     "CreateJobTemplate",
