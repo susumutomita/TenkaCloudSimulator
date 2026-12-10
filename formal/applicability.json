@@ -266,7 +266,7 @@
     },
     {
       "path": "formal/ShieldProtectionGroups.tla",
-      "sha256": "0dedbfa21e82d22099c7d6d3568033b0f842188fe2076bc80b80d170eddde452",
+      "sha256": "9de0fceedf1e53d1499ccf3cb1301c1fc18c86fe9566fc7da5220c8519c50f10",
       "disposition": "modeled",
       "reason": "Integration: an accepted request records the snapshot after it instead of the one before it, which no invariant reads, so the base model finishes well within the per-case TLC deadline; a refused request still keeps the earlier snapshot that RefusedFrame compares, and the bounds, actions and mutants are unchanged.",
       "models": [
@@ -312,9 +312,9 @@
     },
     {
       "path": "formal/SignerRevocation.tla",
-      "sha256": "4de8124af59f42bae0e3a795434f613b7fad8eeef5c7f363638da698a0799aca",
+      "sha256": "94ec290ac360cdfacef9842b0c36d0810eecb27d91d7368598a6c425e7241d8c",
       "disposition": "modeled",
-      "reason": "Specifies the finite Signer model.",
+      "reason": "Specifies the finite Signer model. Integration: a refused step keeps the snapshot that FailedWriteFrame compares and an accepted step keeps none, read results last only for the step that made them, and the duplicate revokeClock ghost is gone (EffectiveNotFuture compares the effective time with the clock, which never moves back), so the base model finishes well within the gate's per-case deadline; wasRevoked still records every accepted revocation for RevokedStays.",
       "models": [
         {
           "id": "SignerRevocation",
