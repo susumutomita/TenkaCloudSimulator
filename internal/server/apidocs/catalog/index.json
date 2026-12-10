@@ -583,7 +583,7 @@
  {
   "model": "grafana",
   "official": 25,
-  "operations": 8,
+  "operations": 13,
   "protocol": "rest-json",
   "title": "Amazon Managed Grafana"
  },

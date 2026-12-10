@@ -1301,11 +1301,16 @@
     "CreateWorkspace",
     "DeleteWorkspace",
     "DescribeWorkspace",
+    "DescribeWorkspaceConfiguration",
+    "ListPermissions",
     "ListTagsForResource",
+    "ListVersions",
     "ListWorkspaces",
     "TagResource",
     "UntagResource",
-    "UpdateWorkspace"
+    "UpdatePermissions",
+    "UpdateWorkspace",
+    "UpdateWorkspaceConfiguration"
   ],
   "greengrassv2": [
     "AssociateServiceRoleToAccount",
