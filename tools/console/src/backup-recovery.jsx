@@ -12,7 +12,7 @@ import StatusIndicator from '@cloudscape-design/components/status-indicator';
 import Table from '@cloudscape-design/components/table';
 import Tabs from '@cloudscape-design/components/tabs';
 import {useLocale} from './i18n.jsx';
-import {actionToken, backupInput, backupRequest, hasNext, loadJobs, loadPanel, loadPoints, parseBody, restoreInput, section, statusType, writeThenReload} from './backup-recovery.mjs';
+import {actionToken, backupInput, backupRequest, hasNext, loadJobs, loadPanel, loadPoints, parseBody, pointsAfter, restoreInput, section, statusType, writeThenReload} from './backup-recovery.mjs';
 
 const PAGE = 10;
 
@@ -67,7 +67,7 @@ export default function BackupRecovery({region,request,onPending}) {
 
   function pointsPage(index) {
     run(async (call,current)=>{const page=await section(()=>loadPoints(call,vault,points.tokens,index,PAGE));
-      if(current())setPoints(page.value?{...page.value,index,error:''}:{...points,error:page.error});});
+      if(current())setPoints(pointsAfter(points,page,index));});
   }
   function jobsPage(operation,index,tokens) {
     run(async (call,current)=>{const page=await section(()=>loadJobs(call,operation,tokens,index,PAGE));

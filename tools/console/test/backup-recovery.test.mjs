@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {actionToken, loadPanel, section, writeThenReload, backupInput, backupJobRows, backupRequest, formatTime, hasNext, listVaults, loadJobs, loadPoints, pageRequest, parseBody, pointRows, restoreInput, restoreJobRows, statusType, storeNextToken} from '../src/backup-recovery.mjs';
+import {actionToken, loadPanel, section, writeThenReload, backupInput, backupJobRows, backupRequest, formatTime, hasNext, listVaults, loadJobs, loadPoints, pageRequest, parseBody, pointRows, pointsAfter, restoreInput, restoreJobRows, statusType, storeNextToken} from '../src/backup-recovery.mjs';
 
 const table = 'arn:aws:timestream:us-east-1:000000000000:database/db/table/cpu';
 const role = 'arn:aws:iam::000000000000:role/backup';
@@ -154,6 +154,41 @@ test('a denied vault list still reads the chosen vault and the jobs', async () =
   // Without a chosen vault nothing is read for recovery points.
   const none = await loadPanel(call, '', 'ListRestoreJobs', 10);
   assert.deepEqual(none.points, {value: {rows: [], tokens: []}, error: ''});
+});
+
+test('a reload keeps the chosen vault while it is still listed and reads its recovery points', async () => {
+  const calls = [];
+  const call = async (op, input) => {
+    calls.push([op, input.BackupVaultName]);
+    if (op === 'ListBackupVaults') return {BackupVaultList: [{BackupVaultName: 'vault-a'}, {BackupVaultName: 'vault-b'}]};
+    if (op === 'ListRecoveryPointsByBackupVault') return {RecoveryPoints: [{RecoveryPointArn: 'point-of-' + input.BackupVaultName}]};
+    return {BackupJobs: []};
+  };
+  const kept = await loadPanel(call, 'vault-b', 'ListBackupJobs', 10);
+  assert.equal(kept.chosen, 'vault-b');
+  assert.equal(kept.points.value.rows[0].arn, 'point-of-vault-b');
+  assert.deepEqual(calls[1], ['ListRecoveryPointsByBackupVault', 'vault-b']);
+  // A vault that is no longer listed gives way to the first one.
+  const gone = await loadPanel(call, 'vault-deleted', 'ListBackupJobs', 10);
+  assert.equal(gone.chosen, 'vault-a');
+  assert.equal(gone.points.value.rows[0].arn, 'point-of-vault-a');
+});
+
+test('a recovery point page records the index it was read at, and a failed page keeps the page shown', async () => {
+  const call = async (op, input) => ({RecoveryPoints: [{RecoveryPointArn: 'p-' + (input.NextToken || 'first')}],
+    NextToken: {undefined: 'n1', n1: 'n2'}[input.NextToken]});
+  let table = {rows: [], tokens: [], index: 0, error: ''};
+  table = pointsAfter(table, await section(() => loadPoints(call, 'vault-a', table.tokens, 0, 10)), 0);
+  table = pointsAfter(table, await section(() => loadPoints(call, 'vault-a', table.tokens, 1, 10)), 1);
+  assert.equal(table.index, 1);
+  assert.equal(table.rows[0].arn, 'p-n1');
+  assert.deepEqual(table.tokens.slice(1), ['n1', 'n2']);
+  assert.equal(hasNext(table.tokens, table.index), true, 'Next opens page 2');
+  table = pointsAfter(table, await section(() => loadPoints(call, 'vault-a', table.tokens, 2, 10)), 2);
+  assert.equal(table.index, 2);
+  assert.equal(hasNext(table.tokens, table.index), false);
+  const failed = pointsAfter(table, await section(async () => { throw Error('denied'); }), 1);
+  assert.deepEqual(failed, {...table, error: 'denied'}, 'a failed Previous stays on page 2');
 });
 
 test('a write keeps its success message when every list of the reload is denied', async () => {

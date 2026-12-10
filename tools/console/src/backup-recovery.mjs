@@ -93,6 +93,13 @@ export async function section(load) {
   }
 }
 
+// The recovery point table after reading the page at index: that page's rows
+// and tokens at that index, or, when the read failed, the page already shown
+// with the error.
+export function pointsAfter(shown, page, index) {
+  return page.value ? {...page.value, index, error: ''} : {...shown, error: page.error};
+}
+
 // Load the vaults, the chosen vault's recovery points and one page of jobs,
 // each independently. When the vault list fails, the vault already chosen is
 // still read.

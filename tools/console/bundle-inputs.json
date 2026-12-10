@@ -37857,12 +37857,12 @@
       "format": "esm"
     },
     "src/backup-recovery.mjs": {
-      "bytes": 8694,
+      "bytes": 9011,
       "imports": [],
       "format": "esm"
     },
     "src/backup-recovery.jsx": {
-      "bytes": 15395,
+      "bytes": 15368,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -48200,10 +48200,10 @@
           "bytesInOutput": 3193
         },
         "src/backup-recovery.jsx": {
-          "bytesInOutput": 13027
+          "bytesInOutput": 12979
         },
         "src/backup-recovery.mjs": {
-          "bytesInOutput": 4786
+          "bytesInOutput": 4872
         },
         "src/control-tower.jsx": {
           "bytesInOutput": 9325
@@ -48686,7 +48686,7 @@
           "bytesInOutput": 10104
         }
       },
-      "bytes": 3858791
+      "bytes": 3858829
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
