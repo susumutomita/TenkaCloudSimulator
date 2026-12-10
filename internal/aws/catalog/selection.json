@@ -883,9 +883,12 @@
   "dsql": [
     "CreateCluster",
     "DeleteCluster",
+    "DeleteClusterPolicy",
     "GetCluster",
+    "GetClusterPolicy",
     "ListClusters",
     "ListTagsForResource",
+    "PutClusterPolicy",
     "TagResource",
     "UntagResource",
     "UpdateCluster"

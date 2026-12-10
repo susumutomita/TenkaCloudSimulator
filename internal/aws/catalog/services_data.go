@@ -21,58 +21,32 @@ var auroraDSQL = &Service{
 	Resources: []*Resource{
 		{Kind: "cluster", Shape: "GetClusterOutput", Summary: "ClusterSummary", ID: "alnum:26",
 			ARN:       "arn:{partition}:dsql:{region}:{account}:cluster/{id}",
-			ARNMember: "arn", IDMember: "identifier", Limit: 20,
-			Generate: map[string]any{"status": "CREATING", "creationTime": "$now",
-				"encryptionDetails": map[string]any{"encryptionType": "AWS_OWNED_KMS_KEY", "encryptionStatus": "ENABLED"}}},
+			ARNMember: "arn", IDMember: "identifier", Limit: 20},
 	},
+	// dsqlWorkflow serves every operation. The cluster operations keep no Handle
+	// so that the generated console still lists, reads, edits and deletes them.
 	Ops: []Op{
-		{Name: "CreateCluster", Kind: Create, Resource: "cluster", Check: dsqlCreateCluster},
+		{Name: "CreateCluster", Kind: Create, Resource: "cluster"},
 		{Name: "GetCluster", Kind: Read, Resource: "cluster", Lookup: "identifier"},
 		{Name: "ListClusters", Kind: List, Resource: "cluster"},
-		{Name: "UpdateCluster", Kind: Update, Resource: "cluster", Lookup: "identifier", Check: dsqlClusterOptions,
-			Fields: []string{"deletionProtectionEnabled", "encryptionDetails"}, Accept: []string{"clientToken"}},
-		{Name: "DeleteCluster", Kind: Delete, Resource: "cluster", Lookup: "identifier", Accept: []string{"clientToken"}, Set: map[string]any{"status": "DELETING"}},
+		{Name: "UpdateCluster", Kind: Update, Resource: "cluster", Lookup: "identifier",
+			Fields: []string{"deletionProtectionEnabled", "kmsEncryptionKey", "multiRegionProperties"}, Accept: []string{"clientToken"}},
+		{Name: "DeleteCluster", Kind: Delete, Resource: "cluster", Lookup: "identifier", Accept: []string{"clientToken"}},
+		{Name: "PutClusterPolicy", Kind: Put, Resource: "cluster", Lookup: "identifier", Handle: (*request).dsqlWorkflow},
+		{Name: "GetClusterPolicy", Kind: Read, Resource: "cluster", Lookup: "identifier", Handle: (*request).dsqlWorkflow},
+		{Name: "DeleteClusterPolicy", Kind: Delete, Resource: "cluster", Lookup: "identifier", Handle: (*request).dsqlWorkflow},
 		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn"},
 		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn"},
 	},
 	Bounds: []string{
-		"Clusters are configuration records that stay CREATING: no PostgreSQL-compatible database, endpoint, connection, authentication token or VPC endpoint exists, endpoint is never returned, and GetVpcEndpointServiceName returns UnknownOperationException with HTTP 501.",
-		"Deletion protection is not enforced, so CreateCluster requires deletionProtectionEnabled false and enabling it is refused. Multi-Region peering (multiRegionProperties) and resource-based policies (policy, PutClusterPolicy, GetClusterPolicy and DeleteClusterPolicy) are not implemented.",
-		"kmsEncryptionKey accepts AWS_OWNED_KMS_KEY or a KMS key ARN, stored in encryptionDetails without contacting KMS; key IDs and aliases are refused. Client tokens on UpdateCluster and DeleteCluster are accepted without replaying earlier responses.",
+		"Clusters are configuration records: no PostgreSQL-compatible database, SQL endpoint, connection, authentication token or VPC endpoint exists. The endpoint member is never returned, because no host would answer, and GetVpcEndpointServiceName stays unimplemented and answers HTTP 501 UnknownOperationException.",
+		"The lifecycle follows the simulator clock and is evaluated when a request arrives: each asynchronous step (CREATING or UPDATING to ACTIVE, encryptionStatus UPDATING to ENABLED, DELETING to removal) takes a fixed 2 seconds, a simulator choice because AWS documents no duration. IDLE, INACTIVE, FAILED and DELETED are never produced. UpdateCluster and DeleteCluster are refused with ConflictException while the cluster is CREATING or UPDATING, an UpdateCluster that names no change is refused, at most 20 clusters exist per Region, and a cluster holds at most 50 tags although the official model allows 200.",
+		"deletionProtectionEnabled defaults to true, and DeleteCluster on a protected cluster is refused with ValidationException reason deletionProtectionEnabled. Client tokens on CreateCluster, UpdateCluster, DeleteCluster, PutClusterPolicy and DeleteClusterPolicy replay the stored result for the same input for 24 hours and are refused with ConflictException for a different input.",
+		"kmsEncryptionKey accepts AWS_OWNED_KMS_KEY, or the key ID or key ARN of an enabled key of the same account and Region in the simulator's native KMS. A missing, disabled or pending-deletion key and an alias are refused. The key is checked only when it is assigned: disabling it later does not change encryptionStatus, and nothing is encrypted. Records created before this check keep the key ARN they stored.",
+		"A multi-Region cluster is two peered clusters and a witness Region in three different simulator Regions of one account. A cluster created with a witness Region is PENDING_SETUP; when two such clusters with the same witness name each other through CreateCluster and UpdateCluster, both become CREATING and then ACTIVE. multiRegionProperties can change only in PENDING_SETUP. Deleting one ACTIVE peer leaves it PENDING_DELETE until the other is deleted, and then both are removed. No data is replicated and the witness Region holds nothing. dsql:PutMultiRegionProperties, dsql:PutWitnessRegion, dsql:AddPeerCluster and dsql:RemovePeerCluster are evaluated on the cluster and peer ARNs; the dsql:WitnessRegion condition key and dsql:GetCluster on UpdateCluster are not.",
+		"A cluster has one resource-based policy, which is stored and returned but never evaluated for an access decision: only identity policies decide. It must be a 2012-10-17 policy whose statements have Effect, Principal, Action and Resource; service principals, NotPrincipal, NotResource, NotAction, policy variables and an Allow statement with a wildcard principal are refused. policyVersion starts at 1, a simulator choice, and increases by one with every PutClusterPolicy, also after DeleteClusterPolicy. A stale expectedPolicyVersion is refused with ConflictException. The lockout safety check refuses a policy whose Deny statements cover the caller for both dsql:PutClusterPolicy and dsql:DeleteClusterPolicy unless bypassPolicyLockoutSafetyCheck is true; a condition on such a statement is counted as met.",
 	},
-}
-
-func dsqlCreateCluster(input map[string]any) error {
-	if input["deletionProtectionEnabled"] != false {
-		return Failure("ValidationException", "Set deletionProtectionEnabled to false: the simulator does not enforce deletion protection.")
-	}
-	return dsqlClusterOptions(input)
-}
-
-// dsqlClusterOptions refuses options the simulator cannot honor and stores
-// the requested key as the official encryptionDetails member.
-func dsqlClusterOptions(input map[string]any) error {
-	if input["deletionProtectionEnabled"] == true {
-		return Failure("ValidationException", "Deletion protection is not enforced by the simulator.")
-	}
-	if _, ok := input["multiRegionProperties"]; ok {
-		return Failure("ValidationException", "Multi-Region clusters are not supported by the simulator.")
-	}
-	key, ok := input["kmsEncryptionKey"].(string)
-	if !ok {
-		return nil
-	}
-	delete(input, "kmsEncryptionKey")
-	details := map[string]any{"encryptionType": "AWS_OWNED_KMS_KEY", "encryptionStatus": "ENABLED"}
-	if key != "AWS_OWNED_KMS_KEY" {
-		if !strings.HasPrefix(key, "arn:") || !strings.Contains(key, ":kms:") {
-			return Failure("ValidationException", "Specify kmsEncryptionKey as AWS_OWNED_KMS_KEY or a KMS key ARN; the simulator does not resolve key IDs or aliases.")
-		}
-		details = map[string]any{"encryptionType": "CUSTOMER_MANAGED_KMS_KEY", "kmsKeyArn": key, "encryptionStatus": "ENABLED"}
-	}
-	input["encryptionDetails"] = details
-	return nil
 }
 
 var timestreamWrite = &Service{

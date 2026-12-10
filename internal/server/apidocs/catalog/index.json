@@ -422,7 +422,7 @@
  {
   "model": "dsql",
   "official": 12,
-  "operations": 8,
+  "operations": 11,
   "protocol": "rest-json",
   "title": "Amazon Aurora DSQL"
  },

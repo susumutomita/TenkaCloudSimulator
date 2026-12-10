@@ -66,7 +66,7 @@
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official Amazon Aurora DSQL API (2018-05-10). Every other official operation returns HTTP 501 UnknownOperationException. Clusters are configuration records that stay CREATING: no PostgreSQL-compatible database, endpoint, connection, authentication token or VPC endpoint exists, endpoint is never returned, and GetVpcEndpointServiceName returns UnknownOperationException with HTTP 501. Deletion protection is not enforced, so CreateCluster requires deletionProtectionEnabled false and enabling it is refused. Multi-Region peering (multiRegionProperties) and resource-based policies (policy, PutClusterPolicy, GetClusterPolicy and DeleteClusterPolicy) are not implemented. kmsEncryptionKey accepts AWS_OWNED_KMS_KEY or a KMS key ARN, stored in encryptionDetails without contacting KMS; key IDs and aliases are refused. Client tokens on UpdateCluster and DeleteCluster are accepted without replaying earlier responses.",
+  "description": "Bounded simulator subset of the official Amazon Aurora DSQL API (2018-05-10). Every other official operation returns HTTP 501 UnknownOperationException. Clusters are configuration records: no PostgreSQL-compatible database, SQL endpoint, connection, authentication token or VPC endpoint exists. The endpoint member is never returned, because no host would answer, and GetVpcEndpointServiceName stays unimplemented and answers HTTP 501 UnknownOperationException. The lifecycle follows the simulator clock and is evaluated when a request arrives: each asynchronous step (CREATING or UPDATING to ACTIVE, encryptionStatus UPDATING to ENABLED, DELETING to removal) takes a fixed 2 seconds, a simulator choice because AWS documents no duration. IDLE, INACTIVE, FAILED and DELETED are never produced. UpdateCluster and DeleteCluster are refused with ConflictException while the cluster is CREATING or UPDATING, an UpdateCluster that names no change is refused, at most 20 clusters exist per Region, and a cluster holds at most 50 tags although the official model allows 200. deletionProtectionEnabled defaults to true, and DeleteCluster on a protected cluster is refused with ValidationException reason deletionProtectionEnabled. Client tokens on CreateCluster, UpdateCluster, DeleteCluster, PutClusterPolicy and DeleteClusterPolicy replay the stored result for the same input for 24 hours and are refused with ConflictException for a different input. kmsEncryptionKey accepts AWS_OWNED_KMS_KEY, or the key ID or key ARN of an enabled key of the same account and Region in the simulator's native KMS. A missing, disabled or pending-deletion key and an alias are refused. The key is checked only when it is assigned: disabling it later does not change encryptionStatus, and nothing is encrypted. Records created before this check keep the key ARN they stored. A multi-Region cluster is two peered clusters and a witness Region in three different simulator Regions of one account. A cluster created with a witness Region is PENDING_SETUP; when two such clusters with the same witness name each other through CreateCluster and UpdateCluster, both become CREATING and then ACTIVE. multiRegionProperties can change only in PENDING_SETUP. Deleting one ACTIVE peer leaves it PENDING_DELETE until the other is deleted, and then both are removed. No data is replicated and the witness Region holds nothing. dsql:PutMultiRegionProperties, dsql:PutWitnessRegion, dsql:AddPeerCluster and dsql:RemovePeerCluster are evaluated on the cluster and peer ARNs; the dsql:WitnessRegion condition key and dsql:GetCluster on UpdateCluster are not. A cluster has one resource-based policy, which is stored and returned but never evaluated for an access decision: only identity policies decide. It must be a 2012-10-17 policy whose statements have Effect, Principal, Action and Resource; service principals, NotPrincipal, NotResource, NotAction, policy variables and an Allow statement with a wildcard principal are refused. policyVersion starts at 1, a simulator choice, and increases by one with every PutClusterPolicy, also after DeleteClusterPolicy. A stale expectedPolicyVersion is refused with ConflictException. The lockout safety check refuses a policy whose Deny statements cover the caller for both dsql:PutClusterPolicy and dsql:DeleteClusterPolicy unless bypassPolicyLockoutSafetyCheck is true; a condition on such a statement is counted as met.",
   "title": "Amazon Aurora DSQL (simulator catalog)",
   "version": "2018-05-10"
  },
@@ -572,6 +572,224 @@
     ]
    }
   },
+  "/cluster/{identifier}/policy": {
+   "delete": {
+    "operationId": "dsqlDeleteClusterPolicy",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "dsql"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "client-token",
+      "schema": {
+       "maxLength": 128,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "expected-policy-version",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "identifier",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "policyVersion": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DeleteClusterPolicy",
+    "tags": [
+     "Amazon Aurora DSQL"
+    ]
+   },
+   "get": {
+    "operationId": "dsqlGetClusterPolicy",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "dsql"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "identifier",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "policy": {
+           "maxLength": 20480,
+           "minLength": 1,
+           "type": "string"
+          },
+          "policyVersion": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetClusterPolicy",
+    "tags": [
+     "Amazon Aurora DSQL"
+    ]
+   },
+   "post": {
+    "operationId": "dsqlPutClusterPolicy",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "dsql"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "identifier",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "bypassPolicyLockoutSafetyCheck": {
+          "type": "boolean"
+         },
+         "clientToken": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+         },
+         "expectedPolicyVersion": {
+          "type": "string"
+         },
+         "policy": {
+          "maxLength": 20480,
+          "minLength": 1,
+          "type": "string"
+         }
+        },
+        "required": [
+         "policy"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "policyVersion": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "PutClusterPolicy",
+    "tags": [
+     "Amazon Aurora DSQL"
+    ]
+   }
+  },
   "/tags/{resourceArn}": {
    "delete": {
     "operationId": "dsqlUntagResource",
@@ -775,7 +993,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official Amazon Aurora DSQL API (2018-05-10). Every other official operation returns HTTP 501 UnknownOperationException. Clusters are configuration records that stay CREATING: no PostgreSQL-compatible database, endpoint, connection, authentication token or VPC endpoint exists, endpoint is never returned, and GetVpcEndpointServiceName returns UnknownOperationException with HTTP 501. Deletion protection is not enforced, so CreateCluster requires deletionProtectionEnabled false and enabling it is refused. Multi-Region peering (multiRegionProperties) and resource-based policies (policy, PutClusterPolicy, GetClusterPolicy and DeleteClusterPolicy) are not implemented. kmsEncryptionKey accepts AWS_OWNED_KMS_KEY or a KMS key ARN, stored in encryptionDetails without contacting KMS; key IDs and aliases are refused. Client tokens on UpdateCluster and DeleteCluster are accepted without replaying earlier responses.",
+   "description": "Bounded simulator subset of the official Amazon Aurora DSQL API (2018-05-10). Every other official operation returns HTTP 501 UnknownOperationException. Clusters are configuration records: no PostgreSQL-compatible database, SQL endpoint, connection, authentication token or VPC endpoint exists. The endpoint member is never returned, because no host would answer, and GetVpcEndpointServiceName stays unimplemented and answers HTTP 501 UnknownOperationException. The lifecycle follows the simulator clock and is evaluated when a request arrives: each asynchronous step (CREATING or UPDATING to ACTIVE, encryptionStatus UPDATING to ENABLED, DELETING to removal) takes a fixed 2 seconds, a simulator choice because AWS documents no duration. IDLE, INACTIVE, FAILED and DELETED are never produced. UpdateCluster and DeleteCluster are refused with ConflictException while the cluster is CREATING or UPDATING, an UpdateCluster that names no change is refused, at most 20 clusters exist per Region, and a cluster holds at most 50 tags although the official model allows 200. deletionProtectionEnabled defaults to true, and DeleteCluster on a protected cluster is refused with ValidationException reason deletionProtectionEnabled. Client tokens on CreateCluster, UpdateCluster, DeleteCluster, PutClusterPolicy and DeleteClusterPolicy replay the stored result for the same input for 24 hours and are refused with ConflictException for a different input. kmsEncryptionKey accepts AWS_OWNED_KMS_KEY, or the key ID or key ARN of an enabled key of the same account and Region in the simulator's native KMS. A missing, disabled or pending-deletion key and an alias are refused. The key is checked only when it is assigned: disabling it later does not change encryptionStatus, and nothing is encrypted. Records created before this check keep the key ARN they stored. A multi-Region cluster is two peered clusters and a witness Region in three different simulator Regions of one account. A cluster created with a witness Region is PENDING_SETUP; when two such clusters with the same witness name each other through CreateCluster and UpdateCluster, both become CREATING and then ACTIVE. multiRegionProperties can change only in PENDING_SETUP. Deleting one ACTIVE peer leaves it PENDING_DELETE until the other is deleted, and then both are removed. No data is replicated and the witness Region holds nothing. dsql:PutMultiRegionProperties, dsql:PutWitnessRegion, dsql:AddPeerCluster and dsql:RemovePeerCluster are evaluated on the cluster and peer ARNs; the dsql:WitnessRegion condition key and dsql:GetCluster on UpdateCluster are not. A cluster has one resource-based policy, which is stored and returned but never evaluated for an access decision: only identity policies decide. It must be a 2012-10-17 policy whose statements have Effect, Principal, Action and Resource; service principals, NotPrincipal, NotResource, NotAction, policy variables and an Allow statement with a wildcard principal are refused. policyVersion starts at 1, a simulator choice, and increases by one with every PutClusterPolicy, also after DeleteClusterPolicy. A stale expectedPolicyVersion is refused with ConflictException. The lockout safety check refuses a policy whose Deny statements cover the caller for both dsql:PutClusterPolicy and dsql:DeleteClusterPolicy unless bypassPolicyLockoutSafetyCheck is true; a condition on such a statement is counted as met.",
    "name": "Amazon Aurora DSQL"
   }
  ],
