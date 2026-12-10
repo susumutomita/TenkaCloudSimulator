@@ -114,7 +114,7 @@
  {
   "model": "auditmanager",
   "official": 62,
-  "operations": 10,
+  "operations": 34,
   "protocol": "rest-json",
   "title": "AWS Audit Manager"
  },

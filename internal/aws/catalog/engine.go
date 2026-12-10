@@ -29,6 +29,9 @@ type Config struct {
 	// B2BI reads the input and writes the output of a B2B Data Interchange
 	// transformer job inside the job's transaction.
 	B2BI B2BIObjects
+	// AuditManagerS3 reads manual evidence objects and writes assessment
+	// reports in the native S3 store inside the request's transaction.
+	AuditManagerS3 B2BIObjects
 
 	Organizations func(context.Context, string, string, string, map[string]any) (map[string]any, string, error)
 
@@ -240,6 +243,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == erModel {
 			if _, err := db.Exec(erSchemaSQL); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == amModel {
+			if _, err := db.Exec(amSchema); err != nil {
 				return nil, err
 			}
 		}

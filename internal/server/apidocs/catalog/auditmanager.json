@@ -1,6 +1,581 @@
 {
  "components": {
   "schemas": {
+   "AWSAccount": {
+    "additionalProperties": false,
+    "properties": {
+     "emailAddress": {
+      "maxLength": 320,
+      "minLength": 1,
+      "type": "string"
+     },
+     "id": {
+      "maxLength": 12,
+      "minLength": 12,
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 50,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "AWSService": {
+    "additionalProperties": false,
+    "properties": {
+     "serviceName": {
+      "maxLength": 40,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "Assessment": {
+    "additionalProperties": false,
+    "properties": {
+     "arn": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     },
+     "awsAccount": {
+      "$ref": "#/components/schemas/AWSAccount"
+     },
+     "framework": {
+      "$ref": "#/components/schemas/AssessmentFramework"
+     },
+     "metadata": {
+      "$ref": "#/components/schemas/AssessmentMetadata"
+     },
+     "tags": {
+      "additionalProperties": {
+       "maxLength": 256,
+       "minLength": 0,
+       "type": "string"
+      },
+      "maxProperties": 50,
+      "minProperties": 0,
+      "type": "object"
+     }
+    },
+    "type": "object"
+   },
+   "AssessmentControl": {
+    "additionalProperties": false,
+    "properties": {
+     "assessmentReportEvidenceCount": {
+      "type": "integer"
+     },
+     "comments": {
+      "items": {
+       "$ref": "#/components/schemas/ControlComment"
+      },
+      "type": "array"
+     },
+     "description": {
+      "maxLength": 1000,
+      "type": "string"
+     },
+     "evidenceCount": {
+      "type": "integer"
+     },
+     "evidenceSources": {
+      "items": {
+       "maxLength": 2048,
+       "minLength": 1,
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "id": {
+      "maxLength": 36,
+      "minLength": 36,
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 300,
+      "minLength": 1,
+      "type": "string"
+     },
+     "response": {
+      "enum": [
+       "MANUAL",
+       "AUTOMATE",
+       "DEFER",
+       "IGNORE"
+      ],
+      "type": "string"
+     },
+     "status": {
+      "enum": [
+       "UNDER_REVIEW",
+       "REVIEWED",
+       "INACTIVE"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "AssessmentControlSet": {
+    "additionalProperties": false,
+    "properties": {
+     "controls": {
+      "items": {
+       "$ref": "#/components/schemas/AssessmentControl"
+      },
+      "type": "array"
+     },
+     "delegations": {
+      "items": {
+       "$ref": "#/components/schemas/Delegation"
+      },
+      "type": "array"
+     },
+     "description": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "id": {
+      "maxLength": 300,
+      "minLength": 1,
+      "type": "string"
+     },
+     "manualEvidenceCount": {
+      "type": "integer"
+     },
+     "roles": {
+      "items": {
+       "$ref": "#/components/schemas/Role"
+      },
+      "type": "array"
+     },
+     "status": {
+      "enum": [
+       "ACTIVE",
+       "UNDER_REVIEW",
+       "REVIEWED"
+      ],
+      "type": "string"
+     },
+     "systemEvidenceCount": {
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "AssessmentEvidenceFolder": {
+    "additionalProperties": false,
+    "properties": {
+     "assessmentId": {
+      "maxLength": 36,
+      "minLength": 36,
+      "type": "string"
+     },
+     "assessmentReportSelectionCount": {
+      "type": "integer"
+     },
+     "author": {
+      "maxLength": 2048,
+      "minLength": 0,
+      "type": "string"
+     },
+     "controlId": {
+      "maxLength": 36,
+      "minLength": 36,
+      "type": "string"
+     },
+     "controlName": {
+      "maxLength": 300,
+      "minLength": 1,
+      "type": "string"
+     },
+     "controlSetId": {
+      "maxLength": 300,
+      "minLength": 1,
+      "type": "string"
+     },
+     "dataSource": {
+      "maxLength": 2048,
+      "minLength": 0,
+      "type": "string"
+     },
+     "date": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "evidenceAwsServiceSourceCount": {
+      "type": "integer"
+     },
+     "evidenceByTypeComplianceCheckCount": {
+      "type": "integer"
+     },
+     "evidenceByTypeComplianceCheckIssuesCount": {
+      "type": "integer"
+     },
+     "evidenceByTypeConfigurationDataCount": {
+      "type": "integer"
+     },
+     "evidenceByTypeManualCount": {
+      "type": "integer"
+     },
+     "evidenceByTypeUserActivityCount": {
+      "type": "integer"
+     },
+     "evidenceResourcesIncludedCount": {
+      "type": "integer"
+     },
+     "id": {
+      "maxLength": 36,
+      "minLength": 36,
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 300,
+      "minLength": 1,
+      "type": "string"
+     },
+     "totalEvidence": {
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "AssessmentFramework": {
+    "additionalProperties": false,
+    "properties": {
+     "arn": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     },
+     "controlSets": {
+      "items": {
+       "$ref": "#/components/schemas/AssessmentControlSet"
+      },
+      "type": "array"
+     },
+     "id": {
+      "maxLength": 36,
+      "minLength": 36,
+      "type": "string"
+     },
+     "metadata": {
+      "$ref": "#/components/schemas/FrameworkMetadata"
+     }
+    },
+    "type": "object"
+   },
+   "AssessmentFrameworkMetadata": {
+    "additionalProperties": false,
+    "properties": {
+     "arn": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     },
+     "complianceType": {
+      "maxLength": 100,
+      "type": "string"
+     },
+     "controlSetsCount": {
+      "type": "integer"
+     },
+     "controlsCount": {
+      "type": "integer"
+     },
+     "createdAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "description": {
+      "maxLength": 1000,
+      "minLength": 1,
+      "type": "string"
+     },
+     "id": {
+      "maxLength": 36,
+      "minLength": 36,
+      "type": "string"
+     },
+     "lastUpdatedAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "logo": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 300,
+      "minLength": 1,
+      "type": "string"
+     },
+     "type": {
+      "enum": [
+       "Standard",
+       "Custom"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "AssessmentMetadata": {
+    "additionalProperties": false,
+    "properties": {
+     "assessmentReportsDestination": {
+      "$ref": "#/components/schemas/AssessmentReportsDestination"
+     },
+     "complianceType": {
+      "maxLength": 100,
+      "type": "string"
+     },
+     "creationTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "delegations": {
+      "items": {
+       "$ref": "#/components/schemas/Delegation"
+      },
+      "type": "array"
+     },
+     "description": {
+      "maxLength": 1000,
+      "type": "string"
+     },
+     "id": {
+      "maxLength": 36,
+      "minLength": 36,
+      "type": "string"
+     },
+     "lastUpdated": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "name": {
+      "maxLength": 300,
+      "minLength": 1,
+      "type": "string"
+     },
+     "roles": {
+      "items": {
+       "$ref": "#/components/schemas/Role"
+      },
+      "type": "array"
+     },
+     "scope": {
+      "$ref": "#/components/schemas/Scope"
+     },
+     "status": {
+      "enum": [
+       "ACTIVE",
+       "INACTIVE"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "AssessmentMetadataItem": {
+    "additionalProperties": false,
+    "properties": {
+     "complianceType": {
+      "maxLength": 100,
+      "type": "string"
+     },
+     "creationTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "delegations": {
+      "items": {
+       "$ref": "#/components/schemas/Delegation"
+      },
+      "type": "array"
+     },
+     "id": {
+      "maxLength": 36,
+      "minLength": 36,
+      "type": "string"
+     },
+     "lastUpdated": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "name": {
+      "maxLength": 300,
+      "minLength": 1,
+      "type": "string"
+     },
+     "roles": {
+      "items": {
+       "$ref": "#/components/schemas/Role"
+      },
+      "type": "array"
+     },
+     "status": {
+      "enum": [
+       "ACTIVE",
+       "INACTIVE"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "AssessmentReport": {
+    "additionalProperties": false,
+    "properties": {
+     "assessmentId": {
+      "maxLength": 36,
+      "minLength": 36,
+      "type": "string"
+     },
+     "assessmentName": {
+      "maxLength": 300,
+      "minLength": 1,
+      "type": "string"
+     },
+     "author": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "awsAccountId": {
+      "maxLength": 12,
+      "minLength": 12,
+      "type": "string"
+     },
+     "creationTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "description": {
+      "maxLength": 1000,
+      "type": "string"
+     },
+     "id": {
+      "maxLength": 36,
+      "minLength": 36,
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 300,
+      "minLength": 1,
+      "type": "string"
+     },
+     "status": {
+      "enum": [
+       "COMPLETE",
+       "IN_PROGRESS",
+       "FAILED"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "AssessmentReportEvidenceError": {
+    "additionalProperties": false,
+    "properties": {
+     "errorCode": {
+      "maxLength": 3,
+      "minLength": 3,
+      "type": "string"
+     },
+     "errorMessage": {
+      "maxLength": 300,
+      "type": "string"
+     },
+     "evidenceId": {
+      "maxLength": 36,
+      "minLength": 36,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "AssessmentReportMetadata": {
+    "additionalProperties": false,
+    "properties": {
+     "assessmentId": {
+      "maxLength": 36,
+      "minLength": 36,
+      "type": "string"
+     },
+     "assessmentName": {
+      "maxLength": 300,
+      "minLength": 1,
+      "type": "string"
+     },
+     "author": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "creationTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "description": {
+      "maxLength": 1000,
+      "type": "string"
+     },
+     "id": {
+      "maxLength": 36,
+      "minLength": 36,
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 300,
+      "minLength": 1,
+      "type": "string"
+     },
+     "status": {
+      "enum": [
+       "COMPLETE",
+       "IN_PROGRESS",
+       "FAILED"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "AssessmentReportsDestination": {
     "additionalProperties": false,
     "properties": {
@@ -14,6 +589,24 @@
        "S3"
       ],
       "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "BatchImportEvidenceToAssessmentControlError": {
+    "additionalProperties": false,
+    "properties": {
+     "errorCode": {
+      "maxLength": 3,
+      "minLength": 3,
+      "type": "string"
+     },
+     "errorMessage": {
+      "maxLength": 300,
+      "type": "string"
+     },
+     "manualEvidence": {
+      "$ref": "#/components/schemas/ManualEvidence"
      }
     },
     "type": "object"
@@ -116,6 +709,28 @@
     },
     "type": "object"
    },
+   "ControlComment": {
+    "additionalProperties": false,
+    "properties": {
+     "authorName": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "commentBody": {
+      "maxLength": 500,
+      "type": "string"
+     },
+     "postedDate": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     }
+    },
+    "type": "object"
+   },
    "ControlMappingSource": {
     "additionalProperties": false,
     "properties": {
@@ -210,6 +825,64 @@
     },
     "type": "object"
    },
+   "ControlSet": {
+    "additionalProperties": false,
+    "properties": {
+     "controls": {
+      "items": {
+       "$ref": "#/components/schemas/Control"
+      },
+      "minItems": 1,
+      "type": "array"
+     },
+     "id": {
+      "maxLength": 36,
+      "minLength": 36,
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 300,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "CreateAssessmentFrameworkControl": {
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "maxLength": 36,
+      "minLength": 36,
+      "type": "string"
+     }
+    },
+    "required": [
+     "id"
+    ],
+    "type": "object"
+   },
+   "CreateAssessmentFrameworkControlSet": {
+    "additionalProperties": false,
+    "properties": {
+     "controls": {
+      "items": {
+       "$ref": "#/components/schemas/CreateAssessmentFrameworkControl"
+      },
+      "minItems": 1,
+      "type": "array"
+     },
+     "name": {
+      "maxLength": 300,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "type": "object"
+   },
    "CreateControlMappingSource": {
     "additionalProperties": false,
     "properties": {
@@ -276,6 +949,75 @@
     },
     "type": "object"
    },
+   "Delegation": {
+    "additionalProperties": false,
+    "properties": {
+     "assessmentId": {
+      "maxLength": 36,
+      "minLength": 36,
+      "type": "string"
+     },
+     "assessmentName": {
+      "maxLength": 300,
+      "minLength": 1,
+      "type": "string"
+     },
+     "comment": {
+      "maxLength": 350,
+      "type": "string"
+     },
+     "controlSetId": {
+      "maxLength": 300,
+      "minLength": 1,
+      "type": "string"
+     },
+     "createdBy": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "creationTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "id": {
+      "maxLength": 36,
+      "minLength": 36,
+      "type": "string"
+     },
+     "lastUpdated": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "roleArn": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     },
+     "roleType": {
+      "enum": [
+       "PROCESS_OWNER",
+       "RESOURCE_OWNER"
+      ],
+      "type": "string"
+     },
+     "status": {
+      "enum": [
+       "IN_PROGRESS",
+       "UNDER_REVIEW",
+       "COMPLETE"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "DeregistrationPolicy": {
     "additionalProperties": false,
     "properties": {
@@ -285,6 +1027,91 @@
        "DEFAULT"
       ],
       "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "Evidence": {
+    "additionalProperties": false,
+    "properties": {
+     "assessmentReportSelection": {
+      "maxLength": 2048,
+      "minLength": 0,
+      "type": "string"
+     },
+     "attributes": {
+      "additionalProperties": {
+       "maxLength": 200,
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "awsAccountId": {
+      "maxLength": 12,
+      "minLength": 12,
+      "type": "string"
+     },
+     "awsOrganization": {
+      "maxLength": 2048,
+      "minLength": 0,
+      "type": "string"
+     },
+     "complianceCheck": {
+      "maxLength": 2048,
+      "minLength": 0,
+      "type": "string"
+     },
+     "dataSource": {
+      "maxLength": 2048,
+      "minLength": 0,
+      "type": "string"
+     },
+     "eventName": {
+      "maxLength": 100,
+      "type": "string"
+     },
+     "eventSource": {
+      "maxLength": 40,
+      "minLength": 1,
+      "type": "string"
+     },
+     "evidenceAwsAccountId": {
+      "maxLength": 12,
+      "minLength": 12,
+      "type": "string"
+     },
+     "evidenceByType": {
+      "maxLength": 2048,
+      "minLength": 0,
+      "type": "string"
+     },
+     "evidenceFolderId": {
+      "maxLength": 36,
+      "minLength": 36,
+      "type": "string"
+     },
+     "iamId": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     },
+     "id": {
+      "maxLength": 36,
+      "minLength": 36,
+      "type": "string"
+     },
+     "resourcesIncluded": {
+      "items": {
+       "$ref": "#/components/schemas/Resource"
+      },
+      "type": "array"
+     },
+     "time": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
      }
     },
     "type": "object"
@@ -321,6 +1148,161 @@
     },
     "type": "object"
    },
+   "Framework": {
+    "additionalProperties": false,
+    "properties": {
+     "arn": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     },
+     "complianceType": {
+      "maxLength": 100,
+      "type": "string"
+     },
+     "controlSets": {
+      "items": {
+       "$ref": "#/components/schemas/ControlSet"
+      },
+      "minItems": 1,
+      "type": "array"
+     },
+     "controlSources": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "createdAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "createdBy": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "description": {
+      "maxLength": 1000,
+      "minLength": 1,
+      "type": "string"
+     },
+     "id": {
+      "maxLength": 36,
+      "minLength": 36,
+      "type": "string"
+     },
+     "lastUpdatedAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "lastUpdatedBy": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "logo": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 300,
+      "minLength": 1,
+      "type": "string"
+     },
+     "tags": {
+      "additionalProperties": {
+       "maxLength": 256,
+       "minLength": 0,
+       "type": "string"
+      },
+      "maxProperties": 50,
+      "minProperties": 0,
+      "type": "object"
+     },
+     "type": {
+      "enum": [
+       "Standard",
+       "Custom"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "FrameworkMetadata": {
+    "additionalProperties": false,
+    "properties": {
+     "complianceType": {
+      "maxLength": 100,
+      "type": "string"
+     },
+     "description": {
+      "maxLength": 200,
+      "minLength": 1,
+      "type": "string"
+     },
+     "logo": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 300,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ManualEvidence": {
+    "additionalProperties": false,
+    "properties": {
+     "evidenceFileName": {
+      "maxLength": 300,
+      "minLength": 1,
+      "type": "string"
+     },
+     "s3ResourcePath": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "textResponse": {
+      "maxLength": 1000,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "Resource": {
+    "additionalProperties": false,
+    "properties": {
+     "arn": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     },
+     "complianceCheck": {
+      "maxLength": 2048,
+      "minLength": 0,
+      "type": "string"
+     },
+     "value": {
+      "maxLength": 2048,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "Role": {
     "additionalProperties": false,
     "properties": {
@@ -341,6 +1323,26 @@
      "roleType",
      "roleArn"
     ],
+    "type": "object"
+   },
+   "Scope": {
+    "additionalProperties": false,
+    "properties": {
+     "awsAccounts": {
+      "items": {
+       "$ref": "#/components/schemas/AWSAccount"
+      },
+      "maxItems": 200,
+      "minItems": 1,
+      "type": "array"
+     },
+     "awsServices": {
+      "items": {
+       "$ref": "#/components/schemas/AWSService"
+      },
+      "type": "array"
+     }
+    },
     "type": "object"
    },
    "Settings": {
@@ -398,16 +1400,2047 @@
      }
     },
     "type": "object"
+   },
+   "UpdateAssessmentFrameworkControlSet": {
+    "additionalProperties": false,
+    "properties": {
+     "controls": {
+      "items": {
+       "$ref": "#/components/schemas/CreateAssessmentFrameworkControl"
+      },
+      "minItems": 1,
+      "type": "array"
+     },
+     "id": {
+      "maxLength": 300,
+      "minLength": 1,
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 300,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "controls"
+    ],
+    "type": "object"
    }
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official AWS Audit Manager API (2017-07-25). Every other official operation returns HTTP 501 UnknownOperationException. Custom controls and account settings are configuration metadata that need no prior RegisterAccount call: no assessment runs, no evidence is collected from AWS CloudTrail, AWS Config, AWS Security Hub or API calls, and no report is written to Amazon S3. ListControls lists only stored Custom controls (no Standard or Core control is served) and refuses controlCatalogId; control mapping sources get no sourceId, and controlSources, createdBy and lastUpdatedBy are not reported. GetSettings accepts attribute ALL only. UpdateSettings refuses evidenceFinderEnabled, and the SNS topic, report and export destinations, process owners and KMS key are stored without being checked or used. Assessments, assessment frameworks and their sharing, evidence, delegations, assessment reports, insights, notifications, account registration and organization APIs return UnknownOperationException with HTTP 501.",
+  "description": "Bounded simulator subset of the official AWS Audit Manager API (2017-07-25). Every other official operation returns HTTP 501 UnknownOperationException. The simulated account behaves as an account that already uses Audit Manager: no operation needs RegisterAccount, and RegisterAccount, DeregisterAccount, GetAccountStatus and the organization administrator operations return UnknownOperationException with HTTP 501. AWS stopped letting customers set the service up in new accounts on 30 April 2026 (\"AWS Audit Manager availability change\" in the user guide); existing customers keep the workflow that is served here. Native workflow: custom controls, custom frameworks, assessments, manual evidence, the assessment report selection and assessment reports, stored in SQLite per Region. No evidence is collected automatically: nothing is read from AWS CloudTrail, AWS Config, AWS Security Hub or AWS API calls, whatever a control's mapping sources say, so systemEvidenceCount is always 0 and every evidence item is manual (dataSource and evidenceByType \"Manual\", no complianceCheck, iamId, eventName, eventSource or attributes). Quotas are the documented defaults per account and Region (\"Quotas\" page of the user guide): 500 custom controls, 100 custom frameworks and 100 active assessments answer ServiceQuotaExceededException (HTTP 402) when exceeded; 100 manual evidence uploads per control and UTC day of the engine clock answer ValidationException, because BatchImportEvidenceToAssessmentControl models no quota error (the error AWS returns is not documented). Simulator limits: an assessment or framework document of at most 64 KiB, 16 MiB of evidence text and S3 URIs per team, 1,000 assessment report records per Region (ValidationException), and a default page of 100 for every list (the model gives none; maxResults is 1 to 1,000). ListControls lists only stored Custom controls (no Standard or Core control is served) and refuses controlCatalogId; control mapping sources get no sourceId, and controlSources, createdBy and lastUpdatedBy are not reported. DeleteControl removes the control from every custom framework and assessment of the Region, as documented; evidence already uploaded for it stays in its folders, and a control set may be left without controls. CreateControl, ListControls, GetSettings and UpdateSettings are authorized on \"*\", the resource the service authorization reference gives them; CreateControl with tags also needs auditmanager:TagResource on the new control. Tag keys follow the official pattern ^(?!aws:)[a-zA-Z+-=._:/]+$ on every create and on TagResource. Frameworks: only Custom frameworks exist, and ListAssessmentFrameworks with frameworkType Standard is always empty. Every control of a control set must be a custom control of the Region (ResourceNotFoundException). Control set names must be distinct within a framework and a control may appear once per control set (ValidationException; simulator rules, needed because an assessment identifies a control set by its name). UpdateAssessmentFramework keeps the control sets that name their id, creates the ones without an id, removes the others, and keeps description and complianceType when they are left out; an id that is not a control set of the framework is refused with ValidationException (the AWS behavior is not documented). A control inside a framework is returned with the members of GetControl except tags (AWS documents a partial response without listing its members). controlsCount counts the controls of all control sets. logo, controlSources, createdBy and lastUpdatedBy are not reported. Authorization follows the service authorization reference: create and update on the framework and on every control named, with auditmanager:TagResource on the new framework when tags are given. Assessments are created from a custom framework, whose control sets and control names are copied at that moment; deleting the framework later does not change the assessment. CreateAssessment accepts only PROCESS_OWNER roles, as documented, is authorized on \"*\" and with tags also needs auditmanager:TagResource. Role ARNs, the accounts in scope and the report destination are stored without being checked; awsServices is ignored and reported empty, as documented. A new control set is ACTIVE and a new control UNDER_REVIEW (the documentation does not state the initial values). UpdateAssessment keeps every member that is left out. UpdateAssessmentStatus to INACTIVE is irreversible and takes effect at once (AWS says after about one minute): every control set becomes REVIEWED, every UNDER_REVIEW control becomes REVIEWED, and the assessment no longer accepts UpdateAssessment or manual evidence (ValidationException; the error code is not documented) while its evidence stays readable and reports can still be generated. DeleteAssessment removes the assessment, its evidence folders, its evidence and its report records; published report objects stay in the bucket. userRole, delegations (always empty), comments (always empty), response, evidenceSources and the control set description and roles are not reported or always empty. UpdateAssessmentControl, UpdateAssessmentControlSetStatus, delegations and GetChangeLogs return UnknownOperationException with HTTP 501, so a control never becomes INACTIVE. Manual evidence: BatchImportEvidenceToAssessmentControl stores each textResponse, or the URI of each s3ResourcePath after checking that the object exists in a bucket of the same Region of the simulator's Amazon S3 and that the caller is allowed s3:GetObject on it (AccessDeniedException otherwise); the object's content is not copied. evidenceFileName is refused with ValidationException because GetEvidenceFileUploadUrl needs a presigned URL and returns HTTP 501. A batch is all or nothing: an invalid item, an unknown control set or control (ResourceNotFoundException), a missing object (ValidationException) or the daily quota refuses the whole request, and errors is always an empty list (AWS does not document its per-item error codes). Evidence is filed in one folder per assessment, control set, control and UTC day, named with that date as in the AWS SDK code example \"Create an assessment report\". GetEvidence and GetEvidenceByEvidenceFolder return the text or the S3 URI as the value of the single resourcesIncluded entry (the ARN of the object for S3 evidence); where AWS returns it is not documented. Folders report totalEvidence, assessmentReportSelectionCount, evidenceByTypeManualCount and zero for the automated evidence types, and omit dataSource, evidenceResourcesIncludedCount and evidenceAwsServiceSourceCount. A folder is found by its own ID within the assessment: controlSetId is authorized but need not be the folder's control set, which is then authorized as well (the same AWS code example passes a folder ID there). Evidence cannot be deleted except with its assessment. Report selection: AssociateAssessmentReportEvidenceFolder and DisassociateAssessmentReportEvidenceFolder select or deselect every evidence item of a folder of the assessment; the batch operations do so for the listed IDs, refuse the whole request with ResourceNotFoundException when an ID is not in the folder, and always return an empty errors list. assessmentReportSelection is \"Yes\" or \"No\". CreateAssessmentReport requires at least one selected evidence item (ValidationException; the documentation states the requirement, not the error), refuses queryStatement because there is no evidence finder, and writes one JSON document synchronously to the assessment's report destination in the simulator's Amazon S3, at \u003cdestination prefix\u003e/auditmanager/\u003cassessmentId\u003e/\u003creport name\u003e-\u003creport id\u003e.json, with the caller's s3:PutObject permission on that object (AccessDeniedException without it). The document names its format and holds the report summary, the assessment summary and, per control set and control, the selected evidence by folder with its text or S3 URI; the control summary comes from the custom control as it is at that moment. It is not the ZIP archive with PDF files and a signed digest.txt that AWS produces, so GetAssessmentReportUrl (presigned URLs are not served) and ValidateAssessmentReportIntegrity return UnknownOperationException with HTTP 501; read the report with Amazon S3 GetObject. The report is COMPLETE in the response (AWS generates it asynchronously; the user guide says to wait a few minutes). When the destination has no bucket, the bucket does not exist in the same Region or the store refuses the object, the bucket is left unchanged and a FAILED report record is stored; cross-Region destinations are not written. ListAssessmentReports lists the Region's records newest first, as the AWS SDK code example reads them. DeleteAssessmentReport deletes the record only and leaves the object in the bucket, the path AWS documents for a report it cannot delete from Amazon S3. GetSettings accepts attribute ALL only. UpdateSettings refuses evidenceFinderEnabled, and the SNS topic, report and export destinations, process owners and KMS key are stored without being checked or used: an assessment does not inherit the default destination or owners. Framework sharing, insights, notifications, GetServicesInScope, ListKeywordsForDataSource and every other operation of the pinned model that is not named above return UnknownOperationException with HTTP 501.",
   "title": "AWS Audit Manager (simulator catalog)",
   "version": "2017-07-25"
  },
  "openapi": "3.1.0",
  "paths": {
+  "/assessmentFrameworks": {
+   "get": {
+    "operationId": "auditmanagerListAssessmentFrameworks",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "auditmanager"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "frameworkType",
+      "schema": {
+       "enum": [
+        "Standard",
+        "Custom"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "maxResults",
+      "schema": {
+       "maximum": 1000,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "nextToken",
+      "schema": {
+       "maxLength": 1000,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "frameworkMetadataList": {
+           "items": {
+            "$ref": "#/components/schemas/AssessmentFrameworkMetadata"
+           },
+           "type": "array"
+          },
+          "nextToken": {
+           "maxLength": 1000,
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListAssessmentFrameworks",
+    "tags": [
+     "AWS Audit Manager"
+    ]
+   },
+   "post": {
+    "operationId": "auditmanagerCreateAssessmentFramework",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "auditmanager"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "complianceType": {
+          "maxLength": 100,
+          "type": "string"
+         },
+         "controlSets": {
+          "items": {
+           "$ref": "#/components/schemas/CreateAssessmentFrameworkControlSet"
+          },
+          "minItems": 1,
+          "type": "array"
+         },
+         "description": {
+          "maxLength": 1000,
+          "minLength": 1,
+          "type": "string"
+         },
+         "name": {
+          "maxLength": 300,
+          "minLength": 1,
+          "type": "string"
+         },
+         "tags": {
+          "additionalProperties": {
+           "maxLength": 256,
+           "minLength": 0,
+           "type": "string"
+          },
+          "maxProperties": 50,
+          "minProperties": 0,
+          "type": "object"
+         }
+        },
+        "required": [
+         "controlSets",
+         "name"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "framework": {
+           "$ref": "#/components/schemas/Framework"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "CreateAssessmentFramework",
+    "tags": [
+     "AWS Audit Manager"
+    ]
+   }
+  },
+  "/assessmentFrameworks/{frameworkId}": {
+   "delete": {
+    "operationId": "auditmanagerDeleteAssessmentFramework",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "auditmanager"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "frameworkId",
+      "required": true,
+      "schema": {
+       "maxLength": 36,
+       "minLength": 36,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {},
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DeleteAssessmentFramework",
+    "tags": [
+     "AWS Audit Manager"
+    ]
+   },
+   "get": {
+    "operationId": "auditmanagerGetAssessmentFramework",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "auditmanager"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "frameworkId",
+      "required": true,
+      "schema": {
+       "maxLength": 36,
+       "minLength": 36,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "framework": {
+           "$ref": "#/components/schemas/Framework"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetAssessmentFramework",
+    "tags": [
+     "AWS Audit Manager"
+    ]
+   },
+   "put": {
+    "operationId": "auditmanagerUpdateAssessmentFramework",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "auditmanager"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "frameworkId",
+      "required": true,
+      "schema": {
+       "maxLength": 36,
+       "minLength": 36,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "complianceType": {
+          "maxLength": 100,
+          "type": "string"
+         },
+         "controlSets": {
+          "items": {
+           "$ref": "#/components/schemas/UpdateAssessmentFrameworkControlSet"
+          },
+          "minItems": 1,
+          "type": "array"
+         },
+         "description": {
+          "maxLength": 1000,
+          "minLength": 1,
+          "type": "string"
+         },
+         "name": {
+          "maxLength": 300,
+          "minLength": 1,
+          "type": "string"
+         }
+        },
+        "required": [
+         "controlSets",
+         "name"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "framework": {
+           "$ref": "#/components/schemas/Framework"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "UpdateAssessmentFramework",
+    "tags": [
+     "AWS Audit Manager"
+    ]
+   }
+  },
+  "/assessmentReports": {
+   "get": {
+    "operationId": "auditmanagerListAssessmentReports",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "auditmanager"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "maxResults",
+      "schema": {
+       "maximum": 1000,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "nextToken",
+      "schema": {
+       "maxLength": 1000,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "assessmentReports": {
+           "items": {
+            "$ref": "#/components/schemas/AssessmentReportMetadata"
+           },
+           "type": "array"
+          },
+          "nextToken": {
+           "maxLength": 1000,
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListAssessmentReports",
+    "tags": [
+     "AWS Audit Manager"
+    ]
+   }
+  },
+  "/assessments": {
+   "get": {
+    "operationId": "auditmanagerListAssessments",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "auditmanager"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "maxResults",
+      "schema": {
+       "maximum": 1000,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "nextToken",
+      "schema": {
+       "maxLength": 1000,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "status",
+      "schema": {
+       "enum": [
+        "ACTIVE",
+        "INACTIVE"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "assessmentMetadata": {
+           "items": {
+            "$ref": "#/components/schemas/AssessmentMetadataItem"
+           },
+           "type": "array"
+          },
+          "nextToken": {
+           "maxLength": 1000,
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListAssessments",
+    "tags": [
+     "AWS Audit Manager"
+    ]
+   },
+   "post": {
+    "operationId": "auditmanagerCreateAssessment",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "auditmanager"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "assessmentReportsDestination": {
+          "$ref": "#/components/schemas/AssessmentReportsDestination"
+         },
+         "description": {
+          "maxLength": 1000,
+          "type": "string"
+         },
+         "frameworkId": {
+          "maxLength": 36,
+          "minLength": 36,
+          "type": "string"
+         },
+         "name": {
+          "maxLength": 300,
+          "minLength": 1,
+          "type": "string"
+         },
+         "roles": {
+          "items": {
+           "$ref": "#/components/schemas/Role"
+          },
+          "type": "array"
+         },
+         "scope": {
+          "$ref": "#/components/schemas/Scope"
+         },
+         "tags": {
+          "additionalProperties": {
+           "maxLength": 256,
+           "minLength": 0,
+           "type": "string"
+          },
+          "maxProperties": 50,
+          "minProperties": 0,
+          "type": "object"
+         }
+        },
+        "required": [
+         "assessmentReportsDestination",
+         "frameworkId",
+         "name",
+         "roles",
+         "scope"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "assessment": {
+           "$ref": "#/components/schemas/Assessment"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "CreateAssessment",
+    "tags": [
+     "AWS Audit Manager"
+    ]
+   }
+  },
+  "/assessments/{assessmentId}": {
+   "delete": {
+    "operationId": "auditmanagerDeleteAssessment",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "auditmanager"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "assessmentId",
+      "required": true,
+      "schema": {
+       "maxLength": 36,
+       "minLength": 36,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {},
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DeleteAssessment",
+    "tags": [
+     "AWS Audit Manager"
+    ]
+   },
+   "get": {
+    "operationId": "auditmanagerGetAssessment",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "auditmanager"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "assessmentId",
+      "required": true,
+      "schema": {
+       "maxLength": 36,
+       "minLength": 36,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "assessment": {
+           "$ref": "#/components/schemas/Assessment"
+          },
+          "userRole": {
+           "$ref": "#/components/schemas/Role"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetAssessment",
+    "tags": [
+     "AWS Audit Manager"
+    ]
+   },
+   "put": {
+    "operationId": "auditmanagerUpdateAssessment",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "auditmanager"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "assessmentId",
+      "required": true,
+      "schema": {
+       "maxLength": 36,
+       "minLength": 36,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "assessmentDescription": {
+          "maxLength": 1000,
+          "type": "string"
+         },
+         "assessmentName": {
+          "maxLength": 300,
+          "minLength": 1,
+          "type": "string"
+         },
+         "assessmentReportsDestination": {
+          "$ref": "#/components/schemas/AssessmentReportsDestination"
+         },
+         "roles": {
+          "items": {
+           "$ref": "#/components/schemas/Role"
+          },
+          "type": "array"
+         },
+         "scope": {
+          "$ref": "#/components/schemas/Scope"
+         }
+        },
+        "required": [
+         "scope"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "assessment": {
+           "$ref": "#/components/schemas/Assessment"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "UpdateAssessment",
+    "tags": [
+     "AWS Audit Manager"
+    ]
+   }
+  },
+  "/assessments/{assessmentId}/associateToAssessmentReport": {
+   "put": {
+    "operationId": "auditmanagerAssociateAssessmentReportEvidenceFolder",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "auditmanager"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "assessmentId",
+      "required": true,
+      "schema": {
+       "maxLength": 36,
+       "minLength": 36,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "evidenceFolderId": {
+          "maxLength": 36,
+          "minLength": 36,
+          "type": "string"
+         }
+        },
+        "required": [
+         "evidenceFolderId"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {},
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "AssociateAssessmentReportEvidenceFolder",
+    "tags": [
+     "AWS Audit Manager"
+    ]
+   }
+  },
+  "/assessments/{assessmentId}/batchAssociateToAssessmentReport": {
+   "put": {
+    "operationId": "auditmanagerBatchAssociateAssessmentReportEvidence",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "auditmanager"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "assessmentId",
+      "required": true,
+      "schema": {
+       "maxLength": 36,
+       "minLength": 36,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "evidenceFolderId": {
+          "maxLength": 36,
+          "minLength": 36,
+          "type": "string"
+         },
+         "evidenceIds": {
+          "items": {
+           "maxLength": 36,
+           "minLength": 36,
+           "type": "string"
+          },
+          "maxItems": 50,
+          "minItems": 0,
+          "type": "array"
+         }
+        },
+        "required": [
+         "evidenceFolderId",
+         "evidenceIds"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "errors": {
+           "items": {
+            "$ref": "#/components/schemas/AssessmentReportEvidenceError"
+           },
+           "type": "array"
+          },
+          "evidenceIds": {
+           "items": {
+            "maxLength": 36,
+            "minLength": 36,
+            "type": "string"
+           },
+           "maxItems": 50,
+           "minItems": 0,
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "BatchAssociateAssessmentReportEvidence",
+    "tags": [
+     "AWS Audit Manager"
+    ]
+   }
+  },
+  "/assessments/{assessmentId}/batchDisassociateFromAssessmentReport": {
+   "put": {
+    "operationId": "auditmanagerBatchDisassociateAssessmentReportEvidence",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "auditmanager"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "assessmentId",
+      "required": true,
+      "schema": {
+       "maxLength": 36,
+       "minLength": 36,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "evidenceFolderId": {
+          "maxLength": 36,
+          "minLength": 36,
+          "type": "string"
+         },
+         "evidenceIds": {
+          "items": {
+           "maxLength": 36,
+           "minLength": 36,
+           "type": "string"
+          },
+          "maxItems": 50,
+          "minItems": 0,
+          "type": "array"
+         }
+        },
+        "required": [
+         "evidenceFolderId",
+         "evidenceIds"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "errors": {
+           "items": {
+            "$ref": "#/components/schemas/AssessmentReportEvidenceError"
+           },
+           "type": "array"
+          },
+          "evidenceIds": {
+           "items": {
+            "maxLength": 36,
+            "minLength": 36,
+            "type": "string"
+           },
+           "maxItems": 50,
+           "minItems": 0,
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "BatchDisassociateAssessmentReportEvidence",
+    "tags": [
+     "AWS Audit Manager"
+    ]
+   }
+  },
+  "/assessments/{assessmentId}/controlSets/{controlSetId}/controls/{controlId}/evidence": {
+   "post": {
+    "operationId": "auditmanagerBatchImportEvidenceToAssessmentControl",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "auditmanager"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "assessmentId",
+      "required": true,
+      "schema": {
+       "maxLength": 36,
+       "minLength": 36,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "controlId",
+      "required": true,
+      "schema": {
+       "maxLength": 36,
+       "minLength": 36,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "controlSetId",
+      "required": true,
+      "schema": {
+       "maxLength": 300,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "manualEvidence": {
+          "items": {
+           "$ref": "#/components/schemas/ManualEvidence"
+          },
+          "maxItems": 50,
+          "minItems": 1,
+          "type": "array"
+         }
+        },
+        "required": [
+         "manualEvidence"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "errors": {
+           "items": {
+            "$ref": "#/components/schemas/BatchImportEvidenceToAssessmentControlError"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "BatchImportEvidenceToAssessmentControl",
+    "tags": [
+     "AWS Audit Manager"
+    ]
+   }
+  },
+  "/assessments/{assessmentId}/controlSets/{controlSetId}/evidenceFolders/{evidenceFolderId}": {
+   "get": {
+    "operationId": "auditmanagerGetEvidenceFolder",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "auditmanager"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "assessmentId",
+      "required": true,
+      "schema": {
+       "maxLength": 36,
+       "minLength": 36,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "controlSetId",
+      "required": true,
+      "schema": {
+       "maxLength": 300,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "evidenceFolderId",
+      "required": true,
+      "schema": {
+       "maxLength": 36,
+       "minLength": 36,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "evidenceFolder": {
+           "$ref": "#/components/schemas/AssessmentEvidenceFolder"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetEvidenceFolder",
+    "tags": [
+     "AWS Audit Manager"
+    ]
+   }
+  },
+  "/assessments/{assessmentId}/controlSets/{controlSetId}/evidenceFolders/{evidenceFolderId}/evidence": {
+   "get": {
+    "operationId": "auditmanagerGetEvidenceByEvidenceFolder",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "auditmanager"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "assessmentId",
+      "required": true,
+      "schema": {
+       "maxLength": 36,
+       "minLength": 36,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "controlSetId",
+      "required": true,
+      "schema": {
+       "maxLength": 300,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "evidenceFolderId",
+      "required": true,
+      "schema": {
+       "maxLength": 36,
+       "minLength": 36,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "maxResults",
+      "schema": {
+       "maximum": 1000,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "nextToken",
+      "schema": {
+       "maxLength": 1000,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "evidence": {
+           "items": {
+            "$ref": "#/components/schemas/Evidence"
+           },
+           "type": "array"
+          },
+          "nextToken": {
+           "maxLength": 1000,
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetEvidenceByEvidenceFolder",
+    "tags": [
+     "AWS Audit Manager"
+    ]
+   }
+  },
+  "/assessments/{assessmentId}/controlSets/{controlSetId}/evidenceFolders/{evidenceFolderId}/evidence/{evidenceId}": {
+   "get": {
+    "operationId": "auditmanagerGetEvidence",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "auditmanager"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "assessmentId",
+      "required": true,
+      "schema": {
+       "maxLength": 36,
+       "minLength": 36,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "controlSetId",
+      "required": true,
+      "schema": {
+       "maxLength": 300,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "evidenceFolderId",
+      "required": true,
+      "schema": {
+       "maxLength": 36,
+       "minLength": 36,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "evidenceId",
+      "required": true,
+      "schema": {
+       "maxLength": 36,
+       "minLength": 36,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "evidence": {
+           "$ref": "#/components/schemas/Evidence"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetEvidence",
+    "tags": [
+     "AWS Audit Manager"
+    ]
+   }
+  },
+  "/assessments/{assessmentId}/disassociateFromAssessmentReport": {
+   "put": {
+    "operationId": "auditmanagerDisassociateAssessmentReportEvidenceFolder",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "auditmanager"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "assessmentId",
+      "required": true,
+      "schema": {
+       "maxLength": 36,
+       "minLength": 36,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "evidenceFolderId": {
+          "maxLength": 36,
+          "minLength": 36,
+          "type": "string"
+         }
+        },
+        "required": [
+         "evidenceFolderId"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {},
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DisassociateAssessmentReportEvidenceFolder",
+    "tags": [
+     "AWS Audit Manager"
+    ]
+   }
+  },
+  "/assessments/{assessmentId}/evidenceFolders": {
+   "get": {
+    "operationId": "auditmanagerGetEvidenceFoldersByAssessment",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "auditmanager"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "assessmentId",
+      "required": true,
+      "schema": {
+       "maxLength": 36,
+       "minLength": 36,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "maxResults",
+      "schema": {
+       "maximum": 1000,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "nextToken",
+      "schema": {
+       "maxLength": 1000,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "evidenceFolders": {
+           "items": {
+            "$ref": "#/components/schemas/AssessmentEvidenceFolder"
+           },
+           "type": "array"
+          },
+          "nextToken": {
+           "maxLength": 1000,
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetEvidenceFoldersByAssessment",
+    "tags": [
+     "AWS Audit Manager"
+    ]
+   }
+  },
+  "/assessments/{assessmentId}/evidenceFolders-by-assessment-control/{controlSetId}/{controlId}": {
+   "get": {
+    "operationId": "auditmanagerGetEvidenceFoldersByAssessmentControl",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "auditmanager"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "assessmentId",
+      "required": true,
+      "schema": {
+       "maxLength": 36,
+       "minLength": 36,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "controlId",
+      "required": true,
+      "schema": {
+       "maxLength": 36,
+       "minLength": 36,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "controlSetId",
+      "required": true,
+      "schema": {
+       "maxLength": 300,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "maxResults",
+      "schema": {
+       "maximum": 1000,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "nextToken",
+      "schema": {
+       "maxLength": 1000,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "evidenceFolders": {
+           "items": {
+            "$ref": "#/components/schemas/AssessmentEvidenceFolder"
+           },
+           "type": "array"
+          },
+          "nextToken": {
+           "maxLength": 1000,
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetEvidenceFoldersByAssessmentControl",
+    "tags": [
+     "AWS Audit Manager"
+    ]
+   }
+  },
+  "/assessments/{assessmentId}/reports": {
+   "post": {
+    "operationId": "auditmanagerCreateAssessmentReport",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "auditmanager"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "assessmentId",
+      "required": true,
+      "schema": {
+       "maxLength": 36,
+       "minLength": 36,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "description": {
+          "maxLength": 1000,
+          "type": "string"
+         },
+         "name": {
+          "maxLength": 300,
+          "minLength": 1,
+          "type": "string"
+         },
+         "queryStatement": {
+          "maxLength": 10000,
+          "minLength": 1,
+          "type": "string"
+         }
+        },
+        "required": [
+         "name"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "assessmentReport": {
+           "$ref": "#/components/schemas/AssessmentReport"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "CreateAssessmentReport",
+    "tags": [
+     "AWS Audit Manager"
+    ]
+   }
+  },
+  "/assessments/{assessmentId}/reports/{assessmentReportId}": {
+   "delete": {
+    "operationId": "auditmanagerDeleteAssessmentReport",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "auditmanager"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "assessmentId",
+      "required": true,
+      "schema": {
+       "maxLength": 36,
+       "minLength": 36,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "assessmentReportId",
+      "required": true,
+      "schema": {
+       "maxLength": 36,
+       "minLength": 36,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {},
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DeleteAssessmentReport",
+    "tags": [
+     "AWS Audit Manager"
+    ]
+   }
+  },
+  "/assessments/{assessmentId}/status": {
+   "put": {
+    "operationId": "auditmanagerUpdateAssessmentStatus",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "auditmanager"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "assessmentId",
+      "required": true,
+      "schema": {
+       "maxLength": 36,
+       "minLength": 36,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "status": {
+          "enum": [
+           "ACTIVE",
+           "INACTIVE"
+          ],
+          "type": "string"
+         }
+        },
+        "required": [
+         "status"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "assessment": {
+           "$ref": "#/components/schemas/Assessment"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "UpdateAssessmentStatus",
+    "tags": [
+     "AWS Audit Manager"
+    ]
+   }
+  },
   "/controls": {
    "get": {
     "operationId": "auditmanagerListControls",
@@ -1190,7 +4223,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official AWS Audit Manager API (2017-07-25). Every other official operation returns HTTP 501 UnknownOperationException. Custom controls and account settings are configuration metadata that need no prior RegisterAccount call: no assessment runs, no evidence is collected from AWS CloudTrail, AWS Config, AWS Security Hub or API calls, and no report is written to Amazon S3. ListControls lists only stored Custom controls (no Standard or Core control is served) and refuses controlCatalogId; control mapping sources get no sourceId, and controlSources, createdBy and lastUpdatedBy are not reported. GetSettings accepts attribute ALL only. UpdateSettings refuses evidenceFinderEnabled, and the SNS topic, report and export destinations, process owners and KMS key are stored without being checked or used. Assessments, assessment frameworks and their sharing, evidence, delegations, assessment reports, insights, notifications, account registration and organization APIs return UnknownOperationException with HTTP 501.",
+   "description": "Bounded simulator subset of the official AWS Audit Manager API (2017-07-25). Every other official operation returns HTTP 501 UnknownOperationException. The simulated account behaves as an account that already uses Audit Manager: no operation needs RegisterAccount, and RegisterAccount, DeregisterAccount, GetAccountStatus and the organization administrator operations return UnknownOperationException with HTTP 501. AWS stopped letting customers set the service up in new accounts on 30 April 2026 (\"AWS Audit Manager availability change\" in the user guide); existing customers keep the workflow that is served here. Native workflow: custom controls, custom frameworks, assessments, manual evidence, the assessment report selection and assessment reports, stored in SQLite per Region. No evidence is collected automatically: nothing is read from AWS CloudTrail, AWS Config, AWS Security Hub or AWS API calls, whatever a control's mapping sources say, so systemEvidenceCount is always 0 and every evidence item is manual (dataSource and evidenceByType \"Manual\", no complianceCheck, iamId, eventName, eventSource or attributes). Quotas are the documented defaults per account and Region (\"Quotas\" page of the user guide): 500 custom controls, 100 custom frameworks and 100 active assessments answer ServiceQuotaExceededException (HTTP 402) when exceeded; 100 manual evidence uploads per control and UTC day of the engine clock answer ValidationException, because BatchImportEvidenceToAssessmentControl models no quota error (the error AWS returns is not documented). Simulator limits: an assessment or framework document of at most 64 KiB, 16 MiB of evidence text and S3 URIs per team, 1,000 assessment report records per Region (ValidationException), and a default page of 100 for every list (the model gives none; maxResults is 1 to 1,000). ListControls lists only stored Custom controls (no Standard or Core control is served) and refuses controlCatalogId; control mapping sources get no sourceId, and controlSources, createdBy and lastUpdatedBy are not reported. DeleteControl removes the control from every custom framework and assessment of the Region, as documented; evidence already uploaded for it stays in its folders, and a control set may be left without controls. CreateControl, ListControls, GetSettings and UpdateSettings are authorized on \"*\", the resource the service authorization reference gives them; CreateControl with tags also needs auditmanager:TagResource on the new control. Tag keys follow the official pattern ^(?!aws:)[a-zA-Z+-=._:/]+$ on every create and on TagResource. Frameworks: only Custom frameworks exist, and ListAssessmentFrameworks with frameworkType Standard is always empty. Every control of a control set must be a custom control of the Region (ResourceNotFoundException). Control set names must be distinct within a framework and a control may appear once per control set (ValidationException; simulator rules, needed because an assessment identifies a control set by its name). UpdateAssessmentFramework keeps the control sets that name their id, creates the ones without an id, removes the others, and keeps description and complianceType when they are left out; an id that is not a control set of the framework is refused with ValidationException (the AWS behavior is not documented). A control inside a framework is returned with the members of GetControl except tags (AWS documents a partial response without listing its members). controlsCount counts the controls of all control sets. logo, controlSources, createdBy and lastUpdatedBy are not reported. Authorization follows the service authorization reference: create and update on the framework and on every control named, with auditmanager:TagResource on the new framework when tags are given. Assessments are created from a custom framework, whose control sets and control names are copied at that moment; deleting the framework later does not change the assessment. CreateAssessment accepts only PROCESS_OWNER roles, as documented, is authorized on \"*\" and with tags also needs auditmanager:TagResource. Role ARNs, the accounts in scope and the report destination are stored without being checked; awsServices is ignored and reported empty, as documented. A new control set is ACTIVE and a new control UNDER_REVIEW (the documentation does not state the initial values). UpdateAssessment keeps every member that is left out. UpdateAssessmentStatus to INACTIVE is irreversible and takes effect at once (AWS says after about one minute): every control set becomes REVIEWED, every UNDER_REVIEW control becomes REVIEWED, and the assessment no longer accepts UpdateAssessment or manual evidence (ValidationException; the error code is not documented) while its evidence stays readable and reports can still be generated. DeleteAssessment removes the assessment, its evidence folders, its evidence and its report records; published report objects stay in the bucket. userRole, delegations (always empty), comments (always empty), response, evidenceSources and the control set description and roles are not reported or always empty. UpdateAssessmentControl, UpdateAssessmentControlSetStatus, delegations and GetChangeLogs return UnknownOperationException with HTTP 501, so a control never becomes INACTIVE. Manual evidence: BatchImportEvidenceToAssessmentControl stores each textResponse, or the URI of each s3ResourcePath after checking that the object exists in a bucket of the same Region of the simulator's Amazon S3 and that the caller is allowed s3:GetObject on it (AccessDeniedException otherwise); the object's content is not copied. evidenceFileName is refused with ValidationException because GetEvidenceFileUploadUrl needs a presigned URL and returns HTTP 501. A batch is all or nothing: an invalid item, an unknown control set or control (ResourceNotFoundException), a missing object (ValidationException) or the daily quota refuses the whole request, and errors is always an empty list (AWS does not document its per-item error codes). Evidence is filed in one folder per assessment, control set, control and UTC day, named with that date as in the AWS SDK code example \"Create an assessment report\". GetEvidence and GetEvidenceByEvidenceFolder return the text or the S3 URI as the value of the single resourcesIncluded entry (the ARN of the object for S3 evidence); where AWS returns it is not documented. Folders report totalEvidence, assessmentReportSelectionCount, evidenceByTypeManualCount and zero for the automated evidence types, and omit dataSource, evidenceResourcesIncludedCount and evidenceAwsServiceSourceCount. A folder is found by its own ID within the assessment: controlSetId is authorized but need not be the folder's control set, which is then authorized as well (the same AWS code example passes a folder ID there). Evidence cannot be deleted except with its assessment. Report selection: AssociateAssessmentReportEvidenceFolder and DisassociateAssessmentReportEvidenceFolder select or deselect every evidence item of a folder of the assessment; the batch operations do so for the listed IDs, refuse the whole request with ResourceNotFoundException when an ID is not in the folder, and always return an empty errors list. assessmentReportSelection is \"Yes\" or \"No\". CreateAssessmentReport requires at least one selected evidence item (ValidationException; the documentation states the requirement, not the error), refuses queryStatement because there is no evidence finder, and writes one JSON document synchronously to the assessment's report destination in the simulator's Amazon S3, at \u003cdestination prefix\u003e/auditmanager/\u003cassessmentId\u003e/\u003creport name\u003e-\u003creport id\u003e.json, with the caller's s3:PutObject permission on that object (AccessDeniedException without it). The document names its format and holds the report summary, the assessment summary and, per control set and control, the selected evidence by folder with its text or S3 URI; the control summary comes from the custom control as it is at that moment. It is not the ZIP archive with PDF files and a signed digest.txt that AWS produces, so GetAssessmentReportUrl (presigned URLs are not served) and ValidateAssessmentReportIntegrity return UnknownOperationException with HTTP 501; read the report with Amazon S3 GetObject. The report is COMPLETE in the response (AWS generates it asynchronously; the user guide says to wait a few minutes). When the destination has no bucket, the bucket does not exist in the same Region or the store refuses the object, the bucket is left unchanged and a FAILED report record is stored; cross-Region destinations are not written. ListAssessmentReports lists the Region's records newest first, as the AWS SDK code example reads them. DeleteAssessmentReport deletes the record only and leaves the object in the bucket, the path AWS documents for a report it cannot delete from Amazon S3. GetSettings accepts attribute ALL only. UpdateSettings refuses evidenceFinderEnabled, and the SNS topic, report and export destinations, process owners and KMS key are stored without being checked or used: an assessment does not inherit the default destination or owners. Framework sharing, insights, notifications, GetServicesInScope, ListKeywordsForDataSource and every other operation of the pinned model that is not named above return UnknownOperationException with HTTP 501.",
    "name": "AWS Audit Manager"
   }
  ],
