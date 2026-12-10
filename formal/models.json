@@ -54647,7 +54647,9 @@
         "internal/server/web/app.js",
         "tools/console/bundle-digests.json",
         "tools/console/bundle-inputs.json",
-        "tools/console/test/trusted-advisor.test.mjs"
+        "tools/console/test/trusted-advisor.test.mjs",
+        "formal/TrustedAdvisorAuthoredState.tla",
+        "formal/TrustedAdvisorAuthoredState.cfg"
       ],
       "mutants": [
         {

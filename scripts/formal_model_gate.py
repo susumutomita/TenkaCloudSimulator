@@ -9720,4 +9720,6 @@ REQUIRED_SOURCE_SCOPES['TrustedAdvisorAuthoredState'] = {
     'tools/console/bundle-digests.json',
     'tools/console/bundle-inputs.json',
     'tools/console/test/trusted-advisor.test.mjs',
+    'formal/TrustedAdvisorAuthoredState.tla',
+    'formal/TrustedAdvisorAuthoredState.cfg',
 }
