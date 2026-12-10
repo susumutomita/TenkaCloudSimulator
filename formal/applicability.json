@@ -4598,6 +4598,13 @@
       ]
     },
     {
+      "path": "tools/console/src/aws-navigation-coverage.mjs",
+      "sha256": "fbaf3bf659f53bf4510ca589bb67509c763a650858b29ab2fceb37995ef1b85c",
+      "disposition": "presentation",
+      "reason": "Console navigation ledger: adds the reviewed Machine Learning category and maps the Comprehend Medical catalog panel; it changes no runtime behavior.",
+      "models": []
+    },
+    {
       "path": "tools/console/src/catalog.jsx",
       "sha256": "7fe256380a621724ecccf07415b65194cdbb9648a796db593748cec80135885d",
       "disposition": "modeled",
