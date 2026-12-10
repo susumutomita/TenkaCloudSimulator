@@ -6,6 +6,8 @@ import {useLocale} from './i18n.jsx';
 import SESMail from './ses-mail.jsx';
 import SESTemplatePreview from './ses-template-preview.jsx';
 import AccountProfile from './account-profile.jsx';
+import DSQLCluster from './dsql-cluster.jsx';
+import {dsqlPanelOperations} from './dsql-cluster.mjs';
 import {LensLibrary,WorkloadReview} from './wellarchitected-review.jsx';
 import AppStreamAppBlockForm from './appstream-app-block.jsx';
 import ResourceGroupMembers from './resource-group-members.jsx';
@@ -747,6 +749,11 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
       <ConductorGroupReport key={region+'-'+detail.Arn} arn={detail.Arn} queries={service.queries} call={call} t={t}/>}
     {!loading&&service.model==='cloud9'&&resource.kind==='environment'&&detail?.id&&membershipOperations.every(op=>service.operations.includes(op))&&
       <Cloud9Memberships key={region+'-'+detail.id} environmentId={detail.id} request={request} region={region} t={t} busy={busy}
+        write={()=>{if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);
+          return ()=>{endCatalogWrite(owner);if(alive.current)setBusy(false)}}}/>}
+    {!loading&&page==='detail'&&service.model==='dsql'&&resource.kind==='cluster'&&detail?.identifier&&dsqlPanelOperations.every(op=>service.operations.includes(op))&&
+      <DSQLCluster key={region+'|'+detail.identifier} identifier={detail.identifier} request={request} region={region} busy={busy}
+        onCluster={latest=>setDetail(current=>current?.identifier===latest.identifier?latest:current)}
         write={()=>{if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);
           return ()=>{endCatalogWrite(owner);if(alive.current)setBusy(false)}}}/>}
     {!loading&&service.model==='wellarchitected'&&resource.kind==='workload'&&detail?.WorkloadId&&service.operations.includes('GetAnswer')&&<WorkloadReview key={region+'-'+detail.WorkloadId} request={request} region={region} id={detail.WorkloadId} lock={lockCustomReview} onWorkload={latest=>setDetail(current=>current?.WorkloadId===latest.WorkloadId?latest:current)}/>}
