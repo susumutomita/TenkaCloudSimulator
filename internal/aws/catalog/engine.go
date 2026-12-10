@@ -897,6 +897,50 @@ func (b *binding) usesModeledForbidden(name string) bool {
 	return (b.spec.Model == "resource-groups" || b.spec.Model == "kafka" || b.spec.Model == "mq") && official != nil && slices.Contains(official.Errors, "ForbiddenException")
 }
 
+// denial is the code and status an identity policy refusal of op is answered
+// with. The served reference documents denials with the same choice.
+func (b *binding) denial(op *Op) (string, int) {
+	name := ""
+	if op != nil {
+		name = op.Name
+	}
+	code, status := b.errorCode(name, "denied")
+	if b.spec.Model == "cloud9" && strings.Contains(name, "Membership") {
+		code, status = "ForbiddenException", http.StatusBadRequest
+	}
+	if b.spec.Model == "mgh" {
+		code, status = "AccessDeniedException", http.StatusBadRequest
+	}
+	if b.spec.Model == "discovery" {
+		code, status = "AuthorizationErrorException", http.StatusBadRequest
+	}
+	// The six Kinesis record/shard APIs document AccessDeniedException as HTTP 400.
+	if b.spec.Model == "kinesis" && op != nil && op.Kind == Native {
+		code, status = "AccessDeniedException", http.StatusBadRequest
+	}
+	// Every SWF operation models OperationNotPermittedFault for a caller without
+	// sufficient permissions. Use that fault; the API reference lists HTTP 400 for it.
+	if b.spec.Model == "swf" {
+		code, status = "OperationNotPermittedFault", http.StatusBadRequest
+		if shape := b.model.Shapes[code]; shape != nil && shape.Error != nil && shape.Error.HTTPStatus != 0 {
+			status = shape.Error.HTTPStatus
+		}
+	}
+	if b.usesModeledForbidden(name) {
+		code, status = "ForbiddenException", http.StatusForbidden
+	}
+	if b.liveAnalyticsBadRequest(name) {
+		status = http.StatusBadRequest
+	}
+	return code, status
+}
+
+// liveAnalyticsBadRequest reports whether the LiveAnalytics API reference
+// gives the named operation's modeled client exceptions HTTP 400.
+func (b *binding) liveAnalyticsBadRequest(name string) bool {
+	return b.spec.Model == "timestream-query" || b.spec.Model == "timestream-write" && (name == "WriteRecords" || name == "DescribeEndpoints")
+}
+
 // fail maps a typed failure onto the operation's modeled exception. A nil
 // operation (a Query request whose Action is not yet known) uses the
 // protocol's common error for the failure family.
@@ -930,29 +974,8 @@ func (e *Engine) fail(w http.ResponseWriter, b *binding, op *Op, err error) {
 		name = op.Name
 	}
 	code, status := b.errorCode(name, f.kind)
-	if f.kind == "denied" && b.spec.Model == "cloud9" && strings.Contains(name, "Membership") {
-		code, status = "ForbiddenException", http.StatusBadRequest
-	}
-	if f.kind == "denied" && b.spec.Model == "mgh" {
-		code, status = "AccessDeniedException", http.StatusBadRequest
-	}
-	if f.kind == "denied" && b.spec.Model == "discovery" {
-		code, status = "AuthorizationErrorException", http.StatusBadRequest
-	}
-	// The six Kinesis record/shard APIs document AccessDeniedException as HTTP 400.
-	if f.kind == "denied" && b.spec.Model == "kinesis" && op != nil && op.Kind == Native {
-		code, status = "AccessDeniedException", http.StatusBadRequest
-	}
-	// Every SWF operation models OperationNotPermittedFault for a caller without
-	// sufficient permissions. Use that fault; the API reference lists HTTP 400 for it.
-	if f.kind == "denied" && b.spec.Model == "swf" {
-		code, status = "OperationNotPermittedFault", http.StatusBadRequest
-		if shape := b.model.Shapes[code]; shape != nil && shape.Error != nil && shape.Error.HTTPStatus != 0 {
-			status = shape.Error.HTTPStatus
-		}
-	}
-	if f.kind == "denied" && b.usesModeledForbidden(name) {
-		code, status = "ForbiddenException", http.StatusForbidden
+	if f.kind == "denied" {
+		code, status = b.denial(op)
 	}
 	// The License Manager API reference documents ServerInternalException (HTTP 500) for internal failures.
 	if b.spec.Model == "license-manager" && f.kind == "internal" {
@@ -970,7 +993,7 @@ func (e *Engine) fail(w http.ResponseWriter, b *binding, op *Op, err error) {
 	}
 	// The LiveAnalytics API reference gives HTTP 400 to its modeled client
 	// exceptions. Query also documents HTTP 400 for InternalServerException.
-	if b.spec.Model == "timestream-query" || b.spec.Model == "timestream-write" && (name == "WriteRecords" || name == "DescribeEndpoints") {
+	if b.liveAnalyticsBadRequest(name) {
 		if code != "InternalServerException" || b.spec.Model == "timestream-query" && name == "Query" {
 			status = http.StatusBadRequest
 		}
