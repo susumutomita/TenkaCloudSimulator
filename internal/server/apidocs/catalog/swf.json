@@ -1,0 +1,4299 @@
+{
+ "components": {
+  "schemas": {
+   "ActivityTask": {
+    "additionalProperties": false,
+    "properties": {
+     "activityId": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "activityType": {
+      "$ref": "#/components/schemas/ActivityType"
+     },
+     "input": {
+      "maxLength": 32768,
+      "type": "string"
+     },
+     "startedEventId": {
+      "type": "integer"
+     },
+     "taskToken": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "workflowExecution": {
+      "$ref": "#/components/schemas/WorkflowExecution"
+     }
+    },
+    "required": [
+     "taskToken",
+     "activityId",
+     "startedEventId",
+     "workflowExecution",
+     "activityType"
+    ],
+    "type": "object"
+   },
+   "ActivityTaskCancelRequestedEventAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "activityId": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "decisionTaskCompletedEventId": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "decisionTaskCompletedEventId",
+     "activityId"
+    ],
+    "type": "object"
+   },
+   "ActivityTaskCanceledEventAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "details": {
+      "maxLength": 32768,
+      "type": "string"
+     },
+     "latestCancelRequestedEventId": {
+      "type": "integer"
+     },
+     "scheduledEventId": {
+      "type": "integer"
+     },
+     "startedEventId": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "scheduledEventId",
+     "startedEventId"
+    ],
+    "type": "object"
+   },
+   "ActivityTaskCompletedEventAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "result": {
+      "maxLength": 32768,
+      "type": "string"
+     },
+     "scheduledEventId": {
+      "type": "integer"
+     },
+     "startedEventId": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "scheduledEventId",
+     "startedEventId"
+    ],
+    "type": "object"
+   },
+   "ActivityTaskFailedEventAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "details": {
+      "maxLength": 32768,
+      "type": "string"
+     },
+     "reason": {
+      "maxLength": 256,
+      "type": "string"
+     },
+     "scheduledEventId": {
+      "type": "integer"
+     },
+     "startedEventId": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "scheduledEventId",
+     "startedEventId"
+    ],
+    "type": "object"
+   },
+   "ActivityTaskScheduledEventAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "activityId": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "activityType": {
+      "$ref": "#/components/schemas/ActivityType"
+     },
+     "control": {
+      "maxLength": 32768,
+      "type": "string"
+     },
+     "decisionTaskCompletedEventId": {
+      "type": "integer"
+     },
+     "heartbeatTimeout": {
+      "maxLength": 8,
+      "type": "string"
+     },
+     "input": {
+      "maxLength": 32768,
+      "type": "string"
+     },
+     "scheduleToCloseTimeout": {
+      "maxLength": 8,
+      "type": "string"
+     },
+     "scheduleToStartTimeout": {
+      "maxLength": 8,
+      "type": "string"
+     },
+     "startToCloseTimeout": {
+      "maxLength": 8,
+      "type": "string"
+     },
+     "taskList": {
+      "$ref": "#/components/schemas/TaskList"
+     },
+     "taskPriority": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "activityType",
+     "activityId",
+     "taskList",
+     "decisionTaskCompletedEventId"
+    ],
+    "type": "object"
+   },
+   "ActivityTaskStartedEventAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "identity": {
+      "maxLength": 256,
+      "type": "string"
+     },
+     "scheduledEventId": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "scheduledEventId"
+    ],
+    "type": "object"
+   },
+   "ActivityTaskStatus": {
+    "additionalProperties": false,
+    "properties": {
+     "cancelRequested": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "cancelRequested"
+    ],
+    "type": "object"
+   },
+   "ActivityTaskTimedOutEventAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "details": {
+      "maxLength": 2048,
+      "type": "string"
+     },
+     "scheduledEventId": {
+      "type": "integer"
+     },
+     "startedEventId": {
+      "type": "integer"
+     },
+     "timeoutType": {
+      "enum": [
+       "START_TO_CLOSE",
+       "SCHEDULE_TO_START",
+       "SCHEDULE_TO_CLOSE",
+       "HEARTBEAT"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "timeoutType",
+     "scheduledEventId",
+     "startedEventId"
+    ],
+    "type": "object"
+   },
+   "ActivityType": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "version": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "version"
+    ],
+    "type": "object"
+   },
+   "ActivityTypeConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "defaultTaskHeartbeatTimeout": {
+      "maxLength": 8,
+      "type": "string"
+     },
+     "defaultTaskList": {
+      "$ref": "#/components/schemas/TaskList"
+     },
+     "defaultTaskPriority": {
+      "type": "string"
+     },
+     "defaultTaskScheduleToCloseTimeout": {
+      "maxLength": 8,
+      "type": "string"
+     },
+     "defaultTaskScheduleToStartTimeout": {
+      "maxLength": 8,
+      "type": "string"
+     },
+     "defaultTaskStartToCloseTimeout": {
+      "maxLength": 8,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ActivityTypeDetail": {
+    "additionalProperties": false,
+    "properties": {
+     "configuration": {
+      "$ref": "#/components/schemas/ActivityTypeConfiguration"
+     },
+     "typeInfo": {
+      "$ref": "#/components/schemas/ActivityTypeInfo"
+     }
+    },
+    "required": [
+     "typeInfo",
+     "configuration"
+    ],
+    "type": "object"
+   },
+   "ActivityTypeInfo": {
+    "additionalProperties": false,
+    "properties": {
+     "activityType": {
+      "$ref": "#/components/schemas/ActivityType"
+     },
+     "creationDate": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "deprecationDate": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "description": {
+      "maxLength": 1024,
+      "type": "string"
+     },
+     "status": {
+      "enum": [
+       "REGISTERED",
+       "DEPRECATED"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "activityType",
+     "status",
+     "creationDate"
+    ],
+    "type": "object"
+   },
+   "ActivityTypeInfos": {
+    "additionalProperties": false,
+    "properties": {
+     "nextPageToken": {
+      "maxLength": 2048,
+      "type": "string"
+     },
+     "typeInfos": {
+      "items": {
+       "$ref": "#/components/schemas/ActivityTypeInfo"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "typeInfos"
+    ],
+    "type": "object"
+   },
+   "CancelTimerDecisionAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "timerId": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "timerId"
+    ],
+    "type": "object"
+   },
+   "CancelTimerFailedEventAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "cause": {
+      "enum": [
+       "TIMER_ID_UNKNOWN",
+       "OPERATION_NOT_PERMITTED"
+      ],
+      "type": "string"
+     },
+     "decisionTaskCompletedEventId": {
+      "type": "integer"
+     },
+     "timerId": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "timerId",
+     "cause",
+     "decisionTaskCompletedEventId"
+    ],
+    "type": "object"
+   },
+   "CancelWorkflowExecutionDecisionAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "details": {
+      "maxLength": 32768,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "CancelWorkflowExecutionFailedEventAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "cause": {
+      "enum": [
+       "UNHANDLED_DECISION",
+       "OPERATION_NOT_PERMITTED"
+      ],
+      "type": "string"
+     },
+     "decisionTaskCompletedEventId": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "cause",
+     "decisionTaskCompletedEventId"
+    ],
+    "type": "object"
+   },
+   "ChildWorkflowExecutionCanceledEventAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "details": {
+      "maxLength": 32768,
+      "type": "string"
+     },
+     "initiatedEventId": {
+      "type": "integer"
+     },
+     "startedEventId": {
+      "type": "integer"
+     },
+     "workflowExecution": {
+      "$ref": "#/components/schemas/WorkflowExecution"
+     },
+     "workflowType": {
+      "$ref": "#/components/schemas/WorkflowType"
+     }
+    },
+    "required": [
+     "workflowExecution",
+     "workflowType",
+     "initiatedEventId",
+     "startedEventId"
+    ],
+    "type": "object"
+   },
+   "ChildWorkflowExecutionCompletedEventAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "initiatedEventId": {
+      "type": "integer"
+     },
+     "result": {
+      "maxLength": 32768,
+      "type": "string"
+     },
+     "startedEventId": {
+      "type": "integer"
+     },
+     "workflowExecution": {
+      "$ref": "#/components/schemas/WorkflowExecution"
+     },
+     "workflowType": {
+      "$ref": "#/components/schemas/WorkflowType"
+     }
+    },
+    "required": [
+     "workflowExecution",
+     "workflowType",
+     "initiatedEventId",
+     "startedEventId"
+    ],
+    "type": "object"
+   },
+   "ChildWorkflowExecutionFailedEventAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "details": {
+      "maxLength": 32768,
+      "type": "string"
+     },
+     "initiatedEventId": {
+      "type": "integer"
+     },
+     "reason": {
+      "maxLength": 256,
+      "type": "string"
+     },
+     "startedEventId": {
+      "type": "integer"
+     },
+     "workflowExecution": {
+      "$ref": "#/components/schemas/WorkflowExecution"
+     },
+     "workflowType": {
+      "$ref": "#/components/schemas/WorkflowType"
+     }
+    },
+    "required": [
+     "workflowExecution",
+     "workflowType",
+     "initiatedEventId",
+     "startedEventId"
+    ],
+    "type": "object"
+   },
+   "ChildWorkflowExecutionStartedEventAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "initiatedEventId": {
+      "type": "integer"
+     },
+     "workflowExecution": {
+      "$ref": "#/components/schemas/WorkflowExecution"
+     },
+     "workflowType": {
+      "$ref": "#/components/schemas/WorkflowType"
+     }
+    },
+    "required": [
+     "workflowExecution",
+     "workflowType",
+     "initiatedEventId"
+    ],
+    "type": "object"
+   },
+   "ChildWorkflowExecutionTerminatedEventAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "initiatedEventId": {
+      "type": "integer"
+     },
+     "startedEventId": {
+      "type": "integer"
+     },
+     "workflowExecution": {
+      "$ref": "#/components/schemas/WorkflowExecution"
+     },
+     "workflowType": {
+      "$ref": "#/components/schemas/WorkflowType"
+     }
+    },
+    "required": [
+     "workflowExecution",
+     "workflowType",
+     "initiatedEventId",
+     "startedEventId"
+    ],
+    "type": "object"
+   },
+   "ChildWorkflowExecutionTimedOutEventAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "initiatedEventId": {
+      "type": "integer"
+     },
+     "startedEventId": {
+      "type": "integer"
+     },
+     "timeoutType": {
+      "enum": [
+       "START_TO_CLOSE"
+      ],
+      "type": "string"
+     },
+     "workflowExecution": {
+      "$ref": "#/components/schemas/WorkflowExecution"
+     },
+     "workflowType": {
+      "$ref": "#/components/schemas/WorkflowType"
+     }
+    },
+    "required": [
+     "workflowExecution",
+     "workflowType",
+     "timeoutType",
+     "initiatedEventId",
+     "startedEventId"
+    ],
+    "type": "object"
+   },
+   "CloseStatusFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "status": {
+      "enum": [
+       "COMPLETED",
+       "FAILED",
+       "CANCELED",
+       "TERMINATED",
+       "CONTINUED_AS_NEW",
+       "TIMED_OUT"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "status"
+    ],
+    "type": "object"
+   },
+   "CompleteWorkflowExecutionDecisionAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "result": {
+      "maxLength": 32768,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "CompleteWorkflowExecutionFailedEventAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "cause": {
+      "enum": [
+       "UNHANDLED_DECISION",
+       "OPERATION_NOT_PERMITTED"
+      ],
+      "type": "string"
+     },
+     "decisionTaskCompletedEventId": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "cause",
+     "decisionTaskCompletedEventId"
+    ],
+    "type": "object"
+   },
+   "ContinueAsNewWorkflowExecutionDecisionAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "childPolicy": {
+      "enum": [
+       "TERMINATE",
+       "REQUEST_CANCEL",
+       "ABANDON"
+      ],
+      "type": "string"
+     },
+     "executionStartToCloseTimeout": {
+      "maxLength": 8,
+      "type": "string"
+     },
+     "input": {
+      "maxLength": 32768,
+      "type": "string"
+     },
+     "lambdaRole": {
+      "maxLength": 1600,
+      "minLength": 1,
+      "type": "string"
+     },
+     "tagList": {
+      "items": {
+       "maxLength": 256,
+       "minLength": 0,
+       "type": "string"
+      },
+      "maxItems": 5,
+      "type": "array"
+     },
+     "taskList": {
+      "$ref": "#/components/schemas/TaskList"
+     },
+     "taskPriority": {
+      "type": "string"
+     },
+     "taskStartToCloseTimeout": {
+      "maxLength": 8,
+      "type": "string"
+     },
+     "workflowTypeVersion": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ContinueAsNewWorkflowExecutionFailedEventAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "cause": {
+      "enum": [
+       "UNHANDLED_DECISION",
+       "WORKFLOW_TYPE_DEPRECATED",
+       "WORKFLOW_TYPE_DOES_NOT_EXIST",
+       "DEFAULT_EXECUTION_START_TO_CLOSE_TIMEOUT_UNDEFINED",
+       "DEFAULT_TASK_START_TO_CLOSE_TIMEOUT_UNDEFINED",
+       "DEFAULT_TASK_LIST_UNDEFINED",
+       "DEFAULT_CHILD_POLICY_UNDEFINED",
+       "CONTINUE_AS_NEW_WORKFLOW_EXECUTION_RATE_EXCEEDED",
+       "OPERATION_NOT_PERMITTED"
+      ],
+      "type": "string"
+     },
+     "decisionTaskCompletedEventId": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "cause",
+     "decisionTaskCompletedEventId"
+    ],
+    "type": "object"
+   },
+   "CountClosedWorkflowExecutionsInput": {
+    "additionalProperties": false,
+    "properties": {
+     "closeStatusFilter": {
+      "$ref": "#/components/schemas/CloseStatusFilter"
+     },
+     "closeTimeFilter": {
+      "$ref": "#/components/schemas/ExecutionTimeFilter"
+     },
+     "domain": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "executionFilter": {
+      "$ref": "#/components/schemas/WorkflowExecutionFilter"
+     },
+     "startTimeFilter": {
+      "$ref": "#/components/schemas/ExecutionTimeFilter"
+     },
+     "tagFilter": {
+      "$ref": "#/components/schemas/TagFilter"
+     },
+     "typeFilter": {
+      "$ref": "#/components/schemas/WorkflowTypeFilter"
+     }
+    },
+    "required": [
+     "domain"
+    ],
+    "type": "object"
+   },
+   "CountOpenWorkflowExecutionsInput": {
+    "additionalProperties": false,
+    "properties": {
+     "domain": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "executionFilter": {
+      "$ref": "#/components/schemas/WorkflowExecutionFilter"
+     },
+     "startTimeFilter": {
+      "$ref": "#/components/schemas/ExecutionTimeFilter"
+     },
+     "tagFilter": {
+      "$ref": "#/components/schemas/TagFilter"
+     },
+     "typeFilter": {
+      "$ref": "#/components/schemas/WorkflowTypeFilter"
+     }
+    },
+    "required": [
+     "domain",
+     "startTimeFilter"
+    ],
+    "type": "object"
+   },
+   "CountPendingActivityTasksInput": {
+    "additionalProperties": false,
+    "properties": {
+     "domain": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "taskList": {
+      "$ref": "#/components/schemas/TaskList"
+     }
+    },
+    "required": [
+     "domain",
+     "taskList"
+    ],
+    "type": "object"
+   },
+   "CountPendingDecisionTasksInput": {
+    "additionalProperties": false,
+    "properties": {
+     "domain": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "taskList": {
+      "$ref": "#/components/schemas/TaskList"
+     }
+    },
+    "required": [
+     "domain",
+     "taskList"
+    ],
+    "type": "object"
+   },
+   "Decision": {
+    "additionalProperties": false,
+    "properties": {
+     "cancelTimerDecisionAttributes": {
+      "$ref": "#/components/schemas/CancelTimerDecisionAttributes"
+     },
+     "cancelWorkflowExecutionDecisionAttributes": {
+      "$ref": "#/components/schemas/CancelWorkflowExecutionDecisionAttributes"
+     },
+     "completeWorkflowExecutionDecisionAttributes": {
+      "$ref": "#/components/schemas/CompleteWorkflowExecutionDecisionAttributes"
+     },
+     "continueAsNewWorkflowExecutionDecisionAttributes": {
+      "$ref": "#/components/schemas/ContinueAsNewWorkflowExecutionDecisionAttributes"
+     },
+     "decisionType": {
+      "enum": [
+       "ScheduleActivityTask",
+       "RequestCancelActivityTask",
+       "CompleteWorkflowExecution",
+       "FailWorkflowExecution",
+       "CancelWorkflowExecution",
+       "ContinueAsNewWorkflowExecution",
+       "RecordMarker",
+       "StartTimer",
+       "CancelTimer",
+       "SignalExternalWorkflowExecution",
+       "RequestCancelExternalWorkflowExecution",
+       "StartChildWorkflowExecution",
+       "ScheduleLambdaFunction"
+      ],
+      "type": "string"
+     },
+     "failWorkflowExecutionDecisionAttributes": {
+      "$ref": "#/components/schemas/FailWorkflowExecutionDecisionAttributes"
+     },
+     "recordMarkerDecisionAttributes": {
+      "$ref": "#/components/schemas/RecordMarkerDecisionAttributes"
+     },
+     "requestCancelActivityTaskDecisionAttributes": {
+      "$ref": "#/components/schemas/RequestCancelActivityTaskDecisionAttributes"
+     },
+     "requestCancelExternalWorkflowExecutionDecisionAttributes": {
+      "$ref": "#/components/schemas/RequestCancelExternalWorkflowExecutionDecisionAttributes"
+     },
+     "scheduleActivityTaskDecisionAttributes": {
+      "$ref": "#/components/schemas/ScheduleActivityTaskDecisionAttributes"
+     },
+     "scheduleLambdaFunctionDecisionAttributes": {
+      "$ref": "#/components/schemas/ScheduleLambdaFunctionDecisionAttributes"
+     },
+     "signalExternalWorkflowExecutionDecisionAttributes": {
+      "$ref": "#/components/schemas/SignalExternalWorkflowExecutionDecisionAttributes"
+     },
+     "startChildWorkflowExecutionDecisionAttributes": {
+      "$ref": "#/components/schemas/StartChildWorkflowExecutionDecisionAttributes"
+     },
+     "startTimerDecisionAttributes": {
+      "$ref": "#/components/schemas/StartTimerDecisionAttributes"
+     }
+    },
+    "required": [
+     "decisionType"
+    ],
+    "type": "object"
+   },
+   "DecisionTask": {
+    "additionalProperties": false,
+    "properties": {
+     "events": {
+      "items": {
+       "$ref": "#/components/schemas/HistoryEvent"
+      },
+      "type": "array"
+     },
+     "nextPageToken": {
+      "maxLength": 2048,
+      "type": "string"
+     },
+     "previousStartedEventId": {
+      "type": "integer"
+     },
+     "startedEventId": {
+      "type": "integer"
+     },
+     "taskToken": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "workflowExecution": {
+      "$ref": "#/components/schemas/WorkflowExecution"
+     },
+     "workflowType": {
+      "$ref": "#/components/schemas/WorkflowType"
+     }
+    },
+    "required": [
+     "taskToken",
+     "startedEventId",
+     "workflowExecution",
+     "workflowType",
+     "events"
+    ],
+    "type": "object"
+   },
+   "DecisionTaskCompletedEventAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "executionContext": {
+      "maxLength": 32768,
+      "type": "string"
+     },
+     "scheduledEventId": {
+      "type": "integer"
+     },
+     "startedEventId": {
+      "type": "integer"
+     },
+     "taskList": {
+      "$ref": "#/components/schemas/TaskList"
+     },
+     "taskListScheduleToStartTimeout": {
+      "maxLength": 8,
+      "type": "string"
+     }
+    },
+    "required": [
+     "scheduledEventId",
+     "startedEventId"
+    ],
+    "type": "object"
+   },
+   "DecisionTaskScheduledEventAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "scheduleToStartTimeout": {
+      "maxLength": 8,
+      "type": "string"
+     },
+     "startToCloseTimeout": {
+      "maxLength": 8,
+      "type": "string"
+     },
+     "taskList": {
+      "$ref": "#/components/schemas/TaskList"
+     },
+     "taskPriority": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "taskList"
+    ],
+    "type": "object"
+   },
+   "DecisionTaskStartedEventAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "identity": {
+      "maxLength": 256,
+      "type": "string"
+     },
+     "scheduledEventId": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "scheduledEventId"
+    ],
+    "type": "object"
+   },
+   "DecisionTaskTimedOutEventAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "scheduledEventId": {
+      "type": "integer"
+     },
+     "startedEventId": {
+      "type": "integer"
+     },
+     "timeoutType": {
+      "enum": [
+       "START_TO_CLOSE",
+       "SCHEDULE_TO_START"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "timeoutType",
+     "scheduledEventId",
+     "startedEventId"
+    ],
+    "type": "object"
+   },
+   "DeleteActivityTypeInput": {
+    "additionalProperties": false,
+    "properties": {
+     "activityType": {
+      "$ref": "#/components/schemas/ActivityType"
+     },
+     "domain": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "domain",
+     "activityType"
+    ],
+    "type": "object"
+   },
+   "DeleteWorkflowTypeInput": {
+    "additionalProperties": false,
+    "properties": {
+     "domain": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "workflowType": {
+      "$ref": "#/components/schemas/WorkflowType"
+     }
+    },
+    "required": [
+     "domain",
+     "workflowType"
+    ],
+    "type": "object"
+   },
+   "DeprecateActivityTypeInput": {
+    "additionalProperties": false,
+    "properties": {
+     "activityType": {
+      "$ref": "#/components/schemas/ActivityType"
+     },
+     "domain": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "domain",
+     "activityType"
+    ],
+    "type": "object"
+   },
+   "DeprecateDomainInput": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "type": "object"
+   },
+   "DeprecateWorkflowTypeInput": {
+    "additionalProperties": false,
+    "properties": {
+     "domain": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "workflowType": {
+      "$ref": "#/components/schemas/WorkflowType"
+     }
+    },
+    "required": [
+     "domain",
+     "workflowType"
+    ],
+    "type": "object"
+   },
+   "DescribeActivityTypeInput": {
+    "additionalProperties": false,
+    "properties": {
+     "activityType": {
+      "$ref": "#/components/schemas/ActivityType"
+     },
+     "domain": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "domain",
+     "activityType"
+    ],
+    "type": "object"
+   },
+   "DescribeDomainInput": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "type": "object"
+   },
+   "DescribeWorkflowExecutionInput": {
+    "additionalProperties": false,
+    "properties": {
+     "domain": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "execution": {
+      "$ref": "#/components/schemas/WorkflowExecution"
+     }
+    },
+    "required": [
+     "domain",
+     "execution"
+    ],
+    "type": "object"
+   },
+   "DescribeWorkflowTypeInput": {
+    "additionalProperties": false,
+    "properties": {
+     "domain": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "workflowType": {
+      "$ref": "#/components/schemas/WorkflowType"
+     }
+    },
+    "required": [
+     "domain",
+     "workflowType"
+    ],
+    "type": "object"
+   },
+   "DomainConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "workflowExecutionRetentionPeriodInDays": {
+      "maxLength": 8,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "workflowExecutionRetentionPeriodInDays"
+    ],
+    "type": "object"
+   },
+   "DomainDetail": {
+    "additionalProperties": false,
+    "properties": {
+     "configuration": {
+      "$ref": "#/components/schemas/DomainConfiguration"
+     },
+     "domainInfo": {
+      "$ref": "#/components/schemas/DomainInfo"
+     }
+    },
+    "required": [
+     "domainInfo",
+     "configuration"
+    ],
+    "type": "object"
+   },
+   "DomainInfo": {
+    "additionalProperties": false,
+    "properties": {
+     "arn": {
+      "maxLength": 1600,
+      "minLength": 1,
+      "type": "string"
+     },
+     "description": {
+      "maxLength": 1024,
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "status": {
+      "enum": [
+       "REGISTERED",
+       "DEPRECATED"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "status"
+    ],
+    "type": "object"
+   },
+   "DomainInfos": {
+    "additionalProperties": false,
+    "properties": {
+     "domainInfos": {
+      "items": {
+       "$ref": "#/components/schemas/DomainInfo"
+      },
+      "type": "array"
+     },
+     "nextPageToken": {
+      "maxLength": 2048,
+      "type": "string"
+     }
+    },
+    "required": [
+     "domainInfos"
+    ],
+    "type": "object"
+   },
+   "ExecutionTimeFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "latestDate": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "oldestDate": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     }
+    },
+    "required": [
+     "oldestDate"
+    ],
+    "type": "object"
+   },
+   "ExternalWorkflowExecutionCancelRequestedEventAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "initiatedEventId": {
+      "type": "integer"
+     },
+     "workflowExecution": {
+      "$ref": "#/components/schemas/WorkflowExecution"
+     }
+    },
+    "required": [
+     "workflowExecution",
+     "initiatedEventId"
+    ],
+    "type": "object"
+   },
+   "ExternalWorkflowExecutionSignaledEventAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "initiatedEventId": {
+      "type": "integer"
+     },
+     "workflowExecution": {
+      "$ref": "#/components/schemas/WorkflowExecution"
+     }
+    },
+    "required": [
+     "workflowExecution",
+     "initiatedEventId"
+    ],
+    "type": "object"
+   },
+   "FailWorkflowExecutionDecisionAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "details": {
+      "maxLength": 32768,
+      "type": "string"
+     },
+     "reason": {
+      "maxLength": 256,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "FailWorkflowExecutionFailedEventAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "cause": {
+      "enum": [
+       "UNHANDLED_DECISION",
+       "OPERATION_NOT_PERMITTED"
+      ],
+      "type": "string"
+     },
+     "decisionTaskCompletedEventId": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "cause",
+     "decisionTaskCompletedEventId"
+    ],
+    "type": "object"
+   },
+   "GetWorkflowExecutionHistoryInput": {
+    "additionalProperties": false,
+    "properties": {
+     "domain": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "execution": {
+      "$ref": "#/components/schemas/WorkflowExecution"
+     },
+     "maximumPageSize": {
+      "maximum": 1000,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "nextPageToken": {
+      "maxLength": 2048,
+      "type": "string"
+     },
+     "reverseOrder": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "domain",
+     "execution"
+    ],
+    "type": "object"
+   },
+   "History": {
+    "additionalProperties": false,
+    "properties": {
+     "events": {
+      "items": {
+       "$ref": "#/components/schemas/HistoryEvent"
+      },
+      "type": "array"
+     },
+     "nextPageToken": {
+      "maxLength": 2048,
+      "type": "string"
+     }
+    },
+    "required": [
+     "events"
+    ],
+    "type": "object"
+   },
+   "HistoryEvent": {
+    "additionalProperties": false,
+    "properties": {
+     "activityTaskCancelRequestedEventAttributes": {
+      "$ref": "#/components/schemas/ActivityTaskCancelRequestedEventAttributes"
+     },
+     "activityTaskCanceledEventAttributes": {
+      "$ref": "#/components/schemas/ActivityTaskCanceledEventAttributes"
+     },
+     "activityTaskCompletedEventAttributes": {
+      "$ref": "#/components/schemas/ActivityTaskCompletedEventAttributes"
+     },
+     "activityTaskFailedEventAttributes": {
+      "$ref": "#/components/schemas/ActivityTaskFailedEventAttributes"
+     },
+     "activityTaskScheduledEventAttributes": {
+      "$ref": "#/components/schemas/ActivityTaskScheduledEventAttributes"
+     },
+     "activityTaskStartedEventAttributes": {
+      "$ref": "#/components/schemas/ActivityTaskStartedEventAttributes"
+     },
+     "activityTaskTimedOutEventAttributes": {
+      "$ref": "#/components/schemas/ActivityTaskTimedOutEventAttributes"
+     },
+     "cancelTimerFailedEventAttributes": {
+      "$ref": "#/components/schemas/CancelTimerFailedEventAttributes"
+     },
+     "cancelWorkflowExecutionFailedEventAttributes": {
+      "$ref": "#/components/schemas/CancelWorkflowExecutionFailedEventAttributes"
+     },
+     "childWorkflowExecutionCanceledEventAttributes": {
+      "$ref": "#/components/schemas/ChildWorkflowExecutionCanceledEventAttributes"
+     },
+     "childWorkflowExecutionCompletedEventAttributes": {
+      "$ref": "#/components/schemas/ChildWorkflowExecutionCompletedEventAttributes"
+     },
+     "childWorkflowExecutionFailedEventAttributes": {
+      "$ref": "#/components/schemas/ChildWorkflowExecutionFailedEventAttributes"
+     },
+     "childWorkflowExecutionStartedEventAttributes": {
+      "$ref": "#/components/schemas/ChildWorkflowExecutionStartedEventAttributes"
+     },
+     "childWorkflowExecutionTerminatedEventAttributes": {
+      "$ref": "#/components/schemas/ChildWorkflowExecutionTerminatedEventAttributes"
+     },
+     "childWorkflowExecutionTimedOutEventAttributes": {
+      "$ref": "#/components/schemas/ChildWorkflowExecutionTimedOutEventAttributes"
+     },
+     "completeWorkflowExecutionFailedEventAttributes": {
+      "$ref": "#/components/schemas/CompleteWorkflowExecutionFailedEventAttributes"
+     },
+     "continueAsNewWorkflowExecutionFailedEventAttributes": {
+      "$ref": "#/components/schemas/ContinueAsNewWorkflowExecutionFailedEventAttributes"
+     },
+     "decisionTaskCompletedEventAttributes": {
+      "$ref": "#/components/schemas/DecisionTaskCompletedEventAttributes"
+     },
+     "decisionTaskScheduledEventAttributes": {
+      "$ref": "#/components/schemas/DecisionTaskScheduledEventAttributes"
+     },
+     "decisionTaskStartedEventAttributes": {
+      "$ref": "#/components/schemas/DecisionTaskStartedEventAttributes"
+     },
+     "decisionTaskTimedOutEventAttributes": {
+      "$ref": "#/components/schemas/DecisionTaskTimedOutEventAttributes"
+     },
+     "eventId": {
+      "type": "integer"
+     },
+     "eventTimestamp": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "eventType": {
+      "enum": [
+       "WorkflowExecutionStarted",
+       "WorkflowExecutionCancelRequested",
+       "WorkflowExecutionCompleted",
+       "CompleteWorkflowExecutionFailed",
+       "WorkflowExecutionFailed",
+       "FailWorkflowExecutionFailed",
+       "WorkflowExecutionTimedOut",
+       "WorkflowExecutionCanceled",
+       "CancelWorkflowExecutionFailed",
+       "WorkflowExecutionContinuedAsNew",
+       "ContinueAsNewWorkflowExecutionFailed",
+       "WorkflowExecutionTerminated",
+       "DecisionTaskScheduled",
+       "DecisionTaskStarted",
+       "DecisionTaskCompleted",
+       "DecisionTaskTimedOut",
+       "ActivityTaskScheduled",
+       "ScheduleActivityTaskFailed",
+       "ActivityTaskStarted",
+       "ActivityTaskCompleted",
+       "ActivityTaskFailed",
+       "ActivityTaskTimedOut",
+       "ActivityTaskCanceled",
+       "ActivityTaskCancelRequested",
+       "RequestCancelActivityTaskFailed",
+       "WorkflowExecutionSignaled",
+       "MarkerRecorded",
+       "RecordMarkerFailed",
+       "TimerStarted",
+       "StartTimerFailed",
+       "TimerFired",
+       "TimerCanceled",
+       "CancelTimerFailed",
+       "StartChildWorkflowExecutionInitiated",
+       "StartChildWorkflowExecutionFailed",
+       "ChildWorkflowExecutionStarted",
+       "ChildWorkflowExecutionCompleted",
+       "ChildWorkflowExecutionFailed",
+       "ChildWorkflowExecutionTimedOut",
+       "ChildWorkflowExecutionCanceled",
+       "ChildWorkflowExecutionTerminated",
+       "SignalExternalWorkflowExecutionInitiated",
+       "SignalExternalWorkflowExecutionFailed",
+       "ExternalWorkflowExecutionSignaled",
+       "RequestCancelExternalWorkflowExecutionInitiated",
+       "RequestCancelExternalWorkflowExecutionFailed",
+       "ExternalWorkflowExecutionCancelRequested",
+       "LambdaFunctionScheduled",
+       "LambdaFunctionStarted",
+       "LambdaFunctionCompleted",
+       "LambdaFunctionFailed",
+       "LambdaFunctionTimedOut",
+       "ScheduleLambdaFunctionFailed",
+       "StartLambdaFunctionFailed"
+      ],
+      "type": "string"
+     },
+     "externalWorkflowExecutionCancelRequestedEventAttributes": {
+      "$ref": "#/components/schemas/ExternalWorkflowExecutionCancelRequestedEventAttributes"
+     },
+     "externalWorkflowExecutionSignaledEventAttributes": {
+      "$ref": "#/components/schemas/ExternalWorkflowExecutionSignaledEventAttributes"
+     },
+     "failWorkflowExecutionFailedEventAttributes": {
+      "$ref": "#/components/schemas/FailWorkflowExecutionFailedEventAttributes"
+     },
+     "lambdaFunctionCompletedEventAttributes": {
+      "$ref": "#/components/schemas/LambdaFunctionCompletedEventAttributes"
+     },
+     "lambdaFunctionFailedEventAttributes": {
+      "$ref": "#/components/schemas/LambdaFunctionFailedEventAttributes"
+     },
+     "lambdaFunctionScheduledEventAttributes": {
+      "$ref": "#/components/schemas/LambdaFunctionScheduledEventAttributes"
+     },
+     "lambdaFunctionStartedEventAttributes": {
+      "$ref": "#/components/schemas/LambdaFunctionStartedEventAttributes"
+     },
+     "lambdaFunctionTimedOutEventAttributes": {
+      "$ref": "#/components/schemas/LambdaFunctionTimedOutEventAttributes"
+     },
+     "markerRecordedEventAttributes": {
+      "$ref": "#/components/schemas/MarkerRecordedEventAttributes"
+     },
+     "recordMarkerFailedEventAttributes": {
+      "$ref": "#/components/schemas/RecordMarkerFailedEventAttributes"
+     },
+     "requestCancelActivityTaskFailedEventAttributes": {
+      "$ref": "#/components/schemas/RequestCancelActivityTaskFailedEventAttributes"
+     },
+     "requestCancelExternalWorkflowExecutionFailedEventAttributes": {
+      "$ref": "#/components/schemas/RequestCancelExternalWorkflowExecutionFailedEventAttributes"
+     },
+     "requestCancelExternalWorkflowExecutionInitiatedEventAttributes": {
+      "$ref": "#/components/schemas/RequestCancelExternalWorkflowExecutionInitiatedEventAttributes"
+     },
+     "scheduleActivityTaskFailedEventAttributes": {
+      "$ref": "#/components/schemas/ScheduleActivityTaskFailedEventAttributes"
+     },
+     "scheduleLambdaFunctionFailedEventAttributes": {
+      "$ref": "#/components/schemas/ScheduleLambdaFunctionFailedEventAttributes"
+     },
+     "signalExternalWorkflowExecutionFailedEventAttributes": {
+      "$ref": "#/components/schemas/SignalExternalWorkflowExecutionFailedEventAttributes"
+     },
+     "signalExternalWorkflowExecutionInitiatedEventAttributes": {
+      "$ref": "#/components/schemas/SignalExternalWorkflowExecutionInitiatedEventAttributes"
+     },
+     "startChildWorkflowExecutionFailedEventAttributes": {
+      "$ref": "#/components/schemas/StartChildWorkflowExecutionFailedEventAttributes"
+     },
+     "startChildWorkflowExecutionInitiatedEventAttributes": {
+      "$ref": "#/components/schemas/StartChildWorkflowExecutionInitiatedEventAttributes"
+     },
+     "startLambdaFunctionFailedEventAttributes": {
+      "$ref": "#/components/schemas/StartLambdaFunctionFailedEventAttributes"
+     },
+     "startTimerFailedEventAttributes": {
+      "$ref": "#/components/schemas/StartTimerFailedEventAttributes"
+     },
+     "timerCanceledEventAttributes": {
+      "$ref": "#/components/schemas/TimerCanceledEventAttributes"
+     },
+     "timerFiredEventAttributes": {
+      "$ref": "#/components/schemas/TimerFiredEventAttributes"
+     },
+     "timerStartedEventAttributes": {
+      "$ref": "#/components/schemas/TimerStartedEventAttributes"
+     },
+     "workflowExecutionCancelRequestedEventAttributes": {
+      "$ref": "#/components/schemas/WorkflowExecutionCancelRequestedEventAttributes"
+     },
+     "workflowExecutionCanceledEventAttributes": {
+      "$ref": "#/components/schemas/WorkflowExecutionCanceledEventAttributes"
+     },
+     "workflowExecutionCompletedEventAttributes": {
+      "$ref": "#/components/schemas/WorkflowExecutionCompletedEventAttributes"
+     },
+     "workflowExecutionContinuedAsNewEventAttributes": {
+      "$ref": "#/components/schemas/WorkflowExecutionContinuedAsNewEventAttributes"
+     },
+     "workflowExecutionFailedEventAttributes": {
+      "$ref": "#/components/schemas/WorkflowExecutionFailedEventAttributes"
+     },
+     "workflowExecutionSignaledEventAttributes": {
+      "$ref": "#/components/schemas/WorkflowExecutionSignaledEventAttributes"
+     },
+     "workflowExecutionStartedEventAttributes": {
+      "$ref": "#/components/schemas/WorkflowExecutionStartedEventAttributes"
+     },
+     "workflowExecutionTerminatedEventAttributes": {
+      "$ref": "#/components/schemas/WorkflowExecutionTerminatedEventAttributes"
+     },
+     "workflowExecutionTimedOutEventAttributes": {
+      "$ref": "#/components/schemas/WorkflowExecutionTimedOutEventAttributes"
+     }
+    },
+    "required": [
+     "eventTimestamp",
+     "eventType",
+     "eventId"
+    ],
+    "type": "object"
+   },
+   "LambdaFunctionCompletedEventAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "result": {
+      "maxLength": 32768,
+      "type": "string"
+     },
+     "scheduledEventId": {
+      "type": "integer"
+     },
+     "startedEventId": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "scheduledEventId",
+     "startedEventId"
+    ],
+    "type": "object"
+   },
+   "LambdaFunctionFailedEventAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "details": {
+      "maxLength": 32768,
+      "type": "string"
+     },
+     "reason": {
+      "maxLength": 256,
+      "type": "string"
+     },
+     "scheduledEventId": {
+      "type": "integer"
+     },
+     "startedEventId": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "scheduledEventId",
+     "startedEventId"
+    ],
+    "type": "object"
+   },
+   "LambdaFunctionScheduledEventAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "control": {
+      "maxLength": 32768,
+      "type": "string"
+     },
+     "decisionTaskCompletedEventId": {
+      "type": "integer"
+     },
+     "id": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "input": {
+      "maxLength": 32768,
+      "minLength": 0,
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "startToCloseTimeout": {
+      "maxLength": 8,
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "decisionTaskCompletedEventId"
+    ],
+    "type": "object"
+   },
+   "LambdaFunctionStartedEventAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "scheduledEventId": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "scheduledEventId"
+    ],
+    "type": "object"
+   },
+   "LambdaFunctionTimedOutEventAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "scheduledEventId": {
+      "type": "integer"
+     },
+     "startedEventId": {
+      "type": "integer"
+     },
+     "timeoutType": {
+      "enum": [
+       "START_TO_CLOSE"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "scheduledEventId",
+     "startedEventId"
+    ],
+    "type": "object"
+   },
+   "ListActivityTypesInput": {
+    "additionalProperties": false,
+    "properties": {
+     "domain": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "maximumPageSize": {
+      "maximum": 1000,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "name": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "nextPageToken": {
+      "maxLength": 2048,
+      "type": "string"
+     },
+     "registrationStatus": {
+      "enum": [
+       "REGISTERED",
+       "DEPRECATED"
+      ],
+      "type": "string"
+     },
+     "reverseOrder": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "domain",
+     "registrationStatus"
+    ],
+    "type": "object"
+   },
+   "ListClosedWorkflowExecutionsInput": {
+    "additionalProperties": false,
+    "properties": {
+     "closeStatusFilter": {
+      "$ref": "#/components/schemas/CloseStatusFilter"
+     },
+     "closeTimeFilter": {
+      "$ref": "#/components/schemas/ExecutionTimeFilter"
+     },
+     "domain": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "executionFilter": {
+      "$ref": "#/components/schemas/WorkflowExecutionFilter"
+     },
+     "maximumPageSize": {
+      "maximum": 1000,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "nextPageToken": {
+      "maxLength": 2048,
+      "type": "string"
+     },
+     "reverseOrder": {
+      "type": "boolean"
+     },
+     "startTimeFilter": {
+      "$ref": "#/components/schemas/ExecutionTimeFilter"
+     },
+     "tagFilter": {
+      "$ref": "#/components/schemas/TagFilter"
+     },
+     "typeFilter": {
+      "$ref": "#/components/schemas/WorkflowTypeFilter"
+     }
+    },
+    "required": [
+     "domain"
+    ],
+    "type": "object"
+   },
+   "ListDomainsInput": {
+    "additionalProperties": false,
+    "properties": {
+     "maximumPageSize": {
+      "maximum": 1000,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "nextPageToken": {
+      "maxLength": 2048,
+      "type": "string"
+     },
+     "registrationStatus": {
+      "enum": [
+       "REGISTERED",
+       "DEPRECATED"
+      ],
+      "type": "string"
+     },
+     "reverseOrder": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "registrationStatus"
+    ],
+    "type": "object"
+   },
+   "ListOpenWorkflowExecutionsInput": {
+    "additionalProperties": false,
+    "properties": {
+     "domain": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "executionFilter": {
+      "$ref": "#/components/schemas/WorkflowExecutionFilter"
+     },
+     "maximumPageSize": {
+      "maximum": 1000,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "nextPageToken": {
+      "maxLength": 2048,
+      "type": "string"
+     },
+     "reverseOrder": {
+      "type": "boolean"
+     },
+     "startTimeFilter": {
+      "$ref": "#/components/schemas/ExecutionTimeFilter"
+     },
+     "tagFilter": {
+      "$ref": "#/components/schemas/TagFilter"
+     },
+     "typeFilter": {
+      "$ref": "#/components/schemas/WorkflowTypeFilter"
+     }
+    },
+    "required": [
+     "domain",
+     "startTimeFilter"
+    ],
+    "type": "object"
+   },
+   "ListTagsForResourceInput": {
+    "additionalProperties": false,
+    "properties": {
+     "resourceArn": {
+      "maxLength": 1600,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "resourceArn"
+    ],
+    "type": "object"
+   },
+   "ListTagsForResourceOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "tags": {
+      "items": {
+       "$ref": "#/components/schemas/ResourceTag"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "ListWorkflowTypesInput": {
+    "additionalProperties": false,
+    "properties": {
+     "domain": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "maximumPageSize": {
+      "maximum": 1000,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "name": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "nextPageToken": {
+      "maxLength": 2048,
+      "type": "string"
+     },
+     "registrationStatus": {
+      "enum": [
+       "REGISTERED",
+       "DEPRECATED"
+      ],
+      "type": "string"
+     },
+     "reverseOrder": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "domain",
+     "registrationStatus"
+    ],
+    "type": "object"
+   },
+   "MarkerRecordedEventAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "decisionTaskCompletedEventId": {
+      "type": "integer"
+     },
+     "details": {
+      "maxLength": 32768,
+      "type": "string"
+     },
+     "markerName": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "markerName",
+     "decisionTaskCompletedEventId"
+    ],
+    "type": "object"
+   },
+   "PendingTaskCount": {
+    "additionalProperties": false,
+    "properties": {
+     "count": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "truncated": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "count"
+    ],
+    "type": "object"
+   },
+   "PollForActivityTaskInput": {
+    "additionalProperties": false,
+    "properties": {
+     "domain": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "identity": {
+      "maxLength": 256,
+      "type": "string"
+     },
+     "taskList": {
+      "$ref": "#/components/schemas/TaskList"
+     }
+    },
+    "required": [
+     "domain",
+     "taskList"
+    ],
+    "type": "object"
+   },
+   "PollForDecisionTaskInput": {
+    "additionalProperties": false,
+    "properties": {
+     "domain": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "identity": {
+      "maxLength": 256,
+      "type": "string"
+     },
+     "maximumPageSize": {
+      "maximum": 1000,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "nextPageToken": {
+      "maxLength": 2048,
+      "type": "string"
+     },
+     "reverseOrder": {
+      "type": "boolean"
+     },
+     "startAtPreviousStartedEvent": {
+      "type": "boolean"
+     },
+     "taskList": {
+      "$ref": "#/components/schemas/TaskList"
+     }
+    },
+    "required": [
+     "domain",
+     "taskList"
+    ],
+    "type": "object"
+   },
+   "RecordActivityTaskHeartbeatInput": {
+    "additionalProperties": false,
+    "properties": {
+     "details": {
+      "maxLength": 2048,
+      "type": "string"
+     },
+     "taskToken": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "taskToken"
+    ],
+    "type": "object"
+   },
+   "RecordMarkerDecisionAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "details": {
+      "maxLength": 32768,
+      "type": "string"
+     },
+     "markerName": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "markerName"
+    ],
+    "type": "object"
+   },
+   "RecordMarkerFailedEventAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "cause": {
+      "enum": [
+       "OPERATION_NOT_PERMITTED"
+      ],
+      "type": "string"
+     },
+     "decisionTaskCompletedEventId": {
+      "type": "integer"
+     },
+     "markerName": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "markerName",
+     "cause",
+     "decisionTaskCompletedEventId"
+    ],
+    "type": "object"
+   },
+   "RegisterActivityTypeInput": {
+    "additionalProperties": false,
+    "properties": {
+     "defaultTaskHeartbeatTimeout": {
+      "maxLength": 8,
+      "type": "string"
+     },
+     "defaultTaskList": {
+      "$ref": "#/components/schemas/TaskList"
+     },
+     "defaultTaskPriority": {
+      "type": "string"
+     },
+     "defaultTaskScheduleToCloseTimeout": {
+      "maxLength": 8,
+      "type": "string"
+     },
+     "defaultTaskScheduleToStartTimeout": {
+      "maxLength": 8,
+      "type": "string"
+     },
+     "defaultTaskStartToCloseTimeout": {
+      "maxLength": 8,
+      "type": "string"
+     },
+     "description": {
+      "maxLength": 1024,
+      "type": "string"
+     },
+     "domain": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "version": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "domain",
+     "name",
+     "version"
+    ],
+    "type": "object"
+   },
+   "RegisterDomainInput": {
+    "additionalProperties": false,
+    "properties": {
+     "description": {
+      "maxLength": 1024,
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "tags": {
+      "items": {
+       "$ref": "#/components/schemas/ResourceTag"
+      },
+      "type": "array"
+     },
+     "workflowExecutionRetentionPeriodInDays": {
+      "maxLength": 8,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "workflowExecutionRetentionPeriodInDays"
+    ],
+    "type": "object"
+   },
+   "RegisterWorkflowTypeInput": {
+    "additionalProperties": false,
+    "properties": {
+     "defaultChildPolicy": {
+      "enum": [
+       "TERMINATE",
+       "REQUEST_CANCEL",
+       "ABANDON"
+      ],
+      "type": "string"
+     },
+     "defaultExecutionStartToCloseTimeout": {
+      "maxLength": 8,
+      "type": "string"
+     },
+     "defaultLambdaRole": {
+      "maxLength": 1600,
+      "minLength": 1,
+      "type": "string"
+     },
+     "defaultTaskList": {
+      "$ref": "#/components/schemas/TaskList"
+     },
+     "defaultTaskPriority": {
+      "type": "string"
+     },
+     "defaultTaskStartToCloseTimeout": {
+      "maxLength": 8,
+      "type": "string"
+     },
+     "description": {
+      "maxLength": 1024,
+      "type": "string"
+     },
+     "domain": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "version": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "domain",
+     "name",
+     "version"
+    ],
+    "type": "object"
+   },
+   "RequestCancelActivityTaskDecisionAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "activityId": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "activityId"
+    ],
+    "type": "object"
+   },
+   "RequestCancelActivityTaskFailedEventAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "activityId": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "cause": {
+      "enum": [
+       "ACTIVITY_ID_UNKNOWN",
+       "OPERATION_NOT_PERMITTED"
+      ],
+      "type": "string"
+     },
+     "decisionTaskCompletedEventId": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "activityId",
+     "cause",
+     "decisionTaskCompletedEventId"
+    ],
+    "type": "object"
+   },
+   "RequestCancelExternalWorkflowExecutionDecisionAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "control": {
+      "maxLength": 32768,
+      "type": "string"
+     },
+     "runId": {
+      "maxLength": 64,
+      "type": "string"
+     },
+     "workflowId": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "workflowId"
+    ],
+    "type": "object"
+   },
+   "RequestCancelExternalWorkflowExecutionFailedEventAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "cause": {
+      "enum": [
+       "UNKNOWN_EXTERNAL_WORKFLOW_EXECUTION",
+       "REQUEST_CANCEL_EXTERNAL_WORKFLOW_EXECUTION_RATE_EXCEEDED",
+       "OPERATION_NOT_PERMITTED"
+      ],
+      "type": "string"
+     },
+     "control": {
+      "maxLength": 32768,
+      "type": "string"
+     },
+     "decisionTaskCompletedEventId": {
+      "type": "integer"
+     },
+     "initiatedEventId": {
+      "type": "integer"
+     },
+     "runId": {
+      "maxLength": 64,
+      "type": "string"
+     },
+     "workflowId": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "workflowId",
+     "cause",
+     "initiatedEventId",
+     "decisionTaskCompletedEventId"
+    ],
+    "type": "object"
+   },
+   "RequestCancelExternalWorkflowExecutionInitiatedEventAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "control": {
+      "maxLength": 32768,
+      "type": "string"
+     },
+     "decisionTaskCompletedEventId": {
+      "type": "integer"
+     },
+     "runId": {
+      "maxLength": 64,
+      "type": "string"
+     },
+     "workflowId": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "workflowId",
+     "decisionTaskCompletedEventId"
+    ],
+    "type": "object"
+   },
+   "RequestCancelWorkflowExecutionInput": {
+    "additionalProperties": false,
+    "properties": {
+     "domain": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "runId": {
+      "maxLength": 64,
+      "type": "string"
+     },
+     "workflowId": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "domain",
+     "workflowId"
+    ],
+    "type": "object"
+   },
+   "ResourceTag": {
+    "additionalProperties": false,
+    "properties": {
+     "key": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "value": {
+      "maxLength": 256,
+      "type": "string"
+     }
+    },
+    "required": [
+     "key"
+    ],
+    "type": "object"
+   },
+   "RespondActivityTaskCanceledInput": {
+    "additionalProperties": false,
+    "properties": {
+     "details": {
+      "maxLength": 32768,
+      "type": "string"
+     },
+     "taskToken": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "taskToken"
+    ],
+    "type": "object"
+   },
+   "RespondActivityTaskCompletedInput": {
+    "additionalProperties": false,
+    "properties": {
+     "result": {
+      "maxLength": 32768,
+      "type": "string"
+     },
+     "taskToken": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "taskToken"
+    ],
+    "type": "object"
+   },
+   "RespondActivityTaskFailedInput": {
+    "additionalProperties": false,
+    "properties": {
+     "details": {
+      "maxLength": 32768,
+      "type": "string"
+     },
+     "reason": {
+      "maxLength": 256,
+      "type": "string"
+     },
+     "taskToken": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "taskToken"
+    ],
+    "type": "object"
+   },
+   "RespondDecisionTaskCompletedInput": {
+    "additionalProperties": false,
+    "properties": {
+     "decisions": {
+      "items": {
+       "$ref": "#/components/schemas/Decision"
+      },
+      "type": "array"
+     },
+     "executionContext": {
+      "maxLength": 32768,
+      "type": "string"
+     },
+     "taskList": {
+      "$ref": "#/components/schemas/TaskList"
+     },
+     "taskListScheduleToStartTimeout": {
+      "maxLength": 8,
+      "type": "string"
+     },
+     "taskToken": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "taskToken"
+    ],
+    "type": "object"
+   },
+   "Run": {
+    "additionalProperties": false,
+    "properties": {
+     "runId": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ScheduleActivityTaskDecisionAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "activityId": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "activityType": {
+      "$ref": "#/components/schemas/ActivityType"
+     },
+     "control": {
+      "maxLength": 32768,
+      "type": "string"
+     },
+     "heartbeatTimeout": {
+      "maxLength": 8,
+      "type": "string"
+     },
+     "input": {
+      "maxLength": 32768,
+      "type": "string"
+     },
+     "scheduleToCloseTimeout": {
+      "maxLength": 8,
+      "type": "string"
+     },
+     "scheduleToStartTimeout": {
+      "maxLength": 8,
+      "type": "string"
+     },
+     "startToCloseTimeout": {
+      "maxLength": 8,
+      "type": "string"
+     },
+     "taskList": {
+      "$ref": "#/components/schemas/TaskList"
+     },
+     "taskPriority": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "activityType",
+     "activityId"
+    ],
+    "type": "object"
+   },
+   "ScheduleActivityTaskFailedEventAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "activityId": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "activityType": {
+      "$ref": "#/components/schemas/ActivityType"
+     },
+     "cause": {
+      "enum": [
+       "ACTIVITY_TYPE_DEPRECATED",
+       "ACTIVITY_TYPE_DOES_NOT_EXIST",
+       "ACTIVITY_ID_ALREADY_IN_USE",
+       "OPEN_ACTIVITIES_LIMIT_EXCEEDED",
+       "ACTIVITY_CREATION_RATE_EXCEEDED",
+       "DEFAULT_SCHEDULE_TO_CLOSE_TIMEOUT_UNDEFINED",
+       "DEFAULT_TASK_LIST_UNDEFINED",
+       "DEFAULT_SCHEDULE_TO_START_TIMEOUT_UNDEFINED",
+       "DEFAULT_START_TO_CLOSE_TIMEOUT_UNDEFINED",
+       "DEFAULT_HEARTBEAT_TIMEOUT_UNDEFINED",
+       "OPERATION_NOT_PERMITTED"
+      ],
+      "type": "string"
+     },
+     "decisionTaskCompletedEventId": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "activityType",
+     "activityId",
+     "cause",
+     "decisionTaskCompletedEventId"
+    ],
+    "type": "object"
+   },
+   "ScheduleLambdaFunctionDecisionAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "control": {
+      "maxLength": 32768,
+      "type": "string"
+     },
+     "id": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "input": {
+      "maxLength": 32768,
+      "minLength": 0,
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "startToCloseTimeout": {
+      "maxLength": 8,
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "name"
+    ],
+    "type": "object"
+   },
+   "ScheduleLambdaFunctionFailedEventAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "cause": {
+      "enum": [
+       "ID_ALREADY_IN_USE",
+       "OPEN_LAMBDA_FUNCTIONS_LIMIT_EXCEEDED",
+       "LAMBDA_FUNCTION_CREATION_RATE_EXCEEDED",
+       "LAMBDA_SERVICE_NOT_AVAILABLE_IN_REGION"
+      ],
+      "type": "string"
+     },
+     "decisionTaskCompletedEventId": {
+      "type": "integer"
+     },
+     "id": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "cause",
+     "decisionTaskCompletedEventId"
+    ],
+    "type": "object"
+   },
+   "SignalExternalWorkflowExecutionDecisionAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "control": {
+      "maxLength": 32768,
+      "type": "string"
+     },
+     "input": {
+      "maxLength": 32768,
+      "type": "string"
+     },
+     "runId": {
+      "maxLength": 64,
+      "type": "string"
+     },
+     "signalName": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "workflowId": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "workflowId",
+     "signalName"
+    ],
+    "type": "object"
+   },
+   "SignalExternalWorkflowExecutionFailedEventAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "cause": {
+      "enum": [
+       "UNKNOWN_EXTERNAL_WORKFLOW_EXECUTION",
+       "SIGNAL_EXTERNAL_WORKFLOW_EXECUTION_RATE_EXCEEDED",
+       "OPERATION_NOT_PERMITTED"
+      ],
+      "type": "string"
+     },
+     "control": {
+      "maxLength": 32768,
+      "type": "string"
+     },
+     "decisionTaskCompletedEventId": {
+      "type": "integer"
+     },
+     "initiatedEventId": {
+      "type": "integer"
+     },
+     "runId": {
+      "maxLength": 64,
+      "type": "string"
+     },
+     "workflowId": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "workflowId",
+     "cause",
+     "initiatedEventId",
+     "decisionTaskCompletedEventId"
+    ],
+    "type": "object"
+   },
+   "SignalExternalWorkflowExecutionInitiatedEventAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "control": {
+      "maxLength": 32768,
+      "type": "string"
+     },
+     "decisionTaskCompletedEventId": {
+      "type": "integer"
+     },
+     "input": {
+      "maxLength": 32768,
+      "type": "string"
+     },
+     "runId": {
+      "maxLength": 64,
+      "type": "string"
+     },
+     "signalName": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "workflowId": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "workflowId",
+     "signalName",
+     "decisionTaskCompletedEventId"
+    ],
+    "type": "object"
+   },
+   "SignalWorkflowExecutionInput": {
+    "additionalProperties": false,
+    "properties": {
+     "domain": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "input": {
+      "maxLength": 32768,
+      "type": "string"
+     },
+     "runId": {
+      "maxLength": 64,
+      "type": "string"
+     },
+     "signalName": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "workflowId": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "domain",
+     "workflowId",
+     "signalName"
+    ],
+    "type": "object"
+   },
+   "StartChildWorkflowExecutionDecisionAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "childPolicy": {
+      "enum": [
+       "TERMINATE",
+       "REQUEST_CANCEL",
+       "ABANDON"
+      ],
+      "type": "string"
+     },
+     "control": {
+      "maxLength": 32768,
+      "type": "string"
+     },
+     "executionStartToCloseTimeout": {
+      "maxLength": 8,
+      "type": "string"
+     },
+     "input": {
+      "maxLength": 32768,
+      "type": "string"
+     },
+     "lambdaRole": {
+      "maxLength": 1600,
+      "minLength": 1,
+      "type": "string"
+     },
+     "tagList": {
+      "items": {
+       "maxLength": 256,
+       "minLength": 0,
+       "type": "string"
+      },
+      "maxItems": 5,
+      "type": "array"
+     },
+     "taskList": {
+      "$ref": "#/components/schemas/TaskList"
+     },
+     "taskPriority": {
+      "type": "string"
+     },
+     "taskStartToCloseTimeout": {
+      "maxLength": 8,
+      "type": "string"
+     },
+     "workflowId": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "workflowType": {
+      "$ref": "#/components/schemas/WorkflowType"
+     }
+    },
+    "required": [
+     "workflowType",
+     "workflowId"
+    ],
+    "type": "object"
+   },
+   "StartChildWorkflowExecutionFailedEventAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "cause": {
+      "enum": [
+       "WORKFLOW_TYPE_DOES_NOT_EXIST",
+       "WORKFLOW_TYPE_DEPRECATED",
+       "OPEN_CHILDREN_LIMIT_EXCEEDED",
+       "OPEN_WORKFLOWS_LIMIT_EXCEEDED",
+       "CHILD_CREATION_RATE_EXCEEDED",
+       "WORKFLOW_ALREADY_RUNNING",
+       "DEFAULT_EXECUTION_START_TO_CLOSE_TIMEOUT_UNDEFINED",
+       "DEFAULT_TASK_LIST_UNDEFINED",
+       "DEFAULT_TASK_START_TO_CLOSE_TIMEOUT_UNDEFINED",
+       "DEFAULT_CHILD_POLICY_UNDEFINED",
+       "OPERATION_NOT_PERMITTED"
+      ],
+      "type": "string"
+     },
+     "control": {
+      "maxLength": 32768,
+      "type": "string"
+     },
+     "decisionTaskCompletedEventId": {
+      "type": "integer"
+     },
+     "initiatedEventId": {
+      "type": "integer"
+     },
+     "workflowId": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "workflowType": {
+      "$ref": "#/components/schemas/WorkflowType"
+     }
+    },
+    "required": [
+     "workflowType",
+     "cause",
+     "workflowId",
+     "initiatedEventId",
+     "decisionTaskCompletedEventId"
+    ],
+    "type": "object"
+   },
+   "StartChildWorkflowExecutionInitiatedEventAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "childPolicy": {
+      "enum": [
+       "TERMINATE",
+       "REQUEST_CANCEL",
+       "ABANDON"
+      ],
+      "type": "string"
+     },
+     "control": {
+      "maxLength": 32768,
+      "type": "string"
+     },
+     "decisionTaskCompletedEventId": {
+      "type": "integer"
+     },
+     "executionStartToCloseTimeout": {
+      "maxLength": 8,
+      "type": "string"
+     },
+     "input": {
+      "maxLength": 32768,
+      "type": "string"
+     },
+     "lambdaRole": {
+      "maxLength": 1600,
+      "minLength": 1,
+      "type": "string"
+     },
+     "tagList": {
+      "items": {
+       "maxLength": 256,
+       "minLength": 0,
+       "type": "string"
+      },
+      "maxItems": 5,
+      "type": "array"
+     },
+     "taskList": {
+      "$ref": "#/components/schemas/TaskList"
+     },
+     "taskPriority": {
+      "type": "string"
+     },
+     "taskStartToCloseTimeout": {
+      "maxLength": 8,
+      "type": "string"
+     },
+     "workflowId": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "workflowType": {
+      "$ref": "#/components/schemas/WorkflowType"
+     }
+    },
+    "required": [
+     "workflowId",
+     "workflowType",
+     "taskList",
+     "decisionTaskCompletedEventId",
+     "childPolicy"
+    ],
+    "type": "object"
+   },
+   "StartLambdaFunctionFailedEventAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "cause": {
+      "enum": [
+       "ASSUME_ROLE_FAILED"
+      ],
+      "type": "string"
+     },
+     "message": {
+      "maxLength": 1728,
+      "type": "string"
+     },
+     "scheduledEventId": {
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "StartTimerDecisionAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "control": {
+      "maxLength": 32768,
+      "type": "string"
+     },
+     "startToFireTimeout": {
+      "maxLength": 8,
+      "minLength": 1,
+      "type": "string"
+     },
+     "timerId": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "timerId",
+     "startToFireTimeout"
+    ],
+    "type": "object"
+   },
+   "StartTimerFailedEventAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "cause": {
+      "enum": [
+       "TIMER_ID_ALREADY_IN_USE",
+       "OPEN_TIMERS_LIMIT_EXCEEDED",
+       "TIMER_CREATION_RATE_EXCEEDED",
+       "OPERATION_NOT_PERMITTED"
+      ],
+      "type": "string"
+     },
+     "decisionTaskCompletedEventId": {
+      "type": "integer"
+     },
+     "timerId": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "timerId",
+     "cause",
+     "decisionTaskCompletedEventId"
+    ],
+    "type": "object"
+   },
+   "StartWorkflowExecutionInput": {
+    "additionalProperties": false,
+    "properties": {
+     "childPolicy": {
+      "enum": [
+       "TERMINATE",
+       "REQUEST_CANCEL",
+       "ABANDON"
+      ],
+      "type": "string"
+     },
+     "domain": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "executionStartToCloseTimeout": {
+      "maxLength": 8,
+      "type": "string"
+     },
+     "input": {
+      "maxLength": 32768,
+      "type": "string"
+     },
+     "lambdaRole": {
+      "maxLength": 1600,
+      "minLength": 1,
+      "type": "string"
+     },
+     "tagList": {
+      "items": {
+       "maxLength": 256,
+       "minLength": 0,
+       "type": "string"
+      },
+      "maxItems": 5,
+      "type": "array"
+     },
+     "taskList": {
+      "$ref": "#/components/schemas/TaskList"
+     },
+     "taskPriority": {
+      "type": "string"
+     },
+     "taskStartToCloseTimeout": {
+      "maxLength": 8,
+      "type": "string"
+     },
+     "workflowId": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "workflowType": {
+      "$ref": "#/components/schemas/WorkflowType"
+     }
+    },
+    "required": [
+     "domain",
+     "workflowId",
+     "workflowType"
+    ],
+    "type": "object"
+   },
+   "TagFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "tag": {
+      "maxLength": 256,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "required": [
+     "tag"
+    ],
+    "type": "object"
+   },
+   "TagResourceInput": {
+    "additionalProperties": false,
+    "properties": {
+     "resourceArn": {
+      "maxLength": 1600,
+      "minLength": 1,
+      "type": "string"
+     },
+     "tags": {
+      "items": {
+       "$ref": "#/components/schemas/ResourceTag"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "resourceArn",
+     "tags"
+    ],
+    "type": "object"
+   },
+   "TaskList": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "type": "object"
+   },
+   "TerminateWorkflowExecutionInput": {
+    "additionalProperties": false,
+    "properties": {
+     "childPolicy": {
+      "enum": [
+       "TERMINATE",
+       "REQUEST_CANCEL",
+       "ABANDON"
+      ],
+      "type": "string"
+     },
+     "details": {
+      "maxLength": 32768,
+      "type": "string"
+     },
+     "domain": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "reason": {
+      "maxLength": 256,
+      "type": "string"
+     },
+     "runId": {
+      "maxLength": 64,
+      "type": "string"
+     },
+     "workflowId": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "domain",
+     "workflowId"
+    ],
+    "type": "object"
+   },
+   "TimerCanceledEventAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "decisionTaskCompletedEventId": {
+      "type": "integer"
+     },
+     "startedEventId": {
+      "type": "integer"
+     },
+     "timerId": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "timerId",
+     "startedEventId",
+     "decisionTaskCompletedEventId"
+    ],
+    "type": "object"
+   },
+   "TimerFiredEventAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "startedEventId": {
+      "type": "integer"
+     },
+     "timerId": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "timerId",
+     "startedEventId"
+    ],
+    "type": "object"
+   },
+   "TimerStartedEventAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "control": {
+      "maxLength": 32768,
+      "type": "string"
+     },
+     "decisionTaskCompletedEventId": {
+      "type": "integer"
+     },
+     "startToFireTimeout": {
+      "maxLength": 8,
+      "minLength": 1,
+      "type": "string"
+     },
+     "timerId": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "timerId",
+     "startToFireTimeout",
+     "decisionTaskCompletedEventId"
+    ],
+    "type": "object"
+   },
+   "UndeprecateActivityTypeInput": {
+    "additionalProperties": false,
+    "properties": {
+     "activityType": {
+      "$ref": "#/components/schemas/ActivityType"
+     },
+     "domain": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "domain",
+     "activityType"
+    ],
+    "type": "object"
+   },
+   "UndeprecateDomainInput": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "type": "object"
+   },
+   "UndeprecateWorkflowTypeInput": {
+    "additionalProperties": false,
+    "properties": {
+     "domain": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "workflowType": {
+      "$ref": "#/components/schemas/WorkflowType"
+     }
+    },
+    "required": [
+     "domain",
+     "workflowType"
+    ],
+    "type": "object"
+   },
+   "UntagResourceInput": {
+    "additionalProperties": false,
+    "properties": {
+     "resourceArn": {
+      "maxLength": 1600,
+      "minLength": 1,
+      "type": "string"
+     },
+     "tagKeys": {
+      "items": {
+       "maxLength": 128,
+       "minLength": 1,
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "resourceArn",
+     "tagKeys"
+    ],
+    "type": "object"
+   },
+   "WorkflowExecution": {
+    "additionalProperties": false,
+    "properties": {
+     "runId": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "workflowId": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "workflowId",
+     "runId"
+    ],
+    "type": "object"
+   },
+   "WorkflowExecutionCancelRequestedEventAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "cause": {
+      "enum": [
+       "CHILD_POLICY_APPLIED"
+      ],
+      "type": "string"
+     },
+     "externalInitiatedEventId": {
+      "type": "integer"
+     },
+     "externalWorkflowExecution": {
+      "$ref": "#/components/schemas/WorkflowExecution"
+     }
+    },
+    "type": "object"
+   },
+   "WorkflowExecutionCanceledEventAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "decisionTaskCompletedEventId": {
+      "type": "integer"
+     },
+     "details": {
+      "maxLength": 32768,
+      "type": "string"
+     }
+    },
+    "required": [
+     "decisionTaskCompletedEventId"
+    ],
+    "type": "object"
+   },
+   "WorkflowExecutionCompletedEventAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "decisionTaskCompletedEventId": {
+      "type": "integer"
+     },
+     "result": {
+      "maxLength": 32768,
+      "type": "string"
+     }
+    },
+    "required": [
+     "decisionTaskCompletedEventId"
+    ],
+    "type": "object"
+   },
+   "WorkflowExecutionConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "childPolicy": {
+      "enum": [
+       "TERMINATE",
+       "REQUEST_CANCEL",
+       "ABANDON"
+      ],
+      "type": "string"
+     },
+     "executionStartToCloseTimeout": {
+      "maxLength": 8,
+      "minLength": 1,
+      "type": "string"
+     },
+     "lambdaRole": {
+      "maxLength": 1600,
+      "minLength": 1,
+      "type": "string"
+     },
+     "taskList": {
+      "$ref": "#/components/schemas/TaskList"
+     },
+     "taskPriority": {
+      "type": "string"
+     },
+     "taskStartToCloseTimeout": {
+      "maxLength": 8,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "taskStartToCloseTimeout",
+     "executionStartToCloseTimeout",
+     "taskList",
+     "childPolicy"
+    ],
+    "type": "object"
+   },
+   "WorkflowExecutionContinuedAsNewEventAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "childPolicy": {
+      "enum": [
+       "TERMINATE",
+       "REQUEST_CANCEL",
+       "ABANDON"
+      ],
+      "type": "string"
+     },
+     "decisionTaskCompletedEventId": {
+      "type": "integer"
+     },
+     "executionStartToCloseTimeout": {
+      "maxLength": 8,
+      "type": "string"
+     },
+     "input": {
+      "maxLength": 32768,
+      "type": "string"
+     },
+     "lambdaRole": {
+      "maxLength": 1600,
+      "minLength": 1,
+      "type": "string"
+     },
+     "newExecutionRunId": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "tagList": {
+      "items": {
+       "maxLength": 256,
+       "minLength": 0,
+       "type": "string"
+      },
+      "maxItems": 5,
+      "type": "array"
+     },
+     "taskList": {
+      "$ref": "#/components/schemas/TaskList"
+     },
+     "taskPriority": {
+      "type": "string"
+     },
+     "taskStartToCloseTimeout": {
+      "maxLength": 8,
+      "type": "string"
+     },
+     "workflowType": {
+      "$ref": "#/components/schemas/WorkflowType"
+     }
+    },
+    "required": [
+     "decisionTaskCompletedEventId",
+     "newExecutionRunId",
+     "taskList",
+     "childPolicy",
+     "workflowType"
+    ],
+    "type": "object"
+   },
+   "WorkflowExecutionCount": {
+    "additionalProperties": false,
+    "properties": {
+     "count": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "truncated": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "count"
+    ],
+    "type": "object"
+   },
+   "WorkflowExecutionDetail": {
+    "additionalProperties": false,
+    "properties": {
+     "executionConfiguration": {
+      "$ref": "#/components/schemas/WorkflowExecutionConfiguration"
+     },
+     "executionInfo": {
+      "$ref": "#/components/schemas/WorkflowExecutionInfo"
+     },
+     "latestActivityTaskTimestamp": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "latestExecutionContext": {
+      "maxLength": 32768,
+      "type": "string"
+     },
+     "openCounts": {
+      "$ref": "#/components/schemas/WorkflowExecutionOpenCounts"
+     }
+    },
+    "required": [
+     "executionInfo",
+     "executionConfiguration",
+     "openCounts"
+    ],
+    "type": "object"
+   },
+   "WorkflowExecutionFailedEventAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "decisionTaskCompletedEventId": {
+      "type": "integer"
+     },
+     "details": {
+      "maxLength": 32768,
+      "type": "string"
+     },
+     "reason": {
+      "maxLength": 256,
+      "type": "string"
+     }
+    },
+    "required": [
+     "decisionTaskCompletedEventId"
+    ],
+    "type": "object"
+   },
+   "WorkflowExecutionFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "workflowId": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "workflowId"
+    ],
+    "type": "object"
+   },
+   "WorkflowExecutionInfo": {
+    "additionalProperties": false,
+    "properties": {
+     "cancelRequested": {
+      "type": "boolean"
+     },
+     "closeStatus": {
+      "enum": [
+       "COMPLETED",
+       "FAILED",
+       "CANCELED",
+       "TERMINATED",
+       "CONTINUED_AS_NEW",
+       "TIMED_OUT"
+      ],
+      "type": "string"
+     },
+     "closeTimestamp": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "execution": {
+      "$ref": "#/components/schemas/WorkflowExecution"
+     },
+     "executionStatus": {
+      "enum": [
+       "OPEN",
+       "CLOSED"
+      ],
+      "type": "string"
+     },
+     "parent": {
+      "$ref": "#/components/schemas/WorkflowExecution"
+     },
+     "startTimestamp": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "tagList": {
+      "items": {
+       "maxLength": 256,
+       "minLength": 0,
+       "type": "string"
+      },
+      "maxItems": 5,
+      "type": "array"
+     },
+     "workflowType": {
+      "$ref": "#/components/schemas/WorkflowType"
+     }
+    },
+    "required": [
+     "execution",
+     "workflowType",
+     "startTimestamp",
+     "executionStatus"
+    ],
+    "type": "object"
+   },
+   "WorkflowExecutionInfos": {
+    "additionalProperties": false,
+    "properties": {
+     "executionInfos": {
+      "items": {
+       "$ref": "#/components/schemas/WorkflowExecutionInfo"
+      },
+      "type": "array"
+     },
+     "nextPageToken": {
+      "maxLength": 2048,
+      "type": "string"
+     }
+    },
+    "required": [
+     "executionInfos"
+    ],
+    "type": "object"
+   },
+   "WorkflowExecutionOpenCounts": {
+    "additionalProperties": false,
+    "properties": {
+     "openActivityTasks": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "openChildWorkflowExecutions": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "openDecisionTasks": {
+      "maximum": 1,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "openLambdaFunctions": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "openTimers": {
+      "minimum": 0,
+      "type": "integer"
+     }
+    },
+    "required": [
+     "openActivityTasks",
+     "openDecisionTasks",
+     "openTimers",
+     "openChildWorkflowExecutions"
+    ],
+    "type": "object"
+   },
+   "WorkflowExecutionSignaledEventAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "externalInitiatedEventId": {
+      "type": "integer"
+     },
+     "externalWorkflowExecution": {
+      "$ref": "#/components/schemas/WorkflowExecution"
+     },
+     "input": {
+      "maxLength": 32768,
+      "type": "string"
+     },
+     "signalName": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "signalName"
+    ],
+    "type": "object"
+   },
+   "WorkflowExecutionStartedEventAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "childPolicy": {
+      "enum": [
+       "TERMINATE",
+       "REQUEST_CANCEL",
+       "ABANDON"
+      ],
+      "type": "string"
+     },
+     "continuedExecutionRunId": {
+      "maxLength": 64,
+      "type": "string"
+     },
+     "executionStartToCloseTimeout": {
+      "maxLength": 8,
+      "type": "string"
+     },
+     "input": {
+      "maxLength": 32768,
+      "type": "string"
+     },
+     "lambdaRole": {
+      "maxLength": 1600,
+      "minLength": 1,
+      "type": "string"
+     },
+     "parentInitiatedEventId": {
+      "type": "integer"
+     },
+     "parentWorkflowExecution": {
+      "$ref": "#/components/schemas/WorkflowExecution"
+     },
+     "tagList": {
+      "items": {
+       "maxLength": 256,
+       "minLength": 0,
+       "type": "string"
+      },
+      "maxItems": 5,
+      "type": "array"
+     },
+     "taskList": {
+      "$ref": "#/components/schemas/TaskList"
+     },
+     "taskPriority": {
+      "type": "string"
+     },
+     "taskStartToCloseTimeout": {
+      "maxLength": 8,
+      "type": "string"
+     },
+     "workflowType": {
+      "$ref": "#/components/schemas/WorkflowType"
+     }
+    },
+    "required": [
+     "childPolicy",
+     "taskList",
+     "workflowType"
+    ],
+    "type": "object"
+   },
+   "WorkflowExecutionTerminatedEventAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "cause": {
+      "enum": [
+       "CHILD_POLICY_APPLIED",
+       "EVENT_LIMIT_EXCEEDED",
+       "OPERATOR_INITIATED"
+      ],
+      "type": "string"
+     },
+     "childPolicy": {
+      "enum": [
+       "TERMINATE",
+       "REQUEST_CANCEL",
+       "ABANDON"
+      ],
+      "type": "string"
+     },
+     "details": {
+      "maxLength": 32768,
+      "type": "string"
+     },
+     "reason": {
+      "maxLength": 256,
+      "type": "string"
+     }
+    },
+    "required": [
+     "childPolicy"
+    ],
+    "type": "object"
+   },
+   "WorkflowExecutionTimedOutEventAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "childPolicy": {
+      "enum": [
+       "TERMINATE",
+       "REQUEST_CANCEL",
+       "ABANDON"
+      ],
+      "type": "string"
+     },
+     "timeoutType": {
+      "enum": [
+       "START_TO_CLOSE"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "timeoutType",
+     "childPolicy"
+    ],
+    "type": "object"
+   },
+   "WorkflowType": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "version": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "version"
+    ],
+    "type": "object"
+   },
+   "WorkflowTypeConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "defaultChildPolicy": {
+      "enum": [
+       "TERMINATE",
+       "REQUEST_CANCEL",
+       "ABANDON"
+      ],
+      "type": "string"
+     },
+     "defaultExecutionStartToCloseTimeout": {
+      "maxLength": 8,
+      "type": "string"
+     },
+     "defaultLambdaRole": {
+      "maxLength": 1600,
+      "minLength": 1,
+      "type": "string"
+     },
+     "defaultTaskList": {
+      "$ref": "#/components/schemas/TaskList"
+     },
+     "defaultTaskPriority": {
+      "type": "string"
+     },
+     "defaultTaskStartToCloseTimeout": {
+      "maxLength": 8,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "WorkflowTypeDetail": {
+    "additionalProperties": false,
+    "properties": {
+     "configuration": {
+      "$ref": "#/components/schemas/WorkflowTypeConfiguration"
+     },
+     "typeInfo": {
+      "$ref": "#/components/schemas/WorkflowTypeInfo"
+     }
+    },
+    "required": [
+     "typeInfo",
+     "configuration"
+    ],
+    "type": "object"
+   },
+   "WorkflowTypeFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "version": {
+      "maxLength": 64,
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "type": "object"
+   },
+   "WorkflowTypeInfo": {
+    "additionalProperties": false,
+    "properties": {
+     "creationDate": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "deprecationDate": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "description": {
+      "maxLength": 1024,
+      "type": "string"
+     },
+     "status": {
+      "enum": [
+       "REGISTERED",
+       "DEPRECATED"
+      ],
+      "type": "string"
+     },
+     "workflowType": {
+      "$ref": "#/components/schemas/WorkflowType"
+     }
+    },
+    "required": [
+     "workflowType",
+     "status",
+     "creationDate"
+    ],
+    "type": "object"
+   },
+   "WorkflowTypeInfos": {
+    "additionalProperties": false,
+    "properties": {
+     "nextPageToken": {
+      "maxLength": 2048,
+      "type": "string"
+     },
+     "typeInfos": {
+      "items": {
+       "$ref": "#/components/schemas/WorkflowTypeInfo"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "typeInfos"
+    ],
+    "type": "object"
+   }
+  }
+ },
+ "info": {
+  "description": "Bounded simulator subset of the official Amazon Simple Workflow Service API (2012-01-25). Every other official operation returns HTTP 501 UnknownOperationException. All 39 official operations are bound. Domains, workflow types, activity types, domain tags, workflow executions, decision tasks and activity tasks are stored in the team's SQLite database, per Region, and survive a restart. There is no background worker: task, execution and retention deadlines are settled against the engine clock whenever the affected domain or execution is next read or written. PollForDecisionTask and PollForActivityTask answer at once. They never hold the connection for the documented 60 seconds: with no task queued they return the documented empty result (an empty taskToken). Decision tasks are matched to the polled task list by priority (higher first) and then in scheduling order. RespondDecisionTaskCompleted supports the ScheduleActivityTask, RecordMarker, CompleteWorkflowExecution, FailWorkflowExecution and CancelWorkflowExecution decisions. Any other decision type (timers, child workflows, external signals and cancellations, continue-as-new, Lambda tasks, RequestCancelActivityTask), a sticky taskList and taskListScheduleToStartTimeout are refused with ValidationException before anything is recorded, and a close decision must be the last decision. Because RequestCancelActivityTask is unsupported, an activity heartbeat always reports cancelRequested=false. Timeouts are enforced when next observed: the execution timeout (at most one year), the decision task StartToClose timeout, and the activity ScheduleToStart, ScheduleToClose, StartToClose and heartbeat timeouts, each recorded as the documented history event at its deadline. The decision ScheduleToStart timeout is not enforced. A heartbeat timeout is applied only when one is set on the type or the decision. A closed execution is kept for the domain's workflowExecutionRetentionPeriodInDays (0 or NONE deletes it as soon as it closes) and is then removed on the next access. Events that arrive while a decision task is open are held and a new decision task is scheduled when it completes; a close decision made while such events are pending records the documented UNHANDLED_DECISION failure event instead of closing the execution. Deprecating a domain makes every type in it report DEPRECATED, and undeprecating it restores each type's own status (the official page does not say how types are restored; this is the simulator's choice). Registering a type in a deprecated domain answers ValidationException because the operation models no domain-deprecated fault. Starting an execution in a deprecated domain answers TypeDeprecatedFault. The domain is authorized on both published ARN forms, arn:aws:swf::ACCOUNT:/domain/NAME (the service authorization reference, no Region) and arn:aws:swf:REGION:ACCOUNT:/domain/NAME (the Developer Guide); an Allow on the Region form for the request's Region or on the Region-less form grants, and an explicit deny on either wins. The Region-less form names no Region, so an Allow on it grants the domain in every Region (the simulator's reading of the authorization reference, not verified against AWS), while the domains themselves are isolated per Region. Each operation is authorized as swf:\u003cOperation\u003e on the domain, RegisterDomain on the domain being registered and ListDomains on arn:aws:swf::ACCOUNT:/domain/* or on the model's form arn:aws:swf::ACCOUNT:domain/*. Task tokens are authorized on the domain that issued them. IAM condition keys (swf:name, swf:taskList.name, tag filters and similar) are not evaluated. An IAM denial answers OperationNotPermittedFault, which every operation models for a caller without sufficient permissions, with HTTP 400, the status the API reference lists for these faults. The same swf:\u003cDecision\u003e actions are evaluated for each decision of RespondDecisionTaskCompleted; a refused decision records the matching failed event with cause OPERATION_NOT_PERMITTED instead of running. The bounds are 100 domains per Region, 10000 workflow types and 10000 activity types per domain, 25000 history events per execution (at the 25000th event the execution is terminated with cause EVENT_LIMIT_EXCEEDED), 1000 open activity tasks per execution (the ScheduleActivityTask failure cause OPEN_ACTIVITIES_LIMIT_EXCEEDED) and 50 tags per domain (the TagResource documentation). AWS documents 100,000 open executions per domain; the simulator keeps at most 5000 executions per domain, retained closed ones included. How AWS answers the call that reaches the event limit is unverified: here that call returns success. Pagination tokens are bound to the operation, Region and filters, expire after 24 hours, are unsigned, and pages hold at most 1000 items (the model's maximum; also the default). The workflow execution lambdaRole and childPolicy are stored and returned but have no effect: no child workflow or Lambda task can be started. Visibility reads are exact rather than eventually consistent, counts are never truncated, and ListOpen/ListClosed accept at most one of the executionFilter, typeFilter, tagFilter and closeStatusFilter.",
+  "title": "Amazon Simple Workflow Service (simulator catalog)",
+  "version": "2012-01-25"
+ },
+ "openapi": "3.1.0",
+ "paths": {
+  "/": {
+   "post": {
+    "description": "Choose the X-Amz-Target of one implemented operation. Request and response members follow the linked official input/output schemas.",
+    "operationId": "swfJSONOperation",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "X-Amz-Target",
+      "required": true,
+      "schema": {
+       "enum": [
+        "SimpleWorkflowService.CountClosedWorkflowExecutions",
+        "SimpleWorkflowService.CountOpenWorkflowExecutions",
+        "SimpleWorkflowService.CountPendingActivityTasks",
+        "SimpleWorkflowService.CountPendingDecisionTasks",
+        "SimpleWorkflowService.DeleteActivityType",
+        "SimpleWorkflowService.DeleteWorkflowType",
+        "SimpleWorkflowService.DeprecateActivityType",
+        "SimpleWorkflowService.DeprecateDomain",
+        "SimpleWorkflowService.DeprecateWorkflowType",
+        "SimpleWorkflowService.DescribeActivityType",
+        "SimpleWorkflowService.DescribeDomain",
+        "SimpleWorkflowService.DescribeWorkflowExecution",
+        "SimpleWorkflowService.DescribeWorkflowType",
+        "SimpleWorkflowService.GetWorkflowExecutionHistory",
+        "SimpleWorkflowService.ListActivityTypes",
+        "SimpleWorkflowService.ListClosedWorkflowExecutions",
+        "SimpleWorkflowService.ListDomains",
+        "SimpleWorkflowService.ListOpenWorkflowExecutions",
+        "SimpleWorkflowService.ListTagsForResource",
+        "SimpleWorkflowService.ListWorkflowTypes",
+        "SimpleWorkflowService.PollForActivityTask",
+        "SimpleWorkflowService.PollForDecisionTask",
+        "SimpleWorkflowService.RecordActivityTaskHeartbeat",
+        "SimpleWorkflowService.RegisterActivityType",
+        "SimpleWorkflowService.RegisterDomain",
+        "SimpleWorkflowService.RegisterWorkflowType",
+        "SimpleWorkflowService.RequestCancelWorkflowExecution",
+        "SimpleWorkflowService.RespondActivityTaskCanceled",
+        "SimpleWorkflowService.RespondActivityTaskCompleted",
+        "SimpleWorkflowService.RespondActivityTaskFailed",
+        "SimpleWorkflowService.RespondDecisionTaskCompleted",
+        "SimpleWorkflowService.SignalWorkflowExecution",
+        "SimpleWorkflowService.StartWorkflowExecution",
+        "SimpleWorkflowService.TagResource",
+        "SimpleWorkflowService.TerminateWorkflowExecution",
+        "SimpleWorkflowService.UndeprecateActivityType",
+        "SimpleWorkflowService.UndeprecateDomain",
+        "SimpleWorkflowService.UndeprecateWorkflowType",
+        "SimpleWorkflowService.UntagResource"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-amz-json-1.0": {
+       "examples": {
+        "CountClosedWorkflowExecutions": {
+         "summary": "X-Amz-Target: SimpleWorkflowService.CountClosedWorkflowExecutions",
+         "value": {}
+        },
+        "CountOpenWorkflowExecutions": {
+         "summary": "X-Amz-Target: SimpleWorkflowService.CountOpenWorkflowExecutions",
+         "value": {}
+        },
+        "CountPendingActivityTasks": {
+         "summary": "X-Amz-Target: SimpleWorkflowService.CountPendingActivityTasks",
+         "value": {}
+        },
+        "CountPendingDecisionTasks": {
+         "summary": "X-Amz-Target: SimpleWorkflowService.CountPendingDecisionTasks",
+         "value": {}
+        },
+        "DeleteActivityType": {
+         "summary": "X-Amz-Target: SimpleWorkflowService.DeleteActivityType",
+         "value": {}
+        },
+        "DeleteWorkflowType": {
+         "summary": "X-Amz-Target: SimpleWorkflowService.DeleteWorkflowType",
+         "value": {}
+        },
+        "DeprecateActivityType": {
+         "summary": "X-Amz-Target: SimpleWorkflowService.DeprecateActivityType",
+         "value": {}
+        },
+        "DeprecateDomain": {
+         "summary": "X-Amz-Target: SimpleWorkflowService.DeprecateDomain",
+         "value": {}
+        },
+        "DeprecateWorkflowType": {
+         "summary": "X-Amz-Target: SimpleWorkflowService.DeprecateWorkflowType",
+         "value": {}
+        },
+        "DescribeActivityType": {
+         "summary": "X-Amz-Target: SimpleWorkflowService.DescribeActivityType",
+         "value": {}
+        },
+        "DescribeDomain": {
+         "summary": "X-Amz-Target: SimpleWorkflowService.DescribeDomain",
+         "value": {}
+        },
+        "DescribeWorkflowExecution": {
+         "summary": "X-Amz-Target: SimpleWorkflowService.DescribeWorkflowExecution",
+         "value": {}
+        },
+        "DescribeWorkflowType": {
+         "summary": "X-Amz-Target: SimpleWorkflowService.DescribeWorkflowType",
+         "value": {}
+        },
+        "GetWorkflowExecutionHistory": {
+         "summary": "X-Amz-Target: SimpleWorkflowService.GetWorkflowExecutionHistory",
+         "value": {}
+        },
+        "ListActivityTypes": {
+         "summary": "X-Amz-Target: SimpleWorkflowService.ListActivityTypes",
+         "value": {}
+        },
+        "ListClosedWorkflowExecutions": {
+         "summary": "X-Amz-Target: SimpleWorkflowService.ListClosedWorkflowExecutions",
+         "value": {}
+        },
+        "ListDomains": {
+         "summary": "X-Amz-Target: SimpleWorkflowService.ListDomains",
+         "value": {}
+        },
+        "ListOpenWorkflowExecutions": {
+         "summary": "X-Amz-Target: SimpleWorkflowService.ListOpenWorkflowExecutions",
+         "value": {}
+        },
+        "ListTagsForResource": {
+         "summary": "X-Amz-Target: SimpleWorkflowService.ListTagsForResource",
+         "value": {}
+        },
+        "ListWorkflowTypes": {
+         "summary": "X-Amz-Target: SimpleWorkflowService.ListWorkflowTypes",
+         "value": {}
+        },
+        "PollForActivityTask": {
+         "summary": "X-Amz-Target: SimpleWorkflowService.PollForActivityTask",
+         "value": {}
+        },
+        "PollForDecisionTask": {
+         "summary": "X-Amz-Target: SimpleWorkflowService.PollForDecisionTask",
+         "value": {}
+        },
+        "RecordActivityTaskHeartbeat": {
+         "summary": "X-Amz-Target: SimpleWorkflowService.RecordActivityTaskHeartbeat",
+         "value": {}
+        },
+        "RegisterActivityType": {
+         "summary": "X-Amz-Target: SimpleWorkflowService.RegisterActivityType",
+         "value": {}
+        },
+        "RegisterDomain": {
+         "summary": "X-Amz-Target: SimpleWorkflowService.RegisterDomain",
+         "value": {}
+        },
+        "RegisterWorkflowType": {
+         "summary": "X-Amz-Target: SimpleWorkflowService.RegisterWorkflowType",
+         "value": {}
+        },
+        "RequestCancelWorkflowExecution": {
+         "summary": "X-Amz-Target: SimpleWorkflowService.RequestCancelWorkflowExecution",
+         "value": {}
+        },
+        "RespondActivityTaskCanceled": {
+         "summary": "X-Amz-Target: SimpleWorkflowService.RespondActivityTaskCanceled",
+         "value": {}
+        },
+        "RespondActivityTaskCompleted": {
+         "summary": "X-Amz-Target: SimpleWorkflowService.RespondActivityTaskCompleted",
+         "value": {}
+        },
+        "RespondActivityTaskFailed": {
+         "summary": "X-Amz-Target: SimpleWorkflowService.RespondActivityTaskFailed",
+         "value": {}
+        },
+        "RespondDecisionTaskCompleted": {
+         "summary": "X-Amz-Target: SimpleWorkflowService.RespondDecisionTaskCompleted",
+         "value": {}
+        },
+        "SignalWorkflowExecution": {
+         "summary": "X-Amz-Target: SimpleWorkflowService.SignalWorkflowExecution",
+         "value": {}
+        },
+        "StartWorkflowExecution": {
+         "summary": "X-Amz-Target: SimpleWorkflowService.StartWorkflowExecution",
+         "value": {}
+        },
+        "TagResource": {
+         "summary": "X-Amz-Target: SimpleWorkflowService.TagResource",
+         "value": {}
+        },
+        "TerminateWorkflowExecution": {
+         "summary": "X-Amz-Target: SimpleWorkflowService.TerminateWorkflowExecution",
+         "value": {}
+        },
+        "UndeprecateActivityType": {
+         "summary": "X-Amz-Target: SimpleWorkflowService.UndeprecateActivityType",
+         "value": {}
+        },
+        "UndeprecateDomain": {
+         "summary": "X-Amz-Target: SimpleWorkflowService.UndeprecateDomain",
+         "value": {}
+        },
+        "UndeprecateWorkflowType": {
+         "summary": "X-Amz-Target: SimpleWorkflowService.UndeprecateWorkflowType",
+         "value": {}
+        },
+        "UntagResource": {
+         "summary": "X-Amz-Target: SimpleWorkflowService.UntagResource",
+         "value": {}
+        }
+       },
+       "schema": {
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/x-amz-json-1.0": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception in __type."
+     },
+     "403": {
+      "description": "AccessDeniedException from local identity policy evaluation."
+     },
+     "501": {
+      "description": "Official operation not implemented by the simulator."
+     }
+    },
+    "summary": "Amazon Simple Workflow Service JSON 1.0 operations",
+    "tags": [
+     "Amazon Simple Workflow Service"
+    ]
+   }
+  }
+ },
+ "servers": [
+  {
+   "description": "This simulator only",
+   "url": "/"
+  }
+ ],
+ "tags": [
+  {
+   "description": "Bounded simulator subset of the official Amazon Simple Workflow Service API (2012-01-25). Every other official operation returns HTTP 501 UnknownOperationException. All 39 official operations are bound. Domains, workflow types, activity types, domain tags, workflow executions, decision tasks and activity tasks are stored in the team's SQLite database, per Region, and survive a restart. There is no background worker: task, execution and retention deadlines are settled against the engine clock whenever the affected domain or execution is next read or written. PollForDecisionTask and PollForActivityTask answer at once. They never hold the connection for the documented 60 seconds: with no task queued they return the documented empty result (an empty taskToken). Decision tasks are matched to the polled task list by priority (higher first) and then in scheduling order. RespondDecisionTaskCompleted supports the ScheduleActivityTask, RecordMarker, CompleteWorkflowExecution, FailWorkflowExecution and CancelWorkflowExecution decisions. Any other decision type (timers, child workflows, external signals and cancellations, continue-as-new, Lambda tasks, RequestCancelActivityTask), a sticky taskList and taskListScheduleToStartTimeout are refused with ValidationException before anything is recorded, and a close decision must be the last decision. Because RequestCancelActivityTask is unsupported, an activity heartbeat always reports cancelRequested=false. Timeouts are enforced when next observed: the execution timeout (at most one year), the decision task StartToClose timeout, and the activity ScheduleToStart, ScheduleToClose, StartToClose and heartbeat timeouts, each recorded as the documented history event at its deadline. The decision ScheduleToStart timeout is not enforced. A heartbeat timeout is applied only when one is set on the type or the decision. A closed execution is kept for the domain's workflowExecutionRetentionPeriodInDays (0 or NONE deletes it as soon as it closes) and is then removed on the next access. Events that arrive while a decision task is open are held and a new decision task is scheduled when it completes; a close decision made while such events are pending records the documented UNHANDLED_DECISION failure event instead of closing the execution. Deprecating a domain makes every type in it report DEPRECATED, and undeprecating it restores each type's own status (the official page does not say how types are restored; this is the simulator's choice). Registering a type in a deprecated domain answers ValidationException because the operation models no domain-deprecated fault. Starting an execution in a deprecated domain answers TypeDeprecatedFault. The domain is authorized on both published ARN forms, arn:aws:swf::ACCOUNT:/domain/NAME (the service authorization reference, no Region) and arn:aws:swf:REGION:ACCOUNT:/domain/NAME (the Developer Guide); an Allow on the Region form for the request's Region or on the Region-less form grants, and an explicit deny on either wins. The Region-less form names no Region, so an Allow on it grants the domain in every Region (the simulator's reading of the authorization reference, not verified against AWS), while the domains themselves are isolated per Region. Each operation is authorized as swf:\u003cOperation\u003e on the domain, RegisterDomain on the domain being registered and ListDomains on arn:aws:swf::ACCOUNT:/domain/* or on the model's form arn:aws:swf::ACCOUNT:domain/*. Task tokens are authorized on the domain that issued them. IAM condition keys (swf:name, swf:taskList.name, tag filters and similar) are not evaluated. An IAM denial answers OperationNotPermittedFault, which every operation models for a caller without sufficient permissions, with HTTP 400, the status the API reference lists for these faults. The same swf:\u003cDecision\u003e actions are evaluated for each decision of RespondDecisionTaskCompleted; a refused decision records the matching failed event with cause OPERATION_NOT_PERMITTED instead of running. The bounds are 100 domains per Region, 10000 workflow types and 10000 activity types per domain, 25000 history events per execution (at the 25000th event the execution is terminated with cause EVENT_LIMIT_EXCEEDED), 1000 open activity tasks per execution (the ScheduleActivityTask failure cause OPEN_ACTIVITIES_LIMIT_EXCEEDED) and 50 tags per domain (the TagResource documentation). AWS documents 100,000 open executions per domain; the simulator keeps at most 5000 executions per domain, retained closed ones included. How AWS answers the call that reaches the event limit is unverified: here that call returns success. Pagination tokens are bound to the operation, Region and filters, expire after 24 hours, are unsigned, and pages hold at most 1000 items (the model's maximum; also the default). The workflow execution lambdaRole and childPolicy are stored and returned but have no effect: no child workflow or Lambda task can be started. Visibility reads are exact rather than eventually consistent, counts are never truncated, and ListOpen/ListClosed accept at most one of the executionFilter, typeFilter, tagFilter and closeStatusFilter.",
+   "name": "Amazon Simple Workflow Service"
+  }
+ ],
+ "x-simulator-source": {
+  "package": "botocore",
+  "version": "1.41.6",
+  "file": "botocore/data/swf/2012-01-25/service-2.json",
+  "sha256": "b5175d201336a91a8523a042b02f527115af63a01cb9a79936ff8946420ebd73",
+  "license": "Apache-2.0"
+ }
+}

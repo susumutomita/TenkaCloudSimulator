@@ -149,6 +149,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec != nil && spec.Model == "managedblockchain" {
+			if _, err := db.Exec(mbSchema); err != nil {
+				return nil, err
+			}
+		}
 		if spec != nil && spec.Model == "events" {
 			if _, err := db.Exec(eventsSchema); err != nil {
 				return nil, err
@@ -200,6 +205,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == reModel {
 			if _, err := db.Exec(reDefaultsSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == flinkModel {
+			if _, err := db.Exec(flinkSchema); err != nil {
 				return nil, err
 			}
 		}
@@ -268,6 +278,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == "elasticbeanstalk" {
+			if _, err := db.Exec(beanstalkSchema); err != nil {
+				return nil, err
+			}
+		}
 		if spec.Model == "shield" {
 			if _, err := db.Exec(shieldSchema); err != nil {
 				return nil, err
@@ -285,6 +300,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == "glacier" {
 			if _, err := db.Exec(glacierSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == "swf" {
+			if _, err := db.Exec(swfSchema); err != nil {
 				return nil, err
 			}
 		}
@@ -392,6 +412,9 @@ func (b *binding) signingName() string {
 
 func bind(spec *Service) (*binding, error) {
 	model, err := loadModel(spec.Model)
+	if err == nil && spec.Model == "managedblockchain" {
+		relaxManagedBlockchainARNPattern(model)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -810,6 +833,11 @@ func (e *Engine) fail(w http.ResponseWriter, b *binding, op *Op, err error) {
 	if !errors.As(err, &f) {
 		f = &fault{kind: "internal", message: "Simulator catalog state operation failed."}
 	}
+	if f.kind == "missing" && f.code != "" {
+		// A documented common error that no modeled exception carries.
+		writeErrorFields(w, b.model, f.code, http.StatusBadRequest, f.message, nil)
+		return
+	}
 	name := ""
 	if op != nil {
 		name = op.Name
@@ -827,6 +855,14 @@ func (e *Engine) fail(w http.ResponseWriter, b *binding, op *Op, err error) {
 	// The six Kinesis record/shard APIs document AccessDeniedException as HTTP 400.
 	if f.kind == "denied" && b.spec.Model == "kinesis" && op != nil && op.Kind == Native {
 		code, status = "AccessDeniedException", http.StatusBadRequest
+	}
+	// Every SWF operation models OperationNotPermittedFault for a caller without
+	// sufficient permissions. Use that fault; the API reference lists HTTP 400 for it.
+	if f.kind == "denied" && b.spec.Model == "swf" {
+		code, status = "OperationNotPermittedFault", http.StatusBadRequest
+		if shape := b.model.Shapes[code]; shape != nil && shape.Error != nil && shape.Error.HTTPStatus != 0 {
+			status = shape.Error.HTTPStatus
+		}
 	}
 	if f.kind == "denied" && b.usesModeledForbidden(name) {
 		code, status = "ForbiddenException", http.StatusForbidden
