@@ -189,6 +189,31 @@ class WorkflowTests(unittest.TestCase):
                       '    if: always()\n', final)
         self.assertIn('      FULL_RUN: ${{ ' + self.FULL_RUN + ' }}\n', final)
 
+    def test_quick_checks_start_no_go_test_or_build(self):
+        workflow = (ROOT / '.github/workflows/ci.yml').read_text()
+        checks = workflow.split('\n  checks:\n', 1)[1].split('\n  go-static:\n', 1)[0]
+        full = '        if: ' + self.FULL_RUN + '\n'
+        acceptance = 'python3 scripts/factory_acceptance.py'
+        for run in (acceptance, 'make build cross-check'):
+            self.assertIn(full + '        run: ' + run + '\n', checks, run)
+        for step in checks.split('\n      - ')[1:]:
+            if full in step + '\n':
+                continue
+            lines = [line for line in step.splitlines() if not line.lstrip().startswith('#')]
+            for command in ('go test', 'go build', 'go run', 'make test', 'make build', 'make before-commit',
+                            'factory_acceptance', 'govulncheck', 'cross-check'):
+                self.assertNotIn(command, '\n'.join(lines), command)
+        # The quick step lists the commands of make test-scripts itself, so that it
+        # can leave the Go acceptance run out; it must not drift from the Makefile.
+        makefile = (ROOT / 'Makefile').read_text()
+        recipe = [line[1:].replace('$(PYTHON)', 'python3')
+                  for line in makefile.split('\ntest-scripts:\n', 1)[1].split('\n\n', 1)[0].splitlines()]
+        self.assertEqual(recipe.count(acceptance), 1)
+        quick = checks.split('      - name: Check embedded assets and script gates\n', 1)[1]
+        quick = quick.split('        run: |\n', 1)[1].split('\n      - ', 1)[0]
+        self.assertEqual([line[10:] for line in quick.splitlines()],
+                         ['make verify-assets'] + [line for line in recipe if line != acceptance])
+
     def test_gate_requires_the_quick_jobs_and_skipped_heavy_jobs_outside_full_runs(self):
         skipped = {job.replace('-', '_'): 'skipped' for job in self.HEAVY_JOBS}
         self.assertEqual(self.gate('false', **skipped), 0)

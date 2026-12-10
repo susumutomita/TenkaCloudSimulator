@@ -158,7 +158,20 @@ jobs:
           tools/console/test/ec2-internet-gateway-page.test.mjs tools/console/test/ec2-internet-gateway-tags.test.mjs tools/console/test/ec2-vpc-delete.test.mjs
           tools/console/test/ec2-route-table-tags.test.mjs tools/console/test/ec2-security-group-tags.test.mjs
       - name: Check embedded assets and script gates
-        run: make verify-assets test-scripts
+        # The commands of make test-scripts without scripts/factory_acceptance.py,
+        # which compiles and runs Go tests and so belongs to a full run.
+        run: |
+          make verify-assets
+          python3 -m unittest discover -s scripts/verification -p 'test_*.py'
+          python3 -m unittest discover -s test/battle/image -p 'test_*.py'
+          python3 scripts/smithy-contracts.py --check
+          python3 scripts/test-smithy-contracts.py
+          python3 scripts/test-software-factory.py
+          python3 scripts/test-factory-acceptance.py
+          python3 scripts/test-coverage-gate.py
+      - name: Run the registered factory acceptance suites
+        if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
+        run: python3 scripts/factory_acceptance.py
       - name: Build the static binary and compile all supported targets
         if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
         run: make build cross-check
@@ -229,7 +242,7 @@ jobs:
           EXCLUDE: ${{ matrix.exclude }}
           PART: ${{ matrix.part }}
           # go test stops a package after 10 minutes unless told otherwise. A slow
-          # hosted runner has run the same tests 1.6 times slower than usual, so
+          # hosted runner has run the same tests 1.5 times slower than usual, so
           # give the package 15 minutes; the job's 20-minute limit still applies.
           GOFLAGS: -timeout=15m
         run: |

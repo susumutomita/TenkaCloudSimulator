@@ -17,7 +17,8 @@ skipped:
 
 1. `checks`: integrity-locked Scalar and Cloudscape rebuilds with original notices,
    console/release/token script tests, embedded-asset integrity, the script
-   gates (`make verify-assets test-scripts`) and the locked npm dependency audit
+   gates of `make test-scripts` that start no Go toolchain (every command but
+   `scripts/factory_acceptance.py`) and the locked npm dependency audit
    (high/critical fail).
 2. `go-static`: Go format, `go vet ./...` and `go mod verify`.
 
@@ -28,9 +29,11 @@ tests and checks the 90% statement floor. The source-line floor, the browser job
 and the foreign-target compile checks run only in a full run.
 
 A full run is a release tag or a manual run (`workflow_dispatch`). The release
-workflow calls this workflow, so a release still requires one. A full run also
-builds the static binary, compiles the five OS/architecture targets and runs the
-canonical Go govulncheck in `checks`, and its required `ci` job passes only when
+workflow calls this workflow, so a release still requires one. In `checks`, a
+full run also runs the registered factory acceptance suites
+(`scripts/factory_acceptance.py`, which compiles and runs Go tests), builds the
+static binary, compiles the five OS/architecture targets and runs the canonical
+Go govulncheck. Its required `ci` job passes only when
 `checks`, `go-static`, `console-acceptance`, every `go-test` shard,
 `platform-audit` and `ssm-documents-browser` succeeded:
 
@@ -39,13 +42,12 @@ canonical Go govulncheck in `checks`, and its required `ci` job passes only when
    `internal/server` is split into three shards and `internal/aws` into two: each
    lists the package's tests with `go test -list`, runs every third (or every
    second) name with `-run`, and fails unless the verbose log shows that exactly
-   those top-level tests ran. `internal/server` has three shards, and every
-   shard gives a package 15 minutes instead of the 10-minute `go test` default
-   (`GOFLAGS=-timeout=15m`). The tests in the largest share of
-   `internal/server` took about 385 seconds together on an ordinary hosted
-   runner, a slow one has run the same tests up to 1.6 times slower, and the
-   composition sweep in that share grows with every service that adds a table.
-   The job's 20-minute limit still applies.
+   those top-level tests ran. Every shard gives a package 15 minutes instead of
+   the 10-minute `go test` default (`GOFLAGS=-timeout=15m`). The tests in the
+   largest share of `internal/server` took about 385 seconds together on an
+   ordinary hosted runner, a slow one has run the same tests 1.5 times slower,
+   and the composition sweep, which two of the three shares hold a part of, grows
+   with every service that adds a table. The job's 20-minute limit still applies.
 4. `platform-audit`: the actual platform hello-world lifecycle, participant browser,
    responsive reflow, the `make start` token check and the existing console
    accessibility audit. `console-acceptance` runs the focused service console checks,
