@@ -9674,3 +9674,50 @@ REQUIRED_SOURCE_SCOPES['SimpleWorkflowExecution'] = {
     'test/e2e/catalog_fixtures/swf.json',
     'test/e2e/swf_workflow.py',
 }
+
+BASE_MODELS.add('SecurityHubFindings')
+BASE_INVARIANTS['SecurityHubFindings'] = {
+    'TypeOK',
+    'DeniedFrame',
+    'HubGate',
+    'StaleIgnored',
+    'ProviderRecorded',
+    'CustomerShield',
+    'WorkflowKept',
+    'UpdatedAtKept',
+    'DisableKeepsFindings',
+    'RegionFrame',
+}
+REQUIRED_MUTANTS['SecurityHubFindings'] = {
+    'ImportDespiteDenial',
+    'ImportWithoutHub',
+    'UpdateDespiteDenial',
+    'UpdateWithoutHub',
+    'EnableDespiteDenial',
+    'AcceptEqualUpdatedAt',
+    'ProviderOverwritesCustomer',
+    'LoseProviderValue',
+    'ImportResetsWorkflow',
+    'UpdateTouchesUpdatedAt',
+    'UpdateStoresUnknownWorkflow',
+    'DisableDeletesFindings',
+    'ImportCrossesRegion',
+    'PeerImportCrossesRegion',
+}
+REQUIRED_SOURCE_SCOPES['SecurityHubFindings'] = {
+    'internal/aws/catalog/securityhub_state.go',
+    'internal/aws/catalog/securityhub_findings.go',
+    'internal/aws/catalog/securityhub_filters.go',
+    'internal/aws/catalog/securityhub_standards.go',
+    'internal/aws/catalog/securityhub_controls_data.go',
+    'internal/aws/catalog/securityhub_test.go',
+    'internal/aws/catalog/securityhub_findings_test.go',
+    'internal/aws/catalog/services_security.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/securityhub.json',
+    'test/e2e/catalog_fixtures/securityhub.json',
+    'test/e2e/securityhub_findings.py',
+    'formal/SecurityHubFindings.tla',
+    'formal/SecurityHubFindings.cfg',
+}

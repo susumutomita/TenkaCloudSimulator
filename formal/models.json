@@ -54606,6 +54606,198 @@
           "expect_invariant": "ActivityTokenSingleUse"
         }
       ]
+    },
+    {
+      "id": "SecurityHubFindings",
+      "model": "formal/SecurityHubFindings.tla",
+      "config": "formal/SecurityHubFindings.cfg",
+      "bounds": "One Region with a hub that is absent, enabled or disabled and one finding with a provider value and a customer value from two values, UpdatedAt from three times and two workflow statuses; one finding value of a peer Region; an allow or deny decision on every local operation.",
+      "properties": [
+        "TypeOK",
+        "DeniedFrame",
+        "HubGate",
+        "StaleIgnored",
+        "ProviderRecorded",
+        "CustomerShield",
+        "WorkflowKept",
+        "UpdatedAtKept",
+        "DisableKeepsFindings",
+        "RegionFrame"
+      ],
+      "limits": "The finite model checks that a denied operation changes nothing, that findings are written only through an enabled hub, that an import with an UpdatedAt that is not later is ignored, that an accepted import records the provider value, never replaces a value the customer set and keeps the workflow status, that a customer update keeps UpdatedAt and the provider value, that disabling the hub keeps the finding, and that the two Regions do not write each other's state. It abstracts ASFF validation, the five provider attributes into one value, filters, sorting, pagination, retention by the clock, standards, controls, members, tags, the HTTP wire and SQLite. It is not a proof of the Go code.",
+      "source_scope": [
+        "internal/aws/catalog/securityhub_state.go",
+        "internal/aws/catalog/securityhub_findings.go",
+        "internal/aws/catalog/securityhub_filters.go",
+        "internal/aws/catalog/securityhub_standards.go",
+        "internal/aws/catalog/securityhub_controls_data.go",
+        "internal/aws/catalog/securityhub_test.go",
+        "internal/aws/catalog/securityhub_findings_test.go",
+        "internal/aws/catalog/services_security.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/securityhub.json",
+        "test/e2e/catalog_fixtures/securityhub.json",
+        "test/e2e/securityhub_findings.py",
+        "formal/SecurityHubFindings.tla",
+        "formal/SecurityHubFindings.cfg"
+      ],
+      "mutants": [
+        {
+          "id": "ImportDespiteDenial",
+          "edits": [
+            {
+              "old": "taken == ok /\\ hub=\"on\"",
+              "new": "taken == TRUE /\\ hub=\"on\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedFrame"
+        },
+        {
+          "id": "ImportWithoutHub",
+          "edits": [
+            {
+              "old": "taken == ok /\\ hub=\"on\"",
+              "new": "taken == ok /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "HubGate"
+        },
+        {
+          "id": "UpdateDespiteDenial",
+          "edits": [
+            {
+              "old": "changed == ok /\\ hub=\"on\"",
+              "new": "changed == TRUE /\\ hub=\"on\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedFrame"
+        },
+        {
+          "id": "UpdateWithoutHub",
+          "edits": [
+            {
+              "old": "changed == ok /\\ hub=\"on\" /\\ f.present",
+              "new": "changed == ok /\\ TRUE /\\ f.present",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "HubGate"
+        },
+        {
+          "id": "EnableDespiteDenial",
+          "edits": [
+            {
+              "old": "hub'=(IF ok THEN \"on\" ELSE hub)",
+              "new": "hub'=\"on\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedFrame"
+        },
+        {
+          "id": "AcceptEqualUpdatedAt",
+          "edits": [
+            {
+              "old": "IF u > f.upd THEN newer",
+              "new": "IF u >= f.upd THEN newer",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StaleIgnored"
+        },
+        {
+          "id": "ProviderOverwritesCustomer",
+          "edits": [
+            {
+              "old": "!.top=IF f.cust THEN f.top ELSE v",
+              "new": "!.top=v",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CustomerShield"
+        },
+        {
+          "id": "LoseProviderValue",
+          "edits": [
+            {
+              "old": "!.upd=u, !.prov=v,",
+              "new": "!.upd=u,",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ProviderRecorded"
+        },
+        {
+          "id": "ImportResetsWorkflow",
+          "edits": [
+            {
+              "old": "newer == [f EXCEPT !.upd=u",
+              "new": "newer == [f EXCEPT !.wf=\"NEW\", !.upd=u",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "WorkflowKept"
+        },
+        {
+          "id": "UpdateTouchesUpdatedAt",
+          "edits": [
+            {
+              "old": "[f EXCEPT !.top=v, !.cust=TRUE",
+              "new": "[f EXCEPT !.upd=2, !.top=v, !.cust=TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UpdatedAtKept"
+        },
+        {
+          "id": "UpdateStoresUnknownWorkflow",
+          "edits": [
+            {
+              "old": "!.wf=\"NOTIFIED\"",
+              "new": "!.wf=\"ASSIGNED\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        },
+        {
+          "id": "DisableDeletesFindings",
+          "edits": [
+            {
+              "old": "/\\ f'=f /\\ UNCHANGED peer",
+              "new": "/\\ f'=(IF ok THEN None ELSE f) /\\ UNCHANGED peer",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DisableKeepsFindings"
+        },
+        {
+          "id": "ImportCrossesRegion",
+          "edits": [
+            {
+              "old": "/\\ peer'=peer /\\ UNCHANGED hub",
+              "new": "/\\ peer'=v /\\ UNCHANGED hub",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionFrame"
+        },
+        {
+          "id": "PeerImportCrossesRegion",
+          "edits": [
+            {
+              "old": "peer'=v /\\ UNCHANGED <<hub,f>>",
+              "new": "peer'=v /\\ f'=None /\\ UNCHANGED hub",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionFrame"
+        }
+      ]
     }
   ]
 }
