@@ -1343,6 +1343,16 @@ func (q *request) update() (map[string]any, error) {
 				return err
 			}
 		}
+		if r.Service == "appflow" && q.op.Name == "UpdateFlow" {
+			replay, current, err := q.appFlowUpdateToken(tx, r)
+			if err != nil {
+				return err
+			}
+			if replay {
+				r = current
+				return nil
+			}
+		}
 		q.curDocument(r)
 		if err := updateRow(tx, r); err != nil {
 			return err
