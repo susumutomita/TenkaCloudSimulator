@@ -705,7 +705,7 @@
     },
     {
       "path": "internal/aws/catalog/ssm_incidents.go",
-      "sha256": "370fc5daf0d25b2a27c9b8bad3f702984a4bb0f77c21e8bbc4446d8fb0994dcc",
+      "sha256": "9bd2d81f9657756c2a7d3d86b56766137ee5f6fc9870f714269f65e9cde390b4",
       "disposition": "modeled",
       "reason": "Implementation, specification or model of the Incident Manager replication set, incident records, timeline events and related items covered by IncidentManagerRecords.",
       "models": [
