@@ -17,6 +17,8 @@ import CodePipelineStages from './codepipeline-stages.jsx';
 import {codePipelineIdentity,codePipelineStages,codePipelineStagesAvailable} from './codepipeline-stages.mjs';
 import CloudMapInstances from './cloud-map-instances.jsx';
 import Cloud9Memberships from './cloud9-memberships.jsx';
+import RePostAccess from './repostspace-access.jsx';
+import {accessOperations as rePostAccessOperations} from './repostspace-access.mjs';
 import MigrationHub from './migration-hub.jsx';
 import {membershipOperations} from './cloud9-memberships.mjs';
 import {contentOperations} from './codecommit-content.mjs';
@@ -749,6 +751,8 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
       <Cloud9Memberships key={region+'-'+detail.id} environmentId={detail.id} request={request} region={region} t={t} busy={busy}
         write={()=>{if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);
           return ()=>{endCatalogWrite(owner);if(alive.current)setBusy(false)}}}/>}
+    {!loading&&service.model==='repostspace'&&resource.kind==='space'&&detail?.spaceId&&rePostAccessOperations.every(operation=>service.operations.includes(operation))&&
+      <RePostAccess key={region+'-'+detail.spaceId} spaceId={detail.spaceId} request={request} region={region} t={t} busy={busy} write={lockCustomReview}/>}
     {!loading&&service.model==='wellarchitected'&&resource.kind==='workload'&&detail?.WorkloadId&&service.operations.includes('GetAnswer')&&<WorkloadReview key={region+'-'+detail.WorkloadId} request={request} region={region} id={detail.WorkloadId} lock={lockCustomReview} onWorkload={latest=>setDetail(current=>current?.WorkloadId===latest.WorkloadId?latest:current)}/>}
     {!loading&&service.model==='codecommit'&&resource.kind==='repository'&&detail?.repositoryId&&detail.repositoryName&&
       contentOperations.every(operation=>service.operations.includes(operation))&&<CodeCommitContent key={region+'-'+detail.repositoryId}

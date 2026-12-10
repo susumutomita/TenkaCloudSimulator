@@ -8123,3 +8123,29 @@ REQUIRED_SOURCE_SCOPES['StandaloneAccountProfile'] = {
     'tools/console/src/account-profile.jsx',
     'tools/console/src/catalog.jsx',
 }
+
+
+# re:Post Private administrator and role changes: authorization, existence and cascade.
+BASE_MODELS.add('RePostAccessBoundary')
+BASE_INVARIANTS['RePostAccessBoundary'] = {
+    'TypeOK',
+    'OnlyAuthorizedWrite',
+    'RolesBelongToASpace',
+}
+REQUIRED_MUTANTS['RePostAccessBoundary'] = {
+    'RevokeWithoutAuthorization',
+    'GrantWithoutAuthorization',
+    'GrantMissingSpace',
+    'DeleteKeepsRoles',
+}
+REQUIRED_SOURCE_SCOPES['RePostAccessBoundary'] = {
+    'internal/aws/catalog/services_business.go',
+    'internal/aws/catalog/services_business_test.go',
+    'internal/aws/catalog/repostspace_access.go',
+    'internal/aws/catalog/repostspace_access_test.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/repostspace.json',
+    'test/e2e/catalog_fixtures/repostspace.json',
+    'internal/server/apidocs/catalog/repostspace.json',
+    'test/e2e/repostspace_access.py',
+}

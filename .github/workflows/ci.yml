@@ -111,6 +111,8 @@ jobs:
         run: node --test tools/console/tests/secret-description.test.mjs tools/console/tests/secrets-manager-locale.test.mjs
       - name: Check API Gateway REST stage deployment metadata
         run: node --test tools/console/test/apigateway-deployment.test.mjs
+      - name: Check re:Post Private access panel helpers
+        run: node --test tools/console/test/repostspace-access.test.mjs
       - name: Check SSM document metadata and preserved navigation contracts
         run: >-
           node --test tools/console/test/ssm-document-client.test.mjs

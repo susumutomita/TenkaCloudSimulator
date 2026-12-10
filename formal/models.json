@@ -49110,6 +49110,75 @@
           "expect_invariant": "StopReport"
         }
       ]
+    },
+    {
+      "id": "RePostAccessBoundary",
+      "model": "formal/RePostAccessBoundary.tla",
+      "config": "formal/RePostAccessBoundary.cfg",
+      "bounds": "Two spaces, one caller authorized for one of them, one role bit per space, creation, deletion, grant and revocation.",
+      "properties": [
+        "TypeOK",
+        "OnlyAuthorizedWrite",
+        "RolesBelongToASpace"
+      ],
+      "limits": "Checks that a role change is accepted only for an authorized, existing space and that roles go with their space. Accessor identifiers, role names, administrators, channels, Regions, limits, wire shapes, atomicity under storage faults, restart and the real IAM evaluator require the native and SDK tests.",
+      "source_scope": [
+        "internal/aws/catalog/services_business.go",
+        "internal/aws/catalog/services_business_test.go",
+        "internal/aws/catalog/repostspace_access.go",
+        "internal/aws/catalog/repostspace_access_test.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/repostspace.json",
+        "test/e2e/catalog_fixtures/repostspace.json",
+        "internal/server/apidocs/catalog/repostspace.json",
+        "test/e2e/repostspace_access.py"
+      ],
+      "mutants": [
+        {
+          "id": "RevokeWithoutAuthorization",
+          "edits": [
+            {
+              "old": "Revoke(s) == /\\ s \\in Allowed /\\ exists[s]",
+              "new": "Revoke(s) == /\\ exists[s]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OnlyAuthorizedWrite"
+        },
+        {
+          "id": "GrantWithoutAuthorization",
+          "edits": [
+            {
+              "old": "Grant(s) == /\\ s \\in Allowed /\\ exists[s]",
+              "new": "Grant(s) == /\\ exists[s]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OnlyAuthorizedWrite"
+        },
+        {
+          "id": "GrantMissingSpace",
+          "edits": [
+            {
+              "old": "Grant(s) == /\\ s \\in Allowed /\\ exists[s]",
+              "new": "Grant(s) == /\\ s \\in Allowed",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RolesBelongToASpace"
+        },
+        {
+          "id": "DeleteKeepsRoles",
+          "edits": [
+            {
+              "old": "Delete(s) == /\\ exists[s] /\\ exists'=[exists EXCEPT ![s]=FALSE] /\\ held'=[held EXCEPT ![s]=FALSE]",
+              "new": "Delete(s) == /\\ exists[s] /\\ exists'=[exists EXCEPT ![s]=FALSE] /\\ held'=held",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RolesBelongToASpace"
+        }
+      ]
     }
   ]
 }
