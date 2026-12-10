@@ -38264,6 +38264,67 @@
       ],
       "format": "esm"
     },
+    "src/private-ca.mjs": {
+      "bytes": 3416,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/private-ca.jsx": {
+      "bytes": 5454,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/box/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/box"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/key-value-pairs/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/key-value-pairs"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/status-indicator/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/status-indicator"
+        },
+        {
+          "path": "src/private-ca.mjs",
+          "kind": "import-statement",
+          "original": "./private-ca.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/migration-hub.jsx": {
       "bytes": 12348,
       "imports": [
@@ -38951,7 +39012,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 74330,
+      "bytes": 74743,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -39062,6 +39123,16 @@
           "path": "src/glacier-jobs.mjs",
           "kind": "import-statement",
           "original": "./glacier-jobs.mjs"
+        },
+        {
+          "path": "src/private-ca.jsx",
+          "kind": "import-statement",
+          "original": "./private-ca.jsx"
+        },
+        {
+          "path": "src/private-ca.mjs",
+          "kind": "import-statement",
+          "original": "./private-ca.mjs"
         },
         {
           "path": "src/migration-hub.jsx",
@@ -41472,13 +41543,13 @@
           "bytesInOutput": 3327
         },
         "node_modules/@cloudscape-design/components/internal/context/container-header.js": {
-          "bytesInOutput": 206
+          "bytesInOutput": 207
         },
         "node_modules/@cloudscape-design/components/internal/utils/calculate-once.js": {
-          "bytesInOutput": 55
+          "bytesInOutput": 56
         },
         "node_modules/@cloudscape-design/components/internal/utils/browser-scrollbar-size.js": {
-          "bytesInOutput": 395
+          "bytesInOutput": 396
         },
         "node_modules/@cloudscape-design/components/internal/breakpoints.js": {
           "bytesInOutput": 508
@@ -41598,7 +41669,7 @@
           "bytesInOutput": 249
         },
         "node_modules/@cloudscape-design/components/header/internal.js": {
-          "bytesInOutput": 1881
+          "bytesInOutput": 1882
         },
         "node_modules/@cloudscape-design/components/internal/context/collection-label-context.js": {
           "bytesInOutput": 45
@@ -44250,7 +44321,7 @@
           "bytesInOutput": 3266
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 52039
+          "bytesInOutput": 52254
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10340
@@ -44329,6 +44400,12 @@
         },
         "src/glacier-jobs.mjs": {
           "bytesInOutput": 3822
+        },
+        "src/private-ca.jsx": {
+          "bytesInOutput": 4586
+        },
+        "src/private-ca.mjs": {
+          "bytesInOutput": 1811
         },
         "src/migration-hub.jsx": {
           "bytesInOutput": 10109
@@ -44490,7 +44567,7 @@
           "bytesInOutput": 10104
         }
       },
-      "bytes": 3455893
+      "bytes": 3462509
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
