@@ -1654,6 +1654,9 @@ func (q *request) list() (map[string]any, error) {
 	if q.op.HasMore != "" {
 		out[q.op.HasMore] = next != ""
 	}
+	if q.op.Total != "" {
+		out[q.op.Total] = int64(len(filtered))
+	}
 	if q.op.Failures != "" {
 		enc := &encoder{model: q.b.model, protocol: q.b.model.Metadata.Protocol}
 		if failures == nil {

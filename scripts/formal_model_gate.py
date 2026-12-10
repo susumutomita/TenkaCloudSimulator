@@ -8162,6 +8162,7 @@ REQUIRED_SOURCE_SCOPES['SecurityIRCases'] = {
     'internal/aws/catalog/value.go',
     'internal/server/web/app.js',
     'test/e2e/catalog_fixtures/security-ir.json',
+    'test/e2e/securityir_console.py',
     'test/e2e/securityir_cases.py',
     'tools/console/bundle-digests.json',
     'tools/console/bundle-inputs.json',

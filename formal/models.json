@@ -49141,6 +49141,7 @@
         "internal/server/web/app.js",
         "test/e2e/catalog_fixtures/security-ir.json",
         "test/e2e/securityir_cases.py",
+        "test/e2e/securityir_console.py",
         "tools/console/bundle-digests.json",
         "tools/console/bundle-inputs.json",
         "tools/console/src/catalog.jsx",

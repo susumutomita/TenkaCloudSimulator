@@ -97,6 +97,9 @@ type Op struct {
 	// CheckDelete validates the authorized row's matching generation and can
 	// read related rows in the same delete transaction.
 	CheckDelete func(querier, row) error
+	// Total names a numeric output member that reports how many resources
+	// match the list request, across all pages.
+	Total string
 	// HasMore names a boolean output member that reports a further page.
 	HasMore string
 	// Token names the input member of an update, put or delete that carries

@@ -324,7 +324,7 @@ var securityIncidentResponse = &Service{
 			Set: map[string]any{"membershipStatus": "Cancelled", "membershipDeactivationTimestamp": "$now"}},
 		{Name: "CreateCase", Kind: Create, Resource: "case", Check: checkSecurityIRCreate},
 		{Name: "GetCase", Kind: Read, Resource: "case", Lookup: "caseId"},
-		{Name: "ListCases", Kind: List, Resource: "case", ListRequiresWildcard: true, Handle: (*request).securityIRListCases},
+		{Name: "ListCases", Kind: List, Resource: "case", ListRequiresWildcard: true, Total: "total"},
 		{Name: "UpdateCase", Kind: Update, Resource: "case", Lookup: "caseId", Check: checkSecurityIRUpdate, Handle: (*request).securityIRCaseWrite},
 		{Name: "UpdateCaseStatus", Kind: Update, Resource: "case", Lookup: "caseId", Handle: (*request).securityIRCaseWrite},
 		{Name: "CloseCase", Kind: Update, Resource: "case", Lookup: "caseId", Handle: (*request).securityIRCaseWrite},

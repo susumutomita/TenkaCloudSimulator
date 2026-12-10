@@ -175,21 +175,6 @@ func (b *binding) errorMembers(code string, f *fault) map[string]any {
 	return out
 }
 
-// securityIRListCases answers ListCases with the total number of cases of the
-// Region, closed ones included.
-func (q *request) securityIRListCases() (map[string]any, error) {
-	out, err := q.list()
-	if err != nil {
-		return nil, err
-	}
-	cases, err := list(q.readStore(), q.b.spec.Model, q.region, "case", "")
-	if err != nil {
-		return nil, err
-	}
-	out["total"] = int64(len(cases))
-	return out, nil
-}
-
 // securityIRWrite changes one open case. It authorizes the case, applies
 // change to a copy of its document and commits with the row's generation, so
 // a refused or concurrent call leaves the stored case as it was.

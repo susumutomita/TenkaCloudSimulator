@@ -334,6 +334,9 @@ func bindModel(spec *Service, model *Model) (*binding, error) {
 		if op.HasMore != "" && (model.Shapes[official.Output] == nil || model.shape(official.Output).Members[op.HasMore].Shape == "") {
 			return nil, fmt.Errorf("catalog %s operation %s reports more pages in a missing output member", spec.Model, op.Name)
 		}
+		if op.Total != "" && (op.Kind != List || model.Shapes[official.Output] == nil || model.shape(official.Output).Members[op.Total].Shape == "") {
+			return nil, fmt.Errorf("catalog %s operation %s reports a total in a missing output member", spec.Model, op.Name)
+		}
 		if op.Failures != "" && (model.Shapes[official.Output] == nil || model.shape(official.Output).Members[op.Failures].Shape == "" || op.Names == "") {
 			return nil, fmt.Errorf("catalog %s operation %s reports failures in a missing output member", spec.Model, op.Name)
 		}
