@@ -197,6 +197,16 @@ func parseLegacyPLS(content string) (plsAttributes, error) {
 	return plsAttributes{alphabet: document.Alphabet, language: document.Language, lexemes: len(document.Lexemes), size: utf8.RuneCountInString(content)}, nil
 }
 
+// keyedScan reads leading key columns into key before the catalog columns.
+type keyedScan struct {
+	rows *sql.Rows
+	key  []any
+}
+
+func (s keyedScan) Scan(dest ...any) error {
+	return s.rows.Scan(append(append([]any{}, s.key...), dest...)...)
+}
+
 // initPolly creates the lexicon table and moves lexicons written by earlier
 // versions, which kept them as shared catalog rows, into it.
 func initPolly(db *sql.DB, now time.Time) error {
@@ -208,15 +218,17 @@ func initPolly(db *sql.DB, now time.Time) error {
 	if _, err := tx.Exec(pollyLexiconSchema); err != nil {
 		return err
 	}
-	rows, err := tx.Query("SELECT " + columns + " FROM aws_catalog_resources WHERE service='polly' AND kind='lexicon' ORDER BY seq")
+	rows, err := tx.Query("SELECT region, id, name, " + columns + " FROM aws_catalog_resources WHERE service='polly' AND kind='lexicon' ORDER BY seq")
 	if err != nil {
 		return err
 	}
 	var old []row
 	for rows.Next() {
-		r, err := scanRow(rows)
+		// The key is read beside the row so that a row scanRow refuses can be named.
+		var region, id, name string
+		r, err := scanRow(keyedScan{rows, []any{&region, &id, &name}})
 		if err != nil {
-			log.Printf("polly: leaving an unreadable stored lexicon row in place: %v", err)
+			log.Printf("polly: leaving the unreadable stored lexicon %q (catalog id %q) in %s in place: %v", name, id, region, err)
 			continue
 		}
 		old = append(old, r)

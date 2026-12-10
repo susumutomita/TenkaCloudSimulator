@@ -56,6 +56,9 @@ TypeOK == /\ phase \in {"init","migrated","ready","finished"} /\ permit \in BOOL
           /\ target \in Regions
           /\ \A r \in Regions, n \in Names : store[r][n] \in Docs \cup {"none"} /\ attrs[r][n] \in Docs \cup {"none"}
 MigrationComplete == phase="migrated" => store=origin
+\* Only legacy rows that the previous release could have written are modelled.
+\* A damaged row (unreadable, or content that release could not have stored) is
+\* kept in place by start-up and never served; such rows are outside this model.
 LegacyMoved == phase # "init" => legacy=EmptyAll
 DerivedAttributes == attrs=AttrsOf(store)
 RegionFrame == phase="finished" => \A r \in Regions : r # target => (store[r]=prior[r] /\ attrs[r]=priorAttrs[r])

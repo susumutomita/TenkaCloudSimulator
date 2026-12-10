@@ -6,10 +6,13 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"log"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
 
 const pollyEntry = "<lexeme><grapheme>W3C</grapheme><alias>World Wide Web Consortium</alias></lexeme>"
@@ -250,6 +253,9 @@ func TestPollyLegacyRowsAreMigrated(t *testing.T) {
 		if got.body["Lexicon"].(map[string]any)["Content"] != row.content || attrs["LexemesCount"] != json.Number(row.lexemes) || attrs["LastModified"] != wantTime {
 			t.Fatalf("%s migrated as %v", name, got.body)
 		}
+		if size := json.Number(fmt.Sprint(utf8.RuneCountInString(row.content))); attrs["Size"] != size {
+			t.Fatalf("%s migrated with Size %v, want %s", name, attrs["Size"], size)
+		}
 	}
 	// Served as stored; a new PutLexicon applies the current rules.
 	expect(t, h.regional("ap-northeast-1", "PUT", "/v1/lexicons/noversion", map[string]any{"Content": legacy["noversion"].content}), 400, "InvalidLexiconException")
@@ -271,11 +277,22 @@ func TestPollyLegacyRowsAreMigrated(t *testing.T) {
 		inject(t, h.db, fmt.Sprintf(`INSERT INTO aws_catalog_resources(service,region,kind,parent,id,name,arn,document,tags,seq,generation)
 			VALUES('polly','us-east-1','lexicon','','x%d','x%d','arn:x%d','%s','{}',%d,1)`, i, i, i, document, 200+i))
 	}
+	previous, logged := log.Writer(), new(bytes.Buffer)
+	log.SetOutput(logged)
 	restarted, err = New(h.db, h.engine.cfg, []*Service{polly})
+	log.SetOutput(previous)
 	if err != nil {
 		t.Fatal("an unreadable legacy row stopped start-up:", err)
 	}
 	h.engine = restarted
+	// Every row left behind is named in the log with its Region.
+	for _, name := range []string{"bad", "dmg", "x0", "x1", "x2"} {
+		if !slices.ContainsFunc(strings.Split(logged.String(), "\n"), func(line string) bool {
+			return strings.Contains(line, name) && strings.Contains(line, "us-east-1")
+		}) {
+			t.Errorf("the log does not name the kept row %s:\n%s", name, logged)
+		}
+	}
 	if err := h.db.QueryRow("SELECT count(*) FROM aws_catalog_resources WHERE service='polly'").Scan(&left); err != nil || left != 5 {
 		t.Fatalf("unreadable rows were changed: %d %v", left, err)
 	}
@@ -285,7 +302,16 @@ func TestPollyLegacyRowsAreMigrated(t *testing.T) {
 // A byte order mark before the XML declaration is accepted, as it was by the previous release.
 func TestPollyAcceptsAByteOrderMark(t *testing.T) {
 	h := newHarness(t, polly)
-	expect(t, pollyPut(h, "bom", "\uFEFF"+lexicon("ipa", "en-US", pollyEntry)), 200, "")
+	content := "\uFEFF" + lexicon("ipa", "en-US", pollyEntry)
+	expect(t, pollyPut(h, "bom", content), 200, "")
+	got := h.rest("polly", "GET", "/v1/lexicons/bom", nil)
+	expect(t, got, 200, "")
+	if got.body["Lexicon"].(map[string]any)["Content"] != content {
+		t.Fatalf("the lexicon was not returned exactly as stored, with its byte order mark: %q", got.body["Lexicon"])
+	}
+	if size := json.Number(fmt.Sprint(utf8.RuneCountInString(content))); got.body["LexiconAttributes"].(map[string]any)["Size"] != size {
+		t.Fatalf("Size %v, want %s", got.body["LexiconAttributes"].(map[string]any)["Size"], size)
+	}
 }
 
 func TestPollyAuthorization(t *testing.T) {
