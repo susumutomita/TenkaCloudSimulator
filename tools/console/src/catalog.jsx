@@ -25,6 +25,8 @@ import CloudMapInstances from './cloud-map-instances.jsx';
 import Cloud9Memberships from './cloud9-memberships.jsx';
 import RePostAccess from './repostspace-access.jsx';
 import {accessOperations as rePostAccessOperations} from './repostspace-access.mjs';
+import CodeArtifactPackages from './codeartifact-packages.jsx';
+import {codeArtifactRepository} from './codeartifact-packages.mjs';
 import SecurityIRCaseActions from './security-ir-cases.jsx';
 import {caseOperations} from './security-ir-cases.mjs';
 import GlacierJobs from './glacier-jobs.jsx';
@@ -765,6 +767,8 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
           return ()=>{endCatalogWrite(owner);if(alive.current)setBusy(false)}}}/>}
     {!loading&&page==='detail'&&service.model==='repostspace'&&resource.kind==='space'&&detail?.spaceId&&rePostAccessOperations.every(operation=>service.operations.includes(operation))&&
       <RePostAccess key={region+'-'+detail.spaceId} spaceId={detail.spaceId} request={request} region={region} t={t} busy={busy} write={lockCustomReview}/>}
+    {!loading&&page==='detail'&&codeArtifactRepository(service,resource,detail,region)&&<CodeArtifactPackages key={region+'|'+detail.arn}
+      repository={codeArtifactRepository(service,resource,detail,region)} region={region} request={request} t={t}/>}
     {!loading&&service.model==='security-ir'&&resource.kind==='case'&&detail?.caseArn&&caseOperations.every(op=>service.operations.includes(op))&&
       <SecurityIRCaseActions key={region+'-'+detail.caseArn} current={detail} request={request} region={region} t={t} busy={busy}
         onCase={latest=>{setDetail(latest);setItems(rows=>rows.map(row=>row.caseArn===latest.caseArn?{...row,...latest}:row))}}

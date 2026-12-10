@@ -275,7 +275,7 @@
  {
   "model": "codeartifact",
   "official": 48,
-  "operations": 12,
+  "operations": 23,
   "protocol": "rest-json",
   "title": "AWS CodeArtifact"
  },
