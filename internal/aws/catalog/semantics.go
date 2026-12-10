@@ -34,6 +34,9 @@ type request struct {
 	input            map[string]any
 	ctx              context.Context
 	w                http.ResponseWriter
+	// header holds the request headers for a service handler that verifies a
+	// documented header outside the official input shape.
+	header http.Header
 }
 
 func (q *request) execute() (map[string]any, error) {

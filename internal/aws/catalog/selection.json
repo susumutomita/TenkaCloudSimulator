@@ -1161,11 +1161,17 @@
   ],
   "glacier": [
     "CreateVault",
+    "DeleteArchive",
     "DeleteVault",
+    "DescribeJob",
     "DescribeVault",
     "GetDataRetrievalPolicy",
+    "GetJobOutput",
+    "InitiateJob",
+    "ListJobs",
     "ListVaults",
-    "SetDataRetrievalPolicy"
+    "SetDataRetrievalPolicy",
+    "UploadArchive"
   ],
   "globalaccelerator": [
     "CreateAccelerator",
