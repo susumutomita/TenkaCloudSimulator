@@ -41,7 +41,7 @@
       "path": "formal/BeanstalkEnvironmentDeployments.cfg",
       "sha256": "cf58fcc9459cdbc9ffdc3e21aea24dfa462b9e0e58470e8595a6db5ef02ce232",
       "disposition": "modeled",
-      "reason": "#107: The finite model of Elastic Beanstalk environment deployments and its configuration.",
+      "reason": "#107: Implements, tests or generates the Elastic Beanstalk environment lifecycle checked by BeanstalkEnvironmentDeployments (launches and updates always fail, only Ready environments change, refused requests change nothing, Regions are isolated).",
       "models": [
         {
           "id": "BeanstalkEnvironmentDeployments",
@@ -64,7 +64,7 @@
       "path": "formal/BeanstalkEnvironmentDeployments.tla",
       "sha256": "ea8d06eaa731821d53d89591713a98631b0f3066469d5a5af8b4dcba7ef5331d",
       "disposition": "modeled",
-      "reason": "#107: The finite model of Elastic Beanstalk environment deployments and its configuration.",
+      "reason": "#107: Implements, tests or generates the Elastic Beanstalk environment lifecycle checked by BeanstalkEnvironmentDeployments (launches and updates always fail, only Ready environments change, refused requests change nothing, Regions are isolated).",
       "models": [
         {
           "id": "BeanstalkEnvironmentDeployments",
@@ -85,7 +85,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "69132346b340de644be39acde43a89d4e5f9f61848e8bc9a92e3217d2d88135b",
+      "sha256": "d08ff4a0403af756f85f77d9e7777ae7d3acec36ece2f29965960865b9dfd5b1",
       "disposition": "formal-infrastructure",
       "reason": "#107: Registers BeanstalkEnvironmentDeployments with its properties, limits, scope and ten mutants.",
       "models": []
@@ -2865,7 +2865,7 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "005ebde60f3d266c9241c0fc6ab553b8925a7a80455bbd2ada769629aa073b56",
+      "sha256": "309b28248043bc693396bb4e5c82acf582b1e7e65c0562f9e50912e7458ec948",
       "disposition": "formal-infrastructure",
       "reason": "#107: Registers the BeanstalkEnvironmentDeployments invariants, mutants and source scope in the gate.",
       "models": []
@@ -3919,9 +3919,25 @@
     {
       "path": "tools/console/test/beanstalk-environments.test.mjs",
       "sha256": "ad870812cfd590124c519240385912a9444ef285cff2467004fd6fa2487d2b2d",
-      "disposition": "test-support",
-      "reason": "#107: Console test for the Elastic Beanstalk panel helpers.",
-      "models": []
+      "disposition": "modeled",
+      "reason": "#107: Implements, tests or generates the Elastic Beanstalk environment lifecycle checked by BeanstalkEnvironmentDeployments (launches and updates always fail, only Ready environments change, refused requests change nothing, Regions are isolated).",
+      "models": [
+        {
+          "id": "BeanstalkEnvironmentDeployments",
+          "properties": [
+            "TypeOK",
+            "NeverHealthy",
+            "FailedUpdateKeepsVersion",
+            "RefusedFrame",
+            "OnlyReadyChanges",
+            "OnlyLegitimateChanges",
+            "FailureNotEarly",
+            "TerminatedUnlisted",
+            "RegionIsolation"
+          ],
+          "limits": "The finite model checks that no environment ever reports healthy, that a failed deployment keeps the previous version, that only a Ready environment is updated or terminated, that refused or denied requests change nothing, that a failure is not visible before it happens, that terminated environments are not listed by default and that another Region is untouched. It abstracts the Query wire, SQLite, pagination, tags, limits and the console, which native tests and SDK clients exercise; it does not prove the implementation."
+        }
+      ]
     }
   ]
 }
