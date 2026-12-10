@@ -10,18 +10,43 @@
   {"op": "get_data_retrieval_policy", "args": {"accountId": "000000000000"}, "expect": {"Policy.Rules[0].Strategy": "BytesPerHour"}},
   {"op": "set_data_retrieval_policy", "args": {"Policy": {"Rules": [{"Strategy": "FreeTier", "BytesPerHour": 1}]}}, "error": "InvalidParameterValueException"},
   {"op": "describe_vault", "args": {"accountId": "111111111111", "vaultName": "fixture-vault"}, "error": "InvalidParameterValueException"},
-  {"op": "upload_archive", "args": {"vaultName": "fixture-vault", "body": "archive"}, "error": "UnknownOperationException", "status": 501},
+  {"op": "upload_archive", "args": {"vaultName": "fixture-vault", "archiveDescription": "fixture archive", "body": "archive"}, "save": {"archive": "archiveId"}, "expect": {"checksum": "0eb3e36bfb24dcd9bb1d1bece1531216b59539a8fde17ee80224af0653c92aa3", "ResponseMetadata.HTTPStatusCode": 201}},
+  {"op": "upload_archive", "args": {"vaultName": "fixture-vault", "body": "archive", "checksum": "0000000000000000000000000000000000000000000000000000000000000000"}, "error": "InvalidParameterValueException"},
+  {"op": "upload_archive", "args": {"vaultName": "fixture-vault", "body": ""}, "error": "InvalidParameterValueException"},
+  {"op": "upload_archive", "args": {"vaultName": "missing-vault", "body": "archive"}, "error": "ResourceNotFoundException"},
+  {"op": "initiate_job", "args": {"vaultName": "fixture-vault", "jobParameters": {"Type": "archive-retrieval", "ArchiveId": "${archive}", "SNSTopic": "arn:aws:sns:us-east-1:000000000000:fixture"}}, "error": "InvalidParameterValueException"},
+  {"op": "initiate_job", "args": {"vaultName": "fixture-vault", "jobParameters": {"Type": "archive-retrieval", "ArchiveId": "${archive}", "Tier": "Expedited", "Description": "fixture retrieval"}}, "save": {"job": "jobId"}, "expect": {"ResponseMetadata.HTTPStatusCode": 202}},
+  {"op": "get_job_output", "args": {"vaultName": "fixture-vault", "jobId": "${job}"}, "error": "InvalidParameterValueException"},
+  {"op": "initiate_job", "args": {"vaultName": "fixture-vault", "jobParameters": {"Type": "inventory-retrieval"}}, "save": {"inventory": "jobId"}},
+  {"op": "describe_job", "args": {"vaultName": "fixture-vault", "jobId": "${job}"}, "until": {"Completed": true}, "expect": {"StatusCode": "Succeeded", "Action": "ArchiveRetrieval", "ArchiveId": "${archive}", "ArchiveSizeInBytes": 7, "Tier": "Expedited", "JobDescription": "fixture retrieval", "SHA256TreeHash": "0eb3e36bfb24dcd9bb1d1bece1531216b59539a8fde17ee80224af0653c92aa3", "VaultARN": "${vault}"}},
+  {"op": "get_job_output", "args": {"vaultName": "fixture-vault", "jobId": "${job}"}, "expect": {"status": 200, "checksum": "0eb3e36bfb24dcd9bb1d1bece1531216b59539a8fde17ee80224af0653c92aa3", "contentType": "application/octet-stream", "archiveDescription": "fixture archive"}},
+  {"op": "get_job_output", "args": {"vaultName": "fixture-vault", "jobId": "${job}", "range": "bytes=0-2"}, "expect": {"status": 206, "contentRange": "bytes 0-2/7"}},
+  {"op": "describe_job", "args": {"vaultName": "fixture-vault", "jobId": "${inventory}"}, "until": {"Completed": true}, "expect": {"StatusCode": "Succeeded", "Action": "InventoryRetrieval", "InventoryRetrievalParameters.Format": "JSON"}},
+  {"op": "get_job_output", "args": {"vaultName": "fixture-vault", "jobId": "${inventory}"}, "expect": {"status": 200, "contentType": "application/json"}},
+  {"op": "list_jobs", "args": {"vaultName": "fixture-vault", "completed": "true"}, "expect": {"JobList#count": 2, "JobList[0].JobId": "${job}", "JobList[1].JobId": "${inventory}"}},
+  {"op": "describe_vault", "args": {"vaultName": "fixture-vault"}, "expect": {"NumberOfArchives": 1, "SizeInBytes": 7}},
+  {"op": "delete_vault", "args": {"vaultName": "fixture-vault"}, "error": "InvalidParameterValueException"},
+  {"op": "upload_multipart_part", "args": {"vaultName": "fixture-vault", "uploadId": "fixture", "range": "bytes 0-6/*", "body": "archive"}, "error": "UnknownOperationException", "status": 501},
   {"op": "describe_vault", "args": {"vaultName": "missing-vault"}, "error": "ResourceNotFoundException"}
  ],
  "isolation": [
   {"op": "list_vaults", "args": {}, "expect": {"VaultList#count": 0}}
  ],
  "after_restart": [
-  {"op": "describe_vault", "args": {"vaultName": "fixture-vault"}, "expect": {"VaultARN": "${vault}"}},
-  {"op": "get_data_retrieval_policy", "args": {}, "expect": {"Policy.Rules[0].BytesPerHour": 10737418240}}
+  {"op": "describe_vault", "args": {"vaultName": "fixture-vault"}, "expect": {"VaultARN": "${vault}", "NumberOfArchives": 1}},
+  {"op": "get_data_retrieval_policy", "args": {}, "expect": {"Policy.Rules[0].BytesPerHour": 10737418240}},
+  {"op": "describe_job", "args": {"vaultName": "fixture-vault", "jobId": "${job}"}, "expect": {"Completed": true, "ArchiveId": "${archive}"}},
+  {"op": "get_job_output", "args": {"vaultName": "fixture-vault", "jobId": "${job}"}, "expect": {"status": 200, "checksum": "0eb3e36bfb24dcd9bb1d1bece1531216b59539a8fde17ee80224af0653c92aa3"}},
+  {"op": "list_jobs", "args": {"vaultName": "fixture-vault"}, "expect": {"JobList#count": 2}}
  ],
  "cleanup": [
+  {"op": "delete_archive", "args": {"vaultName": "fixture-vault", "archiveId": "${archive}"}},
+  {"op": "delete_archive", "args": {"vaultName": "fixture-vault", "archiveId": "${archive}"}},
+  {"op": "initiate_job", "args": {"vaultName": "fixture-vault", "jobParameters": {"Type": "archive-retrieval", "ArchiveId": "${archive}"}}, "error": "ResourceNotFoundException"},
+  {"op": "delete_vault", "args": {"vaultName": "fixture-vault"}, "error": "InvalidParameterValueException"},
+  {"op": "initiate_job", "args": {"vaultName": "fixture-vault", "jobParameters": {"Type": "inventory-retrieval"}}},
   {"op": "delete_vault", "args": {"vaultName": "fixture-vault"}},
+  {"op": "describe_job", "args": {"vaultName": "fixture-vault", "jobId": "${job}"}, "error": "ResourceNotFoundException"},
   {"op": "set_data_retrieval_policy", "args": {"Policy": {"Rules": [{"Strategy": "FreeTier"}]}}},
   {"op": "list_vaults", "args": {}, "expect": {"VaultList#count": 0}}
  ]

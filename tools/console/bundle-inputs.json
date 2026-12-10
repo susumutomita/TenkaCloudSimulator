@@ -37466,6 +37466,158 @@
       ],
       "format": "esm"
     },
+    "src/xray-traces.mjs": {
+      "bytes": 5006,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/xray-traces.jsx": {
+      "bytes": 8035,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/box/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/box"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/link/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/link"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/status-indicator/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/status-indicator"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/xray-traces.mjs",
+          "kind": "import-statement",
+          "original": "./xray-traces.mjs"
+        }
+      ],
+      "format": "esm"
+    },
+    "src/dsql-cluster.mjs": {
+      "bytes": 4976,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/dsql-cluster.jsx": {
+      "bytes": 10339,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/box/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/box"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/checkbox/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/checkbox"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/form-field/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/form-field"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/key-value-pairs/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/key-value-pairs"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/status-indicator/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/status-indicator"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/textarea/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/textarea"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/dsql-cluster.mjs",
+          "kind": "import-statement",
+          "original": "./dsql-cluster.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/wellarchitected-review.jsx": {
       "bytes": 15455,
       "imports": [
@@ -38133,6 +38285,123 @@
           "path": "src/cloud9-memberships.mjs",
           "kind": "import-statement",
           "original": "./cloud9-memberships.mjs"
+        }
+      ],
+      "format": "esm"
+    },
+    "src/glacier-jobs.mjs": {
+      "bytes": 6752,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/glacier-jobs.jsx": {
+      "bytes": 7934,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/box/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/box"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/status-indicator/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/status-indicator"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/glacier-jobs.mjs",
+          "kind": "import-statement",
+          "original": "./glacier-jobs.mjs"
+        }
+      ],
+      "format": "esm"
+    },
+    "src/private-ca.mjs": {
+      "bytes": 3416,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/private-ca.jsx": {
+      "bytes": 5454,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/box/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/box"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/key-value-pairs/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/key-value-pairs"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/status-indicator/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/status-indicator"
+        },
+        {
+          "path": "src/private-ca.mjs",
+          "kind": "import-statement",
+          "original": "./private-ca.mjs"
         }
       ],
       "format": "esm"
@@ -38824,7 +39093,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 73485,
+      "bytes": 75433,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -38865,6 +39134,21 @@
           "path": "src/account-profile.jsx",
           "kind": "import-statement",
           "original": "./account-profile.jsx"
+        },
+        {
+          "path": "src/xray-traces.jsx",
+          "kind": "import-statement",
+          "original": "./xray-traces.jsx"
+        },
+        {
+          "path": "src/dsql-cluster.jsx",
+          "kind": "import-statement",
+          "original": "./dsql-cluster.jsx"
+        },
+        {
+          "path": "src/dsql-cluster.mjs",
+          "kind": "import-statement",
+          "original": "./dsql-cluster.mjs"
         },
         {
           "path": "src/wellarchitected-review.jsx",
@@ -38920,6 +39204,26 @@
           "path": "src/cloud9-memberships.jsx",
           "kind": "import-statement",
           "original": "./cloud9-memberships.jsx"
+        },
+        {
+          "path": "src/glacier-jobs.jsx",
+          "kind": "import-statement",
+          "original": "./glacier-jobs.jsx"
+        },
+        {
+          "path": "src/glacier-jobs.mjs",
+          "kind": "import-statement",
+          "original": "./glacier-jobs.mjs"
+        },
+        {
+          "path": "src/private-ca.jsx",
+          "kind": "import-statement",
+          "original": "./private-ca.jsx"
+        },
+        {
+          "path": "src/private-ca.mjs",
+          "kind": "import-statement",
+          "original": "./private-ca.mjs"
         },
         {
           "path": "src/migration-hub.jsx",
@@ -40194,7 +40498,7 @@
       "format": "esm"
     },
     "src/main.jsx": {
-      "bytes": 79659,
+      "bytes": 79758,
       "imports": [
         {
           "path": "src/kinesis-data-streams.jsx",
@@ -41318,7 +41622,7 @@
           "bytesInOutput": 664
         },
         "node_modules/@cloudscape-design/components/internal/analytics/components/analytics-funnel.js": {
-          "bytesInOutput": 7060
+          "bytesInOutput": 7063
         },
         "node_modules/@cloudscape-design/components/internal/hooks/use-debounce-callback/index.js": {
           "bytesInOutput": 141
@@ -41327,31 +41631,31 @@
           "bytesInOutput": 77
         },
         "node_modules/@cloudscape-design/components/container/internal.js": {
-          "bytesInOutput": 3318
+          "bytesInOutput": 3328
         },
         "node_modules/@cloudscape-design/components/internal/context/container-header.js": {
-          "bytesInOutput": 206
+          "bytesInOutput": 211
         },
         "node_modules/@cloudscape-design/components/internal/utils/calculate-once.js": {
-          "bytesInOutput": 55
+          "bytesInOutput": 56
         },
         "node_modules/@cloudscape-design/components/internal/utils/browser-scrollbar-size.js": {
-          "bytesInOutput": 395
+          "bytesInOutput": 396
         },
         "node_modules/@cloudscape-design/components/internal/breakpoints.js": {
-          "bytesInOutput": 504
+          "bytesInOutput": 508
         },
         "node_modules/@cloudscape-design/components/internal/hooks/use-mobile/index.js": {
-          "bytesInOutput": 421
+          "bytesInOutput": 425
         },
         "node_modules/@cloudscape-design/components/container/style.js": {
-          "bytesInOutput": 1776
+          "bytesInOutput": 1780
         },
         "node_modules/@cloudscape-design/components/container/use-sticky-header.js": {
-          "bytesInOutput": 1427
+          "bytesInOutput": 1429
         },
         "node_modules/@cloudscape-design/components/internal/generated/styles/tokens.js": {
-          "bytesInOutput": 81
+          "bytesInOutput": 83
         },
         "node_modules/@cloudscape-design/components/internal/styles/global-vars.js": {
           "bytesInOutput": 145
@@ -41378,7 +41682,7 @@
           "bytesInOutput": 0
         },
         "node_modules/@cloudscape-design/components/container/test-classes/styles.css.js": {
-          "bytesInOutput": 61
+          "bytesInOutput": 62
         },
         "node_modules/@cloudscape-design/components/form-field/index.js": {
           "bytesInOutput": 372
@@ -41456,7 +41760,7 @@
           "bytesInOutput": 249
         },
         "node_modules/@cloudscape-design/components/header/internal.js": {
-          "bytesInOutput": 1881
+          "bytesInOutput": 1882
         },
         "node_modules/@cloudscape-design/components/internal/context/collection-label-context.js": {
           "bytesInOutput": 45
@@ -42488,7 +42792,7 @@
           "bytesInOutput": 0
         },
         "src/main.jsx": {
-          "bytesInOutput": 60423
+          "bytesInOutput": 60501
         },
         "node_modules/@cloudscape-design/global-styles/index.css": {
           "bytesInOutput": 0
@@ -42725,7 +43029,7 @@
           "bytesInOutput": 154
         },
         "node_modules/@cloudscape-design/components/app-layout/visual-refresh/main.js": {
-          "bytesInOutput": 836
+          "bytesInOutput": 837
         },
         "node_modules/@cloudscape-design/components/app-layout/visual-refresh/mobile-toolbar.js": {
           "bytesInOutput": 1639
@@ -44108,7 +44412,7 @@
           "bytesInOutput": 3266
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 51568
+          "bytesInOutput": 52631
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10340
@@ -44127,6 +44431,18 @@
         },
         "src/account-profile.jsx": {
           "bytesInOutput": 5437
+        },
+        "src/xray-traces.jsx": {
+          "bytesInOutput": 6081
+        },
+        "src/xray-traces.mjs": {
+          "bytesInOutput": 2619
+        },
+        "src/dsql-cluster.jsx": {
+          "bytesInOutput": 9439
+        },
+        "src/dsql-cluster.mjs": {
+          "bytesInOutput": 2407
         },
         "src/wellarchitected-review.jsx": {
           "bytesInOutput": 12272
@@ -44175,6 +44491,18 @@
         },
         "src/cloud9-memberships.mjs": {
           "bytesInOutput": 1076
+        },
+        "src/glacier-jobs.jsx": {
+          "bytesInOutput": 6224
+        },
+        "src/glacier-jobs.mjs": {
+          "bytesInOutput": 3822
+        },
+        "src/private-ca.jsx": {
+          "bytesInOutput": 4586
+        },
+        "src/private-ca.mjs": {
+          "bytesInOutput": 1811
         },
         "src/migration-hub.jsx": {
           "bytesInOutput": 10109
@@ -44336,7 +44664,7 @@
           "bytesInOutput": 10104
         }
       },
-      "bytes": 3436649
+      "bytes": 3474818
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
