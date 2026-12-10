@@ -50893,6 +50893,115 @@
           "expect_invariant": "RevisionTracksChange"
         }
       ]
+    },
+    {
+      "id": "AppRunnerServiceLifecycle",
+      "model": "formal/AppRunnerServiceLifecycle.tla",
+      "config": "formal/AppRunnerServiceLifecycle.cfg",
+      "bounds": "One App Runner service with its creation operation, a peer service in another Region, five operations from every status, a clock of four ticks with a one-tick operation window, and one configuration the service may use.",
+      "properties": [
+        "TypeOK",
+        "RefusedFrame",
+        "DeleteIsFinal",
+        "DocumentedTransitions",
+        "WindowRespected",
+        "ConfigInUseProtected",
+        "PeerFrame"
+      ],
+      "limits": "The finite model checks that a status derives from the newest operation and the engine clock, that an operation outside the documented statuses changes nothing, that nothing follows a delete, that a configuration used by a live service cannot be deleted and that another Region is untouched. It abstracts the wire, configuration values, quotas, pagination, authorization and SQLite, which native tests and SDK clients exercise. It does not model running source code, because the simulator runs none.",
+      "source_scope": [
+        "internal/aws/catalog/apprunner_service.go",
+        "internal/aws/catalog/apprunner_service_test.go",
+        "internal/aws/catalog/services_compute.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/spec.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/apprunner.json",
+        "test/e2e/catalog_fixtures/apprunner.json",
+        "test/e2e/apprunner_service.py",
+        "formal/AppRunnerServiceLifecycle.tla",
+        "formal/AppRunnerServiceLifecycle.cfg"
+      ],
+      "mutants": [
+        {
+          "id": "AcceptUnknownOperation",
+          "edits": [
+            {
+              "old": "Operations == {\"pause\",\"resume\",\"update\",\"deploy\",\"delete\"}",
+              "new": "Operations == {\"pause\",\"resume\",\"update\",\"deploy\",\"delete\",\"freeze\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        },
+        {
+          "id": "CommitRefusedOperation",
+          "edits": [
+            {
+              "old": "ops' = IF ok THEN Append(ops, [type |-> k, start |-> clock]) ELSE ops",
+              "new": "ops' = Append(ops, [type |-> k, start |-> clock])",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "DeleteTwice",
+          "edits": [
+            {
+              "old": "[] k = \"delete\" -> s \\in {\"RUNNING\",\"PAUSED\"}",
+              "new": "[] k = \"delete\" -> s \\in {\"RUNNING\",\"PAUSED\",\"DELETED\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeleteIsFinal"
+        },
+        {
+          "id": "ResumeRunningService",
+          "edits": [
+            {
+              "old": "[] k = \"resume\" -> s = \"PAUSED\"",
+              "new": "[] k = \"resume\" -> s \\in {\"PAUSED\",\"RUNNING\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DocumentedTransitions"
+        },
+        {
+          "id": "InstantOperation",
+          "edits": [
+            {
+              "old": "Window == 1",
+              "new": "Window == 0",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "WindowRespected"
+        },
+        {
+          "id": "DeleteConfigInUse",
+          "edits": [
+            {
+              "old": "inUse == usesCfg /\\ Status(ops,clock) # \"DELETED\"",
+              "new": "inUse == FALSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ConfigInUseProtected"
+        },
+        {
+          "id": "TouchPeerRegion",
+          "edits": [
+            {
+              "old": "/\\ UNCHANGED <<clock,usesCfg,cfgGone,peer>>",
+              "new": "/\\ UNCHANGED <<clock,usesCfg,cfgGone>> /\\ peer' = <<>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PeerFrame"
+        }
+      ]
     }
   ]
 }

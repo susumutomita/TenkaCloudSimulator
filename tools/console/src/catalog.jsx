@@ -7,6 +7,8 @@ import SESMail from './ses-mail.jsx';
 import SESTemplatePreview from './ses-template-preview.jsx';
 import AccountProfile from './account-profile.jsx';
 import ArcRoutingControls from './arc-routing.jsx';
+import AppRunnerServices from './apprunner-services.jsx';
+import {appRunnerOperations} from './apprunner-services.mjs';
 import {arcOperations} from './arc-routing.mjs';
 import XRayTraces from './xray-traces.jsx';
 import DSQLCluster from './dsql-cluster.jsx';
@@ -840,6 +842,8 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
      write={()=>{if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);
         return ()=>{endCatalogWrite(owner);if(alive.current)setBusy(false)}}}/>}
    {service.model==='dlm' && <DlmSchedules key={region} region={region} request={request}/>}
+   {service.model==='apprunner'&&appRunnerOperations.every(op=>service.operations.includes(op))&&
+    <AppRunnerServices key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='sesv2' && service.operations.includes('SendEmail') && <SESMail key={region} region={region} request={request} onSaving={onSaving}/>}
    {service.model==='xray' && ['GetTraceSummaries','BatchGetTraces'].every(op=>service.operations.includes(op)) && <XRayTraces key={region} region={region} request={request}/>}
    {/* Bounds stay complete but collapsed, so they do not push the list down. */}
