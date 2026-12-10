@@ -60,7 +60,7 @@
     },
     {
       "path": "docs/closing-a-service-issue.md",
-      "sha256": "3a9a22a94cbb06dbb7128e1c49bffae5cfda42d6b195def13ce1e63b7702c97c",
+      "sha256": "60400eb52a1ebb2a1e31b8e46ef76500422968c085c56cb86d62041c4a4fe502",
       "disposition": "documentation",
       "reason": "Integration: section 7 lists the review findings that blocked earlier service pull requests, stated for the current code.",
       "models": []
@@ -5350,7 +5350,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "c6d58c122e38c9b55df704bd9bdf01d8bd17f656de98cfad99616abf3a60b6d7",
+      "sha256": "d93da01f7d393d1aec00f33b73983cc1481879973d7de1000fcd95be8c4e04e1",
       "disposition": "modeled",
       "reason": "Implements, tests or presents the Amazon Lightsail disk, static IP and tag records checked by LightsailRecords; the wire, SQLite, tags, pagination, authorization and console are covered by native, fixture and console tests. Implements, binds, tests or fixes the Glue visual job run (StartJobRun, GetJobRun, GetJobRuns) and the iam:PassRole check of CreateJob and UpdateJob: authorization before any lookup, refusals without side effects, FAILED runs that write nothing, Region and job incarnation scoping, the history cap and the 365-day retention on read. EMR clusters and steps are stored and executed by this implementation; the bound models govern the applicable step, cluster and cancellation transitions. #66: Implements, tests, generates or presents the AWS Data Pipeline definition, run and copy workflow checked by DataPipelineCopyRun; the wire, SQLite, S3 bytes, IAM evaluation and console are covered by native, bridge, fixture and console tests. Integration: rebuilt from the merged console sources of the four services, including the Managed Blockchain Fabric and Simple Workflow Service panel fixes.",
       "models": [
@@ -6829,7 +6829,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "76f7ea0e262e746c72f1f32658ff62ada271a72ff25b0a960690ca9d2d49052b",
+      "sha256": "39d8a2c53f4a88831378d74804657d7a65899c80e3a758bf82b5d625cc5f1ef0",
       "disposition": "modeled",
       "reason": "Implements, tests or presents the Amazon Lightsail disk, static IP and tag records checked by LightsailRecords; the wire, SQLite, tags, pagination, authorization and console are covered by native, fixture and console tests. Implements, binds, tests or fixes the Glue visual job run (StartJobRun, GetJobRun, GetJobRuns) and the iam:PassRole check of CreateJob and UpdateJob: authorization before any lookup, refusals without side effects, FAILED runs that write nothing, Region and job incarnation scoping, the history cap and the 365-day retention on read. EMR clusters and steps are stored and executed by this implementation; the bound models govern the applicable step, cluster and cancellation transitions. #66: Implements, tests, generates or presents the AWS Data Pipeline definition, run and copy workflow checked by DataPipelineCopyRun; the wire, SQLite, S3 bytes, IAM evaluation and console are covered by native, bridge, fixture and console tests. Integration: rebuilt from the merged console sources of the four services, including the Managed Blockchain Fabric and Simple Workflow Service panel fixes.",
       "models": [
@@ -7393,7 +7393,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "ca321b94ffe2753539ae7f215c1ac1a68fd02e50cd9cfdc1bb4773cb24800f2f",
+      "sha256": "923738cca0e16b1280afca0b24fb147078a746fad23ced24abc84a1fc9872d6b",
       "disposition": "modeled",
       "reason": "Implements, tests or presents the Amazon Lightsail disk, static IP and tag records checked by LightsailRecords; the wire, SQLite, tags, pagination, authorization and console are covered by native, fixture and console tests. Implements, binds, tests or fixes the Glue visual job run (StartJobRun, GetJobRun, GetJobRuns) and the iam:PassRole check of CreateJob and UpdateJob: authorization before any lookup, refusals without side effects, FAILED runs that write nothing, Region and job incarnation scoping, the history cap and the 365-day retention on read. EMR clusters and steps are stored and executed by this implementation; the bound models govern the applicable step, cluster and cancellation transitions. #66: Implements, tests, generates or presents the AWS Data Pipeline definition, run and copy workflow checked by DataPipelineCopyRun; the wire, SQLite, S3 bytes, IAM evaluation and console are covered by native, bridge, fixture and console tests. Integration: rebuilt from the merged console sources of the four services, including the Managed Blockchain Fabric and Simple Workflow Service panel fixes.",
       "models": [
@@ -8752,7 +8752,7 @@
     },
     {
       "path": "tools/console/src/swf-workflows.jsx",
-      "sha256": "174af4ec2d5b71a6981260464b1859efcf63b58cdfa973b59eb8f5134c8b8cb3",
+      "sha256": "361632293c14da9e8cf5851dcfe7630f2f7667ed105333f84c74e56b55edc142",
       "disposition": "presentation",
       "reason": "Integration: each execution load takes a generation number, and only the latest load sets the rows, the error and the loading flag.",
       "models": []
@@ -8859,7 +8859,7 @@
     },
     {
       "path": "tools/console/test/swf-workflows.test.mjs",
-      "sha256": "82d3989b5a68401426a8d1de9c7c7f537595617374fb0e121d9a5e7b528219e1",
+      "sha256": "dd61cf324194de89a81a3002dc49f3d8e54142e54245b09a870b5f76b7fc0290",
       "disposition": "presentation",
       "reason": "Integration: drives the compiled panel, holds domain A's open executions, selects B and releases A last, and expects B's execution to stay listed and the history request to name domain B and its execution.",
       "models": []
