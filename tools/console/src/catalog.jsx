@@ -21,6 +21,8 @@ import {pcsPanelOperations} from './pcs-cluster.mjs';
 import DlmSchedules from './dlm-schedules.jsx';
 import PollyLexicons from './polly-lexicons.jsx';
 import OutpostsSites from './outposts-sites.jsx';
+import FlinkApplications from './flink-applications.jsx';
+import {flinkPanel} from './flink-applications.mjs';
 import {LensLibrary,WorkloadReview} from './wellarchitected-review.jsx';
 import AppStreamAppBlockForm from './appstream-app-block.jsx';
 import ResourceGroupMembers from './resource-group-members.jsx';
@@ -879,6 +881,7 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
         return ()=>{endCatalogWrite(owner);if(alive.current)setBusy(false)}}}/>}
    {service.model==='dlm' && <DlmSchedules key={region} region={region} request={request}/>}
    {service.model==='outposts' && ['GetSiteAddress','UpdateSiteAddress'].every(op=>service.operations.includes(op)) && <OutpostsSites key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
+   {flinkPanel(service) && <FlinkApplications key={region} region={region} request={request} t={t}/>}
    {service.model==='sesv2' && service.operations.includes('SendEmail') && <SESMail key={region} region={region} request={request} onSaving={onSaving}/>}
    {service.model==='ssm-incidents' && ['ListIncidentRecords','GetIncidentRecord','ListTimelineEvents','ListRelatedItems','ListReplicationSets','GetReplicationSet'].every(op=>service.operations.includes(op)) && <IncidentManager key={region} region={region} request={request}/>}
    {service.model==='xray' && ['GetTraceSummaries','BatchGetTraces'].every(op=>service.operations.includes(op)) && <XRayTraces key={region} region={region} request={request}/>}

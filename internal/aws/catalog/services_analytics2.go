@@ -574,3 +574,26 @@ func quickSightFolder(input map[string]any) error {
 	}
 	return nil
 }
+
+// managedFlink serves the application control plane of Amazon Managed Service
+// for Apache Flink. No Flink engine is embedded, so no job ever runs.
+var managedFlink = &Service{
+	Model: flinkModel, Title: "Amazon Managed Service for Apache Flink", IAMPrefix: "kinesisanalytics", Issues: []int{73},
+	Ops: []Op{
+		{Name: "CreateApplication", Kind: Native, Handle: (*request).flink, Check: flinkCheckCreate},
+		{Name: "DescribeApplication", Kind: Native, Handle: (*request).flink},
+		{Name: "ListApplications", Kind: Native, Handle: (*request).flink},
+		{Name: "UpdateApplication", Kind: Native, Handle: (*request).flink, Check: flinkCheckUpdate},
+		{Name: "DeleteApplication", Kind: Native, Handle: (*request).flink},
+		{Name: "DescribeApplicationVersion", Kind: Native, Handle: (*request).flink},
+		{Name: "ListApplicationVersions", Kind: Native, Handle: (*request).flink},
+		{Name: "TagResource", Kind: Native, Handle: (*request).flink},
+		{Name: "UntagResource", Kind: Native, Handle: (*request).flink},
+		{Name: "ListTagsForResource", Kind: Native, Handle: (*request).flink},
+	},
+	Bounds: []string{
+		"Applications are stored control-plane records with versions and tags. The simulator embeds no Apache Flink or SQL engine, so no job, application state or snapshot exists and every application stays READY. StartApplication, StopApplication, RollbackApplication, the snapshot operations (CreateApplicationSnapshot, DescribeApplicationSnapshot, ListApplicationSnapshots, DeleteApplicationSnapshot, CreateSnapshot and the other enhanced snapshot operations), the application operation history, UpdateApplicationMaintenanceConfiguration, the Add and Delete configuration operations, DiscoverInputSchema and CreateApplicationPresignedUrl return UnknownOperationException with HTTP 501.",
+		"CreateApplication stores the name, description, runtime, mode, execution role and tags. ApplicationConfiguration and CloudWatchLoggingOptions are refused with UnsupportedOperationException because nothing would read them, and DescribeApplication therefore returns no configuration descriptions. IncludeAdditionalDetails is accepted and changes nothing. The execution role and the Region's resources it names are not resolved. UpdateApplication changes ServiceExecutionRoleUpdate only; it needs CurrentApplicationVersionId (a different value is ConcurrentModificationException), refuses every other update member with InvalidArgumentException, and accepts RuntimeEnvironmentUpdate only when it equals the stored runtime, because the documented upgrade paths are not modeled. Each successful update creates the next application version.",
+		"DeleteApplication needs the CreateTimestamp of DescribeApplication, compared in whole seconds as SDKs send it, else ConcurrentModificationException (the exception for this mismatch is not documented). Deleting removes the application, its versions and its tags at once. Limits: 50 user-defined tags per application as documented, and the simulator choices of 100 applications per Region, 1000 versions per application and 50 results per page when Limit is omitted. ListApplications returns applications in creation order and ListApplicationVersions in ascending version order; the order is not documented. Pagination tokens are bound to the operation, Region and application.",
+	},
+}

@@ -38333,6 +38333,72 @@
       ],
       "format": "esm"
     },
+    "src/flink-applications.mjs": {
+      "bytes": 4600,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/flink-applications.jsx": {
+      "bytes": 7734,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/form-field/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/form-field"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/input/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/input"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/select/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/select"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/flink-applications.mjs",
+          "kind": "import-statement",
+          "original": "./flink-applications.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/wellarchitected-review.jsx": {
       "bytes": 15455,
       "imports": [
@@ -40291,7 +40357,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 82443,
+      "bytes": 82656,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -40407,6 +40473,16 @@
           "path": "src/outposts-sites.jsx",
           "kind": "import-statement",
           "original": "./outposts-sites.jsx"
+        },
+        {
+          "path": "src/flink-applications.jsx",
+          "kind": "import-statement",
+          "original": "./flink-applications.jsx"
+        },
+        {
+          "path": "src/flink-applications.mjs",
+          "kind": "import-statement",
+          "original": "./flink-applications.mjs"
         },
         {
           "path": "src/wellarchitected-review.jsx",
@@ -42585,7 +42661,7 @@
           "bytesInOutput": 359
         },
         "node_modules/@cloudscape-design/components/button/internal.js": {
-          "bytesInOutput": 4712
+          "bytesInOutput": 4713
         },
         "node_modules/@cloudscape-design/components/i18n/context.js": {
           "bytesInOutput": 398
@@ -42648,19 +42724,19 @@
           "bytesInOutput": 829
         },
         "node_modules/@cloudscape-design/components/internal/hooks/forward-focus/index.js": {
-          "bytesInOutput": 140
+          "bytesInOutput": 142
         },
         "node_modules/@cloudscape-design/components/internal/hooks/use-hidden-description/index.js": {
-          "bytesInOutput": 181
+          "bytesInOutput": 183
         },
         "node_modules/@cloudscape-design/components/internal/hooks/use-modal-component-analytics/index.js": {
-          "bytesInOutput": 421
+          "bytesInOutput": 423
         },
         "node_modules/@cloudscape-design/components/internal/context/modal-context.js": {
           "bytesInOutput": 154
         },
         "node_modules/@cloudscape-design/components/internal/hooks/use-performance-marks/index.js": {
-          "bytesInOutput": 986
+          "bytesInOutput": 989
         },
         "node_modules/@cloudscape-design/components/internal/hooks/use-dom-attribute/index.js": {
           "bytesInOutput": 181
@@ -42699,16 +42775,16 @@
           "bytesInOutput": 951
         },
         "node_modules/@babel/runtime/helpers/esm/objectWithoutPropertiesLoose.js": {
-          "bytesInOutput": 142
+          "bytesInOutput": 143
         },
         "node_modules/@babel/runtime/helpers/esm/setPrototypeOf.js": {
           "bytesInOutput": 124
         },
         "node_modules/@babel/runtime/helpers/esm/inheritsLoose.js": {
-          "bytesInOutput": 90
+          "bytesInOutput": 91
         },
         "node_modules/react-transition-group/esm/Transition.js": {
-          "bytesInOutput": 3941
+          "bytesInOutput": 3943
         },
         "node_modules/react-transition-group/esm/config.js": {
           "bytesInOutput": 21
@@ -42852,7 +42928,7 @@
           "bytesInOutput": 554
         },
         "node_modules/@cloudscape-design/components/spinner/internal.js": {
-          "bytesInOutput": 449
+          "bytesInOutput": 450
         },
         "node_modules/@cloudscape-design/components/spinner/styles.scoped.css": {
           "bytesInOutput": 0
@@ -45753,7 +45829,7 @@
           "bytesInOutput": 3265
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 56325
+          "bytesInOutput": 56394
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10339
@@ -45844,6 +45920,12 @@
         },
         "src/outposts-sites.mjs": {
           "bytesInOutput": 1588
+        },
+        "src/flink-applications.jsx": {
+          "bytesInOutput": 5842
+        },
+        "src/flink-applications.mjs": {
+          "bytesInOutput": 2472
         },
         "src/wellarchitected-review.jsx": {
           "bytesInOutput": 12271
@@ -46113,7 +46195,7 @@
           "bytesInOutput": 10103
         }
       },
-      "bytes": 3589337
+      "bytes": 3597735
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

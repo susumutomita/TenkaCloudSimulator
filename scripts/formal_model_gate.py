@@ -9140,3 +9140,36 @@ REQUIRED_SOURCE_SCOPES['MWAAEnvironmentRules'] = {
     'internal/aws/catalog/services_integration.go',
     'internal/aws/catalog/semantics.go',
 }
+
+BASE_MODELS.add('ManagedFlinkApplications')
+BASE_INVARIANTS['ManagedFlinkApplications'] = {
+    'TypeOK',
+    'FailedWriteFrame',
+    'PeerFrame',
+    'StaleNeverCommits',
+    'CreateStartsAtOne',
+    'UpdateAdvancesByOne',
+    'DeleteNeedsMatchingStamp',
+    'DeleteRemovesVersions',
+    'VersionsContiguous',
+}
+REQUIRED_MUTANTS['ManagedFlinkApplications'] = {
+    'AcceptStaleVersion',
+    'UpdateEveryRegion',
+    'KeepVersionsOnDelete',
+    'SkipVersionNumber',
+    'CommitRefusedRequest',
+    'RecreateExistingApplication',
+    'DeleteWithoutMatchingStamp',
+}
+REQUIRED_SOURCE_SCOPES['ManagedFlinkApplications'] = {
+    'internal/aws/catalog/flink.go',
+    'internal/aws/catalog/flink_test.go',
+    'internal/aws/catalog/models/kinesisanalyticsv2.json',
+    'internal/aws/catalog/services_analytics2.go',
+    'internal/aws/catalog/services.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/selection.json',
+    'test/e2e/catalog_fixtures/kinesisanalyticsv2.json',
+}

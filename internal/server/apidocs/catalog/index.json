@@ -714,6 +714,13 @@
   "title": "Amazon Kinesis Data Streams"
  },
  {
+  "model": "kinesisanalyticsv2",
+  "official": 33,
+  "operations": 10,
+  "protocol": "json",
+  "title": "Amazon Managed Service for Apache Flink"
+ },
+ {
   "model": "kinesisvideo",
   "official": 32,
   "operations": 15,

@@ -52795,6 +52795,114 @@
           "expect_invariant": "VersionFamilyStable"
         }
       ]
+    },
+    {
+      "id": "ManagedFlinkApplications",
+      "model": "formal/ManagedFlinkApplications.tla",
+      "config": "formal/ManagedFlinkApplications.cfg",
+      "bounds": "Two Regions, one application name per Region, version numbers 0 to 3, three operations (create, update, delete), an allow or deny decision, a version the caller names (0 to 3), a delete timestamp that matches or not, and a reopen step.",
+      "properties": [
+        "TypeOK",
+        "FailedWriteFrame",
+        "PeerFrame",
+        "StaleNeverCommits",
+        "CreateStartsAtOne",
+        "UpdateAdvancesByOne",
+        "DeleteNeedsMatchingStamp",
+        "DeleteRemovesVersions",
+        "VersionsContiguous"
+      ],
+      "limits": "The finite model checks that a refused request changes nothing, that a request changes only its own Region, that a stale version never commits, that a version number advances by one with no gap, that a delete needs the matching create timestamp and removes every version, and that a duplicate create is refused. It abstracts the HTTP wire, SQLite, tags, pagination and the console, which are exercised by native tests and SDK clients, and models no Flink job because the simulator runs none.",
+      "source_scope": [
+        "internal/aws/catalog/flink.go",
+        "internal/aws/catalog/flink_test.go",
+        "internal/aws/catalog/models/kinesisanalyticsv2.json",
+        "internal/aws/catalog/services_analytics2.go",
+        "internal/aws/catalog/services.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/selection.json",
+        "test/e2e/catalog_fixtures/kinesisanalyticsv2.json"
+      ],
+      "mutants": [
+        {
+          "id": "AcceptStaleVersion",
+          "edits": [
+            {
+              "old": "/\\ cur=ver[r] /\\ ver[r]<MaxVersion",
+              "new": "/\\ ver[r]<MaxVersion",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StaleNeverCommits"
+        },
+        {
+          "id": "UpdateEveryRegion",
+          "edits": [
+            {
+              "old": "[ver EXCEPT ![r]=nextVer]",
+              "new": "[q \\in Regions |-> IF k=\"update\" THEN nextVer ELSE IF q=r THEN nextVer ELSE ver[q]]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PeerFrame"
+        },
+        {
+          "id": "KeepVersionsOnDelete",
+          "edits": [
+            {
+              "old": "[] OTHER -> {}",
+              "new": "[] OTHER -> hist[r]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeleteRemovesVersions"
+        },
+        {
+          "id": "SkipVersionNumber",
+          "edits": [
+            {
+              "old": "k=\"update\" -> ver[r]+1 [] OTHER -> 0",
+              "new": "k=\"update\" -> ver[r]+2 [] OTHER -> 0",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UpdateAdvancesByOne"
+        },
+        {
+          "id": "CommitRefusedRequest",
+          "edits": [
+            {
+              "old": "ok == want",
+              "new": "ok == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "RecreateExistingApplication",
+          "edits": [
+            {
+              "old": "k=\"create\" -> ver[r]=0",
+              "new": "k=\"create\" -> TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CreateStartsAtOne"
+        },
+        {
+          "id": "DeleteWithoutMatchingStamp",
+          "edits": [
+            {
+              "old": "[] OTHER -> ver[r]>0 /\\ stamp",
+              "new": "[] OTHER -> ver[r]>0",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeleteNeedsMatchingStamp"
+        }
+      ]
     }
   ]
 }
