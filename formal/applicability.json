@@ -3248,9 +3248,9 @@
     },
     {
       "path": "internal/aws/catalog/swf_test.go",
-      "sha256": "380c782f9789dda370d0a07dadbd5cd39d3f8645bad128f87890069adff7dd56",
+      "sha256": "0fdbfa52bd005b67adc368e91d5c6363e371b61674faf797594d64ad1287ae22",
       "disposition": "modeled",
-      "reason": "Amazon Simple Workflow Service native domains, types, executions, decision and activity tasks, timeouts and tests (#82); the open-execution, held-event and task-token rules are checked by SimpleWorkflowExecution, the rest by native tests and the SDK fixture. Integration: TestSWFDomainARNForms also expects a deny of swf:ListDomains on the model form arn:aws:swf::000000000000:domain/* to beat an allow of everything, in two Regions.",
+      "reason": "Amazon Simple Workflow Service native domains, types, executions, decision and activity tasks, timeouts and tests (#82); the open-execution, held-event and task-token rules are checked by SimpleWorkflowExecution, the rest by native tests and the SDK fixture. Integration: TestSWFDomainARNForms also expects a deny of swf:ListDomains on the model form arn:aws:swf::000000000000:domain/* to beat an allow of everything, in two Regions. Coverage: also pins the naming, ARN, tag, decision attribute and page token refusals; StartWorkflowExecution settings taken from the request or refused with DefaultUndefinedFault; the one-year cap of an execution timeout; startAtPreviousStartedEvent, reverseOrder and a forged token on decision polls; each documented ScheduleActivityTaskFailed cause including OPEN_ACTIVITIES_LIMIT_EXCEEDED; the 100 domains per Region and 5000 executions per domain limits; type list filters and pages; close time filters; a close decision after the event limit; damaged rows and an unreadable policy snapshot failing closed; and atomic or retryable requests under storage faults.",
       "models": [
         {
           "id": "SimpleWorkflowExecution",
