@@ -27,6 +27,8 @@ AWS Well-Architected Tool can import a custom lens, publish it, review a workloa
 
 AWS Resource Explorer searches the resources stored in your simulator at request time, honouring the view filter, the index Region and type, and IAM, and refuses any query outside a documented syntax subset. [Search scope and syntax](docs/aws-resource-explorer.md)
 
+AWS re:Post Private stores spaces, channels, administrators and space and channel roles, and refuses SendInvites because it would send email. [Access records](docs/aws-repostspace.md)
+
 ## Start and sign in
 
 From the repository root, with **Go 1.26.3 or newer, GNU make and a POSIX shell** installed:
@@ -230,6 +232,8 @@ console, CloudFormation adapter or Challenge integration.
 - **AWS Private CA.** Create a root or subordinate certificate authority with a real local key pair, sign its request, issue certificates from three templates and record revocations. The keys are simulator-only software keys, and no CRL or OCSP response is produced. [Local PKI workflow and limits](docs/aws-private-ca.md)
 - **Amazon Aurora DSQL.** Create single-Region clusters and peer two clusters across Regions with a witness Region. Deletion protection, a customer managed key from the local KMS and a versioned resource-based policy are checked and stored. No SQL endpoint runs. [Cluster workflow and limits](docs/aws-aurora-dsql.md)
 - **Amazon Application Recovery Controller routing control.** Clusters, control panels, routing controls and safety rules can be created, and routing control states change atomically under assertion and gating rules, wait periods and overrides. Zonal shift is not implemented. [Routing control](docs/aws-arc.md)
+- **Amazon Data Lifecycle Manager.** Lifecycle policies are stored and validated, and the console shows when each schedule of an enabled policy is next due. No snapshot is ever created. [Policies and schedules](docs/aws-dlm.md)
+- **AWS CodeArtifact generic packages.** Publish a generic package version with its SHA-256, download exactly the stored bytes, list, archive, dispose and delete versions, within simulator size and count limits. Repository endpoints, authorization tokens, upstreams and external connections are refused, so no package manager or public registry is involved. [Package workflow and limits](docs/aws-codeartifact.md)
 - **Configuration-only catalogs:** [AWS](docs/aws-catalog.md),
   [Google Cloud](docs/gcp-catalog.md), [Azure Resource Manager](docs/azure-catalog.md)
   ([view saved custom network security rules, Cosmos DB account regions, and Service Bus queue delivery settings](docs/azure-catalog.md#console-and-api-reference)).

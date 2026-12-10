@@ -50542,6 +50542,359 @@
       ]
     },
     {
+      "id": "RePostAccessBoundary",
+      "model": "formal/RePostAccessBoundary.tla",
+      "config": "formal/RePostAccessBoundary.cfg",
+      "bounds": "Two spaces, one caller authorized for one of them, one role bit per space, creation, deletion, grant and revocation.",
+      "properties": [
+        "TypeOK",
+        "OnlyAuthorizedWrite",
+        "RolesBelongToASpace"
+      ],
+      "limits": "Checks that a role change is accepted only for an authorized, existing space and that roles go with their space. Accessor identifiers, role names, administrators, channels, Regions, limits, wire shapes, atomicity under storage faults, restart and the real IAM evaluator require the native and SDK tests.",
+      "source_scope": [
+        "internal/aws/catalog/services_business.go",
+        "internal/aws/catalog/services_business_test.go",
+        "internal/aws/catalog/repostspace_access.go",
+        "internal/aws/catalog/repostspace_access_test.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/repostspace.json",
+        "test/e2e/catalog_fixtures/repostspace.json",
+        "internal/server/apidocs/catalog/repostspace.json",
+        "test/e2e/repostspace_access.py"
+      ],
+      "mutants": [
+        {
+          "id": "RevokeWithoutAuthorization",
+          "edits": [
+            {
+              "old": "Revoke(s) == /\\ s \\in Allowed /\\ exists[s]",
+              "new": "Revoke(s) == /\\ exists[s]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OnlyAuthorizedWrite"
+        },
+        {
+          "id": "GrantWithoutAuthorization",
+          "edits": [
+            {
+              "old": "Grant(s) == /\\ s \\in Allowed /\\ exists[s]",
+              "new": "Grant(s) == /\\ exists[s]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OnlyAuthorizedWrite"
+        },
+        {
+          "id": "GrantMissingSpace",
+          "edits": [
+            {
+              "old": "Grant(s) == /\\ s \\in Allowed /\\ exists[s]",
+              "new": "Grant(s) == /\\ s \\in Allowed",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RolesBelongToASpace"
+        },
+        {
+          "id": "DeleteKeepsRoles",
+          "edits": [
+            {
+              "old": "Delete(s) == /\\ exists[s] /\\ exists'=[exists EXCEPT ![s]=FALSE] /\\ held'=[held EXCEPT ![s]=FALSE]",
+              "new": "Delete(s) == /\\ exists[s] /\\ exists'=[exists EXCEPT ![s]=FALSE] /\\ held'=held",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RolesBelongToASpace"
+        }
+      ]
+    },
+    {
+      "id": "DlmScheduleEvaluation",
+      "model": "formal/DlmScheduleEvaluation.tla",
+      "config": "formal/DlmScheduleEvaluation.cfg",
+      "bounds": "One policy that is refused, stored, enabled, disabled and deleted, a clock of four steps with start times at steps 1 and 3, a schedule read after any step, and one cron step expansion over a three-value field with step 1 or 2.",
+      "properties": [
+        "TypeOK",
+        "StrictlyFuture",
+        "DisabledListsNothing",
+        "CompleteEvaluation",
+        "RefusedStoresNothing",
+        "DeleteLeavesNothing",
+        "StepExpansion"
+      ],
+      "limits": "The finite model checks that a schedule read lists only times strictly after the clock, only for an enabled policy, completely, that a refused call stores nothing, that deletion leaves no row, and that a cron step a/n runs to the end of the field range. The expansion is modelled on a three-value field only; the Go tests cover real fields, interval slots and calendar search. That no snapshot is created is not modelled: it holds because no code path creates one, and is stated in the documentation. The model abstracts the HTTP wire, authorization, Regions and SQLite.",
+      "source_scope": [
+        "internal/aws/catalog/dlm_schedule.go",
+        "internal/aws/catalog/services_management.go",
+        "internal/server/dlm_schedule.go",
+        "internal/server/server.go",
+        "tools/console/src/dlm-schedules.jsx",
+        "tools/console/src/dlm-schedules.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json",
+        "test/e2e/dlm_schedule.py"
+      ],
+      "mutants": [
+        {
+          "id": "IncludeOccurrenceAtClock",
+          "edits": [
+            {
+              "old": "t \\in Occ : t > now}",
+              "new": "t \\in Occ : t >= now}",
+              "count": 1
+            },
+            {
+              "old": "{t \\in Occ : t > readAt}",
+              "new": "{t \\in Occ : t >= readAt}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StrictlyFuture"
+        },
+        {
+          "id": "EvaluateDisabledPolicy",
+          "edits": [
+            {
+              "old": "shown'=IF state=\"enabled\" THEN {t \\in Occ : t > now} ELSE {}",
+              "new": "shown'={t \\in Occ : t > now}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DisabledListsNothing"
+        },
+        {
+          "id": "DropFutureOccurrence",
+          "edits": [
+            {
+              "old": "shown'=IF state=\"enabled\" THEN {t \\in Occ : t > now} ELSE {}",
+              "new": "shown'=IF state=\"enabled\" THEN {t \\in Occ : t > now /\\ t < 3} ELSE {}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CompleteEvaluation"
+        },
+        {
+          "id": "StoreRefusedPolicy",
+          "edits": [
+            {
+              "old": "rows'=IF valid THEN 1 ELSE rows",
+              "new": "rows'=1",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedStoresNothing"
+        },
+        {
+          "id": "DeleteKeepsRow",
+          "edits": [
+            {
+              "old": "Delete == /\\ state # \"none\" /\\ state'=\"none\" /\\ rows'=0",
+              "new": "Delete == /\\ state # \"none\" /\\ state'=\"none\" /\\ rows'=rows",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeleteLeavesNothing"
+        },
+        {
+          "id": "CollapseUnitStep",
+          "edits": [
+            {
+              "old": "Parse == /\\ \\E n \\in 1..2 : step'=n /\\ expanded'=Expand(n)",
+              "new": "Parse == /\\ \\E n \\in 1..2 : step'=n /\\ expanded'=IF n > 1 THEN Expand(n) ELSE {1}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StepExpansion"
+        }
+      ]
+    },
+    {
+      "id": "CodeArtifactPackages",
+      "model": "formal/CodeArtifactPackages.tla",
+      "config": "formal/CodeArtifactPackages.cfg",
+      "bounds": "One generic package version with two asset names and two contents, at most five revision changes. PublishPackageVersion with and without the unfinished flag, UpdatePackageVersionsStatus to Published, Unlisted or Archived, DisposePackageVersions, DeletePackageVersions and GetPackageVersionAsset.",
+      "properties": [
+        "TypeOK",
+        "ServedExactlyStored",
+        "PublishFrame",
+        "DisposedHasNoAssets",
+        "DisposedStays",
+        "UnfinishedOnlyPublishes",
+        "NeverBackToUnfinished",
+        "RevisionTracksChange"
+      ],
+      "limits": "The finite model checks which statuses accept assets, that a stored asset never changes, that a disposed version keeps no asset, which statuses serve their bytes, that an Unfinished version only becomes Published and that the revision changes exactly when the set of assets does. It abstracts domains, repositories, several versions and packages, expectedStatus and revision arguments, per-version failure codes, SHA-256 and size checks, simulator limits, authorization, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script and the console helper test exercise.",
+      "source_scope": [
+        "internal/aws/catalog/codeartifact_packages.go",
+        "internal/aws/catalog/codeartifact_packages_test.go",
+        "internal/aws/catalog/services_compute.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/protocol.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/codeartifact.json",
+        "internal/server/apidocs/catalog/codeartifact.json",
+        "internal/server/apidocs/catalog/index.json",
+        "test/e2e/catalog_fixtures/codeartifact.json",
+        "test/e2e/aws_catalog_fixtures.py",
+        "test/e2e/codeartifact_packages.py",
+        "tools/console/src/codeartifact-packages.jsx",
+        "tools/console/src/codeartifact-packages.mjs",
+        "tools/console/src/catalog.jsx",
+        "tools/console/test/codeartifact-packages.test.mjs",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "PublishToPublishedVersion",
+          "edits": [
+            {
+              "old": "add == body[n]=0 /\\ (fresh \\/ status=\"Unfinished\")",
+              "new": "add == body[n]=0 /\\ (fresh \\/ status \\in {\"Unfinished\",\"Published\"})",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PublishFrame"
+        },
+        {
+          "id": "OverwriteDifferentContent",
+          "edits": [
+            {
+              "old": "accepted == status # \"Disposed\" /\\ (add \\/ same)",
+              "new": "accepted == status # \"Disposed\"",
+              "count": 1
+            },
+            {
+              "old": "body'=IF accepted /\\ add THEN",
+              "new": "body'=IF accepted THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PublishFrame"
+        },
+        {
+          "id": "PublishOnDisposedVersion",
+          "edits": [
+            {
+              "old": "accepted == status # \"Disposed\" /\\ (add \\/ same)",
+              "new": "accepted == (add \\/ same)",
+              "count": 1
+            },
+            {
+              "old": "add == body[n]=0 /\\ (fresh \\/ status=\"Unfinished\")",
+              "new": "add == body[n]=0 /\\ (fresh \\/ status \\in {\"Unfinished\",\"Disposed\"})",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PublishFrame"
+        },
+        {
+          "id": "ReviveDisposedVersion",
+          "edits": [
+            {
+              "old": "allowed == status \\in {\"Unfinished\",\"Published\",\"Unlisted\",\"Archived\"}",
+              "new": "allowed == status \\in {\"Unfinished\",\"Published\",\"Unlisted\",\"Archived\",\"Disposed\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DisposedStays"
+        },
+        {
+          "id": "UnfinishedToArchived",
+          "edits": [
+            {
+              "old": " /\\ (status=\"Unfinished\" => t=\"Published\")",
+              "new": "",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UnfinishedOnlyPublishes"
+        },
+        {
+          "id": "DisposeKeepsAssets",
+          "edits": [
+            {
+              "old": "body'=IF allowed THEN Empty ELSE body",
+              "new": "body'=body",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DisposedHasNoAssets"
+        },
+        {
+          "id": "ServeArchivedAsset",
+          "edits": [
+            {
+              "old": "served'=IF Downloadable THEN body[n] ELSE 0",
+              "new": "served'=IF status # \"Disposed\" THEN body[n] ELSE 0",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ServedExactlyStored"
+        },
+        {
+          "id": "PublishedBackToUnfinished",
+          "edits": [
+            {
+              "old": "(IF unfinished THEN \"Unfinished\" ELSE \"Published\")\n              ELSE status",
+              "new": "(IF unfinished THEN \"Unfinished\" ELSE \"Published\")\n              ELSE IF unfinished THEN \"Unfinished\" ELSE status",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NeverBackToUnfinished"
+        },
+        {
+          "id": "DeleteKeepsAssets",
+          "edits": [
+            {
+              "old": "/\\ status'=\"none\" /\\ body'=Empty /\\ rev'=0",
+              "new": "/\\ status'=\"none\" /\\ body'=body /\\ rev'=0",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DisposedHasNoAssets"
+        },
+        {
+          "id": "UpdateBumpsRevision",
+          "edits": [
+            {
+              "old": "/\\ UNCHANGED <<body,rev,readName,served>>\n     /\\ Frame(\"update\")",
+              "new": "/\\ rev'=rev+1 /\\ UNCHANGED <<body,readName,served>>\n     /\\ Frame(\"update\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RevisionTracksChange"
+        },
+        {
+          "id": "IdempotentRepublishBumpsRevision",
+          "edits": [
+            {
+              "old": "rev'=IF accepted /\\ add THEN rev+1 ELSE rev",
+              "new": "rev'=IF accepted THEN rev+1 ELSE rev",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RevisionTracksChange"
+        },
+        {
+          "id": "PublishStatusFlipBumpsRevision",
+          "edits": [
+            {
+              "old": "rev'=IF accepted /\\ add THEN rev+1 ELSE rev",
+              "new": "rev'=IF accepted /\\ (add \\/ next # status) THEN rev+1 ELSE rev",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RevisionTracksChange"
+        }
+      ]
+    },
+    {
       "id": "ResourceExplorerSearch",
       "model": "formal/ResourceExplorerSearch.tla",
       "config": "formal/ResourceExplorerSearch.cfg",
@@ -50572,7 +50925,9 @@
         "formal/ResourceExplorerSearch.cfg",
         "internal/aws/catalog/resource_explorer_test.go",
         "test/e2e/catalog_fixtures/resource-explorer-2.json",
-        "test/e2e/resource_explorer_search.py"
+        "test/e2e/resource_explorer_search.py",
+        "internal/aws/catalog/resource_explorer_formats.go",
+        "tools/resource-explorer-types/generate.py"
       ],
       "mutants": [
         {
