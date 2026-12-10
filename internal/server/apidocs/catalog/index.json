@@ -9,7 +9,7 @@
  {
   "model": "acm",
   "official": 16,
-  "operations": 9,
+  "operations": 13,
   "protocol": "json",
   "title": "AWS Certificate Manager"
  },
@@ -1122,7 +1122,7 @@
  {
   "model": "shield",
   "official": 36,
-  "operations": 11,
+  "operations": 31,
   "protocol": "json",
   "title": "AWS Shield"
  },
@@ -1136,7 +1136,7 @@
  {
   "model": "ssm-incidents",
   "official": 31,
-  "operations": 8,
+  "operations": 26,
   "protocol": "rest-json",
   "title": "AWS Systems Manager Incident Manager"
  },
@@ -1213,7 +1213,7 @@
  {
   "model": "verifiedpermissions",
   "official": 30,
-  "operations": 8,
+  "operations": 18,
   "protocol": "json",
   "title": "Amazon Verified Permissions"
  },

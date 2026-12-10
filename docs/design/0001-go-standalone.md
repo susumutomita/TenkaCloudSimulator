@@ -7,21 +7,31 @@
 [Timestream for LiveAnalytics](../timestream-records.md) は、同じ署名名とターゲット接頭辞を使う ingest/query の操作を公式モデル単位で解決する。ローカルテーブルの作成世代に測定値とページを束縛し、現在の権限・保持期間・Versionを検証して SQLite に確定する。表を削除すると同一トランザクションでその測定値と問い合わせ結果も削除する。
 AWS Account Management は、チームごとの SQLite に単一のアカウント名と主要連絡先を保存する。代替連絡先は既存の種類別レコードを引き継ぎ、組織メンバーのアカウントを扱わない。[保存と認可の仕様](../aws-account-management.md)
 
+Amazon Verified Permissions は、ポリシーストアごとにスキーマと静的 Cedar ポリシーを SQLite に保存し、リポジトリ内の Go 実装による限定的な Cedar サブセットで IsAuthorized と BatchIsAuthorized を評価する。サブセット外のポリシーとスキーマは作成・更新時に拒否して保存せず、ポリシーテンプレート、ID ソース、トークン系操作は HTTP 501 を返す。評価は Cedar の意味論に従い、既定は拒否、forbid が permit に優先する。[サブセットと制限](../aws-verifiedpermissions.md)
+
 Amazon Application Recovery Controller は、制御プレーン（クラスター、コントロールパネル、ルーティングコントロール、セーフティルール）とデータプレーン（ルーティングコントロール状態の取得と更新）を、チームごとの SQLite の専用テーブルで提供する。状態の更新は、アサーションルールとゲーティングルール、待機時間、上書き指定を評価した後に 1 つのトランザクションで適用し、拒否された要求は何も変更しない。待機時間は要求時にエンジンの時計で評価し、バックグラウンド処理を持たない。ゾーンシフトは対象のロードバランサーに可用性ゾーン単位のトラフィックモデルがないため実装しない。[仕様と制限](../aws-arc.md)
 
 AWS Security Incident Response は、メンバーシップに加えて自己管理ケースだけを、チームごとの SQLite にリージョン別に保存する。AWS 対応者が必要な `resolverType` が `AWS` のケース、コメント、添付、変更履歴は扱わず 501 または検証エラーで拒否する。状態遷移は UpdateCaseStatus のリファレンスにある自己管理用の表に従い(終了は CloseCase のみ)、終了したケースは読み取り専用で残る。アクティブなケースの上限は 100 件で、認可は実在するケース ARN に対して行う。[仕様と未確認事項](../aws-security-incident-response.md)
 
 [AWS X-Ray](../aws-xray.md) は、セグメントドキュメントをリージョンごとにチームの SQLite へ保存し、同じリクエスト内の文書を1件ずつ検証する。拒否した文書は何も保存せず、上限を超える書き込みは古いトレースを削除せずに拒否する。トレース ID の時刻から30日を過ぎたトレースは返さない。サンプリングルールは設定として保存するだけで、サンプリングの判定、サービスマップ、インサイトは実装しない。
 
+[AWS Systems Manager Incident Manager](../aws-incident-manager.md) は、レプリケーションセット、インシデントレコード、タイムラインイベント、関連アイテムをチームの SQLite に保存する。レプリケーションセットが存在しない間、StartIncident は何も保存せずに拒否する。インシデントは対応計画のテンプレートから作り、テンプレートの dedupeString が OPEN のインシデントと同じなら新しいインシデントを作らず既存の ARN を返す。時刻はすべてエンジンの時計から付け、RESOLVED のインシデントは再開しない。連絡先への通知、SNS への発行、チャットへの投稿、Automation ランブックの実行、OpsItem の作成は行わず、エンゲージメントとランブックは参照として保存するだけである。調査結果とリソースポリシーは実装せず HTTP 501 を返す。
+
 Amazon S3 Glacier は、ボールトのアーカイブ本体と取り出しジョブをチームの SQLite に保存する。UploadArchive は本文の SHA-256 ツリーハッシュを照合し、ジョブの状態は常駐処理を置かずにエンジンの時計から求める。インベントリは inventory-retrieval ジョブの開始時に確定する。DeleteVault は、アーカイブが残るボールトと、前回のインベントリ以降に書き込みのあったボールトを拒否する。S3 の Glacier 系ストレージクラスとは状態を共有しない。[操作と上限の仕様](../aws-glacier.md)
 
 [AWS Private CA](../aws-private-ca.md) は、認証局ごとに Go 標準ライブラリで生成した鍵ペア、署名要求、インストール済みの CA 証明書、発行済み証明書をチームの SQLite に保存する。秘密鍵はシミュレーター内だけのソフトウェア鍵で、どの操作も返さない。発行では、認証局の ARN に対する IAM 評価と CSR の署名検証を通った要求だけを 3 種類のテンプレートで署名する。失効はローカルの記録にとどまり、CRL と OCSP 応答は生成しない。認証局を削除すると、外部キーの連鎖により鍵の行と証明書も同じトランザクションで削除され、以後どの操作もその鍵を読み出すことも使うこともできない。ただし SQLite は secure_delete を有効にしていないため、鍵のバイト列は再利用されるまでデータベースファイルの空きページに残ることがある。
+
+[AWS Certificate Manager](../aws-acm.md) は、認証局の ARN を指定した証明書リクエストに限り、シミュレーター内の Private CA の認証局が署名した証明書を即時に発行し、鍵ペアと証明書チェーンをチームの SQLite に保存する。インポートした証明書も、証明書・秘密鍵・チェーンを実際に解析し、鍵の不一致や期限切れ、暗号化された鍵を拒否したうえで同じ表に保存する。ExportCertificate は秘密鍵をパスフレーズで PKCS #8 (PBES2) 暗号化して返し、インポートした証明書は拒否する。認証局を指定しないパブリック証明書は、ドメイン検証を行わず発行できる認証局もないため PENDING_VALIDATION のままで、GetCertificate と ExportCertificate は RequestInProgressException を返す。更新、他サービスでの使用状況、証明書の失効は再現しない。鍵は暗号化せずにデータベースへ保存し、証明書の削除と同じトランザクションで行ごと削除される。
 
 [Aurora DSQL](../aws-aurora-dsql.md) は、クラスターをチームの SQLite に設定レコードとして保存し、SQL エンドポイントは提供しない。状態遷移はバックグラウンド処理を持たず、リクエスト到着時にエンジンの時計で確定する。2つのリージョンのクラスターが同じウィットネスリージョンで互いを指定するとピアリングが成立し、削除も両方がそろってから完了する。カスタマー管理キーはネイティブ KMS の同一トランザクションで存在と有効状態を確認する。リソースベースのポリシーはバージョン付きで保存するだけで、認可には使わない。各操作はクラスターを読む前に `dsql:` アクションを評価し、拒否した要求は状態を変えない。
 
 Amazon Data Lifecycle Manager は、ポリシーをリージョンごとにカタログの SQLite に保存し、PolicyDetails を公式モデルで検証したうえで、実行されないため無視されるメンバーを拒否する。EBS ボリュームとスナップショットは存在せず、ポリシーは実行されない。代わりに `GET /_simulator/v1/dlm/schedules` が、有効なポリシーの各スケジュールの次回開始時刻をエンジンの時計に対して読み取り時に計算する（常駐処理なし、状態の保存なし）。[仕様](../aws-dlm.md)
 
 [AWS CodeArtifact](../aws-codeartifact.md) は、generic パッケージのバージョンとアセットのバイト列をリポジトリの行に外部キーで結び付けてチームの SQLite に保存する。PublishPackageVersion は x-amz-content-sha256 が本文の SHA-256 と一致する場合だけ保存し、GetPackageVersionAsset は保存したバイト列をそのまま返す。バージョンの状態は Published、Unfinished、Unlisted、Archived、Disposed の遷移規則に従い、Dispose はアセットを削除し、Delete と DeletePackage は行を削除する。バッチ操作は1つのトランザクションで全件成功か全件不変かのどちらかにし、変更できないバージョンは failedVersions に返して残りは SKIPPED とする。サイズと件数の上限はシミュレーター独自の値で、AWS のクォータではない。リポジトリを削除すると配下のパッケージも同じトランザクションで消える。アップストリームと外部接続は拒否し、公開レジストリから取得しない。npm や PyPI などのエンドポイントは提供しないため、GetRepositoryEndpoint と GetAuthorizationToken は 501 のままにする。ドメインとリポジトリの権限ポリシーは保存も評価もしない。[操作と上限の仕様](../aws-codeartifact.md)
+
+Amazon Polly は発音レキシコン（PutLexicon、GetLexicon、ListLexicons、DeleteLexicon）だけを、チームごとの SQLite の専用テーブルに保存する。PLS 文書は検証し、Alphabet、LanguageCode、LexemesCount、Size を保存時に導出する。音声エンジンを持たないため、SynthesizeSpeech、音声合成タスク、DescribeVoices は HTTP 501 で拒否し、音声の生成、S3 への書き込み、完了済みタスクの報告は行わない。[仕様](../aws-polly.md)
+
+[AWS Shield](../aws-shield.md) は、Shield Advanced のサブスクリプション、保護、保護グループ、対応チームのアクセス設定、緊急連絡先をチームの SQLite に保存する。サブスクリプションは1年のコミットメントをエンジンの時計で数え、AutoRenew の変更は期間の最後の30日に限り、削除はコミットメントの完了後に限る。保護の対象は、シミュレーター自身のストアで存在を確認できる CloudFront ディストリビューション、Route 53 ホストゾーン、Application Load Balancer、Global Accelerator の標準アクセラレーターだけで、それ以外の種類と存在しないリソースは InvalidResourceException で拒否する。保護グループのメンバーは読み取り時に存在する保護から計算する。攻撃は一度も発生せず、攻撃の一覧は空、統計はゼロ、DescribeAttack は仕様どおり AccessDeniedException を返す。対応チームのロールやバケット、連絡先は保存するだけで、誰にも連絡せず何も引き受けない。ヘルスチェックや Web ACL に依存する操作は検証できないため HTTP 501 で拒否する。各操作は状態を読む前に `shield:` アクションを評価し、拒否や失敗した要求は状態を変えない。
 
 [AWS CodeStar Notifications](../aws-codestar-notifications.md) は、CodeCommit のブランチ更新と配信待ち記録を同じチームの SQLite トランザクションに保存する。ワーカーは SNS トピックのサービスポリシーとルール作成者の現在のキュー権限を確認し、SNS 配信記録、SQS メッセージ、重複防止記録をまとめて確定する。再起動後は未配信の記録から再開する。Cloudscape と Scalar は同じ公開 REST JSON 操作を使用し、コンソールは書き込み後にルールの保存内容を再取得する。
 

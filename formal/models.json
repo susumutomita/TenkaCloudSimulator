@@ -50893,6 +50893,781 @@
           "expect_invariant": "RevisionTracksChange"
         }
       ]
+    },
+    {
+      "id": "VerifiedPermissionsDecision",
+      "model": "formal/VerifiedPermissionsDecision.tla",
+      "config": "formal/VerifiedPermissionsDecision.cfg",
+      "bounds": "Two policy identifiers, both effects, a policy inside or outside the documented Cedar subset, and for one request every combination of satisfied, unsatisfied and erroring policies.",
+      "properties": [
+        "TypeOK",
+        "RefusedStoresNothing",
+        "ForbidOverridesPermit",
+        "AllowNeedsSatisfiedPermit",
+        "DefaultDeny",
+        "DeterminingPoliciesSatisfied",
+        "ErrorsNeverDetermine",
+        "ErrorsReported",
+        "ForbidsDetermine"
+      ],
+      "limits": "The finite model checks the decision algorithm (default deny, forbid overrides permit, determining policies, evaluation errors) and that a refused policy changes nothing. It abstracts Cedar parsing and expression evaluation, entities, the HTTP wire and SQLite, which are exercised by native tests and SDK clients. Bounded model checking is not a proof of the implementation.",
+      "source_scope": [
+        "internal/aws/catalog/verifiedpermissions.go",
+        "internal/aws/catalog/verifiedpermissions_cedar.go",
+        "internal/aws/catalog/services_security.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/engine.go",
+        "tools/console/src/verified-permissions.jsx",
+        "tools/console/src/verified-permissions.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "PermitOverridesForbid",
+          "edits": [
+            {
+              "old": "IF forbids # {} THEN \"DENY\" ELSE IF permits # {} THEN \"ALLOW\" ELSE \"DENY\"",
+              "new": "IF permits # {} THEN \"ALLOW\" ELSE \"DENY\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ForbidOverridesPermit"
+        },
+        {
+          "id": "DefaultAllow",
+          "edits": [
+            {
+              "old": "IF forbids # {} THEN \"DENY\" ELSE IF permits # {} THEN \"ALLOW\" ELSE \"DENY\"",
+              "new": "IF forbids # {} THEN \"DENY\" ELSE \"ALLOW\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AllowNeedsSatisfiedPermit"
+        },
+        {
+          "id": "ErroringPermitDetermines",
+          "edits": [
+            {
+              "old": "permits == {p \\in stored : effect[p]=\"Permit\" /\\ st[p]=\"sat\"}",
+              "new": "permits == {p \\in stored : effect[p]=\"Permit\" /\\ st[p] # \"unsat\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AllowNeedsSatisfiedPermit"
+        },
+        {
+          "id": "StoreRefusedPolicy",
+          "edits": [
+            {
+              "old": "ELSE /\\ UNCHANGED <<stored,effect>> /\\ last'=\"refused\"",
+              "new": "ELSE /\\ stored'=stored \\cup {p} /\\ UNCHANGED effect /\\ last'=\"refused\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedStoresNothing"
+        },
+        {
+          "id": "DefaultDenyNamesPolicies",
+          "edits": [
+            {
+              "old": "determining'=IF forbids # {} THEN forbids ELSE permits",
+              "new": "determining'=IF forbids # {} THEN forbids ELSE IF permits # {} THEN permits ELSE stored",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DefaultDeny"
+        },
+        {
+          "id": "ForbidIgnoresSatisfaction",
+          "edits": [
+            {
+              "old": "forbids == {p \\in stored : effect[p]=\"Forbid\" /\\ st[p]=\"sat\"}",
+              "new": "forbids == {p \\in stored : effect[p]=\"Forbid\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DefaultDeny"
+        },
+        {
+          "id": "ErrorsNotReported",
+          "edits": [
+            {
+              "old": "/\\ errs'={p \\in stored : st[p]=\"err\"}",
+              "new": "/\\ errs'={}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ErrorsReported"
+        },
+        {
+          "id": "ForbidDenialUnnamed",
+          "edits": [
+            {
+              "old": "determining'=IF forbids # {} THEN forbids ELSE permits",
+              "new": "determining'=IF forbids # {} THEN {} ELSE permits",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ForbidsDetermine"
+        }
+      ]
+    },
+    {
+      "id": "PollyLexicons",
+      "model": "formal/PollyLexicons.tla",
+      "config": "formal/PollyLexicons.cfg",
+      "bounds": "Two Regions with two lexicon names each, two alphabets, a lexicon cap of one per Region, legacy rows from an earlier release present or absent at start-up, an allowed or denied caller, a valid or invalid document, a storage success or failure, delete and a refused synthesis request.",
+      "properties": [
+        "TypeOK",
+        "MigrationComplete",
+        "LegacyMoved",
+        "DerivedAttributes",
+        "RegionFrame",
+        "LexiconCap",
+        "RefusedFrame",
+        "NoSynthesis"
+      ],
+      "limits": "The finite model checks that refused writes change nothing, derived attributes follow the stored document, a write touches only its own Region, the per-Region cap holds, start-up migration moves every legacy row in one step, and synthesis never yields audio. It abstracts PLS parsing and its legacy and current rule sets, the 100-lexicon cap, HTTP, SQLite and the console, which native tests, SDK clients and the e2e script exercise.",
+      "source_scope": [
+        "internal/aws/catalog/polly_lexicons.go",
+        "internal/aws/catalog/services_ml.go",
+        "internal/aws/catalog/engine.go",
+        "tools/console/src/polly-lexicons.jsx",
+        "tools/console/src/polly-lexicons.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "PutIgnoringDeny",
+          "edits": [
+            {
+              "old": "okPut == auth=\"allow\" /\\ valid /\\ durable /\\ Room(r,n)",
+              "new": "okPut == valid /\\ durable /\\ Room(r,n)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "PutInvalidLexicon",
+          "edits": [
+            {
+              "old": "okPut == auth=\"allow\" /\\ valid /\\ durable /\\ Room(r,n)",
+              "new": "okPut == auth=\"allow\" /\\ durable /\\ Room(r,n)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "PutAfterStorageFailure",
+          "edits": [
+            {
+              "old": "okPut == auth=\"allow\" /\\ valid /\\ durable /\\ Room(r,n)",
+              "new": "okPut == auth=\"allow\" /\\ valid /\\ Room(r,n)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "PutBeyondLexiconCap",
+          "edits": [
+            {
+              "old": "okPut == auth=\"allow\" /\\ valid /\\ durable /\\ Room(r,n)",
+              "new": "okPut == auth=\"allow\" /\\ valid /\\ durable",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "LexiconCap"
+        },
+        {
+          "id": "StaleAttributesOnReplace",
+          "edits": [
+            {
+              "old": "Write(attrs,r,n,Alphabet(d))",
+              "new": "Write(attrs,r,n,IF store[r][n]=\"none\" THEN Alphabet(d) ELSE attrs[r][n])",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DerivedAttributes"
+        },
+        {
+          "id": "DeleteKeepsAttributes",
+          "edits": [
+            {
+              "old": "attrs'=IF okDelete THEN Write(attrs,r,n,\"none\") ELSE attrs",
+              "new": "attrs'=attrs",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DerivedAttributes"
+        },
+        {
+          "id": "DeleteIgnoringDeny",
+          "edits": [
+            {
+              "old": "okDelete == auth=\"allow\" /\\ durable",
+              "new": "okDelete == durable",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "SynthesizeProducesAudio",
+          "edits": [
+            {
+              "old": "audio'=\"none\" /\\ UNCHANGED",
+              "new": "audio'=\"mp3\" /\\ UNCHANGED",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoSynthesis"
+        },
+        {
+          "id": "WriteReachesOtherRegion",
+          "edits": [
+            {
+              "old": "Write(s,r,n,v) == [s EXCEPT ![r][n] = v]",
+              "new": "Write(s,r,n,v) == [x \\in Regions |-> [s[x] EXCEPT ![n] = v]]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionFrame"
+        },
+        {
+          "id": "MigrationKeepsLegacyRows",
+          "edits": [
+            {
+              "old": "legacy'=EmptyAll",
+              "new": "legacy'=legacy",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "LegacyMoved"
+        },
+        {
+          "id": "MigrationDropsRows",
+          "edits": [
+            {
+              "old": "/\\ store'=legacy /\\ attrs'=AttrsOf(legacy)",
+              "new": "/\\ store'=EmptyAll /\\ attrs'=EmptyAll",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "MigrationComplete"
+        }
+      ]
+    },
+    {
+      "id": "IncidentManagerRecords",
+      "model": "formal/IncidentManagerRecords.tla",
+      "config": "formal/IncidentManagerRecords.cfg",
+      "bounds": "One replication set with deletion protection, two incident slots, three dedupe choices (two shared strings and none), at most two timeline events on the first incident, an authorization-and-validation outcome for every request, and a reopen attempt.",
+      "properties": [
+        "TypeOK",
+        "NeedsReplicationSet",
+        "OneOpenPerDedupe",
+        "FailedWriteFrame",
+        "AbsorbedStartChangesNothing",
+        "ResolvedStaysResolved",
+        "DeleteClearsAllData",
+        "ProtectionSurvivesDelete",
+        "EventsNeedIncident"
+      ],
+      "limits": "The finite model checks the replication set prerequisite, deduplication into an open incident, that a resolved incident is never reopened, deletion protection, deletion of all data with the replication set, the timeline bound and unchanged state after a refused request. It abstracts the HTTP wire, SQLite, client tokens, related items, tags, pagination, the engine clock and the console, which native tests, SDK scripts and the panel unit test exercise.",
+      "source_scope": [
+        "internal/aws/catalog/ssm_incidents.go",
+        "internal/aws/catalog/ssm_incidents_test.go",
+        "internal/aws/catalog/services_ops.go",
+        "internal/aws/catalog/services_ops_test.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/ssm-incidents.json",
+        "internal/server/apidocs/catalog/ssm-incidents.json",
+        "internal/server/apidocs/catalog/index.json",
+        "test/e2e/catalog_fixtures/ssm-incidents.json",
+        "tools/console/src/incident-manager.jsx",
+        "tools/console/src/incident-manager.mjs",
+        "tools/console/src/catalog.jsx",
+        "tools/console/test/incident-manager.test.mjs",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "StartWithoutReplicationSet",
+          "edits": [
+            {
+              "old": "startOk == ok /\\ db.set /\\ (",
+              "new": "startOk == ok /\\ (",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NeedsReplicationSet"
+        },
+        {
+          "id": "SkipDeduplication",
+          "edits": [
+            {
+              "old": "dup == d # \"u\" /\\",
+              "new": "dup == FALSE /\\",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OneOpenPerDedupe"
+        },
+        {
+          "id": "AllowReopenAsSuccess",
+          "edits": [
+            {
+              "old": "[] k=\"reopen\" -> FALSE",
+              "new": "[] k=\"reopen\" -> ok",
+              "count": 1
+            },
+            {
+              "old": "[] k=\"reopen\" -> db",
+              "new": "[] k=\"reopen\" -> IF db.st1=\"resolved\" THEN [db EXCEPT !.st1=\"open\"] ELSE db",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ResolvedStaysResolved"
+        },
+        {
+          "id": "DeleteProtectedSet",
+          "edits": [
+            {
+              "old": "[] OTHER -> ok /\\ db.set /\\ ~db.prot",
+              "new": "[] OTHER -> ok /\\ db.set",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ProtectionSurvivesDelete"
+        },
+        {
+          "id": "KeepDataWhenSetDeleted",
+          "edits": [
+            {
+              "old": "[] OTHER -> Empty",
+              "new": "[] OTHER -> [Empty EXCEPT !.dd1=db.dd1]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeleteClearsAllData"
+        },
+        {
+          "id": "CommitRefusedStart",
+          "edits": [
+            {
+              "old": "[] k=\"start\" -> startOk",
+              "new": "[] k=\"start\" -> startOk \\/ ~ok",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NeedsReplicationSet"
+        },
+        {
+          "id": "ExceedEventBound",
+          "edits": [
+            {
+              "old": "db.ev<2",
+              "new": "db.ev<3",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        }
+      ]
+    },
+    {
+      "id": "ShieldProtectionGroups",
+      "model": "formal/ShieldProtectionGroups.tla",
+      "config": "formal/ShieldProtectionGroups.cfg",
+      "bounds": "One account with a subscription term that moves from locked to its last 30 days to over (and starts again when AutoRenew is on), two candidate resources of two types that start in a native store and can be deleted from it later, one protection group with three patterns, and one permit decision and one rule decision for every request.",
+      "properties": [
+        "TypeOK",
+        "ProtectionsNeedSubscription",
+        "CreatedOnlyForExisting",
+        "MembersAreProtected",
+        "DeletedOnlyAfterTerm",
+        "AutoRenewOnlyInWindow",
+        "RefusedFrame",
+        "ChangedOnlyWhileActive"
+      ],
+      "limits": "The finite model checks that protections and groups are created and changed only under an active subscription, including after a term ended without renewal and before DeleteSubscription (ChangedOnlyWhileActive checks a ghost record of the subscription state under each accepted creation or change; removing them needs none), that a protection is created only for a resource found in a native store at that moment (a later deletion of the resource leaves the protection, as documented), that the computed members follow from the protections that exist (MembersAreProtected restates that definition and is not an independent check), that a subscription is deleted only after its term and AutoRenew changes only in the last 30 days, and that a refused request changes nothing. It abstracts resource types beyond two, tags, pagination, limits and quotas, response team access, proactive engagement, the HTTP wire, SQLite, the length of a term, rows stored by the earlier generic implementation and the console. Native tests and SDK scripts exercise the wire and storage; the console panel has a unit test for its request helpers.",
+      "source_scope": [
+        "internal/aws/catalog/shield_state.go",
+        "internal/aws/catalog/shield_ops.go",
+        "internal/aws/catalog/shield_settings.go",
+        "internal/aws/catalog/shield_test.go",
+        "internal/aws/catalog/services_security.go",
+        "internal/aws/catalog/services_security_test.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/shield.json",
+        "internal/aws/shield_resource.go",
+        "internal/aws/shield_resource_test.go",
+        "internal/server/server.go",
+        "internal/server/apidocs/catalog/shield.json",
+        "internal/server/apidocs/catalog/index.json",
+        "test/e2e/shield_subscription.py",
+        "test/e2e/catalog_fixtures/shield.json",
+        "tools/console/src/shield-subscription.jsx",
+        "tools/console/src/shield-subscription.mjs",
+        "tools/console/src/catalog.jsx",
+        "tools/console/test/shield-subscription.test.mjs",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json",
+        "test/e2e/aws_catalog_fixtures.py"
+      ],
+      "mutants": [
+        {
+          "id": "ProtectWithoutSubscription",
+          "edits": [
+            {
+              "old": "valid == sub \\in Active /\\ r \\in native /\\ r \\notin prot",
+              "new": "valid == r \\in native /\\ r \\notin prot",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ProtectionsNeedSubscription"
+        },
+        {
+          "id": "ProtectMissingResource",
+          "edits": [
+            {
+              "old": "/\\ r \\in native /\\ r \\notin prot",
+              "new": "/\\ r \\notin prot",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CreatedOnlyForExisting"
+        },
+        {
+          "id": "CreateGroupWithoutSubscription",
+          "edits": [
+            {
+              "old": "valid == sub \\in Active /\\ Shape(p,t,m)",
+              "new": "valid == Shape(p,t,m)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ProtectionsNeedSubscription"
+        },
+        {
+          "id": "DeleteSubscriptionEarly",
+          "edits": [
+            {
+              "old": "LET valid == sub=\"over\"",
+              "new": "LET valid == sub \\in {\"window\",\"over\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeletedOnlyAfterTerm"
+        },
+        {
+          "id": "ArbitraryMembersWithoutProtection",
+          "edits": [
+            {
+              "old": "[] OTHER -> mem \\cap prot",
+              "new": "[] OTHER -> mem",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "MembersAreProtected"
+        },
+        {
+          "id": "ChangeAutoRenewEarly",
+          "edits": [
+            {
+              "old": "LET valid == sub=\"window\"",
+              "new": "LET valid == sub \\in {\"locked\",\"window\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AutoRenewOnlyInWindow"
+        },
+        {
+          "id": "ApplyDeniedRequest",
+          "edits": [
+            {
+              "old": "Apply(permit,valid) == permit /\\ valid",
+              "new": "Apply(permit,valid) == valid",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "KeepProtectionsAfterSubscriptionDelete",
+          "edits": [
+            {
+              "old": "auto, IF Apply(permit,valid) THEN {} ELSE prot,",
+              "new": "auto, prot,",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ProtectionsNeedSubscription"
+        },
+        {
+          "id": "ProtectAfterTermEnded",
+          "edits": [
+            {
+              "old": "valid == sub \\in Active /\\ r \\in native",
+              "new": "valid == sub # \"none\" /\\ r \\in native",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ChangedOnlyWhileActive"
+        },
+        {
+          "id": "UpdateGroupAfterTermEnded",
+          "edits": [
+            {
+              "old": "valid == sub \\in Active /\\ Shape(p,t,m)",
+              "new": "valid == (creating => sub \\in Active) /\\ Shape(p,t,m)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ChangedOnlyWhileActive"
+        },
+        {
+          "id": "CreateGroupAfterTermEnded",
+          "edits": [
+            {
+              "old": "valid == sub \\in Active /\\ Shape(p,t,m)",
+              "new": "valid == (IF creating THEN sub # \"none\" ELSE sub \\in Active) /\\ Shape(p,t,m)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ChangedOnlyWhileActive"
+        }
+      ]
+    },
+    {
+      "id": "ACMCertificates",
+      "model": "formal/ACMCertificates.tla",
+      "config": "formal/ACMCertificates.cfg",
+      "bounds": "One certificate and one Private CA authority whose state changes at any time (absent, pending, active or disabled). Request with or without an authority, import whose key, validity and encryption each match or not, get, export with a valid or invalid passphrase, and delete, each with three authorization decisions and a storage outcome.",
+      "properties": [
+        "TypeOK",
+        "KeyIffIssued",
+        "PrivateNeedsActiveAuthority",
+        "PublicNeverIssued",
+        "ImportChecked",
+        "GetOnlyIssued",
+        "ExportOnlyPrivate",
+        "DeleteRemovesKey",
+        "RefusalFrame"
+      ],
+      "limits": "The finite model checks which certificates hold a key, that a private certificate is signed only while its authority is ACTIVE, that a public request is never issued, that an import is accepted only when its key matches, it is valid and its key is unencrypted, that only a private certificate is exported and only encrypted, removal of the key with the certificate and refusal without change. It abstracts X.509 encoding, signatures, chains, key algorithms, passphrase characters, PBES2 encryption, validity periods, the certificate limit, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script, OpenSSL and the console helper test exercise.",
+      "source_scope": [
+        "internal/aws/catalog/acm_certificates.go",
+        "internal/aws/catalog/acm_certificates_test.go",
+        "internal/aws/catalog/services_security.go",
+        "internal/aws/catalog/services_security_test.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/acm.json",
+        "internal/server/apidocs/catalog/index.json",
+        "test/e2e/catalog_fixtures/acm.json",
+        "test/e2e/aws_catalog_fixtures.py",
+        "test/e2e/acm_certificates.py",
+        "tools/console/test/acm-certificate.test.mjs",
+        "tools/console/src/acm-certificate.jsx",
+        "tools/console/src/acm-certificate.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "IssueWithoutActiveAuthority",
+          "edits": [
+            {
+              "old": "CanRequest(withCA) == /\\ cert=\"none\" /\\ (withCA => auth=\"active\")",
+              "new": "CanRequest(withCA) == /\\ cert=\"none\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PrivateNeedsActiveAuthority"
+        },
+        {
+          "id": "IssueFromPendingAuthority",
+          "edits": [
+            {
+              "old": "(withCA => auth=\"active\")",
+              "new": "(withCA => auth \\in {\"active\",\"pending\"})",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PrivateNeedsActiveAuthority"
+        },
+        {
+          "id": "PublicRequestHoldsKey",
+          "edits": [
+            {
+              "old": "/\\ key'=IF doRequest /\\ withCA THEN \"held\" ELSE key",
+              "new": "/\\ key'=IF doRequest THEN \"held\" ELSE key",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "KeyIffIssued"
+        },
+        {
+          "id": "PublicRequestIsSigned",
+          "edits": [
+            {
+              "old": "/\\ signed'=IF doRequest /\\ withCA THEN auth ELSE signed",
+              "new": "/\\ signed'=IF doRequest THEN auth ELSE signed",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PublicNeverIssued"
+        },
+        {
+          "id": "ImportMismatchedKey",
+          "edits": [
+            {
+              "old": "CanImport(m,v,e) == cert=\"none\" /\\ m /\\ v /\\ ~e",
+              "new": "CanImport(m,v,e) == cert=\"none\" /\\ v /\\ ~e",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ImportChecked"
+        },
+        {
+          "id": "ImportInvalidCertificate",
+          "edits": [
+            {
+              "old": "CanImport(m,v,e) == cert=\"none\" /\\ m /\\ v /\\ ~e",
+              "new": "CanImport(m,v,e) == cert=\"none\" /\\ m /\\ ~e",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ImportChecked"
+        },
+        {
+          "id": "ImportEncryptedKey",
+          "edits": [
+            {
+              "old": "CanImport(m,v,e) == cert=\"none\" /\\ m /\\ v /\\ ~e",
+              "new": "CanImport(m,v,e) == cert=\"none\" /\\ m /\\ v",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ImportChecked"
+        },
+        {
+          "id": "ImportWithoutKey",
+          "edits": [
+            {
+              "old": "/\\ key'=IF doImport THEN \"held\" ELSE key",
+              "new": "/\\ key'=key",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "KeyIffIssued"
+        },
+        {
+          "id": "GetPendingCertificate",
+          "edits": [
+            {
+              "old": "CanGet == cert \\in {\"private\",\"imported\"}",
+              "new": "CanGet == cert # \"none\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "GetOnlyIssued"
+        },
+        {
+          "id": "ExportImportedCertificate",
+          "edits": [
+            {
+              "old": "CanExport(p) == cert=\"private\" /\\ p",
+              "new": "CanExport(p) == cert \\in {\"private\",\"imported\"} /\\ p",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExportOnlyPrivate"
+        },
+        {
+          "id": "ExportPublicRequest",
+          "edits": [
+            {
+              "old": "CanExport(p) == cert=\"private\" /\\ p",
+              "new": "CanExport(p) == cert # \"none\" /\\ p",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExportOnlyPrivate"
+        },
+        {
+          "id": "ExportWithoutEncryption",
+          "edits": [
+            {
+              "old": "/\\ out'=IF d=\"allow\" /\\ CanExport(p) THEN \"encrypted\" ELSE \"none\"",
+              "new": "/\\ out'=IF d=\"allow\" /\\ CanExport(p) THEN \"plain\" ELSE \"none\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExportOnlyPrivate"
+        },
+        {
+          "id": "KeepKeyAfterDelete",
+          "edits": [
+            {
+              "old": "/\\ key'=IF doDelete THEN \"none\" ELSE key",
+              "new": "/\\ key'=key",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "KeyIffIssued"
+        },
+        {
+          "id": "RequestAfterExplicitDeny",
+          "edits": [
+            {
+              "old": "LET doRequest == d=\"allow\" /\\ durable /\\ CanRequest(withCA)",
+              "new": "LET doRequest == durable /\\ CanRequest(withCA)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalFrame"
+        },
+        {
+          "id": "ImportOnImplicitDeny",
+          "edits": [
+            {
+              "old": "LET doImport == d=\"allow\" /\\ durable /\\ CanImport(m,v,e)",
+              "new": "LET doImport == d # \"deny\" /\\ durable /\\ CanImport(m,v,e)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalFrame"
+        },
+        {
+          "id": "DeleteAfterStorageFailure",
+          "edits": [
+            {
+              "old": "LET doDelete == d=\"allow\" /\\ durable /\\ CanDelete",
+              "new": "LET doDelete == d=\"allow\" /\\ CanDelete",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalFrame"
+        }
+      ]
     }
   ]
 }
