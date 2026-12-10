@@ -9512,6 +9512,45 @@ REQUIRED_SOURCE_SCOPES['SavingsPlanPurchase'] = {
     'tools/console/test/savings-plans.test.mjs',
 }
 
+
+# Managed Service for Prometheus: refused writes, sample age and out-of-order window, definition exclusivity and workspace cascade.
+BASE_MODELS.add('ManagedPrometheusWorkspace')
+BASE_INVARIANTS['ManagedPrometheusWorkspace'] = {
+    'TypeOK',
+    'RefusedChangesNothing',
+    'AuthorizedChanges',
+    'NoOrphans',
+    'SampleWindow',
+    'DefinitionExclusive',
+}
+REQUIRED_MUTANTS['ManagedPrometheusWorkspace'] = {
+    'DropWriteAuthorization',
+    'IgnoreOutOfOrderWindow',
+    'AcceptOldSamples',
+    'StoreRefusedWrite',
+    'WriteAfterWorkspaceDeletion',
+    'KeepSamplesOnDelete',
+    'KeepDefinitionOnDelete',
+    'CreateOverExistingDefinition',
+    'PutWithoutDefinition',
+    'UnknownDefinitionState',
+}
+REQUIRED_SOURCE_SCOPES['ManagedPrometheusWorkspace'] = {
+    'internal/aws/catalog/amp.go',
+    'internal/aws/catalog/amp_data.go',
+    'internal/aws/catalog/amp_promql.go',
+    'internal/aws/catalog/amp_write.go',
+    'internal/aws/catalog/amp_test.go',
+    'internal/aws/catalog/amp_promql_test.go',
+    'internal/aws/catalog/models/amp.json',
+    'test/e2e/catalog_fixtures/amp.json',
+    'test/e2e/amp_workspace.py',
+    'tools/console/src/amp-workspace.jsx',
+    'tools/console/src/amp-workspace.mjs',
+    'tools/console/test/amp-workspace.test.mjs',
+}
+
+
 BASE_MODELS.add('ManagedFlinkApplications')
 BASE_INVARIANTS['ManagedFlinkApplications'] = {
     'TypeOK',

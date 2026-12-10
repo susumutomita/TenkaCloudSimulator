@@ -55532,6 +55532,147 @@
           "expect_invariant": "MemberQuota"
         }
       ]
+    },
+    {
+      "id": "ManagedPrometheusWorkspace",
+      "model": "formal/ManagedPrometheusWorkspace.tla",
+      "config": "formal/ManagedPrometheusWorkspace.cfg",
+      "bounds": "One workspace in one Region, one series, sample timestamps and a clock in 0..3 with a two-step age bound and a one-step out-of-order window, alert manager definition create, put and delete, workspace deletion, and an allowed or denied decision and a valid or invalid input on every call.",
+      "properties": [
+        "TypeOK",
+        "RefusedChangesNothing",
+        "AuthorizedChanges",
+        "NoOrphans",
+        "SampleWindow",
+        "DefinitionExclusive"
+      ],
+      "limits": "The finite model checks that refused calls change nothing, only authorized calls change state, samples respect the age bound and the out-of-order window, a definition is created only once and replaced or deleted only when it exists, and workspace deletion leaves no definition or samples. It abstracts the snappy and protobuf wire, label validation, the PromQL subset, rule replay, SQLite and the console, which are exercised by native Go tests and the boto3 script.",
+      "source_scope": [
+        "internal/aws/catalog/amp.go",
+        "internal/aws/catalog/amp_data.go",
+        "internal/aws/catalog/amp_promql.go",
+        "internal/aws/catalog/amp_write.go",
+        "internal/aws/catalog/amp_test.go",
+        "internal/aws/catalog/amp_promql_test.go",
+        "internal/aws/catalog/models/amp.json",
+        "test/e2e/catalog_fixtures/amp.json",
+        "test/e2e/amp_workspace.py",
+        "tools/console/src/amp-workspace.jsx",
+        "tools/console/src/amp-workspace.mjs",
+        "tools/console/test/amp-workspace.test.mjs"
+      ],
+      "mutants": [
+        {
+          "id": "DropWriteAuthorization",
+          "edits": [
+            {
+              "old": "ws /\\ allowed /\\ ts + MaxAge",
+              "new": "ws /\\ TRUE /\\ ts + MaxAge",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AuthorizedChanges"
+        },
+        {
+          "id": "IgnoreOutOfOrderWindow",
+          "edits": [
+            {
+              "old": "ts + Window >= Newest(samples)",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SampleWindow"
+        },
+        {
+          "id": "AcceptOldSamples",
+          "edits": [
+            {
+              "old": "ts + MaxAge >= now",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SampleWindow"
+        },
+        {
+          "id": "StoreRefusedWrite",
+          "edits": [
+            {
+              "old": "samples' = IF ok THEN samples \\cup {ts} ELSE samples",
+              "new": "samples' = samples \\cup {ts}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedChangesNothing"
+        },
+        {
+          "id": "WriteAfterWorkspaceDeletion",
+          "edits": [
+            {
+              "old": "LET ok == ws /\\ allowed /\\ ts",
+              "new": "LET ok == TRUE /\\ allowed /\\ ts",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoOrphans"
+        },
+        {
+          "id": "KeepSamplesOnDelete",
+          "edits": [
+            {
+              "old": "samples' = IF ok THEN {} ELSE samples",
+              "new": "samples' = samples",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoOrphans"
+        },
+        {
+          "id": "KeepDefinitionOnDelete",
+          "edits": [
+            {
+              "old": "def' = IF ok THEN \"none\" ELSE def",
+              "new": "def' = def",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoOrphans"
+        },
+        {
+          "id": "CreateOverExistingDefinition",
+          "edits": [
+            {
+              "old": "CASE op = \"create\" -> def = \"none\"",
+              "new": "CASE op = \"create\" -> TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DefinitionExclusive"
+        },
+        {
+          "id": "PutWithoutDefinition",
+          "edits": [
+            {
+              "old": "[] OTHER -> def # \"none\"",
+              "new": "[] OTHER -> TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DefinitionExclusive"
+        },
+        {
+          "id": "UnknownDefinitionState",
+          "edits": [
+            {
+              "old": "[] op = \"put\" -> \"v2\"",
+              "new": "[] op = \"put\" -> \"v3\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        }
+      ]
     }
   ]
 }
