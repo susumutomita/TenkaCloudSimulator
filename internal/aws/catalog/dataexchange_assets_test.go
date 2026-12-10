@@ -1230,4 +1230,88 @@ func TestDataExchangeBudgetIsPerRegion(t *testing.T) {
 	if len(e.call("GET", g.assetsPath(), nil, tokyo).body["Assets"].([]any)) != 1 {
 		t.Fatal("a full Region blocked another Region's import")
 	}
+	// Nor do the Tokyo asset's bytes take room here: with room for exactly one
+	// more job in us-east-1, the job still fits to the byte.
+	inject(t, e.h.db, "DELETE FROM aws_dx_jobs WHERE id='"+strings.Repeat("e", 32)+"'")
+	need := e.jobCharge(f.importDetails("k"))
+	e.fillTo("us-east-1", arn, strings.Repeat("e", 32), need)
+	e.job(f.importDetails("k"))
+	if e.spent("us-east-1") != dxRegionBytes {
+		t.Fatalf("us-east-1 budget used %d of %d", e.spent("us-east-1"), dxRegionBytes)
+	}
+}
+
+// The budget charges stored job text by its bytes, not its characters: with
+// room for one more job less one byte, a stored job whose details, and after
+// it fails its errors, hold 500 two-byte characters leaves no room for it.
+func TestDataExchangeBudgetChargesMultiByteJobTextInBytes(t *testing.T) {
+	e := newDX(t)
+	f := e.fixture()
+	multi := e.job(f.importDetails(strings.Repeat("é", 500)))
+	var arn string
+	var chars, size int64
+	if err := e.h.db.QueryRow("SELECT revision,length(details),length(CAST(details AS BLOB)) FROM aws_dx_jobs WHERE id=?", multi).Scan(&arn, &chars, &size); err != nil || size-chars != 500 {
+		t.Fatalf("details of %d bytes and %d characters %v", size, chars, err)
+	}
+	need := e.jobCharge(f.importDetails("tiny"))
+	boundary := func(stage string) {
+		t.Helper()
+		filler := strings.Repeat("f", 32)
+		e.fillTo("us-east-1", arn, filler, need-1)
+		e.unchanged(stage+": one byte short", func() reply { return e.api("POST", "/v1/jobs", f.importDetails("tiny")) }, 400, "ValidationException")
+		e.fillTo("us-east-1", arn, filler, need)
+		id := e.job(f.importDetails("tiny"))
+		if e.spent("us-east-1") != dxRegionBytes {
+			t.Fatalf("%s: budget used %d of %d", stage, e.spent("us-east-1"), dxRegionBytes)
+		}
+		inject(t, e.h.db, "DELETE FROM aws_dx_jobs WHERE id IN ('"+id+"','"+filler+"')")
+	}
+	boundary("multi-byte details")
+	// Started without its object, the job fails with errors that quote the key.
+	e.ok("PATCH", "/v1/jobs/"+multi, nil, 202)
+	if err := e.h.db.QueryRow("SELECT length(errors),length(CAST(errors AS BLOB)) FROM aws_dx_jobs WHERE id=? AND state='ERROR'", multi).Scan(&chars, &size); err != nil || size-chars < 500 {
+		t.Fatalf("errors of %d bytes and %d characters %v", size, chars, err)
+	}
+	boundary("multi-byte errors")
+}
+
+// spent is a Region's charge as the budget documents it: its asset bytes, plus
+// for each of its jobs the bytes of the details and either the error reserve
+// (WAITING) or the bytes of the stored errors.
+func (e *dxEnv) spent(region string) int64 {
+	e.t.Helper()
+	var n int64
+	if err := e.h.db.QueryRow(`SELECT
+ (SELECT coalesce(sum(a.size),0) FROM aws_dx_assets a JOIN aws_catalog_resources r ON r.arn=a.revision WHERE r.region=?)
+ +(SELECT coalesce(sum(length(CAST(details AS BLOB))+CASE WHEN state='WAITING' THEN ? ELSE length(CAST(errors AS BLOB)) END),0) FROM aws_dx_jobs WHERE region=?)`,
+		region, dxJobErrorReserve, region).Scan(&n); err != nil {
+		e.t.Fatal(err)
+	}
+	return n
+}
+
+// jobCharge is what a WAITING job created with body is charged in us-east-1.
+// It creates the job to measure it and deletes it again.
+func (e *dxEnv) jobCharge(body map[string]any) int64 {
+	e.t.Helper()
+	id := e.job(body)
+	var n int64
+	if err := e.h.db.QueryRow("SELECT length(CAST(details AS BLOB)) FROM aws_dx_jobs WHERE id=?", id).Scan(&n); err != nil {
+		e.t.Fatal(err)
+	}
+	inject(e.t, e.h.db, "DELETE FROM aws_dx_jobs WHERE id='"+id+"'")
+	return n + dxJobErrorReserve
+}
+
+// fillTo leaves exactly room bytes of a Region's budget free by (re)writing
+// the ASCII details of one injected WAITING job of the given revision.
+func (e *dxEnv) fillTo(region, revisionARN, id string, room int64) {
+	e.t.Helper()
+	inject(e.t, e.h.db, "DELETE FROM aws_dx_jobs WHERE id='"+id+"'")
+	filler := dxRegionBytes - e.spent(region) - room - dxJobErrorReserve
+	if filler < 0 {
+		e.t.Fatalf("no room for a filler: %d", filler)
+	}
+	inject(e.t, e.h.db, fmt.Sprintf("INSERT INTO aws_dx_jobs(id,region,revision,dataset,revid,type,state,details,errors,created_ms,updated_ms) VALUES('%s','%s','%s','d','r','IMPORT_ASSETS_FROM_S3','WAITING',printf('%%.*c',%d,'x'),'[]',%d,%d)",
+		id, region, revisionARN, filler, e.h.now.UnixMilli(), e.h.now.UnixMilli()))
 }

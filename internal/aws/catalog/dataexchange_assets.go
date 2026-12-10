@@ -13,8 +13,10 @@ import (
 
 // AWS Data Exchange assets and S3 jobs. Data sets and revisions stay generic
 // catalog rows; assets and jobs live in two tables whose rows are tied to a
-// revision row by a foreign key, so deleting a revision or data set removes
-// them in the same transaction and a re-created revision inherits nothing.
+// revision row by a foreign key, so deleting a revision removes them in the
+// same transaction and a re-created revision inherits nothing. A data set that
+// still has revisions cannot be deleted, so its assets and jobs are always
+// removed with their revision first.
 //
 // Simulator limits (the AWS quotas are 100 assets per job, 10,000 per revision
 // and 100 GB per asset): 1-4 assets per job, 1 MiB per asset, 32 assets and 64
