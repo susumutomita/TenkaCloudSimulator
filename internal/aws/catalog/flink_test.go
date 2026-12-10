@@ -737,3 +737,63 @@ func TestFlinkACanceledRequestChangesNothing(t *testing.T) {
 		t.Fatalf("a canceled update must not commit: %d", recorder.Code)
 	}
 }
+
+func TestFlinkRefusesRuntimesAwsNoLongerCreates(t *testing.T) {
+	f := newFlinkTest(t)
+	before := f.dump()
+	for _, runtime := range []string{"SQL-1_0", "FLINK-1_6", "FLINK-1_8", "FLINK-1_11"} {
+		refused := f.create("old", map[string]any{"RuntimeEnvironment": runtime})
+		expect(t, refused, 400, "UnsupportedOperationException")
+		if !strings.Contains(refused.raw, runtime) || !strings.Contains(refused.raw, "20") {
+			t.Fatalf("the refusal must name the runtime and the documented date: %s", refused.raw)
+		}
+	}
+	if f.dump() != before {
+		t.Fatal("a refused runtime changed state")
+	}
+	for _, runtime := range []string{"FLINK-1_13", "FLINK-1_15", "FLINK-1_18", "FLINK-1_19", "FLINK-1_20", "ZEPPELIN-FLINK-3_0"} {
+		expect(t, f.create("ok-"+strings.ToLower(strings.ReplaceAll(runtime, "_", "-")), map[string]any{"RuntimeEnvironment": runtime}), 200, "")
+	}
+}
+
+// A SQL application cannot be created any more, but a stored one must still
+// answer: the version operations refuse it as the model says, and every other
+// operation reads it.
+func TestFlinkVersionOperationsRefuseAStoredSQLApplication(t *testing.T) {
+	f := newFlinkTest(t)
+	arn := f.arn("legacy-sql")
+	inject(t, f.db,
+		`INSERT INTO aws_flink_applications(arn,region,name,description,runtime,mode,version,created_ms,tags,seq) VALUES('`+arn+`','us-east-1','legacy-sql',NULL,'SQL-1_0',NULL,1,1000,'{}',900)`,
+		`INSERT INTO aws_flink_versions(arn,version,role,created_ms) VALUES('`+arn+`',1,'`+flinkRole+`',1000)`)
+	before := f.dump()
+	if got := f.detail(f.call("DescribeApplication", map[string]any{"ApplicationName": "legacy-sql"})); got["RuntimeEnvironment"] != "SQL-1_0" {
+		t.Fatalf("a stored SQL application stays readable: %v", got)
+	}
+	expect(t, f.call("DescribeApplicationVersion", map[string]any{"ApplicationName": "legacy-sql", "ApplicationVersionId": 1}), 400, "UnsupportedOperationException")
+	expect(t, f.call("ListApplicationVersions", map[string]any{"ApplicationName": "legacy-sql"}), 400, "UnsupportedOperationException")
+	if f.dump() != before {
+		t.Fatal("refused version operations changed state")
+	}
+	// A Flink application beside it is unaffected.
+	expect(t, f.create("flink", nil), 200, "")
+	expect(t, f.call("ListApplicationVersions", map[string]any{"ApplicationName": "flink"}), 200, "")
+}
+
+// SDKs send CreateTimestamp as whole epoch seconds. With an engine clock that
+// has milliseconds the stored stamp is not a whole second, so comparing at
+// millisecond resolution would refuse every SDK delete.
+func TestFlinkDeleteMatchesTheCreateTimestampAtSecondResolution(t *testing.T) {
+	f := newFlinkTest(t)
+	f.now = f.now.Add(789 * time.Millisecond)
+	d := f.detail(f.create("millis", nil))
+	exact, _ := d["CreateTimestamp"].(json.Number).Float64()
+	if exact == float64(int64(exact)) {
+		t.Fatalf("the clock must give a fractional stamp: %v", exact)
+	}
+	whole := int64(exact)
+	expect(t, f.call("DeleteApplication", map[string]any{"ApplicationName": "millis", "CreateTimestamp": whole + 1}), 400, "ConcurrentModificationException")
+	expect(t, f.call("DeleteApplication", map[string]any{"ApplicationName": "millis", "CreateTimestamp": whole - 1}), 400, "ConcurrentModificationException")
+	expect(t, f.call("DeleteApplication", map[string]any{"ApplicationName": "millis", "CreateTimestamp": whole}), 200, "")
+	d = f.detail(f.create("millis", nil))
+	expect(t, f.call("DeleteApplication", map[string]any{"ApplicationName": "millis", "CreateTimestamp": d["CreateTimestamp"]}), 200, "")
+}

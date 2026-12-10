@@ -38334,7 +38334,7 @@
       "format": "esm"
     },
     "src/flink-applications.mjs": {
-      "bytes": 4600,
+      "bytes": 4740,
       "imports": [],
       "format": "esm"
     },
@@ -45925,7 +45925,7 @@
           "bytesInOutput": 5842
         },
         "src/flink-applications.mjs": {
-          "bytesInOutput": 2472
+          "bytesInOutput": 2425
         },
         "src/wellarchitected-review.jsx": {
           "bytesInOutput": 12271
@@ -46195,7 +46195,7 @@
           "bytesInOutput": 10103
         }
       },
-      "bytes": 3597735
+      "bytes": 3597688
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

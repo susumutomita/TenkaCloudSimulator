@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"regexp"
 	"sort"
+	"strings"
 	"time"
 )
 
@@ -35,10 +36,11 @@ const (
 	flinkMaxTags = 50
 	// Largest ApplicationVersionId the official model allows.
 	flinkMaxVersionID = 999999999
-	// Simulator choices the documentation leaves open, reported in Bounds.
+	// The documented quota of applications per Region in an account.
 	flinkMaxApplications = 100
-	flinkMaxVersions     = 1000
-	flinkDefaultPage     = 50
+	// Simulator choices the documentation leaves open, reported in Bounds.
+	flinkMaxVersions = 1000
+	flinkDefaultPage = 50
 )
 
 var flinkARNText = regexp.MustCompile(`^arn:aws:kinesisanalytics:([a-z0-9-]+):([0-9]{12}):(application|snapshot)/([a-zA-Z0-9_.-]+)$`)
@@ -92,7 +94,19 @@ const flinkNoConfig = "the simulator stores only the application name, descripti
 // flinkCheckCreate and flinkCheckUpdate hold the input-only refusals. They run
 // before authorization and read no state.
 func flinkCheckCreate(input map[string]any) error {
+	if runtime, _ := input["RuntimeEnvironment"].(string); flinkClosedRuntimes[runtime] != "" {
+		return flinkUnsupported("RuntimeEnvironment %s cannot be used for a new application: %s.", runtime, flinkClosedRuntimes[runtime])
+	}
 	return flinkRefuse(input, flinkNoConfig, "ApplicationConfiguration", "CloudWatchLoggingOptions")
+}
+
+// flinkClosedRuntimes are runtimes the pinned model lists but AWS no longer
+// accepts for a new application, each with the documented reason and date.
+var flinkClosedRuntimes = map[string]string{
+	"SQL-1_0":    "AWS stopped creating Kinesis Data Analytics SQL applications on 2025-10-15 and deletes them from 2026-01-27",
+	"FLINK-1_6":  "AWS stopped creating applications for Apache Flink 1.6, 1.8 and 1.11 on 2024-11-05",
+	"FLINK-1_8":  "AWS stopped creating applications for Apache Flink 1.6, 1.8 and 1.11 on 2024-11-05",
+	"FLINK-1_11": "AWS stopped creating applications for Apache Flink 1.6, 1.8 and 1.11 on 2024-11-05",
 }
 
 func flinkCheckUpdate(input map[string]any) error {
@@ -106,6 +120,15 @@ func flinkCheckUpdate(input map[string]any) error {
 	}
 	if _, ok := input["CurrentApplicationVersionId"]; !ok {
 		return flinkInvalid("CurrentApplicationVersionId is required: the simulator issues no ConditionalToken.")
+	}
+	return nil
+}
+
+// flinkVersionable refuses the version operations for a SQL application: the
+// model says they are supported only for Managed Service for Apache Flink.
+func flinkVersionable(a flinkApp) error {
+	if strings.HasPrefix(a.Runtime, "SQL-") {
+		return flinkUnsupported("Application versions are supported only for Managed Service for Apache Flink, not for the SQL runtime %s.", a.Runtime)
 	}
 	return nil
 }
@@ -416,6 +439,9 @@ func (q *request) flinkDescribeVersion(arn string) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := flinkVersionable(a); err != nil {
+		return nil, err
+	}
 	var role string
 	var versioned int64
 	err = q.e.store.db.QueryRowContext(q.ctx, "SELECT role,created_ms FROM aws_flink_versions WHERE arn=? AND version=?", arn, id).Scan(&role, &versioned)
@@ -431,6 +457,9 @@ func (q *request) flinkDescribeVersion(arn string) (map[string]any, error) {
 func (q *request) flinkVersions(arn string) (map[string]any, error) {
 	a, err := q.flinkLoad(q.e.store.db, arn)
 	if err != nil {
+		return nil, err
+	}
+	if err := flinkVersionable(a); err != nil {
 		return nil, err
 	}
 	limit, after, err := q.flinkPage(a.Name)

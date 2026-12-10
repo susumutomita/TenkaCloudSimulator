@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {createInput, deleteApplication, errorMessage, flinkCall, flinkOperations, flinkPages, flinkPanel, readBody, updateRole, validApplicationName, validRole} from '../src/flink-applications.mjs';
+import {createInput, deleteApplication, errorMessage, flinkCall, flinkOperations, flinkPages, flinkRuntimes, flinkPanel, readBody, updateRole, validApplicationName, validRole} from '../src/flink-applications.mjs';
 
 // A fake request that records calls and answers from a script.
 function fake(answers) {
@@ -31,6 +31,10 @@ test('names and roles follow the official patterns', () => {
   assert.deepEqual(createInput('a', 'FLINK-1_20', ' arn:aws:iam::000000000000:role/r '), {ApplicationName: 'a', RuntimeEnvironment: 'FLINK-1_20', ServiceExecutionRole: 'arn:aws:iam::000000000000:role/r'});
   assert.throws(() => createInput('a b', 'FLINK-1_20', 'arn:x'));
   assert.throws(() => createInput('a', 'FLINK-9', 'arn:x'));
+  for (const closed of ['SQL-1_0', 'FLINK-1_6', 'FLINK-1_8', 'FLINK-1_11']) {
+    assert.equal(flinkRuntimes.includes(closed), false, closed);
+    assert.throws(() => createInput('a', closed, 'arn:aws:iam::000000000000:role/r'), /Unknown runtime/, closed);
+  }
   assert.throws(() => createInput('a', 'FLINK-1_20', 'x'));
 });
 

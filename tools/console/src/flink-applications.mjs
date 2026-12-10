@@ -3,7 +3,9 @@
 // READY and Start, Stop and the snapshot operations are not offered.
 export const flinkTarget = 'KinesisAnalytics_20180523';
 export const flinkOperations = ['CreateApplication', 'DescribeApplication', 'ListApplications', 'UpdateApplication', 'DeleteApplication', 'ListApplicationVersions'];
-export const flinkRuntimes = ['FLINK-1_20', 'FLINK-1_19', 'FLINK-1_18', 'FLINK-1_15', 'FLINK-1_13', 'FLINK-1_11', 'FLINK-1_8', 'FLINK-1_6', 'ZEPPELIN-FLINK-3_0', 'ZEPPELIN-FLINK-2_0', 'ZEPPELIN-FLINK-1_0', 'SQL-1_0'];
+// SQL-1_0, FLINK-1_6, FLINK-1_8 and FLINK-1_11 cannot be created any more (AWS closed them on
+// 2025-10-15 and 2024-11-05), so the simulator refuses them and the panel does not offer them.
+export const flinkRuntimes = ['FLINK-1_20', 'FLINK-1_19', 'FLINK-1_18', 'FLINK-1_15', 'FLINK-1_13', 'ZEPPELIN-FLINK-3_0', 'ZEPPELIN-FLINK-2_0', 'ZEPPELIN-FLINK-1_0'];
 const applicationName = /^[a-zA-Z0-9_.-]{1,128}$/;
 const roleArn = /^arn:.{1,2044}$/;
 const maxPages = 200;

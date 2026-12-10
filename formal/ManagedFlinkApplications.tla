@@ -35,12 +35,12 @@ TypeOK == /\ ver \in [Regions -> VersionIds] /\ hist \in [Regions -> SUBSET (1..
           /\ phase \in {"ready","finished"} /\ permit \in BOOLEAN /\ stamped \in BOOLEAN
 FailedWriteFrame == (phase="finished" /\ ~permit) => (ver=prior /\ hist=priorHist)
 PeerFrame == phase="finished" => \A q \in Regions \ {target} : ver[q]=prior[q] /\ hist[q]=priorHist[q]
-StaleNeverCommits == (phase="finished" /\ permit /\ op="update") => given=prior[target]
+StaleNeverCommits == (phase="finished" /\ op="update" /\ given # prior[target]) => ver[target]=prior[target]
 CreateStartsAtOne == (phase="finished" /\ permit /\ op="create") =>
                        (prior[target]=0 /\ ver[target]=1 /\ hist[target]={1})
 UpdateAdvancesByOne == (phase="finished" /\ permit /\ op="update") =>
                          (ver[target]=prior[target]+1 /\ hist[target]=priorHist[target] \union {ver[target]})
-DeleteNeedsMatchingStamp == (phase="finished" /\ permit /\ op="delete") => stamped
+DeleteNeedsMatchingStamp == (phase="finished" /\ op="delete" /\ ~stamped) => ver[target]=prior[target]
 DeleteRemovesVersions == (phase="finished" /\ permit /\ op="delete") => (ver[target]=0 /\ hist[target]={})
 VersionsContiguous == \A r \in Regions : hist[r]=Upto(ver[r])
 =============================================================================
