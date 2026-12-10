@@ -54606,6 +54606,151 @@
           "expect_invariant": "ActivityTokenSingleUse"
         }
       ]
+    },
+    {
+      "id": "FraudDetectorVersions",
+      "model": "formal/FraudDetectorVersions.tla",
+      "config": "formal/FraudDetectorVersions.cfg",
+      "bounds": "One detector in one Region, two rule versions in a fixed order, two detector versions with either rule execution mode, an allowed or refused outcome for every write, every status change request, deletion of rules and versions, and a prediction over every combination of matching rules.",
+      "properties": [
+        "TypeOK",
+        "OneActive",
+        "HeldRulesExist",
+        "VersionHasRule",
+        "DocumentedStatusChange",
+        "ActiveVersionKept",
+        "RefusedWriteFrame",
+        "EvaluatedRulesExist",
+        "FirstMatchedStops",
+        "AllMatchedComplete"
+      ],
+      "limits": "The finite model checks the single ACTIVE version, the documented status changes, the deletion guards of rule versions and detector versions, the frame of a refused write and the selection of matched rules by execution mode. It abstracts the rule expression language, event types, variables, outcomes, models, Regions, IAM resources, the HTTP wire and SQLite, which are exercised by native tests and SDK clients; it is not a proof of the Go code.",
+      "source_scope": [
+        "internal/aws/catalog/fraud_detector.go",
+        "internal/aws/catalog/fraud_expression.go",
+        "internal/aws/catalog/fraud_detector_test.go",
+        "internal/aws/catalog/fraud_expression_test.go",
+        "internal/aws/catalog/services_ml2.go",
+        "internal/aws/catalog/services_ml2_test.go",
+        "internal/aws/catalog/models/frauddetector.json",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/openapi.go",
+        "test/e2e/catalog_fixtures/frauddetector.json",
+        "test/e2e/frauddetector_rules.py"
+      ],
+      "mutants": [
+        {
+          "id": "KeepPreviousActiveVersion",
+          "edits": [
+            {
+              "old": "IF to=\"ACTIVE\" /\\ status[w]=\"ACTIVE\" THEN \"INACTIVE\" ELSE status[w]",
+              "new": "status[w]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OneActive"
+        },
+        {
+          "id": "DeleteHeldRule",
+          "edits": [
+            {
+              "old": "r \\in rules /\\ ~Held(r)",
+              "new": "r \\in rules",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "HeldRulesExist"
+        },
+        {
+          "id": "ActivateWithoutRules",
+          "edits": [
+            {
+              "old": "(to=\"ACTIVE\" => uses[v] \\subseteq rules)",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "HeldRulesExist"
+        },
+        {
+          "id": "CreateEmptyVersion",
+          "edits": [
+            {
+              "old": "S # {} /\\ S \\subseteq rules",
+              "new": "S \\subseteq rules",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "VersionHasRule"
+        },
+        {
+          "id": "DraftToInactive",
+          "edits": [
+            {
+              "old": "<<\"DRAFT\",\"ACTIVE\">>,<<\"ACTIVE\",\"INACTIVE\">>,<<\"INACTIVE\",\"ACTIVE\">>}\n      ok ==",
+              "new": "<<\"DRAFT\",\"ACTIVE\">>,<<\"DRAFT\",\"INACTIVE\">>,<<\"ACTIVE\",\"INACTIVE\">>,<<\"INACTIVE\",\"ACTIVE\">>}\n      ok ==",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DocumentedStatusChange"
+        },
+        {
+          "id": "DeleteActiveVersion",
+          "edits": [
+            {
+              "old": "status[v] \\in {\"DRAFT\",\"INACTIVE\"}",
+              "new": "status[v] # \"absent\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ActiveVersionKept"
+        },
+        {
+          "id": "CommitRefusedWrite",
+          "edits": [
+            {
+              "old": "rules'=(IF ok THEN r2 ELSE rules)",
+              "new": "rules'=r2",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedWriteFrame"
+        },
+        {
+          "id": "EvaluateMissingRule",
+          "edits": [
+            {
+              "old": "/\\ status[v] # \"absent\" /\\ uses[v] \\subseteq rules",
+              "new": "/\\ status[v] # \"absent\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "EvaluatedRulesExist"
+        },
+        {
+          "id": "FirstMatchedReturnsAll",
+          "edits": [
+            {
+              "old": "IF mode[v]=\"FIRST_MATCHED\" THEN {Min(hit)} ELSE hit",
+              "new": "hit",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FirstMatchedStops"
+        },
+        {
+          "id": "AllMatchedStopsAtFirst",
+          "edits": [
+            {
+              "old": "IF mode[v]=\"FIRST_MATCHED\" THEN {Min(hit)} ELSE hit",
+              "new": "{Min(hit)}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AllMatchedComplete"
+        }
+      ]
     }
   ]
 }

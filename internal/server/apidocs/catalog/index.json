@@ -534,7 +534,7 @@
  {
   "model": "frauddetector",
   "official": 73,
-  "operations": 20,
+  "operations": 43,
   "protocol": "json",
   "title": "Amazon Fraud Detector"
  },
