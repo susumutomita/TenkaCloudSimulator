@@ -50446,12 +50446,13 @@
         "NeverBackToUnfinished",
         "RevisionTracksChange"
       ],
-      "limits": "The finite model checks which statuses accept assets, that a stored asset never changes, that a disposed version keeps no asset, which statuses serve their bytes, that an Unfinished version only becomes Published and that the revision changes exactly when the version does. It abstracts domains, repositories, several versions and packages, expectedStatus and revision arguments, per-version failure codes, SHA-256 and size checks, simulator limits, authorization, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script and the console helper test exercise.",
+      "limits": "The finite model checks which statuses accept assets, that a stored asset never changes, that a disposed version keeps no asset, which statuses serve their bytes, that an Unfinished version only becomes Published and that the revision changes exactly when the set of assets does. It abstracts domains, repositories, several versions and packages, expectedStatus and revision arguments, per-version failure codes, SHA-256 and size checks, simulator limits, authorization, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script and the console helper test exercise.",
       "source_scope": [
         "internal/aws/catalog/codeartifact_packages.go",
         "internal/aws/catalog/codeartifact_packages_test.go",
         "internal/aws/catalog/services_compute.go",
         "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/protocol.go",
         "internal/aws/catalog/selection.json",
         "internal/aws/catalog/models/codeartifact.json",
         "internal/server/apidocs/catalog/codeartifact.json",
@@ -50556,17 +50557,6 @@
           "expect_invariant": "ServedExactlyStored"
         },
         {
-          "id": "UpdateKeepsRevision",
-          "edits": [
-            {
-              "old": "/\\ rev < MaxRevision\n     /\\ status'=IF changed THEN t ELSE status\n     /\\ rev'=IF changed THEN rev+1 ELSE rev",
-              "new": "/\\ rev < MaxRevision\n     /\\ status'=IF changed THEN t ELSE status\n     /\\ rev'=rev",
-              "count": 1
-            }
-          ],
-          "expect_invariant": "RevisionTracksChange"
-        },
-        {
           "id": "PublishedBackToUnfinished",
           "edits": [
             {
@@ -50589,11 +50579,33 @@
           "expect_invariant": "DisposedHasNoAssets"
         },
         {
+          "id": "UpdateBumpsRevision",
+          "edits": [
+            {
+              "old": "/\\ UNCHANGED <<body,rev,readName,served>>\n     /\\ Frame(\"update\")",
+              "new": "/\\ rev'=rev+1 /\\ UNCHANGED <<body,readName,served>>\n     /\\ Frame(\"update\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RevisionTracksChange"
+        },
+        {
           "id": "IdempotentRepublishBumpsRevision",
           "edits": [
             {
-              "old": "changed == accepted /\\ (add \\/ next # status)",
-              "new": "changed == accepted",
+              "old": "rev'=IF accepted /\\ add THEN rev+1 ELSE rev",
+              "new": "rev'=IF accepted THEN rev+1 ELSE rev",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RevisionTracksChange"
+        },
+        {
+          "id": "PublishStatusFlipBumpsRevision",
+          "edits": [
+            {
+              "old": "rev'=IF accepted /\\ add THEN rev+1 ELSE rev",
+              "new": "rev'=IF accepted /\\ (add \\/ next # status) THEN rev+1 ELSE rev",
               "count": 1
             }
           ],

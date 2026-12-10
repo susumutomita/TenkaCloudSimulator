@@ -27,21 +27,20 @@ Publish(n,c,unfinished) ==
       next == IF ~accepted THEN status
               ELSE IF status \in {"none","Unfinished"} THEN (IF unfinished THEN "Unfinished" ELSE "Published")
               ELSE status
-      changed == accepted /\ (add \/ next # status)
   IN /\ rev < MaxRevision
      /\ status'=next
      /\ body'=IF accepted /\ add THEN [body EXCEPT ![n]=c] ELSE body
-     /\ rev'=IF changed THEN rev+1 ELSE rev
+     /\ rev'=IF accepted /\ add THEN rev+1 ELSE rev
      /\ UNCHANGED <<readName,served>>
      /\ Frame("publish")
 
+\* A status change keeps the revision, which names the set of assets.
 Update(t) ==
   LET allowed == status \in {"Unfinished","Published","Unlisted","Archived"} /\ (status="Unfinished" => t="Published")
       changed == allowed /\ t # status
   IN /\ rev < MaxRevision
      /\ status'=IF changed THEN t ELSE status
-     /\ rev'=IF changed THEN rev+1 ELSE rev
-     /\ UNCHANGED <<body,readName,served>>
+     /\ UNCHANGED <<body,rev,readName,served>>
      /\ Frame("update")
 
 Dispose ==
@@ -85,7 +84,7 @@ DisposedStays == (prior.status="Disposed" /\ last # "delete") => status="Dispose
 \* An Unfinished version can only become Published, and a version that left Unfinished never returns.
 UnfinishedOnlyPublishes == (last="update" /\ prior.status="Unfinished") => status \in {"Unfinished","Published"}
 NeverBackToUnfinished == (status="Unfinished" /\ last # "delete") => prior.status \in {"none","Unfinished"}
-\* The revision changes exactly when the version does.
+\* The revision changes exactly when the set of assets does.
 RevisionTracksChange == last \in {"publish","update","dispose"} =>
-  IF status=prior.status /\ body=prior.body THEN rev=prior.rev ELSE rev=prior.rev+1
+  IF body=prior.body THEN rev=prior.rev ELSE rev=prior.rev+1
 =============================================================================

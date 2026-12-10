@@ -318,6 +318,7 @@ func writeOutput(w http.ResponseWriter, model *Model, op *Operation, output map[
 	body := map[string]any{}
 	var raw []byte
 	media := contentType(model)
+	rawBlob, typed := false, false
 	if op.Output != "" {
 		shape := model.shape(op.Output)
 		for name, value := range output {
@@ -336,7 +337,7 @@ func writeOutput(w http.ResponseWriter, model *Model, op *Operation, output map[
 				// the two inert media types a service handler returns are sent.
 				if strings.EqualFold(wire, "Content-Type") {
 					if value == "application/octet-stream" || value == "application/json" {
-						media = value.(string)
+						media, typed = value.(string), true
 					}
 					continue
 				}
@@ -348,7 +349,7 @@ func writeOutput(w http.ResponseWriter, model *Model, op *Operation, output map[
 			default:
 				if shape.Payload == name {
 					if data, ok := value.([]byte); ok {
-						raw = data
+						raw, rawBlob = data, true
 					} else if text, ok := value.(string); ok && model.shape(member.Shape).Type != "structure" {
 						raw = []byte(text)
 					} else {
@@ -360,6 +361,10 @@ func writeOutput(w http.ResponseWriter, model *Model, op *Operation, output map[
 				}
 			}
 		}
+	}
+	// A raw blob payload with no modeled Content-Type is opaque bytes.
+	if rawBlob && !typed {
+		media = "application/octet-stream"
 	}
 	w.Header().Set("Content-Type", media)
 	if raw == nil {

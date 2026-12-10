@@ -14,7 +14,8 @@ function recorder(...answers){
     calls.push({path,...options});
     const answer=answers.shift();
     if(!answer)throw Error('unexpected request '+path);
-    return {json:async()=>answer};
+    if(answer.status)return {ok:false,status:answer.status,json:async()=>{if(answer.broken)throw Error('not json');return answer.body}};
+    return {ok:true,status:200,json:async()=>answer};
   };
   return {request,calls};
 }
@@ -68,4 +69,10 @@ test('versions are listed for the selected generic package',async()=>{
   const rows=await listVersions(request,region,repository,{namespace:'ns',name:'tool'});
   assert.deepEqual(rows.map(row=>row.version+':'+row.status),['2:Published','1:Archived']);
   assert.equal(calls[0].path,'/v1/package/versions?domain=my-domain&repository=app-repo&format=generic&namespace=ns&package=tool');
+});
+
+test('an API error is reported as the service sent it',async()=>{
+  await assert.rejects(listPackages(recorder({status:403,body:{message:'IAM evaluation: explicit-deny'}}).request,region,repository),/IAM evaluation: explicit-deny/);
+  await assert.rejects(listVersions(recorder({status:404,body:{}}).request,region,repository,{namespace:'ns',name:'tool'}),/HTTP 404/);
+  await assert.rejects(listPackages(recorder({status:500,broken:true}).request,region,repository),/HTTP 500/);
 });

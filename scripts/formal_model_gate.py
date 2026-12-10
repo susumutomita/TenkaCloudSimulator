@@ -8437,12 +8437,14 @@ REQUIRED_MUTANTS['CodeArtifactPackages'] = {
     'UnfinishedToArchived',
     'DisposeKeepsAssets',
     'ServeArchivedAsset',
-    'UpdateKeepsRevision',
+    'UpdateBumpsRevision',
+    'PublishStatusFlipBumpsRevision',
     'PublishedBackToUnfinished',
     'DeleteKeepsAssets',
     'IdempotentRepublishBumpsRevision',
 }
 REQUIRED_SOURCE_SCOPES['CodeArtifactPackages'] = {
+    'internal/aws/catalog/protocol.go',
     'internal/aws/catalog/codeartifact_packages.go',
     'internal/aws/catalog/codeartifact_packages_test.go',
     'internal/aws/catalog/services_compute.go',

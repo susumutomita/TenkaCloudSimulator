@@ -28,7 +28,7 @@ export default function CodeArtifactPackages({request, region, repository, t}) {
   useEffect(() => {
     if (!selected) return undefined;
     const controller = new AbortController();
-    setVersions(null);
+    setVersions(null); setError('');
     listVersions(request, region, repository, selected, controller.signal)
       .then(rows => {if (!controller.signal.aborted) setVersions(rows);})
       .catch(e => {if (!controller.signal.aborted) {setVersions([]); setError(e.message);}});

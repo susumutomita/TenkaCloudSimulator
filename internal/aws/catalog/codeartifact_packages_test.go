@@ -64,15 +64,23 @@ func caQ(extra ...string) url.Values {
 	return q
 }
 
+// publish sends a PublishPackageVersion call. The extra pairs are query
+// parameters, except digest, which replaces the correct SHA-256 header.
 func (c caClient) publish(version, asset string, body []byte, extra ...string) reply {
 	c.t.Helper()
-	q := caQ(append([]string{"packageVersion", version, "assetName", asset}, extra...)...)
+	digest := caSum(body)
+	var query []string
+	for i := 0; i+1 < len(extra); i += 2 {
+		if extra[i] == "digest" {
+			digest = extra[i+1]
+		} else {
+			query = append(query, extra[i], extra[i+1])
+		}
+	}
+	q := caQ(append([]string{"packageVersion", version, "assetName", asset}, query...)...)
 	req := httptest.NewRequest("POST", "/v1/package/version/publish?"+q.Encode(), bytes.NewReader(body))
 	sign(req, "codeartifact", c.region)
-	req.Header.Set("x-amz-content-sha256", caSum(body))
-	if !strings.Contains(strings.Join(extra, ","), "badsum") {
-		req.Header.Set("x-amz-content-sha256", caSum(body))
-	}
+	req.Header.Set("x-amz-content-sha256", digest)
 	return c.do(req)
 }
 
@@ -158,7 +166,8 @@ func TestCodeArtifactPublishReadAndListWhatWasStored(t *testing.T) {
 func TestCodeArtifactPublishRefusesInputItCannotHonor(t *testing.T) {
 	c := caEast(t)
 	data := []byte("x")
-	expect(t, c.publish("1", "a", data, "badsum", "1"), 400, "ValidationException")
+	expect(t, c.publish("1", "a", data, "digest", caSum([]byte("other"))), 400, "ValidationException")
+	expect(t, c.publish("1", "a", data, "digest", strings.ToUpper(caSum(data))), 400, "ValidationException")
 	expect(t, c.publish("1", "a", data, "format", "npm"), 400, "ValidationException")
 	q := caQ("packageVersion", "1", "assetName", "a")
 	q.Del("namespace")
@@ -282,22 +291,28 @@ func TestCodeArtifactStatusDisposeAndDeleteWorkOnStoredVersions(t *testing.T) {
 	}
 	expect(t, c.publish("u", "a", body, "unfinished", "true"), 200, "")
 	revision := str(c.send("GET", "/v1/package/version", caQ("packageVersion", "1"), nil).body["packageVersion"].(map[string]any)["revision"])
-	// Archive: the version stays listed but cannot be downloaded.
+	// A batch is all or nothing: one failure leaves every version unchanged
+	// and reports the others as SKIPPED.
 	r := caChange(c, "update", `{"versions":["1","nope","u","2"],"targetStatus":"Archived","versionRevisions":{"2":"stale"}}`)
 	expect(t, r, 200, "")
 	ok, bad := r.body["successfulVersions"].(map[string]any), r.body["failedVersions"].(map[string]any)
-	if len(ok) != 1 || ok["1"].(map[string]any)["status"] != "Archived" || ok["1"].(map[string]any)["revision"] == revision {
+	if len(ok) != 0 {
 		t.Fatalf("successful %v", ok)
 	}
-	for version, code := range map[string]string{"nope": "NOT_FOUND", "u": "NOT_ALLOWED", "2": "MISMATCHED_REVISION"} {
+	for version, code := range map[string]string{"nope": "NOT_FOUND", "u": "NOT_ALLOWED", "2": "MISMATCHED_REVISION", "1": "SKIPPED"} {
 		if bad[version].(map[string]any)["errorCode"] != code {
 			t.Fatalf("%s: %v", version, bad)
 		}
 	}
-	expect(t, c.send("GET", "/v1/package/version/asset", caQ("packageVersion", "1", "asset", "a"), nil), 409, "ConflictException")
-	if c.status("2") != "Published" || c.status("u") != "Unfinished" {
-		t.Fatal("a failed version changed")
+	if c.status("1") != "Published" || c.status("2") != "Published" || c.status("u") != "Unfinished" {
+		t.Fatal("a refused batch changed a version")
 	}
+	// A status change keeps the revision, which names the assets.
+	r = caChange(c, "update", `{"versions":["1"],"targetStatus":"Archived","versionRevisions":{"1":"`+revision+`"}}`)
+	if ok := r.body["successfulVersions"].(map[string]any); len(ok) != 1 || ok["1"].(map[string]any)["status"] != "Archived" || ok["1"].(map[string]any)["revision"] != revision {
+		t.Fatalf("archive %s", r.raw)
+	}
+	expect(t, c.send("GET", "/v1/package/version/asset", caQ("packageVersion", "1", "asset", "a"), nil), 409, "ConflictException")
 	expect(t, caChange(c, "update", `{"versions":["1"],"targetStatus":"Unlisted"}`), 200, "")
 	got := c.send("GET", "/v1/package/version/asset", caQ("packageVersion", "1", "asset", "a"), nil)
 	if got.status != 200 || got.raw != string(body) {
@@ -305,22 +320,29 @@ func TestCodeArtifactStatusDisposeAndDeleteWorkOnStoredVersions(t *testing.T) {
 	}
 	// expectedStatus
 	r = caChange(c, "update", `{"versions":["1","2"],"expectedStatus":"Published","targetStatus":"Unlisted"}`)
-	if r.body["failedVersions"].(map[string]any)["1"].(map[string]any)["errorCode"] != "MISMATCHED_STATUS" || r.body["successfulVersions"].(map[string]any)["2"] == nil {
+	if r.body["failedVersions"].(map[string]any)["1"].(map[string]any)["errorCode"] != "MISMATCHED_STATUS" || r.body["failedVersions"].(map[string]any)["2"].(map[string]any)["errorCode"] != "SKIPPED" || c.status("2") != "Published" {
 		t.Fatal(r.raw)
 	}
 	// Same status is a no-op that keeps the revision.
 	before := c.send("GET", "/v1/package/version", caQ("packageVersion", "2"), nil).raw
-	expect(t, caChange(c, "update", `{"versions":["2"],"targetStatus":"Unlisted"}`), 200, "")
+	expect(t, caChange(c, "update", `{"versions":["2"],"targetStatus":"Published"}`), 200, "")
 	if c.send("GET", "/v1/package/version", caQ("packageVersion", "2"), nil).raw != before {
 		t.Fatal("a no-op status change altered the version")
 	}
 	expect(t, caChange(c, "update", `{"versions":["u"],"targetStatus":"Published"}`), 200, "")
-	for _, bodyText := range []string{`{"versions":["1"],"targetStatus":"Disposed"}`, `{"versions":["1"],"targetStatus":"Deleted"}`, `{"versions":["1"],"targetStatus":"Archived","expectedStatus":"Disposed"}`} {
+	for _, bodyText := range []string{`{"versions":["1"],"targetStatus":"Disposed"}`, `{"versions":["1"],"targetStatus":"Deleted"}`, `{"versions":["1"],"targetStatus":"Archived","expectedStatus":"Disposed"}`,
+		`{"versions":["1"],"targetStatus":"Archived","versionRevisions":{"2":"x"}}`} {
 		expect(t, caChange(c, "update", bodyText), 400, "ValidationException")
 	}
-	// Dispose deletes the bytes and keeps the version.
+	expect(t, caChange(c, "dispose", `{"versions":["1"],"versionRevisions":{"9":"x"}}`), 400, "ValidationException")
+	published := str(c.send("GET", "/v1/package/version", caQ("packageVersion", "3"), nil).body["packageVersion"].(map[string]any)["revision"])
 	r = caChange(c, "dispose", `{"versions":["3","1","3"],"expectedStatus":"Published"}`)
-	if ok := r.body["successfulVersions"].(map[string]any); len(ok) != 1 || ok["3"].(map[string]any)["status"] != "Disposed" || r.body["failedVersions"].(map[string]any)["1"].(map[string]any)["errorCode"] != "MISMATCHED_STATUS" {
+	if len(r.body["successfulVersions"].(map[string]any)) != 0 || r.body["failedVersions"].(map[string]any)["3"].(map[string]any)["errorCode"] != "SKIPPED" || c.status("3") != "Published" {
+		t.Fatal(r.raw)
+	}
+	// Dispose deletes the bytes and keeps the version.
+	r = caChange(c, "dispose", `{"versions":["3","3"],"expectedStatus":"Published"}`)
+	if ok := r.body["successfulVersions"].(map[string]any); len(ok) != 1 || ok["3"].(map[string]any)["status"] != "Disposed" || ok["3"].(map[string]any)["revision"] == published {
 		t.Fatal(r.raw)
 	}
 	if c.status("3") != "Disposed" || c.rows("SELECT count(*) FROM aws_codeartifact_assets a JOIN aws_codeartifact_versions v ON v.id=a.version WHERE v.version='3'") != 0 {
@@ -343,7 +365,11 @@ func TestCodeArtifactStatusDisposeAndDeleteWorkOnStoredVersions(t *testing.T) {
 	}
 	// Delete removes versions, which can be published again.
 	r = caChange(c, "delete", `{"versions":["3","2","zz"],"expectedStatus":"Disposed"}`)
-	if ok := r.body["successfulVersions"].(map[string]any); len(ok) != 1 || ok["3"].(map[string]any)["status"] != "Deleted" || r.body["failedVersions"].(map[string]any)["2"].(map[string]any)["errorCode"] != "MISMATCHED_STATUS" {
+	if bad := r.body["failedVersions"].(map[string]any); len(r.body["successfulVersions"].(map[string]any)) != 0 || bad["2"].(map[string]any)["errorCode"] != "MISMATCHED_STATUS" || bad["zz"].(map[string]any)["errorCode"] != "NOT_FOUND" || bad["3"].(map[string]any)["errorCode"] != "SKIPPED" || c.status("3") != "Disposed" {
+		t.Fatal(r.raw)
+	}
+	r = caChange(c, "delete", `{"versions":["3"],"expectedStatus":"Disposed"}`)
+	if ok := r.body["successfulVersions"].(map[string]any); len(ok) != 1 || ok["3"].(map[string]any)["status"] != "Deleted" {
 		t.Fatal(r.raw)
 	}
 	expect(t, c.send("GET", "/v1/package/version", caQ("packageVersion", "3"), nil), 404, "ResourceNotFoundException")
@@ -544,4 +570,56 @@ func TestCodeArtifactStorageFailuresLeaveNoPartialWrite(t *testing.T) {
 			})
 		})
 	}
+}
+
+func TestCodeArtifactPublishedTimeIsEpochSecondsAndAssetsAreOctetStream(t *testing.T) {
+	c := caEast(t)
+	expect(t, c.publish("1", "a", []byte("x")), 200, "")
+	r := c.send("GET", "/v1/package/version", caQ("packageVersion", "1"), nil)
+	want := fmt.Sprint(c.now.Unix())
+	if !strings.Contains(r.raw, `"publishedTime":`+want+`,`) && !strings.Contains(r.raw, `"publishedTime":`+want+`}`) {
+		t.Fatalf("publishedTime must be epoch seconds %s: %s", want, r.raw)
+	}
+	got := c.send("GET", "/v1/package/version/asset", caQ("packageVersion", "1", "asset", "a"), nil)
+	if got.header.Get("Content-Type") != "application/octet-stream" {
+		t.Fatalf("content type %q", got.header.Get("Content-Type"))
+	}
+}
+
+func TestCodeArtifactNamespacesAreSeparatePackages(t *testing.T) {
+	c := caEast(t)
+	other := func(path string, method string, body []byte) reply {
+		return c.send(method, path, caQ("namespace", "ns2"), body)
+	}
+	expect(t, c.publish("1", "a", []byte("one")), 200, "")
+	q := caQ("namespace", "ns2", "packageVersion", "1", "assetName", "a")
+	req := httptest.NewRequest("POST", "/v1/package/version/publish?"+q.Encode(), strings.NewReader("two"))
+	sign(req, "codeartifact", "us-east-1")
+	req.Header.Set("x-amz-content-sha256", caSum([]byte("two")))
+	expect(t, c.do(req), 200, "")
+	expect(t, caChange(c, "delete", `{"versions":["1"]}`), 200, "")
+	if got := c.send("GET", "/v1/package/version/asset", caQ("namespace", "ns2", "packageVersion", "1", "asset", "a"), nil); got.raw != "two" {
+		t.Fatalf("deleting a version of one namespace removed the other: %d %q", got.status, got.raw)
+	}
+	expect(t, c.send("GET", "/v1/package/version", caQ("packageVersion", "1"), nil), 404, "ResourceNotFoundException")
+	expect(t, other("/v1/package", "DELETE", nil), 200, "")
+	expect(t, other("/v1/package", "GET", nil), 404, "ResourceNotFoundException")
+}
+
+func TestCodeArtifactSortByPublishedTimeIsTheOnlyOrder(t *testing.T) {
+	c := caEast(t)
+	for _, v := range []string{"1", "2", "3"} {
+		expect(t, c.publish(v, "a", []byte(v)), 200, "")
+	}
+	names := func(q url.Values) string {
+		var out []string
+		for _, v := range c.send("POST", "/v1/package/versions", q, nil).body["versions"].([]any) {
+			out = append(out, str(v.(map[string]any)["version"]))
+		}
+		return strings.Join(out, "")
+	}
+	if names(caQ()) != "321" || names(caQ("sortBy", "PUBLISHED_TIME")) != "321" {
+		t.Fatal("versions must be listed newest published first")
+	}
+	expect(t, c.send("POST", "/v1/package/versions", caQ("sortBy", "NAME"), nil), 400, "ValidationException")
 }

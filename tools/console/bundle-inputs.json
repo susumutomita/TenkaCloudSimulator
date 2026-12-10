@@ -38290,12 +38290,12 @@
       "format": "esm"
     },
     "src/codeartifact-packages.mjs": {
-      "bytes": 3980,
+      "bytes": 4288,
       "imports": [],
       "format": "esm"
     },
     "src/codeartifact-packages.jsx": {
-      "bytes": 4906,
+      "bytes": 4920,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -44620,10 +44620,10 @@
           "bytesInOutput": 1076
         },
         "src/codeartifact-packages.jsx": {
-          "bytesInOutput": 4025
+          "bytesInOutput": 4031
         },
         "src/codeartifact-packages.mjs": {
-          "bytesInOutput": 2111
+          "bytesInOutput": 2265
         },
         "src/security-ir-cases.jsx": {
           "bytesInOutput": 3577
@@ -44803,7 +44803,7 @@
           "bytesInOutput": 10104
         }
       },
-      "bytes": 3486483
+      "bytes": 3486643
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

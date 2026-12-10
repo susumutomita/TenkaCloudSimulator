@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"time"
 )
 
@@ -103,6 +104,11 @@ func caPublishCheck(input map[string]any) error {
 	return nil
 }
 
+// caStatusSet checks the input shared by the three batch operations. The
+// expectedStatus values come from the API reference of each operation. That
+// UpdatePackageVersionsStatus refuses expectedStatus Disposed, which its reference
+// does not list, is a simulator choice and is unverified. versionRevisions must
+// name only versions that the request lists.
 func caStatusSet(operation string) func(map[string]any) error {
 	return func(input map[string]any) error {
 		if err := caNamespace(input); err != nil {
@@ -113,6 +119,13 @@ func caStatusSet(operation string) func(map[string]any) error {
 		}
 		if value, sent := input["targetStatus"].(string); sent && !caIn(value, []string{"Archived", "Published", "Unlisted"}) {
 			return Failure("ValidationException", "targetStatus must be Archived, Published or Unlisted.")
+		}
+		listed, _ := input["versions"].([]any)
+		revisions, _ := input["versionRevisions"].(map[string]any)
+		for name := range revisions {
+			if !slices.ContainsFunc(listed, func(v any) bool { return dataText(v) == name }) {
+				return Failure("ValidationException", "versionRevisions names a version that versions does not list: "+name)
+			}
 		}
 		return nil
 	}
@@ -282,11 +295,14 @@ func caPublishVersion(q *request) (map[string]any, error) {
 				}
 				changed = true
 			}
+			// The revision names the set of assets, so only a new asset changes it.
+			if changed {
+				current.revision = caNewRevision()
+			}
 			if current.status == "Unfinished" && !unfinished {
 				current.status, changed = "Published", true
 			}
 			if changed {
-				current.revision = caNewRevision()
 				if _, err := tx.Exec("UPDATE aws_codeartifact_versions SET status=?, revision=? WHERE id=?", current.status, current.revision, current.id); err != nil {
 					return err
 				}
@@ -379,7 +395,14 @@ func caGetAsset(q *request) (map[string]any, error) {
 	if err := q.authorize(q.caPackageARN(k)); err != nil {
 		return nil, err
 	}
-	v, _, err := q.caVersionOf(q.e.store.db, k, dataText(q.input["packageVersion"]))
+	// The status and the bytes are read in one transaction, so a concurrent
+	// dispose cannot pair the status of one state with the bytes of another.
+	tx, err := q.e.store.db.BeginTx(q.ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	v, _, err := q.caVersionOf(tx, k, dataText(q.input["packageVersion"]))
 	if err != nil {
 		return nil, err
 	}
@@ -396,7 +419,7 @@ func caGetAsset(q *request) (map[string]any, error) {
 	}
 	name := dataText(q.input["asset"])
 	var body []byte
-	err = q.e.store.db.QueryRow("SELECT body FROM aws_codeartifact_assets WHERE version=? AND name=?", v.id, name).Scan(&body)
+	err = tx.QueryRow("SELECT body FROM aws_codeartifact_assets WHERE version=? AND name=?", v.id, name).Scan(&body)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, caNotFound("asset")
 	}
@@ -406,7 +429,7 @@ func caGetAsset(q *request) (map[string]any, error) {
 	return map[string]any{"asset": body, "assetName": name, "packageVersion": v.version, "packageVersionRevision": v.revision}, nil
 }
 
-// caPageInput reads maxResults and nextToken. The default page size of 100 is
+// caPage reads maxResults and nextToken. The default page size of 100 is
 // a simulator choice: the documentation states none.
 func (q *request) caPage(scope string, descending bool) (int, int64, error) {
 	limit := caDefaultPage
@@ -533,9 +556,14 @@ func caDescribeVersion(q *request) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"packageVersion": map[string]any{"format": k.format, "namespace": k.namespace, "packageName": k.name,
+	// The published time is projected through the official shape, which writes
+	// the epoch seconds of a rest-json timestamp.
+	description := map[string]any{"format": k.format, "namespace": k.namespace, "packageName": k.name,
 		"version": v.version, "publishedTime": time.UnixMilli(v.published).UTC(), "revision": v.revision, "status": v.status,
-		"origin": caOrigin(k)}}, nil
+		"origin": caOrigin(k)}
+	enc := &encoder{model: q.b.model, protocol: q.b.model.Metadata.Protocol}
+	projected, _ := enc.project(q.b.model.shape(q.official.Output).Members["packageVersion"].Shape, description, 0)
+	return map[string]any{"packageVersion": projected}, nil
 }
 
 func caListAssets(q *request) (map[string]any, error) {
@@ -581,7 +609,9 @@ func caVersionError(code, message string) map[string]any {
 
 // caChangeVersions runs UpdatePackageVersionsStatus, DeletePackageVersions and
 // DisposePackageVersions in one transaction. decide returns the failure of a
-// version, or nil and the new status ("" deletes the version).
+// version, or nil and the new status ("" deletes the version). The user guide
+// documents the batch as all or nothing: when any version cannot change, no
+// version changes and the others are reported as SKIPPED.
 func caChangeVersions(q *request, decide func(v caVersion) (map[string]any, string)) (map[string]any, error) {
 	k := q.caKey()
 	if err := q.authorize(q.caPackageARN(k)); err != nil {
@@ -600,9 +630,14 @@ func caChangeVersions(q *request, decide func(v caVersion) (map[string]any, stri
 		if err != nil {
 			return err
 		}
+		type change struct {
+			v      caVersion
+			status string
+		}
+		plan, order := map[string]change{}, []string{}
 		for _, item := range list {
 			name := dataText(item)
-			if _, done := succeeded[name]; done {
+			if _, seen := plan[name]; seen {
 				continue
 			}
 			v, err := caFindVersion(tx, pkg, name)
@@ -626,25 +661,37 @@ func caChangeVersions(q *request, decide func(v caVersion) (map[string]any, stri
 				failed[name] = failure
 				continue
 			}
-			revision := v.revision
-			switch status {
+			plan[name] = change{v, status}
+			order = append(order, name)
+		}
+		if len(failed) > 0 {
+			for _, name := range order {
+				failed[name] = caVersionError("SKIPPED", "Skipped because another package version in the request could not be changed.")
+			}
+			return nil
+		}
+		for _, name := range order {
+			c := plan[name]
+			revision := c.v.revision
+			switch c.status {
 			case "":
-				_, err = tx.Exec("DELETE FROM aws_codeartifact_versions WHERE id=?", v.id)
-				status = "Deleted"
-			case v.status:
-			default:
+				_, err = tx.Exec("DELETE FROM aws_codeartifact_versions WHERE id=?", c.v.id)
+				c.status = "Deleted"
+			case c.v.status:
+			case "Disposed":
+				// The revision names the set of assets, which dispose empties.
 				revision = caNewRevision()
-				if status == "Disposed" {
-					if _, err = tx.Exec("DELETE FROM aws_codeartifact_assets WHERE version=?", v.id); err != nil {
-						return err
-					}
+				if _, err = tx.Exec("DELETE FROM aws_codeartifact_assets WHERE version=?", c.v.id); err != nil {
+					return err
 				}
-				_, err = tx.Exec("UPDATE aws_codeartifact_versions SET status=?, revision=? WHERE id=?", status, revision, v.id)
+				_, err = tx.Exec("UPDATE aws_codeartifact_versions SET status=?, revision=? WHERE id=?", c.status, revision, c.v.id)
+			default:
+				_, err = tx.Exec("UPDATE aws_codeartifact_versions SET status=? WHERE id=?", c.status, c.v.id)
 			}
 			if err != nil {
 				return err
 			}
-			succeeded[name] = map[string]any{"revision": revision, "status": status}
+			succeeded[name] = map[string]any{"revision": revision, "status": c.status}
 		}
 		// A package without versions no longer exists.
 		_, err = tx.Exec("DELETE FROM aws_codeartifact_packages WHERE id=? AND NOT EXISTS(SELECT 1 FROM aws_codeartifact_versions WHERE package=?)", pkg, pkg)

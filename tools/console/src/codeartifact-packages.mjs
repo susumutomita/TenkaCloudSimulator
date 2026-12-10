@@ -29,7 +29,11 @@ export function codeArtifactRepository(service, resource, detail, region) {
 async function post(request, region, path, query, signal) {
   const response = await request(path + '?' + new URLSearchParams(query).toString(),
     {method: 'POST', signal, redirect: 'error', headers: {'X-Simulator-Service': 'codeartifact', 'X-Simulator-Region': region}});
-  return response.json();
+  let body;
+  try { body = await response.json(); } catch { body = null; }
+  // An API error is shown as the service reported it, not as a malformed list.
+  if (response.ok === false) throw Error(typeof body?.message === 'string' && body.message ? body.message : 'CodeArtifact returned HTTP ' + response.status + '.');
+  return body;
 }
 
 // Reads every page of one list, following each token once.
