@@ -9048,4 +9048,5 @@ REQUIRED_SOURCE_SCOPES['ManagedBlockchainFabric'] = {
     'internal/server/web/app.js',
     'tools/console/bundle-digests.json',
     'tools/console/bundle-inputs.json',
+    'tools/console/test/managedblockchain-fabric.test.mjs',
 }
