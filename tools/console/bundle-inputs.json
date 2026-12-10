@@ -39077,12 +39077,12 @@
       "format": "esm"
     },
     "src/appflow-runs.mjs": {
-      "bytes": 3160,
+      "bytes": 3624,
       "imports": [],
       "format": "esm"
     },
     "src/appflow-runs.jsx": {
-      "bytes": 3363,
+      "bytes": 3335,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -45374,10 +45374,10 @@
           "bytesInOutput": 1714
         },
         "src/appflow-runs.jsx": {
-          "bytesInOutput": 2714
+          "bytesInOutput": 2661
         },
         "src/appflow-runs.mjs": {
-          "bytesInOutput": 1675
+          "bytesInOutput": 1858
         },
         "src/migration-hub.jsx": {
           "bytesInOutput": 10108
@@ -45539,7 +45539,7 @@
           "bytesInOutput": 10103
         }
       },
-      "bytes": 3546038
+      "bytes": 3546168
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

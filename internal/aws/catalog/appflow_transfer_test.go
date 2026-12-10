@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -170,6 +171,15 @@ func TestAppFlowStartFlowReplaysAClientTokenWithoutRunningAgain(t *testing.T) {
 	expect(t, again, 200, "")
 	if again.body["executionId"] != first.body["executionId"] || appFlowRows(t, h) != 1 || len(dstKeys(t, h)) != 0 {
 		t.Fatalf("the replay ran the flow again: %v rows=%d", again.body, appFlowRows(t, h))
+	}
+	// The token holds for 8 hours, then the same value starts a new run.
+	h.now = h.now.Add(5 * time.Hour)
+	if replay := call("/start-flow", map[string]any{"flowName": "tok", "clientToken": "one"}); replay.body["executionId"] != first.body["executionId"] {
+		t.Fatalf("a token inside its window must replay: %v", replay.body)
+	}
+	h.now = h.now.Add(4 * time.Hour)
+	if fresh := call("/start-flow", map[string]any{"flowName": "tok", "clientToken": "one"}); fresh.status != 200 || fresh.body["executionId"] == first.body["executionId"] || appFlowRows(t, h) != 2 {
+		t.Fatalf("an expired token must run again: %v", fresh.body)
 	}
 	if other := call("/start-flow", map[string]any{"flowName": "tok", "clientToken": "two"}); other.status != 200 || other.body["executionId"] == first.body["executionId"] {
 		t.Fatalf("a new token must run: %v", other.body)
@@ -439,8 +449,13 @@ func TestAppFlowUpdateFlowClientTokenAppliesOnce(t *testing.T) {
 	if call("/describe-flow", map[string]any{"flowName": "up"}).body["description"] != "second" || stamp() == applied {
 		t.Fatal("a new token must apply a new update")
 	}
-	// A token is forgotten after its 24 hours.
-	h.now = h.now.Add(25 * time.Hour)
+	// A token is forgotten after the 8 hours the AWS API reference states.
+	h.now = h.now.Add(7 * time.Hour)
+	expect(t, update("tok-2", "second"), 200, "")
+	if call("/describe-flow", map[string]any{"flowName": "up"}).body["description"] != "second" {
+		t.Fatal("a token inside its window must replay")
+	}
+	h.now = h.now.Add(2 * time.Hour)
 	expect(t, update("tok-1", "third"), 200, "")
 	if call("/describe-flow", map[string]any{"flowName": "up"}).body["description"] != "third" {
 		t.Fatal("an expired token must apply again")
@@ -481,5 +496,33 @@ func TestAppFlowStartsOnADatabaseFromBeforeExecutionRecords(t *testing.T) {
 	var rows int
 	if err := h.db.QueryRow("SELECT count(*) FROM aws_catalog_resources WHERE service='appflow'").Scan(&rows); err != nil || rows != 1 {
 		t.Fatalf("start-up or a run must not add catalog rows: %d %v", rows, err)
+	}
+}
+
+// Every timestamp and number leaves in the wire type of the model: epoch
+// seconds for rest-json dates, never a formatted string.
+func TestAppFlowTimestampsAreEpochSeconds(t *testing.T) {
+	h := appFlowHarness(t)
+	appFlowBuckets(t, h, map[string]string{"in/a.json": "{}"})
+	call := func(path string, body any) reply { return h.rest("appflow", "POST", path, body) }
+	expect(t, call("/create-flow", runnableFlow("wire")), 200, "")
+	expect(t, call("/start-flow", map[string]any{"flowName": "wire"}), 200, "")
+	list := call("/describe-flow-execution-records", map[string]any{"flowName": "wire"}).body["flowExecutions"].([]any)
+	run := list[0].(map[string]any)
+	want := strconv.FormatFloat(float64(h.now.UnixMilli())/1000, 'f', -1, 64)
+	for _, member := range []string{"startedAt", "lastUpdatedAt"} {
+		n, ok := run[member].(json.Number)
+		if !ok || n.String() != want {
+			t.Fatalf("%s is %#v, want epoch seconds %s", member, run[member], want)
+		}
+	}
+	for _, member := range []string{"bytesProcessed", "bytesWritten"} {
+		if _, ok := run["executionResult"].(map[string]any)[member].(json.Number); !ok {
+			t.Fatalf("%s is not a number", member)
+		}
+	}
+	details := call("/describe-flow", map[string]any{"flowName": "wire"}).body["lastRunExecutionDetails"].(map[string]any)
+	if n, ok := details["mostRecentExecutionTime"].(json.Number); !ok || n.String() != want {
+		t.Fatalf("mostRecentExecutionTime %#v", details["mostRecentExecutionTime"])
 	}
 }

@@ -5,7 +5,7 @@ import Button from '@cloudscape-design/components/button';
 import Container from '@cloudscape-design/components/container';
 import Header from '@cloudscape-design/components/header';
 import Table from '@cloudscape-design/components/table';
-import {appFlowRunnable,appFlowRuns,appFlowStart} from './appflow-runs.mjs';
+import {appFlowStarted,appFlowRunnable,appFlowRuns,appFlowStart} from './appflow-runs.mjs';
 
 // Runs of one flow. A run copies S3 objects inside StartFlow, so the table is
 // reread after it and nothing is shown that the API did not return.
@@ -41,7 +41,7 @@ export default function AppFlowRuns({request,region,detail,t,busy}) {
       columnDefinitions={[
         {id:'id',header:t('Execution ID','実行 ID'),minWidth:280,cell:r=>r.id},
         {id:'status',header:t('Status','ステータス'),minWidth:110,cell:r=>r.status},
-        {id:'started',header:t('Started','開始'),minWidth:200,cell:r=>r.startedAt==null?'-':new Date(Number(r.startedAt)*1000).toISOString()},
+        {id:'started',header:t('Started','開始'),minWidth:200,cell:r=>appFlowStarted(r.startedAt)},
         {id:'bytes',header:t('Bytes written','書き込みバイト数'),minWidth:130,cell:r=>r.bytes??'-'}]}/>
   </Container>;
 }

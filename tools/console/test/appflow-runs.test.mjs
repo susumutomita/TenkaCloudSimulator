@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {appFlowError,appFlowRunnable,appFlowRuns,appFlowStart} from '../src/appflow-runs.mjs';
+import {appFlowStarted,appFlowError,appFlowRunnable,appFlowRuns,appFlowStart} from '../src/appflow-runs.mjs';
 
 const reply=(status,body)=>({ok:status>=200&&status<300,status,text:async()=>body===undefined?'':typeof body==='string'?body:JSON.stringify(body)});
-const run=n=>({executionId:'id-'+n,executionStatus:'Successful',startedAt:1,executionResult:{bytesWritten:n}});
+const run=n=>({executionId:'id-'+n,executionStatus:'Successful',startedAt:1796903017.444,executionResult:{bytesWritten:n}});
 
 test('runs follow every nextToken once and keep the API order', async () => {
   const sent=[];
@@ -47,4 +47,10 @@ test('only OnDemand flows with a usable name can be started', () => {
   assert.equal(appFlowRunnable({flowName:'copy',triggerConfig:{triggerType:'Scheduled'}}).reason,'trigger');
   assert.equal(appFlowRunnable({flowName:'bad name'}).reason,'unknown');
   assert.equal(appFlowRunnable(null).reason,'unknown');
+});
+
+test('the start time renders epoch seconds with a fraction and never throws', () => {
+  assert.equal(appFlowStarted(1796903017.444),'2026-12-10T11:43:37.444Z');
+  assert.equal(appFlowStarted('1796903017.444'),'2026-12-10T11:43:37.444Z');
+  for (const bad of [undefined,null,'','2026-12-10T11:43:37.444Z',NaN,Infinity,1e300]) assert.equal(appFlowStarted(bad),'-');
 });

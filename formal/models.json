@@ -51685,7 +51685,7 @@
         "WritesAreRecorded",
         "TokensPointToRecords"
       ],
-      "limits": "The finite model checks, over bounded Regions, flows, client tokens, run identifiers and a two-run history, that a run record exists only for a live flow in its own Region, that a replayed token and a refused run record and copy nothing, that the newest runs are kept within the bound, that a copied object comes from a recorded run, and that stored tokens name kept runs. It abstracts IAM, the HTTP wire, SQLite, object contents and the S3 transfer itself, which native tests and SDK clients exercise, and it is not a proof of the Go code.",
+      "limits": "The finite model checks, over bounded Regions, flows, client tokens, run identifiers and a two-run history, that a run record exists only for a live flow in its own Region, that a replayed token and a refused run record and copy nothing, that the newest runs are kept within the bound, that a copied object comes from a recorded run, and that stored tokens name kept runs. It abstracts IAM, the HTTP wire, SQLite, object contents and the S3 transfer itself, which native tests and SDK clients exercise, and it is not a proof of the Go code. RecordsInOwnRegion and WritesAreRecorded hold because a run is one atomic step that records in the flow's own Region; they pin that design decision, and a mutant breaks each, but they do not observe the Go transaction. Client-token expiry after 8 hours and the object and byte limits are not modeled as time or sizes.",
       "source_scope": [
         "internal/aws/catalog/appflow.go",
         "internal/aws/catalog/appflow_transfer_test.go",

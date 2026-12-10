@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
 )
 
 // AppFlowTransfer copies the current objects under a source prefix to a
@@ -81,6 +82,9 @@ func AppFlowTransfer(ctx context.Context, tx *sql.Tx, c catalog.AppFlowCopy) (ca
 	for _, w := range plan {
 		sum := md5.Sum(w.data)
 		if _, err := s3PutTx(&s3RequestTx{Tx: tx, context: ctx}, c.DestBucket, w.key, w.contentType, w.data, "", "", `"`+hex.EncodeToString(sum[:])+`"`); err != nil {
+			if core.Code(err) == "ServiceUnavailable" {
+				return catalog.AppFlowCopied{}, catalog.Failure("ServiceQuotaExceededException", "The native S3 store has no room left for the copied objects.")
+			}
 			return catalog.AppFlowCopied{}, err
 		}
 	}

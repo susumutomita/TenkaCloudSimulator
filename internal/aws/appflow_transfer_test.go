@@ -185,3 +185,18 @@ func TestAppFlowTransferRefusesBucketsOfAnotherRegion(t *testing.T) {
 	rig.call("/create-flow", appFlowDefinition("far-dst", "versions-test", "", "elsewhere", ""), 200)
 	rig.call("/start-flow", map[string]any{"flowName": "far-dst"}, 404)
 }
+
+func TestAppFlowTransferReportsAFullNativeStoreAsAQuotaError(t *testing.T) {
+	rig := newAppFlowRig(t)
+	if _, err := rig.s3.Put("versions-test", "in/a.csv", "text/csv", []byte("1"), "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := rig.s3.db.Exec(`INSERT INTO aws_s3_versions(bucket,key,version,marker,content_type,etag,modified,data) VALUES('flow-target','filler','null',0,'x','e','2026-01-01T00:00:00Z',zeroblob(67108864))`); err != nil {
+		t.Fatal(err)
+	}
+	rig.call("/create-flow", appFlowDefinition("full", "versions-test", "in/", "flow-target", "out/"), 200)
+	rig.call("/start-flow", map[string]any{"flowName": "full"}, 402)
+	if len(rig.call("/describe-flow-execution-records", map[string]any{"flowName": "full"}, 200)["flowExecutions"].([]any)) != 0 {
+		t.Fatal("a refused run left a record")
+	}
+}

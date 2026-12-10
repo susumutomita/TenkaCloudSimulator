@@ -32,6 +32,8 @@ const (
 	appFlowMaxBytes      = 16 << 20
 	appFlowKeptRecords   = 100
 	appFlowDefaultRecord = 20
+	// The AWS API reference states that a clientToken is active for 8 hours.
+	appFlowTokenLife = 8 * time.Hour
 )
 
 // AppFlowCopy asks the provider to copy the current objects whose key starts
@@ -172,8 +174,17 @@ func appFlowStart(q *request) (map[string]any, error) {
 		return nil, appFlowRefusal("This simulator has no local Amazon S3 store to transfer between.")
 	}
 	token, _ := q.input["clientToken"].(string)
+	// The policy snapshot reads the provider database, whose only connection
+	// the transaction below holds: take it first.
+	if q.e.cfg.AuthorizeSnapshot == nil {
+		return nil, errors.New("flow transfer requires a policy snapshot")
+	}
+	decide, err := q.e.cfg.AuthorizeSnapshot(q.ctx, q.principal)
+	if err != nil {
+		return nil, err
+	}
 	var out map[string]any
-	err := q.commit(func(tx *sql.Tx) error {
+	err = q.commit(func(tx *sql.Tx) error {
 		r, err := findARN(tx, "appflow", arn)
 		if errors.Is(err, sql.ErrNoRows) || err == nil && r.Region != q.region {
 			return appFlowMissing()
@@ -183,24 +194,26 @@ func appFlowStart(q *request) (map[string]any, error) {
 		}
 		out = map[string]any{"flowArn": arn, "flowStatus": "Active"}
 		if token != "" {
-			var id string
-			err := tx.QueryRowContext(q.ctx, "SELECT id FROM aws_appflow_executions WHERE flow=? AND token=?", arn, token).Scan(&id)
+			var id, at string
+			err := tx.QueryRowContext(q.ctx, "SELECT id,started FROM aws_appflow_executions WHERE flow=? AND token=?", arn, token).Scan(&id, &at)
 			if err == nil {
-				out["executionId"] = id
-				return nil
-			}
-			if !errors.Is(err, sql.ErrNoRows) {
+				started, perr := time.Parse(time.RFC3339Nano, at)
+				if perr != nil {
+					return perr
+				}
+				if q.now().Sub(started) < appFlowTokenLife {
+					out["executionId"] = id
+					return nil
+				}
+				// The token has expired: release it for the new run.
+				if _, err := tx.ExecContext(q.ctx, "UPDATE aws_appflow_executions SET token=NULL WHERE flow=? AND token=?", arn, token); err != nil {
+					return err
+				}
+			} else if !errors.Is(err, sql.ErrNoRows) {
 				return err
 			}
 		}
 		plan, err := appFlowRunnable(r.Document)
-		if err != nil {
-			return err
-		}
-		if q.e.cfg.AuthorizeSnapshot == nil {
-			return errors.New("flow transfer requires a policy snapshot")
-		}
-		decide, err := q.e.cfg.AuthorizeSnapshot(q.ctx, q.principal)
 		if err != nil {
 			return err
 		}
@@ -244,7 +257,21 @@ func appFlowStart(q *request) (map[string]any, error) {
 		out["executionId"] = id
 		return nil
 	})
-	return out, err
+	if err != nil {
+		return nil, err
+	}
+	return q.appFlowProject(out)
+}
+
+// appFlowProject renders a native result through the official output shape, so
+// timestamps and numbers leave in the wire types of the model.
+func (q *request) appFlowProject(out map[string]any) (map[string]any, error) {
+	enc := encoder{model: q.b.model, protocol: q.b.model.Metadata.Protocol}
+	raw, ok := enc.project(q.official.Output, out, 0)
+	if !ok {
+		return nil, errors.New("cannot encode AppFlow output")
+	}
+	return raw.(map[string]any), nil
 }
 
 // appFlowRecords lists the stored runs of one flow, newest first.
@@ -312,7 +339,7 @@ func appFlowRecords(q *request) (map[string]any, error) {
 	if more {
 		out["nextToken"] = pageToken(q.op.Name, q.region, arn, last)
 	}
-	return out, nil
+	return q.appFlowProject(out)
 }
 
 // appFlowUpdateToken makes UpdateFlow idempotent for one clientToken: a retry
@@ -325,7 +352,7 @@ func (q *request) appFlowUpdateToken(tx *sql.Tx, r row) (replay bool, current ro
 	}
 	request := fingerprint(q.input, "clientToken")
 	var previous string
-	err = tx.QueryRowContext(q.ctx, "SELECT fingerprint FROM aws_catalog_idempotency WHERE service=? AND region=? AND operation=? AND token=? AND created>?", r.Service, r.Region, q.op.Name, token, q.now().Unix()-idempotencyLifetime).Scan(&previous)
+	err = tx.QueryRowContext(q.ctx, "SELECT fingerprint FROM aws_catalog_idempotency WHERE service=? AND region=? AND operation=? AND token=? AND created>?", r.Service, r.Region, q.op.Name, token, q.now().Unix()-int64(appFlowTokenLife/time.Second)).Scan(&previous)
 	if err == nil {
 		if previous != request {
 			return false, r, &fault{kind: "mismatch", message: "The client token was already used with different parameters."}
@@ -336,7 +363,7 @@ func (q *request) appFlowUpdateToken(tx *sql.Tx, r row) (replay bool, current ro
 	if !errors.Is(err, sql.ErrNoRows) {
 		return false, r, err
 	}
-	if _, err = tx.ExecContext(q.ctx, "DELETE FROM aws_catalog_idempotency WHERE created<=?", q.now().Unix()-idempotencyLifetime); err != nil {
+	if _, err = tx.ExecContext(q.ctx, "DELETE FROM aws_catalog_idempotency WHERE created<=? OR service='appflow' AND created<=?", q.now().Unix()-idempotencyLifetime, q.now().Unix()-int64(appFlowTokenLife/time.Second)); err != nil {
 		return false, r, err
 	}
 	var rows int

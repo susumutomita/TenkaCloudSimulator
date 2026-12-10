@@ -5,6 +5,14 @@ const flowName = /^[a-zA-Z0-9][\w!@#.-]{0,255}$/;
 // A flow keeps its 100 newest runs; pages of 100 end well before this bound.
 const maxPages = 5;
 
+// startedAt is epoch seconds on the wire (a JSON number such as 1796903017.444).
+// Anything that is not a finite date renders as a dash instead of throwing.
+export function appFlowStarted(value) {
+  const seconds = typeof value === 'number' ? value : typeof value === 'string' && value.trim() !== '' ? Number(value) : NaN;
+  const date = new Date(seconds * 1000);
+  return Number.isFinite(seconds) && !Number.isNaN(date.getTime()) ? date.toISOString() : '-';
+}
+
 export function appFlowRunnable(detail) {
   if (!detail || typeof detail.flowName !== 'string' || !flowName.test(detail.flowName)) return {ok: false, reason: 'unknown'};
   if (detail.triggerConfig?.triggerType !== 'OnDemand') return {ok: false, reason: 'trigger'};
