@@ -33,7 +33,7 @@
             "EnabledLimit",
             "OperationRetention"
           ],
-          "limits": "The finite model checks that a control is enabled only when the operator's catalog defines it and the target is a live organizational unit, that a Region holds at most one enabled control per control and target and at most the per-Region limit, that a disable removes only an enabled control of its own Region, and that only operations inside the retention period are reported. It abstracts the HTTP wire, SQLite, IAM, tags, parameters, paging and the operator file parser, which the native Go tests and the SDK script exercise, and it does not prove the Go implementation."
+          "limits": "The finite model checks that a control is enabled only when the operator's catalog defines it and the target is a live organizational unit, that a Region holds at most one enabled control per control and target and at most the per-Region limit, that a disable removes only an enabled control of its own Region, and that the operation listing of a Region, read from records that later writes purge, holds exactly the records of that Region made within the retention period. It abstracts the HTTP wire, SQLite, IAM, tags, parameters, paging, the 10,000-record cap and the operator file parser, which the native Go tests and the SDK script exercise, and it does not prove the Go implementation."
         }
       ]
     },
@@ -350,20 +350,20 @@
             "EnabledLimit",
             "OperationRetention"
           ],
-          "limits": "The finite model checks that a control is enabled only when the operator's catalog defines it and the target is a live organizational unit, that a Region holds at most one enabled control per control and target and at most the per-Region limit, that a disable removes only an enabled control of its own Region, and that only operations inside the retention period are reported. It abstracts the HTTP wire, SQLite, IAM, tags, parameters, paging and the operator file parser, which the native Go tests and the SDK script exercise, and it does not prove the Go implementation."
+          "limits": "The finite model checks that a control is enabled only when the operator's catalog defines it and the target is a live organizational unit, that a Region holds at most one enabled control per control and target and at most the per-Region limit, that a disable removes only an enabled control of its own Region, and that the operation listing of a Region, read from records that later writes purge, holds exactly the records of that Region made within the retention period. It abstracts the HTTP wire, SQLite, IAM, tags, parameters, paging, the 10,000-record cap and the operator file parser, which the native Go tests and the SDK script exercise, and it does not prove the Go implementation."
         }
       ]
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "ce459b3ffd32267eb79ca7d7a307bcc5a419821e50d17517c4ed68f9e792c91b",
+      "sha256": "2637a9e1885ad7829ef3931414c40967d70ca047ecaece2fe6b3c5f86a011abd",
       "disposition": "documentation",
       "reason": "Generated service table with the Control Tower and Control Catalog rows.",
       "models": []
     },
     {
       "path": "docs/aws-control-tower.md",
-      "sha256": "70d4fb59cf691e21862916af57029fbb6e942ff6cfd8de04fe17160fc8265d33",
+      "sha256": "a3aec827ebb6a35ac054afc80d4b2aea01223e1d60bf84b3ee03dc4e6fa72562",
       "disposition": "documentation",
       "reason": "Documents the Control Tower and Control Catalog behaviour, limits, IAM and sources.",
       "models": []
@@ -392,13 +392,13 @@
             "EnabledLimit",
             "OperationRetention"
           ],
-          "limits": "The finite model checks that a control is enabled only when the operator's catalog defines it and the target is a live organizational unit, that a Region holds at most one enabled control per control and target and at most the per-Region limit, that a disable removes only an enabled control of its own Region, and that only operations inside the retention period are reported. It abstracts the HTTP wire, SQLite, IAM, tags, parameters, paging and the operator file parser, which the native Go tests and the SDK script exercise, and it does not prove the Go implementation."
+          "limits": "The finite model checks that a control is enabled only when the operator's catalog defines it and the target is a live organizational unit, that a Region holds at most one enabled control per control and target and at most the per-Region limit, that a disable removes only an enabled control of its own Region, and that the operation listing of a Region, read from records that later writes purge, holds exactly the records of that Region made within the retention period. It abstracts the HTTP wire, SQLite, IAM, tags, parameters, paging, the 10,000-record cap and the operator file parser, which the native Go tests and the SDK script exercise, and it does not prove the Go implementation."
         }
       ]
     },
     {
       "path": "formal/ControlTowerEnabledControls.tla",
-      "sha256": "421a31dd4d30b63f4b1b9ec92a759dcc22f68d97f8224d5183c351085fd57842",
+      "sha256": "827f4f226e9c84e02dac04cd854437d920febff643c606eec611b8cc9d474034",
       "disposition": "modeled",
       "reason": "The finite model of enabled controls.",
       "models": [
@@ -413,20 +413,20 @@
             "EnabledLimit",
             "OperationRetention"
           ],
-          "limits": "The finite model checks that a control is enabled only when the operator's catalog defines it and the target is a live organizational unit, that a Region holds at most one enabled control per control and target and at most the per-Region limit, that a disable removes only an enabled control of its own Region, and that only operations inside the retention period are reported. It abstracts the HTTP wire, SQLite, IAM, tags, parameters, paging and the operator file parser, which the native Go tests and the SDK script exercise, and it does not prove the Go implementation."
+          "limits": "The finite model checks that a control is enabled only when the operator's catalog defines it and the target is a live organizational unit, that a Region holds at most one enabled control per control and target and at most the per-Region limit, that a disable removes only an enabled control of its own Region, and that the operation listing of a Region, read from records that later writes purge, holds exactly the records of that Region made within the retention period. It abstracts the HTTP wire, SQLite, IAM, tags, parameters, paging, the 10,000-record cap and the operator file parser, which the native Go tests and the SDK script exercise, and it does not prove the Go implementation."
         }
       ]
     },
     {
       "path": "formal/models.json",
-      "sha256": "9a593757b7aefe7ad672a67860f1a9ac494d362de36a1dcac28a326aeae5c48f",
+      "sha256": "f7555f7eba30b0a8465244a46442c635e3e007a1de3c211bf6a78754f5cd8984",
       "disposition": "formal-infrastructure",
       "reason": "Registers ControlTowerEnabledControls with properties, limits, source scope and six mutants.",
       "models": []
     },
     {
       "path": "internal/aws/catalog/controltower.go",
-      "sha256": "cb5f50c52413aa430b120bde04c57e1aa2a4ff1c1c32f1325b490a492e5b601d",
+      "sha256": "4014603a9cdf82b943d57f308d4fc05b8eca0065c94e15eaf696fa04ecad1ff7",
       "disposition": "modeled",
       "reason": "Implements the AWS Control Tower enabled controls, tags and operation history checked by ControlTowerEnabledControls (catalog-only controls, live OU targets, one per Region, control and target, Region-isolated disables, the per-Region limit, 90-day operation visibility).",
       "models": [
@@ -441,7 +441,7 @@
             "EnabledLimit",
             "OperationRetention"
           ],
-          "limits": "The finite model checks that a control is enabled only when the operator's catalog defines it and the target is a live organizational unit, that a Region holds at most one enabled control per control and target and at most the per-Region limit, that a disable removes only an enabled control of its own Region, and that only operations inside the retention period are reported. It abstracts the HTTP wire, SQLite, IAM, tags, parameters, paging and the operator file parser, which the native Go tests and the SDK script exercise, and it does not prove the Go implementation."
+          "limits": "The finite model checks that a control is enabled only when the operator's catalog defines it and the target is a live organizational unit, that a Region holds at most one enabled control per control and target and at most the per-Region limit, that a disable removes only an enabled control of its own Region, and that the operation listing of a Region, read from records that later writes purge, holds exactly the records of that Region made within the retention period. It abstracts the HTTP wire, SQLite, IAM, tags, parameters, paging, the 10,000-record cap and the operator file parser, which the native Go tests and the SDK script exercise, and it does not prove the Go implementation."
         }
       ]
     },
@@ -462,13 +462,13 @@
             "EnabledLimit",
             "OperationRetention"
           ],
-          "limits": "The finite model checks that a control is enabled only when the operator's catalog defines it and the target is a live organizational unit, that a Region holds at most one enabled control per control and target and at most the per-Region limit, that a disable removes only an enabled control of its own Region, and that only operations inside the retention period are reported. It abstracts the HTTP wire, SQLite, IAM, tags, parameters, paging and the operator file parser, which the native Go tests and the SDK script exercise, and it does not prove the Go implementation."
+          "limits": "The finite model checks that a control is enabled only when the operator's catalog defines it and the target is a live organizational unit, that a Region holds at most one enabled control per control and target and at most the per-Region limit, that a disable removes only an enabled control of its own Region, and that the operation listing of a Region, read from records that later writes purge, holds exactly the records of that Region made within the retention period. It abstracts the HTTP wire, SQLite, IAM, tags, parameters, paging, the 10,000-record cap and the operator file parser, which the native Go tests and the SDK script exercise, and it does not prove the Go implementation."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/controltower_test.go",
-      "sha256": "c68be0d470670ff29cf074703140155faf2276f7b5cb90d9356f5c41a6158b7a",
+      "sha256": "100da69ace450681741833e44e7916d052e430c31616fa11f5c384b2bf3b07f6",
       "disposition": "modeled",
       "reason": "Tests the Control Tower and Control Catalog behaviour the model abstracts and checks: wire shapes, refusals without side effects, IAM, limits, Regions, restart, retention, concurrency and storage faults.",
       "models": [
@@ -483,7 +483,7 @@
             "EnabledLimit",
             "OperationRetention"
           ],
-          "limits": "The finite model checks that a control is enabled only when the operator's catalog defines it and the target is a live organizational unit, that a Region holds at most one enabled control per control and target and at most the per-Region limit, that a disable removes only an enabled control of its own Region, and that only operations inside the retention period are reported. It abstracts the HTTP wire, SQLite, IAM, tags, parameters, paging and the operator file parser, which the native Go tests and the SDK script exercise, and it does not prove the Go implementation."
+          "limits": "The finite model checks that a control is enabled only when the operator's catalog defines it and the target is a live organizational unit, that a Region holds at most one enabled control per control and target and at most the per-Region limit, that a disable removes only an enabled control of its own Region, and that the operation listing of a Region, read from records that later writes purge, holds exactly the records of that Region made within the retention period. It abstracts the HTTP wire, SQLite, IAM, tags, parameters, paging, the 10,000-record cap and the operator file parser, which the native Go tests and the SDK script exercise, and it does not prove the Go implementation."
         }
       ]
     },
@@ -1353,7 +1353,7 @@
             "EnabledLimit",
             "OperationRetention"
           ],
-          "limits": "The finite model checks that a control is enabled only when the operator's catalog defines it and the target is a live organizational unit, that a Region holds at most one enabled control per control and target and at most the per-Region limit, that a disable removes only an enabled control of its own Region, and that only operations inside the retention period are reported. It abstracts the HTTP wire, SQLite, IAM, tags, parameters, paging and the operator file parser, which the native Go tests and the SDK script exercise, and it does not prove the Go implementation."
+          "limits": "The finite model checks that a control is enabled only when the operator's catalog defines it and the target is a live organizational unit, that a Region holds at most one enabled control per control and target and at most the per-Region limit, that a disable removes only an enabled control of its own Region, and that the operation listing of a Region, read from records that later writes purge, holds exactly the records of that Region made within the retention period. It abstracts the HTTP wire, SQLite, IAM, tags, parameters, paging, the 10,000-record cap and the operator file parser, which the native Go tests and the SDK script exercise, and it does not prove the Go implementation."
         }
       ]
     },
@@ -1374,7 +1374,7 @@
             "EnabledLimit",
             "OperationRetention"
           ],
-          "limits": "The finite model checks that a control is enabled only when the operator's catalog defines it and the target is a live organizational unit, that a Region holds at most one enabled control per control and target and at most the per-Region limit, that a disable removes only an enabled control of its own Region, and that only operations inside the retention period are reported. It abstracts the HTTP wire, SQLite, IAM, tags, parameters, paging and the operator file parser, which the native Go tests and the SDK script exercise, and it does not prove the Go implementation."
+          "limits": "The finite model checks that a control is enabled only when the operator's catalog defines it and the target is a live organizational unit, that a Region holds at most one enabled control per control and target and at most the per-Region limit, that a disable removes only an enabled control of its own Region, and that the operation listing of a Region, read from records that later writes purge, holds exactly the records of that Region made within the retention period. It abstracts the HTTP wire, SQLite, IAM, tags, parameters, paging, the 10,000-record cap and the operator file parser, which the native Go tests and the SDK script exercise, and it does not prove the Go implementation."
         }
       ]
     },
@@ -1395,7 +1395,7 @@
             "EnabledLimit",
             "OperationRetention"
           ],
-          "limits": "The finite model checks that a control is enabled only when the operator's catalog defines it and the target is a live organizational unit, that a Region holds at most one enabled control per control and target and at most the per-Region limit, that a disable removes only an enabled control of its own Region, and that only operations inside the retention period are reported. It abstracts the HTTP wire, SQLite, IAM, tags, parameters, paging and the operator file parser, which the native Go tests and the SDK script exercise, and it does not prove the Go implementation."
+          "limits": "The finite model checks that a control is enabled only when the operator's catalog defines it and the target is a live organizational unit, that a Region holds at most one enabled control per control and target and at most the per-Region limit, that a disable removes only an enabled control of its own Region, and that the operation listing of a Region, read from records that later writes purge, holds exactly the records of that Region made within the retention period. It abstracts the HTTP wire, SQLite, IAM, tags, parameters, paging, the 10,000-record cap and the operator file parser, which the native Go tests and the SDK script exercise, and it does not prove the Go implementation."
         }
       ]
     },
@@ -2089,7 +2089,7 @@
             "EnabledLimit",
             "OperationRetention"
           ],
-          "limits": "The finite model checks that a control is enabled only when the operator's catalog defines it and the target is a live organizational unit, that a Region holds at most one enabled control per control and target and at most the per-Region limit, that a disable removes only an enabled control of its own Region, and that only operations inside the retention period are reported. It abstracts the HTTP wire, SQLite, IAM, tags, parameters, paging and the operator file parser, which the native Go tests and the SDK script exercise, and it does not prove the Go implementation."
+          "limits": "The finite model checks that a control is enabled only when the operator's catalog defines it and the target is a live organizational unit, that a Region holds at most one enabled control per control and target and at most the per-Region limit, that a disable removes only an enabled control of its own Region, and that the operation listing of a Region, read from records that later writes purge, holds exactly the records of that Region made within the retention period. It abstracts the HTTP wire, SQLite, IAM, tags, parameters, paging, the 10,000-record cap and the operator file parser, which the native Go tests and the SDK script exercise, and it does not prove the Go implementation."
         }
       ]
     },
@@ -2276,15 +2276,15 @@
             "EnabledLimit",
             "OperationRetention"
           ],
-          "limits": "The finite model checks that a control is enabled only when the operator's catalog defines it and the target is a live organizational unit, that a Region holds at most one enabled control per control and target and at most the per-Region limit, that a disable removes only an enabled control of its own Region, and that only operations inside the retention period are reported. It abstracts the HTTP wire, SQLite, IAM, tags, parameters, paging and the operator file parser, which the native Go tests and the SDK script exercise, and it does not prove the Go implementation."
+          "limits": "The finite model checks that a control is enabled only when the operator's catalog defines it and the target is a live organizational unit, that a Region holds at most one enabled control per control and target and at most the per-Region limit, that a disable removes only an enabled control of its own Region, and that the operation listing of a Region, read from records that later writes purge, holds exactly the records of that Region made within the retention period. It abstracts the HTTP wire, SQLite, IAM, tags, parameters, paging, the 10,000-record cap and the operator file parser, which the native Go tests and the SDK script exercise, and it does not prove the Go implementation."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/value.go",
-      "sha256": "26c1ddcf31ff0994b7fcab302165021dc2469e038108cf7311839c7670284b31",
+      "sha256": "30861848a44974440b49d0b7077bea9bee42d4f6d4ef1c5dafa3711bc75224b0",
       "disposition": "modeled",
-      "reason": "Decodes and projects a document member of any JSON type (object, list, string, number, boolean), as Smithy documents allow; Control Tower parameter values are such documents. Object documents behave as before. Shared with CatalogResourceLifecycle, SecurityIRCases: their behaviour is unchanged by this edit.",
+      "reason": "Decodes and projects a document member of any JSON type (object, list, string, number, boolean), as Smithy documents allow, and keeps document numbers as their exact text; Control Tower parameter values are such documents. Object documents behave as before apart from exact numbers. Shared with CatalogResourceLifecycle, SecurityIRCases: their behaviour is unchanged by this edit.",
       "models": [
         {
           "id": "CatalogResourceLifecycle",
@@ -2330,7 +2330,7 @@
             "EnabledLimit",
             "OperationRetention"
           ],
-          "limits": "The finite model checks that a control is enabled only when the operator's catalog defines it and the target is a live organizational unit, that a Region holds at most one enabled control per control and target and at most the per-Region limit, that a disable removes only an enabled control of its own Region, and that only operations inside the retention period are reported. It abstracts the HTTP wire, SQLite, IAM, tags, parameters, paging and the operator file parser, which the native Go tests and the SDK script exercise, and it does not prove the Go implementation."
+          "limits": "The finite model checks that a control is enabled only when the operator's catalog defines it and the target is a live organizational unit, that a Region holds at most one enabled control per control and target and at most the per-Region limit, that a disable removes only an enabled control of its own Region, and that the operation listing of a Region, read from records that later writes purge, holds exactly the records of that Region made within the retention period. It abstracts the HTTP wire, SQLite, IAM, tags, parameters, paging, the 10,000-record cap and the operator file parser, which the native Go tests and the SDK script exercise, and it does not prove the Go implementation."
         }
       ]
     },
@@ -2343,7 +2343,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/controltower.json",
-      "sha256": "61fda834e3ffda98fe93652760df1d20701178ffea7c75d285c940cc41676f66",
+      "sha256": "f0681bee6a474d623e7927212f942bb2ccf68dd7e415ff44b3aa0318f6328ad2",
       "disposition": "presentation",
       "reason": "Generated local API reference for Control Tower.",
       "models": []
@@ -2826,7 +2826,7 @@
             "EnabledLimit",
             "OperationRetention"
           ],
-          "limits": "The finite model checks that a control is enabled only when the operator's catalog defines it and the target is a live organizational unit, that a Region holds at most one enabled control per control and target and at most the per-Region limit, that a disable removes only an enabled control of its own Region, and that only operations inside the retention period are reported. It abstracts the HTTP wire, SQLite, IAM, tags, parameters, paging and the operator file parser, which the native Go tests and the SDK script exercise, and it does not prove the Go implementation."
+          "limits": "The finite model checks that a control is enabled only when the operator's catalog defines it and the target is a live organizational unit, that a Region holds at most one enabled control per control and target and at most the per-Region limit, that a disable removes only an enabled control of its own Region, and that the operation listing of a Region, read from records that later writes purge, holds exactly the records of that Region made within the retention period. It abstracts the HTTP wire, SQLite, IAM, tags, parameters, paging, the 10,000-record cap and the operator file parser, which the native Go tests and the SDK script exercise, and it does not prove the Go implementation."
         }
       ]
     },
@@ -4198,7 +4198,7 @@
             "EnabledLimit",
             "OperationRetention"
           ],
-          "limits": "The finite model checks that a control is enabled only when the operator's catalog defines it and the target is a live organizational unit, that a Region holds at most one enabled control per control and target and at most the per-Region limit, that a disable removes only an enabled control of its own Region, and that only operations inside the retention period are reported. It abstracts the HTTP wire, SQLite, IAM, tags, parameters, paging and the operator file parser, which the native Go tests and the SDK script exercise, and it does not prove the Go implementation."
+          "limits": "The finite model checks that a control is enabled only when the operator's catalog defines it and the target is a live organizational unit, that a Region holds at most one enabled control per control and target and at most the per-Region limit, that a disable removes only an enabled control of its own Region, and that the operation listing of a Region, read from records that later writes purge, holds exactly the records of that Region made within the retention period. It abstracts the HTTP wire, SQLite, IAM, tags, parameters, paging, the 10,000-record cap and the operator file parser, which the native Go tests and the SDK script exercise, and it does not prove the Go implementation."
         }
       ]
     },
@@ -5480,13 +5480,13 @@
             "EnabledLimit",
             "OperationRetention"
           ],
-          "limits": "The finite model checks that a control is enabled only when the operator's catalog defines it and the target is a live organizational unit, that a Region holds at most one enabled control per control and target and at most the per-Region limit, that a disable removes only an enabled control of its own Region, and that only operations inside the retention period are reported. It abstracts the HTTP wire, SQLite, IAM, tags, parameters, paging and the operator file parser, which the native Go tests and the SDK script exercise, and it does not prove the Go implementation."
+          "limits": "The finite model checks that a control is enabled only when the operator's catalog defines it and the target is a live organizational unit, that a Region holds at most one enabled control per control and target and at most the per-Region limit, that a disable removes only an enabled control of its own Region, and that the operation listing of a Region, read from records that later writes purge, holds exactly the records of that Region made within the retention period. It abstracts the HTTP wire, SQLite, IAM, tags, parameters, paging, the 10,000-record cap and the operator file parser, which the native Go tests and the SDK script exercise, and it does not prove the Go implementation."
         }
       ]
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "81aa589961ba04fe547a09326e6760736c70015b3c2929b0c3ab241c2a701e89",
+      "sha256": "bdf5757b941060120ab52493fe426f5e586adcaba709c6169f07c399e6ddba15",
       "disposition": "formal-infrastructure",
       "reason": "Requires the ControlTowerEnabledControls invariants, mutants and source scope.",
       "models": []
@@ -5663,7 +5663,7 @@
             "EnabledLimit",
             "OperationRetention"
           ],
-          "limits": "The finite model checks that a control is enabled only when the operator's catalog defines it and the target is a live organizational unit, that a Region holds at most one enabled control per control and target and at most the per-Region limit, that a disable removes only an enabled control of its own Region, and that only operations inside the retention period are reported. It abstracts the HTTP wire, SQLite, IAM, tags, parameters, paging and the operator file parser, which the native Go tests and the SDK script exercise, and it does not prove the Go implementation."
+          "limits": "The finite model checks that a control is enabled only when the operator's catalog defines it and the target is a live organizational unit, that a Region holds at most one enabled control per control and target and at most the per-Region limit, that a disable removes only an enabled control of its own Region, and that the operation listing of a Region, read from records that later writes purge, holds exactly the records of that Region made within the retention period. It abstracts the HTTP wire, SQLite, IAM, tags, parameters, paging, the 10,000-record cap and the operator file parser, which the native Go tests and the SDK script exercise, and it does not prove the Go implementation."
         }
       ]
     },
@@ -5684,13 +5684,13 @@
             "EnabledLimit",
             "OperationRetention"
           ],
-          "limits": "The finite model checks that a control is enabled only when the operator's catalog defines it and the target is a live organizational unit, that a Region holds at most one enabled control per control and target and at most the per-Region limit, that a disable removes only an enabled control of its own Region, and that only operations inside the retention period are reported. It abstracts the HTTP wire, SQLite, IAM, tags, parameters, paging and the operator file parser, which the native Go tests and the SDK script exercise, and it does not prove the Go implementation."
+          "limits": "The finite model checks that a control is enabled only when the operator's catalog defines it and the target is a live organizational unit, that a Region holds at most one enabled control per control and target and at most the per-Region limit, that a disable removes only an enabled control of its own Region, and that the operation listing of a Region, read from records that later writes purge, holds exactly the records of that Region made within the retention period. It abstracts the HTTP wire, SQLite, IAM, tags, parameters, paging, the 10,000-record cap and the operator file parser, which the native Go tests and the SDK script exercise, and it does not prove the Go implementation."
         }
       ]
     },
     {
       "path": "test/e2e/catalog_fixtures/controltower.json",
-      "sha256": "89186aa676cd111d98a2e52e0a7242a4986c5bb324c39fcc22e3088b7b3a8ffb",
+      "sha256": "c7bf60d9744cacdb7fb02dd74dfc1e00f44e8111328572d0c730782732f21327",
       "disposition": "modeled",
       "reason": "SDK lifecycle of enabled controls against the built binary: refusals, conflict, update, operations, tags, team isolation, restart and cleanup.",
       "models": [
@@ -5705,7 +5705,7 @@
             "EnabledLimit",
             "OperationRetention"
           ],
-          "limits": "The finite model checks that a control is enabled only when the operator's catalog defines it and the target is a live organizational unit, that a Region holds at most one enabled control per control and target and at most the per-Region limit, that a disable removes only an enabled control of its own Region, and that only operations inside the retention period are reported. It abstracts the HTTP wire, SQLite, IAM, tags, parameters, paging and the operator file parser, which the native Go tests and the SDK script exercise, and it does not prove the Go implementation."
+          "limits": "The finite model checks that a control is enabled only when the operator's catalog defines it and the target is a live organizational unit, that a Region holds at most one enabled control per control and target and at most the per-Region limit, that a disable removes only an enabled control of its own Region, and that the operation listing of a Region, read from records that later writes purge, holds exactly the records of that Region made within the retention period. It abstracts the HTTP wire, SQLite, IAM, tags, parameters, paging, the 10,000-record cap and the operator file parser, which the native Go tests and the SDK script exercise, and it does not prove the Go implementation."
         }
       ]
     },
@@ -5726,13 +5726,13 @@
             "EnabledLimit",
             "OperationRetention"
           ],
-          "limits": "The finite model checks that a control is enabled only when the operator's catalog defines it and the target is a live organizational unit, that a Region holds at most one enabled control per control and target and at most the per-Region limit, that a disable removes only an enabled control of its own Region, and that only operations inside the retention period are reported. It abstracts the HTTP wire, SQLite, IAM, tags, parameters, paging and the operator file parser, which the native Go tests and the SDK script exercise, and it does not prove the Go implementation."
+          "limits": "The finite model checks that a control is enabled only when the operator's catalog defines it and the target is a live organizational unit, that a Region holds at most one enabled control per control and target and at most the per-Region limit, that a disable removes only an enabled control of its own Region, and that the operation listing of a Region, read from records that later writes purge, holds exactly the records of that Region made within the retention period. It abstracts the HTTP wire, SQLite, IAM, tags, parameters, paging, the 10,000-record cap and the operator file parser, which the native Go tests and the SDK script exercise, and it does not prove the Go implementation."
         }
       ]
     },
     {
       "path": "test/e2e/control_tower_workflow.py",
-      "sha256": "964cf46370f73b337f6f7bf1d280f5b3a12fff4c4424ee08684adb8a56b3a5ac",
+      "sha256": "1f8f2889ec983b57d4750ec50ea6a31634ce76635284c7e5ffbabeabc28c276d",
       "disposition": "modeled",
       "reason": "Drives the Control Tower workflow through boto3 and the console across a restart (run by hand).",
       "models": [
@@ -5747,7 +5747,7 @@
             "EnabledLimit",
             "OperationRetention"
           ],
-          "limits": "The finite model checks that a control is enabled only when the operator's catalog defines it and the target is a live organizational unit, that a Region holds at most one enabled control per control and target and at most the per-Region limit, that a disable removes only an enabled control of its own Region, and that only operations inside the retention period are reported. It abstracts the HTTP wire, SQLite, IAM, tags, parameters, paging and the operator file parser, which the native Go tests and the SDK script exercise, and it does not prove the Go implementation."
+          "limits": "The finite model checks that a control is enabled only when the operator's catalog defines it and the target is a live organizational unit, that a Region holds at most one enabled control per control and target and at most the per-Region limit, that a disable removes only an enabled control of its own Region, and that the operation listing of a Region, read from records that later writes purge, holds exactly the records of that Region made within the retention period. It abstracts the HTTP wire, SQLite, IAM, tags, parameters, paging, the 10,000-record cap and the operator file parser, which the native Go tests and the SDK script exercise, and it does not prove the Go implementation."
         }
       ]
     },
@@ -6300,7 +6300,7 @@
             "EnabledLimit",
             "OperationRetention"
           ],
-          "limits": "The finite model checks that a control is enabled only when the operator's catalog defines it and the target is a live organizational unit, that a Region holds at most one enabled control per control and target and at most the per-Region limit, that a disable removes only an enabled control of its own Region, and that only operations inside the retention period are reported. It abstracts the HTTP wire, SQLite, IAM, tags, parameters, paging and the operator file parser, which the native Go tests and the SDK script exercise, and it does not prove the Go implementation."
+          "limits": "The finite model checks that a control is enabled only when the operator's catalog defines it and the target is a live organizational unit, that a Region holds at most one enabled control per control and target and at most the per-Region limit, that a disable removes only an enabled control of its own Region, and that the operation listing of a Region, read from records that later writes purge, holds exactly the records of that Region made within the retention period. It abstracts the HTTP wire, SQLite, IAM, tags, parameters, paging, the 10,000-record cap and the operator file parser, which the native Go tests and the SDK script exercise, and it does not prove the Go implementation."
         }
       ]
     },
@@ -6853,7 +6853,7 @@
             "EnabledLimit",
             "OperationRetention"
           ],
-          "limits": "The finite model checks that a control is enabled only when the operator's catalog defines it and the target is a live organizational unit, that a Region holds at most one enabled control per control and target and at most the per-Region limit, that a disable removes only an enabled control of its own Region, and that only operations inside the retention period are reported. It abstracts the HTTP wire, SQLite, IAM, tags, parameters, paging and the operator file parser, which the native Go tests and the SDK script exercise, and it does not prove the Go implementation."
+          "limits": "The finite model checks that a control is enabled only when the operator's catalog defines it and the target is a live organizational unit, that a Region holds at most one enabled control per control and target and at most the per-Region limit, that a disable removes only an enabled control of its own Region, and that the operation listing of a Region, read from records that later writes purge, holds exactly the records of that Region made within the retention period. It abstracts the HTTP wire, SQLite, IAM, tags, parameters, paging, the 10,000-record cap and the operator file parser, which the native Go tests and the SDK script exercise, and it does not prove the Go implementation."
         }
       ]
     },
@@ -6874,7 +6874,7 @@
             "EnabledLimit",
             "OperationRetention"
           ],
-          "limits": "The finite model checks that a control is enabled only when the operator's catalog defines it and the target is a live organizational unit, that a Region holds at most one enabled control per control and target and at most the per-Region limit, that a disable removes only an enabled control of its own Region, and that only operations inside the retention period are reported. It abstracts the HTTP wire, SQLite, IAM, tags, parameters, paging and the operator file parser, which the native Go tests and the SDK script exercise, and it does not prove the Go implementation."
+          "limits": "The finite model checks that a control is enabled only when the operator's catalog defines it and the target is a live organizational unit, that a Region holds at most one enabled control per control and target and at most the per-Region limit, that a disable removes only an enabled control of its own Region, and that the operation listing of a Region, read from records that later writes purge, holds exactly the records of that Region made within the retention period. It abstracts the HTTP wire, SQLite, IAM, tags, parameters, paging, the 10,000-record cap and the operator file parser, which the native Go tests and the SDK script exercise, and it does not prove the Go implementation."
         }
       ]
     },
@@ -7513,7 +7513,7 @@
             "EnabledLimit",
             "OperationRetention"
           ],
-          "limits": "The finite model checks that a control is enabled only when the operator's catalog defines it and the target is a live organizational unit, that a Region holds at most one enabled control per control and target and at most the per-Region limit, that a disable removes only an enabled control of its own Region, and that only operations inside the retention period are reported. It abstracts the HTTP wire, SQLite, IAM, tags, parameters, paging and the operator file parser, which the native Go tests and the SDK script exercise, and it does not prove the Go implementation."
+          "limits": "The finite model checks that a control is enabled only when the operator's catalog defines it and the target is a live organizational unit, that a Region holds at most one enabled control per control and target and at most the per-Region limit, that a disable removes only an enabled control of its own Region, and that the operation listing of a Region, read from records that later writes purge, holds exactly the records of that Region made within the retention period. It abstracts the HTTP wire, SQLite, IAM, tags, parameters, paging, the 10,000-record cap and the operator file parser, which the native Go tests and the SDK script exercise, and it does not prove the Go implementation."
         }
       ]
     },
@@ -7534,7 +7534,7 @@
             "EnabledLimit",
             "OperationRetention"
           ],
-          "limits": "The finite model checks that a control is enabled only when the operator's catalog defines it and the target is a live organizational unit, that a Region holds at most one enabled control per control and target and at most the per-Region limit, that a disable removes only an enabled control of its own Region, and that only operations inside the retention period are reported. It abstracts the HTTP wire, SQLite, IAM, tags, parameters, paging and the operator file parser, which the native Go tests and the SDK script exercise, and it does not prove the Go implementation."
+          "limits": "The finite model checks that a control is enabled only when the operator's catalog defines it and the target is a live organizational unit, that a Region holds at most one enabled control per control and target and at most the per-Region limit, that a disable removes only an enabled control of its own Region, and that the operation listing of a Region, read from records that later writes purge, holds exactly the records of that Region made within the retention period. It abstracts the HTTP wire, SQLite, IAM, tags, parameters, paging, the 10,000-record cap and the operator file parser, which the native Go tests and the SDK script exercise, and it does not prove the Go implementation."
         }
       ]
     },
@@ -7555,7 +7555,7 @@
             "EnabledLimit",
             "OperationRetention"
           ],
-          "limits": "The finite model checks that a control is enabled only when the operator's catalog defines it and the target is a live organizational unit, that a Region holds at most one enabled control per control and target and at most the per-Region limit, that a disable removes only an enabled control of its own Region, and that only operations inside the retention period are reported. It abstracts the HTTP wire, SQLite, IAM, tags, parameters, paging and the operator file parser, which the native Go tests and the SDK script exercise, and it does not prove the Go implementation."
+          "limits": "The finite model checks that a control is enabled only when the operator's catalog defines it and the target is a live organizational unit, that a Region holds at most one enabled control per control and target and at most the per-Region limit, that a disable removes only an enabled control of its own Region, and that the operation listing of a Region, read from records that later writes purge, holds exactly the records of that Region made within the retention period. It abstracts the HTTP wire, SQLite, IAM, tags, parameters, paging, the 10,000-record cap and the operator file parser, which the native Go tests and the SDK script exercise, and it does not prove the Go implementation."
         }
       ]
     },
@@ -7576,7 +7576,7 @@
             "EnabledLimit",
             "OperationRetention"
           ],
-          "limits": "The finite model checks that a control is enabled only when the operator's catalog defines it and the target is a live organizational unit, that a Region holds at most one enabled control per control and target and at most the per-Region limit, that a disable removes only an enabled control of its own Region, and that only operations inside the retention period are reported. It abstracts the HTTP wire, SQLite, IAM, tags, parameters, paging and the operator file parser, which the native Go tests and the SDK script exercise, and it does not prove the Go implementation."
+          "limits": "The finite model checks that a control is enabled only when the operator's catalog defines it and the target is a live organizational unit, that a Region holds at most one enabled control per control and target and at most the per-Region limit, that a disable removes only an enabled control of its own Region, and that the operation listing of a Region, read from records that later writes purge, holds exactly the records of that Region made within the retention period. It abstracts the HTTP wire, SQLite, IAM, tags, parameters, paging, the 10,000-record cap and the operator file parser, which the native Go tests and the SDK script exercise, and it does not prove the Go implementation."
         }
       ]
     }
