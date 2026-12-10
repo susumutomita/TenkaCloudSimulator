@@ -37537,6 +37537,87 @@
       ],
       "format": "esm"
     },
+    "src/savings-plans.mjs": {
+      "bytes": 3046,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/savings-plans.jsx": {
+      "bytes": 9598,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/form-field/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/form-field"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/input/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/input"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/modal/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/modal"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/select/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/select"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/status-indicator/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/status-indicator"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/savings-plans.mjs",
+          "kind": "import-statement",
+          "original": "./savings-plans.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/resource-explorer-search.mjs": {
       "bytes": 2906,
       "imports": [],
@@ -40839,7 +40920,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 84940,
+      "bytes": 85305,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -40885,6 +40966,11 @@
           "path": "src/b2bi-jobs.jsx",
           "kind": "import-statement",
           "original": "./b2bi-jobs.jsx"
+        },
+        {
+          "path": "src/savings-plans.jsx",
+          "kind": "import-statement",
+          "original": "./savings-plans.jsx"
         },
         {
           "path": "src/resource-explorer-search.jsx",
@@ -43070,10 +43156,10 @@
           "bytesInOutput": 360
         },
         "node_modules/@cloudscape-design/component-toolkit/mjs/internal/visual-mode/index.js": {
-          "bytesInOutput": 1742
+          "bytesInOutput": 1747
         },
         "node_modules/@cloudscape-design/component-toolkit/mjs/dom/element-types.js": {
-          "bytesInOutput": 520
+          "bytesInOutput": 522
         },
         "node_modules/@cloudscape-design/component-toolkit/mjs/dom/find-up-until.js": {
           "bytesInOutput": 100
@@ -43088,13 +43174,13 @@
           "bytesInOutput": 241
         },
         "node_modules/@cloudscape-design/component-toolkit/mjs/internal/logging.js": {
-          "bytesInOutput": 107
+          "bytesInOutput": 110
         },
         "node_modules/@cloudscape-design/component-toolkit/mjs/internal/global-flags/index.js": {
-          "bytesInOutput": 312
+          "bytesInOutput": 316
         },
         "node_modules/@cloudscape-design/component-toolkit/mjs/internal/utils/safe-match-media.js": {
-          "bytesInOutput": 264
+          "bytesInOutput": 265
         },
         "node_modules/@cloudscape-design/component-toolkit/mjs/internal/direction/index.js": {
           "bytesInOutput": 775
@@ -46361,7 +46447,7 @@
           "bytesInOutput": 3265
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 57642
+          "bytesInOutput": 57919
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10339
@@ -46386,6 +46472,12 @@
         },
         "src/b2bi-jobs.mjs": {
           "bytesInOutput": 1376
+        },
+        "src/savings-plans.jsx": {
+          "bytesInOutput": 7372
+        },
+        "src/savings-plans.mjs": {
+          "bytesInOutput": 1673
         },
         "src/resource-explorer-search.jsx": {
           "bytesInOutput": 3616
@@ -46769,7 +46861,7 @@
           "bytesInOutput": 10103
         }
       },
-      "bytes": 3648088
+      "bytes": 3657425
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
