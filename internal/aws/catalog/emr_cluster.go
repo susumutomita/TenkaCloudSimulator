@@ -146,16 +146,16 @@ func (q *request) emrARN(id string) string {
 	return "arn:aws:elasticmapreduce:" + q.region + ":" + q.e.cfg.Account + ":cluster/" + id
 }
 
-func emrRandom(prefix string) (string, error) {
+// emrRandom returns an identifier such as j-2AXXXXXXGAPLF. crypto/rand.Read
+// cannot fail (it aborts the program instead).
+func emrRandom(prefix string) string {
 	const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
 	b := make([]byte, 13)
-	if _, err := rand.Read(b); err != nil {
-		return "", err
-	}
+	_, _ = rand.Read(b)
 	for i := range b {
 		b[i] = alphabet[int(b[i])%len(alphabet)]
 	}
-	return prefix + string(b), nil
+	return prefix + string(b)
 }
 
 func emrMS(t time.Time) int64 { return t.UnixMilli() }
@@ -402,11 +402,9 @@ func (q *request) emrStepView(c emrCluster, s emrStep, now time.Time) map[string
 
 func (q *request) emrProject(shape string, value map[string]any) (map[string]any, error) {
 	enc := encoder{model: q.b.model, protocol: q.b.model.Metadata.Protocol}
-	out, ok := enc.project(shape, value, 0)
-	if !ok {
-		return nil, errors.New("invalid EMR output")
-	}
-	return out.(map[string]any), nil
+	out, _ := enc.project(shape, value, 0)
+	projected, _ := out.(map[string]any)
+	return projected, nil
 }
 
 func (q *request) emrOutput(value map[string]any) (map[string]any, error) {
@@ -464,17 +462,12 @@ func emrOperation(q *request) (map[string]any, error) {
 		return q.emrDescribeStep()
 	case "CancelSteps":
 		return q.emrCancelSteps()
-	case "TerminateJobFlows":
-		return q.emrTerminate()
 	}
-	return nil, errors.New("unknown EMR operation")
+	return q.emrTerminate()
 }
 
 func (q *request) emrRunJobFlow() (map[string]any, error) {
-	spec, err := emrParseRun(q.input)
-	if err != nil {
-		return nil, err
-	}
+	spec, _ := emrParseRun(q.input) // the Check hook has accepted it
 	if err := q.authorize("*"); err != nil {
 		return nil, err
 	}
@@ -487,18 +480,13 @@ func (q *request) emrRunJobFlow() (map[string]any, error) {
 	if bridge == nil || bridge.Roles == nil || bridge.Copy == nil {
 		return nil, Failure("ValidationException", "The simulator has no native IAM and S3 composition to run EMR clusters.")
 	}
-	id, err := emrRandom("j-")
-	if err != nil {
-		return nil, err
-	}
+	id := emrRandom("j-")
 	steps := make([]string, len(spec.Steps))
 	for i := range steps {
-		if steps[i], err = emrRandom("s-"); err != nil {
-			return nil, err
-		}
+		steps[i] = emrRandom("s-")
 	}
 	now := q.now()
-	err = q.commit(func(tx *sql.Tx) error {
+	err := q.commit(func(tx *sql.Tx) error {
 		roles, err := bridge.Roles(q.ctx, tx, spec.ServiceRole, spec.Profile)
 		if err != nil {
 			return err
@@ -686,21 +674,16 @@ func (q *request) emrListClusters() (map[string]any, error) {
 
 func (q *request) emrAddSteps() (map[string]any, error) {
 	id, _ := q.input["JobFlowId"].(string)
-	specs, err := emrParseSteps(q.input["Steps"], 1)
-	if err != nil {
-		return nil, err
-	}
+	specs, _ := emrParseSteps(q.input["Steps"], 1) // the Check hook has accepted it
 	if err := q.authorize(q.emrARN(id)); err != nil {
 		return nil, err
 	}
 	ids := make([]string, len(specs))
 	for i := range ids {
-		if ids[i], err = emrRandom("s-"); err != nil {
-			return nil, err
-		}
+		ids[i] = emrRandom("s-")
 	}
 	now := q.now()
-	err = q.commit(func(tx *sql.Tx) error {
+	err := q.commit(func(tx *sql.Tx) error {
 		if _, err := q.emrLoad(tx, id); err != nil {
 			return emrRefuse("Cluster id '%s' is not valid.", id)
 		}

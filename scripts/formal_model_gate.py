@@ -9309,6 +9309,7 @@ REQUIRED_SOURCE_SCOPES['EmrClusterSteps'] = {
     'internal/aws/catalog/emr_cluster.go',
     'internal/aws/catalog/emr_validate.go',
     'internal/aws/catalog/emr_cluster_test.go',
+    'internal/aws/catalog/emr_faults_test.go',
     'internal/aws/emr_bridge.go',
     'internal/aws/emr_bridge_test.go',
     'internal/aws/catalog/services_analytics2.go',

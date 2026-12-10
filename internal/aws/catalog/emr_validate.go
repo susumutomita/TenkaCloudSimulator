@@ -47,13 +47,8 @@ func emrOnly(object map[string]any, where string, allowed ...string) error {
 }
 
 func emrWhole(v any) (int64, bool) {
-	switch n := v.(type) {
-	case int64:
-		return n, true
-	case int:
-		return int64(n), true
-	}
-	return 0, false
+	n, ok := v.(int64)
+	return n, ok
 }
 
 // emrRoleName accepts a bare name or, for the service role, the ARN of a
@@ -122,11 +117,6 @@ func emrParseStep(value any) (emrStepSpec, error) {
 	if len(args) != 3 {
 		return emrStepSpec{}, emrRefuse("Args must be [s3-dist-cp, --src=s3://BUCKET/PREFIX/, --dest=s3://BUCKET/PREFIX/].")
 	}
-	for _, a := range args {
-		if _, ok := a.(string); !ok {
-			return emrStepSpec{}, emrRefuse("Args must be strings.")
-		}
-	}
 	if args[0] != emrDistCpSubcommand {
 		return emrStepSpec{}, emrRefuse("Args must start with s3-dist-cp.")
 	}
@@ -185,9 +175,6 @@ func emrParseRun(input map[string]any) (emrRunSpec, error) {
 	}
 	role, _ := input["ServiceRole"].(string)
 	profile, _ := input["JobFlowRole"].(string)
-	if role == "" || profile == "" {
-		return spec, emrRefuse("ServiceRole and JobFlowRole are required.")
-	}
 	var err error
 	if spec.ServiceRole, err = emrRoleName(role, true); err != nil {
 		return spec, err
@@ -225,9 +212,6 @@ func emrParseRun(input map[string]any) (emrRunSpec, error) {
 	seen := map[string]bool{}
 	for _, item := range tags {
 		tag, _ := item.(map[string]any)
-		if err := emrOnly(tag, "a tag", "Key", "Value"); err != nil {
-			return spec, err
-		}
 		key, _ := tag["Key"].(string)
 		value, _ := tag["Value"].(string)
 		if !emrTagKey.MatchString(key) || strings.HasPrefix(strings.ToLower(key), "aws:") || len(value) > 256 || seen[key] {

@@ -245,6 +245,9 @@ func TestEMRCopyRefusalsFailTheStepAndWriteNothing(t *testing.T) {
 				_, _ = f.s3.Put("versions-test", "many/"+strings.Repeat("x", i+1), "text/plain", []byte("x"), "", "")
 			}
 		}},
+		"destination key too long": {policy: emrFullAccess, src: "versions-test/long/", dst: "versions-test/" + strings.Repeat("d", 1000) + "/", reason: "KeyTooLong", prepare: func(f *emrFixture) {
+			_, _ = f.s3.Put("versions-test", "long/"+strings.Repeat("k", 100), "text/plain", []byte("x"), "", "")
+		}},
 		"too many bytes": {policy: emrFullAccess, src: "versions-test/big/", dst: "versions-test/out/", reason: "LimitExceeded", prepare: func(f *emrFixture) {
 			_, _ = f.s3.Put("versions-test", "big/a", "text/plain", make([]byte, 5<<20), "", "")
 			_, _ = f.s3.Put("versions-test", "big/b", "text/plain", make([]byte, 4<<20), "", "")

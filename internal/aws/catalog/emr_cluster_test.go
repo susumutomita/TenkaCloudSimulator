@@ -778,3 +778,57 @@ func TestEMRIdentitiesComeFromTheBridge(t *testing.T) {
 	}
 	_ = fake
 }
+
+func TestEMRRequestBoundsAndUnknownTargets(t *testing.T) {
+	h, _ := newEMRHarness(t)
+	id := h.emrCluster(true, emrStepConfig("a", "inbkt/a/", "outbkt/a/"))
+	steps := make([]any, 17)
+	for i := range steps {
+		steps[i] = "s-ABCDEFGHIJKLM"
+	}
+	expect(t, h.emr("CancelSteps", map[string]any{"ClusterId": id, "StepIds": steps}), 400, "InvalidRequestException")
+	expect(t, h.emr("CancelSteps", map[string]any{"ClusterId": id, "StepIds": []any{}}), 400, "InvalidRequestException")
+	ids := make([]any, 11)
+	for i := range ids {
+		ids[i] = id
+	}
+	expect(t, h.emr("TerminateJobFlows", map[string]any{"JobFlowIds": ids}), 400, "ValidationException")
+	expect(t, h.emr("TerminateJobFlows", map[string]any{"JobFlowIds": []any{}}), 400, "ValidationException")
+	expect(t, h.emr("TerminateJobFlows", map[string]any{"JobFlowIds": []any{"not-a-cluster"}}), 400, "ValidationException")
+	expect(t, h.emr("DescribeStep", map[string]any{"ClusterId": id, "StepId": "s-ABCDEFGHIJKLM"}), 400, "InvalidRequestException")
+	if h.emrState(id) != "STARTING" {
+		t.Fatal("a refused request changed the cluster")
+	}
+}
+
+func TestEMRCancelIsRepeatableWhilePendingAndTagsAreReturned(t *testing.T) {
+	h, _ := newEMRHarness(t)
+	in := emrRun("tagged", true, emrStepConfig("a", "inbkt/a/", "outbkt/a/"))
+	in["Tags"] = []any{map[string]any{"Key": "team", "Value": "a"}}
+	id := str(h.emr("RunJobFlow", in).body["JobFlowId"])
+	cluster := h.emr("DescribeCluster", map[string]any{"ClusterId": id}).body["Cluster"].(map[string]any)
+	tags := cluster["Tags"].([]any)
+	if len(tags) != 1 || tags[0].(map[string]any)["Key"] != "team" || tags[0].(map[string]any)["Value"] != "a" {
+		t.Fatalf("%v", tags)
+	}
+	stepID := str(h.emr("ListSteps", map[string]any{"ClusterId": id}).body["Steps"].([]any)[0].(map[string]any)["Id"])
+	for i := 0; i < 2; i++ {
+		r := h.emr("CancelSteps", map[string]any{"ClusterId": id, "StepIds": []any{stepID}})
+		if r.body["CancelStepsInfoList"].([]any)[0].(map[string]any)["Status"] != "SUBMITTED" {
+			t.Fatalf("attempt %d: %v", i, r.body)
+		}
+		h.advance(emrCancelDelay / 4)
+	}
+}
+
+func TestEMRStepsOfAClusterWithoutTheBridgeAreNotExecuted(t *testing.T) {
+	h, _ := newEMRHarness(t)
+	id := h.emrCluster(true, emrStepConfig("a", "inbkt/a/", "outbkt/a/"))
+	h.engine.cfg.EMR = nil
+	h.advance(emrStartDelay + emrStepDelay)
+	expect(t, h.emr("DescribeCluster", map[string]any{"ClusterId": id}), 500, "")
+	var state string
+	if err := h.db.QueryRow("SELECT state FROM aws_emr_steps").Scan(&state); err != nil || state != "PENDING" {
+		t.Fatalf("%s %v", state, err)
+	}
+}

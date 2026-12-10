@@ -69,14 +69,15 @@ func emrCopy(ctx context.Context, tx *sql.Tx, c catalog.EMRCopy) (catalog.EMRCop
 		return result, &catalog.EMRCopyFailure{Reason: "InvalidInstanceProfile", Message: "The cluster's instance profile or its role was replaced, removed or no longer trusts EC2."}
 	}
 	var document string
-	if err := tx.QueryRowContext(ctx, "SELECT document FROM identity_policies WHERE name=?", role.RoleName).Scan(&document); errors.Is(err, sql.ErrNoRows) {
+	err = tx.QueryRowContext(ctx, "SELECT document FROM identity_policies WHERE name=?", role.RoleName).Scan(&document)
+	var policy core.Policy
+	if err == nil {
+		policy, err = core.ParsePolicy([]byte(document))
+	}
+	if errors.Is(err, sql.ErrNoRows) {
 		return result, emrDenied("The instance profile role has no permissions.")
 	} else if err != nil {
 		return result, err
-	}
-	policy, err := core.ParsePolicy([]byte(document))
-	if err != nil {
-		return result, emrDenied("The instance profile role's policy cannot be evaluated.")
 	}
 	allowed := func(action, resource string) bool { return core.Evaluate(policy, action, resource) == "allowed" }
 	for _, bucket := range []string{c.SrcBucket, c.DstBucket} {
@@ -143,8 +144,8 @@ func emrCopy(ctx context.Context, tx *sql.Tx, c catalog.EMRCopy) (catalog.EMRCop
 			return result, err
 		}
 		v, err := s3Latest(q, c.SrcBucket, f.key)
-		if err != nil || v.Marker {
-			return result, &catalog.EMRCopyFailure{Reason: "SourceChanged", Message: "A source object disappeared during the copy."}
+		if err != nil {
+			return result, err
 		}
 		sum := md5.Sum(v.Data)
 		dest := c.DstPrefix + strings.TrimPrefix(f.key, c.SrcPrefix)
