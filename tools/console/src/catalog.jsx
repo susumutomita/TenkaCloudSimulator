@@ -37,7 +37,7 @@ import GlacierJobs from './glacier-jobs.jsx';
 import {glacierVault} from './glacier-jobs.mjs';
 import PrivateCAAuthority from './private-ca.jsx';
 import AcmCertificate from './acm-certificate.jsx';
-import {acmCertificateOperations} from './acm-certificate.mjs';
+import {acmCertificateOperations,acmListInput} from './acm-certificate.mjs';
 import {privateCAOperations} from './private-ca.mjs';
 import MigrationHub from './migration-hub.jsx';
 import {membershipOperations} from './cloud9-memberships.mjs';
@@ -358,7 +358,7 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
    const list=resource.operations.list;if(!list){setItems([]);return}
    const selection={};
    for(const member of scopeMembers){const value=values[member.name];if(value===undefined||value===''){setItems([]);setNext('');return}selection[member.name]=['integer','long'].includes(member.type)?Number(value):value}
-   const page=await call(list,{...(list.parent&&owner?{[list.parent]:owner}:{}),...selection,...(token&&list.inputToken?{[list.inputToken]:token}:{})});
+   const page=await call(list,{...acmListInput(service,list),...(list.parent&&owner?{[list.parent]:owner}:{}),...selection,...(token&&list.inputToken?{[list.inputToken]:token}:{})});
    if(valid(epoch)){
     const rows=listRows(list,page);
     if(pipelineScope&&pipelineScopeRef.current===pipelineScope&&Array.isArray(rows)){

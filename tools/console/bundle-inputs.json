@@ -39016,7 +39016,7 @@
       "format": "esm"
     },
     "src/acm-certificate.mjs": {
-      "bytes": 3039,
+      "bytes": 3778,
       "imports": [],
       "format": "esm"
     },
@@ -39763,7 +39763,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 79220,
+      "bytes": 79263,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -45165,7 +45165,7 @@
           "bytesInOutput": 3265
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 54704
+          "bytesInOutput": 54718
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10339
@@ -45315,7 +45315,7 @@
           "bytesInOutput": 4717
         },
         "src/acm-certificate.mjs": {
-          "bytesInOutput": 1493
+          "bytesInOutput": 1714
         },
         "src/migration-hub.jsx": {
           "bytesInOutput": 10108
@@ -45477,7 +45477,7 @@
           "bytesInOutput": 10103
         }
       },
-      "bytes": 3541248
+      "bytes": 3541483
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

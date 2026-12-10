@@ -6,6 +6,18 @@ export const acmCertificateOperations = ['GetCertificate'];
 
 const day = 86400000;
 
+// ListCertificates lists only RSA_1024 and RSA_2048 certificates unless
+// Includes.keyTypes names others, so the catalog list asks for every key type
+// the simulator stores: the whole KeyAlgorithm enum of the model, as the AWS
+// console also lists ECDSA certificates.
+export const acmListKeyTypes = Object.freeze(['RSA_1024', 'RSA_2048', 'RSA_3072', 'RSA_4096', 'EC_prime256v1', 'EC_secp384r1', 'EC_secp521r1']);
+
+// acmListInput is the extra input of the catalog's list request for one
+// service and list operation, and is empty for every other one.
+export function acmListInput(service, operation) {
+  return service?.model === 'acm' && operation?.name === 'ListCertificates' ? {Includes: {keyTypes: [...acmListKeyTypes]}} : {};
+}
+
 // pemBlockCount counts the PEM blocks of one label in a text made only of
 // such blocks, and returns 0 for any other text.
 export function pemBlockCount(text, label) {

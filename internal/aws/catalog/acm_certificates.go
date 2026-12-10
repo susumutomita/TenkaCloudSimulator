@@ -353,8 +353,23 @@ func acmSignatureFamily(algorithm x509.SignatureAlgorithm) string {
 	return ""
 }
 
+// acmStatus is the status of a certificate at now: an issued certificate
+// whose validity has ended reads as EXPIRED, without a stored change, as
+// pcaStatus does for an authority.
+func acmStatus(document map[string]any, now time.Time) any {
+	status := document["Status"]
+	if status != "ISSUED" {
+		return status
+	}
+	if end, err := time.Parse(time.RFC3339Nano, dataText(document["NotAfter"])); err == nil && now.After(end) {
+		return "EXPIRED"
+	}
+	return status
+}
+
 // acmListed applies the filters of ListCertificates the simulator supports.
-func acmListed(document, input map[string]any) bool {
+// The status filter sees the status at now.
+func acmListed(document, input map[string]any, now time.Time) bool {
 	includes, _ := input["Includes"].(map[string]any)
 	types := []any{"RSA_1024", "RSA_2048"}
 	if given, ok := includes["keyTypes"].([]any); ok {
@@ -364,7 +379,7 @@ func acmListed(document, input map[string]any) bool {
 		return false
 	}
 	statuses, ok := input["CertificateStatuses"].([]any)
-	return !ok || slices.Contains(statuses, document["Status"])
+	return !ok || slices.Contains(statuses, acmStatus(document, now))
 }
 
 // acmCheckList refuses the filters and sort orders the simulator does not apply.
@@ -578,13 +593,20 @@ func (q *request) acmExport() (map[string]any, error) {
 	passphrase, _ := q.input["Passphrase"].([]byte)
 	key := acmEncryptKey(material.pkcs8, passphrase)
 	if r.Document["Exported"] != true {
-		r.Document["Exported"] = true
+		// The row is read again inside the transaction: a concurrent export,
+		// tag change or deletion may have written it since it was loaded.
+		// Only the first export records Exported; the others change nothing
+		// and still return the certificate and its key.
 		err := q.commit(func(tx *sql.Tx) error {
 			current, err := findARN(tx, r.Service, r.ARN)
-			if err != nil || current.Generation != r.Generation {
-				return &fault{kind: "conflict", message: "The certificate changed while it was exported; read it again before retrying."}
+			if errors.Is(err, sql.ErrNoRows) {
+				return q.missingResource(r.Kind, r.ARN, fmt.Sprintf("The certificate %s does not exist.", r.ARN))
 			}
-			return updateRow(tx, r)
+			if err != nil || current.Document["Exported"] == true {
+				return err
+			}
+			current.Document["Exported"] = true
+			return updateRow(tx, current)
 		})
 		if err != nil {
 			return nil, err

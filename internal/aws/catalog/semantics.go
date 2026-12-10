@@ -1623,7 +1623,7 @@ func (q *request) list() (map[string]any, error) {
 		if mskClusters && !strings.HasPrefix(r.Name, prefix) {
 			continue
 		}
-		if q.b.spec.Model == "acm" && !acmListed(r.Document, q.input) {
+		if q.b.spec.Model == "acm" && !acmListed(r.Document, q.input, q.now()) {
 			continue
 		}
 		keep := true
@@ -1769,8 +1769,13 @@ func (q *request) responseDocument(res *Resource, r row, shapeName string) map[s
 	if q.b.spec.Model == "acm-pca" {
 		doc["Status"] = pcaStatus(doc, q.now())
 	}
-	if q.b.spec.Model == "acm" && shapeName == "CertificateSummary" {
-		acmSummarize(doc)
+	if q.b.spec.Model == "acm" {
+		if _, has := doc["Status"]; has {
+			doc["Status"] = acmStatus(doc, q.now())
+		}
+		if shapeName == "CertificateSummary" {
+			acmSummarize(doc)
+		}
 	}
 	// ApplicationTag identifies an application group. The supported plain and
 	// query groups expose their ordinary tags through the tag operations.

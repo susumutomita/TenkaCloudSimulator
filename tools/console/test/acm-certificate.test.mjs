@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {acmCertificateRead, certificateValidity, pemBlockCount} from '../src/acm-certificate.mjs';
+import {readFileSync} from 'node:fs';
+import {acmCertificateRead, acmListInput, acmListKeyTypes, certificateValidity, pemBlockCount} from '../src/acm-certificate.mjs';
 
 const arn = 'arn:aws:acm:us-east-1:000000000000:certificate/0f8d2c1a-3b4e-4c5d-8e9f-a1b2c3d4e5f6';
 const service = {jsonVersion: '1.1', targetPrefix: 'CertificateManager'};
@@ -81,4 +82,23 @@ test('validity is read from the certificate and counted in whole days', () => {
     {status: 'EXPIRED', issued: true, notBefore: start * 1000, notAfter: end * 1000, expired: true, remainingDays: 0});
   assert.deepEqual(certificateValidity({Status: 'ISSUED', NotBefore: '2026-11-06', NotAfter: end}, now), {status: 'ISSUED', issued: false});
   assert.deepEqual(certificateValidity(null, now), {status: '', issued: false});
+});
+
+test('the certificate list asks for every key type the simulator stores', () => {
+  const model = JSON.parse(readFileSync(new URL('../../../internal/aws/catalog/models/acm.json', import.meta.url), 'utf8'));
+  assert.deepEqual([...acmListKeyTypes], model.shapes.KeyAlgorithm.enum);
+  const acm = {model: 'acm'};
+  const input = acmListInput(acm, {name: 'ListCertificates'});
+  assert.deepEqual(input, {Includes: {keyTypes: model.shapes.KeyAlgorithm.enum}});
+  input.Includes.keyTypes.pop();
+  assert.equal(acmListInput(acm, {name: 'ListCertificates'}).Includes.keyTypes.length, 7);
+  assert.deepEqual(acmListInput(acm, {name: 'ListTagsForCertificate'}), {});
+  assert.deepEqual(acmListInput({model: 'acm-pca'}, {name: 'ListCertificates'}), {});
+  assert.deepEqual(acmListInput(undefined, undefined), {});
+});
+
+test('the catalog list request sends the ACM list input', () => {
+  const source = readFileSync(new URL('../src/catalog.jsx', import.meta.url), 'utf8');
+  const load = source.slice(source.indexOf(' async function load('), source.indexOf(' async function load(') + 4000);
+  assert.match(load, /const page=await call\(list,\{\.\.\.acmListInput\(service,list\),/);
 });

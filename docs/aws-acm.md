@@ -22,7 +22,7 @@ The authority must be `ACTIVE` and hold its key, and must not expire before the 
 
 The issuance is not recorded in the authority: `GetCertificate` of Private CA does not return it, and revoking it there is not possible. Deleting the authority keeps the certificates it signed. The permission an authority owner grants to ACM with `CreatePermission` is not modeled.
 
-`ExportCertificate` returns the certificate, its chain and the private key as an `ENCRYPTED PRIVATE KEY` PEM (PKCS #8, PBES2 with PBKDF2-HMAC-SHA256 at 100000 iterations and AES-256-CBC, random salt and IV). It decrypts with `openssl pkcs8 -passin` or `openssl rsa`/`openssl pkey` and the passphrase, and not without it. The passphrase is 4 to 128 ASCII characters other than `#`, `$` and `%`, as the model documents. Only private certificates are exported, and a successful export sets `Exported` to true in the summary. An imported certificate is refused with `ValidationException`: AWS documents that you already hold its private key ("Compare certificate types" in the ACM user guide). Every returned PEM value ends in a newline, so the three values of an export can be concatenated into one file.
+`ExportCertificate` returns the certificate, its chain and the private key as an `ENCRYPTED PRIVATE KEY` PEM (PKCS #8, PBES2 with PBKDF2-HMAC-SHA256 at 100000 iterations and AES-256-CBC, random salt and IV). It decrypts with `openssl pkcs8 -passin` or `openssl rsa`/`openssl pkey` and the passphrase, and not without it. The passphrase is 4 to 128 ASCII characters other than `#`, `$` and `%`, as the model documents. Only private certificates are exported, and a successful export sets `Exported` to true in the summary. Exports of one certificate that run at the same time all succeed; the first one records `Exported`. An imported certificate is refused with `ValidationException`: AWS documents that you already hold its private key ("Compare certificate types" in the ACM user guide). Every returned PEM value ends in a newline, so the three values of an export can be concatenated into one file.
 
 ## Imported certificates
 
@@ -38,6 +38,8 @@ The issuance is not recorded in the authority: `GetCertificate` of Private CA do
 
 `GetCertificate` returns the stored certificate and chain as PEM, each block ending in a newline. `DescribeCertificate` reports serial number, subject, issuer, validity, key and signature algorithm, key usages and extended key usages read from the certificate. At most 100 certificates exist per Region, the `ListCertificates` limit of the catalog.
 
+An `ISSUED` certificate, private or imported, whose `NotAfter` has passed on the simulator clock reads as `EXPIRED` in `DescribeCertificate` and `ListCertificates`, and `CertificateStatuses` `EXPIRED` matches it. The status is computed when the certificate is read: nothing runs in the background and nothing is stored.
+
 ## Not simulated
 
 - `RenewalEligibility` is always `INELIGIBLE`, `InUseBy` is always empty, and no renewal, expiry event or association with another service exists or is observed.
@@ -51,7 +53,8 @@ These were chosen by the simulator because the pinned model and the pages read f
 - the 395-day validity of a private certificate;
 - the error codes `InvalidArnException` for an unknown authority, `InvalidParameterException` for an authority that cannot sign, `InvalidStateException` for options on a non-public certificate and `ValidationException` for an export of an imported certificate;
 - the chain rule for imports, the 10-certificate chain bound and the 100000 PBKDF2 iterations;
-- the `Subject` and `Issuer` text format, the colon-separated serial number and the absence of a trailing newline in returned PEM;
+- the `Subject` and `Issuer` text format and the colon-separated serial number;
+- that `GetCertificate` and `ExportCertificate` still return a certificate whose `NotAfter` has passed;
 - that a private certificate carries no `Options`;
 - that an imported certificate, whose private key you hold, has no `Options` either.
 
@@ -63,4 +66,4 @@ These were chosen by the simulator because the pinned model and the pages read f
 
 ## Console
 
-Open **AWS service catalog**, select **AWS Certificate Manager**, then open a certificate. The list follows the default key type filter of `ListCertificates`, so certificates with other key types appear only through the SDK. The **Certificate** panel shows its status, type, issuing authority, validity and serial number, and saves the public PEM text that `GetCertificate` returns. The console never exports or displays a private key.
+Open **AWS service catalog**, select **AWS Certificate Manager**, then open a certificate. The list asks `ListCertificates` for every key type the simulator stores (`Includes.keyTypes` with every RSA size and ECDSA curve), so ECDSA certificates appear as they do in the AWS console. The **Certificate** panel shows its status, type, issuing authority, validity and serial number, and saves the public PEM text that `GetCertificate` returns. The console never exports or displays a private key.

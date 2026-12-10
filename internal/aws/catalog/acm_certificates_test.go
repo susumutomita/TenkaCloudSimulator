@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"math/big"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -242,6 +243,9 @@ func TestACMExportEncryptsTheKeyWithThePassphrase(t *testing.T) {
 	text := str(out["PrivateKey"])
 	if strings.Contains(text, "BEGIN PRIVATE KEY") || !strings.HasPrefix(text, "-----BEGIN ENCRYPTED PRIVATE KEY-----") {
 		t.Fatalf("the key must be encrypted PKCS #8: %q", text)
+	}
+	if !strings.HasSuffix(text, "-----END ENCRYPTED PRIVATE KEY-----\n") {
+		t.Fatalf("the key PEM must end in a newline, as the official export guide concatenates it: %q", text[max(0, len(text)-40):])
 	}
 	key, err := decryptKey(t, text, "correct horse")
 	if err != nil || !pcaSameKey(key.Public(), leaf.PublicKey) {
@@ -717,6 +721,12 @@ func TestACMListCertificatesDefaultsToRSAKeysAndAppliesIncludes(t *testing.T) {
 	rsaCert := l.request(rsaCA, nil)
 	ecCert := l.request(ecCA, map[string]any{"KeyAlgorithm": "EC_prime256v1"})
 	public := str(l.acmOK("RequestCertificate", map[string]any{"DomainName": "public.lab.example"})["CertificateArn"])
+	small, err := rsa.GenerateKey(rand.Reader, 1024)
+	if err != nil {
+		t.Fatal(err)
+	}
+	smallCert := l.importable(t, small, nil, nil)
+	rsa1024 := str(l.acmOK("ImportCertificate", map[string]any{"Certificate": []byte(smallCert.text), "PrivateKey": []byte(smallCert.keyText)})["CertificateArn"])
 	listed := func(input map[string]any) string {
 		arns := []string{}
 		for _, item := range l.acmOK("ListCertificates", input)["CertificateSummaryList"].([]any) {
@@ -724,7 +734,7 @@ func TestACMListCertificatesDefaultsToRSAKeysAndAppliesIncludes(t *testing.T) {
 		}
 		return strings.Join(arns, ",")
 	}
-	if got := listed(map[string]any{}); got != rsaCert+","+public {
+	if got := listed(map[string]any{}); got != rsaCert+","+public+","+rsa1024 {
 		t.Fatalf("the default lists RSA_1024 and RSA_2048 certificates only: %s", got)
 	}
 	if got := listed(map[string]any{"Includes": map[string]any{"keyTypes": []string{"EC_prime256v1"}}}); got != ecCert {
@@ -750,5 +760,114 @@ func TestACMListCertificatesDefaultsToRSAKeysAndAppliesIncludes(t *testing.T) {
 	l.acmOK("ExportCertificate", map[string]any{"CertificateArn": rsaCert, "Passphrase": []byte("tab\tallowed")})
 	if summary(rsaCert)["Exported"] != true || summary(ecCert)["Exported"] != false {
 		t.Fatal("an export marks only its own certificate as exported")
+	}
+}
+
+// Concurrent exports of a certificate that was never exported all succeed,
+// as AWS serves them: the row is read again inside the transaction, so only
+// the first export records Exported and none answers ConflictException.
+func TestACMConcurrentFirstExportsAllSucceed(t *testing.T) {
+	l := newACMLab(t)
+	arn := l.request(l.activeRoot(), nil)
+	generation := func() int {
+		return l.count("SELECT generation FROM aws_catalog_resources WHERE service='acm' AND arn=?", arn)
+	}
+	before := generation()
+	const callers = 8
+	start := make(chan struct{})
+	replies := make(chan reply, callers)
+	var wg sync.WaitGroup
+	for range callers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			replies <- l.acm("ExportCertificate", map[string]any{"CertificateArn": arn, "Passphrase": []byte("passphrase")})
+		}()
+	}
+	close(start)
+	wg.Wait()
+	close(replies)
+	for out := range replies {
+		if out.status != 200 {
+			t.Fatalf("a concurrent first export failed: %d %s", out.status, out.raw)
+		}
+		if _, err := decryptKey(t, str(out.body["PrivateKey"]), "passphrase"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := generation(); got != before+1 {
+		t.Fatalf("only the first export writes the row: generation %d, was %d", got, before)
+	}
+	for _, item := range l.acmOK("ListCertificates", map[string]any{})["CertificateSummaryList"].([]any) {
+		if summary := item.(map[string]any); summary["CertificateArn"] == arn && summary["Exported"] != true {
+			t.Fatalf("the certificate is not marked exported: %v", summary)
+		}
+	}
+}
+
+// A certificate past NotAfter reads as EXPIRED on the engine clock in
+// DescribeCertificate, in ListCertificates and in its status filter, without
+// a stored change. Private and imported certificates expire alike.
+func TestACMCertificatePastNotAfterReadsAsExpired(t *testing.T) {
+	l := newACMLab(t)
+	private := l.request(l.activeRoot(), nil)
+	imported := l.importable(t, ecKey(t, elliptic.P256()), func(c *x509.Certificate) { c.NotAfter = l.now.Add(2 * time.Hour) }, nil)
+	importedARN := str(l.acmOK("ImportCertificate", map[string]any{"Certificate": []byte(imported.text), "PrivateKey": []byte(imported.keyText)})["CertificateArn"])
+	every := map[string]any{"Includes": map[string]any{"keyTypes": []string{"RSA_2048", "EC_prime256v1"}}}
+	statuses := func(filter ...string) map[string]string {
+		input := map[string]any{"Includes": every["Includes"]}
+		if filter != nil {
+			input["CertificateStatuses"] = filter
+		}
+		out := map[string]string{}
+		for _, item := range l.acmOK("ListCertificates", input)["CertificateSummaryList"].([]any) {
+			summary := item.(map[string]any)
+			out[str(summary["CertificateArn"])] = str(summary["Status"])
+		}
+		return out
+	}
+	stored := func() string {
+		var documents []string
+		rows, err := l.db.Query("SELECT document FROM aws_catalog_resources WHERE service='acm' ORDER BY arn")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var document string
+			if err := rows.Scan(&document); err != nil {
+				t.Fatal(err)
+			}
+			documents = append(documents, document)
+		}
+		return strings.Join(documents, "\n")
+	}
+	if got := statuses(); got[private] != "ISSUED" || got[importedARN] != "ISSUED" {
+		t.Fatalf("both are issued before NotAfter: %v", got)
+	}
+	l.now = l.now.Add(3 * time.Hour)
+	before := stored()
+	if got := statuses(); got[private] != "ISSUED" || got[importedARN] != "EXPIRED" {
+		t.Fatalf("the imported certificate is past NotAfter: %v", got)
+	}
+	if got := statuses("EXPIRED"); len(got) != 1 || got[importedARN] != "EXPIRED" {
+		t.Fatalf("CertificateStatuses EXPIRED: %v", got)
+	}
+	if got := statuses("ISSUED"); len(got) != 1 || got[private] != "ISSUED" {
+		t.Fatalf("CertificateStatuses ISSUED: %v", got)
+	}
+	if got := l.describeCertificate(importedARN)["Status"]; got != "EXPIRED" {
+		t.Fatalf("DescribeCertificate of the imported certificate: %v", got)
+	}
+	l.now = l.now.Add(400 * 24 * time.Hour)
+	if got := l.describeCertificate(private)["Status"]; got != "EXPIRED" {
+		t.Fatalf("DescribeCertificate of the private certificate after 395 days: %v", got)
+	}
+	if got := statuses("EXPIRED"); len(got) != 2 {
+		t.Fatalf("both have expired: %v", got)
+	}
+	if after := stored(); after != before {
+		t.Fatal("reading an expired certificate changed its stored row")
 	}
 }
