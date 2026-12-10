@@ -9685,6 +9685,7 @@ BASE_INVARIANTS['TrustedAdvisorAuthoredState'] = {
     'RefusalFrame',
     'StatusFromIncluded',
     'StaleStageHidden',
+    'NoPruneWithoutFile',
 }
 REQUIRED_MUTANTS['TrustedAdvisorAuthoredState'] = {
     'WidenTransitions',
@@ -9694,6 +9695,7 @@ REQUIRED_MUTANTS['TrustedAdvisorAuthoredState'] = {
     'PartialWriteOnRefusal',
     'StatusOverAllResources',
     'ShowStaleStage',
+    'PruneWithoutFile',
 }
 REQUIRED_SOURCE_SCOPES['TrustedAdvisorAuthoredState'] = {
     'internal/aws/catalog/trustedadvisor.go',

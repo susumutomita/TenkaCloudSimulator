@@ -54611,7 +54611,7 @@
       "id": "TrustedAdvisorAuthoredState",
       "model": "formal/TrustedAdvisorAuthoredState.tla",
       "config": "formal/TrustedAdvisorAuthoredState.cfg",
-      "bounds": "One priority recommendation with four lifecycle stages, one standard recommendation with three resources (error, warning, ok) and one priority resource, a unique-ARN batch limit of one, allowed or denied and valid or invalid requests, a restart that may drop the priority recommendation from the operator file, and lifecycle, exclusion, read and restart steps.",
+      "bounds": "A priority and a standard recommendation, four lifecycle stages, three standard resources (error, warning, ok) and one priority resource, a batch entry limit of two, allowed or denied and valid or invalid requests, restarts that load or drop the operator file and list or drop the priority recommendation, and lifecycle, exclusion, read and restart steps.",
       "properties": [
         "TypeOK",
         "DocumentedTransitions",
@@ -54620,9 +54620,10 @@
         "BatchLimit",
         "RefusalFrame",
         "StatusFromIncluded",
-        "StaleStageHidden"
+        "StaleStageHidden",
+        "NoPruneWithoutFile"
       ],
-      "limits": "The finite model checks that a lifecycle stage changes only along the console actions of the Trusted Advisor Priority user guide, that only a priority recommendation takes a stage and only a standard recommendation's resources take an exclusion, that a batch above the unique-ARN limit stores nothing, that a refused request changes no stored state, that a read derives status from the included resources only, and that a stage of a recommendation the operator file no longer lists is not shown. It abstracts the HTTP wire, SQLite, IAM decisions, Regions, timestamps, paging and the operator file's validation, which native tests and the SDK script exercise, and it does not prove the Go implementation.",
+      "limits": "The finite model checks that a lifecycle stage changes only along the console actions of the Trusted Advisor Priority user guide, that a lifecycle request for a standard recommendation stores no stage and an exclusion entry for a priority resource stores no exclusion, that a batch above the entry limit stores nothing, that a refused request changes no stored state, that a read derives status from the included resources only, that a read does not show a stored stage of a recommendation the loaded file no longer lists, and that a write without a loaded file removes no stored stage. It abstracts the HTTP wire, SQLite, IAM decisions, Regions, timestamps, paging, duplicate entries and the operator file's validation, which native tests and the SDK script exercise, and it does not prove the Go implementation.",
       "source_scope": [
         "internal/aws/catalog/trustedadvisor.go",
         "internal/aws/catalog/trustedadvisor_data.go",
@@ -54656,7 +54657,7 @@
           "id": "WidenTransitions",
           "edits": [
             {
-              "old": "/\\ <<Stage, to>> \\in Trans",
+              "old": "/\\ <<from, to>> \\in Trans",
               "new": "/\\ TRUE",
               "count": 1
             }
@@ -54670,11 +54671,6 @@
               "old": "/\\ kind = \"priority\" ",
               "new": "",
               "count": 1
-            },
-            {
-              "old": "/\\ last' = \"ok\" /\\ UNCHANGED stdStored",
-              "new": "/\\ last' = \"ok\" /\\ stdStored' = IF kind = \"standard\" THEN to ELSE stdStored",
-              "count": 1
             }
           ],
           "expect_invariant": "PriorityOnlyLifecycle"
@@ -54683,8 +54679,8 @@
           "id": "ExcludePriorityResource",
           "edits": [
             {
-              "old": "/\\ UNCHANGED exclPri\n",
-              "new": "/\\ exclPri' = (pri \\/ exclPri)\n",
+              "old": "/\\ r \\in StdRes ",
+              "new": "",
               "count": 1
             }
           ],
@@ -54694,7 +54690,7 @@
           "id": "IgnoreBatchLimit",
           "edits": [
             {
-              "old": "IF allowed /\\ Cardinality(batch) + (IF pri THEN 1 ELSE 0) <= Max",
+              "old": "IF allowed /\\ Cardinality(batch) <= Max",
               "new": "IF allowed",
               "count": 1
             }
@@ -54705,8 +54701,8 @@
           "id": "PartialWriteOnRefusal",
           "edits": [
             {
-              "old": "ELSE /\\ last' = \"refused\" /\\ UNCHANGED <<excl, exclPri, stored>>",
-              "new": "ELSE /\\ last' = \"refused\" /\\ excl' = [r \\in Res |-> IF r \\in batch THEN flag ELSE excl[r]] /\\ UNCHANGED <<exclPri, stored>>",
+              "old": "ELSE /\\ last' = \"refused\" /\\ UNCHANGED <<excl, stage>>",
+              "new": "ELSE /\\ last' = \"refused\" /\\ excl' = [r \\in AllRes |-> IF r \\in batch THEN flag ELSE excl[r]] /\\ UNCHANGED stage",
               "count": 1
             }
           ],
@@ -54716,8 +54712,8 @@
           "id": "StatusOverAllResources",
           "edits": [
             {
-              "old": "shown' = Worst(Included)",
-              "new": "shown' = Worst(Res)",
+              "old": "shownStatus' = Worst(Included)",
+              "new": "shownStatus' = Worst(StdRes)",
               "count": 1
             }
           ],
@@ -54727,12 +54723,23 @@
           "id": "ShowStaleStage",
           "edits": [
             {
-              "old": "IF stored = \"none\" \\/ ~listed THEN",
-              "new": "IF stored = \"none\" THEN",
+              "old": "IF Visible /\\ stage[\"priority\"] # \"none\"",
+              "new": "IF stage[\"priority\"] # \"none\"",
               "count": 1
             }
           ],
           "expect_invariant": "StaleStageHidden"
+        },
+        {
+          "id": "PruneWithoutFile",
+          "edits": [
+            {
+              "old": "IF loaded /\\ ~listed THEN",
+              "new": "IF ~listed THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoPruneWithoutFile"
         }
       ]
     }

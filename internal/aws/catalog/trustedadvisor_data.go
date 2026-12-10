@@ -335,6 +335,10 @@ var taKeys = func() map[string]bool {
 // metadata object must be an exact member name, no key may appear twice in one
 // object, and exactly one document must follow.
 func taStrict(data []byte) error {
+	if first := bytes.TrimLeft(data, " \t\r\n"); len(first) == 0 || first[0] != '{' {
+		// null, an array or a scalar would decode to no data at all.
+		return errors.New("the file must hold one JSON object")
+	}
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	if err := taWalk(decoder, 0, false); err != nil {
 		return err

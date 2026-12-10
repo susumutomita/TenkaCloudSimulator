@@ -193,6 +193,8 @@ func TestTrustedAdvisorDataFileIsValidatedWhole(t *testing.T) {
 		"malformed":                replace(`"checks": [`, `"checks": [}`),
 		"key not a string":         `{1: 2}`,
 		"empty document":           ``,
+		"null document":            `null`,
+		"array document":           ` [] `,
 		"wrong member type":        replace(`"name": "Synthetic bucket check"`, `"name": 5`),
 		"recommendation name":      replace(`"name": "Standard"`, `"name": ""`),
 		"unknown language":         replace(`"checks": [`, `"language": "xx", "checks": [`),
@@ -636,7 +638,7 @@ func TestTrustedAdvisorLifecycleRefusalsChangeNothing(t *testing.T) {
 
 func TestTrustedAdvisorExclusionsChangeTheDerivedStatus(t *testing.T) {
 	h := taHarness(t)
-	r := taExclude(h, taEntry(taResPfx+"rec-std/res-err", true), taEntry(taResPfx+"rec-std/res-err", true),
+	r := taExclude(h, taEntry(taResPfx+"rec-std/res-err", true),
 		taEntry(taResPfx+"rec-std/missing", true), taEntry("arn:aws:trustedadvisor::111111111111:recommendation-resource/rec-std/res-ok", true),
 		taEntry(taResPfx+"rec-pri/res-pri", true), taEntry(taResPfx+"rec-none/res-ok", false))
 	expect(t, r, 200, "")
@@ -692,11 +694,16 @@ func TestTrustedAdvisorExclusionRequestLimits(t *testing.T) {
 	}
 	before := taRows(t, h.db)
 	expect(t, taExclude(h, entries...), 400, "ValidationException")
-	// Duplicates count once: 25 unique ARNs given twice are accepted.
-	dup := append([]any{}, entries[:25]...)
-	dup = append(dup, entries[:25]...)
-	expect(t, taExclude(h, dup...), 200, "")
-	expect(t, taExclude(h, taEntry(taResPfx+"rec-std/res-ok", true), taEntry(taResPfx+"rec-std/res-ok", false)), 400, "ValidationException")
+	// 25 entries are the limit; the same ARN twice is refused, with the same or another value.
+	expect(t, taExclude(h, entries[:25]...), 200, "")
+	for _, extra := range []any{entries[0], taEntry(taResPfx+"rec-std/r0", false)} {
+		expect(t, taExclude(h, entries[0], extra), 400, "ValidationException")
+	}
+	many := []any{}
+	for range 26 {
+		many = append(many, taEntry(taResPfx+"rec-std/res-ok", true))
+	}
+	expect(t, taExclude(h, many...), 400, "ValidationException")
 	expect(t, taExclude(h, taEntry("arn:aws:trustedadvisor::000000000000:recommendation/rec-std", true)), 400, "ValidationException")
 	expect(t, h.ta("PUT", "/v1/batch-update-recommendation-resource-exclusion", map[string]any{"recommendationResourceExclusions": []any{}}), 400, "ValidationException")
 	if taRows(t, h.db) != before {
@@ -783,6 +790,48 @@ func TestTrustedAdvisorAuthorizesEachOperationOnStarBeforeAnyLookup(t *testing.T
 				t.Fatal("a denied call changed state")
 			}
 		})
+	}
+}
+
+// A caller denied ListChecks learns nothing about the operator file, not even its language.
+func TestTrustedAdvisorListChecksAuthorizesBeforeTheLanguageCheck(t *testing.T) {
+	h := taHarness(t)
+	h.policy.deny["trustedadvisor:ListChecks"] = true
+	for _, language := range []string{"ja", "en", "xx"} {
+		r := h.ta("GET", "/v1/checks?language="+language, nil)
+		if language == "xx" {
+			// An enum value outside the model is refused before any handler runs.
+			expect(t, r, 400, "ValidationException")
+			continue
+		}
+		expect(t, r, 403, "AccessDeniedException")
+	}
+	delete(h.policy.deny, "trustedadvisor:ListChecks")
+	expect(t, h.ta("GET", "/v1/checks?language=ja", nil), 400, "ValidationException")
+}
+
+// A restart without the data file shows nothing stored and erases nothing,
+// even when a write answers 200 with only per-entry errors.
+func TestTrustedAdvisorWritesWithoutDataKeepStoredState(t *testing.T) {
+	h := taHarness(t)
+	expect(t, taLifecycle(h, taPriARN, map[string]any{"lifecycleStage": "in_progress"}), 200, "")
+	expect(t, taExclude(h, taEntry(taResPfx+"rec-std/res-err", true)), 200, "")
+	before := taRows(t, h.db)
+	taRestart(t, h, "")
+	r := taExclude(h, taEntry(taResPfx+"rec-std/res-err", false))
+	expect(t, r, 200, "")
+	if errs := r.body["batchUpdateRecommendationResourceExclusionErrors"].([]any); len(errs) != 1 {
+		t.Fatalf("errors %s", r.raw)
+	}
+	if after := taRows(t, h.db); after != before {
+		t.Fatalf("a write without data erased stored state:\nbefore %s\nafter %s", before, after)
+	}
+	taRestart(t, h, taDataJSON())
+	if got := taGetRec(t, h, taPriARN)["lifecycleStage"]; got != "in_progress" {
+		t.Fatalf("stage after the data returned: %v", got)
+	}
+	if got := taGetRec(t, h, taStdARN)["status"]; got != "warning" {
+		t.Fatalf("exclusion after the data returned: %v", got)
 	}
 }
 

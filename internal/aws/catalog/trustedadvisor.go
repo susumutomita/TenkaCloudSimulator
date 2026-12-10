@@ -30,7 +30,7 @@ CREATE TABLE IF NOT EXISTS aws_ta_exclusions(
 
 const (
 	taDefaultPage = 100 // the API reference states no default page size; the simulator's choice
-	taBatchUnique = 25  // API reference: up to 25 unique recommendation resource ARNs per request
+	taBatchMax    = 25  // API reference and current Smithy model: at most 25 entries, each unique
 	taNotFound    = "Exception that the requested resource has not been found"
 )
 
@@ -61,10 +61,10 @@ var trustedAdvisor = &Service{
 	},
 	Bounds: []string{
 		"Trusted Advisor checks, recommendations and resource findings are produced by AWS from a real account and no operation lets a caller author them, so the simulator has none of its own: they come only from a JSON file the operator names with --trustedadvisor-data-file, and every check, recommendation and resource in it is operator-supplied synthetic data, not an AWS finding. The simulator does not inspect any resource, local or remote, and runs no check. The file is validated whole at start-up (a bad file stops the start), is read once and cannot change while the process runs. Without the file ListChecks and ListRecommendations return empty lists and every recommendation identifier answers ResourceNotFoundException. The file holds check text in one language (en unless it says otherwise); ListChecks with another language answers ValidationException.",
-		"What the simulator stores is what a caller authors: the lifecycle stage of a priority recommendation (UpdateRecommendationLifecycle) and the exclusion status of a standard recommendation's resources (BatchUpdateRecommendationResourceExclusion), in the team's own SQLite tables aws_ta_lifecycle and aws_ta_exclusions. Both survive a restart. Both are global, as the API reference says (\"eliminating the need to call the API in each AWS Region\"), so they are shared by the six Regions with a Trusted Advisor API endpoint (us-east-1, us-east-2, us-west-2, eu-west-1, ap-northeast-2, ap-southeast-2); a request signed for another Region answers HTTP 400 ValidationException. A stored stage or exclusion of a recommendation or resource that the current file no longer lists is not shown and is removed by the next successful write. Start-up writes no row.",
+		"What the simulator stores is what a caller authors: the lifecycle stage of a priority recommendation (UpdateRecommendationLifecycle) and the exclusion status of a standard recommendation's resources (BatchUpdateRecommendationResourceExclusion), in the team's own SQLite tables aws_ta_lifecycle and aws_ta_exclusions. Both survive a restart. Both are global, as the API reference says (\"eliminating the need to call the API in each AWS Region\"), so they are shared by the six Regions with a Trusted Advisor API endpoint (us-east-1, us-east-2, us-west-2, eu-west-1, ap-northeast-2, ap-southeast-2); a request signed for another Region answers HTTP 400 ValidationException. A stored stage or exclusion of a recommendation or resource that the loaded file no longer lists is not shown and is removed by the next successful write while a data file is loaded; without a data file nothing stored is shown and nothing is removed. Start-up writes no row.",
 		"A recommendation's status and resourcesAggregates are derived from its included (not excluded) resources: error when one is error, else warning when one is warning, else ok. AWS does not document how exclusion affects them; this is the simulator's rule. lastUpdatedAt of a recommendation or resource is the latest of its file time and the times the simulator stored a change to it. ListRecommendations filters combine with AND; afterLastUpdatedAt and beforeLastUpdatedAt are exclusive bounds (the API reference states no rule).",
 		"UpdateRecommendationLifecycle answers HTTP 200 with an empty body and accepts only a priority recommendation; a standard one answers ValidationException (the API reference says the operation supports only prioritized recommendations but not which error it answers). The changes allowed are the console actions of the Trusted Advisor Priority user guide: pending_response to in_progress, dismissed or resolved; in_progress to dismissed or resolved; dismissed to in_progress (reopen). Any other change, including to the current stage, answers ConflictException. Dismissing needs updateReasonCode, the reason code other needs updateReason, and reopening needs updateReason, as the user guide asks for them in the console; the API rule is not documented. resolvedAt is the time of the change to resolved. updatedOnBehalfOf and updatedOnBehalfOfJobTitle are never returned because no Technical Account Manager exists.",
-		"BatchUpdateRecommendationResourceExclusion accepts up to 25 unique resource ARNs per request (the API reference's limit; the model allows 100 entries) and refuses one ARN given twice with different isExcluded values with ValidationException (the simulator's choice). Each ARN the simulator cannot find, including one of another account, is returned in batchUpdateRecommendationResourceExclusionErrors with errorCode 404 and the message of the API reference's example; a resource of a priority recommendation, which the API reference says the operation does not support, is returned with errorCode 400 (the simulator's choice). The other entries are stored in the same transaction and take effect at once.",
+		"BatchUpdateRecommendationResourceExclusion accepts at most 25 entries per request and refuses more, and refuses an ARN given twice, with ValidationException: the API reference limits the list to 25 items and the current AWS Smithy model gives it 25 unique items, although the pinned botocore model allows 100. Each ARN the simulator cannot find, including one of another account, is returned in batchUpdateRecommendationResourceExclusionErrors with errorCode 404 and the message of the API reference's example; a resource of a priority recommendation, which the API reference says the operation does not support, is returned with errorCode 400 (the simulator's choice). The other entries are stored in the same transaction and take effect at once.",
 		"Each operation checks only its own IAM action trustedadvisor:<Operation> on *, the resource the service authorization reference lists for these actions (none), before any lookup, so a denied caller learns nothing. The reference's operation list also names legacy actions (trustedadvisor:DescribeChecks, trustedadvisor:DescribeCheckSummaries, trustedadvisor:DescribeCheckItems and support:DescribeTrustedAdvisor*) for the read operations; whether they are needed in addition or instead is not documented, and the simulator does not evaluate them. The support plan requirement (Business Support+, Enterprise Support or Unified Operations) is not simulated. The organization operations (ListOrganizationRecommendations, GetOrganizationRecommendation, ListOrganizationRecommendationAccounts, ListOrganizationRecommendationResources, UpdateOrganizationRecommendationLifecycle) need an AWS Organizations organization with Trusted Advisor Priority and answer HTTP 501 UnknownOperationException. maxResults defaults to 100 (the simulator's choice) and a page token is bound to its operation, its filters and the loaded file.",
 	},
 }
@@ -274,13 +274,15 @@ func (q *request) taDispatch() (map[string]any, error) {
 	case "BatchUpdateRecommendationResourceExclusion":
 		return q.taExclusions()
 	}
+	// Authorization comes before anything read from the operator file,
+	// including the language it holds.
+	if err := q.authorize("*"); err != nil {
+		return nil, err
+	}
 	if q.op.Name == "ListChecks" {
 		if language, ok := q.input["language"].(string); ok && language != q.taLanguage() {
 			return nil, spInvalid(fmt.Sprintf("The operator-supplied checks are available in %s only.", q.taLanguage()))
 		}
-	}
-	if err := q.authorize("*"); err != nil {
-		return nil, err
 	}
 	switch q.op.Name {
 	case "ListChecks":
@@ -477,21 +479,18 @@ type taExclusion struct {
 
 func (q *request) taExclusions() (map[string]any, error) {
 	entries, _ := q.input["recommendationResourceExclusions"].([]any)
+	if len(entries) > taBatchMax {
+		return nil, spInvalid(fmt.Sprintf("At most %d recommendation resource exclusions are supported per request.", taBatchMax))
+	}
 	var unique []taExclusion
 	for _, entry := range entries {
 		item, _ := entry.(map[string]any)
 		arn, _ := item["arn"].(string)
 		excluded, _ := item["isExcluded"].(bool)
-		if i := slices.IndexFunc(unique, func(e taExclusion) bool { return e.arn == arn }); i >= 0 {
-			if unique[i].excluded != excluded {
-				return nil, spInvalid("A recommendation resource ARN is given twice with different isExcluded values.")
-			}
-			continue
+		if slices.ContainsFunc(unique, func(e taExclusion) bool { return e.arn == arn }) {
+			return nil, spInvalid("Each recommendation resource ARN may appear once per request.")
 		}
 		unique = append(unique, taExclusion{arn, excluded})
-	}
-	if len(unique) > taBatchUnique {
-		return nil, spInvalid(fmt.Sprintf("At most %d unique recommendation resource ARNs are supported per request.", taBatchUnique))
 	}
 	if err := q.authorize("*"); err != nil {
 		return nil, err
@@ -543,14 +542,17 @@ func (q *request) taExclusionTarget(arn string) (string, string) {
 // taPrune removes stored state of recommendations and resources that the
 // loaded file no longer lists, so the tables stay bounded by the file.
 func (q *request) taPrune(tx *sql.Tx) error {
+	if q.e.taData == nil {
+		// Without a loaded file nothing is known to be gone: a restart
+		// without the flag must not erase what callers stored.
+		return nil
+	}
 	recs, resources := []string{}, []string{}
-	if q.e.taData != nil {
-		for _, r := range q.e.taData.Recommendations {
-			recs = append(recs, r.ID)
-			for _, res := range r.Resources {
-				// Identifiers hold no slash, so the joined pair is unambiguous.
-				resources = append(resources, r.ID+"/"+res.ID)
-			}
+	for _, r := range q.e.taData.Recommendations {
+		recs = append(recs, r.ID)
+		for _, res := range r.Resources {
+			// Identifiers hold no slash, so the joined pair is unambiguous.
+			resources = append(resources, r.ID+"/"+res.ID)
 		}
 	}
 	// Lists of strings always encode.
