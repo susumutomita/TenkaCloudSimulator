@@ -350,7 +350,7 @@ func (e *Engine) ampIngest(ctx context.Context, workspace string, series []ampWr
 		}
 	}
 	var seriesCount, sampleCount, labelBytes int64
-	if err := tx.QueryRowContext(ctx, "SELECT count(*), coalesce(sum(length(labels)),0), (SELECT count(*) FROM aws_amp_samples) FROM aws_amp_series").Scan(&seriesCount, &labelBytes, &sampleCount); err != nil {
+	if err := tx.QueryRowContext(ctx, "SELECT count(*), coalesce(sum(length(CAST(labels AS BLOB))),0), (SELECT count(*) FROM aws_amp_samples) FROM aws_amp_series").Scan(&seriesCount, &labelBytes, &sampleCount); err != nil {
 		return err
 	}
 	if seriesCount > int64(ampSeriesLimit) || sampleCount > int64(ampSampleLimit) || labelBytes > int64(ampLabelBudget) {

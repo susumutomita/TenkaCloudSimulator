@@ -125,3 +125,41 @@ export function failureAnswer(error) {
   if (!match) throw error;
   return {status: Number(match[1]), ok: false, body: {message: match[2]}};
 }
+
+// regionSession keeps one workspace-list load per panel. Beginning a load
+// aborts the previous one, and only the latest load may update the panel, so
+// a late answer for an earlier Region is discarded.
+export function regionSession() {
+  let current = null;
+  return {
+    begin(region) {
+      current?.controller.abort();
+      current = {region, controller: new AbortController()};
+      return current;
+    },
+    isCurrent(session) {
+      return current === session && !session.controller.signal.aborted;
+    },
+    end() {
+      current?.controller.abort();
+      current = null;
+    },
+  };
+}
+
+// listWorkspaces reads every page of ListWorkspaces in one Region.
+export function listWorkspaces(request, region, signal) {
+  return collectPages(async token => {
+    let response;
+    try {
+      response = await request(workspacesPath(token), {method: 'GET', signal, headers: {'X-Simulator-Service': SERVICE, 'X-Simulator-Region': region}});
+    } catch (error) {
+      if (error?.name === 'AbortError') throw error;
+      const answer = failureAnswer(error);
+      throw Error(errorText(answer.status, answer.body));
+    }
+    const body = parseBody(await response.text());
+    if (!response.ok) throw Error(errorText(response.status, body));
+    return body;
+  });
+}

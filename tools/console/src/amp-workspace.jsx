@@ -11,7 +11,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
 import Textarea from '@cloudscape-design/components/textarea';
 import {useLocale} from './i18n.jsx';
-import {SERVICE, alertsResult, canDelete, canSave, collectPages, describeResult, failureAnswer, encodeDefinition, errorText, parseBody, queryPath, queryResult, selectWorkspace, workspacesPath} from './amp-workspace.mjs';
+import {SERVICE, alertsResult, canDelete, canSave, describeResult, failureAnswer, listWorkspaces, regionSession, encodeDefinition, errorText, parseBody, queryPath, queryResult, selectWorkspace} from './amp-workspace.mjs';
 
 // Alert manager definition, instant queries and evaluated alerts of one
 // workspace. Workspaces and rule groups namespaces stay in the catalog view.
@@ -54,18 +54,32 @@ export default function ManagedPrometheus({region, request, onPending}) {
   const describe = (id, controller) => call('/workspaces/' + encodeURIComponent(id) + '/alertmanager/definition', {method: 'GET'}, controller)
     .then(r => setView(state => describeResult(state, id, r.status, r.body)));
 
-  const loadWorkspaces = () => run(async controller => {
-    const items = await collectPages(async token => {
-      const r = await call(workspacesPath(token), {method: 'GET'}, controller);
-      if (!r.ok) throw Error(errorText(r.status, r.body));
-      return r.body;
-    });
-    setListError(null);
-    setWorkspaces(items);
-    setView(state => items.some(w => w.workspaceId === state.workspace) ? state : selectWorkspace(''));
-  }, message => { setListError(message); setWorkspaces([]); setView(selectWorkspace('')); });
+  // A Region change aborts whatever is in flight and starts a fresh list;
+  // only the latest list may update the panel.
+  const regions = useRef(null);
+  if (!regions.current) regions.current = regionSession();
+  const [listing, setListing] = useState(false);
+  async function loadWorkspaces(reset) {
+    if (active.current) { active.current.abort(); active.current = null; setBusy(false); onPending?.(false); }
+    const session = regions.current.begin(region);
+    if (reset) { setWorkspaces([]); setListError(null); setView(selectWorkspace('')); }
+    setListing(true);
+    try {
+      const items = await listWorkspaces(request, region, session.controller.signal);
+      if (!regions.current.isCurrent(session)) return;
+      setListError(null);
+      setWorkspaces(items);
+      setView(state => items.some(w => w.workspaceId === state.workspace) ? state : selectWorkspace(''));
+    } catch (error) {
+      if (!regions.current.isCurrent(session)) return;
+      setListError(error.message); setWorkspaces([]); setView(selectWorkspace(''));
+    } finally {
+      if (regions.current.isCurrent(session)) setListing(false);
+    }
+  }
 
-  useEffect(() => { loadWorkspaces(); }, [region]);
+  useEffect(() => { loadWorkspaces(true); }, [region]);
+  useEffect(() => () => regions.current.end(), []);
 
   const choose = id => {
     setView(selectWorkspace(id));
@@ -106,10 +120,10 @@ export default function ManagedPrometheus({region, request, onPending}) {
     error: t('The definition could not be read; it cannot be saved or deleted here.', '定義を読み取れないため、ここでは保存も削除もできません。'),
   }[view.definitionStatus];
   return <Container header={<Header variant="h2" description={t('Alert manager definition, instant queries and alerts evaluated on read. No notification is sent.', 'アラートマネージャー定義、インスタントクエリ、読み取り時に評価したアラート。通知は送信しません。')}
-    actions={<Button disabled={busy} onClick={loadWorkspaces}>{t('Refresh workspaces', 'ワークスペースを更新')}</Button>}>{t('Prometheus workspace', 'Prometheus ワークスペース')}</Header>}>
+    actions={<Button disabled={busy || listing} onClick={() => loadWorkspaces(false)}>{t('Refresh workspaces', 'ワークスペースを更新')}</Button>}>{t('Prometheus workspace', 'Prometheus ワークスペース')}</Header>}>
     <SpaceBetween size="m">
       <FormField label={t('Workspace', 'ワークスペース')} errorText={listError}>
-        <Select selectedOption={selected} disabled={busy || !options.length} options={options}
+        <Select selectedOption={selected} disabled={busy || listing || !options.length} options={options}
           placeholder={options.length ? t('Choose a workspace', 'ワークスペースを選択') : t('No workspaces in this Region', 'このリージョンにワークスペースはありません')}
           onChange={({detail}) => choose(detail.selectedOption.value)}/>
       </FormField>

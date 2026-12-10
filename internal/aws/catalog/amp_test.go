@@ -467,6 +467,8 @@ func TestManagedPrometheusRemoteWriteRefusalsChangeNothing(t *testing.T) {
 	if ampCount(t, h, "aws_amp_samples") != 2 {
 		t.Fatal("the out-of-order sample was not stored")
 	}
+	// A sample exactly ten minutes ahead of the clock is accepted.
+	expect(t, h.ampWrite("us-east-1", id, ampWriteRequest(ampTestSeries{[][2]string{{"__name__", "ahead"}}, [][2]float64{{1, now + 600_000}}})), 200, "")
 	headers := []map[string]string{
 		{"Content-Type": "application/x-protobuf"},
 		{"Content-Encoding": "snappy", "Content-Type": "application/json"},
@@ -535,12 +537,19 @@ func TestManagedPrometheusLabelBudget(t *testing.T) {
 	label := func(value string) ampTestSeries {
 		return ampTestSeries{[][2]string{{"__name__", "m"}, {"v", value}}, [][2]float64{{1, now}}}
 	}
-	// Each stored label set is {"__name__":"m","v":"<value>"}: 24 bytes plus the value.
-	expect(t, h.ampWrite("us-east-1", id, ampWriteRequest(label(strings.Repeat("a", 76)))), 200, "")
-	expect(t, h.ampWrite("us-east-1", id, ampWriteRequest(label(strings.Repeat("b", 76)))), 200, "")
+	// Each stored label set is {"__name__":"m","v":"<value>"}: 23 bytes plus
+	// the UTF-8 bytes of the value. "é" is one character and two bytes.
+	expect(t, h.ampWrite("us-east-1", id, ampWriteRequest(label(strings.Repeat("a", 77)))), 200, "") // 100 bytes
+	// 101 bytes in 63 characters: one byte over the budget.
+	expect(t, h.ampWrite("us-east-1", id, ampWriteRequest(label(strings.Repeat("é", 38)+"ab"))), 429, "")
+	if ampCount(t, h, "aws_amp_series") != 1 {
+		t.Fatal("the refused series was stored")
+	}
+	// Exactly 100 more bytes reach the budget of 200 and are accepted.
+	expect(t, h.ampWrite("us-east-1", id, ampWriteRequest(label(strings.Repeat("é", 38)+"a"))), 200, "")
 	expect(t, h.ampWrite("us-east-1", id, ampWriteRequest(label("c"))), 429, "")
 	if ampCount(t, h, "aws_amp_series") != 2 {
-		t.Fatal("the refused series was stored")
+		t.Fatal("a refused series was stored")
 	}
 }
 

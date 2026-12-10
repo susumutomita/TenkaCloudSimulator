@@ -37619,12 +37619,12 @@
       "format": "esm"
     },
     "src/amp-workspace.mjs": {
-      "bytes": 5358,
+      "bytes": 6638,
       "imports": [],
       "format": "esm"
     },
     "src/amp-workspace.jsx": {
-      "bytes": 10036,
+      "bytes": 10740,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -45242,7 +45242,7 @@
           "bytesInOutput": 0
         },
         "src/main.jsx": {
-          "bytesInOutput": 60342
+          "bytesInOutput": 60343
         },
         "node_modules/@cloudscape-design/global-styles/index.css": {
           "bytesInOutput": 0
@@ -46895,10 +46895,10 @@
           "bytesInOutput": 1673
         },
         "src/amp-workspace.jsx": {
-          "bytesInOutput": 7319
+          "bytesInOutput": 7619
         },
         "src/amp-workspace.mjs": {
-          "bytesInOutput": 2668
+          "bytesInOutput": 3193
         },
         "src/managedblockchain-fabric.jsx": {
           "bytesInOutput": 7942
@@ -47276,10 +47276,10 @@
           "bytesInOutput": 0
         },
         "src/ssm-documents.jsx": {
-          "bytesInOutput": 7482
+          "bytesInOutput": 7483
         },
         "src/ssm-document-client.mjs": {
-          "bytesInOutput": 3411
+          "bytesInOutput": 3415
         },
         "src/ssm-documents.css": {
           "bytesInOutput": 0
@@ -47306,7 +47306,7 @@
           "bytesInOutput": 10104
         }
       },
-      "bytes": 3707477
+      "bytes": 3708308
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

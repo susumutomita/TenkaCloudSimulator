@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {alertRows, alertsResult, canDelete, canSave, collectPages, decodeDefinition, describeResult, failureAnswer, encodeDefinition, errorText, parseBody, queryPath, queryResult, queryRows, selectWorkspace, workspacesPath} from '../src/amp-workspace.mjs';
+import {alertRows, alertsResult, canDelete, canSave, collectPages, decodeDefinition, describeResult, failureAnswer, listWorkspaces, regionSession, encodeDefinition, errorText, parseBody, queryPath, queryResult, queryRows, selectWorkspace, workspacesPath} from '../src/amp-workspace.mjs';
 
 test('an empty 202 body is an empty object and a JSON body is parsed', () => {
   assert.deepEqual(parseBody(''), {});
@@ -104,4 +104,37 @@ test('a refusal thrown by the shared request function keeps its status, so a mis
   assert.equal(describeResult(selectWorkspace('ws-a'), 'ws-a', denied.status, denied.body).definitionError, 'IAM evaluation: explicit-deny');
   const aborted = Object.assign(Error('aborted'), {name: 'AbortError'});
   assert.throws(() => failureAnswer(aborted), /aborted/);
+});
+
+test('a Region change aborts the earlier list and only the latest Region may update the panel', async () => {
+  const pending = [];
+  const request = (path, init) => new Promise((resolve, reject) => {
+    pending.push({path, init, resolve: body => resolve({ok: true, status: 200, text: async () => JSON.stringify(body)})});
+    init.signal.addEventListener('abort', () => reject(Object.assign(Error('aborted'), {name: 'AbortError'})));
+  });
+  const regions = regionSession();
+  const east = regions.begin('us-east-1');
+  const eastList = listWorkspaces(request, east.region, east.controller.signal);
+  assert.equal(pending[0].init.headers['X-Simulator-Region'], 'us-east-1');
+  const tokyo = regions.begin('ap-northeast-1');
+  assert.equal(east.controller.signal.aborted, true);
+  assert.equal(regions.isCurrent(east), false);
+  await assert.rejects(eastList, {name: 'AbortError'});
+  const tokyoList = listWorkspaces(request, tokyo.region, tokyo.controller.signal);
+  assert.equal(pending[1].init.headers['X-Simulator-Region'], 'ap-northeast-1');
+  pending[1].resolve({workspaces: [{workspaceId: 'ws-tokyo'}]});
+  assert.deepEqual((await tokyoList).map(w => w.workspaceId), ['ws-tokyo']);
+  assert.equal(regions.isCurrent(tokyo), true);
+  // A list that finished for an earlier Region is never current again.
+  pending[0].resolve({workspaces: [{workspaceId: 'ws-east'}]});
+  assert.equal(regions.isCurrent(east), false);
+  regions.end();
+  assert.equal(regions.isCurrent(tokyo), false);
+});
+
+test('a refused list shows the service message', async () => {
+  const thrown = async () => { throw Error('403: IAM evaluation: explicit-deny'); };
+  await assert.rejects(listWorkspaces(thrown, 'us-east-1', new AbortController().signal), /^Error: IAM evaluation: explicit-deny$/);
+  const answered = async () => ({ok: false, status: 500, text: async () => '{"message":"broken"}'});
+  await assert.rejects(listWorkspaces(answered, 'us-east-1', new AbortController().signal), /broken/);
 });
