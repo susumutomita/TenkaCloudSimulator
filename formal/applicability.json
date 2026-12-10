@@ -2724,7 +2724,7 @@
     {
       "path": "tools/console/test/sagemaker-studio.test.mjs",
       "sha256": "9dec863017f7d39c63b73a404f80fe636ed03d4ddbcdbb5491cc096454e37368",
-      "disposition": "test-support",
+      "disposition": "presentation",
       "reason": "#59: Unit test for the pure helpers of the SageMaker overview panel.",
       "models": []
     }
