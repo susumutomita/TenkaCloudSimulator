@@ -2180,9 +2180,16 @@
     "UpdateFolder"
   ],
   "ram": [
+    "AcceptResourceShareInvitation",
+    "AssociateResourceShare",
     "CreateResourceShare",
     "DeleteResourceShare",
+    "DisassociateResourceShare",
+    "GetResourceShareAssociations",
+    "GetResourceShareInvitations",
     "GetResourceShares",
+    "ListPrincipals",
+    "RejectResourceShareInvitation",
     "TagResource",
     "UntagResource",
     "UpdateResourceShare"

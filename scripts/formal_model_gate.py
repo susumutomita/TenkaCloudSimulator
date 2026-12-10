@@ -9283,3 +9283,42 @@ REQUIRED_SOURCE_SCOPES['CloudSearchIndex'] = {
     'tools/console/bundle-digests.json',
     'tools/console/bundle-inputs.json',
 }
+
+BASE_MODELS.add('ResourceShareInvitations')
+BASE_INVARIANTS['ResourceShareInvitations'] = {
+    'TypeOK',
+    'InvitationMatchesAssociation',
+    'ForeignInvitationUnanswered',
+    'AnswerOnce',
+    'PendingQuota',
+    'RefusedFrame',
+    'PeerFrame',
+}
+REQUIRED_MUTANTS['ResourceShareInvitations'] = {
+    'KeepInvitationOnDisassociate',
+    'SkipInvitationOnAssociate',
+    'KeepInvitationOnShareDelete',
+    'AnswerAnotherAccountsInvitation',
+    'AnswerTwice',
+    'IgnorePendingQuota',
+    'CommitRefusedAssociation',
+    'TouchAnotherRegion',
+}
+REQUIRED_SOURCE_SCOPES['ResourceShareInvitations'] = {
+    'internal/aws/catalog/ram.go',
+    'internal/aws/catalog/ram_test.go',
+    'internal/aws/catalog/services_security.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/ram.json',
+    'test/e2e/catalog_fixtures/ram.json',
+    'test/e2e/ram_invitations.py',
+    'tools/console/src/ram-sharing.jsx',
+    'tools/console/src/ram-sharing.mjs',
+    'tools/console/src/catalog.jsx',
+    'tools/console/test/ram-sharing.test.mjs',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}

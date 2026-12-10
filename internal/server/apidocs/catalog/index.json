@@ -982,7 +982,7 @@
  {
   "model": "ram",
   "official": 34,
-  "operations": 6,
+  "operations": 13,
   "protocol": "rest-json",
   "title": "AWS Resource Access Manager"
  },
