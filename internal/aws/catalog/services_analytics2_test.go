@@ -297,8 +297,7 @@ func TestCloudSearchDomainsAreStoredRecords(t *testing.T) {
 		t.Fatalf("remaining %d", len(left))
 	}
 	// Index, expression and access policy operations are not implemented.
-	expectFault(t, h.search("IndexDocuments", "DomainName", "books"), 501, "UnknownOperationException")
-	expectFault(t, h.search("DefineIndexField", "DomainName", "books"), 501, "UnknownOperationException")
+	expectFault(t, h.search("DefineExpression", "DomainName", "books"), 501, "UnknownOperationException")
 	expectFault(t, h.search("ListDomainNames"), 501, "UnknownOperationException")
 	h.policy.deny["cloudsearch:CreateDomain"] = true
 	expectFault(t, h.search("CreateDomain", "DomainName", "denied"), 403, "AccessDenied")

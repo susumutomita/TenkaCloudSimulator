@@ -585,8 +585,12 @@
   ],
   "cloudsearch": [
     "CreateDomain",
+    "DefineIndexField",
     "DeleteDomain",
-    "DescribeDomains"
+    "DeleteIndexField",
+    "DescribeDomains",
+    "DescribeIndexFields",
+    "IndexDocuments"
   ],
   "cloudtrail": [
     "CreateTrail",
