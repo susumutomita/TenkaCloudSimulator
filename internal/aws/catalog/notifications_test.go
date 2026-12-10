@@ -832,7 +832,7 @@ func TestUserNotificationsRegionsNamesErrorMembersAndHeadlineBound(t *testing.T)
 		"/tags/" + url.PathEscape(missing):                                            {"resourceId": missing},
 	} {
 		r := n.in("us-east-1", "notifications", "GET", path, nil)
-		if r.status != 404 || r.body["resourceId"] != want["resourceId"] {
+		if _, typed := r.body["resourceType"]; r.status != 404 || r.body["resourceId"] != want["resourceId"] || typed {
 			t.Fatalf("%s: %d %s", path, r.status, r.raw)
 		}
 	}
@@ -846,7 +846,7 @@ func TestUserNotificationsRegionsNamesErrorMembersAndHeadlineBound(t *testing.T)
 	for i := range 48 {
 		n.config(fmt.Sprintf("c%d", i))
 	}
-	if r := n.in("us-east-1", "notifications", "POST", "/notification-configurations", map[string]any{"name": "x", "description": "d", "aggregationDuration": "NONE"}); r.status != 402 || r.body["resourceType"] != "NotificationConfiguration" {
+	if r := n.in("us-east-1", "notifications", "POST", "/notification-configurations", map[string]any{"name": "x", "description": "d", "aggregationDuration": "NONE"}); r.status != 402 || r.body["resourceType"] != "NotificationConfiguration" || r.body["resourceId"] != nil {
 		t.Fatal(r.raw)
 	}
 	// The headline stays within the 256 characters ListNotificationEvents allows.

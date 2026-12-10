@@ -165,3 +165,54 @@ test('each panel reports its own failure and writes run one at a time', async ()
   assert.deepEqual(c.state.feedback.channels, {type: 'error', message: 'channels unavailable'});
   assert.equal(c.state.writing, false);
 });
+
+test('a new selection starts empty: no rules, channels, detail or panel errors of the previous one', async () => {
+  const net = transport();
+  const c = createNotificationsController(net.call, () => {});
+  c.select(A);
+  net.take('/event-rules').resolve(rulesOf(A.arn));
+  net.take('/channels').reject(Error('channels unavailable'));
+  await settle();
+  assert.equal(c.state.rules.length, 1);
+  assert.deepEqual(c.state.feedback.channels, {type: 'error', message: 'channels unavailable'});
+  c.select(B);
+  assert.deepEqual(c.state.rules, []);
+  assert.deepEqual(c.state.channels, []);
+  assert.equal(c.state.feedback.channels, null);
+  assert.equal(c.state.feedback.rules, null);
+});
+
+test('a delete clears the detail even when another configuration was chosen meanwhile', async () => {
+  const net = transport();
+  const c = createNotificationsController(net.call, () => {});
+  const detail = {arn: 'e', content: {messageComponents: {headline: 'h'}, textParts: {h: {textByLocale: {en_US: 'Headline'}}}}};
+  c.select(A);
+  const done = c.deleteConfig('deleted');
+  const removal = net.take('/notification-configurations/');
+  c.select(B);
+  c.showEvent('e');
+  net.take('/notification-events/e').resolve(detail);
+  await settle();
+  assert.ok(c.state.detail);
+  removal.resolve({});
+  await settle();
+  assert.equal(c.state.detail, null);
+  assert.equal(c.state.chosen.arn, B.arn);
+  net.take('/notification-configurations').resolve({notificationConfigurations: []});
+  net.take('/notification-events').resolve({notificationEvents: []});
+  await done;
+});
+
+test('a newer list request replaces a pending one instead of being dropped', async () => {
+  const net = transport();
+  const c = createNotificationsController(net.call, () => {});
+  c.loadConfigs();
+  c.loadConfigs();
+  const [first, second] = net.pending.splice(0, 2);
+  assert.ok(first && second, 'the second request was not sent');
+  assert.ok(first.signal.aborted && !second.signal.aborted);
+  second.resolve({notificationConfigurations: [{...B, status: 'ACTIVE', creationTime: 't'}]});
+  first.resolve({notificationConfigurations: [{...A, status: 'INACTIVE', creationTime: 't'}]});
+  await settle();
+  assert.deepEqual(c.state.configs.map(r => r.name), ['b']);
+});
