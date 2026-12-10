@@ -293,6 +293,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == "lightsail" {
+			if err := e.lightsailInit(); err != nil {
+				return nil, err
+			}
+		}
 		if spec.Model == "glacier" {
 			if _, err := db.Exec(glacierSchema); err != nil {
 				return nil, err
@@ -1008,7 +1013,7 @@ func (b *binding) status(code, kind string) int {
 	if b.spec.Model == arcClusterModel && code == "AccessDeniedException" {
 		return http.StatusBadRequest
 	}
-	if (b.spec.Model == "service-quotas" || b.spec.Model == "organizations") && code == "AccessDeniedException" {
+	if (b.spec.Model == "service-quotas" || b.spec.Model == "organizations" || b.spec.Model == "lightsail") && code == "AccessDeniedException" {
 		return http.StatusBadRequest
 	}
 	// The Cloud Control API documents this named exception as HTTP 500.

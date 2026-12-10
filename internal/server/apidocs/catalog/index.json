@@ -749,6 +749,13 @@
   "title": "AWS License Manager"
  },
  {
+  "model": "lightsail",
+  "official": 161,
+  "operations": 10,
+  "protocol": "json",
+  "title": "Amazon Lightsail"
+ },
+ {
   "model": "location",
   "official": 60,
   "operations": 28,

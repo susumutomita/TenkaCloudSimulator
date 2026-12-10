@@ -1665,6 +1665,18 @@
     "UntagResource",
     "UpdateLicenseConfiguration"
   ],
+  "lightsail": [
+    "AllocateStaticIp",
+    "CreateDisk",
+    "DeleteDisk",
+    "GetDisk",
+    "GetDisks",
+    "GetStaticIp",
+    "GetStaticIps",
+    "ReleaseStaticIp",
+    "TagResource",
+    "UntagResource"
+  ],
   "location": [
     "CreateGeofenceCollection",
     "CreateMap",
