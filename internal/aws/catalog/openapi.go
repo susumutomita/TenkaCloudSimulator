@@ -83,6 +83,10 @@ func (b *binding) openAPI() map[string]any {
 			responses["400"] = map[string]any{"description": "Modeled Organizations exception in __type, including AccessDeniedException for IAM or member SCP refusals."}
 			responses["500"] = map[string]any{"description": "The organization transaction or backing store failed."}
 		}
+		if b.spec.Model == "keyspaces" {
+			delete(responses, "403")
+			responses["400"] = map[string]any{"description": "Modeled Amazon Keyspaces exception in __type: ValidationException, AccessDeniedException, ResourceNotFoundException, ConflictException or ServiceQuotaExceededException."}
+		}
 		if b.spec.Model == "service-quotas" {
 			delete(responses, "403")
 			responses["400"] = map[string]any{"description": "Modeled Service Quotas exception in __type, including AccessDeniedException, IllegalArgumentException, NoSuchResourceException, InvalidPaginationTokenException, ResourceAlreadyExistsException and QuotaExceededException."}
