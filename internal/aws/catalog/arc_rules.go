@@ -189,10 +189,7 @@ func (q *request) arcCreateRule() (map[string]any, error) {
 		if rule.Seq, err = nextSeq(tx); err != nil {
 			return err
 		}
-		encoded, err := jsonMarshalTags(rule.Tags)
-		if err != nil {
-			return err
-		}
+		encoded := jsonMarshalTags(rule.Tags)
 		inverted := 0
 		if rule.Inverted {
 			inverted = 1

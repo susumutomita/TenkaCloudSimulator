@@ -315,10 +315,9 @@ func (q *request) arcControlPlane() (map[string]any, error) {
 		return q.arcUpdateRule()
 	case "DeleteSafetyRule":
 		return q.arcDeleteRule()
-	case "TagResource", "UntagResource", "ListTagsForResource":
+	default: // TagResource, UntagResource and ListTagsForResource
 		return q.arcTags()
 	}
-	return nil, errors.New("unknown routing control configuration operation")
 }
 
 // arcReplay returns the resource a client token already created, or refuses
@@ -452,11 +451,7 @@ func (q *request) arcCreatePanel() (map[string]any, error) {
 		if err != nil {
 			return err
 		}
-		encoded, err := jsonMarshalTags(tags)
-		if err != nil {
-			return err
-		}
-		if err := exactlyOne(tx.Exec("INSERT INTO aws_arc_control_panels("+arcPanelColumns+") VALUES(?,?,?,?,0,?,?)", arn, id, clusterARN, name, encoded, seq)); err != nil {
+		if err := exactlyOne(tx.Exec("INSERT INTO aws_arc_control_panels("+arcPanelColumns+") VALUES(?,?,?,?,0,?,?)", arn, id, clusterARN, name, jsonMarshalTags(tags), seq)); err != nil {
 			return err
 		}
 		if err := q.arcRemember(tx, arn); err != nil {
@@ -839,11 +834,8 @@ func (q *request) arcTags() (map[string]any, error) {
 	if len(tags) > maxTagsPerResource {
 		return nil, &fault{kind: "tags", message: fmt.Sprintf("At most %d tags are supported per resource.", maxTagsPerResource)}
 	}
-	encoded, err := jsonMarshalTags(tags)
-	if err != nil {
-		return nil, err
-	}
-	err = q.commit(func(tx *sql.Tx) error {
+	encoded := jsonMarshalTags(tags)
+	err := q.commit(func(tx *sql.Tx) error {
 		return exactlyOne(tx.Exec("UPDATE "+table+" SET tags=? WHERE arn=?", encoded, arn))
 	})
 	return map[string]any{}, err
@@ -851,7 +843,8 @@ func (q *request) arcTags() (map[string]any, error) {
 
 func jsonUnmarshalStrict(text string, into any) error { return json.Unmarshal([]byte(text), into) }
 
-func jsonMarshalTags(tags map[string]string) (string, error) {
-	raw, err := json.Marshal(tags)
-	return string(raw), err
+// jsonMarshalTags encodes a string map, which cannot fail to marshal.
+func jsonMarshalTags(tags map[string]string) string {
+	raw, _ := json.Marshal(tags)
+	return string(raw)
 }

@@ -984,3 +984,173 @@ func TestARCDefaultControlPanelsAreExactlyOnePerCluster(t *testing.T) {
 		t.Fatal("the schema allowed a second default control panel")
 	}
 }
+
+// Every storage operation of every ARC call can fail; the call must report it
+// and a failed write must leave every table as it was.
+func TestARCEveryCallReportsStorageFaultsAndWritesAreAtomic(t *testing.T) {
+	type fixture struct{ cluster, panel, a, b, rule, tagged, bare string }
+	build := func(t *testing.T, db *sql.DB) (func(model, name string, input map[string]any) (map[string]any, error), fixture) {
+		now := time.Date(2026, 11, 6, 12, 0, 0, 0, time.UTC)
+		cfg := Config{Regions: []string{"us-east-1"}, Account: "000000000000", DefaultPrincipal: "simulator-admin", Now: func() time.Time { return now },
+			Authorize: func(context.Context, string, string, string) (string, error) { return "allowed", nil }}
+		e, err := New(db, cfg, []*Service{recoveryControl, recoveryCluster})
+		if err != nil {
+			t.Fatal(err)
+		}
+		call := func(model, name string, input map[string]any) (map[string]any, error) {
+			var b *binding
+			for _, candidate := range e.bindings {
+				if candidate.spec.Model == model {
+					b = candidate
+				}
+			}
+			return (&request{e: e, b: b, op: b.ops[name], official: b.model.Operations[name], principal: "simulator-admin", ctx: t.Context(), w: httptest.NewRecorder(), region: "aws-global", input: input}).execute()
+		}
+		must := func(name string, input map[string]any) map[string]any {
+			out, err := call(arcConfigModel, name, input)
+			if err != nil {
+				t.Fatal(name, err)
+			}
+			return out
+		}
+		var f fixture
+		f.cluster = must("CreateCluster", map[string]any{"Name": "c"})["Cluster"].(map[string]any)["ClusterArn"].(string)
+		f.panel = must("ListControlPanels", map[string]any{"ClusterArn": f.cluster})["ControlPanels"].([]any)[0].(map[string]any)["ControlPanelArn"].(string)
+		f.a = must("CreateRoutingControl", map[string]any{"ClusterArn": f.cluster, "ControlPanelArn": f.panel, "RoutingControlName": "a"})["RoutingControl"].(map[string]any)["RoutingControlArn"].(string)
+		f.b = must("CreateRoutingControl", map[string]any{"ClusterArn": f.cluster, "ControlPanelArn": f.panel, "RoutingControlName": "b"})["RoutingControl"].(map[string]any)["RoutingControlArn"].(string)
+		f.rule = must("CreateSafetyRule", map[string]any{"GatingRule": map[string]any{"ControlPanelArn": f.panel, "Name": "g", "GatingControls": []any{f.a}, "TargetControls": []any{f.b}, "WaitPeriodMs": int64(0),
+			"RuleConfig": map[string]any{"Type": "OR", "Threshold": int64(1), "Inverted": false}}})["GatingRule"].(map[string]any)["SafetyRuleArn"].(string)
+		f.tagged = must("CreateControlPanel", map[string]any{"ClusterArn": f.cluster, "ControlPanelName": "t", "Tags": map[string]any{"k": "v"}})["ControlPanel"].(map[string]any)["ControlPanelArn"].(string)
+		f.bare = must("CreateCluster", map[string]any{"Name": "bare"})["Cluster"].(map[string]any)["ClusterArn"].(string)
+		return call, f
+	}
+	arn := func(s string) any { return s }
+	cases := []struct {
+		name, model, op string
+		write           bool
+		input           func(f fixture) map[string]any
+	}{
+		{"create panel", arcConfigModel, "CreateControlPanel", true, func(f fixture) map[string]any {
+			return map[string]any{"ClusterArn": f.cluster, "ControlPanelName": "n", "ClientToken": "tok"}
+		}},
+		{"describe panel", arcConfigModel, "DescribeControlPanel", false, func(f fixture) map[string]any { return map[string]any{"ControlPanelArn": f.panel} }},
+		{"list panels", arcConfigModel, "ListControlPanels", false, func(f fixture) map[string]any { return map[string]any{"ClusterArn": f.cluster} }},
+		{"update panel", arcConfigModel, "UpdateControlPanel", true, func(f fixture) map[string]any {
+			return map[string]any{"ControlPanelArn": f.tagged, "ControlPanelName": "x"}
+		}},
+		{"delete panel", arcConfigModel, "DeleteControlPanel", true, func(f fixture) map[string]any { return map[string]any{"ControlPanelArn": f.tagged} }},
+		{"create control", arcConfigModel, "CreateRoutingControl", true, func(f fixture) map[string]any {
+			return map[string]any{"ClusterArn": f.cluster, "RoutingControlName": "n", "ClientToken": "tok"}
+		}},
+		{"describe control", arcConfigModel, "DescribeRoutingControl", false, func(f fixture) map[string]any { return map[string]any{"RoutingControlArn": f.a} }},
+		{"list controls", arcConfigModel, "ListRoutingControls", false, func(f fixture) map[string]any { return map[string]any{"ControlPanelArn": f.panel} }},
+		{"update control", arcConfigModel, "UpdateRoutingControl", true, func(f fixture) map[string]any {
+			return map[string]any{"RoutingControlArn": f.a, "RoutingControlName": "z"}
+		}},
+		{"create rule", arcConfigModel, "CreateSafetyRule", true, func(f fixture) map[string]any {
+			return map[string]any{"AssertionRule": map[string]any{"ControlPanelArn": f.panel, "Name": "n", "AssertedControls": []any{f.a, f.b}, "WaitPeriodMs": int64(0),
+				"RuleConfig": map[string]any{"Type": "ATLEAST", "Threshold": int64(1), "Inverted": false}}, "ClientToken": "tok", "Tags": map[string]any{"k": "v"}}
+		}},
+		{"describe rule", arcConfigModel, "DescribeSafetyRule", false, func(f fixture) map[string]any { return map[string]any{"SafetyRuleArn": f.rule} }},
+		{"list rules", arcConfigModel, "ListSafetyRules", false, func(f fixture) map[string]any { return map[string]any{"ControlPanelArn": f.panel} }},
+		{"update rule", arcConfigModel, "UpdateSafetyRule", true, func(f fixture) map[string]any {
+			return map[string]any{"GatingRuleUpdate": map[string]any{"SafetyRuleArn": f.rule, "Name": "h", "WaitPeriodMs": int64(5)}}
+		}},
+		{"delete rule", arcConfigModel, "DeleteSafetyRule", true, func(f fixture) map[string]any { return map[string]any{"SafetyRuleArn": f.rule} }},
+		{"tag panel", arcConfigModel, "TagResource", true, func(f fixture) map[string]any {
+			return map[string]any{"ResourceArn": f.tagged, "Tags": map[string]any{"n": "m"}}
+		}},
+		{"untag panel", arcConfigModel, "UntagResource", true, func(f fixture) map[string]any {
+			return map[string]any{"ResourceArn": f.tagged, "TagKeys": []any{"k"}}
+		}},
+		{"list tags", arcConfigModel, "ListTagsForResource", false, func(f fixture) map[string]any { return map[string]any{"ResourceArn": f.tagged} }},
+		{"delete cluster", arcConfigModel, "DeleteCluster", true, func(f fixture) map[string]any { return map[string]any{"ClusterArn": f.bare} }},
+		{"get state", arcClusterModel, "GetRoutingControlState", false, func(f fixture) map[string]any { return map[string]any{"RoutingControlArn": f.a} }},
+		{"list states", arcClusterModel, "ListRoutingControls", false, func(f fixture) map[string]any { return map[string]any{"ControlPanelArn": f.panel} }},
+		{"update state", arcClusterModel, "UpdateRoutingControlState", true, func(f fixture) map[string]any {
+			return map[string]any{"RoutingControlArn": f.a, "RoutingControlState": "On", "SafetyRulesToOverride": []any{arn(f.rule)}}
+		}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			mode := faultReported
+			if c.write {
+				mode = faultAtomic
+			}
+			sweepFaultsMode(t, mode, func(t *testing.T, db *sql.DB) func(context.Context) error {
+				call, f := build(t, db)
+				return func(context.Context) error {
+					_, err := call(c.model, c.op, c.input(f))
+					return err
+				}
+			})
+		})
+	}
+}
+
+func TestARCRefusesMalformedArnsBeforeAnyLookup(t *testing.T) {
+	h := newARC(t)
+	before := h.snapshot()
+	bad := "arn:aws:route53-recovery-control::000000000000:nope/1"
+	for _, c := range []struct {
+		method, path string
+		body         any
+	}{
+		{"GET", "/controlpanel/" + esc(bad), nil},
+		{"DELETE", "/controlpanel/" + esc(bad), nil},
+		{"PUT", "/controlpanel", map[string]any{"ControlPanelArn": bad, "ControlPanelName": "x"}},
+		{"GET", "/controlpanel/" + esc(bad) + "/routingcontrols", nil},
+		{"GET", "/controlpanel/" + esc(bad) + "/safetyrules", nil},
+		{"GET", "/controlpanels?ClusterArn=" + url.QueryEscape(bad), nil},
+		{"GET", "/routingcontrol/" + esc(bad), nil},
+		{"PUT", "/routingcontrol", map[string]any{"RoutingControlArn": bad, "RoutingControlName": "x"}},
+		{"DELETE", "/routingcontrol/" + esc(bad), nil},
+		{"POST", "/routingcontrol", map[string]any{"ClusterArn": bad, "RoutingControlName": "x"}},
+		{"POST", "/controlpanel", map[string]any{"ClusterArn": bad, "ControlPanelName": "x"}},
+		{"GET", "/safetyrule/" + esc(bad), nil},
+		{"DELETE", "/safetyrule/" + esc(bad), nil},
+		{"PUT", "/safetyrule", map[string]any{"AssertionRuleUpdate": map[string]any{"SafetyRuleArn": bad, "Name": "x", "WaitPeriodMs": 0}}},
+	} {
+		expect(t, h.cp(c.method, c.path, c.body), 400, "ValidationException")
+	}
+	expect(t, h.dp("GetRoutingControlState", map[string]any{"RoutingControlArn": bad}), 400, "ValidationException")
+	expect(t, h.dp("UpdateRoutingControlState", map[string]any{"RoutingControlArn": bad, "RoutingControlState": "On"}), 400, "ValidationException")
+	expect(t, h.dp("ListRoutingControls", map[string]any{"ControlPanelArn": bad}), 400, "ValidationException")
+	if h.snapshot() != before {
+		t.Fatal("a malformed ARN changed state")
+	}
+}
+
+func TestARCReplayOfADeletedResourceIsReportedNotRecreated(t *testing.T) {
+	h := newARC(t)
+	panel := h.cp("POST", "/controlpanel", map[string]any{"ClusterArn": h.cluster, "ControlPanelName": "p", "ClientToken": "p-token"})
+	expect(t, panel, 200, "")
+	panelARN := str(panel.body["ControlPanel"].(map[string]any)["ControlPanelArn"])
+	control := h.cp("POST", "/routingcontrol", map[string]any{"ClusterArn": h.cluster, "ControlPanelArn": h.panel, "RoutingControlName": "c", "ClientToken": "c-token"})
+	expect(t, control, 200, "")
+	controlARN := str(control.body["RoutingControl"].(map[string]any)["RoutingControlArn"])
+	expect(t, h.cp("DELETE", "/controlpanel/"+esc(panelARN), nil), 200, "")
+	expect(t, h.cp("DELETE", "/routingcontrol/"+esc(controlARN), nil), 200, "")
+	expect(t, h.cp("POST", "/controlpanel", map[string]any{"ClusterArn": h.cluster, "ControlPanelName": "p", "ClientToken": "p-token"}), 409, "ConflictException")
+	expect(t, h.cp("POST", "/routingcontrol", map[string]any{"ClusterArn": h.cluster, "ControlPanelArn": h.panel, "RoutingControlName": "c", "ClientToken": "c-token"}), 409, "ConflictException")
+	if got := h.cp("GET", "/controlpanels", nil).body["ControlPanels"].([]any); len(got) != 1 {
+		t.Fatalf("a replay recreated a control panel: %d", len(got))
+	}
+}
+
+func TestARCClientTokenBudgetIsBounded(t *testing.T) {
+	h := newARC(t)
+	if _, err := h.db.Exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<?)
+		INSERT INTO aws_catalog_idempotency SELECT 'filler','aws-global','Filler',printf('t%d',i),'f','a',strftime('%s','now')*0+? FROM n`, maxIdempotencyRows, h.now.Unix()); err != nil {
+		t.Fatal(err)
+	}
+	before := h.snapshot()
+	expect(t, h.cp("POST", "/controlpanel", map[string]any{"ClusterArn": h.cluster, "ControlPanelName": "x", "ClientToken": "new"}), 402, "ServiceQuotaExceededException")
+	if h.snapshot() != before {
+		t.Fatal("an exhausted token budget changed state")
+	}
+	var err error = &arcResourceError{cause: &fault{kind: "conflict", message: "boom"}}
+	if err.Error() != "boom" {
+		t.Fatal(err)
+	}
+}
