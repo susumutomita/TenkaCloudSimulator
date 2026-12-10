@@ -16,7 +16,7 @@
  {
   "model": "acm-pca",
   "official": 23,
-  "operations": 6,
+  "operations": 14,
   "protocol": "json",
   "title": "AWS Certificate Manager Private Certificate Authority"
  },
@@ -422,7 +422,7 @@
  {
   "model": "dsql",
   "official": 12,
-  "operations": 8,
+  "operations": 11,
   "protocol": "rest-json",
   "title": "Amazon Aurora DSQL"
  },
@@ -562,7 +562,7 @@
  {
   "model": "glacier",
   "official": 33,
-  "operations": 6,
+  "operations": 12,
   "protocol": "rest-json",
   "title": "Amazon S3 Glacier"
  },
@@ -1262,7 +1262,7 @@
  {
   "model": "xray",
   "official": 38,
-  "operations": 8,
+  "operations": 15,
   "protocol": "rest-json",
   "title": "AWS X-Ray"
  }
