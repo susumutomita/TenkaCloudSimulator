@@ -292,7 +292,7 @@ func mqCreateBroker(q *request) (map[string]any, error) {
 	}
 	// Passwords are left out so no digest of one is stored; a replay that
 	// differs only in a password therefore returns the existing broker.
-	b.Fingerprint = fingerprint(mqWithoutPasswords(q.input), "CreatorRequestId")
+	b.Fingerprint = fingerprint(mqReplayIdentity(q.input))
 	b.CreatedMS = q.now().UnixMilli()
 	b.Since = b.CreatedMS
 	var out map[string]any
@@ -630,25 +630,25 @@ func mqTags(q *request) (map[string]any, error) {
 	return q.tag()
 }
 
-func mqWithoutPasswords(input map[string]any) map[string]any {
-	out := make(map[string]any, len(input))
-	for k, v := range input {
-		out[k] = v
+// mqReplayIdentity lists the CreateBroker members that identify a replay. It
+// names members explicitly and copies only the non-secret parts of each user,
+// so nothing derived from a password is ever hashed or stored.
+func mqReplayIdentity(input map[string]any) map[string]any {
+	out := map[string]any{}
+	for _, member := range []string{"BrokerName", "EngineType", "EngineVersion", "HostInstanceType", "DeploymentMode", "PubliclyAccessible",
+		"AutoMinorVersionUpgrade", "AuthenticationStrategy", "StorageType", "SubnetIds", "SecurityGroups", "MaintenanceWindowStartTime",
+		"Configuration", "EncryptionOptions", "Logs", "Tags", "DataReplicationMode"} {
+		if v, ok := input[member]; ok {
+			out[member] = v
+		}
 	}
 	users := []any{}
 	list, _ := input["Users"].([]any)
 	for _, item := range list {
-		user := map[string]any{}
-		for k, v := range item.(map[string]any) {
-			if k != "Password" {
-				user[k] = v
-			}
-		}
-		users = append(users, user)
+		user := item.(map[string]any)
+		users = append(users, map[string]any{"Username": user["Username"], "ConsoleAccess": user["ConsoleAccess"], "Groups": user["Groups"]})
 	}
-	if list != nil {
-		out["Users"] = users
-	}
+	out["Users"] = users
 	return out
 }
 
