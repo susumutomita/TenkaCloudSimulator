@@ -926,7 +926,7 @@
     },
     {
       "path": "internal/aws/catalog/globalaccelerator_test.go",
-      "sha256": "fdc2c5422097a1cb6d897af1b17839bbe7f9f934ceeefd0bd9b87aeeb94b935f",
+      "sha256": "22ba7f6e379b03d13b04a9c4e7ffa899be5bde7f7bc7fd889cdf70a1f86deaa8",
       "disposition": "modeled",
       "reason": "Global Accelerator listeners and endpoint groups of standard accelerators: native handlers, tables, tests, fixtures, console panel and generated files (#243).",
       "models": [
