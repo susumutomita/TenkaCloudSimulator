@@ -331,7 +331,7 @@
  {
   "model": "config",
   "official": 97,
-  "operations": 10,
+  "operations": 30,
   "protocol": "json",
   "title": "AWS Config"
  },
