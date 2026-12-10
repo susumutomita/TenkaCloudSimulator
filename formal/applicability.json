@@ -18,7 +18,7 @@
   },
   {
    "path": "docs/aws-backup.md",
-   "sha256": "a65c15a1f8622fba0c07b6424e767a952e1c86f8e0ae4e2fa92835ff15145715",
+   "sha256": "683c4ff6bc9550619fb8c0850b591a0c3d1ca7f769e7fc1e1d7f9de87c92e7da",
    "disposition": "documentation",
    "reason": "Documents the AWS Backup operations, Timestream backup and restore, retention, IAM checks, limits and the decisions the official documentation does not state (#274).",
    "models": []
@@ -94,7 +94,7 @@
   },
   {
    "path": "internal/aws/catalog/backup_boundaries_test.go",
-   "sha256": "d861ed089e3e1dc729070c29704b9b6512589b344d7a03408451250b5e5a0764",
+   "sha256": "bc16a9ce810891efa70fe0dd6ea09bc51e22c1c3c1bd3ef0d2c8241e76b99063",
    "disposition": "modeled",
    "reason": "AWS Backup vaults, plans, selections, Timestream backup and restore jobs and recovery points with retention evaluated on read, with tests, fixtures, console panel and generated files (#274).",
    "models": [
@@ -238,7 +238,7 @@
   },
   {
    "path": "internal/aws/catalog/engine.go",
-   "sha256": "9492a2883af65f513f06bbf4e9a00f9e7491fdcae08429cedeb43624ed199780",
+   "sha256": "ba329517143eac7f3014a09296d4e1cc00622a31b6ca617124ca885a2e5762ce",
    "disposition": "modeled",
    "reason": "AWS Backup vaults, plans, selections, Timestream backup and restore jobs and recovery points with retention evaluated on read, with tests, fixtures, console panel and generated files (#274).",
    "models": [
