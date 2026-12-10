@@ -1,6 +1,87 @@
 {
  "components": {
   "schemas": {
+   "AssertionRule": {
+    "additionalProperties": false,
+    "properties": {
+     "AssertedControls": {
+      "items": {
+       "maxLength": 256,
+       "minLength": 1,
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "ControlPanelArn": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Name": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Owner": {
+      "maxLength": 12,
+      "minLength": 12,
+      "type": "string"
+     },
+     "RuleConfig": {
+      "$ref": "#/components/schemas/RuleConfig"
+     },
+     "SafetyRuleArn": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Status": {
+      "enum": [
+       "PENDING",
+       "DEPLOYED",
+       "PENDING_DELETION"
+      ],
+      "type": "string"
+     },
+     "WaitPeriodMs": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "Status",
+     "ControlPanelArn",
+     "SafetyRuleArn",
+     "AssertedControls",
+     "RuleConfig",
+     "WaitPeriodMs",
+     "Name"
+    ],
+    "type": "object"
+   },
+   "AssertionRuleUpdate": {
+    "additionalProperties": false,
+    "properties": {
+     "Name": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "SafetyRuleArn": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "WaitPeriodMs": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "SafetyRuleArn",
+     "WaitPeriodMs",
+     "Name"
+    ],
+    "type": "object"
+   },
    "Cluster": {
     "additionalProperties": false,
     "properties": {
@@ -58,11 +139,295 @@
      }
     },
     "type": "object"
+   },
+   "ControlPanel": {
+    "additionalProperties": false,
+    "properties": {
+     "ClusterArn": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ControlPanelArn": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "DefaultControlPanel": {
+      "type": "boolean"
+     },
+     "Name": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Owner": {
+      "maxLength": 12,
+      "minLength": 12,
+      "type": "string"
+     },
+     "RoutingControlCount": {
+      "type": "integer"
+     },
+     "Status": {
+      "enum": [
+       "PENDING",
+       "DEPLOYED",
+       "PENDING_DELETION"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "GatingRule": {
+    "additionalProperties": false,
+    "properties": {
+     "ControlPanelArn": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "GatingControls": {
+      "items": {
+       "maxLength": 256,
+       "minLength": 1,
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "Name": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Owner": {
+      "maxLength": 12,
+      "minLength": 12,
+      "type": "string"
+     },
+     "RuleConfig": {
+      "$ref": "#/components/schemas/RuleConfig"
+     },
+     "SafetyRuleArn": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Status": {
+      "enum": [
+       "PENDING",
+       "DEPLOYED",
+       "PENDING_DELETION"
+      ],
+      "type": "string"
+     },
+     "TargetControls": {
+      "items": {
+       "maxLength": 256,
+       "minLength": 1,
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "WaitPeriodMs": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "Status",
+     "TargetControls",
+     "ControlPanelArn",
+     "SafetyRuleArn",
+     "GatingControls",
+     "RuleConfig",
+     "WaitPeriodMs",
+     "Name"
+    ],
+    "type": "object"
+   },
+   "GatingRuleUpdate": {
+    "additionalProperties": false,
+    "properties": {
+     "Name": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "SafetyRuleArn": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "WaitPeriodMs": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "SafetyRuleArn",
+     "WaitPeriodMs",
+     "Name"
+    ],
+    "type": "object"
+   },
+   "NewAssertionRule": {
+    "additionalProperties": false,
+    "properties": {
+     "AssertedControls": {
+      "items": {
+       "maxLength": 256,
+       "minLength": 1,
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "ControlPanelArn": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Name": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "RuleConfig": {
+      "$ref": "#/components/schemas/RuleConfig"
+     },
+     "WaitPeriodMs": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "ControlPanelArn",
+     "AssertedControls",
+     "RuleConfig",
+     "WaitPeriodMs",
+     "Name"
+    ],
+    "type": "object"
+   },
+   "NewGatingRule": {
+    "additionalProperties": false,
+    "properties": {
+     "ControlPanelArn": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "GatingControls": {
+      "items": {
+       "maxLength": 256,
+       "minLength": 1,
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "Name": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "RuleConfig": {
+      "$ref": "#/components/schemas/RuleConfig"
+     },
+     "TargetControls": {
+      "items": {
+       "maxLength": 256,
+       "minLength": 1,
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "WaitPeriodMs": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "TargetControls",
+     "ControlPanelArn",
+     "GatingControls",
+     "RuleConfig",
+     "WaitPeriodMs",
+     "Name"
+    ],
+    "type": "object"
+   },
+   "RoutingControl": {
+    "additionalProperties": false,
+    "properties": {
+     "ControlPanelArn": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Name": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Owner": {
+      "maxLength": 12,
+      "minLength": 12,
+      "type": "string"
+     },
+     "RoutingControlArn": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Status": {
+      "enum": [
+       "PENDING",
+       "DEPLOYED",
+       "PENDING_DELETION"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "Rule": {
+    "additionalProperties": false,
+    "properties": {
+     "ASSERTION": {
+      "$ref": "#/components/schemas/AssertionRule"
+     },
+     "GATING": {
+      "$ref": "#/components/schemas/GatingRule"
+     }
+    },
+    "type": "object"
+   },
+   "RuleConfig": {
+    "additionalProperties": false,
+    "properties": {
+     "Inverted": {
+      "type": "boolean"
+     },
+     "Threshold": {
+      "type": "integer"
+     },
+     "Type": {
+      "enum": [
+       "ATLEAST",
+       "AND",
+       "OR"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "Type",
+     "Inverted",
+     "Threshold"
+    ],
+    "type": "object"
    }
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official AWS Route53 Recovery Control Config API (2020-11-02). Every other official operation returns HTTP 501 UnknownOperationException. Clusters are global configuration metadata reported DEPLOYED with no ClusterEndpoints: no Regional data-plane cluster is provisioned, and the Route 53 ARC cluster API that reads and changes routing control states is not served. Control panels, routing controls and safety rules are not implemented because they are read and changed by their own ARN without naming their parent; CreateControlPanel, CreateRoutingControl, CreateSafetyRule, their other operations and resource policies return UnknownOperationException with HTTP 501. The default control panel of a cluster is therefore not created.",
+  "description": "Bounded simulator subset of the official AWS Route53 Recovery Control Config API (2020-11-02). Every other official operation returns HTTP 501 UnknownOperationException. Clusters, control panels, routing controls and safety rules are global configuration state in this team's SQLite store, reported DEPLOYED at once. No Regional data-plane cluster is provisioned, so ClusterEndpoints stay empty: point the route53-recovery-cluster client at this simulator's endpoint. A new cluster gets one DefaultControlPanel; a cluster created by an earlier release has none, and CreateRoutingControl then names its ControlPanelArn. Limits follow the documented quotas: 2 clusters per account, 50 control panels per cluster, 100 routing controls per control panel and 300 per cluster, 20 safety rules per control panel. Only ASCII control panel names are accepted and safety rule names are unique within a control panel. A routing control starts Off (an undocumented simulator choice). The control plane lists return 100 entries by default (undocumented); ListControlPanels, ListRoutingControls and ListSafetyRules return at most 1000 per page, and ListClusters at most 100 per page although it accepts a MaxResults of up to 1000. Updates change only the cluster NetworkType, the control panel or routing control name, and the safety rule name and WaitPeriodMs. Assertion and gating safety rules are stored with their RuleConfig and enforced by the route53-recovery-cluster API. Deleting a cluster that still hosts other control panels, routing controls or safety rules, the default control panel by itself, a control panel with routing controls or rules, and a routing control that a rule names are refused; the official documentation does not state these refusals. Routing controls cannot be tagged; control panels and safety rules keep tags in this service, and aws:ResourceTag policy conditions are not evaluated for them. GetResourcePolicy and ListAssociatedRoute53HealthChecks return UnknownOperationException with HTTP 501: there is no cross-account RAM sharing and no Route 53 health check is created or associated with a routing control. Zonal shift, readiness checks and Region switch are other ARC APIs and are not served.",
   "title": "Amazon Application Recovery Controller - Recovery Control Configuration (simulator catalog)",
   "version": "2020-11-02"
  },
@@ -409,6 +774,1039 @@
     ]
    }
   },
+  "/controlpanel": {
+   "post": {
+    "operationId": "route53-recovery-control-configCreateControlPanel",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "route53-recovery-control-config"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "ClientToken": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+         },
+         "ClusterArn": {
+          "maxLength": 256,
+          "minLength": 1,
+          "type": "string"
+         },
+         "ControlPanelName": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+         },
+         "Tags": {
+          "additionalProperties": {
+           "maxLength": 256,
+           "minLength": 0,
+           "type": "string"
+          },
+          "type": "object"
+         }
+        },
+        "required": [
+         "ClusterArn",
+         "ControlPanelName"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ControlPanel": {
+           "$ref": "#/components/schemas/ControlPanel"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "CreateControlPanel",
+    "tags": [
+     "Amazon Application Recovery Controller - Recovery Control Configuration"
+    ]
+   },
+   "put": {
+    "operationId": "route53-recovery-control-configUpdateControlPanel",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "route53-recovery-control-config"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "ControlPanelArn": {
+          "maxLength": 256,
+          "minLength": 1,
+          "type": "string"
+         },
+         "ControlPanelName": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+         }
+        },
+        "required": [
+         "ControlPanelArn",
+         "ControlPanelName"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ControlPanel": {
+           "$ref": "#/components/schemas/ControlPanel"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "UpdateControlPanel",
+    "tags": [
+     "Amazon Application Recovery Controller - Recovery Control Configuration"
+    ]
+   }
+  },
+  "/controlpanel/{ControlPanelArn}": {
+   "delete": {
+    "operationId": "route53-recovery-control-configDeleteControlPanel",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "route53-recovery-control-config"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "ControlPanelArn",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {},
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DeleteControlPanel",
+    "tags": [
+     "Amazon Application Recovery Controller - Recovery Control Configuration"
+    ]
+   },
+   "get": {
+    "operationId": "route53-recovery-control-configDescribeControlPanel",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "route53-recovery-control-config"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "ControlPanelArn",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ControlPanel": {
+           "$ref": "#/components/schemas/ControlPanel"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DescribeControlPanel",
+    "tags": [
+     "Amazon Application Recovery Controller - Recovery Control Configuration"
+    ]
+   }
+  },
+  "/controlpanel/{ControlPanelArn}/routingcontrols": {
+   "get": {
+    "operationId": "route53-recovery-control-configListRoutingControls",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "route53-recovery-control-config"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "ControlPanelArn",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "MaxResults",
+      "schema": {
+       "maximum": 1000,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "NextToken",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "NextToken": {
+           "maxLength": 8096,
+           "minLength": 1,
+           "type": "string"
+          },
+          "RoutingControls": {
+           "items": {
+            "$ref": "#/components/schemas/RoutingControl"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListRoutingControls",
+    "tags": [
+     "Amazon Application Recovery Controller - Recovery Control Configuration"
+    ]
+   }
+  },
+  "/controlpanel/{ControlPanelArn}/safetyrules": {
+   "get": {
+    "operationId": "route53-recovery-control-configListSafetyRules",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "route53-recovery-control-config"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "ControlPanelArn",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "MaxResults",
+      "schema": {
+       "maximum": 1000,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "NextToken",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "NextToken": {
+           "maxLength": 8096,
+           "minLength": 1,
+           "type": "string"
+          },
+          "SafetyRules": {
+           "items": {
+            "$ref": "#/components/schemas/Rule"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListSafetyRules",
+    "tags": [
+     "Amazon Application Recovery Controller - Recovery Control Configuration"
+    ]
+   }
+  },
+  "/controlpanels": {
+   "get": {
+    "operationId": "route53-recovery-control-configListControlPanels",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "route53-recovery-control-config"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "ClusterArn",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "MaxResults",
+      "schema": {
+       "maximum": 1000,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "NextToken",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ControlPanels": {
+           "items": {
+            "$ref": "#/components/schemas/ControlPanel"
+           },
+           "type": "array"
+          },
+          "NextToken": {
+           "maxLength": 8096,
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListControlPanels",
+    "tags": [
+     "Amazon Application Recovery Controller - Recovery Control Configuration"
+    ]
+   }
+  },
+  "/routingcontrol": {
+   "post": {
+    "operationId": "route53-recovery-control-configCreateRoutingControl",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "route53-recovery-control-config"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "ClientToken": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+         },
+         "ClusterArn": {
+          "maxLength": 256,
+          "minLength": 1,
+          "type": "string"
+         },
+         "ControlPanelArn": {
+          "maxLength": 256,
+          "minLength": 1,
+          "type": "string"
+         },
+         "RoutingControlName": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+         }
+        },
+        "required": [
+         "ClusterArn",
+         "RoutingControlName"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "RoutingControl": {
+           "$ref": "#/components/schemas/RoutingControl"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "CreateRoutingControl",
+    "tags": [
+     "Amazon Application Recovery Controller - Recovery Control Configuration"
+    ]
+   },
+   "put": {
+    "operationId": "route53-recovery-control-configUpdateRoutingControl",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "route53-recovery-control-config"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "RoutingControlArn": {
+          "maxLength": 256,
+          "minLength": 1,
+          "type": "string"
+         },
+         "RoutingControlName": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+         }
+        },
+        "required": [
+         "RoutingControlArn",
+         "RoutingControlName"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "RoutingControl": {
+           "$ref": "#/components/schemas/RoutingControl"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "UpdateRoutingControl",
+    "tags": [
+     "Amazon Application Recovery Controller - Recovery Control Configuration"
+    ]
+   }
+  },
+  "/routingcontrol/{RoutingControlArn}": {
+   "delete": {
+    "operationId": "route53-recovery-control-configDeleteRoutingControl",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "route53-recovery-control-config"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "RoutingControlArn",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {},
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DeleteRoutingControl",
+    "tags": [
+     "Amazon Application Recovery Controller - Recovery Control Configuration"
+    ]
+   },
+   "get": {
+    "operationId": "route53-recovery-control-configDescribeRoutingControl",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "route53-recovery-control-config"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "RoutingControlArn",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "RoutingControl": {
+           "$ref": "#/components/schemas/RoutingControl"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DescribeRoutingControl",
+    "tags": [
+     "Amazon Application Recovery Controller - Recovery Control Configuration"
+    ]
+   }
+  },
+  "/safetyrule": {
+   "post": {
+    "operationId": "route53-recovery-control-configCreateSafetyRule",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "route53-recovery-control-config"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "AssertionRule": {
+          "$ref": "#/components/schemas/NewAssertionRule"
+         },
+         "ClientToken": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+         },
+         "GatingRule": {
+          "$ref": "#/components/schemas/NewGatingRule"
+         },
+         "Tags": {
+          "additionalProperties": {
+           "maxLength": 256,
+           "minLength": 0,
+           "type": "string"
+          },
+          "type": "object"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "AssertionRule": {
+           "$ref": "#/components/schemas/AssertionRule"
+          },
+          "GatingRule": {
+           "$ref": "#/components/schemas/GatingRule"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "CreateSafetyRule",
+    "tags": [
+     "Amazon Application Recovery Controller - Recovery Control Configuration"
+    ]
+   },
+   "put": {
+    "operationId": "route53-recovery-control-configUpdateSafetyRule",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "route53-recovery-control-config"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "AssertionRuleUpdate": {
+          "$ref": "#/components/schemas/AssertionRuleUpdate"
+         },
+         "GatingRuleUpdate": {
+          "$ref": "#/components/schemas/GatingRuleUpdate"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "AssertionRule": {
+           "$ref": "#/components/schemas/AssertionRule"
+          },
+          "GatingRule": {
+           "$ref": "#/components/schemas/GatingRule"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "UpdateSafetyRule",
+    "tags": [
+     "Amazon Application Recovery Controller - Recovery Control Configuration"
+    ]
+   }
+  },
+  "/safetyrule/{SafetyRuleArn}": {
+   "delete": {
+    "operationId": "route53-recovery-control-configDeleteSafetyRule",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "route53-recovery-control-config"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "SafetyRuleArn",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {},
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DeleteSafetyRule",
+    "tags": [
+     "Amazon Application Recovery Controller - Recovery Control Configuration"
+    ]
+   },
+   "get": {
+    "operationId": "route53-recovery-control-configDescribeSafetyRule",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "route53-recovery-control-config"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "SafetyRuleArn",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "AssertionRule": {
+           "$ref": "#/components/schemas/AssertionRule"
+          },
+          "GatingRule": {
+           "$ref": "#/components/schemas/GatingRule"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DescribeSafetyRule",
+    "tags": [
+     "Amazon Application Recovery Controller - Recovery Control Configuration"
+    ]
+   }
+  },
   "/tags/{ResourceArn}": {
    "delete": {
     "operationId": "route53-recovery-control-configUntagResource",
@@ -614,7 +2012,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official AWS Route53 Recovery Control Config API (2020-11-02). Every other official operation returns HTTP 501 UnknownOperationException. Clusters are global configuration metadata reported DEPLOYED with no ClusterEndpoints: no Regional data-plane cluster is provisioned, and the Route 53 ARC cluster API that reads and changes routing control states is not served. Control panels, routing controls and safety rules are not implemented because they are read and changed by their own ARN without naming their parent; CreateControlPanel, CreateRoutingControl, CreateSafetyRule, their other operations and resource policies return UnknownOperationException with HTTP 501. The default control panel of a cluster is therefore not created.",
+   "description": "Bounded simulator subset of the official AWS Route53 Recovery Control Config API (2020-11-02). Every other official operation returns HTTP 501 UnknownOperationException. Clusters, control panels, routing controls and safety rules are global configuration state in this team's SQLite store, reported DEPLOYED at once. No Regional data-plane cluster is provisioned, so ClusterEndpoints stay empty: point the route53-recovery-cluster client at this simulator's endpoint. A new cluster gets one DefaultControlPanel; a cluster created by an earlier release has none, and CreateRoutingControl then names its ControlPanelArn. Limits follow the documented quotas: 2 clusters per account, 50 control panels per cluster, 100 routing controls per control panel and 300 per cluster, 20 safety rules per control panel. Only ASCII control panel names are accepted and safety rule names are unique within a control panel. A routing control starts Off (an undocumented simulator choice). The control plane lists return 100 entries by default (undocumented); ListControlPanels, ListRoutingControls and ListSafetyRules return at most 1000 per page, and ListClusters at most 100 per page although it accepts a MaxResults of up to 1000. Updates change only the cluster NetworkType, the control panel or routing control name, and the safety rule name and WaitPeriodMs. Assertion and gating safety rules are stored with their RuleConfig and enforced by the route53-recovery-cluster API. Deleting a cluster that still hosts other control panels, routing controls or safety rules, the default control panel by itself, a control panel with routing controls or rules, and a routing control that a rule names are refused; the official documentation does not state these refusals. Routing controls cannot be tagged; control panels and safety rules keep tags in this service, and aws:ResourceTag policy conditions are not evaluated for them. GetResourcePolicy and ListAssociatedRoute53HealthChecks return UnknownOperationException with HTTP 501: there is no cross-account RAM sharing and no Route 53 health check is created or associated with a routing control. Zonal shift, readiness checks and Region switch are other ARC APIs and are not served.",
    "name": "Amazon Application Recovery Controller - Recovery Control Configuration"
   }
  ],

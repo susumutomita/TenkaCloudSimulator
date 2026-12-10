@@ -7,6 +7,8 @@
 [Timestream for LiveAnalytics](../timestream-records.md) は、同じ署名名とターゲット接頭辞を使う ingest/query の操作を公式モデル単位で解決する。ローカルテーブルの作成世代に測定値とページを束縛し、現在の権限・保持期間・Versionを検証して SQLite に確定する。表を削除すると同一トランザクションでその測定値と問い合わせ結果も削除する。
 AWS Account Management は、チームごとの SQLite に単一のアカウント名と主要連絡先を保存する。代替連絡先は既存の種類別レコードを引き継ぎ、組織メンバーのアカウントを扱わない。[保存と認可の仕様](../aws-account-management.md)
 
+Amazon Application Recovery Controller は、制御プレーン（クラスター、コントロールパネル、ルーティングコントロール、セーフティルール）とデータプレーン（ルーティングコントロール状態の取得と更新）を、チームごとの SQLite の専用テーブルで提供する。状態の更新は、アサーションルールとゲーティングルール、待機時間、上書き指定を評価した後に 1 つのトランザクションで適用し、拒否された要求は何も変更しない。待機時間は要求時にエンジンの時計で評価し、バックグラウンド処理を持たない。ゾーンシフトは対象のロードバランサーに可用性ゾーン単位のトラフィックモデルがないため実装しない。[仕様と制限](../aws-arc.md)
+
 AWS Security Incident Response は、メンバーシップに加えて自己管理ケースだけを、チームごとの SQLite にリージョン別に保存する。AWS 対応者が必要な `resolverType` が `AWS` のケース、コメント、添付、変更履歴は扱わず 501 または検証エラーで拒否する。状態遷移は UpdateCaseStatus のリファレンスにある自己管理用の表に従い(終了は CloseCase のみ)、終了したケースは読み取り専用で残る。アクティブなケースの上限は 100 件で、認可は実在するケース ARN に対して行う。[仕様と未確認事項](../aws-security-incident-response.md)
 
 [AWS X-Ray](../aws-xray.md) は、セグメントドキュメントをリージョンごとにチームの SQLite へ保存し、同じリクエスト内の文書を1件ずつ検証する。拒否した文書は何も保存せず、上限を超える書き込みは古いトレースを削除せずに拒否する。トレース ID の時刻から30日を過ぎたトレースは返さない。サンプリングルールは設定として保存するだけで、サンプリングの判定、サービスマップ、インサイトは実装しない。
@@ -18,6 +20,10 @@ Amazon S3 Glacier は、ボールトのアーカイブ本体と取り出しジ�
 [AWS Certificate Manager](../aws-acm.md) は、認証局の ARN を指定した証明書リクエストに限り、シミュレーター内の Private CA の認証局が署名した証明書を即時に発行し、鍵ペアと証明書チェーンをチームの SQLite に保存する。インポートした証明書も、証明書・秘密鍵・チェーンを実際に解析し、鍵の不一致や期限切れ、暗号化された鍵を拒否したうえで同じ表に保存する。ExportCertificate は秘密鍵をパスフレーズで PKCS #8 (PBES2) 暗号化して返し、インポートした証明書は拒否する。認証局を指定しないパブリック証明書は、ドメイン検証を行わず発行できる認証局もないため PENDING_VALIDATION のままで、GetCertificate と ExportCertificate は RequestInProgressException を返す。更新、他サービスでの使用状況、証明書の失効は再現しない。鍵は暗号化せずにデータベースへ保存し、証明書の削除と同じトランザクションで行ごと削除される。
 
 [Aurora DSQL](../aws-aurora-dsql.md) は、クラスターをチームの SQLite に設定レコードとして保存し、SQL エンドポイントは提供しない。状態遷移はバックグラウンド処理を持たず、リクエスト到着時にエンジンの時計で確定する。2つのリージョンのクラスターが同じウィットネスリージョンで互いを指定するとピアリングが成立し、削除も両方がそろってから完了する。カスタマー管理キーはネイティブ KMS の同一トランザクションで存在と有効状態を確認する。リソースベースのポリシーはバージョン付きで保存するだけで、認可には使わない。各操作はクラスターを読む前に `dsql:` アクションを評価し、拒否した要求は状態を変えない。
+
+Amazon Data Lifecycle Manager は、ポリシーをリージョンごとにカタログの SQLite に保存し、PolicyDetails を公式モデルで検証したうえで、実行されないため無視されるメンバーを拒否する。EBS ボリュームとスナップショットは存在せず、ポリシーは実行されない。代わりに `GET /_simulator/v1/dlm/schedules` が、有効なポリシーの各スケジュールの次回開始時刻をエンジンの時計に対して読み取り時に計算する（常駐処理なし、状態の保存なし）。[仕様](../aws-dlm.md)
+
+[AWS CodeArtifact](../aws-codeartifact.md) は、generic パッケージのバージョンとアセットのバイト列をリポジトリの行に外部キーで結び付けてチームの SQLite に保存する。PublishPackageVersion は x-amz-content-sha256 が本文の SHA-256 と一致する場合だけ保存し、GetPackageVersionAsset は保存したバイト列をそのまま返す。バージョンの状態は Published、Unfinished、Unlisted、Archived、Disposed の遷移規則に従い、Dispose はアセットを削除し、Delete と DeletePackage は行を削除する。バッチ操作は1つのトランザクションで全件成功か全件不変かのどちらかにし、変更できないバージョンは failedVersions に返して残りは SKIPPED とする。サイズと件数の上限はシミュレーター独自の値で、AWS のクォータではない。リポジトリを削除すると配下のパッケージも同じトランザクションで消える。アップストリームと外部接続は拒否し、公開レジストリから取得しない。npm や PyPI などのエンドポイントは提供しないため、GetRepositoryEndpoint と GetAuthorizationToken は 501 のままにする。ドメインとリポジトリの権限ポリシーは保存も評価もしない。[操作と上限の仕様](../aws-codeartifact.md)
 
 [AWS CodeStar Notifications](../aws-codestar-notifications.md) は、CodeCommit のブランチ更新と配信待ち記録を同じチームの SQLite トランザクションに保存する。ワーカーは SNS トピックのサービスポリシーとルール作成者の現在のキュー権限を確認し、SNS 配信記録、SQS メッセージ、重複防止記録をまとめて確定する。再起動後は未配信の記録から再開する。Cloudscape と Scalar は同じ公開 REST JSON 操作を使用し、コンソールは書き込み後にルールの保存内容を再取得する。
 
@@ -321,3 +327,7 @@ Firehose の `--firehose-s3-delivery` は、ストリーム作成時に同一チ
 ### Well-Architected workload reviews
 
 The AWS catalog binds regional custom lens ARNs and its existing workload rows in SQLite. Import validates the supplied schema and ordered risk rules, publication enables attachment, and each answer updates its workload risk counts inside the same transaction. A milestone copies the historical workload, lens definition and answers. Later edits, disassociation and lens removal preserve that copy. [Scope and API workflow](../wellarchitected-custom-lenses.md)
+
+### re:Post Private のアクセス記録
+
+AWS カタログは re:Post Private のスペースとチャンネルの行に、管理者 (`userAdmins`)、スペースのロール (`roles`)、チャンネルのロール (`channelRoles`) を保存します。変更は行の世代を比較する同一トランザクションで書かれ、スペースの削除で一緒に消え、再起動後も残り、リージョンごとに独立します。呼び出し元の認可は、スペース ARN とチャンネル ARN に対する IAM 評価だけです。保存したアクセサー ID はローカルのどの ID にも対応しないため、認可には使いません。ユーザーとグループの区別はできないので、管理者はすべて `userAdmins` に報告します。メールを送る `SendInvites` は送信も記録もせず HTTP 501 のままです。[範囲と制限](../aws-repostspace.md)

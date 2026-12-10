@@ -134,7 +134,8 @@ def run_steps(team, fixture, steps, saved, called, token=None):
             client.get_waiter(wait['name']).wait(
                 **substitute(wait['args'], saved), WaiterConfig={'Delay': 1, 'MaxAttempts': 12})
         for path, text in step.get('expect_utf8_bytes', {}).items():
-            assert lookup(response, path) == text.encode('utf-8'), (step['op'], path)
+            streamed = lookup(response, path)
+            assert (streamed.read() if hasattr(streamed, 'read') else streamed) == text.encode('utf-8'), (step['op'], path)
 
 
 def main(selected=None):
