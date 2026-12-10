@@ -9292,7 +9292,6 @@ BASE_INVARIANTS['ResourceShareInvitations'] = {
     'AnswerOnce',
     'PendingQuota',
     'RefusedFrame',
-    'PeerFrame',
 }
 REQUIRED_MUTANTS['ResourceShareInvitations'] = {
     'KeepInvitationOnDisassociate',
@@ -9302,7 +9301,6 @@ REQUIRED_MUTANTS['ResourceShareInvitations'] = {
     'AnswerTwice',
     'IgnorePendingQuota',
     'CommitRefusedAssociation',
-    'TouchAnotherRegion',
 }
 REQUIRED_SOURCE_SCOPES['ResourceShareInvitations'] = {
     'internal/aws/catalog/ram.go',

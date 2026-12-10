@@ -53296,17 +53296,16 @@
       "id": "ResourceShareInvitations",
       "model": "formal/ResourceShareInvitations.tla",
       "config": "formal/ResourceShareInvitations.cfg",
-      "bounds": "One resource share with two principal accounts (the simulator account and another account), at most one pending invitation, answers accepted or rejected, valid and invalid requests, share deletion, and an untouched second Region.",
+      "bounds": "One resource share with two principal accounts (the simulator account and another account), at most one pending invitation, answers accepted or rejected, valid and invalid requests, and share deletion.",
       "properties": [
         "TypeOK",
         "RefusedFrame",
         "InvitationMatchesAssociation",
         "ForeignInvitationUnanswered",
         "AnswerOnce",
-        "PendingQuota",
-        "PeerFrame"
+        "PendingQuota"
       ],
-      "limits": "The finite model checks that an invitation exists exactly while its principal is associated, that only the simulator account can answer and only once, the pending-invitation quota, that a refused call changes nothing and that another Region is untouched. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination and the frontend, which are exercised by native tests and SDK clients, and it does not prove the implementation.",
+      "limits": "The finite model checks that an invitation exists exactly while its principal is associated, that only the simulator account can answer and only once, the pending-invitation quota and that a refused call changes nothing. It does not model Regions, which native tests check. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination and the frontend, which are exercised by native tests and SDK clients, and it does not prove the implementation.",
       "source_scope": [
         "internal/aws/catalog/ram.go",
         "internal/aws/catalog/ram_test.go",
@@ -53402,17 +53401,6 @@
             }
           ],
           "expect_invariant": "RefusedFrame"
-        },
-        {
-          "id": "TouchAnotherRegion",
-          "edits": [
-            {
-              "old": "/\\ assoc'={} /\\ inv'=Baseline /\\ final'=Baseline\n               /\\ UNCHANGED peer",
-              "new": "/\\ assoc'={} /\\ inv'=Baseline /\\ final'=Baseline\n               /\\ peer' = << {\"self\"}, Baseline >>",
-              "count": 1
-            }
-          ],
-          "expect_invariant": "PeerFrame"
         }
       ]
     }

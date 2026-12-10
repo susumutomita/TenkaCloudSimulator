@@ -9,28 +9,30 @@ import Pagination from '@cloudscape-design/components/pagination';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
 import {useLocale} from './i18n.jsx';
-import {pageInput, ramCall, recordToken, validPrincipal, when} from './ram-sharing.mjs';
+import {loadPage, ramCall, validPrincipal, when} from './ram-sharing.mjs';
 
-function Pages({operation, member, base, region, request, revision, columns, empty, label, onError}) {
+function Pages({operation, base, region, request, revision, columns, empty, label}) {
   const {t} = useLocale();
   const [index,setIndex] = useState(0);
   const [tokens,setTokens] = useState([undefined]);
   const [rows,setRows] = useState([]);
   const [loading,setLoading] = useState(true);
+  const [error,setError] = useState('');
   useEffect(()=>{setIndex(0);setTokens([undefined]);},[revision,base.resourceShareArns?.[0]]);
   useEffect(()=>{
     const controller = new AbortController();
     setLoading(true);
-    ramCall(request,region,operation,pageInput(base,tokens,index),controller.signal).then(output=>{
-      setRows(output[member]);setTokens(current=>recordToken(current,index,output.nextToken));setLoading(false);onError('');
-    }).catch(error=>{if(!controller.signal.aborted){setRows([]);setLoading(false);onError(error.message);}});
+    loadPage(request,region,operation,base,tokens,index,controller.signal).then(result=>{
+      if(!result) return;
+      setRows(result.rows);setTokens(current=>result.error?current:result.tokens);setError(result.error);setLoading(false);
+    });
     return ()=>controller.abort();
   },[index,revision,region,base.resourceShareArns?.[0]]);
-  return <Table loading={loading} loadingText={t('Loading','読み込み中')} items={rows} columnDefinitions={columns}
+  return <SpaceBetween size="s">{error&&<Alert type="error">{error}</Alert>}<Table loading={loading} loadingText={t('Loading','読み込み中')} items={rows} columnDefinitions={columns}
     empty={empty} header={<Header counter={'('+rows.length+')'}>{label}</Header>}
     pagination={<Pagination currentPageIndex={index+1} pagesCount={Math.max(tokens.length,index+1)}
       openEnd={tokens.length>index+1} onChange={({detail})=>setIndex(detail.currentPageIndex-1)}
-      onNextPageClick={({detail})=>{if(tokens[detail.requestedPageIndex-1])setIndex(detail.requestedPageIndex-1);}}/>}/>;
+      onNextPageClick={({detail})=>{if(tokens[detail.requestedPageIndex-1])setIndex(detail.requestedPageIndex-1);}}/>}/></SpaceBetween>;
 }
 
 export default function RamSharing({request, region, arn}) {
@@ -70,7 +72,6 @@ export default function RamSharing({request, region, arn}) {
       <Button disabled={busy} onClick={()=>act('AcceptResourceShareInvitation',{resourceShareInvitationArn:item.resourceShareInvitationArn},t('Invitation accepted','招待を承諾しました'))}>{t('Accept','承諾')}</Button>
       <Button disabled={busy} onClick={()=>act('RejectResourceShareInvitation',{resourceShareInvitationArn:item.resourceShareInvitationArn},t('Invitation rejected','招待を拒否しました'))}>{t('Reject','拒否')}</Button></SpaceBetween>:''},
   ];
-  const [error,setError] = useState('');
   return <Container header={<Header variant="h2" description={t('Principals are 12-digit account IDs. The simulator account can answer only the invitations addressed to itself.','プリンシパルは 12 桁のアカウント ID です。シミュレーターのアカウントは自身宛ての招待にのみ応答できます。')}>{t('Principals and invitations','プリンシパルと招待')}</Header>}>
     <SpaceBetween size="m">
       <FormField label={t('Account ID','アカウント ID')} constraintText={t('12 digits','12 桁の数字')}>
@@ -81,12 +82,11 @@ export default function RamSharing({request, region, arn}) {
         </SpaceBetween>
       </FormField>
       {feedback&&<Alert type={feedback.type}>{feedback.message}</Alert>}
-      {error&&<Alert type="error">{error}</Alert>}
-      <Pages operation="GetResourceShareAssociations" member="resourceShareAssociations" base={{...shareFilter,associationType:'PRINCIPAL'}}
-        region={region} request={request} revision={revision} columns={principals} onError={setError}
+      <Pages operation="GetResourceShareAssociations" base={{...shareFilter,associationType:'PRINCIPAL'}}
+        region={region} request={request} revision={revision} columns={principals}
         label={t('Principals','プリンシパル')} empty={t('No principal is associated.','関連付けられたプリンシパルはありません。')}/>
-      <Pages operation="GetResourceShareInvitations" member="resourceShareInvitations" base={shareFilter}
-        region={region} request={request} revision={revision} columns={invitations} onError={setError}
+      <Pages operation="GetResourceShareInvitations" base={shareFilter}
+        region={region} request={request} revision={revision} columns={invitations}
         label={t('Invitations received by this account','このアカウントが受信した招待')} empty={t('No invitation is addressed to this account.','このアカウント宛ての招待はありません。')}/>
     </SpaceBetween>
   </Container>;

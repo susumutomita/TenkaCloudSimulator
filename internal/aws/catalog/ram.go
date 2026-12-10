@@ -37,8 +37,10 @@ CREATE TABLE IF NOT EXISTS aws_ram_tokens(
 const (
 	// Service quotas page: principals per resource share (not adjustable) and
 	// pending invitations per Region (default).
-	ramMaxPrincipals          = 5000
-	ramMaxPendingInvitations  = 250
+	ramMaxPrincipals         = 5000
+	ramMaxPendingInvitations = 250
+	// Service quotas page: principal associations per Region.
+	ramMaxRegionAssociations  = 25000
 	ramDefaultPage            = 500
 	ramShareKind              = "resourceShare"
 	ramInvitationARNFormat    = "arn:aws:ram:%s:%s:resource-share-invitation/%s"
@@ -251,6 +253,12 @@ func (q *request) ramCreate() (map[string]any, error) {
 	if err := q.authorizeTarget(r.ARN, parent); err != nil {
 		return nil, err
 	}
+	// The service authorization reference lists ram:TagResource for tags sent with a create.
+	if len(r.Tags) > 0 {
+		if err := q.authorizeAction("ram:TagResource", r.ARN); err != nil {
+			return nil, err
+		}
+	}
 	if err := q.ramRefuseUnsupported(); err != nil {
 		return nil, err
 	}
@@ -292,6 +300,10 @@ func (q *request) ramAdd(tx *sql.Tx, share row, principals []string) ([]any, err
 	if err := tx.QueryRowContext(q.ctx, "SELECT count(*) FROM aws_ram_invitations i JOIN aws_catalog_resources s ON s.arn=i.share WHERE s.service='ram' AND s.region=? AND i.status='PENDING'", share.Region).Scan(&pending); err != nil {
 		return nil, err
 	}
+	var regional int
+	if err := tx.QueryRowContext(q.ctx, "SELECT count(*) FROM aws_ram_associations a JOIN aws_catalog_resources s ON s.arn=a.share WHERE s.service='ram' AND s.region=?", share.Region).Scan(&regional); err != nil {
+		return nil, err
+	}
 	for _, principal := range principals {
 		var created, updated int64
 		err := tx.QueryRowContext(q.ctx, "SELECT created_ms,updated_ms FROM aws_ram_associations WHERE share=? AND principal=?", share.ARN, principal).Scan(&created, &updated)
@@ -304,6 +316,9 @@ func (q *request) ramAdd(tx *sql.Tx, share row, principals []string) ([]any, err
 		}
 		if count++; count > ramMaxPrincipals {
 			return nil, ramFault("limit", "ResourceShareLimitExceededException", "A resource share holds at most %d principals.", ramMaxPrincipals)
+		}
+		if regional++; regional > ramMaxRegionAssociations {
+			return nil, ramFault("limit", "ResourceShareLimitExceededException", "A Region holds at most %d principal associations.", ramMaxRegionAssociations)
 		}
 		if pending++; pending > ramMaxPendingInvitations {
 			return nil, ramFault("limit", "ResourceShareLimitExceededException", "A Region holds at most %d pending invitations.", ramMaxPendingInvitations)
@@ -680,6 +695,9 @@ func (q *request) ramReadInvitations(shares []string) (map[string]any, error) {
 		match := ramInvitationID.FindStringSubmatch(arn)
 		if match == nil {
 			return nil, ramMalformed("resourceShareInvitationArns", arn)
+		}
+		if match[1] != q.region || match[2] != q.e.cfg.Account {
+			return nil, ramFault("notfound", "ResourceShareInvitationArnNotFoundException", "The invitation %s does not exist.", arn)
 		}
 		wanted[match[3]] = true
 	}

@@ -37472,12 +37472,12 @@
       "format": "esm"
     },
     "src/ram-sharing.mjs": {
-      "bytes": 2145,
+      "bytes": 2763,
       "imports": [],
       "format": "esm"
     },
     "src/ram-sharing.jsx": {
-      "bytes": 6886,
+      "bytes": 6692,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -46154,10 +46154,10 @@
           "bytesInOutput": 5436
         },
         "src/ram-sharing.jsx": {
-          "bytesInOutput": 5547
+          "bytesInOutput": 5427
         },
         "src/ram-sharing.mjs": {
-          "bytesInOutput": 1179
+          "bytesInOutput": 1393
         },
         "src/resource-explorer-search.jsx": {
           "bytesInOutput": 3616
@@ -46523,7 +46523,7 @@
           "bytesInOutput": 10103
         }
       },
-      "bytes": 3626252
+      "bytes": 3626346
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

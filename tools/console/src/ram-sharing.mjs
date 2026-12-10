@@ -49,3 +49,15 @@ export async function ramCall(request, region, operation, input, signal) {
 
 // Epoch seconds on the wire; an empty cell when absent.
 export const when = value => typeof value === 'number' ? new Date(value * 1000).toISOString() : '';
+
+// Loads one page for one table. The failure belongs to that table only, so a
+// failed read can never be cleared by the success of another table's read.
+export async function loadPage(request, region, operation, base, tokens, index, signal) {
+  try {
+    const output = await ramCall(request, region, operation, pageInput(base, tokens, index), signal);
+    return {rows: output[ramOperations[operation]], tokens: recordToken(tokens, index, output.nextToken), error: ''};
+  } catch (error) {
+    if (signal?.aborted) return null;
+    return {rows: [], tokens: tokens.slice(0, index + 1), error: error.message};
+  }
+}

@@ -306,7 +306,7 @@ func TestRAMQuotas(t *testing.T) {
 	expect(t, h.ramCall("AssociateResourceShare", map[string]any{"resourceShareArn": arn, "principals": many(0, 250)}), 200, "")
 	other := h.ramIn("ap-northeast-1", "POST", "/createresourceshare", map[string]any{"name": "eu", "principals": many(0, 250)})
 	expect(t, other, 200, "")
-	// Answering an invitation does not free a slot; removing the principal does.
+	// Removing a pending principal frees its slot.
 	expect(t, h.ramCall("DisassociateResourceShare", map[string]any{"resourceShareArn": arn, "principals": many(0, 1)}), 200, "")
 	expect(t, h.ramCall("AssociateResourceShare", map[string]any{"resourceShareArn": arn, "principals": many(250, 251)}), 200, "")
 	// 5,000 principals per share: the pending quota is lifted by answering rows directly.
@@ -688,4 +688,66 @@ func TestRAMInvitationFilters(t *testing.T) {
 	if len(byArn) != 1 || byArn[0]["resourceShareArn"] != all[0]["resourceShareArn"] {
 		t.Fatalf("invitation filter: %v", byArn)
 	}
+}
+
+func TestRAMTagsOnCreateNeedTagResource(t *testing.T) {
+	h := newRAM(t)
+	tags := []any{map[string]any{"key": "env", "value": "dev"}}
+	for _, deny := range []string{"ram:TagResource", "ram:CreateResourceShare"} {
+		h.policy.deny[deny] = true
+		before := h.ramState()
+		expect(t, h.ramCall("CreateResourceShare", map[string]any{"name": "tagged", "tags": tags}), 403, "AccessDeniedException")
+		if h.ramState() != before {
+			t.Fatal("a denied create changed state")
+		}
+		delete(h.policy.deny, deny)
+	}
+	// Without tags ram:TagResource is not consulted.
+	h.policy.deny["ram:TagResource"] = true
+	expect(t, h.ramCall("CreateResourceShare", map[string]any{"name": "plain"}), 200, "")
+	delete(h.policy.deny, "ram:TagResource")
+	var seen []string
+	h.engine.cfg.Authorize = func(_ context.Context, _, action, resource string) (string, error) {
+		seen = append(seen, action)
+		return "implicitDeny", nil
+	}
+	expect(t, h.ramCall("CreateResourceShare", map[string]any{"name": "tagged", "tags": tags}), 403, "AccessDeniedException")
+	if len(seen) != 1 || seen[0] != "ram:CreateResourceShare" {
+		t.Fatalf("create is checked first: %v", seen)
+	}
+	h.engine.cfg.Authorize = func(_ context.Context, _, action, resource string) (string, error) {
+		if action == "ram:TagResource" {
+			return "implicitDeny", nil
+		}
+		return "allowed", nil
+	}
+	expect(t, h.ramCall("CreateResourceShare", map[string]any{"name": "tagged", "tags": tags}), 403, "AccessDeniedException")
+}
+
+func TestRAMInvitationARNsMustNameThisAccountAndRegion(t *testing.T) {
+	h := newRAM(t)
+	h.ramShare("only", "000000000000")
+	good := str(ramItems(t, h.ramCall("GetResourceShareInvitations", map[string]any{}), "resourceShareInvitations")[0]["resourceShareInvitationArn"])
+	for _, wrong := range []string{strings.Replace(good, ":000000000000:", ":999999999999:", 1), strings.Replace(good, "us-east-1", "ap-northeast-1", 1)} {
+		expect(t, h.ramCall("GetResourceShareInvitations", map[string]any{"resourceShareInvitationArns": []string{wrong}}), 400, "ResourceShareInvitationArnNotFoundException")
+		expect(t, h.ramCall("AcceptResourceShareInvitation", map[string]any{"resourceShareInvitationArn": wrong}), 400, "ResourceShareInvitationArnNotFoundException")
+	}
+	expect(t, h.ramCall("GetResourceShareInvitations", map[string]any{"resourceShareInvitationArns": []string{good}}), 200, "")
+}
+
+func TestRAMPrincipalAssociationQuotaIs25000PerRegion(t *testing.T) {
+	h := newRAM(t)
+	arn := h.ramShare("wide")
+	other := h.ramShare("other")
+	if _, err := h.db.Exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<25000)
+		INSERT INTO aws_ram_associations(share,principal,created_ms,updated_ms) SELECT ?, printf('%012d', i), 1, 1 FROM n`, arn); err != nil {
+		t.Fatal(err)
+	}
+	before := h.ramState()
+	expect(t, h.ramCall("AssociateResourceShare", map[string]any{"resourceShareArn": other, "principals": []string{"999999999999"}}), 400, "ResourceShareLimitExceededException")
+	if h.ramState() != before {
+		t.Fatal("a refused call changed state")
+	}
+	// Another Region has its own quota.
+	expect(t, h.ramIn("ap-northeast-1", "POST", "/createresourceshare", map[string]any{"name": "elsewhere", "principals": []string{"999999999999"}}), 200, "")
 }

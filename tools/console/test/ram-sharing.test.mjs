@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {pageInput, ramCall, recordToken, validPrincipal, when} from '../src/ram-sharing.mjs';
+import {loadPage, pageInput, ramCall, recordToken, validPrincipal, when} from '../src/ram-sharing.mjs';
 
 test('principals are 12-digit account IDs', () => {
   assert.equal(validPrincipal('123456789012'), true);
@@ -46,4 +46,18 @@ test('errors, unknown operations, empty bodies and malformed responses are refus
 test('epoch seconds become ISO times', () => {
   assert.equal(when(1793966400.123), '2026-11-06T12:00:00.123Z');
   assert.equal(when(undefined), '');
+});
+
+test('a failed table keeps its own error while another table loads', async () => {
+  const request = async path => path === '/getresourceshareinvitations'
+    ? {ok: false, status: 403, text: async () => '{"message":"denied"}'}
+    : {ok: true, status: 200, text: async () => '{"resourceShareAssociations":[{"associatedEntity":"123456789012"}],"nextToken":"t1"}'};
+  const invitations = await loadPage(request, 'r', 'GetResourceShareInvitations', {}, [undefined], 0);
+  const associations = await loadPage(request, 'r', 'GetResourceShareAssociations', {associationType: 'PRINCIPAL'}, [undefined], 0);
+  assert.deepEqual(invitations, {rows: [], tokens: [undefined], error: 'denied'});
+  assert.equal(associations.error, '');
+  assert.equal(associations.rows.length, 1);
+  assert.deepEqual(associations.tokens, [undefined, 't1']);
+  const controller = new AbortController(); controller.abort();
+  assert.equal(await loadPage(async () => {throw Error('aborted');}, 'r', 'GetResourceShareInvitations', {}, [undefined], 0, controller.signal), null);
 });
