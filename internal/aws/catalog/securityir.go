@@ -157,7 +157,7 @@ func checkSecurityIRCaseCreate(tx querier, r row) error {
 // failure cannot truthfully fill are left out.
 func (b *binding) errorMembers(code string, f *fault) map[string]any {
 	shape := b.model.Shapes[code]
-	if b.spec.Model != "security-ir" && b.spec.Model != "outposts" || shape == nil {
+	if b.spec.Model != "security-ir" && b.spec.Model != "outposts" && b.spec.Model != erModel || shape == nil {
 		return nil
 	}
 	out := map[string]any{}
@@ -165,6 +165,9 @@ func (b *binding) errorMembers(code string, f *fault) map[string]any {
 		if _, ok := shape.Members[name]; ok {
 			out[name] = value
 		}
+	}
+	if b.spec.Model != "security-ir" {
+		return out
 	}
 	if _, ok := shape.Members["reason"]; ok && out["reason"] == nil {
 		out["reason"] = "OTHER"

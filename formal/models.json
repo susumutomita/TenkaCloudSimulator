@@ -53291,6 +53291,165 @@
           "expect_invariant": "RecreatedDomainEmpty"
         }
       ]
+    },
+    {
+      "id": "EntityResolutionMatching",
+      "model": "formal/EntityResolutionMatching.tla",
+      "config": "formal/EntityResolutionMatching.cfg",
+      "bounds": "One schema mapping and one matching workflow in one Region, a peer Region, five record identifiers submitted in order, two email values and two phone values or none, a four-record cap, an authorization and validation outcome per submission, creation and deletion of the schema mapping and the workflow.",
+      "properties": [
+        "TypeOK",
+        "SameKeySameGroup",
+        "IsolatedStaysAlone",
+        "GroupIsEarliest",
+        "RefusalFrame",
+        "ResubmitFrame",
+        "RecordCap",
+        "NoDanglingSchema",
+        "DeleteClears",
+        "PeerFrame"
+      ],
+      "limits": "The finite model checks transitive grouping by equal matching keys, the earliest founder keeping a merged group, refusals and resubmissions leaving records unchanged, the record cap, schema mapping protection while a workflow names it, record removal with the workflow, and that a submission leaves a peer Region's records untouched (a frame property only: no action reads or writes a peer, so actual isolation is covered by the Go tests). It abstracts the HTTP wire, normalization, IAM evaluation, SQLite and the console, which are exercised by native tests and SDK clients.",
+      "source_scope": [
+        "internal/aws/catalog/entityresolution.go",
+        "internal/aws/catalog/entityresolution_test.go",
+        "internal/aws/catalog/services_analytics.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/securityir.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/entityresolution.json",
+        "tools/console/src/entity-resolution.jsx",
+        "tools/console/src/entity-resolution.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json",
+        "test/e2e/catalog_fixtures/entityresolution.json"
+      ],
+      "mutants": [
+        {
+          "id": "IgnoreSharedPhone",
+          "edits": [
+            {
+              "old": "(e # 0 /\\ attr[s].e = e) \\/ (p # 0 /\\ attr[s].p = p)}",
+              "new": "(e # 0 /\\ attr[s].e = e)}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SameKeySameGroup"
+        },
+        {
+          "id": "LeaveGroupsUnmerged",
+          "edits": [
+            {
+              "old": "IF s \\in stored /\\ grp[s] \\in G THEN newg ELSE grp[s]",
+              "new": "grp[s]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SameKeySameGroup"
+        },
+        {
+          "id": "JoinWithoutSharedKey",
+          "edits": [
+            {
+              "old": "LET M == {s \\in stored : (e # 0 /\\ attr[s].e = e) \\/ (p # 0 /\\ attr[s].p = p)}",
+              "new": "LET M == {s \\in stored : (e # 0 /\\ attr[s].e = e) \\/ (p # 0 /\\ attr[s].p = p) \\/ (e = 0 /\\ p = 0)}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "IsolatedStaysAlone"
+        },
+        {
+          "id": "LatestFounderWins",
+          "edits": [
+            {
+              "old": "CHOOSE g \\in G : \\A h \\in G : born[g] <= born[h]",
+              "new": "CHOOSE g \\in G : \\A h \\in G : born[g] >= born[h]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "GroupIsEarliest"
+        },
+        {
+          "id": "StoreRefusedRecord",
+          "edits": [
+            {
+              "old": "ELSE /\\ op'=\"refused\" /\\ ok'=FALSE /\\ UNCHANGED <<stored,attr,grp,born,clock,peer,schema,wf>>",
+              "new": "ELSE /\\ op'=\"refused\" /\\ ok'=FALSE /\\ attr'=[attr EXCEPT ![i]=[e |-> e, p |-> p]] /\\ UNCHANGED <<stored,grp,born,clock,peer,schema,wf>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalFrame"
+        },
+        {
+          "id": "ResubmitOverwritesAttributes",
+          "edits": [
+            {
+              "old": "THEN /\\ op'=\"resubmit\" /\\ ok'=TRUE /\\ UNCHANGED <<stored,attr,grp,born,clock,peer,schema,wf>>",
+              "new": "THEN /\\ op'=\"resubmit\" /\\ ok'=TRUE /\\ attr'=[attr EXCEPT ![i]=[e |-> e, p |-> p]] /\\ UNCHANGED <<stored,grp,born,clock,peer,schema,wf>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ResubmitFrame"
+        },
+        {
+          "id": "IgnoreRecordCap",
+          "edits": [
+            {
+              "old": " /\\ wf /\\ Cardinality(stored) < Cap",
+              "new": " /\\ wf",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RecordCap"
+        },
+        {
+          "id": "DeleteSchemaInUse",
+          "edits": [
+            {
+              "old": "DeleteSchema == /\\ schema /\\ ~wf /\\ schema'=FALSE",
+              "new": "DeleteSchema == /\\ schema /\\ schema'=FALSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoDanglingSchema"
+        },
+        {
+          "id": "KeepRecordsAfterWorkflowDelete",
+          "edits": [
+            {
+              "old": "/\\ wf /\\ wf'=FALSE /\\ stored'={} /\\ attr'=[i \\in Ids |-> Blank] /\\ grp'=Zero\n                  /\\ born'=Zero /\\ clock'=0",
+              "new": "/\\ wf /\\ wf'=FALSE /\\ UNCHANGED <<stored,attr,grp,born,clock>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeleteClears"
+        },
+        {
+          "id": "WriteToPeerRegion",
+          "edits": [
+            {
+              "old": "/\\ born'=[born EXCEPT ![i]=clock+1] /\\ clock'=clock+1\n                  /\\ UNCHANGED <<schema,wf,peer>>",
+              "new": "/\\ born'=[born EXCEPT ![i]=clock+1] /\\ clock'=clock+1\n                  /\\ peer'=peer \\cup {i} /\\ UNCHANGED <<schema,wf>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PeerFrame"
+        },
+        {
+          "id": "EarliestMatchedWins",
+          "edits": [
+            {
+              "old": "newg == IF M = {} THEN i ELSE Earliest(G)",
+              "new": "newg == IF M = {} THEN i ELSE grp[CHOOSE s \\in M : \\A t \\in M : born[s] <= born[t]]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "GroupIsEarliest"
+        }
+      ]
     }
   ]
 }

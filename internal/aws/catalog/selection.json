@@ -1050,13 +1050,19 @@
     "UpdateApplication"
   ],
   "entityresolution": [
+    "CreateMatchingWorkflow",
     "CreateSchemaMapping",
+    "DeleteMatchingWorkflow",
     "DeleteSchemaMapping",
+    "GenerateMatchId",
+    "GetMatchingWorkflow",
     "GetSchemaMapping",
+    "ListMatchingWorkflows",
     "ListSchemaMappings",
     "ListTagsForResource",
     "TagResource",
     "UntagResource",
+    "UpdateMatchingWorkflow",
     "UpdateSchemaMapping"
   ],
   "events": [

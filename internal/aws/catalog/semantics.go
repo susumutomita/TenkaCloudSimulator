@@ -19,6 +19,9 @@ import (
 )
 
 type request struct {
+	// erFailure is a storage error met while deriving an Entity Resolution member.
+	erFailure        error
+	erGuarded        bool
 	sarFirst         sarVersion
 	waWrites         waWrites
 	conductorChecks  []conductorCheck
@@ -43,6 +46,14 @@ type request struct {
 }
 
 func (q *request) execute() (map[string]any, error) {
+	if q.b.spec.Model == erModel && !q.erGuarded {
+		q.erGuarded = true
+		out, err := q.execute()
+		if err == nil && q.erFailure != nil {
+			return nil, q.erFailure
+		}
+		return out, err
+	}
 	if q.b.spec.Model == "mgh" {
 		if dry, sent := q.input["DryRun"].(bool); sent {
 			if dry {
@@ -439,7 +450,7 @@ func (q *request) authorize(resource string) error {
 	if q.b.spec.Model == "account" && q.op.Resource == "alternateContact" {
 		return q.authorizeAlternateContact(resource)
 	}
-	if q.b.isResourceGroupServiceAction(q.op.Name) || q.b.spec.Model == "wellarchitected" && q.op.Name == "CreateWorkload" {
+	if q.b.isResourceGroupServiceAction(q.op.Name) || q.b.spec.Model == "wellarchitected" && q.op.Name == "CreateWorkload" || q.b.spec.Model == erModel && (q.op.Name == "CreateSchemaMapping" || q.op.Name == "CreateMatchingWorkflow") {
 		resource = "*"
 	}
 	if q.op.AuthorizeResource != nil {
@@ -1200,6 +1211,10 @@ func insertNewResource(tx *sql.Tx, res *Resource, r *row, parent *row) error {
 		if r.Service == "cur" && r.Kind == "reportDefinition" {
 			f.code = "ReportLimitReachedException"
 		}
+		if r.Service == erModel {
+			f.code = "ExceedsLimitException"
+			f.fields = map[string]any{"quotaName": erQuotaName(res.Kind), "quotaValue": int64(limit)}
+		}
 		return f
 	}
 	if res.Unique {
@@ -1379,6 +1394,11 @@ func (q *request) update() (map[string]any, error) {
 				return err
 			}
 		}
+		if r.Service == erModel {
+			if err := q.erUpdating(tx, r); err != nil {
+				return err
+			}
+		}
 		if r.Service == "billingconductor" && r.Kind == "pricingPlan" {
 			if err := q.updateConductorPlanName(tx, r); err != nil {
 				return err
@@ -1413,7 +1433,7 @@ func (q *request) beginMutation() (*sql.Tx, error) {
 	if q.pcsAssociationMutation() && q.ctx != nil {
 		return q.e.store.db.BeginTx(q.ctx, nil)
 	}
-	if q.b.spec.Model == "wellarchitected" || q.b.spec.Model == "verifiedpermissions" || q.b.spec.Model == "resource-groups" || q.b.spec.Model == "kafka" || q.b.spec.Model == "mq" || q.b.spec.Model == "servicediscovery" || q.b.spec.Model == "kinesisvideo" || q.b.spec.Model == "cloud9" || q.b.spec.Model == "cur" || q.b.spec.Model == "budgets" || q.b.spec.Model == "mgh" || q.b.spec.Model == "timestream-write" || q.b.spec.Model == "account" || q.b.spec.Model == "cloudsearch" || q.b.spec.Model == "apprunner" || q.b.spec.Model == "firehose" || q.b.spec.Model == "kinesis" || q.b.spec.Model == "billingconductor" || q.b.spec.Model == "dsql" || q.arcModel() {
+	if q.b.spec.Model == "wellarchitected" || q.b.spec.Model == "verifiedpermissions" || q.b.spec.Model == "resource-groups" || q.b.spec.Model == "kafka" || q.b.spec.Model == "mq" || q.b.spec.Model == "servicediscovery" || q.b.spec.Model == "kinesisvideo" || q.b.spec.Model == "cloud9" || q.b.spec.Model == "cur" || q.b.spec.Model == "budgets" || q.b.spec.Model == "mgh" || q.b.spec.Model == "timestream-write" || q.b.spec.Model == "account" || q.b.spec.Model == erModel || q.b.spec.Model == "cloudsearch" || q.b.spec.Model == "apprunner" || q.b.spec.Model == "firehose" || q.b.spec.Model == "kinesis" || q.b.spec.Model == "billingconductor" || q.b.spec.Model == "dsql" || q.arcModel() {
 		return q.e.store.db.BeginTx(q.ctx, nil)
 	}
 	return q.e.store.db.Begin()
@@ -1434,7 +1454,7 @@ func (q *request) commitMutation(tx *sql.Tx) error {
 		return err
 	}
 	switch q.b.spec.Model {
-	case "kafka", "mq", "wellarchitected", "verifiedpermissions", "account", "apprunner", "servicediscovery", "cur", "budgets", "mgh", "timestream-write", "timestream-query", "firehose", "kinesis", "billingconductor", "dsql", arcConfigModel, arcClusterModel:
+	case "kafka", "mq", "wellarchitected", "verifiedpermissions", "account", erModel, "apprunner", "servicediscovery", "cur", "budgets", "mgh", "timestream-write", "timestream-query", "firehose", "kinesis", "billingconductor", "dsql", arcConfigModel, arcClusterModel:
 		if err := q.ctx.Err(); err != nil {
 			return err
 		}
@@ -1479,6 +1499,9 @@ func (q *request) remove() (map[string]any, error) {
 	var missing *fault
 	if errors.As(err, &missing) && missing.kind == "notfound" && q.op.IdempotentDelete {
 		// The official operation succeeds when the resource is already gone.
+		if q.b.spec.Model == erModel {
+			return map[string]any{"message": erDeleted}, nil
+		}
 		return map[string]any{}, nil
 	}
 	if err != nil {
@@ -1833,6 +1856,9 @@ func (q *request) responseDocument(res *Resource, r row, shapeName string) map[s
 	if res.ProjectResponse != nil {
 		res.ProjectResponse(doc)
 	}
+	if q.b.spec.Model == erModel && res.Kind == "schemaMapping" {
+		doc["hasWorkflows"] = q.erHasWorkflows(r)
+	}
 	if q.b.spec.Model == "acm-pca" {
 		doc["Status"] = pcaStatus(doc, q.now())
 	}
@@ -1867,6 +1893,16 @@ func (q *request) output(r row, parent *row) map[string]any {
 	out := map[string]any{}
 	if q.official.Output == "" {
 		return out
+	}
+	if _, has := q.b.model.shape(q.official.Output).Members["hasWorkflows"]; has && q.b.spec.Model == erModel && r.Kind == "schemaMapping" {
+		// The official output is the resource shape itself: derive the flag
+		// only for an output that carries it, so a write never fails after commit.
+		document := map[string]any{}
+		for k, v := range r.Document {
+			document[k] = v
+		}
+		document["hasWorkflows"] = q.erHasWorkflows(r)
+		r.Document = document
 	}
 	res := q.b.spec.resource(r.Kind)
 	shape := q.b.model.shape(q.official.Output)
