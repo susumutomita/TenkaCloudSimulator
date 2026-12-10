@@ -3,6 +3,7 @@ package catalog
 import (
 	"encoding/base64"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -220,5 +221,115 @@ func TestRESTOutputBindsHeadersStatusAndPayload(t *testing.T) {
 	writeOutput(recorder, model, model.Operations["GetBox"], map[string]any{"Raw": "plain"})
 	if recorder.Body.String() != "plain" {
 		t.Fatalf("string payload %q", recorder.Body.String())
+	}
+}
+
+// streamModel adds an operation whose request and response payload is a
+// streaming blob, with a modeled Content-Type response header.
+func streamModel() *Model {
+	model := restModel()
+	model.Shapes["Stream"] = &Shape{Type: "blob", Streaming: true}
+	model.Routes["PutFile"] = Route{HTTP: HTTP{Method: "PUT", RequestURI: "/files/{Key+}"}}
+	model.Operations["PutFile"] = &Operation{Name: "PutFile", HTTP: model.Routes["PutFile"].HTTP, Input: "PutFileInput", Output: "PutFileOutput"}
+	model.Shapes["PutFileInput"] = &Shape{Type: "structure", Required: []string{"Key"}, Payload: "Body", Members: map[string]Member{
+		"Key": {Shape: "Text", Location: "uri", LocationName: "Key"}, "Body": {Shape: "Stream"}}}
+	model.Shapes["PutFileOutput"] = &Shape{Type: "structure", Payload: "Body", Members: map[string]Member{
+		"Body": {Shape: "Stream"}, "Media": {Shape: "Text", Location: "header", LocationName: "Content-Type"}}}
+	model.Routes["Shake"] = Route{HTTP: HTTP{Method: "POST", RequestURI: "/boxes/{Name}/shake"}}
+	return model
+}
+
+func TestRESTStreamingPayloadKeepsEveryByteWithinTheOperationBound(t *testing.T) {
+	h := newHarness(t, ecr)
+	spec := restSpec()
+	spec.Ops = append(spec.Ops, Op{Name: "PutFile", Kind: Native, BodyLimit: 8, Handle: func(q *request) (map[string]any, error) {
+		return map[string]any{"Body": q.input["Body"], "Media": q.header.Get("X-Media")}, nil
+	}})
+	b, err := bindModel(spec, streamModel())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := h.engine.add(b); err != nil {
+		t.Fatal(err)
+	}
+	put := func(body, media string) reply {
+		req := httptest.NewRequest("PUT", "/files/a/b", strings.NewReader(body))
+		sign(req, "restsynthetic", "us-east-1")
+		req.Header.Set("X-Media", media)
+		return h.do(req)
+	}
+	// White space and bytes that are not text are payload data, returned unchanged.
+	for _, body := range []string{" \n", "\x00\xff{\"\n ", "12345678"} {
+		r := put(body, "application/octet-stream")
+		if r.status != 200 || r.raw != body || r.header.Get("Content-Type") != "application/octet-stream" || r.header.Get("Content-Length") != strconv.Itoa(len(body)) {
+			t.Fatalf("payload %q returned %d %q %v", body, r.status, r.raw, r.header)
+		}
+	}
+	// A handler cannot select an active media type through the modeled header.
+	for _, media := range []string{"text/html", "", "application/json; charset=utf-7"} {
+		if got := put("x", media).header.Get("Content-Type"); got != "application/json" {
+			t.Fatalf("media type %q was sent as %q", media, got)
+		}
+	}
+	if got := put("{}", "application/json"); got.header.Get("Content-Type") != "application/json" || got.raw != "{}" {
+		t.Fatalf("json payload %v %q", got.header, got.raw)
+	}
+	over := put("123456789", "application/octet-stream")
+	expect(t, over, 400, "ValidationException")
+	if !strings.Contains(over.raw, "at most 8 bytes") || strings.Contains(over.raw, "123456789") {
+		t.Fatalf("body over the operation bound %s", over.raw)
+	}
+	// Operations without their own bound keep the catalog bound.
+	large := httptest.NewRequest("PUT", "/boxes/big", strings.NewReader(`{"Color":"`+strings.Repeat("r", maxRequestBytes)+`"}`))
+	sign(large, "restsynthetic", "us-east-1")
+	if r := h.do(large); r.status != 400 || !strings.Contains(r.raw, "limited to 256 KiB") {
+		t.Fatalf("catalog bound %d %s", r.status, r.raw)
+	}
+}
+
+func TestBodyLimitBindsOnlyToAStreamingBlobPayload(t *testing.T) {
+	for name, change := range map[string]func(*Service, *Model){
+		"structure payload": func(spec *Service, _ *Model) { spec.Ops[0].BodyLimit = 1 << 20 },
+		"body members":      func(spec *Service, _ *Model) { spec.Ops[2].BodyLimit = 1 << 20 },
+		"blob that is not streaming": func(spec *Service, model *Model) {
+			model.Shapes["Stream"].Streaming = false
+			spec.Ops = append(spec.Ops, Op{Name: "PutFile", Kind: Native, BodyLimit: 8, Handle: func(*request) (map[string]any, error) { return nil, nil }})
+		},
+		"negative bound": func(spec *Service, _ *Model) {
+			spec.Ops = append(spec.Ops, Op{Name: "PutFile", Kind: Native, BodyLimit: -1, Handle: func(*request) (map[string]any, error) { return nil, nil }})
+		},
+		"operation without input": func(spec *Service, model *Model) {
+			model.Operations["Shake"] = &Operation{Name: "Shake", HTTP: model.Routes["Shake"].HTTP}
+			spec.Ops = append(spec.Ops, Op{Name: "Shake", Kind: Native, BodyLimit: 8, Handle: func(*request) (map[string]any, error) { return nil, nil }})
+		},
+	} {
+		spec, model := restSpec(), streamModel()
+		change(spec, model)
+		if _, err := bindModel(spec, model); err == nil || !strings.Contains(err.Error(), "not a streaming blob payload") {
+			t.Errorf("%s: bind error %v", name, err)
+		}
+	}
+}
+
+func TestErrorBodyRepeatsCodeAndFaultSideOnlyForExceptionsThatModelThem(t *testing.T) {
+	model := restModel()
+	text := Member{Shape: "Text"}
+	model.Shapes["Described"] = &Shape{Type: "structure", Exception: true, Members: map[string]Member{"code": text, "type": text, "message": text}}
+	model.Shapes["Plain"] = &Shape{Type: "structure", Exception: true, Members: map[string]Member{"message": text}}
+	for _, test := range []struct {
+		code   string
+		status int
+		want   string
+	}{
+		{"Described", 400, `{"code":"Described","message":"m","type":"Client"}`},
+		{"Described", 500, `{"code":"Described","message":"m","type":"Server"}`},
+		{"Plain", 400, `{"message":"m"}`},
+		{"Unmodeled", 400, `{"message":"m"}`},
+	} {
+		recorder := httptest.NewRecorder()
+		writeError(recorder, model, test.code, test.status, "m")
+		if recorder.Body.String() != test.want || recorder.Header().Get("X-Amzn-ErrorType") != test.code || recorder.Code != test.status {
+			t.Errorf("%s %d = %s", test.code, test.status, recorder.Body.String())
+		}
 	}
 }
