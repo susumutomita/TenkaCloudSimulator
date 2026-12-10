@@ -1028,7 +1028,7 @@
     },
     {
       "path": "internal/aws/catalog/notifications_events.go",
-      "sha256": "fdd390b5c38dc5f0c35f2cd262d4c1f28b23e787d9451073b19286f51449aa20",
+      "sha256": "3dc33bee0c0276b3dcf7e9e08f0df226c193e4ba91b2c50ce3897f51a413efa2",
       "disposition": "modeled",
       "reason": "User Notifications configurations, event rules, channels and notifications from actual CodeCommit branch changes, with tests, fixtures, console panel and generated files (#214).",
       "models": [
@@ -1050,7 +1050,7 @@
     },
     {
       "path": "internal/aws/catalog/notifications_test.go",
-      "sha256": "e9798dc6dec6f6886d6fcfb399eb4ab5c57734d5e1ab56b4d5be924f421a6824",
+      "sha256": "2881a0c676b0eb580b34495f1c50ffb8d255d20f160ce5a1d9bfdc1b4381ed98",
       "disposition": "modeled",
       "reason": "User Notifications configurations, event rules, channels and notifications from actual CodeCommit branch changes, with tests, fixtures, console panel and generated files (#214).",
       "models": [
