@@ -11,35 +11,35 @@
     },
     {
       "path": "README.md",
-      "sha256": "24fc49768f1d32839cfd3ce300e98d4c51dc24fd770d0fc513d36a5244692e25",
+      "sha256": "6f109540109b5483185d4ceee11f317c2f1d1ff9c4b981cd112dcac5f5017197",
       "disposition": "documentation",
       "reason": "Adds the MWAA environment line.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "fc1d0c77e4115417295bdf27c039f01830fd74ad26c361f28c77f576088637fc",
+      "sha256": "a69fe68e6993cff22fef74ca0230cc29ee3ab7691fbb4e1da2b618582c2051c4",
       "disposition": "documentation",
       "reason": "Regenerated service table with the new MWAA bounds.",
       "models": []
     },
     {
       "path": "docs/aws-mwaa.md",
-      "sha256": "4530b60c3ade4afac0b31ad6e3e71b32cdb8a6f2e737a61641504eb7e143cbd5",
+      "sha256": "cada870904e7823aa76d8b0c055d0cd6f5b7643e1a9c4caa4e12e536feca7ac7",
       "disposition": "documentation",
       "reason": "Records the pinned model rules, the simulator decisions and the unverified items.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "4ab821efe66a322cf87517dfe44f4c9385c23b82157155bed3328444e5ad956b",
+      "sha256": "51a26c2486d7feeac3299939210610e2719d03bccfcb061a7301393c51f60020",
       "disposition": "documentation",
       "reason": "Describes the MWAA environment model and what it refuses.",
       "models": []
     },
     {
       "path": "formal/MWAAEnvironmentRules.cfg",
-      "sha256": "df3de3b22ec749ccbf081fc79cc1e0147425a3455fc984a49ea7d9f2ae77db39",
+      "sha256": "b17c01f88886af79a1950514088a86d11fce48a309916a15f08336614b1c7a31",
       "disposition": "modeled",
       "reason": "Finite model configuration.",
       "models": [
@@ -47,20 +47,21 @@
           "id": "MWAAEnvironmentRules",
           "properties": [
             "CapacityOrdered",
-            "VersionSchedulers",
+            "ClassSchedulers",
             "FailedWriteFrame",
             "RegionIsolation",
             "RegionLimit",
             "StatusStaysCreating",
-            "DeleteRemoves"
+            "DeleteRemoves",
+            "VersionFamilyStable"
           ],
-          "limits": "The finite model checks worker-range and scheduler rules on every stored environment, that a refused write changes nothing, Region isolation, the per-Region limit, that deletion removes the environment, and that elapsed time never advances an environment past CREATING. It abstracts the HTTP wire, SQLite, the documented value sets, the KMS reference check and the console, which native tests, SDK scripts and browser checks exercise."
+          "limits": "The finite model checks worker-range and single-scheduler-on-micro rules on every environment it creates or updates, that an update never changes the Airflow major-version family, that a refused write changes nothing, Region isolation, the per-Region limit, that deletion removes the environment, and that elapsed time never advances an environment past CREATING. The implementation re-checks only the members an update supplies, so rows written by an earlier release are not modelled. It abstracts the HTTP wire, SQLite, the documented value sets, the KMS reference check and the console, which native tests, SDK scripts and browser checks exercise."
         }
       ]
     },
     {
       "path": "formal/MWAAEnvironmentRules.tla",
-      "sha256": "bfee05385ce57bda2fbe89c386b68742b20d4dabc5c2cb509364e84c365fefc8",
+      "sha256": "d710bad5c35bf47fe3bead9065dddde8bb6b64f99752fec4a26941093f62488f",
       "disposition": "modeled",
       "reason": "Finite model of the MWAA environment rules, refused writes, Region isolation and status.",
       "models": [
@@ -68,27 +69,28 @@
           "id": "MWAAEnvironmentRules",
           "properties": [
             "CapacityOrdered",
-            "VersionSchedulers",
+            "ClassSchedulers",
             "FailedWriteFrame",
             "RegionIsolation",
             "RegionLimit",
             "StatusStaysCreating",
-            "DeleteRemoves"
+            "DeleteRemoves",
+            "VersionFamilyStable"
           ],
-          "limits": "The finite model checks worker-range and scheduler rules on every stored environment, that a refused write changes nothing, Region isolation, the per-Region limit, that deletion removes the environment, and that elapsed time never advances an environment past CREATING. It abstracts the HTTP wire, SQLite, the documented value sets, the KMS reference check and the console, which native tests, SDK scripts and browser checks exercise."
+          "limits": "The finite model checks worker-range and single-scheduler-on-micro rules on every environment it creates or updates, that an update never changes the Airflow major-version family, that a refused write changes nothing, Region isolation, the per-Region limit, that deletion removes the environment, and that elapsed time never advances an environment past CREATING. The implementation re-checks only the members an update supplies, so rows written by an earlier release are not modelled. It abstracts the HTTP wire, SQLite, the documented value sets, the KMS reference check and the console, which native tests, SDK scripts and browser checks exercise."
         }
       ]
     },
     {
       "path": "formal/models.json",
-      "sha256": "68863bfbe4f7b1a023f112e1d8b6722fa6c67284b97c7528fd5177130afb5105",
+      "sha256": "aad508312c2542fa324aac1008d6341b1a0fa8ad5a3d8af3a0c16d449d7e4961",
       "disposition": "formal-infrastructure",
       "reason": "Registers the MWAA environment finite model and its mutants.",
       "models": []
     },
     {
       "path": "internal/aws/catalog/mwaa.go",
-      "sha256": "b275b2d0ffdb98d451653b1a4de131abc2ff784bdd234e0ccb992c0650f72480",
+      "sha256": "98268c632780a829939cef0ca3c224f264406dba7a2ac26fb1129dc667edb9d0",
       "disposition": "modeled",
       "reason": "Documented value sets, quotas, defaults, KMS reference check and LastUpdate for MWAA environments.",
       "models": [
@@ -96,20 +98,21 @@
           "id": "MWAAEnvironmentRules",
           "properties": [
             "CapacityOrdered",
-            "VersionSchedulers",
+            "ClassSchedulers",
             "FailedWriteFrame",
             "RegionIsolation",
             "RegionLimit",
             "StatusStaysCreating",
-            "DeleteRemoves"
+            "DeleteRemoves",
+            "VersionFamilyStable"
           ],
-          "limits": "The finite model checks worker-range and scheduler rules on every stored environment, that a refused write changes nothing, Region isolation, the per-Region limit, that deletion removes the environment, and that elapsed time never advances an environment past CREATING. It abstracts the HTTP wire, SQLite, the documented value sets, the KMS reference check and the console, which native tests, SDK scripts and browser checks exercise."
+          "limits": "The finite model checks worker-range and single-scheduler-on-micro rules on every environment it creates or updates, that an update never changes the Airflow major-version family, that a refused write changes nothing, Region isolation, the per-Region limit, that deletion removes the environment, and that elapsed time never advances an environment past CREATING. The implementation re-checks only the members an update supplies, so rows written by an earlier release are not modelled. It abstracts the HTTP wire, SQLite, the documented value sets, the KMS reference check and the console, which native tests, SDK scripts and browser checks exercise."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/mwaa_test.go",
-      "sha256": "6b0696f9da36ffd16cf5b59694810a3276cd16ef4c130675796462bb2e2fb3b4",
+      "sha256": "321675a6bd49035087bb572b07ccbb73278a1ea79547c6d45e28e0b073c4fbff",
       "disposition": "test-support",
       "reason": "Checks wire shapes, documented refusals without side effects, limits, restart, Region isolation, IAM, pagination, 501 and earlier-release rows over HTTP.",
       "models": []
@@ -558,20 +561,21 @@
           "id": "MWAAEnvironmentRules",
           "properties": [
             "CapacityOrdered",
-            "VersionSchedulers",
+            "ClassSchedulers",
             "FailedWriteFrame",
             "RegionIsolation",
             "RegionLimit",
             "StatusStaysCreating",
-            "DeleteRemoves"
+            "DeleteRemoves",
+            "VersionFamilyStable"
           ],
-          "limits": "The finite model checks worker-range and scheduler rules on every stored environment, that a refused write changes nothing, Region isolation, the per-Region limit, that deletion removes the environment, and that elapsed time never advances an environment past CREATING. It abstracts the HTTP wire, SQLite, the documented value sets, the KMS reference check and the console, which native tests, SDK scripts and browser checks exercise."
+          "limits": "The finite model checks worker-range and single-scheduler-on-micro rules on every environment it creates or updates, that an update never changes the Airflow major-version family, that a refused write changes nothing, Region isolation, the per-Region limit, that deletion removes the environment, and that elapsed time never advances an environment past CREATING. The implementation re-checks only the members an update supplies, so rows written by an earlier release are not modelled. It abstracts the HTTP wire, SQLite, the documented value sets, the KMS reference check and the console, which native tests, SDK scripts and browser checks exercise."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/services_integration.go",
-      "sha256": "a8d039e968fb3960aba205b259d49d99bb1b056ffb1043b89a2548f629098686",
+      "sha256": "d712f9835548fc90e9b27925d870629cfa61c2df133d099435659b732684d727",
       "disposition": "modeled",
       "reason": "Binds MWAA validation, defaults and the accepted WorkerReplacementStrategy; restates the service bounds.",
       "models": [
@@ -613,20 +617,21 @@
           "id": "MWAAEnvironmentRules",
           "properties": [
             "CapacityOrdered",
-            "VersionSchedulers",
+            "ClassSchedulers",
             "FailedWriteFrame",
             "RegionIsolation",
             "RegionLimit",
             "StatusStaysCreating",
-            "DeleteRemoves"
+            "DeleteRemoves",
+            "VersionFamilyStable"
           ],
-          "limits": "The finite model checks worker-range and scheduler rules on every stored environment, that a refused write changes nothing, Region isolation, the per-Region limit, that deletion removes the environment, and that elapsed time never advances an environment past CREATING. It abstracts the HTTP wire, SQLite, the documented value sets, the KMS reference check and the console, which native tests, SDK scripts and browser checks exercise."
+          "limits": "The finite model checks worker-range and single-scheduler-on-micro rules on every environment it creates or updates, that an update never changes the Airflow major-version family, that a refused write changes nothing, Region isolation, the per-Region limit, that deletion removes the environment, and that elapsed time never advances an environment past CREATING. The implementation re-checks only the members an update supplies, so rows written by an earlier release are not modelled. It abstracts the HTTP wire, SQLite, the documented value sets, the KMS reference check and the console, which native tests, SDK scripts and browser checks exercise."
         }
       ]
     },
     {
       "path": "internal/server/apidocs/catalog/mwaa.json",
-      "sha256": "ce730eee17160ca108c58e07d7fa92355fd81ba5942c3a071e2e720fda9d314c",
+      "sha256": "3326450e658deb4a8fd13f994315a82978d9a2dc97ee1e6ca2df93fcc6f54567",
       "disposition": "presentation",
       "reason": "Generated local Scalar reference for the selected MWAA operations.",
       "models": []
@@ -1568,7 +1573,7 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "fdb5e5fae8811299049c5e14618bc7791795bbbad26dab777277b75a12bfb25b",
+      "sha256": "af533f9185bfc7ae6716cc1d01c20fd3ad3e2049862358bba5cf3db89fd1e582",
       "disposition": "formal-infrastructure",
       "reason": "Inventories the MWAA model invariants, mutants and source scope.",
       "models": []
@@ -1582,14 +1587,14 @@
     },
     {
       "path": "test/e2e/catalog_fixtures/mwaa.json",
-      "sha256": "6d1ee951fb066409e545ccae92da2a53aa01f831e619fa68a99ff8ae1ecf1e30",
+      "sha256": "fd9927e9dff3c9763a5d4cdf1a8b175d1c4d948fd6fd830aa9293ae41e1569be",
       "disposition": "test-support",
       "reason": "SDK fixture for the validated environment lifecycle, refusals and restart.",
       "models": []
     },
     {
       "path": "test/e2e/mwaa_environment.py",
-      "sha256": "b6c40ce9ece76db96bebc4f4c1a8b47f8cb573479ce889be339b7b107bd3f732",
+      "sha256": "5d2529b451829e517bc8b98714345fbf3d541f5fc6421231d54ec1d3533dc3e4",
       "disposition": "test-support",
       "reason": "SDK workflow against the built binary with a participant policy, two teams and a restart; run by hand.",
       "models": []
