@@ -8564,6 +8564,7 @@ BASE_INVARIANTS['EventBridgeRouting'] = {
     'TargetCap',
     'NoOrphanTargets',
     'QueueHoldsDelivered',
+    'RecordsCoverAttempts',
     'FailedNeverDelivered',
     'OnlyEnabledRoutes',
     'OnlyMatchingRoutes',
@@ -8575,6 +8576,8 @@ REQUIRED_MUTANTS['EventBridgeRouting'] = {
     'RouteNonMatchingRules',
     'CountFailedAsDelivered',
     'MessageWithoutQueue',
+    'SkipFailureRecord',
+    'DeliverToMissingQueue',
 }
 REQUIRED_SOURCE_SCOPES['EventBridgeRouting'] = {
     'internal/aws/catalog/events_delivery.go',

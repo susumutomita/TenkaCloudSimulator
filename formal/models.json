@@ -50904,11 +50904,12 @@
         "TargetCap",
         "NoOrphanTargets",
         "QueueHoldsDelivered",
+        "RecordsCoverAttempts",
         "FailedNeverDelivered",
         "OnlyEnabledRoutes",
         "OnlyMatchingRoutes"
       ],
-      "limits": "The finite model checks that a rule with targets cannot be deleted, the per-rule target limit, that only enabled rules whose pattern matches route an event, that every message in a queue has exactly one DELIVERED record, and that a target whose queue is missing is recorded as failed and never as delivered. It abstracts the event-pattern matcher itself (covered by native tests of each operator), input transformation, event bus targets, authorization, the transaction, the history bound, SQLite and the console, which are exercised by native tests and SDK clients. It is bounded model checking, not a proof of the Go implementation.",
+      "limits": "The finite model checks that a rule with targets cannot be deleted, the per-rule target limit, that only enabled rules whose pattern matches route an event, that every message in a queue has exactly one DELIVERED record, and that every attempt is recorded exactly once as delivered or failed, and that a target whose queue is missing is recorded as failed and never as delivered. It abstracts the event-pattern matcher itself (covered by native tests of each operator), input transformation, event bus targets, authorization, the transaction, the history bound, SQLite and the console, which are exercised by native tests and SDK clients. It is bounded model checking, not a proof of the Go implementation.",
       "source_scope": [
         "internal/aws/catalog/events_delivery.go",
         "internal/aws/catalog/events_input.go",
@@ -51005,6 +51006,38 @@
             }
           ],
           "expect_invariant": "QueueHoldsDelivered"
+        },
+        {
+          "id": "SkipFailureRecord",
+          "edits": [
+            {
+              "old": "failed' = [t \\in Targets |-> IF t \\in Reached(m) /\\ ~queue[t] THEN failed[t] + 1 ELSE failed[t]]",
+              "new": "failed' = failed",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RecordsCoverAttempts"
+        },
+        {
+          "id": "DeliverToMissingQueue",
+          "edits": [
+            {
+              "old": "msgs' = [t \\in Targets |-> IF t \\in Reached(m) /\\ queue[t] THEN",
+              "new": "msgs' = [t \\in Targets |-> IF t \\in Reached(m) THEN",
+              "count": 1
+            },
+            {
+              "old": "delivered' = [t \\in Targets |-> IF t \\in Reached(m) /\\ queue[t] THEN",
+              "new": "delivered' = [t \\in Targets |-> IF t \\in Reached(m) THEN",
+              "count": 1
+            },
+            {
+              "old": "failed' = [t \\in Targets |-> IF t \\in Reached(m) /\\ ~queue[t] THEN failed[t] + 1 ELSE failed[t]]",
+              "new": "failed' = [t \\in Targets |-> failed[t]]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedNeverDelivered"
         }
       ]
     }

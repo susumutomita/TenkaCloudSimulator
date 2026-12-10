@@ -319,6 +319,11 @@ func eventScalars(value any) []any {
 
 func (n *eventNode) leafMatches(value any, present bool) bool {
 	scalars := eventScalars(value)
+	// Operators work on leaf nodes: an object is not a leaf, so for "exists"
+	// it counts as absent.
+	if _, object := value.(map[string]any); object {
+		present = false
+	}
 	for _, matcher := range n.matchers {
 		switch matcher.kind {
 		case "exists":
@@ -326,7 +331,8 @@ func (n *eventNode) leafMatches(value any, present bool) bool {
 				return true
 			}
 		case "anythingbut":
-			if present && len(scalars) > 0 && !slicesAny(scalars, func(v any) bool { return matcher.excludes(v) }) {
+			// Arrays are matched per element: one element that is not excluded matches.
+			if present && slicesAny(scalars, func(v any) bool { return !matcher.excludes(v) }) {
 				return true
 			}
 		default:

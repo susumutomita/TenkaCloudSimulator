@@ -210,9 +210,12 @@ func eventsTargetBody(target map[string]any, c eventsInputContext) ([]byte, erro
 			value = without
 		default:
 			path, _ := paths[name].(string)
-			found := false
+			var found bool
+			// A variable whose path does not exist "isn't created and won't
+			// appear in the output": the placeholder becomes empty text, and the
+			// delivery fails below if that leaves the template invalid JSON.
 			if value, found = eventsResolve(c.event, path); !found {
-				return "", fmt.Errorf("variable <%s> (%s) does not resolve in the event", name, path)
+				return "", nil
 			}
 		}
 		if text, isString := value.(string); isString && inString {

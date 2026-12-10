@@ -32,7 +32,6 @@ const (
 	eventsMaxTargetsPerRule   = 5    // quota page: targets per rule, Classic table
 	eventsMaxTargetEntries    = 10   // PutTargets operation documentation
 	eventsMaxDeliveryAttempts = 2000 // local bound on target attempts of one PutEvents
-	eventsMaxHops             = 3    // local bound on bus-to-bus forwarding
 	eventsDeliveryHistory     = 1000 // local bound on kept delivery records per Region
 	eventsDeliveryListMax     = 100
 	eventsDefaultPage         = 100
@@ -399,7 +398,7 @@ func eventsListRuleNamesByTarget(q *request) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := q.authorize(q.eventsBusARN(busName)); err != nil {
+	if err := q.authorize("*"); err != nil {
 		return nil, err
 	}
 	bus, err := q.eventsFindBus(q.readStore(), busName)
@@ -535,22 +534,24 @@ func (r *eventsRouter) record(bus, rule row, t eventsTarget, eventID, status, de
 }
 
 // route matches an event on one bus and delivers it to the targets of every
-// enabled rule that matches. path holds the buses already traversed.
-func (r *eventsRouter) route(bus row, event map[string]any, path []string) error {
+// enabled rule that matches. forwarded is true when the event was received
+// from another bus: AWS does not route such an event to a third bus.
+func (r *eventsRouter) route(bus row, event map[string]any, forwarded bool) error {
 	rules, err := list(r.tx, "events", r.q.region, "rule", bus.ID)
 	if err != nil {
 		return err
 	}
+	id, _ := event["id"].(string)
 	for _, rule := range rules {
 		if rule.Document["State"] != "ENABLED" {
 			continue
 		}
+		// A rule stored by an earlier release may use an operator this release
+		// does not evaluate. It never breaks the bus: each of its targets gets a
+		// FAILED record that names the reason, and the other rules still route.
 		text, _ := rule.Document["EventPattern"].(string)
-		pattern, err := parseEventPattern(text)
-		if err != nil {
-			return errors.New("stored EventBridge rule pattern is corrupt; preserved for explicit repair")
-		}
-		if !eventMatches(pattern, event) {
+		pattern, patternErr := parseEventPattern(text)
+		if patternErr == nil && !eventMatches(pattern, event) {
 			continue
 		}
 		targets, err := eventsLoadTargets(r.tx, rule.ARN)
@@ -561,11 +562,12 @@ func (r *eventsRouter) route(bus row, event map[string]any, path []string) error
 			if r.attempts++; r.attempts > eventsMaxDeliveryAttempts {
 				return &fault{kind: "limit", code: "LimitExceededException", message: fmt.Sprintf("One PutEvents request may make at most %d delivery attempts; none was published.", eventsMaxDeliveryAttempts)}
 			}
-			status, detail, err := r.deliver(bus, rule, target, event, path)
-			if err != nil {
+			var status, detail string
+			if patternErr != nil {
+				status, detail = "FAILED", "The stored event pattern is not supported by this simulator and was not evaluated: "+patternErr.Error()
+			} else if status, detail, err = r.deliver(bus, rule, target, event, forwarded); err != nil {
 				return err
 			}
-			id, _ := event["id"].(string)
 			if err := r.record(bus, rule, target, id, status, detail); err != nil {
 				return err
 			}
@@ -574,24 +576,18 @@ func (r *eventsRouter) route(bus row, event map[string]any, path []string) error
 	return nil
 }
 
-func (r *eventsRouter) deliver(bus, rule row, target eventsTarget, event map[string]any, path []string) (string, string, error) {
+func (r *eventsRouter) deliver(bus, rule row, target eventsTarget, event map[string]any, forwarded bool) (string, string, error) {
 	arn, _ := target.Doc["Arn"].(string)
 	kind, name, err := r.q.eventsTargetKind(arn)
 	if err != nil {
 		return "FAILED", err.Error(), nil
 	}
 	if kind == "bus" {
+		if forwarded {
+			return "FAILED", "EventBridge can't route events received from a sender event bus to a third event bus", nil
+		}
 		if r.decide("events:PutEvents", arn) != "allowed" {
 			return "FAILED", "AccessDenied: the caller may not call events:PutEvents on " + arn, nil
-		}
-		walked := append(append([]string{}, path...), bus.Name)
-		for _, visited := range walked {
-			if visited == name {
-				return "FAILED", "Event bus " + name + " was already traversed by this event", nil
-			}
-		}
-		if len(path)+1 >= eventsMaxHops {
-			return "FAILED", fmt.Sprintf("Forwarding stops after %d event buses", eventsMaxHops), nil
 		}
 		next, err := r.q.eventsFindBus(r.tx, name)
 		if err != nil {
@@ -601,7 +597,7 @@ func (r *eventsRouter) deliver(bus, rule row, target eventsTarget, event map[str
 			}
 			return "", "", err
 		}
-		if err := r.route(next, event, walked); err != nil {
+		if err := r.route(next, event, true); err != nil {
 			return "", "", err
 		}
 		return "DELIVERED", "Accepted by event bus " + name, nil
@@ -686,7 +682,7 @@ func eventsPutEvents(q *request) (map[string]any, error) {
 			if err != nil {
 				return err
 			}
-			if err := router.route(current, event, nil); err != nil {
+			if err := router.route(current, event, false); err != nil {
 				return err
 			}
 			results[i] = map[string]any{"EventId": id}

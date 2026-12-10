@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -84,7 +85,7 @@ func (h *harness) deliveries() []EventDelivery {
 }
 
 func TestEventPatternMatchesDocumentedOperators(t *testing.T) {
-	event := `{"id":"1","account":"000000000000","source":"shop","time":"2026-11-06T12:00:00Z","region":"us-east-1","resources":["arn:a","arn:b"],"detail-type":"Order","detail":{"status":"PAID","amount":150,"tags":["x","y"],"note":null,"empty":"","file":"Report.PNG","items":[{"sku":"a","qty":1},{"sku":"b","qty":9}],"big":9007199254740993}}`
+	event := `{"id":"1","account":"000000000000","source":"shop","time":"2026-11-06T12:00:00Z","region":"us-east-1","resources":["arn:a","arn:b"],"detail-type":"Order","detail":{"status":"PAID","amount":150,"tags":["x","y"],"note":null,"empty":"","file":"Report.PNG","items":[{"sku":"a","qty":1},{"sku":"b","qty":9}],"big":9007199254740993,"nested":{"a":1}}}`
 	cases := []struct {
 		pattern string
 		want    bool
@@ -117,11 +118,21 @@ func TestEventPatternMatchesDocumentedOperators(t *testing.T) {
 		{`{"detail":{"amount":[{"numeric":[">",10,"<=",100]}]}}`, false},
 		{`{"detail":{"amount":[{"numeric":["=",150]}]}}`, true},
 		{`{"detail":{"amount":[{"numeric":["<",200]}]}}`, true},
+		{`{"detail":{"amount":[{"numeric":["<",150]}]}}`, false},
+		{`{"detail":{"amount":[{"numeric":["<=",150]}]}}`, true},
+		{`{"detail":{"amount":[{"numeric":[">=",151]}]}}`, false},
+		{`{"detail":{"amount":[{"numeric":[">",149,"<",150]}]}}`, false},
+		{`{"detail":{"amount":[{"numeric":[">=",150,"<=",150]}]}}`, true},
+		{`{"detail":{"items":[{"exists":false}]}}`, false},
+		{`{"detail":{"detail2":[{"exists":false}]}}`, true},
+		{`{"detail":{"nested":[{"exists":false}]}}`, true},
+		{`{"detail":{"nested":[{"exists":true}]}}`, false},
 		{`{"detail":{"status":[{"numeric":[">",1]}]}}`, false},
 		{`{"detail":{"tags":["y"]}}`, true},
 		{`{"detail":{"tags":["z"]}}`, false},
 		{`{"detail":{"tags":[{"anything-but":["z"]}]}}`, true},
-		{`{"detail":{"tags":[{"anything-but":["x"]}]}}`, false},
+		{`{"detail":{"tags":[{"anything-but":["x"]}]}}`, true},
+		{`{"detail":{"tags":[{"anything-but":["x","y"]}]}}`, false},
 		{`{"detail":{"note":[null]}}`, true},
 		{`{"detail":{"note":[""]}}`, false},
 		{`{"detail":{"empty":[""]}}`, true},
@@ -339,7 +350,7 @@ func TestPutEventsDeliversToSQSWithInputShaping(t *testing.T) {
 	h.target("orders", "never", map[string]any{"Id": "x", "Arn": evQueue + "-never"})
 	detail := `{"status":"PAID","customer":"Ann","amount":42,"tags":["a","b"],"items":[{"n":0},{"n":1}]}`
 	res := h.json1("events", "PutEvents", map[string]any{"Entries": []any{
-		map[string]any{"EventBusName": "orders", "Source": "shop", "DetailType": "Order", "Detail": detail, "Resources": []any{"arn:aws:s3:::b"}, "Time": 1793966400},
+		map[string]any{"EventBusName": "orders", "Source": "shop", "DetailType": "Order", "Detail": detail, "Resources": []any{"arn:aws:s3:::b"}, "Time": 1700000000},
 		entry("orders", "shop", "Order", `{"status":"NEW"}`),
 	}})
 	expect(t, res, 200, "")
@@ -356,7 +367,7 @@ func TestPutEventsDeliversToSQSWithInputShaping(t *testing.T) {
 		t.Fatal(err)
 	}
 	if event["source"] != "shop" || event["detail-type"] != "Order" || event["account"] != "000000000000" || event["region"] != "us-east-1" || event["version"] != "0" ||
-		event["time"] != "2026-11-06T12:00:00Z" || event["id"] != entries[0].(map[string]any)["EventId"] || event["detail"].(map[string]any)["amount"].(interface{ String() string }).String() != "42" {
+		event["time"] != "2023-11-14T22:13:20Z" || event["id"] != entries[0].(map[string]any)["EventId"] || event["detail"].(map[string]any)["amount"].(interface{ String() string }).String() != "42" {
 		t.Fatalf("event %v", event)
 	}
 	if got := queues.messages["orders-const"]; len(got) != 1 || got[0] != `{"fixed":true}` {
@@ -412,7 +423,7 @@ func TestPutEventsRecordsFailedDeliveriesAndNeverReportsThemDelivered(t *testing
 	for _, r := range h.deliveries() {
 		byTarget[r.TargetID] = r
 	}
-	for id, fragment := range map[string]string{"gone": "NonExistentQueue", "denied": "AccessDenied", "bad-path": "InputError", "bad-var": "does not resolve", "ok": "SQS message"} {
+	for id, fragment := range map[string]string{"gone": "NonExistentQueue", "denied": "AccessDenied", "bad-path": "InputError", "bad-var": "not valid JSON", "ok": "SQS message"} {
 		r := byTarget[id]
 		want := "FAILED"
 		if id == "ok" {
@@ -489,52 +500,132 @@ func TestPutEventsEntriesAreValidatedAuthorizedAndBounded(t *testing.T) {
 	expect(t, h.put(entry("orders", "shop", "Order", "{}")), 500, "")
 }
 
-func TestPutEventsForwardsToAnotherBusOnce(t *testing.T) {
+func TestPutEventsForwardsToAnotherBusOnlyOneHop(t *testing.T) {
 	h, queues := newEventsHarness(t)
-	for _, name := range []string{"edge", "core", "deep", "far"} {
+	for _, name := range []string{"edge", "core", "third"} {
 		h.bus(name)
 	}
 	h.rule("edge", "up", `{"source":["shop"]}`)
 	h.rule("core", "down", `{"source":["shop"]}`)
-	h.rule("core", "back", `{"source":["shop"]}`)
-	h.rule("deep", "next", `{"source":["shop"]}`)
-	h.rule("deep", "save", `{"source":["shop"]}`)
-	h.target("edge", "up", map[string]any{"Id": "core", "Arn": evAccount + "event-bus/core"})
-	h.target("core", "down", map[string]any{"Id": "deep", "Arn": evAccount + "event-bus/deep"}, map[string]any{"Id": "missing", "Arn": evAccount + "event-bus/missing"})
-	h.target("core", "back", map[string]any{"Id": "loop", "Arn": evAccount + "event-bus/edge"})
-	h.target("deep", "next", map[string]any{"Id": "far", "Arn": evAccount + "event-bus/far"})
-	h.target("deep", "save", map[string]any{"Id": "q", "Arn": evQueue})
+	h.rule("third", "save", `{"source":["shop"]}`)
+	h.target("edge", "up", map[string]any{"Id": "core", "Arn": evAccount + "event-bus/core"}, map[string]any{"Id": "missing", "Arn": evAccount + "event-bus/missing"})
+	h.target("core", "down", map[string]any{"Id": "third", "Arn": evAccount + "event-bus/third"}, map[string]any{"Id": "q", "Arn": evQueue})
+	h.target("third", "save", map[string]any{"Id": "q3", "Arn": evQueue + "3"})
 	expect(t, h.put(entry("edge", "shop", "Order", `{}`)), 200, "")
-	if len(queues.messages["orders"]) != 1 {
-		t.Fatalf("the event must reach the queue once: %v", queues.messages)
+	if len(queues.messages["orders"]) != 1 || len(queues.messages["orders3"]) != 0 {
+		t.Fatalf("the event must reach the queue of the second bus and stop there: %v", queues.messages)
 	}
 	status := map[string]string{}
 	for _, r := range h.deliveries() {
 		status[r.Bus+"/"+r.TargetID] = r.Status + " " + r.Detail
 	}
-	for key, fragment := range map[string]string{
+	for key, want := range map[string]string{
 		"edge/core":    "DELIVERED Accepted by event bus core",
-		"core/deep":    "DELIVERED Accepted by event bus deep",
-		"core/missing": "FAILED Event bus missing does not exist",
-		"core/loop":    "FAILED Event bus edge was already traversed",
-		"deep/far":     "FAILED Forwarding stops after 3 event buses",
-		"deep/q":       "DELIVERED SQS message",
+		"edge/missing": "FAILED Event bus missing does not exist",
+		"core/q":       "DELIVERED SQS message",
+		"core/third":   "FAILED EventBridge can't route events received from a sender event bus to a third event bus",
 	} {
-		if !strings.HasPrefix(status[key], strings.SplitN(fragment, " ", 2)[0]) || !strings.Contains(status[key], strings.SplitN(fragment, " ", 2)[1]) {
-			t.Errorf("%s: %q", key, status[key])
+		if !strings.HasPrefix(status[key], want) {
+			t.Errorf("%s: %q, want %q", key, status[key], want)
 		}
+	}
+	if _, reached := status["third/q3"]; reached {
+		t.Fatal("a third bus must not receive the event")
 	}
 	h.policy.deny["events:PutEvents "+evAccount+"event-bus/core"] = true
 	h.put(entry("edge", "shop", "Order", `{}`))
-	if got := h.deliveries()[0]; got.Bus != "edge" || got.Status != "FAILED" || !strings.Contains(got.Detail, "AccessDenied") {
-		// the newest record is the edge->core attempt of the second request
-		for _, r := range h.deliveries() {
-			if r.Bus == "edge" && r.Status == "FAILED" && strings.Contains(r.Detail, "AccessDenied") {
-				return
+	var denied bool
+	for _, r := range h.deliveries() {
+		denied = denied || r.Bus == "edge" && r.TargetID == "core" && r.Status == "FAILED" && strings.Contains(r.Detail, "AccessDenied")
+	}
+	if !denied {
+		t.Fatal("denied forwarding was not recorded")
+	}
+}
+
+// A rule stored by the release before pattern validation was tightened may use
+// wildcard, cidr or $or. It must still load, and must not break the bus.
+func TestRulesStoredByTheEarlierReleaseNeverBreakTheBus(t *testing.T) {
+	h, queues := newEventsHarness(t)
+	h.bus("orders")
+	h.rule("orders", "old", `{"source":["shop"]}`)
+	h.rule("orders", "good", `{"source":["shop"]}`)
+	h.target("orders", "old", map[string]any{"Id": "old-q", "Arn": evQueue + "-old"})
+	h.target("orders", "good", map[string]any{"Id": "good-q", "Arn": evQueue})
+	for _, legacy := range []string{`{"source":[{"wildcard":"sh*"}]}`, `{"source":[{"cidr":"10.0.0.0/24"}]}`, `{"$or":[{"source":["shop"]}]}`, `not json`} {
+		// Written the way the earlier release stored it: the pattern text unchanged in the rule document.
+		inject(t, h.db, "UPDATE aws_catalog_resources SET document=json_set(document,'$.EventPattern',json('"+strings.ReplaceAll(string(eventJSON(legacy)), "'", "''")+"')) WHERE service='events' AND kind='rule' AND name='old'")
+		expect(t, h.put(entry("orders", "shop", "Order", `{}`)), 200, "")
+		expect(t, h.json1("events", "DescribeRule", map[string]any{"Name": "old", "EventBusName": "orders"}), 200, "")
+		expect(t, h.json1("events", "ListRules", map[string]any{"EventBusName": "orders"}), 200, "")
+	}
+	if len(queues.messages["orders"]) != 4 || len(queues.messages["orders-old"]) != 0 {
+		t.Fatalf("the healthy rule must keep delivering and the legacy one must not: %v", queues.messages)
+	}
+	failed := 0
+	for _, r := range h.deliveries() {
+		if r.TargetID == "old-q" {
+			failed++
+			if r.Status != "FAILED" || !strings.Contains(r.Detail, "not supported by this simulator") {
+				t.Fatalf("record %+v", r)
 			}
 		}
-		t.Fatalf("denied forwarding was not recorded: %+v", got)
 	}
+	if failed != 4 {
+		t.Fatalf("each legacy delivery must be recorded as failed, got %d", failed)
+	}
+}
+
+func TestEventTargetOperationsAreAuthorizedBeforeAnyLookup(t *testing.T) {
+	h, _ := newEventsHarness(t)
+	h.bus("orders")
+	h.rule("orders", "paid", `{"source":["shop"]}`)
+	rule := evAccount + "rule/orders/paid"
+	target := map[string]any{"Id": "q", "Arn": evQueue}
+	h.target("orders", "paid", target)
+	calls := map[string]func() reply{
+		"events:PutTargets": func() reply { return h.target("orders", "paid", map[string]any{"Id": "n", "Arn": evQueue + "2"}) },
+		"events:RemoveTargets": func() reply {
+			return h.json1("events", "RemoveTargets", map[string]any{"Rule": "paid", "EventBusName": "orders", "Ids": []any{"q"}})
+		},
+		"events:ListTargetsByRule": func() reply {
+			return h.json1("events", "ListTargetsByRule", map[string]any{"Rule": "paid", "EventBusName": "orders"})
+		},
+		"events:ListRuleNamesByTarget": func() reply {
+			return h.json1("events", "ListRuleNamesByTarget", map[string]any{"TargetArn": evQueue, "EventBusName": "orders"})
+		},
+	}
+	resources := map[string]string{"events:PutTargets": rule, "events:RemoveTargets": rule, "events:ListTargetsByRule": rule, "events:ListRuleNamesByTarget": "*"}
+	for action, call := range calls {
+		h.policy.calls = nil
+		expect(t, call(), 200, "")
+		want := "simulator-admin " + action + " " + resources[action]
+		if !slices.Contains(h.policy.calls, want) {
+			t.Errorf("%s was not authorized on its resource; calls %v", action, h.policy.calls)
+		}
+		h.target("orders", "paid", target)
+		for _, rule := range []string{action, action + " " + resources[action]} {
+			before := h.json1("events", "ListTargetsByRule", map[string]any{"Rule": "paid", "EventBusName": "orders"}).raw
+			h.policy.deny[rule] = true
+			denied := call()
+			expect(t, denied, 403, "")
+			delete(h.policy.deny, rule)
+			// A refused call changes nothing.
+			if after := h.json1("events", "ListTargetsByRule", map[string]any{"Rule": "paid", "EventBusName": "orders"}).raw; after != before {
+				t.Fatalf("%s denied but changed the targets: %s -> %s", action, before, after)
+			}
+		}
+	}
+	// A missing rule or bus is not disclosed before authorization.
+	h.policy.deny["events:PutTargets"] = true
+	expect(t, h.target("orders", "ghost", target), 403, "")
+	expect(t, h.target("ghost", "paid", target), 403, "")
+	h.policy.deny["events:RemoveTargets"] = true
+	expect(t, h.json1("events", "RemoveTargets", map[string]any{"Rule": "ghost", "EventBusName": "orders", "Ids": []any{"q"}}), 403, "")
+	h.policy.deny["events:ListTargetsByRule"] = true
+	expect(t, h.json1("events", "ListTargetsByRule", map[string]any{"Rule": "ghost", "EventBusName": "orders"}), 403, "")
+	h.policy.deny["events:ListRuleNamesByTarget"] = true
+	expect(t, h.json1("events", "ListRuleNamesByTarget", map[string]any{"TargetArn": evQueue, "EventBusName": "ghost"}), 403, "")
 }
 
 func TestPutEventsBoundsDeliveryAttemptsAndHistory(t *testing.T) {
