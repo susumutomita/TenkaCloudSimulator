@@ -47,6 +47,8 @@ type Config struct {
 	CostExplorerMicrosPerByteDay int64
 	// SavingsPlans holds the operator-supplied synthetic offerings and rates. nil means none.
 	SavingsPlans *SavingsPlansCatalog
+	// ComputeOptimizer holds the operator-supplied synthetic recommendations. nil means none.
+	ComputeOptimizer *ComputeOptimizerFixture
 	// DeliverCURReport writes the native S3 usage report in the definition transaction.
 	DeliverCURReport    func(context.Context, *sql.Tx, CURDelivery) error
 	BudgetActionTargets func(context.Context, *sql.Tx, string, string, string) (BudgetTargetIdentity, error)
@@ -250,6 +252,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == "savingsplans" {
 			if err := e.initSavingsPlans(); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == coModel {
+			if err := e.initComputeOptimizer(); err != nil {
 				return nil, err
 			}
 		}
@@ -1010,6 +1017,10 @@ func (b *binding) status(code, kind string) int {
 	}
 	if (b.spec.Model == "service-quotas" || b.spec.Model == "organizations") && code == "AccessDeniedException" {
 		return http.StatusBadRequest
+	}
+	// The Compute Optimizer API reference documents OptInRequiredException as HTTP 403.
+	if b.spec.Model == coModel && code == "OptInRequiredException" {
+		return http.StatusForbidden
 	}
 	// The Cloud Control API documents this named exception as HTTP 500.
 	if b.spec.Model == "cloudcontrol" && code == "ConcurrentModificationException" {

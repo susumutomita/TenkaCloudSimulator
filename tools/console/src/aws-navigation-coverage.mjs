@@ -111,6 +111,7 @@ export const AWS_NAVIGATION_COVERAGE = Object.freeze([
   // https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/Investigations-GetStarted-Group.html
   product('cloudwatch', 'Amazon CloudWatch', 'management', route('cloudwatch'), route('logs'),
     model('aiops', 'ListInvestigationGroups')),
+  product('compute-optimizer', 'AWS Compute Optimizer', 'management', model('compute-optimizer', 'GetEC2InstanceRecommendations', 'catalog-panel')),
   product('config', 'AWS Config', 'management', model('config', 'ListStoredQueries')),
   product('organizations', 'AWS Organizations', 'management', model('organizations', 'DescribeOrganization', 'catalog-panel')),
   // The local generic Service catalog (`catalog`) is a tool, not this AWS product.

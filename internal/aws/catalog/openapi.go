@@ -83,6 +83,9 @@ func (b *binding) openAPI() map[string]any {
 			responses["400"] = map[string]any{"description": "Modeled Organizations exception in __type, including AccessDeniedException for IAM or member SCP refusals."}
 			responses["500"] = map[string]any{"description": "The organization transaction or backing store failed."}
 		}
+		if b.spec.Model == coModel {
+			responses["403"] = map[string]any{"description": "AccessDeniedException from local identity policy evaluation, or OptInRequiredException when the Region is not opted in."}
+		}
 		if b.spec.Model == "service-quotas" {
 			delete(responses, "403")
 			responses["400"] = map[string]any{"description": "Modeled Service Quotas exception in __type, including AccessDeniedException, IllegalArgumentException, NoSuchResourceException, InvalidPaginationTokenException, ResourceAlreadyExistsException and QuotaExceededException."}

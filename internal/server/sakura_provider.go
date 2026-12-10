@@ -21,6 +21,9 @@ type ProviderConfig struct {
 	// SavingsPlans is the validated operator-supplied synthetic offerings file; nil means none.
 	SavingsPlans *catalog.SavingsPlansCatalog
 
+	// ComputeOptimizer is the validated operator-supplied synthetic recommendations file; nil means none.
+	ComputeOptimizer *catalog.ComputeOptimizerFixture
+
 	FirehoseS3Delivery bool
 	configureInstances func(*sql.DB, *aws.StackStore) error
 	closeInstances     func() error

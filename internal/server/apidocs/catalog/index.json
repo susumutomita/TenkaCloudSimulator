@@ -329,6 +329,13 @@
   "title": "Amazon Comprehend"
  },
  {
+  "model": "compute-optimizer",
+  "official": 28,
+  "operations": 3,
+  "protocol": "json",
+  "title": "AWS Compute Optimizer"
+ },
+ {
   "model": "config",
   "official": 97,
   "operations": 10,
