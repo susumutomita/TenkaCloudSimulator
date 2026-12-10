@@ -9680,7 +9680,7 @@ BASE_INVARIANTS['ControlTowerEnabledControls'] = {
     'TypeOK', 'OnlyCatalogControls', 'OnlyLiveUnits', 'OnePerPair', 'RegionIsolation', 'EnabledLimit', 'OperationRetention',
 }
 REQUIRED_MUTANTS['ControlTowerEnabledControls'] = {
-    'AcceptUnknownControl', 'AcceptMissingUnit', 'EnableTwice', 'DisableAcrossRegions', 'IgnoreEnabledLimit', 'ReportExpiredOperations',
+    'AcceptUnknownControl', 'AcceptMissingUnit', 'EnableTwice', 'DisableAcrossRegions', 'IgnoreEnabledLimit', 'ReportExpiredOperations', 'PurgeRetainedOperations',
 }
 REQUIRED_SOURCE_SCOPES['ControlTowerEnabledControls'] = {
     'internal/aws/catalog/controltower.go',

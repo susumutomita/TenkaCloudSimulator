@@ -8,7 +8,7 @@
   {"op": "enable_control", "args": {"controlIdentifier": "arn:aws:controlcatalog:::control/missing1", "targetIdentifier": "${ou}"}, "error": "ResourceNotFoundException", "status": 404},
   {"op": "enable_control", "args": {"controlIdentifier": "arn:aws:controltower:us-east-1::control/AWS-GR_FIXTURE", "targetIdentifier": "${ou}"}, "error": "ValidationException", "status": 400},
   {"op": "enable_control", "args": {"controlIdentifier": "arn:aws:controlcatalog:::control/fixtureglobal1", "targetIdentifier": "${ou}", "parameters": [{"key": "AllowedRegions", "value": ["us-east-1"]}], "tags": {"team": "fixture"}}, "save": {"enabled": "arn", "enable_op": "operationIdentifier"}},
-  {"op": "enable_control", "args": {"controlIdentifier": "arn:aws:controlcatalog:::control/fixtureglobal1", "targetIdentifier": "${ou}"}, "error": "ConflictException", "status": 409},
+  {"op": "enable_control", "args": {"controlIdentifier": "arn:aws:controlcatalog:::control/fixtureglobal1", "targetIdentifier": "${ou}"}, "error": "ValidationException", "status": 400},
   {"op": "get_enabled_control", "args": {"enabledControlIdentifier": "${enabled}"}, "expect": {"enabledControlDetails.statusSummary.status": "SUCCEEDED", "enabledControlDetails.driftStatusSummary.driftStatus": "UNKNOWN", "enabledControlDetails.targetIdentifier": "${ou}", "enabledControlDetails.parameters[0].value": ["us-east-1"]}},
   {"op": "list_enabled_controls", "args": {"targetIdentifier": "${ou}"}, "expect": {"enabledControls#count": 1, "enabledControls[0].arn": "${enabled}"}},
   {"op": "update_enabled_control", "args": {"enabledControlIdentifier": "${enabled}", "parameters": [{"key": "AllowedRegions", "value": ["us-east-1"]}]}, "error": "ValidationException", "status": 400},

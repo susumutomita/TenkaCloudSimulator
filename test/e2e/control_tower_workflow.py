@@ -43,7 +43,7 @@ def main():
             assert [c['Arn'] for c in catalog.list_controls()['Controls']] == [GLOBAL_CONTROL, REGIONAL_CONTROL]
             enabled = sdk.enable_control(controlIdentifier=GLOBAL_CONTROL, targetIdentifier=ou['Arn'],
                                          parameters=[{'key': 'AllowedRegions', 'value': ['us-east-1']}])['arn']
-            assert code(lambda: sdk.enable_control(controlIdentifier=GLOBAL_CONTROL, targetIdentifier=ou['Arn'])) == ('ConflictException', 409)
+            assert code(lambda: sdk.enable_control(controlIdentifier=GLOBAL_CONTROL, targetIdentifier=ou['Arn'])) == ('ValidationException', 400)
             assert code(lambda: team.client('controltower', region='ap-northeast-1').enable_control(
                 controlIdentifier=REGIONAL_CONTROL, targetIdentifier=ou['Arn'])) == ('ValidationException', 400)
             with pw.chromium.launch(chromium_sandbox=os.environ.get('CHROMIUM_NO_SANDBOX') != '1', executable_path=os.environ.get('CHROMIUM_EXECUTABLE')) as browser:

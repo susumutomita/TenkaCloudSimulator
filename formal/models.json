@@ -54611,7 +54611,7 @@
       "id": "ControlTowerEnabledControls",
       "model": "formal/ControlTowerEnabledControls.tla",
       "config": "formal/ControlTowerEnabledControls.cfg",
-      "bounds": "Two Regions, two operator catalog controls plus one unknown control, two live organizational units plus one missing target, at most two enabled controls per Region, a one-tick operation retention, a clock of at most three ticks and at most three enable or disable steps.",
+      "bounds": "Two Regions, two operator catalog controls plus one unknown control, two live organizational units plus one missing target, at most two enabled controls per Region, a one-tick operation retention with records purged by later writes, a history of every record made, a clock of at most three ticks and at most three enable or disable steps.",
       "properties": [
         "TypeOK",
         "OnlyCatalogControls",
@@ -54621,7 +54621,7 @@
         "EnabledLimit",
         "OperationRetention"
       ],
-      "limits": "The finite model checks that a control is enabled only when the operator's catalog defines it and the target is a live organizational unit, that a Region holds at most one enabled control per control and target and at most the per-Region limit, that a disable removes only an enabled control of its own Region, and that only operations inside the retention period are reported. It abstracts the HTTP wire, SQLite, IAM, tags, parameters, paging and the operator file parser, which the native Go tests and the SDK script exercise, and it does not prove the Go implementation.",
+      "limits": "The finite model checks that a control is enabled only when the operator's catalog defines it and the target is a live organizational unit, that a Region holds at most one enabled control per control and target and at most the per-Region limit, that a disable removes only an enabled control of its own Region, and that the operation listing of a Region, read from records that later writes purge, holds exactly the records of that Region made within the retention period. It abstracts the HTTP wire, SQLite, IAM, tags, parameters, paging, the 10,000-record cap and the operator file parser, which the native Go tests and the SDK script exercise, and it does not prove the Go implementation.",
       "source_scope": [
         "internal/aws/catalog/controltower.go",
         "internal/aws/catalog/controltower_catalog.go",
@@ -54710,8 +54710,19 @@
           "id": "ReportExpiredOperations",
           "edits": [
             {
-              "old": "o.reg = r /\\ clock <= o.at + Retention}",
-              "new": "o.reg = r}",
+              "old": "Listed(r) == {o \\in ops : o.reg = r /\\ clock <= o.at + Retention}",
+              "new": "Listed(r) == {o \\in ops : o.reg = r}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OperationRetention"
+        },
+        {
+          "id": "PurgeRetainedOperations",
+          "edits": [
+            {
+              "old": "Kept == {o \\in ops : clock <= o.at + Retention}",
+              "new": "Kept == {o \\in ops : clock < o.at + Retention}",
               "count": 1
             }
           ],

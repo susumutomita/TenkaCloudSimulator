@@ -197,7 +197,8 @@ func (d *decoder) document(raw any, at string, depth int) (any, error) {
 		}
 		return out, nil
 	case json.Number:
-		return value.Float64()
+		// Kept as its exact text: a document number is not limited to float64.
+		return value, nil
 	default:
 		return value, nil
 	}

@@ -446,7 +446,11 @@ func TestControlTowerRefusalsChangeNothing(t *testing.T) {
 	}
 	expect(t, f.enable(ctRegionalControl, f.ou, nil), 200, "")
 	before = f.ctCounts()
-	expect(t, f.enable(ctRegionalControl, f.ou, nil), 409, "ConflictException")
+	r = f.enable(ctRegionalControl, f.ou, nil)
+	expect(t, r, 400, "ValidationException")
+	if !strings.Contains(str(r.body["message"]), "already enabled") {
+		t.Fatalf("a duplicate enable must say already enabled, as the AWS SDK examples expect: %s", r.raw)
+	}
 	for _, in := range []map[string]any{
 		{},
 		{"controlIdentifier": ctRegionalControl},
@@ -759,7 +763,7 @@ func TestControlTowerLocalLimits(t *testing.T) {
 	}
 }
 
-func TestControlTowerConcurrentEnablesAnswerConflictNotServerError(t *testing.T) {
+func TestControlTowerConcurrentEnablesAnswerAlreadyEnabledNotServerError(t *testing.T) {
 	f := ctNewFixture(t)
 	var wg sync.WaitGroup
 	statuses := make(chan int, 16)
@@ -776,7 +780,7 @@ func TestControlTowerConcurrentEnablesAnswerConflictNotServerError(t *testing.T)
 	for s := range statuses {
 		counts[s]++
 	}
-	if counts[200] != 1 || counts[409] != 15 {
+	if counts[200] != 1 || counts[400] != 15 {
 		t.Fatalf("statuses: %v", counts)
 	}
 	arn := str(f.ct("list-enabled-controls", map[string]any{}).body["enabledControls"].([]any)[0].(map[string]any)["arn"])
@@ -919,4 +923,52 @@ func TestControlTowerStorageFaultsLeaveStateUnchanged(t *testing.T) {
 			})
 		})
 	}
+}
+
+func TestControlTowerParameterLimitsAndExactDocumentNumbers(t *testing.T) {
+	f := ctNewFixture(t)
+	// A control with more parameter names than the local limit, so only the
+	// limit can refuse 101 distinct, allowed keys.
+	names := make([]string, ctMaxParameters+1)
+	for i := range names {
+		names[i] = fmt.Sprintf(`{"Name":"P%d"}`, i)
+	}
+	const wide = "arn:aws:controlcatalog:::control/wide1"
+	catalog := strings.Replace(ctCatalogJSON(), `{"controls":[`, `{"controls":[{"Arn":"`+wide+`","Name":"Wide","Description":"Synthetic","Behavior":"DETECTIVE","RegionConfiguration":{"Scope":"GLOBAL"},"Parameters":[`+strings.Join(names, ",")+`]},`, 1)
+	ctRestart(t, f.harness, catalog)
+	params := func(n int) []any {
+		out := make([]any, n)
+		for i := range out {
+			out[i] = map[string]any{"key": fmt.Sprintf("P%d", i), "value": i}
+		}
+		return out
+	}
+	before := f.ctCounts()
+	expect(t, f.enable(wide, f.ou, map[string]any{"parameters": params(ctMaxParameters + 1)}), 400, "ValidationException")
+	if f.ctCounts() != before {
+		t.Fatal("a refused enable changed state")
+	}
+	r := f.enable(wide, f.ou, map[string]any{"parameters": params(ctMaxParameters)})
+	expect(t, r, 200, "")
+	arn := str(r.body["arn"])
+	expect(t, f.ct("update-enabled-control", map[string]any{"enabledControlIdentifier": arn, "parameters": params(ctMaxParameters + 1)}), 400, "ValidationException")
+	// A document number keeps its exact text, beyond float64 precision.
+	req := httptest.NewRequest("POST", "/update-enabled-control", strings.NewReader(`{"enabledControlIdentifier":"`+arn+`","parameters":[{"key":"P0","value":12345678901234567890},{"key":"P1","value":{"n":0.1000000000000000055511151231257827}}]}`))
+	sign(req, "controltower", "us-east-1")
+	expect(t, f.do(req), 200, "")
+	r = f.ct("get-enabled-control", map[string]any{"enabledControlIdentifier": arn})
+	if !strings.Contains(r.raw, `"value":12345678901234567890`) || !strings.Contains(r.raw, `"n":0.1000000000000000055511151231257827`) {
+		t.Fatalf("document numbers changed: %s", r.raw)
+	}
+	ctRestart(t, f.harness, "")
+	r = f.ct("get-enabled-control", map[string]any{"enabledControlIdentifier": arn})
+	if !strings.Contains(r.raw, `"value":12345678901234567890`) {
+		t.Fatalf("stored document number changed: %s", r.raw)
+	}
+	// Tokens of ListControlOperations are bound to the request.
+	expect(t, f.ct("list-control-operations", map[string]any{"nextToken": "not-a-token"}), 400, "ValidationException")
+	r = f.ct("list-control-operations", map[string]any{"maxResults": 1})
+	expect(t, r, 200, "")
+	expect(t, f.ct("list-control-operations", map[string]any{"maxResults": 1, "nextToken": r.body["nextToken"], "filter": map[string]any{"statuses": []string{"SUCCEEDED"}}}), 400, "ValidationException")
+	expect(t, f.ct("list-control-operations", map[string]any{"maxResults": 1, "nextToken": r.body["nextToken"]}), 200, "")
 }
