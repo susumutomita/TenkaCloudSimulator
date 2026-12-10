@@ -9512,6 +9512,169 @@ REQUIRED_SOURCE_SCOPES['SavingsPlanPurchase'] = {
     'tools/console/test/savings-plans.test.mjs',
 }
 
+BASE_MODELS.add('ManagedFlinkApplications')
+BASE_INVARIANTS['ManagedFlinkApplications'] = {
+    'TypeOK',
+    'FailedWriteFrame',
+    'PeerFrame',
+    'StaleNeverCommits',
+    'CreateStartsAtOne',
+    'UpdateAdvancesByOne',
+    'DeleteNeedsMatchingStamp',
+    'DeleteRemovesVersions',
+    'VersionsContiguous',
+}
+REQUIRED_MUTANTS['ManagedFlinkApplications'] = {
+    'AcceptStaleVersion',
+    'UpdateEveryRegion',
+    'KeepVersionsOnDelete',
+    'SkipVersionNumber',
+    'CommitRefusedRequest',
+    'RecreateExistingApplication',
+    'CreateStartsAtTwo',
+    'DeleteWithoutMatchingStamp',
+}
+REQUIRED_SOURCE_SCOPES['ManagedFlinkApplications'] = {
+    'formal/ManagedFlinkApplications.tla',
+    'formal/ManagedFlinkApplications.cfg',
+    'internal/aws/catalog/flink.go',
+    'internal/aws/catalog/flink_test.go',
+    'internal/aws/catalog/models/kinesisanalyticsv2.json',
+    'internal/aws/catalog/services_analytics2.go',
+    'internal/aws/catalog/services.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/selection.json',
+    'test/e2e/catalog_fixtures/kinesisanalyticsv2.json',
+}
+
+BASE_MODELS.add('BeanstalkEnvironmentDeployments')
+BASE_INVARIANTS['BeanstalkEnvironmentDeployments'] = {
+    'TypeOK',
+    'NeverHealthy',
+    'FailedUpdateKeepsVersion',
+    'RefusedFrame',
+    'OnlyReadyChanges',
+    'OnlyLegitimateChanges',
+    'FailureNotEarly',
+    'TerminatedUnlisted',
+    'FailureAtWindowEnd',
+    'RegionIsolation',
+    'StatusChangesAtWindowEnd',
+    'OnlyStartAndOutcomeEvents',
+}
+REQUIRED_MUTANTS['BeanstalkEnvironmentDeployments'] = {
+    'ReportHealthyEnvironment',
+    'DeployFailedVersion',
+    'UpdateBusyEnvironment',
+    'TerminateBusyEnvironment',
+    'TerminateWithoutPermission',
+    'CreateInvalidEnvironment',
+    'RefusedCreateStillLaunches',
+    'RefusedUpdateRecordsEvent',
+    'ShowFailureEarly',
+    'ListTerminatedByDefault',
+    'TouchPeerRegion',
+    'CreateFailsWithoutWaiting',
+    'UpdateFailsWithoutWaiting',
+    'CreateStartsAtOrigin',
+    'FinishBeforeWindowEnds',
+    'FinishAfterWindowEnds',
+    'CreateReportsEarlyFailure',
+    'UpdateReportsEarlyFailure',
+}
+REQUIRED_SOURCE_SCOPES['BeanstalkEnvironmentDeployments'] = {
+    'internal/aws/catalog/beanstalk_environments.go',
+    'internal/aws/catalog/beanstalk_environments_test.go',
+    'internal/aws/catalog/services_compute2.go',
+    'internal/aws/catalog/services_compute2_test.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/elasticbeanstalk.json',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/semantics.go',
+    'test/e2e/catalog_fixtures/elasticbeanstalk.json',
+    'test/e2e/beanstalk_environments.py',
+    'tools/console/src/beanstalk-environments.jsx',
+    'tools/console/src/beanstalk-environments.mjs',
+    'tools/console/test/beanstalk-environments.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}
+
+BASE_MODELS.add('ManagedBlockchainFabric')
+BASE_INVARIANTS['ManagedBlockchainFabric'] = {
+    'TypeOK',
+    'NodeLimit',
+    'NoOrphans',
+    'FailedWriteFrame',
+    'CascadeDelete',
+    'PeerFrame',
+}
+REQUIRED_MUTANTS['ManagedBlockchainFabric'] = {
+    'IgnoreNodeLimit',
+    'CommitDeniedNode',
+    'CommitInvalidNode',
+    'DeleteMemberKeepsNodes',
+    'DeleteMemberKeepsNetwork',
+    'DeleteMemberIgnoresDenial',
+    'DeleteNodeTouchesPeerRegion',
+    'CreateNetworkTouchesPeerRegion',
+}
+REQUIRED_SOURCE_SCOPES['ManagedBlockchainFabric'] = {
+    'internal/aws/catalog/managedblockchain.go',
+    'internal/aws/catalog/managedblockchain_node.go',
+    'internal/aws/catalog/managedblockchain_test.go',
+    'internal/aws/catalog/models/managedblockchain.json',
+    'internal/aws/catalog/services_integration.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/selection.json',
+    'test/e2e/catalog_fixtures/managedblockchain.json',
+    'test/e2e/managedblockchain_fabric.py',
+    'test/e2e/aws_catalog_fixtures.py',
+    'tools/console/src/managedblockchain-fabric.jsx',
+    'tools/console/src/managedblockchain-fabric.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'tools/console/test/managedblockchain-fabric.test.mjs',
+}
+
+BASE_MODELS.add('SimpleWorkflowExecution')
+BASE_INVARIANTS['SimpleWorkflowExecution'] = {
+    'TypeOK',
+    'OneOpenPerWorkflowId',
+    'ClosedHasNoOpenTasks',
+    'HeldEventNeedsOpenDecision',
+    'NoEventLostToClose',
+    'ActivityTokenSingleUse',
+}
+REQUIRED_MUTANTS['SimpleWorkflowExecution'] = {
+    'AllowSecondOpenRun',
+    'TerminateKeepsActivityTask',
+    'HoldEventWithoutDecisionTask',
+    'CloseDespiteHeldEvent',
+    'ReuseActivityToken',
+}
+REQUIRED_SOURCE_SCOPES['SimpleWorkflowExecution'] = {
+    'internal/aws/catalog/swf.go',
+    'internal/aws/catalog/swf_decide.go',
+    'internal/aws/catalog/swf_exec.go',
+    'internal/aws/catalog/swf_state.go',
+    'internal/aws/catalog/swf_tasks.go',
+    'internal/aws/catalog/swf_types.go',
+    'internal/aws/catalog/swf_test.go',
+    'internal/aws/catalog/models/swf.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/services.go',
+    'internal/aws/catalog/engine.go',
+    'test/e2e/catalog_fixtures/swf.json',
+    'test/e2e/swf_workflow.py',
+}
+
 BASE_MODELS.add('AWSLicenseManagerAssociations')
 BASE_INVARIANTS['AWSLicenseManagerAssociations'] = {
     'TypeOK',

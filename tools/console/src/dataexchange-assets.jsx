@@ -29,18 +29,22 @@ export default function DataExchangeAssets({region, request, onPending}) {
   const [busy, setBusy] = useState(false);
   const [tick, setTick] = useState(0);
   const active = useRef(null);
-  const loader = useRef(null);
+  const loaders = useRef({});
   const ids = {dataSet, revision};
   const refresh = () => setTick(value => value + 1);
-  useEffect(() => () => {active.current?.abort(); loader.current?.abort();}, []);
-  // Reads are not gated by a pending write; a newer read replaces the one in flight.
-  const load = useCallback(async work => {
-    loader.current?.abort();
+  useEffect(() => () => {active.current?.abort(); Object.values(loaders.current).forEach(controller => controller.abort());}, []);
+  // Reads are not gated by a pending write. The data sets, the revisions and a
+  // revision's assets and jobs each have their own cancellation scope: a newer
+  // read of the same scope replaces the one in flight, and scopes never cancel
+  // each other.
+  const stop = useCallback(scope => { loaders.current[scope]?.abort(); delete loaders.current[scope]; }, []);
+  const load = useCallback(async (scope, work) => {
+    stop(scope);
     const controller = new AbortController();
-    loader.current = controller;
+    loaders.current[scope] = controller;
     try { await work(controller.signal); }
     catch (error) { if (!controller.signal.aborted) setFeedback({type: 'error', message: error.message}); }
-  }, []);
+  }, [stop]);
   const guard = useCallback(async work => {
     if (active.current) return;
     const controller = new AbortController();
@@ -49,14 +53,16 @@ export default function DataExchangeAssets({region, request, onPending}) {
     catch (error) { if (active.current === controller) setFeedback({type: 'error', message: error.message}); }
     finally { if (active.current === controller) { active.current = null; setBusy(false); onPending(false); } }
   }, [onPending]);
-  useEffect(() => { load(async signal => setDataSets(await listDataSets(request, region, signal))); }, [request, region, tick]);
+  useEffect(() => { load('dataSets', async signal => setDataSets(await listDataSets(request, region, signal))); }, [request, region, tick]);
   useEffect(() => {
     setRevisions([]); setRevision(''); setAssets([]); setJobs([]);
-    if (dataSet) load(async signal => setRevisions(await listRevisions(request, region, dataSet, signal)));
+    if (dataSet) load('revisions', async signal => setRevisions(await listRevisions(request, region, dataSet, signal)));
   }, [dataSet]);
   useEffect(() => {
     setAssets([]); setJobs([]); setSelected([]);
-    if (dataSet && revision) load(async signal => {
+    // Without a revision, the assets of the previous one are no longer wanted.
+    stop('assets');
+    if (dataSet && revision) load('assets', async signal => {
       setAssets(await listAssets(request, region, ids, signal));
       setJobs(await listJobs(request, region, ids, signal));
     });
@@ -83,7 +89,7 @@ export default function DataExchangeAssets({region, request, onPending}) {
       <SpaceBetween direction="horizontal" size="s">
         <FormField label={t('Data set', 'データセット')}><Select disabled={busy} selectedOption={dataSet ? {value: dataSet, label: dataSets.find(d => d.id === dataSet)?.name || dataSet} : null}
           placeholder={t('Choose a data set', 'データセットを選択')} options={dataSets.map(d => ({value: d.id, label: d.name, description: d.assetType}))}
-          onChange={({detail}) => setDataSet(detail.selectedOption.value)}/></FormField>
+          onChange={({detail}) => { if (detail.selectedOption.value !== dataSet) { setDataSet(detail.selectedOption.value); setRevision(''); } }}/></FormField>
         <FormField label={t('Revision', 'リビジョン')}><Select disabled={busy || !dataSet} selectedOption={revision ? {value: revision, label: revision} : null}
           placeholder={t('Choose a revision', 'リビジョンを選択')} options={revisions.map(r => ({value: r.id, label: r.id, description: r.finalized ? t('Finalized', '確定済み') : t('Open', '未確定')}))}
           onChange={({detail}) => setRevision(detail.selectedOption.value)}/></FormField>
