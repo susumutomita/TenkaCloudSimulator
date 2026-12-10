@@ -24,6 +24,7 @@ A CloudFormation instance must use a subnet and security groups declared by that
 [Timestream for LiveAnalytics](docs/timestream-records.md) stores versioned measurements in local tables. Use the native ingest and query clients or the Cloudscape table view to write and read timestamped values.
 
 AWS Well-Architected Tool can import a custom lens, publish it, review a workload, and compare the current answers with recorded milestones. [Custom lens workflow](docs/wellarchitected-custom-lenses.md)
+
 AWS re:Post Private stores spaces, channels, administrators and space and channel roles, and refuses SendInvites because it would send email. [Access records](docs/aws-repostspace.md)
 
 ## Start and sign in

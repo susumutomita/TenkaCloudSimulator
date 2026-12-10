@@ -13,7 +13,7 @@ The Console shows the administrators and roles of a space under **Administrators
 
 ## What decides who may read or administer a space
 
-The boundary that is enforced is IAM evaluation of the calling exercise identity, before the space is read and before anything changes:
+The boundary that is enforced is IAM evaluation of the calling exercise identity, before anything about the space is disclosed and before anything changes:
 
 - Space operations and the administrator and space role operations are evaluated as `repostspace:<Operation>` on `arn:aws:repostspace:REGION:ACCOUNT:space/SPACE_ID`. An identity allowed on one space cannot read or administer another space, and a denied caller receives `AccessDeniedException` whether or not the space exists.
 - Channel operations, including the channel role operations, are evaluated on `arn:aws:repostspace:REGION:ACCOUNT:space/SPACE_ID/channel/CHANNEL_ID`. This channel ARN is a simulator convention. A channel that belongs to another space or Region is `ResourceNotFoundException`.
@@ -23,7 +23,7 @@ The boundary that is enforced is IAM evaluation of the calling exercise identity
 
 - Administrator and accessor IDs are 1 to 128 characters without white space or control characters, at most 100 administrators per space and 1000 accessors per space or channel hold a role. These are simulator bounds. Exceeding one returns `ValidationException`, and a batch that would pass the accessor limit is refused as a whole.
 - A change to the same space or channel record between the read and the write refuses the call and changes nothing. The error is `ValidationException`, because the pinned model declares no `ConflictException` for these operations.
-- The simulator has no identity store, so it cannot tell a user from a group. Every administrator is reported in `userAdmins`, `groupAdmins` is never reported, and `userCount` and `groupCount` stay 0 on spaces and on channels (`ListChannels` included): they are not derived from `roles` or `channelRoles`, because users and groups cannot be told apart. Registering an administrator does not grant the `ADMINISTRATOR` role.
+- The simulator has no identity store, so it cannot tell a user from a group. Every administrator is reported in `userAdmins`, `groupAdmins` is never reported, `userCount` stays 0 on spaces, and `userCount` and `groupCount` stay 0 on channels, which report them only through `ListChannels` (`ChannelData`): they are not derived from `roles` or `channelRoles`, because users and groups cannot be told apart. Registering an administrator does not grant the `ADMINISTRATOR` role.
 - Granting a role already held, removing a role not held, registering an administrator twice and deregistering one that is not registered succeed. The model defines `BatchError` but lists no error code values and the simulator cannot resolve accessor IDs, so the batch operations report no per-accessor error: every requested ID, including one that no identity resolves, is returned as updated and `errors` is empty. How the service reports these cases is unverified.
 - Access records are accepted while a space is still `CREATING`; the service documentation neither allows nor forbids this. They survive a restart, stay inside their Region and are deleted with the space.
 - `SendInvites` sends email. The simulator sends none, stores no invitation and reports no delivery, so it returns `UnknownOperationException` with HTTP 501. There is no `DeleteChannel` operation in the pinned model.
