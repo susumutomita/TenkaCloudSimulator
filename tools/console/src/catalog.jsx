@@ -7,6 +7,7 @@ import SESMail from './ses-mail.jsx';
 import SESTemplatePreview from './ses-template-preview.jsx';
 import AccountProfile from './account-profile.jsx';
 import XRayTraces from './xray-traces.jsx';
+import EventDeliveries from './event-deliveries.jsx';
 import DSQLCluster from './dsql-cluster.jsx';
 import {dsqlPanelOperations} from './dsql-cluster.mjs';
 import {LensLibrary,WorkloadReview} from './wellarchitected-review.jsx';
@@ -823,6 +824,7 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
         return ()=>{endCatalogWrite(owner);if(alive.current)setBusy(false)}}}/>}
    {service.model==='sesv2' && service.operations.includes('SendEmail') && <SESMail key={region} region={region} request={request} onSaving={onSaving}/>}
    {service.model==='xray' && ['GetTraceSummaries','BatchGetTraces'].every(op=>service.operations.includes(op)) && <XRayTraces key={region} region={region} request={request}/>}
+   {service.model==='events' && service.operations.includes('PutEvents') && <EventDeliveries key={region} region={region} request={request}/>}
    {/* Bounds stay complete but collapsed, so they do not push the list down. */}
    <ExpandableSection variant="container" headerText={t('Simulator scope','シミュレーターの範囲')} headerDescription={service.bounds.length+' '+t('notes on what this service implements and refuses','件の実装範囲と拒否する操作についての注記')}>
     <ul className="catalog-bounds">{service.bounds.map(b=><li key={b}>{b}</li>)}</ul>

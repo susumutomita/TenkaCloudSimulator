@@ -499,7 +499,7 @@
  {
   "model": "events",
   "official": 57,
-  "operations": 24,
+  "operations": 30,
   "protocol": "json",
   "title": "Amazon EventBridge"
  },

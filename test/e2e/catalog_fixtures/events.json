@@ -24,7 +24,14 @@
   {"op": "untag_resource", "args": {"ResourceARN": "${rule}", "TagKeys": ["team"]}},
   {"op": "list_tags_for_resource", "args": {"ResourceARN": "${rule}"}, "expect": {"Tags#count": 1, "Tags[0].Key": "stage"}},
   {"op": "list_tags_for_resource", "args": {"ResourceARN": "${bus}"}, "expect": {"Tags[0].Key": "team"}},
-  {"op": "put_events", "args": {"Entries": [{"Source": "shop", "DetailType": "Order", "Detail": "{}", "EventBusName": "orders"}]}, "error": "UnknownOperationException", "status": 501},
+  {"op": "put_targets", "args": {"Rule": "paid", "EventBusName": "orders", "Targets": [{"Id": "queue", "Arn": "arn:aws:sqs:us-east-1:000000000000:fixture-orders", "InputPath": "$.detail"}]}, "expect": {"FailedEntryCount": 0}},
+  {"op": "put_targets", "args": {"Rule": "paid", "EventBusName": "orders", "Targets": [{"Id": "fn", "Arn": "arn:aws:lambda:us-east-1:000000000000:function:f"}]}, "error": "ValidationException", "status": 400},
+  {"op": "list_targets_by_rule", "args": {"Rule": "paid", "EventBusName": "orders"}, "expect": {"Targets#count": 1, "Targets[0].Id": "queue", "Targets[0].InputPath": "$.detail"}},
+  {"op": "list_rule_names_by_target", "args": {"TargetArn": "arn:aws:sqs:us-east-1:000000000000:fixture-orders", "EventBusName": "orders"}, "expect": {"RuleNames": ["paid"]}},
+  {"op": "test_event_pattern", "args": {"EventPattern": "{\"detail\":{\"n\":[{\"numeric\":[\">\",2]}]}}", "Event": "{\"id\":\"1\",\"account\":\"000000000000\",\"source\":\"shop\",\"time\":\"2026-11-06T12:00:00Z\",\"region\":\"us-east-1\",\"resources\":[],\"detail-type\":\"Order\",\"detail\":{\"n\":3}}"}, "expect": {"Result": true}},
+  {"op": "test_event_pattern", "args": {"EventPattern": "{\"source\":[{\"wildcard\":\"s*\"}]}", "Event": "{}"}, "error": "InvalidEventPatternException", "status": 400},
+  {"op": "put_events", "args": {"Entries": [{"Source": "shop", "DetailType": "Order", "Detail": "{\"status\":\"PAID\"}", "EventBusName": "orders"}, {"Source": "shop", "DetailType": "Order", "Detail": "[1]", "EventBusName": "orders"}]}, "expect": {"FailedEntryCount": 1, "Entries[1].ErrorCode": "MalformedDetail"}},
+  {"op": "start_replay", "args": {"ReplayName": "r", "EventSourceArn": "${archive}", "EventStartTime": "2026-11-01T00:00:00Z", "EventEndTime": "2026-11-02T00:00:00Z", "Destination": {"Arn": "${bus}"}}, "error": "UnknownOperationException", "status": 501},
   {"op": "describe_rule", "args": {"Name": "missing", "EventBusName": "orders"}, "error": "ResourceNotFoundException"},
   {"op": "put_rule", "args": {"Name": "nightly", "EventBusName": "orders", "ScheduleExpression": "rate(1 day)"}, "error": "ValidationException"},
   {"op": "put_rule", "args": {"Name": "broken", "EventBusName": "orders", "EventPattern": "{\"source\":\"shop\"}"}, "error": "InvalidEventPatternException"},
@@ -35,10 +42,13 @@
   {"op": "describe_connection", "args": {"Name": "webhook"}, "error": "ResourceNotFoundException"}
  ],
  "after_restart": [
+  {"op": "list_targets_by_rule", "args": {"Rule": "paid", "EventBusName": "orders"}, "expect": {"Targets#count": 1}},
   {"op": "describe_rule", "args": {"Name": "paid", "EventBusName": "orders"}, "expect": {"Description": "Paid orders", "State": "ENABLED"}},
   {"op": "describe_connection", "args": {"Name": "webhook"}, "expect": {"Description": "Partner webhook"}}
  ],
  "cleanup": [
+  {"op": "delete_rule", "args": {"Name": "paid", "EventBusName": "orders"}, "error": "ValidationException", "status": 400},
+  {"op": "remove_targets", "args": {"Rule": "paid", "EventBusName": "orders", "Ids": ["queue"]}, "expect": {"FailedEntryCount": 0}},
   {"op": "delete_rule", "args": {"Name": "paid", "EventBusName": "orders"}},
   {"op": "delete_archive", "args": {"ArchiveName": "orders-archive"}},
   {"op": "delete_connection", "args": {"Name": "webhook"}, "expect": {"ConnectionState": "DELETING"}},
