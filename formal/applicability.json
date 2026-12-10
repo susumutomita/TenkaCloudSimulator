@@ -63,7 +63,7 @@
     },
     {
       "path": "formal/EntityResolutionMatching.tla",
-      "sha256": "3896f089d39cae8aab32497dd6ae135225bf02a391c98fc9f057b4e72bdcda45",
+      "sha256": "1a60bacc39343e69702b5e8edb4dc89b7121824da01977e2b1ae879a9bcbabe4",
       "disposition": "modeled",
       "reason": "The finite model of workflow record grouping, refusals, cap, schema protection, deletion and Region isolation.",
       "models": [
@@ -87,7 +87,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "7ea46a5cdc131e246376e9fa6d95f886fb82f4b3adcec60e7656e0933d13cd84",
+      "sha256": "d9beef09dc989c8e8cfb2a89ec87aa96d6b9833e4378489a3343bf84e2ecf030",
       "disposition": "formal-infrastructure",
       "reason": "Registers EntityResolutionMatching with its properties, limits, source scope and ten negative controls.",
       "models": []
@@ -751,7 +751,7 @@
     },
     {
       "path": "internal/aws/catalog/entityresolution_test.go",
-      "sha256": "76b0d6567b7bec430f7e32e7979f67135edf2fc247d9f90dd4697cc0accd83b4",
+      "sha256": "a01e1971dfb3b120cec292c2fdc4f08e69e67f216d6490c33a48de2b645e887c",
       "disposition": "modeled",
       "reason": "Tests wire shapes, refusals without side effects, limits, Regions, IAM, restart, previous rows and concurrency.",
       "models": [
@@ -1395,7 +1395,7 @@
     },
     {
       "path": "internal/aws/catalog/semantics.go",
-      "sha256": "964fc079e2bc084c0d0cf70d67631e6d2748bf4e0baf6997367830be837a78d1",
+      "sha256": "0073bee17026aa32acb0d59ece7909987440602831ed2e1ecd70a77f3968f339",
       "disposition": "modeled",
       "reason": "Hooks Entity Resolution into authorization, quota error, update checks, derived hasWorkflows, delete message and transactions.",
       "models": [
