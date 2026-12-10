@@ -328,11 +328,13 @@ func absentIn(frames []eventFrame, presentHere bool) bool {
 }
 
 // eventPathPresent reports whether a leaf field lies at path below value,
-// with arrays crushed out at any depth as Ruler does.
+// with arrays crushed out at any depth as Ruler does. It looks inside an
+// array of objects, where a field present only as an empty array offers no
+// leaf and counts as absent, as in Ruler.
 func eventPathPresent(value any, path []string) bool {
 	if len(path) == 0 {
-		scalars, object := eventLeaves(value)
-		return !object || len(scalars) > 0
+		scalars, _ := eventLeaves(value)
+		return len(scalars) > 0
 	}
 	for _, object := range eventObjects(value) {
 		if next, ok := object[path[0]]; ok && eventPathPresent(next, path[1:]) {
@@ -453,8 +455,11 @@ func (n *eventNode) leafMatches(value any, present bool, frames []eventFrame) (b
 	// Operators work on leaf nodes: an object is not a leaf, and Ruler treats
 	// the objects of an array as the field's value, so for "exists" an object
 	// or an array holding only objects counts as absent. An empty array holds
-	// no object and stays present; the documentation does not cover it.
-	if object && len(scalars) == 0 {
+	// no object; the documentation does not cover it. Inside an array of
+	// objects it counts as absent, as in Ruler, so every element is judged the
+	// same way as eventPathPresent judges the others; elsewhere it stays
+	// present.
+	if object && len(scalars) == 0 || len(frames) > 0 && len(scalars) == 0 {
 		present = false
 	}
 	absent := false
