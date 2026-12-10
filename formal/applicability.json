@@ -356,7 +356,7 @@
     },
     {
       "path": "docs/aws-artifact.md",
-      "sha256": "cc6ef1328c2a0653cbb5c512974f6d501eb31c540cd42d5f42933b7ae0a8c459",
+      "sha256": "2902c1efbb8ded616bd2e7707581640c847e5da9a3fb16c6ce3ce285ae4a4c8f",
       "disposition": "documentation",
       "reason": "New page: the P0 decisions, the operator file format, behaviour, limits and what stays unimplemented for AWS Artifact.",
       "models": []
@@ -419,7 +419,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "c0ccd87ed6c1ee91aedbf1f0665a9dd3c8f98eb354c917630fed729e169f74de",
+      "sha256": "377b6ff99e37174126aa480044dcbe1cc2982fb4b624f68052061088ff3517a5",
       "disposition": "formal-infrastructure",
       "reason": "Registers ArtifactDocumentCatalog with its properties, limits, source scope and ten mutants; no existing model changes.",
       "models": []
@@ -447,7 +447,7 @@
     },
     {
       "path": "internal/aws/catalog/artifact_documents_test.go",
-      "sha256": "b1ef5ec4b9702f26f688cbead0247f75bf29e32ba44dbe809050d77278087416",
+      "sha256": "66c4bdb20ee92374e3c08192e0836def46b0678430d5ca179e82669de279819e",
       "disposition": "modeled",
       "reason": "AWS Artifact reports, report metadata and customer agreements served from the operator-supplied file (#252): wire shapes, paging and token refusals, IAM allow, explicit and implicit deny, file refusals, restart and the unimplemented operations. ArtifactDocumentCatalog checks paging without repeats or gaps, token binding to the file, authorization before disclosure and the held version; the wire, file validation and console are covered by native, SDK and console tests, not by the model.",
       "models": [
@@ -5291,7 +5291,7 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "76b3c1072c389f230ba55924da1f78c631658123e3fd52c49fe553625cc290d5",
+      "sha256": "3648fcf95627d9f39cb094793754321c4e978541ffb31db5bf7a1497fb2f91b4",
       "disposition": "formal-infrastructure",
       "reason": "Inventories the ArtifactDocumentCatalog invariants, mutants and source scope; no existing model changes.",
       "models": []
