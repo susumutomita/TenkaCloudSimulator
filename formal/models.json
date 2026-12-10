@@ -49112,6 +49112,1153 @@
       ]
     },
     {
+      "id": "XRayTraceStore",
+      "model": "formal/XRayTraceStore.tla",
+      "config": "formal/XRayTraceStore.cfg",
+      "bounds": "Two Regions, two trace IDs whose times lie two clock steps apart, two segment IDs, an in-progress and a completed document, a three-step clock with a one-step retention and a one-step allowance for future trace times, a cap of one segment per trace and one trace per Region, three authorization decisions, a validation and a storage outcome on each write, one read per request, and three sampling rule names with a cap of one custom rule.",
+      "properties": [
+        "TypeOK",
+        "RefusedFrame",
+        "FullFrame",
+        "StoredDocument",
+        "RegionFrame",
+        "SegmentCap",
+        "TraceCap",
+        "NoExpiredRead",
+        "PrivateRead",
+        "RegionRead",
+        "DefaultRule",
+        "RuleCap"
+      ],
+      "limits": "The finite model checks that a denied, invalid, out-of-window or failed write changes nothing, that a full store refuses instead of evicting, replacement of a stored segment, Region isolation of writes and reads, expiry on read, the segment and trace caps and the permanent Default sampling rule. One document stands for each document of a request. It abstracts the HTTP wire, JSON validation, the byte budget, trace summaries, pagination tokens, SQLite and the console, which are exercised by native tests and SDK clients. Sampling rule authorization, updates and tags are not modeled. The sampling-rule invariants (DefaultRule, RuleCap) and the read invariants (NoExpiredRead, PrivateRead, RegionRead) restate the model's own guards and are not evidence that the Go code matches; the evidence-bearing invariants are RefusedFrame, FullFrame, StoredDocument, RegionFrame, SegmentCap and TraceCap.",
+      "source_scope": [
+        "internal/aws/catalog/xray_traces.go",
+        "internal/aws/catalog/xray_sampling.go",
+        "internal/aws/catalog/services_ops.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/store.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/xray.json",
+        "internal/aws/catalog/xray_traces_test.go",
+        "internal/aws/catalog/xray_sampling_test.go",
+        "internal/aws/catalog/services_ops_test.go",
+        "test/e2e/xray_traces.py",
+        "test/e2e/aws_catalog_fixtures.py",
+        "test/e2e/catalog_fixtures/xray.json",
+        "internal/server/apidocs/catalog/xray.json",
+        "internal/server/apidocs/catalog/index.json",
+        "tools/console/src/xray-traces.jsx",
+        "tools/console/src/xray-traces.mjs",
+        "tools/console/src/catalog.jsx",
+        "tools/console/test/xray-traces.test.mjs",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "IgnoreExplicitDeny",
+          "edits": [
+            {
+              "old": "allowed == decision = \"allow\"",
+              "new": "allowed == decision # \"implicit\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "AcceptImplicitDeny",
+          "edits": [
+            {
+              "old": "allowed == decision = \"allow\"",
+              "new": "allowed == decision # \"deny\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "StoreInvalidDocument",
+          "edits": [
+            {
+              "old": "sound == valid /\\ Acceptable(t, now)",
+              "new": "sound == Acceptable(t, now)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "StoreOutsideWindow",
+          "edits": [
+            {
+              "old": "sound == valid /\\ Acceptable(t, now)",
+              "new": "sound == valid",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "CommitAfterStorageFailure",
+          "edits": [
+            {
+              "old": "IF allowed /\\ sound /\\ durable THEN",
+              "new": "IF allowed /\\ sound /\\ TRUE THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "PruneOnRefusedRequest",
+          "edits": [
+            {
+              "old": "THEN [store EXCEPT ![r] = region] ELSE store",
+              "new": "THEN [store EXCEPT ![r] = region] ELSE [store EXCEPT ![r] = kept]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "ExceedSegmentCap",
+          "edits": [
+            {
+              "old": "Cardinality(Held(region[t])) < SegmentLimit",
+              "new": "Cardinality(Held(region[t])) <= SegmentLimit",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SegmentCap"
+        },
+        {
+          "id": "ExceedTraceCap",
+          "edits": [
+            {
+              "old": "Cardinality(Live(region)) < TraceLimit",
+              "new": "Cardinality(Live(region)) <= TraceLimit",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TraceCap"
+        },
+        {
+          "id": "EvictToMakeRoom",
+          "edits": [
+            {
+              "old": "region == IF Fits(kept, t, i) THEN written ELSE kept",
+              "new": "region == IF Fits(kept, t, i) THEN written ELSE [u \\in Traces |-> IF u = t THEN [Empty EXCEPT ![i] = kind] ELSE Empty]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FullFrame"
+        },
+        {
+          "id": "RefuseReplacementAtCap",
+          "edits": [
+            {
+              "old": "THEN region[t][i] # \"none\" \\/ Cardinality(Held(region[t])) < SegmentLimit",
+              "new": "THEN Cardinality(Held(region[t])) < SegmentLimit",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FullFrame"
+        },
+        {
+          "id": "KeepOldSegmentOnResend",
+          "edits": [
+            {
+              "old": "written == [kept EXCEPT ![t][i] = kind]",
+              "new": "written == [kept EXCEPT ![t][i] = IF @ = \"none\" THEN kind ELSE @]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StoredDocument"
+        },
+        {
+          "id": "WriteOtherRegion",
+          "edits": [
+            {
+              "old": "THEN [store EXCEPT ![r] = region] ELSE store",
+              "new": "THEN [q \\in Regions |-> region] ELSE store",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionFrame"
+        },
+        {
+          "id": "PruneOtherRegion",
+          "edits": [
+            {
+              "old": "THEN [store EXCEPT ![r] = region] ELSE store",
+              "new": "THEN [Visible(store, now) EXCEPT ![r] = region] ELSE store",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionFrame"
+        },
+        {
+          "id": "ReturnExpiredTrace",
+          "edits": [
+            {
+              "old": "shown' = IF decision = \"allow\" /\\ Retained(t, now) THEN store[r][t] ELSE Empty",
+              "new": "shown' = IF decision = \"allow\" THEN store[r][t] ELSE Empty",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoExpiredRead"
+        },
+        {
+          "id": "ReadWithoutPermission",
+          "edits": [
+            {
+              "old": "shown' = IF decision = \"allow\" /\\ Retained(t, now) THEN store[r][t] ELSE Empty",
+              "new": "shown' = IF Retained(t, now) THEN store[r][t] ELSE Empty",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PrivateRead"
+        },
+        {
+          "id": "ReadOtherRegion",
+          "edits": [
+            {
+              "old": "shown' = IF decision = \"allow\" /\\ Retained(t, now) THEN store[r][t] ELSE Empty",
+              "new": "shown' = IF decision = \"allow\" /\\ Retained(t, now) THEN store[CHOOSE q \\in Regions : q # r][t] ELSE Empty",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionRead"
+        },
+        {
+          "id": "StartWithoutDefaultRule",
+          "edits": [
+            {
+              "old": "rules = [r \\in Regions |-> {\"Default\"}]",
+              "new": "rules = [r \\in Regions |-> {}]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DefaultRule"
+        },
+        {
+          "id": "DeleteDefaultRule",
+          "edits": [
+            {
+              "old": "n \\in rules[r] /\\ n # \"Default\"",
+              "new": "n \\in rules[r]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DefaultRule"
+        },
+        {
+          "id": "ExceedRuleLimit",
+          "edits": [
+            {
+              "old": "Cardinality(rules[r] \\ {\"Default\"}) < RuleLimit",
+              "new": "Cardinality(rules[r] \\ {\"Default\"}) <= RuleLimit",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RuleCap"
+        }
+      ]
+    },
+    {
+      "id": "GlacierArchiveJobs",
+      "model": "formal/GlacierArchiveJobs.tla",
+      "config": "formal/GlacierArchiveJobs.cfg",
+      "bounds": "One vault in one Region and an unchanged vault of another Region, two archives, one archive-retrieval and one inventory-retrieval job at a time, three clock values with a job delay and an output hold of one step each, and for every request an independent permission, validity and storage outcome of which at most one refuses.",
+      "properties": [
+        "TypeOK",
+        "RefusalFrame",
+        "OutputOnlyFromHeldJob",
+        "PopulatedVaultKept",
+        "RetrievalNeedsArchive",
+        "JobsKeepTheirCopy",
+        "IdempotentCreate",
+        "InventoryCurrent",
+        "DeletedVaultIsEmpty",
+        "PeerFrame"
+      ],
+      "limits": "The finite model checks that a refused request changes nothing, that job output is given only to a permitted caller for a completed job that is still held, the vault deletion rule and its cleanup, the inventory taken at initiation, the copy an archive job keeps, and the other Region. Validity stands for the tree hash, request members, retrieval policy and simulator limits as one outcome. It abstracts archive bytes, byte ranges, checksums, pagination, the HTTP wire, SQLite and the console, which Go tests and the SDK exercise; it does not prove that the implementation refines it.",
+      "source_scope": [
+        "internal/aws/catalog/glacier_archives.go",
+        "internal/aws/catalog/glacier_archives_test.go",
+        "internal/aws/catalog/services_data.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/protocol.go",
+        "internal/aws/catalog/spec.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/rest_test.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/glacier.json",
+        "internal/aws/glacier_s3_separation_test.go",
+        "internal/server/apidocs/catalog/glacier.json",
+        "internal/server/apidocs/catalog/index.json",
+        "test/e2e/aws_catalog_fixtures.py",
+        "test/e2e/catalog_fixtures/glacier.json",
+        "test/e2e/glacier_archives.py",
+        "tools/console/src/glacier-jobs.jsx",
+        "tools/console/src/glacier-jobs.mjs",
+        "tools/console/src/catalog.jsx",
+        "tools/console/test/glacier-jobs.test.mjs",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "CreateVaultWhenDenied",
+          "edits": [
+            {
+              "old": "made == allowed /\\ durable",
+              "new": "made == TRUE /\\ durable",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalFrame"
+        },
+        {
+          "id": "StoreDeniedUpload",
+          "edits": [
+            {
+              "old": "stored == allowed /\\ valid /\\ durable /\\ vault",
+              "new": "stored == TRUE /\\ valid /\\ durable /\\ vault",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalFrame"
+        },
+        {
+          "id": "StoreInvalidUpload",
+          "edits": [
+            {
+              "old": "stored == allowed /\\ valid /\\ durable /\\ vault",
+              "new": "stored == allowed /\\ TRUE /\\ durable /\\ vault",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalFrame"
+        },
+        {
+          "id": "StoreUploadAfterStorageFailure",
+          "edits": [
+            {
+              "old": "stored == allowed /\\ valid /\\ durable /\\ vault",
+              "new": "stored == allowed /\\ valid /\\ TRUE /\\ vault",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalFrame"
+        },
+        {
+          "id": "DeleteArchiveWhenDenied",
+          "edits": [
+            {
+              "old": "removed == allowed /\\ durable /\\ vault",
+              "new": "removed == TRUE /\\ durable /\\ vault",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalFrame"
+        },
+        {
+          "id": "StartJobWhenDenied",
+          "edits": [
+            {
+              "old": "started == allowed /\\ valid /\\ durable",
+              "new": "started == TRUE /\\ valid /\\ durable",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalFrame"
+        },
+        {
+          "id": "StartJobWithRefusedParameters",
+          "edits": [
+            {
+              "old": "started == allowed /\\ valid /\\ durable",
+              "new": "started == allowed /\\ TRUE /\\ durable",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalFrame"
+        },
+        {
+          "id": "DeleteVaultWhenDenied",
+          "edits": [
+            {
+              "old": "dropped == allowed /\\ durable /\\ vault",
+              "new": "dropped == TRUE /\\ durable /\\ vault",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalFrame"
+        },
+        {
+          "id": "ReadWhenDenied",
+          "edits": [
+            {
+              "old": "readable == allowed /\\ job.kind # \"free\"",
+              "new": "readable == TRUE /\\ job.kind # \"free\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OutputOnlyFromHeldJob"
+        },
+        {
+          "id": "ReadMissingJob",
+          "edits": [
+            {
+              "old": "readable == allowed /\\ job.kind # \"free\"",
+              "new": "readable == allowed /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OutputOnlyFromHeldJob"
+        },
+        {
+          "id": "ReadRunningJob",
+          "edits": [
+            {
+              "old": "job.ready <= now /\\ now < job.ready + Held",
+              "new": "TRUE /\\ now < job.ready + Held",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OutputOnlyFromHeldJob"
+        },
+        {
+          "id": "ReadExpiredJob",
+          "edits": [
+            {
+              "old": "job.ready <= now /\\ now < job.ready + Held",
+              "new": "job.ready <= now /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OutputOnlyFromHeldJob"
+        },
+        {
+          "id": "DeleteVaultHoldingArchives",
+          "edits": [
+            {
+              "old": "durable /\\ vault /\\ archives = {} /\\ ~written",
+              "new": "durable /\\ vault /\\ TRUE /\\ ~written",
+              "count": 1
+            },
+            {
+              "old": "allowed /\\ durable /\\ archives = {} /\\ ~written",
+              "new": "allowed /\\ durable /\\ TRUE /\\ ~written",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PopulatedVaultKept"
+        },
+        {
+          "id": "DeleteVaultBeforeInventory",
+          "edits": [
+            {
+              "old": "durable /\\ vault /\\ archives = {} /\\ ~written",
+              "new": "durable /\\ vault /\\ archives = {} /\\ TRUE",
+              "count": 1
+            },
+            {
+              "old": "allowed /\\ durable /\\ archives = {} /\\ ~written",
+              "new": "allowed /\\ durable /\\ archives = {} /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PopulatedVaultKept"
+        },
+        {
+          "id": "RetrieveMissingArchive",
+          "edits": [
+            {
+              "old": "(kind = \"inventory\" \\/ a \\in archives)",
+              "new": "TRUE",
+              "count": 1
+            },
+            {
+              "old": "(a \\in archives \\/ kind = \"inventory\")",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RetrievalNeedsArchive"
+        },
+        {
+          "id": "DeleteArchiveEmptiesItsJob",
+          "edits": [
+            {
+              "old": "     /\\ UNCHANGED <<vault, inventoried, listed, jobs>>",
+              "new": "     /\\ UNCHANGED <<vault, inventoried, listed>>\n     /\\ jobs' = (IF removed THEN [j \\in Jobs |-> IF a \\in jobs[j].content THEN Free ELSE jobs[j]] ELSE jobs)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "JobsKeepTheirCopy"
+        },
+        {
+          "id": "CreateVaultClearsArchives",
+          "edits": [
+            {
+              "old": "     /\\ UNCHANGED <<archives, written, inventoried, listed, jobs>>",
+              "new": "     /\\ archives' = (IF made THEN {} ELSE archives)\n     /\\ UNCHANGED <<written, inventoried, listed, jobs>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "IdempotentCreate"
+        },
+        {
+          "id": "UploadKeepsInventoryCurrent",
+          "edits": [
+            {
+              "old": "written' = IF stored THEN TRUE ELSE written",
+              "new": "written' = IF stored THEN written ELSE written",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "InventoryCurrent"
+        },
+        {
+          "id": "DeleteArchiveKeepsInventoryCurrent",
+          "edits": [
+            {
+              "old": "written' = IF removed /\\ a \\in archives THEN TRUE ELSE written",
+              "new": "written' = IF removed /\\ a \\in archives THEN written ELSE written",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "InventoryCurrent"
+        },
+        {
+          "id": "InventoryJobKeepsOldList",
+          "edits": [
+            {
+              "old": "listed' = IF started /\\ kind = \"inventory\" THEN archives ELSE listed",
+              "new": "listed' = IF started /\\ kind = \"inventory\" THEN listed ELSE listed",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "InventoryCurrent"
+        },
+        {
+          "id": "UploadWithoutVault",
+          "edits": [
+            {
+              "old": "stored == allowed /\\ valid /\\ durable /\\ vault",
+              "new": "stored == allowed /\\ valid /\\ durable /\\ TRUE",
+              "count": 1
+            },
+            {
+              "old": "uploadSaid == vault /\\ allowed",
+              "new": "uploadSaid == TRUE /\\ allowed",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeletedVaultIsEmpty"
+        },
+        {
+          "id": "DeleteVaultKeepsItsJobs",
+          "edits": [
+            {
+              "old": "jobs' = IF dropped THEN [j \\in Jobs |-> Free] ELSE jobs",
+              "new": "jobs' = IF dropped THEN jobs ELSE jobs",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeletedVaultIsEmpty"
+        },
+        {
+          "id": "DeleteVaultKeepsItsInventoryDate",
+          "edits": [
+            {
+              "old": "inventoried' = IF dropped THEN FALSE ELSE inventoried",
+              "new": "inventoried' = IF dropped THEN inventoried ELSE inventoried",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeletedVaultIsEmpty"
+        },
+        {
+          "id": "WriteReachesPeerRegion",
+          "edits": [
+            {
+              "old": "  /\\ UNCHANGED <<now, peer>>",
+              "new": "  /\\ UNCHANGED now /\\ peer' = [peer EXCEPT !.archives = {}]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PeerFrame"
+        }
+      ]
+    },
+    {
+      "id": "PrivateCALifecycle",
+      "model": "formal/PrivateCALifecycle.tla",
+      "config": "formal/PrivateCALifecycle.cfg",
+      "bounds": "One ROOT or SUBORDINATE certificate authority, fresh or stored by a version that generated no key, with two certificate serial numbers. Create, issue with each of the three templates, import of five kinds of presented certificate, revoke, status change and delete, each with three authorization decisions and a storage outcome; issuance also varies whether the request carries the authority key and whether its signature verifies.",
+      "properties": [
+        "TypeOK",
+        "ActiveIssuer",
+        "RootSelfIssue",
+        "ProvenRequester",
+        "UniqueSerials",
+        "ActiveOwnsCertificate",
+        "RevokedStays",
+        "RevokedWereIssued",
+        "RevokeFrame",
+        "DeleteRemovesKey",
+        "DeleteOnlyInactive",
+        "LegacyNeverSigns",
+        "RefusalFrame"
+      ],
+      "limits": "The finite model checks which states may sign, how an authority becomes ACTIVE, refusal without change, the permanence of a revocation mark and removal of the key with the authority. It abstracts X.509 encoding, signatures, chain verification, validity periods, expiry, idempotency tokens, the certificate budget, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script and the console helper test exercise.",
+      "source_scope": [
+        "internal/aws/catalog/acmpca_pki.go",
+        "internal/aws/catalog/acmpca_pki_test.go",
+        "internal/aws/catalog/services_security.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/acm-pca.json",
+        "internal/server/apidocs/catalog/index.json",
+        "test/e2e/catalog_fixtures/acm-pca.json",
+        "test/e2e/acmpca_local_pki.py",
+        "test/console/private-ca.test.mjs",
+        "tools/console/src/private-ca.jsx",
+        "tools/console/src/private-ca.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "IssueWhilePending",
+          "edits": [
+            {
+              "old": "ELSE status=\"active\"",
+              "new": "ELSE status \\in {\"active\",\"pending\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ActiveIssuer"
+        },
+        {
+          "id": "IssueWhileDisabled",
+          "edits": [
+            {
+              "old": "ELSE status=\"active\"",
+              "new": "ELSE status \\in {\"active\",\"disabled\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ActiveIssuer"
+        },
+        {
+          "id": "RootTemplateOnSubordinate",
+          "edits": [
+            {
+              "old": "THEN kind=\"root\" /\\ status=\"pending\" /\\ installed=\"none\" /\\ own",
+              "new": "THEN status=\"pending\" /\\ installed=\"none\" /\\ own",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RootSelfIssue"
+        },
+        {
+          "id": "RootTemplateAfterImport",
+          "edits": [
+            {
+              "old": "THEN kind=\"root\" /\\ status=\"pending\" /\\ installed=\"none\" /\\ own",
+              "new": "THEN kind=\"root\" /\\ own",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RootSelfIssue"
+        },
+        {
+          "id": "RootTemplateForOtherKey",
+          "edits": [
+            {
+              "old": "THEN kind=\"root\" /\\ status=\"pending\" /\\ installed=\"none\" /\\ own",
+              "new": "THEN kind=\"root\" /\\ status=\"pending\" /\\ installed=\"none\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RootSelfIssue"
+        },
+        {
+          "id": "SignUnprovenRequest",
+          "edits": [
+            {
+              "old": "/\\ key=\"held\" /\\ proven /\\ n \\notin Issued",
+              "new": "/\\ key=\"held\" /\\ n \\notin Issued",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ProvenRequester"
+        },
+        {
+          "id": "ReuseSerialNumber",
+          "edits": [
+            {
+              "old": "/\\ key=\"held\" /\\ proven /\\ n \\notin Issued",
+              "new": "/\\ key=\"held\" /\\ proven",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UniqueSerials"
+        },
+        {
+          "id": "LegacyAuthoritySigns",
+          "edits": [
+            {
+              "old": "/\\ key=\"held\" /\\ proven /\\ n \\notin Issued",
+              "new": "/\\ proven /\\ n \\notin Issued",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "LegacyNeverSigns"
+        },
+        {
+          "id": "ImportOtherKey",
+          "edits": [
+            {
+              "old": "/\\ p=IF kind=\"root\" THEN \"ownSelfSigned\" ELSE \"ownChained\"",
+              "new": "/\\ p \\in {IF kind=\"root\" THEN \"ownSelfSigned\" ELSE \"ownChained\", \"otherKey\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ActiveOwnsCertificate"
+        },
+        {
+          "id": "ImportUnverifiedChain",
+          "edits": [
+            {
+              "old": "/\\ p=IF kind=\"root\" THEN \"ownSelfSigned\" ELSE \"ownChained\"",
+              "new": "/\\ p \\in {IF kind=\"root\" THEN \"ownSelfSigned\" ELSE \"ownChained\", \"ownUnverified\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ActiveOwnsCertificate"
+        },
+        {
+          "id": "ImportNonAuthorityCertificate",
+          "edits": [
+            {
+              "old": "/\\ p=IF kind=\"root\" THEN \"ownSelfSigned\" ELSE \"ownChained\"",
+              "new": "/\\ p \\in {IF kind=\"root\" THEN \"ownSelfSigned\" ELSE \"ownChained\", \"notAuthority\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ActiveOwnsCertificate"
+        },
+        {
+          "id": "ImportSelfSignedAsSubordinate",
+          "edits": [
+            {
+              "old": "/\\ p=IF kind=\"root\" THEN \"ownSelfSigned\" ELSE \"ownChained\"",
+              "new": "/\\ p=IF kind=\"root\" THEN \"ownSelfSigned\" ELSE \"ownSelfSigned\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ActiveOwnsCertificate"
+        },
+        {
+          "id": "ImportWithoutKey",
+          "edits": [
+            {
+              "old": "/\\ key=\"held\" /\\ status=\"pending\" /\\ installed=\"none\"",
+              "new": "/\\ status=\"pending\" /\\ installed=\"none\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "LegacyNeverSigns"
+        },
+        {
+          "id": "ActivateWithoutCertificate",
+          "edits": [
+            {
+              "old": "CanSet(next) == status \\in {\"active\",\"disabled\"} /\\ next # status",
+              "new": "CanSet(next) == status \\in {\"pending\",\"active\",\"disabled\"} /\\ next # status",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ActiveOwnsCertificate"
+        },
+        {
+          "id": "RevokeUnissuedSerial",
+          "edits": [
+            {
+              "old": "/\\ \\E c \\in certs : c.serial=n /\\ c.template \\in {\"subordinate\",\"endEntity\"}",
+              "new": "/\\ n \\in Serials",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RevokedWereIssued"
+        },
+        {
+          "id": "RevokeRootCertificate",
+          "edits": [
+            {
+              "old": "c.serial=n /\\ c.template \\in {\"subordinate\",\"endEntity\"}",
+              "new": "c.serial=n /\\ c.template \\in Templates",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RevokedWereIssued"
+        },
+        {
+          "id": "RevokeWhileDisabled",
+          "edits": [
+            {
+              "old": "/\\ status=\"active\" /\\ n \\notin revoked",
+              "new": "/\\ status \\in {\"active\",\"disabled\"} /\\ n \\notin revoked",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RevokeFrame"
+        },
+        {
+          "id": "RevokeTwice",
+          "edits": [
+            {
+              "old": "/\\ status=\"active\" /\\ n \\notin revoked",
+              "new": "/\\ status=\"active\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RevokeFrame"
+        },
+        {
+          "id": "ForgetRevocationOnStatusChange",
+          "edits": [
+            {
+              "old": "/\\ UNCHANGED <<key,installed,certs,revoked,marked>>",
+              "new": "/\\ UNCHANGED <<key,installed,certs,marked>> /\\ revoked'=IF doUpdate THEN {} ELSE revoked",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RevokedStays"
+        },
+        {
+          "id": "KeepKeyAfterDelete",
+          "edits": [
+            {
+              "old": "/\\ key'=IF doDelete THEN \"none\" ELSE key",
+              "new": "/\\ key'=key",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeleteRemovesKey"
+        },
+        {
+          "id": "KeepCertificatesAfterDelete",
+          "edits": [
+            {
+              "old": "/\\ certs'=IF doDelete THEN {} ELSE certs",
+              "new": "/\\ certs'=certs",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeleteRemovesKey"
+        },
+        {
+          "id": "DeleteActiveAuthority",
+          "edits": [
+            {
+              "old": "CanDelete == status \\in {\"pending\",\"disabled\"}",
+              "new": "CanDelete == status \\in {\"pending\",\"active\",\"disabled\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeleteOnlyInactive"
+        },
+        {
+          "id": "CreateUnsupportedConfiguration",
+          "edits": [
+            {
+              "old": "doCreate == d=\"allow\" /\\ supported /\\ durable",
+              "new": "doCreate == d=\"allow\" /\\ durable",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalFrame"
+        },
+        {
+          "id": "IssueAfterExplicitDeny",
+          "edits": [
+            {
+              "old": "doIssue == d=\"allow\"",
+              "new": "doIssue == d # \"implicit\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalFrame"
+        },
+        {
+          "id": "ImportOnImplicitDeny",
+          "edits": [
+            {
+              "old": "doImport == d=\"allow\"",
+              "new": "doImport == d # \"deny\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalFrame"
+        },
+        {
+          "id": "RevokeAfterStorageFailure",
+          "edits": [
+            {
+              "old": "doRevoke == d=\"allow\" /\\ durable",
+              "new": "doRevoke == d=\"allow\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalFrame"
+        },
+        {
+          "id": "UpdateAfterExplicitDeny",
+          "edits": [
+            {
+              "old": "doUpdate == d=\"allow\"",
+              "new": "doUpdate == d # \"implicit\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalFrame"
+        },
+        {
+          "id": "DeleteOnImplicitDeny",
+          "edits": [
+            {
+              "old": "doDelete == d=\"allow\"",
+              "new": "doDelete == d # \"deny\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalFrame"
+        }
+      ]
+    },
+    {
+      "id": "DSQLClusterPeering",
+      "model": "formal/DSQLClusterPeering.tla",
+      "config": "formal/DSQLClusterPeering.cfg",
+      "bounds": "Two clusters of one account in two Regions with two candidate witness Regions, the resource policy of one of them with versions up to two, one permit decision and one rule decision for every request, and the clock steps that settle or remove a cluster.",
+      "properties": [
+        "TypeOK",
+        "ProtectedNeverDeleted",
+        "MutualActive",
+        "RefusedFrame",
+        "StaleFrame",
+        "VersionMonotonic",
+        "PolicyNeedsCluster"
+      ],
+      "limits": "The finite model checks deletion protection, mutual peering, paired deletion, unchanged state after a refused request, policy version conflicts and removal of the policy with its cluster. It abstracts single-Region clusters, encryption and KMS, tags, client tokens, the lockout check, the HTTP wire, SQLite, the length of a clock step and the console. Native tests and SDK scripts exercise the wire and storage; the console panel has a unit test for its request helpers.",
+      "source_scope": [
+        "internal/aws/catalog/dsql_cluster.go",
+        "internal/aws/catalog/dsql_policy.go",
+        "internal/aws/catalog/dsql_cluster_test.go",
+        "internal/aws/catalog/services_data.go",
+        "internal/aws/catalog/services_data_test.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/dsql.json",
+        "internal/aws/kms_catalog_key.go",
+        "internal/aws/kms_catalog_key_test.go",
+        "internal/server/server.go",
+        "internal/server/dsql_kms_composition_test.go",
+        "internal/server/apidocs/catalog/dsql.json",
+        "internal/server/apidocs/catalog/index.json",
+        "test/e2e/dsql_clusters.py",
+        "test/e2e/catalog_fixtures/dsql.json",
+        "tools/console/src/dsql-cluster.jsx",
+        "tools/console/src/dsql-cluster.mjs",
+        "tools/console/src/catalog.jsx",
+        "tools/console/test/dsql-cluster.test.mjs",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "DeleteProtectedCluster",
+          "edits": [
+            {
+              "old": "unprotected == ~c[k].protected",
+              "new": "unprotected == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ProtectedNeverDeleted"
+        },
+        {
+          "id": "LeaveWithoutThePeer",
+          "edits": [
+            {
+              "old": "BothWait == c[\"a\"].status=\"PENDING_DELETE\" /\\ c[\"b\"].status=\"PENDING_DELETE\"",
+              "new": "BothWait == c[\"a\"].status=\"PENDING_DELETE\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ProtectedNeverDeleted"
+        },
+        {
+          "id": "ApplyDeniedRequest",
+          "edits": [
+            {
+              "old": "Apply(permit,valid) == permit /\\ valid",
+              "new": "Apply(permit,valid) == valid",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "ApplyInvalidRequest",
+          "edits": [
+            {
+              "old": "Apply(permit,valid) == permit /\\ valid",
+              "new": "Apply(permit,valid) == permit",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "CompleteOneSidedPeering",
+          "edits": [
+            {
+              "old": "mutual == c[o].names",
+              "new": "mutual == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "MutualActive"
+        },
+        {
+          "id": "PeerAcrossWitnesses",
+          "edits": [
+            {
+              "old": "sameWitness == c[o].witness=c[k].witness",
+              "new": "sameWitness == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "MutualActive"
+        },
+        {
+          "id": "RewitnessAfterPeering",
+          "edits": [
+            {
+              "old": "valid == settable /\\ agrees",
+              "new": "valid == c[k].status \\in {\"PENDING_SETUP\",\"ACTIVE\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "MutualActive"
+        },
+        {
+          "id": "UnnameAfterPeering",
+          "edits": [
+            {
+              "old": "valid == waiting /\\ c[k].names",
+              "new": "valid == c[k].names",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "MutualActive"
+        },
+        {
+          "id": "UpdateDuringDeletion",
+          "edits": [
+            {
+              "old": "LET valid == c[k].status \\in {\"ACTIVE\",\"PENDING_SETUP\"}",
+              "new": "LET valid == c[k].status \\in {\"ACTIVE\",\"PENDING_SETUP\",\"PENDING_DELETE\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "MutualActive"
+        },
+        {
+          "id": "DeletePeerAlone",
+          "edits": [
+            {
+              "old": "[] s=\"ACTIVE\" -> [c EXCEPT ![k].status=\"PENDING_DELETE\"]",
+              "new": "[] s=\"ACTIVE\" -> [c EXCEPT ![k].status=\"DELETING\"]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "MutualActive"
+        },
+        {
+          "id": "AcceptStalePut",
+          "edits": [
+            {
+              "old": "current == ~isStale",
+              "new": "current == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StaleFrame"
+        },
+        {
+          "id": "AcceptStaleDrop",
+          "edits": [
+            {
+              "old": "matching == ~isStale",
+              "new": "matching == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StaleFrame"
+        },
+        {
+          "id": "ResetVersionOnDrop",
+          "edits": [
+            {
+              "old": "next == [policy EXCEPT !.present=FALSE]",
+              "new": "next == NoPolicy",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "VersionMonotonic"
+        },
+        {
+          "id": "KeepPolicyOfRemovedCluster",
+          "edits": [
+            {
+              "old": "IF k=\"a\" /\\ c[k].status=\"DELETING\" THEN NoPolicy ELSE policy",
+              "new": "policy",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PolicyNeedsCluster"
+        },
+        {
+          "id": "PutWithoutCluster",
+          "edits": [
+            {
+              "old": "valid == Exists /\\ current /\\ policy.version < MaxVersion",
+              "new": "valid == current /\\ policy.version < MaxVersion",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PolicyNeedsCluster"
+        }
+      ]
+    },
+    {
       "id": "DlmScheduleEvaluation",
       "model": "formal/DlmScheduleEvaluation.tla",
       "config": "formal/DlmScheduleEvaluation.cfg",
