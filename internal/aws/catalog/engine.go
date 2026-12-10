@@ -100,6 +100,7 @@ type Engine struct {
 	kinesisCursorKey [32]byte
 	cePageKey        [32]byte
 	waPageKey        [32]byte
+	bkPageKey        [32]byte
 	spCatalog        *SavingsPlansCatalog
 	spDigest         string
 	ownedPrivateRDS  privateRDSLifecycle // installed only by trusted native composition
@@ -230,6 +231,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == erModel {
 			if _, err := db.Exec(erSchemaSQL); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == "backup" {
+			if err := e.initBackup(); err != nil {
 				return nil, err
 			}
 		}
@@ -970,6 +976,14 @@ func (b *binding) status(code, kind string) int {
 	}
 	// The Recovery Cluster API reference documents every modeled client error as HTTP 400.
 	if b.spec.Model == arcClusterModel && code == "AccessDeniedException" {
+		return http.StatusBadRequest
+	}
+	// The AWS Backup API reference documents every modeled exception as
+	// HTTP 400 except ServiceUnavailableException (HTTP 500).
+	if b.spec.Model == "backup" && kind != "denied" && kind != "internal" {
+		if code == "ServiceUnavailableException" {
+			return http.StatusInternalServerError
+		}
 		return http.StatusBadRequest
 	}
 	if (b.spec.Model == "service-quotas" || b.spec.Model == "organizations") && code == "AccessDeniedException" {

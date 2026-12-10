@@ -1552,7 +1552,7 @@ func (q *request) beginMutation() (*sql.Tx, error) {
 	if q.pcsAssociationMutation() && q.ctx != nil {
 		return q.e.store.db.BeginTx(q.ctx, nil)
 	}
-	if q.b.spec.Model == "wellarchitected" || q.b.spec.Model == "verifiedpermissions" || q.b.spec.Model == "resource-groups" || q.b.spec.Model == "kafka" || q.b.spec.Model == "mq" || q.b.spec.Model == "servicediscovery" || q.b.spec.Model == "kinesisvideo" || q.b.spec.Model == "cloud9" || q.b.spec.Model == "cur" || q.b.spec.Model == "budgets" || q.b.spec.Model == "mgh" || q.b.spec.Model == "timestream-write" || q.b.spec.Model == "account" || q.b.spec.Model == "savingsplans" || q.b.spec.Model == "b2bi" || q.b.spec.Model == erModel || q.b.spec.Model == "cloudsearch" || q.b.spec.Model == "apprunner" || q.b.spec.Model == "firehose" || q.b.spec.Model == "kinesis" || q.b.spec.Model == "dataexchange" || q.b.spec.Model == "billingconductor" || q.b.spec.Model == "dsql" || q.arcModel() {
+	if q.b.spec.Model == "wellarchitected" || q.b.spec.Model == "backup" || q.b.spec.Model == "verifiedpermissions" || q.b.spec.Model == "resource-groups" || q.b.spec.Model == "kafka" || q.b.spec.Model == "mq" || q.b.spec.Model == "servicediscovery" || q.b.spec.Model == "kinesisvideo" || q.b.spec.Model == "cloud9" || q.b.spec.Model == "cur" || q.b.spec.Model == "budgets" || q.b.spec.Model == "mgh" || q.b.spec.Model == "timestream-write" || q.b.spec.Model == "account" || q.b.spec.Model == "savingsplans" || q.b.spec.Model == "b2bi" || q.b.spec.Model == erModel || q.b.spec.Model == "cloudsearch" || q.b.spec.Model == "apprunner" || q.b.spec.Model == "firehose" || q.b.spec.Model == "kinesis" || q.b.spec.Model == "dataexchange" || q.b.spec.Model == "billingconductor" || q.b.spec.Model == "dsql" || q.arcModel() {
 		return q.e.store.db.BeginTx(q.ctx, nil)
 	}
 	return q.e.store.db.Begin()
@@ -1573,7 +1573,7 @@ func (q *request) commitMutation(tx *sql.Tx) error {
 		return err
 	}
 	switch q.b.spec.Model {
-	case "kafka", "mq", "wellarchitected", "verifiedpermissions", "account", "savingsplans", "b2bi", erModel, "apprunner", "servicediscovery", "cur", "budgets", "mgh", "timestream-write", "timestream-query", "firehose", "kinesis", "dataexchange", "billingconductor", "dsql", arcConfigModel, arcClusterModel:
+	case "kafka", "mq", "wellarchitected", "backup", "verifiedpermissions", "account", "savingsplans", "b2bi", erModel, "apprunner", "servicediscovery", "cur", "budgets", "mgh", "timestream-write", "timestream-query", "firehose", "kinesis", "dataexchange", "billingconductor", "dsql", arcConfigModel, arcClusterModel:
 		if err := q.ctx.Err(); err != nil {
 			return err
 		}
@@ -2098,6 +2098,15 @@ func (q *request) tagged() (row, error) {
 	if found.Region != q.region {
 		// Tagging stays inside the request's regional scope, like reads.
 		return row{}, &fault{kind: "notfound", message: "The resource " + arn + " does not exist."}
+	}
+	if q.b.spec.Model == "backup" && found.Kind == "recoveryPoint" {
+		live, err := bkLive(found.Document, q.now())
+		if err != nil {
+			return row{}, err
+		}
+		if !live {
+			return row{}, &fault{kind: "notfound", message: "The resource " + arn + " does not exist."}
+		}
 	}
 	if q.b.spec.Model == "apprunner" && found.Kind == "service" {
 		var gone bool

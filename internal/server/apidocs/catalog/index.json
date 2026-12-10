@@ -135,7 +135,7 @@
  {
   "model": "backup",
   "official": 108,
-  "operations": 17,
+  "operations": 39,
   "protocol": "rest-json",
   "title": "AWS Backup"
  },
