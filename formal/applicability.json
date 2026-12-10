@@ -13,33 +13,33 @@
       "path": "README.md",
       "sha256": "ea37b7cb89fce5cb0368617c17d0d17500b4bdc39b464a11c5bd5068f393503b",
       "disposition": "documentation",
-      "reason": "Documents the Glue visual job run scope, limits, IAM and S3 access rules, and the regenerated catalog table.",
+      "reason": "Documents the Glue visual job run scope, limits, IAM (iam:PassRole and job role S3 access) rules, and the regenerated catalog table.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "f34588b591618977befec569c0814eb5010bde6aa9b81093729425735c50490d",
+      "sha256": "44622e63927b5590346a91bce81b2ee80bec837af94f348054b74c10dafeab41",
       "disposition": "documentation",
-      "reason": "Documents the Glue visual job run scope, limits, IAM and S3 access rules, and the regenerated catalog table.",
+      "reason": "Documents the Glue visual job run scope, limits, IAM (iam:PassRole and job role S3 access) rules, and the regenerated catalog table.",
       "models": []
     },
     {
       "path": "docs/aws-glue.md",
-      "sha256": "dacf9a30bc59699d16dd1c539a240733905307ee88482e1ba4dcc4e418261b13",
+      "sha256": "c916b0fb598a43361b62fc43ff92adf575e1cc71c7b2fa5d7cd218cfcce1461c",
       "disposition": "documentation",
-      "reason": "Documents the Glue visual job run scope, limits, IAM and S3 access rules, and the regenerated catalog table.",
+      "reason": "Documents the Glue visual job run scope, limits, IAM (iam:PassRole and job role S3 access) rules, and the regenerated catalog table.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
       "sha256": "796c0fbb6a493068903a98a381683c1e8332a18f6ef1814747ca053bfbabd8e9",
       "disposition": "documentation",
-      "reason": "Documents the Glue visual job run scope, limits, IAM and S3 access rules, and the regenerated catalog table.",
+      "reason": "Documents the Glue visual job run scope, limits, IAM (iam:PassRole and job role S3 access) rules, and the regenerated catalog table.",
       "models": []
     },
     {
       "path": "formal/GlueVisualJobRun.cfg",
-      "sha256": "ef7ddb82287dae9a20e53444821007efa7966661aead984e033212f534ec0d32",
+      "sha256": "84b27f36a1609281d7b81b1a399e7d43db913678cd60465313ecbffe7d4328f3",
       "disposition": "modeled",
       "reason": "Invariant list of the Glue visual job run model; it equals the registry properties.",
       "models": [
@@ -48,53 +48,53 @@
           "properties": [
             "TypeOK",
             "DeniedStartFrame",
+            "DeniedNoLookup",
             "RefusedStartFrame",
             "SuccessWritesOneObject",
             "FailedRunWritesNothing",
-            "RunRegion",
             "RunsFollowJob",
             "HistoryCap",
-            "ReadRetention"
+            "CreateNeedsPassRole"
           ],
-          "limits": "The finite model checks that a denied or refused StartJobRun reads and writes nothing, that a run which fails writes no output and one that succeeds writes exactly one, that runs stay in the Region they were requested in and follow their job incarnation, that the per-job run cap holds, and that GetJobRun and GetJobRuns hide runs older than one retention period. It abstracts CSV parsing, the mapping, IAM policy evaluation, S3 and SQLite, which the Go tests and the SDK script exercise; bounded model checking is not a proof of the implementation."
+          "limits": "The finite model checks that a denied StartJobRun looks nothing up, reads nothing and writes nothing, that a refused start changes nothing, that a run which fails writes no output and one that succeeds writes exactly one, that runs follow their job incarnation, that the per-job run cap holds, and that a CreateJob refused for iam:PassRole stores no job. It does not check Region scoping or the 365-day retention, which only the Go tests cover, and it abstracts CSV parsing, the mapping, IAM policy evaluation, S3 and SQLite; bounded model checking is not a proof of the implementation."
         }
       ]
     },
     {
       "path": "formal/GlueVisualJobRun.tla",
-      "sha256": "a4dd3e5ec08d1971c4ac2d19b16a39312191177b90f507b11f7946661b60f8f6",
+      "sha256": "57d8b779bad63b14bba4f31aa08c5f93cacc0afd3aa094529316c00acdb3a609",
       "disposition": "modeled",
-      "reason": "The Glue visual job run model: denial, refusal, failure and success frames, Region fidelity, job incarnation, history cap and retention.",
+      "reason": "The Glue visual job run model: iam:PassRole gate on CreateJob, denied starts that look nothing up, refusal, failure and success frames, job incarnation and the history cap.",
       "models": [
         {
           "id": "GlueVisualJobRun",
           "properties": [
             "TypeOK",
             "DeniedStartFrame",
+            "DeniedNoLookup",
             "RefusedStartFrame",
             "SuccessWritesOneObject",
             "FailedRunWritesNothing",
-            "RunRegion",
             "RunsFollowJob",
             "HistoryCap",
-            "ReadRetention"
+            "CreateNeedsPassRole"
           ],
-          "limits": "The finite model checks that a denied or refused StartJobRun reads and writes nothing, that a run which fails writes no output and one that succeeds writes exactly one, that runs stay in the Region they were requested in and follow their job incarnation, that the per-job run cap holds, and that GetJobRun and GetJobRuns hide runs older than one retention period. It abstracts CSV parsing, the mapping, IAM policy evaluation, S3 and SQLite, which the Go tests and the SDK script exercise; bounded model checking is not a proof of the implementation."
+          "limits": "The finite model checks that a denied StartJobRun looks nothing up, reads nothing and writes nothing, that a refused start changes nothing, that a run which fails writes no output and one that succeeds writes exactly one, that runs follow their job incarnation, that the per-job run cap holds, and that a CreateJob refused for iam:PassRole stores no job. It does not check Region scoping or the 365-day retention, which only the Go tests cover, and it abstracts CSV parsing, the mapping, IAM policy evaluation, S3 and SQLite; bounded model checking is not a proof of the implementation."
         }
       ]
     },
     {
       "path": "formal/models.json",
-      "sha256": "4fbce0ecfaf6749f82569de43d5d3704b1a52896247997ccc7603f665d4b6d03",
+      "sha256": "2a33fb9da12fac6c4c6ec01e5d1e866ec46fbb0cd5386e3fb9837b1fa705fe3b",
       "disposition": "formal-infrastructure",
-      "reason": "Registers GlueVisualJobRun with its properties, limits, scope and nine mutants.",
+      "reason": "Registers GlueVisualJobRun with its properties, limits, scope and eight mutants.",
       "models": []
     },
     {
       "path": "internal/aws/catalog/engine.go",
       "sha256": "18b4f9d88fc1639fa24bf66dccb8b5e54a8386f7ea92425ff8a61430537bf102",
       "disposition": "modeled",
-      "reason": "Implements, binds, tests or fixes the Glue visual job run (StartJobRun, GetJobRun, GetJobRuns): authorization before any read, refusals without side effects, FAILED runs that write nothing, Region and job incarnation scoping, the history cap and the 365-day retention on read.",
+      "reason": "Implements, binds, tests or fixes the Glue visual job run (StartJobRun, GetJobRun, GetJobRuns) and the iam:PassRole check of CreateJob and UpdateJob: authorization before any lookup, refusals without side effects, FAILED runs that write nothing, Region and job incarnation scoping, the history cap and the 365-day retention on read.",
       "models": [
         {
           "id": "CatalogResourceLifecycle",
@@ -823,84 +823,84 @@
           "properties": [
             "TypeOK",
             "DeniedStartFrame",
+            "DeniedNoLookup",
             "RefusedStartFrame",
             "SuccessWritesOneObject",
             "FailedRunWritesNothing",
-            "RunRegion",
             "RunsFollowJob",
             "HistoryCap",
-            "ReadRetention"
+            "CreateNeedsPassRole"
           ],
-          "limits": "The finite model checks that a denied or refused StartJobRun reads and writes nothing, that a run which fails writes no output and one that succeeds writes exactly one, that runs stay in the Region they were requested in and follow their job incarnation, that the per-job run cap holds, and that GetJobRun and GetJobRuns hide runs older than one retention period. It abstracts CSV parsing, the mapping, IAM policy evaluation, S3 and SQLite, which the Go tests and the SDK script exercise; bounded model checking is not a proof of the implementation."
+          "limits": "The finite model checks that a denied StartJobRun looks nothing up, reads nothing and writes nothing, that a refused start changes nothing, that a run which fails writes no output and one that succeeds writes exactly one, that runs follow their job incarnation, that the per-job run cap holds, and that a CreateJob refused for iam:PassRole stores no job. It does not check Region scoping or the 365-day retention, which only the Go tests cover, and it abstracts CSV parsing, the mapping, IAM policy evaluation, S3 and SQLite; bounded model checking is not a proof of the implementation."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/glue_jobrun.go",
-      "sha256": "ba188f1b6c48a9f400f3462568d968033c0b9833599675e30cda76b53df8e80c",
+      "sha256": "b2aa6869c46bab96b5a51f0c1dfde647c5450996e457fa75c0e37977f6e47aec",
       "disposition": "modeled",
-      "reason": "Implements, binds, tests or fixes the Glue visual job run (StartJobRun, GetJobRun, GetJobRuns): authorization before any read, refusals without side effects, FAILED runs that write nothing, Region and job incarnation scoping, the history cap and the 365-day retention on read.",
+      "reason": "Implements, binds, tests or fixes the Glue visual job run (StartJobRun, GetJobRun, GetJobRuns) and the iam:PassRole check of CreateJob and UpdateJob: authorization before any lookup, refusals without side effects, FAILED runs that write nothing, Region and job incarnation scoping, the history cap and the 365-day retention on read.",
       "models": [
         {
           "id": "GlueVisualJobRun",
           "properties": [
             "TypeOK",
             "DeniedStartFrame",
+            "DeniedNoLookup",
             "RefusedStartFrame",
             "SuccessWritesOneObject",
             "FailedRunWritesNothing",
-            "RunRegion",
             "RunsFollowJob",
             "HistoryCap",
-            "ReadRetention"
+            "CreateNeedsPassRole"
           ],
-          "limits": "The finite model checks that a denied or refused StartJobRun reads and writes nothing, that a run which fails writes no output and one that succeeds writes exactly one, that runs stay in the Region they were requested in and follow their job incarnation, that the per-job run cap holds, and that GetJobRun and GetJobRuns hide runs older than one retention period. It abstracts CSV parsing, the mapping, IAM policy evaluation, S3 and SQLite, which the Go tests and the SDK script exercise; bounded model checking is not a proof of the implementation."
+          "limits": "The finite model checks that a denied StartJobRun looks nothing up, reads nothing and writes nothing, that a refused start changes nothing, that a run which fails writes no output and one that succeeds writes exactly one, that runs follow their job incarnation, that the per-job run cap holds, and that a CreateJob refused for iam:PassRole stores no job. It does not check Region scoping or the 365-day retention, which only the Go tests cover, and it abstracts CSV parsing, the mapping, IAM policy evaluation, S3 and SQLite; bounded model checking is not a proof of the implementation."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/glue_jobrun_boundaries_test.go",
-      "sha256": "28e8478d004f9ea5db841ca6b685a407adf44c2fa3a519c23a52de6125eb46fb",
+      "sha256": "2d1664a97f40aae192ffcd6f16e47cbd8d4b30e160acb563e90daea522664b14",
       "disposition": "modeled",
-      "reason": "Implements, binds, tests or fixes the Glue visual job run (StartJobRun, GetJobRun, GetJobRuns): authorization before any read, refusals without side effects, FAILED runs that write nothing, Region and job incarnation scoping, the history cap and the 365-day retention on read.",
+      "reason": "Implements, binds, tests or fixes the Glue visual job run (StartJobRun, GetJobRun, GetJobRuns) and the iam:PassRole check of CreateJob and UpdateJob: authorization before any lookup, refusals without side effects, FAILED runs that write nothing, Region and job incarnation scoping, the history cap and the 365-day retention on read.",
       "models": [
         {
           "id": "GlueVisualJobRun",
           "properties": [
             "TypeOK",
             "DeniedStartFrame",
+            "DeniedNoLookup",
             "RefusedStartFrame",
             "SuccessWritesOneObject",
             "FailedRunWritesNothing",
-            "RunRegion",
             "RunsFollowJob",
             "HistoryCap",
-            "ReadRetention"
+            "CreateNeedsPassRole"
           ],
-          "limits": "The finite model checks that a denied or refused StartJobRun reads and writes nothing, that a run which fails writes no output and one that succeeds writes exactly one, that runs stay in the Region they were requested in and follow their job incarnation, that the per-job run cap holds, and that GetJobRun and GetJobRuns hide runs older than one retention period. It abstracts CSV parsing, the mapping, IAM policy evaluation, S3 and SQLite, which the Go tests and the SDK script exercise; bounded model checking is not a proof of the implementation."
+          "limits": "The finite model checks that a denied StartJobRun looks nothing up, reads nothing and writes nothing, that a refused start changes nothing, that a run which fails writes no output and one that succeeds writes exactly one, that runs follow their job incarnation, that the per-job run cap holds, and that a CreateJob refused for iam:PassRole stores no job. It does not check Region scoping or the 365-day retention, which only the Go tests cover, and it abstracts CSV parsing, the mapping, IAM policy evaluation, S3 and SQLite; bounded model checking is not a proof of the implementation."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/glue_jobrun_test.go",
-      "sha256": "470d0148aa655c10f8a04035806aeac425e0d696a85dd4215c547ea70a06968a",
+      "sha256": "749e6bac194b9ad6c28850f21a0d935078d30bcab32f3a20d4840a44db19a846",
       "disposition": "modeled",
-      "reason": "Implements, binds, tests or fixes the Glue visual job run (StartJobRun, GetJobRun, GetJobRuns): authorization before any read, refusals without side effects, FAILED runs that write nothing, Region and job incarnation scoping, the history cap and the 365-day retention on read.",
+      "reason": "Implements, binds, tests or fixes the Glue visual job run (StartJobRun, GetJobRun, GetJobRuns) and the iam:PassRole check of CreateJob and UpdateJob: authorization before any lookup, refusals without side effects, FAILED runs that write nothing, Region and job incarnation scoping, the history cap and the 365-day retention on read.",
       "models": [
         {
           "id": "GlueVisualJobRun",
           "properties": [
             "TypeOK",
             "DeniedStartFrame",
+            "DeniedNoLookup",
             "RefusedStartFrame",
             "SuccessWritesOneObject",
             "FailedRunWritesNothing",
-            "RunRegion",
             "RunsFollowJob",
             "HistoryCap",
-            "ReadRetention"
+            "CreateNeedsPassRole"
           ],
-          "limits": "The finite model checks that a denied or refused StartJobRun reads and writes nothing, that a run which fails writes no output and one that succeeds writes exactly one, that runs stay in the Region they were requested in and follow their job incarnation, that the per-job run cap holds, and that GetJobRun and GetJobRuns hide runs older than one retention period. It abstracts CSV parsing, the mapping, IAM policy evaluation, S3 and SQLite, which the Go tests and the SDK script exercise; bounded model checking is not a proof of the implementation."
+          "limits": "The finite model checks that a denied StartJobRun looks nothing up, reads nothing and writes nothing, that a refused start changes nothing, that a run which fails writes no output and one that succeeds writes exactly one, that runs follow their job incarnation, that the per-job run cap holds, and that a CreateJob refused for iam:PassRole stores no job. It does not check Region scoping or the 365-day retention, which only the Go tests cover, and it abstracts CSV parsing, the mapping, IAM policy evaluation, S3 and SQLite; bounded model checking is not a proof of the implementation."
         }
       ]
     },
@@ -908,7 +908,7 @@
       "path": "internal/aws/catalog/models/glue.json",
       "sha256": "a5b755981f7d2da30c94a4d73909978a065690f9a9f68982ed3626a0cb104a63",
       "disposition": "modeled",
-      "reason": "Implements, binds, tests or fixes the Glue visual job run (StartJobRun, GetJobRun, GetJobRuns): authorization before any read, refusals without side effects, FAILED runs that write nothing, Region and job incarnation scoping, the history cap and the 365-day retention on read.",
+      "reason": "Implements, binds, tests or fixes the Glue visual job run (StartJobRun, GetJobRun, GetJobRuns) and the iam:PassRole check of CreateJob and UpdateJob: authorization before any lookup, refusals without side effects, FAILED runs that write nothing, Region and job incarnation scoping, the history cap and the 365-day retention on read.",
       "models": [
         {
           "id": "CatalogResourceLifecycle",
@@ -934,15 +934,15 @@
           "properties": [
             "TypeOK",
             "DeniedStartFrame",
+            "DeniedNoLookup",
             "RefusedStartFrame",
             "SuccessWritesOneObject",
             "FailedRunWritesNothing",
-            "RunRegion",
             "RunsFollowJob",
             "HistoryCap",
-            "ReadRetention"
+            "CreateNeedsPassRole"
           ],
-          "limits": "The finite model checks that a denied or refused StartJobRun reads and writes nothing, that a run which fails writes no output and one that succeeds writes exactly one, that runs stay in the Region they were requested in and follow their job incarnation, that the per-job run cap holds, and that GetJobRun and GetJobRuns hide runs older than one retention period. It abstracts CSV parsing, the mapping, IAM policy evaluation, S3 and SQLite, which the Go tests and the SDK script exercise; bounded model checking is not a proof of the implementation."
+          "limits": "The finite model checks that a denied StartJobRun looks nothing up, reads nothing and writes nothing, that a refused start changes nothing, that a run which fails writes no output and one that succeeds writes exactly one, that runs follow their job incarnation, that the per-job run cap holds, and that a CreateJob refused for iam:PassRole stores no job. It does not check Region scoping or the 365-day retention, which only the Go tests cover, and it abstracts CSV parsing, the mapping, IAM policy evaluation, S3 and SQLite; bounded model checking is not a proof of the implementation."
         }
       ]
     },
@@ -950,7 +950,7 @@
       "path": "internal/aws/catalog/selection.json",
       "sha256": "ef6392e07ebc52f3e108fef2ffdade503763d138a0a870ecbe148d15c752440a",
       "disposition": "modeled",
-      "reason": "Implements, binds, tests or fixes the Glue visual job run (StartJobRun, GetJobRun, GetJobRuns): authorization before any read, refusals without side effects, FAILED runs that write nothing, Region and job incarnation scoping, the history cap and the 365-day retention on read.",
+      "reason": "Implements, binds, tests or fixes the Glue visual job run (StartJobRun, GetJobRun, GetJobRuns) and the iam:PassRole check of CreateJob and UpdateJob: authorization before any lookup, refusals without side effects, FAILED runs that write nothing, Region and job incarnation scoping, the history cap and the 365-day retention on read.",
       "models": [
         {
           "id": "CatalogResourceLifecycle",
@@ -1503,23 +1503,648 @@
           "properties": [
             "TypeOK",
             "DeniedStartFrame",
+            "DeniedNoLookup",
             "RefusedStartFrame",
             "SuccessWritesOneObject",
             "FailedRunWritesNothing",
-            "RunRegion",
             "RunsFollowJob",
             "HistoryCap",
-            "ReadRetention"
+            "CreateNeedsPassRole"
           ],
-          "limits": "The finite model checks that a denied or refused StartJobRun reads and writes nothing, that a run which fails writes no output and one that succeeds writes exactly one, that runs stay in the Region they were requested in and follow their job incarnation, that the per-job run cap holds, and that GetJobRun and GetJobRuns hide runs older than one retention period. It abstracts CSV parsing, the mapping, IAM policy evaluation, S3 and SQLite, which the Go tests and the SDK script exercise; bounded model checking is not a proof of the implementation."
+          "limits": "The finite model checks that a denied StartJobRun looks nothing up, reads nothing and writes nothing, that a refused start changes nothing, that a run which fails writes no output and one that succeeds writes exactly one, that runs follow their job incarnation, that the per-job run cap holds, and that a CreateJob refused for iam:PassRole stores no job. It does not check Region scoping or the 365-day retention, which only the Go tests cover, and it abstracts CSV parsing, the mapping, IAM policy evaluation, S3 and SQLite; bounded model checking is not a proof of the implementation."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/semantics.go",
+      "sha256": "946c741b0fad3e8600caec5fc559592a74d286db19c7b953fecb93c17d4bde7a",
+      "disposition": "modeled",
+      "reason": "Implements, binds, tests or fixes the Glue visual job run (StartJobRun, GetJobRun, GetJobRuns) and the iam:PassRole check of CreateJob and UpdateJob: authorization before any lookup, refusals without side effects, FAILED runs that write nothing, Region and job incarnation scoping, the history cap and the 365-day retention on read.",
+      "models": [
+        {
+          "id": "CatalogResourceLifecycle",
+          "properties": [
+            "TypeOK",
+            "AuthorizationFirst",
+            "ReplayNoDuplicate",
+            "FailureFrame",
+            "PeerFrame",
+            "QuotaBound",
+            "UniqueNames",
+            "FreshIDs",
+            "StaleWriteRejected",
+            "GenerationAdvances",
+            "ChildGuard",
+            "TokenBinding",
+            "TokenOnce"
+          ],
+          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
+        },
+        {
+          "id": "ECSTaskRevisionLifecycle",
+          "properties": [
+            "CommitRequiresAdmission",
+            "HistoryImmutable",
+            "RevisionIdentity",
+            "CleanupExact",
+            "TypeOK"
+          ],
+          "limits": "Checks serializable family transitions with an intervening native registration. IAM/SQL evaluation, JSON projection, HTTP serialization and container execution are outside this model."
+        },
+        {
+          "id": "SARPolicyAuthorizationTarget",
+          "properties": [
+            "TypeOK",
+            "ResolvedParentTarget",
+            "NoUnpermittedEffects",
+            "PermittedBehavior",
+            "ReadPreservesStoredPolicy"
+          ],
+          "limits": "Finite receipt for one SAR Get/Put of saved local application-policy metadata. Existing parent ARN and private stored policy identity are symbolic distinct targets; decision assumes the existing identity-policy evaluator and a resolved application's ARN. Verifies the abstract selection, read/write refusal frames and legitimate permitted effects, not actual ARN parsing, resolution/native engine ordering, sibling or process concurrency, absence wire error distinctions, IAM evaluation, resource-sharing policies, API transport, database failures, SDK or concrete Go refinement. Native in-process tests separately observe exact Go IAM action/resource calls and unchanged state on refusal."
+        },
+        {
+          "id": "RDSPrivatePostgresTopology",
+          "properties": [
+            "TypeOK",
+            "LocalStartupRequired",
+            "AuthorityBeforeNative",
+            "LegacyConfigurationPreserved",
+            "OwnedTopologyBeforeWrite",
+            "AtomicRefusal",
+            "ConfigurationOnly"
+          ],
+          "limits": "Symbolic admission and metadata effects only. CLI Scope is trusted composition; Web access handling, query/SQLite implementations, VPC/AZ/ref resolution, region identities, transactions/concurrency, actual packets and SQL are not modeled."
+        },
+        {
+          "id": "RDSOwnedGenerationFence",
+          "properties": [
+            "TypeOK",
+            "LaunchNeedsCommittedAuthority",
+            "AttachNeedsCurrent",
+            "FencedGenerationCannotChange",
+            "UncertainCleanupRemainsFenced",
+            "NoPublishedEndpoint",
+            "InvalidModifyKeepsOwner"
+          ],
+          "limits": "Symbolic local generation fence and lifecycle only. Not Go refinement, IAM/SQLite/WAL concurrency proof, launch implementation or PID/authentication verification, crash recovery, actual networking or guest SQL."
+        },
+        {
+          "id": "ServiceQuotaDiscovery",
+          "properties": [
+            "TypeOK",
+            "ReadPreservesFrame",
+            "ReadProjectionCorrect",
+            "PeerPreserved",
+            "RestartPreservesFrame"
+          ],
+          "limits": "Independent finite projection oracle only: no JSON/SDK/ARN-string/IAM-parser/evaluator/SQL/Go/process-concurrency/refinement proof. Create/Delete are bounded prior-state fixtures for the existing CatalogResourceLifecycle, not quota-increase or execution APIs. No liveness claim: the finite step budget terminates exploration. No real AWS comparison, general AWS quota inventory or pagination support."
+        },
+        {
+          "id": "ServiceQuotaRequests",
+          "properties": [
+            "TypeOK",
+            "Admissions",
+            "CommitFrame",
+            "StoredFields",
+            "Capacity",
+            "Visibility",
+            "Lookup",
+            "PageScope",
+            "PrivateStage",
+            "ContenderFrame",
+            "RestartFrame"
+          ],
+          "limits": "The native per-team history bound is 1,000 records; the symbolic inputs distinguish admitted, invalid and refused categories rather than IEEE numeric values or exact HTTP errors. Native IAM evaluation is abstracted by the current action and target, a wildcard allow, a matching or foreign quota grant, a missing grant and explicit denial. General history and direct ID Get require the wildcard target; named request and ByQuota allow the exact quota grant. Two higher inputs symbolize 5.5 and 6.5, permitting separate saved desired values for the same quota. Global sequence represents physical insertion order with per-team sequence and identity; seeded fixture histories are appended in order from an empty sequence. General history accepts only the closed interval from 90 days before the current time through the current observation. Whole-day times permit equality at 90 days, aging over it, and a saved row in the future after the clock moves backward; Get and ByQuota may still read it. The write stage and waiting rival represent private SQLite staging and serialized admission; SQLite scheduling, real clocks, UUID generation, MAC cryptography, AWS reviewer actions and host execution are outside the graph. A committed record with a lost acknowledgement is distinct from a canceled transaction, and has no client-visible ID. The applied quota and actual profile capacity remain external native behaviors checked independently."
+        },
+        {
+          "id": "CodeCommitGitReferences",
+          "properties": [
+            "TypeOK",
+            "AtomicVisibility",
+            "PeerFrame",
+            "LegacyMetadataPreserved",
+            "CASExpectedParent",
+            "DefaultBranchCorrect",
+            "ForkIsolation",
+            "HistoryRetained",
+            "LifetimeIsolation",
+            "ReferenceIntegrity",
+            "ReadExact"
+          ],
+          "limits": "A scoped transaction/reference model, not an exhaustive exploration of arbitrary mutating schedules. written is ghost per-repository/per-lifetime authorship evidence, not a retained physical object table. The same object ID may be independently authored in both scopes; distinct commits may retain the same observed file/blob while unmodeled tree/metadata differs. Models metadata-row preservation, atomic object/ref publication, CAS expected tip and incarnation, fork isolation, historical observed-file projection, error frames and purge/recreation. Does not prove canonical Git object encoding, SHA1, real content/tree parsing, arbitrary file graphs, IAM actions/policy, quotas, SQLite isolation/locking/crashes, HTTP/SDK/CLI, notification outbox, Go refinement or whole service readiness; native tests cover those separately."
+        },
+        {
+          "id": "SESLocalDomainProof",
+          "properties": [
+            "TypeOK",
+            "ReadCurrentProof",
+            "Rights",
+            "RefusalFrame",
+            "ReadRestartFrame",
+            "PeerIdentityFrame",
+            "FreshGeneration",
+            "DeleteFrame",
+            "AbortVisible",
+            "PhysicalZoneCapture",
+            "DNSWriteFrame"
+          ],
+          "limits": "Finite local DNS ownership projection over normalized values. Missing/wrong records revoke status at read time. Restart preserves the abstract frame. DNS syntax, TTL, UUID/selector generation and entropy, SDK encoding, signed requests, SQLite isolation/failure timing and durable I/O, IAM evaluation, pagination and Go refinement are tested separately or outside the model. No Internet DNS, DKIM signatures, address verification, email sending or delivery."
+        },
+        {
+          "id": "SESLocalMailbox",
+          "properties": [
+            "TypeOK",
+            "Publication",
+            "ContentBinding",
+            "UnpublishedFrame",
+            "Admission",
+            "NoFalseAck",
+            "Capacity",
+            "Deletion",
+            "ReadProjection"
+          ],
+          "limits": "Checks acceptance versus local delivery, exact receipt and symbolic payload membership, interrupted transactions, two-slot cap, operator access and acknowledgement loss under explicit histories. Does not model SMTP, AWS delivery, DNS encoding, SQLite implementation, MIME, randomness, IAM policy parsing, a client retry guarantee or arbitrary interleavings of writes."
+        },
+        {
+          "id": "KinesisVideoRetention",
+          "properties": [
+            "TypeOK",
+            "ReplyKind",
+            "FragmentNumber",
+            "FragmentTimecode",
+            "RefusedFrame",
+            "RetentionVersion",
+            "ReturnedMedia",
+            "RetainedRows",
+            "PeerRows"
+          ],
+          "limits": "The model examines only its enumerated histories. Capacity is by reduced row counts. Byte budgets, another team process, corruption, cryptographic cursor generation, real SQL cancellation, scheduling, actual IAM, codec validation, streaming transport and restart persistence are exercised separately in native checks. The model does not prove the Go implementation. Reads reclaim only the addressed stream; successful uploads can reclaim expired rows across the team. ACK observations distinguish the terminal response and fragment timecode; native tests check every newline-delimited wire event."
+        },
+        {
+          "id": "Cloud9Memberships",
+          "properties": [
+            "TypeOK",
+            "Admission",
+            "RefusalFrame",
+            "OwnerIdentity",
+            "DurableIdentity",
+            "Cleanup",
+            "LiveOperations"
+          ],
+          "limits": "Finite abstraction of stored identities, admission, actor decision and atomic commits. Excludes SigV4, IAM policy parsing, wall-clock expiry, SQL, pagination, transport and browser behavior."
+        },
+        {
+          "id": "BedrockFoundationCatalog",
+          "properties": [
+            "AuthorityFirst",
+            "ActionResource",
+            "LocalInventory",
+            "IdentityFields",
+            "ReadOutcome",
+            "NoGeneration"
+          ],
+          "limits": "Checks the admitted identity projection, authorization target, rejection and absence of inference. It abstracts Go decoding, URL/ARN spelling, SQLite guardrails, IAM policy evaluation, process restart, SDK and browser rendering."
+        },
+        {
+          "id": "CURReportDelivery",
+          "properties": [
+            "TypeOK",
+            "AuthorizedDelivery",
+            "RefusalPreservesFrame",
+            "NoForeignAdoption",
+            "PublishedFilesAgree",
+            "Reproducible",
+            "DeleteRetainsFiles",
+            "PeerAndWorkloadPreserved",
+            "RestartKeepsDelivery",
+            "ReadLatestDefinition"
+          ],
+          "limits": "Two real-source byte counts abstract actual SQLite measurements; file contents and checksums are finite labels. IAM, compression, report layout, browser and SQLite atomicity are checked by native tests and independent SDK runs."
+        },
+        {
+          "id": "BudgetUsageThreshold",
+          "properties": [
+            "Admitted",
+            "ActualSpend",
+            "StrictBoundary",
+            "DeliveryOnce",
+            "SentUntilRollover",
+            "PendingOnly",
+            "NoIAMChange",
+            "MonthReset",
+            "OnlyObservedRead",
+            "AtomicRefusal",
+            "DeleteCleanup",
+            "NewGeneration",
+            "PeerIsolated",
+            "RestartPreserves",
+            "TypeOK"
+          ],
+          "limits": "Native SDK and SQLite checks cover numeric percentage/absolute thresholds, current version measurements, dependency generations, IAM grants, concrete receipt data, wire types, restart and failures. The finite model has one threshold, one pending proposal and a two-period history."
+        },
+        {
+          "id": "MigrationHubTracking",
+          "properties": [
+            "TypeOK",
+            "RefusalFrame",
+            "PeerFrame",
+            "NoForeignRead",
+            "ActualInventory",
+            "LinksRequireInventory",
+            "History",
+            "ReportedApplication",
+            "ImportCleanup",
+            "PositiveOperations",
+            "Cleanup"
+          ],
+          "limits": "Models row visibility, source membership, historical reports and independent cleanup. CSV parsing, S3 snapshot isolation, SQLite trigger/commit behavior, timestamps, IAM names and policy evaluation, cursor encoding, team process authentication, SDK wire shapes and browser behavior require separate checks."
+        },
+        {
+          "id": "TimestreamRecordLifecycle",
+          "properties": [
+            "TypeOK",
+            "VersionAgreement",
+            "CommittedCount",
+            "PeerFrame",
+            "ScopedSnapshot",
+            "RetiredSnapshot"
+          ],
+          "limits": "Abstracts version ordering, partial batch acknowledgement, rollback, peer isolation, table retirement, memory expiry and principal-bound immutable query contents. SQL encoding, SQLite locking, elapsed time, resource budgets, cryptographic randomness and SDK/console behavior require native tests."
+        },
+        {
+          "id": "CloudMapHTTPRegistry",
+          "properties": [
+            "TypeOK",
+            "InvisibleStage",
+            "PeerIdentity",
+            "RegisteredState",
+            "AtomicReceipt",
+            "DiscoveryRevision",
+            "ScopedDiscovery",
+            "ParentDeletion",
+            "DelayedHealth"
+          ],
+          "limits": "Models service membership, namespace/service grants, cancellation, delayed custom health, revision and atomic operation records. SDK serialization, SQL execution, real-time scheduling, IAM parsing, UI and DNS are outside the abstraction."
+        },
+        {
+          "id": "PCSQueueAssociations",
+          "properties": [
+            "TypeOK",
+            "DeletionGuard",
+            "NoDanglingReferences",
+            "SameScope",
+            "DeniedUnchanged",
+            "CanceledUnchanged",
+            "RejectedUnchanged"
+          ],
+          "limits": "Abstract committed metadata references and atomic admission only. No Go, SQLite isolation, HTTP/SDK codec, IAM ARN matching, cancellation timing, real PCS lifecycle, Slurm or implementation refinement proof. The availability bridge covers only preservation after an abstract rejected outcome, not selection of PCS provisioning states or modeled error fields."
+        },
+        {
+          "id": "StandaloneAccountProfile",
+          "properties": [
+            "TypeOK",
+            "CreationHistory",
+            "FailedWriteFrame",
+            "NameOnly",
+            "CompleteReplacement",
+            "OneAlternate",
+            "LocalRead",
+            "PrivateRead",
+            "PeerFrame"
+          ],
+          "limits": "The finite model checks saved history, replacement, alternate-contact scoping, authorization, rollback and peer isolation. It abstracts the HTTP wire, SQLite and frontend, which are exercised by native tests and SDK clients."
+        },
+        {
+          "id": "FirehoseS3Delivery",
+          "properties": [
+            "TypeOK",
+            "Admission",
+            "BufferedOrder",
+            "PeerIsolation",
+            "FirstVisible",
+            "FailureFrame",
+            "ExactInternalRetry",
+            "GenerationBound",
+            "ProducerReplay",
+            "Retirement",
+            "MixedRetention"
+          ],
+          "limits": "The model covers bounded admission, ordered records, owner and generation separation, retry and atomic publication. Its symbolic stream setup and later delivery authority are independently selected. It abstracts timestamps, byte lengths, SQL failures, full IAM evaluation, SDK protocol and browser rendering. Executable tests cover those implementation paths."
+        },
+        {
+          "id": "KinesisStreamRecords",
+          "properties": [
+            "TypeOK",
+            "BatchAgreement",
+            "IteratorAgreement",
+            "RestartKeepsPosition",
+            "RetentionAgreement",
+            "ScopedRecordView"
+          ],
+          "limits": "Models per-entry result ordering, typed authorization and transactional commit, correct record bytes, shard-specific iteration, stream deletion/recreation, stable authority on reopen, expiry and retention non-resurrection, and retirement of a mounted read result. MD5 ranges, HMAC, deadlines, numeric timestamps, SQLite storage and faults, SDK and wire schemas, browser settlement, IAM policy evaluation and actual physical quotas are checked separately. The finite write trial covers the prefix admitted at a count limit. A later small entry can still fit a byte budget after a larger entry is refused."
+        },
+        {
+          "id": "ConductorPricingMembership",
+          "properties": [
+            "TypeOK",
+            "StagedInvisible",
+            "PeerOwned",
+            "Admission",
+            "ReverseCoherent",
+            "CountsCoherent",
+            "CreateReceipt",
+            "ReplayReply"
+          ],
+          "limits": "Finite abstraction of scoped admission, batch validation, persisted memberships and derived counts. Excludes SQL, clock, arbitrary interleavings, pagination, IAM syntax, browser, Organizations, billing groups, custom line items and billing calculations."
+        },
+        {
+          "id": "ConductorGroupBilling",
+          "properties": [
+            "TypeOK",
+            "StagedInvisible",
+            "PeerOwned",
+            "GroupAdmission",
+            "MembershipCoherent",
+            "ChargeAdmission",
+            "ReplayOutcome",
+            "DailyObservations",
+            "ReadOnly",
+            "ResultVisible",
+            "ExactBase",
+            "ExactPrice",
+            "ExactMargin"
+          ],
+          "limits": "Finite model of group and flat-charge admission, durable owner membership and latest eligible daily observation, signed money, replay, restart, read and removal. Generation and within-second membership witnesses abstract real Organizations lookup. Excludes SQL, IAM parsing, UI, unlimited operations and real-time interleavings."
+        },
+        {
+          "id": "WellArchitectedMilestones",
+          "properties": [
+            "TypeOK",
+            "DeniedAtomic",
+            "PeerFrame",
+            "NoForeignRead",
+            "PublishedBeforeAttach",
+            "LiveSelection",
+            "FirstSnapshot",
+            "DistinctMilestones",
+            "CleanReassociation",
+            "Cleanup",
+            "PositiveOperations"
+          ],
+          "limits": "The model represents the successful operation sequence and refused local commits. SQLite constraints, actual IAM, risk expression parsing, concurrent interleavings within a team, paging, exact wire shapes, quotas, and restart require native or external client tests."
+        },
+        {
+          "id": "XRayTraceStore",
+          "properties": [
+            "TypeOK",
+            "RefusedFrame",
+            "FullFrame",
+            "StoredDocument",
+            "RegionFrame",
+            "SegmentCap",
+            "TraceCap",
+            "NoExpiredRead",
+            "PrivateRead",
+            "RegionRead",
+            "DefaultRule",
+            "RuleCap"
+          ],
+          "limits": "The finite model checks that a denied, invalid, out-of-window or failed write changes nothing, that a full store refuses instead of evicting, replacement of a stored segment, Region isolation of writes and reads, expiry on read, the segment and trace caps and the permanent Default sampling rule. One document stands for each document of a request. It abstracts the HTTP wire, JSON validation, the byte budget, trace summaries, pagination tokens, SQLite and the console, which are exercised by native tests and SDK clients. Sampling rule authorization, updates and tags are not modeled. The sampling-rule invariants (DefaultRule, RuleCap) and the read invariants (NoExpiredRead, PrivateRead, RegionRead) restate the model's own guards and are not evidence that the Go code matches; the evidence-bearing invariants are RefusedFrame, FullFrame, StoredDocument, RegionFrame, SegmentCap and TraceCap."
+        },
+        {
+          "id": "GlacierArchiveJobs",
+          "properties": [
+            "TypeOK",
+            "RefusalFrame",
+            "OutputOnlyFromHeldJob",
+            "PopulatedVaultKept",
+            "RetrievalNeedsArchive",
+            "JobsKeepTheirCopy",
+            "IdempotentCreate",
+            "InventoryCurrent",
+            "DeletedVaultIsEmpty",
+            "PeerFrame"
+          ],
+          "limits": "The finite model checks that a refused request changes nothing, that job output is given only to a permitted caller for a completed job that is still held, the vault deletion rule and its cleanup, the inventory taken at initiation, the copy an archive job keeps, and the other Region. Validity stands for the tree hash, request members, retrieval policy and simulator limits as one outcome. It abstracts archive bytes, byte ranges, checksums, pagination, the HTTP wire, SQLite and the console, which Go tests and the SDK exercise; it does not prove that the implementation refines it."
+        },
+        {
+          "id": "PrivateCALifecycle",
+          "properties": [
+            "TypeOK",
+            "ActiveIssuer",
+            "RootSelfIssue",
+            "ProvenRequester",
+            "UniqueSerials",
+            "ActiveOwnsCertificate",
+            "RevokedStays",
+            "RevokedWereIssued",
+            "RevokeFrame",
+            "DeleteRemovesKey",
+            "DeleteOnlyInactive",
+            "LegacyNeverSigns",
+            "RefusalFrame"
+          ],
+          "limits": "The finite model checks which states may sign, how an authority becomes ACTIVE, refusal without change, the permanence of a revocation mark and removal of the key with the authority. It abstracts X.509 encoding, signatures, chain verification, validity periods, expiry, idempotency tokens, the certificate budget, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script and the console helper test exercise."
+        },
+        {
+          "id": "DSQLClusterPeering",
+          "properties": [
+            "TypeOK",
+            "ProtectedNeverDeleted",
+            "MutualActive",
+            "RefusedFrame",
+            "StaleFrame",
+            "VersionMonotonic",
+            "PolicyNeedsCluster"
+          ],
+          "limits": "The finite model checks deletion protection, mutual peering, paired deletion, unchanged state after a refused request, policy version conflicts and removal of the policy with its cluster. It abstracts single-Region clusters, encryption and KMS, tags, client tokens, the lockout check, the HTTP wire, SQLite, the length of a clock step and the console. Native tests and SDK scripts exercise the wire and storage; the console panel has a unit test for its request helpers."
+        },
+        {
+          "id": "SecurityIRCases",
+          "properties": [
+            "TypeOK",
+            "FailedWriteFrame",
+            "QuotaBound",
+            "CreateNeedsActiveMembership",
+            "ClosedIsFinal",
+            "DocumentedTransitions",
+            "CloseIsClosed",
+            "PeerFrame"
+          ],
+          "limits": "The finite model checks that a refused, invalid, unauthorized or failed case write changes nothing, that creation needs an active membership and a Self resolver, the active-case quota, the documented status transitions, closed cases being final and peer isolation. It abstracts the HTTP wire, SQLite, restart, pagination, watcher lists and the console, which native Go tests and SDK clients exercise; the quota of 100 is modeled as 2."
+        },
+        {
+          "id": "ARCSafetyRules",
+          "properties": [
+            "TypeOK",
+            "RefusedFrame",
+            "AtomicApply",
+            "AssertionGuard",
+            "GateGuard",
+            "WaitGuard"
+          ],
+          "limits": "Finite single-request abstraction of the safety rule decision, not Go or SQLite refinement. It models an ATLEAST-1 assertion rule, a gate read before the request, the shared wait period and override; it does not model AND, OR, Inverted, thresholds above 1, multi-entry batches (including the gate-before-request rule across entries), IAM, pagination, quotas, tags, the wire, crash recovery or concurrent requests. Native Go, SDK and storage-fault tests provide separate implementation evidence."
+        },
+        {
+          "id": "VerifiedPermissionsDecision",
+          "properties": [
+            "TypeOK",
+            "RefusedStoresNothing",
+            "ForbidOverridesPermit",
+            "AllowNeedsSatisfiedPermit",
+            "DefaultDeny",
+            "DeterminingPoliciesSatisfied",
+            "ErrorsNeverDetermine",
+            "ErrorsReported",
+            "ForbidsDetermine"
+          ],
+          "limits": "The finite model checks the decision algorithm (default deny, forbid overrides permit, determining policies, evaluation errors) and that a refused policy changes nothing. It abstracts Cedar parsing and expression evaluation, entities, the HTTP wire and SQLite, which are exercised by native tests and SDK clients. Bounded model checking is not a proof of the implementation."
+        },
+        {
+          "id": "ACMCertificates",
+          "properties": [
+            "TypeOK",
+            "KeyIffIssued",
+            "PrivateNeedsActiveAuthority",
+            "PublicNeverIssued",
+            "ImportChecked",
+            "GetOnlyIssued",
+            "ExportOnlyPrivate",
+            "DeleteRemovesKey",
+            "RefusalFrame"
+          ],
+          "limits": "The finite model checks which certificates hold a key, that a private certificate is signed only while its authority is ACTIVE, that a public request is never issued, that an import is accepted only when its key matches, it is valid and its key is unencrypted, that only a private certificate is exported and only encrypted, removal of the key with the certificate and refusal without change. It abstracts X.509 encoding, signatures, chains, key algorithms, passphrase characters, PBES2 encryption, validity periods, the certificate limit, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script, OpenSSL and the console helper test exercise."
+        },
+        {
+          "id": "ResourceExplorerSearch",
+          "properties": [
+            "TypeOK",
+            "Stored",
+            "RegionIsolation",
+            "IndexedRegionsOnly",
+            "FilterHonoured",
+            "Complete",
+            "NoIndexNoAnswer",
+            "NoDisclosure",
+            "UnsupportedRefused",
+            "DefaultNeedsView",
+            "SingleAggregator"
+          ],
+          "limits": "Checks the request-time scope, filter, authorization and refusal rules over a finite inventory. It does not parse the query text, model pagination or tags, or prove that the SQL reads and the Go handlers refine this model; native HTTP, SDK and fault-injection tests cover those."
+        },
+        {
+          "id": "ServerlessRepoVersions",
+          "properties": [
+            "TypeOK",
+            "FailedWriteFrame",
+            "AtomicCreate",
+            "NoDuplicates",
+            "BoundedVersions",
+            "NoOrphans",
+            "LatestIsNewest"
+          ],
+          "limits": "The finite model checks refusal frames, atomic creation of an application with its first version, version uniqueness and limit, cascade on deletion and the latest-version read. It abstracts template parsing, the derived parameter definitions and capabilities, HTTP, SQLite, pagination, Region isolation and the console, which native tests, the SDK script and the panel unit test exercise. It is bounded model checking, not a proof of the implementation."
+        },
+        {
+          "id": "EventBridgeRouting",
+          "properties": [
+            "TypeOK",
+            "TargetCap",
+            "NoOrphanTargets",
+            "QueueHoldsDelivered",
+            "RecordsCoverAttempts",
+            "FailedNeverDelivered",
+            "OnlyEnabledRoutes",
+            "OnlyMatchingRoutes"
+          ],
+          "limits": "The finite model checks that a rule with targets cannot be deleted, the per-rule target limit, that only enabled rules whose pattern matches route an event, that every message in a queue has exactly one DELIVERED record, and that every attempt is recorded exactly once as delivered or failed, and that a target whose queue is missing is recorded as failed and never as delivered. It abstracts the event-pattern matcher itself (covered by native tests of each operator), input transformation, event bus targets, authorization, the transaction, the history bound, SQLite and the console, which are exercised by native tests and SDK clients. It is bounded model checking, not a proof of the Go implementation."
+        },
+        {
+          "id": "PCSClusterLifecycle",
+          "properties": [
+            "TypeOK",
+            "OneCreating",
+            "ChildNeedsCluster",
+            "CapRespected",
+            "AdmittedIntoActive",
+            "UpdatedSettled",
+            "RefusedFrame"
+          ],
+          "limits": "The finite model checks that only one cluster stored by the current release is CREATING at a time, that groups are admitted into an ACTIVE cluster only, that the sum of maximum instance counts stays within the node limit, that UpdateCluster needs an ACTIVE cluster whose groups are all ACTIVE, that a cluster with a group is not deleted (a CREATING cluster or group can be deleted; queues are not modeled), and that a refused request changes nothing. Rows stored by an earlier release are not modeled: such a cluster reads CREATING, admits nothing and does not count against that limit, so it coexists with a new CREATING cluster (TestPCSEarlierReleaseClusterDoesNotBlockCreation). It abstracts queues, names, Slurm settings, native EC2 and IAM reference checks, tags, client tokens, IAM, the length of the creation interval, the HTTP wire, SQLite and the console. It does not model a scheduler, node or job, because none exists. Native tests and the SDK script exercise the wire and storage."
+        },
+        {
+          "id": "OutpostsSiteInventory",
+          "properties": [
+            "TypeOK",
+            "OutpostNeedsSite",
+            "FailedWriteFrame",
+            "ReadMatchesStored",
+            "PagesCoverOnce",
+            "RegionFrame"
+          ],
+          "limits": "The finite model checks that an Outpost never outlives its site, that a refused call changes nothing, that an operation in one Region leaves the other Region's state unchanged, that a read reports the stored operating city and that a paged list visits each resource once. It abstracts the HTTP wire, SQLite, the address patterns, the console, the absence of a life cycle status and rows written by earlier versions, which native tests and SDK clients exercise."
+        },
+        {
+          "id": "MQBrokerLifecycle",
+          "properties": [
+            "TypeOK",
+            "WriteOnlyWhenRunning",
+            "RefusedWriteFrame",
+            "PendingAppliedAtReboot",
+            "NameReuseAfterDeletion",
+            "ReadMatchesClock",
+            "ConfigurationInUse"
+          ],
+          "limits": "The finite model checks that the reported broker state is a function of the stored phase and the clock, that a write is accepted only when RUNNING and a refused write changes nothing, that pending values apply only at reboot, that a name is reused only after deletion completes, and that a configuration in use is not deleted. It abstracts the HTTP wire, SQLite, tags, users, pagination and the console, which are exercised by native tests and SDK clients. It does not model message delivery, which the simulator does not provide."
+        },
+        {
+          "id": "MWAAEnvironmentRules",
+          "properties": [
+            "TypeOK",
+            "CapacityOrdered",
+            "ClassSchedulers",
+            "FailedWriteFrame",
+            "RegionIsolation",
+            "RegionLimit",
+            "StatusStaysCreating",
+            "DeleteRemoves",
+            "VersionFamilyStable"
+          ],
+          "limits": "The finite model checks an ordered worker range (abstracted to one flag) and single-scheduler-on-micro rules on every environment it creates or updates, that an update never changes the Airflow major-version family, that a refused write changes nothing, Region isolation, the per-Region limit, that deletion removes the environment, and that elapsed time never advances an environment past CREATING. The implementation re-checks only the members an update supplies, so rows written by an earlier release are not modelled. It abstracts the HTTP wire, SQLite, the documented value sets, the KMS reference check and the console, which native tests, SDK scripts and browser checks exercise."
+        },
+        {
+          "id": "AppRunnerServiceLifecycle",
+          "properties": [
+            "TypeOK",
+            "RefusedFrame",
+            "DeleteIsFinal",
+            "DocumentedTransitions",
+            "WindowRespected",
+            "ConfigInUseProtected",
+            "PeerFrame"
+          ],
+          "limits": "The finite model checks that a status derives from the newest operation and the engine clock, that an operation outside the documented statuses changes nothing, that nothing follows a delete, that a configuration used by a live service cannot be deleted and that an operation on one Region never changes the other (and the reverse). It abstracts the wire, configuration values, quotas, pagination, authorization and SQLite, which native tests and SDK clients exercise. It does not model running source code, because the simulator runs none."
+        },
+        {
+          "id": "CloudSearchIndex",
+          "properties": [
+            "TypeOK",
+            "DeployOnlyByIndex",
+            "RefusedUploadChangesNothing",
+            "AdmittedUpload",
+            "SearchSeesDeployedOnly",
+            "StaleEndpointRefused",
+            "RecreatedDomainEmpty"
+          ],
+          "limits": "The finite model checks that only IndexDocuments deploys a configuration, that a refused upload or delete changes no document, that an admitted upload names a deployed field of the current domain creation for an allowed caller, that search sees deployed fields only and refuses stale or denied endpoints, and that a recreated domain starts empty. It abstracts the HTTP wire, field limits, ordering, paging, Regions and SQLite, which native tests and the boto3 script exercise."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/services_analytics.go",
-      "sha256": "8fcad6d0ca70d869cfa932bab1ba6637f574c95d4343147d31a415dc60fa50eb",
+      "sha256": "8db717012b0e361338e2ece56954187f0cc9bb18feee8bb7e84361e7eb4ed3bf",
       "disposition": "modeled",
-      "reason": "Implements, binds, tests or fixes the Glue visual job run (StartJobRun, GetJobRun, GetJobRuns): authorization before any read, refusals without side effects, FAILED runs that write nothing, Region and job incarnation scoping, the history cap and the 365-day retention on read.",
+      "reason": "Implements, binds, tests or fixes the Glue visual job run (StartJobRun, GetJobRun, GetJobRuns) and the iam:PassRole check of CreateJob and UpdateJob: authorization before any lookup, refusals without side effects, FAILED runs that write nothing, Region and job incarnation scoping, the history cap and the 365-day retention on read.",
       "models": [
         {
           "id": "CatalogResourceLifecycle",
@@ -1557,15 +2182,15 @@
           "properties": [
             "TypeOK",
             "DeniedStartFrame",
+            "DeniedNoLookup",
             "RefusedStartFrame",
             "SuccessWritesOneObject",
             "FailedRunWritesNothing",
-            "RunRegion",
             "RunsFollowJob",
             "HistoryCap",
-            "ReadRetention"
+            "CreateNeedsPassRole"
           ],
-          "limits": "The finite model checks that a denied or refused StartJobRun reads and writes nothing, that a run which fails writes no output and one that succeeds writes exactly one, that runs stay in the Region they were requested in and follow their job incarnation, that the per-job run cap holds, and that GetJobRun and GetJobRuns hide runs older than one retention period. It abstracts CSV parsing, the mapping, IAM policy evaluation, S3 and SQLite, which the Go tests and the SDK script exercise; bounded model checking is not a proof of the implementation."
+          "limits": "The finite model checks that a denied StartJobRun looks nothing up, reads nothing and writes nothing, that a refused start changes nothing, that a run which fails writes no output and one that succeeds writes exactly one, that runs follow their job incarnation, that the per-job run cap holds, and that a CreateJob refused for iam:PassRole stores no job. It does not check Region scoping or the 365-day retention, which only the Go tests cover, and it abstracts CSV parsing, the mapping, IAM policy evaluation, S3 and SQLite; bounded model checking is not a proof of the implementation."
         }
       ]
     },
@@ -1573,51 +2198,51 @@
       "path": "internal/aws/glue_s3.go",
       "sha256": "3394465fabc4fb5c00e388bda4eaca19848e8bde5c517cc4b69d9bca75162853",
       "disposition": "modeled",
-      "reason": "Implements, binds, tests or fixes the Glue visual job run (StartJobRun, GetJobRun, GetJobRuns): authorization before any read, refusals without side effects, FAILED runs that write nothing, Region and job incarnation scoping, the history cap and the 365-day retention on read.",
+      "reason": "Implements, binds, tests or fixes the Glue visual job run (StartJobRun, GetJobRun, GetJobRuns) and the iam:PassRole check of CreateJob and UpdateJob: authorization before any lookup, refusals without side effects, FAILED runs that write nothing, Region and job incarnation scoping, the history cap and the 365-day retention on read.",
       "models": [
         {
           "id": "GlueVisualJobRun",
           "properties": [
             "TypeOK",
             "DeniedStartFrame",
+            "DeniedNoLookup",
             "RefusedStartFrame",
             "SuccessWritesOneObject",
             "FailedRunWritesNothing",
-            "RunRegion",
             "RunsFollowJob",
             "HistoryCap",
-            "ReadRetention"
+            "CreateNeedsPassRole"
           ],
-          "limits": "The finite model checks that a denied or refused StartJobRun reads and writes nothing, that a run which fails writes no output and one that succeeds writes exactly one, that runs stay in the Region they were requested in and follow their job incarnation, that the per-job run cap holds, and that GetJobRun and GetJobRuns hide runs older than one retention period. It abstracts CSV parsing, the mapping, IAM policy evaluation, S3 and SQLite, which the Go tests and the SDK script exercise; bounded model checking is not a proof of the implementation."
+          "limits": "The finite model checks that a denied StartJobRun looks nothing up, reads nothing and writes nothing, that a refused start changes nothing, that a run which fails writes no output and one that succeeds writes exactly one, that runs follow their job incarnation, that the per-job run cap holds, and that a CreateJob refused for iam:PassRole stores no job. It does not check Region scoping or the 365-day retention, which only the Go tests cover, and it abstracts CSV parsing, the mapping, IAM policy evaluation, S3 and SQLite; bounded model checking is not a proof of the implementation."
         }
       ]
     },
     {
       "path": "internal/aws/glue_s3_test.go",
-      "sha256": "3506ed0193a4b65dbac786bc48663432b7f42b9cb52b900f6b9dd9543325d5f6",
+      "sha256": "6b256d38e7ccb0a5ccb12a948743b74d2935a083bf888bab32459fb46c0c8cef",
       "disposition": "modeled",
-      "reason": "Implements, binds, tests or fixes the Glue visual job run (StartJobRun, GetJobRun, GetJobRuns): authorization before any read, refusals without side effects, FAILED runs that write nothing, Region and job incarnation scoping, the history cap and the 365-day retention on read.",
+      "reason": "Implements, binds, tests or fixes the Glue visual job run (StartJobRun, GetJobRun, GetJobRuns) and the iam:PassRole check of CreateJob and UpdateJob: authorization before any lookup, refusals without side effects, FAILED runs that write nothing, Region and job incarnation scoping, the history cap and the 365-day retention on read.",
       "models": [
         {
           "id": "GlueVisualJobRun",
           "properties": [
             "TypeOK",
             "DeniedStartFrame",
+            "DeniedNoLookup",
             "RefusedStartFrame",
             "SuccessWritesOneObject",
             "FailedRunWritesNothing",
-            "RunRegion",
             "RunsFollowJob",
             "HistoryCap",
-            "ReadRetention"
+            "CreateNeedsPassRole"
           ],
-          "limits": "The finite model checks that a denied or refused StartJobRun reads and writes nothing, that a run which fails writes no output and one that succeeds writes exactly one, that runs stay in the Region they were requested in and follow their job incarnation, that the per-job run cap holds, and that GetJobRun and GetJobRuns hide runs older than one retention period. It abstracts CSV parsing, the mapping, IAM policy evaluation, S3 and SQLite, which the Go tests and the SDK script exercise; bounded model checking is not a proof of the implementation."
+          "limits": "The finite model checks that a denied StartJobRun looks nothing up, reads nothing and writes nothing, that a refused start changes nothing, that a run which fails writes no output and one that succeeds writes exactly one, that runs follow their job incarnation, that the per-job run cap holds, and that a CreateJob refused for iam:PassRole stores no job. It does not check Region scoping or the 365-day retention, which only the Go tests cover, and it abstracts CSV parsing, the mapping, IAM policy evaluation, S3 and SQLite; bounded model checking is not a proof of the implementation."
         }
       ]
     },
     {
       "path": "internal/server/apidocs/catalog/glue.json",
-      "sha256": "9cdc18363b53d888fdd5c83dd395147789d3ee0f7d10665ffa94cf8a5027671c",
+      "sha256": "548639184f3f1e6e3200e17cbfc9bbf90938e33021bcecfb49553816138190e7",
       "disposition": "presentation",
       "reason": "Glue job run console panel or helper, its unit test, or the regenerated bundle or API reference; no state rule lives here.",
       "models": []
@@ -1626,7 +2251,7 @@
       "path": "internal/server/apidocs/catalog/index.json",
       "sha256": "f5ce24d70ad5f117d431e326dc35d79388da8a974bc010bd4224e9cbc2037aa6",
       "disposition": "modeled",
-      "reason": "Implements, binds, tests or fixes the Glue visual job run (StartJobRun, GetJobRun, GetJobRuns): authorization before any read, refusals without side effects, FAILED runs that write nothing, Region and job incarnation scoping, the history cap and the 365-day retention on read.",
+      "reason": "Implements, binds, tests or fixes the Glue visual job run (StartJobRun, GetJobRun, GetJobRuns) and the iam:PassRole check of CreateJob and UpdateJob: authorization before any lookup, refusals without side effects, FAILED runs that write nothing, Region and job incarnation scoping, the history cap and the 365-day retention on read.",
       "models": [
         {
           "id": "BedrockFoundationCatalog",
@@ -1873,7 +2498,7 @@
       "path": "internal/server/server.go",
       "sha256": "fa9c66fd1f46b4e6fde8b2c294942a819e8ff612d2117c753404c4dab21865f0",
       "disposition": "modeled",
-      "reason": "Implements, binds, tests or fixes the Glue visual job run (StartJobRun, GetJobRun, GetJobRuns): authorization before any read, refusals without side effects, FAILED runs that write nothing, Region and job incarnation scoping, the history cap and the 365-day retention on read.",
+      "reason": "Implements, binds, tests or fixes the Glue visual job run (StartJobRun, GetJobRun, GetJobRuns) and the iam:PassRole check of CreateJob and UpdateJob: authorization before any lookup, refusals without side effects, FAILED runs that write nothing, Region and job incarnation scoping, the history cap and the 365-day retention on read.",
       "models": [
         {
           "id": "SQSLifecycle",
@@ -3191,15 +3816,15 @@
           "properties": [
             "TypeOK",
             "DeniedStartFrame",
+            "DeniedNoLookup",
             "RefusedStartFrame",
             "SuccessWritesOneObject",
             "FailedRunWritesNothing",
-            "RunRegion",
             "RunsFollowJob",
             "HistoryCap",
-            "ReadRetention"
+            "CreateNeedsPassRole"
           ],
-          "limits": "The finite model checks that a denied or refused StartJobRun reads and writes nothing, that a run which fails writes no output and one that succeeds writes exactly one, that runs stay in the Region they were requested in and follow their job incarnation, that the per-job run cap holds, and that GetJobRun and GetJobRuns hide runs older than one retention period. It abstracts CSV parsing, the mapping, IAM policy evaluation, S3 and SQLite, which the Go tests and the SDK script exercise; bounded model checking is not a proof of the implementation."
+          "limits": "The finite model checks that a denied StartJobRun looks nothing up, reads nothing and writes nothing, that a refused start changes nothing, that a run which fails writes no output and one that succeeds writes exactly one, that runs follow their job incarnation, that the per-job run cap holds, and that a CreateJob refused for iam:PassRole stores no job. It does not check Region scoping or the 365-day retention, which only the Go tests cover, and it abstracts CSV parsing, the mapping, IAM policy evaluation, S3 and SQLite; bounded model checking is not a proof of the implementation."
         }
       ]
     },
@@ -3207,7 +3832,7 @@
       "path": "internal/server/web/app.js",
       "sha256": "a9710ddb5d3cbc3981c48a1faf945aff3b6724a91cbc60a896159341d988b659",
       "disposition": "modeled",
-      "reason": "Implements, binds, tests or fixes the Glue visual job run (StartJobRun, GetJobRun, GetJobRuns): authorization before any read, refusals without side effects, FAILED runs that write nothing, Region and job incarnation scoping, the history cap and the 365-day retention on read.",
+      "reason": "Implements, binds, tests or fixes the Glue visual job run (StartJobRun, GetJobRun, GetJobRuns) and the iam:PassRole check of CreateJob and UpdateJob: authorization before any lookup, refusals without side effects, FAILED runs that write nothing, Region and job incarnation scoping, the history cap and the 365-day retention on read.",
       "models": [
         {
           "id": "SecretsRevealEpoch",
@@ -4374,7 +4999,7 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "17f9b08406733e22741cab71c53c5304f4928e150e5478339b90f6d79f895897",
+      "sha256": "e7f13257ea87f2a2c0904157b59a0ad0b4790d192c7c2c3abc8e19316f8004dc",
       "disposition": "formal-infrastructure",
       "reason": "Registers GlueVisualJobRun with the formal gate: base invariants, required mutants and source scope.",
       "models": []
@@ -4388,24 +5013,24 @@
     },
     {
       "path": "test/e2e/catalog_fixtures/glue.json",
-      "sha256": "8b42606e0e378bcb49e1b7e5ad57cd8877810d6b3cfb2eef03d1792e7db68eec",
+      "sha256": "e7cc6e1d425d4cd52bc70e3e51a9a7ba173dc3fe289662196a1a34f1c0c82706",
       "disposition": "modeled",
-      "reason": "Implements, binds, tests or fixes the Glue visual job run (StartJobRun, GetJobRun, GetJobRuns): authorization before any read, refusals without side effects, FAILED runs that write nothing, Region and job incarnation scoping, the history cap and the 365-day retention on read.",
+      "reason": "Implements, binds, tests or fixes the Glue visual job run (StartJobRun, GetJobRun, GetJobRuns) and the iam:PassRole check of CreateJob and UpdateJob: authorization before any lookup, refusals without side effects, FAILED runs that write nothing, Region and job incarnation scoping, the history cap and the 365-day retention on read.",
       "models": [
         {
           "id": "GlueVisualJobRun",
           "properties": [
             "TypeOK",
             "DeniedStartFrame",
+            "DeniedNoLookup",
             "RefusedStartFrame",
             "SuccessWritesOneObject",
             "FailedRunWritesNothing",
-            "RunRegion",
             "RunsFollowJob",
             "HistoryCap",
-            "ReadRetention"
+            "CreateNeedsPassRole"
           ],
-          "limits": "The finite model checks that a denied or refused StartJobRun reads and writes nothing, that a run which fails writes no output and one that succeeds writes exactly one, that runs stay in the Region they were requested in and follow their job incarnation, that the per-job run cap holds, and that GetJobRun and GetJobRuns hide runs older than one retention period. It abstracts CSV parsing, the mapping, IAM policy evaluation, S3 and SQLite, which the Go tests and the SDK script exercise; bounded model checking is not a proof of the implementation."
+          "limits": "The finite model checks that a denied StartJobRun looks nothing up, reads nothing and writes nothing, that a refused start changes nothing, that a run which fails writes no output and one that succeeds writes exactly one, that runs follow their job incarnation, that the per-job run cap holds, and that a CreateJob refused for iam:PassRole stores no job. It does not check Region scoping or the 365-day retention, which only the Go tests cover, and it abstracts CSV parsing, the mapping, IAM policy evaluation, S3 and SQLite; bounded model checking is not a proof of the implementation."
         }
       ]
     },
@@ -4413,22 +5038,22 @@
       "path": "test/e2e/glue_job_run.py",
       "sha256": "cc88cd1f42a914afb990115587b5d857680c14ec34b6fdf476bfba8dca91585b",
       "disposition": "modeled",
-      "reason": "Implements, binds, tests or fixes the Glue visual job run (StartJobRun, GetJobRun, GetJobRuns): authorization before any read, refusals without side effects, FAILED runs that write nothing, Region and job incarnation scoping, the history cap and the 365-day retention on read.",
+      "reason": "Implements, binds, tests or fixes the Glue visual job run (StartJobRun, GetJobRun, GetJobRuns) and the iam:PassRole check of CreateJob and UpdateJob: authorization before any lookup, refusals without side effects, FAILED runs that write nothing, Region and job incarnation scoping, the history cap and the 365-day retention on read.",
       "models": [
         {
           "id": "GlueVisualJobRun",
           "properties": [
             "TypeOK",
             "DeniedStartFrame",
+            "DeniedNoLookup",
             "RefusedStartFrame",
             "SuccessWritesOneObject",
             "FailedRunWritesNothing",
-            "RunRegion",
             "RunsFollowJob",
             "HistoryCap",
-            "ReadRetention"
+            "CreateNeedsPassRole"
           ],
-          "limits": "The finite model checks that a denied or refused StartJobRun reads and writes nothing, that a run which fails writes no output and one that succeeds writes exactly one, that runs stay in the Region they were requested in and follow their job incarnation, that the per-job run cap holds, and that GetJobRun and GetJobRuns hide runs older than one retention period. It abstracts CSV parsing, the mapping, IAM policy evaluation, S3 and SQLite, which the Go tests and the SDK script exercise; bounded model checking is not a proof of the implementation."
+          "limits": "The finite model checks that a denied StartJobRun looks nothing up, reads nothing and writes nothing, that a refused start changes nothing, that a run which fails writes no output and one that succeeds writes exactly one, that runs follow their job incarnation, that the per-job run cap holds, and that a CreateJob refused for iam:PassRole stores no job. It does not check Region scoping or the 365-day retention, which only the Go tests cover, and it abstracts CSV parsing, the mapping, IAM policy evaluation, S3 and SQLite; bounded model checking is not a proof of the implementation."
         }
       ]
     },
@@ -4436,7 +5061,7 @@
       "path": "tools/console/bundle-digests.json",
       "sha256": "d1f3ffe89d668b200f5385e4afbf9a5be9968cb557aa7a8a8e0b95c1fcbc34f4",
       "disposition": "modeled",
-      "reason": "Implements, binds, tests or fixes the Glue visual job run (StartJobRun, GetJobRun, GetJobRuns): authorization before any read, refusals without side effects, FAILED runs that write nothing, Region and job incarnation scoping, the history cap and the 365-day retention on read.",
+      "reason": "Implements, binds, tests or fixes the Glue visual job run (StartJobRun, GetJobRun, GetJobRuns) and the iam:PassRole check of CreateJob and UpdateJob: authorization before any lookup, refusals without side effects, FAILED runs that write nothing, Region and job incarnation scoping, the history cap and the 365-day retention on read.",
       "models": [
         {
           "id": "CatalogConsoleEpoch",
@@ -4876,7 +5501,7 @@
       "path": "tools/console/bundle-inputs.json",
       "sha256": "ee3dbf19bd4abab566bbe31415d7c48006eb8d2c6a775876ca56cd86a3437a6b",
       "disposition": "modeled",
-      "reason": "Implements, binds, tests or fixes the Glue visual job run (StartJobRun, GetJobRun, GetJobRuns): authorization before any read, refusals without side effects, FAILED runs that write nothing, Region and job incarnation scoping, the history cap and the 365-day retention on read.",
+      "reason": "Implements, binds, tests or fixes the Glue visual job run (StartJobRun, GetJobRun, GetJobRuns) and the iam:PassRole check of CreateJob and UpdateJob: authorization before any lookup, refusals without side effects, FAILED runs that write nothing, Region and job incarnation scoping, the history cap and the 365-day retention on read.",
       "models": [
         {
           "id": "CatalogConsoleEpoch",
@@ -5316,7 +5941,7 @@
       "path": "tools/console/src/catalog.jsx",
       "sha256": "48f60dfb08baf9f2fd4716550f0b6645a0d86eec09721e3eb7cabbbb483fc444",
       "disposition": "modeled",
-      "reason": "Implements, binds, tests or fixes the Glue visual job run (StartJobRun, GetJobRun, GetJobRuns): authorization before any read, refusals without side effects, FAILED runs that write nothing, Region and job incarnation scoping, the history cap and the 365-day retention on read.",
+      "reason": "Implements, binds, tests or fixes the Glue visual job run (StartJobRun, GetJobRun, GetJobRuns) and the iam:PassRole check of CreateJob and UpdateJob: authorization before any lookup, refusals without side effects, FAILED runs that write nothing, Region and job incarnation scoping, the history cap and the 365-day retention on read.",
       "models": [
         {
           "id": "CatalogConsoleEpoch",
