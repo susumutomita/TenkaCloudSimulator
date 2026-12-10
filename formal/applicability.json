@@ -426,7 +426,7 @@
     },
     {
       "path": "internal/aws/catalog/artifact_documents.go",
-      "sha256": "f529386d03a9a3fde56a4d2d071ad21833cc1e0db851a00770479be65c254330",
+      "sha256": "37eebef4e2151a9f438f3aadad014cfa6c4aa679bb558216b5b044837e4947d6",
       "disposition": "modeled",
       "reason": "AWS Artifact reports, report metadata and customer agreements served from the operator-supplied file (#252): file validation against the official shapes, the three native read handlers, paging tokens and the report ARN that is authorized. ArtifactDocumentCatalog checks paging without repeats or gaps, token binding to the file, authorization before disclosure and the held version; the wire, file validation and console are covered by native, SDK and console tests, not by the model.",
       "models": [
