@@ -8,6 +8,7 @@
 AWS Account Management は、チームごとの SQLite に単一のアカウント名と主要連絡先を保存する。代替連絡先は既存の種類別レコードを引き継ぎ、組織メンバーのアカウントを扱わない。[保存と認可の仕様](../aws-account-management.md)
 
 Amazon Verified Permissions は、ポリシーストアごとにスキーマと静的 Cedar ポリシーを SQLite に保存し、リポジトリ内の Go 実装による限定的な Cedar サブセットで IsAuthorized と BatchIsAuthorized を評価する。サブセット外のポリシーとスキーマは作成・更新時に拒否して保存せず、ポリシーテンプレート、ID ソース、トークン系操作は HTTP 501 を返す。評価は Cedar の意味論に従い、既定は拒否、forbid が permit に優先する。[サブセットと制限](../aws-verifiedpermissions.md)
+
 Amazon Application Recovery Controller は、制御プレーン（クラスター、コントロールパネル、ルーティングコントロール、セーフティルール）とデータプレーン（ルーティングコントロール状態の取得と更新）を、チームごとの SQLite の専用テーブルで提供する。状態の更新は、アサーションルールとゲーティングルール、待機時間、上書き指定を評価した後に 1 つのトランザクションで適用し、拒否された要求は何も変更しない。待機時間は要求時にエンジンの時計で評価し、バックグラウンド処理を持たない。ゾーンシフトは対象のロードバランサーに可用性ゾーン単位のトラフィックモデルがないため実装しない。[仕様と制限](../aws-arc.md)
 
 AWS Security Incident Response は、メンバーシップに加えて自己管理ケースだけを、チームごとの SQLite にリージョン別に保存する。AWS 対応者が必要な `resolverType` が `AWS` のケース、コメント、添付、変更履歴は扱わず 501 または検証エラーで拒否する。状態遷移は UpdateCaseStatus のリファレンスにある自己管理用の表に従い(終了は CloseCase のみ)、終了したケースは読み取り専用で残る。アクティブなケースの上限は 100 件で、認可は実在するケース ARN に対して行う。[仕様と未確認事項](../aws-security-incident-response.md)

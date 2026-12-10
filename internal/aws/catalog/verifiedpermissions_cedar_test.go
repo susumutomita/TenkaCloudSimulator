@@ -367,6 +367,20 @@ func TestCedarAcceptsValidNamesAndLongStatementsAndRefusesKeywordKeys(t *testing
 		t.Fatal(len(long))
 	}
 	if _, err := cedarParsePolicy(long); err != nil {
-		t.Fatalf("a statement within the 10000 byte limit was refused: %v", err)
+		t.Fatalf("a statement within the 10000 character limit was refused: %v", err)
+	}
+	// Nearly one token per character: the token bound must admit every
+	// statement that fits the 10000 character limit, not only sparse ones.
+	head, tail := `permit(principal, action, resource) when { [1`, `].contains(1) };`
+	dense := head + strings.Repeat(",1", (10000-len(head)-len(tail))/2) + tail
+	if len(dense) < 9990 || len(dense) > 10000 {
+		t.Fatal(len(dense))
+	}
+	policy, err := cedarParsePolicy(dense)
+	if err != nil {
+		t.Fatalf("a dense statement within the 10000 character limit was refused: %v", err)
+	}
+	if ok, err := env.satisfied(policy); err != nil || !ok {
+		t.Fatalf("the dense statement evaluated to %v, %v", ok, err)
 	}
 }

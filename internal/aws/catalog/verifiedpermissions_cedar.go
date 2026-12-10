@@ -18,7 +18,7 @@ import (
 
 const (
 	cedarMaxDepth  = 32    // nesting of expressions and of request values
-	cedarMaxTokens = 10001 // a statement is at most 10000 bytes
+	cedarMaxTokens = 10001 // a statement is at most 10000 characters
 )
 
 type cedarUID struct{ typ, id string }
