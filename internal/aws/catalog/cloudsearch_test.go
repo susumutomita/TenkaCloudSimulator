@@ -228,7 +228,9 @@ func TestCloudSearchIndexFieldLifecycle(t *testing.T) {
 
 	// A field that was never deployed is removed at once.
 	h.cs("DefineIndexField", csFieldPairs("draft")...).result(t, "DefineIndexField")
-	h.cs("DeleteIndexField", "DomainName", "movies", "IndexFieldName", "draft").result(t, "DeleteIndexField")
+	if gone := h.cs("DeleteIndexField", "DomainName", "movies", "IndexFieldName", "draft").result(t, "DeleteIndexField").get("IndexField"); gone.get("Status", "PendingDeletion").text != "false" {
+		t.Fatalf("a field that was never deployed is removed at once: %v", gone)
+	}
 	if all := h.cs("DescribeIndexFields", "DomainName", "movies").result(t, "DescribeIndexFields").get("IndexFields").all("member"); len(all) != 1 {
 		t.Fatalf("draft field kept: %d", len(all))
 	}
@@ -414,12 +416,74 @@ func TestCloudSearchDocumentsAreUploadedSearchedAndDeleted(t *testing.T) {
 	}
 }
 
+func TestCloudSearchOnlyDeployedFieldsAreAcceptedSearchedAndReturned(t *testing.T) {
+	h := newHarness(t, cloudSearch)
+	h.cs("CreateDomain", "DomainName", "movies").result(t, "CreateDomain")
+	h.cs("DefineIndexField", csFieldPairs("title")...).result(t, "DefineIndexField")
+	h.cs("DefineIndexField", csFieldPairs("plot")...).result(t, "DefineIndexField")
+	ep := h.csDeploy("us-east-1", "movies")
+	h.mustUpload(ep, csBatch(csAdd("d1", map[string]any{"title": "alpha", "plot": "neo"})))
+	hits := func(query string) int {
+		found, _ := csHitIDs(t, h.find(ep, query))
+		return found
+	}
+	if hits("q=neo") != 1 || h.find(ep, "q=neo&return=plot").status != 200 {
+		t.Fatal("a deployed field is not searched and returned")
+	}
+
+	// A field defined after the last IndexDocuments is pending: nothing may use it.
+	h.cs("DefineIndexField", csFieldPairs("extra")...).result(t, "DefineIndexField")
+	before := csRows(t, h.db)
+	if r := h.upload(ep, csBatch(csAdd("d2", map[string]any{"extra": "pendingword"}))); r.status != 400 || !strings.Contains(r.raw, "not a deployed index field") {
+		t.Fatalf("upload with a pending field %d %s", r.status, r.raw)
+	}
+	if r := h.upload(ep, csBatch(csAdd("d3", map[string]any{"title": "ok", "extra": "pendingword"}))); r.status != 400 {
+		t.Fatalf("a mixed document with a pending field %d", r.status)
+	}
+	if csRows(t, h.db) != before || hits("q=pendingword") != 0 {
+		t.Fatal("a pending field stored or matched a value")
+	}
+	if r := h.find(ep, "q=alpha&return=extra"); r.status != 400 {
+		t.Fatalf("a pending field is returnable: %d", r.status)
+	}
+
+	// A field being removed stays searchable until IndexDocuments deploys the removal.
+	h.cs("DeleteIndexField", "DomainName", "movies", "IndexFieldName", "plot").result(t, "DeleteIndexField")
+	if hits("q=neo") != 1 || h.find(ep, "q=neo&return=plot").status != 200 {
+		t.Fatal("a field pending deletion left the index before IndexDocuments")
+	}
+	h.cs("IndexDocuments", "DomainName", "movies").result(t, "IndexDocuments")
+	var stored int
+	if err := h.db.QueryRow(`SELECT count(*) FROM aws_cloudsearch_documents WHERE fields LIKE '%neo%'`).Scan(&stored); err != nil || stored != 1 {
+		t.Fatalf("the document must keep its value: %d %v", stored, err)
+	}
+	if hits("q=neo") != 0 {
+		t.Fatal("a removed field is still searched although its document exists")
+	}
+	if r := h.find(ep, "q=alpha&return=plot"); r.status != 400 {
+		t.Fatalf("a removed field is returnable: %d", r.status)
+	}
+	if found, ids := csHitIDs(t, h.find(ep, "q=alpha")); found != 1 || ids[0] != "d1" || h.find(ep, "q=alpha").body["hits"].(map[string]any)["hit"].([]any)[0].(map[string]any)["fields"].(map[string]any)["plot"] != nil {
+		t.Fatalf("a removed field is returned: %v", ids)
+	}
+
+	// Defining it again is pending as well, until it is deployed.
+	h.cs("DefineIndexField", csFieldPairs("plot")...).result(t, "DefineIndexField")
+	if hits("q=neo") != 0 || h.upload(ep, csBatch(csAdd("d4", map[string]any{"plot": "neo"}))).status != 400 {
+		t.Fatal("a redefined field is used before it is deployed")
+	}
+	h.cs("IndexDocuments", "DomainName", "movies").result(t, "IndexDocuments")
+	if hits("q=neo") != 1 {
+		t.Fatal("a deployed field is not searched")
+	}
+}
+
 func TestCloudSearchRefusesBadBatchesWithoutStoringAnything(t *testing.T) {
 	h := newHarness(t, cloudSearch)
 	h.cs("CreateDomain", "DomainName", "movies").result(t, "CreateDomain")
 	h.cs("DefineIndexField", csFieldPairs("title")...).result(t, "DefineIndexField")
 	ep := h.csDeploy("us-east-1", "movies")
-	h.mustUpload(ep, csBatch(csAdd("keep", map[string]any{"title": "kept"})))
+	h.mustUpload(ep, csBatch(csAdd("keep", map[string]any{"title": "kept"}), csAdd("a=b;c?d@e&f", map[string]any{"title": "kept"})))
 	before := csRows(t, h.db)
 	good := csAdd("good", map[string]any{"title": "fine"})
 	long := strings.Repeat("a", cloudSearchMaxFieldBytes+1)
@@ -484,17 +548,17 @@ func TestCloudSearchRefusesBadBatchesWithoutStoringAnything(t *testing.T) {
 	}
 	// The document limit is atomic: a batch that would pass it stores nothing.
 	h.csData("POST", "us-east-1", ep.doc+"/2013-01-01/documents/batch", "", "application/json", csBatch(csDelete("good")))
-	for start := 0; start < cloudSearchMaxDocuments-1; start += cloudSearchMaxBatchOps {
+	for start := 0; start < cloudSearchMaxDocuments-2; start += cloudSearchMaxBatchOps {
 		var ops []map[string]any
-		for i := start; i < start+cloudSearchMaxBatchOps && i < cloudSearchMaxDocuments-1; i++ {
+		for i := start; i < start+cloudSearchMaxBatchOps && i < cloudSearchMaxDocuments-2; i++ {
 			ops = append(ops, csAdd(fmt.Sprint("n", i), map[string]any{"title": "n"}))
 		}
 		if r := h.upload(ep, csBatch(ops...)); r.status != 200 {
 			t.Fatalf("filling %d: %s", start, r.raw)
 		}
 	}
-	// "keep" plus 1023 filler documents: exactly at the limit.
-	if found, _ := csHitIDs(t, h.find(ep, "q=n&size=1")); found != cloudSearchMaxDocuments-1 {
+	// two kept documents plus 1022 filler documents: exactly at the limit.
+	if found, _ := csHitIDs(t, h.find(ep, "q=n&size=1")); found != cloudSearchMaxDocuments-2 {
 		t.Fatalf("filler found %d", found)
 	}
 	atLimit := csRows(t, h.db)
