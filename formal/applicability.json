@@ -109,7 +109,7 @@
     },
     {
       "path": "internal/aws/catalog/mwaa_test.go",
-      "sha256": "100b315666463926b83d579ba023a56d99bf23d17aa6c385fb1bed2e7ae04394",
+      "sha256": "6b0696f9da36ffd16cf5b59694810a3276cd16ef4c130675796462bb2e2fb3b4",
       "disposition": "test-support",
       "reason": "Checks wire shapes, documented refusals without side effects, limits, restart, Region isolation, IAM, pagination, 501 and earlier-release rows over HTTP.",
       "models": []
