@@ -13,35 +13,35 @@
       "path": "README.md",
       "sha256": "26a8361165c122c892890d0d9fb2632cd6325da4ce19d8846a23a9e5a37ac7dd",
       "disposition": "documentation",
-      "reason": "#59: Documents the SageMaker project and domain metadata scope, refusals and unverified rules (generated table for docs/aws-catalog-services.md).",
+      "reason": "#59: Documents the SageMaker project and domain metadata scope, refusals, limits and unverified rules (generated table for docs/aws-catalog-services.md).",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "0e1f11710b8a07e814b22335a4d2d5bab829e16f8734d523e51d1a778a83d7da",
+      "sha256": "d93ce817aee0d873bb7cbb5c413b944011e9d520c101d3cffcbf0141f3fc59d5",
       "disposition": "documentation",
-      "reason": "#59: Documents the SageMaker project and domain metadata scope, refusals and unverified rules (generated table for docs/aws-catalog-services.md).",
+      "reason": "#59: Documents the SageMaker project and domain metadata scope, refusals, limits and unverified rules (generated table for docs/aws-catalog-services.md).",
       "models": []
     },
     {
       "path": "docs/aws-sagemaker.md",
-      "sha256": "77ebf3406ec99fa66fce35b3257992e305ab24b3aff0057558de6ecc3cdabc58",
+      "sha256": "860727c37a0aae9004af04be0748e6017f83675e5e81504b1c7ca331509d1706",
       "disposition": "documentation",
-      "reason": "#59: Documents the SageMaker project and domain metadata scope, refusals and unverified rules (generated table for docs/aws-catalog-services.md).",
+      "reason": "#59: Documents the SageMaker project and domain metadata scope, refusals, limits and unverified rules (generated table for docs/aws-catalog-services.md).",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "1edbdb5d9fa0bdf70d2e06eec35bf8b54600293b1a4565cac119898dcf47f9d6",
+      "sha256": "e823bc784564e5a5a0ab407a3fc81d8e90884a39977a0d4da00b1faa1d85377a",
       "disposition": "documentation",
-      "reason": "#59: Documents the SageMaker project and domain metadata scope, refusals and unverified rules (generated table for docs/aws-catalog-services.md).",
+      "reason": "#59: Documents the SageMaker project and domain metadata scope, refusals, limits and unverified rules (generated table for docs/aws-catalog-services.md).",
       "models": []
     },
     {
       "path": "formal/SageMakerStudio.cfg",
       "sha256": "7be7ee0a91c6f182b1be4a3dff6c02419416a8ed4492aa2c055c2aa4eca322ff",
       "disposition": "modeled",
-      "reason": "Part of #59: Implements, tests or defines the SageMaker project and domain metadata workflow checked by SageMakerStudio.",
+      "reason": "#59: Implements, tests or defines the SageMaker project and domain metadata workflow checked by SageMakerStudio.",
       "models": [
         {
           "id": "SageMakerStudio",
@@ -55,15 +55,15 @@
             "RegionIsolation",
             "DeniedListDisclosesNothing"
           ],
-          "limits": "The finite model checks project name and identifier uniqueness per Region, that a refused write changes nothing, that no project records provisioning, that delete removes only the named project in its Region and that a list shows only its own Region and nothing when denied. It abstracts the HTTP wire, SQLite, domains, tags and the console, which native tests and SDK clients exercise; a bounded model is not a proof of the implementation."
+          "limits": "The finite model checks project name and identifier uniqueness per Region, that a refused write changes nothing, that no project records provisioning, that delete removes only the project whose name equals the request in its Region (never one whose ID equals it) and that a list shows only its own Region and nothing when denied. It abstracts the HTTP wire, SQLite, domains, tags and the console, which native tests and SDK clients exercise; a bounded model is not a proof of the implementation."
         }
       ]
     },
     {
       "path": "formal/SageMakerStudio.tla",
-      "sha256": "78d15b005dca1d7fed4e109e7be219a2bbb8c4f8b85afdf669ed4f4333e4cc8b",
+      "sha256": "a156b23fe0fac3dff07f47fbc4c7e642fc4fab8284e22a1036cf23b83688c156",
       "disposition": "modeled",
-      "reason": "Part of #59: Implements, tests or defines the SageMaker project and domain metadata workflow checked by SageMakerStudio.",
+      "reason": "#59: Implements, tests or defines the SageMaker project and domain metadata workflow checked by SageMakerStudio.",
       "models": [
         {
           "id": "SageMakerStudio",
@@ -77,22 +77,85 @@
             "RegionIsolation",
             "DeniedListDisclosesNothing"
           ],
-          "limits": "The finite model checks project name and identifier uniqueness per Region, that a refused write changes nothing, that no project records provisioning, that delete removes only the named project in its Region and that a list shows only its own Region and nothing when denied. It abstracts the HTTP wire, SQLite, domains, tags and the console, which native tests and SDK clients exercise; a bounded model is not a proof of the implementation."
+          "limits": "The finite model checks project name and identifier uniqueness per Region, that a refused write changes nothing, that no project records provisioning, that delete removes only the project whose name equals the request in its Region (never one whose ID equals it) and that a list shows only its own Region and nothing when denied. It abstracts the HTTP wire, SQLite, domains, tags and the console, which native tests and SDK clients exercise; a bounded model is not a proof of the implementation."
         }
       ]
     },
     {
       "path": "formal/models.json",
-      "sha256": "e908ad3611972ac7a32c2c5bac9dd74034548515aae29ccfc4cbbc82f387284b",
+      "sha256": "9f76305c34b2f93d5c67df99a5a6801374531b0148702b5003ff59b719e921a3",
       "disposition": "formal-infrastructure",
-      "reason": "#59: Registers the SageMakerStudio model with its properties, limits, source scope and seven mutants.",
+      "reason": "#59: Registers the SageMakerStudio model with its properties, limits, source scope and eight mutants.",
       "models": []
+    },
+    {
+      "path": "internal/aws/catalog/describe.go",
+      "sha256": "6ee1869a51e8b0c964ac509ef4fd3f9f3fa4830166238a4d889d77d135934f17",
+      "disposition": "modeled",
+      "reason": "#59: Implements, tests or generates the SageMaker project and domain metadata checked by SageMakerStudio (identifier-exact lookups, VPC rules, limits, defaults); the file is also in the scope of the other listed models.",
+      "models": [
+        {
+          "id": "CatalogResourceLifecycle",
+          "properties": [
+            "TypeOK",
+            "AuthorizationFirst",
+            "ReplayNoDuplicate",
+            "FailureFrame",
+            "PeerFrame",
+            "QuotaBound",
+            "UniqueNames",
+            "FreshIDs",
+            "StaleWriteRejected",
+            "GenerationAdvances",
+            "ChildGuard",
+            "TokenBinding",
+            "TokenOnce"
+          ],
+          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
+        },
+        {
+          "id": "CostExplorerMeasuredQueries",
+          "properties": [
+            "TypeOK",
+            "CaptureAtomic",
+            "PeerIsolation",
+            "ReadFrame",
+            "Admission",
+            "MissingDay",
+            "DailyValue",
+            "TagValue",
+            "ForecastValue"
+          ],
+          "limits": "Finite publication, value routing, authorization projections and cursor binding. Quantities are small integers and forecasts use twice the daily mean. The model does not implement SQLite, real clocks, the SDK protocol, cryptographic tokens, arbitrary input grammar, or browser rendering. Those paths have executable tests."
+        },
+        {
+          "id": "BudgetUsageThreshold",
+          "properties": [
+            "Admitted",
+            "ActualSpend",
+            "StrictBoundary",
+            "DeliveryOnce",
+            "SentUntilRollover",
+            "PendingOnly",
+            "NoIAMChange",
+            "MonthReset",
+            "OnlyObservedRead",
+            "AtomicRefusal",
+            "DeleteCleanup",
+            "NewGeneration",
+            "PeerIsolated",
+            "RestartPreserves",
+            "TypeOK"
+          ],
+          "limits": "Native SDK and SQLite checks cover numeric percentage/absolute thresholds, current version measurements, dependency generations, IAM grants, concrete receipt data, wire types, restart and failures. The finite model has one threshold, one pending proposal and a two-period history."
+        }
+      ]
     },
     {
       "path": "internal/aws/catalog/models/sagemaker.json",
       "sha256": "d00d19f940c946d89958a0f71d5dbce4e4a169640ce07827429cbf36ce700ff5",
       "disposition": "modeled",
-      "reason": "#59: Implements, tests or generates the SageMaker project and domain metadata checked by SageMakerStudio; the file is also in the scope of the other listed models.",
+      "reason": "#59: Implements, tests or generates the SageMaker project and domain metadata checked by SageMakerStudio (identifier-exact lookups, VPC rules, limits, defaults); the file is also in the scope of the other listed models.",
       "models": [
         {
           "id": "CatalogResourceLifecycle",
@@ -125,15 +188,15 @@
             "RegionIsolation",
             "DeniedListDisclosesNothing"
           ],
-          "limits": "The finite model checks project name and identifier uniqueness per Region, that a refused write changes nothing, that no project records provisioning, that delete removes only the named project in its Region and that a list shows only its own Region and nothing when denied. It abstracts the HTTP wire, SQLite, domains, tags and the console, which native tests and SDK clients exercise; a bounded model is not a proof of the implementation."
+          "limits": "The finite model checks project name and identifier uniqueness per Region, that a refused write changes nothing, that no project records provisioning, that delete removes only the project whose name equals the request in its Region (never one whose ID equals it) and that a list shows only its own Region and nothing when denied. It abstracts the HTTP wire, SQLite, domains, tags and the console, which native tests and SDK clients exercise; a bounded model is not a proof of the implementation."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/sagemaker_studio_test.go",
-      "sha256": "9bf2b51a7bc68da348f86dda4287adae797d6f00cf3873ebb7b6cc1528df321a",
+      "sha256": "dca45f884dcc6df432f1b68d3cd03f80a81b488ca8c1b02d856e83970070d6d9",
       "disposition": "modeled",
-      "reason": "Part of #59: Implements, tests or defines the SageMaker project and domain metadata workflow checked by SageMakerStudio.",
+      "reason": "#59: Implements, tests or defines the SageMaker project and domain metadata workflow checked by SageMakerStudio.",
       "models": [
         {
           "id": "SageMakerStudio",
@@ -147,7 +210,7 @@
             "RegionIsolation",
             "DeniedListDisclosesNothing"
           ],
-          "limits": "The finite model checks project name and identifier uniqueness per Region, that a refused write changes nothing, that no project records provisioning, that delete removes only the named project in its Region and that a list shows only its own Region and nothing when denied. It abstracts the HTTP wire, SQLite, domains, tags and the console, which native tests and SDK clients exercise; a bounded model is not a proof of the implementation."
+          "limits": "The finite model checks project name and identifier uniqueness per Region, that a refused write changes nothing, that no project records provisioning, that delete removes only the project whose name equals the request in its Region (never one whose ID equals it) and that a list shows only its own Region and nothing when denied. It abstracts the HTTP wire, SQLite, domains, tags and the console, which native tests and SDK clients exercise; a bounded model is not a proof of the implementation."
         }
       ]
     },
@@ -155,7 +218,7 @@
       "path": "internal/aws/catalog/selection.json",
       "sha256": "29f4675c07e70a47e7b0914060a7da7335f21f41ad4ac6be00bf5c4edf2d5d95",
       "disposition": "modeled",
-      "reason": "#59: Implements, tests or generates the SageMaker project and domain metadata checked by SageMakerStudio; the file is also in the scope of the other listed models.",
+      "reason": "#59: Implements, tests or generates the SageMaker project and domain metadata checked by SageMakerStudio (identifier-exact lookups, VPC rules, limits, defaults); the file is also in the scope of the other listed models.",
       "models": [
         {
           "id": "CatalogResourceLifecycle",
@@ -519,15 +582,487 @@
             "RegionIsolation",
             "DeniedListDisclosesNothing"
           ],
-          "limits": "The finite model checks project name and identifier uniqueness per Region, that a refused write changes nothing, that no project records provisioning, that delete removes only the named project in its Region and that a list shows only its own Region and nothing when denied. It abstracts the HTTP wire, SQLite, domains, tags and the console, which native tests and SDK clients exercise; a bounded model is not a proof of the implementation."
+          "limits": "The finite model checks project name and identifier uniqueness per Region, that a refused write changes nothing, that no project records provisioning, that delete removes only the project whose name equals the request in its Region (never one whose ID equals it) and that a list shows only its own Region and nothing when denied. It abstracts the HTTP wire, SQLite, domains, tags and the console, which native tests and SDK clients exercise; a bounded model is not a proof of the implementation."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/semantics.go",
+      "sha256": "bed2a589377ada8ac1ba0552902d767797d2062d3a61ee79ae23698152ddf2ec",
+      "disposition": "modeled",
+      "reason": "#59: Implements, tests or generates the SageMaker project and domain metadata checked by SageMakerStudio (identifier-exact lookups, VPC rules, limits, defaults); the file is also in the scope of the other listed models.",
+      "models": [
+        {
+          "id": "CatalogResourceLifecycle",
+          "properties": [
+            "TypeOK",
+            "AuthorizationFirst",
+            "ReplayNoDuplicate",
+            "FailureFrame",
+            "PeerFrame",
+            "QuotaBound",
+            "UniqueNames",
+            "FreshIDs",
+            "StaleWriteRejected",
+            "GenerationAdvances",
+            "ChildGuard",
+            "TokenBinding",
+            "TokenOnce"
+          ],
+          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
+        },
+        {
+          "id": "ECSTaskRevisionLifecycle",
+          "properties": [
+            "CommitRequiresAdmission",
+            "HistoryImmutable",
+            "RevisionIdentity",
+            "CleanupExact",
+            "TypeOK"
+          ],
+          "limits": "Checks serializable family transitions with an intervening native registration. IAM/SQL evaluation, JSON projection, HTTP serialization and container execution are outside this model."
+        },
+        {
+          "id": "SARPolicyAuthorizationTarget",
+          "properties": [
+            "TypeOK",
+            "ResolvedParentTarget",
+            "NoUnpermittedEffects",
+            "PermittedBehavior",
+            "ReadPreservesStoredPolicy"
+          ],
+          "limits": "Finite receipt for one SAR Get/Put of saved local application-policy metadata. Existing parent ARN and private stored policy identity are symbolic distinct targets; decision assumes the existing identity-policy evaluator and a resolved application's ARN. Verifies the abstract selection, read/write refusal frames and legitimate permitted effects, not actual ARN parsing, resolution/native engine ordering, sibling or process concurrency, absence wire error distinctions, IAM evaluation, resource-sharing policies, API transport, database failures, SDK or concrete Go refinement. Native in-process tests separately observe exact Go IAM action/resource calls and unchanged state on refusal."
+        },
+        {
+          "id": "RDSPrivatePostgresTopology",
+          "properties": [
+            "TypeOK",
+            "LocalStartupRequired",
+            "AuthorityBeforeNative",
+            "LegacyConfigurationPreserved",
+            "OwnedTopologyBeforeWrite",
+            "AtomicRefusal",
+            "ConfigurationOnly"
+          ],
+          "limits": "Symbolic admission and metadata effects only. CLI Scope is trusted composition; Web access handling, query/SQLite implementations, VPC/AZ/ref resolution, region identities, transactions/concurrency, actual packets and SQL are not modeled."
+        },
+        {
+          "id": "RDSOwnedGenerationFence",
+          "properties": [
+            "TypeOK",
+            "LaunchNeedsCommittedAuthority",
+            "AttachNeedsCurrent",
+            "FencedGenerationCannotChange",
+            "UncertainCleanupRemainsFenced",
+            "NoPublishedEndpoint",
+            "InvalidModifyKeepsOwner"
+          ],
+          "limits": "Symbolic local generation fence and lifecycle only. Not Go refinement, IAM/SQLite/WAL concurrency proof, launch implementation or PID/authentication verification, crash recovery, actual networking or guest SQL."
+        },
+        {
+          "id": "ServiceQuotaDiscovery",
+          "properties": [
+            "TypeOK",
+            "ReadPreservesFrame",
+            "ReadProjectionCorrect",
+            "PeerPreserved",
+            "RestartPreservesFrame"
+          ],
+          "limits": "Independent finite projection oracle only: no JSON/SDK/ARN-string/IAM-parser/evaluator/SQL/Go/process-concurrency/refinement proof. Create/Delete are bounded prior-state fixtures for the existing CatalogResourceLifecycle, not quota-increase or execution APIs. No liveness claim: the finite step budget terminates exploration. No real AWS comparison, general AWS quota inventory or pagination support."
+        },
+        {
+          "id": "ServiceQuotaRequests",
+          "properties": [
+            "TypeOK",
+            "Admissions",
+            "CommitFrame",
+            "StoredFields",
+            "Capacity",
+            "Visibility",
+            "Lookup",
+            "PageScope",
+            "PrivateStage",
+            "ContenderFrame",
+            "RestartFrame"
+          ],
+          "limits": "The native per-team history bound is 1,000 records; the symbolic inputs distinguish admitted, invalid and refused categories rather than IEEE numeric values or exact HTTP errors. Native IAM evaluation is abstracted by the current action and target, a wildcard allow, a matching or foreign quota grant, a missing grant and explicit denial. General history and direct ID Get require the wildcard target; named request and ByQuota allow the exact quota grant. Two higher inputs symbolize 5.5 and 6.5, permitting separate saved desired values for the same quota. Global sequence represents physical insertion order with per-team sequence and identity; seeded fixture histories are appended in order from an empty sequence. General history accepts only the closed interval from 90 days before the current time through the current observation. Whole-day times permit equality at 90 days, aging over it, and a saved row in the future after the clock moves backward; Get and ByQuota may still read it. The write stage and waiting rival represent private SQLite staging and serialized admission; SQLite scheduling, real clocks, UUID generation, MAC cryptography, AWS reviewer actions and host execution are outside the graph. A committed record with a lost acknowledgement is distinct from a canceled transaction, and has no client-visible ID. The applied quota and actual profile capacity remain external native behaviors checked independently."
+        },
+        {
+          "id": "CodeCommitGitReferences",
+          "properties": [
+            "TypeOK",
+            "AtomicVisibility",
+            "PeerFrame",
+            "LegacyMetadataPreserved",
+            "CASExpectedParent",
+            "DefaultBranchCorrect",
+            "ForkIsolation",
+            "HistoryRetained",
+            "LifetimeIsolation",
+            "ReferenceIntegrity",
+            "ReadExact"
+          ],
+          "limits": "A scoped transaction/reference model, not an exhaustive exploration of arbitrary mutating schedules. written is ghost per-repository/per-lifetime authorship evidence, not a retained physical object table. The same object ID may be independently authored in both scopes; distinct commits may retain the same observed file/blob while unmodeled tree/metadata differs. Models metadata-row preservation, atomic object/ref publication, CAS expected tip and incarnation, fork isolation, historical observed-file projection, error frames and purge/recreation. Does not prove canonical Git object encoding, SHA1, real content/tree parsing, arbitrary file graphs, IAM actions/policy, quotas, SQLite isolation/locking/crashes, HTTP/SDK/CLI, notification outbox, Go refinement or whole service readiness; native tests cover those separately."
+        },
+        {
+          "id": "SESLocalDomainProof",
+          "properties": [
+            "TypeOK",
+            "ReadCurrentProof",
+            "Rights",
+            "RefusalFrame",
+            "ReadRestartFrame",
+            "PeerIdentityFrame",
+            "FreshGeneration",
+            "DeleteFrame",
+            "AbortVisible",
+            "PhysicalZoneCapture",
+            "DNSWriteFrame"
+          ],
+          "limits": "Finite local DNS ownership projection over normalized values. Missing/wrong records revoke status at read time. Restart preserves the abstract frame. DNS syntax, TTL, UUID/selector generation and entropy, SDK encoding, signed requests, SQLite isolation/failure timing and durable I/O, IAM evaluation, pagination and Go refinement are tested separately or outside the model. No Internet DNS, DKIM signatures, address verification, email sending or delivery."
+        },
+        {
+          "id": "SESLocalMailbox",
+          "properties": [
+            "TypeOK",
+            "Publication",
+            "ContentBinding",
+            "UnpublishedFrame",
+            "Admission",
+            "NoFalseAck",
+            "Capacity",
+            "Deletion",
+            "ReadProjection"
+          ],
+          "limits": "Checks acceptance versus local delivery, exact receipt and symbolic payload membership, interrupted transactions, two-slot cap, operator access and acknowledgement loss under explicit histories. Does not model SMTP, AWS delivery, DNS encoding, SQLite implementation, MIME, randomness, IAM policy parsing, a client retry guarantee or arbitrary interleavings of writes."
+        },
+        {
+          "id": "KinesisVideoRetention",
+          "properties": [
+            "TypeOK",
+            "ReplyKind",
+            "FragmentNumber",
+            "FragmentTimecode",
+            "RefusedFrame",
+            "RetentionVersion",
+            "ReturnedMedia",
+            "RetainedRows",
+            "PeerRows"
+          ],
+          "limits": "The model examines only its enumerated histories. Capacity is by reduced row counts. Byte budgets, another team process, corruption, cryptographic cursor generation, real SQL cancellation, scheduling, actual IAM, codec validation, streaming transport and restart persistence are exercised separately in native checks. The model does not prove the Go implementation. Reads reclaim only the addressed stream; successful uploads can reclaim expired rows across the team. ACK observations distinguish the terminal response and fragment timecode; native tests check every newline-delimited wire event."
+        },
+        {
+          "id": "Cloud9Memberships",
+          "properties": [
+            "TypeOK",
+            "Admission",
+            "RefusalFrame",
+            "OwnerIdentity",
+            "DurableIdentity",
+            "Cleanup",
+            "LiveOperations"
+          ],
+          "limits": "Finite abstraction of stored identities, admission, actor decision and atomic commits. Excludes SigV4, IAM policy parsing, wall-clock expiry, SQL, pagination, transport and browser behavior."
+        },
+        {
+          "id": "BedrockFoundationCatalog",
+          "properties": [
+            "AuthorityFirst",
+            "ActionResource",
+            "LocalInventory",
+            "IdentityFields",
+            "ReadOutcome",
+            "NoGeneration"
+          ],
+          "limits": "Checks the admitted identity projection, authorization target, rejection and absence of inference. It abstracts Go decoding, URL/ARN spelling, SQLite guardrails, IAM policy evaluation, process restart, SDK and browser rendering."
+        },
+        {
+          "id": "CURReportDelivery",
+          "properties": [
+            "TypeOK",
+            "AuthorizedDelivery",
+            "RefusalPreservesFrame",
+            "NoForeignAdoption",
+            "PublishedFilesAgree",
+            "Reproducible",
+            "DeleteRetainsFiles",
+            "PeerAndWorkloadPreserved",
+            "RestartKeepsDelivery",
+            "ReadLatestDefinition"
+          ],
+          "limits": "Two real-source byte counts abstract actual SQLite measurements; file contents and checksums are finite labels. IAM, compression, report layout, browser and SQLite atomicity are checked by native tests and independent SDK runs."
+        },
+        {
+          "id": "BudgetUsageThreshold",
+          "properties": [
+            "Admitted",
+            "ActualSpend",
+            "StrictBoundary",
+            "DeliveryOnce",
+            "SentUntilRollover",
+            "PendingOnly",
+            "NoIAMChange",
+            "MonthReset",
+            "OnlyObservedRead",
+            "AtomicRefusal",
+            "DeleteCleanup",
+            "NewGeneration",
+            "PeerIsolated",
+            "RestartPreserves",
+            "TypeOK"
+          ],
+          "limits": "Native SDK and SQLite checks cover numeric percentage/absolute thresholds, current version measurements, dependency generations, IAM grants, concrete receipt data, wire types, restart and failures. The finite model has one threshold, one pending proposal and a two-period history."
+        },
+        {
+          "id": "MigrationHubTracking",
+          "properties": [
+            "TypeOK",
+            "RefusalFrame",
+            "PeerFrame",
+            "NoForeignRead",
+            "ActualInventory",
+            "LinksRequireInventory",
+            "History",
+            "ReportedApplication",
+            "ImportCleanup",
+            "PositiveOperations",
+            "Cleanup"
+          ],
+          "limits": "Models row visibility, source membership, historical reports and independent cleanup. CSV parsing, S3 snapshot isolation, SQLite trigger/commit behavior, timestamps, IAM names and policy evaluation, cursor encoding, team process authentication, SDK wire shapes and browser behavior require separate checks."
+        },
+        {
+          "id": "TimestreamRecordLifecycle",
+          "properties": [
+            "TypeOK",
+            "VersionAgreement",
+            "CommittedCount",
+            "PeerFrame",
+            "ScopedSnapshot",
+            "RetiredSnapshot"
+          ],
+          "limits": "Abstracts version ordering, partial batch acknowledgement, rollback, peer isolation, table retirement, memory expiry and principal-bound immutable query contents. SQL encoding, SQLite locking, elapsed time, resource budgets, cryptographic randomness and SDK/console behavior require native tests."
+        },
+        {
+          "id": "CloudMapHTTPRegistry",
+          "properties": [
+            "TypeOK",
+            "InvisibleStage",
+            "PeerIdentity",
+            "RegisteredState",
+            "AtomicReceipt",
+            "DiscoveryRevision",
+            "ScopedDiscovery",
+            "ParentDeletion",
+            "DelayedHealth"
+          ],
+          "limits": "Models service membership, namespace/service grants, cancellation, delayed custom health, revision and atomic operation records. SDK serialization, SQL execution, real-time scheduling, IAM parsing, UI and DNS are outside the abstraction."
+        },
+        {
+          "id": "PCSQueueAssociations",
+          "properties": [
+            "TypeOK",
+            "DeletionGuard",
+            "NoDanglingReferences",
+            "SameScope",
+            "DeniedUnchanged",
+            "CanceledUnchanged",
+            "RejectedUnchanged"
+          ],
+          "limits": "Abstract committed metadata references and atomic admission only. No Go, SQLite isolation, HTTP/SDK codec, IAM ARN matching, cancellation timing, real PCS lifecycle, Slurm or implementation refinement proof. The availability bridge covers only preservation after an abstract rejected outcome, not selection of PCS provisioning states or modeled error fields."
+        },
+        {
+          "id": "StandaloneAccountProfile",
+          "properties": [
+            "TypeOK",
+            "CreationHistory",
+            "FailedWriteFrame",
+            "NameOnly",
+            "CompleteReplacement",
+            "OneAlternate",
+            "LocalRead",
+            "PrivateRead",
+            "PeerFrame"
+          ],
+          "limits": "The finite model checks saved history, replacement, alternate-contact scoping, authorization, rollback and peer isolation. It abstracts the HTTP wire, SQLite and frontend, which are exercised by native tests and SDK clients."
+        },
+        {
+          "id": "FirehoseS3Delivery",
+          "properties": [
+            "TypeOK",
+            "Admission",
+            "BufferedOrder",
+            "PeerIsolation",
+            "FirstVisible",
+            "FailureFrame",
+            "ExactInternalRetry",
+            "GenerationBound",
+            "ProducerReplay",
+            "Retirement",
+            "MixedRetention"
+          ],
+          "limits": "The model covers bounded admission, ordered records, owner and generation separation, retry and atomic publication. Its symbolic stream setup and later delivery authority are independently selected. It abstracts timestamps, byte lengths, SQL failures, full IAM evaluation, SDK protocol and browser rendering. Executable tests cover those implementation paths."
+        },
+        {
+          "id": "KinesisStreamRecords",
+          "properties": [
+            "TypeOK",
+            "BatchAgreement",
+            "IteratorAgreement",
+            "RestartKeepsPosition",
+            "RetentionAgreement",
+            "ScopedRecordView"
+          ],
+          "limits": "Models per-entry result ordering, typed authorization and transactional commit, correct record bytes, shard-specific iteration, stream deletion/recreation, stable authority on reopen, expiry and retention non-resurrection, and retirement of a mounted read result. MD5 ranges, HMAC, deadlines, numeric timestamps, SQLite storage and faults, SDK and wire schemas, browser settlement, IAM policy evaluation and actual physical quotas are checked separately. The finite write trial covers the prefix admitted at a count limit. A later small entry can still fit a byte budget after a larger entry is refused."
+        },
+        {
+          "id": "ConductorPricingMembership",
+          "properties": [
+            "TypeOK",
+            "StagedInvisible",
+            "PeerOwned",
+            "Admission",
+            "ReverseCoherent",
+            "CountsCoherent",
+            "CreateReceipt",
+            "ReplayReply"
+          ],
+          "limits": "Finite abstraction of scoped admission, batch validation, persisted memberships and derived counts. Excludes SQL, clock, arbitrary interleavings, pagination, IAM syntax, browser, Organizations, billing groups, custom line items and billing calculations."
+        },
+        {
+          "id": "ConductorGroupBilling",
+          "properties": [
+            "TypeOK",
+            "StagedInvisible",
+            "PeerOwned",
+            "GroupAdmission",
+            "MembershipCoherent",
+            "ChargeAdmission",
+            "ReplayOutcome",
+            "DailyObservations",
+            "ReadOnly",
+            "ResultVisible",
+            "ExactBase",
+            "ExactPrice",
+            "ExactMargin"
+          ],
+          "limits": "Finite model of group and flat-charge admission, durable owner membership and latest eligible daily observation, signed money, replay, restart, read and removal. Generation and within-second membership witnesses abstract real Organizations lookup. Excludes SQL, IAM parsing, UI, unlimited operations and real-time interleavings."
+        },
+        {
+          "id": "WellArchitectedMilestones",
+          "properties": [
+            "TypeOK",
+            "DeniedAtomic",
+            "PeerFrame",
+            "NoForeignRead",
+            "PublishedBeforeAttach",
+            "LiveSelection",
+            "FirstSnapshot",
+            "DistinctMilestones",
+            "CleanReassociation",
+            "Cleanup",
+            "PositiveOperations"
+          ],
+          "limits": "The model represents the successful operation sequence and refused local commits. SQLite constraints, actual IAM, risk expression parsing, concurrent interleavings within a team, paging, exact wire shapes, quotas, and restart require native or external client tests."
+        },
+        {
+          "id": "XRayTraceStore",
+          "properties": [
+            "TypeOK",
+            "RefusedFrame",
+            "FullFrame",
+            "StoredDocument",
+            "RegionFrame",
+            "SegmentCap",
+            "TraceCap",
+            "NoExpiredRead",
+            "PrivateRead",
+            "RegionRead",
+            "DefaultRule",
+            "RuleCap"
+          ],
+          "limits": "The finite model checks that a denied, invalid, out-of-window or failed write changes nothing, that a full store refuses instead of evicting, replacement of a stored segment, Region isolation of writes and reads, expiry on read, the segment and trace caps and the permanent Default sampling rule. One document stands for each document of a request. It abstracts the HTTP wire, JSON validation, the byte budget, trace summaries, pagination tokens, SQLite and the console, which are exercised by native tests and SDK clients. Sampling rule authorization, updates and tags are not modeled. The sampling-rule invariants (DefaultRule, RuleCap) and the read invariants (NoExpiredRead, PrivateRead, RegionRead) restate the model's own guards and are not evidence that the Go code matches; the evidence-bearing invariants are RefusedFrame, FullFrame, StoredDocument, RegionFrame, SegmentCap and TraceCap."
+        },
+        {
+          "id": "GlacierArchiveJobs",
+          "properties": [
+            "TypeOK",
+            "RefusalFrame",
+            "OutputOnlyFromHeldJob",
+            "PopulatedVaultKept",
+            "RetrievalNeedsArchive",
+            "JobsKeepTheirCopy",
+            "IdempotentCreate",
+            "InventoryCurrent",
+            "DeletedVaultIsEmpty",
+            "PeerFrame"
+          ],
+          "limits": "The finite model checks that a refused request changes nothing, that job output is given only to a permitted caller for a completed job that is still held, the vault deletion rule and its cleanup, the inventory taken at initiation, the copy an archive job keeps, and the other Region. Validity stands for the tree hash, request members, retrieval policy and simulator limits as one outcome. It abstracts archive bytes, byte ranges, checksums, pagination, the HTTP wire, SQLite and the console, which Go tests and the SDK exercise; it does not prove that the implementation refines it."
+        },
+        {
+          "id": "PrivateCALifecycle",
+          "properties": [
+            "TypeOK",
+            "ActiveIssuer",
+            "RootSelfIssue",
+            "ProvenRequester",
+            "UniqueSerials",
+            "ActiveOwnsCertificate",
+            "RevokedStays",
+            "RevokedWereIssued",
+            "RevokeFrame",
+            "DeleteRemovesKey",
+            "DeleteOnlyInactive",
+            "LegacyNeverSigns",
+            "RefusalFrame"
+          ],
+          "limits": "The finite model checks which states may sign, how an authority becomes ACTIVE, refusal without change, the permanence of a revocation mark and removal of the key with the authority. It abstracts X.509 encoding, signatures, chain verification, validity periods, expiry, idempotency tokens, the certificate budget, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script and the console helper test exercise."
+        },
+        {
+          "id": "DSQLClusterPeering",
+          "properties": [
+            "TypeOK",
+            "ProtectedNeverDeleted",
+            "MutualActive",
+            "RefusedFrame",
+            "StaleFrame",
+            "VersionMonotonic",
+            "PolicyNeedsCluster"
+          ],
+          "limits": "The finite model checks deletion protection, mutual peering, paired deletion, unchanged state after a refused request, policy version conflicts and removal of the policy with its cluster. It abstracts single-Region clusters, encryption and KMS, tags, client tokens, the lockout check, the HTTP wire, SQLite, the length of a clock step and the console. Native tests and SDK scripts exercise the wire and storage; the console panel has a unit test for its request helpers."
+        },
+        {
+          "id": "SecurityIRCases",
+          "properties": [
+            "TypeOK",
+            "FailedWriteFrame",
+            "QuotaBound",
+            "CreateNeedsActiveMembership",
+            "ClosedIsFinal",
+            "DocumentedTransitions",
+            "CloseIsClosed",
+            "PeerFrame"
+          ],
+          "limits": "The finite model checks that a refused, invalid, unauthorized or failed case write changes nothing, that creation needs an active membership and a Self resolver, the active-case quota, the documented status transitions, closed cases being final and peer isolation. It abstracts the HTTP wire, SQLite, restart, pagination, watcher lists and the console, which native Go tests and SDK clients exercise; the quota of 100 is modeled as 2."
+        },
+        {
+          "id": "ARCSafetyRules",
+          "properties": [
+            "TypeOK",
+            "RefusedFrame",
+            "AtomicApply",
+            "AssertionGuard",
+            "GateGuard",
+            "WaitGuard"
+          ],
+          "limits": "Finite single-request abstraction of the safety rule decision, not Go or SQLite refinement. It models an ATLEAST-1 assertion rule, a gate read before the request, the shared wait period and override; it does not model AND, OR, Inverted, thresholds above 1, multi-entry batches (including the gate-before-request rule across entries), IAM, pagination, quotas, tags, the wire, crash recovery or concurrent requests. Native Go, SDK and storage-fault tests provide separate implementation evidence."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/services_ml.go",
-      "sha256": "098a9fe3d2ac7c39c05ea85c29710f620ec88526d1d0f47805c4e218f6210d7b",
+      "sha256": "9f4283283538e60747b5e9e0a73b521600d87a9cdde1237ecac7f6dd1434f487",
       "disposition": "modeled",
-      "reason": "#59: Implements, tests or generates the SageMaker project and domain metadata checked by SageMakerStudio; the file is also in the scope of the other listed models.",
+      "reason": "#59: Implements, tests or generates the SageMaker project and domain metadata checked by SageMakerStudio (identifier-exact lookups, VPC rules, limits, defaults); the file is also in the scope of the other listed models.",
       "models": [
         {
           "id": "CatalogResourceLifecycle",
@@ -572,7 +1107,174 @@
             "RegionIsolation",
             "DeniedListDisclosesNothing"
           ],
-          "limits": "The finite model checks project name and identifier uniqueness per Region, that a refused write changes nothing, that no project records provisioning, that delete removes only the named project in its Region and that a list shows only its own Region and nothing when denied. It abstracts the HTTP wire, SQLite, domains, tags and the console, which native tests and SDK clients exercise; a bounded model is not a proof of the implementation."
+          "limits": "The finite model checks project name and identifier uniqueness per Region, that a refused write changes nothing, that no project records provisioning, that delete removes only the project whose name equals the request in its Region (never one whose ID equals it) and that a list shows only its own Region and nothing when denied. It abstracts the HTTP wire, SQLite, domains, tags and the console, which native tests and SDK clients exercise; a bounded model is not a proof of the implementation."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/spec.go",
+      "sha256": "45b63a62dc023330aa7708080ebf012e9fbb9780a7ae9c5adb6b1aa5d14ff869",
+      "disposition": "modeled",
+      "reason": "#59: Implements, tests or generates the SageMaker project and domain metadata checked by SageMakerStudio (identifier-exact lookups, VPC rules, limits, defaults); the file is also in the scope of the other listed models.",
+      "models": [
+        {
+          "id": "CatalogResourceLifecycle",
+          "properties": [
+            "TypeOK",
+            "AuthorizationFirst",
+            "ReplayNoDuplicate",
+            "FailureFrame",
+            "PeerFrame",
+            "QuotaBound",
+            "UniqueNames",
+            "FreshIDs",
+            "StaleWriteRejected",
+            "GenerationAdvances",
+            "ChildGuard",
+            "TokenBinding",
+            "TokenOnce"
+          ],
+          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
+        },
+        {
+          "id": "SARPolicyAuthorizationTarget",
+          "properties": [
+            "TypeOK",
+            "ResolvedParentTarget",
+            "NoUnpermittedEffects",
+            "PermittedBehavior",
+            "ReadPreservesStoredPolicy"
+          ],
+          "limits": "Finite receipt for one SAR Get/Put of saved local application-policy metadata. Existing parent ARN and private stored policy identity are symbolic distinct targets; decision assumes the existing identity-policy evaluator and a resolved application's ARN. Verifies the abstract selection, read/write refusal frames and legitimate permitted effects, not actual ARN parsing, resolution/native engine ordering, sibling or process concurrency, absence wire error distinctions, IAM evaluation, resource-sharing policies, API transport, database failures, SDK or concrete Go refinement. Native in-process tests separately observe exact Go IAM action/resource calls and unchanged state on refusal."
+        },
+        {
+          "id": "CostExplorerMeasuredQueries",
+          "properties": [
+            "TypeOK",
+            "CaptureAtomic",
+            "PeerIsolation",
+            "ReadFrame",
+            "Admission",
+            "MissingDay",
+            "DailyValue",
+            "TagValue",
+            "ForecastValue"
+          ],
+          "limits": "Finite publication, value routing, authorization projections and cursor binding. Quantities are small integers and forecasts use twice the daily mean. The model does not implement SQLite, real clocks, the SDK protocol, cryptographic tokens, arbitrary input grammar, or browser rendering. Those paths have executable tests."
+        },
+        {
+          "id": "TimestreamRecordLifecycle",
+          "properties": [
+            "TypeOK",
+            "VersionAgreement",
+            "CommittedCount",
+            "PeerFrame",
+            "ScopedSnapshot",
+            "RetiredSnapshot"
+          ],
+          "limits": "Abstracts version ordering, partial batch acknowledgement, rollback, peer isolation, table retirement, memory expiry and principal-bound immutable query contents. SQL encoding, SQLite locking, elapsed time, resource budgets, cryptographic randomness and SDK/console behavior require native tests."
+        },
+        {
+          "id": "KinesisStreamRecords",
+          "properties": [
+            "TypeOK",
+            "BatchAgreement",
+            "IteratorAgreement",
+            "RestartKeepsPosition",
+            "RetentionAgreement",
+            "ScopedRecordView"
+          ],
+          "limits": "Models per-entry result ordering, typed authorization and transactional commit, correct record bytes, shard-specific iteration, stream deletion/recreation, stable authority on reopen, expiry and retention non-resurrection, and retirement of a mounted read result. MD5 ranges, HMAC, deadlines, numeric timestamps, SQLite storage and faults, SDK and wire schemas, browser settlement, IAM policy evaluation and actual physical quotas are checked separately. The finite write trial covers the prefix admitted at a count limit. A later small entry can still fit a byte budget after a larger entry is refused."
+        },
+        {
+          "id": "GlacierArchiveJobs",
+          "properties": [
+            "TypeOK",
+            "RefusalFrame",
+            "OutputOnlyFromHeldJob",
+            "PopulatedVaultKept",
+            "RetrievalNeedsArchive",
+            "JobsKeepTheirCopy",
+            "IdempotentCreate",
+            "InventoryCurrent",
+            "DeletedVaultIsEmpty",
+            "PeerFrame"
+          ],
+          "limits": "The finite model checks that a refused request changes nothing, that job output is given only to a permitted caller for a completed job that is still held, the vault deletion rule and its cleanup, the inventory taken at initiation, the copy an archive job keeps, and the other Region. Validity stands for the tree hash, request members, retrieval policy and simulator limits as one outcome. It abstracts archive bytes, byte ranges, checksums, pagination, the HTTP wire, SQLite and the console, which Go tests and the SDK exercise; it does not prove that the implementation refines it."
+        },
+        {
+          "id": "SecurityIRCases",
+          "properties": [
+            "TypeOK",
+            "FailedWriteFrame",
+            "QuotaBound",
+            "CreateNeedsActiveMembership",
+            "ClosedIsFinal",
+            "DocumentedTransitions",
+            "CloseIsClosed",
+            "PeerFrame"
+          ],
+          "limits": "The finite model checks that a refused, invalid, unauthorized or failed case write changes nothing, that creation needs an active membership and a Self resolver, the active-case quota, the documented status transitions, closed cases being final and peer isolation. It abstracts the HTTP wire, SQLite, restart, pagination, watcher lists and the console, which native Go tests and SDK clients exercise; the quota of 100 is modeled as 2."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/store.go",
+      "sha256": "05fb7d339ef880477fe15bb01c290a6c5fc470cef9ec345956a8139b61d0a6a6",
+      "disposition": "modeled",
+      "reason": "#59: Implements, tests or generates the SageMaker project and domain metadata checked by SageMakerStudio (identifier-exact lookups, VPC rules, limits, defaults); the file is also in the scope of the other listed models.",
+      "models": [
+        {
+          "id": "CatalogResourceLifecycle",
+          "properties": [
+            "TypeOK",
+            "AuthorizationFirst",
+            "ReplayNoDuplicate",
+            "FailureFrame",
+            "PeerFrame",
+            "QuotaBound",
+            "UniqueNames",
+            "FreshIDs",
+            "StaleWriteRejected",
+            "GenerationAdvances",
+            "ChildGuard",
+            "TokenBinding",
+            "TokenOnce"
+          ],
+          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
+        },
+        {
+          "id": "StandaloneAccountProfile",
+          "properties": [
+            "TypeOK",
+            "CreationHistory",
+            "FailedWriteFrame",
+            "NameOnly",
+            "CompleteReplacement",
+            "OneAlternate",
+            "LocalRead",
+            "PrivateRead",
+            "PeerFrame"
+          ],
+          "limits": "The finite model checks saved history, replacement, alternate-contact scoping, authorization, rollback and peer isolation. It abstracts the HTTP wire, SQLite and frontend, which are exercised by native tests and SDK clients."
+        },
+        {
+          "id": "XRayTraceStore",
+          "properties": [
+            "TypeOK",
+            "RefusedFrame",
+            "FullFrame",
+            "StoredDocument",
+            "RegionFrame",
+            "SegmentCap",
+            "TraceCap",
+            "NoExpiredRead",
+            "PrivateRead",
+            "RegionRead",
+            "DefaultRule",
+            "RuleCap"
+          ],
+          "limits": "The finite model checks that a denied, invalid, out-of-window or failed write changes nothing, that a full store refuses instead of evicting, replacement of a stored segment, Region isolation of writes and reads, expiry on read, the segment and trace caps and the permanent Default sampling rule. One document stands for each document of a request. It abstracts the HTTP wire, JSON validation, the byte budget, trace summaries, pagination tokens, SQLite and the console, which are exercised by native tests and SDK clients. Sampling rule authorization, updates and tags are not modeled. The sampling-rule invariants (DefaultRule, RuleCap) and the read invariants (NoExpiredRead, PrivateRead, RegionRead) restate the model's own guards and are not evidence that the Go code matches; the evidence-bearing invariants are RefusedFrame, FullFrame, StoredDocument, RegionFrame, SegmentCap and TraceCap."
         }
       ]
     },
@@ -580,7 +1282,7 @@
       "path": "internal/server/apidocs/catalog/index.json",
       "sha256": "844a438b3ccead98a0d3ba71ab8809e71da4f2cad3b23f7e6a35141f405da583",
       "disposition": "modeled",
-      "reason": "#59: Implements, tests or generates the SageMaker project and domain metadata checked by SageMakerStudio; the file is also in the scope of the other listed models.",
+      "reason": "#59: Implements, tests or generates the SageMaker project and domain metadata checked by SageMakerStudio (identifier-exact lookups, VPC rules, limits, defaults); the file is also in the scope of the other listed models.",
       "models": [
         {
           "id": "BedrockFoundationCatalog",
@@ -741,16 +1443,16 @@
     },
     {
       "path": "internal/server/apidocs/catalog/sagemaker.json",
-      "sha256": "76a1c76c5a0ceb2fe7961579578c60fa72f19cc3cb2bb5ff230a4b4f183d9ced",
+      "sha256": "00d65d9fb4f7ea2cadb830c682b20eaac088964be15c2d019b782f36e72cd40b",
       "disposition": "presentation",
-      "reason": "#59: SageMaker overview panel, its pure helpers, the regenerated bundle and API reference; no stored state or authorization changes.",
+      "reason": "#59: SageMaker overview panel, its pure helpers and test, the regenerated bundle and API reference; no stored state or authorization changes.",
       "models": []
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "6e0acb16b5ecc75ece0420c1f7b0d6119e72f6c2bb656a0cefc03949c17ca98a",
+      "sha256": "bf046cc92ddfad69f075249af97c3ca3886ac1c2a429bc380ed0459103734e6e",
       "disposition": "modeled",
-      "reason": "#59: Implements, tests or generates the SageMaker project and domain metadata checked by SageMakerStudio; the file is also in the scope of the other listed models.",
+      "reason": "#59: Implements, tests or generates the SageMaker project and domain metadata checked by SageMakerStudio (identifier-exact lookups, VPC rules, limits, defaults); the file is also in the scope of the other listed models.",
       "models": [
         {
           "id": "SecretsRevealEpoch",
@@ -1749,7 +2451,7 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "0d58d0ff0575acb2f3fa2f4021b765554d1c5943892033685e93126ca2ed1f41",
+      "sha256": "36b733b7f71ca217aee7e8a588b1f2b3602267698c590df8a718b84a2497a5fa",
       "disposition": "formal-infrastructure",
       "reason": "#59: Registers the SageMakerStudio model, invariants, mutants and source scope in the gate.",
       "models": []
@@ -1765,7 +2467,7 @@
       "path": "test/e2e/catalog_fixtures/sagemaker.json",
       "sha256": "358d355029023ed62c50b5931f0cdb46a17679b307dada9198faecceac318320",
       "disposition": "modeled",
-      "reason": "Part of #59: Implements, tests or defines the SageMaker project and domain metadata workflow checked by SageMakerStudio.",
+      "reason": "#59: Implements, tests or defines the SageMaker project and domain metadata workflow checked by SageMakerStudio.",
       "models": [
         {
           "id": "SageMakerStudio",
@@ -1779,7 +2481,7 @@
             "RegionIsolation",
             "DeniedListDisclosesNothing"
           ],
-          "limits": "The finite model checks project name and identifier uniqueness per Region, that a refused write changes nothing, that no project records provisioning, that delete removes only the named project in its Region and that a list shows only its own Region and nothing when denied. It abstracts the HTTP wire, SQLite, domains, tags and the console, which native tests and SDK clients exercise; a bounded model is not a proof of the implementation."
+          "limits": "The finite model checks project name and identifier uniqueness per Region, that a refused write changes nothing, that no project records provisioning, that delete removes only the project whose name equals the request in its Region (never one whose ID equals it) and that a list shows only its own Region and nothing when denied. It abstracts the HTTP wire, SQLite, domains, tags and the console, which native tests and SDK clients exercise; a bounded model is not a proof of the implementation."
         }
       ]
     },
@@ -1787,7 +2489,7 @@
       "path": "test/e2e/sagemaker_studio.py",
       "sha256": "9d96fad4f8f1d1cb7c087ec63c26a2e5799aed5c2ed3ffea75ebb2434e3cfb6a",
       "disposition": "modeled",
-      "reason": "Part of #59: Implements, tests or defines the SageMaker project and domain metadata workflow checked by SageMakerStudio.",
+      "reason": "#59: Implements, tests or defines the SageMaker project and domain metadata workflow checked by SageMakerStudio.",
       "models": [
         {
           "id": "SageMakerStudio",
@@ -1801,15 +2503,15 @@
             "RegionIsolation",
             "DeniedListDisclosesNothing"
           ],
-          "limits": "The finite model checks project name and identifier uniqueness per Region, that a refused write changes nothing, that no project records provisioning, that delete removes only the named project in its Region and that a list shows only its own Region and nothing when denied. It abstracts the HTTP wire, SQLite, domains, tags and the console, which native tests and SDK clients exercise; a bounded model is not a proof of the implementation."
+          "limits": "The finite model checks project name and identifier uniqueness per Region, that a refused write changes nothing, that no project records provisioning, that delete removes only the project whose name equals the request in its Region (never one whose ID equals it) and that a list shows only its own Region and nothing when denied. It abstracts the HTTP wire, SQLite, domains, tags and the console, which native tests and SDK clients exercise; a bounded model is not a proof of the implementation."
         }
       ]
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "6a9ef32168a65073a25f52337b38f557f2ed6ac09dee2127c57b8eab14290068",
+      "sha256": "5973c7467d764b27d706b789cb6e2061e4f983915265b00568b1bdfabfd0cb5a",
       "disposition": "modeled",
-      "reason": "#59: Implements, tests or generates the SageMaker project and domain metadata checked by SageMakerStudio; the file is also in the scope of the other listed models.",
+      "reason": "#59: Implements, tests or generates the SageMaker project and domain metadata checked by SageMakerStudio (identifier-exact lookups, VPC rules, limits, defaults); the file is also in the scope of the other listed models.",
       "models": [
         {
           "id": "CatalogConsoleEpoch",
@@ -2079,9 +2781,9 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "0a7b6f638a20d7e9ebb14dbdd247a7c5f09d764f20da889d524f316c9bba240d",
+      "sha256": "5e4069cb0f63a294451acfac76d13f805908cbdbe4b0ccd1bb8d432a326303a0",
       "disposition": "modeled",
-      "reason": "#59: Implements, tests or generates the SageMaker project and domain metadata checked by SageMakerStudio; the file is also in the scope of the other listed models.",
+      "reason": "#59: Implements, tests or generates the SageMaker project and domain metadata checked by SageMakerStudio (identifier-exact lookups, VPC rules, limits, defaults); the file is also in the scope of the other listed models.",
       "models": [
         {
           "id": "CatalogConsoleEpoch",
@@ -2353,7 +3055,7 @@
       "path": "tools/console/src/catalog.jsx",
       "sha256": "fb558284f12c1d4dc4c54bacf61e41c2def517b20ab177cf16b0a9d215a5d922",
       "disposition": "modeled",
-      "reason": "#59: Implements, tests or generates the SageMaker project and domain metadata checked by SageMakerStudio; the file is also in the scope of the other listed models.",
+      "reason": "#59: Implements, tests or generates the SageMaker project and domain metadata checked by SageMakerStudio (identifier-exact lookups, VPC rules, limits, defaults); the file is also in the scope of the other listed models.",
       "models": [
         {
           "id": "CatalogConsoleEpoch",
@@ -2709,23 +3411,23 @@
     },
     {
       "path": "tools/console/src/sagemaker-studio.jsx",
-      "sha256": "153c75f8ee269f6fabda388205e4535d4946bbd10e77f1968346681eb3a436f6",
+      "sha256": "13cca1383010adc590fb3d3cd1f9aaf80aba3bbbe3f760c2332ec6801df9f71f",
       "disposition": "presentation",
-      "reason": "#59: SageMaker overview panel, its pure helpers, the regenerated bundle and API reference; no stored state or authorization changes.",
+      "reason": "#59: SageMaker overview panel, its pure helpers and test, the regenerated bundle and API reference; no stored state or authorization changes.",
       "models": []
     },
     {
       "path": "tools/console/src/sagemaker-studio.mjs",
-      "sha256": "972554f1af81f8aaa704b4fc0a5265a44757d8025c952103bdcdac489051c946",
+      "sha256": "401d63838ea8e93a92e465d72e543101ad4248ee7b6b233dbc6631448ccdf79f",
       "disposition": "presentation",
-      "reason": "#59: SageMaker overview panel, its pure helpers, the regenerated bundle and API reference; no stored state or authorization changes.",
+      "reason": "#59: SageMaker overview panel, its pure helpers and test, the regenerated bundle and API reference; no stored state or authorization changes.",
       "models": []
     },
     {
       "path": "tools/console/test/sagemaker-studio.test.mjs",
-      "sha256": "9dec863017f7d39c63b73a404f80fe636ed03d4ddbcdbb5491cc096454e37368",
+      "sha256": "726eef693401b35bacf6100cdb121d6469b534bfc6608d8665732e1173223937",
       "disposition": "presentation",
-      "reason": "#59: Unit test for the pure helpers of the SageMaker overview panel.",
+      "reason": "#59: SageMaker overview panel, its pure helpers and test, the regenerated bundle and API reference; no stored state or authorization changes.",
       "models": []
     }
   ]
