@@ -54606,6 +54606,160 @@
           "expect_invariant": "ActivityTokenSingleUse"
         }
       ]
+    },
+    {
+      "id": "DetectiveMembership",
+      "model": "formal/DetectiveMembership.tla",
+      "config": "formal/DetectiveMembership.cfg",
+      "bounds": "Two Regions, the administrator account and two other accounts, a growing local account ledger, a member quota of one, and create, invite, remove and delete requests signed for either Region, each with an independent authorization and storage outcome.",
+      "properties": [
+        "TypeOK",
+        "MembersNeedGraph",
+        "QuotaHeld",
+        "InvitedIsInLedger",
+        "AdministratorIsNoMember",
+        "RefusedFrame",
+        "RegionFrame",
+        "RepeatedCreateFrame",
+        "KeptMember"
+      ],
+      "limits": "The finite model checks that members exist only under a behavior graph, the member quota, verification against the ledger at invitation time, exclusion of the administrator account, that a refused request and a request signed for another Region change nothing, and that a repeated CreateGraph or invitation keeps stored members. It abstracts the HTTP wire, SQLite, pagination, tags and the console, which are exercised by native tests and SDK clients, and it uses a quota of one in place of 1,200. It is not a proof of the Go code.",
+      "source_scope": [
+        "internal/aws/catalog/detective_members.go",
+        "internal/aws/catalog/detective_members_test.go",
+        "internal/aws/catalog/services_security.go",
+        "internal/aws/catalog/services_security_test.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/detective.json",
+        "test/e2e/catalog_fixtures/detective.json",
+        "test/e2e/detective_members.py",
+        "formal/DetectiveMembership.tla",
+        "formal/DetectiveMembership.cfg"
+      ],
+      "mutants": [
+        {
+          "id": "KeepMembersOfDeletedGraph",
+          "edits": [
+            {
+              "old": "member'=IF ok THEN [member EXCEPT ![t]=Empty] ELSE member",
+              "new": "member'=member",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "MembersNeedGraph"
+        },
+        {
+          "id": "DropMemberQuota",
+          "edits": [
+            {
+              "old": "fits == Count(member[t])+Cardinality(new) <= Quota",
+              "new": "fits == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "QuotaHeld"
+        },
+        {
+          "id": "InviteUnverifiedAccount",
+          "edits": [
+            {
+              "old": "ELSE \"FAILED\"",
+              "new": "ELSE \"INVITED\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "InvitedIsInLedger"
+        },
+        {
+          "id": "InviteAdministrator",
+          "edits": [
+            {
+              "old": "a # Admin /\\ member[t][a]=\"none\"",
+              "new": "member[t][a]=\"none\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AdministratorIsNoMember"
+        },
+        {
+          "id": "InviteWithoutPermission",
+          "edits": [
+            {
+              "old": "member'=IF allow /\\ ok THEN",
+              "new": "member'=IF durable /\\ r=t /\\ graph[t] /\\ fits THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "RemoveAfterStorageFailure",
+          "edits": [
+            {
+              "old": "member'=IF durable /\\ ok THEN",
+              "new": "member'=IF allow /\\ r=t /\\ graph[t] THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "DeleteThroughOtherRegion",
+          "edits": [
+            {
+              "old": "ok == r=t /\\ allow",
+              "new": "ok == allow",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionFrame"
+        },
+        {
+          "id": "InviteThroughOtherRegion",
+          "edits": [
+            {
+              "old": "ok == allow /\\ durable /\\ r=t /\\ graph[t] /\\ fits",
+              "new": "ok == allow /\\ durable /\\ graph[t] /\\ fits",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionFrame"
+        },
+        {
+          "id": "RepeatedCreateClearsMembers",
+          "edits": [
+            {
+              "old": "     /\\ member'=member\n",
+              "new": "     /\\ member'=IF ok THEN [member EXCEPT ![r]=Empty] ELSE member\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RepeatedCreateFrame"
+        },
+        {
+          "id": "ReverifyStoredMember",
+          "edits": [
+            {
+              "old": "IF a \\in new THEN verdict(a) ELSE member[t][a]",
+              "new": "IF a \\in S /\\ a # Admin THEN verdict(a) ELSE member[t][a]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "KeptMember"
+        },
+        {
+          "id": "StoreUnknownStatus",
+          "edits": [
+            {
+              "old": "IF a \\in ledger THEN \"INVITED\"",
+              "new": "IF a \\in ledger THEN \"ENABLED\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        }
+      ]
     }
   ]
 }

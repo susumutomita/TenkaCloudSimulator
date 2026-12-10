@@ -843,8 +843,12 @@
   ],
   "detective": [
     "CreateGraph",
+    "CreateMembers",
     "DeleteGraph",
+    "DeleteMembers",
+    "GetMembers",
     "ListGraphs",
+    "ListMembers",
     "ListTagsForResource",
     "TagResource",
     "UntagResource"

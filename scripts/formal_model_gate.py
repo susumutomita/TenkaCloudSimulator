@@ -9674,3 +9674,42 @@ REQUIRED_SOURCE_SCOPES['SimpleWorkflowExecution'] = {
     'test/e2e/catalog_fixtures/swf.json',
     'test/e2e/swf_workflow.py',
 }
+
+BASE_MODELS.add('DetectiveMembership')
+BASE_INVARIANTS['DetectiveMembership'] = {
+    'TypeOK',
+    'MembersNeedGraph',
+    'QuotaHeld',
+    'InvitedIsInLedger',
+    'AdministratorIsNoMember',
+    'RefusedFrame',
+    'RegionFrame',
+    'RepeatedCreateFrame',
+    'KeptMember',
+}
+REQUIRED_MUTANTS['DetectiveMembership'] = {
+    'KeepMembersOfDeletedGraph',
+    'DropMemberQuota',
+    'InviteUnverifiedAccount',
+    'InviteAdministrator',
+    'InviteWithoutPermission',
+    'RemoveAfterStorageFailure',
+    'DeleteThroughOtherRegion',
+    'InviteThroughOtherRegion',
+    'RepeatedCreateClearsMembers',
+    'ReverifyStoredMember',
+    'StoreUnknownStatus',
+}
+REQUIRED_SOURCE_SCOPES['DetectiveMembership'] = {
+    'internal/aws/catalog/detective_members.go',
+    'internal/aws/catalog/detective_members_test.go',
+    'internal/aws/catalog/services_security.go',
+    'internal/aws/catalog/services_security_test.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/detective.json',
+    'test/e2e/catalog_fixtures/detective.json',
+    'test/e2e/detective_members.py',
+    'formal/DetectiveMembership.tla',
+    'formal/DetectiveMembership.cfg',
+}

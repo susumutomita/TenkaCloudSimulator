@@ -373,7 +373,7 @@
  {
   "model": "detective",
   "official": 29,
-  "operations": 6,
+  "operations": 10,
   "protocol": "rest-json",
   "title": "Amazon Detective"
  },
