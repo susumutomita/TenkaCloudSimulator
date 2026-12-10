@@ -54028,6 +54028,155 @@
           "expect_invariant": "StoredStateOnlyByRequests"
         }
       ]
+    },
+    {
+      "id": "GuardDutyFindings",
+      "model": "formal/GuardDutyFindings.tla",
+      "config": "formal/GuardDutyFindings.cfg",
+      "bounds": "Requests to one Region beside a peer Region that holds a detector, finding, suppression rule and member; two finding IDs, two finding types, a retention period of one tick over three clock values, a budget of one retained finding, three accounts including the administrator, a member quota of one, and allowed or explicitly denied requests.",
+      "properties": [
+        "TypeOK",
+        "RefusedFrame",
+        "RegionFrame",
+        "SuppressionAtBirth",
+        "LiveBudget",
+        "ExpiredUntouched",
+        "DetectorCascade",
+        "NoSelfMember",
+        "MemberQuota"
+      ],
+      "limits": "The finite model checks refusal frames, Region isolation, suppression at finding creation only, the retained-finding budget, retention of expired findings, detector cascade and member rules. It abstracts the HTTP wire, criteria parsing, sorting, pagination, SQLite and the console, which are exercised by the Go tests in internal/aws/catalog/guardduty_findings_test.go and guardduty_members_test.go and by the boto3 script.",
+      "source_scope": [
+        "internal/aws/catalog/guardduty_findings.go",
+        "internal/aws/catalog/guardduty_members.go",
+        "internal/aws/catalog/guardduty_findings_test.go",
+        "internal/aws/catalog/guardduty_members_test.go",
+        "internal/aws/catalog/services_security2.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/guardduty.json",
+        "test/e2e/catalog_fixtures/guardduty.json",
+        "test/e2e/guardduty_findings.py",
+        "tools/console/src/guardduty-findings.jsx",
+        "tools/console/src/guardduty-findings.mjs",
+        "tools/console/test/guardduty-findings.test.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "SampleIgnoringDeny",
+          "edits": [
+            {
+              "old": "apply == a=\"allow\" /\\ det[r] /\\ nextId",
+              "new": "apply == det[r] /\\ nextId",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "ArchivePartialBatch",
+          "edits": [
+            {
+              "old": "apply == a=\"allow\" /\\ det[r] /\\ S \\subseteq LiveIds(r)",
+              "new": "apply == a=\"allow\" /\\ det[r] /\\ S \\cap LiveIds(r) # {}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "SampleReachesPeerRegion",
+          "edits": [
+            {
+              "old": "[fs EXCEPT ![r]=Live(r) \\cup {new}]",
+              "new": "[x \\in Regions |-> Live(r) \\cup {new}]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionFrame"
+        },
+        {
+          "id": "SampleIgnoresSuppression",
+          "edits": [
+            {
+              "old": "archived |-> Suppressed(r,t)",
+              "new": "archived |-> FALSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SuppressionAtBirth"
+        },
+        {
+          "id": "RuleArchivesExistingFindings",
+          "edits": [
+            {
+              "old": "kept == fs[r]",
+              "new": "kept == {[f EXCEPT !.archived = (k = \"archive\" /\\ f.type = \"high\")] : f \\in fs[r]}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SuppressionAtBirth"
+        },
+        {
+          "id": "SampleBeyondBudget",
+          "edits": [
+            {
+              "old": "/\\ Cardinality(Live(r)) < Budget",
+              "new": "",
+              "count": 2
+            }
+          ],
+          "expect_invariant": "LiveBudget"
+        },
+        {
+          "id": "ArchiveExpiredFinding",
+          "edits": [
+            {
+              "old": "LiveIds(r) == {f.id : f \\in Live(r)}",
+              "new": "LiveIds(r) == {f.id : f \\in fs[r]}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExpiredUntouched"
+        },
+        {
+          "id": "DeleteKeepsFindings",
+          "edits": [
+            {
+              "old": "IF apply THEN [fs EXCEPT ![r]={}] ELSE fs",
+              "new": "fs",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DetectorCascade"
+        },
+        {
+          "id": "AdmitSelfMember",
+          "edits": [
+            {
+              "old": "m # \"self\" /\\ ",
+              "new": "",
+              "count": 2
+            }
+          ],
+          "expect_invariant": "NoSelfMember"
+        },
+        {
+          "id": "MemberBeyondQuota",
+          "edits": [
+            {
+              "old": "/\\ Cardinality(mem[r]) < MemberCap",
+              "new": "",
+              "count": 2
+            }
+          ],
+          "expect_invariant": "MemberQuota"
+        }
+      ]
     }
   ]
 }

@@ -1,6 +1,359 @@
 {
  "components": {
   "schemas": {
+   "AccessControlList": {
+    "additionalProperties": false,
+    "properties": {
+     "allowsPublicReadAccess": {
+      "type": "boolean"
+     },
+     "allowsPublicWriteAccess": {
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "AccessKey": {
+    "additionalProperties": false,
+    "properties": {
+     "principalId": {
+      "type": "string"
+     },
+     "userName": {
+      "type": "string"
+     },
+     "userType": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "AccessKeyDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "accessKeyId": {
+      "type": "string"
+     },
+     "principalId": {
+      "type": "string"
+     },
+     "userName": {
+      "type": "string"
+     },
+     "userType": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "Account": {
+    "additionalProperties": false,
+    "properties": {
+     "account": {
+      "type": "string"
+     },
+     "uid": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "uid"
+    ],
+    "type": "object"
+   },
+   "AccountDetail": {
+    "additionalProperties": false,
+    "properties": {
+     "accountId": {
+      "maxLength": 12,
+      "minLength": 12,
+      "type": "string"
+     },
+     "email": {
+      "maxLength": 64,
+      "minLength": 6,
+      "type": "string"
+     }
+    },
+    "required": [
+     "accountId",
+     "email"
+    ],
+    "type": "object"
+   },
+   "AccountLevelPermissions": {
+    "additionalProperties": false,
+    "properties": {
+     "blockPublicAccess": {
+      "$ref": "#/components/schemas/BlockPublicAccess"
+     }
+    },
+    "type": "object"
+   },
+   "Action": {
+    "additionalProperties": false,
+    "properties": {
+     "actionType": {
+      "type": "string"
+     },
+     "awsApiCallAction": {
+      "$ref": "#/components/schemas/AwsApiCallAction"
+     },
+     "dnsRequestAction": {
+      "$ref": "#/components/schemas/DnsRequestAction"
+     },
+     "kubernetesApiCallAction": {
+      "$ref": "#/components/schemas/KubernetesApiCallAction"
+     },
+     "kubernetesPermissionCheckedDetails": {
+      "$ref": "#/components/schemas/KubernetesPermissionCheckedDetails"
+     },
+     "kubernetesRoleBindingDetails": {
+      "$ref": "#/components/schemas/KubernetesRoleBindingDetails"
+     },
+     "kubernetesRoleDetails": {
+      "$ref": "#/components/schemas/KubernetesRoleDetails"
+     },
+     "networkConnectionAction": {
+      "$ref": "#/components/schemas/NetworkConnectionAction"
+     },
+     "portProbeAction": {
+      "$ref": "#/components/schemas/PortProbeAction"
+     },
+     "rdsLoginAttemptAction": {
+      "$ref": "#/components/schemas/RdsLoginAttemptAction"
+     }
+    },
+    "type": "object"
+   },
+   "Actor": {
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "process": {
+      "$ref": "#/components/schemas/ActorProcess"
+     },
+     "session": {
+      "$ref": "#/components/schemas/Session"
+     },
+     "user": {
+      "$ref": "#/components/schemas/User"
+     }
+    },
+    "required": [
+     "id"
+    ],
+    "type": "object"
+   },
+   "ActorProcess": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "maxLength": 4096,
+      "minLength": 0,
+      "type": "string"
+     },
+     "path": {
+      "maxLength": 4096,
+      "minLength": 0,
+      "type": "string"
+     },
+     "sha256": {
+      "maxLength": 1024,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "path"
+    ],
+    "type": "object"
+   },
+   "AdditionalInfo": {
+    "additionalProperties": false,
+    "properties": {
+     "deviceName": {
+      "maxLength": 200,
+      "minLength": 1,
+      "type": "string"
+     },
+     "versionId": {
+      "maxLength": 200,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "Anomaly": {
+    "additionalProperties": false,
+    "properties": {
+     "profiles": {
+      "additionalProperties": {
+       "additionalProperties": {
+        "items": {
+         "$ref": "#/components/schemas/AnomalyObject"
+        },
+        "type": "array"
+       },
+       "type": "object"
+      },
+      "type": "object"
+     },
+     "unusual": {
+      "$ref": "#/components/schemas/AnomalyUnusual"
+     }
+    },
+    "type": "object"
+   },
+   "AnomalyObject": {
+    "additionalProperties": false,
+    "properties": {
+     "observations": {
+      "$ref": "#/components/schemas/Observations"
+     },
+     "profileSubtype": {
+      "enum": [
+       "FREQUENT",
+       "INFREQUENT",
+       "UNSEEN",
+       "RARE"
+      ],
+      "type": "string"
+     },
+     "profileType": {
+      "enum": [
+       "FREQUENCY"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "AnomalyUnusual": {
+    "additionalProperties": false,
+    "properties": {
+     "behavior": {
+      "additionalProperties": {
+       "additionalProperties": {
+        "$ref": "#/components/schemas/AnomalyObject"
+       },
+       "type": "object"
+      },
+      "type": "object"
+     }
+    },
+    "type": "object"
+   },
+   "AutonomousSystem": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "number": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "name",
+     "number"
+    ],
+    "type": "object"
+   },
+   "AwsApiCallAction": {
+    "additionalProperties": false,
+    "properties": {
+     "affectedResources": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "api": {
+      "type": "string"
+     },
+     "callerType": {
+      "type": "string"
+     },
+     "domainDetails": {
+      "$ref": "#/components/schemas/DomainDetails"
+     },
+     "errorCode": {
+      "type": "string"
+     },
+     "remoteAccountDetails": {
+      "$ref": "#/components/schemas/RemoteAccountDetails"
+     },
+     "remoteIpDetails": {
+      "$ref": "#/components/schemas/RemoteIpDetails"
+     },
+     "serviceName": {
+      "type": "string"
+     },
+     "userAgent": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "BlockPublicAccess": {
+    "additionalProperties": false,
+    "properties": {
+     "blockPublicAcls": {
+      "type": "boolean"
+     },
+     "blockPublicPolicy": {
+      "type": "boolean"
+     },
+     "ignorePublicAcls": {
+      "type": "boolean"
+     },
+     "restrictPublicBuckets": {
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "BucketLevelPermissions": {
+    "additionalProperties": false,
+    "properties": {
+     "accessControlList": {
+      "$ref": "#/components/schemas/AccessControlList"
+     },
+     "blockPublicAccess": {
+      "$ref": "#/components/schemas/BlockPublicAccess"
+     },
+     "bucketPolicy": {
+      "$ref": "#/components/schemas/BucketPolicy"
+     }
+    },
+    "type": "object"
+   },
+   "BucketPolicy": {
+    "additionalProperties": false,
+    "properties": {
+     "allowsPublicReadAccess": {
+      "type": "boolean"
+     },
+     "allowsPublicWriteAccess": {
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "City": {
+    "additionalProperties": false,
+    "properties": {
+     "cityName": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "CloudTrailConfigurationResult": {
     "additionalProperties": false,
     "properties": {
@@ -73,6 +426,65 @@
     },
     "type": "object"
    },
+   "Container": {
+    "additionalProperties": false,
+    "properties": {
+     "containerRuntime": {
+      "type": "string"
+     },
+     "id": {
+      "type": "string"
+     },
+     "image": {
+      "type": "string"
+     },
+     "imagePrefix": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "securityContext": {
+      "$ref": "#/components/schemas/SecurityContext"
+     },
+     "volumeMounts": {
+      "items": {
+       "$ref": "#/components/schemas/VolumeMount"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "ContainerFindingResource": {
+    "additionalProperties": false,
+    "properties": {
+     "image": {
+      "type": "string"
+     },
+     "imageUid": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "image"
+    ],
+    "type": "object"
+   },
+   "Country": {
+    "additionalProperties": false,
+    "properties": {
+     "countryCode": {
+      "type": "string"
+     },
+     "countryName": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "DNSLogsConfigurationResult": {
     "additionalProperties": false,
     "properties": {
@@ -134,6 +546,30 @@
      "flowLogs",
      "s3Logs"
     ],
+    "type": "object"
+   },
+   "DefaultServerSideEncryption": {
+    "additionalProperties": false,
+    "properties": {
+     "encryptionType": {
+      "type": "string"
+     },
+     "kmsMasterKeyArn": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "Detection": {
+    "additionalProperties": false,
+    "properties": {
+     "anomaly": {
+      "$ref": "#/components/schemas/Anomaly"
+     },
+     "sequence": {
+      "$ref": "#/components/schemas/Sequence"
+     }
+    },
     "type": "object"
    },
    "DetectorAdditionalConfiguration": {
@@ -257,6 +693,107 @@
     },
     "type": "object"
    },
+   "DnsRequestAction": {
+    "additionalProperties": false,
+    "properties": {
+     "blocked": {
+      "type": "boolean"
+     },
+     "domain": {
+      "type": "string"
+     },
+     "domainWithSuffix": {
+      "type": "string"
+     },
+     "protocol": {
+      "type": "string"
+     },
+     "vpcOwnerAccountId": {
+      "maxLength": 12,
+      "minLength": 12,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "DomainDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "domain": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "EbsSnapshotDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "snapshotArn": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "EbsVolumeDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "scannedVolumeDetails": {
+      "items": {
+       "$ref": "#/components/schemas/VolumeDetail"
+      },
+      "type": "array"
+     },
+     "skippedVolumeDetails": {
+      "items": {
+       "$ref": "#/components/schemas/VolumeDetail"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "EbsVolumeScanDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "scanCompletedAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "scanDetections": {
+      "$ref": "#/components/schemas/ScanDetections"
+     },
+     "scanId": {
+      "type": "string"
+     },
+     "scanStartedAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "scanType": {
+      "enum": [
+       "GUARDDUTY_INITIATED",
+       "ON_DEMAND"
+      ],
+      "type": "string"
+     },
+     "sources": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "triggerFindingId": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "EbsVolumesResult": {
     "additionalProperties": false,
     "properties": {
@@ -273,6 +810,327 @@
       "type": "string"
      }
     },
+    "type": "object"
+   },
+   "Ec2ImageDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "imageArn": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "Ec2Instance": {
+    "additionalProperties": false,
+    "properties": {
+     "IamInstanceProfile": {
+      "$ref": "#/components/schemas/IamInstanceProfile"
+     },
+     "availabilityZone": {
+      "type": "string"
+     },
+     "ec2NetworkInterfaceUids": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "imageDescription": {
+      "type": "string"
+     },
+     "instanceState": {
+      "type": "string"
+     },
+     "instanceType": {
+      "type": "string"
+     },
+     "outpostArn": {
+      "type": "string"
+     },
+     "platform": {
+      "type": "string"
+     },
+     "productCodes": {
+      "items": {
+       "$ref": "#/components/schemas/ProductCode"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "Ec2NetworkInterface": {
+    "additionalProperties": false,
+    "properties": {
+     "ipv6Addresses": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "privateIpAddresses": {
+      "items": {
+       "$ref": "#/components/schemas/PrivateIpAddressDetails"
+      },
+      "type": "array"
+     },
+     "publicIp": {
+      "type": "string"
+     },
+     "securityGroups": {
+      "items": {
+       "$ref": "#/components/schemas/SecurityGroup"
+      },
+      "type": "array"
+     },
+     "subNetId": {
+      "type": "string"
+     },
+     "vpcId": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "EcsClusterDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "activeServicesCount": {
+      "type": "integer"
+     },
+     "arn": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "registeredContainerInstancesCount": {
+      "type": "integer"
+     },
+     "runningTasksCount": {
+      "type": "integer"
+     },
+     "status": {
+      "type": "string"
+     },
+     "tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "type": "array"
+     },
+     "taskDetails": {
+      "$ref": "#/components/schemas/EcsTaskDetails"
+     }
+    },
+    "type": "object"
+   },
+   "EcsTaskDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "arn": {
+      "type": "string"
+     },
+     "containers": {
+      "items": {
+       "$ref": "#/components/schemas/Container"
+      },
+      "type": "array"
+     },
+     "createdAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "definitionArn": {
+      "type": "string"
+     },
+     "group": {
+      "type": "string"
+     },
+     "launchType": {
+      "type": "string"
+     },
+     "startedAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "startedBy": {
+      "type": "string"
+     },
+     "tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "type": "array"
+     },
+     "version": {
+      "type": "string"
+     },
+     "volumes": {
+      "items": {
+       "$ref": "#/components/schemas/Volume"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "EksCluster": {
+    "additionalProperties": false,
+    "properties": {
+     "arn": {
+      "type": "string"
+     },
+     "createdAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "ec2InstanceUids": {
+      "items": {
+       "maxLength": 256,
+       "minLength": 0,
+       "type": "string"
+      },
+      "maxItems": 25,
+      "minItems": 0,
+      "type": "array"
+     },
+     "status": {
+      "enum": [
+       "CREATING",
+       "ACTIVE",
+       "DELETING",
+       "FAILED",
+       "UPDATING",
+       "PENDING"
+      ],
+      "type": "string"
+     },
+     "vpcId": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "EksClusterDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "arn": {
+      "type": "string"
+     },
+     "createdAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "name": {
+      "type": "string"
+     },
+     "status": {
+      "type": "string"
+     },
+     "tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "type": "array"
+     },
+     "vpcId": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "Evidence": {
+    "additionalProperties": false,
+    "properties": {
+     "threatIntelligenceDetails": {
+      "items": {
+       "$ref": "#/components/schemas/ThreatIntelligenceDetail"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "Finding": {
+    "additionalProperties": false,
+    "properties": {
+     "accountId": {
+      "type": "string"
+     },
+     "arn": {
+      "type": "string"
+     },
+     "associatedAttackSequenceArn": {
+      "type": "string"
+     },
+     "confidence": {
+      "type": "number"
+     },
+     "createdAt": {
+      "type": "string"
+     },
+     "description": {
+      "type": "string"
+     },
+     "id": {
+      "type": "string"
+     },
+     "partition": {
+      "type": "string"
+     },
+     "region": {
+      "type": "string"
+     },
+     "resource": {
+      "$ref": "#/components/schemas/Resource"
+     },
+     "schemaVersion": {
+      "type": "string"
+     },
+     "service": {
+      "$ref": "#/components/schemas/Service"
+     },
+     "severity": {
+      "type": "number"
+     },
+     "title": {
+      "type": "string"
+     },
+     "type": {
+      "maxLength": 50,
+      "minLength": 1,
+      "type": "string"
+     },
+     "updatedAt": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "accountId",
+     "arn",
+     "createdAt",
+     "id",
+     "region",
+     "resource",
+     "schemaVersion",
+     "severity",
+     "type",
+     "updatedAt"
+    ],
     "type": "object"
    },
    "FindingCriteria": {
@@ -303,6 +1161,258 @@
     "required": [
      "status"
     ],
+    "type": "object"
+   },
+   "GeoLocation": {
+    "additionalProperties": false,
+    "properties": {
+     "lat": {
+      "type": "number"
+     },
+     "lon": {
+      "type": "number"
+     }
+    },
+    "type": "object"
+   },
+   "HighestSeverityThreatDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "count": {
+      "type": "integer"
+     },
+     "severity": {
+      "type": "string"
+     },
+     "threatName": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "HostPath": {
+    "additionalProperties": false,
+    "properties": {
+     "path": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "IamInstanceProfile": {
+    "additionalProperties": false,
+    "properties": {
+     "arn": {
+      "type": "string"
+     },
+     "id": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ImpersonatedUser": {
+    "additionalProperties": false,
+    "properties": {
+     "groups": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "username": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "IncrementalScanDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "baselineResourceArn": {
+      "maxLength": 200,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "baselineResourceArn"
+    ],
+    "type": "object"
+   },
+   "Indicator": {
+    "additionalProperties": false,
+    "properties": {
+     "key": {
+      "enum": [
+       "SUSPICIOUS_USER_AGENT",
+       "SUSPICIOUS_NETWORK",
+       "MALICIOUS_IP",
+       "TOR_IP",
+       "ATTACK_TACTIC",
+       "HIGH_RISK_API",
+       "ATTACK_TECHNIQUE",
+       "UNUSUAL_API_FOR_ACCOUNT",
+       "UNUSUAL_ASN_FOR_ACCOUNT",
+       "UNUSUAL_ASN_FOR_USER",
+       "SUSPICIOUS_PROCESS",
+       "MALICIOUS_DOMAIN",
+       "MALICIOUS_PROCESS",
+       "CRYPTOMINING_IP",
+       "CRYPTOMINING_DOMAIN",
+       "CRYPTOMINING_PROCESS"
+      ],
+      "type": "string"
+     },
+     "title": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "values": {
+      "items": {
+       "maxLength": 256,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 400,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "required": [
+     "key"
+    ],
+    "type": "object"
+   },
+   "InstanceDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "availabilityZone": {
+      "type": "string"
+     },
+     "iamInstanceProfile": {
+      "$ref": "#/components/schemas/IamInstanceProfile"
+     },
+     "imageDescription": {
+      "type": "string"
+     },
+     "imageId": {
+      "type": "string"
+     },
+     "instanceId": {
+      "type": "string"
+     },
+     "instanceState": {
+      "type": "string"
+     },
+     "instanceType": {
+      "type": "string"
+     },
+     "launchTime": {
+      "type": "string"
+     },
+     "networkInterfaces": {
+      "items": {
+       "$ref": "#/components/schemas/NetworkInterface"
+      },
+      "type": "array"
+     },
+     "outpostArn": {
+      "type": "string"
+     },
+     "platform": {
+      "type": "string"
+     },
+     "productCodes": {
+      "items": {
+       "$ref": "#/components/schemas/ProductCode"
+      },
+      "type": "array"
+     },
+     "tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "ItemDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "additionalInfo": {
+      "$ref": "#/components/schemas/AdditionalInfo"
+     },
+     "hash": {
+      "type": "string"
+     },
+     "itemPath": {
+      "maxLength": 200,
+      "minLength": 1,
+      "type": "string"
+     },
+     "resourceArn": {
+      "maxLength": 200,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ItemPath": {
+    "additionalProperties": false,
+    "properties": {
+     "hash": {
+      "type": "string"
+     },
+     "nestedItemPath": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "KubernetesApiCallAction": {
+    "additionalProperties": false,
+    "properties": {
+     "namespace": {
+      "type": "string"
+     },
+     "parameters": {
+      "type": "string"
+     },
+     "remoteIpDetails": {
+      "$ref": "#/components/schemas/RemoteIpDetails"
+     },
+     "requestUri": {
+      "type": "string"
+     },
+     "resource": {
+      "type": "string"
+     },
+     "resourceName": {
+      "type": "string"
+     },
+     "sourceIPs": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "statusCode": {
+      "type": "integer"
+     },
+     "subresource": {
+      "type": "string"
+     },
+     "userAgent": {
+      "type": "string"
+     },
+     "verb": {
+      "type": "string"
+     }
+    },
     "type": "object"
    },
    "KubernetesAuditLogsConfiguration": {
@@ -359,6 +1469,290 @@
     ],
     "type": "object"
    },
+   "KubernetesDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "kubernetesUserDetails": {
+      "$ref": "#/components/schemas/KubernetesUserDetails"
+     },
+     "kubernetesWorkloadDetails": {
+      "$ref": "#/components/schemas/KubernetesWorkloadDetails"
+     }
+    },
+    "type": "object"
+   },
+   "KubernetesPermissionCheckedDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "allowed": {
+      "type": "boolean"
+     },
+     "namespace": {
+      "type": "string"
+     },
+     "resource": {
+      "type": "string"
+     },
+     "verb": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "KubernetesRoleBindingDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "kind": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "roleRefKind": {
+      "type": "string"
+     },
+     "roleRefName": {
+      "type": "string"
+     },
+     "uid": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "KubernetesRoleDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "kind": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "uid": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "KubernetesUserDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "groups": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "impersonatedUser": {
+      "$ref": "#/components/schemas/ImpersonatedUser"
+     },
+     "sessionName": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "uid": {
+      "type": "string"
+     },
+     "username": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "KubernetesWorkload": {
+    "additionalProperties": false,
+    "properties": {
+     "containerUids": {
+      "items": {
+       "maxLength": 256,
+       "minLength": 0,
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "namespace": {
+      "type": "string"
+     },
+     "type": {
+      "enum": [
+       "PODS",
+       "JOBS",
+       "CRONJOBS",
+       "DEPLOYMENTS",
+       "DAEMONSETS",
+       "STATEFULSETS",
+       "REPLICASETS",
+       "REPLICATIONCONTROLLERS"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "KubernetesWorkloadDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "containers": {
+      "items": {
+       "$ref": "#/components/schemas/Container"
+      },
+      "type": "array"
+     },
+     "hostIPC": {
+      "type": "boolean"
+     },
+     "hostNetwork": {
+      "type": "boolean"
+     },
+     "hostPID": {
+      "type": "boolean"
+     },
+     "name": {
+      "type": "string"
+     },
+     "namespace": {
+      "type": "string"
+     },
+     "serviceAccountName": {
+      "type": "string"
+     },
+     "type": {
+      "type": "string"
+     },
+     "uid": {
+      "type": "string"
+     },
+     "volumes": {
+      "items": {
+       "$ref": "#/components/schemas/Volume"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "LambdaDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "description": {
+      "type": "string"
+     },
+     "functionArn": {
+      "type": "string"
+     },
+     "functionName": {
+      "type": "string"
+     },
+     "functionVersion": {
+      "type": "string"
+     },
+     "lastModifiedAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "revisionId": {
+      "type": "string"
+     },
+     "role": {
+      "type": "string"
+     },
+     "tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "type": "array"
+     },
+     "vpcConfig": {
+      "$ref": "#/components/schemas/VpcConfig"
+     }
+    },
+    "type": "object"
+   },
+   "LineageObject": {
+    "additionalProperties": false,
+    "properties": {
+     "euid": {
+      "type": "integer"
+     },
+     "executablePath": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "namespacePid": {
+      "type": "integer"
+     },
+     "parentUuid": {
+      "type": "string"
+     },
+     "pid": {
+      "type": "integer"
+     },
+     "startTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "userId": {
+      "type": "integer"
+     },
+     "uuid": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "LocalIpDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "ipAddressV4": {
+      "type": "string"
+     },
+     "ipAddressV6": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "LocalPortDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "port": {
+      "type": "integer"
+     },
+     "portName": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "LoginAttribute": {
+    "additionalProperties": false,
+    "properties": {
+     "application": {
+      "type": "string"
+     },
+     "failedLoginAttempts": {
+      "type": "integer"
+     },
+     "successfulLoginAttempts": {
+      "type": "integer"
+     },
+     "user": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "MalwareProtectionConfiguration": {
     "additionalProperties": false,
     "properties": {
@@ -375,6 +1769,936 @@
       "$ref": "#/components/schemas/ScanEc2InstanceWithFindingsResult"
      },
      "serviceRole": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "MalwareProtectionFindingsScanConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "incrementalScanDetails": {
+      "$ref": "#/components/schemas/IncrementalScanDetails"
+     },
+     "triggerType": {
+      "enum": [
+       "BACKUP",
+       "GUARDDUTY"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "MalwareScanDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "scanCategory": {
+      "enum": [
+       "FULL_SCAN",
+       "INCREMENTAL_SCAN"
+      ],
+      "type": "string"
+     },
+     "scanConfiguration": {
+      "$ref": "#/components/schemas/MalwareProtectionFindingsScanConfiguration"
+     },
+     "scanId": {
+      "type": "string"
+     },
+     "scanType": {
+      "enum": [
+       "BACKUP_INITIATED",
+       "ON_DEMAND",
+       "GUARDDUTY_INITIATED"
+      ],
+      "type": "string"
+     },
+     "threats": {
+      "items": {
+       "$ref": "#/components/schemas/Threat"
+      },
+      "type": "array"
+     },
+     "uniqueThreatCount": {
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "Member": {
+    "additionalProperties": false,
+    "properties": {
+     "accountId": {
+      "maxLength": 12,
+      "minLength": 12,
+      "type": "string"
+     },
+     "administratorId": {
+      "type": "string"
+     },
+     "detectorId": {
+      "maxLength": 300,
+      "minLength": 1,
+      "type": "string"
+     },
+     "email": {
+      "maxLength": 64,
+      "minLength": 6,
+      "type": "string"
+     },
+     "invitedAt": {
+      "type": "string"
+     },
+     "masterId": {
+      "type": "string"
+     },
+     "relationshipStatus": {
+      "type": "string"
+     },
+     "updatedAt": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "accountId",
+     "masterId",
+     "email",
+     "relationshipStatus",
+     "updatedAt"
+    ],
+    "type": "object"
+   },
+   "NetworkConnection": {
+    "additionalProperties": false,
+    "properties": {
+     "direction": {
+      "enum": [
+       "INBOUND",
+       "OUTBOUND"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "direction"
+    ],
+    "type": "object"
+   },
+   "NetworkConnectionAction": {
+    "additionalProperties": false,
+    "properties": {
+     "blocked": {
+      "type": "boolean"
+     },
+     "connectionDirection": {
+      "type": "string"
+     },
+     "localIpDetails": {
+      "$ref": "#/components/schemas/LocalIpDetails"
+     },
+     "localNetworkInterface": {
+      "type": "string"
+     },
+     "localPortDetails": {
+      "$ref": "#/components/schemas/LocalPortDetails"
+     },
+     "protocol": {
+      "type": "string"
+     },
+     "remoteIpDetails": {
+      "$ref": "#/components/schemas/RemoteIpDetails"
+     },
+     "remotePortDetails": {
+      "$ref": "#/components/schemas/RemotePortDetails"
+     }
+    },
+    "type": "object"
+   },
+   "NetworkEndpoint": {
+    "additionalProperties": false,
+    "properties": {
+     "autonomousSystem": {
+      "$ref": "#/components/schemas/AutonomousSystem"
+     },
+     "connection": {
+      "$ref": "#/components/schemas/NetworkConnection"
+     },
+     "domain": {
+      "type": "string"
+     },
+     "id": {
+      "type": "string"
+     },
+     "ip": {
+      "type": "string"
+     },
+     "location": {
+      "$ref": "#/components/schemas/NetworkGeoLocation"
+     },
+     "port": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id"
+    ],
+    "type": "object"
+   },
+   "NetworkGeoLocation": {
+    "additionalProperties": false,
+    "properties": {
+     "city": {
+      "type": "string"
+     },
+     "country": {
+      "type": "string"
+     },
+     "lat": {
+      "type": "number"
+     },
+     "lon": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "city",
+     "country",
+     "lat",
+     "lon"
+    ],
+    "type": "object"
+   },
+   "NetworkInterface": {
+    "additionalProperties": false,
+    "properties": {
+     "ipv6Addresses": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "networkInterfaceId": {
+      "type": "string"
+     },
+     "privateDnsName": {
+      "type": "string"
+     },
+     "privateIpAddress": {
+      "type": "string"
+     },
+     "privateIpAddresses": {
+      "items": {
+       "$ref": "#/components/schemas/PrivateIpAddressDetails"
+      },
+      "type": "array"
+     },
+     "publicDnsName": {
+      "type": "string"
+     },
+     "publicIp": {
+      "type": "string"
+     },
+     "securityGroups": {
+      "items": {
+       "$ref": "#/components/schemas/SecurityGroup"
+      },
+      "type": "array"
+     },
+     "subnetId": {
+      "type": "string"
+     },
+     "vpcId": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "Observations": {
+    "additionalProperties": false,
+    "properties": {
+     "text": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "Organization": {
+    "additionalProperties": false,
+    "properties": {
+     "asn": {
+      "type": "string"
+     },
+     "asnOrg": {
+      "type": "string"
+     },
+     "isp": {
+      "type": "string"
+     },
+     "org": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "Owner": {
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "PermissionConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "accountLevelPermissions": {
+      "$ref": "#/components/schemas/AccountLevelPermissions"
+     },
+     "bucketLevelPermissions": {
+      "$ref": "#/components/schemas/BucketLevelPermissions"
+     }
+    },
+    "type": "object"
+   },
+   "PortProbeAction": {
+    "additionalProperties": false,
+    "properties": {
+     "blocked": {
+      "type": "boolean"
+     },
+     "portProbeDetails": {
+      "items": {
+       "$ref": "#/components/schemas/PortProbeDetail"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "PortProbeDetail": {
+    "additionalProperties": false,
+    "properties": {
+     "localIpDetails": {
+      "$ref": "#/components/schemas/LocalIpDetails"
+     },
+     "localPortDetails": {
+      "$ref": "#/components/schemas/LocalPortDetails"
+     },
+     "remoteIpDetails": {
+      "$ref": "#/components/schemas/RemoteIpDetails"
+     }
+    },
+    "type": "object"
+   },
+   "PrivateIpAddressDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "privateDnsName": {
+      "type": "string"
+     },
+     "privateIpAddress": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ProcessDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "euid": {
+      "type": "integer"
+     },
+     "executablePath": {
+      "type": "string"
+     },
+     "executableSha256": {
+      "type": "string"
+     },
+     "lineage": {
+      "items": {
+       "$ref": "#/components/schemas/LineageObject"
+      },
+      "type": "array"
+     },
+     "name": {
+      "type": "string"
+     },
+     "namespacePid": {
+      "type": "integer"
+     },
+     "parentUuid": {
+      "type": "string"
+     },
+     "pid": {
+      "type": "integer"
+     },
+     "pwd": {
+      "type": "string"
+     },
+     "startTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "user": {
+      "type": "string"
+     },
+     "userId": {
+      "type": "integer"
+     },
+     "uuid": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ProductCode": {
+    "additionalProperties": false,
+    "properties": {
+     "productCodeId": {
+      "type": "string"
+     },
+     "productCodeType": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "PublicAccess": {
+    "additionalProperties": false,
+    "properties": {
+     "effectivePermission": {
+      "type": "string"
+     },
+     "permissionConfiguration": {
+      "$ref": "#/components/schemas/PermissionConfiguration"
+     }
+    },
+    "type": "object"
+   },
+   "PublicAccessConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "publicAclAccess": {
+      "enum": [
+       "BLOCKED",
+       "ALLOWED"
+      ],
+      "type": "string"
+     },
+     "publicAclIgnoreBehavior": {
+      "enum": [
+       "IGNORED",
+       "NOT_IGNORED"
+      ],
+      "type": "string"
+     },
+     "publicBucketRestrictBehavior": {
+      "enum": [
+       "RESTRICTED",
+       "NOT_RESTRICTED"
+      ],
+      "type": "string"
+     },
+     "publicPolicyAccess": {
+      "enum": [
+       "BLOCKED",
+       "ALLOWED"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "RdsDbInstanceDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "dbClusterIdentifier": {
+      "type": "string"
+     },
+     "dbInstanceArn": {
+      "type": "string"
+     },
+     "dbInstanceIdentifier": {
+      "type": "string"
+     },
+     "engine": {
+      "type": "string"
+     },
+     "engineVersion": {
+      "type": "string"
+     },
+     "tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "RdsDbUserDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "application": {
+      "type": "string"
+     },
+     "authMethod": {
+      "type": "string"
+     },
+     "database": {
+      "type": "string"
+     },
+     "ssl": {
+      "type": "string"
+     },
+     "user": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "RdsLimitlessDbDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "dbClusterIdentifier": {
+      "type": "string"
+     },
+     "dbShardGroupArn": {
+      "type": "string"
+     },
+     "dbShardGroupIdentifier": {
+      "type": "string"
+     },
+     "dbShardGroupResourceId": {
+      "type": "string"
+     },
+     "engine": {
+      "type": "string"
+     },
+     "engineVersion": {
+      "type": "string"
+     },
+     "tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "RdsLoginAttemptAction": {
+    "additionalProperties": false,
+    "properties": {
+     "LoginAttributes": {
+      "items": {
+       "$ref": "#/components/schemas/LoginAttribute"
+      },
+      "type": "array"
+     },
+     "remoteIpDetails": {
+      "$ref": "#/components/schemas/RemoteIpDetails"
+     }
+    },
+    "type": "object"
+   },
+   "RecoveryPointDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "backupVaultName": {
+      "type": "string"
+     },
+     "recoveryPointArn": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "RemoteAccountDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "accountId": {
+      "type": "string"
+     },
+     "affiliated": {
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "RemoteIpDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "city": {
+      "$ref": "#/components/schemas/City"
+     },
+     "country": {
+      "$ref": "#/components/schemas/Country"
+     },
+     "geoLocation": {
+      "$ref": "#/components/schemas/GeoLocation"
+     },
+     "ipAddressV4": {
+      "type": "string"
+     },
+     "ipAddressV6": {
+      "type": "string"
+     },
+     "organization": {
+      "$ref": "#/components/schemas/Organization"
+     }
+    },
+    "type": "object"
+   },
+   "RemotePortDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "port": {
+      "type": "integer"
+     },
+     "portName": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "Resource": {
+    "additionalProperties": false,
+    "properties": {
+     "accessKeyDetails": {
+      "$ref": "#/components/schemas/AccessKeyDetails"
+     },
+     "containerDetails": {
+      "$ref": "#/components/schemas/Container"
+     },
+     "ebsSnapshotDetails": {
+      "$ref": "#/components/schemas/EbsSnapshotDetails"
+     },
+     "ebsVolumeDetails": {
+      "$ref": "#/components/schemas/EbsVolumeDetails"
+     },
+     "ec2ImageDetails": {
+      "$ref": "#/components/schemas/Ec2ImageDetails"
+     },
+     "ecsClusterDetails": {
+      "$ref": "#/components/schemas/EcsClusterDetails"
+     },
+     "eksClusterDetails": {
+      "$ref": "#/components/schemas/EksClusterDetails"
+     },
+     "instanceDetails": {
+      "$ref": "#/components/schemas/InstanceDetails"
+     },
+     "kubernetesDetails": {
+      "$ref": "#/components/schemas/KubernetesDetails"
+     },
+     "lambdaDetails": {
+      "$ref": "#/components/schemas/LambdaDetails"
+     },
+     "rdsDbInstanceDetails": {
+      "$ref": "#/components/schemas/RdsDbInstanceDetails"
+     },
+     "rdsDbUserDetails": {
+      "$ref": "#/components/schemas/RdsDbUserDetails"
+     },
+     "rdsLimitlessDbDetails": {
+      "$ref": "#/components/schemas/RdsLimitlessDbDetails"
+     },
+     "recoveryPointDetails": {
+      "$ref": "#/components/schemas/RecoveryPointDetails"
+     },
+     "resourceType": {
+      "type": "string"
+     },
+     "s3BucketDetails": {
+      "items": {
+       "$ref": "#/components/schemas/S3BucketDetail"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "ResourceData": {
+    "additionalProperties": false,
+    "properties": {
+     "accessKey": {
+      "$ref": "#/components/schemas/AccessKey"
+     },
+     "container": {
+      "$ref": "#/components/schemas/ContainerFindingResource"
+     },
+     "ec2Instance": {
+      "$ref": "#/components/schemas/Ec2Instance"
+     },
+     "ec2NetworkInterface": {
+      "$ref": "#/components/schemas/Ec2NetworkInterface"
+     },
+     "eksCluster": {
+      "$ref": "#/components/schemas/EksCluster"
+     },
+     "kubernetesWorkload": {
+      "$ref": "#/components/schemas/KubernetesWorkload"
+     },
+     "s3Bucket": {
+      "$ref": "#/components/schemas/S3Bucket"
+     },
+     "s3Object": {
+      "$ref": "#/components/schemas/S3Object"
+     }
+    },
+    "type": "object"
+   },
+   "ResourceV2": {
+    "additionalProperties": false,
+    "properties": {
+     "accountId": {
+      "type": "string"
+     },
+     "cloudPartition": {
+      "type": "string"
+     },
+     "data": {
+      "$ref": "#/components/schemas/ResourceData"
+     },
+     "name": {
+      "type": "string"
+     },
+     "region": {
+      "type": "string"
+     },
+     "resourceType": {
+      "enum": [
+       "EC2_INSTANCE",
+       "EC2_NETWORK_INTERFACE",
+       "S3_BUCKET",
+       "S3_OBJECT",
+       "ACCESS_KEY",
+       "EKS_CLUSTER",
+       "KUBERNETES_WORKLOAD",
+       "CONTAINER"
+      ],
+      "type": "string"
+     },
+     "service": {
+      "type": "string"
+     },
+     "tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "type": "array"
+     },
+     "uid": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "uid",
+     "resourceType"
+    ],
+    "type": "object"
+   },
+   "RuntimeContext": {
+    "additionalProperties": false,
+    "properties": {
+     "addressFamily": {
+      "type": "string"
+     },
+     "commandLineExample": {
+      "type": "string"
+     },
+     "fileSystemType": {
+      "type": "string"
+     },
+     "flags": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "ianaProtocolNumber": {
+      "type": "integer"
+     },
+     "ldPreloadValue": {
+      "type": "string"
+     },
+     "libraryPath": {
+      "type": "string"
+     },
+     "memoryRegions": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "modifiedAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "modifyingProcess": {
+      "$ref": "#/components/schemas/ProcessDetails"
+     },
+     "moduleFilePath": {
+      "type": "string"
+     },
+     "moduleName": {
+      "type": "string"
+     },
+     "moduleSha256": {
+      "type": "string"
+     },
+     "mountSource": {
+      "type": "string"
+     },
+     "mountTarget": {
+      "type": "string"
+     },
+     "releaseAgentPath": {
+      "type": "string"
+     },
+     "runcBinaryPath": {
+      "type": "string"
+     },
+     "scriptPath": {
+      "type": "string"
+     },
+     "serviceName": {
+      "type": "string"
+     },
+     "shellHistoryFilePath": {
+      "type": "string"
+     },
+     "socketPath": {
+      "type": "string"
+     },
+     "targetProcess": {
+      "$ref": "#/components/schemas/ProcessDetails"
+     },
+     "threatFilePath": {
+      "type": "string"
+     },
+     "toolCategory": {
+      "type": "string"
+     },
+     "toolName": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "RuntimeDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "context": {
+      "$ref": "#/components/schemas/RuntimeContext"
+     },
+     "process": {
+      "$ref": "#/components/schemas/ProcessDetails"
+     }
+    },
+    "type": "object"
+   },
+   "S3Bucket": {
+    "additionalProperties": false,
+    "properties": {
+     "accountPublicAccess": {
+      "$ref": "#/components/schemas/PublicAccessConfiguration"
+     },
+     "bucketPublicAccess": {
+      "$ref": "#/components/schemas/PublicAccessConfiguration"
+     },
+     "createdAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "effectivePermission": {
+      "type": "string"
+     },
+     "encryptionKeyArn": {
+      "type": "string"
+     },
+     "encryptionType": {
+      "type": "string"
+     },
+     "ownerId": {
+      "type": "string"
+     },
+     "publicReadAccess": {
+      "enum": [
+       "BLOCKED",
+       "ALLOWED"
+      ],
+      "type": "string"
+     },
+     "publicWriteAccess": {
+      "enum": [
+       "BLOCKED",
+       "ALLOWED"
+      ],
+      "type": "string"
+     },
+     "s3ObjectUids": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "S3BucketDetail": {
+    "additionalProperties": false,
+    "properties": {
+     "arn": {
+      "type": "string"
+     },
+     "createdAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "defaultServerSideEncryption": {
+      "$ref": "#/components/schemas/DefaultServerSideEncryption"
+     },
+     "name": {
+      "type": "string"
+     },
+     "owner": {
+      "$ref": "#/components/schemas/Owner"
+     },
+     "publicAccess": {
+      "$ref": "#/components/schemas/PublicAccess"
+     },
+     "s3ObjectDetails": {
+      "items": {
+       "$ref": "#/components/schemas/S3ObjectDetail"
+      },
+      "type": "array"
+     },
+     "tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "type": "array"
+     },
+     "type": {
       "type": "string"
      }
     },
@@ -410,6 +2734,60 @@
     ],
     "type": "object"
    },
+   "S3Object": {
+    "additionalProperties": false,
+    "properties": {
+     "eTag": {
+      "type": "string"
+     },
+     "key": {
+      "type": "string"
+     },
+     "versionId": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "S3ObjectDetail": {
+    "additionalProperties": false,
+    "properties": {
+     "eTag": {
+      "type": "string"
+     },
+     "hash": {
+      "type": "string"
+     },
+     "key": {
+      "type": "string"
+     },
+     "objectArn": {
+      "type": "string"
+     },
+     "versionId": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ScanDetections": {
+    "additionalProperties": false,
+    "properties": {
+     "highestSeverityThreatDetails": {
+      "$ref": "#/components/schemas/HighestSeverityThreatDetails"
+     },
+     "scannedItemCount": {
+      "$ref": "#/components/schemas/ScannedItemCount"
+     },
+     "threatDetectedByName": {
+      "$ref": "#/components/schemas/ThreatDetectedByName"
+     },
+     "threatsDetectedItemCount": {
+      "$ref": "#/components/schemas/ThreatsDetectedItemCount"
+     }
+    },
+    "type": "object"
+   },
    "ScanEc2InstanceWithFindings": {
     "additionalProperties": false,
     "properties": {
@@ -428,6 +2806,464 @@
     },
     "type": "object"
    },
+   "ScanFilePath": {
+    "additionalProperties": false,
+    "properties": {
+     "fileName": {
+      "type": "string"
+     },
+     "filePath": {
+      "type": "string"
+     },
+     "hash": {
+      "type": "string"
+     },
+     "volumeArn": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ScanThreatName": {
+    "additionalProperties": false,
+    "properties": {
+     "filePaths": {
+      "items": {
+       "$ref": "#/components/schemas/ScanFilePath"
+      },
+      "type": "array"
+     },
+     "itemCount": {
+      "type": "integer"
+     },
+     "name": {
+      "type": "string"
+     },
+     "severity": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ScannedItemCount": {
+    "additionalProperties": false,
+    "properties": {
+     "files": {
+      "type": "integer"
+     },
+     "totalGb": {
+      "type": "integer"
+     },
+     "volumes": {
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "SecurityContext": {
+    "additionalProperties": false,
+    "properties": {
+     "allowPrivilegeEscalation": {
+      "type": "boolean"
+     },
+     "privileged": {
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "SecurityGroup": {
+    "additionalProperties": false,
+    "properties": {
+     "groupId": {
+      "type": "string"
+     },
+     "groupName": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "Sequence": {
+    "additionalProperties": false,
+    "properties": {
+     "actors": {
+      "items": {
+       "$ref": "#/components/schemas/Actor"
+      },
+      "maxItems": 400,
+      "type": "array"
+     },
+     "additionalSequenceTypes": {
+      "items": {
+       "maxLength": 50,
+       "minLength": 1,
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "description": {
+      "maxLength": 4096,
+      "type": "string"
+     },
+     "endpoints": {
+      "items": {
+       "$ref": "#/components/schemas/NetworkEndpoint"
+      },
+      "maxItems": 400,
+      "type": "array"
+     },
+     "resources": {
+      "items": {
+       "$ref": "#/components/schemas/ResourceV2"
+      },
+      "maxItems": 400,
+      "type": "array"
+     },
+     "sequenceIndicators": {
+      "items": {
+       "$ref": "#/components/schemas/Indicator"
+      },
+      "maxItems": 400,
+      "type": "array"
+     },
+     "signals": {
+      "items": {
+       "$ref": "#/components/schemas/Signal"
+      },
+      "maxItems": 100,
+      "minItems": 1,
+      "type": "array"
+     },
+     "uid": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "uid",
+     "description",
+     "signals"
+    ],
+    "type": "object"
+   },
+   "Service": {
+    "additionalProperties": false,
+    "properties": {
+     "action": {
+      "$ref": "#/components/schemas/Action"
+     },
+     "additionalInfo": {
+      "$ref": "#/components/schemas/ServiceAdditionalInfo"
+     },
+     "archived": {
+      "type": "boolean"
+     },
+     "count": {
+      "type": "integer"
+     },
+     "detection": {
+      "$ref": "#/components/schemas/Detection"
+     },
+     "detectorId": {
+      "maxLength": 300,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ebsVolumeScanDetails": {
+      "$ref": "#/components/schemas/EbsVolumeScanDetails"
+     },
+     "eventFirstSeen": {
+      "type": "string"
+     },
+     "eventLastSeen": {
+      "type": "string"
+     },
+     "evidence": {
+      "$ref": "#/components/schemas/Evidence"
+     },
+     "featureName": {
+      "type": "string"
+     },
+     "malwareScanDetails": {
+      "$ref": "#/components/schemas/MalwareScanDetails"
+     },
+     "resourceRole": {
+      "type": "string"
+     },
+     "runtimeDetails": {
+      "$ref": "#/components/schemas/RuntimeDetails"
+     },
+     "serviceName": {
+      "type": "string"
+     },
+     "userFeedback": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ServiceAdditionalInfo": {
+    "additionalProperties": false,
+    "properties": {
+     "type": {
+      "type": "string"
+     },
+     "value": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "Session": {
+    "additionalProperties": false,
+    "properties": {
+     "createdTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "issuer": {
+      "type": "string"
+     },
+     "mfaStatus": {
+      "enum": [
+       "ENABLED",
+       "DISABLED"
+      ],
+      "type": "string"
+     },
+     "uid": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "Signal": {
+    "additionalProperties": false,
+    "properties": {
+     "actorIds": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 400,
+      "type": "array"
+     },
+     "count": {
+      "type": "integer"
+     },
+     "createdAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "description": {
+      "maxLength": 2000,
+      "type": "string"
+     },
+     "endpointIds": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 400,
+      "type": "array"
+     },
+     "firstSeenAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "lastSeenAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "name": {
+      "type": "string"
+     },
+     "resourceUids": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 400,
+      "type": "array"
+     },
+     "severity": {
+      "type": "number"
+     },
+     "signalIndicators": {
+      "items": {
+       "$ref": "#/components/schemas/Indicator"
+      },
+      "maxItems": 400,
+      "type": "array"
+     },
+     "type": {
+      "enum": [
+       "FINDING",
+       "CLOUD_TRAIL",
+       "S3_DATA_EVENTS",
+       "EKS_AUDIT_LOGS",
+       "FLOW_LOGS",
+       "DNS_LOGS",
+       "RUNTIME_MONITORING"
+      ],
+      "type": "string"
+     },
+     "uid": {
+      "type": "string"
+     },
+     "updatedAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     }
+    },
+    "required": [
+     "uid",
+     "type",
+     "name",
+     "createdAt",
+     "updatedAt",
+     "firstSeenAt",
+     "lastSeenAt",
+     "count"
+    ],
+    "type": "object"
+   },
+   "SortCriteria": {
+    "additionalProperties": false,
+    "properties": {
+     "attributeName": {
+      "type": "string"
+     },
+     "orderBy": {
+      "enum": [
+       "ASC",
+       "DESC"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "Tag": {
+    "additionalProperties": false,
+    "properties": {
+     "key": {
+      "type": "string"
+     },
+     "value": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "Threat": {
+    "additionalProperties": false,
+    "properties": {
+     "count": {
+      "type": "integer"
+     },
+     "hash": {
+      "type": "string"
+     },
+     "itemDetails": {
+      "items": {
+       "$ref": "#/components/schemas/ItemDetails"
+      },
+      "type": "array"
+     },
+     "itemPaths": {
+      "items": {
+       "$ref": "#/components/schemas/ItemPath"
+      },
+      "type": "array"
+     },
+     "name": {
+      "type": "string"
+     },
+     "source": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ThreatDetectedByName": {
+    "additionalProperties": false,
+    "properties": {
+     "itemCount": {
+      "type": "integer"
+     },
+     "shortened": {
+      "type": "boolean"
+     },
+     "threatNames": {
+      "items": {
+       "$ref": "#/components/schemas/ScanThreatName"
+      },
+      "type": "array"
+     },
+     "uniqueThreatNameCount": {
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "ThreatIntelligenceDetail": {
+    "additionalProperties": false,
+    "properties": {
+     "threatFileSha256": {
+      "type": "string"
+     },
+     "threatListName": {
+      "type": "string"
+     },
+     "threatNames": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "ThreatsDetectedItemCount": {
+    "additionalProperties": false,
+    "properties": {
+     "files": {
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "UnprocessedAccount": {
+    "additionalProperties": false,
+    "properties": {
+     "accountId": {
+      "maxLength": 12,
+      "minLength": 12,
+      "type": "string"
+     },
+     "result": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "accountId",
+     "result"
+    ],
+    "type": "object"
+   },
    "UnprocessedDataSourcesResult": {
     "additionalProperties": false,
     "properties": {
@@ -436,11 +3272,109 @@
      }
     },
     "type": "object"
+   },
+   "User": {
+    "additionalProperties": false,
+    "properties": {
+     "account": {
+      "$ref": "#/components/schemas/Account"
+     },
+     "credentialUid": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "type": {
+      "type": "string"
+     },
+     "uid": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "uid",
+     "type"
+    ],
+    "type": "object"
+   },
+   "Volume": {
+    "additionalProperties": false,
+    "properties": {
+     "hostPath": {
+      "$ref": "#/components/schemas/HostPath"
+     },
+     "name": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "VolumeDetail": {
+    "additionalProperties": false,
+    "properties": {
+     "deviceName": {
+      "type": "string"
+     },
+     "encryptionType": {
+      "type": "string"
+     },
+     "kmsKeyArn": {
+      "type": "string"
+     },
+     "snapshotArn": {
+      "type": "string"
+     },
+     "volumeArn": {
+      "type": "string"
+     },
+     "volumeSizeInGB": {
+      "type": "integer"
+     },
+     "volumeType": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "VolumeMount": {
+    "additionalProperties": false,
+    "properties": {
+     "mountPath": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "VpcConfig": {
+    "additionalProperties": false,
+    "properties": {
+     "securityGroups": {
+      "items": {
+       "$ref": "#/components/schemas/SecurityGroup"
+      },
+      "type": "array"
+     },
+     "subnetIds": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "vpcId": {
+      "type": "string"
+     }
+    },
+    "type": "object"
    }
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official Amazon GuardDuty API (2017-11-28). Every other official operation returns HTTP 501 UnknownOperationException. Detectors and findings filters are configuration metadata: no CloudTrail, VPC Flow Logs, DNS, runtime or other data source is read, no finding is generated, archived or published, and no service-linked role is created. Each Region holds one enabled detector: a second CreateDetector is refused with LimitExceededException rather than BadRequestException, disabling (Enable false), DataSources and Features are refused, and deleting a detector deletes its filters. Missing detectors and filters are reported as BadRequestException, the only client error the official model defines. Filter Rank is stored only when supplied and never renumbered, and Action defaults to NOOP. Findings, sample findings, IP sets, threat intel and threat entity sets, malware protection plans and scans, publishing destinations, members, invitations, coverage, usage statistics and organization APIs return UnknownOperationException with HTTP 501.",
+  "description": "Bounded simulator subset of the official Amazon GuardDuty API (2017-11-28). Every other official operation returns HTTP 501 UnknownOperationException. No CloudTrail, VPC Flow Logs, DNS, runtime or other data source is read and nothing is detected: every finding is a sample finding created by CreateSampleFindings, marked by Service.AdditionalInfo.Value {\"sample\":true}, and nothing is published to EventBridge, Security Hub or S3. No service-linked role is created. CreateSampleFindings needs FindingTypes and serves only Policy:IAMUser/RootCredentialUsage, Stealth:IAMUser/CloudTrailLoggingDisabled, UnauthorizedAccess:IAMUser/ConsoleLoginSuccess.B, Policy:S3/BucketBlockPublicAccessDisabled, Policy:S3/BucketAnonymousAccessGranted, Policy:S3/BucketPublicAccessGranted and Stealth:S3/ServerAccessLoggingDisabled, one finding per listed type, with resource type AccessKey and the documented default severity level as the simulator value 2 (Low), 5 (Medium) or 8 (High); other or omitted types are refused with BadRequestException. A detector keeps at most 1000 findings (a simulator budget). Filters with Action ARCHIVE archive matching new findings when they are created; existing findings are not changed. FindingCriteria of filters and ListFindings accept only accountId, region, id, type, resource.resourceType, service.archived (Eq/Neq true or false), severity (Eq/Neq whole numbers 1 to 10 compared with the integer part, or Gt/Gte/Lt/Lte) and updatedAt (epoch milliseconds, Gt/Gte/Lt/Lte); SortCriteria accepts the same attributes. A stored ARCHIVE filter that the simulator cannot evaluate makes CreateSampleFindings fail with BadRequestException until it is updated. Findings are retained for the documented 90 days from creation, evaluated against the engine clock on every read; expired rows are deleted by the next CreateSampleFindings on the detector or with the detector. ArchiveFindings, UnarchiveFindings and UpdateFindingsFeedback change every listed finding or, when one ID is not a retained finding of the detector, none, with BadRequestException; feedback Comments are stored and returned by no operation. CreateMembers stores accounts with RelationshipStatus Created and sends no invitation; the administrator's own account and existing members are returned in UnprocessedAccounts, invalid account IDs or emails refuse the request, and the documented quota of 5000 members per administrator is enforced. ListMembers treats an omitted OnlyAssociated as true (a simulator choice), so it returns Created members only with OnlyAssociated false. Deleting a detector deletes its filters, findings and members. Each Region holds one enabled detector: a second CreateDetector is refused with BadRequestException, and disabling (Enable false), DataSources and Features are refused. Missing detectors and filters are reported as BadRequestException, the only client error the official model defines. Filter Rank is stored only when supplied and never renumbered, and Action defaults to NOOP. CreateDetector and CreateFilter check only their own action, not the guardduty:TagResource that the service authorization reference also lists for them. GetFindingsStatistics, IP sets, threat intel, threat entity and trusted entity sets, malware protection plans and scans, publishing destinations, InviteMembers, DisassociateMembers, member detectors and monitoring, invitations, coverage, usage statistics and organization APIs return UnknownOperationException with HTTP 501.",
   "title": "Amazon GuardDuty (simulator catalog)",
   "version": "2017-11-28"
  },
@@ -1319,6 +4253,873 @@
     ]
    }
   },
+  "/detector/{detectorId}/findings": {
+   "post": {
+    "operationId": "guarddutyListFindings",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "guardduty"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "detectorId",
+      "required": true,
+      "schema": {
+       "maxLength": 300,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "findingCriteria": {
+          "$ref": "#/components/schemas/FindingCriteria"
+         },
+         "maxResults": {
+          "maximum": 50,
+          "minimum": 1,
+          "type": "integer"
+         },
+         "nextToken": {
+          "type": "string"
+         },
+         "sortCriteria": {
+          "$ref": "#/components/schemas/SortCriteria"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "findingIds": {
+           "items": {
+            "maxLength": 300,
+            "minLength": 1,
+            "type": "string"
+           },
+           "maxItems": 50,
+           "minItems": 0,
+           "type": "array"
+          },
+          "nextToken": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListFindings",
+    "tags": [
+     "Amazon GuardDuty"
+    ]
+   }
+  },
+  "/detector/{detectorId}/findings/archive": {
+   "post": {
+    "operationId": "guarddutyArchiveFindings",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "guardduty"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "detectorId",
+      "required": true,
+      "schema": {
+       "maxLength": 300,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "findingIds": {
+          "items": {
+           "maxLength": 300,
+           "minLength": 1,
+           "type": "string"
+          },
+          "maxItems": 50,
+          "minItems": 0,
+          "type": "array"
+         }
+        },
+        "required": [
+         "findingIds"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {},
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ArchiveFindings",
+    "tags": [
+     "Amazon GuardDuty"
+    ]
+   }
+  },
+  "/detector/{detectorId}/findings/create": {
+   "post": {
+    "operationId": "guarddutyCreateSampleFindings",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "guardduty"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "detectorId",
+      "required": true,
+      "schema": {
+       "maxLength": 300,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "findingTypes": {
+          "items": {
+           "maxLength": 50,
+           "minLength": 1,
+           "type": "string"
+          },
+          "maxItems": 50,
+          "minItems": 0,
+          "type": "array"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {},
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "CreateSampleFindings",
+    "tags": [
+     "Amazon GuardDuty"
+    ]
+   }
+  },
+  "/detector/{detectorId}/findings/feedback": {
+   "post": {
+    "operationId": "guarddutyUpdateFindingsFeedback",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "guardduty"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "detectorId",
+      "required": true,
+      "schema": {
+       "maxLength": 300,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "comments": {
+          "type": "string"
+         },
+         "feedback": {
+          "enum": [
+           "USEFUL",
+           "NOT_USEFUL"
+          ],
+          "type": "string"
+         },
+         "findingIds": {
+          "items": {
+           "maxLength": 300,
+           "minLength": 1,
+           "type": "string"
+          },
+          "maxItems": 50,
+          "minItems": 0,
+          "type": "array"
+         }
+        },
+        "required": [
+         "feedback",
+         "findingIds"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {},
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "UpdateFindingsFeedback",
+    "tags": [
+     "Amazon GuardDuty"
+    ]
+   }
+  },
+  "/detector/{detectorId}/findings/get": {
+   "post": {
+    "operationId": "guarddutyGetFindings",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "guardduty"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "detectorId",
+      "required": true,
+      "schema": {
+       "maxLength": 300,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "findingIds": {
+          "items": {
+           "maxLength": 300,
+           "minLength": 1,
+           "type": "string"
+          },
+          "maxItems": 50,
+          "minItems": 0,
+          "type": "array"
+         },
+         "sortCriteria": {
+          "$ref": "#/components/schemas/SortCriteria"
+         }
+        },
+        "required": [
+         "findingIds"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "findings": {
+           "items": {
+            "$ref": "#/components/schemas/Finding"
+           },
+           "maxItems": 50,
+           "minItems": 0,
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetFindings",
+    "tags": [
+     "Amazon GuardDuty"
+    ]
+   }
+  },
+  "/detector/{detectorId}/findings/unarchive": {
+   "post": {
+    "operationId": "guarddutyUnarchiveFindings",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "guardduty"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "detectorId",
+      "required": true,
+      "schema": {
+       "maxLength": 300,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "findingIds": {
+          "items": {
+           "maxLength": 300,
+           "minLength": 1,
+           "type": "string"
+          },
+          "maxItems": 50,
+          "minItems": 0,
+          "type": "array"
+         }
+        },
+        "required": [
+         "findingIds"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {},
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "UnarchiveFindings",
+    "tags": [
+     "Amazon GuardDuty"
+    ]
+   }
+  },
+  "/detector/{detectorId}/member": {
+   "get": {
+    "operationId": "guarddutyListMembers",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "guardduty"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "detectorId",
+      "required": true,
+      "schema": {
+       "maxLength": 300,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "maxResults",
+      "schema": {
+       "maximum": 50,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "nextToken",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "onlyAssociated",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "members": {
+           "items": {
+            "$ref": "#/components/schemas/Member"
+           },
+           "maxItems": 50,
+           "minItems": 0,
+           "type": "array"
+          },
+          "nextToken": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListMembers",
+    "tags": [
+     "Amazon GuardDuty"
+    ]
+   },
+   "post": {
+    "operationId": "guarddutyCreateMembers",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "guardduty"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "detectorId",
+      "required": true,
+      "schema": {
+       "maxLength": 300,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "accountDetails": {
+          "items": {
+           "$ref": "#/components/schemas/AccountDetail"
+          },
+          "maxItems": 50,
+          "minItems": 1,
+          "type": "array"
+         }
+        },
+        "required": [
+         "accountDetails"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "unprocessedAccounts": {
+           "items": {
+            "$ref": "#/components/schemas/UnprocessedAccount"
+           },
+           "maxItems": 50,
+           "minItems": 0,
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "CreateMembers",
+    "tags": [
+     "Amazon GuardDuty"
+    ]
+   }
+  },
+  "/detector/{detectorId}/member/delete": {
+   "post": {
+    "operationId": "guarddutyDeleteMembers",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "guardduty"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "detectorId",
+      "required": true,
+      "schema": {
+       "maxLength": 300,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "accountIds": {
+          "items": {
+           "maxLength": 12,
+           "minLength": 12,
+           "type": "string"
+          },
+          "maxItems": 50,
+          "minItems": 1,
+          "type": "array"
+         }
+        },
+        "required": [
+         "accountIds"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "unprocessedAccounts": {
+           "items": {
+            "$ref": "#/components/schemas/UnprocessedAccount"
+           },
+           "maxItems": 50,
+           "minItems": 0,
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DeleteMembers",
+    "tags": [
+     "Amazon GuardDuty"
+    ]
+   }
+  },
+  "/detector/{detectorId}/member/get": {
+   "post": {
+    "operationId": "guarddutyGetMembers",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "guardduty"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "detectorId",
+      "required": true,
+      "schema": {
+       "maxLength": 300,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "accountIds": {
+          "items": {
+           "maxLength": 12,
+           "minLength": 12,
+           "type": "string"
+          },
+          "maxItems": 50,
+          "minItems": 1,
+          "type": "array"
+         }
+        },
+        "required": [
+         "accountIds"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "members": {
+           "items": {
+            "$ref": "#/components/schemas/Member"
+           },
+           "maxItems": 50,
+           "minItems": 0,
+           "type": "array"
+          },
+          "unprocessedAccounts": {
+           "items": {
+            "$ref": "#/components/schemas/UnprocessedAccount"
+           },
+           "maxItems": 50,
+           "minItems": 0,
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetMembers",
+    "tags": [
+     "Amazon GuardDuty"
+    ]
+   }
+  },
   "/tags/{resourceArn}": {
    "delete": {
     "operationId": "guarddutyUntagResource",
@@ -1530,7 +5331,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official Amazon GuardDuty API (2017-11-28). Every other official operation returns HTTP 501 UnknownOperationException. Detectors and findings filters are configuration metadata: no CloudTrail, VPC Flow Logs, DNS, runtime or other data source is read, no finding is generated, archived or published, and no service-linked role is created. Each Region holds one enabled detector: a second CreateDetector is refused with LimitExceededException rather than BadRequestException, disabling (Enable false), DataSources and Features are refused, and deleting a detector deletes its filters. Missing detectors and filters are reported as BadRequestException, the only client error the official model defines. Filter Rank is stored only when supplied and never renumbered, and Action defaults to NOOP. Findings, sample findings, IP sets, threat intel and threat entity sets, malware protection plans and scans, publishing destinations, members, invitations, coverage, usage statistics and organization APIs return UnknownOperationException with HTTP 501.",
+   "description": "Bounded simulator subset of the official Amazon GuardDuty API (2017-11-28). Every other official operation returns HTTP 501 UnknownOperationException. No CloudTrail, VPC Flow Logs, DNS, runtime or other data source is read and nothing is detected: every finding is a sample finding created by CreateSampleFindings, marked by Service.AdditionalInfo.Value {\"sample\":true}, and nothing is published to EventBridge, Security Hub or S3. No service-linked role is created. CreateSampleFindings needs FindingTypes and serves only Policy:IAMUser/RootCredentialUsage, Stealth:IAMUser/CloudTrailLoggingDisabled, UnauthorizedAccess:IAMUser/ConsoleLoginSuccess.B, Policy:S3/BucketBlockPublicAccessDisabled, Policy:S3/BucketAnonymousAccessGranted, Policy:S3/BucketPublicAccessGranted and Stealth:S3/ServerAccessLoggingDisabled, one finding per listed type, with resource type AccessKey and the documented default severity level as the simulator value 2 (Low), 5 (Medium) or 8 (High); other or omitted types are refused with BadRequestException. A detector keeps at most 1000 findings (a simulator budget). Filters with Action ARCHIVE archive matching new findings when they are created; existing findings are not changed. FindingCriteria of filters and ListFindings accept only accountId, region, id, type, resource.resourceType, service.archived (Eq/Neq true or false), severity (Eq/Neq whole numbers 1 to 10 compared with the integer part, or Gt/Gte/Lt/Lte) and updatedAt (epoch milliseconds, Gt/Gte/Lt/Lte); SortCriteria accepts the same attributes. A stored ARCHIVE filter that the simulator cannot evaluate makes CreateSampleFindings fail with BadRequestException until it is updated. Findings are retained for the documented 90 days from creation, evaluated against the engine clock on every read; expired rows are deleted by the next CreateSampleFindings on the detector or with the detector. ArchiveFindings, UnarchiveFindings and UpdateFindingsFeedback change every listed finding or, when one ID is not a retained finding of the detector, none, with BadRequestException; feedback Comments are stored and returned by no operation. CreateMembers stores accounts with RelationshipStatus Created and sends no invitation; the administrator's own account and existing members are returned in UnprocessedAccounts, invalid account IDs or emails refuse the request, and the documented quota of 5000 members per administrator is enforced. ListMembers treats an omitted OnlyAssociated as true (a simulator choice), so it returns Created members only with OnlyAssociated false. Deleting a detector deletes its filters, findings and members. Each Region holds one enabled detector: a second CreateDetector is refused with BadRequestException, and disabling (Enable false), DataSources and Features are refused. Missing detectors and filters are reported as BadRequestException, the only client error the official model defines. Filter Rank is stored only when supplied and never renumbered, and Action defaults to NOOP. CreateDetector and CreateFilter check only their own action, not the guardduty:TagResource that the service authorization reference also lists for them. GetFindingsStatistics, IP sets, threat intel, threat entity and trusted entity sets, malware protection plans and scans, publishing destinations, InviteMembers, DisassociateMembers, member detectors and monitoring, invitations, coverage, usage statistics and organization APIs return UnknownOperationException with HTTP 501.",
    "name": "Amazon GuardDuty"
   }
  ],

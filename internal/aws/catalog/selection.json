@@ -1323,19 +1323,29 @@
     "UpdateMissionProfile"
   ],
   "guardduty": [
+    "ArchiveFindings",
     "CreateDetector",
     "CreateFilter",
+    "CreateMembers",
+    "CreateSampleFindings",
     "DeleteDetector",
     "DeleteFilter",
+    "DeleteMembers",
     "GetDetector",
     "GetFilter",
+    "GetFindings",
+    "GetMembers",
     "ListDetectors",
     "ListFilters",
+    "ListFindings",
+    "ListMembers",
     "ListTagsForResource",
     "TagResource",
+    "UnarchiveFindings",
     "UntagResource",
     "UpdateDetector",
-    "UpdateFilter"
+    "UpdateFilter",
+    "UpdateFindingsFeedback"
   ],
   "healthlake": [
     "CreateFHIRDatastore",
