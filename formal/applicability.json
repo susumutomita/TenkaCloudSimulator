@@ -2455,7 +2455,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "19ef2312bd94735a7a6d37a12be727a71f740d42c6b1881d5449d67d561b0680",
+      "sha256": "6105c8265713337d480b0366e98bc1546ba38e1e49f5edcbbc414da67da308a3",
       "disposition": "modeled",
       "reason": "#73: Implements, tests or generates the Flink application, version and tag workflow checked by ManagedFlinkApplications; the wire, SQLite, tags, pagination and console are covered by native, fixture, console and SDK tests.",
       "models": [
@@ -3655,7 +3655,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "634cc42ad3f2db0058730844db2ebec58d4f0b9c1472e8ca6a94cda5db551ba2",
+      "sha256": "aef2b493da4c1f85c074d36d3d046071645ebfc4d64dd22180407aac57977fd6",
       "disposition": "modeled",
       "reason": "#73: Implements, tests or generates the Flink application, version and tag workflow checked by ManagedFlinkApplications; the wire, SQLite, tags, pagination and console are covered by native, fixture, console and SDK tests.",
       "models": [
@@ -4082,7 +4082,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "e32f3260249c3685cc861b548ae6aa1e43a69dbf5fb1e582253fcff3d3d354f6",
+      "sha256": "3031d54e37cfdc9bba85f4511c90ffca334bddb4009941aee5f297f4d98755d8",
       "disposition": "modeled",
       "reason": "#73: Implements, tests or generates the Flink application, version and tag workflow checked by ManagedFlinkApplications; the wire, SQLite, tags, pagination and console are covered by native, fixture, console and SDK tests.",
       "models": [
@@ -4516,7 +4516,7 @@
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "ad5fe0401ee76aa885ebe5b50e73692f80eae2cb2a4a99870d77415fa5ff5fec",
+      "sha256": "f506735b903ecb3eeecd81a0068de27bf512436587ed56ccf06ad9383a9a41b8",
       "disposition": "modeled",
       "reason": "#73: Implements, tests or generates the Flink application, version and tag workflow checked by ManagedFlinkApplications; the wire, SQLite, tags, pagination and console are covered by native, fixture, console and SDK tests.",
       "models": [
