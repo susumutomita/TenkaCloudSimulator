@@ -85,7 +85,7 @@ func (h *harness) deliveries() []EventDelivery {
 }
 
 func TestEventPatternMatchesDocumentedOperators(t *testing.T) {
-	event := `{"id":"1","account":"000000000000","source":"shop","time":"2026-11-06T12:00:00Z","region":"us-east-1","resources":["arn:a","arn:b"],"detail-type":"Order","detail":{"status":"PAID","amount":150,"tags":["x","y"],"note":null,"empty":"","file":"Report.PNG","items":[{"sku":"a","qty":1},{"sku":"b","qty":9}],"big":9007199254740993,"nested":{"a":1}}}`
+	event := `{"id":"1","account":"000000000000","source":"shop","time":"2026-11-06T12:00:00Z","region":"us-east-1","resources":["arn:a","arn:b"],"detail-type":"Order","detail":{"status":"PAID","amount":150,"tags":["x","y"],"note":null,"empty":"","file":"Report.PNG","items":[{"sku":"a","qty":1},{"sku":"b","qty":9}],"big":9007199254740993,"nested":{"a":1},"grid":[["x",1],["y"]],"deep":[[{"sku":"c"}]],"mixed":[{"a":1},"m"]}}`
 	cases := []struct {
 		pattern string
 		want    bool
@@ -123,7 +123,24 @@ func TestEventPatternMatchesDocumentedOperators(t *testing.T) {
 		{`{"detail":{"amount":[{"numeric":[">=",151]}]}}`, false},
 		{`{"detail":{"amount":[{"numeric":[">",149,"<",150]}]}}`, false},
 		{`{"detail":{"amount":[{"numeric":[">=",150,"<=",150]}]}}`, true},
-		{`{"detail":{"items":[{"exists":false}]}}`, false},
+		// Ruler treats the objects of an array as the field's value, so an
+		// array of objects is not a leaf either.
+		{`{"detail":{"items":[{"exists":false}]}}`, true},
+		{`{"detail":{"items":[{"exists":true}]}}`, false},
+		{`{"detail":{"deep":[{"exists":false}]}}`, true},
+		{`{"detail":{"mixed":[{"exists":true}]}}`, true},
+		{`{"detail":{"mixed":[{"exists":false}]}}`, false},
+		{`{"detail":{"mixed":["m"]}}`, true},
+		// Nested arrays are crushed out at any depth.
+		{`{"detail":{"grid":["x"]}}`, true},
+		{`{"detail":{"grid":["y"]}}`, true},
+		{`{"detail":{"grid":[1]}}`, true},
+		{`{"detail":{"grid":["z"]}}`, false},
+		{`{"detail":{"grid":[{"prefix":"y"}]}}`, true},
+		{`{"detail":{"grid":[{"numeric":[">",0]}]}}`, true},
+		{`{"detail":{"grid":[{"exists":true}]}}`, true},
+		{`{"detail":{"deep":{"sku":["c"]}}}`, true},
+		{`{"detail":{"deep":{"sku":["a"]}}}`, false},
 		{`{"detail":{"detail2":[{"exists":false}]}}`, true},
 		{`{"detail":{"nested":[{"exists":false}]}}`, true},
 		{`{"detail":{"nested":[{"exists":true}]}}`, false},
@@ -698,6 +715,12 @@ func TestTargetInputRendering(t *testing.T) {
 	}
 	if _, err := eventsTargetBody(map[string]any{"InputTransformer": map[string]any{"InputPathsMap": map[string]any{"a": "$.detail.a"}, "InputTemplate": `{"s":<a>x}`}}, context); err == nil {
 		t.Fatal("output that is not JSON must fail the delivery")
+	}
+	// A variable that does not resolve is not created: inside a string its
+	// placeholder becomes empty text and the output stays valid JSON.
+	unresolved, err := eventsTargetBody(map[string]any{"InputTransformer": map[string]any{"InputPathsMap": map[string]any{"gone": "$.detail.nothing"}, "InputTemplate": `{"s":"before <gone> after","n":1}`}}, context)
+	if err != nil || string(unresolved) != `{"s":"before  after","n":1}` {
+		t.Fatalf("unresolved variable in a string: %s %v", unresolved, err)
 	}
 	noEvent, err := eventsTargetBody(map[string]any{"InputTransformer": map[string]any{"InputTemplate": `{"e":<aws.events.event>,"t":<aws.events.event.ingestion-time>}`}}, context)
 	if err != nil || strings.Contains(string(noEvent), "detail") || !strings.Contains(string(noEvent), `"t":"t"`) {

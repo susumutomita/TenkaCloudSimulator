@@ -17,10 +17,11 @@ import (
 //
 // Supported, and nothing else:
 //   - a nested object, which matches the same object in the event (an array of
-//     objects in the event matches when any element does; a missing parent
-//     matches only through {"exists": false} leaves);
+//     objects in the event, nested arrays included, matches when any element
+//     does; a missing parent matches only through {"exists": false} leaves);
 //   - an array of alternatives per leaf (OR); every field of a pattern must
-//     match (AND); an event array matches when any element matches;
+//     match (AND); an event array, flattened through nested arrays, matches
+//     when any element matches;
 //   - exact string, number (compared as binary64), true, false, null and "";
 //   - {"prefix": s}, {"suffix": s}, {"equals-ignore-case": s};
 //   - {"anything-but": x} where x is a string, a number, or a list of strings
@@ -284,8 +285,10 @@ func (n *eventNode) matchesValue(value any, present bool) bool {
 	case map[string]any:
 		return n.matches(v)
 	case []any:
+		// Ruler crushes arrays out at any depth: an object element, or one in
+		// a nested array, matches on its own.
 		for _, item := range v {
-			if object, ok := item.(map[string]any); ok && n.matches(object) {
+			if n.matchesValue(item, true) {
 				return true
 			}
 		}
@@ -297,31 +300,31 @@ func (n *eventNode) matchesValue(value any, present bool) bool {
 	return false
 }
 
-// eventScalars lists the leaf values an event field offers: itself, or the
-// scalar elements of an array.
-func eventScalars(value any) []any {
+// eventLeaves crushes the arrays of an event field out, at any depth, as
+// Ruler does: it returns the scalar leaves the field offers and whether an
+// object was found among them.
+func eventLeaves(value any) (scalars []any, object bool) {
 	switch v := value.(type) {
-	case []any:
-		out := make([]any, 0, len(v))
-		for _, item := range v {
-			switch item.(type) {
-			case []any, map[string]any:
-			default:
-				out = append(out, item)
-			}
-		}
-		return out
 	case map[string]any:
-		return nil
+		return nil, true
+	case []any:
+		scalars = []any{}
+		for _, item := range v {
+			leaves, found := eventLeaves(item)
+			scalars, object = append(scalars, leaves...), object || found
+		}
+		return scalars, object
 	}
-	return []any{value}
+	return []any{value}, false
 }
 
 func (n *eventNode) leafMatches(value any, present bool) bool {
-	scalars := eventScalars(value)
-	// Operators work on leaf nodes: an object is not a leaf, so for "exists"
-	// it counts as absent.
-	if _, object := value.(map[string]any); object {
+	scalars, object := eventLeaves(value)
+	// Operators work on leaf nodes: an object is not a leaf, and Ruler treats
+	// the objects of an array as the field's value, so for "exists" an object
+	// or an array holding only objects counts as absent. An empty array holds
+	// no object and stays present; the documentation does not cover it.
+	if object && len(scalars) == 0 {
 		present = false
 	}
 	for _, matcher := range n.matchers {

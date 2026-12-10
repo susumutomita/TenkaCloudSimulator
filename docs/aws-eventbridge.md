@@ -20,14 +20,14 @@ PutRule, CreateArchive, UpdateArchive and TestEventPattern accept this subset of
 
 | Form | Meaning |
 | --- | --- |
-| nested object | The same object in the event. An event array of objects matches when any element does. |
-| `[a, b]` | Alternatives (OR). All fields of a pattern must match (AND). An event array matches when any element matches. |
+| nested object | The same object in the event. An event array of objects matches when any element does, including objects inside nested arrays. |
+| `[a, b]` | Alternatives (OR). All fields of a pattern must match (AND). An event array matches when any element matches; nested arrays are flattened at any depth, so `["x"]` matches `[["x"]]`. |
 | `"x"`, `1`, `true`, `null`, `""` | Exact value. Strings are case sensitive. Numbers compare as binary64 (`150` matches `150.0`). `null` does not match `""`. |
 | `{"prefix": "x"}`, `{"suffix": "x"}` | String prefix or suffix. |
 | `{"equals-ignore-case": "x"}` | Case-insensitive string equality. |
 | `{"anything-but": x}` | `x` is a string, a number, or a list of strings or of numbers. The field must exist. An event array matches when at least one element is not excluded. |
 | `{"numeric": [op, n]}` or `[lower, n, upper, n]` | `op` is `=`, `<`, `<=`, `>` or `>=`. A range is a lower bound then an upper bound. Only numbers within +/-2^53 are accepted, and event values outside it never match. |
-| `{"exists": true}`, `{"exists": false}` | Presence of a leaf field. An object value is not a leaf, so it counts as absent. A missing parent object matches `exists: false` leaves. |
+| `{"exists": true}`, `{"exists": false}` | Presence of a leaf field. An object value is not a leaf, and neither is an array that holds only objects (Ruler treats an array's objects as the field's value), so both count as absent. A missing parent object matches `exists: false` leaves. An empty array counts as present; the documentation does not say how the service treats it. |
 
 Refused: `$or`, `cidr`, `wildcard`, the nested forms of `prefix`, `suffix` and `anything-but`, more than 100 values in one array, nesting deeper than 10 objects and patterns over 2048 characters.
 
