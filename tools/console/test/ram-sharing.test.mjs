@@ -61,3 +61,9 @@ test('a failed table keeps its own error while another table loads', async () =>
   const controller = new AbortController(); controller.abort();
   assert.equal(await loadPage(async () => {throw Error('aborted');}, 'r', 'GetResourceShareInvitations', {}, [undefined], 0, controller.signal), null);
 });
+
+test('a failed later page keeps the tokens up to its own index and no more', async () => {
+  const request = async () => ({ok: false, status: 500, text: async () => '{"message":"broken"}'});
+  const result = await loadPage(request, 'r', 'GetResourceShareAssociations', {associationType: 'PRINCIPAL'}, [undefined, 'one', 'two'], 1);
+  assert.deepEqual(result, {rows: [], tokens: [undefined, 'one'], error: 'broken'});
+});

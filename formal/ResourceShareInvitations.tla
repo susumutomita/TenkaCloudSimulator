@@ -32,7 +32,7 @@ Answer(p,a,valid) ==
 
 DeleteShare == /\ op'="delete" /\ ok'=TRUE /\ prior' = <<assoc,inv>>
                /\ assoc'={} /\ inv'=Baseline /\ final'=Baseline
-          
+
 Next == (\E p \in Principals, v \in BOOLEAN : Associate(p,v) \/ Disassociate(p,v))
         \/ (\E p \in Principals, a \in {"ACCEPTED","REJECTED"}, v \in BOOLEAN : Answer(p,a,v))
         \/ DeleteShare
