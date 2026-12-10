@@ -125,6 +125,7 @@ export const AWS_NAVIGATION_COVERAGE = Object.freeze([
 
   product('database-migration', 'AWS Database Migration Service', 'migration', model('dms', 'DescribeReplicationSubnetGroups')),
   product('application-migration', 'AWS Application Migration Service', 'migration', model('mgn', 'ListApplications')),
+  product('datasync', 'AWS DataSync', 'migration', model('datasync', 'ListLocations', 'catalog-panel')),
   // Discovery retains a distinct SDK model. Its reviewed inventory pane is
   // reached through Migration Hub, not a second card for that same pane.
   // https://docs.aws.amazon.com/application-discovery/latest/userguide/view-servers.html

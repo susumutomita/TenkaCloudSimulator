@@ -6819,6 +6819,13 @@
       ]
     },
     {
+      "path": "tools/console/src/aws-navigation-coverage.mjs",
+      "sha256": "3ac81f4ec144f977f48997bd908c32a54c055f1297006b115666b33f880048c4",
+      "disposition": "presentation",
+      "reason": "Adds the reviewed navigation entry for AWS DataSync (Migration and Transfer, witness ListLocations on the catalog panel) so the navigation audit tracks the new model.",
+      "models": []
+    },
+    {
       "path": "tools/console/src/catalog.jsx",
       "sha256": "5f57c22ae6081638f05c209b6067e82acfd944e48b2c06e4171668c6886c6a80",
       "disposition": "modeled",
