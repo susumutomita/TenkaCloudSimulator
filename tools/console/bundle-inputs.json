@@ -37766,7 +37766,7 @@
       "format": "esm"
     },
     "src/cloudsearch-domain.jsx": {
-      "bytes": 7063,
+      "bytes": 7310,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -46492,7 +46492,7 @@
           "bytesInOutput": 998
         },
         "src/cloudsearch-domain.jsx": {
-          "bytesInOutput": 5939
+          "bytesInOutput": 6122
         },
         "src/cloudsearch-domain.mjs": {
           "bytesInOutput": 1981
@@ -46861,7 +46861,7 @@
           "bytesInOutput": 10103
         }
       },
-      "bytes": 3657425
+      "bytes": 3657608
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

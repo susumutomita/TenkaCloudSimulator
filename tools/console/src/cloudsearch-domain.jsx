@@ -45,17 +45,22 @@ export default function CloudSearchIndex({region, request}) {
     catch (error) { if (active.current === controller) {setView(null); setMessage(error.message);} }
     finally { if (active.current === controller) {active.current = null; setBusy(false);} }
   }
-  const act = (action, params, notice) => run(async signal => {
-    const body = await call(action, params, signal);
-    await load(domain, notice(body));
-  });
+  // Changes and the reload after them go to the loaded domain, not to whatever
+  // the name field holds now.
+  const act = (action, params, notice) => {
+    const name = view.name;
+    return run(async signal => {
+      const body = await call(action, {DomainName: name, ...params}, signal);
+      await load(name, notice(body));
+    });
+  };
   const columns = [
     {id: 'name', header: t('Field', 'フィールド'), cell: r => r.name, minWidth: 140},
     {id: 'type', header: t('Type', '種別'), cell: r => r.type, minWidth: 80},
     {id: 'return', header: t('Returned in results', '結果に返す'), cell: r => r.returnEnabled ? t('Yes', 'はい') : t('No', 'いいえ'), minWidth: 130},
     {id: 'state', header: t('State', '状態'), cell: r => r.state + (r.pendingDeletion ? ' (' + t('pending deletion', '削除待ち') + ')' : ''), minWidth: 200},
     {id: 'remove', header: '', minWidth: 110, cell: r => <Button disabled={busy || r.pendingDeletion}
-      onClick={() => act('DeleteIndexField', {DomainName: domain, IndexFieldName: r.name}, () => t('Field removal is pending.', 'フィールドの削除は保留中です。'))}>{t('Delete', '削除')}</Button>},
+      onClick={() => act('DeleteIndexField', {IndexFieldName: r.name}, () => t('Field removal is pending.', 'フィールドの削除は保留中です。'))}>{t('Delete', '削除')}</Button>},
   ];
   return <Container header={<Header variant="h2" description={t('Text index fields of a search domain. A change is pending until you run IndexDocuments; documents are uploaded and searched through the endpoints shown after that.', '検索ドメインのテキスト索引フィールドです。変更は IndexDocuments を実行するまで保留され、その後に表示されるエンドポイントで文書をアップロードして検索します。')}>{t('Index fields', '索引フィールド')}</Header>}>
     <SpaceBetween size="m">
@@ -65,6 +70,7 @@ export default function CloudSearchIndex({region, request}) {
       <Button disabled={busy || !validDomainName(domain)} onClick={() => run(signal => load(domain, null))}>{t('Load domain', 'ドメインを読み込む')}</Button>
       {message && <Alert type="error">{message}</Alert>}
       {view && <SpaceBetween size="m">
+        <Box>{t('Loaded domain', '読み込んだドメイン')}: <span className="catalog-key">{view.name}</span></Box>
         {view.notice && <Alert type="success">{view.notice}</Alert>}
         {view.requiresIndexDocuments && <Alert type="warning">{t('The index configuration changed. Run IndexDocuments to deploy it.', '索引設定が変更されています。IndexDocuments を実行して反映してください。')}</Alert>}
         <Box>{view.docEndpoint ? <SpaceBetween size="xxs">
@@ -79,9 +85,9 @@ export default function CloudSearchIndex({region, request}) {
         <Checkbox checked={returnable} disabled={busy} onChange={e => setReturnable(e.detail.checked)}>{t('Return the field in search results', '検索結果にフィールドを返す')}</Checkbox>
         <SpaceBetween direction="horizontal" size="s">
           <Button variant="primary" disabled={busy || !validFieldName(field)}
-            onClick={() => act('DefineIndexField', {DomainName: domain, 'IndexField.IndexFieldName': field, 'IndexField.IndexFieldType': 'text', 'IndexField.TextOptions.ReturnEnabled': String(returnable)},
+            onClick={() => act('DefineIndexField', {'IndexField.IndexFieldName': field, 'IndexField.IndexFieldType': 'text', 'IndexField.TextOptions.ReturnEnabled': String(returnable)},
               () => t('Field saved; it is pending.', 'フィールドを保存しました（保留中）。'))}>{t('Save field', 'フィールドを保存')}</Button>
-          <Button disabled={busy} onClick={() => act('IndexDocuments', {DomainName: domain},
+          <Button disabled={busy} onClick={() => act('IndexDocuments', {},
             body => t('Deployed fields: ', '反映したフィールド: ') + (indexedFieldNames(body).join(', ') || t('none', 'なし')))}>{t('Run IndexDocuments', 'IndexDocuments を実行')}</Button>
         </SpaceBetween>
       </SpaceBetween>}
