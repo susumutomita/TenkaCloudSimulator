@@ -8124,6 +8124,33 @@ REQUIRED_SOURCE_SCOPES['StandaloneAccountProfile'] = {
     'tools/console/src/catalog.jsx',
 }
 
+
+# re:Post Private administrator and role changes: authorization, existence and cascade.
+BASE_MODELS.add('RePostAccessBoundary')
+BASE_INVARIANTS['RePostAccessBoundary'] = {
+    'TypeOK',
+    'OnlyAuthorizedWrite',
+    'RolesBelongToASpace',
+}
+REQUIRED_MUTANTS['RePostAccessBoundary'] = {
+    'RevokeWithoutAuthorization',
+    'GrantWithoutAuthorization',
+    'GrantMissingSpace',
+    'DeleteKeepsRoles',
+}
+REQUIRED_SOURCE_SCOPES['RePostAccessBoundary'] = {
+    'internal/aws/catalog/services_business.go',
+    'internal/aws/catalog/services_business_test.go',
+    'internal/aws/catalog/repostspace_access.go',
+    'internal/aws/catalog/repostspace_access_test.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/repostspace.json',
+    'test/e2e/catalog_fixtures/repostspace.json',
+    'internal/server/apidocs/catalog/repostspace.json',
+    'test/e2e/repostspace_access.py',
+}
+
+
 BASE_MODELS.add('SecurityIRCases')
 BASE_INVARIANTS['SecurityIRCases'] = {
     'TypeOK',
@@ -8414,6 +8441,118 @@ REQUIRED_SOURCE_SCOPES['DSQLClusterPeering'] = {
     'tools/console/src/dsql-cluster.mjs',
     'tools/console/src/catalog.jsx',
     'tools/console/test/dsql-cluster.test.mjs',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}
+BASE_MODELS.add('ARCSafetyRules')
+BASE_INVARIANTS['ARCSafetyRules'] = {
+    'TypeOK',
+    'RefusedFrame',
+    'AtomicApply',
+    'AssertionGuard',
+    'GateGuard',
+    'WaitGuard',
+}
+REQUIRED_MUTANTS['ARCSafetyRules'] = {
+    'SkipAssertionRule',
+    'OverrideAssertionOpensGate',
+    'SkipGatingRule',
+    'IgnoreWaitPeriod',
+    'ForgetWaitOnRestart',
+    'ApplyRefusedUpdate',
+    'ChangeSiblingControl',
+}
+REQUIRED_SOURCE_SCOPES['ARCSafetyRules'] = {
+    'internal/aws/catalog/arc.go',
+    'internal/aws/catalog/arc_cluster.go',
+    'internal/aws/catalog/arc_rules.go',
+    'internal/aws/catalog/arc_test.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/services.go',
+    'internal/aws/catalog/services_network.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/route53-recovery-cluster.json',
+    'internal/aws/catalog/models/route53-recovery-control-config.json',
+    'test/e2e/arc_failover.py',
+    'test/e2e/catalog_fixtures/route53-recovery-cluster.json',
+    'test/e2e/catalog_fixtures/route53-recovery-control-config.json',
+}
+
+BASE_MODELS.add('DlmScheduleEvaluation')
+BASE_INVARIANTS['DlmScheduleEvaluation'] = {
+    'TypeOK',
+    'StrictlyFuture',
+    'DisabledListsNothing',
+    'CompleteEvaluation',
+    'RefusedStoresNothing',
+    'DeleteLeavesNothing',
+    'StepExpansion',
+}
+REQUIRED_MUTANTS['DlmScheduleEvaluation'] = {
+    'IncludeOccurrenceAtClock',
+    'EvaluateDisabledPolicy',
+    'DropFutureOccurrence',
+    'StoreRefusedPolicy',
+    'DeleteKeepsRow',
+    'CollapseUnitStep',
+}
+REQUIRED_SOURCE_SCOPES['DlmScheduleEvaluation'] = {
+    'internal/aws/catalog/dlm_schedule.go',
+    'internal/aws/catalog/services_management.go',
+    'internal/server/dlm_schedule.go',
+    'internal/server/server.go',
+    'tools/console/src/dlm-schedules.jsx',
+    'tools/console/src/dlm-schedules.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'test/e2e/dlm_schedule.py',
+}
+BASE_MODELS.add('CodeArtifactPackages')
+BASE_INVARIANTS['CodeArtifactPackages'] = {
+    'TypeOK',
+    'ServedExactlyStored',
+    'PublishFrame',
+    'DisposedHasNoAssets',
+    'DisposedStays',
+    'UnfinishedOnlyPublishes',
+    'NeverBackToUnfinished',
+    'RevisionTracksChange',
+}
+REQUIRED_MUTANTS['CodeArtifactPackages'] = {
+    'PublishToPublishedVersion',
+    'OverwriteDifferentContent',
+    'PublishOnDisposedVersion',
+    'ReviveDisposedVersion',
+    'UnfinishedToArchived',
+    'DisposeKeepsAssets',
+    'ServeArchivedAsset',
+    'UpdateBumpsRevision',
+    'PublishStatusFlipBumpsRevision',
+    'PublishedBackToUnfinished',
+    'DeleteKeepsAssets',
+    'IdempotentRepublishBumpsRevision',
+}
+REQUIRED_SOURCE_SCOPES['CodeArtifactPackages'] = {
+    'internal/aws/catalog/protocol.go',
+    'internal/aws/catalog/codeartifact_packages.go',
+    'internal/aws/catalog/codeartifact_packages_test.go',
+    'internal/aws/catalog/services_compute.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/codeartifact.json',
+    'internal/server/apidocs/catalog/codeartifact.json',
+    'internal/server/apidocs/catalog/index.json',
+    'test/e2e/catalog_fixtures/codeartifact.json',
+    'test/e2e/aws_catalog_fixtures.py',
+    'test/e2e/codeartifact_packages.py',
+    'tools/console/src/codeartifact-packages.jsx',
+    'tools/console/src/codeartifact-packages.mjs',
+    'tools/console/src/catalog.jsx',
+    'tools/console/test/codeartifact-packages.test.mjs',
     'internal/server/web/app.js',
     'tools/console/bundle-digests.json',
     'tools/console/bundle-inputs.json',

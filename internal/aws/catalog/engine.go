@@ -151,6 +151,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == arcConfigModel || spec.Model == arcClusterModel {
+			if _, err := db.Exec(arcSchema); err != nil {
+				return nil, err
+			}
+		}
 		if spec.Model == "acm-pca" {
 			if _, err := db.Exec(pcaSchema); err != nil {
 				return nil, err
@@ -168,6 +173,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == "xray" {
 			if err := e.initXRay(); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == "codeartifact" {
+			if _, err := db.Exec(caSchema); err != nil {
 				return nil, err
 			}
 		}
@@ -727,6 +737,11 @@ func (e *Engine) fail(w http.ResponseWriter, b *binding, op *Op, err error) {
 	if b.spec.Model == "pcs" && writePCSModeledError(w, b.model, code, status, f.message, err) {
 		return
 	}
+	var resource *arcResourceError
+	if b.spec.Model == arcClusterModel && errors.As(err, &resource) {
+		writeARCError(w, b.model, code, status, f.message, resource.extra)
+		return
+	}
 	if b.spec.Model == "dsql" && writeDSQLError(w, b.model, code, status, f.message, err) {
 		return
 	}
@@ -843,6 +858,10 @@ func (b *binding) status(code, kind string) int {
 	// model names the exception without recording its HTTP status.
 	if b.spec.Model == "firehose" && code == "ServiceUnavailableException" {
 		return http.StatusInternalServerError
+	}
+	// The Recovery Cluster API reference documents every modeled client error as HTTP 400.
+	if b.spec.Model == arcClusterModel && code == "AccessDeniedException" {
+		return http.StatusBadRequest
 	}
 	if (b.spec.Model == "service-quotas" || b.spec.Model == "organizations") && code == "AccessDeniedException" {
 		return http.StatusBadRequest

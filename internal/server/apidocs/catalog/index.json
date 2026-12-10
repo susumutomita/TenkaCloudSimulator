@@ -275,7 +275,7 @@
  {
   "model": "codeartifact",
   "official": 48,
-  "operations": 12,
+  "operations": 23,
   "protocol": "rest-json",
   "title": "AWS CodeArtifact"
  },
@@ -1010,7 +1010,7 @@
  {
   "model": "repostspace",
   "official": 19,
-  "operations": 12,
+  "operations": 18,
   "protocol": "rest-json",
   "title": "AWS re:Post Private"
  },
@@ -1036,9 +1036,16 @@
   "title": "AWS Resource Groups"
  },
  {
+  "model": "route53-recovery-cluster",
+  "official": 4,
+  "operations": 4,
+  "protocol": "json",
+  "title": "Amazon Application Recovery Controller - Recovery Cluster"
+ },
+ {
   "model": "route53-recovery-control-config",
   "official": 25,
-  "operations": 8,
+  "operations": 23,
   "protocol": "rest-json",
   "title": "Amazon Application Recovery Controller - Recovery Control Configuration"
  },

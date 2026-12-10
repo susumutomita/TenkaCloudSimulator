@@ -18,7 +18,7 @@ func Services() []*Service {
 		auditManager, cloudDirectory, firewallManager, guardDuty, identityCenter, inspector, macie, paymentCryptography,
 		securityIncidentResponse, securityLake,
 		// Networking and content delivery, front-end web and mobile, and location.
-		appMesh, appSync, cloudMap, deviceFarm, globalAccelerator, location, networkManager, recoveryControl, rtbFabric, vpcLattice,
+		appMesh, appSync, cloudMap, deviceFarm, globalAccelerator, location, networkManager, recoveryControl, recoveryCluster, rtbFabric, vpcLattice,
 		// Databases, storage, backup, archive, streaming and messaging.
 		auroraDSQL, awsBackup, efs, firehose, fsx, glacier, amazonMQ, elastiCache, memoryDB, msk, oracleDatabaseAtAWS, rds, redshift, storageGateway, timestreamWrite, timestreamQuery,
 		// Machine learning and AI.
