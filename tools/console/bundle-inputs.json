@@ -37542,6 +37542,77 @@
       ],
       "format": "esm"
     },
+    "src/mq-brokers.mjs": {
+      "bytes": 1894,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/mq-brokers.jsx": {
+      "bytes": 6126,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/box/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/box"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/modal/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/modal"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/status-indicator/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/status-indicator"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/mq-brokers.mjs",
+          "kind": "import-statement",
+          "original": "./mq-brokers.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/arc-routing.mjs": {
       "bytes": 3624,
       "imports": [],
@@ -38192,6 +38263,72 @@
           "path": "src/polly-lexicons.mjs",
           "kind": "import-statement",
           "original": "./polly-lexicons.mjs"
+        }
+      ],
+      "format": "esm"
+    },
+    "src/outposts-sites.mjs": {
+      "bytes": 2663,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/outposts-sites.jsx": {
+      "bytes": 4154,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/form-field/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/form-field"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/input/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/input"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/select/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/select"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/outposts-sites.mjs",
+          "kind": "import-statement",
+          "original": "./outposts-sites.mjs"
         }
       ],
       "format": "esm"
@@ -39097,6 +39234,67 @@
           "path": "src/verified-permissions.mjs",
           "kind": "import-statement",
           "original": "./verified-permissions.mjs"
+        }
+      ],
+      "format": "esm"
+    },
+    "src/mwaa-environment.mjs": {
+      "bytes": 4313,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/mwaa-environment.jsx": {
+      "bytes": 4308,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/form-field/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/form-field"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/input/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/input"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/select/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/select"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "src/mwaa-environment.mjs",
+          "kind": "import-statement",
+          "original": "./mwaa-environment.mjs"
         }
       ],
       "format": "esm"
@@ -40093,7 +40291,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 81288,
+      "bytes": 82443,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -40139,6 +40337,11 @@
           "path": "src/resource-explorer-search.jsx",
           "kind": "import-statement",
           "original": "./resource-explorer-search.jsx"
+        },
+        {
+          "path": "src/mq-brokers.jsx",
+          "kind": "import-statement",
+          "original": "./mq-brokers.jsx"
         },
         {
           "path": "src/arc-routing.jsx",
@@ -40199,6 +40402,11 @@
           "path": "src/polly-lexicons.jsx",
           "kind": "import-statement",
           "original": "./polly-lexicons.jsx"
+        },
+        {
+          "path": "src/outposts-sites.jsx",
+          "kind": "import-statement",
+          "original": "./outposts-sites.jsx"
         },
         {
           "path": "src/wellarchitected-review.jsx",
@@ -40289,6 +40497,16 @@
           "path": "src/verified-permissions.jsx",
           "kind": "import-statement",
           "original": "./verified-permissions.jsx"
+        },
+        {
+          "path": "src/mwaa-environment.jsx",
+          "kind": "import-statement",
+          "original": "./mwaa-environment.jsx"
+        },
+        {
+          "path": "src/mwaa-environment.mjs",
+          "kind": "import-statement",
+          "original": "./mwaa-environment.mjs"
         },
         {
           "path": "src/security-ir-cases.jsx",
@@ -42490,16 +42708,16 @@
           "bytesInOutput": 90
         },
         "node_modules/react-transition-group/esm/Transition.js": {
-          "bytesInOutput": 3940
+          "bytesInOutput": 3941
         },
         "node_modules/react-transition-group/esm/config.js": {
           "bytesInOutput": 21
         },
         "node_modules/react-transition-group/esm/TransitionGroupContext.js": {
-          "bytesInOutput": 48
+          "bytesInOutput": 50
         },
         "node_modules/react-transition-group/esm/utils/reflow.js": {
-          "bytesInOutput": 39
+          "bytesInOutput": 40
         },
         "node_modules/react-transition-group/esm/index.js": {
           "bytesInOutput": 0
@@ -42523,28 +42741,28 @@
           "bytesInOutput": 1688
         },
         "node_modules/@formatjs/fast-memoize/lib/index.js": {
-          "bytesInOutput": 1031
+          "bytesInOutput": 1037
         },
         "node_modules/@formatjs/icu-messageformat-parser/lib/error.js": {
           "bytesInOutput": 1686
         },
         "node_modules/@formatjs/icu-messageformat-parser/lib/types.js": {
-          "bytesInOutput": 817
+          "bytesInOutput": 818
         },
         "node_modules/@formatjs/icu-messageformat-parser/lib/regex.generated.js": {
           "bytesInOutput": 54
         },
         "node_modules/@formatjs/icu-skeleton-parser/lib/date-time.js": {
-          "bytesInOutput": 2125
+          "bytesInOutput": 2126
         },
         "node_modules/@formatjs/icu-skeleton-parser/lib/index.js": {
           "bytesInOutput": 0
         },
         "node_modules/@formatjs/icu-skeleton-parser/lib/regex.generated.js": {
-          "bytesInOutput": 47
+          "bytesInOutput": 48
         },
         "node_modules/@formatjs/icu-skeleton-parser/lib/number.js": {
-          "bytesInOutput": 4824
+          "bytesInOutput": 4844
         },
         "node_modules/@formatjs/icu-messageformat-parser/lib/time-data.generated.js": {
           "bytesInOutput": 5336
@@ -42553,7 +42771,7 @@
           "bytesInOutput": 645
         },
         "node_modules/@formatjs/icu-messageformat-parser/lib/parser.js": {
-          "bytesInOutput": 16711
+          "bytesInOutput": 16713
         },
         "node_modules/@formatjs/icu-messageformat-parser/lib/index.js": {
           "bytesInOutput": 521
@@ -42562,7 +42780,7 @@
           "bytesInOutput": 951
         },
         "node_modules/intl-messageformat/lib/src/formatters.js": {
-          "bytesInOutput": 2266
+          "bytesInOutput": 2267
         },
         "node_modules/intl-messageformat/lib/src/core.js": {
           "bytesInOutput": 3320
@@ -45535,7 +45753,7 @@
           "bytesInOutput": 3265
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 55706
+          "bytesInOutput": 56325
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10339
@@ -45560,6 +45778,12 @@
         },
         "src/resource-explorer-search.mjs": {
           "bytesInOutput": 1228
+        },
+        "src/mq-brokers.jsx": {
+          "bytesInOutput": 4533
+        },
+        "src/mq-brokers.mjs": {
+          "bytesInOutput": 998
         },
         "src/arc-routing.jsx": {
           "bytesInOutput": 3845
@@ -45614,6 +45838,12 @@
         },
         "src/polly-lexicons.mjs": {
           "bytesInOutput": 829
+        },
+        "src/outposts-sites.jsx": {
+          "bytesInOutput": 2836
+        },
+        "src/outposts-sites.mjs": {
+          "bytesInOutput": 1588
         },
         "src/wellarchitected-review.jsx": {
           "bytesInOutput": 12271
@@ -45686,6 +45916,12 @@
         },
         "src/verified-permissions.mjs": {
           "bytesInOutput": 2038
+        },
+        "src/mwaa-environment.jsx": {
+          "bytesInOutput": 3051
+        },
+        "src/mwaa-environment.mjs": {
+          "bytesInOutput": 2191
         },
         "src/security-ir-cases.jsx": {
           "bytesInOutput": 3576
@@ -45877,7 +46113,7 @@
           "bytesInOutput": 10103
         }
       },
-      "bytes": 3573485
+      "bytes": 3589337
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
