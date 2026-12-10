@@ -25,7 +25,7 @@
     },
     {
       "path": "docs/aws-firewall-manager.md",
-      "sha256": "c5c5f5ee57307e597aeb6d02cf814e41fd7cb7c7c29baed4602fc85cfeffa186",
+      "sha256": "73564bdefd97fc3951935ec1efff2ce4cb764bbaaead1d48061191875a005827",
       "disposition": "documentation",
       "reason": "New service page: operations, prerequisites, accepted and refused policy input, errors, IAM, quotas, limits and what was not checked against AWS.",
       "models": []
@@ -1042,7 +1042,7 @@
     },
     {
       "path": "internal/aws/catalog/fms_policy.go",
-      "sha256": "c9990c03a03ac38fb81818eb4001c1fbae74f5e77b56cb4493cedaf3a01a4690",
+      "sha256": "c6fe74253f8e623625e8d35a1b316f3d253e2e4d2e16409445bb71441d4ac50d",
       "disposition": "modeled",
       "reason": "AWS Firewall Manager default administrator, Shield Advanced policies, remediation and compliance (#259): implements, tests, generates or carries the administrator association, policy writes, remediation and compliance read that FirewallManagerShieldPolicy checks. Shared files bind every model whose scope names them; this change adds only the Firewall Manager lines and leaves their other behaviour as it was. The HTTP wire, SQLite, Regions, tags, pagination, quotas and the console are covered by native tests and SDK clients, not by the finite models.",
       "models": [
