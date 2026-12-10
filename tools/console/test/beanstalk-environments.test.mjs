@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {call, environment, errorMessage, healthType, listEnvironments, listEvents, parseXML, queryForm, severityType, MAX_PAGES} from '../src/beanstalk-environments.mjs';
+import {call, environment, eventsOf, errorMessage, healthType, listEnvironments, listEvents, parseXML, queryForm, severityType, MAX_PAGES} from '../src/beanstalk-environments.mjs';
 
 const NS = 'xmlns="http://elasticbeanstalk.amazonaws.com/docs/2010-12-01/"';
 const env = (name, status = 'Ready', health = 'Red') => `<member><EnvironmentName>${name}</EnvironmentName><EnvironmentId>e-${name}</EnvironmentId><ApplicationName>shop</ApplicationName><Status>${status}</Status><Health>${health}</Health><Description>a &amp; b</Description></member>`;
@@ -88,4 +88,14 @@ test('health and severity map to indicator types without calling an unresponsive
   assert.equal(healthType(undefined), 'pending');
   assert.equal(severityType('ERROR'), 'error');
   assert.equal(severityType('INFO'), 'info');
+});
+
+test('the panel reads the events of the selected row by its identifier, not its name', async () => {
+  const asked = [];
+  const request = async (path, options) => { asked.push(new URLSearchParams(options.body)); return reply(result('DescribeEvents', '<Events/>')); };
+  // Two environments share a name, one per application: each row asks for its own identifier.
+  await eventsOf(request, 'us-east-1', {name: 'shop-prod', id: 'e-first00000', application: 'shop'});
+  await eventsOf(request, 'us-east-1', {name: 'shop-prod', id: 'e-second0000', application: 'other'});
+  assert.deepEqual(asked.map(form => form.get('EnvironmentId')), ['e-first00000', 'e-second0000']);
+  assert.ok(asked.every(form => !form.has('EnvironmentName') && !form.has('ApplicationName')));
 });

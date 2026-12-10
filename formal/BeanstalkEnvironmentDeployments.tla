@@ -79,5 +79,6 @@ OnlyReadyChanges == (last="accepted" /\ pre[1] # "none") => preStatus="Ready"
 OnlyLegitimateChanges == last="accepted" => legit
 FailureNotEarly == \A e \in visible : e.at <= clock
 TerminatedUnlisted == obs.listed => obs.status # "Terminated"
+FailureAtWindowEnd == op # "none" => Evt(started+Window, IF op="terminate" THEN "INFO" ELSE "ERROR") \in events
 RegionIsolation == lastRegion="main" => peer=peerPre
 =============================================================================

@@ -38589,12 +38589,12 @@
       "format": "esm"
     },
     "src/beanstalk-environments.mjs": {
-      "bytes": 5447,
+      "bytes": 5648,
       "imports": [],
       "format": "esm"
     },
     "src/beanstalk-environments.jsx": {
-      "bytes": 10002,
+      "bytes": 9995,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -45361,10 +45361,10 @@
           "bytesInOutput": 5092
         },
         "src/beanstalk-environments.jsx": {
-          "bytesInOutput": 7638
+          "bytesInOutput": 7635
         },
         "src/beanstalk-environments.mjs": {
-          "bytesInOutput": 2889
+          "bytesInOutput": 2920
         },
         "src/cloud9-memberships.jsx": {
           "bytesInOutput": 4233
@@ -45574,7 +45574,7 @@
           "bytesInOutput": 10103
         }
       },
-      "bytes": 3552344
+      "bytes": 3552372
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

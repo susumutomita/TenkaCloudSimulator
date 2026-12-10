@@ -183,9 +183,10 @@ func beanstalkTier(input map[string]any) error {
 // beanstalkTarget requires one of the two identifiers; the pinned model's
 // member documentation names the error MissingRequiredParameter.
 func beanstalkTarget(operation string, input map[string]any) error {
-	_, byID := input["EnvironmentId"].(string)
-	_, byName := input["EnvironmentName"].(string)
-	if !byID && !byName {
+	// An empty string names nothing: it must not select every environment.
+	id, _ := input["EnvironmentId"].(string)
+	name, _ := input["EnvironmentName"].(string)
+	if id == "" && name == "" {
 		return &fault{kind: "missing", code: "MissingRequiredParameter", message: operation + " needs EnvironmentId or EnvironmentName."}
 	}
 	return nil

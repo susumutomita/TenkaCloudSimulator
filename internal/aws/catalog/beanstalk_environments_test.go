@@ -208,6 +208,9 @@ func TestBeanstalkEnvironmentRefusalsChangeNothing(t *testing.T) {
 	}
 	expectFault(t, h.beanstalk("TerminateEnvironment"), 400, "MissingRequiredParameter")
 	expectFault(t, h.beanstalk("UpdateEnvironment", "Description", "x"), 400, "MissingRequiredParameter")
+	// An empty identifier names nothing: it must not select the oldest environment.
+	expectFault(t, h.beanstalk("TerminateEnvironment", "EnvironmentId", ""), 400, "MissingRequiredParameter")
+	expectFault(t, h.beanstalk("UpdateEnvironment", "EnvironmentId", "", "Description", "probe"), 400, "MissingRequiredParameter")
 	for _, pairs := range [][]string{{"EnvironmentName", "missing"}, {"EnvironmentId", "e-aaaaaaaaaa"}} {
 		expectFault(t, h.beanstalk("TerminateEnvironment", pairs...), 400, "InvalidParameterValue")
 	}

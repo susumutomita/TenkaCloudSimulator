@@ -51683,9 +51683,10 @@
         "OnlyLegitimateChanges",
         "FailureNotEarly",
         "TerminatedUnlisted",
+        "FailureAtWindowEnd",
         "RegionIsolation"
       ],
-      "limits": "The finite model checks that the health an environment reports is never Green, that a failed update keeps the previous version, that only a Ready environment is updated or terminated, that refused or denied requests change neither the environment nor its events, that an event is not listed before its time, that terminated environments are not in the default listing and that a request in one Region never changes another. Each property is stated over variables the actions set, and each mutant edits an action. It abstracts the Query wire, SQLite, pagination, tags, limits and the console, which native tests and SDK clients exercise; it does not prove the implementation.",
+      "limits": "The finite model checks that the health an environment reports is never Green, that a failed update keeps the previous version, that only a Ready environment is updated or terminated, that refused or denied requests change neither the environment nor its events, that the failure event of a launch or update and the completion event of a termination are recorded exactly one window after the request, that an event is not listed before its time, that terminated environments are not in the default listing and that a request in one Region never changes another. Each property is stated over variables the actions set, and each mutant edits an action. It abstracts the Query wire, SQLite, pagination, tags, limits and the console, which native tests and SDK clients exercise; it does not prove the implementation.",
       "source_scope": [
         "internal/aws/catalog/beanstalk_environments.go",
         "internal/aws/catalog/beanstalk_environments_test.go",
@@ -51826,6 +51827,39 @@
             }
           ],
           "expect_invariant": "RegionIsolation"
+        },
+        {
+          "id": "CreateFailsWithoutWaiting",
+          "edits": [
+            {
+              "old": "version'=v /\\ last'=\"accepted\"\n             /\\ events'=events \\cup {Evt(clock,\"INFO\"), Evt(clock+Window,\"ERROR\")}",
+              "new": "version'=v /\\ last'=\"accepted\"\n             /\\ events'=events \\cup {Evt(clock,\"INFO\"), Evt(clock,\"ERROR\")}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailureAtWindowEnd"
+        },
+        {
+          "id": "UpdateFailsWithoutWaiting",
+          "edits": [
+            {
+              "old": "before'=version /\\ version'=version /\\ last'=\"accepted\"\n             /\\ events'=events \\cup {Evt(clock,\"INFO\"), Evt(clock+Window,\"ERROR\")}",
+              "new": "before'=version /\\ version'=version /\\ last'=\"accepted\"\n             /\\ events'=events \\cup {Evt(clock,\"INFO\"), Evt(clock,\"ERROR\")}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailureAtWindowEnd"
+        },
+        {
+          "id": "CreateStartsAtOrigin",
+          "edits": [
+            {
+              "old": "THEN /\\ op'=\"launch\" /\\ started'=clock",
+              "new": "THEN /\\ op'=\"launch\" /\\ started'=0",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailureAtWindowEnd"
         }
       ]
     }

@@ -97,6 +97,8 @@ export const listEnvironments = (request, region, includeDeleted, signal) =>
 // Events are read by EnvironmentId: names repeat across applications and after a termination.
 export const listEvents = (request, region, environmentId, signal) =>
   listAll(request, region, 'DescribeEvents', {EnvironmentId: environmentId}, 'Events', event, signal);
+// The events of the selected environment row; the panel calls this with its selection.
+export const eventsOf = (request, region, selected, signal) => listEvents(request, region, selected.id, signal);
 
 export const busyStatuses = ['Launching', 'Updating', 'Terminating'];
 export const healthType = health => ({Green: 'success', Yellow: 'warning', Red: 'error'}[health] || 'pending');

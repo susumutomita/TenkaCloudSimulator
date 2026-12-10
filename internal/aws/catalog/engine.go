@@ -717,7 +717,6 @@ func (e *Engine) fail(w http.ResponseWriter, b *binding, op *Op, err error) {
 	}
 	if f.kind == "missing" && f.code != "" {
 		// A documented common error that no modeled exception carries.
-		w.Header().Set("X-Simulator-Fault", f.kind)
 		writeErrorFields(w, b.model, f.code, http.StatusBadRequest, f.message, nil)
 		return
 	}

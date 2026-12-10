@@ -8783,6 +8783,7 @@ BASE_INVARIANTS['BeanstalkEnvironmentDeployments'] = {
     'OnlyLegitimateChanges',
     'FailureNotEarly',
     'TerminatedUnlisted',
+    'FailureAtWindowEnd',
     'RegionIsolation',
 }
 REQUIRED_MUTANTS['BeanstalkEnvironmentDeployments'] = {
@@ -8797,6 +8798,9 @@ REQUIRED_MUTANTS['BeanstalkEnvironmentDeployments'] = {
     'ShowFailureEarly',
     'ListTerminatedByDefault',
     'TouchPeerRegion',
+    'CreateFailsWithoutWaiting',
+    'UpdateFailsWithoutWaiting',
+    'CreateStartsAtOrigin',
 }
 REQUIRED_SOURCE_SCOPES['BeanstalkEnvironmentDeployments'] = {
     'internal/aws/catalog/beanstalk_environments.go',

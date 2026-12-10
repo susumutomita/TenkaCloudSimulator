@@ -11,7 +11,7 @@ import Modal from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
 import Table from '@cloudscape-design/components/table';
-import {busyStatuses, call, healthType, listEnvironments, listEvents, severityType} from './beanstalk-environments.mjs';
+import {busyStatuses, call, eventsOf, healthType, listEnvironments, severityType} from './beanstalk-environments.mjs';
 
 export default function BeanstalkEnvironments({request, region, t, busy, write}) {
   const [environments, setEnvironments] = useState([]);
@@ -44,7 +44,7 @@ export default function BeanstalkEnvironments({request, region, t, busy, write})
   useEffect(() => {
     if (!selected) {setEvents([]); return undefined;}
     const controller = new AbortController();
-    listEvents(request, region, selected.id, controller.signal)
+    eventsOf(request, region, selected, controller.signal)
       .then(({items}) => {if (!controller.signal.aborted) setEvents(items);})
       .catch(e => {if (!controller.signal.aborted) setError(e.message);});
     return () => controller.abort();
