@@ -18,7 +18,7 @@
     },
     {
       "path": "docs/aws-appconfig.md",
-      "sha256": "7fc89cdaba46fdf44c818a2c7b17c1dd6c58781e6d29a8f56db34a94d1de5dde",
+      "sha256": "e82e2713c358f015c4cef044cec0a69a763334d24834befa0067bae1cb9cd4f1",
       "disposition": "documentation",
       "reason": "Documents hosted versions, validators, the clock-derived rollout schedule, authorization, limits and the refused data plane.",
       "models": []
@@ -94,7 +94,7 @@
     },
     {
       "path": "internal/aws/catalog/appconfig.go",
-      "sha256": "fced214499a605ad1dd0f2ef679260cd0fa68b309a14c2734943e69a8e48ea01",
+      "sha256": "5b306c01ac20fe9896c54d8afd1f075d276679e33dd144747c7f8d1ed254675b",
       "disposition": "modeled",
       "reason": "Implements hosted versions, ValidateConfiguration and clock-derived deployments, with the one-in-progress, stop, revert and in-use deletion rules the model checks.",
       "models": [
@@ -142,7 +142,7 @@
     },
     {
       "path": "internal/aws/catalog/appconfig_schema_test.go",
-      "sha256": "a2f259dcd98dcc2271795a5f53462e7365450664be5dcebda7c391a807b8ee92",
+      "sha256": "3213ba5ecf4e633974af3bf823bd03c4cfcf579c932f2b3591c7b591d46c3bd3",
       "disposition": "modeled",
       "reason": "Covers the JSON Schema subset, its refusals and the recursion bound.",
       "models": [
@@ -166,7 +166,7 @@
     },
     {
       "path": "internal/aws/catalog/appconfig_test.go",
-      "sha256": "f9bc7afa4f7749c26bcde2692a142dff5c758cef8679a3ca844c156c1a618e0c",
+      "sha256": "e282628a1bc170f93710f7f75890f555857e05b07cf825b0015b1d08705ad09d",
       "disposition": "modeled",
       "reason": "Covers rollout, stop and revert, refusals without side effects, deletion guards, pagination, limits, IAM, Region isolation, restart and legacy rows.",
       "models": [
