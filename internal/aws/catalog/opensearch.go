@@ -233,9 +233,6 @@ func openSearchLoadMapping(ctx context.Context, tx *sql.Tx, region string, seq i
 func openSearchIndexes(q *request) (map[string]any, error) {
 	domain, _ := q.input["DomainName"].(string)
 	index, _ := q.input["IndexName"].(string)
-	if !openSearchDomainName.MatchString(domain) {
-		return nil, invalid("DomainName must be 3 to 28 characters of a-z, 0-9 and -, beginning with a lowercase letter.")
-	}
 	if !openSearchIndexName(index) {
 		return nil, invalid("IndexName must be 1 to 255 characters, lowercase, not . or .., not begin with _ or -, and contain no space, control character or any of , : \" + / * \\ | ? # > <.")
 	}
@@ -305,10 +302,7 @@ func openSearchIndexes(q *request) (map[string]any, error) {
 		if len(mapping.Fields) > openSearchMaxFields {
 			return invalid("An index maps at most %d fields in the simulator.", openSearchMaxFields)
 		}
-		encoded, err := json.Marshal(mapping)
-		if err != nil {
-			return err
-		}
+		encoded, _ := json.Marshal(mapping) // a map of strings always encodes
 		_, err = tx.ExecContext(q.ctx, `INSERT INTO aws_opensearch_indexes(region,domain_seq,name,mappings) VALUES(?,?,?,?)
 			ON CONFLICT(region,domain_seq,name) DO UPDATE SET mappings=excluded.mappings`, q.region, seq, index, string(encoded))
 		return err

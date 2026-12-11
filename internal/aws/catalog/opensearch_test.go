@@ -262,8 +262,17 @@ func TestOpenSearchRefusesIndexSchemasAndNamesItWouldIgnore(t *testing.T) {
 			t.Fatalf("get %q: %d %s", name, r.status, r.raw)
 		}
 	}
+	for _, domain := range []string{"ab", "Movies", "mo_vies", "1movies", strings.Repeat("a", 29)} {
+		if r := h.osAPI("POST", "/2021-01-01/opensearch/domain/"+domain+"/index", map[string]any{"IndexName": "films", "IndexSchema": osSchema()}); r.status != 400 || r.code() != "ValidationException" {
+			t.Fatalf("domain name %q: %d %s", domain, r.status, r.raw)
+		}
+	}
 	if after := osRows(t, h.db); after != before {
 		t.Fatalf("a refused request stored something:\n%s", after)
+	}
+	// A process that does not serve OpenSearch Service has no domain endpoint.
+	if other := newHarness(t, cloudSearch); other.engine.serveOpenSearchDomain(httptest.NewRecorder(), httptest.NewRequest("GET", "/_opensearch/us-east-1/movies/1/films/_search", nil)) {
+		t.Fatal("the endpoint was served without the service")
 	}
 	for _, name := range []string{"a", "a_b-c", "...", ".a", "9", "é", strings.Repeat("a", 255)} {
 		if r := h.osAPI("POST", base, map[string]any{"IndexName": name, "IndexSchema": osSchema()}); r.status != 200 {
