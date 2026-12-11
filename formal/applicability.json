@@ -1,24 +1,24 @@
 {
   "version": 1,
-  "base_sha": "185db82fe2bbf66503df4bb5ecf9f86f9cd671cc",
+  "base_sha": "422b988b89cdead8e0c1ba1e90b615486a0ace0f",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "ead1ec5ae4304b88fc679704a26985027c22c647eea5249e07da0eb267d89693",
+      "sha256": "e993cce405b7fe4b1628bc15623453860a1d40eefe4c290b2b592d5a3cce0d5b",
       "disposition": "formal-infrastructure",
       "reason": "#264: Appends the Payment Cryptography panel unit test to the existing step \"Check native catalog service panels\"; no other step changes.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "64f6fa7ee8cc4d5ae68feb4e72e13e666c260c2a5f653291ba78ba7fe2ecca90",
+      "sha256": "48c277a4e4eb9b1c59d1b1a504dfd2c6f5042ebf4db05a5524e61db2c4de2bdc",
       "disposition": "documentation",
       "reason": "#264: Adds one bullet linking the AWS Payment Cryptography operations page.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "cc38818e5ddbf891b9dea80a8315dbbeb0238dcf9cdaa9a4843e44b477ceef41",
+      "sha256": "9bbbad54087d9b362d46f621675d0542914077f6cef61c642bde912420d6a4dc",
       "disposition": "documentation",
       "reason": "#264: Regenerated service table: the AWS Payment Cryptography row lists its fifteen operations and new bounds, and a row is added for AWS Payment Cryptography Data.",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "07feba828fabe2a2b7ee43478b9cdcdf6ae9189f61262ef885ef4c02d522a7bf",
+      "sha256": "8722f993031c7328fbcce0954d451b952c80318dafacb899d2c2292fbb79ba72",
       "disposition": "documentation",
       "reason": "#264: Adds one Japanese paragraph on the Payment Cryptography key store, derived key state, local algorithms and refusals.",
       "models": []
@@ -79,14 +79,14 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "c99bb2a6f7fa89b522be042850ac6222e09c3bc03bf5dd9b44ff751f11ccf60c",
+      "sha256": "1bd23115b3a41f16d3b6473ca24652365097ec1f31a55054f461f03b9e5340b6",
       "disposition": "formal-infrastructure",
       "reason": "#264: Registers PaymentCryptographyKeys with its properties, limits, source scope and seven mutants; no other entry changes.",
       "models": []
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "7fed77f8a47df5899653cb4ee6471886eb0f0aa9128e751170653ddc38d7e032",
+      "sha256": "945ccad3597b7933929045b18d92af11da14376c3f696f2a94a53b8205fd5408",
       "disposition": "modeled",
       "reason": "#264: Creates the Payment Cryptography tables at start-up when either model is served and maps the control plane's AccessDeniedException to HTTP 400 as its API reference lists; no other service's path changes.",
       "models": [
@@ -938,6 +938,50 @@
             "ActivityTokenSingleUse"
           ],
           "limits": "The finite model checks that one workflowId has one open execution, that a closed execution holds no task, that an event arriving during a decision task is held rather than lost, that a close decision made with a held event does not close the execution, and that an activity task answers once. It abstracts the HTTP wire, SQLite, timeouts and retention, task lists, priorities, Regions and authorization, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code."
+        },
+        {
+          "id": "LightsailRecords",
+          "properties": [
+            "TypeOK",
+            "RefusedFrame",
+            "NameExclusive",
+            "DiskLimitHolds",
+            "StaticLimitHolds",
+            "AddressUnique",
+            "RegionFrame",
+            "KindFrame"
+          ],
+          "limits": "The finite model checks that a refused disk or static IP change stores nothing, that one name never names two records in a Region, the disk and static IP limits, that no address is held twice across Regions, and that a delete or release touches only its own Region and kind. It abstracts the HTTP wire, tags, pagination, authorization, time and SQLite, which native tests cover; it is not a proof of the implementation."
+        },
+        {
+          "id": "GlueVisualJobRun",
+          "properties": [
+            "TypeOK",
+            "DeniedStartFrame",
+            "DeniedNoLookup",
+            "RefusedStartFrame",
+            "SuccessWritesOneObject",
+            "FailedRunWritesNothing",
+            "RunsFollowJob",
+            "HistoryCap",
+            "CreateNeedsPassRole"
+          ],
+          "limits": "The finite model checks that a denied StartJobRun looks nothing up, reads nothing and writes nothing, that a refused start changes nothing, that a run which fails writes no output and one that succeeds writes exactly one, that runs follow their job incarnation, that the per-job run cap holds, and that a CreateJob refused for iam:PassRole stores no job. It does not check Region scoping or the 365-day retention, which only the Go tests cover, and it abstracts CSV parsing, the mapping, IAM policy evaluation, S3 and SQLite; bounded model checking is not a proof of the implementation."
+        },
+        {
+          "id": "DataPipelineCopyRun",
+          "properties": [
+            "TypeOK",
+            "InvalidNeverActivates",
+            "PassRoleRequired",
+            "NoEarlyCopy",
+            "UnsuccessfulLeavesOutput",
+            "CanceledNeverCopies",
+            "FinishedCopiesOnce",
+            "RoleGate",
+            "ExecutedOnlyWhenDue"
+          ],
+          "limits": "The finite model checks that only a valid definition activates and only when the caller may pass its role, that no copy happens before the start time or after cancellation, that a run that fails or is canceled leaves the output exactly as before while a finished run wrote it once, and that the role permission gates the copy. It abstracts the HTTP wire, SQLite transactions and savepoints, Region isolation, the S3 byte comparison, IAM policy evaluation and the console, which are exercised by native tests, SDK clients and the e2e script. Bounded model checking is not an implementation proof."
         }
       ]
     },
@@ -1002,7 +1046,7 @@
     },
     {
       "path": "internal/aws/catalog/openapi.go",
-      "sha256": "80f0af11ea26e2ff716daa7a1c25a3ef9481be4ff89a0703aa83a67529147948",
+      "sha256": "5816258afda1ff904cb841a934fc3b41d86e9b4ba951762f3963ad1419b2d23d",
       "disposition": "modeled",
       "reason": "#264: The served control-plane reference states HTTP 400 for AccessDeniedException instead of 403, matching the wire; other services are unchanged.",
       "models": [
@@ -1120,6 +1164,13 @@
           "limits": "The model represents the successful operation sequence and refused local commits. SQLite constraints, actual IAM, risk expression parsing, concurrent interleavings within a team, paging, exact wire shapes, quotas, and restart require native or external client tests."
         }
       ]
+    },
+    {
+      "path": "internal/aws/catalog/openapi_test.go",
+      "sha256": "2606fd866f38335cb86124097cf49cfd622d67ffcd998773d99062d696402346",
+      "disposition": "test-support",
+      "reason": "#264: Adds the Payment Cryptography control plane to the expected list of models whose denial is HTTP 400; the test itself is unchanged.",
+      "models": []
     },
     {
       "path": "internal/aws/catalog/paymentcrypto_algorithms.go",
@@ -1347,7 +1398,7 @@
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "7055459fe621f20477f4557f269ac986321a0c73d5bb318ab2d4867863ee7cc2",
+      "sha256": "72a667e4bb05017ae972a77336b38148f2cca455c8d3ca29ebb53a1c695ff10f",
       "disposition": "modeled",
       "reason": "#264: Generated selection: ten more control-plane operations and the six data-plane operations of AWS Payment Cryptography.",
       "models": [
@@ -2023,12 +2074,42 @@
             "ActivityTokenSingleUse"
           ],
           "limits": "The finite model checks that one workflowId has one open execution, that a closed execution holds no task, that an event arriving during a decision task is held rather than lost, that a close decision made with a held event does not close the execution, and that an activity task answers once. It abstracts the HTTP wire, SQLite, timeouts and retention, task lists, priorities, Regions and authorization, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code."
+        },
+        {
+          "id": "GlueVisualJobRun",
+          "properties": [
+            "TypeOK",
+            "DeniedStartFrame",
+            "DeniedNoLookup",
+            "RefusedStartFrame",
+            "SuccessWritesOneObject",
+            "FailedRunWritesNothing",
+            "RunsFollowJob",
+            "HistoryCap",
+            "CreateNeedsPassRole"
+          ],
+          "limits": "The finite model checks that a denied StartJobRun looks nothing up, reads nothing and writes nothing, that a refused start changes nothing, that a run which fails writes no output and one that succeeds writes exactly one, that runs follow their job incarnation, that the per-job run cap holds, and that a CreateJob refused for iam:PassRole stores no job. It does not check Region scoping or the 365-day retention, which only the Go tests cover, and it abstracts CSV parsing, the mapping, IAM policy evaluation, S3 and SQLite; bounded model checking is not a proof of the implementation."
+        },
+        {
+          "id": "DataPipelineCopyRun",
+          "properties": [
+            "TypeOK",
+            "InvalidNeverActivates",
+            "PassRoleRequired",
+            "NoEarlyCopy",
+            "UnsuccessfulLeavesOutput",
+            "CanceledNeverCopies",
+            "FinishedCopiesOnce",
+            "RoleGate",
+            "ExecutedOnlyWhenDue"
+          ],
+          "limits": "The finite model checks that only a valid definition activates and only when the caller may pass its role, that no copy happens before the start time or after cancellation, that a run that fails or is canceled leaves the output exactly as before while a finished run wrote it once, and that the role permission gates the copy. It abstracts the HTTP wire, SQLite transactions and savepoints, Region isolation, the S3 byte comparison, IAM policy evaluation and the console, which are exercised by native tests, SDK clients and the e2e script. Bounded model checking is not an implementation proof."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/services.go",
-      "sha256": "e665d9d0fa01c805fdd7b20068366b88346635086abaa4efbf4689e49de0c4f8",
+      "sha256": "0300279a35f2540af58c4d14bb6aa9d006b45b9ff49717c4f6447c9fbe5bc419",
       "disposition": "modeled",
       "reason": "#264: Registers the AWS Payment Cryptography Data specification beside the control plane.",
       "models": [
@@ -2197,6 +2278,21 @@
             "ActivityTokenSingleUse"
           ],
           "limits": "The finite model checks that one workflowId has one open execution, that a closed execution holds no task, that an event arriving during a decision task is held rather than lost, that a close decision made with a held event does not close the execution, and that an activity task answers once. It abstracts the HTTP wire, SQLite, timeouts and retention, task lists, priorities, Regions and authorization, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code."
+        },
+        {
+          "id": "DataPipelineCopyRun",
+          "properties": [
+            "TypeOK",
+            "InvalidNeverActivates",
+            "PassRoleRequired",
+            "NoEarlyCopy",
+            "UnsuccessfulLeavesOutput",
+            "CanceledNeverCopies",
+            "FinishedCopiesOnce",
+            "RoleGate",
+            "ExecutedOnlyWhenDue"
+          ],
+          "limits": "The finite model checks that only a valid definition activates and only when the caller may pass its role, that no copy happens before the start time or after cancellation, that a run that fails or is canceled leaves the output exactly as before while a finished run wrote it once, and that the role permission gates the copy. It abstracts the HTTP wire, SQLite transactions and savepoints, Region isolation, the S3 byte comparison, IAM policy evaluation and the console, which are exercised by native tests, SDK clients and the e2e script. Bounded model checking is not an implementation proof."
         }
       ]
     },
@@ -2263,7 +2359,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "a7d6341e74e4ad764d3ec7cc9055ba38e408cd919ebe05e1b971f782cbbc83b4",
+      "sha256": "fa59efd09da3106d938c828dd61c0798d7ab522edd6f90d32793775af1e9ed77",
       "disposition": "modeled",
       "reason": "#264: Regenerated index of the served API reference with the two Payment Cryptography documents.",
       "models": [
@@ -2538,7 +2634,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "8d2f61eb044eca059ee45a6b1aadef0853ca86b7694892063ff8a16aea574f42",
+      "sha256": "a03ac0d8c7635cc6d43846873f9e1823ca2b3734627fd45d306922a04a360ccd",
       "disposition": "modeled",
       "reason": "#264: Rebuilt console bundle with the Payment Cryptography panel and the data-plane notice.",
       "models": [
@@ -3802,19 +3898,48 @@
             "PeerFrame"
           ],
           "limits": "The finite model checks the per-edition peer node limit, absence of orphan nodes, refusal without side effects, deletion of the network and its nodes with the last member, and that an operation in one Region leaves the other Region's network and nodes unchanged. It abstracts identifiers, tags, log settings, pagination, client request token replay, time, the HTTP wire and SQLite, which are exercised by native tests, storage fault sweeps and SDK clients. It does not model any ledger, transaction or peer process because none exists."
+        },
+        {
+          "id": "LightsailRecords",
+          "properties": [
+            "TypeOK",
+            "RefusedFrame",
+            "NameExclusive",
+            "DiskLimitHolds",
+            "StaticLimitHolds",
+            "AddressUnique",
+            "RegionFrame",
+            "KindFrame"
+          ],
+          "limits": "The finite model checks that a refused disk or static IP change stores nothing, that one name never names two records in a Region, the disk and static IP limits, that no address is held twice across Regions, and that a delete or release touches only its own Region and kind. It abstracts the HTTP wire, tags, pagination, authorization, time and SQLite, which native tests cover; it is not a proof of the implementation."
+        },
+        {
+          "id": "DataPipelineCopyRun",
+          "properties": [
+            "TypeOK",
+            "InvalidNeverActivates",
+            "PassRoleRequired",
+            "NoEarlyCopy",
+            "UnsuccessfulLeavesOutput",
+            "CanceledNeverCopies",
+            "FinishedCopiesOnce",
+            "RoleGate",
+            "ExecutedOnlyWhenDue"
+          ],
+          "limits": "The finite model checks that only a valid definition activates and only when the caller may pass its role, that no copy happens before the start time or after cancellation, that a run that fails or is canceled leaves the output exactly as before while a finished run wrote it once, and that the role permission gates the copy. It abstracts the HTTP wire, SQLite transactions and savepoints, Region isolation, the S3 byte comparison, IAM policy evaluation and the console, which are exercised by native tests, SDK clients and the e2e script. Bounded model checking is not an implementation proof."
         }
       ]
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "1a26ae8f45bc78e1e4a3e8bd38cb97a483ea64506d8c1392eb4c39812e2a74df",
+      "sha256": "2bbc885d4dde2c3a80cf993f95a09dc51a499c4ace4650b2d07c3195e0146af8",
       "disposition": "formal-infrastructure",
       "reason": "#264: Appends the required invariants, mutants and source scope of PaymentCryptographyKeys; nothing else changes.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "a7dd57546747a754f271f397937a779785f20daced48d434af853d4ab3eb82ac",
+      "sha256": "b63702afda905eeaa99d8b6c51bf9ad22566e41bb9450e27ab942ca9fb3d0283",
       "disposition": "formal-infrastructure",
       "reason": "#264: Adds PaymentCryptographyKeys to the expected set of registry ids.",
       "models": []
@@ -3881,7 +4006,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "0d5a4bacc16c7536eca5e98260c2c33217dbc00745e7ca72b4bb10703e62b450",
+      "sha256": "ccfe8a6fefdcceaffa8a9d0c40fce33299b0af434fcfb321244f5c5e1ecfc401",
       "disposition": "modeled",
       "reason": "#264: Regenerated digests of the rebuilt console bundle.",
       "models": [
@@ -4416,12 +4541,41 @@
             "PeerFrame"
           ],
           "limits": "The finite model checks the per-edition peer node limit, absence of orphan nodes, refusal without side effects, deletion of the network and its nodes with the last member, and that an operation in one Region leaves the other Region's network and nodes unchanged. It abstracts identifiers, tags, log settings, pagination, client request token replay, time, the HTTP wire and SQLite, which are exercised by native tests, storage fault sweeps and SDK clients. It does not model any ledger, transaction or peer process because none exists."
+        },
+        {
+          "id": "LightsailRecords",
+          "properties": [
+            "TypeOK",
+            "RefusedFrame",
+            "NameExclusive",
+            "DiskLimitHolds",
+            "StaticLimitHolds",
+            "AddressUnique",
+            "RegionFrame",
+            "KindFrame"
+          ],
+          "limits": "The finite model checks that a refused disk or static IP change stores nothing, that one name never names two records in a Region, the disk and static IP limits, that no address is held twice across Regions, and that a delete or release touches only its own Region and kind. It abstracts the HTTP wire, tags, pagination, authorization, time and SQLite, which native tests cover; it is not a proof of the implementation."
+        },
+        {
+          "id": "DataPipelineCopyRun",
+          "properties": [
+            "TypeOK",
+            "InvalidNeverActivates",
+            "PassRoleRequired",
+            "NoEarlyCopy",
+            "UnsuccessfulLeavesOutput",
+            "CanceledNeverCopies",
+            "FinishedCopiesOnce",
+            "RoleGate",
+            "ExecutedOnlyWhenDue"
+          ],
+          "limits": "The finite model checks that only a valid definition activates and only when the caller may pass its role, that no copy happens before the start time or after cancellation, that a run that fails or is canceled leaves the output exactly as before while a finished run wrote it once, and that the role permission gates the copy. It abstracts the HTTP wire, SQLite transactions and savepoints, Region isolation, the S3 byte comparison, IAM policy evaluation and the console, which are exercised by native tests, SDK clients and the e2e script. Bounded model checking is not an implementation proof."
         }
       ]
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "55aa2ca7e9dd0fb32e4e16d0154de3f17e1f0f4675f4740f0e3b350823d9176c",
+      "sha256": "632daef915e16c95d555b258323d0368b4cf68457ac588a95b25069012db1231",
       "disposition": "modeled",
       "reason": "#264: Regenerated input list of the rebuilt console bundle, with the Payment Cryptography panel sources.",
       "models": [
@@ -4956,19 +5110,48 @@
             "PeerFrame"
           ],
           "limits": "The finite model checks the per-edition peer node limit, absence of orphan nodes, refusal without side effects, deletion of the network and its nodes with the last member, and that an operation in one Region leaves the other Region's network and nodes unchanged. It abstracts identifiers, tags, log settings, pagination, client request token replay, time, the HTTP wire and SQLite, which are exercised by native tests, storage fault sweeps and SDK clients. It does not model any ledger, transaction or peer process because none exists."
+        },
+        {
+          "id": "LightsailRecords",
+          "properties": [
+            "TypeOK",
+            "RefusedFrame",
+            "NameExclusive",
+            "DiskLimitHolds",
+            "StaticLimitHolds",
+            "AddressUnique",
+            "RegionFrame",
+            "KindFrame"
+          ],
+          "limits": "The finite model checks that a refused disk or static IP change stores nothing, that one name never names two records in a Region, the disk and static IP limits, that no address is held twice across Regions, and that a delete or release touches only its own Region and kind. It abstracts the HTTP wire, tags, pagination, authorization, time and SQLite, which native tests cover; it is not a proof of the implementation."
+        },
+        {
+          "id": "DataPipelineCopyRun",
+          "properties": [
+            "TypeOK",
+            "InvalidNeverActivates",
+            "PassRoleRequired",
+            "NoEarlyCopy",
+            "UnsuccessfulLeavesOutput",
+            "CanceledNeverCopies",
+            "FinishedCopiesOnce",
+            "RoleGate",
+            "ExecutedOnlyWhenDue"
+          ],
+          "limits": "The finite model checks that only a valid definition activates and only when the caller may pass its role, that no copy happens before the start time or after cancellation, that a run that fails or is canceled leaves the output exactly as before while a finished run wrote it once, and that the role permission gates the copy. It abstracts the HTTP wire, SQLite transactions and savepoints, Region isolation, the S3 byte comparison, IAM policy evaluation and the console, which are exercised by native tests, SDK clients and the e2e script. Bounded model checking is not an implementation proof."
         }
       ]
     },
     {
       "path": "tools/console/src/aws-navigation-coverage.mjs",
-      "sha256": "aa07b8c5dc3c2ec0ef3346a61b6230e93d84c1615eef52b2a1fe5156f8fa5a0a",
+      "sha256": "8824ea28663ebcf71d53323fd61900062c0bf22c2743d248ee6d6d8b0b58f9c9",
       "disposition": "presentation",
       "reason": "#264: Adds the reviewed mapping of the new model payment-cryptography-data to its catalog panel.",
       "models": []
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "d2d07dfefbeda0d14a672d542d40283431ee6145ac88bf733be327c8b9e868bb",
+      "sha256": "f306a1ceb34c937107300dfb9c206f9b1da39f9de5edd1308f6cef9b10cc2825",
       "disposition": "modeled",
       "reason": "#264: Imports the Payment Cryptography panel and the data-plane notice and shows them for their two models; no other branch changes.",
       "models": [
@@ -5589,6 +5772,35 @@
             "PeerFrame"
           ],
           "limits": "The finite model checks the per-edition peer node limit, absence of orphan nodes, refusal without side effects, deletion of the network and its nodes with the last member, and that an operation in one Region leaves the other Region's network and nodes unchanged. It abstracts identifiers, tags, log settings, pagination, client request token replay, time, the HTTP wire and SQLite, which are exercised by native tests, storage fault sweeps and SDK clients. It does not model any ledger, transaction or peer process because none exists."
+        },
+        {
+          "id": "LightsailRecords",
+          "properties": [
+            "TypeOK",
+            "RefusedFrame",
+            "NameExclusive",
+            "DiskLimitHolds",
+            "StaticLimitHolds",
+            "AddressUnique",
+            "RegionFrame",
+            "KindFrame"
+          ],
+          "limits": "The finite model checks that a refused disk or static IP change stores nothing, that one name never names two records in a Region, the disk and static IP limits, that no address is held twice across Regions, and that a delete or release touches only its own Region and kind. It abstracts the HTTP wire, tags, pagination, authorization, time and SQLite, which native tests cover; it is not a proof of the implementation."
+        },
+        {
+          "id": "DataPipelineCopyRun",
+          "properties": [
+            "TypeOK",
+            "InvalidNeverActivates",
+            "PassRoleRequired",
+            "NoEarlyCopy",
+            "UnsuccessfulLeavesOutput",
+            "CanceledNeverCopies",
+            "FinishedCopiesOnce",
+            "RoleGate",
+            "ExecutedOnlyWhenDue"
+          ],
+          "limits": "The finite model checks that only a valid definition activates and only when the caller may pass its role, that no copy happens before the start time or after cancellation, that a run that fails or is canceled leaves the output exactly as before while a finished run wrote it once, and that the role permission gates the copy. It abstracts the HTTP wire, SQLite transactions and savepoints, Region isolation, the S3 byte comparison, IAM policy evaluation and the console, which are exercised by native tests, SDK clients and the e2e script. Bounded model checking is not an implementation proof."
         }
       ]
     },

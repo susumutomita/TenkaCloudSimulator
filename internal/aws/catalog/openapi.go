@@ -2,9 +2,11 @@ package catalog
 
 import (
 	"fmt"
+	"net/http"
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -58,6 +60,11 @@ func (b *binding) openAPI() map[string]any {
 			"403": map[string]any{"description": "AccessDeniedException from local identity policy evaluation."},
 			"501": map[string]any{"description": "Official operation not implemented by the simulator."},
 		}
+		// Document a denial with the status the engine answers it with.
+		if denied := b.status("AccessDeniedException", "denied"); denied != http.StatusForbidden {
+			delete(responses, "403")
+			responses[strconv.Itoa(denied)] = map[string]any{"description": "Modeled exception in __type, including AccessDeniedException from local identity policy evaluation."}
+		}
 		if b.spec.Model == "application-autoscaling" {
 			for _, op := range ops {
 				examples[op.Name].(map[string]any)["value"] = applicationScalingExample(op.Name)
@@ -79,7 +86,6 @@ func (b *binding) openAPI() map[string]any {
 			}
 		}
 		if b.spec.Model == "organizations" {
-			delete(responses, "403")
 			responses["400"] = map[string]any{"description": "Modeled Organizations exception in __type, including AccessDeniedException for IAM or member SCP refusals."}
 			responses["500"] = map[string]any{"description": "The organization transaction or backing store failed."}
 		}
@@ -89,7 +95,6 @@ func (b *binding) openAPI() map[string]any {
 			responses["500"] = map[string]any{"description": "InternalServerException when the local key store cannot complete the operation."}
 		}
 		if b.spec.Model == "service-quotas" {
-			delete(responses, "403")
 			responses["400"] = map[string]any{"description": "Modeled Service Quotas exception in __type, including AccessDeniedException, IllegalArgumentException, NoSuchResourceException, InvalidPaginationTokenException, ResourceAlreadyExistsException and QuotaExceededException."}
 			responses["500"] = map[string]any{"description": "ServiceException when the local quota operation cannot complete."}
 		}

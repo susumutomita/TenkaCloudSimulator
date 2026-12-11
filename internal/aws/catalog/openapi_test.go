@@ -4,8 +4,12 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"maps"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -55,6 +59,52 @@ func TestServedReferenceMatchesEmbeddedOfficialModels(t *testing.T) {
 		if document["openapi"] != "3.1.0" || len(document["paths"].(map[string]any)) == 0 {
 			t.Fatalf("%s reference incomplete", model)
 		}
+	}
+}
+
+// A model whose API reference documents AccessDeniedException as HTTP 400
+// answers every denial with 400, and its served reference documents that
+// status instead of the generic 403.
+func TestServedReferenceDocumentsTheAccessDeniedStatusTheEngineSends(t *testing.T) {
+	h := newHarness(t)
+	documents := h.engine.OpenAPI()
+	var overridden []string
+	for _, b := range h.engine.bindings {
+		if !accessDeniedIsBadRequest(b.spec.Model) {
+			continue
+		}
+		overridden = append(overridden, b.spec.Model)
+		var post map[string]any
+		for path, item := range documents[b.spec.Model]["paths"].(map[string]any) {
+			if path == "/" {
+				post = item.(map[string]any)["post"].(map[string]any)
+			}
+		}
+		if post == nil {
+			t.Fatalf("%s: no POST / entry in the served reference", b.spec.Model)
+		}
+		responses := post["responses"].(map[string]any)
+		for i := range b.spec.Ops {
+			op := &b.spec.Ops[i]
+			w := httptest.NewRecorder()
+			h.engine.fail(w, b, op, &fault{kind: "denied", message: "denied"})
+			var body map[string]any
+			_ = json.Unmarshal(w.Body.Bytes(), &body)
+			if code, _ := body["__type"].(string); !strings.HasSuffix(code, "AccessDeniedException") {
+				t.Fatalf("%s %s: a denial must be AccessDeniedException, got %d %s", b.spec.Model, op.Name, w.Code, w.Body)
+			}
+			documented, _ := responses[strconv.Itoa(w.Code)].(map[string]any)
+			if text, _ := documented["description"].(string); !strings.Contains(text, "AccessDeniedException") {
+				t.Errorf("%s %s: the engine answers a denial with %d but the served reference documents %v", b.spec.Model, op.Name, w.Code, slices.Sorted(maps.Keys(responses)))
+			}
+			if forbidden, ok := responses["403"].(map[string]any); ok && w.Code != 403 && strings.Contains(fmt.Sprint(forbidden["description"]), "AccessDeniedException") {
+				t.Errorf("%s %s: the served reference documents AccessDeniedException as 403, the engine sends %d", b.spec.Model, op.Name, w.Code)
+			}
+		}
+	}
+	slices.Sort(overridden)
+	if want := []string{"lightsail", "organizations", pcModel, arcClusterModel, "service-quotas"}; !slices.Equal(overridden, want) {
+		t.Fatalf("overridden models %v, want %v", overridden, want)
 	}
 }
 
