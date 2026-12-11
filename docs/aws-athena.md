@@ -59,14 +59,15 @@ FROM [[SimulatorLocal.]demo.]sales
 [LIMIT count] [;]
 ```
 
-* A condition compares a column with a literal of the column's type using `=`, `<>`, `!=`, `<`, `<=`, `>` or `>=`. Conditions are joined by `AND` and `OR` (`AND` binds tighter) and grouped by parentheses nested up to 32 deep, a simulator limit.
+* A condition compares a column with a literal of the column's type using `=`, `<>`, `!=`, `<`, `<=`, `>` or `>=`. Conditions are joined by `AND` and `OR` (`AND` binds tighter) and grouped by parentheses nested up to 32 deep. A `WHERE` clause holds at most 100 conditions, and the select list and `ORDER BY` at most 100 columns each. These three are simulator limits that keep every accepted statement well below the expression depth the embedded SQLite can evaluate (AWS documents no such limits).
 * Literals are single-quoted strings (`''` for a quote) and integers from -9223372036854775808 to 9223372036854775807. Strings compare by code point and are case-sensitive.
 * Keywords and names are case-insensitive; names may be double-quoted.
 * An unqualified or partly qualified table name is completed from `QueryExecutionContext`. Without it Athena's defaults `AwsDataCatalog` and `default` apply, which the simulator does not query, so either qualify the table or send `QueryExecutionContext` `{"Catalog": "SimulatorLocal", "Database": "demo"}`.
 * Rows without `ORDER BY`, and rows that tie, come back in the order of the table above (a simulator choice).
 * A statement may be at most 16,384 bytes (a simulator limit; the model allows 262,144).
+* A number must not run straight into a name: `5and` is refused.
 
-Everything else is refused by `StartQueryExecution` with HTTP 400 `InvalidRequestException` and stores nothing: other statements, expressions, functions, aliases, joins, `DISTINCT`, `GROUP BY`, `IN`, `LIKE`, `BETWEEN`, `NOT`, `IS NULL`, comments, several statements, `?` parameters, a column the table does not have, a literal of the wrong type, and any catalog other than `SimulatorLocal` or database other than `demo`. How AWS answers each of these was not verified.
+Everything else is refused by `StartQueryExecution` with HTTP 400 `InvalidRequestException` and stores nothing: other statements, expressions, functions, aliases, joins, `DISTINCT`, `GROUP BY`, `IN`, `LIKE`, `BETWEEN`, `NOT`, `IS NULL`, comments, several statements, `?` parameters, a column the table does not have, a literal of the wrong type, a statement beyond the limits above, and any catalog other than `SimulatorLocal` or database other than `demo`. `QueryExecutionContext.Catalog` follows the model's pattern for catalog names: control characters other than tab, U+FFFE and U+FFFF are refused with `InvalidRequestException` (the simulator checks this itself because Go's regular expressions cannot compile the pattern). How AWS answers each of these was not verified.
 
 One failure is modelled. A supported statement that names another table of `SimulatorLocal.demo` is accepted, and the execution ends `FAILED` with `StateChangeReason` `TABLE_NOT_FOUND: line L:C: Table 'simulatorlocal.demo.<name>' does not exist` and `AthenaError` category 2 (USER) and type 1110 ("Provided table or view does not exist" in the Athena error catalog). The reason text is the simulator's own wording and was not compared with AWS.
 
@@ -95,7 +96,7 @@ A query runs only in a workgroup that exists in the request's Region, is `ENABLE
 | SUCCEEDED or FAILED | From 2 seconds after submission |
 | CANCELLED | After `StopQueryExecution` on a QUEUED or RUNNING execution |
 
-The two durations are simulator choices. The outcome and the result rows are computed inside the `StartQueryExecution` transaction; the state is then derived from the stored submission time, the stored cancellation time and the clock on every read. No goroutine or timer exists, and a restart changes nothing. `StopQueryExecution` on a QUEUED or RUNNING execution records the cancellation time and deletes the stored result. On a finished execution it changes nothing and returns success; the model marks the operation idempotent, and the answer of AWS for a finished query was not verified. The transition from RUNNING back to QUEUED that the model describes for transient errors never happens.
+The two durations are simulator choices. The outcome and the result rows are computed by a separate in-memory SQLite database just before the `StartQueryExecution` write transaction and stored by it, so the evaluation never holds the simulator's store; the state is then derived from the stored submission time, the stored cancellation time and the clock on every read. No goroutine or timer exists, and a restart changes nothing. `StopQueryExecution` on a QUEUED or RUNNING execution records the cancellation time and deletes the stored result. On a finished execution it changes nothing and returns success; the model marks the operation idempotent, and the answer of AWS for a finished query was not verified. The transition from RUNNING back to QUEUED that the model describes for transient errors never happens.
 
 `GetQueryExecution` returns `QueryExecutionId`, `Query`, `StatementType` `DML`, `WorkGroup`, `ManagedQueryResultsConfiguration`, the `QueryExecutionContext` and `ResultReuseConfiguration` of the request, and `Status` with `State`, `SubmissionDateTime`, `CompletionDateTime`, and for a failure `StateChangeReason` and `AthenaError`. `Statistics`, `EngineVersion`, `SubstatementType` and `ResultConfiguration` are not returned.
 
@@ -110,16 +111,19 @@ Results are available for 24 hours after completion, the lifetime the page Manag
 | Rule | Value | Source |
 | --- | --- | --- |
 | Query history | 45 days after submission | `ListQueryExecutions` documentation |
-| Active DML queries per Region | 200 in us-east-1; 150 in us-east-2, us-west-2, ap-northeast-1, eu-central-1, eu-west-1; 100 in ap-northeast-2, ap-south-1, ap-southeast-1, ap-southeast-2, eu-west-2; 20 elsewhere | Amazon Athena endpoints and quotas |
+| Active DML queries per Region | 200 in us-east-1; 150 in us-west-2, ap-northeast-1 and eu-west-1, the four Regions the simulator serves | Amazon Athena endpoints and quotas |
 | Workgroups per Region | 1,000 | Amazon Athena endpoints and quotas |
 | Executions kept per Region | 1,000 | Simulator limit |
 | Statement length | 16,384 bytes | Simulator limit |
+| Conditions in `WHERE` | 100 | Simulator limit |
+| Columns in the select list, columns in `ORDER BY` | 100 each | Simulator limit |
+| Parenthesis nesting in `WHERE` | 32 | Simulator limit |
 | ListQueryExecutions page | 50 by default and for `MaxResults` 0, newest first | Simulator choice (the model allows 0 to 50) |
 | Data catalogs per Region | 50 | Simulator limit |
 
 An execution older than 45 days is unknown to every operation and is deleted by the next `StartQueryExecution` in its Region, as is a result older than 24 hours. A QUEUED or RUNNING execution counts as an active DML query. Beyond the active quota or the 1,000 kept executions `StartQueryExecution` answers HTTP 400 `TooManyRequestsException` and stores nothing; `DeleteWorkGroup` with `RecursiveDeleteOption` frees kept executions. The API rate quotas of the same table (calls per second) are not enforced. The DML query timeout of 30 minutes cannot be reached.
 
-`ClientRequestToken` returns the original `QueryExecutionId` when every other member is identical, for as long as that execution is in the history; the retention AWS applies is not documented. The same token with different members answers `InvalidRequestException`. Tokens are scoped to the Region.
+`ClientRequestToken` returns the original `QueryExecutionId` when every other member is identical, for as long as that execution is in the history; the retention AWS applies is not documented. The same token with different members answers `InvalidRequestException`; the message does not name the original execution, but it does tell the caller that the token is already in use in the Region, even when that execution ran in a workgroup the caller may not read. Tokens are scoped to the Region.
 
 `DeleteWorkGroup` refuses a workgroup that has executions in its history with `InvalidRequestException` unless `RecursiveDeleteOption` is true, and then deletes them with the workgroup. A workgroup named `primary` is an ordinary workgroup here and can be deleted, which AWS does not allow for its built-in one.
 
@@ -130,12 +134,12 @@ An execution older than 45 days is unknown to every operation and is deleted by 
 | InvalidRequestException | 400 | Invalid or unsupported input, a missing or unusable workgroup, an unknown `QueryExecutionId`, results that are not available, an invalid `NextToken`, a reused token with other parameters |
 | TooManyRequestsException | 400 | `StartQueryExecution` beyond the active query quota or the kept-execution limit; the `Reason` member is not set |
 | AccessDeniedException | 403 | The local IAM policy does not allow the action (Common Error Types) |
-| InternalServerException | 500 | A storage failure or a damaged stored row; nothing is changed |
+| InternalServerException | 500 | A storage failure, a damaged stored row, or a failure of the embedded SQLite while it evaluates an accepted statement; nothing is changed and later requests are answered |
 | UnknownOperationException | 501 | An official operation the simulator does not implement |
 
 ## Authorization
 
-Each of the five operations is authorized as `athena:<Operation>` on `arn:aws:athena:<region>:<account>:workgroup/<name>`, the only resource type and action the service authorization reference lists for them; it lists no dependent action. `GetQueryExecution`, `StopQueryExecution` and `GetQueryResults` are authorized on the workgroup the execution ran in. For an unknown `QueryExecutionId` the caller is authorized on `workgroup/*` first, so only a caller allowed on every workgroup learns that an ID does not exist. The model notes that querying an external catalog needs `athena:GetDataCatalog`; the built-in table is not in a registered data catalog, so that action is not checked. Condition keys are not evaluated. Nothing about stored state is disclosed before the caller is authorized, and a denied or refused call changes nothing.
+Each of the five operations is authorized as `athena:<Operation>` on `arn:aws:athena:<region>:<account>:workgroup/<name>`, the only resource type and action the service authorization reference lists for them; it lists no dependent action. `GetQueryExecution`, `StopQueryExecution` and `GetQueryResults` are authorized on the workgroup the execution ran in. For an unknown `QueryExecutionId` the caller is authorized on `workgroup/*` first, so only a caller allowed on every workgroup learns that an ID does not exist. The model notes that querying an external catalog needs `athena:GetDataCatalog`; the built-in table is not in a registered data catalog, so that action is not checked. Condition keys are not evaluated. Apart from the reused `ClientRequestToken` described above, nothing about stored state is disclosed before the caller is authorized, and a denied or refused call changes nothing.
 
 ## Dependencies
 

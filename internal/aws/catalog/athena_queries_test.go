@@ -231,6 +231,23 @@ func TestAthenaStartRefusesWhatItWouldIgnoreAndStoresNothing(t *testing.T) {
 			t.Fatalf("%s: a refused start changed the store\n%s\n%s", name, before, after)
 		}
 	}
+	// QueryExecutionContext.Catalog follows the model's CatalogNameString
+	// pattern, which RE2 cannot compile; a qualified statement would run.
+	for _, name := range []string{"a\u0001b", "a\nb", "x\u0000y", "\u001f", "\ufffe", "\uffff"} {
+		input := base(map[string]any{"QueryExecutionContext": map[string]any{"Catalog": name}})
+		r := h.athena("StartQueryExecution", input)
+		expect(t, r, 400, "InvalidRequestException")
+		if !strings.Contains(r.raw, "QueryExecutionContext.Catalog") {
+			t.Fatalf("%q: %s", name, r.raw)
+		}
+		if after := athenaStored(t, h.db); after != before {
+			t.Fatalf("%q: a refused catalog name changed the store", name)
+		}
+	}
+	for _, name := range []string{"\t", " ", "\u007f", "\ud7ff", "\ue000", "\ufffd", "\U00010000", "\U0010ffff"} {
+		expect(t, h.athena("StartQueryExecution", base(map[string]any{"QueryExecutionContext": map[string]any{"Catalog": name}})), 200, "")
+	}
+	before = athenaStored(t, h.db)
 	// Members with nothing to ignore are accepted.
 	expect(t, h.athena("StartQueryExecution", base(map[string]any{"ResultConfiguration": map[string]any{}, "ResultReuseConfiguration": map[string]any{}})), 200, "")
 	// The longest statement the local engine takes.
@@ -568,7 +585,12 @@ func TestAthenaClientRequestTokenReplaysAndRefusesChangedParameters(t *testing.T
 	for name, change := range changes {
 		changed := input()
 		change(changed)
-		expect(t, h.athena("StartQueryExecution", changed), 400, "InvalidRequestException")
+		refused := h.athena("StartQueryExecution", changed)
+		expect(t, refused, 400, "InvalidRequestException")
+		// The workgroup of the first execution may be one the caller cannot read.
+		if strings.Contains(refused.raw, first.body["QueryExecutionId"].(string)) {
+			t.Fatalf("%s: the refusal names the first execution: %s", name, refused.raw)
+		}
 		if after := athenaStored(t, h.db); after != before {
 			t.Fatalf("%s: a refused replay changed the store", name)
 		}
@@ -912,7 +934,7 @@ func TestAthenaConcurrentRequestsNeverFail(t *testing.T) {
 }
 
 func TestAthenaStartEnforcesTheActiveQueryQuotaAndTheHistoryLimit(t *testing.T) {
-	if athenaActiveLimit("us-east-1") != 200 || athenaActiveLimit("ap-northeast-1") != 150 || athenaActiveLimit("eu-west-2") != 100 || athenaActiveLimit("eu-north-1") != 20 {
+	if len(athenaActiveDML) != 4 || athenaActiveLimit("us-east-1") != 200 || athenaActiveLimit("us-west-2") != 150 || athenaActiveLimit("ap-northeast-1") != 150 || athenaActiveLimit("eu-west-1") != 150 {
 		t.Fatal("the Active DML queries quota does not match the published table")
 	}
 	h := newAthenaLab(t)

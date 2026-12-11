@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"reflect"
 	"strings"
@@ -118,7 +119,8 @@ func TestAthenaStatementsOutsideTheSubsetAreRefusedAtStart(t *testing.T) {
 		"group by": "SELECT product" + from + " GROUP BY product", "union": "SELECT *" + from + " UNION SELECT *" + from, "two statements": "SELECT *" + from + "; SELECT *" + from,
 		"two semicolons": "SELECT *" + from + ";;", "line comment": "SELECT *" + from + " -- all", "block comment": "SELECT * /* all */" + from, "parameter": "SELECT *" + from + " WHERE quantity = ?",
 		"unclosed string": "SELECT *" + from + " WHERE product = 'mouse", "unclosed name": `SELECT * FROM SimulatorLocal.demo."sales`, "non-ASCII outside quotes": "SELECT *" + from + " WHERE product = \u3000'x'",
-		"control character": "SELECT *" + from + "\x00",
+		"control character": "SELECT *" + from + "\x00", "number running into a keyword": "SELECT *" + from + " WHERE quantity = 5and order_id = 1",
+		"number running into a name": "SELECT *" + from + " ORDER BY quantity LIMIT 1x",
 	}
 	for name, statement := range statements {
 		r := h.athena("StartQueryExecution", map[string]any{"WorkGroup": "wg", "QueryString": statement})
@@ -156,12 +158,7 @@ func TestAthenaEngineReadsOnlyItsOwnRows(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tx, err := h.db.Begin()
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer tx.Rollback()
-	rows, err := athenaRun(context.Background(), tx, plan)
+	rows, err := athenaRun(context.Background(), plan)
 	if err != nil || len(rows) != len(athenaSalesRows) {
 		t.Fatalf("%d rows, %v", len(rows), err)
 	}
@@ -173,7 +170,101 @@ func TestAthenaEngineReadsOnlyItsOwnRows(t *testing.T) {
 		}
 	}
 	var stored int
-	if err := tx.QueryRow("SELECT count(*) FROM aws_catalog_resources").Scan(&stored); err != nil || stored != 0 {
+	if err := h.db.QueryRow("SELECT count(*) FROM aws_catalog_resources").Scan(&stored); err != nil || stored != 0 {
 		t.Fatalf("the bundled table was stored: %d %v", stored, err)
 	}
+}
+
+// A statement inside the length limit must never reach a depth or size the
+// embedded SQLite cannot evaluate: beyond the parser's element limits it is
+// refused with InvalidRequestException, and the store keeps answering.
+func TestAthenaStatementsBeyondTheElementLimitsAreRefusedAndTheStoreKeepsAnswering(t *testing.T) {
+	h := newAthenaLab(t)
+	h.athenaGroup("us-east-1", "wg")
+	before := athenaStored(t, h.db)
+	where := func(n int, join string) string {
+		return "SELECT order_id FROM " + athenaSales + " WHERE " + strings.TrimSuffix(strings.Repeat("quantity=1 "+join+" ", n), " "+join+" ")
+	}
+	columns := func(n int) string { return strings.TrimSuffix(strings.Repeat("region,", n), ",") }
+	refused := map[string]string{
+		"one condition too many with OR":  where(athenaMaxConditions+1, "OR"),
+		"one condition too many with AND": where(athenaMaxConditions+1, "AND"),
+		"conditions that hung the store":  where(990, "OR"),
+		"conditions beyond SQLite depth":  where(1000, "AND"),
+		"one select column too many":      "SELECT " + columns(athenaMaxColumns+1) + " FROM " + athenaSales,
+		"select list of 2,001 columns":    "SELECT " + columns(2001) + " FROM " + athenaSales,
+		"one sort key too many":           "SELECT order_id FROM " + athenaSales + " ORDER BY " + columns(athenaMaxColumns+1),
+		"order by 2,000 columns":          "SELECT order_id FROM " + athenaSales + " ORDER BY " + columns(2000),
+		"conditions of a missing table":   strings.Replace(where(athenaMaxConditions+1, "OR"), "sales", "missing", 1),
+	}
+	for name, statement := range refused {
+		if len(statement) > athenaMaxStatement {
+			t.Fatalf("%s: %d bytes is not inside the length limit", name, len(statement))
+		}
+		done := make(chan reply, 1)
+		go func() {
+			done <- h.athena("StartQueryExecution", map[string]any{"WorkGroup": "wg", "QueryString": statement})
+		}()
+		select {
+		case r := <-done:
+			if r.status != 400 || r.code() != "InvalidRequestException" {
+				t.Fatalf("%s: %d %s", name, r.status, r.raw)
+			}
+		case <-time.After(20 * time.Second):
+			t.Fatalf("%s: no answer", name)
+		}
+		expect(t, h.athena("ListWorkGroups", map[string]any{}), 200, "")
+	}
+	if after := athenaStored(t, h.db); after != before {
+		t.Fatal("a refused statement changed the store")
+	}
+	// The largest accepted statement runs: every limit reached at once, with
+	// the deepest parentheses around the last condition.
+	deepest := strings.Repeat("(", athenaMaxDepth) + "order_id = 4" + strings.Repeat(")", athenaMaxDepth)
+	conditions := strings.Repeat("quantity = 99 OR ", athenaMaxConditions-1) + deepest
+	largest := "SELECT " + columns(athenaMaxColumns-1) + ", order_id FROM " + athenaSales + " WHERE " + conditions + " ORDER BY " + columns(athenaMaxColumns)
+	id := h.athenaStarted("wg", largest)
+	h.wait(2 * time.Second)
+	cells := athenaCells(t, h.athena("GetQueryResults", map[string]any{"QueryExecutionId": id}))
+	if len(cells) != 2 || len(cells[1]) != athenaMaxColumns || cells[1][0] != "nagoya" || cells[1][athenaMaxColumns-1] != "4" {
+		t.Fatalf("largest statement: %v", cells)
+	}
+	expect(t, h.athena("ListWorkGroups", map[string]any{}), 200, "")
+}
+
+// A driver that panics while evaluating, as the embedded SQLite did for a
+// statement of about 990 conditions, fails only that request with HTTP 500;
+// no store transaction is left held, so every later request answers.
+func TestAthenaADriverPanicFailsOneRequestAndLeavesTheStoreAnswering(t *testing.T) {
+	h := newAthenaLab(t)
+	h.athenaGroup("us-east-1", "wg")
+	before := athenaStored(t, h.db)
+	original := athenaEngineQuery
+	t.Cleanup(func() { athenaEngineQuery = original })
+	athenaEngineQuery = func(context.Context, string, ...any) (*sql.Rows, error) {
+		panic("wasm error: out of bounds memory access")
+	}
+	done := make(chan reply, 1)
+	go func() {
+		done <- h.athena("StartQueryExecution", map[string]any{"WorkGroup": "wg", "QueryString": athenaTestSQL})
+	}()
+	select {
+	case r := <-done:
+		expect(t, r, 500, "InternalServerException")
+	case <-time.After(20 * time.Second):
+		t.Fatal("no answer")
+	}
+	athenaEngineQuery = original
+	answered := make(chan reply, 1)
+	go func() { answered <- h.athena("ListWorkGroups", map[string]any{}) }()
+	select {
+	case r := <-answered:
+		expect(t, r, 200, "")
+	case <-time.After(20 * time.Second):
+		t.Fatal("the store stopped answering after a driver panic")
+	}
+	if after := athenaStored(t, h.db); after != before {
+		t.Fatal("a failed evaluation changed the store")
+	}
+	h.athenaStarted("wg", athenaTestSQL)
 }

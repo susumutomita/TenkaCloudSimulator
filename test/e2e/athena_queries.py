@@ -48,6 +48,23 @@ def main():
             refused('InvalidRequestException', lambda: athena.start_query_execution(QueryString='SELECT * FROM ' + SALES, WorkGroup='e2e-managed',
                                                                                  ResultConfiguration={'OutputLocation': 's3://e2e-results/'}), 400)
 
+            # Statements inside the length limit but beyond the parser's element
+            # limits are refused, and the process keeps answering; 990 conditions
+            # once made the embedded SQLite panic and hung every later request.
+            for statement in ('SELECT order_id FROM ' + SALES + ' WHERE ' + ' OR '.join(['quantity=1'] * 990),
+                              'SELECT order_id FROM ' + SALES + ' WHERE ' + ' AND '.join(['quantity=1'] * 1000),
+                              'SELECT ' + ','.join(['region'] * 2001) + ' FROM ' + SALES,
+                              'SELECT order_id FROM ' + SALES + ' ORDER BY ' + ','.join(['region'] * 2000)):
+                assert len(statement) <= 16384
+                refused('InvalidRequestException', lambda: athena.start_query_execution(QueryString=statement, WorkGroup='e2e-managed'), 400)
+                athena.list_work_groups()
+            athena.create_work_group(Name='e2e-wide', Configuration=MANAGED)
+            widest = athena.start_query_execution(WorkGroup='e2e-wide',
+                QueryString='SELECT ' + ','.join(['region'] * 100) + ' FROM ' + SALES + ' WHERE ' + ' OR '.join(['quantity=12'] * 100) + ' ORDER BY ' + ','.join(['region'] * 100))['QueryExecutionId']
+            wait_for(athena, widest, 'SUCCEEDED')
+            assert cells([athena.get_query_results(QueryExecutionId=widest)]) == [['region'] * 100, ['nagoya'] * 100]
+            athena.delete_work_group(WorkGroup='e2e-wide', RecursiveDeleteOption=True)
+
             # Two different statements over the same rows give different, computed answers.
             first = athena.start_query_execution(WorkGroup='e2e-managed',
                 QueryString="SELECT product, quantity FROM " + SALES + " WHERE region = 'osaka' AND quantity > 4 ORDER BY quantity DESC")['QueryExecutionId']

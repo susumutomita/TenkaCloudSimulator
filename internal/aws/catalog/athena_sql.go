@@ -6,7 +6,11 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"sync"
 	"unicode/utf8"
+
+	_ "github.com/ncruces/go-sqlite3/driver"
+	_ "github.com/ncruces/go-sqlite3/embed"
 )
 
 // The local Athena engine: one built-in table and a strictly parsed SELECT
@@ -25,6 +29,13 @@ const (
 	// athenaMaxStatement is a simulator limit on the statement text the
 	// local engine parses; the official QueryString limit is 262144 bytes.
 	athenaMaxStatement = 16384
+	// athenaMaxConditions and athenaMaxColumns are simulator limits on the
+	// comparisons of a WHERE clause and on the entries of the select list and
+	// of ORDER BY. They keep every accepted statement far below the
+	// expression depth and size at which the embedded SQLite refuses or fails
+	// (about 990 conditions joined by OR made the driver panic).
+	athenaMaxConditions = 100
+	athenaMaxColumns    = 100
 )
 
 type athenaColumn struct {
@@ -51,7 +62,7 @@ type athenaToken struct {
 }
 
 func athenaUnsupported(format string, args ...any) *fault {
-	return invalid("The local Athena engine does not support this statement: "+format+" Supported: SELECT * or column names FROM %s.%s.%s, WHERE with =, <>, !=, <, <=, >, >= between a column and a literal of its type joined by AND, OR and parentheses, ORDER BY columns, LIMIT.", append(args, "SimulatorLocal", athenaDatabase, athenaTable)...)
+	return invalid("The local Athena engine does not support this statement: "+format+" Supported: SELECT * or column names FROM %s.%s.%s, WHERE with up to %d comparisons (=, <>, !=, <, <=, >, >=) between a column and a literal of its type joined by AND, OR and parentheses, up to %d columns in the select list and in ORDER BY, LIMIT.", append(args, "SimulatorLocal", athenaDatabase, athenaTable, athenaMaxConditions, athenaMaxColumns)...)
 }
 
 // athenaLex splits a statement into tokens with the line and column of each,
@@ -78,6 +89,9 @@ func athenaLex(text string) ([]athenaToken, error) {
 		case c >= '0' && c <= '9':
 			for i < len(text) && text[i] >= '0' && text[i] <= '9' {
 				i++
+			}
+			if i < len(text) && (text[i] == '_' || text[i] >= 'a' && text[i] <= 'z' || text[i] >= 'A' && text[i] <= 'Z') {
+				return nil, athenaUnsupported("a number at line %d:%d runs into a name.", startLine, startCol)
 			}
 			col += i - start
 			out = append(out, athenaToken{"number", text[start:i], startLine, startCol})
@@ -149,6 +163,8 @@ type athenaParser struct {
 	at     int
 	known  bool // the table is the built-in one, so columns resolve
 	plan   athenaPlan
+	// conditions counts the comparisons read so far.
+	conditions int
 }
 
 func (p *athenaParser) peek() athenaToken { return p.tokens[p.at] }
@@ -242,6 +258,10 @@ func athenaParse(text, catalog, database string) (athenaPlan, error) {
 		}
 	} else {
 		for {
+			if len(p.plan.Select) == athenaMaxColumns {
+				t := p.peek()
+				return athenaPlan{}, athenaUnsupported("the select list at line %d:%d has more than %d columns.", t.line, t.col, athenaMaxColumns)
+			}
 			i, err := p.column()
 			if err != nil {
 				return athenaPlan{}, err
@@ -270,6 +290,10 @@ func athenaParse(text, catalog, database string) (athenaPlan, error) {
 			return athenaPlan{}, athenaUnsupported("ORDER must be followed by BY.")
 		}
 		for {
+			if len(p.plan.Order) == athenaMaxColumns {
+				t := p.peek()
+				return athenaPlan{}, athenaUnsupported("ORDER BY at line %d:%d has more than %d columns.", t.line, t.col, athenaMaxColumns)
+			}
 			i, err := p.column()
 			if err != nil {
 				return athenaPlan{}, err
@@ -386,6 +410,11 @@ func (p *athenaParser) predicate(depth int) (string, error) {
 		}
 		return inner, nil
 	}
+	if p.conditions == athenaMaxConditions {
+		t := p.peek()
+		return "", athenaUnsupported("WHERE at line %d:%d has more than %d conditions.", t.line, t.col, athenaMaxConditions)
+	}
+	p.conditions++
 	i, err := p.column()
 	if err != nil {
 		return "", err
@@ -427,9 +456,32 @@ func (p *athenaParser) predicate(depth int) (string, error) {
 	return "c" + strconv.Itoa(i) + " " + comparison + " ?", nil
 }
 
+// athenaEngine is an in-memory SQLite database of its own that evaluates
+// plans. It holds no table and is never the simulator's store, so the
+// evaluation runs outside every store transaction: if the driver fails or
+// panics while evaluating, no store transaction or connection is left held.
+var athenaEngine = sync.OnceValue(func() *sql.DB {
+	// sql.Open fails only for a driver that is not registered; the driver
+	// is imported above.
+	db, _ := sql.Open("sqlite3", ":memory:")
+	return db
+})
+
+// athenaEngineQuery runs one evaluation statement; tests replace it to make
+// the driver fail.
+var athenaEngineQuery = func(ctx context.Context, statement string, args ...any) (*sql.Rows, error) {
+	return athenaEngine().QueryContext(ctx, statement, args...)
+}
+
 // athenaRun evaluates a plan over the bundled rows with SQLite. The rows are
-// bound as values of a common table expression; nothing is stored.
-func athenaRun(ctx context.Context, tx *sql.Tx, plan athenaPlan) ([][]string, error) {
+// bound as values of a common table expression; nothing is stored. A panic
+// of the driver is returned as an error.
+func athenaRun(ctx context.Context, plan athenaPlan) (out [][]string, err error) {
+	defer func() {
+		if failure := recover(); failure != nil {
+			out, err = nil, fmt.Errorf("the local Athena engine failed: %v", failure)
+		}
+	}()
 	var statement strings.Builder
 	var args []any
 	statement.WriteString("WITH t(n,c0,c1,c2,c3) AS (VALUES ")
@@ -457,12 +509,12 @@ func athenaRun(ctx context.Context, tx *sql.Tx, plan athenaPlan) ([][]string, er
 		statement.WriteString(" LIMIT ?")
 		args = append(args, plan.Limit)
 	}
-	rows, err := tx.QueryContext(ctx, statement.String(), args...)
+	rows, err := athenaEngineQuery(ctx, statement.String(), args...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	out := [][]string{}
+	out = [][]string{}
 	for rows.Next() {
 		values := make([]any, len(plan.Select))
 		targets := make([]any, len(plan.Select))

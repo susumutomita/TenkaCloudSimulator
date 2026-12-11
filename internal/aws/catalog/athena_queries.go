@@ -14,7 +14,8 @@ import (
 // Amazon Athena query executions. A workgroup is a row of
 // aws_catalog_resources; its executions live in aws_athena_executions and are
 // removed with it. An execution's outcome and result rows are computed by the
-// local engine inside the StartQueryExecution transaction; its state is a
+// local engine just before the StartQueryExecution transaction and stored by
+// it; its state is a
 // function of the stored submission time, the stored cancellation time and
 // the engine clock, so nothing runs in the background and a restart cannot
 // finish an execution twice.
@@ -52,20 +53,11 @@ const (
 )
 
 // athenaActiveDML is the "Active DML queries" quota of the Service Quotas
-// table in "Amazon Athena endpoints and quotas", per Region.
-var athenaActiveDML = map[string]int{
-	"us-east-1": 200, "us-east-2": 150, "us-west-2": 150, "ap-northeast-1": 150, "ap-northeast-2": 100, "ap-south-1": 100,
-	"ap-southeast-1": 100, "ap-southeast-2": 100, "eu-central-1": 150, "eu-west-1": 150, "eu-west-2": 100,
-}
+// table in "Amazon Athena endpoints and quotas" for each Region the
+// simulator serves (internal/aws.Regions).
+var athenaActiveDML = map[string]int{"us-east-1": 200, "us-west-2": 150, "ap-northeast-1": 150, "eu-west-1": 150}
 
-const athenaActiveDMLOther = 20
-
-func athenaActiveLimit(region string) int {
-	if n, ok := athenaActiveDML[region]; ok {
-		return n
-	}
-	return athenaActiveDMLOther
-}
+func athenaActiveLimit(region string) int { return athenaActiveDML[region] }
 
 type athenaExecution struct {
 	Seq                      int64
@@ -121,6 +113,20 @@ func (x athenaExecution) state(nowMS int64) string {
 		return "FAILED"
 	}
 	return "SUCCEEDED"
+}
+
+// athenaCatalogName is the model's CatalogNameString pattern
+// [\u0020-\uD7FF\uE000-\uFFFD\uD800\uDC00-\uDBFF\uDFFF\t]*, which RE2 cannot
+// compile, so value.go does not apply it. A decoded Go string holds no
+// surrogate code point, so only the control characters other than tab and
+// U+FFFE and U+FFFF are left to refuse.
+func athenaCatalogName(name string) bool {
+	for _, r := range name {
+		if r != '\t' && (r < 0x20 || r == 0xFFFE || r == 0xFFFF) {
+			return false
+		}
+	}
+	return true
 }
 
 func athenaWorkGroupName(input map[string]any) string {
@@ -252,6 +258,9 @@ func (q *request) athenaStart() (map[string]any, error) {
 	}
 	catalog, database := athenaDefaultCatalog, athenaDefaultDatabase
 	if value, ok := lookupPath(q.input, "QueryExecutionContext.Catalog").(string); ok {
+		if !athenaCatalogName(value) {
+			return nil, invalid("QueryExecutionContext.Catalog may hold tab and the characters U+0020 to U+D7FF, U+E000 to U+FFFD and U+10000 to U+10FFFF only.")
+		}
 		catalog = strings.ToLower(value)
 	}
 	if value, ok := lookupPath(q.input, "QueryExecutionContext.Database").(string); ok {
@@ -275,6 +284,14 @@ func (q *request) athenaStart() (map[string]any, error) {
 	print := fingerprint(identity, "ClientRequestToken")
 	contextText, reuseText := athenaJSON(q.input["QueryExecutionContext"]), athenaJSON(q.input["ResultReuseConfiguration"])
 	token, _ := q.input["ClientRequestToken"].(string)
+	// The outcome is computed before the write transaction opens: it reads
+	// only the bundled rows, and the engine never holds the store.
+	var records [][]string
+	if plan.Missing == "" {
+		if records, err = athenaRun(q.ctx, plan); err != nil {
+			return nil, err
+		}
+	}
 	nowMS := q.now().UnixMilli()
 	var id string
 	err = q.athenaWrite(func(tx *sql.Tx) error {
@@ -299,7 +316,7 @@ func (q *request) athenaStart() (map[string]any, error) {
 			previous, err := athenaLoad(q.ctx, tx, q.region, "token=?", nowMS, token)
 			if err == nil {
 				if previous.Fingerprint != print {
-					return invalid("Idempotent parameters do not match: ClientRequestToken was used by query execution %s with different parameters.", previous.ID)
+					return invalid("Idempotent parameters do not match: ClientRequestToken was used with different parameters.")
 				}
 				id = previous.ID
 				return nil
@@ -324,10 +341,6 @@ func (q *request) athenaStart() (map[string]any, error) {
 		if plan.Missing != "" {
 			failure = fmt.Sprintf("TABLE_NOT_FOUND: line %d:%d: Table '%s' does not exist", plan.Line, plan.Col, plan.Missing)
 		} else {
-			records, err := athenaRun(q.ctx, tx, plan)
-			if err != nil {
-				return err
-			}
 			for _, i := range plan.Select {
 				columns = append(columns, athenaSalesColumns[i])
 			}
