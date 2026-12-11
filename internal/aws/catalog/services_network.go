@@ -544,25 +544,28 @@ func appSyncDataSource(input map[string]any) error {
 }
 
 // locationResource describes one named Amazon Location Service resource.
-func locationResource(kind, shape, summary, arnKind, nameMember, arnMember string, extra map[string]any) *Resource {
+// The limit is the resource quota of the Amazon Location Service quotas page,
+// and a create that carries tags is also authorized as geo:TagResource, as the
+// service authorization reference lists for every create.
+func locationResource(kind, shape, summary, arnKind, nameMember, arnMember string, limit int, extra map[string]any) *Resource {
 	generated := map[string]any{"CreateTime": "$now", "UpdateTime": "$now", "Description": "", "PricingPlan": "RequestBasedUsage"}
 	for key, value := range extra {
 		generated[key] = value
 	}
 	return &Resource{Kind: kind, Shape: shape, Summary: summary, ID: "name", ARN: "arn:{partition}:geo:{region}:{account}:" + arnKind + "/{name}",
-		ARNMember: arnMember, NameMember: nameMember, Unique: true, Limit: 50, Generate: generated}
+		ARNMember: arnMember, NameMember: nameMember, Unique: true, Limit: limit, Generate: generated, TagOnCreate: "TagResource"}
 }
 
 var location = &Service{
 	Model: "location", Title: "Amazon Location Service", IAMPrefix: "geo", Issues: []int{150},
 	Resources: []*Resource{
-		locationResource("map", "DescribeMapResponse", "ListMapsResponseEntry", "map", "MapName", "MapArn", nil),
-		locationResource("placeIndex", "DescribePlaceIndexResponse", "ListPlaceIndexesResponseEntry", "place-index", "IndexName", "IndexArn",
+		locationResource("map", "DescribeMapResponse", "ListMapsResponseEntry", "map", "MapName", "MapArn", 40, nil),
+		locationResource("placeIndex", "DescribePlaceIndexResponse", "ListPlaceIndexesResponseEntry", "place-index", "IndexName", "IndexArn", 40,
 			map[string]any{"DataSourceConfiguration": map[string]any{"IntendedUse": "SingleUse"}}),
-		locationResource("routeCalculator", "DescribeRouteCalculatorResponse", "ListRouteCalculatorsResponseEntry", "route-calculator", "CalculatorName", "CalculatorArn", nil),
-		locationResource("tracker", "DescribeTrackerResponse", "ListTrackersResponseEntry", "tracker", "TrackerName", "TrackerArn",
+		locationResource("routeCalculator", "DescribeRouteCalculatorResponse", "ListRouteCalculatorsResponseEntry", "route-calculator", "CalculatorName", "CalculatorArn", 40, nil),
+		locationResource("tracker", "DescribeTrackerResponse", "ListTrackersResponseEntry", "tracker", "TrackerName", "TrackerArn", 500,
 			map[string]any{"PositionFiltering": "TimeBased", "EventBridgeEnabled": false}),
-		locationResource("geofenceCollection", "DescribeGeofenceCollectionResponse", "ListGeofenceCollectionsResponseEntry", "geofence-collection", "CollectionName", "CollectionArn",
+		locationResource("geofenceCollection", "DescribeGeofenceCollectionResponse", "ListGeofenceCollectionsResponseEntry", "geofence-collection", "CollectionName", "CollectionArn", 1500,
 			map[string]any{"GeofenceCount": 0}),
 	},
 	Ops: []Op{
@@ -590,19 +593,37 @@ var location = &Service{
 			Fields: []string{"PricingPlan", "PricingPlanDataSource", "Description", "PositionFiltering", "EventBridgeEnabled", "KmsKeyEnableGeospatialQueries"}},
 		{Name: "DeleteTracker", Kind: Delete, Resource: "tracker", Lookup: "TrackerName"},
 		{Name: "CreateGeofenceCollection", Kind: Create, Resource: "geofenceCollection", Check: locationPricing},
-		{Name: "DescribeGeofenceCollection", Kind: Read, Resource: "geofenceCollection", Lookup: "CollectionName"},
+		{Name: "DescribeGeofenceCollection", Kind: Read, Resource: "geofenceCollection", Lookup: "CollectionName", Handle: locationDescribeCollection, Described: true},
 		{Name: "ListGeofenceCollections", Kind: List, Resource: "geofenceCollection"},
 		{Name: "UpdateGeofenceCollection", Kind: Update, Resource: "geofenceCollection", Lookup: "CollectionName",
 			Fields: []string{"PricingPlan", "PricingPlanDataSource", "Description"}, Touch: []string{"UpdateTime"}, Check: locationPricing},
 		{Name: "DeleteGeofenceCollection", Kind: Delete, Resource: "geofenceCollection", Lookup: "CollectionName"},
+		{Name: "PutGeofence", Kind: Native, Handle: locationPutGeofence},
+		{Name: "BatchPutGeofence", Kind: Native, Handle: locationBatchPutGeofence},
+		{Name: "GetGeofence", Kind: Native, Handle: locationGetGeofence},
+		{Name: "ListGeofences", Kind: Native, Handle: locationListGeofences},
+		{Name: "BatchDeleteGeofence", Kind: Native, Handle: locationBatchDeleteGeofence},
+		{Name: "BatchEvaluateGeofences", Kind: Native, Handle: locationBatchEvaluateGeofences},
+		{Name: "BatchUpdateDevicePosition", Kind: Native, Handle: locationBatchUpdateDevicePosition},
+		{Name: "GetDevicePosition", Kind: Native, Handle: locationGetDevicePosition},
+		{Name: "BatchGetDevicePosition", Kind: Native, Handle: locationBatchGetDevicePosition},
+		{Name: "GetDevicePositionHistory", Kind: Native, Handle: locationGetDevicePositionHistory},
+		{Name: "ListDevicePositions", Kind: Native, Handle: locationListDevicePositions},
+		{Name: "BatchDeleteDevicePositionHistory", Kind: Native, Handle: locationBatchDeleteDevicePositionHistory},
+		{Name: "AssociateTrackerConsumer", Kind: Native, Handle: locationAssociateTrackerConsumer},
+		{Name: "DisassociateTrackerConsumer", Kind: Native, Handle: locationDisassociateTrackerConsumer},
+		{Name: "ListTrackerConsumers", Kind: Native, Handle: locationListTrackerConsumers},
 		{Name: "TagResource", Kind: Tag, Lookup: "ResourceArn"},
 		{Name: "UntagResource", Kind: Untag, Lookup: "ResourceArn"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "ResourceArn"},
 	},
 	Bounds: []string{
-		"Maps, place indexes, route calculators, trackers and geofence collections are configuration metadata: no map tile, style, glyph, sprite, geocode, place, route, matrix, device position or geofence evaluation is produced, no data provider is contacted, and KMS keys are stored without checks. GetMapTile, SearchPlaceIndexForText, CalculateRoute, BatchUpdateDevicePosition, PutGeofence and the other data-plane APIs return UnknownOperationException with HTTP 501.",
-		"Map styles must name the Esri, HERE, Grab or Open Data provider, which is reported as DataSource; place indexes and route calculators accept the Esri, Grab and Here data sources. PricingPlan is no longer used: it is reported as RequestBasedUsage, the only value accepted. UpdateMap refuses ConfigurationUpdate. Geofence collections hold no geofences, so GeofenceCount stays 0.",
-		"API keys and tracker consumers are not implemented. SDK clients must disable host-prefix injection (botocore inject_host_prefix=False) because the official cp.maps., cp.places., cp.routes., cp.tracking. and cp.geofencing. host prefixes cannot address the loopback endpoint.",
+		"Maps, place indexes and route calculators are configuration metadata: no map tile, style descriptor, glyph, sprite, geocode, place, route or route matrix is produced, because that needs map data from Esri, HERE, Grab or Open Data that the simulator does not have; no data provider is contacted and KMS keys are stored without checks. GetMapTile, GetMapStyleDescriptor, GetMapGlyphs, GetMapSprites, SearchPlaceIndexForText, SearchPlaceIndexForPosition, SearchPlaceIndexForSuggestions, GetPlace, CalculateRoute and CalculateRouteMatrix return UnknownOperationException with HTTP 501, as do ForecastGeofenceEvents, VerifyDevicePosition and the API key operations.",
+		"Map styles must name the Esri, HERE, Grab or Open Data provider, which is reported as DataSource; place indexes and route calculators accept the Esri, Grab and Here data sources. PricingPlan is no longer used: it is reported as RequestBasedUsage, the only value accepted. UpdateMap refuses ConfigurationUpdate. Resource quotas follow the Amazon Location quotas page: 40 maps, 40 place indexes, 40 route calculators, 500 trackers and 1,500 geofence collections per Region (ServiceQuotaExceededException). A create that carries Tags is also authorized as geo:TagResource on the new resource.",
+		"Geofences are stored natively: PutGeofence, BatchPutGeofence (up to 10 entries, each refused alone as ValidationError), GetGeofence (Status ACTIVE, geometry as stored), ListGeofences (ordered by GeofenceId, MaxResults 1-100, default 100, NextToken) and BatchDeleteGeofence (ResourceNotFoundError for a missing ID); DescribeGeofenceCollection reports GeofenceCount. Polygon and MultiPolygon follow the documented rules (closed rings of 4 or more vertices, counter-clockwise exterior and clockwise interior rings, no ring that touches, crosses or intersects itself, interior rings inside the exterior and not nested, at most 1,000 vertices, at most 5 crossing edges per MultiPolygon edge) and Circle a radius above 0 and up to 100,000 m; positions must be WGS 84 longitude -180..180 and latitude -90..90. Geobuf is refused with ValidationException because the simulator does not decode it. The 50,000 geofences per collection quota and the simulator's 16 MiB budget of stored geometry and properties per team answer ValidationException.",
+		"Evaluation is local: a polygon holds a position on or inside its exterior ring and outside its holes, tested in the plane of longitude and latitude degrees; a circle holds a position whose haversine distance on a 6,371,008.8 m sphere is at most its radius. These are the simulator's rules; AWS does not document its own. BatchEvaluateGeofences and BatchUpdateDevicePosition on a tracker linked by AssociateTrackerConsumer compare the geofences that hold a position with those the device was last observed within, kept for 30 days after its most recent update, and record an EXIT for each geofence left and an ENTER for each geofence entered; a geofence deleted since is forgotten without an event. Events are not published to EventBridge (the simulator routes only custom event buses): they are kept in the documented EventBridge event shape, the last 1,000 per Region, and listed newest first (at most 100) at /_simulator/v1/location/{region}/events for the team operator. A tracker with EventBridgeEnabled also records a Location Device Position Event for each stored position.",
+		"Device positions are stored natively for 30 days after receipt, evaluated on read against the engine clock: BatchUpdateDevicePosition (up to 10 updates), GetDevicePosition, BatchGetDevicePosition (ResourceNotFoundError for a device without a position), GetDevicePositionHistory (default window the 24 hours before the request, ordered by SampleTime, MaxResults 1-100, default 100), ListDevicePositions (each device's latest position ordered by DeviceId, optional FilterGeometry polygon of 4 to 1,000 vertices) and BatchDeleteDevicePositionHistory. PositionFiltering is applied as documented: TimeBased evaluates every update and stores a position only when no retained position of the device lies within 30 seconds of its SampleTime; DistanceBased ignores a move under 30 m and AccuracyBased a move under the sum of both horizontal accuracies (default 0), measured from the device's latest retained position. The simulator retains at most 10,000 positions per tracker and tracks geofence membership of at most 10,000 devices per collection; an update beyond either is reported as a ValidationError entry and changes nothing. ListDevicePositions models no ResourceNotFoundException, so a missing tracker answers ValidationException.",
+		"AssociateTrackerConsumer links a geofence collection of the same Region and account (ValidationException otherwise, ResourceNotFoundException when it does not exist, ConflictException when already linked) to at most 5 collections per tracker (ServiceQuotaExceededException); ListTrackerConsumers pages by collection ARN and DisassociateTrackerConsumer answers ResourceNotFoundException for a collection that is not linked. Deleting a tracker or a collection deletes its positions, geofences, membership and links. SDK clients must disable host-prefix injection (botocore inject_host_prefix=False) because the official cp.maps., cp.places., cp.routes., cp.tracking., cp.geofencing., tracking. and geofencing. host prefixes cannot address the loopback endpoint.",
 	},
 }
 
