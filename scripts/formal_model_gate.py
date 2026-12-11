@@ -8690,6 +8690,7 @@ REQUIRED_SOURCE_SCOPES['ImageBuilderLifecycle'] = {
     'formal/ImageBuilderLifecycle.cfg',
     'test/e2e/catalog_fixtures/imagebuilder.json',
     'test/e2e/imagebuilder_build.py',
+    'test/e2e/imagebuilder_teams.py',
 }
 
 BASE_MODELS.add('VerifiedPermissionsDecision')
