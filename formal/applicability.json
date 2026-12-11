@@ -18,14 +18,14 @@
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "8c16162779e521a241a4f535be656131459afda855a30b8410233a887072a0a9",
+      "sha256": "027c9234f86830136fc14a1bdfc8f58401a3fcea0fd8a60a60081ec90886bd74",
       "disposition": "documentation",
       "reason": "Regenerated service table: the Security Hub row lists 27 bound operations and the new bounds.",
       "models": []
     },
     {
       "path": "docs/aws-security-hub.md",
-      "sha256": "3eef9bbf3dbfff19a4435f3f4f9b312f421dc9ba967cbe0f11c30860cfbec397",
+      "sha256": "bf159c30d4dc0ba2e91611cd3b3e210473d20c39f53ef526decec2f3d96f3a8c",
       "disposition": "documentation",
       "reason": "New page: sources read, operations, rules, limits and what was not verified.",
       "models": []
@@ -1053,6 +1053,127 @@
       ]
     },
     {
+      "path": "internal/aws/catalog/openapi.go",
+      "sha256": "5176c7a1defea6dc4d0974a39303a4827f8973c613ce0b036d53420a8e6f0ade",
+      "disposition": "modeled",
+      "reason": "AWS Security Hub CSPM (#268): the served reference of Security Hub alone lists the HTTP status of every exception the model gives an operation (401, 409 and 429); no other service's reference changes.",
+      "models": [
+        {
+          "id": "CatalogResourceLifecycle",
+          "properties": [
+            "TypeOK",
+            "AuthorizationFirst",
+            "ReplayNoDuplicate",
+            "FailureFrame",
+            "PeerFrame",
+            "QuotaBound",
+            "UniqueNames",
+            "FreshIDs",
+            "StaleWriteRejected",
+            "GenerationAdvances",
+            "ChildGuard",
+            "TokenBinding",
+            "TokenOnce"
+          ],
+          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
+        },
+        {
+          "id": "Cloud9Memberships",
+          "properties": [
+            "TypeOK",
+            "Admission",
+            "RefusalFrame",
+            "OwnerIdentity",
+            "DurableIdentity",
+            "Cleanup",
+            "LiveOperations"
+          ],
+          "limits": "Finite abstraction of stored identities, admission, actor decision and atomic commits. Excludes SigV4, IAM policy parsing, wall-clock expiry, SQL, pagination, transport and browser behavior."
+        },
+        {
+          "id": "BedrockFoundationCatalog",
+          "properties": [
+            "AuthorityFirst",
+            "ActionResource",
+            "LocalInventory",
+            "IdentityFields",
+            "ReadOutcome",
+            "NoGeneration"
+          ],
+          "limits": "Checks the admitted identity projection, authorization target, rejection and absence of inference. It abstracts Go decoding, URL/ARN spelling, SQLite guardrails, IAM policy evaluation, process restart, SDK and browser rendering."
+        },
+        {
+          "id": "CloudMapHTTPRegistry",
+          "properties": [
+            "TypeOK",
+            "InvisibleStage",
+            "PeerIdentity",
+            "RegisteredState",
+            "AtomicReceipt",
+            "DiscoveryRevision",
+            "ScopedDiscovery",
+            "ParentDeletion",
+            "DelayedHealth"
+          ],
+          "limits": "Models service membership, namespace/service grants, cancellation, delayed custom health, revision and atomic operation records. SDK serialization, SQL execution, real-time scheduling, IAM parsing, UI and DNS are outside the abstraction."
+        },
+        {
+          "id": "OrganizationsMembership",
+          "properties": [
+            "TypeOK",
+            "RefusalAtomic",
+            "OtherTeamPreserved",
+            "ActualDirectory",
+            "CreationReceipt",
+            "NativeGeneration",
+            "OneCorrectParent",
+            "MembershipHistory",
+            "NoOrphanAttachments"
+          ],
+          "limits": "Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks."
+        },
+        {
+          "id": "OrganizationsSCP",
+          "properties": [
+            "TypeOK",
+            "MemberDecision",
+            "ManagementDecision",
+            "UnknownPrincipalDenied"
+          ],
+          "limits": "The model abstracts per-level policy sets to their combined per-action outcomes. It does not parse JSON, authenticate a principal or enforce other AWS services. Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks."
+        },
+        {
+          "id": "KinesisStreamRecords",
+          "properties": [
+            "TypeOK",
+            "BatchAgreement",
+            "IteratorAgreement",
+            "RestartKeepsPosition",
+            "RetentionAgreement",
+            "ScopedRecordView"
+          ],
+          "limits": "Models per-entry result ordering, typed authorization and transactional commit, correct record bytes, shard-specific iteration, stream deletion/recreation, stable authority on reopen, expiry and retention non-resurrection, and retirement of a mounted read result. MD5 ranges, HMAC, deadlines, numeric timestamps, SQLite storage and faults, SDK and wire schemas, browser settlement, IAM policy evaluation and actual physical quotas are checked separately. The finite write trial covers the prefix admitted at a count limit. A later small entry can still fit a byte budget after a larger entry is refused."
+        },
+        {
+          "id": "WellArchitectedMilestones",
+          "properties": [
+            "TypeOK",
+            "DeniedAtomic",
+            "PeerFrame",
+            "NoForeignRead",
+            "PublishedBeforeAttach",
+            "LiveSelection",
+            "FirstSnapshot",
+            "DistinctMilestones",
+            "CleanReassociation",
+            "Cleanup",
+            "PositiveOperations"
+          ],
+          "limits": "The model represents the successful operation sequence and refused local commits. SQLite constraints, actual IAM, risk expression parsing, concurrent interleavings within a team, paging, exact wire shapes, quotas, and restart require native or external client tests."
+        }
+      ]
+    },
+    {
       "path": "internal/aws/catalog/securityhub_controls_data.go",
       "sha256": "08d3ed0ac9559d2f002549ec97133bce5967150ab3a5aa548d4650aa60a8277b",
       "disposition": "modeled",
@@ -1078,7 +1199,7 @@
     },
     {
       "path": "internal/aws/catalog/securityhub_filters.go",
-      "sha256": "b98e5fd016b424cce9a262c1d19991200a85547bce81fb7592a216b3493de8f0",
+      "sha256": "ddea69381f45109faed5c0435dde2391d62cb3252b616d968789495861f29243",
       "disposition": "modeled",
       "reason": "AWS Security Hub CSPM hub, standards, controls, member records and findings (#268): native handlers over their own tables, tests, fixture, e2e script and the model itself.",
       "models": [
@@ -1102,7 +1223,7 @@
     },
     {
       "path": "internal/aws/catalog/securityhub_findings.go",
-      "sha256": "b23c428f817310b7edc38dc51203589c46bb9bab86e46b4182e7bbd8344d2e3d",
+      "sha256": "b9d86ee755aff1f056e103296470d08398f4a8efce8dcc7755d90d71cf3ef697",
       "disposition": "modeled",
       "reason": "AWS Security Hub CSPM hub, standards, controls, member records and findings (#268): native handlers over their own tables, tests, fixture, e2e script and the model itself.",
       "models": [
@@ -1126,7 +1247,7 @@
     },
     {
       "path": "internal/aws/catalog/securityhub_findings_test.go",
-      "sha256": "25f8763b6ee45755b5d2ad96507fb749639b8ca9c0829ad8cf3217ae5b6fcc5e",
+      "sha256": "4175b727c57fa9de33b8a40c234d80d3897fe106941ac1dae19d0f672984b071",
       "disposition": "modeled",
       "reason": "AWS Security Hub CSPM hub, standards, controls, member records and findings (#268): native handlers over their own tables, tests, fixture, e2e script and the model itself.",
       "models": [
@@ -1174,7 +1295,7 @@
     },
     {
       "path": "internal/aws/catalog/securityhub_state.go",
-      "sha256": "796768d7b17f279812d2a4420361dfe911b04408cd48bfe6fcbfdfb3ec466c01",
+      "sha256": "f55f21d6eea78e47422e7aafd726da64807247a7475cf0c090a6e702423741aa",
       "disposition": "modeled",
       "reason": "AWS Security Hub CSPM hub, standards, controls, member records and findings (#268): native handlers over their own tables, tests, fixture, e2e script and the model itself.",
       "models": [
@@ -1198,7 +1319,7 @@
     },
     {
       "path": "internal/aws/catalog/securityhub_test.go",
-      "sha256": "6a347481d8e10362a52e6aa39a48b62d43ce972262c517b7347186e5b8feac70",
+      "sha256": "41dac67aa77ce95761bfc0e46593c4e79689b0136b545d19e43d6fc7e62f3cca",
       "disposition": "modeled",
       "reason": "AWS Security Hub CSPM hub, standards, controls, member records and findings (#268): native handlers over their own tables, tests, fixture, e2e script and the model itself.",
       "models": [
@@ -1949,7 +2070,7 @@
     },
     {
       "path": "internal/aws/catalog/services_security.go",
-      "sha256": "09a7e3adf330b728aba7325510e9c24e3a72ac37e8ee970f8de9f228132037b0",
+      "sha256": "b47341e04b5a6e8355af116b304972fed2a36328fcdffe88775a2824d97b0031",
       "disposition": "modeled",
       "reason": "AWS Security Hub CSPM hub, standards, controls, member records and findings (#268): shared file changed only by the Security Hub binding, schema, selection, panel registration or regenerated bundle.",
       "models": [
@@ -2333,7 +2454,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/securityhub.json",
-      "sha256": "2a652d02b615aa80f99aa621a20903f672e3d248e2a9daa784edc4732ca90e30",
+      "sha256": "4ab73afbc8ce6fcc6dc602e910dbdfaaca21369512ef81fce32dc70e70dea96a",
       "disposition": "presentation",
       "reason": "Security Hub console panel, its helper and unit test, or the regenerated API reference of the service; they call the native API and hold no state of their own.",
       "models": []
