@@ -67,7 +67,8 @@ func detectiveCheckTags(input map[string]any) error {
 // detectiveEmail applies the official EmailAddress pattern
 // ^.+@(?:(?:(?!-)[A-Za-z0-9-]{1,62})?[A-Za-z0-9]{1}\.)+[A-Za-z]{2,63}$,
 // whose lookahead the engine cannot compile: a local part without a line
-// break, then labels of 1 to 63 letters, digits or hyphens that do not start
+// break (CR, LF, U+0085, U+2028 or U+2029, the characters a Java "." does
+// not match), then labels of 1 to 63 letters, digits or hyphens that do not start
 // with a hyphen and end with a letter or digit, then a top-level label of 2
 // to 63 letters. ASCII control characters are refused as well.
 func detectiveEmail(address string) bool {
@@ -78,8 +79,8 @@ func detectiveEmail(address string) bool {
 	// The pattern's "." excludes line breaks. The simulator also refuses the
 	// other ASCII control characters, U+0000 among them: an address is stored
 	// and compared as text.
-	for _, c := range []byte(address[:at]) {
-		if c < 0x20 || c == 0x7f {
+	for _, c := range address[:at] {
+		if c < 0x20 || c == 0x7f || c == 0x85 || c == 0x2028 || c == 0x2029 {
 			return false
 		}
 	}

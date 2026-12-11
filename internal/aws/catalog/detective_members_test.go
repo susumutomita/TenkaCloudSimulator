@@ -359,6 +359,12 @@ func TestDetectiveEmailAddressesFollowTheOfficialPattern(t *testing.T) {
 		"a\tb@example.test":                      false,
 		"a\x1fb@example.test":                    false,
 		"a\x7fb@example.test":                    false,
+		"a\u0085b@example.test":                  false,
+		"a\u2028b@example.test":                  false,
+		"a\u2029b@example.test":                  false,
+		"a\u0080b@example.test":                  true,
+		"a\u00a0b@example.test":                  true,
+		"a\u2027b\u202ac@example.test":           true,
 		"a b\u00e9@example.test":                 true,
 		"a@example.test\n":                       false,
 	} {
