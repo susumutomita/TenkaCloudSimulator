@@ -57073,7 +57073,9 @@
         "test/e2e/catalog_fixtures/kendra.json",
         "test/e2e/kendra_documents.py",
         "formal/KendraIndexDocuments.tla",
-        "formal/KendraIndexDocuments.cfg"
+        "formal/KendraIndexDocuments.cfg",
+        "internal/aws/catalog/kendra_faults_test.go",
+        "internal/aws/catalog/openapi_test.go"
       ],
       "mutants": [
         {

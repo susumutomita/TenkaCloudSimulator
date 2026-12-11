@@ -10475,4 +10475,6 @@ REQUIRED_SOURCE_SCOPES['KendraIndexDocuments'] = {
     'test/e2e/kendra_documents.py',
     'formal/KendraIndexDocuments.tla',
     'formal/KendraIndexDocuments.cfg',
+    'internal/aws/catalog/kendra_faults_test.go',
+    'internal/aws/catalog/openapi_test.go',
 }
