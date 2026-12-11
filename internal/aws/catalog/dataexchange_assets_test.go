@@ -7,10 +7,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"net/http/httptest"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -1342,5 +1344,110 @@ func TestDataExchangeReferenceRequiresTheRoutingHeader(t *testing.T) {
 	}
 	if seen != 19 {
 		t.Fatalf("bound operations in the reference: %d", seen)
+	}
+}
+
+// A client that goes away while StartJob is moving bytes (its HTTP deadline
+// expires, or it cancels the request) leaves nothing half-written: the import
+// stores no asset, the export removes the object it had already written, and
+// the job stays WAITING. A retry then completes the job exactly once. The
+// request runs through a real HTTP server, so the disconnect reaches the
+// handler as the request context, not as an injected error.
+func TestDataExchangeClientDisconnectDuringTransferWritesNothing(t *testing.T) {
+	for _, c := range []struct{ kind, client string }{
+		{"import", "deadline"}, {"import", "cancel"}, {"export", "deadline"}, {"export", "cancel"},
+	} {
+		t.Run(c.kind+"/"+c.client, func(t *testing.T) {
+			e := newDX(t)
+			f := e.fixture()
+			e.object("us-east-1", "src", "a", []byte("first"))
+			e.object("us-east-1", "src", "b", []byte("second"))
+			job := e.job(f.importDetails("a", "b"))
+			if c.kind == "export" {
+				e.ok("PATCH", "/v1/jobs/"+job, nil, 202)
+				var dests []map[string]any
+				for _, a := range e.assets(f) {
+					dests = append(dests, map[string]any{"AssetId": a["Id"], "Bucket": "dst", "Key": "out/" + str(a["Name"])})
+				}
+				job = e.job(f.exportDetails(dests...))
+			}
+			// The second read (import) or write (export) waits for the client to
+			// leave; the first one has already happened inside the transaction.
+			reached := make(chan struct{})
+			var calls atomic.Int32
+			hold := func(ctx context.Context) {
+				if calls.Add(1) == 2 {
+					close(reached)
+					// Bounded, so a handler that ignores the client fails the
+					// assertions below instead of hanging.
+					select {
+					case <-ctx.Done():
+					case <-time.After(5 * time.Second):
+					}
+				}
+			}
+			fake := dxFakeS3()
+			e.h.engine.cfg.DataExchangeS3 = &DataExchangeObjects{
+				Read: func(ctx context.Context, tx *sql.Tx, region, bucket, key string) ([]byte, error) {
+					if c.kind == "import" {
+						hold(ctx)
+					}
+					// The bridge does not watch the client: the engine must.
+					return fake.Read(context.Background(), tx, region, bucket, key)
+				},
+				Write: func(ctx context.Context, tx *sql.Tx, region, bucket, key string, data []byte) error {
+					if c.kind == "export" {
+						hold(ctx)
+					}
+					return fake.Write(context.Background(), tx, region, bucket, key, data)
+				},
+			}
+			before := e.dump()
+			server := httptest.NewServer(e.h.engine)
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			client := &http.Client{}
+			if c.client == "deadline" {
+				client.Timeout = 300 * time.Millisecond
+			} else {
+				go func() { <-reached; cancel() }()
+			}
+			req, err := http.NewRequestWithContext(ctx, "PATCH", server.URL+"/v1/jobs/"+job, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			sign(req, "dataexchange", "us-east-1")
+			resp, err := client.Do(req)
+			if err == nil {
+				resp.Body.Close()
+				t.Fatalf("the client received %d although it left during the transfer", resp.StatusCode)
+			}
+			<-reached
+			server.Close() // waits for the handler to return
+			if after := e.dump(); after != before {
+				t.Fatalf("a disconnected StartJob changed state:\n%s\n---\n%s", before, after)
+			}
+			if _, ok := e.read("us-east-1", "dst", "out/a"); ok {
+				t.Fatal("the export left the first object written")
+			}
+			if got := e.ok("GET", "/v1/jobs/"+job, nil, 200).body["State"]; got != "WAITING" {
+				t.Fatalf("state after disconnect %v", got)
+			}
+			e.h.engine.cfg.DataExchangeS3 = fake
+			e.ok("PATCH", "/v1/jobs/"+job, nil, 202)
+			if got := e.ok("GET", "/v1/jobs/"+job, nil, 200).body["State"]; got != "COMPLETED" {
+				t.Fatalf("retry state %v", got)
+			}
+			if assets := e.assets(f); len(assets) != 2 {
+				t.Fatalf("assets after retry %v", assets)
+			}
+			if c.kind == "export" {
+				for key, want := range map[string]string{"out/a": "first", "out/b": "second"} {
+					if data, ok := e.read("us-east-1", "dst", key); !ok || string(data) != want {
+						t.Fatalf("%s after retry: %q %v", key, data, ok)
+					}
+				}
+			}
+		})
 	}
 }
