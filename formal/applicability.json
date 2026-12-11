@@ -18,14 +18,14 @@
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "e1b3918591fe6e5b36f293cd3352c786fc8882960b57d96447766f0f6303abe1",
+      "sha256": "f4c23ff622e19ee66bc8751aa0bdc48e616f5a1504ce584dcc425cb6c0052fea",
       "disposition": "documentation",
       "reason": "Regenerated service table: the AWS CloudTrail row lists ten operations and the new bounds.",
       "models": []
     },
     {
       "path": "docs/aws-cloudtrail.md",
-      "sha256": "f55837255ef6d9167556d0b6151e340c627bd5f97c04e9eb5c059eb407c3cd77",
+      "sha256": "287212ad23c5ad4cca0727afa5330e4c659a6cc501fda9bf808655921d609a25",
       "disposition": "documentation",
       "reason": "New page: recorded events, LookupEvents rules, trail logging state, authorization and limits of AWS CloudTrail.",
       "models": []
@@ -106,7 +106,7 @@
     },
     {
       "path": "internal/aws/catalog/cloudtrail_events.go",
-      "sha256": "5f1feb259b0dc816fe17aebff760860f35889fc7e3b488e2e576bb67afad9c9a",
+      "sha256": "95587c580f86876fe949214b726ba19ae392d46c18a8fd53657bd04eaa45f9d0",
       "disposition": "modeled",
       "reason": "Implements, tests or generates the AWS CloudTrail event history and trail logging state checked by CloudTrailEventHistory (which requests store an event and in which Region, the per-Region bound, the Region and retention filters of a lookup, refused logging changes).",
       "models": [
@@ -129,7 +129,7 @@
     },
     {
       "path": "internal/aws/catalog/cloudtrail_events_test.go",
-      "sha256": "a18fcc3327bd3ad7916edfd8db9c72d9cae9b45799d3271a3ebc9037c83a7d8f",
+      "sha256": "aed0201db5e365b2805d6cf11aa0c06938d6f8b32bb1c8d46beacafa6f72e36a",
       "disposition": "modeled",
       "reason": "Implements, tests or generates the AWS CloudTrail event history and trail logging state checked by CloudTrailEventHistory (which requests store an event and in which Region, the per-Region bound, the Region and retention filters of a lookup, refused logging changes).",
       "models": [
@@ -152,9 +152,9 @@
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "ab6c58961075615a70cadeca70e8342e9abb13519fb39ef27541da5724316955",
+      "sha256": "7d8c0fa439074cb301866933e18ab0b116150baafc216380f06e1c6dcced3d82",
       "disposition": "modeled",
-      "reason": "Adds the CloudTrailEventHistory configuration switch, creates the event table when AWS CloudTrail is bound and wraps the response of an executed request so its event is stored; no other service path changes.",
+      "reason": "Adds the CloudTrailEventHistory configuration switch and the per-Region counter of events stored since the last pruning, creates the event table when AWS CloudTrail is bound, wraps the response of an executed request so its event is stored, and gives a refused LookupEvents input the exception the API reference names; no other service path changes.",
       "models": [
         {
           "id": "CatalogResourceLifecycle",
@@ -1846,7 +1846,7 @@
     },
     {
       "path": "internal/aws/catalog/services_management.go",
-      "sha256": "99588ff8c23c21d552e9843683b02fd3930f5191631762f90691a904c45a7fe6",
+      "sha256": "61092266e8d05608290d768af17759176cbae0123708aa2be8cbff1c40e99d9a",
       "disposition": "modeled",
       "reason": "Implements, tests or generates the AWS CloudTrail event history and trail logging state checked by CloudTrailEventHistory (which requests store an event and in which Region, the per-Region bound, the Region and retention filters of a lookup, refused logging changes).",
       "models": [
@@ -1924,7 +1924,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/cloudtrail.json",
-      "sha256": "16d77c656c38ddec799e8baa37b3193486e0ec8b26a24eb59cae5d770bd357d3",
+      "sha256": "6e4097a62e27012999bb7bce56e9d2d61c0abf941041946e2bab2bd97744654e",
       "disposition": "presentation",
       "reason": "Generated local API reference for AWS CloudTrail with the four new operations.",
       "models": []
@@ -3574,7 +3574,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "dfbc401c7612ee0a624cdd2c6240e1bae991c917b12c12c46bc8e08d88fedfe1",
+      "sha256": "7d737b6a1b1da84727211dae9905a6d25faab6c1affe8a5305f3c20151db9d97",
       "disposition": "modeled",
       "reason": "Generated console bundle with the CloudTrail event history and logging state panels.",
       "models": [
@@ -4903,7 +4903,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "2aee407fef705755df76ac4ea2d36a9e6bef9c2a2b8d12430f5ca7298227e9fe",
+      "sha256": "5af30170bcc876c8573579207b28eba59cb743fa1b83d14118ee6290e671621b",
       "disposition": "modeled",
       "reason": "Generated digest of the rebuilt console bundle.",
       "models": [
@@ -5443,7 +5443,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "cc81396d71f0568f53259873c681262ed0f87e35912f3ba1a4057fcd1cdb9718",
+      "sha256": "d1f0b4062d869a5b89db32268db6a144486bdf2d9681622c759a0b8f261256d5",
       "disposition": "modeled",
       "reason": "Generated input list of the rebuilt console bundle with the two new CloudTrail sources.",
       "models": [
@@ -5997,7 +5997,7 @@
     },
     {
       "path": "tools/console/src/cloudtrail-events.mjs",
-      "sha256": "8dac7e2f70df8b9b0b1a4f1bfb64cb232a1ae5e1a5d2556f8c9c3bcfd651bd34",
+      "sha256": "8c0cc21670df9c3a043eb9030c18328802bcdfd6524f23621396d5cda0a633af",
       "disposition": "presentation",
       "reason": "Pure helpers and request state of the CloudTrail event history and logging state panels.",
       "models": []
@@ -6011,7 +6011,7 @@
     },
     {
       "path": "tools/console/test/cloudtrail-events.test.mjs",
-      "sha256": "7abd7da55734e0a5a9ef93fef8ea913b9ca1db989e8e2dde317125253d874ffb",
+      "sha256": "4c409d63940d83685619407a8a1302a850b300b2ddf64c71e8897ab0c48b849a",
       "disposition": "presentation",
       "reason": "Unit test of the CloudTrail event history and logging state console helpers: lookup input, response validation, page tokens, stale responses and an empty success body.",
       "models": []
