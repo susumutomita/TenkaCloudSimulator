@@ -1429,6 +1429,13 @@
           "limits": "The finite model checks that the lifecycle status is computed from the clock and never regresses, that cancellation is final and refused for a finished image, that deletion needs a finished image, that disabled tests are skipped and that a cancel or delete changes only the image it addressed. It does not model pipeline or infrastructure configuration updates: their replacement, reference checks, client tokens and refusal of concurrent changes are covered by native tests, not by this model. It does not model output resources: that no AMI or container is ever reported is covered by native tests, not by this model. It abstracts the HTTP wire, the component document check, SQLite, IAM and the console, which native tests, SDK clients and the e2e script exercise."
         }
       ]
+    },
+    {
+      "path": "tools/console/test/image-builder-definitions.test.mjs",
+      "sha256": "52e9b3977f69d27b9d59f526514bf70d6dd26b31cdfdeeb19aef2ef41762158b",
+      "disposition": "presentation",
+      "reason": "#106: The console test reads the Image Builder binding and pins its bound operation count; it is 40 now that UpdateImagePipeline and UpdateInfrastructureConfiguration are bound. The panel itself is unchanged.",
+      "models": []
     }
   ]
 }
