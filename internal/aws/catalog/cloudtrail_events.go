@@ -215,15 +215,17 @@ const (
 )
 
 // cloudTrailPruneDue counts the events stored in a Region since the last
-// pruning by this process and reports every cloudTrailPruneInterval-th one.
+// pruning and reports the first event this process stores in the Region and
+// every cloudTrailPruneInterval-th one after it. The count lives in memory, so
+// pruning on the first event keeps the bound across restarts.
 func (e *Engine) cloudTrailPruneDue(region string) bool {
 	e.cloudTrailMu.Lock()
 	defer e.cloudTrailMu.Unlock()
 	if e.cloudTrailStored == nil {
 		e.cloudTrailStored = map[string]int{}
 	}
-	e.cloudTrailStored[region]++
-	if e.cloudTrailStored[region] < cloudTrailPruneInterval {
+	if stored, counted := e.cloudTrailStored[region]; counted && stored+1 < cloudTrailPruneInterval {
+		e.cloudTrailStored[region] = stored + 1
 		return false
 	}
 	e.cloudTrailStored[region] = 0

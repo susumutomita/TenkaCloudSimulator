@@ -459,8 +459,9 @@ func TestCloudTrailEventsAreIsolatedByRegionAndBounded(t *testing.T) {
 		t.Fatalf("us-east-1 %v", virginia)
 	}
 
-	// The per-Region bound is enforced every cloudTrailPruneInterval stored
-	// events of that Region and removes its oldest events only.
+	// The per-Region bound is enforced on the first event this engine stores
+	// in a Region and every cloudTrailPruneInterval stored events after it, and
+	// removes the Region's oldest events only.
 	inject(t, h.db, fmt.Sprintf(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<%d)
 		INSERT INTO aws_cloudtrail_events(region,event_id,event_s,source,name,read_only,username,access_key,record)
 		SELECT 'us-east-1','bulk-'||i,%d,'cloudtrail.amazonaws.com','ListTrails','true','simulator-admin','','{}' FROM n`, cloudTrailEventLimit, h.now.Unix()))
@@ -473,11 +474,13 @@ func TestCloudTrailEventsAreIsolatedByRegionAndBounded(t *testing.T) {
 		}
 		return
 	}
-	// This engine has stored two us-east-1 events so far; the next 253 only insert.
-	for i := 0; i < cloudTrailPruneInterval-3; i++ {
+	// This engine has stored two us-east-1 events so far, and the first one
+	// pruned; the next 254 only insert. The rows injected above were not
+	// stored by this engine, so the Region now holds one more than the bound.
+	for i := 0; i < cloudTrailPruneInterval-2; i++ {
 		expect(t, h.json1("cloudtrail", "ListTrails", map[string]any{}), 200, "")
 	}
-	if east, _, old := counts(); east != cloudTrailEventLimit+cloudTrailPruneInterval-1 || old != 3 {
+	if east, _, old := counts(); east != cloudTrailEventLimit+cloudTrailPruneInterval || old != 3 {
 		t.Fatalf("pruned before the interval: us-east-1 %d, oldest kept %d", east, old)
 	}
 	expect(t, h.json1("cloudtrail", "ListTrails", map[string]any{}), 200, "")
@@ -487,6 +490,33 @@ func TestCloudTrailEventsAreIsolatedByRegionAndBounded(t *testing.T) {
 	var newest string
 	if err := h.db.QueryRow("SELECT name FROM aws_cloudtrail_events WHERE region='us-east-1' ORDER BY seq DESC LIMIT 1").Scan(&newest); err != nil || newest != "ListTrails" {
 		t.Fatalf("newest %q %v", newest, err)
+	}
+}
+
+// The count of events since the last pruning lives in memory: a restarted
+// engine prunes on the first event it stores in a Region, so restarts never
+// let the history grow past the bound plus one interval.
+func TestCloudTrailPrunesOnTheFirstEventAfterARestart(t *testing.T) {
+	h := newTrailHarness(t, cloudTrail)
+	inject(t, h.db, fmt.Sprintf(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<%d)
+		INSERT INTO aws_cloudtrail_events(region,event_id,event_s,source,name,read_only,username,access_key,record)
+		SELECT 'us-east-1','bulk-'||i,%d,'cloudtrail.amazonaws.com','ListTrails','true','simulator-admin','','{}' FROM n`, cloudTrailEventLimit+1, h.now.Unix()))
+	for restart := 0; restart < 4; restart++ {
+		restarted, err := New(h.db, h.engine.cfg, []*Service{cloudTrail})
+		if err != nil {
+			t.Fatal(err)
+		}
+		h.engine = restarted
+		expect(t, h.json1("cloudtrail", "ListTrails", map[string]any{}), 200, "")
+		if rows := eventRows(t, h.db); rows != cloudTrailEventLimit {
+			t.Fatalf("restart %d: %d events after the first stored one, want %d", restart, rows, cloudTrailEventLimit)
+		}
+		for i := 0; i < 200; i++ {
+			expect(t, h.json1("cloudtrail", "ListTrails", map[string]any{}), 200, "")
+		}
+		if rows := eventRows(t, h.db); rows != cloudTrailEventLimit+200 {
+			t.Fatalf("restart %d: %d events, want %d", restart, rows, cloudTrailEventLimit+200)
+		}
 	}
 }
 

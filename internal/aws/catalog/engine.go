@@ -175,7 +175,8 @@ type Engine struct {
 	// cloudTrailEvents is set when AWS CloudTrail is bound and the composition
 	// asks for its event history: every executed catalog request then stores one event.
 	cloudTrailEvents bool
-	// cloudTrailStored counts, per Region, the events stored since the last pruning.
+	// cloudTrailStored counts, per Region, the events stored since the last
+	// pruning; a Region without an entry has stored none in this process.
 	cloudTrailMu     sync.Mutex
 	cloudTrailStored map[string]int
 }
