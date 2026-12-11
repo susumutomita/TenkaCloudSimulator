@@ -15,6 +15,10 @@ import (
 	"time"
 )
 
+// cbYear is the documented retention of build history, 1 year, counted as 365
+// days. It is spelled out here, not taken from the implementation.
+const cbYear = 365 * 24 * time.Hour
+
 const cbRole = "arn:aws:iam::000000000000:role/codebuild-service"
 
 type cbTest struct{ *harness }
@@ -823,7 +827,7 @@ func TestCodeBuildBuildHistoryIsRetainedForOneYear(t *testing.T) {
 	c.advance(30 * time.Second)
 	stopped := str(c.start("pj", nil)["id"])
 	expect(t, c.call("StopBuild", map[string]any{"id": stopped}), 200, "") // ends 30s after the first started
-	c.advance(30*time.Second + cbRetention - time.Millisecond)
+	c.advance(30*time.Second + cbYear - time.Millisecond)
 	// One millisecond before the year is over the first build is still there; the stopped one is gone.
 	ids := cbStrings(c.call("ListBuilds", map[string]any{}).body["ids"])
 	if !slices.Equal(ids, []string{old}) || c.get(old)["buildStatus"] != "SUCCEEDED" {
@@ -864,7 +868,7 @@ func TestCodeBuildBuildHistoryIsRetainedForOneYear(t *testing.T) {
 	if c.get(long)["buildStatus"] != "IN_PROGRESS" {
 		t.Fatal("still running")
 	}
-	c.advance(cbRetention)
+	c.advance(cbYear)
 	if got := c.get(long); got["buildStatus"] != "TIMED_OUT" {
 		t.Fatalf("retained until a year after its end: %v", got["buildStatus"])
 	}
@@ -1224,15 +1228,14 @@ func TestCodeBuildDamagedRowsAreReportedAndLeftAlone(t *testing.T) {
 			}
 		})
 	}
-	// A project row whose timeout no write could have stored.
+	// A project row whose timeout no write could have stored is refused by
+	// naming the member (TestCodeBuildStoredProjectTimeoutDefaultsAndDamage
+	// covers more values), not answered with an internal error.
 	c := newCBTest(t)
 	c.project("pj", cbSpec("build", "true"))
 	inject(t, c.db, `UPDATE aws_catalog_resources SET document=json_set(document,'$.timeoutInMinutes',1) WHERE name='pj'`)
 	before := c.dump()
-	expect(t, c.call("StartBuild", map[string]any{"projectName": "pj"}), 500, "")
-	inject(t, c.db, `UPDATE aws_catalog_resources SET document=json_remove(document,'$.timeoutInMinutes') WHERE name='pj'`)
-	expect(t, c.call("StartBuild", map[string]any{"projectName": "pj"}), 500, "")
-	inject(t, c.db, `UPDATE aws_catalog_resources SET document=json_set(document,'$.timeoutInMinutes',1) WHERE name='pj'`)
+	expect(t, c.call("StartBuild", map[string]any{"projectName": "pj"}), 400, "InvalidInputException")
 	if c.dump() != before {
 		t.Fatal("a damaged project must be left as it was")
 	}
@@ -1307,5 +1310,193 @@ func TestCodeBuildACanceledRequestChangesNothing(t *testing.T) {
 		if r := c.sendCtx(ctx, "us-east-1", op, input); r.status == 200 || c.dump() != before {
 			t.Fatalf("a canceled %s must not commit: %d", op, r.status)
 		}
+	}
+}
+
+func TestCodeBuildProjectServiceRoleNeedsPassRoleOnCreateAndUpdate(t *testing.T) {
+	other := "arn:aws:iam::000000000000:role/other"
+	projects := func(c *cbTest) string {
+		var out strings.Builder
+		rows, err := c.db.Query("SELECT document FROM aws_catalog_resources WHERE kind='project' ORDER BY arn")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var document string
+			if err := rows.Scan(&document); err != nil {
+				t.Fatal(err)
+			}
+			out.WriteString(document + "\n")
+		}
+		return out.String()
+	}
+	// passOnly allows every action, and iam:PassRole only on the named role.
+	passOnly := func(c *cbTest, role string) {
+		c.engine.cfg.Authorize = func(_ context.Context, _, action, resource string) (string, error) {
+			c.policy.calls = append(c.policy.calls, action+" "+resource)
+			if action == "iam:PassRole" && resource != role {
+				return "implicitDeny", nil
+			}
+			return "allowed", nil
+		}
+	}
+	t.Run("the role of a create and an update is checked before anything is stored", func(t *testing.T) {
+		c := newCBTest(t)
+		passOnly(c, cbRole)
+		c.project("pj", cbSpec("build", "true"))
+		if !slices.Contains(c.policy.calls, "iam:PassRole "+cbRole) {
+			t.Fatalf("CreateProject did not check iam:PassRole on the service role: %v", c.policy.calls)
+		}
+		before := projects(c)
+		denied := c.call("CreateProject", cbProject("qj", cbSpec("build", "true"), func(p map[string]any) { p["serviceRole"] = other }))
+		expect(t, denied, 403, "AccessDeniedException")
+		if denied.header.Get("X-Simulator-IAM-Decision") != "implicitDeny" || projects(c) != before {
+			t.Fatalf("a refused CreateProject stored a project: %s", denied.raw)
+		}
+		expect(t, c.call("UpdateProject", map[string]any{"name": "pj", "serviceRole": other}), 403, "AccessDeniedException")
+		expect(t, c.call("UpdateProject", map[string]any{"name": "pj", "serviceRole": "other"}), 403, "AccessDeniedException")
+		if projects(c) != before {
+			t.Fatal("a refused UpdateProject changed the project")
+		}
+		// An update that names no role passes no role; a role name is the account's role ARN.
+		c.policy.calls = nil
+		expect(t, c.call("UpdateProject", map[string]any{"name": "pj", "description": "d"}), 200, "")
+		for _, call := range c.policy.calls {
+			if strings.HasPrefix(call, "iam:PassRole") {
+				t.Fatalf("an update without serviceRole checked %s", call)
+			}
+		}
+		expect(t, c.call("UpdateProject", map[string]any{"name": "pj", "serviceRole": "codebuild-service"}), 200, "")
+		// StartBuild passes no role, because serviceRoleOverride is refused.
+		c.policy.calls = nil
+		c.start("pj", nil)
+		if slices.ContainsFunc(c.policy.calls, func(call string) bool { return strings.HasPrefix(call, "iam:PassRole") }) {
+			t.Fatalf("StartBuild checked iam:PassRole: %v", c.policy.calls)
+		}
+	})
+	t.Run("an explicit deny on the role wins", func(t *testing.T) {
+		c := newCBTest(t)
+		c.policy.deny["iam:PassRole "+cbRole] = true
+		denied := c.call("CreateProject", cbProject("pj", cbSpec("build", "true"), nil))
+		expect(t, denied, 403, "AccessDeniedException")
+		if denied.header.Get("X-Simulator-IAM-Decision") != "explicit-deny" || projects(c) != "" {
+			t.Fatalf("denial %q %s", denied.header.Get("X-Simulator-IAM-Decision"), projects(c))
+		}
+		expect(t, c.call("CreateProject", cbProject("pj", cbSpec("build", "true"), func(p map[string]any) { p["serviceRole"] = other })), 200, "")
+		before := projects(c)
+		expect(t, c.call("UpdateProject", map[string]any{"name": "pj", "serviceRole": cbRole}), 403, "AccessDeniedException")
+		if projects(c) != before {
+			t.Fatal("a refused UpdateProject changed the project")
+		}
+	})
+	t.Run("the codebuild action is still required", func(t *testing.T) {
+		c := newCBTest(t)
+		c.policy.deny["codebuild:CreateProject"] = true
+		expect(t, c.call("CreateProject", cbProject("pj", cbSpec("build", "true"), nil)), 403, "AccessDeniedException")
+		if projects(c) != "" {
+			t.Fatal("project stored")
+		}
+	})
+}
+
+func TestCodeBuildStoppedBuildStaysStoppedWhenTheClockStepsBack(t *testing.T) {
+	c := newCBTest(t)
+	c.project("pj", cbSpec("build", "sleep 100"))
+	id := str(c.start("pj", nil)["id"])
+	c.advance(10 * time.Second)
+	expect(t, c.call("StopBuild", map[string]any{"id": id}), 200, "")
+	stopped := c.get(id)
+	before := c.dump()
+	c.advance(-5 * time.Second)
+	again := c.call("StopBuild", map[string]any{"id": id})
+	expect(t, again, 200, "")
+	got := again.body["build"].(map[string]any)
+	if got["buildStatus"] != "STOPPED" || got["endTime"] != stopped["endTime"] || cbPhases(got) != cbPhases(stopped) || c.dump() != before {
+		t.Fatalf("a stop read behind the clock changed: %v %s", got["buildStatus"], cbPhases(got))
+	}
+	if read := c.get(id); read["buildStatus"] != "STOPPED" || read["buildComplete"] != true || cbPhases(read) != "SUBMITTED=SUCCEEDED(0) INSTALL=SUCCEEDED(0) PRE_BUILD=SUCCEEDED(0) BUILD=STOPPED(10) COMPLETED" {
+		t.Fatalf("BatchGetBuilds reads %v %s", read["buildStatus"], cbPhases(read))
+	}
+	// A stopped build is not running, so it is deletable and does not count against the limit.
+	expect(t, c.call("UpdateProject", map[string]any{"name": "pj", "concurrentBuildLimit": 1}), 200, "")
+	c.start("pj", nil)
+	if r := c.call("BatchDeleteBuilds", map[string]any{"ids": []any{id}}); fmt.Sprint(r.body["buildsDeleted"]) != "[arn:aws:codebuild:us-east-1:000000000000:build/"+id+"]" {
+		t.Fatalf("delete %s", r.raw)
+	}
+}
+
+func TestCodeBuildStartRefusesControlCharacters(t *testing.T) {
+	c := newCBTest(t)
+	c.project("pj", cbSpec("build", "true"))
+	before := c.dump()
+	for name, input := range map[string]map[string]any{
+		"idempotencyToken": {"idempotencyToken": "a\u0000b"},
+		"logsConfigOverride.cloudWatchLogs.groupName":  {"logsConfigOverride": map[string]any{"cloudWatchLogs": map[string]any{"status": "DISABLED", "groupName": "a\u0000b"}}},
+		"logsConfigOverride.cloudWatchLogs.streamName": {"logsConfigOverride": map[string]any{"cloudWatchLogs": map[string]any{"status": "DISABLED", "streamName": "a\u001fb"}}},
+		"buildspecOverride":                            {"buildspecOverride": cbSpec("build", "true") + "\u0000"},
+		"projectName":                                  {"projectName": "pj\u007f"},
+	} {
+		input["projectName"] = cmpOr(input["projectName"], "pj")
+		r := c.call("StartBuild", input)
+		expect(t, r, 400, "InvalidInputException")
+		if !strings.Contains(r.raw, name+" must not contain control characters") {
+			t.Fatalf("%s: %s", name, r.raw)
+		}
+	}
+	if c.dump() != before {
+		t.Fatal("a refused StartBuild stored something")
+	}
+	// Line breaks and tabs inside a buildspec are YAML, not control text.
+	c.start("pj", map[string]any{"buildspecOverride": "version: 0.2\r\nphases:\r\n  build:\r\n    commands:\r\n      - true\t\r\n"})
+}
+
+func cmpOr(value any, fallback string) any {
+	if value == nil {
+		return fallback
+	}
+	return value
+}
+
+func TestCodeBuildCommandsTrimOnlyAsciiSpaces(t *testing.T) {
+	c := newCBTest(t)
+	c.project("pj", cbSpec("build", "true"))
+	for _, command := range []string{"true ", " true", "sleep 1", "false　"} {
+		r := c.call("StartBuild", map[string]any{"projectName": "pj", "buildspecOverride": "version: 0.2\nphases:\n  build:\n    commands:\n      - \"" + command + "\"\n"})
+		expect(t, r, 400, "InvalidInputException")
+	}
+	build := c.start("pj", map[string]any{"buildspecOverride": "version: 0.2\nphases:\n  build:\n    commands:\n      - \"  false  \"\n"})
+	if build["buildStatus"] != "FAILED" || !strings.Contains(fmt.Sprint(build["phases"]), "Error while executing command: false. Reason") {
+		t.Fatalf("spaces around a command %v %v", build["buildStatus"], build["phases"])
+	}
+}
+
+func TestCodeBuildStoredProjectTimeoutDefaultsAndDamage(t *testing.T) {
+	c := newCBTest(t)
+	c.project("pj", cbSpec("build", "true"))
+	set := func(value string) {
+		query := "UPDATE aws_catalog_resources SET document=json_remove(document,'$.timeoutInMinutes') WHERE kind='project'"
+		if value != "" {
+			query = "UPDATE aws_catalog_resources SET document=json_set(document,'$.timeoutInMinutes'," + value + ") WHERE kind='project'"
+		}
+		if _, err := c.db.Exec(query); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Without a stored timeout the documented default of 60 minutes applies.
+	set("")
+	if build := c.start("pj", nil); build["timeoutInMinutes"] != json.Number("60") {
+		t.Fatalf("default timeout %v", build["timeoutInMinutes"])
+	}
+	for _, damaged := range []string{"4", "2161", "7.5", "'x'"} {
+		set(damaged)
+		before := c.dump()
+		r := c.call("StartBuild", map[string]any{"projectName": "pj"})
+		expect(t, r, 400, "InvalidInputException")
+		if !strings.Contains(r.raw, "timeoutInMinutes") || c.dump() != before {
+			t.Fatalf("%s: %s", damaged, r.raw)
+		}
+		// An override still runs the build.
+		c.start("pj", map[string]any{"timeoutInMinutesOverride": 5})
 	}
 }

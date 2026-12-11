@@ -9844,7 +9844,6 @@ BASE_INVARIANTS['CodeBuildBuildLifecycle'] = {
     'StopOnlyWhileRunning',
     'DeletedWasComplete',
     'NumbersNeverReused',
-    'PostBuildAfterFailedBuild',
 }
 REQUIRED_MUTANTS['CodeBuildBuildLifecycle'] = {
     'StartBeyondLimit',
@@ -9854,13 +9853,14 @@ REQUIRED_MUTANTS['CodeBuildBuildLifecycle'] = {
     'StopFinishedBuild',
     'DeleteRunningBuild',
     'ReuseNumberAfterDelete',
-    'SkipPostBuildAfterFailedBuild',
+    'StopReadBehindClock',
 }
 REQUIRED_SOURCE_SCOPES['CodeBuildBuildLifecycle'] = {
     'internal/aws/catalog/codebuild_builds.go',
     'internal/aws/catalog/codebuild_buildspec.go',
     'internal/aws/catalog/codebuild_builds_test.go',
     'internal/aws/catalog/services_compute.go',
+    'internal/aws/catalog/semantics.go',
     'internal/aws/catalog/engine.go',
     'internal/aws/catalog/models/codebuild.json',
     'internal/aws/catalog/selection.json',

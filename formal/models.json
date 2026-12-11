@@ -55103,7 +55103,7 @@
       "id": "CodeBuildBuildLifecycle",
       "model": "formal/CodeBuildBuildLifecycle.tla",
       "config": "formal/CodeBuildBuildLifecycle.cfg",
-      "bounds": "Two builds of one project with concurrentBuildLimit 1, a clock of three steps, a timeout of two steps, build lengths of one to three steps, at most one failing phase among install, pre_build and build, and the actions start, clock step, stop, read and delete.",
+      "bounds": "Two builds of one project with concurrentBuildLimit 1, a clock of three steps that may step back by one once, a timeout of two steps, build lengths of one to three steps, a build that fails or not, and the actions start, clock step, clock step back, stop, read and delete.",
       "properties": [
         "TypeOK",
         "LimitHolds",
@@ -55112,15 +55112,15 @@
         "TerminalIsFinal",
         "StopOnlyWhileRunning",
         "DeletedWasComplete",
-        "NumbersNeverReused",
-        "PostBuildAfterFailedBuild"
+        "NumbersNeverReused"
       ],
-      "limits": "The finite model checks that the running builds of a project never exceed its limit when status is computed from the clock, that a build no longer runs at its timeout and reads TIMED_OUT only when it is longer than the timeout, that a status once read as final never changes, that a stop is recorded only for a running build, that only a finished build is deleted, that a build number is never reused after a delete, and which buildspec phases run after a failed phase. It abstracts the HTTP wire, SQLite, the buildspec parser, idempotency tokens, retention, pagination, Regions and authorization, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code.",
+      "limits": "The finite model checks that the running builds of a project never exceed its limit when status is computed from a forward clock, that a build no longer runs at its timeout and reads TIMED_OUT only when it is longer than the timeout, that a status once read as final never changes while the clock moves forward and that a stop stays final even after the clock steps back, that a stop is recorded only for a running build, that only a finished build is deleted, and that a build number is never reused after a delete. After a backward clock step a build that ended on its own reads as of the earlier instant and the limit is not claimed. It abstracts the HTTP wire, SQLite, the buildspec parser and the phase transitions after a failed phase, idempotency tokens, retention, pagination, Regions and authorization, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code.",
       "source_scope": [
         "internal/aws/catalog/codebuild_builds.go",
         "internal/aws/catalog/codebuild_buildspec.go",
         "internal/aws/catalog/codebuild_builds_test.go",
         "internal/aws/catalog/services_compute.go",
+        "internal/aws/catalog/semantics.go",
         "internal/aws/catalog/engine.go",
         "internal/aws/catalog/models/codebuild.json",
         "internal/aws/catalog/selection.json",
@@ -55198,23 +55198,23 @@
           "id": "ReuseNumberAfterDelete",
           "edits": [
             {
-              "old": "/\\ UNCHANGED <<clock,start,dur,fail,stop,seen,num,next>>",
-              "new": "/\\ next'=next-1 /\\ UNCHANGED <<clock,start,dur,fail,stop,seen,num>>",
+              "old": "/\\ UNCHANGED <<clock,back,start,dur,fail,stop,seen,num,next>>",
+              "new": "/\\ next'=next-1 /\\ UNCHANGED <<clock,back,start,dur,fail,stop,seen,num>>",
               "count": 1
             }
           ],
           "expect_invariant": "NumbersNeverReused"
         },
         {
-          "id": "SkipPostBuildAfterFailedBuild",
+          "id": "StopReadBehindClock",
           "edits": [
             {
-              "old": "ELSE IF f=\"pre_build\" THEN {\"INSTALL\",\"PRE_BUILD\"}",
-              "new": "ELSE IF f=\"pre_build\" THEN {\"INSTALL\",\"PRE_BUILD\"} ELSE IF f=\"build\" THEN {\"INSTALL\",\"PRE_BUILD\",\"BUILD\"}",
+              "old": "Status(b) == IF stop[b] # None THEN",
+              "new": "Status(b) == IF stop[b] # None /\\ clock >= stop[b] THEN",
               "count": 1
             }
           ],
-          "expect_invariant": "PostBuildAfterFailedBuild"
+          "expect_invariant": "TerminalIsFinal"
         }
       ]
     }

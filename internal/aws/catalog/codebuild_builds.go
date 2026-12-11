@@ -93,7 +93,63 @@ func cbProjectMerged(document, supplied map[string]any) error {
 	return nil
 }
 
-// cbStartCheck refuses every StartBuild member the fixture would ignore.
+// cbPassRole requires iam:PassRole on the serviceRole a project is created or
+// updated with, as the service authorization reference lists it as a dependent
+// action of CreateProject and UpdateProject (condition iam:PassedToService
+// codebuild.amazonaws.com, which the simulator does not evaluate). It runs
+// before any write and outside the store transaction.
+func (q *request) cbPassRole() error {
+	role := dataText(q.input["serviceRole"])
+	if role == "" {
+		return nil
+	}
+	if !strings.HasPrefix(role, "arn:") {
+		role = "arn:aws:iam::" + q.e.cfg.Account + ":role/" + role
+	}
+	return q.authorizeAction("iam:PassRole", role)
+}
+
+// cbControl reports whether a text holds a control character. A buildspec
+// may hold line breaks and tabs; no other StartBuild text may.
+func cbControl(text string, buildspec bool) bool {
+	for _, r := range text {
+		if buildspec && (r == '\n' || r == '\r' || r == '\t') {
+			continue
+		}
+		if r < 0x20 || r == 0x7f {
+			return true
+		}
+	}
+	return false
+}
+
+// cbControlMember names the first member below value whose text holds a
+// control character. The accepted StartBuild members hold only text and
+// structures of text (logsConfigOverride).
+func cbControlMember(path string, value any) string {
+	switch v := value.(type) {
+	case string:
+		if cbControl(v, path == "buildspecOverride") {
+			return path
+		}
+	case map[string]any:
+		keys := make([]string, 0, len(v))
+		for key := range v {
+			keys = append(keys, key)
+		}
+		sort.Strings(keys)
+		for _, key := range keys {
+			if found := cbControlMember(path+"."+key, v[key]); found != "" {
+				return found
+			}
+		}
+	}
+	// No accepted StartBuild member holds a list.
+	return ""
+}
+
+// cbStartCheck refuses every StartBuild member the fixture would ignore, and
+// text with control characters, which nothing stores.
 func cbStartCheck(input map[string]any) error {
 	var unsupported []string
 	for member := range input {
@@ -104,6 +160,11 @@ func cbStartCheck(input map[string]any) error {
 	if len(unsupported) > 0 {
 		sort.Strings(unsupported)
 		return cbInvalid("%s is not supported by the simulator: a build runs the project's inline buildspec, and only buildspecOverride, timeoutInMinutesOverride, logsConfigOverride and idempotencyToken change one build.", strings.Join(unsupported, ", "))
+	}
+	for _, member := range cbStartMembers {
+		if found := cbControlMember(member, input[member]); found != "" {
+			return cbInvalid("%s must not contain control characters.", found)
+		}
 	}
 	return nil
 }
@@ -331,13 +392,17 @@ func cbFixture(project, input map[string]any) (*cbSettings, error) {
 		return refuse("the buildspec", "is outside what the simulator runs: "+err.Error())
 	}
 	settings := &cbSettings{plan: plan}
-	timeout, ok := Number(project["timeoutInMinutes"])
+	// The documented default is 60 minutes; the model bounds the timeout to
+	// 5..2160 minutes on every write, so only a damaged row is outside it.
+	timeout, ok := float64(60), true
+	if stored, set := project["timeoutInMinutes"]; set {
+		timeout, ok = Number(stored)
+	}
 	if override, sent := input["timeoutInMinutesOverride"]; sent {
 		timeout, ok = Number(override)
 	}
-	// The model bounds the timeout to 5..2160 minutes on every write.
-	if settings.timeout = int64(timeout); !ok || settings.timeout < 5 || settings.timeout > 2160 {
-		return nil, errors.New("stored CodeBuild project has no valid timeoutInMinutes")
+	if settings.timeout = int64(timeout); !ok || float64(settings.timeout) != timeout || settings.timeout < 5 || settings.timeout > 2160 {
+		return refuse("timeoutInMinutes", "is stored outside 5 to 2160 minutes; update the project with a valid timeout")
 	}
 	if limit, set := project["concurrentBuildLimit"]; set {
 		n, _ := Number(limit)

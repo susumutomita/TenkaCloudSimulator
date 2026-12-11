@@ -162,7 +162,7 @@ func cbParsePhases(node *yaml.Node) (cbPlan, error) {
 			}
 			plan[index].Seconds += seconds
 			if failed {
-				plan[index].Failed = strings.TrimSpace(command.Value)
+				plan[index].Failed = strings.Trim(command.Value, " ")
 			}
 		}
 	}
@@ -172,7 +172,9 @@ func cbParsePhases(node *yaml.Node) (cbPlan, error) {
 // cbCommand interprets one command: the seconds it takes and whether it
 // exits with a status other than zero.
 func cbCommand(text string) (int64, bool, error) {
-	command := strings.TrimSpace(text)
+	// Only ASCII spaces around a command are dropped; any other white space
+	// (a tab, a no-break space) leaves a command the simulator does not run.
+	command := strings.Trim(text, " ")
 	switch {
 	case command == "true":
 		return 0, false, nil
@@ -247,6 +249,11 @@ func cbTimeline(start int64, plan cbPlan, timeoutMinutes, stop, now int64) cbVie
 	}
 	if stop >= 0 && stop < end {
 		end, cut = stop, "STOPPED"
+	}
+	if cut == "STOPPED" {
+		// A recorded stop is final: an engine clock that stepped back
+		// behind the stop still reads the build as stopped.
+		now = max(now, stop)
 	}
 	view := cbView{complete: now >= end, end: end, status: "IN_PROGRESS", current: "COMPLETED"}
 	limit := min(now, end)

@@ -3,7 +3,8 @@
 Two teams (separate processes, databases and tokens) run the bounded build
 fixture in real time: a succeeding build, a failing one, a stop, a restart of
 the owning process, participant identities with allow, implicit deny and
-explicit deny, and cleanup. The five-minute minimum build timeout, the
+explicit deny (also on iam:PassRole for CreateProject and UpdateProject),
+and cleanup. The five-minute minimum build timeout, the
 one-year retention and the 1000-build cap are not waited for here; the Go
 tests drive them on the engine clock. No AWS account or network.
 
@@ -111,6 +112,22 @@ def main():
             assert [b['buildStatus'] for b in sdk.batch_get_builds(ids=[running['id'], done['id']])['builds']] == ['IN_PROGRESS', 'SUCCEEDED']
             own = builder.start_build(projectName='e2e-build', buildspecOverride=buildspec(build=['true']))['build']
             assert own['buildNumber'] == 5 and own['id'] in builder.list_builds_for_project(projectName='e2e-build')['ids']
+
+            # CreateProject and UpdateProject need iam:PassRole on the service role they name.
+            maker = participant(a, 'codebuild-maker', [
+                {'Effect': 'Allow', 'Action': ['codebuild:CreateProject', 'codebuild:UpdateProject', 'codebuild:DeleteProject'], 'Resource': '*'},
+                {'Effect': 'Allow', 'Action': 'iam:PassRole', 'Resource': 'arn:aws:iam::000000000000:role/codebuild-*'},
+                {'Effect': 'Deny', 'Action': 'iam:PassRole', 'Resource': 'arn:aws:iam::000000000000:role/codebuild-denied'}])
+            definition = {'source': {'type': 'NO_SOURCE', 'buildspec': buildspec(build=['true'])}, 'artifacts': {'type': 'NO_ARTIFACTS'},
+                          'environment': ENVIRONMENT, 'logsConfig': LOGS}
+            refused('AccessDeniedException', lambda: maker.create_project(name='e2e-pass', serviceRole='arn:aws:iam::000000000000:role/other', **definition), 403)
+            refused('AccessDeniedException', lambda: maker.create_project(name='e2e-pass', serviceRole='arn:aws:iam::000000000000:role/codebuild-denied', **definition), 403)
+            assert 'e2e-pass' not in sdk.list_projects()['projects']
+            assert maker.create_project(name='e2e-pass', serviceRole=ROLE, **definition)['project']['serviceRole'] == ROLE
+            refused('AccessDeniedException', lambda: maker.update_project(name='e2e-pass', serviceRole='codebuild-denied'), 403)
+            assert sdk.batch_get_projects(names=['e2e-pass'])['projects'][0]['serviceRole'] == ROLE
+            maker.update_project(name='e2e-pass', description='no role passed')
+            maker.delete_project(name='e2e-pass')
 
             stopped = sdk.stop_build(id=running['id'])['build']
             assert stopped['buildStatus'] == 'STOPPED' and stopped['buildComplete'] and phases(stopped)[3:] == [('BUILD', 'STOPPED'), ('COMPLETED', None)], phases(stopped)
