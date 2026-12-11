@@ -101,7 +101,7 @@ export function createController(request, region, notify = () => {}) {
   const state = {groups: [], truncated: false, groupsLoading: false, groupsError: '',
     selected: null, policies: [], policiesTruncated: false, policiesLoading: false, policiesError: '',
     writing: false, writeError: '', notice: ''};
-  let groupsRequest = null, policiesRequest = null, closed = false;
+  let groupsRequest = null, policiesRequest = null, closed = false, selection = 0;
   const publish = () => { if (!closed) notify({...state}); };
 
   async function loadPolicies() {
@@ -150,24 +150,27 @@ export function createController(request, region, notify = () => {}) {
 
   function select(name) {
     if (name === state.selected) return Promise.resolve();
-    state.selected = name || null;
+    state.selected = name || null; selection += 1;
     // What a write reported belongs to the selection it was made for.
     state.writeError = ''; state.notice = '';
     return loadPolicies();
   }
 
   // One write at a time. The write names the group it was started for; its
-  // outcome is reported in the write section only.
+  // outcome is reported in the write section only, and only while the
+  // selection it was started under is still the current one.
   async function write(action, input, done) {
     if (state.writing) return false;
+    const startedUnder = selection;
     state.writing = true; state.writeError = ''; state.notice = '';
     publish();
     let ok = false;
     try {
       await call(request, region, action, input);
-      state.notice = done; ok = true;
+      ok = true;
+      if (startedUnder === selection) state.notice = done;
     } catch (e) {
-      state.writeError = e.message;
+      if (startedUnder === selection) state.writeError = e.message;
     }
     state.writing = false;
     publish();

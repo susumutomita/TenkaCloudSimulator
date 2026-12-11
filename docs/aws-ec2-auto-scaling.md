@@ -102,7 +102,7 @@ Launch configuration rows of the previous release load unchanged and can be refe
 
 ## Console and verification
 
-Open **AWS service catalog** and select **Amazon EC2 Auto Scaling**. The groups panel lists every group (following `NextToken`), shows the scaling policies of the selected group, sets the desired capacity, executes a policy and creates a group. The group list, the policy list and the writes each show their own error; what a write reported is cleared when another group is selected. Launch configurations are managed in the generic table below it. Policies are created through the API.
+Open **AWS service catalog** and select **Amazon EC2 Auto Scaling**. The groups panel lists every group (following `NextToken`), shows the scaling policies of the selected group, sets the desired capacity, executes a policy and creates a group. The group list, the policy list and the writes each show their own error; what a write reported is cleared when another group is selected, and the outcome of a write that completes after another group was selected is not shown. Launch configurations are managed in the generic table below it. Policies are created through the API.
 
 - `go test ./internal/aws/catalog/ -run TestAutoScaling` covers the wire shapes, refusals, limits, cooldowns over several periods, restart, rows of the previous release, Region isolation, authorization, pagination tokens, concurrency and storage faults.
 - `test/e2e/catalog_fixtures/autoscaling.json` runs in the catalog fixture check with boto3 against the built binary, with two teams and a restart.

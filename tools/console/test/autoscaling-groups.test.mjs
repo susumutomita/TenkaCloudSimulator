@@ -289,3 +289,32 @@ test('the outcome of a write for one group is cleared when another group is sele
   assert.equal(c.state().notice, '');
   assert.equal(c.state().writeError, '');
 });
+
+test('the outcome of a write that completes after another group was selected is dropped', async () => {
+  const answers = [];
+  const {request} = server({DescribeAutoScalingGroups: () => reply(groupsPage(['a', 'b'])), DescribePolicies: () => reply(policiesPage([])),
+    SetDesiredCapacity: () => { const answer = deferred(); answers.push(answer); return answer.promise; }});
+  const c = createController(request, 'us-east-1');
+  await c.loadGroups();
+  await c.select('a');
+  // A failure for a that arrives once b is selected is not shown under b.
+  const failed = c.setDesired('9', true);
+  await c.select('b');
+  answers.shift().resolve(failure('ScalingActivityInProgress', 'cooling'));
+  assert.equal(await failed, false);
+  assert.equal(c.state().selected, 'b');
+  assert.equal(c.state().writeError, '');
+  assert.equal(c.state().writing, false);
+  // Nor is a success for b that arrives once a is selected again.
+  const done = c.setDesired('3', false);
+  await c.select('a');
+  answers.shift().resolve(reply(empty('SetDesiredCapacity')));
+  assert.equal(await done, true);
+  assert.equal(c.state().notice, '');
+  assert.equal(c.state().writeError, '');
+  // A write that completes under its own selection still reports.
+  const kept = c.setDesired('4', false);
+  answers.shift().resolve(failure('ScalingActivityInProgress', 'still cooling'));
+  assert.equal(await kept, false);
+  assert.equal(c.state().writeError, 'ScalingActivityInProgress: still cooling');
+});
