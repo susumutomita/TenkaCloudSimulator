@@ -18,14 +18,14 @@
     },
     {
       "path": "docs/aws-appconfig.md",
-      "sha256": "c5dd2a26d5741bb1ffed7dcec06bd808d7f9893deb386cfc1de3767dcd9f72cd",
+      "sha256": "7fc89cdaba46fdf44c818a2c7b17c1dd6c58781e6d29a8f56db34a94d1de5dde",
       "disposition": "documentation",
       "reason": "Documents hosted versions, validators, the clock-derived rollout schedule, authorization, limits and the refused data plane.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "b5db4ebe72be4eea61d219235d9afce404e16509b55caa95fde63c5eb96c5e02",
+      "sha256": "8aef7fe27412d37681cb74abe0d7fec2c4f78344688bf05938d9a0dcc0335e0d",
       "disposition": "documentation",
       "reason": "Regenerated service table with the nine added AppConfig operations and the new bounds.",
       "models": []
@@ -118,7 +118,7 @@
     },
     {
       "path": "internal/aws/catalog/appconfig_schema.go",
-      "sha256": "ae48d70232487eed3ec06c66d9e49249f4b72e6f4f053d560fda14e1e44c36e4",
+      "sha256": "6df888fe15d92a2377f11c7658e7d0482f3af7d87ed9e1e39bd3ada5a5c05f54",
       "disposition": "modeled",
       "reason": "Bounded JSON Schema subset used by ValidateConfiguration and StartDeployment; refusal of unsupported keywords keeps the validation outcome a pure function of the stored content.",
       "models": [
@@ -142,7 +142,7 @@
     },
     {
       "path": "internal/aws/catalog/appconfig_schema_test.go",
-      "sha256": "4057a56b02068a043e27214a1fe20564d43ea1a13eb8e85995b3ce8768990f8a",
+      "sha256": "a2f259dcd98dcc2271795a5f53462e7365450664be5dcebda7c391a807b8ee92",
       "disposition": "modeled",
       "reason": "Covers the JSON Schema subset, its refusals and the recursion bound.",
       "models": [
@@ -1332,7 +1332,7 @@
     },
     {
       "path": "internal/aws/catalog/services_management.go",
-      "sha256": "eafbcefd78c190e13818b5dc82a191c14c52adc369425b324d9c98854ec642b2",
+      "sha256": "b0aee25fae9ee6e8d2a4bfa67326489a1bfbfc80093326b2e0350b4524cb9cb2",
       "disposition": "modeled",
       "reason": "Binds the nine operations, derives environment state from the latest deployment and states the updated bounds.",
       "models": [
@@ -1381,7 +1381,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/appconfig.json",
-      "sha256": "8de10f78921b6ec659ef9622b2debc487ac88e145ff73a87d0ab1b0469e9789b",
+      "sha256": "c989a7f721bccc520fd27700e8134d5dd6baba8c65119d7bfeca7c8eee251b6a",
       "disposition": "modeled",
       "reason": "Regenerated API reference for the added operations.",
       "models": [
