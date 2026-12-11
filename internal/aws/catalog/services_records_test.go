@@ -261,8 +261,10 @@ func TestRDSClusterRefusesWhatItCannotStoreHonestly(t *testing.T) {
 
 func TestRDSRecordsLeaveRunningDatabaseOperationsUnbound(t *testing.T) {
 	h := newHarness(t, rds)
-	for _, action := range []string{"RebootDBInstance", "StartDBInstance", "StopDBInstance", "FailoverDBCluster", "RebootDBCluster", "StartDBCluster", "StopDBCluster",
-		"CreateDBSnapshot", "CreateDBClusterSnapshot", "RestoreDBInstanceFromDBSnapshot", "RestoreDBClusterFromSnapshot", "RestoreDBInstanceToPointInTime",
+	// StartDBCluster, StopDBCluster and the DB cluster snapshot operations are
+	// bound for DocumentDB (docdb_lifecycle_test.go).
+	for _, action := range []string{"RebootDBInstance", "StartDBInstance", "StopDBInstance", "FailoverDBCluster", "RebootDBCluster",
+		"CreateDBSnapshot", "RestoreDBInstanceFromDBSnapshot", "RestoreDBClusterFromSnapshot", "RestoreDBInstanceToPointInTime",
 		"CreateDBInstanceReadReplica", "PromoteReadReplica", "BacktrackDBCluster", "SwitchoverReadReplica", "SwitchoverGlobalCluster", "CreateGlobalCluster",
 		"CreateDBProxy", "ModifyDBParameterGroup", "DescribeDBEngineVersions", "DescribeOrderableDBInstanceOptions", "DescribeDBLogFiles"} {
 		expectFault(t, h.query(action, "DBInstanceIdentifier", "db1"), 501, "UnknownOperationException")
