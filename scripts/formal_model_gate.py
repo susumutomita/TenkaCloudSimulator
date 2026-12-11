@@ -9562,6 +9562,9 @@ BASE_INVARIANTS['ManagedFlinkApplications'] = {
     'DeleteNeedsMatchingStamp',
     'DeleteRemovesVersions',
     'VersionsContiguous',
+    'UpgradeKeepsFamily',
+    'CurrentVersionRuntime',
+    'EarlierVersionsKeepRuntime',
 }
 REQUIRED_MUTANTS['ManagedFlinkApplications'] = {
     'AcceptStaleVersion',
@@ -9572,6 +9575,9 @@ REQUIRED_MUTANTS['ManagedFlinkApplications'] = {
     'RecreateExistingApplication',
     'CreateStartsAtTwo',
     'DeleteWithoutMatchingStamp',
+    'UpgradeAcrossFamilies',
+    'RewriteEarlierVersionRuntimes',
+    'UpgradeKeepsOldRuntime',
 }
 REQUIRED_SOURCE_SCOPES['ManagedFlinkApplications'] = {
     'formal/ManagedFlinkApplications.tla',

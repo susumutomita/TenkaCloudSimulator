@@ -255,7 +255,7 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 			}
 		}
 		if spec.Model == flinkModel {
-			if _, err := db.Exec(flinkSchema); err != nil {
+			if err := flinkPrepare(db); err != nil {
 				return nil, err
 			}
 		}

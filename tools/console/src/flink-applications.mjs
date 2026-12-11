@@ -1,6 +1,7 @@
 // Native Managed Service for Apache Flink calls. The simulator stores
 // applications, versions and tags only: no job runs, so every application is
-// READY and Start, Stop and the snapshot operations are not offered.
+// READY and Start, Stop and the snapshot operations are not offered. The
+// in-place runtime upgrade of a READY application is offered.
 export const flinkTarget = 'KinesisAnalytics_20180523';
 export const flinkOperations = ['CreateApplication', 'DescribeApplication', 'ListApplications', 'UpdateApplication', 'DeleteApplication', 'ListApplicationVersions'];
 // SQL-1_0, FLINK-1_6, FLINK-1_8 and FLINK-1_11 cannot be created any more (AWS closed them on
@@ -95,4 +96,24 @@ export async function updateRole(request, region, name, role, signal) {
   const detail = (await flinkCall(request, region, 'DescribeApplication', {ApplicationName: name}, signal)).ApplicationDetail;
   if (!Number.isInteger(detail?.ApplicationVersionId)) throw Error('Invalid application detail.');
   return (await flinkCall(request, region, 'UpdateApplication', {ApplicationName: name, CurrentApplicationVersionId: detail.ApplicationVersionId, ServiceExecutionRoleUpdate: role.trim()}, signal)).ApplicationDetail;
+}
+
+// Runtimes an application can be upgraded to in place: a READY Apache Flink
+// application may move to any other Flink runtime AWS still accepts. Studio
+// (ZEPPELIN-FLINK) and SQL applications cannot use in-place upgrades.
+export function upgradeTargets(runtime) {
+  const from = String(runtime ?? '');
+  if (!from.startsWith('FLINK-')) return [];
+  return flinkRuntimes.filter(value => value.startsWith('FLINK-') && value !== from);
+}
+
+// Upgrades the runtime as a new application version. The current version and
+// runtime are read again, so the request never pairs one application's target
+// with another's version.
+export async function updateRuntime(request, region, name, runtime, signal) {
+  if (!validApplicationName(name)) throw Error('Invalid application name.');
+  const detail = (await flinkCall(request, region, 'DescribeApplication', {ApplicationName: name}, signal)).ApplicationDetail;
+  if (!Number.isInteger(detail?.ApplicationVersionId) || detail.ApplicationName !== name) throw Error('Invalid application detail.');
+  if (!upgradeTargets(detail.RuntimeEnvironment).includes(runtime)) throw Error('This application cannot be upgraded to ' + runtime + '.');
+  return (await flinkCall(request, region, 'UpdateApplication', {ApplicationName: name, CurrentApplicationVersionId: detail.ApplicationVersionId, RuntimeEnvironmentUpdate: runtime}, signal)).ApplicationDetail;
 }

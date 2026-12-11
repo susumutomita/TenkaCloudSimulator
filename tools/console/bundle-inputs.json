@@ -40697,12 +40697,12 @@
       "format": "esm"
     },
     "src/flink-applications.mjs": {
-      "bytes": 5353,
+      "bytes": 6812,
       "imports": [],
       "format": "esm"
     },
     "src/flink-applications.jsx": {
-      "bytes": 7606,
+      "bytes": 9262,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -48846,10 +48846,10 @@
           "bytesInOutput": 712
         },
         "src/flink-applications.jsx": {
-          "bytesInOutput": 5681
+          "bytesInOutput": 7347
         },
         "src/flink-applications.mjs": {
-          "bytesInOutput": 2650
+          "bytesInOutput": 3303
         },
         "src/comprehendmedical-jobs.jsx": {
           "bytesInOutput": 6281
@@ -49134,7 +49134,7 @@
           "bytesInOutput": 10099
         }
       },
-      "bytes": 3912289
+      "bytes": 3914608
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
