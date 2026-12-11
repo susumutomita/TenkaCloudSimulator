@@ -9,16 +9,35 @@
   {"op": "list_tags_for_resource", "args": {"ResourceArn": "${flywheel}"}, "expect": {"Tags#count": 1, "Tags[0].Key": "team"}},
   {"op": "create_flywheel", "args": {"FlywheelName": "trained-flywheel", "DataAccessRoleArn": "arn:aws:iam::000000000000:role/fixture-comprehend", "DataLakeS3Uri": "s3://fixture-lake/trained", "ActiveModelArn": "arn:aws:comprehend:us-east-1:000000000000:document-classifier/fixture"}, "error": "InvalidRequestException", "status": 400},
   {"op": "detect_sentiment", "args": {"Text": "Hello", "LanguageCode": "en"}, "error": "UnknownOperationException", "status": 501},
-  {"op": "describe_flywheel", "args": {"FlywheelArn": "arn:aws:comprehend:us-east-1:000000000000:flywheel/missing-flywheel"}, "error": "ResourceNotFoundException", "status": 400}
+  {"op": "describe_flywheel", "args": {"FlywheelArn": "arn:aws:comprehend:us-east-1:000000000000:flywheel/missing-flywheel"}, "error": "ResourceNotFoundException", "status": 400},
+  {"op": "create_document_classifier", "args": {"DocumentClassifierName": "fixture-classifier", "DataAccessRoleArn": "arn:aws:iam::000000000000:role/fixture-comprehend", "LanguageCode": "en", "InputDataConfig": {"S3Uri": "s3://fixture-missing-bucket/train/"}}, "save": {"classifier": "DocumentClassifierArn"}, "expect": {"DocumentClassifierArn": "arn:aws:comprehend:us-east-1:000000000000:document-classifier/fixture-classifier"}},
+  {"op": "describe_document_classifier", "args": {"DocumentClassifierArn": "${classifier}"}, "expect": {"DocumentClassifierProperties.Status": "IN_ERROR", "DocumentClassifierProperties.Mode": "MULTI_CLASS"}},
+  {"op": "list_document_classifiers", "args": {"Filter": {"Status": "IN_ERROR"}}, "expect": {"DocumentClassifierPropertiesList#count": 1}},
+  {"op": "list_document_classifier_summaries", "args": {}, "expect": {"DocumentClassifierSummariesList[0].DocumentClassifierName": "fixture-classifier"}},
+  {"op": "create_document_classifier", "args": {"DocumentClassifierName": "fixture-ja", "DataAccessRoleArn": "arn:aws:iam::000000000000:role/fixture-comprehend", "LanguageCode": "ja", "InputDataConfig": {"S3Uri": "s3://fixture-missing-bucket/train/"}}, "error": "UnsupportedLanguageException", "status": 400},
+  {"op": "start_document_classification_job", "args": {"DocumentClassifierArn": "${classifier}", "DataAccessRoleArn": "arn:aws:iam::000000000000:role/fixture-comprehend", "InputDataConfig": {"S3Uri": "s3://fixture-missing-bucket/in/"}, "OutputDataConfig": {"S3Uri": "s3://fixture-missing-bucket/out/"}}, "error": "ResourceUnavailableException", "status": 400},
+  {"op": "create_document_classifier", "args": {"DocumentClassifierName": "fixture-trained", "VersionName": "v1", "DataAccessRoleArn": "arn:aws:iam::000000000000:role/comprehend-data", "LanguageCode": "en", "InputDataConfig": {"S3Uri": "s3://corpus/train/"}}, "save": {"trained": "DocumentClassifierArn"}, "expect": {"DocumentClassifierArn": "arn:aws:comprehend:us-east-1:000000000000:document-classifier/fixture-trained/version/v1"}},
+  {"op": "describe_document_classifier", "args": {"DocumentClassifierArn": "${trained}"}, "expect": {"DocumentClassifierProperties.Status": "TRAINED", "DocumentClassifierProperties.ClassifierMetadata.NumberOfLabels": 2, "DocumentClassifierProperties.ClassifierMetadata.NumberOfTrainedDocuments": 100}},
+  {"op": "start_document_classification_job", "args": {"JobName": "fixture-job", "DocumentClassifierArn": "${trained}", "DataAccessRoleArn": "arn:aws:iam::000000000000:role/comprehend-data", "InputDataConfig": {"S3Uri": "s3://corpus/in/", "InputFormat": "ONE_DOC_PER_LINE"}, "OutputDataConfig": {"S3Uri": "s3://corpus/out/"}}, "save": {"job": "JobId"}, "expect": {"JobStatus": "COMPLETED"}},
+  {"op": "describe_document_classification_job", "args": {"JobId": "${job}"}, "expect": {"DocumentClassificationJobProperties.JobStatus": "COMPLETED", "DocumentClassificationJobProperties.JobName": "fixture-job"}},
+  {"op": "list_document_classification_jobs", "args": {"Filter": {"JobStatus": "COMPLETED"}}, "expect": {"DocumentClassificationJobPropertiesList#count": 1}},
+  {"op": "describe_document_classification_job", "args": {"JobId": "0123456789abcdef0123456789abcdef"}, "error": "JobNotFoundException", "status": 400},
+  {"op": "stop_training_document_classifier", "args": {"DocumentClassifierArn": "${classifier}"}, "error": "UnknownOperationException", "status": 501}
  ],
  "isolation": [
-  {"op": "describe_flywheel", "args": {"FlywheelArn": "arn:aws:comprehend:us-east-1:000000000000:flywheel/fixture-flywheel"}, "error": "ResourceNotFoundException", "status": 400}
+  {"op": "describe_flywheel", "args": {"FlywheelArn": "arn:aws:comprehend:us-east-1:000000000000:flywheel/fixture-flywheel"}, "error": "ResourceNotFoundException", "status": 400},
+  {"op": "describe_document_classifier", "args": {"DocumentClassifierArn": "arn:aws:comprehend:us-east-1:000000000000:document-classifier/fixture-classifier"}, "error": "ResourceNotFoundException", "status": 400}
  ],
  "after_restart": [
-  {"op": "describe_flywheel", "args": {"FlywheelArn": "${flywheel}"}, "expect": {"FlywheelProperties.DataAccessRoleArn": "arn:aws:iam::000000000000:role/fixture-comprehend-2"}}
+  {"op": "describe_flywheel", "args": {"FlywheelArn": "${flywheel}"}, "expect": {"FlywheelProperties.DataAccessRoleArn": "arn:aws:iam::000000000000:role/fixture-comprehend-2"}},
+  {"op": "describe_document_classifier", "args": {"DocumentClassifierArn": "${classifier}"}, "expect": {"DocumentClassifierProperties.Status": "IN_ERROR"}},
+  {"op": "describe_document_classification_job", "args": {"JobId": "${job}"}, "expect": {"DocumentClassificationJobProperties.JobStatus": "COMPLETED"}}
  ],
  "cleanup": [
   {"op": "delete_flywheel", "args": {"FlywheelArn": "${flywheel}"}},
-  {"op": "describe_flywheel", "args": {"FlywheelArn": "${flywheel}"}, "error": "ResourceNotFoundException", "status": 400}
+  {"op": "describe_flywheel", "args": {"FlywheelArn": "${flywheel}"}, "error": "ResourceNotFoundException", "status": 400},
+  {"op": "delete_document_classifier", "args": {"DocumentClassifierArn": "${classifier}"}},
+  {"op": "delete_document_classifier", "args": {"DocumentClassifierArn": "${trained}"}},
+  {"op": "describe_document_classifier", "args": {"DocumentClassifierArn": "${classifier}"}, "error": "ResourceNotFoundException", "status": 400}
  ]
 }

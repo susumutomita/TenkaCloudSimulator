@@ -55098,6 +55098,191 @@
           "expect_invariant": "PassRoleRequired"
         }
       ]
+    },
+    {
+      "id": "ComprehendClassification",
+      "model": "formal/ComprehendClassification.tla",
+      "config": "formal/ComprehendClassification.cfg",
+      "bounds": "Two Regions, at most five requests, one classifier name per Region created, re-created and deleted, a job cap of two, and independent outcomes for comprehend authorization, iam:PassRole, training data, job authorization, input data and the output write.",
+      "properties": [
+        "TypeOK",
+        "TrainedHasModel",
+        "CreateNeedsPassRole",
+        "InUseChangesNothing",
+        "DeniedStartFrame",
+        "RefusedStartFrame",
+        "CompletedWritesOneObject",
+        "FailedJobWritesNothing",
+        "JobsUseTrainedOwnRegion",
+        "JobCap",
+        "JobsAuthorized"
+      ],
+      "limits": "The finite model checks that a classifier refused for authorization or iam:PassRole reads and stores nothing, that a name in use trains nothing, that exactly the TRAINED classifiers hold a model (also after delete), that a denied StartDocumentClassificationJob looks nothing up and every stored job was authorized, that a refused job reads and writes nothing, that a completed job writes exactly one object and a failed one none, that jobs only use a TRAINED classifier of their own Region, and that the per-Region job cap holds. It does not check the 90-day job retention, client-token replay, list paging or tags, which only the Go tests cover, and it abstracts CSV parsing, the naive Bayes model, IAM policy evaluation, S3 and SQLite; bounded model checking is not a proof of the implementation.",
+      "source_scope": [
+        "internal/aws/catalog/comprehend_classifier.go",
+        "internal/aws/catalog/comprehend_jobs.go",
+        "internal/aws/catalog/comprehend_test.go",
+        "internal/aws/catalog/services_ml.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/comprehend.json",
+        "internal/aws/comprehend_s3.go",
+        "internal/aws/comprehend_s3_test.go",
+        "internal/server/server.go",
+        "test/e2e/catalog_fixtures/comprehend.json",
+        "test/e2e/comprehend_classification.py",
+        "test/e2e/aws_catalog_fixtures.py",
+        "tools/console/src/comprehend-classification.jsx",
+        "tools/console/src/comprehend-classification.mjs",
+        "tools/console/test/comprehend-classification.test.mjs",
+        "formal/ComprehendClassification.tla",
+        "formal/ComprehendClassification.cfg"
+      ],
+      "mutants": [
+        {
+          "id": "CreateWithoutPassRole",
+          "edits": [
+            {
+              "old": "IF ~authOk \\/ ~passOk THEN",
+              "new": "IF ~authOk THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CreateNeedsPassRole"
+        },
+        {
+          "id": "ReadTrainingDataBeforeAuthorization",
+          "edits": [
+            {
+              "old": "/\\ last'=\"createDenied\" /\\ UNCHANGED <<clf,granted,model,reads,lookups>>",
+              "new": "/\\ last'=\"createDenied\" /\\ reads'=reads+1 /\\ UNCHANGED <<clf,granted,model,lookups>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CreateNeedsPassRole"
+        },
+        {
+          "id": "RetrainOnNameInUse",
+          "edits": [
+            {
+              "old": "/\\ last'=\"inUse\" /\\ lookups'=lookups+1 /\\ UNCHANGED <<clf,granted,model,reads>>",
+              "new": "/\\ last'=\"inUse\" /\\ lookups'=lookups+1 /\\ reads'=reads+1 /\\ UNCHANGED <<clf,granted,model>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "InUseChangesNothing"
+        },
+        {
+          "id": "StoreModelForFailedTraining",
+          "edits": [
+            {
+              "old": "model'=[model EXCEPT ![r]=dataOk]",
+              "new": "model'=[model EXCEPT ![r]=TRUE]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TrainedHasModel"
+        },
+        {
+          "id": "KeepModelOnDelete",
+          "edits": [
+            {
+              "old": "model'=[model EXCEPT ![r]=FALSE]",
+              "new": "model'=model",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TrainedHasModel"
+        },
+        {
+          "id": "LookupBeforeAuthorization",
+          "edits": [
+            {
+              "old": "/\\ last'=\"denied\" /\\ UNCHANGED <<jobs,outputs,reads,lookups,nextId>>",
+              "new": "/\\ last'=\"denied\" /\\ lookups'=lookups+1 /\\ UNCHANGED <<jobs,outputs,reads,nextId>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedStartFrame"
+        },
+        {
+          "id": "UseAnotherRegionClassifier",
+          "edits": [
+            {
+              "old": "~(target = r /\\ clf[r]=\"TRAINED\")",
+              "new": "~(clf[target]=\"TRAINED\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "JobsUseTrainedOwnRegion"
+        },
+        {
+          "id": "RunUntrainedClassifier",
+          "edits": [
+            {
+              "old": "~(target = r /\\ clf[r]=\"TRAINED\")",
+              "new": "~(target = r /\\ clf[r] # \"none\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "JobsUseTrainedOwnRegion"
+        },
+        {
+          "id": "IgnoreJobCap",
+          "edits": [
+            {
+              "old": "\\/ Cardinality(jobs)>=Cap THEN",
+              "new": "\\/ FALSE THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "JobCap"
+        },
+        {
+          "id": "ReadInputOfRefusedJob",
+          "edits": [
+            {
+              "old": "/\\ last'=\"refused\" /\\ lookups'=lookups+1 /\\ UNCHANGED <<jobs,outputs,reads,nextId>>",
+              "new": "/\\ last'=\"refused\" /\\ lookups'=lookups+1 /\\ reads'=reads+1 /\\ UNCHANGED <<jobs,outputs,nextId>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedStartFrame"
+        },
+        {
+          "id": "WriteOutputOnFailure",
+          "edits": [
+            {
+              "old": "outputs'=IF ok THEN outputs+1 ELSE outputs",
+              "new": "outputs'=outputs+1",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedJobWritesNothing"
+        },
+        {
+          "id": "SkipOutputOnSuccess",
+          "edits": [
+            {
+              "old": "outputs'=IF ok THEN outputs+1 ELSE outputs",
+              "new": "outputs'=outputs",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CompletedWritesOneObject"
+        },
+        {
+          "id": "StartWithoutPermission",
+          "edits": [
+            {
+              "old": "IF ~permitted THEN",
+              "new": "IF FALSE THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "JobsAuthorized"
+        }
+      ]
     }
   ]
 }
