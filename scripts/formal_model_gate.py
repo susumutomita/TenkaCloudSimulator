@@ -9834,3 +9834,48 @@ REQUIRED_SOURCE_SCOPES['DataPipelineCopyRun'] = {
     'tools/console/src/datapipeline.mjs',
     'tools/console/test/datapipeline.test.mjs',
 }
+BASE_MODELS.add('OpenSearchDocumentStore')
+BASE_INVARIANTS['OpenSearchDocumentStore'] = {
+    'TypeOK',
+    'IndexNeedsDomain',
+    'DocsNeedIndex',
+    'EndpointNeverReused',
+    'DeniedChangesNothing',
+    'StaleEndpointServesNothing',
+    'StrictMapping',
+    'RegionFrame',
+    'SearchShowsStored',
+}
+REQUIRED_MUTANTS['OpenSearchDocumentStore'] = {
+    'DeleteDomainKeepsIndex',
+    'DeleteIndexKeepsDocuments',
+    'CreateIndexWithoutDomain',
+    'ReuseEndpointOnRecreation',
+    'PutIgnoresDenial',
+    'SearchIgnoresDenial',
+    'DeleteDomainIgnoresDenial',
+    'ServeAnyCreation',
+    'StoreUnmappedField',
+    'DeleteDomainInEveryRegion',
+    'SearchAcrossRegions',
+}
+REQUIRED_SOURCE_SCOPES['OpenSearchDocumentStore'] = {
+    'formal/OpenSearchDocumentStore.cfg',
+    'formal/OpenSearchDocumentStore.tla',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/models/opensearch.json',
+    'internal/aws/catalog/opensearch.go',
+    'internal/aws/catalog/opensearch_domain.go',
+    'internal/aws/catalog/opensearch_test.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/services_analytics.go',
+    'internal/server/web/app.js',
+    'test/e2e/catalog_fixtures/opensearch.json',
+    'test/e2e/opensearch_documents.py',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'tools/console/src/catalog.jsx',
+    'tools/console/src/opensearch.jsx',
+    'tools/console/src/opensearch.mjs',
+    'tools/console/test/opensearch.test.mjs',
+}
