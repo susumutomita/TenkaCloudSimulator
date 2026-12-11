@@ -325,10 +325,10 @@ var serviceCatalog = &Service{
 			Generate: map[string]any{"CreatedTime": "$now"}},
 	},
 	Ops: []Op{
-		{Name: "CreatePortfolio", Kind: Create, Resource: "portfolio", Accept: []string{"AcceptLanguage"}, Check: englishOnly},
+		{Name: "CreatePortfolio", Kind: Create, Resource: "portfolio", Accept: []string{"AcceptLanguage"}, Check: scPortfolioInput},
 		{Name: "DescribePortfolio", Kind: Read, Resource: "portfolio", Lookup: "Id", Accept: []string{"AcceptLanguage"}, Check: englishOnly},
 		{Name: "ListPortfolios", Kind: List, Resource: "portfolio", Accept: []string{"AcceptLanguage"}, Check: englishOnly},
-		{Name: "UpdatePortfolio", Kind: Update, Resource: "portfolio", Lookup: "Id", Accept: []string{"AcceptLanguage"}, Check: englishOnly,
+		{Name: "UpdatePortfolio", Kind: Update, Resource: "portfolio", Lookup: "Id", Accept: []string{"AcceptLanguage"}, Check: scPortfolioInput,
 			Fields: []string{"DisplayName", "Description", "ProviderName"}},
 		{Name: "DeletePortfolio", Kind: Native, Handle: scHandle},
 		{Name: "CreateProduct", Kind: Native, Handle: scHandle},
@@ -363,8 +363,17 @@ var serviceCatalog = &Service{
 		"IAM actions follow the service authorization reference: servicecatalog:<Operation> on the product ARN (arn:aws:catalog:<region>:<account>:product/<id>) for product and version operations, ListLaunchPaths, ListPortfoliosForProduct, DescribeProduct and ProvisionProduct; on the portfolio ARN for DeletePortfolio and the principal operations; on * for the product association operations, SearchProductsAsAdmin, DescribeProvisionedProduct, ScanProvisionedProducts, DescribeRecord and TerminateProvisionedProduct. A product named by a Name that does not exist is authorized against product/*. A denial answers AccessDeniedException with HTTP 403; the API reference documents every modeled Service Catalog error as HTTP 400, and the status of the unmodeled AccessDeniedException is not verified.",
 		"Quotas from the AWS Service Catalog endpoints and quotas page: 100 portfolios, 350 products and 100 versions per product per Region, 150 products and 100 principals per portfolio, 10 IAM_PATTERN principals per portfolio, 20 tags per product and 50 per provisioned product; exceeding one answers LimitExceededException where the operation models it. Simulator limits: 100 live provisioned products per Region (a further ProvisionProduct answers InvalidParametersException) and 1,000 records per Region: when the bound is reached, the oldest records that no live provisioned product names as its last, last provisioning or last successful record are removed, including earlier failed attempts on a live product, so records never block a request. Provisioned product names are unique in the account across Regions (DuplicateResourceException).",
 		"Paged operations take PageSize up to 20 (100 for ListPortfoliosForProduct), default 20 (simulator choice), and return a NextPageToken bound to the operation, Region and scope; a foreign token answers InvalidParametersException. ListProvisioningArtifacts returns every version. SearchProductsAsAdmin refuses Filters, SortBy and SortOrder and lists in creation order. ScanProvisionedProducts takes AccessLevelFilter Key User (default, the caller's own) or Account with Value self; Role is refused. DescribeProvisionedProduct and TerminateProvisionedProduct act on any provisioned product of the account, whoever provisioned it: a caller allowed servicecatalog:TerminateProvisionedProduct can drive another user's product to ERROR or, with RetainPhysicalResources, remove it. TerminateProvisionedProduct models only ResourceNotFoundException, so its refusals (both or neither identifier, a running request, no local CloudFormation engine) answer ValidationException, the engine default. DescribeRecord refuses a PageToken with ValidationException, the engine's default, because the operation models only ResourceNotFoundException.",
-		"CreateProduct and CreateProvisioningArtifact replay the result for a repeated IdempotencyToken with the same input while the product (and version) exists and refuse a different input with InvalidParametersException; ProvisionProduct does the same for ProvisionToken while the provisioned product exists. DeletePortfolio refuses a portfolio with associated products or principals, DeleteProduct a product associated with a portfolio (ResourceInUseException), and DeleteProvisioningArtifact the last version (InvalidParametersException). Several products or versions with one name make a name lookup fail with InvalidParametersException. Control characters other than tab, line feed and carriage return are refused in product and version names, owners, descriptions and support members. Portfolio tags are set only at creation; UpdatePortfolio refuses AddTags and RemoveTags. AcceptLanguage is accepted only as en.",
+		"CreateProduct and CreateProvisioningArtifact replay the result for a repeated IdempotencyToken with the same input while the product (and version) exists and refuse a different input with InvalidParametersException; ProvisionProduct does the same for ProvisionToken while the provisioned product exists. DeletePortfolio refuses a portfolio with associated products or principals, DeleteProduct a product associated with a portfolio (ResourceInUseException), and DeleteProvisioningArtifact the last version (InvalidParametersException). Several products or versions with one name make a name lookup fail with InvalidParametersException. Control characters other than tab, line feed and carriage return are refused in portfolio display names, provider names and descriptions and in product and version names, owners, descriptions and support members. Portfolio tags are set only at creation; UpdatePortfolio refuses AddTags and RemoveTags. AcceptLanguage is accepted only as en.",
 	},
+}
+
+// scPortfolioInput applies englishOnly and refuses control characters in the
+// text a portfolio stores, as for products.
+func scPortfolioInput(input map[string]any) error {
+	if err := englishOnly(input); err != nil {
+		return err
+	}
+	return scPlainText(input, "DisplayName", "ProviderName", "Description")
 }
 
 // englishOnly accepts AcceptLanguage only for English, the language of every

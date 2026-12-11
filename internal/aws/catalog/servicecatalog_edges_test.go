@@ -273,7 +273,8 @@ func TestServiceCatalogReviewedEdges(t *testing.T) {
 	h.scOK("DisassociateProductFromPortfolio", map[string]any{"PortfolioId": portfolio, "ProductId": product})
 	scWant(t, h.sc("DeletePortfolio", map[string]any{"Id": portfolio}), 400, "ResourceInUseException")
 
-	fake.objects["us-east-1/templates/limit.json"] = `{"Resources":{}}` + strings.Repeat(" ", scTemplateBytes-len(`{"Resources":{}}`))
+	// The documented limit is written out, so a change of the constant fails here.
+	fake.objects["us-east-1/templates/limit.json"] = `{"Resources":{}}` + strings.Repeat(" ", 51200-len(`{"Resources":{}}`))
 	fake.objects["us-east-1/templates/over.json"] = fake.objects["us-east-1/templates/limit.json"] + " "
 	at := func(key, token string) map[string]any {
 		return map[string]any{"ProductId": product, "IdempotencyToken": token, "Parameters": map[string]any{"Info": map[string]any{"LoadTemplateFromURL": "https://templates.s3.amazonaws.com/" + key}}}
@@ -320,6 +321,21 @@ func TestServiceCatalogReviewedEdges(t *testing.T) {
 	}
 	scWant(t, h.sc("UpdateProvisioningArtifact", map[string]any{"ProductId": product, "ProvisioningArtifactId": artifact, "Description": "x\x00"}), 400, "InvalidParametersException")
 	scWant(t, h.sc("CreateProvisioningArtifact", map[string]any{"ProductId": product, "IdempotencyToken": "cc2", "Parameters": map[string]any{"Description": "x\x01", "Info": map[string]any{"LoadTemplateFromURL": scTemplateURL}}}), 400, "InvalidParametersException")
+	// Portfolio text follows the same rule.
+	before := h.scDump()
+	for _, bad := range []map[string]any{{"DisplayName": "p\x00"}, {"ProviderName": "o\x1b"}, {"Description": "d\x7f"}} {
+		in := map[string]any{"DisplayName": "cc", "ProviderName": "o"}
+		update := map[string]any{"Id": portfolio}
+		for k, v := range bad {
+			in[k], update[k] = v, v
+		}
+		scWant(t, h.sc("CreatePortfolio", in), 400, "InvalidParametersException")
+		scWant(t, h.sc("UpdatePortfolio", update), 400, "InvalidParametersException")
+	}
+	if h.scDump() != before {
+		t.Fatal("a refused portfolio text changed state")
+	}
 	// Tabs and line breaks stay allowed in descriptions.
 	h.scOK("UpdateProduct", map[string]any{"Id": product, "Description": "line one\n\tline two"})
+	h.scOK("UpdatePortfolio", map[string]any{"Id": portfolio, "Description": "line one\n\tline two"})
 }

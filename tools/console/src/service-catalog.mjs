@@ -95,9 +95,17 @@ export function recordSummary(detail) {
   return {id: detail?.RecordId || '', status: detail?.Status || '', type: detail?.RecordType || '', errors};
 }
 
-// Runs every loader, each independent of the others, and returns the
-// messages of those that failed: one denied list does not leave the others empty.
-export async function loadAll(loaders) {
-  const results = await Promise.allSettled(loaders.map(load => load()));
-  return results.filter(r => r.status === 'rejected').map(r => r.reason?.message || String(r.reason));
+// Runs every named list loader, each independent of the others, and returns
+// each list's outcome as listOutcome records it: one denied list does not
+// leave the others empty, and every table shows its own error.
+export async function loadLists(loaders) {
+  const names = Object.keys(loaders);
+  const results = await Promise.allSettled(names.map(name => loaders[name]()));
+  return results.reduce((errors, r, i) => listOutcome(errors, names[i], r.status === 'rejected' ? r.reason : null), {});
+}
+
+// listOutcome records the result of loading one list: its error message, or
+// null after a successful load. The other lists keep theirs.
+export function listOutcome(errors, list, error) {
+  return {...errors, [list]: error ? (error.message || String(error)) : null};
 }

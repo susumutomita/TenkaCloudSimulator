@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {afterPage, call, loadAll, firstPager, grantBody, hasNext, move, pageInput, parameters, parseBody, productRow, provisionBody, provisionedRow, recordSummary, terminateBody, TOKEN, when} from '../src/service-catalog.mjs';
+import {afterPage, call, loadLists, listOutcome, firstPager, grantBody, hasNext, move, pageInput, parameters, parseBody, productRow, provisionBody, provisionedRow, recordSummary, terminateBody, TOKEN, when} from '../src/service-catalog.mjs';
 
 test('call sends the JSON 1.1 target and region, and handles empty and error bodies', async () => {
   const seen = [];
@@ -75,12 +75,25 @@ test('rows read epoch-second timestamps and tolerate missing members', () => {
   assert.deepEqual(recordSummary(undefined).errors, []);
 });
 
-test('loadAll runs every list and reports each failure without skipping the rest', async () => {
+test('loadLists runs every list and reports each failure without skipping the rest', async () => {
   const loaded = [];
-  const failed = await loadAll([
-    async () => { throw Error('AccessDeniedException: SearchProductsAsAdmin'); },
-    async () => { loaded.push('provisioned'); }]);
-  assert.deepEqual(failed, ['AccessDeniedException: SearchProductsAsAdmin']);
+  const failed = await loadLists({
+    products: async () => { throw Error('AccessDeniedException: SearchProductsAsAdmin'); },
+    provisioned: async () => { loaded.push('provisioned'); }});
+  assert.equal(failed.products, 'AccessDeniedException: SearchProductsAsAdmin');
   assert.deepEqual(loaded, ['provisioned']);
-  assert.deepEqual(await loadAll([async () => {}, async () => {}]), []);
+  assert.deepEqual(await loadLists({a: async () => {}, b: async () => {}}), {a: null, b: null});
+});
+
+test('each list keeps its own load error, and a later load of one list clears only its own', async () => {
+  let errors = await loadLists({
+    products: async () => { throw Error('AccessDeniedException: SearchProductsAsAdmin'); },
+    provisioned: async () => {}});
+  assert.deepEqual(errors, {products: 'AccessDeniedException: SearchProductsAsAdmin', provisioned: null});
+  errors = listOutcome(errors, 'provisioned', Error('ThrottlingException: ScanProvisionedProducts'));
+  assert.deepEqual(errors, {products: 'AccessDeniedException: SearchProductsAsAdmin', provisioned: 'ThrottlingException: ScanProvisionedProducts'});
+  errors = listOutcome(errors, 'provisioned', null);
+  assert.deepEqual(errors, {products: 'AccessDeniedException: SearchProductsAsAdmin', provisioned: null});
+  errors = listOutcome(errors, 'products', null);
+  assert.deepEqual(errors, {products: null, provisioned: null});
 });

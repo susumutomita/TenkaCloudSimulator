@@ -259,6 +259,43 @@ func TestServiceCatalogRecordRetentionBound(t *testing.T) {
 	h.scOK("DescribeRecord", map[string]any{"Id": last})
 }
 
+// A provisioned product whose termination failed names that record as its
+// last and last provisioning record, and the earlier provisioning as its last
+// successful one: pruning keeps all three, so each of them can be described.
+func TestServiceCatalogPruningKeepsTheLastSuccessfulRecord(t *testing.T) {
+	h, fake := newSCHarness(t)
+	_, product, artifact := h.scSetup("alice")
+	if r := h.scProvisionAs("alice", product, artifact, "web"); r.status != 200 {
+		t.Fatal(r.raw)
+	}
+	fake.deleteErr = &StackFailure{Code: "AccessDenied", Message: "Identity policy does not allow cloudformation:DeleteStack."}
+	if r := h.scOK("TerminateProvisionedProduct", map[string]any{"ProvisionedProductName": "web", "TerminateToken": "t1"}); scText(t, r, "RecordDetail", "Status") != "FAILED" {
+		t.Fatalf("termination %v", r)
+	}
+	fake.deleteErr = nil
+	detail := h.scOK("DescribeProvisionedProduct", map[string]any{"Name": "web"})
+	success := scText(t, detail, "ProvisionedProductDetail", "LastSuccessfulProvisioningRecordId")
+	last := scText(t, detail, "ProvisionedProductDetail", "LastRecordId")
+	if success == "" || success == last || last != scText(t, detail, "ProvisionedProductDetail", "LastProvisioningRecordId") {
+		t.Fatalf("records of the provisioned product %v", detail)
+	}
+	// Fill the Region to the bound with newer records of a terminated product;
+	// the next record removes the oldest one that nothing names.
+	for i := h.scCount("aws_sc_records"); i < scRecordsPerRegion; i++ {
+		inject(t, h.db, fmt.Sprintf("INSERT INTO aws_sc_records(region,id,record_type,status,pp_id,pp_name,product,artifact,path_id,errors,tags,created_ms,updated_ms) VALUES('us-east-1','rec-fill%04d','PROVISION_PRODUCT','SUCCEEDED','pp-gone','gone','p','a','l','[]','[]',0,0)", i))
+	}
+	if r := h.scProvisionAs("alice", product, artifact, "web2"); r.status != 200 {
+		t.Fatal(r.raw)
+	}
+	if n := h.scCount("aws_sc_records"); n != scRecordsPerRegion {
+		t.Fatalf("records %d", n)
+	}
+	scWant(t, h.sc("DescribeRecord", map[string]any{"Id": "rec-fill0002"}), 400, "ResourceNotFoundException")
+	for _, id := range []string{success, last} {
+		h.scOK("DescribeRecord", map[string]any{"Id": id})
+	}
+}
+
 // Review finding: a caller allowed only servicecatalog:TerminateProvisionedProduct
 // whose stack deletion is refused adds a FAILED record per attempt. Repeating
 // that past the record bound must not lock the Region: the old attempts are

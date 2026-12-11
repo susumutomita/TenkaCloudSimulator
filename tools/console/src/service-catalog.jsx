@@ -10,7 +10,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
 import Textarea from '@cloudscape-design/components/textarea';
 import {useLocale} from './i18n.jsx';
-import {afterPage, call, loadAll, firstPager, grantBody, hasNext, move, pageInput, productRow, provisionBody, provisionedRow, recordSummary, terminateBody} from './service-catalog.mjs';
+import {afterPage, call, firstPager, grantBody, hasNext, listOutcome, loadLists, move, pageInput, productRow, provisionBody, provisionedRow, recordSummary, terminateBody} from './service-catalog.mjs';
 
 // Products (SearchProductsAsAdmin), versions (ListProvisioningArtifacts) and
 // provisioned products (ScanProvisionedProducts at Account level) read from
@@ -28,18 +28,24 @@ export default function ServiceCatalog({region, request}) {
   const [chosen, setChosen] = useState([]);
   const [record, setRecord] = useState(null);
   const [feedback, setFeedback] = useState(null);
+  // Each table keeps the error of its own last load.
+  const [listErrors, setListErrors] = useState({});
   const [busy, setBusy] = useState(false);
   const active = useRef(null);
   useEffect(() => () => active.current?.abort(), []);
 
-  async function run(work) {
+  // run performs one request at a time. With a list name, its error belongs
+  // to that table; otherwise to the panel's feedback.
+  async function run(work, list) {
     if (active.current) return;
     const controller = new AbortController();
-    active.current = controller; setBusy(true); setFeedback(null);
+    active.current = controller; setBusy(true);
+    if (list) setListErrors(errors => listOutcome(errors, list, null)); else setFeedback(null);
     try {
       await work(controller.signal, () => active.current === controller);
     } catch (error) {
-      if (active.current === controller) setFeedback({type: 'error', message: error.message});
+      if (active.current !== controller) return;
+      if (list) setListErrors(errors => listOutcome(errors, list, error)); else setFeedback({type: 'error', message: error.message});
     } finally {
       if (active.current === controller) { active.current = null; setBusy(false); }
     }
@@ -50,9 +56,9 @@ export default function ServiceCatalog({region, request}) {
   const loadProvisioned = (pager, signal) => call(request, region, 'ScanProvisionedProducts', pageInput(pager, {PageSize: 20, AccessLevelFilter: {Key: 'Account', Value: 'self'}}), signal).then(out => {
     setProvisioned((out.ProvisionedProducts || []).map(provisionedRow)); setPPPager(afterPage(pager, out.NextPageToken)); setChosen([]);
   });
-  useEffect(() => { run(async signal => {
-    const failed = await loadAll([() => loadProducts(firstPager(), signal), () => loadProvisioned(firstPager(), signal)]);
-    if (failed.length) setFeedback({type: 'error', message: failed.join(' ')});
+  useEffect(() => { run(async (signal, current) => {
+    const errors = await loadLists({products: () => loadProducts(firstPager(), signal), provisioned: () => loadProvisioned(firstPager(), signal)});
+    if (current()) setListErrors(errors);
   }); }, [region]);
 
   const pickProduct = product => run(async signal => {
@@ -85,14 +91,15 @@ export default function ServiceCatalog({region, request}) {
   };
   const productOptions = products.map(p => ({value: p.id, label: p.name || p.id, description: p.id}));
   const versionOptions = versions.map(v => ({value: v.Id, label: v.Name || v.Id, description: v.Id}));
-  const pagerButtons = (pager, load) => <SpaceBetween direction="horizontal" size="xs">
-    <Button disabled={busy || pager.index === 0} onClick={() => run(signal => load(move(pager, -1), signal))}>{t('Previous', '前へ')}</Button>
-    <Button disabled={busy || !hasNext(pager)} onClick={() => run(signal => load(move(pager, 1), signal))}>{t('Next', '次へ')}</Button>
+  const pagerButtons = (pager, load, list) => <SpaceBetween direction="horizontal" size="xs">
+    <Button disabled={busy || pager.index === 0} onClick={() => run(signal => load(move(pager, -1), signal), list)}>{t('Previous', '前へ')}</Button>
+    <Button disabled={busy || !hasNext(pager)} onClick={() => run(signal => load(move(pager, 1), signal), list)}>{t('Next', '次へ')}</Button>
   </SpaceBetween>;
   return <Container header={<Header variant="h2" description={t('Products launch as stacks of the local CloudFormation engine with your own permissions.', 'プロダクトは、あなた自身の権限でローカル CloudFormation のスタックとして起動されます。')}>{t('Products and provisioned products', 'プロダクトとプロビジョニング済みプロダクト')}</Header>}>
     <SpaceBetween size="m">
       {feedback && <Alert type={feedback.type}>{feedback.message}</Alert>}
-      <Table variant="embedded" items={products} trackBy="id" header={<Header counter={'(' + products.length + (hasNext(productPager) ? '+' : '') + ')'} actions={pagerButtons(productPager, loadProducts)}>{t('Products', 'プロダクト')}</Header>}
+      {listErrors.products && <Alert type="error">{listErrors.products}</Alert>}
+      <Table variant="embedded" items={products} trackBy="id" header={<Header counter={'(' + products.length + (hasNext(productPager) ? '+' : '') + ')'} actions={pagerButtons(productPager, loadProducts, 'products')}>{t('Products', 'プロダクト')}</Header>}
         empty={t('No products in this Region.', 'このリージョンにプロダクトはありません。')}
         columnDefinitions={[
           {id: 'name', header: t('Name', '名前'), minWidth: 160, cell: r => r.name},
@@ -116,10 +123,11 @@ export default function ServiceCatalog({region, request}) {
           <Input value={grant.principal} disabled={busy} onChange={({detail}) => setGrant(g => ({...g, principal: detail.value}))}/></FormField>
       </SpaceBetween>
       <Button disabled={busy} onClick={share}>{t('Grant access', 'アクセスを付与')}</Button>
+      {listErrors.provisioned && <Alert type="error">{listErrors.provisioned}</Alert>}
       <Table variant="embedded" items={provisioned} trackBy="id" selectionType="single" selectedItems={chosen} onSelectionChange={({detail}) => setChosen(detail.selectedItems)}
         ariaLabels={{selectionGroupLabel: t('Select', '選択'), itemSelectionLabel: (_, item) => item.name, allItemsSelectionLabel: () => t('Select all', 'すべて選択')}}
         header={<Header counter={'(' + provisioned.length + (hasNext(ppPager) ? '+' : '') + ')'} actions={<SpaceBetween direction="horizontal" size="xs">
-          {pagerButtons(ppPager, loadProvisioned)}
+          {pagerButtons(ppPager, loadProvisioned, 'provisioned')}
           <Button disabled={busy || !chosen.length} onClick={terminate}>{t('Terminate', '終了')}</Button></SpaceBetween>}>{t('Provisioned products', 'プロビジョニング済みプロダクト')}</Header>}
         empty={t('No provisioned products in this Region.', 'このリージョンにプロビジョニング済みプロダクトはありません。')}
         columnDefinitions={[
