@@ -210,7 +210,7 @@ func TestAppConfigEachChargeIsPinned(t *testing.T) {
 		t.Error("an oversized pattern program was accepted")
 	}
 	// uniqueItems is charged per node it canonicalizes, not only per element.
-	wide := make([]any, 60000)
+	wide := make([]any, 20000)
 	for i := range wide {
 		wide[i] = json.Number("1")
 	}
