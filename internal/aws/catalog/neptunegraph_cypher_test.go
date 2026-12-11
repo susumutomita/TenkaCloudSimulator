@@ -218,7 +218,7 @@ func TestCypherEvaluationSemantics(t *testing.T) {
 
 func TestCypherParametersAndLimits(t *testing.T) {
 	data := &ngGraphData{}
-	rows, err := ngRun(t, data, "CREATE (n:P {i: $i, f: $f, b: $b, s: $s}) RETURN n", map[string]any{"i": 3.0, "f": 2.5, "b": false, "s": "x", "unused": "y"})
+	rows, err := ngRun(t, data, "CREATE (n:P {i: $i, f: $f, b: $b, s: $s}) RETURN n", map[string]any{"i": json.Number("3"), "f": json.Number("2.5"), "b": false, "s": "x", "unused": "y"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -231,7 +231,7 @@ func TestCypherParametersAndLimits(t *testing.T) {
 		t.Fatalf("integer and float kept apart: %s", raw)
 	}
 	for reason, params := range map[string]map[string]any{
-		"ILLEGAL_ARGUMENT":      {"i": -9007199254740992.0},
+		"ILLEGAL_ARGUMENT":      {"i": json.Number("-9223372036854775809")},
 		"UNSUPPORTED_OPERATION": {"i": []any{1.0}},
 	} {
 		_, err := ngRun(t, &ngGraphData{}, "CREATE (n:P {i: $i})", params)

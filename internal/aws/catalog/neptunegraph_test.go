@@ -331,7 +331,8 @@ func TestNeptuneGraphRefusesQueriesOutsideTheSubsetWithoutChanges(t *testing.T) 
 		{"query": "MATCH (n) RETURN n", "language": "OPEN_CYPHER", "explain": "STATIC"},
 		{"query": "MATCH (n) RETURN n", "language": "OPEN_CYPHER", "planCache": "ENABLED"},
 		{"query": "MATCH (n) RETURN n", "language": "OPEN_CYPHER", "queryTimeoutMilliseconds": 0},
-		{"query": "MATCH (n {a: $p}) RETURN n", "language": "OPEN_CYPHER", "parameters": map[string]any{"p": 9007199254740992}},
+		{"query": "MATCH (n {a: $p}) RETURN n", "language": "OPEN_CYPHER", "parameters": map[string]any{"p": json.Number("9223372036854775808")}},
+		{"query": "MATCH (n {a: $p}) RETURN n", "language": "OPEN_CYPHER", "parameters": map[string]any{"p": json.Number("1e999")}},
 		{"query": "MATCH (n {a: $p}) RETURN n", "language": "OPEN_CYPHER", "parameters": map[string]any{"p": map[string]any{"x": 1}}},
 		{"query": "MATCH (n) RETURN n", "language": "SPARQL"},
 	} {

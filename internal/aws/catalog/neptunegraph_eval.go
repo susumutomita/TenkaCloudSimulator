@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"math"
 	"sort"
 	"strconv"
 	"strings"
@@ -20,9 +19,6 @@ const (
 	ngMaxDataBytes   = 4 << 20
 	ngMaxRows        = 10000
 	ngMaxResultBytes = 16 << 20
-	// ngExactInteger bounds integers that survive the float64 a JSON document
-	// parameter is decoded into.
-	ngExactInteger = 1 << 53
 )
 
 // ngProps holds property values: string, int64, float64 or bool. Its JSON
@@ -251,15 +247,23 @@ func ngParams(raw map[string]any) (map[string]any, error) {
 			out[name] = v
 		case bool:
 			out[name] = v
-		case float64:
-			if v == math.Trunc(v) {
-				if math.Abs(v) >= ngExactInteger {
-					return nil, &cypherError{reason: "ILLEGAL_ARGUMENT", message: fmt.Sprintf("The integer parameter $%s is outside the range a JSON document keeps exactly (below 2^53 in magnitude).", name)}
+		case json.Number:
+			// The decoder keeps a document number as its exact text: a number
+			// without a fraction or exponent is a 64-bit integer, others a float.
+			text := v.String()
+			if !strings.ContainsAny(text, ".eE") {
+				n, err := strconv.ParseInt(text, 10, 64)
+				if err != nil {
+					return nil, &cypherError{reason: "ILLEGAL_ARGUMENT", message: fmt.Sprintf("The integer parameter $%s is outside the 64-bit range.", name)}
 				}
-				out[name] = int64(v)
-			} else {
-				out[name] = v
+				out[name] = n
+				continue
 			}
+			f, err := strconv.ParseFloat(text, 64)
+			if err != nil {
+				return nil, &cypherError{reason: "ILLEGAL_ARGUMENT", message: fmt.Sprintf("The number parameter $%s is outside the 64-bit floating-point range.", name)}
+			}
+			out[name] = f
 		default:
 			out[name] = ngUnsupportedParam{}
 		}

@@ -209,7 +209,7 @@ func cypherString(query string, start int) (string, int, error) {
 				if i+6 > len(query) {
 					return "", 0, cypherMalformed("A \\u escape needs four hexadecimal digits.")
 				}
-				n, err := strconv.ParseUint(query[i+2:i+6], 16, 32)
+				n, err := strconv.ParseUint(query[i+2:i+6], 16, 16)
 				if err != nil || n == 0 || n >= 0xD800 && n <= 0xDFFF {
 					return "", 0, cypherMalformed("A \\u escape must name a character other than NUL or a surrogate.")
 				}
