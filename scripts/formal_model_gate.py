@@ -9098,6 +9098,9 @@ BASE_INVARIANTS['OutpostsSiteInventory'] = {
     'ReadMatchesStored',
     'PagesCoverOnce',
     'RegionFrame',
+    'InventoryAfterAuthorization',
+    'InventoryMatchesOutpost',
+    'InventoryHoldsStoredAssets',
 }
 REQUIRED_MUTANTS['OutpostsSiteInventory'] = {
     'DeleteSiteWithOutpost',
@@ -9110,6 +9113,10 @@ REQUIRED_MUTANTS['OutpostsSiteInventory'] = {
     'SkipOnNextPage',
     'RepeatPage',
     'WriteBothRegions',
+    'InventoryBeforeAuthorization',
+    'InventoryImplicitDenyAllowed',
+    'InventoryFromOtherRegion',
+    'InventoryFabricatesAsset',
 }
 REQUIRED_SOURCE_SCOPES['OutpostsSiteInventory'] = {
     'internal/aws/catalog/outposts_sites.go',
@@ -9136,6 +9143,11 @@ REQUIRED_SOURCE_SCOPES['OutpostsSiteInventory'] = {
     'internal/aws/catalog/securityir.go',
     'tools/console/tests/outposts-list.test.mjs',
     'tools/console/tests/fixtures/catalog-descriptors.json',
+    'tools/console/src/outposts-assets.jsx',
+    'tools/console/src/outposts-assets.mjs',
+    'tools/console/test/outposts-assets.test.mjs',
+    'test/e2e/outposts_inventory_console.py',
+    'internal/aws/catalog/openapi.go',
 }
 
 

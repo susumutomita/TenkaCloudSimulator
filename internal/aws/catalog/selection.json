@@ -2294,6 +2294,8 @@
     "GetOutpost",
     "GetSite",
     "GetSiteAddress",
+    "ListAssetInstances",
+    "ListAssets",
     "ListOutposts",
     "ListSites",
     "ListTagsForResource",

@@ -6869,6 +6869,8 @@
     "GetOutpost",
     "GetSite",
     "GetSiteAddress",
+    "ListAssetInstances",
+    "ListAssets",
     "ListOutposts",
     "ListSites",
     "ListTagsForResource",
@@ -7372,7 +7374,7 @@
     }
    },
    "bounds": [
-    "Sites and Outposts are stored records. No Outpost hardware, rack, server, asset, order, shipment, connection or capacity exists: nothing is ordered, shipped, installed or powered on, and an Outpost reports no LifeCycleStatus because the pinned model documents no value to start from. CreateOrder, CancelOrder, GetOrder, ListOrders, the catalog item, asset, asset instance, capacity task, connection, billing information, instance type and decommission operations return UnknownOperationException with HTTP 501. Operations that the pinned model does not define, and the Generation and RackScalingType members that the live documentation adds, are not implemented.",
+    "Sites and Outposts are stored records. No Outpost hardware, rack, server, asset, order, shipment, connection or capacity exists: nothing is ordered, shipped, installed or powered on, and an Outpost reports no LifeCycleStatus because the pinned model documents no value to start from. ListAssets and ListAssetInstances look the Outpost up in the Region by ID or ARN, authorize outposts:ListAssets or outposts:ListAssetInstances on its ARN, and return an empty list: no asset is ever installed and no other simulated service places an instance on an Outpost. They issue no NextToken, so any NextToken is refused with ValidationException. CreateOrder, CancelOrder, GetOrder, ListOrders, GetCatalogItem, ListCatalogItems, the capacity task, connection, billing information, instance type and decommission operations return UnknownOperationException with HTTP 501: the catalog is AWS data the simulator does not hold, an order names catalog items, and a capacity task needs installed capacity. Operations that the pinned model does not define, and the Generation and RackScalingType members that the live documentation adds, are not implemented.",
     "A site stores its OperatingAddress and ShippingAddress as given, with the model's required members and patterns, and reports the operating country code, state or region and city. GetSiteAddress returns the stored address of the requested type, or NotFoundException when that address was never stored (the documentation lists NotFoundException but not this case). UpdateSiteAddress replaces the whole address of one type. The simulator has no orders and no active Outposts, so the order and deactivation conflicts the documentation describes cannot occur. Addresses are not verified or geocoded.",
     "RackPhysicalProperties are stored as given from CreateSite and merged member by member by UpdateSiteRackPhysicalProperties. Only the enumerations of the pinned model are checked: whether PowerPhase suits PowerConnector, or UplinkGbps suits OpticalStandard, is not checked and nothing is orderable.",
     "CreateOutpost requires the site to exist in the Region, by ID or by its ARN, and reports SiteId and SiteArn. DeleteSite is refused with ConflictException while an Outpost names the site (the documentation says only that deleting can cause an inconsistent state). Outposts stored by earlier versions may name a site that does not exist and have no SiteArn: they stay readable as stored. AvailabilityZone and AvailabilityZoneId are stored unchecked and neither is required. Identifiers are matched by ID or ARN, never by name.",
