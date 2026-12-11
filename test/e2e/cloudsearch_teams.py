@@ -77,13 +77,13 @@ def snapshot(team, endpoints):
 
 
 def interrupted_upload(team, doc_endpoint, body):
-    """Send a document batch whose connection closes before the announced body ends."""
+    """Send a complete, valid batch, announce 20 bytes more than it holds, then close the connection."""
     parts = urlsplit(doc_endpoint)
     head = (f'POST {parts.path}/2013-01-01/documents/batch HTTP/1.1\r\nHost: {parts.netloc}\r\n'
             f'X-Simulator-Token: {team.token}\r\nX-Simulator-Service: cloudsearch\r\nX-Simulator-Region: us-east-1\r\n'
-            f'Content-Type: application/json\r\nContent-Length: {len(body)}\r\nConnection: close\r\n\r\n')
+            f'Content-Type: application/json\r\nContent-Length: {len(body) + 20}\r\nConnection: close\r\n\r\n')
     with socket.create_connection((parts.hostname, parts.port), timeout=5) as connection:
-        connection.sendall(head.encode() + body[:len(body) // 2])
+        connection.sendall(head.encode() + body)
         connection.shutdown(socket.SHUT_WR)
         reply = b''
         while chunk := connection.recv(65536):
@@ -250,23 +250,28 @@ def main():
             result = docs.upload_documents(documents=batch(('add', 'm2', 'alpha sequel'), ('add', 'm3', 'charlie prequel')),
                                            contentType='application/json')
             assert result['adds'] == 2 and result['deletes'] == 0, result
-            # A connection that closes in the middle of a batch stores nothing of it.
-            status = interrupted_upload(teams['a'], endpoints['a']['movies'][0],
-                                        batch(('add', 'm4', 'charlie cut'), ('delete', 'm2', None)))
+            # A connection that closes before the announced body ends stores nothing of a batch that is
+            # itself valid; resending exactly that batch applies it once.
+            interrupted = batch(('add', 'm4', 'alpha cut'), ('delete', 'm2', None))
+            status = interrupted_upload(teams['a'], endpoints['a']['movies'][0], interrupted)
             assert status.startswith(b'HTTP/1.1 400'), status
             assert snapshot(teams['a'], endpoints['a'])['movies'] == ['m1', 'm2', 'm3']
+            result = docs.upload_documents(documents=interrupted, contentType='application/json')
+            assert result['adds'] == 1 and result['deletes'] == 1, result
+            assert snapshot(teams['a'], endpoints['a'])['movies'] == ['m1', 'm3', 'm4']
             # Update replaces the whole document; delete removes it.
             result = docs.upload_documents(documents=batch(('add', 'm1', 'charlie remake'), ('delete', 'm3', None)),
                                            contentType='application/json')
             assert result['adds'] == 1 and result['deletes'] == 1, result
             search = a['movies'][1]
             assert ids(search.search(query='heist')) == [] and ids(search.search(query='remake')) == ['m1']
-            assert ids(search.search(query='alpha')) == ['m2'] and ids(search.search(query='prequel')) == []
+            assert ids(search.search(query='alpha')) == ['m4'] and ids(search.search(query='sequel')) == []
+            assert ids(search.search(query='prequel')) == []
             assert search.search(query='remake')['hits']['hit'][0]['fields'] == {'title': ['charlie remake']}
 
             denial(teams['a'], endpoints['a'])
             before = {key: snapshot(team, endpoints[key]) for key, team in teams.items()}
-            assert before['b'] == expected['b'] and before['a']['movies'] == ['m1', 'm2']
+            assert before['b'] == expected['b'] and before['a']['movies'] == ['m1', 'm4']
 
             for team in teams.values():
                 team.stop()
