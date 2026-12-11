@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // Amazon ElastiCache lifecycle: the status of cache clusters, replication
@@ -180,7 +181,9 @@ func elastiCacheModifiable(kind string) func(querier, row, row) error {
 		if err := elastiCacheRequireAvailable(kind, previous.Document, now); err != nil {
 			return err
 		}
-		if kind == "cacheCluster" {
+		// A request that adds no node cannot exceed the quota, so a Region
+		// that an earlier release left above it can still be modified or shrunk.
+		if kind == "cacheCluster" && elastiCacheNodesOf(next.Document) > elastiCacheNodesOf(previous.Document) {
 			return elastiCacheNodeBudget(tx, next)
 		}
 		return nil
@@ -232,7 +235,7 @@ func elastiCacheCreateSnapshotInput(input map[string]any) error {
 	if err := elastiCacheSnapshotName(input, "SnapshotName"); err != nil {
 		return err
 	}
-	return queryTags(input, "InvalidParameterValueException", "TagQuotaPerResourceExceeded")
+	return elastiCacheTags(input)
 }
 
 func elastiCacheDescribeSnapshotsInput(input map[string]any) error {
@@ -334,15 +337,9 @@ func (q *request) elastiCacheTakeSnapshot(tx *sql.Tx, name string, tags map[stri
 	}
 	r := row{Service: q.b.spec.Model, Region: q.region, Kind: "snapshot", ID: name, Name: name, ARN: q.elastiCacheARN("snapshot", name), Document: document, Tags: tags}
 	document["ARN"] = r.ARN
-	taken, err := nameTaken(tx, r.Service, r.Region, r.Kind, "", name)
-	if err != nil {
-		return row{}, err
-	}
-	if taken {
-		return row{}, &fault{kind: "conflict", code: "SnapshotAlreadyExistsFault", message: "A snapshot named " + name + " already exists."}
-	}
-	// insertNewResource applies the simulator's snapshot limit, which every
-	// operation that takes a snapshot reports as SnapshotQuotaExceededFault.
+	// insertNewResource applies the simulator's snapshot limit first and then
+	// the unique name; every operation that takes a snapshot reports them as
+	// SnapshotQuotaExceededFault and SnapshotAlreadyExistsFault.
 	return r, insertNewResource(tx, res, &r, nil)
 }
 
@@ -434,4 +431,28 @@ func elastiCacheDelete(kind, member string) func(*request) (map[string]any, erro
 		}
 		return q.output(removed, nil), nil
 	}
+}
+
+// elastiCacheTags applies the tag restrictions of the ElastiCache user guide
+// ("Tagging your ElastiCache resources"): at most 50 tags, unique keys of at
+// most 128 characters that do not start with aws:, values of at most 256.
+func elastiCacheTags(input map[string]any) error {
+	if err := queryTags(input, "InvalidParameterValueException", "TagQuotaPerResourceExceeded"); err != nil {
+		return err
+	}
+	tags, _ := input["Tags"].([]any)
+	seen := map[string]bool{}
+	for _, tag := range tags {
+		pair := tag.(map[string]any)
+		key, _ := pair["Key"].(string)
+		value, _ := pair["Value"].(string)
+		if utf8.RuneCountInString(key) > 128 || utf8.RuneCountInString(value) > 256 {
+			return Failure("InvalidParameterValueException", "A tag key is at most 128 characters and a tag value at most 256.")
+		}
+		if seen[key] {
+			return Failure("InvalidParameterValueException", "Tag key "+key+" is listed twice.")
+		}
+		seen[key] = true
+	}
+	return nil
 }

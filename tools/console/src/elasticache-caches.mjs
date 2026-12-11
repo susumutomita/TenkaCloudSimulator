@@ -90,7 +90,8 @@ export function createSectionLoader(request, region, section, publish) {
     } catch (error) {
       if (mine !== sequence) return;
       // The rows of the failed page are not known: show none rather than another page's.
-      set({rows: [], error: error.message, loading: false, hasNext: false});
+      // The failed page becomes the current one, so Previous returns to the page before it.
+      set({rows: [], error: error.message, loading: false, page, hasNext: false});
     }
   }
   return {

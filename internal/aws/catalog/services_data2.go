@@ -183,14 +183,14 @@ var elastiCache = &Service{
 		"The simulator stores no credentials: AuthToken and AuthTokenUpdateStrategy are refused with InvalidParameterValue instead of being accepted and discarded, so a record is created without an auth token (and, like a user, without a password); Port is refused because no listener exists. SnapshotArns, SnapshotName and ServerlessCacheSnapshotName (restores), CacheSecurityGroupNames (EC2-Classic), UserGroupId and UserGroupIds, LogDeliveryConfigurations (the request and description shapes differ), outposts, global replication groups, a cache cluster's ReplicationGroupId and every member the official description does not hold are refused as well. A replication group description holds no engine version, maintenance window, notification topic, parameter group, subnet group, security group, node count or node group, so EngineVersion, CacheParameterGroupName, CacheSubnetGroupName, SecurityGroupIds, PreferredMaintenanceWindow, NotificationTopicArn, NumCacheClusters, NumNodeGroups, ReplicasPerNodeGroup, PreferredCacheClusterAZs and NodeGroupConfiguration are refused for replication groups, which therefore have no MemberClusters.",
 		"User groups are not implemented: a group references users by ID (a member the engine cannot check against existing users), requires the account's default user, which is not modeled, and must drop a deleted user and keep ReplicationGroups and ServerlessCaches in step, none of which the stored model expresses, so CreateUserGroup, ModifyUserGroup, DescribeUserGroups and DeleteUserGroup return UnknownOperationException with HTTP 501, users always report no UserGroupIds, and records cannot name user groups.",
 		"A record keeps exactly the settings it was given: engine versions, node types, maintenance and snapshot windows and similar settings are stored without checking them against ElastiCache offerings and no default is filled in. ModifyCacheCluster and ModifyReplicationGroup need an available resource (InvalidCacheClusterState, InvalidReplicationGroupState) and apply every change at once whatever ApplyImmediately says, because no maintenance window ever occurs: no pending value exists (AWS defers some changes when ApplyImmediately is false). DeleteCacheCluster and DeleteReplicationGroup need an available resource too, remove it at once and return it with status deleting, so no deleting period can be observed and the identifier is free immediately; FinalSnapshotIdentifier takes the final snapshot in the same transaction (a delete whose final snapshot is refused deletes nothing), RetainPrimaryCluster true is refused because a replication group has no primary cluster to retain, and DeleteServerlessCache refuses FinalSnapshotName. Identifiers are letters, digits and hyphens that start with a letter and neither end with a hyphen nor contain two consecutive hyphens (1 to 50 characters for cache clusters, 40 for replication groups and serverless caches) and are stored in lowercase; a Describe, Modify, Delete or CreateSnapshot request whose identifier breaks that rule (an ARN, for example) is refused with InvalidParameterValue. Engine is memcached, redis or valkey (redis or valkey for replication groups); NumCacheNodes is 1 for redis and valkey and 1 to 40 for memcached and for a record that names no engine (the official model does not require Engine, so the widest documented range applies, on create and on modify); AutomaticFailoverEnabled, MultiAZEnabled and DataTieringEnabled are reported as enabled or disabled.",
-		"Quotas: the Amazon ElastiCache endpoints and quotas page gives 300 nodes per Region, counted over the NumCacheNodes of all cache clusters of the Region inside the write transaction (a cluster that names no NumCacheNodes counts as one node) and answered with NodeQuotaForCustomerExceeded on CreateCacheCluster and ModifyCacheCluster; clusters stored by an earlier release count as they are. The same page gives 40 serverless caches, 300 parameter groups, 300 subnet groups and 2,000 users per Region. At most 50 replication groups exist per Region (a simulator limit, because a replication group has no nodes to count), answered with ClusterQuotaForCustomerExceeded.",
+		"Quotas: the Amazon ElastiCache endpoints and quotas page gives 300 nodes per Region, counted over the NumCacheNodes of all cache clusters of the Region inside the write transaction (a cluster that names no NumCacheNodes counts as one node) and answered with NodeQuotaForCustomerExceeded on CreateCacheCluster and on a ModifyCacheCluster that raises the node count; clusters stored by an earlier release count as they are, and a Region above the quota still accepts modifications that add no node, reductions and deletes. The same page gives 40 serverless caches, 300 parameter groups, 300 subnet groups and 2,000 users per Region. At most 50 replication groups exist per Region (a simulator limit, because a replication group has no nodes to count), answered with ClusterQuotaForCustomerExceeded.",
 		"IAM: each operation is authorized as the action of its name before any state is read. Following the service authorization reference, a Create request that carries tags also needs elasticache:AddTagsToResource on the new resource; CreateSnapshot is authorized on the source cluster or replication group and on the new snapshot; DeleteCacheCluster and DeleteReplicationGroup with FinalSnapshotIdentifier are also authorized on the final snapshot and need elasticache:CreateSnapshot on the source and on the final snapshot. Condition keys are not evaluated.",
 		"A cache cluster reports its parameter group (status in-sync), notification topic (not checked, status active) and security groups (status active) by ID or name only, and names its cache subnet group, which, like the parameter group, need not exist and can be deleted while in use. DescribeCacheClusters refuses ShowCacheNodeInfo true because no node exists, and treats ShowCacheClustersNotInReplicationGroups as having no effect because no cluster belongs to a replication group.",
 		"Users must use iam authentication and the engine valkey or redis: passwords and NoPasswordRequired are refused so no password is stored, the user name must equal the user ID (the ElastiCache rule for IAM-enabled users), and the default user is refused and not pre-created. Access strings are stored without parsing, and AppendAccessString is not implemented. MinimumEngineVersion is 6.0 for redis and 7.2 for valkey as documented; DeleteUser returns the user with status deleting.",
 		"Parameter values are not modeled: ModifyCacheParameterGroup, ResetCacheParameterGroup, DescribeCacheParameters, DescribeEngineDefaultParameters and DescribeCacheEngineVersions are not implemented, and default parameter groups and the default cache subnet group are not pre-created. A parameter group family must be one of the documented values and is not checked against engine versions; names are stored as given and IsGlobal is always false.",
 		"A cache subnet group needs 1 to 20 distinct subnet-xxxxxxxx or subnet-xxxxxxxxxxxxxxxxx IDs that are not resolved, so it reports no VPC, Availability Zone, Outpost or supported network type, and more than 20 subnets (the documented Subnets per subnet group quota) fail with CacheSubnetQuotaExceededFault. Cache subnet group names are 1 to 255 letters, digits or hyphens and are stored in lowercase.",
 		"Describe operations refuse Marker values that were not issued for the request, accept MaxRecords from 20 to 100 for parameter groups, subnet groups, cache clusters and replication groups (DescribeServerlessCaches takes the official MaxResults) and fail with the operation's not-found fault for an unknown name; DescribeUsers refuses Filters and a MaxRecords below 1.",
-		"Tags apply to the seven resource kinds by ARN (arn:aws:elasticache:region:account:parametergroup:name, subnetgroup:name, user:id, cluster:id, replicationgroup:id, serverlesscache:name and snapshot:name), in any lifecycle state (AWS documents that ListTagsForResource fails while a cluster is not available). Tag keys are required and must not start with aws:. AddTagsToResource and RemoveTagsFromResource return an empty TagList, removing a missing key succeeds instead of failing with TagNotFound, and a well-formed ARN of an unknown resource fails with CacheClusterNotFound, the first not-found fault the official tag operations model; a malformed ARN fails with InvalidARN. More than 50 tags in one request fail with TagQuotaPerResourceExceeded, but adding tags that bring the total beyond 50 fails with InvalidParameterValue.",
+		"Tags apply to the seven resource kinds by ARN (arn:aws:elasticache:region:account:parametergroup:name, subnetgroup:name, user:id, cluster:id, replicationgroup:id, serverlesscache:name and snapshot:name), in any lifecycle state (AWS documents that ListTagsForResource fails while a cluster is not available). Tag keys are required, must not start with aws:, are at most 128 characters and must be unique in one request, and tag values are at most 256 characters, as the ElastiCache user guide page \"Tagging your ElastiCache resources\" states; anything else is refused with InvalidParameterValue. A tag operation that races a write to the same resource can lose and answer InvalidParameterValue asking to retry. AddTagsToResource and RemoveTagsFromResource return an empty TagList, removing a missing key succeeds instead of failing with TagNotFound, and a well-formed ARN of an unknown resource fails with CacheClusterNotFound, the first not-found fault the official tag operations model; a malformed ARN fails with InvalidARN. More than 50 tags in one request fail with TagQuotaPerResourceExceeded, but adding tags that bring the total beyond 50 fails with InvalidParameterValue.",
 	},
 }
 
@@ -198,7 +198,7 @@ func elastiCacheCreateParameterGroup(input map[string]any) error {
 	if family, _ := input["CacheParameterGroupFamily"].(string); !slices.Contains(elastiCacheFamilies, family) {
 		return Failure("InvalidParameterValueException", "CacheParameterGroupFamily must be one of "+strings.Join(elastiCacheFamilies, ", ")+".")
 	}
-	return queryTags(input, "InvalidParameterValueException", "TagQuotaPerResourceExceeded")
+	return elastiCacheTags(input)
 }
 
 func elastiCacheCreateSubnetGroup(input map[string]any) error {
@@ -210,7 +210,7 @@ func elastiCacheCreateSubnetGroup(input map[string]any) error {
 	if err := querySubnets(input, "CacheSubnetQuotaExceededFault"); err != nil {
 		return err
 	}
-	return queryTags(input, "InvalidParameterValueException", "TagQuotaPerResourceExceeded")
+	return elastiCacheTags(input)
 }
 
 func elastiCacheModifySubnetGroup(input map[string]any) error {
@@ -265,7 +265,7 @@ func elastiCacheCreateUser(input map[string]any) error {
 	input["MinimumEngineVersion"] = elastiCacheEngines[input["Engine"].(string)]
 	delete(input, "AuthenticationMode")
 	input["Authentication"] = map[string]any{"Type": "iam"}
-	return queryTags(input, "InvalidParameterValueException", "TagQuotaPerResourceExceeded")
+	return elastiCacheTags(input)
 }
 
 func elastiCacheModifyUser(input map[string]any) error {
@@ -296,7 +296,7 @@ func elastiCacheTagResource(input map[string]any) error {
 	if err := elastiCacheResourceName(input); err != nil {
 		return err
 	}
-	return queryTags(input, "InvalidParameterValueException", "TagQuotaPerResourceExceeded")
+	return elastiCacheTags(input)
 }
 
 // redshift serves cluster parameter groups and cluster subnet groups and, as
@@ -528,7 +528,7 @@ func elastiCacheCreateCluster(input map[string]any) error {
 	if err := elastiCacheClusterReferences(input); err != nil {
 		return err
 	}
-	return queryTags(input, "InvalidParameterValueException", "TagQuotaPerResourceExceeded")
+	return elastiCacheTags(input)
 }
 
 func elastiCacheModifyCluster(input map[string]any) error {
@@ -601,7 +601,7 @@ func elastiCacheCreateGroup(input map[string]any) error {
 		return err
 	}
 	elastiCacheGroupMembers(input)
-	return queryTags(input, "InvalidParameterValueException", "TagQuotaPerResourceExceeded")
+	return elastiCacheTags(input)
 }
 
 func elastiCacheModifyGroup(input map[string]any) error {
@@ -647,7 +647,7 @@ func elastiCacheCreateServerless(input map[string]any) error {
 	if err := elastiCacheServerless(input); err != nil {
 		return err
 	}
-	return queryTags(input, "InvalidParameterValueException", "TagQuotaPerResourceExceeded")
+	return elastiCacheTags(input)
 }
 
 func elastiCacheModifyServerless(input map[string]any) error {

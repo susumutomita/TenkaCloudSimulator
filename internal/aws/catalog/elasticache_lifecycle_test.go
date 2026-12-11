@@ -380,6 +380,8 @@ func TestElastiCacheDocumentedNodeQuotaAndLocalLimits(t *testing.T) {
 		g.now = g.now.Add(cacheStep)
 	}
 	g.unchanged(func() queryReply { return g.cache("CreateSnapshot", "CacheClusterId", "c", "SnapshotName", "over") }, 400, "SnapshotQuotaExceededFault")
+	// At the limit, the quota is reported before a name that is already taken.
+	g.unchanged(func() queryReply { return g.cache("CreateSnapshot", "CacheClusterId", "c", "SnapshotName", "s0") }, 400, "SnapshotQuotaExceededFault")
 	g.unchanged(func() queryReply {
 		return g.cache("DeleteCacheCluster", "CacheClusterId", "d", "FinalSnapshotIdentifier", "over")
 	}, 400, "SnapshotQuotaExceededFault")
@@ -831,4 +833,58 @@ func TestElastiCacheTagsOnCreateNeedTheTagAction(t *testing.T) {
 			t.Fatalf("%s without tags must not need the tag action: %d %s", action, r.status, r.raw)
 		}
 	}
+}
+
+// A Region that an earlier release left above the node quota keeps working:
+// only a request that adds a node is refused.
+func TestElastiCacheOverQuotaRegionAcceptsChangesThatAddNoNode(t *testing.T) {
+	h := cacheLab(t)
+	for i := 0; i < 8; i++ {
+		id := fmt.Sprintf("big%d", i)
+		inject(t, h.db, fmt.Sprintf(`INSERT INTO aws_catalog_resources(service,region,kind,parent,id,name,arn,document,tags,seq,generation) VALUES
+		('elasticache','us-east-1','cacheCluster','','%[1]s','%[1]s','arn:aws:elasticache:us-east-1:000000000000:cluster:%[1]s','{"ARN":"arn:aws:elasticache:us-east-1:000000000000:cluster:%[1]s","CacheClusterCreateTime":"2026-10-01T08:00:00.456Z","CacheClusterId":"%[1]s","CacheClusterStatus":"creating","Engine":"memcached","NumCacheNodes":40}','{}',%[2]d,1)`, id, 900+i))
+	}
+	inject(t, h.db, `INSERT INTO aws_catalog_resources(service,region,kind,parent,id,name,arn,document,tags,seq,generation) VALUES
+		('elasticache','us-east-1','cacheCluster','','small','small','arn:aws:elasticache:us-east-1:000000000000:cluster:small','{"ARN":"arn:aws:elasticache:us-east-1:000000000000:cluster:small","CacheClusterCreateTime":"2026-10-01T08:00:00.456Z","CacheClusterId":"small","CacheClusterStatus":"creating","Engine":"valkey","NumCacheNodes":1}','{}',950,1)`,
+		`UPDATE aws_catalog_sequence SET next=1000`)
+	// 321 nodes are stored. Changes that add no node are accepted.
+	h.cache("ModifyCacheCluster", "CacheClusterId", "small", "SnapshotRetentionLimit", "2").result(t, "ModifyCacheCluster")
+	h.cache("ModifyCacheCluster", "CacheClusterId", "big0", "SnapshotRetentionLimit", "2").result(t, "ModifyCacheCluster")
+	h.cache("ModifyCacheCluster", "CacheClusterId", "big1", "NumCacheNodes", "30").result(t, "ModifyCacheCluster")
+	h.cache("ModifyCacheCluster", "CacheClusterId", "big2", "NumCacheNodes", "40").result(t, "ModifyCacheCluster")
+	h.now = h.now.Add(cacheStep)
+	// 311 nodes remain: a node more is refused, on modify and on create.
+	h.unchanged(func() queryReply {
+		return h.cache("ModifyCacheCluster", "CacheClusterId", "big1", "NumCacheNodes", "31")
+	}, 400, "NodeQuotaForCustomerExceeded")
+	h.unchanged(func() queryReply { return h.cache("CreateCacheCluster", "CacheClusterId", "more", "Engine", "valkey") }, 400, "NodeQuotaForCustomerExceeded")
+	// Below the quota, growth is accepted again up to it.
+	h.cache("ModifyCacheCluster", "CacheClusterId", "big3", "NumCacheNodes", "20").result(t, "ModifyCacheCluster")
+	h.cache("ModifyCacheCluster", "CacheClusterId", "big1", "NumCacheNodes", "39").result(t, "ModifyCacheCluster")
+	h.unchanged(func() queryReply { return h.cache("CreateCacheCluster", "CacheClusterId", "more", "Engine", "valkey") }, 400, "NodeQuotaForCustomerExceeded")
+}
+
+func TestElastiCacheTagRestrictionsOfTheUserGuide(t *testing.T) {
+	h := cacheLab(t)
+	h.cacheCluster("c1")
+	h.now = h.now.Add(cacheStep)
+	arn := "arn:aws:elasticache:us-east-1:000000000000:cluster:c1"
+	long, wide := strings.Repeat("k", 129), strings.Repeat("あ", 257)
+	for _, pairs := range [][]string{
+		{"Tags.Tag.1.Key", long, "Tags.Tag.1.Value", "v"},
+		{"Tags.Tag.1.Key", "k", "Tags.Tag.1.Value", wide},
+		{"Tags.Tag.1.Key", "k", "Tags.Tag.1.Value", "a", "Tags.Tag.2.Key", "k", "Tags.Tag.2.Value", "b"},
+	} {
+		h.unchanged(func() queryReply {
+			return h.cache("AddTagsToResource", append([]string{"ResourceName", arn}, pairs...)...)
+		}, 400, "InvalidParameterValue")
+		h.unchanged(func() queryReply {
+			return h.cache("CreateSnapshot", append([]string{"CacheClusterId", "c1", "SnapshotName", "s"}, pairs...)...)
+		}, 400, "InvalidParameterValue")
+		h.unchanged(func() queryReply {
+			return h.cache("CreateCacheCluster", append([]string{"CacheClusterId", "c2", "Engine", "valkey"}, pairs...)...)
+		}, 400, "InvalidParameterValue")
+	}
+	// The limits count characters, not bytes, and the longest values are accepted.
+	h.cache("AddTagsToResource", "ResourceName", arn, "Tags.Tag.1.Key", strings.Repeat("あ", 128), "Tags.Tag.1.Value", strings.Repeat("あ", 256)).result(t, "AddTagsToResource")
 }

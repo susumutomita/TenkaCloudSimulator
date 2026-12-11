@@ -140,3 +140,20 @@ test('a stale failure never replaces newer rows and stop drops a response in fli
   await third;
   assert.equal(states.length, published, 'nothing is published after stop');
 });
+
+test('after a failed Next, Previous returns to the page the user was on and Refresh starts over', async () => {
+  let fail = false;
+  const pages = {'': ['a', 'm1'], m1: ['b', 'm2']};
+  const {loader, calls} = lab(clusters, async marker => fail ? reply(500, 'oops') : reply(200, wrap(clusters, cluster(pages[marker][0], 'available'), pages[marker][1])));
+  await loader.refresh();
+  await loader.next();
+  assert.deepEqual([loader.state().rows[0].name, loader.state().page], ['b', 1]);
+  fail = true;
+  await loader.next();
+  assert.deepEqual([loader.state().error, loader.state().rows, loader.state().page, loader.state().hasNext, calls.at(-1).marker], ['HTTP 500', [], 2, false, 'm2']);
+  fail = false;
+  await loader.previous();
+  assert.deepEqual([loader.state().rows[0].name, loader.state().page, loader.state().error, calls.at(-1).marker], ['b', 1, '', 'm1']);
+  await loader.refresh();
+  assert.deepEqual([loader.state().rows[0].name, loader.state().page], ['a', 0]);
+});

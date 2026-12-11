@@ -37924,7 +37924,7 @@
       "format": "esm"
     },
     "src/elasticache-caches.mjs": {
-      "bytes": 4976,
+      "bytes": 5075,
       "imports": [
         {
           "path": "src/catalog-query.mjs",
@@ -46924,7 +46924,7 @@
           "bytesInOutput": 3321
         },
         "src/elasticache-caches.mjs": {
-          "bytesInOutput": 2215
+          "bytesInOutput": 2222
         },
         "src/cloudsearch-domain.jsx": {
           "bytesInOutput": 6122
@@ -47302,7 +47302,7 @@
           "bytesInOutput": 10104
         }
       },
-      "bytes": 3703459
+      "bytes": 3703466
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
