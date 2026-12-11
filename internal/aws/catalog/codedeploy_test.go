@@ -171,6 +171,28 @@ func TestCodeDeployDeploymentGroupLifecycleOverTheWire(t *testing.T) {
 		t.Fatalf("group tags %v", tags)
 	}
 	c.ok("TagResource", map[string]any{"ResourceArn": cdGroup, "Tags": []any{map[string]any{"Key": "env", "Value": "p"}}})
+	// TagResource and CreateApplication apply the documented tag sizes of creation.
+	for name, tag := range map[string]map[string]any{
+		"key of 129 characters":   {"Key": strings.Repeat("u", 129), "Value": "v"},
+		"key of 129 multi-byte":   {"Key": strings.Repeat("\u00fc", 129), "Value": "v"},
+		"empty key":               {"Key": "", "Value": "v"},
+		"value of 257 characters": {"Key": "k", "Value": strings.Repeat("\u8a9e", 257)},
+	} {
+		r := c.call("TagResource", map[string]any{"ResourceArn": cdGroup, "Tags": []any{tag}})
+		if r.status != 400 || r.code() != "InvalidTagsToAddException" {
+			t.Fatalf("TagResource (%s): %d %s", name, r.status, r.raw)
+		}
+		if r = c.call("CreateApplication", map[string]any{"applicationName": "tagged", "tags": []any{tag}}); r.status != 400 || r.code() != "InvalidTagsToAddException" {
+			t.Fatalf("CreateApplication (%s): %d %s", name, r.status, r.raw)
+		}
+	}
+	twice := []any{map[string]any{"Key": "k", "Value": "1"}, map[string]any{"Key": "k", "Value": "2"}}
+	if r := c.call("TagResource", map[string]any{"ResourceArn": cdGroup, "Tags": twice}); r.status != 400 || r.code() != "InvalidTagsToAddException" {
+		t.Fatalf("TagResource with a repeated key: %d %s", r.status, r.raw)
+	}
+	c.ok("TagResource", map[string]any{"ResourceArn": cdGroup, "Tags": []any{map[string]any{"Key": strings.Repeat("\u00fc", 128), "Value": strings.Repeat("\u8a9e", 256)}}})
+	c.ok("UntagResource", map[string]any{"ResourceArn": cdGroup, "TagKeys": []any{strings.Repeat("\u00fc", 128)}})
+	expect(t, c.call("GetApplication", map[string]any{"applicationName": "tagged"}), 400, "ApplicationDoesNotExistException")
 	c.ok("UntagResource", map[string]any{"ResourceArn": cdGroup, "TagKeys": []any{"team"}})
 	if tags = c.ok("ListTagsForResource", map[string]any{"ResourceArn": cdGroup}); fmt.Sprint(tags["Tags"]) != "[map[Key:env Value:p]]" {
 		t.Fatalf("group tags after change %v", tags)

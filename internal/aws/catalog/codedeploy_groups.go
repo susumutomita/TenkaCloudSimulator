@@ -162,8 +162,15 @@ func codeDeployCreateGroup(input map[string]any) error {
 	if err := codeDeployRollbackConfig(input["autoRollbackConfiguration"]); err != nil {
 		return err
 	}
+	return codeDeployTags(input["tags"])
+}
+
+// codeDeployTags applies the documented tag sizes ("Size of tag key" and
+// "Size of tag value", counted in Unicode characters) and distinct keys to
+// the tags of CreateApplication, CreateDeploymentGroup and TagResource.
+func codeDeployTags(value any) error {
 	seen := map[string]bool{}
-	tags, _ := input["tags"].([]any)
+	tags, _ := value.([]any)
 	if len(tags) > maxTagsPerResource {
 		return Failure("InvalidTagsToAddException", fmt.Sprintf("The simulator stores at most %d tags per resource.", maxTagsPerResource))
 	}
