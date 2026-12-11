@@ -191,25 +191,35 @@ var detective = &Service{
 var ram = &Service{
 	Model: "ram", Title: "AWS Resource Access Manager", IAMPrefix: "ram", Issues: []int{265},
 	Resources: []*Resource{
+		// The documented quota is 25,000 resource shares per Region.
 		{Kind: "resourceShare", Shape: "ResourceShare", ID: "uuid", ARN: "arn:{partition}:ram:{region}:{account}:resource-share/{id}",
-			ARNMember: "resourceShareArn", NameMember: "name", Limit: 100,
+			ARNMember: "resourceShareArn", NameMember: "name", Limit: 25000,
 			Generate: map[string]any{"owningAccountId": "$account", "resourceOwner": "SELF", "status": "ACTIVE", "featureSet": "STANDARD",
 				"allowExternalPrincipals": true, "creationTime": "$now", "lastUpdatedTime": "$now"}},
 	},
 	Ops: []Op{
-		{Name: "CreateResourceShare", Kind: Create, Resource: "resourceShare"},
-		{Name: "GetResourceShares", Kind: List, Resource: "resourceShare", Names: "resourceShareArns",
+		{Name: "CreateResourceShare", Kind: Create, Resource: "resourceShare", Check: ramCheckPrincipals, Handle: ramOperation},
+		{Name: "GetResourceShares", Kind: List, Resource: "resourceShare", Names: "resourceShareArns", ListRequiresWildcard: true,
 			Filters: map[string]string{"resourceOwner": "resourceOwner", "name": "name", "resourceShareStatus": "status"}},
 		{Name: "UpdateResourceShare", Kind: Update, Resource: "resourceShare", Lookup: "resourceShareArn",
 			Fields: []string{"name", "allowExternalPrincipals"}, Touch: []string{"lastUpdatedTime"}},
 		{Name: "DeleteResourceShare", Kind: Delete, Resource: "resourceShare", Lookup: "resourceShareArn", Set: map[string]any{"returnValue": true}},
+		{Name: "AssociateResourceShare", Kind: Native, Check: ramCheckPrincipals, Handle: ramOperation},
+		{Name: "DisassociateResourceShare", Kind: Native, Check: ramCheckPrincipals, Handle: ramOperation},
+		{Name: "GetResourceShareAssociations", Kind: Native, Handle: ramOperation},
+		{Name: "ListPrincipals", Kind: Native, Check: ramCheckNoResources, Handle: ramOperation},
+		{Name: "GetResourceShareInvitations", Kind: Native, Handle: ramOperation},
+		{Name: "AcceptResourceShareInvitation", Kind: Native, Handle: ramOperation},
+		{Name: "RejectResourceShareInvitation", Kind: Native, Handle: ramOperation},
 		{Name: "TagResource", Kind: Tag, Lookup: "resourceShareArn"},
 		{Name: "UntagResource", Kind: Untag, Lookup: "resourceShareArn"},
 	},
 	Bounds: []string{
-		"Resource shares are configuration metadata owned by the simulator account: resourceArns, principals, sources and permissionArns are refused, so nothing is shared, no invitation is sent and no other account gains access.",
-		"Associations, invitations, managed permissions, resource policies and organization sharing return UnknownOperationException with HTTP 501. GetResourceShares returns no shares for resourceOwner OTHER-ACCOUNTS.",
-		"DeleteResourceShare removes the share immediately instead of keeping it in the DELETED state; clientToken members are refused.",
+		"The simulator account owns every resource share. A principal is a 12-digit account ID; organization, organizational unit, IAM role and IAM user principals are refused with InvalidParameterException. resourceArns, permissionArns and sources are refused: no resource is verified, shared or made accessible, no managed permission is evaluated and no other account gains access.",
+		"A new principal association is reported ASSOCIATED and sends one PENDING invitation addressed to that account. The simulator account can list, accept and reject only the invitations addressed to itself, so sharing with its own account ID (accepted as a simulator choice; AWS behavior for self-sharing was not verified) is how a single-account exercise drives the whole lifecycle. An invitation addressed to another account is invisible and answers ResourceShareInvitationArnNotFoundException. Accepting or rejecting does not change the association, and invitations never expire.",
+		"Quotas: 25,000 resource shares and 25,000 principal associations per Region, 5,000 principals per share and 250 pending invitations per Region, each refused with ResourceShareLimitExceededException. The Associate, Disassociate, Create, Accept and Reject operations replay the stored result of a repeated clientToken for 24 hours and refuse a changed request with IdempotentParameterMismatchException. UpdateResourceShare and DeleteResourceShare refuse clientToken. CreateResourceShare with tags also needs ram:TagResource. Native list pages hold at most 500 items by default.",
+		"DisassociateResourceShare and DeleteResourceShare remove the association, its invitation and the share immediately instead of keeping DISASSOCIATED or DELETED records; the response reports DISASSOCIATED once. GetResourceShareAssociations with associationType RESOURCE and ListPrincipals with resourceOwner OTHER-ACCOUNTS return no items, and ListPrincipals refuses the resourceArn and resourceType filters. GetResourceShares returns no shares for resourceOwner OTHER-ACCOUNTS.",
+		"Managed permissions, resource policies, resource types, listing of resources, replace-permission work, organization sharing and promotion operations return UnknownOperationException with HTTP 501.",
 	},
 }
 

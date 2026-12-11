@@ -17,7 +17,7 @@ func (b *binding) kinesisReference(paths map[string]map[string]any, schemas map[
 		paths["/#"+name] = map[string]any{"post": map[string]any{"operationId": "kinesis" + name, "summary": name, "tags": []any{tag}, "description": "Send this native operation to a local stream. Replace example-stream with an existing stream. GetRecords uses the current iterator from GetShardIterator or NextShardIterator.",
 			"parameters":  []any{map[string]any{"name": "X-Amz-Target", "in": "header", "required": true, "example": target, "schema": map[string]any{"type": "string", "enum": []any{target}, "default": target}}},
 			"requestBody": map[string]any{"required": true, "content": map[string]any{media: map[string]any{"schema": b.schema(op.Input, schemas, 0), "example": example}}},
-			"responses":   map[string]any{"200": map[string]any{"description": "Actual response from the local stream.", "content": map[string]any{media: map[string]any{"schema": b.schema(op.Output, schemas, 0)}}}, "400": map[string]any{"description": "Modeled Kinesis exception."}},
+			"responses":   b.denialResponses(name, "Modeled Kinesis exception", map[string]any{"200": map[string]any{"description": "Actual response from the local stream.", "content": map[string]any{media: map[string]any{"schema": b.schema(op.Output, schemas, 0)}}}, "400": map[string]any{"description": "Modeled Kinesis exception."}}),
 		}}
 	}
 }
