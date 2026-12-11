@@ -18,14 +18,14 @@
   },
   {
    "path": "docs/aws-appsync.md",
-   "sha256": "bbf93921431debc168235ab75d25168c5d4ee4a1467ffc2c8798051b7d859e85",
+   "sha256": "87359f2c1701598a7e77ff50f55e8e62b6168624f0cfe13f008d043302e63050",
    "disposition": "documentation",
    "reason": "#148: Documents the AWS AppSync schema, data source and resolver contract, its official sources, limits and refused operations.",
    "models": []
   },
   {
    "path": "docs/aws-catalog-services.md",
-   "sha256": "00a27f3e01fc4b53e6469f41820bab3fc32164584cf1ad224368ead38614f4c1",
+   "sha256": "8df9c8faf3f77b4d3cfd4f3ce36b49ab80eafc540f93109d3a9d647c6ba4e6c9",
    "disposition": "documentation",
    "reason": "#148: Regenerated service table for the AWS AppSync bounds and operations.",
    "models": []
@@ -1868,7 +1868,7 @@
   },
   {
    "path": "internal/aws/catalog/services_network.go",
-   "sha256": "9f27115c38f20cd89f6d0a5dd2250aadf39d5decf2f89b781e6e8ad6d2bfad27",
+   "sha256": "9f73d98a653e623fb22832d0373633869615e2db44850884afdb5eafe7e970d8",
    "disposition": "modeled",
    "reason": "#148: Binds the AWS AppSync schema, resolver and UpdateDataSource operations, id-only API lookup, the documented API quota and the Bounds; no other service changes.",
    "models": [
@@ -1937,7 +1937,7 @@
   },
   {
    "path": "internal/server/apidocs/catalog/appsync.json",
-   "sha256": "6d609d29af7e86dcbfe685ce450ac7dd781523550b14490dc24cba71f5fccae0",
+   "sha256": "e55d2f2a4da14ac429604ad68e311b422b70fa935713065b1011e848ad4c4793",
    "disposition": "presentation",
    "reason": "#148: Generated local Scalar reference for the AWS AppSync schema, resolver and UpdateDataSource operations.",
    "models": []
@@ -2205,7 +2205,7 @@
   },
   {
    "path": "internal/server/web/app.js",
-   "sha256": "e8895fa4b8cb1c6fa91b020fc7c6882a0628ac752b94f38bc94348821fd9fd54",
+   "sha256": "a79962a5e0f5abeb56c4ed219428758f50f4ce6cdf6310a729c95af8d0e19095",
    "disposition": "modeled",
    "reason": "#148: Regenerated console bundle with the AWS AppSync panel.",
    "models": [
@@ -3578,7 +3578,7 @@
   },
   {
    "path": "tools/console/bundle-digests.json",
-   "sha256": "ed3538743244a8fd48adc39c23d19855bd5925a39f93bc973ff7cb3156d262f8",
+   "sha256": "fde89ec837a5cce42110e78ac2d65bbb53d058c2a19f0f6d0e9b0306a6a68f4f",
    "disposition": "modeled",
    "reason": "#148: Regenerated bundle digests.",
    "models": [
@@ -4162,7 +4162,7 @@
   },
   {
    "path": "tools/console/bundle-inputs.json",
-   "sha256": "d01666c79e8b6e0ee3130c854ef875f80f5b241e8986b86f2283ff753b20f5c8",
+   "sha256": "ba619cd820969f758930677e1cef9223984495118f4d3daf16f9d8fa9e6b75b3",
    "disposition": "modeled",
    "reason": "#148: Regenerated bundle inputs.",
    "models": [
@@ -4746,7 +4746,7 @@
   },
   {
    "path": "tools/console/src/appsync-resolvers.jsx",
-   "sha256": "61d0d6f1ef21c86d24faabebe7a370f3b72bc7c222bdbd97ef4142e8383b694f",
+   "sha256": "00c689da4c020ea9b341bd92b26e72c87e105c5ed9837ed62a0c16b4a9989b70",
    "disposition": "modeled",
    "reason": "#148: Console panel for the schema and resolvers of one GraphQL API.",
    "models": [
