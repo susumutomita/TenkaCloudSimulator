@@ -6,6 +6,8 @@ import {useLocale} from './i18n.jsx';
 import SESMail from './ses-mail.jsx';
 import SESTemplatePreview from './ses-template-preview.jsx';
 import AccountProfile from './account-profile.jsx';
+import FISExperiments from './fis-experiments.jsx';
+import {FIS_OPERATIONS} from './fis-experiments.mjs';
 import B2BIJobs from './b2bi-jobs.jsx';
 import SavingsPlans from './savings-plans.jsx';
 import ManagedBlockchainFabric from './managedblockchain-fabric.jsx';
@@ -936,6 +938,7 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
    {service.model==='emr' && emrOperations.every(op=>service.operations.includes(op)) && <EmrClusters key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='shield' && ['GetSubscriptionState','DescribeSubscription','ListProtections'].every(op=>service.operations.includes(op)) && <ShieldSubscription key={region} region={region} request={request}/>}
    {service.model==='events' && service.operations.includes('PutEvents') && <EventDeliveries key={region} region={region} request={request}/>}
+   {service.model==='fis' && FIS_OPERATIONS.every(op=>service.operations.includes(op)) && <FISExperiments key={region} region={region} request={request} onPending={onSaving}/>}
    {/* Bounds stay complete but collapsed, so they do not push the list down. */}
    <ExpandableSection variant="container" headerText={t('Simulator scope','シミュレーターの範囲')} headerDescription={service.bounds.length+' '+t('notes on what this service implements and refuses','件の実装範囲と拒否する操作についての注記')}>
     <ul className="catalog-bounds">{service.bounds.map(b=><li key={b}>{b}</li>)}</ul>

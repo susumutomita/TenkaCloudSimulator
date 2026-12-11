@@ -42,6 +42,8 @@ Amazon MQ は、ブローカーの設定とライフサイクルだけをチー�
 
 Amazon Lightsail は、ブロックストレージのディスクと静的 IP だけをチームごとの SQLite に保存する。作成・参照・一覧・削除とディスクのタグを扱い、変更は即座に完了して `Succeeded` の操作レコードを返す。インスタンス、アタッチ、ポート、スナップショットなど他の操作は HTTP 501 を返し、ワークロードは実行されないため Issue #104 は一部のみを満たす。静的 IP は文書用ブロック 203.0.113.0/24 から払い出し、ルーティングされない。リージョンごとに分離され、起動時に行は書き込まない。[仕様と制限](../aws-lightsail.md)
 
+AWS Fault Injection Service は、実験テンプレートから実験を開始・停止する。実行できるアクションは `aws:fis:wait` と `aws:kinesis:stream-provisioned-throughput-exception` の 2 つだけで、後者は解決したローカルの Kinesis データストリームに対する GetRecords・GetShardIterator・PutRecord・PutRecords を、アクションの終了か StopExperiment まで ProvisionedThroughputExceededException にする。実験の状態はバックグラウンド処理を持たず、開始時に保存したスケジュールとエンジンの時計から読み取りのたびに導出する。対象は ARN 指定のストリームのみで、存在しない ARN の実験は InvalidTarget で失敗する。ロールは引き受けず、他のアクション、CloudWatch アラームの停止条件、ログ、レポート、マルチアカウント、セーフティレバーは拒否する。公式クォータ（リージョンあたり実行中 5、テンプレート 500、保持 120 日など）を適用する。[操作と制限](../aws-fis.md)
+
 Amazon MWAA は、環境を設定メタデータとしてチームごとの SQLite に保存する。公式の値集合（API リファレンスの Airflow バージョン）・スケジューラ数・クォータ（1 リージョン 10 環境、ワーカー 25、Webserver 5。xlarge と 2xlarge の別枠 5 は未実施）を作成と更新で検証し、Apache Airflow は実行しないため環境は常に CREATING のままで、DAG 実行は存在しない。CreateCliToken、CreateWebLoginToken、InvokeRestApi、PublishMetrics は 501 とする。[仕様と未検証事項](../aws-mwaa.md)
 
 AWS AppFabric は、アプリバンドル、アプリ認可、インジェスチョン、インジェスチョン送信先を設定情報としてリージョンごとの SQLite に保存する。認証情報は検証後に破棄し、接続・収集の開始・ユーザーアクセス確認は 501 で拒否する。子リソースは所有する親の下だけで参照でき、削除は依存先を先に削除した場合に限る。[保存と制限の仕様](../aws-appfabric.md)

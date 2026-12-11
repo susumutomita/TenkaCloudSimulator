@@ -265,6 +265,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == "fis" || spec.Model == "kinesis" {
+			if _, err := db.Exec(fisSchema); err != nil {
+				return nil, err
+			}
+		}
 		if spec.Model == "wellarchitected" {
 			if err := e.initWellArchitected(); err != nil {
 				return nil, err

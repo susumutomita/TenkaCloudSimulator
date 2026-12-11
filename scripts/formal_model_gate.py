@@ -9834,3 +9834,40 @@ REQUIRED_SOURCE_SCOPES['DataPipelineCopyRun'] = {
     'tools/console/src/datapipeline.mjs',
     'tools/console/test/datapipeline.test.mjs',
 }
+
+BASE_MODELS.add('FISExperimentFault')
+BASE_INVARIANTS['FISExperimentFault'] = {
+    'TypeOK',
+    'FaultOnlyWhileRunning',
+    'RunningInjects',
+    'ActiveQuota',
+    'RefusedFrame',
+    'DataPlaneMatches',
+}
+REQUIRED_MUTANTS['FISExperimentFault'] = {
+    'UnboundedClock',
+    'KeepFaultAfterStop',
+    'InjectDuringPreview',
+    'InjectForUnresolvedTarget',
+    'StartWithoutFaultWindow',
+    'SkipActiveQuota',
+    'StartWhenDenied',
+    'StopWhenDenied',
+    'ThrottleRecreatedStream',
+    'ThrottlePastTheEnd',
+}
+REQUIRED_SOURCE_SCOPES['FISExperimentFault'] = {
+    'internal/aws/catalog/fis_experiments.go',
+    'internal/aws/catalog/fis_experiments_test.go',
+    'internal/aws/catalog/kinesis_records.go',
+    'internal/aws/catalog/services_ops.go',
+    'internal/aws/catalog/services_ops_test.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/fis.json',
+    'test/e2e/catalog_fixtures/fis.json',
+    'test/e2e/fis_experiment.py',
+    'formal/FISExperimentFault.tla',
+    'formal/FISExperimentFault.cfg',
+}

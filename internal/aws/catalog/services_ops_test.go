@@ -432,9 +432,10 @@ func TestWellArchitectedBudgetsPricingRulesReportsAndTemplates(t *testing.T) {
 	if !strings.HasPrefix(tplID, "EXT") || template["experimentOptions"].(map[string]any)["emptyTargetResolutionMode"] != "fail" || template["arn"] != "arn:aws:fis:us-east-1:000000000000:experiment-template/"+tplID {
 		t.Fatalf("experiment template %v", template)
 	}
-	expect(t, h.rest("fis", "PATCH", "/experimentTemplates/"+tplID, map[string]any{"experimentOptions": map[string]any{"emptyTargetResolutionMode": "skip"}}), 400, "ValidationException")
+	expect(t, h.rest("fis", "PATCH", "/experimentTemplates/"+tplID, map[string]any{"experimentOptions": map[string]any{"emptyTargetResolutionMode": "skip"}}), 200, "")
 	expect(t, h.rest("fis", "PATCH", "/experimentTemplates/"+tplID, map[string]any{"description": "stop all"}), 200, "")
-	expect(t, h.rest("fis", "POST", "/experiments", map[string]any{"clientToken": "s-1", "experimentTemplateId": tplID}), 501, "UnknownOperationException")
+	expect(t, h.rest("fis", "POST", "/experiments", map[string]any{"clientToken": "s-1", "experimentTemplateId": tplID}), 400, "ValidationException")
+	expect(t, h.rest("fis", "GET", "/actions", nil), 501, "UnknownOperationException")
 	expect(t, h.rest("fis", "DELETE", "/experimentTemplates/"+tplID, nil), 200, "")
 	for _, service := range []string{"wellarchitected", "budgets", "billingconductor", "cur", "fis"} {
 		if service != "wellarchitected" && opsRows(t, h, service) != 0 {

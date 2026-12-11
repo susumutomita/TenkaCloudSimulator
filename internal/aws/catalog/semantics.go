@@ -460,10 +460,21 @@ func (q *request) authorize(resource string) error {
 	if q.b.isResourceGroupServiceAction(q.op.Name) || q.b.spec.Model == "wellarchitected" && q.op.Name == "CreateWorkload" || q.b.spec.Model == erModel && (q.op.Name == "CreateSchemaMapping" || q.op.Name == "CreateMatchingWorkflow") {
 		resource = "*"
 	}
+	if q.b.spec.Model == "fis" {
+		if err := q.fisAuthorizeActions(); err != nil {
+			return err
+		}
+	}
 	if q.op.AuthorizeResource != nil {
 		resource = q.op.AuthorizeResource(q, resource)
 	}
-	return q.authorizeAction(q.b.spec.IAMPrefix+":"+q.op.action(), resource)
+	if err := q.authorizeAction(q.b.spec.IAMPrefix+":"+q.op.action(), resource); err != nil {
+		return err
+	}
+	if q.b.spec.Model == "fis" {
+		return q.fisPassRole()
+	}
+	return nil
 }
 
 // authorizeChain authorizes the Ancestor row, the parent and then the target,
@@ -2119,6 +2130,9 @@ func (q *request) tagged() (row, error) {
 	}
 	if found.Region != q.region {
 		// Tagging stays inside the request's regional scope, like reads.
+		return row{}, &fault{kind: "notfound", message: "The resource " + arn + " does not exist."}
+	}
+	if q.b.spec.Model == "fis" && fisRetired(found, q.now()) {
 		return row{}, &fault{kind: "notfound", message: "The resource " + arn + " does not exist."}
 	}
 	if q.b.spec.Model == "apprunner" && found.Kind == "service" {
