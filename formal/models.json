@@ -54033,7 +54033,7 @@
       "id": "ManagedFlinkApplications",
       "model": "formal/ManagedFlinkApplications.tla",
       "config": "formal/ManagedFlinkApplications.cfg",
-      "bounds": "Two Regions, one application name per Region, version numbers 0 to 3, three operations (create, update, delete), an allow or deny decision, a version the caller names (0 to 3), a delete timestamp that matches or not, and a reopen step.",
+      "bounds": "Two Regions, one application name per Region, version numbers 0 to 3, three operations (create, update, delete), an allow or deny decision, a version the caller names (0 to 3), a delete timestamp that matches or not, three runtimes (two Apache Flink runtimes and one Studio runtime) named by a create or an update, and a reopen step.",
       "properties": [
         "TypeOK",
         "FailedWriteFrame",
@@ -54043,9 +54043,12 @@
         "UpdateAdvancesByOne",
         "DeleteNeedsMatchingStamp",
         "DeleteRemovesVersions",
-        "VersionsContiguous"
+        "VersionsContiguous",
+        "UpgradeKeepsFamily",
+        "CurrentVersionRuntime",
+        "EarlierVersionsKeepRuntime"
       ],
-      "limits": "The finite model checks that a refused request changes nothing, that a request changes only its own Region, that a stale version never commits, that a version number advances by one with no gap, that a delete needs the matching create timestamp and removes every version, and that a duplicate create is refused. It abstracts the HTTP wire, SQLite, tags, pagination and the console, which are exercised by native tests and SDK clients, and models no Flink job because the simulator runs none.",
+      "limits": "The finite model checks that a refused request changes nothing (runtimes included), that a request changes only its own Region, that a stale version never commits, that a version number advances by one with no gap, that a delete needs the matching create timestamp and removes every version, that a duplicate create is refused, and that an in-place runtime upgrade of a READY application keeps the application within Apache Flink (a Studio application never changes its runtime), sets the current version's runtime and never rewrites an earlier version's runtime. It abstracts the HTTP wire, SQLite, tags, pagination, the concrete runtime names and closed Flink versions, the migration of version rows of the previous release and the console, which are exercised by native tests and SDK clients, and models no Flink job because the simulator runs none.",
       "source_scope": [
         "formal/ManagedFlinkApplications.tla",
         "formal/ManagedFlinkApplications.cfg",
@@ -54152,6 +54155,39 @@
             }
           ],
           "expect_invariant": "DeleteNeedsMatchingStamp"
+        },
+        {
+          "id": "UpgradeAcrossFamilies",
+          "edits": [
+            {
+              "old": "Upgradable(from,to) == to=from \\/ (from \\in Flink /\\ to \\in Flink)",
+              "new": "Upgradable(from,to) == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UpgradeKeepsFamily"
+        },
+        {
+          "id": "RewriteEarlierVersionRuntimes",
+          "edits": [
+            {
+              "old": "[] k=\"update\" -> [vrt[r] EXCEPT ![ver[r]+1]=t]",
+              "new": "[] k=\"update\" -> [v \\in 1..MaxVersion |-> IF v<=ver[r]+1 THEN t ELSE \"none\"]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "EarlierVersionsKeepRuntime"
+        },
+        {
+          "id": "UpgradeKeepsOldRuntime",
+          "edits": [
+            {
+              "old": "nextRt == IF k=\"delete\" THEN \"none\" ELSE t",
+              "new": "nextRt == IF k=\"delete\" THEN \"none\" ELSE IF k=\"update\" THEN rt[r] ELSE t",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CurrentVersionRuntime"
         }
       ]
     },
