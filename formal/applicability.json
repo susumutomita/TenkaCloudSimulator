@@ -4,7 +4,7 @@
   "changes": [
     {
       "path": "docs/aws-cloudsearch.md",
-      "sha256": "486851846440ab9825569a55ea51c9c027a734b1227a128ecafcf329b4fe44fb",
+      "sha256": "ebd76b56f938d11b01e8e9f9820266af61ce3ba890729af22b86e3069354324f",
       "disposition": "documentation",
       "reason": "#63: Documents the CloudSearch two-team run script, what it checks and that the API reference covers only the configuration API.",
       "models": []
