@@ -1,6 +1,70 @@
 {
  "components": {
   "schemas": {
+   "ACL": {
+    "additionalProperties": false,
+    "properties": {
+     "ARN": {
+      "type": "string"
+     },
+     "Clusters": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "MinimumEngineVersion": {
+      "type": "string"
+     },
+     "Name": {
+      "type": "string"
+     },
+     "PendingChanges": {
+      "$ref": "#/components/schemas/ACLPendingChanges"
+     },
+     "Status": {
+      "type": "string"
+     },
+     "UserNames": {
+      "items": {
+       "minLength": 1,
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "ACLPendingChanges": {
+    "additionalProperties": false,
+    "properties": {
+     "UserNamesToAdd": {
+      "items": {
+       "minLength": 1,
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "UserNamesToRemove": {
+      "items": {
+       "minLength": 1,
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "ACLsUpdateStatus": {
+    "additionalProperties": false,
+    "properties": {
+     "ACLToApply": {
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "Authentication": {
     "additionalProperties": false,
     "properties": {
@@ -43,6 +107,298 @@
     "properties": {
      "Name": {
       "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "Cluster": {
+    "additionalProperties": false,
+    "properties": {
+     "ACLName": {
+      "minLength": 1,
+      "type": "string"
+     },
+     "ARN": {
+      "type": "string"
+     },
+     "AutoMinorVersionUpgrade": {
+      "type": "boolean"
+     },
+     "AvailabilityMode": {
+      "enum": [
+       "singleaz",
+       "multiaz"
+      ],
+      "type": "string"
+     },
+     "ClusterEndpoint": {
+      "$ref": "#/components/schemas/Endpoint"
+     },
+     "DataTiering": {
+      "enum": [
+       "true",
+       "false"
+      ],
+      "type": "string"
+     },
+     "Description": {
+      "type": "string"
+     },
+     "Engine": {
+      "type": "string"
+     },
+     "EnginePatchVersion": {
+      "type": "string"
+     },
+     "EngineVersion": {
+      "type": "string"
+     },
+     "IpDiscovery": {
+      "enum": [
+       "ipv4",
+       "ipv6"
+      ],
+      "type": "string"
+     },
+     "KmsKeyId": {
+      "type": "string"
+     },
+     "MaintenanceWindow": {
+      "type": "string"
+     },
+     "MultiRegionClusterName": {
+      "type": "string"
+     },
+     "Name": {
+      "type": "string"
+     },
+     "NetworkType": {
+      "enum": [
+       "ipv4",
+       "ipv6",
+       "dual_stack"
+      ],
+      "type": "string"
+     },
+     "NodeType": {
+      "type": "string"
+     },
+     "NumberOfShards": {
+      "type": "integer"
+     },
+     "ParameterGroupName": {
+      "type": "string"
+     },
+     "ParameterGroupStatus": {
+      "type": "string"
+     },
+     "PendingUpdates": {
+      "$ref": "#/components/schemas/ClusterPendingUpdates"
+     },
+     "SecurityGroups": {
+      "items": {
+       "$ref": "#/components/schemas/SecurityGroupMembership"
+      },
+      "type": "array"
+     },
+     "Shards": {
+      "items": {
+       "$ref": "#/components/schemas/Shard"
+      },
+      "type": "array"
+     },
+     "SnapshotRetentionLimit": {
+      "type": "integer"
+     },
+     "SnapshotWindow": {
+      "type": "string"
+     },
+     "SnsTopicArn": {
+      "type": "string"
+     },
+     "SnsTopicStatus": {
+      "type": "string"
+     },
+     "Status": {
+      "type": "string"
+     },
+     "SubnetGroupName": {
+      "type": "string"
+     },
+     "TLSEnabled": {
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "ClusterPendingUpdates": {
+    "additionalProperties": false,
+    "properties": {
+     "ACLs": {
+      "$ref": "#/components/schemas/ACLsUpdateStatus"
+     },
+     "Resharding": {
+      "$ref": "#/components/schemas/ReshardingStatus"
+     },
+     "ServiceUpdates": {
+      "items": {
+       "$ref": "#/components/schemas/PendingModifiedServiceUpdate"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "CreateACLRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "ACLName": {
+      "type": "string"
+     },
+     "Tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "maxItems": 200,
+      "type": "array"
+     },
+     "UserNames": {
+      "items": {
+       "minLength": 1,
+       "type": "string"
+      },
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "required": [
+     "ACLName"
+    ],
+    "type": "object"
+   },
+   "CreateACLResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "ACL": {
+      "$ref": "#/components/schemas/ACL"
+     }
+    },
+    "type": "object"
+   },
+   "CreateClusterRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "ACLName": {
+      "minLength": 1,
+      "type": "string"
+     },
+     "AutoMinorVersionUpgrade": {
+      "type": "boolean"
+     },
+     "ClusterName": {
+      "type": "string"
+     },
+     "DataTiering": {
+      "type": "boolean"
+     },
+     "Description": {
+      "type": "string"
+     },
+     "Engine": {
+      "type": "string"
+     },
+     "EngineVersion": {
+      "type": "string"
+     },
+     "IpDiscovery": {
+      "enum": [
+       "ipv4",
+       "ipv6"
+      ],
+      "type": "string"
+     },
+     "KmsKeyId": {
+      "type": "string"
+     },
+     "MaintenanceWindow": {
+      "type": "string"
+     },
+     "MultiRegionClusterName": {
+      "type": "string"
+     },
+     "NetworkType": {
+      "enum": [
+       "ipv4",
+       "ipv6",
+       "dual_stack"
+      ],
+      "type": "string"
+     },
+     "NodeType": {
+      "type": "string"
+     },
+     "NumReplicasPerShard": {
+      "type": "integer"
+     },
+     "NumShards": {
+      "type": "integer"
+     },
+     "ParameterGroupName": {
+      "type": "string"
+     },
+     "Port": {
+      "type": "integer"
+     },
+     "SecurityGroupIds": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "SnapshotArns": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "SnapshotName": {
+      "type": "string"
+     },
+     "SnapshotRetentionLimit": {
+      "type": "integer"
+     },
+     "SnapshotWindow": {
+      "type": "string"
+     },
+     "SnsTopicArn": {
+      "type": "string"
+     },
+     "SubnetGroupName": {
+      "type": "string"
+     },
+     "TLSEnabled": {
+      "type": "boolean"
+     },
+     "Tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "maxItems": 200,
+      "type": "array"
+     }
+    },
+    "required": [
+     "ClusterName",
+     "NodeType",
+     "ACLName"
+    ],
+    "type": "object"
+   },
+   "CreateClusterResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "Cluster": {
+      "$ref": "#/components/schemas/Cluster"
      }
     },
     "type": "object"
@@ -157,6 +513,54 @@
     },
     "type": "object"
    },
+   "DeleteACLRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "ACLName": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "ACLName"
+    ],
+    "type": "object"
+   },
+   "DeleteACLResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "ACL": {
+      "$ref": "#/components/schemas/ACL"
+     }
+    },
+    "type": "object"
+   },
+   "DeleteClusterRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "ClusterName": {
+      "type": "string"
+     },
+     "FinalSnapshotName": {
+      "type": "string"
+     },
+     "MultiRegionClusterName": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "ClusterName"
+    ],
+    "type": "object"
+   },
+   "DeleteClusterResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "Cluster": {
+      "$ref": "#/components/schemas/Cluster"
+     }
+    },
+    "type": "object"
+   },
    "DeleteParameterGroupRequest": {
     "additionalProperties": false,
     "properties": {
@@ -217,6 +621,69 @@
     "properties": {
      "User": {
       "$ref": "#/components/schemas/User"
+     }
+    },
+    "type": "object"
+   },
+   "DescribeACLsRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "ACLName": {
+      "type": "string"
+     },
+     "MaxResults": {
+      "type": "integer"
+     },
+     "NextToken": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "DescribeACLsResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "ACLs": {
+      "items": {
+       "$ref": "#/components/schemas/ACL"
+      },
+      "type": "array"
+     },
+     "NextToken": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "DescribeClustersRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "ClusterName": {
+      "type": "string"
+     },
+     "MaxResults": {
+      "type": "integer"
+     },
+     "NextToken": {
+      "type": "string"
+     },
+     "ShowShardDetails": {
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "DescribeClustersResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "Clusters": {
+      "items": {
+       "$ref": "#/components/schemas/Cluster"
+      },
+      "type": "array"
+     },
+     "NextToken": {
+      "type": "string"
      }
     },
     "type": "object"
@@ -318,6 +785,18 @@
     },
     "type": "object"
    },
+   "Endpoint": {
+    "additionalProperties": false,
+    "properties": {
+     "Address": {
+      "type": "string"
+     },
+     "Port": {
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
    "Filter": {
     "additionalProperties": false,
     "properties": {
@@ -363,6 +842,31 @@
     },
     "type": "object"
    },
+   "Node": {
+    "additionalProperties": false,
+    "properties": {
+     "AvailabilityZone": {
+      "type": "string"
+     },
+     "CreateTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "Endpoint": {
+      "$ref": "#/components/schemas/Endpoint"
+     },
+     "Name": {
+      "type": "string"
+     },
+     "Status": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "ParameterGroup": {
     "additionalProperties": false,
     "properties": {
@@ -377,6 +881,96 @@
      },
      "Name": {
       "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "PendingModifiedServiceUpdate": {
+    "additionalProperties": false,
+    "properties": {
+     "ServiceUpdateName": {
+      "type": "string"
+     },
+     "Status": {
+      "enum": [
+       "available",
+       "in-progress",
+       "complete",
+       "scheduled"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ReplicaConfigurationRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "ReplicaCount": {
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "ReshardingStatus": {
+    "additionalProperties": false,
+    "properties": {
+     "SlotMigration": {
+      "$ref": "#/components/schemas/SlotMigration"
+     }
+    },
+    "type": "object"
+   },
+   "SecurityGroupMembership": {
+    "additionalProperties": false,
+    "properties": {
+     "SecurityGroupId": {
+      "type": "string"
+     },
+     "Status": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "Shard": {
+    "additionalProperties": false,
+    "properties": {
+     "Name": {
+      "type": "string"
+     },
+     "Nodes": {
+      "items": {
+       "$ref": "#/components/schemas/Node"
+      },
+      "type": "array"
+     },
+     "NumberOfNodes": {
+      "type": "integer"
+     },
+     "Slots": {
+      "type": "string"
+     },
+     "Status": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ShardConfigurationRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "ShardCount": {
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "SlotMigration": {
+    "additionalProperties": false,
+    "properties": {
+     "ProgressPercentage": {
+      "type": "number"
      }
     },
     "type": "object"
@@ -516,6 +1110,117 @@
     },
     "type": "object"
    },
+   "UpdateACLRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "ACLName": {
+      "type": "string"
+     },
+     "UserNamesToAdd": {
+      "items": {
+       "minLength": 1,
+       "type": "string"
+      },
+      "minItems": 1,
+      "type": "array"
+     },
+     "UserNamesToRemove": {
+      "items": {
+       "minLength": 1,
+       "type": "string"
+      },
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "required": [
+     "ACLName"
+    ],
+    "type": "object"
+   },
+   "UpdateACLResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "ACL": {
+      "$ref": "#/components/schemas/ACL"
+     }
+    },
+    "type": "object"
+   },
+   "UpdateClusterRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "ACLName": {
+      "minLength": 1,
+      "type": "string"
+     },
+     "ClusterName": {
+      "type": "string"
+     },
+     "Description": {
+      "type": "string"
+     },
+     "Engine": {
+      "type": "string"
+     },
+     "EngineVersion": {
+      "type": "string"
+     },
+     "IpDiscovery": {
+      "enum": [
+       "ipv4",
+       "ipv6"
+      ],
+      "type": "string"
+     },
+     "MaintenanceWindow": {
+      "type": "string"
+     },
+     "NodeType": {
+      "type": "string"
+     },
+     "ParameterGroupName": {
+      "type": "string"
+     },
+     "ReplicaConfiguration": {
+      "$ref": "#/components/schemas/ReplicaConfigurationRequest"
+     },
+     "SecurityGroupIds": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "ShardConfiguration": {
+      "$ref": "#/components/schemas/ShardConfigurationRequest"
+     },
+     "SnapshotRetentionLimit": {
+      "type": "integer"
+     },
+     "SnapshotWindow": {
+      "type": "string"
+     },
+     "SnsTopicArn": {
+      "type": "string"
+     },
+     "SnsTopicStatus": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "ClusterName"
+    ],
+    "type": "object"
+   },
+   "UpdateClusterResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "Cluster": {
+      "$ref": "#/components/schemas/Cluster"
+     }
+    },
+    "type": "object"
+   },
    "UpdateSubnetGroupRequest": {
     "additionalProperties": false,
     "properties": {
@@ -608,7 +1313,7 @@
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official Amazon MemoryDB API (2021-01-01). Every other official operation returns HTTP 501 UnknownOperationException. Parameter groups, subnet groups and IAM-authenticated users are stored configuration: no cluster, shard, node, snapshot, ACL or multi-Region cluster exists, and CreateCluster, CreateACL, CreateSnapshot and the other data-plane APIs return UnknownOperationException with HTTP 501. Users must use iam authentication; password authentication is refused so no password is stored. The default user, default parameter groups and the open-access ACL are not pre-created, and parameter values (DescribeParameters, UpdateParameterGroup, ResetParameterGroup) are not implemented. Parameter group families, subnet IDs and access strings are stored without validation; subnet groups report no VPC or Availability Zone. Describe filters by name return an empty list for an unknown name instead of a not-found fault, and the Filters member is refused. TagResource and UntagResource return no TagList, and removing a missing tag key succeeds.",
+  "description": "Bounded simulator subset of the official Amazon MemoryDB API (2021-01-01). Every other official operation returns HTTP 501 UnknownOperationException. Clusters, ACLs, users, subnet groups and parameter groups are a control-plane record only: no shard, node, endpoint, TLS certificate or Redis OSS or Valkey engine runs and no data plane (RESP listener, AUTH with IAM tokens, keys) exists, so ClusterEndpoint, Shards, EnginePatchVersion and AvailabilityMode are never reported and ShowShardDetails true, Port, SnapshotName, SnapshotArns, SnapshotWindow, a SnapshotRetentionLimit other than 0, SnsTopicArn, SnsTopicStatus, KmsKeyId, MultiRegionClusterName and FinalSnapshotName are refused with InvalidParameterValueException. Snapshots, multi-Region clusters, reserved nodes, service updates, events, engine version and node type listings, parameter values (DescribeParameters, UpdateParameterGroup, ResetParameterGroup) and FailoverShard return UnknownOperationException with HTTP 501. A cluster is creating for 2 seconds after CreateCluster and updating for 2 seconds after an UpdateCluster that changes it (a simulator choice), then available, evaluated against the engine clock; UpdateCluster outside available answers InvalidClusterStateFault, DeleteCluster is accepted in any state, removes the cluster at once and answers with its last description and status deleting. ClusterName is stored in lowercase. Names of clusters, ACLs and users are 1 to 40 letters, digits or hyphens that begin with a letter and neither contain two consecutive hyphens nor end with a hyphen. NodeType is one of the documented node types; DataTiering must be true for r6gd node types and is refused for others, and UpdateCluster cannot move a cluster between r6gd and other types. Engine is redis (EngineVersion 6.2, 7.0 or 7.1) or valkey (7.2); 7.3 is refused because it is documented for Multi-Region clusters. An omitted EngineVersion takes the getting-started default (6.2 for redis, 7.2 for valkey), an omitted Engine is inferred from EngineVersion, and with neither the simulator chooses valkey 7.2 (the API reference states no default). Upgrades go to a newer version or from redis to valkey; downgrades and valkey to redis are refused. NumShards and NumReplicasPerShard default to 1; replicas are 0 to 5 and a cluster has at most 90 nodes (NodeQuotaForClusterExceededFault) and a Region at most 300 nodes across its clusters (NodeQuotaForCustomerExceededFault), counted in the write transaction; shard and replica changes apply immediately without resharding. TLSEnabled is assumed true when omitted (the API reference states no default); a cluster without TLS must use the open-access ACL (InvalidParameterCombinationException). NetworkType defaults to ipv4 and IpDiscovery must match it (either for dual_stack). MaintenanceWindow uses ddd:hh24:mi-ddd:hh24:mi and spans at least 60 minutes. SecurityGroupIds are stored unchecked and reported without a membership status. A named ACL must exist and be active (ACLNotFoundFault, InvalidACLStateFault), a named subnet group and parameter group must exist (SubnetGroupNotFoundFault, ParameterGroupNotFoundFault), and a parameter group of redis 6.2 or valkey 7.2 clusters must have the documented family memorydb_redis6 or memorydb_valkey7 (other versions are not checked); without ParameterGroupName or SubnetGroupName none is reported, because the default groups and the default VPC are not modeled. The account's default user (access string on ~* \u0026* +@all, authentication no-password) and the immutable open-access ACL that holds it are served from code in every Region and never stored: they cannot be created, modified, deleted or tagged (InvalidParameterValueException) and ListTags returns no tags for them. Other ACLs are creating for 2 seconds after CreateACL and modifying for 2 seconds after an UpdateACL that changes members, then active; UpdateACL outside active answers InvalidACLStateFault. ACLs may be empty; the default user cannot join another ACL; unknown users answer UserNotFoundFault, a repeated or existing member DuplicateUserNameFault, a user both added and removed InvalidParameterCombinationException and removing a non-member InvalidParameterValueException. DeleteACL refuses an ACL that a cluster uses (InvalidACLStateFault), removes it from its users at once and answers status deleting; DeleteUser removes the user from every ACL and answers status deleting. At most 100 ACLs exist per Region (a simulator choice; ACLQuotaExceededFault). Users must use iam authentication; password authentication is refused so no password is stored. Users report active and no MinimumEngineVersion. Access strings and subnet IDs are stored without validation; subnet groups hold at most 20 subnets (SubnetQuotaExceededFault) and report no VPC or Availability Zone, and at most 150 subnet groups and 150 parameter groups exist per Region (the documented quotas). DeleteSubnetGroup and DeleteParameterGroup refuse a group that a cluster names (SubnetGroupInUseFault, InvalidParameterGroupStateFault). Parameter group families are stored without validation. DescribeSubnetGroups and DescribeParameterGroups return an empty list for an unknown name; DescribeClusters, DescribeACLs and DescribeUsers answer ClusterNotFoundFault, ACLNotFoundFault or UserNotFoundFault. Describe pages hold at most 100 items (the catalog's page size; the API states none) with a NextToken bound to the operation and Region, and the Filters member of DescribeUsers is refused. IAM: CreateCluster is authorized on the ACL and on the named subnet group and parameter group, UpdateCluster on the cluster and a named ACL or parameter group, CreateACL (memorydb:CreateAcl) on each named user or on * without users, UpdateACL (memorydb:UpdateAcl) on the ACL and each named user, and the Describe operations on the named resource or a wildcard ARN of its type; a create with tags also needs memorydb:TagResource on the new resource. At most 50 tags exist per resource (TagQuotaPerResourceExceeded). TagResource and UntagResource return no TagList, and removing a missing tag key succeeds.",
   "title": "Amazon MemoryDB (simulator catalog)",
   "version": "2021-01-01"
  },
@@ -625,18 +1330,26 @@
       "required": true,
       "schema": {
        "enum": [
+        "AmazonMemoryDB.CreateACL",
+        "AmazonMemoryDB.CreateCluster",
         "AmazonMemoryDB.CreateParameterGroup",
         "AmazonMemoryDB.CreateSubnetGroup",
         "AmazonMemoryDB.CreateUser",
+        "AmazonMemoryDB.DeleteACL",
+        "AmazonMemoryDB.DeleteCluster",
         "AmazonMemoryDB.DeleteParameterGroup",
         "AmazonMemoryDB.DeleteSubnetGroup",
         "AmazonMemoryDB.DeleteUser",
+        "AmazonMemoryDB.DescribeACLs",
+        "AmazonMemoryDB.DescribeClusters",
         "AmazonMemoryDB.DescribeParameterGroups",
         "AmazonMemoryDB.DescribeSubnetGroups",
         "AmazonMemoryDB.DescribeUsers",
         "AmazonMemoryDB.ListTags",
         "AmazonMemoryDB.TagResource",
         "AmazonMemoryDB.UntagResource",
+        "AmazonMemoryDB.UpdateACL",
+        "AmazonMemoryDB.UpdateCluster",
         "AmazonMemoryDB.UpdateSubnetGroup",
         "AmazonMemoryDB.UpdateUser"
        ],
@@ -648,6 +1361,14 @@
      "content": {
       "application/x-amz-json-1.1": {
        "examples": {
+        "CreateACL": {
+         "summary": "X-Amz-Target: AmazonMemoryDB.CreateACL",
+         "value": {}
+        },
+        "CreateCluster": {
+         "summary": "X-Amz-Target: AmazonMemoryDB.CreateCluster",
+         "value": {}
+        },
         "CreateParameterGroup": {
          "summary": "X-Amz-Target: AmazonMemoryDB.CreateParameterGroup",
          "value": {}
@@ -660,6 +1381,14 @@
          "summary": "X-Amz-Target: AmazonMemoryDB.CreateUser",
          "value": {}
         },
+        "DeleteACL": {
+         "summary": "X-Amz-Target: AmazonMemoryDB.DeleteACL",
+         "value": {}
+        },
+        "DeleteCluster": {
+         "summary": "X-Amz-Target: AmazonMemoryDB.DeleteCluster",
+         "value": {}
+        },
         "DeleteParameterGroup": {
          "summary": "X-Amz-Target: AmazonMemoryDB.DeleteParameterGroup",
          "value": {}
@@ -670,6 +1399,14 @@
         },
         "DeleteUser": {
          "summary": "X-Amz-Target: AmazonMemoryDB.DeleteUser",
+         "value": {}
+        },
+        "DescribeACLs": {
+         "summary": "X-Amz-Target: AmazonMemoryDB.DescribeACLs",
+         "value": {}
+        },
+        "DescribeClusters": {
+         "summary": "X-Amz-Target: AmazonMemoryDB.DescribeClusters",
          "value": {}
         },
         "DescribeParameterGroups": {
@@ -694,6 +1431,14 @@
         },
         "UntagResource": {
          "summary": "X-Amz-Target: AmazonMemoryDB.UntagResource",
+         "value": {}
+        },
+        "UpdateACL": {
+         "summary": "X-Amz-Target: AmazonMemoryDB.UpdateACL",
+         "value": {}
+        },
+        "UpdateCluster": {
+         "summary": "X-Amz-Target: AmazonMemoryDB.UpdateCluster",
          "value": {}
         },
         "UpdateSubnetGroup": {
@@ -748,7 +1493,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official Amazon MemoryDB API (2021-01-01). Every other official operation returns HTTP 501 UnknownOperationException. Parameter groups, subnet groups and IAM-authenticated users are stored configuration: no cluster, shard, node, snapshot, ACL or multi-Region cluster exists, and CreateCluster, CreateACL, CreateSnapshot and the other data-plane APIs return UnknownOperationException with HTTP 501. Users must use iam authentication; password authentication is refused so no password is stored. The default user, default parameter groups and the open-access ACL are not pre-created, and parameter values (DescribeParameters, UpdateParameterGroup, ResetParameterGroup) are not implemented. Parameter group families, subnet IDs and access strings are stored without validation; subnet groups report no VPC or Availability Zone. Describe filters by name return an empty list for an unknown name instead of a not-found fault, and the Filters member is refused. TagResource and UntagResource return no TagList, and removing a missing tag key succeeds.",
+   "description": "Bounded simulator subset of the official Amazon MemoryDB API (2021-01-01). Every other official operation returns HTTP 501 UnknownOperationException. Clusters, ACLs, users, subnet groups and parameter groups are a control-plane record only: no shard, node, endpoint, TLS certificate or Redis OSS or Valkey engine runs and no data plane (RESP listener, AUTH with IAM tokens, keys) exists, so ClusterEndpoint, Shards, EnginePatchVersion and AvailabilityMode are never reported and ShowShardDetails true, Port, SnapshotName, SnapshotArns, SnapshotWindow, a SnapshotRetentionLimit other than 0, SnsTopicArn, SnsTopicStatus, KmsKeyId, MultiRegionClusterName and FinalSnapshotName are refused with InvalidParameterValueException. Snapshots, multi-Region clusters, reserved nodes, service updates, events, engine version and node type listings, parameter values (DescribeParameters, UpdateParameterGroup, ResetParameterGroup) and FailoverShard return UnknownOperationException with HTTP 501. A cluster is creating for 2 seconds after CreateCluster and updating for 2 seconds after an UpdateCluster that changes it (a simulator choice), then available, evaluated against the engine clock; UpdateCluster outside available answers InvalidClusterStateFault, DeleteCluster is accepted in any state, removes the cluster at once and answers with its last description and status deleting. ClusterName is stored in lowercase. Names of clusters, ACLs and users are 1 to 40 letters, digits or hyphens that begin with a letter and neither contain two consecutive hyphens nor end with a hyphen. NodeType is one of the documented node types; DataTiering must be true for r6gd node types and is refused for others, and UpdateCluster cannot move a cluster between r6gd and other types. Engine is redis (EngineVersion 6.2, 7.0 or 7.1) or valkey (7.2); 7.3 is refused because it is documented for Multi-Region clusters. An omitted EngineVersion takes the getting-started default (6.2 for redis, 7.2 for valkey), an omitted Engine is inferred from EngineVersion, and with neither the simulator chooses valkey 7.2 (the API reference states no default). Upgrades go to a newer version or from redis to valkey; downgrades and valkey to redis are refused. NumShards and NumReplicasPerShard default to 1; replicas are 0 to 5 and a cluster has at most 90 nodes (NodeQuotaForClusterExceededFault) and a Region at most 300 nodes across its clusters (NodeQuotaForCustomerExceededFault), counted in the write transaction; shard and replica changes apply immediately without resharding. TLSEnabled is assumed true when omitted (the API reference states no default); a cluster without TLS must use the open-access ACL (InvalidParameterCombinationException). NetworkType defaults to ipv4 and IpDiscovery must match it (either for dual_stack). MaintenanceWindow uses ddd:hh24:mi-ddd:hh24:mi and spans at least 60 minutes. SecurityGroupIds are stored unchecked and reported without a membership status. A named ACL must exist and be active (ACLNotFoundFault, InvalidACLStateFault), a named subnet group and parameter group must exist (SubnetGroupNotFoundFault, ParameterGroupNotFoundFault), and a parameter group of redis 6.2 or valkey 7.2 clusters must have the documented family memorydb_redis6 or memorydb_valkey7 (other versions are not checked); without ParameterGroupName or SubnetGroupName none is reported, because the default groups and the default VPC are not modeled. The account's default user (access string on ~* \u0026* +@all, authentication no-password) and the immutable open-access ACL that holds it are served from code in every Region and never stored: they cannot be created, modified, deleted or tagged (InvalidParameterValueException) and ListTags returns no tags for them. Other ACLs are creating for 2 seconds after CreateACL and modifying for 2 seconds after an UpdateACL that changes members, then active; UpdateACL outside active answers InvalidACLStateFault. ACLs may be empty; the default user cannot join another ACL; unknown users answer UserNotFoundFault, a repeated or existing member DuplicateUserNameFault, a user both added and removed InvalidParameterCombinationException and removing a non-member InvalidParameterValueException. DeleteACL refuses an ACL that a cluster uses (InvalidACLStateFault), removes it from its users at once and answers status deleting; DeleteUser removes the user from every ACL and answers status deleting. At most 100 ACLs exist per Region (a simulator choice; ACLQuotaExceededFault). Users must use iam authentication; password authentication is refused so no password is stored. Users report active and no MinimumEngineVersion. Access strings and subnet IDs are stored without validation; subnet groups hold at most 20 subnets (SubnetQuotaExceededFault) and report no VPC or Availability Zone, and at most 150 subnet groups and 150 parameter groups exist per Region (the documented quotas). DeleteSubnetGroup and DeleteParameterGroup refuse a group that a cluster names (SubnetGroupInUseFault, InvalidParameterGroupStateFault). Parameter group families are stored without validation. DescribeSubnetGroups and DescribeParameterGroups return an empty list for an unknown name; DescribeClusters, DescribeACLs and DescribeUsers answer ClusterNotFoundFault, ACLNotFoundFault or UserNotFoundFault. Describe pages hold at most 100 items (the catalog's page size; the API states none) with a NextToken bound to the operation and Region, and the Filters member of DescribeUsers is refused. IAM: CreateCluster is authorized on the ACL and on the named subnet group and parameter group, UpdateCluster on the cluster and a named ACL or parameter group, CreateACL (memorydb:CreateAcl) on each named user or on * without users, UpdateACL (memorydb:UpdateAcl) on the ACL and each named user, and the Describe operations on the named resource or a wildcard ARN of its type; a create with tags also needs memorydb:TagResource on the new resource. At most 50 tags exist per resource (TagQuotaPerResourceExceeded). TagResource and UntagResource return no TagList, and removing a missing tag key succeeds.",
    "name": "Amazon MemoryDB"
   }
  ],

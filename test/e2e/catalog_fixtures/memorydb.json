@@ -1,32 +1,58 @@
 {
  "client": "memorydb",
  "steps": [
-  {"op": "create_parameter_group", "args": {"ParameterGroupName": "fixture-params", "Family": "memorydb_redis7", "Description": "fixture", "Tags": [{"Key": "team", "Value": "a"}]}, "save": {"params": "ParameterGroup.ARN"}, "expect": {"ParameterGroup.Name": "fixture-params"}},
-  {"op": "describe_parameter_groups", "args": {"ParameterGroupName": "fixture-params"}, "expect": {"ParameterGroups#count": 1, "ParameterGroups[0].Family": "memorydb_redis7"}},
+  {"op": "create_parameter_group", "args": {"ParameterGroupName": "fixture-params", "Family": "memorydb_valkey7", "Description": "fixture", "Tags": [{"Key": "team", "Value": "a"}]}, "save": {"params": "ParameterGroup.ARN"}, "expect": {"ParameterGroup.Name": "fixture-params"}},
+  {"op": "describe_parameter_groups", "args": {"ParameterGroupName": "fixture-params"}, "expect": {"ParameterGroups#count": 1, "ParameterGroups[0].Family": "memorydb_valkey7"}},
   {"op": "create_subnet_group", "args": {"SubnetGroupName": "fixture-subnets", "SubnetIds": ["subnet-0a1b2c3d"]}, "save": {"subnets": "SubnetGroup.ARN"}, "expect": {"SubnetGroup.Subnets[0].Identifier": "subnet-0a1b2c3d"}},
   {"op": "update_subnet_group", "args": {"SubnetGroupName": "fixture-subnets", "Description": "two", "SubnetIds": ["subnet-0a1b2c3d", "subnet-4e5f6a7b"]}, "expect": {"SubnetGroup.Subnets#count": 2}},
   {"op": "describe_subnet_groups", "args": {}, "expect": {"SubnetGroups#count": 1, "SubnetGroups[0].Description": "two"}},
   {"op": "create_user", "args": {"UserName": "fixture-app", "AuthenticationMode": {"Type": "iam"}, "AccessString": "on ~app:* +@read"}, "save": {"user": "User.ARN"}, "expect": {"User.Authentication.Type": "iam", "User.Status": "active"}},
   {"op": "update_user", "args": {"UserName": "fixture-app", "AccessString": "on ~* +@all"}, "expect": {"User.AccessString": "on ~* +@all"}},
-  {"op": "describe_users", "args": {"UserName": "fixture-app"}, "expect": {"Users#count": 1}},
+  {"op": "create_user", "args": {"UserName": "fixture-ops", "AuthenticationMode": {"Type": "iam"}, "AccessString": "on ~ops:* +@all"}},
   {"op": "create_user", "args": {"UserName": "fixture-secret", "AuthenticationMode": {"Type": "password", "Passwords": ["correct-horse-battery-staple"]}, "AccessString": "on ~* +@all"}, "error": "InvalidParameterValueException"},
+  {"op": "create_acl", "args": {"ACLName": "fixture-acl", "UserNames": ["fixture-app"], "Tags": [{"Key": "team", "Value": "a"}]}, "save": {"acl": "ACL.ARN"}, "expect": {"ACL.Status": "creating", "ACL.UserNames": ["fixture-app"]}},
+  {"op": "create_acl", "args": {"ACLName": "open-access"}, "error": "ACLAlreadyExistsFault"},
+  {"op": "describe_acls", "args": {"ACLName": "fixture-acl"}, "until": {"ACLs[0].Status": "active"}, "expect": {"ACLs#count": 1}},
+  {"op": "update_acl", "args": {"ACLName": "fixture-acl", "UserNamesToAdd": ["fixture-ops"]}, "expect": {"ACL.Status": "modifying", "ACL.UserNames": ["fixture-app", "fixture-ops"]}},
+  {"op": "describe_acls", "args": {"ACLName": "fixture-acl"}, "until": {"ACLs[0].Status": "active"}},
+  {"op": "describe_users", "args": {"UserName": "fixture-app"}, "expect": {"Users#count": 1, "Users[0].ACLNames": ["fixture-acl"]}},
+  {"op": "describe_users", "args": {"UserName": "default"}, "expect": {"Users[0].ACLNames": ["open-access"]}},
+  {"op": "create_cluster", "args": {"ClusterName": "Fixture", "NodeType": "db.t4g.small", "ACLName": "fixture-acl", "SubnetGroupName": "fixture-subnets",
+    "ParameterGroupName": "fixture-params", "NumShards": 2, "NumReplicasPerShard": 1, "Tags": [{"Key": "team", "Value": "a"}]},
+    "save": {"cluster": "Cluster.ARN"}, "expect": {"Cluster.Name": "fixture", "Cluster.Status": "creating", "Cluster.Engine": "valkey", "Cluster.EngineVersion": "7.2", "Cluster.NumberOfShards": 2, "Cluster.TLSEnabled": true}},
+  {"op": "create_cluster", "args": {"ClusterName": "plain", "NodeType": "db.t4g.small", "ACLName": "fixture-acl", "TLSEnabled": false}, "error": "InvalidParameterCombinationException"},
+  {"op": "update_cluster", "args": {"ClusterName": "fixture", "Description": "early"}, "error": "InvalidClusterStateFault"},
+  {"op": "describe_clusters", "args": {"ClusterName": "fixture"}, "until": {"Clusters[0].Status": "available"}, "expect": {"Clusters[0].ACLName": "fixture-acl"}},
+  {"op": "describe_acls", "args": {"ACLName": "fixture-acl"}, "expect": {"ACLs[0].Clusters": ["fixture"]}},
+  {"op": "delete_acl", "args": {"ACLName": "fixture-acl"}, "error": "InvalidACLStateFault"},
+  {"op": "delete_subnet_group", "args": {"SubnetGroupName": "fixture-subnets"}, "error": "SubnetGroupInUseFault"},
+  {"op": "update_cluster", "args": {"ClusterName": "fixture", "NodeType": "db.r7g.large", "ReplicaConfiguration": {"ReplicaCount": 2}}, "expect": {"Cluster.Status": "updating", "Cluster.NodeType": "db.r7g.large"}},
+  {"op": "describe_clusters", "args": {}, "until": {"Clusters[0].Status": "available"}, "expect": {"Clusters#count": 1}},
+  {"op": "create_snapshot", "args": {"ClusterName": "fixture", "SnapshotName": "s"}, "error": "UnknownOperationException", "status": 501},
   {"op": "tag_resource", "args": {"ResourceArn": "${user}", "Tags": [{"Key": "stage", "Value": "dev"}]}},
   {"op": "untag_resource", "args": {"ResourceArn": "${user}", "TagKeys": ["stage"]}},
-  {"op": "list_tags", "args": {"ResourceArn": "${params}"}, "expect": {"TagList": [{"Key": "team", "Value": "a"}]}},
-  {"op": "create_cluster", "args": {"ClusterName": "fixture", "NodeType": "db.t4g.small", "ACLName": "open-access"}, "error": "UnknownOperationException", "status": 501},
+  {"op": "list_tags", "args": {"ResourceArn": "${cluster}"}, "expect": {"TagList": [{"Key": "team", "Value": "a"}]}},
   {"op": "delete_parameter_group", "args": {"ParameterGroupName": "missing"}, "error": "ParameterGroupNotFoundFault"}
  ],
  "isolation": [
   {"op": "describe_parameter_groups", "args": {}, "expect": {"ParameterGroups#count": 0}},
-  {"op": "describe_users", "args": {}, "expect": {"Users#count": 0}}
+  {"op": "describe_clusters", "args": {}, "expect": {"Clusters#count": 0}},
+  {"op": "describe_acls", "args": {}, "expect": {"ACLs#count": 1, "ACLs[0].Name": "open-access"}},
+  {"op": "describe_users", "args": {}, "expect": {"Users#count": 1, "Users[0].Name": "default"}}
  ],
  "after_restart": [
-  {"op": "describe_users", "args": {"UserName": "fixture-app"}, "expect": {"Users[0].AccessString": "on ~* +@all"}}
+  {"op": "describe_users", "args": {"UserName": "fixture-app"}, "expect": {"Users[0].AccessString": "on ~* +@all", "Users[0].ACLNames": ["fixture-acl"]}},
+  {"op": "describe_clusters", "args": {"ClusterName": "fixture"}, "expect": {"Clusters[0].Status": "available", "Clusters[0].NodeType": "db.r7g.large"}}
  ],
  "cleanup": [
+  {"op": "delete_cluster", "args": {"ClusterName": "fixture"}, "expect": {"Cluster.Status": "deleting"}},
+  {"op": "delete_user", "args": {"UserName": "fixture-ops"}, "expect": {"User.Status": "deleting"}},
+  {"op": "delete_acl", "args": {"ACLName": "fixture-acl"}, "expect": {"ACL.Status": "deleting", "ACL.UserNames": ["fixture-app"]}},
   {"op": "delete_user", "args": {"UserName": "fixture-app"}, "expect": {"User.Name": "fixture-app"}},
   {"op": "delete_subnet_group", "args": {"SubnetGroupName": "fixture-subnets"}},
   {"op": "delete_parameter_group", "args": {"ParameterGroupName": "fixture-params"}},
+  {"op": "describe_clusters", "args": {}, "expect": {"Clusters#count": 0}},
+  {"op": "describe_acls", "args": {}, "expect": {"ACLs#count": 1}},
   {"op": "describe_parameter_groups", "args": {}, "expect": {"ParameterGroups#count": 0}},
   {"op": "describe_subnet_groups", "args": {}, "expect": {"SubnetGroups#count": 0}}
  ]

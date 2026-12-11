@@ -57045,6 +57045,193 @@
           "expect_invariant": "RegionIsolation"
         }
       ]
+    },
+    {
+      "id": "MemoryDBClusterACL",
+      "model": "formal/MemoryDBClusterACL.tla",
+      "config": "formal/MemoryDBClusterACL.cfg",
+      "bounds": "Two Regions (the peer runs user operations), one user, the default user, one custom ACL and the open-access ACL, two clusters of one or two nodes under a three-node Region quota, three IAM decisions, a validation and a storage outcome per request, and a clock step that settles ACLs.",
+      "properties": [
+        "TypeOK",
+        "FailedWriteFrame",
+        "DefaultOnlyOpenAccess",
+        "MembersExist",
+        "ClusterACLExists",
+        "PlainUsesOpenAccess",
+        "NodeQuota",
+        "AssociateActive",
+        "RegionFrame"
+      ],
+      "limits": "The finite model checks ACL membership against users, the default user's single ACL, ACL deletion under clusters, the open-access rule for clusters without TLS, the Region node quota, association with active ACLs only, atomic refusal and Region isolation. It abstracts the HTTP wire, SQLite, engine versions, node types, maintenance windows, pagination, tags and the console, which are exercised by the native Go tests, the storage-fault sweep and the boto3 fixture and workflow.",
+      "source_scope": [
+        "internal/aws/catalog/memorydb.go",
+        "internal/aws/catalog/memorydb_cluster.go",
+        "internal/aws/catalog/memorydb_test.go",
+        "internal/aws/catalog/memorydb_faults_test.go",
+        "internal/aws/catalog/services_data.go",
+        "internal/aws/catalog/services_data_test.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/memorydb.json",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/store.go",
+        "test/e2e/catalog_fixtures/memorydb.json",
+        "test/e2e/memorydb_workflow.py",
+        "tools/console/src/memorydb-clusters.jsx",
+        "tools/console/src/memorydb-clusters.mjs",
+        "tools/console/test/memorydb-clusters.test.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json",
+        "formal/MemoryDBClusterACL.tla",
+        "formal/MemoryDBClusterACL.cfg"
+      ],
+      "mutants": [
+        {
+          "id": "CorruptNodeCount",
+          "edits": [
+            {
+              "old": "!.cl[r][c] = [acl |-> a, tls |-> tls, nodes |-> n]]",
+              "new": "!.cl[r][c] = [acl |-> a, tls |-> tls, nodes |-> n + 2]]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        },
+        {
+          "id": "AdmitDefaultUser",
+          "edits": [
+            {
+              "old": "S \\ {Default} \\subseteq st.users[r] /\\ Default \\notin S, d, w,\n        [st EXCEPT !.acls[r]",
+              "new": "S \\ {Default} \\subseteq st.users[r], d, w,\n        [st EXCEPT !.acls[r]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DefaultOnlyOpenAccess"
+        },
+        {
+          "id": "AddUnknownUser",
+          "edits": [
+            {
+              "old": "a \\notin st.acls[r] /\\ S \\ {Default} \\subseteq st.users[r]",
+              "new": "a \\notin st.acls[r]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "MembersExist"
+        },
+        {
+          "id": "KeepDeletedUserInACL",
+          "edits": [
+            {
+              "old": "!.members[r] = [a \\in ACLs |-> @[a] \\ {u}]",
+              "new": "!.members[r] = [a \\in ACLs |-> @[a]]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "MembersExist"
+        },
+        {
+          "id": "DeleteACLInUse",
+          "edits": [
+            {
+              "old": "a \\in st.acls[r] /\\ \\A c \\in Clusters : st.cl[r][c].acl # a",
+              "new": "a \\in st.acls[r]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ClusterACLExists"
+        },
+        {
+          "id": "PlainClusterCustomACL",
+          "edits": [
+            {
+              "old": "(a = Open \\/ a \\in st.active[r]) /\\ (tls \\/ a = Open)",
+              "new": "(a = Open \\/ a \\in st.active[r])",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PlainUsesOpenAccess"
+        },
+        {
+          "id": "ExceedRegionNodes",
+          "edits": [
+            {
+              "old": "Associable(r, a, tls) /\\ Used(st, r) + n <= Limit",
+              "new": "Associable(r, a, tls)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NodeQuota"
+        },
+        {
+          "id": "AssociateCreatingACL",
+          "edits": [
+            {
+              "old": "(a = Open \\/ a \\in st.active[r])",
+              "new": "(a = Open \\/ a \\in st.acls[r])",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AssociateActive"
+        },
+        {
+          "id": "IgnoreExplicitDeny",
+          "edits": [
+            {
+              "old": "LET ok == decision = \"allow\" /\\ valid",
+              "new": "LET ok == TRUE /\\ valid",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "AcceptImplicitDeny",
+          "edits": [
+            {
+              "old": "LET ok == decision = \"allow\" /\\ valid",
+              "new": "LET ok == decision # \"deny\" /\\ valid",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "CommitInvalidInput",
+          "edits": [
+            {
+              "old": "LET ok == decision = \"allow\" /\\ valid /\\ durable",
+              "new": "LET ok == decision = \"allow\" /\\ TRUE /\\ durable",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "CommitAfterStorageFailure",
+          "edits": [
+            {
+              "old": "LET ok == decision = \"allow\" /\\ valid /\\ durable",
+              "new": "LET ok == decision = \"allow\" /\\ valid /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "DeleteUserInEveryRegion",
+          "edits": [
+            {
+              "old": "[st EXCEPT !.users[r] = @ \\ {u}, !.members[r]",
+              "new": "[st EXCEPT !.users = [x \\in Regions |-> st.users[x] \\ {u}], !.members[r]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionFrame"
+        }
+      ]
     }
   ]
 }

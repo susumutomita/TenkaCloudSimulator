@@ -97,33 +97,46 @@ var memoryDB = &Service{
 	Model: "memorydb", Title: "Amazon MemoryDB", IAMPrefix: "memorydb", Issues: []int{127},
 	Resources: []*Resource{
 		{Kind: "parameterGroup", Shape: "ParameterGroup", ID: "name", ARN: "arn:{partition}:memorydb:{region}:{account}:parametergroup/{name}",
-			ARNMember: "ARN", NameMember: "Name", Unique: true, Limit: 50, Aliases: map[string]string{"ParameterGroupName": "Name"}},
+			ARNMember: "ARN", NameMember: "Name", Unique: true, Limit: 150, TagOnCreate: "TagResource", Aliases: map[string]string{"ParameterGroupName": "Name"}},
 		{Kind: "subnetGroup", Shape: "SubnetGroup", ID: "name", ARN: "arn:{partition}:memorydb:{region}:{account}:subnetgroup/{name}",
-			ARNMember: "ARN", NameMember: "Name", Unique: true, Limit: 50, Aliases: map[string]string{"SubnetGroupName": "Name"}},
+			ARNMember: "ARN", NameMember: "Name", Unique: true, Limit: 150, TagOnCreate: "TagResource", Aliases: map[string]string{"SubnetGroupName": "Name"}},
 		{Kind: "user", Shape: "User", ID: "name", ARN: "arn:{partition}:memorydb:{region}:{account}:user/{name}",
-			ARNMember: "ARN", NameMember: "Name", Unique: true, Limit: 100, Aliases: map[string]string{"UserName": "Name"},
+			ARNMember: "ARN", NameMember: "Name", Unique: true, Limit: 100, TagOnCreate: "TagResource", Aliases: map[string]string{"UserName": "Name"},
 			Generate: map[string]any{"Status": "active", "ACLNames": []any{}}},
 	},
 	Ops: []Op{
 		{Name: "CreateParameterGroup", Kind: Create, Resource: "parameterGroup"},
 		{Name: "DescribeParameterGroups", Kind: List, Resource: "parameterGroup", Filters: map[string]string{"ParameterGroupName": "Name"}},
-		{Name: "DeleteParameterGroup", Kind: Delete, Resource: "parameterGroup", Lookup: "ParameterGroupName"},
+		{Name: "DeleteParameterGroup", Kind: Delete, Resource: "parameterGroup", Lookup: "ParameterGroupName",
+			CheckInUse: memDBGroupInUse("ParameterGroupName", "InvalidParameterGroupStateFault")},
 		{Name: "CreateSubnetGroup", Kind: Create, Resource: "subnetGroup", Check: memoryDBSubnets},
 		{Name: "DescribeSubnetGroups", Kind: List, Resource: "subnetGroup", Filters: map[string]string{"SubnetGroupName": "Name"}},
 		{Name: "UpdateSubnetGroup", Kind: Update, Resource: "subnetGroup", Lookup: "SubnetGroupName", Fields: []string{"Description", "Subnets"}, Check: memoryDBSubnets},
-		{Name: "DeleteSubnetGroup", Kind: Delete, Resource: "subnetGroup", Lookup: "SubnetGroupName"},
+		{Name: "DeleteSubnetGroup", Kind: Delete, Resource: "subnetGroup", Lookup: "SubnetGroupName",
+			CheckInUse: memDBGroupInUse("SubnetGroupName", "SubnetGroupInUseFault")},
 		{Name: "CreateUser", Kind: Create, Resource: "user", Check: memoryDBCreateUser},
-		{Name: "DescribeUsers", Kind: List, Resource: "user", Filters: map[string]string{"UserName": "Name"}},
-		{Name: "UpdateUser", Kind: Update, Resource: "user", Lookup: "UserName", Fields: []string{"AccessString", "Authentication"}, Check: memoryDBAuthentication},
-		{Name: "DeleteUser", Kind: Delete, Resource: "user", Lookup: "UserName"},
-		{Name: "TagResource", Kind: Tag, Lookup: "ResourceArn"},
-		{Name: "UntagResource", Kind: Untag, Lookup: "ResourceArn"},
-		{Name: "ListTags", Kind: ListTags, Lookup: "ResourceArn"},
+		{Name: "DescribeUsers", Kind: List, Resource: "user", Handle: memDBDescribeUsers, Described: true},
+		{Name: "UpdateUser", Kind: Update, Resource: "user", Lookup: "UserName", Fields: []string{"AccessString", "Authentication"}, Check: memDBUpdateUser},
+		{Name: "DeleteUser", Kind: Delete, Resource: "user", Lookup: "UserName", Handle: memDBDeleteUser, Described: true},
+		{Name: "CreateACL", Kind: Native, Action: "CreateAcl", Handle: memDBCreateACL},
+		{Name: "DescribeACLs", Kind: Native, Action: "DescribeAcls", Handle: memDBDescribeACLs},
+		{Name: "UpdateACL", Kind: Native, Action: "UpdateAcl", Handle: memDBUpdateACL},
+		{Name: "DeleteACL", Kind: Native, Action: "DeleteAcl", Handle: memDBDeleteACL},
+		{Name: "CreateCluster", Kind: Native, Handle: memDBCreateCluster},
+		{Name: "DescribeClusters", Kind: Native, Handle: memDBDescribeClusters},
+		{Name: "UpdateCluster", Kind: Native, Handle: memDBUpdateCluster},
+		{Name: "DeleteCluster", Kind: Native, Handle: memDBDeleteCluster},
+		{Name: "TagResource", Kind: Tag, Lookup: "ResourceArn", Check: memDBBuiltinTags},
+		{Name: "UntagResource", Kind: Untag, Lookup: "ResourceArn", Check: memDBBuiltinTags},
+		{Name: "ListTags", Kind: ListTags, Lookup: "ResourceArn", Handle: memDBListTags},
 	},
 	Bounds: []string{
-		"Parameter groups, subnet groups and IAM-authenticated users are stored configuration: no cluster, shard, node, snapshot, ACL or multi-Region cluster exists, and CreateCluster, CreateACL, CreateSnapshot and the other data-plane APIs return UnknownOperationException with HTTP 501.",
-		"Users must use iam authentication; password authentication is refused so no password is stored. The default user, default parameter groups and the open-access ACL are not pre-created, and parameter values (DescribeParameters, UpdateParameterGroup, ResetParameterGroup) are not implemented.",
-		"Parameter group families, subnet IDs and access strings are stored without validation; subnet groups report no VPC or Availability Zone. Describe filters by name return an empty list for an unknown name instead of a not-found fault, and the Filters member is refused. TagResource and UntagResource return no TagList, and removing a missing tag key succeeds.",
+		"Clusters, ACLs, users, subnet groups and parameter groups are a control-plane record only: no shard, node, endpoint, TLS certificate or Redis OSS or Valkey engine runs and no data plane (RESP listener, AUTH with IAM tokens, keys) exists, so ClusterEndpoint, Shards, EnginePatchVersion and AvailabilityMode are never reported and ShowShardDetails true, Port, SnapshotName, SnapshotArns, SnapshotWindow, a SnapshotRetentionLimit other than 0, SnsTopicArn, SnsTopicStatus, KmsKeyId, MultiRegionClusterName and FinalSnapshotName are refused with InvalidParameterValueException. Snapshots, multi-Region clusters, reserved nodes, service updates, events, engine version and node type listings, parameter values (DescribeParameters, UpdateParameterGroup, ResetParameterGroup) and FailoverShard return UnknownOperationException with HTTP 501.",
+		"A cluster is creating for 2 seconds after CreateCluster and updating for 2 seconds after an UpdateCluster that changes it (a simulator choice), then available, evaluated against the engine clock; UpdateCluster outside available answers InvalidClusterStateFault, DeleteCluster is accepted in any state, removes the cluster at once and answers with its last description and status deleting. ClusterName is stored in lowercase. Names of clusters, ACLs and users are 1 to 40 letters, digits or hyphens that begin with a letter and neither contain two consecutive hyphens nor end with a hyphen. NodeType is one of the documented node types; DataTiering must be true for r6gd node types and is refused for others, and UpdateCluster cannot move a cluster between r6gd and other types. Engine is redis (EngineVersion 6.2, 7.0 or 7.1) or valkey (7.2); 7.3 is refused because it is documented for Multi-Region clusters. An omitted EngineVersion takes the getting-started default (6.2 for redis, 7.2 for valkey), an omitted Engine is inferred from EngineVersion, and with neither the simulator chooses valkey 7.2 (the API reference states no default). Upgrades go to a newer version or from redis to valkey; downgrades and valkey to redis are refused.",
+		"NumShards and NumReplicasPerShard default to 1; replicas are 0 to 5 and a cluster has at most 90 nodes (NodeQuotaForClusterExceededFault) and a Region at most 300 nodes across its clusters (NodeQuotaForCustomerExceededFault), counted in the write transaction; shard and replica changes apply immediately without resharding. TLSEnabled is assumed true when omitted (the API reference states no default); a cluster without TLS must use the open-access ACL (InvalidParameterCombinationException). NetworkType defaults to ipv4 and IpDiscovery must match it (either for dual_stack). MaintenanceWindow uses ddd:hh24:mi-ddd:hh24:mi and spans at least 60 minutes. SecurityGroupIds are stored unchecked and reported without a membership status. A named ACL must exist and be active (ACLNotFoundFault, InvalidACLStateFault), a named subnet group and parameter group must exist (SubnetGroupNotFoundFault, ParameterGroupNotFoundFault), and a parameter group of redis 6.2 or valkey 7.2 clusters must have the documented family memorydb_redis6 or memorydb_valkey7 (other versions are not checked); without ParameterGroupName or SubnetGroupName none is reported, because the default groups and the default VPC are not modeled.",
+		"The account's default user (access string on ~* &* +@all, authentication no-password) and the immutable open-access ACL that holds it are served from code in every Region and never stored: they cannot be created, modified, deleted or tagged (InvalidParameterValueException) and ListTags returns no tags for them. Other ACLs are creating for 2 seconds after CreateACL and modifying for 2 seconds after an UpdateACL that changes members, then active; UpdateACL outside active answers InvalidACLStateFault. ACLs may be empty; the default user cannot join another ACL; unknown users answer UserNotFoundFault, a repeated or existing member DuplicateUserNameFault, a user both added and removed InvalidParameterCombinationException and removing a non-member InvalidParameterValueException. DeleteACL refuses an ACL that a cluster uses (InvalidACLStateFault), removes it from its users at once and answers status deleting; DeleteUser removes the user from every ACL and answers status deleting. At most 100 ACLs exist per Region (a simulator choice; ACLQuotaExceededFault).",
+		"Users must use iam authentication; password authentication is refused so no password is stored. Users report active and no MinimumEngineVersion. Access strings and subnet IDs are stored without validation; subnet groups hold at most 20 subnets (SubnetQuotaExceededFault) and report no VPC or Availability Zone, and at most 150 subnet groups and 150 parameter groups exist per Region (the documented quotas). DeleteSubnetGroup and DeleteParameterGroup refuse a group that a cluster names (SubnetGroupInUseFault, InvalidParameterGroupStateFault). Parameter group families are stored without validation. DescribeSubnetGroups and DescribeParameterGroups return an empty list for an unknown name; DescribeClusters, DescribeACLs and DescribeUsers answer ClusterNotFoundFault, ACLNotFoundFault or UserNotFoundFault. Describe pages hold at most 100 items (the catalog's page size; the API states none) with a NextToken bound to the operation and Region, and the Filters member of DescribeUsers is refused.",
+		"IAM: CreateCluster is authorized on the ACL and on the named subnet group and parameter group, UpdateCluster on the cluster and a named ACL or parameter group, CreateACL (memorydb:CreateAcl) on each named user or on * without users, UpdateACL (memorydb:UpdateAcl) on the ACL and each named user, and the Describe operations on the named resource or a wildcard ARN of its type; a create with tags also needs memorydb:TagResource on the new resource. At most 50 tags exist per resource (TagQuotaPerResourceExceeded). TagResource and UntagResource return no TagList, and removing a missing tag key succeeds.",
 	},
 }
 
@@ -132,6 +145,9 @@ func memoryDBSubnets(input map[string]any) error {
 	ids, ok := input["SubnetIds"].([]any)
 	if !ok {
 		return nil
+	}
+	if len(ids) > memDBMaxSubnets {
+		return Failure("SubnetQuotaExceededFault", "A subnet group holds at most 20 subnets.")
 	}
 	subnets := make([]any, 0, len(ids))
 	for _, id := range ids {
@@ -143,8 +159,11 @@ func memoryDBSubnets(input map[string]any) error {
 }
 
 func memoryDBCreateUser(input map[string]any) error {
-	if input["UserName"] == "default" {
-		return Failure("InvalidParameterValueException", "The default user is reserved and not modeled by the simulator.")
+	if input["UserName"] == memDBDefaultUser {
+		return Failure("InvalidParameterValueException", "The default user is built in and cannot be created.")
+	}
+	if name, _ := input["UserName"].(string); len(name) > memDBNameMax || !memDBName.MatchString(name) {
+		return Failure("InvalidParameterValueException", "UserName must be 1 to 40 letters, digits or hyphens, begin with a letter, and neither contain two consecutive hyphens nor end with a hyphen.")
 	}
 	return memoryDBAuthentication(input)
 }
