@@ -351,7 +351,7 @@ var vpcLattice = &Service{
 		{Name: "CreateServiceNetworkVpcAssociation", Kind: Native, Handle: latticeAssociate, Check: latticeAssociationCheck},
 		{Name: "GetServiceNetworkVpcAssociation", Kind: Native, Handle: latticeAssociation},
 		{Name: "ListServiceNetworkVpcAssociations", Kind: Native, Handle: latticeAssociations},
-		{Name: "UpdateServiceNetworkVpcAssociation", Kind: Native, Handle: latticeAssociation},
+		{Name: "UpdateServiceNetworkVpcAssociation", Kind: Native, Handle: latticeAssociation, Check: latticeSecurityGroups},
 		{Name: "DeleteServiceNetworkVpcAssociation", Kind: Native, Handle: latticeAssociation},
 		{Name: "PutAuthPolicy", Kind: Native, Handle: latticeAuthPolicy},
 		{Name: "GetAuthPolicy", Kind: Native, Handle: latticeAuthPolicy},

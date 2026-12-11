@@ -192,6 +192,13 @@ func TestLatticeVpcAssociationLifecycleOverHTTP(t *testing.T) {
 		got["createdAt"] != "2026-11-06T12:00:00.123Z" || got["lastUpdatedAt"] != "2026-11-06T13:00:00.123Z" || fmt.Sprint(got["securityGroupIds"]) != "[sg-01234567 sg-89abcdef]" {
 		t.Fatalf("get output: %v", got)
 	}
+	// A list that names one security group twice is refused and the stored list stays.
+	h.now = h.now.Add(time.Hour)
+	latticeMembers(t, h.lattice("PATCH", "/servicenetworkvpcassociations/"+id, map[string]any{"securityGroupIds": []any{"sg-01234567", "sg-01234567"}}),
+		400, "ValidationException", map[string]string{"reason": "fieldValidationFailed"})
+	if again := h.latticeOK("GET", "/servicenetworkvpcassociations/"+id, nil); fmt.Sprint(again["securityGroupIds"]) != "[sg-01234567 sg-89abcdef]" || again["lastUpdatedAt"] != "2026-11-06T13:00:00.123Z" {
+		t.Fatalf("a refused update changed the association: %v", again)
+	}
 	if network := h.latticeOK("GET", "/servicenetworks/"+f.network, nil); latticeCounts(network) != "0 1" {
 		t.Fatalf("counts: %v", network)
 	}
@@ -255,6 +262,7 @@ func TestLatticeAssociationRefusalsChangeNothing(t *testing.T) {
 		{"dns options", "/servicenetworkvpcassociations", vpc(map[string]any{"dnsOptions": map[string]any{"privateDnsPreference": "ALL_DOMAINS"}}), 400, "ValidationException", map[string]string{"reason": "other"}},
 		{"private dns", "/servicenetworkvpcassociations", vpc(map[string]any{"privateDnsEnabled": true}), 400, "ValidationException", nil},
 		{"six security groups", "/servicenetworkvpcassociations", vpc(map[string]any{"securityGroupIds": []any{"sg-00000001", "sg-00000002", "sg-00000003", "sg-00000004", "sg-00000005", "sg-00000006"}}), 400, "ValidationException", map[string]string{"reason": "fieldValidationFailed"}},
+		{"repeated security group", "/servicenetworkvpcassociations", vpc(map[string]any{"securityGroupIds": []any{"sg-01234567", "sg-89abcdef", "sg-01234567"}}), 400, "ValidationException", map[string]string{"reason": "fieldValidationFailed"}},
 		{"vpc pattern", "/servicenetworkvpcassociations", vpc(map[string]any{"vpcIdentifier": "vpc-xyz"}), 400, "ValidationException", nil},
 		{"unknown member", "/servicenetworkserviceassociations", service(map[string]any{"vpcIdentifier": latticeVpcA}), 400, "ValidationException", nil},
 	}
@@ -817,7 +825,13 @@ func TestLatticeGenericFailuresCarryTheRequiredMembers(t *testing.T) {
 	latticeMembers(t, h.lattice("DELETE", "/services/"+f.service+"/listeners/listener-00000000000000000", nil), 404, "ResourceNotFoundException", map[string]string{"resourceId": "listener-00000000000000000", "resourceType": "listener"})
 	latticeMembers(t, h.lattice("GET", "/targetgroups/tg-00000000000000000", nil), 404, "ResourceNotFoundException", map[string]string{"resourceId": "tg-00000000000000000", "resourceType": "targetgroup"})
 	latticeMembers(t, h.lattice("GET", "/tags/"+url.PathEscape(listener), nil), 404, "ResourceNotFoundException", map[string]string{"resourceId": listener, "resourceType": "listener"})
-	latticeMembers(t, h.lattice("POST", "/tags/"+url.PathEscape(f.serviceARN[:len(f.serviceARN)-1]+"0"), map[string]any{"tags": map[string]any{"k": "v"}}), 404, "ResourceNotFoundException", map[string]string{"resourceType": "service"})
+	// The ARN of a service that does not exist: the last character of the
+	// real ID replaced by a different one, whatever the random ID ends with.
+	missing := f.serviceARN[:len(f.serviceARN)-1] + "0"
+	if missing == f.serviceARN {
+		missing = f.serviceARN[:len(f.serviceARN)-1] + "1"
+	}
+	latticeMembers(t, h.lattice("POST", "/tags/"+url.PathEscape(missing), map[string]any{"tags": map[string]any{"k": "v"}}), 404, "ResourceNotFoundException", map[string]string{"resourceType": "service"})
 	latticeMembers(t, h.lattice("POST", "/services", map[string]any{"name": "web"}), 409, "ConflictException", map[string]string{"resourceId": "web", "resourceType": "service"})
 	latticeMembers(t, h.lattice("POST", "/services", map[string]any{"name": "ab"}), 400, "ValidationException", map[string]string{"reason": "fieldValidationFailed"})
 	latticeMembers(t, h.lattice("POST", "/services/"+f.service+"/listeners", map[string]any{"name": "tls", "protocol": "TLS_PASSTHROUGH", "defaultAction": map[string]any{"fixedResponse": map[string]any{"statusCode": 404}}}),

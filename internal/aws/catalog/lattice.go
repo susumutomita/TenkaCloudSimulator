@@ -365,7 +365,26 @@ func latticeAssociationCheck(input map[string]any) error {
 	if enabled, _ := input["privateDnsEnabled"].(bool); enabled {
 		return Failure("ValidationException", "privateDnsEnabled true is not supported: the simulator has no resource configurations and provisions no private hosted zone.")
 	}
+	if err := latticeSecurityGroups(input); err != nil {
+		return err
+	}
 	return latticeText(input)
+}
+
+// latticeSecurityGroups refuses a security group list that names one group
+// twice. The model does not say what AWS does with a repeated ID; the
+// simulator neither stores the list as sent nor drops the repetition.
+func latticeSecurityGroups(input map[string]any) error {
+	groups, _ := input["securityGroupIds"].([]any)
+	seen := map[string]bool{}
+	for _, group := range groups {
+		id, _ := group.(string)
+		if seen[id] {
+			return invalid("The security group %s is named more than once in securityGroupIds.", id)
+		}
+		seen[id] = true
+	}
+	return nil
 }
 
 // latticeAssociate implements CreateServiceNetworkServiceAssociation and

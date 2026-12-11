@@ -106,22 +106,28 @@ export function latticeView({request, region, target, notify}) {
     notify({...state, service: {...state.service}, vpc: {...state.vpc}, policy: {...state.policy}, write: {...state.write}});
     return true;
   };
+  // Each section counts its reads. A write reloads what it changed while the
+  // first read may still be on its way; only the newest read of a section is
+  // shown, so a slow earlier answer cannot replace a newer list or policy.
+  const reads = {service: 0, vpc: 0, policy: 0};
   const loadList = async kind => {
+    const read = ++reads[kind];
     if (!change(() => { state[kind].loading = true; state[kind].error = ''; })) return;
     try {
       const rows = await listAssociations(request, region, kind, target, signal);
-      change(() => { state[kind] = {rows, loading: false, error: ''}; });
+      if (read === reads[kind]) change(() => { state[kind] = {rows, loading: false, error: ''}; });
     } catch (error) {
-      change(() => { state[kind] = {rows: [], loading: false, error: error.message}; });
+      if (read === reads[kind]) change(() => { state[kind] = {rows: [], loading: false, error: error.message}; });
     }
   };
   const loadPolicy = async () => {
+    const read = ++reads.policy;
     if (!change(() => { state.policy.loading = true; state.policy.error = ''; })) return;
     try {
       const value = await readPolicy(request, region, target, signal);
-      change(() => { state.policy = {value, loading: false, error: ''}; });
+      if (read === reads.policy) change(() => { state.policy = {value, loading: false, error: ''}; });
     } catch (error) {
-      change(() => { state.policy = {value: null, loading: false, error: error.message}; });
+      if (read === reads.policy) change(() => { state.policy = {value: null, loading: false, error: error.message}; });
     }
   };
   // One write at a time. The identifiers come from the view's own target.

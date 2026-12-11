@@ -205,3 +205,25 @@ test('answers that arrive after the view was closed change nothing, for loads an
   assert.equal(await old.view.deletePolicy(),false);
   assert.equal(old.calls.some(c=>c.method==='DELETE'),false);
 });
+
+test('a write during the first load shows the list and policy the write reloaded, whatever answers last',async()=>{
+  let releaseList,releasePolicy;
+  const heldList=new Promise(resolve=>{releaseList=resolve}),heldPolicy=new Promise(resolve=>{releasePolicy=resolve});
+  const services=`GET ${listPath('service','serviceNetworkIdentifier',sn)}`,policyPath=`GET /authpolicy/${sn}`;
+  // The first reads answer with the state before the writes, and only when released.
+  const lists=[async()=>{await heldList;return {items:[sa(1)]}},async()=>({items:[sa(1),sa(2,other)]})];
+  const policies=[async()=>{await heldPolicy;return missing},async()=>({policy,state:'Inactive'})];
+  const ui=open(networkRoutes({[services]:()=>lists.shift()(),[policyPath]:()=>policies.shift()(),
+    'POST /servicenetworkserviceassociations':{id:sa(2).id,status:'ACTIVE'},[`PUT /authpolicy/${sn}`]:{policy,state:'Inactive'}}));
+  const loading=ui.view.load();
+  await new Promise(resolve=>setImmediate(resolve));
+  // Associate and Save are enabled while the first reads are on their way.
+  assert.equal(await ui.view.associate('service',other),true);
+  assert.equal(await ui.view.savePolicy(policy),true);
+  assert.deepEqual([ui.last().service.rows.map(r=>r.id),ui.last().policy.value?.policy],[[sa(1).id,sa(2).id],policy]);
+  releaseList();releasePolicy();
+  await loading;
+  const state=ui.last();
+  assert.deepEqual([state.service.rows.map(r=>r.id),state.service.loading,state.policy.value?.policy,state.policy.loading],[[sa(1).id,sa(2).id],false,policy,false]);
+  assert.equal(ui.calls.filter(c=>c.path===listPath('service','serviceNetworkIdentifier',sn)).length,2);
+});
