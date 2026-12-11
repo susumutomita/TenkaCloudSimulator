@@ -55098,6 +55098,182 @@
           "expect_invariant": "PassRoleRequired"
         }
       ]
+    },
+    {
+      "id": "IdentityCenterAssignments",
+      "model": "formal/IdentityCenterAssignments.tla",
+      "config": "formal/IdentityCenterAssignments.cfg",
+      "bounds": "One instance with one permission set, two principals in the one account, a clock of six instants, a two-instant request interval, one outstanding creation, and an allowed or denied caller for every create, delete and permission set deletion.",
+      "properties": [
+        "TypeOK",
+        "RefusedWriteFrame",
+        "OutstandingBound",
+        "HiddenUntilCreated",
+        "DeleteAfterCreate",
+        "ListedUntilDeleted",
+        "NoAssignmentWithoutSet"
+      ],
+      "limits": "The finite model checks that a refused request changes nothing, the outstanding-creation limit, that an assignment is listed only after its creation interval and until its deletion interval ends, that deletion follows creation, and that a permission set is deleted only without assignments. It abstracts the HTTP wire, the three authorized ARNs, SQLite, request status records and their retention, pagination, Regions, restart and the console, which are exercised by Go tests and the boto3 script. It is a bounded model, not a proof of the Go code.",
+      "source_scope": [
+        "internal/aws/catalog/identitycenter_assignments.go",
+        "internal/aws/catalog/identitycenter_assignments_test.go",
+        "internal/aws/catalog/services_security2.go",
+        "internal/aws/catalog/services_security2_test.go",
+        "internal/aws/catalog/models/sso-admin.json",
+        "test/e2e/catalog_fixtures/sso-admin.json",
+        "test/e2e/identitycenter_assignments.py",
+        "formal/IdentityCenterAssignments.tla",
+        "formal/IdentityCenterAssignments.cfg"
+      ],
+      "mutants": [
+        {
+          "id": "UnboundedClock",
+          "edits": [
+            {
+              "old": "/\\ now < MaxTime /\\ now'=now+1",
+              "new": "/\\ now'=now+1",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        },
+        {
+          "id": "CreateIgnoresDeny",
+          "edits": [
+            {
+              "old": "ok == allowed /\\ set=\"present\" /\\ free /\\ room",
+              "new": "ok == TRUE /\\ set=\"present\" /\\ free /\\ room",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedWriteFrame"
+        },
+        {
+          "id": "CreateOverExistingAssignment",
+          "edits": [
+            {
+              "old": "ok == allowed /\\ set=\"present\" /\\ free /\\ room",
+              "new": "ok == allowed /\\ set=\"present\" /\\ TRUE /\\ room",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedWriteFrame"
+        },
+        {
+          "id": "CreateInDeletedPermissionSet",
+          "edits": [
+            {
+              "old": "ok == allowed /\\ set=\"present\" /\\ free /\\ room",
+              "new": "ok == allowed /\\ TRUE /\\ free /\\ room",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedWriteFrame"
+        },
+        {
+          "id": "DeleteIgnoresDeny",
+          "edits": [
+            {
+              "old": "ok == allowed /\\ set=\"present\" /\\ Live(rows[p], now) /\\ created",
+              "new": "ok == TRUE /\\ set=\"present\" /\\ Live(rows[p], now) /\\ created",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedWriteFrame"
+        },
+        {
+          "id": "DeleteTwice",
+          "edits": [
+            {
+              "old": "/\\ created /\\ rows[p].removed=None",
+              "new": "/\\ created /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedWriteFrame"
+        },
+        {
+          "id": "DeletePermissionSetIgnoresDeny",
+          "edits": [
+            {
+              "old": "ok == allowed /\\ set=\"present\" /\\ unused",
+              "new": "ok == TRUE /\\ set=\"present\" /\\ unused",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedWriteFrame"
+        },
+        {
+          "id": "DropOutstandingLimit",
+          "edits": [
+            {
+              "old": "room == Cardinality(Pending(now)) < Outstanding",
+              "new": "room == TRUE",
+              "count": 1
+            },
+            {
+              "old": "~Live(rows[p], now) /\\ Cardinality(Pending(now)) < Outstanding)",
+              "new": "~Live(rows[p], now) /\\ TRUE)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OutstandingBound"
+        },
+        {
+          "id": "ListBeforeCreationSucceeds",
+          "edits": [
+            {
+              "old": "active |-> now+Step",
+              "new": "active |-> now",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "HiddenUntilCreated"
+        },
+        {
+          "id": "DeleteWhileCreating",
+          "edits": [
+            {
+              "old": "created == rows[p].active <= now",
+              "new": "created == TRUE",
+              "count": 1
+            },
+            {
+              "old": "Live(rows[p], now) /\\ rows[p].active <= now /\\ rows[p].removed=None)",
+              "new": "Live(rows[p], now) /\\ TRUE /\\ rows[p].removed=None)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeleteAfterCreate"
+        },
+        {
+          "id": "UnlistBeforeDeletionSucceeds",
+          "edits": [
+            {
+              "old": "![p].removed=now+Step",
+              "new": "![p].removed=now",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ListedUntilDeleted"
+        },
+        {
+          "id": "DeletePermissionSetWithAssignments",
+          "edits": [
+            {
+              "old": "unused == \\A p \\in Principals : ~Live(rows[p], now)",
+              "new": "unused == TRUE",
+              "count": 1
+            },
+            {
+              "old": "set=\"present\" /\\ \\A p \\in Principals : ~Live(rows[p], now))",
+              "new": "set=\"present\" /\\ TRUE)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoAssignmentWithoutSet"
+        }
+      ]
     }
   ]
 }

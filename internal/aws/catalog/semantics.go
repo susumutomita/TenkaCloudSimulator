@@ -1703,6 +1703,11 @@ func (q *request) remove() (map[string]any, error) {
 				return err
 			}
 		}
+		if r.Service == ssoModel {
+			if err := q.ssoDeleting(tx, r); err != nil {
+				return err
+			}
+		}
 		if r.Service == reModel && r.Kind == "view" {
 			// A view that is gone cannot stay the Region's default view.
 			if _, err := tx.Exec("DELETE FROM aws_resource_explorer_defaults WHERE view_arn=?", r.ARN); err != nil {
