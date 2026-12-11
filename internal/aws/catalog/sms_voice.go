@@ -121,7 +121,30 @@ func smsRequestSenderCheck(input map[string]any) error {
 	if len(types) == 2 && types[0] == types[1] {
 		return smsInvalid("FIELD_VALIDATION_FAILED", "MessageTypes must not repeat a message type.")
 	}
-	return smsSenderRule(dataText(input["SenderId"]), country)
+	if err := smsSenderRule(dataText(input["SenderId"]), country); err != nil {
+		return err
+	}
+	return smsTagRule(input)
+}
+
+// smsTagRule refuses tag keys with the aws: prefix, which the AWS page
+// "Best practices for tagging AWS resources" reserves for AWS use, and NUL
+// characters in keys and values. The model patterns (.+ and .*) allow both.
+// UntagResource does not apply it, so a key stored earlier stays removable.
+func smsTagRule(input map[string]any) error {
+	tags, _ := input["Tags"].([]any)
+	for _, tag := range tags {
+		pair, _ := tag.(map[string]any)
+		key, _ := pair["Key"].(string)
+		value, _ := pair["Value"].(string)
+		if strings.HasPrefix(strings.ToLower(key), "aws:") {
+			return smsInvalid("FIELD_VALIDATION_FAILED", "Tag keys must not start with aws:, which is reserved for AWS use.")
+		}
+		if strings.ContainsRune(key, 0) || strings.ContainsRune(value, 0) {
+			return smsInvalid("FIELD_VALIDATION_FAILED", "Tag keys and values must not contain the NUL character.")
+		}
+	}
+	return nil
 }
 
 func smsTags(q *request) (map[string]string, error) {
@@ -133,6 +156,16 @@ func smsTags(q *request) (map[string]string, error) {
 		return nil, smsQuota("TAGS_PER_RESOURCE", "The simulator stores at most 50 tags per resource.")
 	}
 	return tags, nil
+}
+
+// smsAuthorizeTags checks sms-voice:TagResource on the new resource when a
+// create operation carries tags: the service authorization reference lists
+// TagResource among the authorized actions of RequestSenderId and CreatePool.
+func (q *request) smsAuthorizeTags(arn string, tags map[string]string) error {
+	if len(tags) == 0 {
+		return nil
+	}
+	return q.authorizeAction("sms-voice:TagResource", arn)
 }
 
 // smsReplay answers a repeated ClientToken: the ARN it produced for an
@@ -263,6 +296,9 @@ func smsRequestSenderID(q *request) (map[string]any, error) {
 	}
 	r := row{Service: smsModel, Region: q.region, Kind: "senderId", ID: id + "/" + country, Name: id + "/" + country,
 		ARN: q.smsARN("sender-id/" + id + "/" + country), Tags: tags}
+	if err := q.smsAuthorizeTags(r.ARN, tags); err != nil {
+		return nil, err
+	}
 	r.Document = map[string]any{"SenderIdArn": r.ARN, "SenderId": id, "IsoCountryCode": country, "MessageTypes": types,
 		"MonthlyLeasingPrice": smsLeasingPrice, "DeletionProtectionEnabled": false, "Registered": false}
 	err = q.commit(func(tx *sql.Tx) error {
@@ -424,7 +460,7 @@ func smsCreatePoolCheck(input map[string]any) error {
 	if input["DeletionProtectionEnabled"] == true {
 		return smsInvalid("", "Deletion protection is not supported by the simulator, because UpdatePool is not implemented.")
 	}
-	return nil
+	return smsTagRule(input)
 }
 
 // smsPoolSender reads the sender ID a pool operation names and checks that
@@ -462,6 +498,9 @@ func smsCreatePool(q *request) (map[string]any, error) {
 		return nil, err
 	}
 	pool := row{Service: smsModel, Region: q.region, Kind: "pool", ID: poolID, Name: poolID, ARN: q.smsARN("pool/" + poolID), Tags: tags}
+	if err := q.smsAuthorizeTags(pool.ARN, tags); err != nil {
+		return nil, err
+	}
 	pool.Document = map[string]any{"PoolArn": pool.ARN, "PoolId": poolID, "Status": "ACTIVE", "MessageType": messageType,
 		"TwoWayEnabled": false, "SelfManagedOptOutsEnabled": false, "OptOutListName": smsDefaultOptOutList,
 		"SharedRoutesEnabled": false, "DeletionProtectionEnabled": false, "CreatedTimestamp": q.now().Format(time.RFC3339Nano)}

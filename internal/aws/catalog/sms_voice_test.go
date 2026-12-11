@@ -856,10 +856,12 @@ func TestSMSVoiceAuthorizesExactlyTheReferencedResources(t *testing.T) {
 		input map[string]any
 		want  []string
 	}{
-		{"RequestSenderId", map[string]any{"SenderId": "New", "IsoCountryCode": "AT", "Tags": []any{map[string]any{"Key": "k", "Value": "v"}}}, []string{"*"}},
+		{"RequestSenderId", map[string]any{"SenderId": "New", "IsoCountryCode": "AT", "Tags": []any{map[string]any{"Key": "k", "Value": "v"}}}, []string{"*", "sms-voice:TagResource " + smsBase + "sender-id/New/AT"}},
+		{"RequestSenderId", map[string]any{"SenderId": "Plain", "IsoCountryCode": "AT"}, []string{"*"}},
 		{"DescribeSenderIds", map[string]any{}, []string{smsBase + "sender-id/*"}},
 		{"DescribeSenderIds", map[string]any{"SenderIds": []any{map[string]any{"SenderId": "Shop", "IsoCountryCode": "AT"}, map[string]any{"SenderId": extra, "IsoCountryCode": "AT"}}}, []string{sender, extra}},
-		{"CreatePool", map[string]any{"OriginationIdentity": "Extra", "IsoCountryCode": "AT", "MessageType": "TRANSACTIONAL", "Tags": []any{map[string]any{"Key": "k", "Value": "v"}}}, []string{extra}},
+		{"CreatePool", map[string]any{"OriginationIdentity": "Extra", "IsoCountryCode": "AT", "MessageType": "TRANSACTIONAL", "Tags": []any{map[string]any{"Key": "k", "Value": "v"}}}, []string{extra, "sms-voice:TagResource {PoolArn}"}},
+		{"CreatePool", map[string]any{"OriginationIdentity": "Extra", "IsoCountryCode": "AT", "MessageType": "TRANSACTIONAL"}, []string{extra}},
 		{"DescribePools", map[string]any{}, []string{smsBase + "pool/*"}},
 		{"DescribePools", map[string]any{"PoolIds": []any{pool}}, []string{poolARN}},
 		{"ListPoolOriginationIdentities", map[string]any{"PoolId": pool}, []string{poolARN}},
@@ -881,7 +883,11 @@ func TestSMSVoiceAuthorizesExactlyTheReferencedResources(t *testing.T) {
 			}
 			want := []string{}
 			for _, resource := range tc.want {
-				want = append(want, "simulator-admin sms-voice:"+tc.op+" "+resource)
+				// An entry that names its action is a dependent action of the operation.
+				if !strings.HasPrefix(resource, "sms-voice:") {
+					resource = "sms-voice:" + tc.op + " " + resource
+				}
+				want = append(want, "simulator-admin "+strings.ReplaceAll(resource, "{PoolArn}", str(r.body["PoolArn"])))
 			}
 			if got := strings.Join(h.policy.calls, "\n"); got != strings.Join(want, "\n") {
 				t.Fatalf("authorized\n%s\nwant\n%s", got, strings.Join(want, "\n"))
@@ -941,7 +947,8 @@ func TestSMSVoiceDenialsPrecedeDisclosureAndChangeNothing(t *testing.T) {
 				{"send, pool denied", "SendTextMessage", map[string]any{"DestinationPhoneNumber": smsATSuccess, "OriginationIdentity": pool, "MessageBody": "x"}, poolARN},
 				{"send, configuration set denied", "SendTextMessage", map[string]any{"DestinationPhoneNumber": smsATSuccess, "OriginationIdentity": "Shop", "MessageBody": "x", "ConfigurationSetName": "events"}, smsBase + "configuration-set/events"},
 				{"send, missing configuration set denied", "SendTextMessage", map[string]any{"DestinationPhoneNumber": smsATSuccess, "OriginationIdentity": "Shop", "MessageBody": "x", "ConfigurationSetName": "absent"}, smsBase + "configuration-set/absent"},
-				{"send from a phone number", "SendTextMessage", map[string]any{"DestinationPhoneNumber": smsATSuccess, "OriginationIdentity": "+12065550100", "MessageBody": "x"}, smsBase + "phone-number/*"},
+				{"send from a phone number", "SendTextMessage", map[string]any{"DestinationPhoneNumber": smsATSuccess, "OriginationIdentity": "+12065550100", "MessageBody": "x"}, smsBase + "phone-number/+12065550100"},
+				{"send from a phone number ID", "SendTextMessage", map[string]any{"DestinationPhoneNumber": smsATSuccess, "OriginationIdentity": "phone-0123456789abcdef0123456789abcdef", "MessageBody": "x"}, smsBase + "phone-number/phone-0123456789abcdef0123456789abcdef"},
 				{"feedback", "PutMessageFeedback", map[string]any{"MessageId": message, "MessageFeedbackStatus": "RECEIVED"}, smsBase + "message/" + message},
 				{"feedback for a missing message", "PutMessageFeedback", map[string]any{"MessageId": "absent", "MessageFeedbackStatus": "RECEIVED"}, smsBase + "message/absent"},
 			}
@@ -1200,5 +1207,116 @@ func TestSMSVoiceStartUpStoresNothing(t *testing.T) {
 	var rows int
 	if err := h.db.QueryRow("SELECT (SELECT count(*) FROM aws_catalog_resources)+(SELECT count(*) FROM aws_sms_pool_identities)+(SELECT count(*) FROM aws_sms_messages)").Scan(&rows); err != nil || rows != 0 {
 		t.Fatalf("start-up stored %d rows: %v", rows, err)
+	}
+}
+
+// The service authorization reference lists sms-voice:TagResource among the
+// authorized actions of RequestSenderId, CreatePool, CreateConfigurationSet
+// and CreateOptOutList. A create with tags needs it on the new resource; a
+// create without tags does not ask for it.
+func TestSMSVoiceTaggedCreatesNeedTagResource(t *testing.T) {
+	tagged := []any{map[string]any{"Key": "team", "Value": "a"}}
+	creates := []struct {
+		op    string
+		input map[string]any
+		arn   string
+	}{
+		{"RequestSenderId", map[string]any{"SenderId": "New", "IsoCountryCode": "AT", "MessageTypes": []any{"TRANSACTIONAL"}}, smsBase + "sender-id/New/AT"},
+		{"CreatePool", map[string]any{"OriginationIdentity": "Shop", "IsoCountryCode": "AT", "MessageType": "TRANSACTIONAL"}, smsBase + "pool/"},
+		{"CreateConfigurationSet", map[string]any{"ConfigurationSetName": "events"}, smsBase + "configuration-set/events"},
+		{"CreateOptOutList", map[string]any{"OptOutListName": "stops"}, smsBase + "opt-out-list/stops"},
+	}
+	for _, decision := range []string{"allowed", "explicit-deny", "implicitDeny"} {
+		for _, tc := range creates {
+			t.Run(decision+"/"+tc.op, func(t *testing.T) {
+				h := newHarness(t, smsVoice)
+				smsSender(h, "Shop", "AT")
+				var calls []string
+				engine, err := New(h.db, Config{Regions: []string{"us-east-1"}, Account: "000000000000", DefaultPrincipal: "simulator-admin",
+					Authorize: func(_ context.Context, _, action, resource string) (string, error) {
+						calls = append(calls, action+" "+resource)
+						if action == "sms-voice:TagResource" {
+							return decision, nil
+						}
+						return "allowed", nil
+					}, Now: func() time.Time { return h.now }}, []*Service{smsVoice})
+				if err != nil {
+					t.Fatal(err)
+				}
+				h.engine = engine
+				before := smsDump(t, h.db)
+				input := smsCopy(tc.input)
+				input["Tags"] = tagged
+				r := smsCall(h, tc.op, input)
+				last := calls[len(calls)-1]
+				if !strings.HasPrefix(last, "sms-voice:TagResource "+tc.arn) {
+					t.Fatalf("the last check was %q, want TagResource on %s", last, tc.arn)
+				}
+				if decision != "allowed" {
+					if r.status != 400 || r.code() != "AccessDeniedException" || r.header.Get("X-Simulator-IAM-Decision") != decision {
+						t.Fatalf("%d %s", r.status, r.raw)
+					}
+					if smsDump(t, h.db) != before {
+						t.Fatal("a create denied TagResource stored the resource")
+					}
+					// Without tags the same create needs no TagResource.
+					calls = nil
+					r = smsCall(h, tc.op, tc.input)
+					for _, call := range calls {
+						if strings.HasPrefix(call, "sms-voice:TagResource ") {
+							t.Fatalf("an untagged create checked %s", call)
+						}
+					}
+				}
+				if r.status != 200 {
+					t.Fatalf("%d %s", r.status, r.raw)
+				}
+			})
+		}
+	}
+}
+
+// AWS reserves the aws: tag key prefix ("Best practices for tagging AWS
+// resources"). The model patterns accept it and NUL, so the simulator refuses
+// both where tags are written; a key stored by an earlier release stays removable.
+func TestSMSVoiceTagRulesRefuseReservedKeysAndNUL(t *testing.T) {
+	h := newHarness(t, smsVoice)
+	sender := smsSender(h, "Shop", "AT")
+	before := smsDump(t, h.db)
+	for name, tag := range map[string]map[string]any{
+		"aws prefix":    {"Key": "aws:x", "Value": "v"},
+		"upper AWS":     {"Key": "AWS:x", "Value": "v"},
+		"NUL in key":    {"Key": "k\x00", "Value": "v"},
+		"NUL in value":  {"Key": "k", "Value": "v\x00"},
+		"NUL key alone": {"Key": "\x00", "Value": ""},
+	} {
+		tags := []any{map[string]any{"Key": "ok", "Value": "v"}, tag}
+		for _, call := range []struct {
+			op    string
+			input map[string]any
+		}{
+			{"RequestSenderId", map[string]any{"SenderId": "New", "IsoCountryCode": "AT", "Tags": tags}},
+			{"CreatePool", map[string]any{"OriginationIdentity": "Shop", "IsoCountryCode": "AT", "MessageType": "TRANSACTIONAL", "Tags": tags}},
+			{"CreateConfigurationSet", map[string]any{"ConfigurationSetName": "events", "Tags": tags}},
+			{"CreateOptOutList", map[string]any{"OptOutListName": "stops", "Tags": tags}},
+			{"TagResource", map[string]any{"ResourceArn": sender, "Tags": tags}},
+		} {
+			t.Run(name+"/"+call.op, func(t *testing.T) {
+				h.t = t
+				smsRefused(h, call.op, call.input, "ValidationException", "FIELD_VALIDATION_FAILED")
+			})
+		}
+	}
+	h.t = t
+	if smsDump(t, h.db) != before {
+		t.Fatal("a refused tag changed state")
+	}
+	// A key that merely contains aws: elsewhere is an ordinary key.
+	expect(t, smsCall(h, "TagResource", map[string]any{"ResourceArn": sender, "Tags": []any{map[string]any{"Key": "team:aws:x", "Value": ""}}}), 200, "")
+	// A reserved key stored by an earlier release can still be removed.
+	inject(t, h.db, `UPDATE aws_catalog_resources SET tags='{"aws:old":"v","team:aws:x":""}' WHERE arn='`+sender+`'`)
+	expect(t, smsCall(h, "UntagResource", map[string]any{"ResourceArn": sender, "TagKeys": []any{"aws:old"}}), 200, "")
+	if tags := smsOK(h, "ListTagsForResource", map[string]any{"ResourceArn": sender})["Tags"].([]any); len(tags) != 1 {
+		t.Fatalf("tags after untag: %v", tags)
 	}
 }

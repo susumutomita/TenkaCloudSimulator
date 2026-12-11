@@ -135,7 +135,7 @@ func (q *request) smsSendOrigination(id, country string) (arn, kind string, err 
 	case smsSenderName.MatchString(id):
 		return q.smsARN("sender-id/" + id + "/" + country), "senderId", nil
 	}
-	return q.smsARN("phone-number/*"), "", nil
+	return q.smsARN("phone-number/" + id), "", nil
 }
 
 func smsSendTextMessage(q *request) (map[string]any, error) {

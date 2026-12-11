@@ -12,7 +12,7 @@ The service is in support. The Amazon Pinpoint user guide page "Amazon Pinpoint 
 | --- | --- | --- |
 | CreateConfigurationSet, DescribeConfigurationSets, DeleteConfigurationSet | Served | Unchanged generic records. Event destinations and defaults cannot be set. |
 | CreateOptOutList, DescribeOptOutLists, DeleteOptOutList | Served | Unchanged generic records. The name `Default` is reserved. No opted-out number can be stored. |
-| TagResource, UntagResource, ListTagsForResource | Served | By ARN, for configuration sets, opt-out lists, sender IDs and pools. At most 50 tags per resource (the simulator's bound; the model allows 200). |
+| TagResource, UntagResource, ListTagsForResource | Served | By ARN, for configuration sets, opt-out lists, sender IDs and pools. At most 50 tags per resource (the simulator's bound; the model allows 200). See "Tags". |
 | RequestSenderId | Served | See "Sender IDs". |
 | DescribeSenderIds | Served | All sender IDs of the Region, or the named `SenderIds` (a sender ID or its ARN with `IsoCountryCode`). `Filters` and `Owner` are refused. |
 | ReleaseSenderId | Served | Refused while the sender ID is in a pool. |
@@ -34,7 +34,8 @@ The service has no operation that returns a message. Message records are read by
 `RequestSenderId` takes the caller's `SenderId` and `IsoCountryCode`, so the simulator invents no identifier. Phone numbers are not served, because `RequestPhoneNumber` returns a number that AWS assigns.
 
 - Countries. The simulator accepts the 22 countries that have both a destination simulator phone number (user guide page "Simulator phone numbers") and "Yes" in the "Supports Sender IDs" column of the user guide page "Supported countries and regions for SMS messaging": AT, CH, CZ, DE, DK, EE, FI, FR, HK, IL, IT, JE, LU, MX, NL, NO, PK, PL, PT, RO, SE, SG. For the countries of the simulator table whose column says "No" (BE, BR, CA, CL, HU, TW, US) it answers `ValidationException` with `Reason` `SENDER_ID_NOT_SUPPORTED`; for those whose column says "Registration required" (AU, ES, GB, IN) `SENDER_ID_REQUIRES_REGISTRATION`. Every other country, including Sudan, which has a simulator number but no row on the countries page, answers `ValidationException` without a `Reason`: this is the simulator's bound, not an AWS rule. That AWS uses these two reasons for these two cases is the reading of their names in the model; it was not checked against AWS.
-- Format. The model pattern is `[A-Za-z0-9_-]+`, 1 to 11 characters. The API reference page "RequestSenderId" adds: "The sender ID must contain at least one letter and cannot start or end with a hyphen". Note 11 of the countries page adds that as of March 1, 2026 sender IDs for France "must only contain alphanumeric characters". Each rule answers `ValidationException` with `Reason` `FIELD_VALIDATION_FAILED`.
+- Format. The model pattern is `[A-Za-z0-9_-]+`, 1 to 11 characters. The API reference page "RequestSenderId" adds: "The sender ID must contain at least one letter and cannot start or end with a hyphen". Note 11 of the countries page adds: "As of March 1, 2026, France does not support the dash character (-) in sender IDs. Sender IDs for France must only contain alphanumeric characters (a-z, A-Z, 0-9) without any special characters or spaces." The simulator follows the second sentence, so a French sender ID with a hyphen or an underscore is refused. Each rule answers `ValidationException` with `Reason` `FIELD_VALIDATION_FAILED`.
+- Singapore. The countries page marks Singapore "Yes" but its note says AWS sends through sender IDs registered on the Singapore SMS Sender ID Registry (SSIR), and "If you do not register your sender ID any message sent using a sender ID will have its ID changed to LIKELY-SCAM". The simulator has no registration and records the sender ID as sent: this is a difference from AWS.
 - `MessageTypes` is stored as sent; a repeated type is refused. The default of an omitted list is not documented, so an omitted list is stored empty, and such a sender ID cannot join a pool.
 - `MonthlyLeasingPrice` is `"0.00"`. The user guide page "Sender IDs" says "There's no additional charge for using a sender ID"; the exact string AWS returns was not checked. The simulator charges nothing.
 - `Registered` is `false`: the operation requests "a new sender ID that doesn't require registration".
@@ -93,21 +94,31 @@ The hour is evaluated against the engine clock when the record is read; nothing 
 
 The request-rate quotas of the page are not enforced. A `NextToken` is bound to its operation, Region and other members; any other token answers `ValidationException` `INVALID_NEXT_TOKEN`. A `ClientToken` of `RequestSenderId`, `CreatePool`, `AssociateOriginationIdentity` or `DisassociateOriginationIdentity` replays the first result for an identical request for 24 hours and answers `ConflictException` for a different request or when the resource is gone; AWS does not document these answers.
 
+## Tags
+
+Tag keys and values follow the model (key 1 to 128 characters, value 0 to 256). In addition, `RequestSenderId`, `CreatePool`, `CreateConfigurationSet`, `CreateOptOutList` and `TagResource` refuse with `ValidationException` `FIELD_VALIDATION_FAILED`:
+
+- a key that starts with `aws:` in any letter case. The AWS page "Best practices for tagging AWS resources" says "System created tags that begin with aws: are reserved for AWS use" and "You can't edit or delete a tag that begins with the aws: prefix"; the letter case rule is the simulator's reading.
+- a NUL character in a key or a value. The model patterns (`.+`, `.*`) accept it; refusing it is the simulator's choice.
+
+`UntagResource` does not apply these rules, so a key stored by an earlier release can still be removed.
+
 ## Errors and IAM
 
 Every modeled error is HTTP 400 except `InternalServerException` (500), as the Errors section of the API reference pages (for example "SendTextMessage") states; this includes `AccessDeniedException`, and the served API reference says the same. `ResourceNotFoundException` and `ConflictException` carry `ResourceType` and `ResourceId`; `Reason` is sent where this page names one.
 
-Actions and resources follow the [service authorization reference](https://servicereference.us-east-1.amazonaws.com/v1/sms-voice/sms-voice.json). It lists no dependent action.
+Actions and resources follow the [service authorization reference](https://servicereference.us-east-1.amazonaws.com/v1/sms-voice/sms-voice.json). Its `AuthorizedActions` add `sms-voice:TagResource` to `RequestSenderId`, `CreatePool`, `CreateConfigurationSet` and `CreateOptOutList`: when the request carries `Tags`, the simulator also checks `sms-voice:TagResource` on the new resource's ARN, and a denial stores nothing. A create without tags does not check it. The reference lists no other dependent action for the served operations.
 
 | Operation | Resource checked |
 | --- | --- |
-| RequestSenderId | `*` |
+| RequestSenderId | `*`; with `Tags`, also `sms-voice:TagResource` on `sender-id/<SenderId>/<IsoCountryCode>` |
 | DescribeSenderIds, DescribePools | Each named ARN, or `arn:aws:sms-voice:<region>:<account>:sender-id/*` or `pool/*` for all |
 | ReleaseSenderId | The sender ID, `sender-id/<SenderId>/<IsoCountryCode>` |
-| CreatePool | The origination identity (the reference lists PhoneNumber and SenderId, not the pool) |
+| CreatePool | The origination identity (the reference lists PhoneNumber and SenderId, not the pool); with `Tags`, also `sms-voice:TagResource` on the new `pool/<PoolId>` |
+| CreateConfigurationSet, CreateOptOutList | The new resource; with `Tags`, also `sms-voice:TagResource` on it |
 | DeletePool, ListPoolOriginationIdentities | The pool, `pool/<PoolId>` |
 | AssociateOriginationIdentity, DisassociateOriginationIdentity | The pool and the sender ID |
-| SendTextMessage | The origination identity as named (sender ID or pool), and the configuration set when named |
+| SendTextMessage | The origination identity as named (sender ID, pool, or `phone-number/<OriginationIdentity>` for any other form, which then answers `ResourceNotFoundException`), and the configuration set when named |
 | PutMessageFeedback | `message/<MessageId>` |
 
 Authorization comes before any lookup, so a denied caller cannot learn whether a resource exists, and a refused call changes nothing.
