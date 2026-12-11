@@ -107,7 +107,7 @@ export default function CodeDeployDeployments({region, request}) {
         {application && <form onSubmit={e => {e.preventDefault(); const input = groupInput(application, name, role);
           writeGroup(() => codeDeployCall(request, region, 'CreateDeploymentGroup', input), t('Deployment group created', 'デプロイグループを作成しました')).then(created => {if (created) setName('');});}}>
           <SpaceBetween size="s">
-            <FormField label={t('New deployment group name', '新しいデプロイグループ名')} errorText={name && !validGroupName(name) ? t('Use 1 to 100 characters without a forward slash.', 'スラッシュを含まない 1〜100 文字にしてください。') : undefined}>
+            <FormField label={t('New deployment group name', '新しいデプロイグループ名')} errorText={name && !validGroupName(name) ? t('Use 1 to 100 characters without a forward slash, asterisk or question mark.', 'スラッシュ、アスタリスク、疑問符を含まない 1〜100 文字にしてください。') : undefined}>
               <Input value={name} disabled={groupBusy} onChange={e => setName(e.detail.value)}/></FormField>
             <FormField label={t('Service role ARN', 'サービスロール ARN')} description={t('Stored only; the role is not assumed.', '保存されるだけで、ロールは引き受けられません。')}
               errorText={role && !validRole(role) ? t('Enter an IAM role ARN.', 'IAM ロールの ARN を入力してください。') : undefined}>

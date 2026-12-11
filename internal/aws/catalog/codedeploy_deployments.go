@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 const (
@@ -24,8 +25,8 @@ const (
 	codeDeployBatch              = 25   // BatchGetDeployments: at most 25 deployment IDs
 	// Simulator bounds on stored text; the official shapes state none.
 	codeDeployDescriptionMax = 4096
-	codeDeployS3BucketMax    = 63   // Amazon S3 bucket name length
-	codeDeployS3KeyMax       = 1024 // Amazon S3 object key length
+	codeDeployS3BucketMax    = 63   // characters
+	codeDeployS3KeyMax       = 1024 // characters of key, version and eTag
 	codeDeployColumns        = "seq, id, group_arn, created_ms, stopped_ms, stop_rollback, document"
 	codeDeployNoInstances    = "No instances were found for the deployment group: the simulator matches no Amazon EC2 or on-premises instance, so no revision was deployed."
 	codeDeployNoRollback     = "The deployment cannot be rolled back: the deployment group has no previous successful deployment, because the simulator deploys to no instance. No rollback deployment was created."
@@ -147,8 +148,9 @@ func codeDeployRevision(value any) error {
 		return Failure("InvalidRevisionException", "The simulator deploys only to the Server compute platform from Amazon S3: revisionType must be S3 with an s3Location and no other location. GitHub revisions need a GitHub connection, which the simulator does not have.")
 	}
 	bucket, key := dataText(location["bucket"]), dataText(location["key"])
-	if bucket == "" || len(bucket) > codeDeployS3BucketMax || key == "" || len(key) > codeDeployS3KeyMax ||
-		len(dataText(location["version"])) > codeDeployS3KeyMax || len(dataText(location["eTag"])) > codeDeployS3KeyMax {
+	count := utf8.RuneCountInString
+	if bucket == "" || count(bucket) > codeDeployS3BucketMax || key == "" || count(key) > codeDeployS3KeyMax ||
+		count(dataText(location["version"])) > codeDeployS3KeyMax || count(dataText(location["eTag"])) > codeDeployS3KeyMax {
 		return Failure("InvalidRevisionException", fmt.Sprintf("s3Location needs a bucket of 1 to %d characters and a key of 1 to %d characters; version and eTag hold at most %d characters.", codeDeployS3BucketMax, codeDeployS3KeyMax, codeDeployS3KeyMax))
 	}
 	return nil

@@ -33,10 +33,14 @@ test('the panel needs the model and every operation it calls', () => {
 test('names, roles and revisions follow the rules the API enforces', () => {
   assert.equal(validGroupName('prod'), true);
   assert.equal(validGroupName('g'.repeat(100)), true);
-  for (const bad of ['', 'a/b', 'g'.repeat(101), undefined]) assert.equal(validGroupName(bad), false, String(bad));
+  for (const bad of ['', 'a/b', 'a*', 'x?', 'g'.repeat(101), 'é'.repeat(101), '😀'.repeat(101), undefined]) assert.equal(validGroupName(bad), false, String(bad));
+  // Lengths are Unicode characters: 100 two-byte or astral characters are one valid name.
+  for (const good of ['é'.repeat(100), '😀'.repeat(100), 'a:b#c']) assert.equal(validGroupName(good), true, good);
   assert.equal(validRole('arn:aws:iam::000000000000:role/path/de+p=l,o.y@_-'), true);
   for (const bad of ['', 'role', 'arn:aws:iam::000000000000:user/x', 'arn:aws:iam:::role/x', 'arn:aws:iam::000000000000:role/a b', ' arn:aws:iam::000000000000:role/x', undefined]) assert.equal(validRole(bad), false, String(bad));
   assert.equal(validRevision('b'.repeat(63), 'k'.repeat(1024)), true);
+  assert.equal(validRevision('b', '😀'.repeat(1024)), true);
+  assert.equal(validRevision('b', '😀'.repeat(1025)), false);
   for (const [bucket, key] of [['', 'k'], ['b', ''], ['b'.repeat(64), 'k'], ['b', 'k'.repeat(1025)], [undefined, undefined]]) assert.equal(validRevision(bucket, key), false);
   assert.deepEqual(groupInput('web', 'prod', 'arn:aws:iam::000000000000:role/deploy'), {applicationName: 'web', deploymentGroupName: 'prod', serviceRoleArn: 'arn:aws:iam::000000000000:role/deploy'});
   assert.throws(() => groupInput('web', 'a/b', 'arn:aws:iam::000000000000:role/deploy'), /group name/);

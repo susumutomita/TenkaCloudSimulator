@@ -259,13 +259,21 @@ func TestCodeDeployRefusesGroupInputWithoutSideEffects(t *testing.T) {
 		{"empty tag key", map[string]any{"tags": []any{map[string]any{"Key": "", "Value": "v"}}}, "InvalidTagsToAddException"},
 		{"long tag key", map[string]any{"tags": []any{map[string]any{"Key": strings.Repeat("k", 129), "Value": "v"}}}, "InvalidTagsToAddException"},
 		{"long tag value", map[string]any{"tags": []any{map[string]any{"Key": "k", "Value": strings.Repeat("v", 257)}}}, "InvalidTagsToAddException"},
+		{"long multi-byte tag key", map[string]any{"tags": []any{map[string]any{"Key": strings.Repeat("é", 129), "Value": "v"}}}, "InvalidTagsToAddException"},
+		{"long multi-byte tag value", map[string]any{"tags": []any{map[string]any{"Key": "k", "Value": strings.Repeat("語", 257)}}}, "InvalidTagsToAddException"},
+		{"asterisk in group name", map[string]any{"deploymentGroupName": "a*"}, "InvalidDeploymentGroupNameException"},
+		{"question mark in group name", map[string]any{"deploymentGroupName": "x?"}, "InvalidDeploymentGroupNameException"},
+		{"asterisk in application name", map[string]any{"applicationName": "w*"}, "InvalidApplicationNameException"},
+		{"question mark in application name", map[string]any{"applicationName": "we?"}, "InvalidApplicationNameException"},
+		{"unknown predefined configuration", map[string]any{"deploymentConfigName": "CodeDeployDefault.Nope"}, "InvalidDeploymentConfigNameException"},
+		{"long multi-byte name", map[string]any{"deploymentGroupName": strings.Repeat("é", 101)}, "InvalidInputException"},
 		{"repeated tag key", map[string]any{"tags": []any{map[string]any{"Key": "k", "Value": "1"}, map[string]any{"Key": "k", "Value": "2"}}}, "InvalidTagsToAddException"},
 		{"fifty-one tags", map[string]any{"tags": tags(51)}, "InvalidTagsToAddException"},
 		{"slash in group name", map[string]any{"deploymentGroupName": "a/b"}, "InvalidDeploymentGroupNameException"},
 		{"slash in application name", map[string]any{"applicationName": "a/b"}, "InvalidApplicationNameException"},
 		{"lambda application", map[string]any{"applicationName": "fn"}, "InvalidInputException"},
 		{"missing configuration", map[string]any{"deploymentConfigName": "nope"}, "DeploymentConfigDoesNotExistException"},
-		{"predefined lambda configuration", map[string]any{"deploymentConfigName": "CodeDeployDefault.LambdaAllAtOnce"}, "DeploymentConfigDoesNotExistException"},
+		{"predefined lambda configuration", map[string]any{"deploymentConfigName": "CodeDeployDefault.LambdaAllAtOnce"}, "InvalidDeploymentConfigNameException"},
 		{"custom lambda configuration", map[string]any{"deploymentConfigName": "lambda-canary"}, "InvalidDeploymentConfigNameException"},
 		{"unknown member", map[string]any{"color": "blue"}, "InvalidInputException"},
 		{"long name", map[string]any{"deploymentGroupName": strings.Repeat("g", 101)}, "InvalidInputException"},
@@ -285,6 +293,32 @@ func TestCodeDeployRefusesGroupInputWithoutSideEffects(t *testing.T) {
 		"autoRollbackConfiguration": map[string]any{"enabled": false}, "serviceRoleArn": "arn:aws:iam::123456789012:role/path/de+p=l,o.y@_-",
 		"tags": []any{map[string]any{"Key": strings.Repeat("k", 128), "Value": strings.Repeat("v", 256)}}, "deploymentConfigName": "CodeDeployDefault.HalfAtATime"}))
 	c.ok("CreateDeploymentGroup", cdGroupInput(map[string]any{"deploymentGroupName": "fifty", "tags": tags(50), "deploymentConfigName": "CodeDeployDefault.AllAtOnce"}))
+	// Limits are counted in characters, not bytes: 128 and 256 multi-byte
+	// characters are a valid tag, and 100 a valid name.
+	wide := strings.Repeat("é", 100)
+	c.ok("CreateDeploymentGroup", cdGroupInput(map[string]any{"deploymentGroupName": wide,
+		"tags": []any{map[string]any{"Key": strings.Repeat("é", 128), "Value": strings.Repeat("語", 256)}}}))
+	if info := c.ok("GetDeploymentGroup", map[string]any{"applicationName": "web", "deploymentGroupName": wide})["deploymentGroupInfo"].(map[string]any); info["deploymentGroupName"] != wide {
+		t.Fatalf("a multi-byte group name: %v", info)
+	}
+	// Other punctuation and non-ASCII letters are accepted (AWS's character set is unverified).
+	c.ok("CreateDeploymentGroup", cdGroupInput(map[string]any{"deploymentGroupName": "a:b#c ünï"}))
+	// A wildcard name never reaches the authorizer through any operation that takes the names.
+	c.policy.calls = nil
+	for op, input := range map[string]map[string]any{
+		"GetDeploymentGroup":    {"applicationName": "web", "deploymentGroupName": "*"},
+		"DeleteDeploymentGroup": {"applicationName": "web", "deploymentGroupName": "pro?"},
+		"ListDeploymentGroups":  {"applicationName": "*"},
+		"ListDeployments":       {"applicationName": "w*", "deploymentGroupName": "prod"},
+		"CreateDeployment":      cdDeployInput(map[string]any{"deploymentGroupName": "*"}),
+	} {
+		if r := c.call(op, input); r.status != 400 || !strings.HasPrefix(r.code(), "Invalid") {
+			t.Fatalf("%s with a wildcard name: %d %s", op, r.status, r.raw)
+		}
+	}
+	if len(c.policy.calls) != 0 {
+		t.Fatalf("a wildcard name was authorized: %v", c.policy.calls)
+	}
 }
 
 func TestCodeDeployDeploymentFailsWithNoInstancesOnTheEngineClock(t *testing.T) {
@@ -383,6 +417,11 @@ func TestCodeDeployRefusesDeploymentInputWithoutSideEffects(t *testing.T) {
 		{"no bucket", s3(map[string]any{"key": "k"}), "InvalidRevisionException"},
 		{"no key", s3(map[string]any{"bucket": "b"}), "InvalidRevisionException"},
 		{"long bucket", s3(map[string]any{"bucket": strings.Repeat("b", 64), "key": "k"}), "InvalidRevisionException"},
+		{"long multi-byte bucket", s3(map[string]any{"bucket": strings.Repeat("é", 64), "key": "k"}), "InvalidRevisionException"},
+		{"long multi-byte key", s3(map[string]any{"bucket": "b", "key": strings.Repeat("語", 1025)}), "InvalidRevisionException"},
+		{"long multi-byte version", s3(map[string]any{"bucket": "b", "key": "k", "version": strings.Repeat("語", 1025)}), "InvalidRevisionException"},
+		{"long multi-byte etag", s3(map[string]any{"bucket": "b", "key": "k", "eTag": strings.Repeat("語", 1025)}), "InvalidRevisionException"},
+		{"unknown predefined configuration", map[string]any{"deploymentConfigName": "CodeDeployDefault.LambdaAllAtOnce"}, "InvalidDeploymentConfigNameException"},
 		{"long key", s3(map[string]any{"bucket": "b", "key": strings.Repeat("k", 1025)}), "InvalidRevisionException"},
 		{"long version", s3(map[string]any{"bucket": "b", "key": "k", "version": strings.Repeat("v", 1025)}), "InvalidRevisionException"},
 		{"long etag", s3(map[string]any{"bucket": "b", "key": "k", "eTag": strings.Repeat("e", 1025)}), "InvalidRevisionException"},
@@ -419,6 +458,9 @@ func TestCodeDeployRefusesDeploymentInputWithoutSideEffects(t *testing.T) {
 	if info["deploymentConfigName"] != "CodeDeployDefault.AllAtOnce" || info["ignoreApplicationStopFailures"] != true || info["updateOutdatedInstancesOnly"] != true || info["fileExistsBehavior"] != "RETAIN" {
 		t.Fatalf("supplied members are not echoed: %v", info)
 	}
+	// The same limits in multi-byte characters: counted as characters, not bytes.
+	c.ok("StopDeployment", map[string]any{"deploymentId": id})
+	c.deploy(map[string]any{"revision": map[string]any{"revisionType": "S3", "s3Location": map[string]any{"bucket": strings.Repeat("é", 63), "key": strings.Repeat("語", 1024), "version": strings.Repeat("語", 1024), "eTag": strings.Repeat("語", 1024)}}})
 }
 
 func TestCodeDeployStopAndRollbackStateAreDeterministic(t *testing.T) {

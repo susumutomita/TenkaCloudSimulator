@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"unicode/utf8"
 )
 
 // CodeDeploy deployment groups and deployments for the EC2/On-Premises
@@ -58,13 +59,14 @@ func codeDeployFault(kind, code, format string, args ...any) *fault {
 }
 
 // codeDeployGroupNames refuses names that would make the deployment group ARN
-// application/group ambiguous.
+// application/group ambiguous (a forward slash) or that an IAM policy
+// evaluation could read as a wildcard (* and ?), before the ARN is built.
 func codeDeployGroupNames(input map[string]any) error {
-	if strings.Contains(dataText(input["applicationName"]), "/") {
-		return Failure("InvalidApplicationNameException", "The simulator serves deployment groups only for applications whose name has no forward slash, because the deployment group ARN joins both names with one.")
+	if strings.ContainsAny(dataText(input["applicationName"]), "/*?") {
+		return Failure("InvalidApplicationNameException", "The simulator serves deployment groups only for applications whose name has no forward slash, asterisk or question mark: the deployment group ARN joins both names with a slash, and the other two are policy wildcards.")
 	}
-	if strings.Contains(dataText(input["deploymentGroupName"]), "/") {
-		return Failure("InvalidDeploymentGroupNameException", "A deployment group name cannot contain a forward slash in the simulator, because the deployment group ARN joins the application and group names with one.")
+	if strings.ContainsAny(dataText(input["deploymentGroupName"]), "/*?") {
+		return Failure("InvalidDeploymentGroupNameException", "A deployment group name cannot contain a forward slash, asterisk or question mark in the simulator: the deployment group ARN joins the application and group names with a slash, and the other two are policy wildcards.")
 	}
 	return nil
 }
@@ -168,7 +170,7 @@ func codeDeployCreateGroup(input map[string]any) error {
 	for _, item := range tags {
 		tag, _ := item.(map[string]any)
 		key, value := dataText(tag["Key"]), dataText(tag["Value"])
-		if key == "" || len(key) > codeDeployTagKeyQuota || len(value) > codeDeployTagValueQuota || seen[key] {
+		if key == "" || utf8.RuneCountInString(key) > codeDeployTagKeyQuota || utf8.RuneCountInString(value) > codeDeployTagValueQuota || seen[key] {
 			return Failure("InvalidTagsToAddException", fmt.Sprintf("Each tag needs a distinct key of 1 to %d characters and a value of at most %d characters.", codeDeployTagKeyQuota, codeDeployTagValueQuota))
 		}
 		seen[key] = true
@@ -203,6 +205,9 @@ func codeDeployGroup(db querier, region, application, name string) (row, error) 
 func codeDeployConfig(db querier, region, name string) error {
 	if codeDeployServerConfigs[name] {
 		return nil
+	}
+	if strings.HasPrefix(name, "CodeDeployDefault.") {
+		return Failure("InvalidDeploymentConfigNameException", "The simulator knows only the predefined Server configurations CodeDeployDefault.AllAtOnce, CodeDeployDefault.HalfAtATime and CodeDeployDefault.OneAtATime; "+name+" is not one of them.")
 	}
 	config, err := findBy(db, "codedeploy", region, "deploymentConfig", "", name, "name")
 	if errors.Is(err, sql.ErrNoRows) {

@@ -14,10 +14,14 @@ export function codeDeployPanel(service) {
   return service?.model === 'codedeploy' && codeDeployOperations.every(operation => service.operations?.includes(operation));
 }
 
-// A deployment group name is 1 to 100 characters without a forward slash.
+// Lengths are counted in Unicode characters, as the API counts them.
+const characters = text => [...text].length;
+
+// A deployment group name is 1 to 100 characters without a forward slash,
+// asterisk or question mark.
 export function validGroupName(value) {
   const text = String(value ?? '');
-  return text.length >= 1 && text.length <= 100 && !text.includes('/');
+  return characters(text) >= 1 && characters(text) <= 100 && !/[/*?]/.test(text);
 }
 
 export function validRole(value) {
@@ -26,7 +30,7 @@ export function validRole(value) {
 
 export function validRevision(bucket, key) {
   const b = String(bucket ?? ''), k = String(key ?? '');
-  return b.length >= 1 && b.length <= 63 && k.length >= 1 && k.length <= 1024;
+  return characters(b) >= 1 && characters(b) <= 63 && characters(k) >= 1 && characters(k) <= 1024;
 }
 
 // An empty body is a valid answer (HTTP 200 without content or 204). A body
