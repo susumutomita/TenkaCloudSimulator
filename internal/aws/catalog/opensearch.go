@@ -18,14 +18,21 @@ import (
 // trigger removes them when the domain row goes, so a domain created again
 // under the same name starts empty and an endpoint that names the earlier
 // creation cannot reach it.
+// aws_opensearch_terms holds the indexed terms of each document field (the
+// whole value of a keyword field, the words of a text field), written with the
+// document, so a search reads the terms and the page it returns and never
+// decodes the other stored documents.
 const openSearchSchema = `CREATE TABLE IF NOT EXISTS aws_opensearch_indexes(
 	region TEXT NOT NULL, domain_seq INTEGER NOT NULL, name TEXT NOT NULL, mappings TEXT NOT NULL,
 	PRIMARY KEY(region, domain_seq, name));
 CREATE TABLE IF NOT EXISTS aws_opensearch_documents(
 	region TEXT NOT NULL, domain_seq INTEGER NOT NULL, index_name TEXT NOT NULL, id TEXT NOT NULL,
-	source TEXT NOT NULL, version INTEGER NOT NULL,
-	PRIMARY KEY(region, domain_seq, index_name, id),
+	source TEXT NOT NULL, version INTEGER NOT NULL, doc INTEGER PRIMARY KEY,
+	UNIQUE(region, domain_seq, index_name, id),
 	FOREIGN KEY(region, domain_seq, index_name) REFERENCES aws_opensearch_indexes(region, domain_seq, name) ON DELETE CASCADE);
+CREATE TABLE IF NOT EXISTS aws_opensearch_terms(
+	doc INTEGER NOT NULL REFERENCES aws_opensearch_documents(doc) ON DELETE CASCADE, field TEXT NOT NULL, token TEXT NOT NULL,
+	PRIMARY KEY(doc, field, token)) WITHOUT ROWID;
 CREATE TRIGGER IF NOT EXISTS aws_opensearch_domain_removed AFTER DELETE ON aws_catalog_resources
 WHEN old.service='opensearch' AND old.kind='domain'
 BEGIN
@@ -234,7 +241,7 @@ func openSearchIndexes(q *request) (map[string]any, error) {
 	domain, _ := q.input["DomainName"].(string)
 	index, _ := q.input["IndexName"].(string)
 	if !openSearchIndexName(index) {
-		return nil, invalid("IndexName must be 1 to 255 characters, lowercase, not . or .., not begin with _ or -, and contain no space, control character or any of , : \" + / * \\ | ? # > <.")
+		return nil, invalid("IndexName must be 1 to 255 bytes of UTF-8, lowercase, not . or .., not begin with _ or -, and contain no space, control character or any of , : \" + / * \\ | ? # > <.")
 	}
 	var mapping openSearchMapping
 	if q.op.Name == "CreateIndex" || q.op.Name == "UpdateIndex" {

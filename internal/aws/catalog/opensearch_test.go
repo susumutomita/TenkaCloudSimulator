@@ -109,12 +109,21 @@ func osType(r reply) string {
 func osRows(t *testing.T, db *sql.DB) string {
 	t.Helper()
 	var out []string
-	for _, table := range []string{"aws_opensearch_indexes", "aws_opensearch_documents", "aws_catalog_resources"} {
-		rows, err := db.Query("SELECT * FROM " + table + " ORDER BY 1,2,3,4")
+	for _, table := range []string{"aws_opensearch_indexes", "aws_opensearch_documents", "aws_opensearch_terms", "aws_catalog_resources"} {
+		probe, err := db.Query("SELECT * FROM " + table + " LIMIT 0")
 		if err != nil {
 			t.Fatal(err)
 		}
-		columns, _ := rows.Columns()
+		columns, _ := probe.Columns()
+		probe.Close()
+		order := make([]string, len(columns))
+		for i := range columns {
+			order[i] = fmt.Sprint(i + 1)
+		}
+		rows, err := db.Query("SELECT * FROM " + table + " ORDER BY " + strings.Join(order, ","))
+		if err != nil {
+			t.Fatal(err)
+		}
 		for rows.Next() {
 			values := make([]any, len(columns))
 			pointers := make([]any, len(columns))
@@ -419,7 +428,7 @@ func TestOpenSearchDocumentsAreIndexedReadSearchedAndDeleted(t *testing.T) {
 	// Deleting the index removes its documents.
 	h.osAPI("DELETE", "/2021-01-01/opensearch/domain/movies/index/films", nil)
 	var left int
-	if err := h.db.QueryRow("SELECT count(*) FROM aws_opensearch_documents").Scan(&left); err != nil || left != 0 {
+	if err := h.db.QueryRow("SELECT (SELECT count(*) FROM aws_opensearch_documents) + (SELECT count(*) FROM aws_opensearch_terms)").Scan(&left); err != nil || left != 0 {
 		t.Fatalf("%d documents outlived their index (%v)", left, err)
 	}
 	if r := h.osSearch(ep, "films", ""); r.status != 404 || osType(r) != "index_not_found_exception" {
@@ -497,6 +506,71 @@ func TestOpenSearchSearchMatchesByFieldTypeWithoutRelevanceScores(t *testing.T) 
 	}
 	if r := h.osSearch(ep, "films", `{"size":0}`); !strings.Contains(r.raw, `"max_score":null`) {
 		t.Fatalf("size 0 %s", r.raw)
+	}
+}
+
+// A search answers from the stored terms and reads only the sources of the
+// page it returns, so its cost follows the page and not the stored data. A
+// damaged source outside the page is never read; one inside it fails the
+// search with 500.
+func TestOpenSearchSearchReadsOnlyThePageItReturns(t *testing.T) {
+	h := newHarness(t, openSearch)
+	ep := h.osMovies()
+	for id, source := range map[string]string{"a": `{"title":"red fox","genre":"x"}`, "b": `{"title":"blue fox","genre":"y"}`, "c": `{"title":"red dog","genre":"x"}`, "d": `{"title":"red cat","genre":"x"}`} {
+		if r := h.osPut(ep, "films", id, source); r.status != 201 {
+			t.Fatalf("%s %d %s", id, r.status, r.raw)
+		}
+	}
+	inject(t, h.db, `UPDATE aws_opensearch_documents SET source='{' WHERE id IN ('c','d')`)
+	for query, want := range map[string]string{
+		`{"size":2}`: "4 a,b",
+		`{"query":{"bool":{"filter":{"match":{"title":"red"}}}},"size":1}`:                              "3 a",
+		`{"query":{"bool":{"filter":[{"term":{"genre":"x"}},{"match":{"title":"fox cat"}}]}},"size":1}`: "2 a",
+		`{"query":{"constant_score":{"filter":{"term":{"genre":"x"}}}},"size":0}`:                       "3 ",
+		`{"query":{"bool":{"filter":{"match":{"title":"dog"}}}},"from":1}`:                              "1 ",
+	} {
+		total, ids := osHits(t, h.osSearch(ep, "films", query))
+		if got := total + " " + strings.Join(ids, ","); got != want {
+			t.Fatalf("%s: got %q, want %q", query, got, want)
+		}
+	}
+	if r := h.osSearch(ep, "films", `{"query":{"bool":{"filter":{"match":{"title":"dog"}}}}}`); r.status != 500 {
+		t.Fatalf("a damaged source in the page %d %s", r.status, r.raw)
+	}
+}
+
+// The terms of a document are replaced when it is written again and removed
+// with it, and a keyword value is matched byte for byte, NUL included.
+func TestOpenSearchTermsFollowTheStoredDocument(t *testing.T) {
+	h := newHarness(t, openSearch)
+	ep := h.osMovies()
+	count := func(query string) string {
+		total, ids := osHits(t, h.osSearch(ep, "films", `{"query":{"bool":{"filter":`+query+`}}}`))
+		return total + " " + strings.Join(ids, ",")
+	}
+	h.osPut(ep, "films", "1", `{"title":"fox fox Fox","genre":["a\u0000b","a"]}`)
+	if got := count(`{"match":{"title":"fox"}}`); got != "1 1" {
+		t.Fatalf("written %q", got)
+	}
+	if got := count(`{"term":{"genre":"a\u0000b"}}`) + "|" + count(`{"term":{"genre":"a\u0000"}}`) + "|" + count(`{"term":{"genre":"a"}}`); got != "1 1|0 |1 1" {
+		t.Fatalf("keyword with NUL %q", got)
+	}
+	h.osPut(ep, "films", "1", `{"title":"dog"}`)
+	if got := count(`{"match":{"title":"fox"}}`) + "|" + count(`{"term":{"genre":"a"}}`) + "|" + count(`{"match":{"title":"dog"}}`); got != "0 |0 |1 1" {
+		t.Fatalf("rewritten %q", got)
+	}
+	var terms int
+	if err := h.db.QueryRow(`SELECT count(*) FROM aws_opensearch_terms`).Scan(&terms); err != nil || terms != 1 {
+		t.Fatalf("%d terms after the rewrite (%v)", terms, err)
+	}
+	// A text value without a word and an empty array store no term.
+	h.osPut(ep, "films", "1", `{"title":"!! ?","genre":[]}`)
+	if got := count(`{"match":{"title":"dog"}}`) + "|" + count(`{"match_all":{}}`); got != "0 |1 1" {
+		t.Fatalf("no terms %q", got)
+	}
+	h.osCall("DELETE", "us-east-1", ep+"/films/_doc/1", "")
+	if err := h.db.QueryRow(`SELECT count(*) FROM aws_opensearch_terms`).Scan(&terms); err != nil || terms != 0 {
+		t.Fatalf("%d terms outlived their document (%v)", terms, err)
 	}
 }
 
@@ -609,7 +683,7 @@ func TestOpenSearchIndexHoldsAtMost1024Documents(t *testing.T) {
 	ep := h.osMovies()
 	h.osIndex("movies", "other")
 	for i := 0; i < openSearchMaxDocuments; i++ {
-		inject(t, h.db, fmt.Sprintf(`INSERT INTO aws_opensearch_documents SELECT region, domain_seq, name, 'd%04d', '{}', 1 FROM aws_opensearch_indexes WHERE name='films'`, i))
+		inject(t, h.db, fmt.Sprintf(`INSERT INTO aws_opensearch_documents(region,domain_seq,index_name,id,source,version) SELECT region, domain_seq, name, 'd%04d', '{}', 1 FROM aws_opensearch_indexes WHERE name='films'`, i))
 	}
 	before := osRows(t, h.db)
 	r := h.osPut(ep, "films", "one-more", `{}`)
@@ -708,7 +782,7 @@ func TestOpenSearchEndpointIsBoundToItsDomainCreationAndRegion(t *testing.T) {
 		t.Fatalf("deleted %d %s", deleted.status, deleted.raw)
 	}
 	var left int
-	if err := h.db.QueryRow("SELECT (SELECT count(*) FROM aws_opensearch_indexes WHERE region='us-east-1') + (SELECT count(*) FROM aws_opensearch_documents WHERE region='us-east-1')").Scan(&left); err != nil || left != 0 {
+	if err := h.db.QueryRow("SELECT (SELECT count(*) FROM aws_opensearch_indexes WHERE region='us-east-1') + (SELECT count(*) FROM aws_opensearch_documents WHERE region='us-east-1') + (SELECT count(*) FROM aws_opensearch_terms WHERE doc NOT IN (SELECT doc FROM aws_opensearch_documents))").Scan(&left); err != nil || left != 0 {
 		t.Fatalf("%d rows outlived the domain (%v)", left, err)
 	}
 	if _, ids := osHits(t, h.osCall("GET", "ap-northeast-1", west+"/films/_search", "")); strings.Join(ids, ",") != "w" {
@@ -843,7 +917,7 @@ func TestOpenSearchStateSurvivesRestartAndRowsOfThePreviousReleaseLoad(t *testin
 	// A database written by the release before this one has domain rows and
 	// none of the index tables. That release accepted every version the model
 	// pattern allows, so one of its rows names a version that is now refused.
-	for _, statement := range []string{"DROP TRIGGER aws_opensearch_domain_removed", "DROP TABLE aws_opensearch_documents", "DROP TABLE aws_opensearch_indexes"} {
+	for _, statement := range []string{"DROP TRIGGER aws_opensearch_domain_removed", "DROP TABLE aws_opensearch_terms", "DROP TABLE aws_opensearch_documents", "DROP TABLE aws_opensearch_indexes"} {
 		if _, err := h.db.Exec(statement); err != nil {
 			t.Fatal(err)
 		}

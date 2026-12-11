@@ -21,7 +21,7 @@ Every other official operation returns HTTP 501 `UnknownOperationException`. Tha
 - Engine versions: the developer guide page "What is Amazon OpenSearch Service?" lists OpenSearch 3.9, 3.7, 3.5, 3.3, 3.1, 2.19, 2.17, 2.15, 2.13, 2.11, 2.9, 2.7, 2.5, 2.3, 1.3, 1.2, 1.1 and 1.0; CreateDomain accepts exactly these as `OpenSearch_X.Y`. The same page gives the end of standard support as November 7, 2025 for OpenSearch 1.0 to 1.2 and 2.3 to 2.9 and November 7, 2027 for 1.3 and 2.11 to 2.19, and lists them all as supported, so none is refused. Legacy Elasticsearch versions are refused because the simulator serves the OpenSearch engine type only. The API reference states no default for an omitted `EngineVersion`; the simulator stores and returns none. The version changes no behavior.
 - Index schema: the semantic enrichment page shows `mappings.properties` with `type` values `text` and `keyword` and the `semantic_enrichment` parameter, says that UpdateIndex leaves fields that are not in the request unchanged, and that a `settings` block in UpdateIndex returns a validation error. `semantic_enrichment` is refused because it needs a machine learning model. What GetIndex returns beyond the mappings, which error AWS gives for a changed field type, and whether AWS serves these operations for every engine version could not be checked and are stated as unverified in the service bounds.
 - Quotas: the AWS General Reference page "Amazon OpenSearch Service endpoints and quotas" gives 500 domains per Region. It gives no index, field or document quota for domains; those limits here are the simulator's own.
-- Index names: the official pattern and the naming restrictions of the developer guide page "Indexing data in Amazon OpenSearch Service" (lowercase, not beginning with `_` or `-`, none of space `, : " * + / \ | ? # > <`). Control characters are refused as well.
+- Index names: at most 255 bytes of UTF-8, which is the OpenSearch limit; the model states 255 characters, so a name of multibyte characters can be refused below that count. They follow the official pattern and the naming restrictions of the developer guide page "Indexing data in Amazon OpenSearch Service" (lowercase, not beginning with `_` or `-`, none of space `, : " * + / \ | ? # > <`). Control characters are refused as well.
 
 ## The domain endpoint
 
@@ -33,10 +33,15 @@ Differences from OpenSearch that a client can see:
 - Values are strings or arrays of strings. Numbers, booleans, null and objects answer 400 `mapper_parsing_exception`.
 - Relevance scores are not computed: OpenSearch scores per shard from index statistics, and no shard exists here, so a local score would be invented. Queries are served only where OpenSearch itself gives a constant score: `match_all` and `constant_score` (1.0) and `bool` with only `filter` (0.0). A `term` or `match` query outside a filter answers 400 `parsing_exception` and tells the caller to wrap it.
 - A text field is split into lowercased runs of Unicode letters and digits. This is not the full standard analyzer: an apostrophe or underscore splits a word. `match` finds any word of the query; `term` finds one indexed word as given. A keyword field matches its whole value exactly.
+- Each write stores the terms of its fields with the document: the whole value of a keyword field and the distinct words of a text field. A search counts its hits from those terms and reads only the sources of the page it returns, so its cost follows the page and the number of documents of the index, not the size of the stored sources. A write costs in proportion to the distinct terms of its body, and the stored terms take space beside the sources: an index of 1,024 documents of 64 KB of random words measured about 240 MB of database.
 - Hits are ordered by `_id`. `hits.total` is exact. `took`, `_shards`, `_seq_no` and `_primary_term` are not returned, because nothing is measured and no shard exists.
 - `_version` counts the writes of a document and starts again at 1 when a deleted document is indexed again.
 - Only the `refresh` query parameter is accepted; a write is searchable at once.
 - `_bulk`, automatic ids, `PUT /{index}`, `_update`, `_cat`, cluster APIs and every other path are authorized and then refused with HTTP 501. Simulator and IAM refusals are `{"Message": ...}`; engine refusals use the OpenSearch error object.
+
+## Known gaps of the API reference
+
+The served API reference of CreateIndex, GetIndex, UpdateIndex and DeleteIndex lists the responses 200, 400, 403 and 404, which the shared reference generator writes; this change does not alter that generator. The wire answers `ResourceNotFoundException` and `ResourceAlreadyExistsException` with HTTP 409, as the pinned model declares and as the description text of those operations says.
 
 ## Upgrades
 
