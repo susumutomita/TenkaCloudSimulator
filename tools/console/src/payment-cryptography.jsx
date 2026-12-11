@@ -20,6 +20,9 @@ function useList(request, region, operation, member, onPending) {
   const [notice,setNotice] = useState('');
   const [busy,setBusy] = useState(false);
   const active = useRef(null);
+  // The pager of the page shown now, for a reload started by an older click.
+  const shown = useRef(pager);
+  shown.current = pager;
   function begin() {
     // A replaced request never reaches end(), so it is not counted twice.
     const replaced = Boolean(active.current);
@@ -59,8 +62,10 @@ function useList(request, region, operation, member, onPending) {
     await load(pager.index, pager, true);
     return true;
   }
+  // reload reads again the page shown when it runs, not when it was asked for.
+  const reload = () => load(shown.current.index, shown.current);
   useEffect(()=>{load(0,newPager());return ()=>{if(active.current){active.current.abort();active.current=null;onPending(false);}};},[]);
-  return {rows,pager,error,notice,busy,load,write};
+  return {rows,pager,error,notice,busy,load,reload,write};
 }
 
 function Paging({list,t}) {
@@ -87,9 +92,10 @@ export default function PaymentCryptography({region,request,onPending}) {
     DeleteKey:t('Schedule deletion in 7 days','7 日後の削除を予約'),RestoreKey:t('Cancel deletion','削除を取り消す')};
   const option = p => ({value:p.id,label:t(p.en,p.ja)});
   // A key state change can change what the aliases report (an alias of a
-  // deleted key is unassigned), so the alias page is read again after it.
+  // deleted key is unassigned), so the alias page shown when the change
+  // completes is read again.
   async function changeKey(action, input, done) {
-    if(await keys.write(action, input, done)) await aliases.load(aliases.pager.index);
+    if(await keys.write(action, input, done)) await aliases.reload();
   }
   return <SpaceBetween size="l">
     <Container header={<Header variant="h2" counter={t('(page ','(ページ ')+(keys.pager.index+1)+': '+rows.length+')'} actions={<Paging list={keys} t={t}/>}

@@ -104,7 +104,7 @@ The previous release stored aliases as shared catalog rows that named no key. At
 
 ## Console and API reference
 
-Open **AWS service catalog** and select **AWS Payment Cryptography**. The panel lists keys and aliases with the same ListKeys and ListAliases calls an SDK makes (Previous, Next and Refresh follow `NextToken`), creates a key from five presets, stops and starts key usage, schedules and cancels deletion, and creates and deletes aliases. **AWS Payment Cryptography Data** has no form; it links to the API reference, where the six operations can be sent.
+Open **AWS service catalog** and select **AWS Payment Cryptography**. The panel lists keys and aliases with the same ListKeys and ListAliases calls an SDK makes (Previous, Next and Refresh follow `NextToken`), creates a key from five presets, stops and starts key usage, schedules and cancels deletion, and creates and deletes aliases. After a key change the alias page shown when the change completes is read again. **AWS Payment Cryptography Data** has no form; it links to the API reference, where the six operations can be sent.
 
 ## Verification
 

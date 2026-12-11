@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {createRequire} from 'node:module';
+import {fileURLToPath} from 'node:url';
 import {KEY_PRESETS, PAYMENT_OPERATIONS, aliasNameValid, call, createKeyInput, errorMessage, keyActions, keyRow, loadPage, newPager, readBody} from '../src/payment-cryptography.mjs';
 
 const answer = (status, text) => ({ok: status >= 200 && status < 300, status, text: async () => text});
@@ -95,4 +98,95 @@ test('a key row shows the modes that are on and offers only the actions its stat
   assert.deepEqual(keyActions({...row, state: 'DELETE_COMPLETE', enabled: false}), []);
   assert.deepEqual(keyActions(undefined), []);
   assert.deepEqual(keyRow(undefined), {arn: '', id: '', usage: '', algorithm: '', modes: '', state: '', enabled: false, checkValue: ''});
+});
+
+// The panel is compiled from its JSX and driven through a small hooks stub that
+// keeps state between renders and runs each mount effect once. Elements become
+// plain trees; Paging stays an element whose list prop is the list itself.
+// Every request is held until the test answers it. It is not a browser test.
+async function panel() {
+  const pending = [];
+  const request = (path, init) => new Promise((resolve, reject) => {
+    pending.push({operation: init.headers['X-Amz-Target'].split('.')[1], input: JSON.parse(init.body),
+      answer(body) { resolve(answer(200, JSON.stringify(body))); }});
+    init.signal?.addEventListener('abort', () => reject(Object.assign(Error('aborted'), {name: 'AbortError'})));
+  });
+  const {transformSync} = createRequire(import.meta.url)('esbuild');
+  const source = readFileSync(fileURLToPath(new URL('../src/payment-cryptography.jsx', import.meta.url)), 'utf8');
+  const code = transformSync(source, {loader: 'jsx', format: 'cjs', target: 'es2022'}).code;
+  const helpers = await import('../src/payment-cryptography.mjs');
+  const slots = [], effects = [];
+  let slot = 0;
+  const react = {
+    createElement: (type, props, ...children) => ({type, props: {...props, children: children.flat()}}),
+    Fragment: 'fragment',
+    useState(initial) {
+      const at = slot++;
+      if (!(at in slots)) slots[at] = initial;
+      return [slots[at], next => { slots[at] = typeof next === 'function' ? next(slots[at]) : next; }];
+    },
+    useRef(initial) {
+      const at = slot++;
+      if (!(at in slots)) slots[at] = {current: initial};
+      return slots[at];
+    },
+    useEffect(effect) {
+      const at = slot++;
+      if (!(at in slots)) { slots[at] = true; effects.push(effect); }
+    },
+  };
+  const module = {exports: {}};
+  Function('require', 'module', 'exports', code)(name => {
+    if (name === 'react') return react;
+    if (name === './payment-cryptography.mjs') return helpers;
+    if (name === './i18n.jsx') return {useLocale: () => ({t: english => english})};
+    assert.match(name, /^@cloudscape-design\/components\/[a-z-]+$/);
+    return {__esModule: true, default: name.split('/').pop()};
+  }, module, module.exports);
+  const render = () => { slot = 0; const tree = module.exports.default({region: 'us-east-1', request, onPending: () => {}}); effects.splice(0).forEach(effect => effect()); return tree; };
+  const find = (node, match, out = []) => {
+    if (Array.isArray(node)) node.forEach(item => find(item, match, out));
+    else if (node && typeof node === 'object') {
+      if (match(node)) out.push(node);
+      for (const key of ['children', 'header', 'actions', 'secondaryControl']) find(node.props?.[key], match, out);
+    }
+    return out;
+  };
+  const label = node => node.props.children.filter(item => typeof item === 'string').join('');
+  const settle = async () => { for (let i = 0; i < 10; i++) { await new Promise(resolve => setTimeout(resolve, 0)); render(); } };
+  await settle();
+  const take = operation => {
+    const at = pending.findIndex(entry => entry.operation === operation);
+    assert.notEqual(at, -1, 'no pending ' + operation);
+    return pending.splice(at, 1)[0];
+  };
+  const lists = () => find(render(), node => typeof node.type === 'function' && node.type.name === 'Paging').map(node => node.props.list);
+  return {
+    pending, take, settle, lists,
+    async answer(operation, body) { const entry = take(operation); entry.answer(body); await settle(); return entry; },
+    async selectKey(arn) { find(render(), node => node.type === 'table' && node.props.selectionType)[0].props.onSelectionChange({detail: {selectedItems: [{arn}]}}); await settle(); },
+    async click(name) { const button = find(render(), node => node.type === 'button' && label(node) === name)[0]; assert.ok(button && !button.props.disabled, name); button.props.onClick(); await settle(); },
+  };
+}
+
+test('a key change reloads the alias page shown when it completes, not the one shown when it was clicked', async () => {
+  const ui = await panel();
+  const key = {KeyArn: 'arn:aws:payment-cryptography:us-east-1:000000000000:key/1111111111111111', KeyState: 'CREATE_COMPLETE', Enabled: true, KeyAttributes: {}};
+  await ui.answer('ListKeys', {Keys: [key]});
+  await ui.answer('ListAliases', {Aliases: [{AliasName: 'alias/a'}], NextToken: 'page2'});
+  await ui.selectKey(key.KeyArn);
+  await ui.click('Stop key usage');
+  // While the key write is in flight the user opens the second and the third
+  // alias page; the pager of the click knows no token for the third.
+  for (const [token, next] of [['page2', 'page3'], ['page3', undefined]]) {
+    const aliases = ui.lists()[1];
+    aliases.load(aliases.pager.index + 1);
+    await ui.settle();
+    assert.deepEqual((await ui.answer('ListAliases', {Aliases: [{AliasName: 'alias/' + token}], ...(next ? {NextToken: next} : {})})).input, {NextToken: token});
+  }
+  assert.equal(ui.lists()[1].pager.index, 2);
+  await ui.answer('StopKeyUsage', {Key: {...key, Enabled: false}});
+  await ui.answer('ListKeys', {Keys: [{...key, Enabled: false}]});
+  assert.deepEqual(ui.take('ListAliases').input, {NextToken: 'page3'});
+  assert.deepEqual(ui.pending, []);
 });
