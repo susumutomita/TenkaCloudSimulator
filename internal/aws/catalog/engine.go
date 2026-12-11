@@ -300,6 +300,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == "securityhub" {
+			if _, err := db.Exec(securityHubSchema); err != nil {
+				return nil, err
+			}
+		}
 		if spec.Model == "shield" {
 			if _, err := db.Exec(shieldSchema); err != nil {
 				return nil, err

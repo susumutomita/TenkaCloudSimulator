@@ -38647,6 +38647,87 @@
       ],
       "format": "esm"
     },
+    "src/securityhub-findings.mjs": {
+      "bytes": 6491,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/securityhub-findings.jsx": {
+      "bytes": 15970,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/box/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/box"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/input/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/input"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/key-value-pairs/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/key-value-pairs"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/select/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/select"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/status-indicator/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/status-indicator"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/securityhub-findings.mjs",
+          "kind": "import-statement",
+          "original": "./securityhub-findings.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/event-deliveries.mjs": {
       "bytes": 1134,
       "imports": [],
@@ -41528,7 +41609,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 89662,
+      "bytes": 89964,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -41674,6 +41755,11 @@
           "path": "src/shield-subscription.jsx",
           "kind": "import-statement",
           "original": "./shield-subscription.jsx"
+        },
+        {
+          "path": "src/securityhub-findings.jsx",
+          "kind": "import-statement",
+          "original": "./securityhub-findings.jsx"
         },
         {
           "path": "src/event-deliveries.jsx",
@@ -45495,7 +45581,7 @@
           "bytesInOutput": 0
         },
         "src/main.jsx": {
-          "bytesInOutput": 60348
+          "bytesInOutput": 60349
         },
         "node_modules/@cloudscape-design/global-styles/index.css": {
           "bytesInOutput": 0
@@ -47115,7 +47201,7 @@
           "bytesInOutput": 3265
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 60484
+          "bytesInOutput": 60691
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10339
@@ -47230,6 +47316,12 @@
         },
         "src/shield-subscription.mjs": {
           "bytesInOutput": 2348
+        },
+        "src/securityhub-findings.jsx": {
+          "bytesInOutput": 11365
+        },
+        "src/securityhub-findings.mjs": {
+          "bytesInOutput": 3334
         },
         "src/event-deliveries.jsx": {
           "bytesInOutput": 3257
@@ -47493,7 +47585,7 @@
           "bytesInOutput": 1677
         },
         "src/gcp-appengine.jsx": {
-          "bytesInOutput": 24915
+          "bytesInOutput": 24916
         },
         "src/gcp-appengine-traffic-split.jsx": {
           "bytesInOutput": 8161
@@ -47505,16 +47597,16 @@
           "bytesInOutput": 0
         },
         "src/gcp-dns.jsx": {
-          "bytesInOutput": 11520
+          "bytesInOutput": 11522
         },
         "src/gcp-dns-srv.mjs": {
-          "bytesInOutput": 1718
+          "bytesInOutput": 1728
         },
         "src/gcp-dns-requests.mjs": {
-          "bytesInOutput": 2343
+          "bytesInOutput": 2346
         },
         "src/gcp-dns-srv-form.jsx": {
-          "bytesInOutput": 5693
+          "bytesInOutput": 5696
         },
         "src/gcp-dns-srv.css": {
           "bytesInOutput": 0
@@ -47577,7 +47669,7 @@
           "bytesInOutput": 10104
         }
       },
-      "bytes": 3732191
+      "bytes": 3747117
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

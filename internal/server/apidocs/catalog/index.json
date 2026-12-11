@@ -1101,7 +1101,7 @@
  {
   "model": "securityhub",
   "official": 107,
-  "operations": 8,
+  "operations": 27,
   "protocol": "rest-json",
   "title": "AWS Security Hub"
  },
