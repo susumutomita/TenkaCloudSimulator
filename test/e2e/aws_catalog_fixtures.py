@@ -162,7 +162,8 @@ def main(selected=None):
     # Firewall Manager needs the organization and the Shield Advanced subscription
     # of its own team, which the Organizations and Shield fixtures also create.
     firewall = [f for f in fixtures if f.stem == 'fms']
-    own = [f for f in fixtures if f not in borrowed and f not in metered and f not in savings and f not in wizard and f not in controls and f not in health and f not in advisor and f not in optimizer and f not in firewall]
+    artifact = [f for f in fixtures if f.stem == 'artifact']
+    own = [f for f in fixtures if f not in borrowed and f not in metered and f not in savings and f not in wizard and f not in controls and f not in health and f not in advisor and f not in optimizer and f not in firewall and f not in artifact]
     if firewall:
         run_group(firewall)
     if metered:
@@ -196,6 +197,10 @@ def main(selected=None):
         from compute_optimizer import recommendations_flags
         with recommendations_flags() as flags:
             run_group(optimizer, flags)
+    if artifact:
+        from artifact_documents import documents_flags
+        with documents_flags() as flags:
+            run_group(artifact, flags)
     bedrock = [p for p in own if p.stem == 'bedrock']
     for group in ([p for p in own if p not in bedrock], borrowed):
         if group:

@@ -63,6 +63,8 @@ type Config struct {
 	TrustedAdvisor *TrustedAdvisorData
 	// ComputeOptimizer holds the operator-supplied synthetic recommendations. nil means none.
 	ComputeOptimizer *ComputeOptimizerFixture
+	// Artifact holds the operator-supplied synthetic reports and customer agreements. nil means none.
+	Artifact *ArtifactCatalog
 	// DeliverCURReport writes the native S3 usage report in the definition transaction.
 	DeliverCURReport    func(context.Context, *sql.Tx, CURDelivery) error
 	BudgetActionTargets func(context.Context, *sql.Tx, string, string, string) (BudgetTargetIdentity, error)
@@ -139,6 +141,7 @@ type Engine struct {
 	health           *healthState
 	taData           *TrustedAdvisorData
 	taDigest         string
+	artifact         *ArtifactCatalog
 	ownedPrivateRDS  privateRDSLifecycle // installed only by trusted native composition
 	// reOnce guards the Resource Explorer inventory description derived from
 	// the bound specifications.
@@ -355,6 +358,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == "appflow" {
 			if err := e.initAppFlow(); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == "artifact" {
+			if err := e.initArtifact(); err != nil {
 				return nil, err
 			}
 		}

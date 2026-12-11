@@ -20,6 +20,8 @@ type ProviderConfig struct {
 
 	// SavingsPlans is the validated operator-supplied synthetic offerings file; nil means none.
 	SavingsPlans *catalog.SavingsPlansCatalog
+	// Artifact is the validated operator-supplied synthetic Artifact documents file; nil means none.
+	Artifact *catalog.ArtifactCatalog
 
 	// LaunchWizard is the validated operator-supplied workload definitions file; nil means none.
 	LaunchWizard *catalog.LaunchWizardCatalog
