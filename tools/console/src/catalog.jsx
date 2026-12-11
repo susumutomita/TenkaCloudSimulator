@@ -997,7 +997,7 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
     <UserNotifications key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> :
     service.model==='datasync' && ['ListLocations','ListTasks','ListTaskExecutions','DescribeTaskExecution'].every(op=>service.operations.includes(op)) ?
     <DataSyncTransfers key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> : medicalPanel(service) ?
-    <ComprehendMedicalJobs key={region} region={region} request={request} t={t}/> : service.model!=='discovery'&&<>
+    <ComprehendMedicalJobs key={region} region={region} request={request} t={t}/> : service.model!=='discovery'&&resource&&<>
    {appBlock&&crumbs()}
    {!named&&<Tabs activeTabId={resource.kind} onChange={e=>{if(!busy){setKind(e.detail.activeTabId);setParent('')}}} tabs={service.resources.map(r=>({id:r.kind,label:plural(kindName(r))}))}/>}
    {ancestry&&<FormField label={humanize(ancestry.resource.kind)}><Select selectedOption={grandparent?{value:grandparent,label:grandparent}:null} placeholder={t('Create a parent resource first','先に親リソースを作成してください')} disabled={busy||!grandparents.length}

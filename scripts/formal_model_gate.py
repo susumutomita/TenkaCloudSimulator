@@ -8576,6 +8576,7 @@ REQUIRED_SOURCE_SCOPES['ARCSafetyRules'] = {
     'internal/aws/catalog/selection.json',
     'internal/aws/catalog/models/route53-recovery-cluster.json',
     'internal/aws/catalog/models/route53-recovery-control-config.json',
+    'test/e2e/arc_console_runs.py',
     'test/e2e/arc_failover.py',
     'test/e2e/catalog_fixtures/route53-recovery-cluster.json',
     'test/e2e/catalog_fixtures/route53-recovery-control-config.json',
