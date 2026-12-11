@@ -9834,3 +9834,48 @@ REQUIRED_SOURCE_SCOPES['DataPipelineCopyRun'] = {
     'tools/console/src/datapipeline.mjs',
     'tools/console/test/datapipeline.test.mjs',
 }
+
+BASE_MODELS.add('ResilienceHubAppVersions')
+BASE_INVARIANTS['ResilienceHubAppVersions'] = {
+    'TypeOK',
+    'PublishedFromDraft',
+    'PublishedBound',
+    'RefusedWriteFrame',
+    'DraftLeavesPublished',
+    'PublishCopiesDraft',
+    'NoVersionsWithoutApp',
+}
+REQUIRED_MUTANTS['ResilienceHubAppVersions'] = {
+    'PublishWithoutDraft',
+    'PublishBeyondLimit',
+    'StoreDeniedDraft',
+    'StoreInvalidDraft',
+    'PublishWhenDenied',
+    'DraftRewritesRelease',
+    'PublishClearsDraft',
+    'PublishReplacesRelease',
+    'DeleteKeepsVersions',
+    'DeleteKeepsDraft',
+    'StoreDraftWithoutApp',
+    'StoreUnknownTemplate',
+}
+REQUIRED_SOURCE_SCOPES['ResilienceHubAppVersions'] = {
+    'internal/aws/catalog/resiliencehub_versions.go',
+    'internal/aws/catalog/resiliencehub_versions_test.go',
+    'internal/aws/catalog/services_ops.go',
+    'internal/aws/catalog/services_ops_test.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/resiliencehub.json',
+    'internal/server/apidocs/catalog/resiliencehub.json',
+    'internal/server/apidocs/catalog/index.json',
+    'test/e2e/catalog_fixtures/resiliencehub.json',
+    'test/e2e/resiliencehub_versions.py',
+    'tools/console/src/resiliencehub-versions.jsx',
+    'tools/console/src/resiliencehub-versions.mjs',
+    'tools/console/src/catalog.jsx',
+    'tools/console/test/resiliencehub-versions.test.mjs',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}

@@ -1038,7 +1038,7 @@
  {
   "model": "resiliencehub",
   "official": 63,
-  "operations": 13,
+  "operations": 17,
   "protocol": "rest-json",
   "title": "AWS Resilience Hub"
  },

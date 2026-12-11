@@ -40409,6 +40409,77 @@
       ],
       "format": "esm"
     },
+    "src/resiliencehub-versions.mjs": {
+      "bytes": 8470,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/resiliencehub-versions.jsx": {
+      "bytes": 9464,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/box/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/box"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/form-field/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/form-field"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/input/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/input"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/textarea/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/textarea"
+        },
+        {
+          "path": "src/resiliencehub-versions.mjs",
+          "kind": "import-statement",
+          "original": "./resiliencehub-versions.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/verified-permissions.mjs": {
       "bytes": 3461,
       "imports": [],
@@ -41528,7 +41599,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 89662,
+      "bytes": 90222,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -41844,6 +41915,16 @@
           "path": "src/serverlessrepo-versions.mjs",
           "kind": "import-statement",
           "original": "./serverlessrepo-versions.mjs"
+        },
+        {
+          "path": "src/resiliencehub-versions.jsx",
+          "kind": "import-statement",
+          "original": "./resiliencehub-versions.jsx"
+        },
+        {
+          "path": "src/resiliencehub-versions.mjs",
+          "kind": "import-statement",
+          "original": "./resiliencehub-versions.mjs"
         },
         {
           "path": "src/codeartifact-packages.mjs",
@@ -45495,7 +45576,7 @@
           "bytesInOutput": 0
         },
         "src/main.jsx": {
-          "bytesInOutput": 60348
+          "bytesInOutput": 60349
         },
         "node_modules/@cloudscape-design/global-styles/index.css": {
           "bytesInOutput": 0
@@ -47115,7 +47196,7 @@
           "bytesInOutput": 3265
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 60484
+          "bytesInOutput": 60714
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10339
@@ -47375,6 +47456,12 @@
         "src/serverlessrepo-versions.mjs": {
           "bytesInOutput": 1808
         },
+        "src/resiliencehub-versions.jsx": {
+          "bytesInOutput": 7899
+        },
+        "src/resiliencehub-versions.mjs": {
+          "bytesInOutput": 4206
+        },
         "src/verified-permissions.jsx": {
           "bytesInOutput": 2840
         },
@@ -47493,7 +47580,7 @@
           "bytesInOutput": 1677
         },
         "src/gcp-appengine.jsx": {
-          "bytesInOutput": 24915
+          "bytesInOutput": 24916
         },
         "src/gcp-appengine-traffic-split.jsx": {
           "bytesInOutput": 8161
@@ -47505,16 +47592,16 @@
           "bytesInOutput": 0
         },
         "src/gcp-dns.jsx": {
-          "bytesInOutput": 11520
+          "bytesInOutput": 11522
         },
         "src/gcp-dns-srv.mjs": {
-          "bytesInOutput": 1718
+          "bytesInOutput": 1728
         },
         "src/gcp-dns-requests.mjs": {
-          "bytesInOutput": 2343
+          "bytesInOutput": 2346
         },
         "src/gcp-dns-srv-form.jsx": {
-          "bytesInOutput": 5693
+          "bytesInOutput": 5696
         },
         "src/gcp-dns-srv.css": {
           "bytesInOutput": 0
@@ -47577,7 +47664,7 @@
           "bytesInOutput": 10104
         }
       },
-      "bytes": 3732191
+      "bytes": 3744546
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
