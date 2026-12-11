@@ -23,6 +23,7 @@ export const AWS_REVIEWED_NAVIGATION_CATEGORIES = Object.freeze({
   'developer-tools': 'Developer Tools',
   'end-user-computing': 'End User Computing',
   frontend: 'Frontend Web and Mobile',
+  'machine-learning': 'Machine Learning',
   management: 'Management and Governance',
   migration: 'Migration and Transfer',
   networking: 'Networking and Content Delivery',
@@ -62,6 +63,7 @@ export const AWS_NAVIGATION_COVERAGE = Object.freeze([
   product('sqs', 'Amazon SQS', 'integration', route('sqs')),
   product('stepfunctions', 'AWS Step Functions', 'integration', model('stepfunctions', 'ListStateMachines')),
   product('swf', 'Amazon Simple Workflow Service', 'integration', model('swf', 'ListDomains', 'catalog-panel')),
+  product('comprehend-medical', 'Amazon Comprehend Medical', 'machine-learning', model('comprehendmedical', 'ListEntitiesDetectionV2Jobs', 'catalog-panel')),
 
   product('connect', 'Amazon Connect', 'business-applications', model('connect', 'ListInstances')),
   product('ses', 'Amazon SES', 'business-applications', model('sesv2', 'ListEmailIdentities')),
@@ -108,13 +110,20 @@ export const AWS_NAVIGATION_COVERAGE = Object.freeze([
 
   product('application-autoscaling', 'Application Auto Scaling', 'management', model('application-autoscaling', 'DescribeScalableTargets', 'catalog-panel')),
   product('cloudformation', 'AWS CloudFormation', 'management', route('cfn')),
+  // https://docs.aws.amazon.com/marketplace/latest/APIReference/work-with-seller-products.html
+  product('marketplace-catalog', 'AWS Marketplace Catalog', 'management', model('marketplace-catalog', 'ListEntities', 'catalog-panel')),
   // https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-trails.html
   product('cloudtrail', 'AWS CloudTrail', 'management', route('cloudtrail'), model('cloudtrail', 'ListTrails')),
+  product('launch-wizard', 'AWS Launch Wizard', 'management', model('launch-wizard', 'ListDeployments', 'catalog-panel')),
   // https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/WhatIsCloudWatchLogs.html
   // https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/Investigations-GetStarted-Group.html
   product('cloudwatch', 'Amazon CloudWatch', 'management', route('cloudwatch'), route('logs'),
     model('aiops', 'ListInvestigationGroups')),
   product('config', 'AWS Config', 'management', model('config', 'ListStoredQueries')),
+  // https://docs.aws.amazon.com/controltower/latest/userguide/what-is-control-tower.html
+  product('controltower', 'AWS Control Tower', 'management', model('controltower', 'ListEnabledControls', 'catalog-panel'),
+    model('controlcatalog', 'ListControls')),
+  product('health', 'AWS Health', 'management', model('health', 'DescribeEvents', 'catalog-panel')),
   product('organizations', 'AWS Organizations', 'management', model('organizations', 'DescribeOrganization', 'catalog-panel')),
   // The local generic Service catalog (`catalog`) is a tool, not this AWS product.
   product('servicecatalog', 'AWS Service Catalog', 'management', model('servicecatalog', 'ListPortfolios')),
@@ -124,10 +133,12 @@ export const AWS_NAVIGATION_COVERAGE = Object.freeze([
   product('systems-manager', 'AWS Systems Manager', 'management', route('ssm'), route('ssm-documents'),
     route('ssm-inventory'), route('ssm-session'), route('ssm-appconfig'),
     model('appconfig', 'ListApplications'), model('ssm-incidents', 'ListResponsePlans')),
+  product('trusted-advisor', 'AWS Trusted Advisor', 'management', model('trustedadvisor', 'ListRecommendations', 'catalog-panel')),
   product('wellarchitected', 'AWS Well-Architected Tool', 'management', model('wellarchitected', 'ListWorkloads')),
 
   product('database-migration', 'AWS Database Migration Service', 'migration', model('dms', 'DescribeReplicationSubnetGroups')),
   product('application-migration', 'AWS Application Migration Service', 'migration', model('mgn', 'ListApplications')),
+  product('datasync', 'AWS DataSync', 'migration', model('datasync', 'ListLocations', 'catalog-panel')),
   // Discovery retains a distinct SDK model. Its reviewed inventory pane is
   // reached through Migration Hub, not a second card for that same pane.
   // https://docs.aws.amazon.com/application-discovery/latest/userguide/view-servers.html

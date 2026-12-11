@@ -53,15 +53,19 @@
     "UpdateInvestigationGroup"
   ],
   "amp": [
+    "CreateAlertManagerDefinition",
     "CreateRuleGroupsNamespace",
     "CreateWorkspace",
+    "DeleteAlertManagerDefinition",
     "DeleteRuleGroupsNamespace",
     "DeleteWorkspace",
+    "DescribeAlertManagerDefinition",
     "DescribeRuleGroupsNamespace",
     "DescribeWorkspace",
     "ListRuleGroupsNamespaces",
     "ListTagsForResource",
     "ListWorkspaces",
+    "PutAlertManagerDefinition",
     "PutRuleGroupsNamespace",
     "TagResource",
     "UntagResource",
@@ -315,22 +319,44 @@
     "UpdateTransformer"
   ],
   "backup": [
+    "CreateBackupPlan",
+    "CreateBackupSelection",
     "CreateBackupVault",
     "CreateFramework",
     "CreateReportPlan",
+    "DeleteBackupPlan",
+    "DeleteBackupSelection",
     "DeleteBackupVault",
     "DeleteFramework",
+    "DeleteRecoveryPoint",
     "DeleteReportPlan",
+    "DescribeBackupJob",
     "DescribeBackupVault",
     "DescribeFramework",
+    "DescribeRecoveryPoint",
     "DescribeReportPlan",
+    "DescribeRestoreJob",
+    "GetBackupPlan",
+    "GetBackupSelection",
+    "GetRecoveryPointRestoreMetadata",
+    "ListBackupJobs",
+    "ListBackupPlanVersions",
+    "ListBackupPlans",
+    "ListBackupSelections",
     "ListBackupVaults",
     "ListFrameworks",
+    "ListRecoveryPointsByBackupVault",
+    "ListRecoveryPointsByResource",
     "ListReportPlans",
+    "ListRestoreJobs",
     "ListTags",
+    "StartBackupJob",
+    "StartRestoreJob",
     "TagResource",
     "UntagResource",
+    "UpdateBackupPlan",
     "UpdateFramework",
+    "UpdateRecoveryPointLifecycle",
     "UpdateReportPlan"
   ],
   "batch": [
@@ -720,6 +746,28 @@
     "UntagResource",
     "UpdateFlywheel"
   ],
+  "comprehendmedical": [
+    "DescribeEntitiesDetectionV2Job",
+    "DescribeICD10CMInferenceJob",
+    "DescribePHIDetectionJob",
+    "DescribeRxNormInferenceJob",
+    "DescribeSNOMEDCTInferenceJob",
+    "ListEntitiesDetectionV2Jobs",
+    "ListICD10CMInferenceJobs",
+    "ListPHIDetectionJobs",
+    "ListRxNormInferenceJobs",
+    "ListSNOMEDCTInferenceJobs",
+    "StartEntitiesDetectionV2Job",
+    "StartICD10CMInferenceJob",
+    "StartPHIDetectionJob",
+    "StartRxNormInferenceJob",
+    "StartSNOMEDCTInferenceJob",
+    "StopEntitiesDetectionV2Job",
+    "StopICD10CMInferenceJob",
+    "StopPHIDetectionJob",
+    "StopRxNormInferenceJob",
+    "StopSNOMEDCTInferenceJob"
+  ],
   "config": [
     "DeleteRetentionConfiguration",
     "DeleteStoredQuery",
@@ -764,6 +812,22 @@
     "UpdateQuickConnectConfig",
     "UpdateQuickConnectName"
   ],
+  "controlcatalog": [
+    "GetControl",
+    "ListControls"
+  ],
+  "controltower": [
+    "DisableControl",
+    "EnableControl",
+    "GetControlOperation",
+    "GetEnabledControl",
+    "ListControlOperations",
+    "ListEnabledControls",
+    "ListTagsForResource",
+    "TagResource",
+    "UntagResource",
+    "UpdateEnabledControl"
+  ],
   "cur": [
     "DeleteReportDefinition",
     "DescribeReportDefinitions",
@@ -803,6 +867,25 @@
     "PutPipelineDefinition",
     "QueryObjects",
     "ValidatePipelineDefinition"
+  ],
+  "datasync": [
+    "CancelTaskExecution",
+    "CreateLocationS3",
+    "CreateTask",
+    "DeleteLocation",
+    "DeleteTask",
+    "DescribeLocationS3",
+    "DescribeTask",
+    "DescribeTaskExecution",
+    "ListLocations",
+    "ListTagsForResource",
+    "ListTaskExecutions",
+    "ListTasks",
+    "StartTaskExecution",
+    "TagResource",
+    "UntagResource",
+    "UpdateLocationS3",
+    "UpdateTask"
   ],
   "datazone": [
     "CreateDomain",
@@ -1272,24 +1355,36 @@
     "UploadArchive"
   ],
   "globalaccelerator": [
+    "AddEndpoints",
     "CreateAccelerator",
     "CreateCrossAccountAttachment",
     "CreateCustomRoutingAccelerator",
+    "CreateEndpointGroup",
+    "CreateListener",
     "DeleteAccelerator",
     "DeleteCrossAccountAttachment",
     "DeleteCustomRoutingAccelerator",
+    "DeleteEndpointGroup",
+    "DeleteListener",
     "DescribeAccelerator",
     "DescribeCrossAccountAttachment",
     "DescribeCustomRoutingAccelerator",
+    "DescribeEndpointGroup",
+    "DescribeListener",
     "ListAccelerators",
     "ListCrossAccountAttachments",
     "ListCustomRoutingAccelerators",
+    "ListEndpointGroups",
+    "ListListeners",
     "ListTagsForResource",
+    "RemoveEndpoints",
     "TagResource",
     "UntagResource",
     "UpdateAccelerator",
     "UpdateCrossAccountAttachment",
-    "UpdateCustomRoutingAccelerator"
+    "UpdateCustomRoutingAccelerator",
+    "UpdateEndpointGroup",
+    "UpdateListener"
   ],
   "glue": [
     "CreateCrawler",
@@ -1352,19 +1447,37 @@
     "UpdateMissionProfile"
   ],
   "guardduty": [
+    "ArchiveFindings",
     "CreateDetector",
     "CreateFilter",
+    "CreateMembers",
+    "CreateSampleFindings",
     "DeleteDetector",
     "DeleteFilter",
+    "DeleteMembers",
     "GetDetector",
     "GetFilter",
+    "GetFindings",
+    "GetMembers",
     "ListDetectors",
     "ListFilters",
+    "ListFindings",
+    "ListMembers",
     "ListTagsForResource",
     "TagResource",
+    "UnarchiveFindings",
     "UntagResource",
     "UpdateDetector",
-    "UpdateFilter"
+    "UpdateFilter",
+    "UpdateFindingsFeedback"
+  ],
+  "health": [
+    "DescribeAffectedEntities",
+    "DescribeEntityAggregates",
+    "DescribeEventAggregates",
+    "DescribeEventDetails",
+    "DescribeEventTypes",
+    "DescribeEvents"
   ],
   "healthlake": [
     "CreateFHIRDatastore",
@@ -1664,6 +1777,20 @@
     "UpdateLFTagExpression",
     "UpdateResource"
   ],
+  "launch-wizard": [
+    "CreateDeployment",
+    "DeleteDeployment",
+    "GetDeployment",
+    "GetWorkload",
+    "GetWorkloadDeploymentPattern",
+    "ListDeploymentEvents",
+    "ListDeployments",
+    "ListTagsForResource",
+    "ListWorkloadDeploymentPatterns",
+    "ListWorkloads",
+    "TagResource",
+    "UntagResource"
+  ],
   "lexv2-models": [
     "CreateBot",
     "CreateBotLocale",
@@ -1683,11 +1810,15 @@
     "CreateLicenseConfiguration",
     "DeleteLicenseConfiguration",
     "GetLicenseConfiguration",
+    "ListAssociationsForLicenseConfiguration",
     "ListLicenseConfigurations",
+    "ListLicenseSpecificationsForResource",
     "ListTagsForResource",
+    "ListUsageForLicenseConfiguration",
     "TagResource",
     "UntagResource",
-    "UpdateLicenseConfiguration"
+    "UpdateLicenseConfiguration",
+    "UpdateLicenseSpecificationsForResource"
   ],
   "lightsail": [
     "AllocateStaticIp",
@@ -1780,6 +1911,18 @@
     "UntagResource",
     "UpdateMember",
     "UpdateNode"
+  ],
+  "marketplace-catalog": [
+    "BatchDescribeEntities",
+    "CancelChangeSet",
+    "DescribeChangeSet",
+    "DescribeEntity",
+    "ListChangeSets",
+    "ListEntities",
+    "ListTagsForResource",
+    "StartChangeSet",
+    "TagResource",
+    "UntagResource"
   ],
   "mediaconnect": [
     "CreateGateway",
@@ -2072,13 +2215,23 @@
     "UpdateSite"
   ],
   "notifications": [
+    "AssociateChannel",
+    "CreateEventRule",
     "CreateNotificationConfiguration",
+    "DeleteEventRule",
     "DeleteNotificationConfiguration",
+    "DisassociateChannel",
+    "GetEventRule",
     "GetNotificationConfiguration",
+    "GetNotificationEvent",
+    "ListChannels",
+    "ListEventRules",
     "ListNotificationConfigurations",
+    "ListNotificationEvents",
     "ListTagsForResource",
     "TagResource",
     "UntagResource",
+    "UpdateEventRule",
     "UpdateNotificationConfiguration"
   ],
   "odb": [
@@ -2292,9 +2445,16 @@
     "UpdateFolder"
   ],
   "ram": [
+    "AcceptResourceShareInvitation",
+    "AssociateResourceShare",
     "CreateResourceShare",
     "DeleteResourceShare",
+    "DisassociateResourceShare",
+    "GetResourceShareAssociations",
+    "GetResourceShareInvitations",
     "GetResourceShares",
+    "ListPrincipals",
+    "RejectResourceShareInvitation",
     "TagResource",
     "UntagResource",
     "UpdateResourceShare"
@@ -2877,6 +3037,14 @@
     "ListTerminologies",
     "TagResource",
     "UntagResource"
+  ],
+  "trustedadvisor": [
+    "BatchUpdateRecommendationResourceExclusion",
+    "GetRecommendation",
+    "ListChecks",
+    "ListRecommendationResources",
+    "ListRecommendations",
+    "UpdateRecommendationLifecycle"
   ],
   "verifiedpermissions": [
     "BatchGetPolicy",
