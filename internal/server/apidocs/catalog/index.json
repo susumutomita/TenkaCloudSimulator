@@ -114,7 +114,7 @@
  {
   "model": "auditmanager",
   "official": 62,
-  "operations": 10,
+  "operations": 34,
   "protocol": "rest-json",
   "title": "AWS Audit Manager"
  },
@@ -268,7 +268,7 @@
  {
   "model": "cloudtrail",
   "official": 60,
-  "operations": 6,
+  "operations": 10,
   "protocol": "json",
   "title": "AWS CloudTrail"
  },
@@ -303,7 +303,7 @@
  {
   "model": "codedeploy",
   "official": 47,
-  "operations": 11,
+  "operations": 20,
   "protocol": "json",
   "title": "AWS CodeDeploy"
  },
@@ -317,7 +317,7 @@
  {
   "model": "codepipeline",
   "official": 44,
-  "operations": 7,
+  "operations": 15,
   "protocol": "json",
   "title": "AWS CodePipeline"
  },
@@ -499,7 +499,7 @@
  {
   "model": "elasticache",
   "official": 75,
-  "operations": 26,
+  "operations": 29,
   "protocol": "query",
   "title": "Amazon ElastiCache"
  },
@@ -583,7 +583,7 @@
  {
   "model": "frauddetector",
   "official": 73,
-  "operations": 20,
+  "operations": 43,
   "protocol": "json",
   "title": "Amazon Fraud Detector"
  },
@@ -835,7 +835,7 @@
  {
   "model": "macie2",
   "official": 81,
-  "operations": 17,
+  "operations": 24,
   "protocol": "rest-json",
   "title": "Amazon Macie"
  },
@@ -1199,7 +1199,7 @@
  {
   "model": "servicecatalog",
   "official": 90,
-  "operations": 5,
+  "operations": 28,
   "protocol": "json",
   "title": "AWS Service Catalog"
  },
@@ -1339,7 +1339,7 @@
  {
   "model": "vpc-lattice",
   "official": 73,
-  "operations": 22,
+  "operations": 34,
   "protocol": "rest-json",
   "title": "Amazon VPC Lattice"
  },
