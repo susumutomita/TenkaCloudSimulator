@@ -86,9 +86,9 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "9a758a960ae84b577161353c3de742d04d6cc853e56355f71243515e564ea901",
+      "sha256": "f672824e6f3daa4b230bccb00760f545f425be74b6b07b4a5a581fcff84263a9",
       "disposition": "formal-infrastructure",
-      "reason": "#115: ACMCertificates gains four properties, five mutants, renewal and revocation in its bounds and limits, and the new browser script in its scope; no other model changes.",
+      "reason": "#115: ACMCertificates gains four properties, five mutants, renewal and revocation in its bounds and limits; no other model changes.",
       "models": []
     },
     {
@@ -3819,29 +3819,9 @@
     {
       "path": "test/e2e/acm_certificate_console.py",
       "sha256": "057afb2bad9ca37f8027569297d6ec61f88a223f2028a458b54a8c73315e79ec",
-      "disposition": "modeled",
+      "disposition": "test-support",
       "reason": "#115: new hand-run browser script: renew and revoke in the console at 1440x960 and 390x844, read back with the SDK and a Scalar Send.",
-      "models": [
-        {
-          "id": "ACMCertificates",
-          "properties": [
-            "TypeOK",
-            "KeyIffIssued",
-            "PrivateNeedsActiveAuthority",
-            "PublicNeverIssued",
-            "ImportChecked",
-            "GetOnlyIssued",
-            "ExportOnlyPrivate",
-            "DeleteRemovesKey",
-            "RefusalFrame",
-            "RenewOnlyExported",
-            "RevokeOnlyExported",
-            "NoRenewAfterRevoke",
-            "ExportNeverRevoked"
-          ],
-          "limits": "The finite model checks which certificates hold a key, that a private certificate is signed only while its authority is ACTIVE, that a public request is never issued, that an import is accepted only when its key matches, it is valid and its key is unencrypted, that only a private certificate is exported and only encrypted, removal of the key with the certificate, refusal without change, that only an exported private certificate is renewed (by an ACTIVE authority) or revoked, that a revoked certificate is never renewed and its key never exported again. The 72-hour validation timeout of a public request is evaluated on read and tested natively, not modeled. It abstracts X.509 encoding, signatures, chains, key algorithms, passphrase characters, PBES2 encryption, validity periods, the certificate limit, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script, OpenSSL and the console helper test exercise."
-        }
-      ]
+      "models": []
     },
     {
       "path": "test/e2e/acm_certificates.py",
