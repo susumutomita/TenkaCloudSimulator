@@ -127,6 +127,20 @@ func (q *request) fraudOutput(value map[string]any) (map[string]any, error) {
 	return projected.(map[string]any), nil
 }
 
+// fraudReservedTags refuses tag keys that begin with aws:, in any letter
+// case, as other catalog services do. The model's tagKey pattern allows them;
+// what Fraud Detector answers for such a key was not verified.
+func fraudReservedTags(input map[string]any) error {
+	tags, _ := input["tags"].([]any)
+	for _, item := range tags {
+		tag, _ := item.(map[string]any)
+		if key, _ := tag["key"].(string); strings.HasPrefix(strings.ToLower(key), "aws:") {
+			return invalid("The tag key %s begins with aws:, which AWS reserves.", key)
+		}
+	}
+	return nil
+}
+
 // fraudInputTags reads the tags of a write and applies the simulator's limit
 // of tags per resource.
 func (q *request) fraudInputTags(onto map[string]string) (map[string]string, error) {
@@ -206,6 +220,9 @@ func fraudMergedVariable(document, _ map[string]any) error {
 }
 
 func fraudEventTypeInput(input map[string]any) error {
+	if err := fraudReservedTags(input); err != nil {
+		return err
+	}
 	if input["eventIngestion"] != "DISABLED" {
 		return Failure("ValidationException", "eventIngestion must be DISABLED: the simulator stores no events, and AWS stores them unless ingestion is disabled.")
 	}
@@ -413,6 +430,9 @@ func fraudNamedInUse(userKind, user, member, label string) func(*request, querie
 }
 
 func fraudModelInput(input map[string]any) error {
+	if err := fraudReservedTags(input); err != nil {
+		return err
+	}
 	if name, sent := input["eventTypeName"].(string); sent && !fraudIdentifier.MatchString(name) {
 		return Failure("ValidationException", "eventTypeName must be 1 to 64 lowercase letters, digits, underscores or hyphens.")
 	}
@@ -556,6 +576,9 @@ func (q *request) fraudRuleKey(rule map[string]any) (detector, id, version, arn 
 }
 
 func fraudRuleInput(input map[string]any) error {
+	if err := fraudReservedTags(input); err != nil {
+		return err
+	}
 	if expression, _ := input["expression"].(string); utf8.RuneCountInString(expression) >= fraudExpressionLimit {
 		return Failure("ValidationException", "A rule expression must be less than 4,000 characters in length.")
 	}
@@ -832,6 +855,9 @@ func fraudGetRules(q *request) (map[string]any, error) {
 }
 
 func fraudVersionInput(input map[string]any) error {
+	if err := fraudReservedTags(input); err != nil {
+		return err
+	}
 	if err := ml2RefuseNonEmpty(input, "ValidationException",
 		"modelVersions and externalModelEndpoints must be empty: the simulator trains no model version and imports no SageMaker model.",
 		"modelVersions", "externalModelEndpoints"); err != nil {
@@ -1103,6 +1129,12 @@ func fraudGetEventPrediction(q *request) (map[string]any, error) {
 	if !pinned {
 		// The ACTIVE version is resolved before the evaluating transaction so
 		// that its ARN can be authorized; the transaction checks it again.
+		// The caller may see the detector, so a missing one is reported.
+		if _, found, err := fraudFind(q.e.store.db, q.region, fraudDetectorKind, "", detectorID); err != nil {
+			return nil, err
+		} else if !found {
+			return nil, fraudMissing("The detector %s does not exist.", detectorID)
+		}
 		versions, err := list(q.e.store.db, fraudService, q.region, fraudVersionKind, detectorID)
 		if err != nil {
 			return nil, err
@@ -1113,6 +1145,12 @@ func fraudGetEventPrediction(q *request) (map[string]any, error) {
 			}
 		}
 		if versionID == "" {
+			// Without an ACTIVE version there is no version ARN to authorize:
+			// the versions of the detector are authorized as one, so that a
+			// caller refused them cannot tell whether one is ACTIVE.
+			if err := q.authorize(q.fraudARN("detector-version", detectorID, "*")); err != nil {
+				return nil, err
+			}
 			return nil, fraudMissing("The detector %s has no ACTIVE version; name a detectorVersionId or activate a version.", detectorID)
 		}
 	}

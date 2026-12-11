@@ -1047,11 +1047,33 @@ func TestFraudDetectorAuthorizesTheDocumentedResourcesBeforeAnyDisclosure(t *tes
 		expect(t, h.fd(op, input), 400, "AccessDeniedException")
 	}
 	h.policy.deny = map[string]bool{}
+	// With no version named, a caller refused the detector's versions is
+	// refused whether or not one is ACTIVE, and a missing detector is missing.
+	refuseVersions := func(_ context.Context, _, _, resource string) (string, error) {
+		if strings.HasPrefix(resource, fraudARNPrefix+"detector-version/") {
+			return "implicitDeny", nil
+		}
+		return "allowed", nil
+	}
+	h.engine.cfg.Authorize = refuseVersions
+	expect(t, h.fd("GetEventPrediction", fraudEvent(map[string]any{"amount": "1"})), 400, "AccessDeniedException")
+	h.engine.cfg.Authorize = h.policy.authorize
+	if r := h.fd("GetEventPrediction", fraudEvent(map[string]any{"amount": "1"})); r.code() != "ResourceNotFoundException" || !strings.Contains(r.raw, "has no ACTIVE version") {
+		t.Fatalf("no ACTIVE version: %d %s", r.status, r.raw)
+	}
+	absent := fraudEvent(map[string]any{"amount": "1"})
+	absent["detectorId"] = "absent"
+	if r := h.fd("GetEventPrediction", absent); r.code() != "ResourceNotFoundException" || !strings.Contains(r.raw, "The detector absent does not exist.") {
+		t.Fatalf("missing detector: %d %s", r.status, r.raw)
+	}
 	// With no version named, the ACTIVE version's ARN is authorized as well.
 	expect(t, h.fd("UpdateDetectorVersionStatus", map[string]any{"detectorId": "payments", "detectorVersionId": "1", "status": "ACTIVE"}), 200, "")
 	h.policy.deny = map[string]bool{"frauddetector:GetEventPrediction " + fraudARNPrefix + "detector-version/payments/1": true}
 	expect(t, h.fd("GetEventPrediction", fraudEvent(map[string]any{"amount": "1"})), 400, "AccessDeniedException")
 	h.policy.deny = map[string]bool{}
+	h.engine.cfg.Authorize = refuseVersions
+	expect(t, h.fd("GetEventPrediction", fraudEvent(map[string]any{"amount": "1"})), 400, "AccessDeniedException")
+	h.engine.cfg.Authorize = h.policy.authorize
 	// A policy that allows one detector cannot write a rule into another.
 	expect(t, h.fd("PutDetector", map[string]any{"detectorId": "other", "eventTypeName": "purchase"}), 200, "")
 	h.engine.cfg.Authorize = func(_ context.Context, _, _, resource string) (string, error) {
@@ -1283,4 +1305,34 @@ func TestFraudDetectorServedReferenceStatesTheWireStatusOfAccessDenied(t *testin
 			}
 		}
 	}
+}
+
+// A tag key that begins with aws:, in any letter case, is refused by every
+// operation that takes tags, and the refusal stores nothing.
+func TestFraudDetectorRefusesTheReservedTagPrefix(t *testing.T) {
+	h := fraudWorkflow(t)
+	reserved := fraudTags("team", "a", "AWS:team", "b")
+	before := h.fraudDump()
+	for op, input := range map[string]map[string]any{
+		"PutEntityType":         {"name": "merchant2", "tags": reserved},
+		"PutLabel":              {"name": "unsure", "tags": reserved},
+		"PutOutcome":            {"name": "hold", "tags": reserved},
+		"CreateVariable":        {"name": "spare", "dataType": "STRING", "dataSource": "EVENT", "defaultValue": "", "tags": reserved},
+		"CreateList":            {"name": "blocked", "tags": reserved},
+		"PutEventType":          fraudEventType("refund", "tags", reserved),
+		"PutDetector":           {"detectorId": "other", "eventTypeName": "purchase", "tags": reserved},
+		"CreateRule":            {"detectorId": "payments", "ruleId": "tagged", "expression": `$count > 1`, "language": "DETECTORPL", "outcomes": []any{"review"}, "tags": reserved},
+		"CreateDetectorVersion": {"detectorId": "payments", "rules": []any{fraudRule("payments", "high", "1")}, "tags": reserved},
+		"CreateModel":           {"modelId": "scores", "modelType": "ONLINE_FRAUD_INSIGHTS", "eventTypeName": "purchase", "tags": reserved},
+		"TagResource":           {"resourceARN": fraudARNPrefix + "detector/payments", "tags": reserved},
+	} {
+		if r := h.fd(op, input); r.status != 400 || r.code() != "ValidationException" || !strings.Contains(r.raw, "AWS:team begins with aws:") {
+			t.Errorf("%s: %d %s", op, r.status, r.raw)
+		}
+	}
+	if h.fraudDump() != before {
+		t.Fatal("a refused tag changed state")
+	}
+	// Only the prefix is reserved.
+	expect(t, h.fd("TagResource", map[string]any{"resourceARN": fraudARNPrefix + "detector/payments", "tags": fraudTags("aws", "1", "team:aws:x", "2")}), 200, "")
 }
