@@ -871,6 +871,9 @@ func (q *request) acStartDeployment() (map[string]any, error) {
 	if err := acValidate(s.profile, version); err != nil {
 		return nil, err
 	}
+	if q.e.acHook != nil {
+		q.e.acHook("validated")
+	}
 	var started acDeploy
 	var location string
 	err = q.commit(func(tx *sql.Tx) error {
@@ -1030,11 +1033,14 @@ func (q *request) acStopDeployment() (map[string]any, error) {
 		return nil, err
 	}
 	allow, _ := q.input["AllowRevert"].(bool)
+	if q.e.acHook != nil {
+		q.e.acHook("stopping")
+	}
 	var stopped acDeploy
 	err = q.commit(func(tx *sql.Tx) error {
 		current, err := acLoadDeploy(tx, d.Environment, d.Number)
 		if errors.Is(err, sql.ErrNoRows) {
-			return &fault{kind: "conflict", code: "ConflictException", message: "The deployment was deleted while the request ran."}
+			return &fault{kind: "notfound", message: fmt.Sprintf("The deployment %d does not exist.", d.Number)}
 		}
 		if err != nil {
 			return err
@@ -1064,12 +1070,9 @@ func (q *request) acStopDeployment() (map[string]any, error) {
 			}
 			kind = "reverted"
 		}
-		result, err := tx.Exec("UPDATE aws_appconfig_deployments SET stop=?, stopped_ms=? WHERE environment=? AND number=? AND stop IS NULL", kind, now.UnixMilli(), current.Environment, current.Number)
-		if err != nil {
+		// One connection serializes the transaction, so exactly one row changes.
+		if err := exactlyOne(tx.Exec("UPDATE aws_appconfig_deployments SET stop=?, stopped_ms=? WHERE environment=? AND number=? AND stop IS NULL", kind, now.UnixMilli(), current.Environment, current.Number)); err != nil {
 			return err
-		}
-		if n, err := result.RowsAffected(); err != nil || n != 1 {
-			return &fault{kind: "conflict", code: "ConflictException", message: "The deployment changed concurrently; read it again before retrying."}
 		}
 		stopped = current
 		stopped.Stop, stopped.Stopped = kind, now

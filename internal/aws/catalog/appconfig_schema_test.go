@@ -124,6 +124,10 @@ func TestAppConfigSchemaTypesAndEquality(t *testing.T) {
 func TestAppConfigSchemaWorkIsBounded(t *testing.T) {
 	// A reference cycle is refused when the schema is stored, whether it goes
 	// through anyOf, allOf or not.
+	_, named := acCompileSchema(`{"definitions":{"a":{"anyOf":[{"$ref":"#/definitions/a"}]}},"$ref":"#/definitions/a"}`)
+	if named == nil || !strings.Contains(named.Error(), `"#/definitions/a"`) {
+		t.Errorf("the refusal does not name the reference: %v", named)
+	}
 	for _, cyc := range []string{
 		`{"definitions":{"a":{"anyOf":[{"$ref":"#/definitions/a"}]}},"$ref":"#/definitions/a"}`,
 		`{"definitions":{"a":{"not":{"$ref":"#/definitions/b"}},"b":{"$ref":"#/definitions/a"}}}`,

@@ -77,6 +77,7 @@ type Engine struct {
 	kinesisCursorKey [32]byte
 	cePageKey        [32]byte
 	waPageKey        [32]byte
+	acHook           func(stage string)  // test seam: runs between an AppConfig read and its write transaction
 	ownedPrivateRDS  privateRDSLifecycle // installed only by trusted native composition
 }
 

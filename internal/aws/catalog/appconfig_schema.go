@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 )
@@ -39,6 +40,7 @@ type acSchema struct {
 	items                      *acSchema
 	enum                       []any
 	hasEnum                    bool
+	enumCost                   int
 	minimum, maximum           *float64
 	exclusiveMin, exclusiveMax bool
 	minLength, maxLength       *int
@@ -111,9 +113,6 @@ func acCompileSchema(text string) (*acSchema, error) {
 		if n, done := sizes[s]; done {
 			return n, nil
 		}
-		if visiting[s] {
-			return 0, fmt.Errorf("recursive $ref %q is not supported by the simulator", s.ref)
-		}
 		visiting[s] = true
 		defer delete(visiting, s)
 		total := 1
@@ -127,6 +126,9 @@ func acCompileSchema(text string) (*acSchema, error) {
 		for _, child := range children {
 			if child == nil {
 				continue
+			}
+			if visiting[child] {
+				return 0, fmt.Errorf("recursive $ref %q is not supported by the simulator", s.ref)
 			}
 			n, err := expand(child)
 			if err != nil {
@@ -212,6 +214,9 @@ func (c *acCompiler) compile(raw any, at string, depth int) (*acSchema, error) {
 				return nil, fmt.Errorf("enum at %s must be a non-empty array", at)
 			}
 			s.enum, s.hasEnum = list, true
+			for _, candidate := range list {
+				s.enumCost += acNodes(candidate)
+			}
 		case "minimum", "maximum":
 			number, ok := acNumber(value)
 			if !ok {
@@ -405,6 +410,21 @@ type acRun struct {
 	exhausted  bool
 }
 
+// spend charges n units of work to the validation budget and reports whether
+// the validation may continue. Every loop over the instance or the schema is
+// charged, so the cap bounds the whole validation, not only its recursion.
+func (r *acRun) spend(n int) bool {
+	*r.steps += n
+	if r.exhausted || *r.steps > acValidationSteps {
+		if !r.exhausted {
+			r.add("bound", "#", "the validation exceeds the simulator's bounded work", nil)
+		}
+		r.exhausted = true
+		return false
+	}
+	return true
+}
+
 func (r *acRun) add(constraint, at, reason string, value any) {
 	if len(r.violations) >= acMaxViolations {
 		return
@@ -459,10 +479,9 @@ func (s *acSchema) matches(value any, run *acRun, depth int) bool {
 }
 
 func (s *acSchema) check(value any, at string, run *acRun, depth int) {
-	*run.steps++
-	if run.exhausted || *run.steps > acValidationSteps || depth > 4*acSchemaMaxDepth+acInstanceMaxDepth {
+	if !run.spend(1) || depth > 4*acSchemaMaxDepth+acInstanceMaxDepth {
 		if !run.exhausted {
-			run.add("bound", at, "the validation exceeds the simulator's bounded work", nil)
+			run.add("bound", at, "the validation exceeds the simulator's bounded depth", nil)
 		}
 		run.exhausted = true
 		return
@@ -483,6 +502,9 @@ func (s *acSchema) check(value any, at string, run *acRun, depth int) {
 		}
 	}
 	if s.hasEnum {
+		if !run.spend(s.enumCost) {
+			return
+		}
 		found := false
 		for _, candidate := range s.enum {
 			if acEqual(candidate, value) {
@@ -502,6 +524,9 @@ func (s *acSchema) check(value any, at string, run *acRun, depth int) {
 		}
 	}
 	if text, ok := value.(string); ok {
+		if !run.spend(len(text)/16 + 1) {
+			return
+		}
 		length := utf8.RuneCountInString(text)
 		if s.minLength != nil && length < *s.minLength {
 			run.add(fmt.Sprintf("minLength: %d", *s.minLength), at, "the string is shorter than minLength", value)
@@ -514,6 +539,9 @@ func (s *acSchema) check(value any, at string, run *acRun, depth int) {
 		}
 	}
 	if list, ok := value.([]any); ok {
+		if !run.spend(len(list)) {
+			return
+		}
 		if s.minItems != nil && len(list) < *s.minItems {
 			run.add(fmt.Sprintf("minItems: %d", *s.minItems), at, "the array has fewer items than minItems", value)
 		}
@@ -521,13 +549,17 @@ func (s *acSchema) check(value any, at string, run *acRun, depth int) {
 			run.add(fmt.Sprintf("maxItems: %d", *s.maxItems), at, "the array has more items than maxItems", value)
 		}
 		if s.uniqueItems {
-			for i := range list {
-				for j := i + 1; j < len(list); j++ {
-					if acEqual(list[i], list[j]) {
-						run.add("uniqueItems", at, fmt.Sprintf("items %d and %d are equal", i, j), value)
-						i, j = len(list), len(list)
-					}
+			seen := map[string]int{}
+			for i, item := range list {
+				key, ok := acCanonical(item, run)
+				if !ok {
+					return
 				}
+				if first, duplicate := seen[key]; duplicate {
+					run.add("uniqueItems", at, fmt.Sprintf("items %d and %d are equal", first, i), value)
+					break
+				}
+				seen[key] = i
 			}
 		}
 		if s.items != nil {
@@ -542,6 +574,9 @@ func (s *acSchema) check(value any, at string, run *acRun, depth int) {
 		}
 		if s.maxProperties != nil && len(object) > *s.maxProperties {
 			run.add(fmt.Sprintf("maxProperties: %d", *s.maxProperties), at, "the object has more properties than maxProperties", value)
+		}
+		if !run.spend(len(s.required) + len(object)) {
+			return
 		}
 		for _, name := range s.required {
 			if _, present := object[name]; !present {
@@ -629,4 +664,77 @@ func acEqual(a, b any) bool {
 		return true
 	}
 	return a == b
+}
+
+// acNodes counts the values of a parsed JSON value.
+func acNodes(value any) int {
+	total := 1
+	switch v := value.(type) {
+	case []any:
+		for _, item := range v {
+			total += acNodes(item)
+		}
+	case map[string]any:
+		for _, item := range v {
+			total += acNodes(item)
+		}
+	}
+	return total
+}
+
+// acCanonical renders a parsed JSON value so that equal values (numbers by
+// value, objects by sorted keys) give equal text, charging the run one unit
+// per node. It reports false when the validation budget is exhausted.
+func acCanonical(value any, run *acRun) (string, bool) {
+	var b strings.Builder
+	var walk func(any) bool
+	walk = func(v any) bool {
+		if !run.spend(1) {
+			return false
+		}
+		switch x := v.(type) {
+		case nil:
+			b.WriteString("null")
+		case bool:
+			b.WriteString(strconv.FormatBool(x))
+		case json.Number:
+			f, _ := acNumber(x)
+			if f == 0 {
+				f = 0
+			}
+			b.WriteString(strconv.FormatFloat(f, 'g', -1, 64))
+		case string:
+			b.WriteString(strconv.Quote(x))
+		case []any:
+			b.WriteByte('[')
+			for _, item := range x {
+				if !walk(item) {
+					return false
+				}
+				b.WriteByte(',')
+			}
+			b.WriteByte(']')
+		case map[string]any:
+			keys := make([]string, 0, len(x))
+			for key := range x {
+				keys = append(keys, key)
+			}
+			sort.Strings(keys)
+			b.WriteByte('{')
+			for _, key := range keys {
+				b.WriteString(strconv.Quote(key))
+				b.WriteByte(':')
+				if !walk(x[key]) {
+					return false
+				}
+				b.WriteByte(',')
+			}
+			b.WriteByte('}')
+		}
+		return true
+	}
+	if !walk(value) {
+		return "", false
+	}
+	return b.String(), true
 }

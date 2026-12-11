@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http/httptest"
@@ -787,4 +788,151 @@ func TestAppConfigReadsAndPolicyDecisions(t *testing.T) {
 	h.engine.cfg.AuthorizeSnapshot = nil
 	h.policy.err = errors.New("policy down")
 	expect(t, h.rest("appconfig", "GET", ids.deps(), nil), 500, "")
+}
+
+func TestAppConfigValidationWorkIsBoundedByTheStepCap(t *testing.T) {
+	h := newHarness(t, appConfig)
+	ids := acFixture(t, h, 0, 0)
+	// 40,000 numbers (about 230 KB) under 50 copies of uniqueItems used to take minutes of CPU.
+	var schema strings.Builder
+	schema.WriteString(`{"allOf":[`)
+	for i := 0; i < 50; i++ {
+		if i > 0 {
+			schema.WriteString(",")
+		}
+		schema.WriteString(`{"uniqueItems":true}`)
+	}
+	schema.WriteString(`]}`)
+	expect(t, h.rest("appconfig", "PATCH", ids.prof(), map[string]any{"Validators": []any{map[string]any{"Type": "JSON_SCHEMA", "Content": schema.String()}}}), 200, "")
+	numbers := make([]string, 40000)
+	for i := range numbers {
+		numbers[i] = fmt.Sprint(i)
+	}
+	expect(t, h.acVersion(ids, "["+strings.Join(numbers, ",")+"]", nil), 201, "")
+	start := time.Now()
+	r := h.ac("POST", ids.prof()+"/validators?configuration_version=1", nil, nil)
+	expect(t, r, 400, "BadRequestException")
+	if time.Since(start) > 5*time.Second {
+		t.Fatalf("validation took %s", time.Since(start))
+	}
+	if !strings.Contains(r.raw, `"bound"`) || r.body["Reason"] != "InvalidConfiguration" {
+		t.Fatal(r.raw)
+	}
+	start = time.Now()
+	expect(t, h.acStart(ids, "1"), 400, "BadRequestException")
+	if time.Since(start) > 5*time.Second || h.acCount("aws_appconfig_deployments") != 0 {
+		t.Fatal("a bounded start was slow or stored a deployment")
+	}
+}
+
+func TestAppConfigEveryLoopIsChargedToTheStepCap(t *testing.T) {
+	big := make([]any, 5000)
+	for i := range big {
+		big[i] = json.Number(fmt.Sprint(i))
+	}
+	long := strings.Repeat("a", 200<<10)
+	object := map[string]any{}
+	for i := 0; i < 5000; i++ {
+		object[fmt.Sprint("k", i)] = json.Number("1")
+	}
+	for name, c := range map[string]struct {
+		schema   string
+		instance any
+	}{
+		"unique": {`{"uniqueItems":true}`, big},
+		"string": {`{"minLength":1}`, long},
+		"object": {`{"required":["a"],"minProperties":1}`, object},
+		"items":  {`{"items":{"type":"integer"}}`, big},
+	} {
+		inner := c.schema
+		var all strings.Builder
+		all.WriteString(`{"allOf":[`)
+		for i := 0; i < 300; i++ {
+			if i > 0 {
+				all.WriteString(",")
+			}
+			all.WriteString(inner)
+		}
+		all.WriteString(`]}`)
+		s, err := acCompileSchema(all.String())
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		start := time.Now()
+		violations := s.validate(c.instance)
+		if time.Since(start) > 3*time.Second {
+			t.Errorf("%s took %s", name, time.Since(start))
+		}
+		bounded := false
+		for _, v := range violations {
+			bounded = bounded || v.Constraint == "bound"
+		}
+		if !bounded {
+			t.Errorf("%s: the validation was not stopped by the step cap", name)
+		}
+	}
+	// Equal values compare by value, numbers by number and objects by key.
+	s, _ := acCompileSchema(`{"uniqueItems":true}`)
+	for instance, duplicate := range map[string]bool{`[1,1.0]`: true, `[{"a":1,"b":2},{"b":2,"a":1}]`: true, `[0,-0]`: true, `[1,"1"]`: false, `[[1],[1,2]]`: false, `[null,false,true]`: false, `["a","a"]`: true} {
+		got := false
+		for _, v := range check(t, s, instance) {
+			got = got || v.Constraint == "uniqueItems"
+		}
+		if got != duplicate {
+			t.Errorf("%s: duplicate=%v want %v", instance, got, duplicate)
+		}
+	}
+}
+
+func TestAppConfigUnknownStrategyAndRaces(t *testing.T) {
+	h := newHarness(t, appConfig)
+	ids := acFixture(t, h, 10, 0)
+	expect(t, h.acVersion(ids, `{"limit":5}`, nil), 201, "")
+	missing := h.rest("appconfig", "POST", ids.deps(), map[string]any{"DeploymentStrategyId": "zzzz999", "ConfigurationProfileId": ids.profile, "ConfigurationVersion": "1"})
+	expect(t, missing, 404, "ResourceNotFoundException")
+	// Each change lands after the request validated its version and before its write transaction.
+	version := "1"
+	race := func(name string, change string, want int, code string) {
+		t.Helper()
+		var fired bool
+		h.engine.acHook = func(stage string) {
+			if stage == "validated" && !fired {
+				fired = true
+				if _, err := h.db.Exec(change); err != nil {
+					t.Fatal(name, err)
+				}
+			}
+		}
+		defer func() { h.engine.acHook = nil }()
+		r := h.acStart(ids, version)
+		expect(t, r, want, code)
+		if want != 201 && h.acCount("aws_appconfig_deployments") != 0 {
+			t.Fatalf("%s: a conflicting start stored a deployment", name)
+		}
+	}
+	race("content changed", "UPDATE aws_appconfig_versions SET content=x'7b7d'", 409, "ConflictException")
+	if _, err := h.db.Exec("UPDATE aws_appconfig_versions SET content=?", []byte(`{"limit":5}`)); err != nil {
+		t.Fatal(err)
+	}
+	race("version deleted", "DELETE FROM aws_appconfig_versions", 409, "ConflictException")
+	expect(t, h.acVersion(ids, `{"limit":5}`, nil), 201, "")
+	version = "2"
+	race("profile changed", "UPDATE aws_catalog_resources SET generation=generation+1 WHERE id='"+ids.profile+"'", 409, "ConflictException")
+	race("strategy changed", "UPDATE aws_catalog_resources SET generation=generation+1 WHERE id='"+ids.strategy+"'", 409, "ConflictException")
+	race("environment deleted", "DELETE FROM aws_catalog_resources WHERE id='"+ids.env+"'", 409, "ConflictException")
+}
+
+func TestAppConfigStopRacesWithDeletion(t *testing.T) {
+	h := newHarness(t, appConfig)
+	ids := acFixture(t, h, 10, 0)
+	expect(t, h.acVersion(ids, `{"limit":5}`, nil), 201, "")
+	expect(t, h.acStart(ids, "1"), 201, "")
+	h.engine.acHook = func(stage string) {
+		if stage == "stopping" {
+			if _, err := h.db.Exec("DELETE FROM aws_appconfig_deployments"); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	expect(t, h.rest("appconfig", "DELETE", ids.deps()+"/1", nil), 404, "ResourceNotFoundException")
 }
