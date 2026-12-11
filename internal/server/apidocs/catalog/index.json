@@ -93,7 +93,7 @@
  {
   "model": "appsync",
   "official": 74,
-  "operations": 22,
+  "operations": 31,
   "protocol": "rest-json",
   "title": "AWS AppSync"
  },

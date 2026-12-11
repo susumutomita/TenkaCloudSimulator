@@ -9834,3 +9834,51 @@ REQUIRED_SOURCE_SCOPES['DataPipelineCopyRun'] = {
     'tools/console/src/datapipeline.mjs',
     'tools/console/test/datapipeline.test.mjs',
 }
+
+BASE_MODELS.add('AppSyncResolverPath')
+BASE_INVARIANTS['AppSyncResolverPath'] = {
+    'TypeOK',
+    'ResolverOnSchemaField',
+    'ResolverHasDataSource',
+    'TemplatesWhereRequired',
+    'StatusMatchesSchema',
+    'NoStateWithoutAPI',
+    'FailedSchemaKeepsDefinition',
+    'FailedWriteFrame',
+    'ApiIsolation',
+}
+REQUIRED_MUTANTS['AppSyncResolverPath'] = {
+    'AcceptInvalidDocument',
+    'DropFieldUnderResolver',
+    'ResolverWithoutSchemaField',
+    'ResolverWithoutDataSource',
+    'DeleteDataSourceInUse',
+    'RetypeUnderBareResolver',
+    'BareResolverOnOtherSource',
+    'SuccessWithoutDefinition',
+    'KeepRowsOfDeletedApi',
+    'FailedAttemptDropsDefinition',
+    'IgnoreExplicitDeny',
+    'AcceptImplicitDeny',
+    'CommitAfterStorageFailure',
+    'DeleteEveryApi',
+}
+REQUIRED_SOURCE_SCOPES['AppSyncResolverPath'] = {
+    'internal/aws/catalog/appsync_resolver.go',
+    'internal/aws/catalog/appsync_schema.go',
+    'internal/aws/catalog/appsync_sdl.go',
+    'internal/aws/catalog/appsync_test.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/models/appsync.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/services_network.go',
+    'internal/server/web/app.js',
+    'test/e2e/appsync_resolver.py',
+    'test/e2e/catalog_fixtures/appsync.json',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'tools/console/src/appsync-resolvers.jsx',
+    'tools/console/src/appsync-resolvers.mjs',
+    'tools/console/src/catalog.jsx',
+    'tools/console/test/appsync-resolvers.test.mjs',
+}
