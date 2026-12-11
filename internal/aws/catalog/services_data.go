@@ -409,21 +409,13 @@ func backupReportPlan(input map[string]any) error {
 var storageGateway = &Service{
 	Model: "storagegateway", Title: "AWS Storage Gateway", IAMPrefix: "storagegateway", Issues: []int{279},
 	// Gateways, tapes, cached volumes and NFS file shares are rows of
-	// aws_catalog_resources written by the native handlers of
-	// storagegateway.go; these descriptions give the console and the generic
-	// tag operations the kinds the service owns.
+	// aws_catalog_resources written only by the native handlers of
+	// storagegateway.go; the generic tag operations reach them by ARN and the
+	// console's Storage Gateway panel lists them.
 	Resources: []*Resource{
 		{Kind: "tapePool", Shape: "PoolInfo", ID: "hex:8:pool-", ARN: "arn:{partition}:storagegateway:{region}:{account}:tapepool/{id}",
 			ARNMember: "PoolARN", NameMember: "PoolName", Limit: 50,
 			Generate: map[string]any{"PoolStatus": "ACTIVE", "RetentionLockType": "NONE", "RetentionLockTimeInDays": 0}},
-		{Kind: "gateway", Shape: "GatewayInfo", ID: "hex:8:sgw-", ARN: "arn:{partition}:storagegateway:{region}:{account}:gateway/{id}",
-			ARNMember: "GatewayARN", NameMember: "GatewayName", IDMember: "GatewayId", Limit: sgwGatewaysPerReg},
-		{Kind: "tape", Shape: "Tape", Summary: "TapeInfo", ID: "name", ARN: "arn:{partition}:storagegateway:{region}:{account}:tape/{id}",
-			ARNMember: "TapeARN", NameMember: "TapeBarcode", Limit: sgwTapesPerGateway},
-		{Kind: "volume", Shape: "CachediSCSIVolume", Summary: "VolumeInfo", ID: "hex:8:vol-", ARN: "arn:{partition}:storagegateway:{region}:{account}:gateway/{parent}/volume/{id}",
-			ARNMember: "VolumeARN", NameMember: "VolumeId", IDMember: "VolumeId", Limit: sgwVolumesPerGW},
-		{Kind: "fileShare", Shape: "NFSFileShareInfo", Summary: "FileShareInfo", ID: "hex:8:share-", ARN: "arn:{partition}:storagegateway:{region}:{account}:share/{id}",
-			ARNMember: "FileShareARN", NameMember: "FileShareName", IDMember: "FileShareId", Limit: sgwSharesPerGateway},
 	},
 	Ops: []Op{
 		{Name: "CreateTapePool", Kind: Create, Resource: "tapePool", Check: storageGatewayRetention},
