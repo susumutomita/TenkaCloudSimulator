@@ -13,6 +13,31 @@
     },
     "type": "object"
    },
+   "DnsOptions": {
+    "additionalProperties": false,
+    "properties": {
+     "privateDnsPreference": {
+      "enum": [
+       "VERIFIED_DOMAINS_ONLY",
+       "ALL_DOMAINS",
+       "VERIFIED_DOMAINS_AND_SPECIFIED_DOMAINS",
+       "SPECIFIED_DOMAINS_ONLY"
+      ],
+      "type": "string"
+     },
+     "privateDnsSpecifiedDomains": {
+      "items": {
+       "maxLength": 255,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
    "FixedResponseAction": {
     "additionalProperties": false,
     "properties": {
@@ -176,6 +201,82 @@
     },
     "type": "object"
    },
+   "ServiceNetworkServiceAssociationSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "arn": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     },
+     "createdAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "createdBy": {
+      "maxLength": 12,
+      "minLength": 1,
+      "type": "string"
+     },
+     "customDomainName": {
+      "maxLength": 255,
+      "minLength": 3,
+      "type": "string"
+     },
+     "dnsEntry": {
+      "$ref": "#/components/schemas/DnsEntry"
+     },
+     "id": {
+      "maxLength": 2048,
+      "minLength": 17,
+      "type": "string"
+     },
+     "serviceArn": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     },
+     "serviceId": {
+      "maxLength": 21,
+      "minLength": 21,
+      "type": "string"
+     },
+     "serviceName": {
+      "maxLength": 40,
+      "minLength": 3,
+      "type": "string"
+     },
+     "serviceNetworkArn": {
+      "maxLength": 2048,
+      "minLength": 32,
+      "type": "string"
+     },
+     "serviceNetworkId": {
+      "maxLength": 20,
+      "minLength": 20,
+      "type": "string"
+     },
+     "serviceNetworkName": {
+      "maxLength": 63,
+      "minLength": 3,
+      "type": "string"
+     },
+     "status": {
+      "enum": [
+       "CREATE_IN_PROGRESS",
+       "ACTIVE",
+       "DELETE_IN_PROGRESS",
+       "CREATE_FAILED",
+       "DELETE_FAILED"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "ServiceNetworkSummary": {
     "additionalProperties": false,
     "properties": {
@@ -216,6 +317,79 @@
      },
      "numberOfAssociatedVPCs": {
       "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "ServiceNetworkVpcAssociationSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "arn": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     },
+     "createdAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "createdBy": {
+      "maxLength": 12,
+      "minLength": 1,
+      "type": "string"
+     },
+     "dnsOptions": {
+      "$ref": "#/components/schemas/DnsOptions"
+     },
+     "id": {
+      "maxLength": 22,
+      "minLength": 22,
+      "type": "string"
+     },
+     "lastUpdatedAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "privateDnsEnabled": {
+      "type": "boolean"
+     },
+     "serviceNetworkArn": {
+      "maxLength": 2048,
+      "minLength": 32,
+      "type": "string"
+     },
+     "serviceNetworkId": {
+      "maxLength": 20,
+      "minLength": 20,
+      "type": "string"
+     },
+     "serviceNetworkName": {
+      "maxLength": 63,
+      "minLength": 3,
+      "type": "string"
+     },
+     "status": {
+      "enum": [
+       "CREATE_IN_PROGRESS",
+       "ACTIVE",
+       "UPDATE_IN_PROGRESS",
+       "DELETE_IN_PROGRESS",
+       "CREATE_FAILED",
+       "DELETE_FAILED",
+       "UPDATE_FAILED"
+      ],
+      "type": "string"
+     },
+     "vpcId": {
+      "maxLength": 50,
+      "minLength": 5,
+      "type": "string"
      }
     },
     "type": "object"
@@ -447,12 +621,232 @@
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official Amazon VPC Lattice API (2022-11-30). Every other official operation returns HTTP 501 UnknownOperationException. Service networks, services, listeners and target groups are configuration metadata: no DNS entry is assigned, no request is accepted, routed or authenticated, custom domain names and certificates are stored without checks, and no target is registered or health-checked. Listeners are HTTP or HTTPS listeners whose default action is a fixed 404 or 500 response; forward actions and TLS_PASSTHROUGH listeners are refused because target group references are not tracked. A missing port defaults to 80 for HTTP and 443 for HTTPS. Listener rules, auth and resource policies, access log subscriptions, targets and associations with VPCs, services and resource configurations return UnknownOperationException with HTTP 501, so association counts stay 0. Deleting a service also deletes its listeners. Target groups cannot be updated, and ListTargetGroups refuses vpcIdentifier and returns summaries without port, protocol, ipAddressType and vpcIdentifier, which GetTargetGroup reports inside config.",
+  "description": "Bounded simulator subset of the official Amazon VPC Lattice API (2022-11-30). Every other official operation returns HTTP 501 UnknownOperationException. Service networks, services, listeners and target groups are stored configuration. A service is ACTIVE at once and reports a DNS entry whose domainName is \u003cname\u003e-\u003cID without svc-\u003e.vpc-lattice-svcs.\u003cRegion\u003e.simulator.invalid: AWS assigns a name under on.aws with a hosted zone ID, while the simulator has no such zone, reports no hostedZoneId and registers the name nowhere. Custom domain names and certificate ARNs are stored without checks. Names follow the pattern of the model, identifiers are matched by ID or ARN only, never by name, and tag keys and values follow the documented rule (Unicode letters, digits, white space and _ . : / = + - @, no key that begins with aws:); a tag stored by an earlier version can still be removed. The quotas are the documented defaults: 50 service networks, 2,000 services and 500 target groups per Region and 2 listeners per service. A resource keeps at most 50 tags, a simulator limit below the 200 of the model. Listeners are HTTP or HTTPS listeners whose default action is a fixed response with status code 404 or 500, the only codes the API reference supports; forward actions and TLS_PASSTHROUGH listeners are refused with ValidationException because no target receives traffic. A missing port defaults to 80 for HTTP and 443 for HTTPS. Listener rules, targets, resource policies, access log subscriptions, resource configurations, resource gateways, domain verifications and the resource and VPC endpoint associations of a service network return UnknownOperationException with HTTP 501. Deleting a service also deletes its listeners and its auth policy. Target groups cannot be updated, and ListTargetGroups refuses vpcIdentifier and returns summaries without port, protocol, ipAddressType and vpcIdentifier, which GetTargetGroup reports inside config. CreateServiceNetworkServiceAssociation and CreateServiceNetworkVpcAssociation store an association that is ACTIVE at once (AWS reports CREATE_IN_PROGRESS first); the delete operations answer DELETE_IN_PROGRESS and remove it at once. The service network, the service and the association are named by ID or by an ARN of the request's Region and the simulator account; anything else is ResourceNotFoundException. A service is associated with a service network at most once, and a VPC with at most one service network per Region, as the user guide states; both repeats answer ConflictException, an error code that was not verified against AWS. A service network takes 500 service associations and 500 VPC associations, the documented default quotas; the ServiceQuotaExceededException carries no quotaCode because the simulator does not know the codes. VPC and security group IDs are stored without checking them against EC2 and security groups filter nothing. dnsOptions and privateDnsEnabled true are refused with ValidationException: they concern resource configurations, which are not simulated. A client token replays the same request for 24 hours and answers ConflictException for a different one. The list operations require the service network or the associated service or VPC as a filter (ValidationException otherwise), return associations in creation order and at most maxResults per page, or 100 without it (the simulator's choice; the model states no default). DeleteServiceNetwork and DeleteService answer ConflictException while an association names the resource, and numberOfAssociatedServices and numberOfAssociatedVPCs are counted in the transaction that changes an association. PutAuthPolicy, GetAuthPolicy and DeleteAuthPolicy keep one auth policy per service network or service; its state is Active only while the authType of the resource is AWS_IAM. A policy is at most 10 kilobytes (10,240 bytes, the documented quota) of JSON on one line. The simulator evaluates Effect, Principal (\"*\" or AWS principals), Action and Resource, and refuses with ValidationException a policy that uses Condition, NotPrincipal, NotAction, NotResource, a service or federated principal or duplicate keys, so that no stored rule is skipped. GetAuthPolicy for a resource without a policy answers ResourceNotFoundException and DeleteAuthPolicy for one succeeds; neither AWS answer was verified. DeleteAuthPolicy is accepted while authType is AWS_IAM, as the API reference describes (every request is then denied), although the user guide says such a request fails. A resource configuration identifier is ResourceNotFoundException. One local request reaches a service at /_vpc-lattice/{Region}/{VPC ID}/{service domain name}/{port}/{path}, sent with X-Simulator-Service: vpc-lattice or dummy SigV4 credentials of the vpc-lattice scope; the vpc-lattice-svcs signing name is not recognized and no signature is verified. The VPC stands for the network position of the client. The request resolves when the VPC has an association, the domain name is that of a service of the Region, the service is associated with the service network of the VPC and the service has a listener on the port; otherwise the simulator answers 404 with X-Simulator-Lattice-Reason, where AWS would not resolve the name or accept the connection. When the service network or the service uses AWS_IAM, the identity policy of the calling simulator identity must allow vpc-lattice-svcs:Invoke on \u003cservice ARN\u003e/\u003cpath without its leading slash, as sent\u003e, then the auth policy of the service network and then that of the service must allow it, each only if that resource uses AWS_IAM; a missing policy denies. A denial is 403 with X-Simulator-Lattice-Auth-Denied-Reason Identity, Network or Service, the values of the access log field, and a body in the simulator's own words. Every caller is an authenticated simulator identity, matched by a policy principal as the account, a role, a user or a role session of that name; anonymous callers, condition keys and resource tags are not represented. An HTTP listener answers with the status code of its default action, an empty body (the body AWS sends was not verified) and X-Simulator-Lattice-Listener. An HTTPS listener answers 501 because the simulator terminates no TLS. Nothing is forwarded to a target, the request body is not read, and no rule, health check, access log or metric exists. The methods are GET, HEAD, POST, PUT, PATCH, DELETE and OPTIONS; any other answers 405. ResourceNotFoundException and ConflictException carry resourceId and resourceType, and ServiceQuotaExceededException also serviceCode; resourceType is the resource type word of the ARN (authpolicy for a missing auth policy), the simulator's choice because the model does not enumerate the values. ValidationException carries reason: fieldValidationFailed for a member that fails the constraints of the model and other for every other refusal, without a fieldList.",
   "title": "Amazon VPC Lattice (simulator catalog)",
   "version": "2022-11-30"
  },
  "openapi": "3.1.0",
  "paths": {
+  "/authpolicy/{resourceIdentifier}": {
+   "delete": {
+    "operationId": "vpc-latticeDeleteAuthPolicy",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "vpc-lattice"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "resourceIdentifier",
+      "required": true,
+      "schema": {
+       "maxLength": 200,
+       "minLength": 17,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {},
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DeleteAuthPolicy",
+    "tags": [
+     "Amazon VPC Lattice"
+    ]
+   },
+   "get": {
+    "operationId": "vpc-latticeGetAuthPolicy",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "vpc-lattice"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "resourceIdentifier",
+      "required": true,
+      "schema": {
+       "maxLength": 200,
+       "minLength": 17,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "createdAt": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "lastUpdatedAt": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "policy": {
+           "maxLength": 36864,
+           "minLength": 0,
+           "type": "string"
+          },
+          "state": {
+           "enum": [
+            "Active",
+            "Inactive"
+           ],
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetAuthPolicy",
+    "tags": [
+     "Amazon VPC Lattice"
+    ]
+   },
+   "put": {
+    "operationId": "vpc-latticePutAuthPolicy",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "vpc-lattice"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "resourceIdentifier",
+      "required": true,
+      "schema": {
+       "maxLength": 200,
+       "minLength": 17,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "policy": {
+          "maxLength": 36864,
+          "minLength": 0,
+          "type": "string"
+         }
+        },
+        "required": [
+         "policy"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "policy": {
+           "maxLength": 36864,
+           "minLength": 0,
+           "type": "string"
+          },
+          "state": {
+           "enum": [
+            "Active",
+            "Inactive"
+           ],
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "PutAuthPolicy",
+    "tags": [
+     "Amazon VPC Lattice"
+    ]
+   }
+  },
   "/servicenetworks": {
    "get": {
     "operationId": "vpc-latticeListServiceNetworks",
@@ -887,6 +1281,982 @@
      }
     },
     "summary": "UpdateServiceNetwork",
+    "tags": [
+     "Amazon VPC Lattice"
+    ]
+   }
+  },
+  "/servicenetworkserviceassociations": {
+   "get": {
+    "operationId": "vpc-latticeListServiceNetworkServiceAssociations",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "vpc-lattice"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "maxResults",
+      "schema": {
+       "maximum": 100,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "nextToken",
+      "schema": {
+       "maxLength": 2048,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "serviceIdentifier",
+      "schema": {
+       "maxLength": 2048,
+       "minLength": 17,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "serviceNetworkIdentifier",
+      "schema": {
+       "maxLength": 2048,
+       "minLength": 3,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "items": {
+           "items": {
+            "$ref": "#/components/schemas/ServiceNetworkServiceAssociationSummary"
+           },
+           "type": "array"
+          },
+          "nextToken": {
+           "maxLength": 2048,
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListServiceNetworkServiceAssociations",
+    "tags": [
+     "Amazon VPC Lattice"
+    ]
+   },
+   "post": {
+    "operationId": "vpc-latticeCreateServiceNetworkServiceAssociation",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "vpc-lattice"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "clientToken": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+         },
+         "serviceIdentifier": {
+          "maxLength": 2048,
+          "minLength": 17,
+          "type": "string"
+         },
+         "serviceNetworkIdentifier": {
+          "maxLength": 2048,
+          "minLength": 3,
+          "type": "string"
+         },
+         "tags": {
+          "additionalProperties": {
+           "maxLength": 256,
+           "minLength": 0,
+           "type": "string"
+          },
+          "maxProperties": 200,
+          "minProperties": 0,
+          "type": "object"
+         }
+        },
+        "required": [
+         "serviceIdentifier",
+         "serviceNetworkIdentifier"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "arn": {
+           "maxLength": 2048,
+           "minLength": 20,
+           "type": "string"
+          },
+          "createdBy": {
+           "maxLength": 12,
+           "minLength": 1,
+           "type": "string"
+          },
+          "customDomainName": {
+           "maxLength": 255,
+           "minLength": 3,
+           "type": "string"
+          },
+          "dnsEntry": {
+           "$ref": "#/components/schemas/DnsEntry"
+          },
+          "id": {
+           "maxLength": 2048,
+           "minLength": 17,
+           "type": "string"
+          },
+          "status": {
+           "enum": [
+            "CREATE_IN_PROGRESS",
+            "ACTIVE",
+            "DELETE_IN_PROGRESS",
+            "CREATE_FAILED",
+            "DELETE_FAILED"
+           ],
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "CreateServiceNetworkServiceAssociation",
+    "tags": [
+     "Amazon VPC Lattice"
+    ]
+   }
+  },
+  "/servicenetworkserviceassociations/{serviceNetworkServiceAssociationIdentifier}": {
+   "delete": {
+    "operationId": "vpc-latticeDeleteServiceNetworkServiceAssociation",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "vpc-lattice"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "serviceNetworkServiceAssociationIdentifier",
+      "required": true,
+      "schema": {
+       "maxLength": 2048,
+       "minLength": 17,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "arn": {
+           "maxLength": 2048,
+           "minLength": 20,
+           "type": "string"
+          },
+          "id": {
+           "maxLength": 2048,
+           "minLength": 17,
+           "type": "string"
+          },
+          "status": {
+           "enum": [
+            "CREATE_IN_PROGRESS",
+            "ACTIVE",
+            "DELETE_IN_PROGRESS",
+            "CREATE_FAILED",
+            "DELETE_FAILED"
+           ],
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DeleteServiceNetworkServiceAssociation",
+    "tags": [
+     "Amazon VPC Lattice"
+    ]
+   },
+   "get": {
+    "operationId": "vpc-latticeGetServiceNetworkServiceAssociation",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "vpc-lattice"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "serviceNetworkServiceAssociationIdentifier",
+      "required": true,
+      "schema": {
+       "maxLength": 2048,
+       "minLength": 17,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "arn": {
+           "maxLength": 2048,
+           "minLength": 20,
+           "type": "string"
+          },
+          "createdAt": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "createdBy": {
+           "maxLength": 12,
+           "minLength": 1,
+           "type": "string"
+          },
+          "customDomainName": {
+           "maxLength": 255,
+           "minLength": 3,
+           "type": "string"
+          },
+          "dnsEntry": {
+           "$ref": "#/components/schemas/DnsEntry"
+          },
+          "failureCode": {
+           "type": "string"
+          },
+          "failureMessage": {
+           "type": "string"
+          },
+          "id": {
+           "maxLength": 2048,
+           "minLength": 17,
+           "type": "string"
+          },
+          "serviceArn": {
+           "maxLength": 2048,
+           "minLength": 20,
+           "type": "string"
+          },
+          "serviceId": {
+           "maxLength": 21,
+           "minLength": 21,
+           "type": "string"
+          },
+          "serviceName": {
+           "maxLength": 40,
+           "minLength": 3,
+           "type": "string"
+          },
+          "serviceNetworkArn": {
+           "maxLength": 2048,
+           "minLength": 32,
+           "type": "string"
+          },
+          "serviceNetworkId": {
+           "maxLength": 20,
+           "minLength": 20,
+           "type": "string"
+          },
+          "serviceNetworkName": {
+           "maxLength": 63,
+           "minLength": 3,
+           "type": "string"
+          },
+          "status": {
+           "enum": [
+            "CREATE_IN_PROGRESS",
+            "ACTIVE",
+            "DELETE_IN_PROGRESS",
+            "CREATE_FAILED",
+            "DELETE_FAILED"
+           ],
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetServiceNetworkServiceAssociation",
+    "tags": [
+     "Amazon VPC Lattice"
+    ]
+   }
+  },
+  "/servicenetworkvpcassociations": {
+   "get": {
+    "operationId": "vpc-latticeListServiceNetworkVpcAssociations",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "vpc-lattice"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "maxResults",
+      "schema": {
+       "maximum": 100,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "nextToken",
+      "schema": {
+       "maxLength": 2048,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "serviceNetworkIdentifier",
+      "schema": {
+       "maxLength": 2048,
+       "minLength": 3,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "vpcIdentifier",
+      "schema": {
+       "maxLength": 50,
+       "minLength": 5,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "items": {
+           "items": {
+            "$ref": "#/components/schemas/ServiceNetworkVpcAssociationSummary"
+           },
+           "type": "array"
+          },
+          "nextToken": {
+           "maxLength": 2048,
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListServiceNetworkVpcAssociations",
+    "tags": [
+     "Amazon VPC Lattice"
+    ]
+   },
+   "post": {
+    "operationId": "vpc-latticeCreateServiceNetworkVpcAssociation",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "vpc-lattice"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "clientToken": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+         },
+         "dnsOptions": {
+          "$ref": "#/components/schemas/DnsOptions"
+         },
+         "privateDnsEnabled": {
+          "type": "boolean"
+         },
+         "securityGroupIds": {
+          "items": {
+           "maxLength": 200,
+           "minLength": 5,
+           "type": "string"
+          },
+          "maxItems": 5,
+          "minItems": 0,
+          "type": "array"
+         },
+         "serviceNetworkIdentifier": {
+          "maxLength": 2048,
+          "minLength": 3,
+          "type": "string"
+         },
+         "tags": {
+          "additionalProperties": {
+           "maxLength": 256,
+           "minLength": 0,
+           "type": "string"
+          },
+          "maxProperties": 200,
+          "minProperties": 0,
+          "type": "object"
+         },
+         "vpcIdentifier": {
+          "maxLength": 50,
+          "minLength": 5,
+          "type": "string"
+         }
+        },
+        "required": [
+         "serviceNetworkIdentifier",
+         "vpcIdentifier"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "arn": {
+           "maxLength": 2048,
+           "minLength": 20,
+           "type": "string"
+          },
+          "createdBy": {
+           "maxLength": 12,
+           "minLength": 1,
+           "type": "string"
+          },
+          "dnsOptions": {
+           "$ref": "#/components/schemas/DnsOptions"
+          },
+          "id": {
+           "maxLength": 22,
+           "minLength": 22,
+           "type": "string"
+          },
+          "privateDnsEnabled": {
+           "type": "boolean"
+          },
+          "securityGroupIds": {
+           "items": {
+            "maxLength": 200,
+            "minLength": 5,
+            "type": "string"
+           },
+           "type": "array"
+          },
+          "status": {
+           "enum": [
+            "CREATE_IN_PROGRESS",
+            "ACTIVE",
+            "UPDATE_IN_PROGRESS",
+            "DELETE_IN_PROGRESS",
+            "CREATE_FAILED",
+            "DELETE_FAILED",
+            "UPDATE_FAILED"
+           ],
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "CreateServiceNetworkVpcAssociation",
+    "tags": [
+     "Amazon VPC Lattice"
+    ]
+   }
+  },
+  "/servicenetworkvpcassociations/{serviceNetworkVpcAssociationIdentifier}": {
+   "delete": {
+    "operationId": "vpc-latticeDeleteServiceNetworkVpcAssociation",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "vpc-lattice"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "serviceNetworkVpcAssociationIdentifier",
+      "required": true,
+      "schema": {
+       "maxLength": 2048,
+       "minLength": 17,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "arn": {
+           "maxLength": 2048,
+           "minLength": 20,
+           "type": "string"
+          },
+          "id": {
+           "maxLength": 22,
+           "minLength": 22,
+           "type": "string"
+          },
+          "status": {
+           "enum": [
+            "CREATE_IN_PROGRESS",
+            "ACTIVE",
+            "UPDATE_IN_PROGRESS",
+            "DELETE_IN_PROGRESS",
+            "CREATE_FAILED",
+            "DELETE_FAILED",
+            "UPDATE_FAILED"
+           ],
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DeleteServiceNetworkVpcAssociation",
+    "tags": [
+     "Amazon VPC Lattice"
+    ]
+   },
+   "get": {
+    "operationId": "vpc-latticeGetServiceNetworkVpcAssociation",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "vpc-lattice"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "serviceNetworkVpcAssociationIdentifier",
+      "required": true,
+      "schema": {
+       "maxLength": 2048,
+       "minLength": 17,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "arn": {
+           "maxLength": 2048,
+           "minLength": 20,
+           "type": "string"
+          },
+          "createdAt": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "createdBy": {
+           "maxLength": 12,
+           "minLength": 1,
+           "type": "string"
+          },
+          "dnsOptions": {
+           "$ref": "#/components/schemas/DnsOptions"
+          },
+          "failureCode": {
+           "type": "string"
+          },
+          "failureMessage": {
+           "type": "string"
+          },
+          "id": {
+           "maxLength": 22,
+           "minLength": 22,
+           "type": "string"
+          },
+          "lastUpdatedAt": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "privateDnsEnabled": {
+           "type": "boolean"
+          },
+          "securityGroupIds": {
+           "items": {
+            "maxLength": 200,
+            "minLength": 5,
+            "type": "string"
+           },
+           "type": "array"
+          },
+          "serviceNetworkArn": {
+           "maxLength": 2048,
+           "minLength": 32,
+           "type": "string"
+          },
+          "serviceNetworkId": {
+           "maxLength": 20,
+           "minLength": 20,
+           "type": "string"
+          },
+          "serviceNetworkName": {
+           "maxLength": 63,
+           "minLength": 3,
+           "type": "string"
+          },
+          "status": {
+           "enum": [
+            "CREATE_IN_PROGRESS",
+            "ACTIVE",
+            "UPDATE_IN_PROGRESS",
+            "DELETE_IN_PROGRESS",
+            "CREATE_FAILED",
+            "DELETE_FAILED",
+            "UPDATE_FAILED"
+           ],
+           "type": "string"
+          },
+          "vpcId": {
+           "maxLength": 50,
+           "minLength": 5,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetServiceNetworkVpcAssociation",
+    "tags": [
+     "Amazon VPC Lattice"
+    ]
+   },
+   "patch": {
+    "operationId": "vpc-latticeUpdateServiceNetworkVpcAssociation",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "vpc-lattice"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "serviceNetworkVpcAssociationIdentifier",
+      "required": true,
+      "schema": {
+       "maxLength": 2048,
+       "minLength": 17,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "securityGroupIds": {
+          "items": {
+           "maxLength": 200,
+           "minLength": 5,
+           "type": "string"
+          },
+          "maxItems": 5,
+          "minItems": 1,
+          "type": "array"
+         }
+        },
+        "required": [
+         "securityGroupIds"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "arn": {
+           "maxLength": 2048,
+           "minLength": 20,
+           "type": "string"
+          },
+          "createdBy": {
+           "maxLength": 12,
+           "minLength": 1,
+           "type": "string"
+          },
+          "id": {
+           "maxLength": 22,
+           "minLength": 22,
+           "type": "string"
+          },
+          "securityGroupIds": {
+           "items": {
+            "maxLength": 200,
+            "minLength": 5,
+            "type": "string"
+           },
+           "type": "array"
+          },
+          "status": {
+           "enum": [
+            "CREATE_IN_PROGRESS",
+            "ACTIVE",
+            "UPDATE_IN_PROGRESS",
+            "DELETE_IN_PROGRESS",
+            "CREATE_FAILED",
+            "DELETE_FAILED",
+            "UPDATE_FAILED"
+           ],
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "UpdateServiceNetworkVpcAssociation",
     "tags": [
      "Amazon VPC Lattice"
     ]
@@ -2593,7 +3963,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official Amazon VPC Lattice API (2022-11-30). Every other official operation returns HTTP 501 UnknownOperationException. Service networks, services, listeners and target groups are configuration metadata: no DNS entry is assigned, no request is accepted, routed or authenticated, custom domain names and certificates are stored without checks, and no target is registered or health-checked. Listeners are HTTP or HTTPS listeners whose default action is a fixed 404 or 500 response; forward actions and TLS_PASSTHROUGH listeners are refused because target group references are not tracked. A missing port defaults to 80 for HTTP and 443 for HTTPS. Listener rules, auth and resource policies, access log subscriptions, targets and associations with VPCs, services and resource configurations return UnknownOperationException with HTTP 501, so association counts stay 0. Deleting a service also deletes its listeners. Target groups cannot be updated, and ListTargetGroups refuses vpcIdentifier and returns summaries without port, protocol, ipAddressType and vpcIdentifier, which GetTargetGroup reports inside config.",
+   "description": "Bounded simulator subset of the official Amazon VPC Lattice API (2022-11-30). Every other official operation returns HTTP 501 UnknownOperationException. Service networks, services, listeners and target groups are stored configuration. A service is ACTIVE at once and reports a DNS entry whose domainName is \u003cname\u003e-\u003cID without svc-\u003e.vpc-lattice-svcs.\u003cRegion\u003e.simulator.invalid: AWS assigns a name under on.aws with a hosted zone ID, while the simulator has no such zone, reports no hostedZoneId and registers the name nowhere. Custom domain names and certificate ARNs are stored without checks. Names follow the pattern of the model, identifiers are matched by ID or ARN only, never by name, and tag keys and values follow the documented rule (Unicode letters, digits, white space and _ . : / = + - @, no key that begins with aws:); a tag stored by an earlier version can still be removed. The quotas are the documented defaults: 50 service networks, 2,000 services and 500 target groups per Region and 2 listeners per service. A resource keeps at most 50 tags, a simulator limit below the 200 of the model. Listeners are HTTP or HTTPS listeners whose default action is a fixed response with status code 404 or 500, the only codes the API reference supports; forward actions and TLS_PASSTHROUGH listeners are refused with ValidationException because no target receives traffic. A missing port defaults to 80 for HTTP and 443 for HTTPS. Listener rules, targets, resource policies, access log subscriptions, resource configurations, resource gateways, domain verifications and the resource and VPC endpoint associations of a service network return UnknownOperationException with HTTP 501. Deleting a service also deletes its listeners and its auth policy. Target groups cannot be updated, and ListTargetGroups refuses vpcIdentifier and returns summaries without port, protocol, ipAddressType and vpcIdentifier, which GetTargetGroup reports inside config. CreateServiceNetworkServiceAssociation and CreateServiceNetworkVpcAssociation store an association that is ACTIVE at once (AWS reports CREATE_IN_PROGRESS first); the delete operations answer DELETE_IN_PROGRESS and remove it at once. The service network, the service and the association are named by ID or by an ARN of the request's Region and the simulator account; anything else is ResourceNotFoundException. A service is associated with a service network at most once, and a VPC with at most one service network per Region, as the user guide states; both repeats answer ConflictException, an error code that was not verified against AWS. A service network takes 500 service associations and 500 VPC associations, the documented default quotas; the ServiceQuotaExceededException carries no quotaCode because the simulator does not know the codes. VPC and security group IDs are stored without checking them against EC2 and security groups filter nothing. dnsOptions and privateDnsEnabled true are refused with ValidationException: they concern resource configurations, which are not simulated. A client token replays the same request for 24 hours and answers ConflictException for a different one. The list operations require the service network or the associated service or VPC as a filter (ValidationException otherwise), return associations in creation order and at most maxResults per page, or 100 without it (the simulator's choice; the model states no default). DeleteServiceNetwork and DeleteService answer ConflictException while an association names the resource, and numberOfAssociatedServices and numberOfAssociatedVPCs are counted in the transaction that changes an association. PutAuthPolicy, GetAuthPolicy and DeleteAuthPolicy keep one auth policy per service network or service; its state is Active only while the authType of the resource is AWS_IAM. A policy is at most 10 kilobytes (10,240 bytes, the documented quota) of JSON on one line. The simulator evaluates Effect, Principal (\"*\" or AWS principals), Action and Resource, and refuses with ValidationException a policy that uses Condition, NotPrincipal, NotAction, NotResource, a service or federated principal or duplicate keys, so that no stored rule is skipped. GetAuthPolicy for a resource without a policy answers ResourceNotFoundException and DeleteAuthPolicy for one succeeds; neither AWS answer was verified. DeleteAuthPolicy is accepted while authType is AWS_IAM, as the API reference describes (every request is then denied), although the user guide says such a request fails. A resource configuration identifier is ResourceNotFoundException. One local request reaches a service at /_vpc-lattice/{Region}/{VPC ID}/{service domain name}/{port}/{path}, sent with X-Simulator-Service: vpc-lattice or dummy SigV4 credentials of the vpc-lattice scope; the vpc-lattice-svcs signing name is not recognized and no signature is verified. The VPC stands for the network position of the client. The request resolves when the VPC has an association, the domain name is that of a service of the Region, the service is associated with the service network of the VPC and the service has a listener on the port; otherwise the simulator answers 404 with X-Simulator-Lattice-Reason, where AWS would not resolve the name or accept the connection. When the service network or the service uses AWS_IAM, the identity policy of the calling simulator identity must allow vpc-lattice-svcs:Invoke on \u003cservice ARN\u003e/\u003cpath without its leading slash, as sent\u003e, then the auth policy of the service network and then that of the service must allow it, each only if that resource uses AWS_IAM; a missing policy denies. A denial is 403 with X-Simulator-Lattice-Auth-Denied-Reason Identity, Network or Service, the values of the access log field, and a body in the simulator's own words. Every caller is an authenticated simulator identity, matched by a policy principal as the account, a role, a user or a role session of that name; anonymous callers, condition keys and resource tags are not represented. An HTTP listener answers with the status code of its default action, an empty body (the body AWS sends was not verified) and X-Simulator-Lattice-Listener. An HTTPS listener answers 501 because the simulator terminates no TLS. Nothing is forwarded to a target, the request body is not read, and no rule, health check, access log or metric exists. The methods are GET, HEAD, POST, PUT, PATCH, DELETE and OPTIONS; any other answers 405. ResourceNotFoundException and ConflictException carry resourceId and resourceType, and ServiceQuotaExceededException also serviceCode; resourceType is the resource type word of the ARN (authpolicy for a missing auth policy), the simulator's choice because the model does not enumerate the values. ValidationException carries reason: fieldValidationFailed for a member that fails the constraints of the model and other for every other refusal, without a fieldList.",
    "name": "Amazon VPC Lattice"
   }
  ],

@@ -634,7 +634,7 @@ func credentialService(r *http.Request) string {
 
 // ServeHTTP decodes, authorizes, executes and encodes one catalog request.
 func (e *Engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if e.serveKinesisVideoMedia(w, r) || e.serveCloudSearchDomain(w, r) {
+	if e.serveKinesisVideoMedia(w, r) || e.serveCloudSearchDomain(w, r) || e.serveLatticeTraffic(w, r) {
 		return
 	}
 	if b := e.queryBinding(r); b != nil {
@@ -728,6 +728,13 @@ func (e *Engine) run(w http.ResponseWriter, r *http.Request, b *binding, op *Op,
 	output, err := q.execute()
 	if err == nil && q.useErr != nil {
 		err = q.useErr
+	}
+	if b.spec.Model == latticeModel {
+		if err != nil {
+			err = q.latticeFault(err)
+		} else {
+			q.latticeOutput(output)
+		}
 	}
 	if err != nil {
 		if b.spec.Model == "billingconductor" && q.writeConductorFault(err) {
