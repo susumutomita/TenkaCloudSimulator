@@ -154,6 +154,7 @@ def main(selected=None):
     borrowed = [f for f in fixtures if 'model' in json.loads(f.read_text())]
     metered = [f for f in fixtures if f.stem in ('ce', 'billingconductor')]
     savings = [f for f in fixtures if f.stem == 'savingsplans']
+    guru = [f for f in fixtures if f.stem == 'devops-guru']
     wizard = [f for f in fixtures if f.stem == 'launch-wizard']
     controls = [f for f in fixtures if f.stem in ('controltower', 'controlcatalog')]
     health = [f for f in fixtures if f.stem == 'health']
@@ -163,7 +164,7 @@ def main(selected=None):
     # of its own team, which the Organizations and Shield fixtures also create.
     firewall = [f for f in fixtures if f.stem == 'fms']
     artifact = [f for f in fixtures if f.stem == 'artifact']
-    own = [f for f in fixtures if f not in borrowed and f not in metered and f not in savings and f not in wizard and f not in controls and f not in health and f not in advisor and f not in optimizer and f not in firewall and f not in artifact]
+    own = [f for f in fixtures if f not in borrowed and f not in metered and f not in savings and f not in wizard and f not in controls and f not in health and f not in advisor and f not in optimizer and f not in firewall and f not in artifact and f not in guru]
     if firewall:
         run_group(firewall)
     if metered:
@@ -174,6 +175,10 @@ def main(selected=None):
         from savings_plans import offerings_flags
         with offerings_flags() as flags:
             run_group(savings, flags)
+    if guru:
+        from devops_guru import insights_flags
+        with insights_flags() as flags:
+            run_group(guru, flags)
     if wizard:
         from launch_wizard import workloads_flags
         with workloads_flags() as flags:

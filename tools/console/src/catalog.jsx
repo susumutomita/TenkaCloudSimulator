@@ -39,6 +39,8 @@ import EmrClusters from './emr-clusters.jsx';
 import {emrOperations} from './emr-clusters.mjs';
 import DataPipelinePanel from './datapipeline.jsx';
 import SMSMessaging from './sms-messaging.jsx';
+import DevOpsGuruPanel from './devops-guru.jsx';
+import {devopsGuruPanel} from './devops-guru.mjs';
 import ResourceSearch from './resource-explorer-search.jsx';
 import MQBrokers from './mq-brokers.jsx';
 import ElastiCacheCaches from './elasticache-caches.jsx';
@@ -1077,7 +1079,8 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
     <LightsailRecords key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> : service.model==='mq' && service.operations.includes('ListBrokers') ?
     <MQBrokers key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> : service.model==='datapipeline' && service.operations.includes('ListPipelines') ?
     <DataPipelinePanel key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> : flinkPanel(service) ?
-    <FlinkApplications key={region} region={region} request={request} t={t}/> :
+    <FlinkApplications key={region} region={region} request={request} t={t}/> : devopsGuruPanel(service) ?
+    <DevOpsGuruPanel key={region} region={region} request={request}/> :
     service.model==='notifications' && ['ListNotificationConfigurations','ListEventRules','ListChannels','ListNotificationEvents','GetNotificationEvent'].every(op=>service.operations.includes(op)) ?
     <UserNotifications key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> :
     service.model==='datasync' && ['ListLocations','ListTasks','ListTaskExecutions','DescribeTaskExecution'].every(op=>service.operations.includes(op)) ?
