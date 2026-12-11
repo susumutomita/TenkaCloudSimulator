@@ -39312,12 +39312,12 @@
       "format": "esm"
     },
     "src/identitycenter-assignments.mjs": {
-      "bytes": 7757,
+      "bytes": 7974,
       "imports": [],
       "format": "esm"
     },
     "src/identitycenter-assignments.jsx": {
-      "bytes": 7629,
+      "bytes": 7668,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -47367,10 +47367,10 @@
           "bytesInOutput": 1588
         },
         "src/identitycenter-assignments.jsx": {
-          "bytesInOutput": 6916
+          "bytesInOutput": 6957
         },
         "src/identitycenter-assignments.mjs": {
-          "bytesInOutput": 3879
+          "bytesInOutput": 3914
         },
         "src/sagemaker-studio.jsx": {
           "bytesInOutput": 3908
@@ -47664,7 +47664,7 @@
           "bytesInOutput": 10104
         }
       },
-      "bytes": 3743315
+      "bytes": 3743391
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

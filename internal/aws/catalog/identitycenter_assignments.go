@@ -3,6 +3,7 @@ package catalog
 import (
 	"database/sql"
 	"errors"
+	"fmt"
 	"strconv"
 	"time"
 )
@@ -463,7 +464,9 @@ func ssoListAssignments(q *request) (map[string]any, error) {
 		bind := func(clause string, value any) {
 			query += " AND " + clause
 			args = append(args, value)
-			scopeKey += "\x00" + clause + "\x00" + dataText(value)
+			// Every bound value, the permission set's sequence number
+			// included, is part of the token's scope.
+			scopeKey += "\x00" + clause + "\x00" + fmt.Sprint(value)
 		}
 		selected, order := "a.account, p.arn, a.principal_type, a.principal_id, a.seq", "a.seq"
 		switch name {

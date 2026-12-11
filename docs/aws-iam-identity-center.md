@@ -50,7 +50,7 @@ All refusals answer HTTP 400 and change nothing. The API reference lists HTTP 40
 
 | Condition | Code | Source |
 | --- | --- | --- |
-| TargetId or AccountId is not the simulator account | ValidationException | Simulator rule: it holds one account. Accounts of the simulated AWS Organizations service are not accepted as targets. What AWS answers for an account outside the organization was not verified. |
+| The `TargetId` member (CreateAccountAssignment, DeleteAccountAssignment) or the `AccountId` member (ListAccountAssignments, ListPermissionSetsProvisionedToAccount) is not the simulator account | ValidationException | Simulator rule: it holds one account. Accounts of the simulated AWS Organizations service are not accepted as targets. What AWS answers for an account outside the organization was not verified. `Filter.AccountId` of ListAccountAssignmentsForPrincipal is not refused: another account selects nothing, and the answer is HTTP 200 with an empty list. |
 | Instance, permission set or request not found; permission set of another instance; instance of another Region | ResourceNotFoundException | Modeled error. |
 | Creating an assignment that exists, or one whose creation or deletion is in progress; deleting one whose creation or deletion is in progress | ConflictException | The code is the simulator's choice. The reference describes ConflictException as a conflict with a previous write that has not propagated; it does not say what a repeated CreateAccountAssignment returns. |
 | Deleting an assignment that does not exist | ResourceNotFoundException | Simulator's choice; not stated in the reference. |
@@ -58,13 +58,14 @@ All refusals answer HTTP 400 and change nothing. The API reference lists HTTP 40
 | More than 1,000 assignments in the instance | ServiceQuotaExceededException | Simulator limit. AWS documents no assignment quota. |
 | DeletePermissionSet while the permission set has an assignment, including one being created or deleted | ConflictException | Simulator's choice of code; the reference does not state this case. |
 | `ProvisioningStatus` on the two provisioned-list operations | ValidationException | The simulator creates no IAM role and records no provisioned version, so it cannot tell LATEST_PERMISSION_SET_PROVISIONED from LATEST_PERMISSION_SET_NOT_PROVISIONED. |
-| NextToken not returned by the same operation for the same parameters | ValidationException | |
+| NextToken not returned by the same operation for the same parameters (instance, permission set, account, principal type and identifier, `Filter`) | ValidationException | |
 
 ## Limits
 
 - `PrincipalId` must match the official pattern. It is compared exactly as sent and is not checked against any user or group, because no identity store exists.
 - Lists return creation order. `MaxResults` is 1 to 100 as modeled; without it a page holds 100, which is the simulator's choice.
 - A request's status can be read for 24 hours of the engine clock after the request, and only while it is among the newest 1,000 requests of its instance (creations and deletions counted together). Both bounds are the simulator's choice; AWS documents no retention. Older records answer `ResourceNotFoundException`, are left out of the lists, and are removed by the next assignment write. Assignments are not affected.
+- Tag keys and values are checked against the pinned model's TagKey and TagValue patterns and lengths only. That pattern has no rule against the `aws:` prefix, so `TagResource` accepts a key such as `aws:x`; whether AWS refuses it for this service was not verified.
 - 100 permission sets per instance is the catalog's limit. The documented AWS quotas ("Quotas and limits in IAM Identity Center", AWS account quotas) are 3,500 permission sets in IAM Identity Center and 500 provisioned permission sets per AWS account, so the second can never be reached here.
 - "Provisioned" means only that a listed assignment exists. `ProvisionPermissionSet`, `DescribePermissionSetProvisioningStatus` and `ListPermissionSetProvisioningStatus` answer 501, as do inline, AWS managed and customer managed policies, permissions boundaries, applications and their assignments, trusted token issuers and access control attributes.
 - Dependencies: none is required. Optional and not connected: AWS Organizations accounts as targets, IAM roles in the target account, and an identity store for principals.

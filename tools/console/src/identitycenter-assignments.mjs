@@ -90,6 +90,10 @@ export function createAssignments({request, region, notify = () => {}}) {
       apply(result);
     } catch (error) {
       if (active[section] !== controller) return;
+      // A failed load shows its error and none of the rows it was meant to
+      // replace, so stale rows never stand for the current state.
+      target.items = [];
+      if ('more' in target) target.more = false;
       target.error = error.message;
     }
     delete active[section];

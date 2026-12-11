@@ -1441,7 +1441,7 @@
       "description": "Projected official output shape."
      },
      "400": {
-      "description": "Modeled IAM Identity Center exception in __type, including AccessDeniedException from local identity policy evaluation: the API reference lists HTTP 400 for it."
+      "description": "Modeled exception in __type, including AccessDeniedException from local identity policy evaluation."
      },
      "501": {
       "description": "Official operation not implemented by the simulator."

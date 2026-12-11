@@ -295,3 +295,26 @@ test('closing the panel aborts what is in flight and applies nothing afterwards'
   await Promise.all([step, writing]);
   assert.deepEqual([store.state.assignments.items, store.state.write.success, notified], [[], '', before]);
 });
+
+test('a failed refresh shows its error and no rows of the previous load in each list', async () => {
+  const io = transport();
+  const store = createAssignments({request: io.request, region: 'us-east-1'});
+  await ready(io, store);
+  let step = store.selectSet(ADMIN);
+  io.answer('ListAccountAssignments', {AccountAssignments: [row(1)], NextToken: 'n1'});
+  await step;
+  step = store.refresh();
+  io.answer('ListAccountAssignmentCreationStatus', {AccountAssignmentsCreationStatus: [{RequestId: 'c1', Status: 'SUCCEEDED', CreatedDate: 1}]});
+  io.answer('ListAccountAssignmentDeletionStatus', {AccountAssignmentsDeletionStatus: [{RequestId: 'd1', Status: 'IN_PROGRESS', CreatedDate: 2}]});
+  io.answer('ListAccountAssignments', {AccountAssignments: [row(1)], NextToken: 'n1'});
+  await step;
+  assert.deepEqual([store.state.creations.items.length, store.state.deletions.items.length, store.state.assignments.items.length], [1, 1, 1]);
+  step = store.refresh();
+  io.answer('ListAccountAssignmentCreationStatus', {Message: 'creations failed'}, 500);
+  io.answer('ListAccountAssignmentDeletionStatus', '<html>Bad Gateway</html>', 502);
+  io.answer('ListAccountAssignments', {Message: 'list failed'}, 500);
+  await step;
+  const {assignments, creations, deletions} = store.state;
+  assert.deepEqual([creations.error, deletions.error, assignments.error], ['creations failed', 'HTTP 502', 'list failed']);
+  assert.deepEqual([creations.items, deletions.items, assignments.items, assignments.more], [[], [], [], false]);
+});

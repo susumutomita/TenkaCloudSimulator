@@ -1042,11 +1042,6 @@ func (b *binding) status(code, kind string) int {
 	if code == "AccessDeniedException" && accessDeniedIsBadRequest(b.spec.Model) {
 		return http.StatusBadRequest
 	}
-	// The IAM Identity Center API reference documents AccessDeniedException as
-	// HTTP 400 in the Errors section of every operation.
-	if b.spec.Model == ssoModel && code == "AccessDeniedException" {
-		return http.StatusBadRequest
-	}
 	// The Cloud Control API documents this named exception as HTTP 500.
 	if b.spec.Model == "cloudcontrol" && code == "ConcurrentModificationException" {
 		return http.StatusInternalServerError
@@ -1068,7 +1063,9 @@ func (b *binding) status(code, kind string) int {
 // its denial status from status too, so the two cannot differ.
 func accessDeniedIsBadRequest(model string) bool {
 	switch model {
-	case "service-quotas", "organizations", "lightsail", arcClusterModel:
+	// The IAM Identity Center API reference documents AccessDeniedException
+	// as HTTP 400 in the Errors section of every operation.
+	case "service-quotas", "organizations", "lightsail", arcClusterModel, ssoModel:
 		return true
 	}
 	return false

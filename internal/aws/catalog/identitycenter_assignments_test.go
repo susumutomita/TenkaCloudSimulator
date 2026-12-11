@@ -1160,3 +1160,65 @@ func TestIdentityCenterServedReferenceMatchesTheDeniedStatus(t *testing.T) {
 		t.Fatalf("the wire answered %d, which the reference does not document", denied.status)
 	}
 }
+
+// A NextToken is bound to every parameter that selects the listed rows: a
+// token sent with another permission set, principal or filter is refused,
+// never read as a position in a different list.
+func TestIdentityCenterTokensAreBoundToEveryListParameter(t *testing.T) {
+	l := newSSOLab(t)
+	instance, sets := l.instance("Admin", "Audit")
+	for i := 1; i < 4; i++ {
+		l.assign(instance, sets[0], "USER", principal(i))
+		l.assign(instance, sets[1], "USER", principal(i))
+	}
+	l.assign(instance, sets[0], "GROUP", principal(1))
+	var instanceSeq, setSeq int64
+	_ = l.db.QueryRow("SELECT seq FROM aws_catalog_resources WHERE arn=?", instance).Scan(&instanceSeq)
+	for i, set := range sets {
+		_ = l.db.QueryRow("SELECT seq FROM aws_catalog_resources WHERE arn=?", set).Scan(&setSeq)
+		// A second account per permission set gives the account list a page.
+		inject(t, l.db, fmt.Sprintf("INSERT INTO aws_sso_assignments(instance, permission_set, account, principal_type, principal_id, seq, active_ms) VALUES(%d,%d,'111111111111','USER','%s',%d,0)", instanceSeq, setSeq, principal(1), 900001+i))
+	}
+	l.advance(2 * time.Second)
+	l.ok("DeleteAccountAssignment", assignment(instance, sets[1], "USER", principal(3)))
+	l.ok("DeleteAccountAssignment", assignment(instance, sets[0], "USER", principal(3)))
+	forPrincipal := func(kind, id string, filter any) map[string]any {
+		input := map[string]any{"InstanceArn": instance, "PrincipalType": kind, "PrincipalId": id}
+		if filter != nil {
+			input["Filter"] = filter
+		}
+		return input
+	}
+	cases := []struct {
+		op           string
+		from, others []map[string]any
+	}{
+		{"ListAccountAssignments", []map[string]any{{"InstanceArn": instance, "AccountId": ssoAccount, "PermissionSetArn": sets[0]}},
+			[]map[string]any{{"InstanceArn": instance, "AccountId": ssoAccount, "PermissionSetArn": sets[1]}}},
+		{"ListAccountsForProvisionedPermissionSet", []map[string]any{{"InstanceArn": instance, "PermissionSetArn": sets[0]}},
+			[]map[string]any{{"InstanceArn": instance, "PermissionSetArn": sets[1]}}},
+		{"ListAccountAssignmentsForPrincipal", []map[string]any{forPrincipal("USER", principal(1), nil)},
+			[]map[string]any{forPrincipal("USER", principal(2), nil), forPrincipal("GROUP", principal(1), nil), forPrincipal("USER", principal(1), map[string]any{"AccountId": ssoAccount})}},
+		{"ListAccountAssignmentCreationStatus", []map[string]any{{"InstanceArn": instance}},
+			[]map[string]any{{"InstanceArn": instance, "Filter": map[string]any{"Status": "SUCCEEDED"}}}},
+		{"ListAccountAssignmentDeletionStatus", []map[string]any{{"InstanceArn": instance, "Filter": map[string]any{"Status": "IN_PROGRESS"}}},
+			[]map[string]any{{"InstanceArn": instance}}},
+	}
+	for _, c := range cases {
+		input := c.from[0]
+		input["MaxResults"] = 1
+		token, ok := l.ok(c.op, input)["NextToken"].(string)
+		if !ok {
+			t.Fatalf("%s %v returned no token", c.op, input)
+		}
+		// The token continues its own list.
+		input["NextToken"] = token
+		l.ok(c.op, input)
+		for _, other := range c.others {
+			other["MaxResults"] = 1
+			l.ok(c.op, other)
+			other["NextToken"] = token
+			l.unchanged(400, "ValidationException", c.op, other)
+		}
+	}
+}

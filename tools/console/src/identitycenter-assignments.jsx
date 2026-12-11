@@ -28,13 +28,13 @@ export default function IdentityCenterAssignments({region, request}) {
   const s = store.current.state;
   const option = (value, label) => value ? {value, label: label || value} : null;
   const short = arn => arn.slice(arn.lastIndexOf('/') + 1);
-  const requests = (title, list) => <Table variant="embedded" header={<Header variant="h3" counter={'(' + list.items.length + ')'}>{title}</Header>}
+  const requests = (title, list) => <SpaceBetween size="xs">{list.error && <Alert type="error">{list.error}</Alert>}<Table variant="embedded" header={<Header variant="h3" counter={'(' + list.items.length + ')'}>{title}</Header>}
     loading={list.loading} loadingText={t('Loading', '読み込み中')} items={list.items} trackBy="RequestId"
-    empty={list.error ? <Alert type="error">{list.error}</Alert> : <Box textAlign="center">{t('No requests', 'リクエストはありません')}</Box>}
+    empty={<Box textAlign="center">{t('No requests', 'リクエストはありません')}</Box>}
     columnDefinitions={[
       {id: 'id', header: t('Request ID', 'リクエスト ID'), cell: item => item.RequestId, minWidth: 300},
       {id: 'status', header: t('Status', '状態'), cell: item => item.Status, minWidth: 140},
-      {id: 'created', header: t('Created', '作成日時'), cell: item => createdAt(item.CreatedDate), minWidth: 220}]}/>;
+      {id: 'created', header: t('Created', '作成日時'), cell: item => createdAt(item.CreatedDate), minWidth: 220}]}/></SpaceBetween>;
   return <Container header={<Header variant="h2" description={t('An assignment is recorded state only: no user, group, IAM role, portal or token exists, so it gives nobody access. A request is IN_PROGRESS for two seconds, then SUCCEEDED.', '割り当ては記録だけです。ユーザー、グループ、IAM ロール、ポータル、トークンは存在しないため、誰にもアクセス権を与えません。リクエストは 2 秒間 IN_PROGRESS になり、その後 SUCCEEDED になります。')}
     actions={<Button iconName="refresh" disabled={!s.instance} onClick={() => store.current.refresh()}>{t('Refresh', '更新')}</Button>}>{t('Account assignments', 'アカウント割り当て')}</Header>}>
     <SpaceBetween size="m">
