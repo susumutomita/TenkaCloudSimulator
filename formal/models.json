@@ -54608,6 +54608,498 @@
       ]
     },
     {
+      "id": "LightsailRecords",
+      "model": "formal/LightsailRecords.tla",
+      "config": "formal/LightsailRecords.cfg",
+      "bounds": "Two Regions, three names, four documentation addresses, a disk limit of two and a static IP limit of two per Region; create, delete, allocate and release with every valid and refused combination.",
+      "properties": [
+        "TypeOK",
+        "RefusedFrame",
+        "NameExclusive",
+        "DiskLimitHolds",
+        "StaticLimitHolds",
+        "AddressUnique",
+        "RegionFrame",
+        "KindFrame"
+      ],
+      "limits": "The finite model checks that a refused disk or static IP change stores nothing, that one name never names two records in a Region, the disk and static IP limits, that no address is held twice across Regions, and that a delete or release touches only its own Region and kind. It abstracts the HTTP wire, tags, pagination, authorization, time and SQLite, which native tests cover; it is not a proof of the implementation.",
+      "source_scope": [
+        "formal/LightsailRecords.tla",
+        "formal/LightsailRecords.cfg",
+        "internal/aws/catalog/lightsail.go",
+        "internal/aws/catalog/lightsail_test.go",
+        "internal/aws/catalog/services_lightsail.go",
+        "internal/aws/catalog/models/lightsail.json",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/semantics.go",
+        "test/e2e/catalog_fixtures/lightsail.json",
+        "tools/console/src/lightsail-records.jsx",
+        "tools/console/src/lightsail-records.mjs",
+        "tools/console/test/lightsail-records.test.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "AllowNameReuseAcrossKinds",
+          "edits": [
+            {
+              "old": "~Used(r,n) /\\ IpCount(r) < StaticLimit",
+              "new": "ip[r][n] = 0 /\\ IpCount(r) < StaticLimit",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NameExclusive"
+        },
+        {
+          "id": "DropStaticLimit",
+          "edits": [
+            {
+              "old": "/\\ IpCount(r) < StaticLimit",
+              "new": "/\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StaticLimitHolds"
+        },
+        {
+          "id": "DropDiskLimit",
+          "edits": [
+            {
+              "old": "/\\ Cardinality(disk[r]) < DiskLimit\n      nd",
+              "new": "/\\ TRUE\n      nd",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DiskLimitHolds"
+        },
+        {
+          "id": "ReuseAddress",
+          "edits": [
+            {
+              "old": "/\\ Lowest(a)\n",
+              "new": "/\\ a \\in Addrs\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AddressUnique"
+        },
+        {
+          "id": "CommitRefusedCreate",
+          "edits": [
+            {
+              "old": "/\\ disk' = IF valid THEN nd ELSE disk\n     /\\ ip' = ip\n     /\\ Finish(\"createDisk\"",
+              "new": "/\\ disk' = nd\n     /\\ ip' = ip\n     /\\ Finish(\"createDisk\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "DeleteAcrossRegions",
+          "edits": [
+            {
+              "old": "nd == [disk EXCEPT ![r] = @ \\ {n}]",
+              "new": "nd == [q \\in Regions |-> disk[q] \\ {n}]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionFrame"
+        },
+        {
+          "id": "ReleaseDeletesDisk",
+          "edits": [
+            {
+              "old": "valid == ip[r][n] # 0\n",
+              "new": "valid == Used(r,n)\n",
+              "count": 1
+            },
+            {
+              "old": "/\\ disk' = disk\n     /\\ Finish(\"release\"",
+              "new": "/\\ disk' = [disk EXCEPT ![r] = @ \\ {n}]\n     /\\ Finish(\"release\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "KindFrame"
+        }
+      ]
+    },
+    {
+      "id": "GlueVisualJobRun",
+      "model": "formal/GlueVisualJobRun.tla",
+      "config": "formal/GlueVisualJobRun.cfg",
+      "bounds": "One job re-created up to twice, at most three admitted runs against a history cap of two, and independent outcomes for the iam:PassRole check, StartJobRun authorization, definition support, source data and role access.",
+      "properties": [
+        "TypeOK",
+        "DeniedStartFrame",
+        "DeniedNoLookup",
+        "RefusedStartFrame",
+        "SuccessWritesOneObject",
+        "FailedRunWritesNothing",
+        "RunsFollowJob",
+        "HistoryCap",
+        "CreateNeedsPassRole"
+      ],
+      "limits": "The finite model checks that a denied StartJobRun looks nothing up, reads nothing and writes nothing, that a refused start changes nothing, that a run which fails writes no output and one that succeeds writes exactly one, that runs follow their job incarnation, that the per-job run cap holds, and that a CreateJob refused for iam:PassRole stores no job. It does not check Region scoping or the 365-day retention, which only the Go tests cover, and it abstracts CSV parsing, the mapping, IAM policy evaluation, S3 and SQLite; bounded model checking is not a proof of the implementation.",
+      "source_scope": [
+        "internal/aws/catalog/glue_jobrun.go",
+        "internal/aws/catalog/glue_jobrun_test.go",
+        "internal/aws/catalog/glue_jobrun_boundaries_test.go",
+        "internal/aws/catalog/services_analytics.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/glue.json",
+        "internal/aws/glue_s3.go",
+        "internal/aws/glue_s3_test.go",
+        "internal/server/server.go",
+        "test/e2e/catalog_fixtures/glue.json",
+        "test/e2e/glue_job_run.py",
+        "formal/GlueVisualJobRun.tla",
+        "formal/GlueVisualJobRun.cfg"
+      ],
+      "mutants": [
+        {
+          "id": "ReadSourceBeforeAuthorization",
+          "edits": [
+            {
+              "old": "/\\ last'=\"denied\" /\\ UNCHANGED <<runs,outputs,reads,lookups>>",
+              "new": "/\\ last'=\"denied\" /\\ reads'=reads+1 /\\ UNCHANGED <<runs,outputs,lookups>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedStartFrame"
+        },
+        {
+          "id": "LookupBeforeAuthorization",
+          "edits": [
+            {
+              "old": "/\\ last'=\"denied\" /\\ UNCHANGED <<runs,outputs,reads,lookups>>",
+              "new": "/\\ last'=\"denied\" /\\ lookups'=lookups+1 /\\ UNCHANGED <<runs,outputs,reads>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedNoLookup"
+        },
+        {
+          "id": "StoreRefusedDefinition",
+          "edits": [
+            {
+              "old": "IF ~jobExists \\/ ~supported THEN\n        /\\ last'=\"refused\" /\\ lookups'=lookups+1 /\\ UNCHANGED <<runs,outputs,reads>>",
+              "new": "IF ~jobExists \\/ ~supported THEN\n        /\\ last'=\"refused\" /\\ lookups'=lookups+1 /\\ outputs'=outputs+1 /\\ UNCHANGED <<runs,reads>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedStartFrame"
+        },
+        {
+          "id": "WriteOutputOnFailure",
+          "edits": [
+            {
+              "old": "/\\ last'=\"failed\" /\\ lookups'=lookups+1 /\\ reads'=reads+1 /\\ outputs'=outputs",
+              "new": "/\\ last'=\"failed\" /\\ lookups'=lookups+1 /\\ reads'=reads+1 /\\ outputs'=outputs+1",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedRunWritesNothing"
+        },
+        {
+          "id": "SkipOutputOnSuccess",
+          "edits": [
+            {
+              "old": "/\\ last'=\"succeeded\" /\\ lookups'=lookups+1 /\\ reads'=reads+1 /\\ outputs'=outputs+1",
+              "new": "/\\ last'=\"succeeded\" /\\ lookups'=lookups+1 /\\ reads'=reads+1 /\\ outputs'=outputs",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SuccessWritesOneObject"
+        },
+        {
+          "id": "KeepRunsOnJobDelete",
+          "edits": [
+            {
+              "old": "jobExists'=FALSE /\\ runs'={}",
+              "new": "jobExists'=FALSE /\\ runs'=runs",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RunsFollowJob"
+        },
+        {
+          "id": "IgnoreRunCap",
+          "edits": [
+            {
+              "old": "ELSE IF Cardinality(runs)>=Cap THEN",
+              "new": "ELSE IF FALSE THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "HistoryCap"
+        },
+        {
+          "id": "CreateWithoutPassRole",
+          "edits": [
+            {
+              "old": "IF passOk THEN /\\ ~jobExists /\\ inc<2 /\\ jobExists'=TRUE /\\ inc'=inc+1 /\\ last'=\"none\"\n               ELSE /\\ last'=\"createDenied\" /\\ UNCHANGED <<jobExists,inc>>",
+              "new": "IF passOk THEN /\\ ~jobExists /\\ inc<2 /\\ jobExists'=TRUE /\\ inc'=inc+1 /\\ last'=\"none\"\n               ELSE /\\ last'=\"createDenied\" /\\ ~jobExists /\\ inc<2 /\\ jobExists'=TRUE /\\ inc'=inc+1",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CreateNeedsPassRole"
+        }
+      ]
+    },
+    {
+      "id": "EmrClusterSteps",
+      "model": "formal/EmrClusterSteps.tla",
+      "config": "formal/EmrClusterSteps.cfg",
+      "bounds": "Two Regions with one cluster each, two ordered S3DistCp steps per cluster, a logical clock of three values, kept-alive and auto-terminating clusters, success and failure of a step, cancel before start and user termination.",
+      "properties": [
+        "TypeOK",
+        "StepRunsOnce",
+        "FifoOrder",
+        "NoRunAfterCancel",
+        "RegionIsolation",
+        "FailedStepWritesNothing",
+        "KeptAliveNeverAutoTerminates",
+        "TerminatedIsFinal"
+      ],
+      "limits": "The finite model checks that a step runs at most once, in submission order, never after a cancel request or in a terminated cluster, that a failed step leaves no copy, that a kept-alive cluster is never auto-terminated, and that a step acts only on a cluster of its own Region. It abstracts S3 bytes and versions, IAM evaluation, the wire protocol, SQLite, wall-clock time and the 64-cluster and 256-step bounds, and it is bounded model checking, not a proof of the Go implementation.",
+      "source_scope": [
+        "internal/aws/catalog/emr_cluster.go",
+        "internal/aws/catalog/emr_validate.go",
+        "internal/aws/catalog/emr_cluster_test.go",
+        "internal/aws/catalog/emr_faults_test.go",
+        "internal/aws/emr_bridge.go",
+        "internal/aws/emr_bridge_test.go",
+        "internal/aws/catalog/services_analytics2.go",
+        "internal/aws/catalog/services_analytics2_test.go",
+        "test/e2e/emr_cluster_steps.py",
+        "test/e2e/catalog_fixtures/emr.json"
+      ],
+      "mutants": [
+        {
+          "id": "RerunCompletedStep",
+          "edits": [
+            {
+              "old": "/\\ c = Owner(s)\n  /\\ st[s]=\"pending\"",
+              "new": "/\\ c = Owner(s)\n  /\\ st[s] \\in {\"pending\",\"completed\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StepRunsOnce"
+        },
+        {
+          "id": "RunOutOfOrder",
+          "edits": [
+            {
+              "old": "  /\\ ~EarlierPending(s)\n",
+              "new": "  /\\ TRUE\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FifoOrder"
+        },
+        {
+          "id": "RunCancelledStep",
+          "edits": [
+            {
+              "old": "/\\ ~cr[s]\n  /\\ Ready(c)",
+              "new": "/\\ TRUE\n  /\\ Ready(c)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoRunAfterCancel"
+        },
+        {
+          "id": "ActOnAnotherRegionCluster",
+          "edits": [
+            {
+              "old": "  /\\ c = Owner(s)\n",
+              "new": "  /\\ TRUE\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionIsolation"
+        },
+        {
+          "id": "KeepFailedStepWrites",
+          "edits": [
+            {
+              "old": "![s]=IF ok THEN 1 ELSE 0]",
+              "new": "![s]=IF ok THEN 1 ELSE 1]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedStepWritesNothing"
+        },
+        {
+          "id": "AutoTerminateKeptCluster",
+          "edits": [
+            {
+              "old": "/\\ ~keep[c]\n",
+              "new": "/\\ TRUE\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "KeptAliveNeverAutoTerminates"
+        },
+        {
+          "id": "RunInTerminatedCluster",
+          "edits": [
+            {
+              "old": "/\\ Ready(c) /\\ clock >= sc[s]+1",
+              "new": "/\\ cl[c] \\in {\"live\",\"term\"} /\\ clock >= cc[c]+1 /\\ clock >= sc[s]+1",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TerminatedIsFinal"
+        }
+      ]
+    },
+    {
+      "id": "DataPipelineCopyRun",
+      "model": "formal/DataPipelineCopyRun.tla",
+      "config": "formal/DataPipelineCopyRun.cfg",
+      "bounds": "One pipeline run slot with at most two activations, a valid or invalid definition, an iam:PassRole decision on the named role, the engine clock reaching the start time or not, source availability and role permission as independent outcomes, cancellation before the run starts.",
+      "properties": [
+        "TypeOK",
+        "InvalidNeverActivates",
+        "PassRoleRequired",
+        "NoEarlyCopy",
+        "UnsuccessfulLeavesOutput",
+        "CanceledNeverCopies",
+        "FinishedCopiesOnce",
+        "RoleGate",
+        "ExecutedOnlyWhenDue"
+      ],
+      "limits": "The finite model checks that only a valid definition activates and only when the caller may pass its role, that no copy happens before the start time or after cancellation, that a run that fails or is canceled leaves the output exactly as before while a finished run wrote it once, and that the role permission gates the copy. It abstracts the HTTP wire, SQLite transactions and savepoints, Region isolation, the S3 byte comparison, IAM policy evaluation and the console, which are exercised by native tests, SDK clients and the e2e script. Bounded model checking is not an implementation proof.",
+      "source_scope": [
+        "internal/aws/catalog/datapipeline.go",
+        "internal/aws/catalog/datapipeline_definition.go",
+        "internal/aws/catalog/datapipeline_test.go",
+        "internal/aws/catalog/models/datapipeline.json",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/services.go",
+        "internal/aws/datapipeline_bridge.go",
+        "internal/aws/datapipeline_bridge_test.go",
+        "test/e2e/catalog_fixtures/datapipeline.json",
+        "test/e2e/datapipeline_copy.py",
+        "tools/console/src/datapipeline.jsx",
+        "tools/console/src/datapipeline.mjs",
+        "tools/console/src/catalog.jsx",
+        "tools/console/test/datapipeline.test.mjs",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json",
+        "internal/aws/datapipeline_run_test.go"
+      ],
+      "mutants": [
+        {
+          "id": "ActivateInvalidDefinition",
+          "edits": [
+            {
+              "old": "Activate == /\\ defValid /\\ passOk",
+              "new": "Activate == /\\ TRUE /\\ passOk",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "InvalidNeverActivates"
+        },
+        {
+          "id": "CopyAtActivation",
+          "edits": [
+            {
+              "old": "UNCHANGED <<defValid,passOk,out,writes,lastSrc,lastPerm>>",
+              "new": "/\\ out'=\"new\" /\\ UNCHANGED <<defValid,passOk,writes,lastSrc,lastPerm>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoEarlyCopy"
+        },
+        {
+          "id": "ExecuteBeforeStartTime",
+          "edits": [
+            {
+              "old": "/\\ run=\"scheduled\" /\\ due\n     /\\ run'=IF ok",
+              "new": "/\\ run=\"scheduled\"\n     /\\ run'=IF ok",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExecutedOnlyWhenDue"
+        },
+        {
+          "id": "ExecuteCanceledRun",
+          "edits": [
+            {
+              "old": "/\\ run=\"scheduled\" /\\ due\n     /\\ run'=IF ok",
+              "new": "/\\ (run=\"scheduled\" \\/ run=\"canceled\") /\\ due\n     /\\ run'=IF ok",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CanceledNeverCopies"
+        },
+        {
+          "id": "CancelStillCopies",
+          "edits": [
+            {
+              "old": "UNCHANGED <<defValid,passOk,due,out,before,writes,base,acts,lastSrc,lastPerm>>",
+              "new": "out'=\"new\" /\\ UNCHANGED <<defValid,passOk,due,before,writes,base,acts,lastSrc,lastPerm>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UnsuccessfulLeavesOutput"
+        },
+        {
+          "id": "FailedRunWritesOutput",
+          "edits": [
+            {
+              "old": "out'=IF ok THEN \"new\" ELSE out",
+              "new": "out'=\"new\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UnsuccessfulLeavesOutput"
+        },
+        {
+          "id": "WriteTwice",
+          "edits": [
+            {
+              "old": "writes'=IF ok THEN writes+1 ELSE writes",
+              "new": "writes'=IF ok THEN writes+2 ELSE writes",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FinishedCopiesOnce"
+        },
+        {
+          "id": "IgnoreRolePermission",
+          "edits": [
+            {
+              "old": "LET ok == src /\\ perm",
+              "new": "LET ok == src",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RoleGate"
+        },
+        {
+          "id": "ActivateWithoutPassRole",
+          "edits": [
+            {
+              "old": "Activate == /\\ defValid /\\ passOk /\\ acts<2",
+              "new": "Activate == /\\ defValid /\\ TRUE /\\ acts<2",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PassRoleRequired"
+        }
+      ]
+    },
+    {
       "id": "IdentityCenterAssignments",
       "model": "formal/IdentityCenterAssignments.tla",
       "config": "formal/IdentityCenterAssignments.cfg",

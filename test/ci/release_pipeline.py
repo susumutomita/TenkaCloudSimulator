@@ -6,6 +6,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -151,19 +152,133 @@ class TagTests(unittest.TestCase):
 
 class WorkflowTests(unittest.TestCase):
     def test_go_security_patch_pin_is_consistent(self):
-        for name, count in [('ci.yml', 9), ('release.yml', 1)]:
+        for name, count in [('ci.yml', 10), ('release.yml', 1)]:
             workflow = (ROOT / '.github/workflows' / name).read_text()
             pins = [line.strip() for line in workflow.splitlines()
                     if line.strip().startswith('go-version:')]
             self.assertEqual(pins, ["go-version: '1.26.11'"] * count)
 
-    def test_ssm_browser_remains_an_independent_required_sandbox_gate(self):
+    FULL_RUN = "startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'"
+    HEAVY_JOBS = ('console-acceptance', 'go-test', 'platform-audit', 'ssm-documents-browser')
+    QUICK_JOBS = ('checks', 'go-static')
+
+    def gate_script(self):
+        workflow = (ROOT / '.github/workflows/ci.yml').read_text()
+        final = workflow.split('\n  ci:\n', 1)[1].split('\n  e2e:\n', 1)[0]
+        step = final.split('      - name: Require every gate job of this run to succeed\n', 1)[1]
+        body = step.split('        run: |\n', 1)[1].split('\n      - ', 1)[0]
+        return '\n'.join(line[10:] for line in body.splitlines())
+
+    def gate(self, full, **results):
+        env = {'PATH': os.environ['PATH'], 'FULL_RUN': full}
+        for job in self.HEAVY_JOBS + self.QUICK_JOBS:
+            env[job.upper().replace('-', '_')] = results.get(job.replace('-', '_'), 'success')
+        return subprocess.run(['bash', '-e', '-c', self.gate_script()], env=env,
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True).returncode
+
+    def test_pull_requests_and_main_run_only_the_quick_jobs(self):
+        workflow = (ROOT / '.github/workflows/ci.yml').read_text()
+        for name in self.HEAVY_JOBS + ('e2e',):
+            head = workflow.split('\n  %s:\n' % name, 1)[1].split('\n    steps:\n', 1)[0]
+            self.assertEqual([line for line in head.splitlines() if line.startswith('    if:')],
+                             ['    if: ' + self.FULL_RUN], name)
+        for name in self.QUICK_JOBS:
+            head = workflow.split('\n  %s:\n' % name, 1)[1].split('\n    steps:\n', 1)[0]
+            self.assertNotIn('if:', head, name)
+        final = workflow.split('\n  ci:\n', 1)[1].split('\n  e2e:\n', 1)[0]
+        self.assertIn('    needs: [console-acceptance, checks, go-static, go-test, platform-audit, ssm-documents-browser]\n'
+                      '    if: always()\n', final)
+        self.assertIn('      FULL_RUN: ${{ ' + self.FULL_RUN + ' }}\n', final)
+
+    def test_quick_checks_start_no_go_test_or_build(self):
+        workflow = (ROOT / '.github/workflows/ci.yml').read_text()
+        checks = workflow.split('\n  checks:\n', 1)[1].split('\n  go-static:\n', 1)[0]
+        full = '        if: ' + self.FULL_RUN + '\n'
+        acceptance = 'python3 scripts/factory_acceptance.py'
+        for run in (acceptance, 'make build cross-check'):
+            self.assertIn(full + '        run: ' + run + '\n', checks, run)
+        # A step of the job is either unconditional or a full-run step; none is switched off.
+        self.assertEqual([line + '\n' for line in checks.splitlines() if 'if:' in line], [full] * 3)
+        self.assertNotIn('shell:', checks)
+        for step in checks.split('\n      - ')[1:]:
+            if full in step + '\n':
+                continue
+            lines = [line for line in step.splitlines() if not line.lstrip().startswith('#')]
+            for command in ('go test', 'go build', 'go run', 'make test', 'make build', 'make before-commit',
+                            'make e2e', 'factory_acceptance', 'govulncheck', 'cross-check',
+                            'playwright', 'test/e2e/check.py'):
+                self.assertNotIn(command, '\n'.join(lines).lower(), command)
+        # The quick step lists the commands of make test-scripts itself, so that it
+        # can leave the Go acceptance run out; it must not drift from the Makefile.
+        makefile = (ROOT / 'Makefile').read_text()
+        self.assertEqual(re.findall(r'^test-scripts[ \t]*:.*$', makefile, re.M), ['test-scripts:'])
+        recipe = []
+        for line in makefile.split('\ntest-scripts:\n', 1)[1].splitlines():
+            if line.startswith('\t'):
+                recipe.append(line[1:].replace('$(PYTHON)', 'python3'))
+            elif line.strip() and not line.startswith('#'):
+                break  # Neither a blank line nor a comment ends a recipe; the next rule does.
+        self.assertEqual(recipe.count(acceptance), 1)
+        quick = checks.split('      - name: Check embedded assets and script gates\n', 1)[1]
+        quick = quick.split('        run: |\n', 1)[1].split('\n      - ', 1)[0]
+        self.assertEqual([line[10:] for line in quick.splitlines()],
+                         ['make verify-assets'] + [line for line in recipe if line != acceptance])
+
+    def test_quick_jobs_and_the_gate_cannot_pass_by_being_switched_off(self):
+        workflow = (ROOT / '.github/workflows/ci.yml').read_text()
+        self.assertNotIn('continue-on-error', workflow)
+        self.assertNotIn('defaults:', workflow)
+        static = workflow.split('\n  go-static:\n', 1)[1].split('\n  go-test:\n', 1)[0]
+        self.assertTrue(static.endswith('      - name: Check Go format, vet and module integrity\n'
+                                        '        run: |\n'
+                                        '          make format-check vet\n'
+                                        '          go mod verify'), static)
+        self.assertNotIn('if:', static)
+        self.assertNotIn('shell:', static)
+        self.assertEqual(static.count('run:'), 1)
+        final = workflow.split('\n  ci:\n', 1)[1].split('\n  e2e:\n', 1)[0]
+        for job in self.HEAVY_JOBS + self.QUICK_JOBS:
+            self.assertIn('          %s: ${{ needs.%s.result }}\n' % (job.upper().replace('-', '_'), job), final)
+        # The gate step always runs; every later step of the job belongs to a full run.
+        full = "        if: env.FULL_RUN == 'true'"
+        self.assertEqual([line for line in final.splitlines() if 'if:' in line],
+                         ['    if: always()'] + [full] * 5 + ["        if: always() && env.FULL_RUN == 'true'"])
+        gate = final.split('      - name: Require every gate job of this run to succeed\n', 1)[1].split('\n      - ', 1)[0]
+        self.assertNotIn('if:', gate)
+        self.assertEqual(final.split('\n    steps:\n', 1)[1].split('\n', 1)[0],
+                         '      - name: Require every gate job of this run to succeed')
+
+    def test_gate_requires_the_quick_jobs_and_skipped_heavy_jobs_outside_full_runs(self):
+        skipped = {job.replace('-', '_'): 'skipped' for job in self.HEAVY_JOBS}
+        self.assertEqual(self.gate('false', **skipped), 0)
+        for job in self.QUICK_JOBS:
+            for result in ('failure', 'cancelled', 'skipped', ''):
+                with self.subTest(job=job, result=result):
+                    self.assertNotEqual(self.gate('false', **{**skipped, job.replace('-', '_'): result}), 0)
+        for job in self.HEAVY_JOBS:
+            for result in ('failure', 'cancelled', 'success', ''):
+                with self.subTest(job=job, result=result):
+                    self.assertNotEqual(self.gate('false', **{**skipped, job.replace('-', '_'): result}), 0)
+
+    def test_gate_requires_every_job_in_a_full_run(self):
+        self.assertEqual(self.gate('true'), 0)
+        for job in self.HEAVY_JOBS + self.QUICK_JOBS:
+            for result in ('failure', 'cancelled', 'skipped', ''):
+                with self.subTest(job=job, result=result):
+                    self.assertNotEqual(self.gate('true', **{job.replace('-', '_'): result}), 0)
+        skipped = {job.replace('-', '_'): 'skipped' for job in self.HEAVY_JOBS}
+        for full in ('', 'True', '1'):
+            with self.subTest(full=full):
+                self.assertNotEqual(self.gate(full), 0)
+                self.assertNotEqual(self.gate(full, **skipped), 0)
+
+    def test_ssm_browser_remains_an_independent_sandbox_gate_of_full_runs(self):
         workflow = (ROOT / '.github/workflows/ci.yml').read_text()
         job = workflow.split('\n  ssm-documents-browser:\n', 1)[1].split('\n  ci:\n', 1)[0]
         final = workflow.split('\n  ci:\n', 1)[1].split('\n  e2e:\n', 1)[0]
         fixture = (ROOT / 'test/e2e/ssm_documents_console.py').read_text()
         self.assertIn('    runs-on: ubuntu-22.04\n', job)
-        self.assertNotIn('    if:', job)
+        self.assertEqual([line for line in job.splitlines() if 'if:' in line], ['    if: ' + self.FULL_RUN])
         self.assertNotIn('continue-on-error:', job)
         self.assertNotIn('sysctl', job)
         self.assertNotIn('apparmor', job)
@@ -172,9 +287,8 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(workflow.count('test/e2e/ssm_documents_console.py'), 1)
         self.assertIn('chromium_sandbox=True', fixture)
         self.assertNotIn('--no-sandbox', fixture)
-        self.assertIn('needs: [console-acceptance, checks, go-test, platform-audit, ssm-documents-browser]', final)
         self.assertIn('SSM_DOCUMENTS_BROWSER: ${{ needs.ssm-documents-browser.result }}', final)
-        self.assertIn('test "$SSM_DOCUMENTS_BROWSER" = success', final)
+        self.assertIn('require ssm-documents-browser "$SSM_DOCUMENTS_BROWSER" "$heavy"', final)
 
     def test_release_publication_retains_all_gates_and_draft_first(self):
         workflow = (ROOT / '.github/workflows/release.yml').read_text()
