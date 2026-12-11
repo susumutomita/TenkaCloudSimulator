@@ -35,6 +35,13 @@ CREATE TRIGGER IF NOT EXISTS aws_timestream_table_cleanup AFTER DELETE ON aws_ca
 
 var timeIdent = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,256}$`)
 
+// Local record budgets of the Timestream memory store: records per table and
+// per team. They are simulator limits, not AWS quotas.
+const (
+	timeTableRecordLimit = 128
+	timeTeamRecordLimit  = 1024
+)
+
 type timeRecord struct {
 	stamp, version             int64
 	dims, measure, kind, value string
@@ -278,7 +285,7 @@ func (q *request) writeTimeRecords() (map[string]any, error) {
 				continue
 			}
 		}
-		if newRow && (local >= 128 || global >= 1024) {
+		if newRow && (local >= timeTableRecordLimit || global >= timeTeamRecordLimit) {
 			rejected = append(rejected, timeRejectedRow{i, "Local table or team record limit reached.", 0})
 			continue
 		}

@@ -1,0 +1,37 @@
+{
+ "client": "marketplace-catalog",
+ "steps": [
+  {"op": "start_change_set", "args": {"Catalog": "AWSMarketplace", "ChangeSetName": "fixture create", "ChangeSet": [{"ChangeType": "CreateProduct", "Entity": {"Type": "SaaSProduct@1.0"}, "DetailsDocument": {"ProductTitle": "Fixture SaaS"}, "EntityTags": [{"Key": "stage", "Value": "draft"}]}], "ChangeSetTags": [{"Key": "origin", "Value": "fixture"}]}, "save": {"create": "ChangeSetId", "create_arn": "ChangeSetArn"}},
+  {"op": "describe_change_set", "args": {"Catalog": "AWSMarketplace", "ChangeSetId": "${create}"}, "until": {"Status": "SUCCEEDED"}, "expect": {"ChangeSetName": "fixture create", "Intent": "APPLY", "ChangeSet[0].ChangeType": "CreateProduct"}},
+  {"op": "list_entities", "args": {"Catalog": "AWSMarketplace", "EntityType": "SaaSProduct"}, "save": {"product": "EntitySummaryList[0].EntityId", "product_arn": "EntitySummaryList[0].EntityArn"}, "expect": {"EntitySummaryList#count": 1, "EntitySummaryList[0].Name": "Fixture SaaS", "EntitySummaryList[0].Visibility": "Draft", "EntitySummaryList[0].SaaSProductSummary.ProductTitle": "Fixture SaaS"}},
+  {"op": "describe_entity", "args": {"Catalog": "AWSMarketplace", "EntityId": "${product}"}, "expect": {"EntityType": "SaaSProduct@1.0", "EntityIdentifier": "${product}@1", "EntityArn": "${product_arn}", "DetailsDocument.Description.Visibility": "Draft", "DetailsDocument.Description.ProductTitle": "Fixture SaaS"}},
+  {"op": "list_tags_for_resource", "args": {"ResourceArn": "${product_arn}"}, "expect": {"Tags": [{"Key": "stage", "Value": "draft"}]}},
+  {"op": "start_change_set", "args": {"Catalog": "AWSMarketplace", "ChangeSet": [{"ChangeType": "UpdateInformation", "Entity": {"Type": "SaaSProduct@1.0", "Identifier": "${product}@1"}, "DetailsDocument": {"ShortDescription": "Short.", "LongDescription": "Longer description.", "LogoUrl": "https://awsmp-logos.s3.amazonaws.com/fixture.png", "Highlights": ["Local"], "AdditionalResources": [{"Text": "Docs", "Url": "https://example.com/docs"}], "SupportDescription": "Email support.", "Categories": ["Operating Systems"], "SearchKeywords": ["fixture"]}}]}, "save": {"update": "ChangeSetId"}},
+  {"op": "start_change_set", "args": {"Catalog": "AWSMarketplace", "ChangeSet": [{"ChangeType": "UpdateInformation", "Entity": {"Type": "SaaSProduct@1.0", "Identifier": "${product}"}, "DetailsDocument": {"Sku": "locked"}}]}, "error": "ResourceInUseException", "status": 423},
+  {"op": "describe_change_set", "args": {"Catalog": "AWSMarketplace", "ChangeSetId": "${update}"}, "until": {"Status": "SUCCEEDED"}},
+  {"op": "start_change_set", "args": {"Catalog": "AWSMarketplace", "ChangeSet": [{"ChangeType": "UpdateInformation", "Entity": {"Type": "SaaSProduct@1.0", "Identifier": "${product}"}, "DetailsDocument": {"Sku": "never"}}]}, "save": {"cancelled": "ChangeSetId"}},
+  {"op": "cancel_change_set", "args": {"Catalog": "AWSMarketplace", "ChangeSetId": "${cancelled}"}, "expect": {"ChangeSetId": "${cancelled}"}},
+  {"op": "describe_change_set", "args": {"Catalog": "AWSMarketplace", "ChangeSetId": "${cancelled}"}, "expect": {"Status": "CANCELLED"}},
+  {"op": "start_change_set", "args": {"Catalog": "AWSMarketplace", "ChangeSet": [{"ChangeType": "ReleaseProduct", "Entity": {"Type": "SaaSProduct@1.0", "Identifier": "${product}"}, "DetailsDocument": {}}]}, "error": "ValidationException", "status": 422},
+  {"op": "describe_entity", "args": {"Catalog": "AWSMarketplace", "EntityId": "${product}"}, "expect": {"EntityIdentifier": "${product}@2", "DetailsDocument.Description.ShortDescription": "Short.", "DetailsDocument.PromotionalResources.LogoUrl": "https://awsmp-logos.s3.amazonaws.com/fixture.png", "DetailsDocument.SupportInformation.Description": "Email support."}},
+  {"op": "batch_describe_entities", "args": {"EntityRequestList": [{"Catalog": "AWSMarketplace", "EntityId": "${product}"}, {"Catalog": "AWSMarketplace", "EntityId": "prod-aaaaaaaaaaaaa"}]}, "expect": {"Errors.prod-aaaaaaaaaaaaa.ErrorCode": "ResourceNotFoundException", "EntityDetails#count": 1}},
+  {"op": "list_change_sets", "args": {"Catalog": "AWSMarketplace", "MaxResults": 2}, "expect": {"ChangeSetSummaryList#count": 2}, "save": {"next": "NextToken"}},
+  {"op": "list_change_sets", "args": {"Catalog": "AWSMarketplace", "MaxResults": 2, "NextToken": "${next}"}, "expect": {"ChangeSetSummaryList#count": 1}},
+  {"op": "list_change_sets", "args": {"Catalog": "AWSMarketplace", "FilterList": [{"Name": "Status", "ValueList": ["CANCELLED"]}]}, "expect": {"ChangeSetSummaryList#count": 1, "ChangeSetSummaryList[0].ChangeSetId": "${cancelled}"}},
+  {"op": "tag_resource", "args": {"ResourceArn": "${create_arn}", "Tags": [{"Key": "reviewed", "Value": "yes"}]}},
+  {"op": "untag_resource", "args": {"ResourceArn": "${create_arn}", "TagKeys": ["origin"]}},
+  {"op": "list_tags_for_resource", "args": {"ResourceArn": "${create_arn}"}, "expect": {"Tags": [{"Key": "reviewed", "Value": "yes"}]}}
+ ],
+ "isolation": [
+  {"op": "list_entities", "args": {"Catalog": "AWSMarketplace", "EntityType": "SaaSProduct"}, "expect": {"EntitySummaryList#count": 0}}
+ ],
+ "after_restart": [
+  {"op": "describe_entity", "args": {"Catalog": "AWSMarketplace", "EntityId": "${product}"}, "expect": {"EntityIdentifier": "${product}@2", "DetailsDocument.Description.ProductTitle": "Fixture SaaS"}},
+  {"op": "describe_change_set", "args": {"Catalog": "AWSMarketplace", "ChangeSetId": "${cancelled}"}, "expect": {"Status": "CANCELLED"}},
+  {"op": "list_tags_for_resource", "args": {"ResourceArn": "${product_arn}"}, "expect": {"Tags": [{"Key": "stage", "Value": "draft"}]}}
+ ],
+ "cleanup": [
+  {"op": "untag_resource", "args": {"ResourceArn": "${product_arn}", "TagKeys": ["stage"]}},
+  {"op": "untag_resource", "args": {"ResourceArn": "${create_arn}", "TagKeys": ["reviewed"]}}
+ ]
+}

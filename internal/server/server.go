@@ -219,6 +219,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	}
 	catalogConfig.Organizations = organizationStore.Invoke
 	catalogConfig.DataExchangeS3 = aws.LocalDataExchangeS3
+	catalogConfig.DataSyncS3 = aws.LocalDataSyncS3
 	if options.FirehoseS3Delivery {
 		catalogConfig.FirehoseS3 = aws.LocalFirehoseS3
 	}
@@ -247,6 +248,10 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	catalogConfig.DMS = aws.LocalDMS()
 	catalogConfig.CostExplorerMicrosPerByteDay = options.CostExplorerMicrosPerByteDay
 	catalogConfig.SavingsPlans = options.SavingsPlans
+	catalogConfig.LaunchWizard = options.LaunchWizard
+	catalogConfig.ControlCatalog = options.ControlCatalog
+	catalogConfig.HealthEvents = options.HealthEvents
+	catalogConfig.TrustedAdvisor = options.TrustedAdvisor
 	if options.RDSPrivatePostgresTopology {
 		catalogConfig.ValidateRDSPrivatePostgres = aws.ValidateRDSPrivatePostgresTopology
 	}

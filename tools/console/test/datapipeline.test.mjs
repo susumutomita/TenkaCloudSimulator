@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
+import {selectWhenIdle} from '../src/idle-selection.mjs';
 import {batches, collectPages, definitionText, errorText, fieldValue, operationRequest, parseBody, parseDefinition, pipelineRows, runRows, stateType, validationLines} from '../src/datapipeline.mjs';
 
 test('an empty or 204 body parses to an empty object', () => {
@@ -86,4 +87,56 @@ test('a failed run shows the errorMessage of its own attempt only', () => {
   assert.equal(rows[0].error, 'The input object does not exist.');
   assert.equal(rows[1].error, '');
   assert.equal(runRows(instances)[0].error, '');
+});
+
+// The panel as far as its selection goes: the one-at-a-time runner of
+// datapipeline.jsx, a detail load that answers when the test lets it, the
+// table's selection handler and Save.
+function selectionModel(definitions) {
+  const active = {current: null};
+  const screen = {chosen: [], text: ''};
+  const shown = [], sent = [], waiting = new Map();
+  const show = change => {Object.assign(screen, change); shown.push({id: screen.chosen[0]?.id, text: screen.text});};
+  async function run(work) {
+    if (active.current) return;
+    const mine = active.current = {};
+    try {await work();} finally {if (active.current === mine) active.current = null;}
+  }
+  const loadDetail = async id => {
+    await new Promise(answer => waiting.set(id, answer));
+    show({text: definitionText(definitions[id])});
+  };
+  return {screen, shown, sent, waiting,
+    select: items => selectWhenIdle(active, items, next => show({chosen: next, text: ''}), item => run(() => loadDetail(item.id))),
+    save: () => run(async () => {sent.push({pipelineId: screen.chosen[0].id, pipelineObjects: parseDefinition(screen.text)});}),
+    answer: async id => {waiting.get(id)(); waiting.delete(id); await new Promise(setImmediate);}};
+}
+
+test('the selection stays while a detail load runs, so no definition is shown or saved under another pipeline', async () => {
+  const definitions = {'df-A': [{id: 'Default', name: 'A', fields: []}], 'df-B': [{id: 'Default', name: 'B', fields: []}]};
+  const a = {id: 'df-A'}, b = {id: 'df-B'};
+  const own = state => state.text === '' || state.text === definitionText(definitions[state.id]);
+  const panel = selectionModel(definitions);
+  assert.equal(panel.select([a]), true);
+  assert.deepEqual(panel.screen, {chosen: [a], text: ''});
+  // B is clicked before A's definition has answered. The runner would drop
+  // B's load, so the selection does not move and nothing is started for B.
+  assert.equal(panel.select([b]), false);
+  assert.deepEqual(panel.screen, {chosen: [a], text: ''});
+  assert.deepEqual([...panel.waiting.keys()], ['df-A']);
+  await panel.answer('df-A');
+  assert.deepEqual(panel.screen, {chosen: [a], text: definitionText(definitions['df-A'])});
+  await panel.save();
+  // Once the load has ended the selection moves and B gets its own definition.
+  assert.equal(panel.select([b]), true);
+  assert.deepEqual(panel.screen, {chosen: [b], text: ''});
+  await panel.answer('df-B');
+  await panel.save();
+  assert.deepEqual(panel.sent, [{pipelineId: 'df-A', pipelineObjects: definitions['df-A']}, {pipelineId: 'df-B', pipelineObjects: definitions['df-B']}]);
+  // Nothing the screen passed through held a definition under a pipeline it does not belong to.
+  for (const state of panel.shown) assert.ok(own(state), JSON.stringify(state));
+  // Clearing the selection empties the editor and loads nothing.
+  assert.equal(panel.select([]), true);
+  assert.deepEqual(panel.screen, {chosen: [], text: ''});
+  assert.equal(panel.waiting.size, 0);
 });
