@@ -14,6 +14,10 @@ AWS Elastic Beanstalk は、アプリケーションとバージョンに加え�
 
 AWS Account Management は、チームごとの SQLite に単一のアカウント名と主要連絡先を保存する。代替連絡先は既存の種類別レコードを引き継ぎ、組織メンバーのアカウントを扱わない。[保存と認可の仕様](../aws-account-management.md)
 
+AWS Glue のジョブ実行は、`JobMode` が `VISUAL` で S3 の CSV 読み取り、ApplyMapping、S3 の CSV 書き込みの三つのノードだけを持つジョブに限る。`StartJobRun` はリクエスト内で完了し、ジョブのロールで S3 を読み書きし、実行履歴をチームごとの SQLite に保存する。スクリプトジョブ、クローラー、トリガーは実行せず 501 を返す。[仕様と制限](../aws-glue.md)
+
+Amazon EMR は、クラスターと S3DistCp ステップをチームごとの SQLite に保存する。ステップは、クラスターの EC2 インスタンスプロファイルのロールの権限だけで、同一リージョンの S3 プレフィックス間のオブジェクトを複製する（Hadoop、インスタンス、JVM は存在せず、それ以外のジャーとリモート実行は拒否する）。バックグラウンド処理はなく、期限を迎えたステップは、そのクラスターを最初に読むリクエストがエンジン時計で実行する。1 ステップは全ファイルを書くか何も書かない。[操作と制限](../aws-emr.md)
+
 AWS App Runner のサービスは、チームごとの SQLite に設定と操作履歴を保存する。操作は固定の 3 秒間 IN_PROGRESS となり、ステータスは最新の操作とエンジンクロックから読み取り時に導出する（バックグラウンド処理なし）。イメージの取得・ビルド・実行は行わず、ソースコードリポジトリは拒否する。[状態モデルと制限](../aws-apprunner.md)
 
 Amazon CloudSearch は、ドメインのテキスト索引フィールド（最大 8 個）とその配備済みコピー、文書（最大 1,024 件）をチームごとの SQLite に保存する。索引設定は IndexDocuments で配備されるまで保留され、文書の追加と検索は配備済みフィールドだけを対象とする。DocService と SearchService は、接続を受け付けた数値ループバックのソケットとリージョン・ドメイン・作成世代・用途を含むローカルパスで返し、削除・再作成されたドメインや別リージョン、用途違いのエンドポイントは拒否する。文書操作は `cloudsearch:document`、検索は `cloudsearch:search` を、ドメインの検索より前に評価する。text 以外のフィールド、構造化検索などの検索構文、XML バッチ、Suggest は 501 または明示エラーとする。[仕様](../aws-cloudsearch.md)
@@ -36,6 +40,8 @@ AWS Outposts は、サイトと Outpost を SQLite の保存レコードとし�
 
 Amazon MQ は、ブローカーの設定とライフサイクルだけをチームごとの SQLite に保存する。設定のリビジョン、ブローカー、ActiveMQ ユーザーを扱い、ブローカーの状態は保存せず読み取り時のエンジン時計から評価する。ブローカーのエンドポイント、Web コンソール URL、メッセージ転送は提供せず、パスワードは検証後に破棄する。メッセージ配送は未実装で、LDAP、CloudWatch ログ、データレプリケーションは拒否する。[仕様](../aws-mq.md)
 
+Amazon Lightsail は、ブロックストレージのディスクと静的 IP だけをチームごとの SQLite に保存する。作成・参照・一覧・削除とディスクのタグを扱い、変更は即座に完了して `Succeeded` の操作レコードを返す。インスタンス、アタッチ、ポート、スナップショットなど他の操作は HTTP 501 を返し、ワークロードは実行されないため Issue #104 は一部のみを満たす。静的 IP は文書用ブロック 203.0.113.0/24 から払い出し、ルーティングされない。リージョンごとに分離され、起動時に行は書き込まない。[仕様と制限](../aws-lightsail.md)
+
 Amazon MWAA は、環境を設定メタデータとしてチームごとの SQLite に保存する。公式の値集合（API リファレンスの Airflow バージョン）・スケジューラ数・クォータ（1 リージョン 10 環境、ワーカー 25、Webserver 5。xlarge と 2xlarge の別枠 5 は未実施）を作成と更新で検証し、Apache Airflow は実行しないため環境は常に CREATING のままで、DAG 実行は存在しない。CreateCliToken、CreateWebLoginToken、InvokeRestApi、PublishMetrics は 501 とする。[仕様と未検証事項](../aws-mwaa.md)
 
 Amazon Managed Grafana は、ワークスペース、設定文字列、Grafana バージョン、IAM Identity Center のユーザー／グループ ID ごとのロール（ADMIN・EDITOR・VIEWER）をチームごとの SQLite に保存する。公式クォータ（1 リージョン 5 ワークスペース、プレフィックスリストと VPC エンドポイント各 5）と公式の IAM アクション（CreateWorkspace の iam:PassRole と TagResource、ListVersions の DescribeWorkspace を含む）を検証し、バージョンは 9.4・10.4・12.4 の一覧とアップグレードのみを扱う。Grafana サーバーは実行しないため、ワークスペース URL、ダッシュボード、データソース接続、可視化は存在せず、認証・ライセンス・API キー・サービスアカウントの操作は 501 とする。[仕様と未検証事項](../aws-managed-grafana.md)
@@ -43,6 +49,8 @@ Amazon Managed Grafana は、ワークスペース、設定文字列、Grafana �
 AWS AppFabric は、アプリバンドル、アプリ認可、インジェスチョン、インジェスチョン送信先を設定情報としてリージョンごとの SQLite に保存する。認証情報は検証後に破棄し、接続・収集の開始・ユーザーアクセス確認は 501 で拒否する。子リソースは所有する親の下だけで参照でき、削除は依存先を先に削除した場合に限る。[保存と制限の仕様](../aws-appfabric.md)
 
 Amazon Managed Service for Apache Flink は、アプリケーション・バージョン・タグを制御プレーンのメタデータとしてチームごとの SQLite に保存する。Flink エンジンは組み込まず、ジョブも実行しないため、アプリケーションは常に READY のままで、StartApplication・StopApplication・RollbackApplication とスナップショット系操作（Flink のセーブポイントが必要）は HTTP 501 の UnknownOperationException を返す。ApplicationConfiguration と CloudWatchLoggingOptions は読む処理がないため UnsupportedOperationException で拒否し、UpdateApplication は CurrentApplicationVersionId を要求して実行ロールの置換のみを新しいバージョンとして記録する（ランタイム変更は公式のアップグレード経路を実装していないため拒否）。SQL-1_0 と FLINK-1_6/1_8/1_11 は AWS が新規作成を終了した日付（2025-10-15、2024-11-05）を根拠に拒否し、SQL アプリケーションへのバージョン操作も公式モデルどおり拒否する。DeleteApplication は SDK が秒単位で送る CreateTimestamp との一致を要求し、バージョンとタグをまとめて削除する。1 アプリケーションのタグは公式どおり 50 まで、1 リージョン 100 アプリケーションは公式 quota 記載どおりの上限、1 アプリケーション 1000 バージョンは公式に記載がないシミュレーター独自の上限で、公式 quota や状態遷移表で確認できなかった点は docs/aws-managed-flink.md に列挙している。有限モデル ManagedFlinkApplications は拒否時の無変更・リージョン分離・古いバージョンの拒否・バージョン番号の連続・削除時の整合を検査するが、実装の証明ではない。
+
+AWS Data Pipeline は、Default・S3DataNode 二つ・CopyActivity 一つだけの定義を検証し、有効化するとローカル S3 の一つのテキストオブジェクトを同じ Region の別キーへコピーする。パイプライン、定義、実行履歴はチームごとの SQLite に保存し、プロセスの外へは何も送らない。コピーは有効化の 2 秒後に、そのパイプラインを読む最初の操作がエンジンの時計で評価して SQLite の同一トランザクションで実行し、バックグラウンドの処理は持たない。実行はパイプラインのロール（datapipeline.amazonaws.com を信頼するネイティブ IAM ロール）自身の s3:GetObject と s3:PutObject の許可で行い、権限・ロール・入力・Region・容量のどれかが満たされない実行は出力を変えずに FAILED となる。定義の保存と有効化では、呼び出し主体が定義の role に対して iam:PassRole を持つことを書き込みの前に確認する（Developer Guide に基づくこのシミュレーターの解釈）。コピーが拒否された実行は SQLite のセーブポイントを巻き戻し、出力オブジェクトを一切変えない。タスクランナー、EC2/EMR、スケジュール、パラメーター、タグは InvalidRequestException または検証エラーで拒否し、公式のその他の操作は HTTP 501 UnknownOperationException で拒否する。
 
 Amazon Application Recovery Controller は、制御プレーン（クラスター、コントロールパネル、ルーティングコントロール、セーフティルール）とデータプレーン（ルーティングコントロール状態の取得と更新）を、チームごとの SQLite の専用テーブルで提供する。状態の更新は、アサーションルールとゲーティングルール、待機時間、上書き指定を評価した後に 1 つのトランザクションで適用し、拒否された要求は何も変更しない。待機時間は要求時にエンジンの時計で評価し、バックグラウンド処理を持たない。ゾーンシフトは対象のロードバランサーに可用性ゾーン単位のトラフィックモデルがないため実装しない。[仕様と制限](../aws-arc.md)
 
