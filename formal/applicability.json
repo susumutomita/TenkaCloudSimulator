@@ -4468,7 +4468,7 @@
     },
     {
       "path": "test/e2e/catalog_fixtures/fis.json",
-      "sha256": "a3172f5685839b989d37e9e57936a21171327a019edabff1a3f8d046c228e08c",
+      "sha256": "eb90d2ff7dd3a3d4435e2e5743a48c72fe108d283764c1afb9040fbccb479402",
       "disposition": "modeled",
       "reason": "The fixture starts, inspects and stops an experiment that throttles a Kinesis stream, and checks it after a restart.",
       "models": [
