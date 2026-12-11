@@ -56,7 +56,7 @@ While a gateway is shut down, every served operation that names it other than St
 | Missing IAM permission | `AccessDeniedException`, HTTP 403 (Common Errors) |
 | Operation of the model that is not served | `UnknownOperationException`, HTTP 501 |
 
-The `errorCode` values come from the model's `ErrorCode` list; which code AWS sends in each case is not documented, so the codes are the simulator's choice. Control characters are refused in every text member; tag keys may not start with `aws:` (the model's documentation) or repeat, and at most 50 tags are accepted.
+The `errorCode` values come from the model's `ErrorCode` list; which code AWS sends in each case is not documented, so the codes are the simulator's choice. Control characters are refused in every text member of the served gateway, tape, volume and file share operations and of AddTagsToResource; there, tag keys may not start with `aws:` (the model's documentation) or repeat, and at most 50 tags are accepted per request. RemoveTagsFromResource accepts any stored key, so tags written by earlier versions stay removable.
 
 ## Authorization
 

@@ -397,7 +397,22 @@ func TestStorageGatewayGenericTagsReachGatewaysTapesVolumesAndShares(t *testing.
 	if r := h.sgw("DescribeGatewayInformation", map[string]any{"GatewayARN": gw}); fmt.Sprint(r.body["Tags"]) != "[map[Key:stage Value:dev]]" {
 		t.Fatalf("tags %s", r.raw)
 	}
-	expect(t, h.sgw("RemoveTagsFromResource", map[string]any{"ResourceARN": gw, "TagKeys": []any{"stage"}}), 200, "")
+	before := sgwRows(t, h)
+	for _, bad := range []any{
+		[]any{map[string]any{"Key": "aws:stage", "Value": "x"}},
+		[]any{map[string]any{"Key": "k", "Value": "line\nbreak"}},
+		[]any{map[string]any{"Key": "k", "Value": "1"}, map[string]any{"Key": "k", "Value": "2"}},
+	} {
+		expectSGW(t, h.sgw("AddTagsToResource", map[string]any{"ResourceARN": gw, "Tags": bad}), "InvalidParameters")
+	}
+	if after := sgwRows(t, h); after != before {
+		t.Fatalf("refused tagging changed state")
+	}
+	// A key stored before the check existed can still be removed.
+	if _, err := h.db.Exec(`UPDATE aws_catalog_resources SET tags='{"aws:old":"v","stage":"dev"}' WHERE arn=?`, gw); err != nil {
+		t.Fatal(err)
+	}
+	expect(t, h.sgw("RemoveTagsFromResource", map[string]any{"ResourceARN": gw, "TagKeys": []any{"stage", "aws:old"}}), 200, "")
 	if r := h.sgw("ListTagsForResource", map[string]any{"ResourceARN": gw}); fmt.Sprint(r.body["Tags"]) != "[]" {
 		t.Fatalf("tags %s", r.raw)
 	}
