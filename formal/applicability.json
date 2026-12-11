@@ -18,14 +18,14 @@
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "bb701bfb13ebac0b02dd20c20ab3aea8d6ecb6dcd659ebb28360088121b42231",
+      "sha256": "a91d6ea92e6f5d6f4226898240ac01e1d08f3581d08c2473a3c7f42586bfdde5",
       "disposition": "documentation",
       "reason": "Regenerated service table: OpenSearch Service now binds 8 operations and states its new bounds.",
       "models": []
     },
     {
       "path": "docs/aws-opensearch.md",
-      "sha256": "2993c1618f77582465db8b81895a7aaa8647631e54d68c1f821dd32cfab16cf2",
+      "sha256": "378bcb20c55aed559aae89d7e948e17a2541e73955a31cd421ab2b3e9db0b908",
       "disposition": "documentation",
       "reason": "New service page with the decisions fixed from the official sources and the differences of the local endpoint.",
       "models": []
@@ -986,9 +986,9 @@
     },
     {
       "path": "internal/aws/catalog/opensearch.go",
-      "sha256": "a7d6ee8f2deb34326ec8d1076e44add89e95860a796771489636e65c46adbbb1",
+      "sha256": "774c7d91be2c75d27df8a765d0df73a8999c87e9950039b3cba9c7ce75a0d6da",
       "disposition": "modeled",
-      "reason": "Index operations, schema validation, the store tables and the domain endpoint decoration.",
+      "reason": "Index operations, schema validation, the store tables (indexes, documents and the stored terms of each document) and the domain endpoint decoration.",
       "models": [
         {
           "id": "OpenSearchDocumentStore",
@@ -1008,9 +1008,9 @@
     },
     {
       "path": "internal/aws/catalog/opensearch_domain.go",
-      "sha256": "2d75e5e38418bb849f9ed65f750f4dbf47855f019a5b43fe96d848c2660aefd3",
+      "sha256": "0f3326457379e5e9a474e13c3fa1206a9a842baff81bafe27adb18a25e087731",
       "disposition": "modeled",
-      "reason": "The domain endpoint: authorization, document index, get, delete and search.",
+      "reason": "The domain endpoint: authorization, document index with its stored terms, get, delete and a search that counts hits from the stored terms and reads only the returned page.",
       "models": [
         {
           "id": "OpenSearchDocumentStore",
@@ -1030,7 +1030,7 @@
     },
     {
       "path": "internal/aws/catalog/opensearch_test.go",
-      "sha256": "613ffdc732dad005862042cac8e7bc1e3f36cdd056725e234ab30ae98bf13b8c",
+      "sha256": "44f79c1d0d8aebcd5de6fced7b4f9f8b68a09e2f50d9776cddf0009871d8934f",
       "disposition": "modeled",
       "reason": "Native tests of the OpenSearch index operations and domain endpoint.",
       "models": [
@@ -1730,7 +1730,7 @@
     },
     {
       "path": "internal/aws/catalog/services_analytics.go",
-      "sha256": "904d99d070ebee26b897d479e836a740c6d35cccc483ef42fe67e2c2c1720eeb",
+      "sha256": "447d203ab45b308d1b94f0e65d4cefc0240ae4abafe51beac8e9f06e0a06090a",
       "disposition": "modeled",
       "reason": "The OpenSearch Service specification binds the index operations, wraps the domain operations for the endpoint, restricts engine versions and restates the bounds; no other service in the file changes.",
       "models": [
@@ -2068,7 +2068,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/opensearch.json",
-      "sha256": "089dfd8c448626c73aa3d401a4ffa43ad03f4999dc08fb015028d8bdf32b3502",
+      "sha256": "8fa9aa9601feeefdd8b9f4a816d5ff473d353540887633a012d6ca59a3925703",
       "disposition": "presentation",
       "reason": "Regenerated API reference of the OpenSearch Service model with the four index operations.",
       "models": []
