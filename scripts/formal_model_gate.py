@@ -9675,6 +9675,166 @@ REQUIRED_SOURCE_SCOPES['SimpleWorkflowExecution'] = {
     'test/e2e/swf_workflow.py',
 }
 
+BASE_MODELS.add('LightsailRecords')
+BASE_INVARIANTS['LightsailRecords'] = {
+    'TypeOK',
+    'RefusedFrame',
+    'NameExclusive',
+    'DiskLimitHolds',
+    'StaticLimitHolds',
+    'AddressUnique',
+    'RegionFrame',
+    'KindFrame',
+}
+REQUIRED_MUTANTS['LightsailRecords'] = {
+    'AllowNameReuseAcrossKinds',
+    'DropStaticLimit',
+    'DropDiskLimit',
+    'ReuseAddress',
+    'CommitRefusedCreate',
+    'DeleteAcrossRegions',
+    'ReleaseDeletesDisk',
+}
+REQUIRED_SOURCE_SCOPES['LightsailRecords'] = {
+    'formal/LightsailRecords.tla',
+    'formal/LightsailRecords.cfg',
+    'internal/aws/catalog/lightsail.go',
+    'internal/aws/catalog/lightsail_test.go',
+    'internal/aws/catalog/services_lightsail.go',
+    'internal/aws/catalog/models/lightsail.json',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/semantics.go',
+    'test/e2e/catalog_fixtures/lightsail.json',
+    'tools/console/src/lightsail-records.jsx',
+    'tools/console/src/lightsail-records.mjs',
+    'tools/console/test/lightsail-records.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}
+
+BASE_MODELS.add('GlueVisualJobRun')
+BASE_INVARIANTS['GlueVisualJobRun'] = {
+    'TypeOK',
+    'DeniedStartFrame',
+    'DeniedNoLookup',
+    'RefusedStartFrame',
+    'SuccessWritesOneObject',
+    'FailedRunWritesNothing',
+    'RunsFollowJob',
+    'HistoryCap',
+    'CreateNeedsPassRole',
+}
+REQUIRED_MUTANTS['GlueVisualJobRun'] = {
+    'ReadSourceBeforeAuthorization',
+    'LookupBeforeAuthorization',
+    'StoreRefusedDefinition',
+    'WriteOutputOnFailure',
+    'SkipOutputOnSuccess',
+    'KeepRunsOnJobDelete',
+    'IgnoreRunCap',
+    'CreateWithoutPassRole',
+}
+REQUIRED_SOURCE_SCOPES['GlueVisualJobRun'] = {
+    'internal/aws/catalog/glue_jobrun.go',
+    'internal/aws/catalog/glue_jobrun_test.go',
+    'internal/aws/catalog/glue_jobrun_boundaries_test.go',
+    'internal/aws/catalog/services_analytics.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/glue.json',
+    'internal/aws/glue_s3.go',
+    'internal/aws/glue_s3_test.go',
+    'internal/server/server.go',
+    'test/e2e/catalog_fixtures/glue.json',
+    'test/e2e/glue_job_run.py',
+    'formal/GlueVisualJobRun.tla',
+    'formal/GlueVisualJobRun.cfg',
+}
+
+# Amazon EMR clusters and S3DistCp steps: ordering, single execution, cancel, termination and rollback.
+BASE_MODELS.add('EmrClusterSteps')
+BASE_INVARIANTS['EmrClusterSteps'] = {
+    'TypeOK',
+    'StepRunsOnce',
+    'FifoOrder',
+    'NoRunAfterCancel',
+    'RegionIsolation',
+    'FailedStepWritesNothing',
+    'KeptAliveNeverAutoTerminates',
+    'TerminatedIsFinal',
+}
+REQUIRED_MUTANTS['EmrClusterSteps'] = {
+    'RerunCompletedStep',
+    'RunOutOfOrder',
+    'RunCancelledStep',
+    'ActOnAnotherRegionCluster',
+    'KeepFailedStepWrites',
+    'AutoTerminateKeptCluster',
+    'RunInTerminatedCluster',
+}
+REQUIRED_SOURCE_SCOPES['EmrClusterSteps'] = {
+    'internal/aws/catalog/emr_cluster.go',
+    'internal/aws/catalog/emr_validate.go',
+    'internal/aws/catalog/emr_cluster_test.go',
+    'internal/aws/catalog/emr_faults_test.go',
+    'internal/aws/emr_bridge.go',
+    'internal/aws/emr_bridge_test.go',
+    'internal/aws/catalog/services_analytics2.go',
+    'internal/aws/catalog/services_analytics2_test.go',
+    'test/e2e/emr_cluster_steps.py',
+    'test/e2e/catalog_fixtures/emr.json',
+}
+
+
+# AWS Data Pipeline CSV copy run: activation, due-time execution and cancellation.
+BASE_MODELS.add('DataPipelineCopyRun')
+BASE_INVARIANTS['DataPipelineCopyRun'] = {
+    'TypeOK',
+    'InvalidNeverActivates',
+    'NoEarlyCopy',
+    'UnsuccessfulLeavesOutput',
+    'CanceledNeverCopies',
+    'FinishedCopiesOnce',
+    'RoleGate',
+    'ExecutedOnlyWhenDue',
+    'PassRoleRequired',
+}
+REQUIRED_MUTANTS['DataPipelineCopyRun'] = {
+    'ActivateInvalidDefinition',
+    'CopyAtActivation',
+    'ExecuteBeforeStartTime',
+    'ExecuteCanceledRun',
+    'CancelStillCopies',
+    'FailedRunWritesOutput',
+    'WriteTwice',
+    'IgnoreRolePermission',
+    'ActivateWithoutPassRole',
+}
+REQUIRED_SOURCE_SCOPES['DataPipelineCopyRun'] = {
+    'internal/aws/catalog/datapipeline.go',
+    'internal/aws/catalog/datapipeline_definition.go',
+    'internal/aws/catalog/datapipeline_test.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/models/datapipeline.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/services.go',
+    'internal/aws/datapipeline_bridge.go',
+    'internal/aws/datapipeline_bridge_test.go',
+    'internal/aws/datapipeline_run_test.go',
+    'internal/server/web/app.js',
+    'test/e2e/catalog_fixtures/datapipeline.json',
+    'test/e2e/datapipeline_copy.py',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'tools/console/src/catalog.jsx',
+    'tools/console/src/datapipeline.jsx',
+    'tools/console/src/datapipeline.mjs',
+    'tools/console/test/datapipeline.test.mjs',
+}
+
 BASE_MODELS.add('ResilienceHubAppVersions')
 BASE_INVARIANTS['ResilienceHubAppVersions'] = {
     'TypeOK',
