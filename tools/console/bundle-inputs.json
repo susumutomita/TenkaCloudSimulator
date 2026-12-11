@@ -40654,7 +40654,7 @@
       "format": "esm"
     },
     "src/appsync-resolvers.jsx": {
-      "bytes": 9139,
+      "bytes": 9175,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -47481,7 +47481,7 @@
           "bytesInOutput": 3822
         },
         "src/appsync-resolvers.jsx": {
-          "bytesInOutput": 6936
+          "bytesInOutput": 6965
         },
         "src/appsync-resolvers.mjs": {
           "bytesInOutput": 3042
@@ -47664,7 +47664,7 @@
           "bytesInOutput": 10104
         }
       },
-      "bytes": 3742418
+      "bytes": 3742447
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

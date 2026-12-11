@@ -26,7 +26,8 @@ export default function AppSyncResolvers({request, region, id, arn, busy, write,
   const [deleteError, setDeleteError] = useState('');
   const [deleted, setDeleted] = useState('');
   const [deleting, setDeleting] = useState('');
-  const schemaLoads = useRef(null), listLoads = useRef(null), pending = useRef(null);
+  const schemaLoads = useRef(null), listLoads = useRef(null), pending = useRef(null), selectedType = useRef(typeName);
+  selectedType.current = typeName;
   if (!schemaLoads.current) { schemaLoads.current = sequence(); listLoads.current = sequence(); }
   useEffect(() => () => { schemaLoads.current.stop(); listLoads.current.stop(); pending.current?.abort(); }, []);
 
@@ -65,7 +66,7 @@ export default function AppSyncResolvers({request, region, id, arn, busy, write,
       if (!controller.signal.aborted) {
         setDeleting('');
         // List the type that is selected now; the deleted row may belong to an earlier one.
-        setTypeName(current => { loadResolvers(current); return current; });
+        loadResolvers(selectedType.current);
       }
     }
   }
