@@ -779,7 +779,7 @@
  {
   "model": "macie2",
   "official": 81,
-  "operations": 17,
+  "operations": 24,
   "protocol": "rest-json",
   "title": "Amazon Macie"
  },

@@ -17,22 +17,49 @@
   {"op": "list_tags_for_resource", "args": {"resourceArn": "${allowListArn}"}, "expect": {"tags": {"k": "v"}}},
   {"op": "create_allow_list", "args": {"name": "fixture-s3", "clientToken": "fixture-s3", "criteria": {"s3WordsList": {"bucketName": "fixture-bucket", "objectKey": "words.txt"}}}, "error": "ValidationException", "status": 400},
   {"op": "create_findings_filter", "args": {"name": "ab", "action": "NOOP", "findingCriteria": {"criterion": {}}}, "error": "ValidationException", "status": 400},
-  {"op": "create_classification_job", "args": {"name": "scan", "jobType": "ONE_TIME", "clientToken": "scan", "s3JobDefinition": {"bucketDefinitions": [{"accountId": "000000000000", "buckets": ["fixture-bucket"]}]}}, "error": "UnknownOperationException", "status": 501},
+  {"op": "test_custom_data_identifier", "args": {"regex": "EMP-[0-9]{5}", "keywords": ["employee"], "sampleText": "employee EMP-12345 and, more than fifty characters after that keyword ends, EMP-99999"}, "expect": {"matchCount": 1}},
+  {"client": "s3", "op": "create_bucket", "args": {"Bucket": "fixture-macie-bucket"}},
+  {"client": "s3", "op": "put_object", "args": {"Bucket": "fixture-macie-bucket", "Key": "hr/staff.txt", "Body": "roster\nemployee EMP-12345\nemployee EMP-67890\n"}},
+  {"client": "s3", "op": "put_object", "args": {"Bucket": "fixture-macie-bucket", "Key": "notes.txt", "Body": "EMP-11111 has no keyword before it"}},
+  {"client": "s3", "op": "put_object", "args": {"Bucket": "fixture-macie-bucket", "Key": "staff.csv", "Body": "employee,EMP-22222"}},
+  {"op": "create_classification_job", "args": {"name": "scan", "jobType": "SCHEDULED", "clientToken": "scheduled", "managedDataIdentifierSelector": "NONE", "customDataIdentifierIds": ["${identifier}"], "scheduleFrequency": {"dailySchedule": {}}, "s3JobDefinition": {"bucketDefinitions": [{"accountId": "000000000000", "buckets": ["fixture-macie-bucket"]}]}}, "error": "ValidationException", "status": 400},
+  {"op": "create_classification_job", "args": {"name": "scan", "jobType": "ONE_TIME", "clientToken": "missing", "managedDataIdentifierSelector": "NONE", "customDataIdentifierIds": ["${identifier}"], "s3JobDefinition": {"bucketDefinitions": [{"accountId": "000000000000", "buckets": ["fixture-absent-bucket"]}]}}, "error": "ValidationException", "status": 400},
+  {"op": "create_classification_job", "args": {"name": "scan", "jobType": "ONE_TIME", "clientToken": "scan", "managedDataIdentifierSelector": "NONE", "customDataIdentifierIds": ["${identifier}"], "tags": {"team": "a"}, "s3JobDefinition": {"bucketDefinitions": [{"accountId": "000000000000", "buckets": ["fixture-macie-bucket"]}]}}, "save": {"job": "jobId", "jobArn": "jobArn"}},
+  {"op": "create_classification_job", "args": {"name": "scan", "jobType": "ONE_TIME", "clientToken": "scan", "managedDataIdentifierSelector": "NONE", "customDataIdentifierIds": ["${identifier}"], "tags": {"team": "a"}, "s3JobDefinition": {"bucketDefinitions": [{"accountId": "000000000000", "buckets": ["fixture-macie-bucket"]}]}}, "expect": {"jobId": "${job}"}},
+  {"op": "describe_classification_job", "args": {"jobId": "${job}"}, "expect": {"jobStatus": "COMPLETE", "jobType": "ONE_TIME", "jobArn": "${jobArn}", "lastRunErrorStatus.code": "NONE", "statistics.numberOfRuns": 1.0, "tags.team": "a", "customDataIdentifierIds[0]": "${identifier}"}},
+  {"op": "list_classification_jobs", "args": {"filterCriteria": {"includes": [{"key": "jobStatus", "comparator": "EQ", "values": ["COMPLETE"]}]}}, "expect": {"items#count": 1, "items[0].jobId": "${job}", "items[0].bucketDefinitions[0].buckets[0]": "fixture-macie-bucket"}},
+  {"op": "list_findings", "args": {"findingCriteria": {"criterion": {"classificationDetails.jobId": {"eq": ["${job}"]}}}}, "expect": {"findingIds#count": 1}, "save": {"finding": "findingIds[0]"}},
+  {"op": "get_findings", "args": {"findingIds": ["${finding}"]}, "expect": {"findings#count": 1, "findings[0].type": "SensitiveData:S3Object/CustomIdentifier", "findings[0].severity.description": "Medium", "findings[0].resourcesAffected.s3Object.key": "hr/staff.txt", "findings[0].classificationDetails.jobId": "${job}", "findings[0].classificationDetails.result.customDataIdentifiers.totalCount": 2, "findings[0].classificationDetails.result.customDataIdentifiers.detections[0].name": "fixture-employee-id", "findings[0].classificationDetails.result.customDataIdentifiers.detections[0].occurrences.lineRanges[0].start": 2, "findings[0].classificationDetails.result.customDataIdentifiers.detections[0].occurrences.lineRanges[0].startColumn": 10, "findings[0].classificationDetails.result.customDataIdentifiers.detections[0].occurrences.lineRanges[1].start": 3}},
+  {"op": "describe_buckets", "args": {"criteria": {"bucketName": {"eq": ["fixture-macie-bucket"]}}}, "expect": {"buckets#count": 1, "buckets[0].objectCount": 3, "buckets[0].classifiableObjectCount": 2, "buckets[0].unclassifiableObjectCount.fileType": 1, "buckets[0].jobDetails.isDefinedInJob": "TRUE", "buckets[0].jobDetails.lastJobId": "${job}"}},
+  {"op": "list_tags_for_resource", "args": {"resourceArn": "${jobArn}"}, "expect": {"tags": {"team": "a"}}},
+  {"op": "update_classification_job", "args": {"jobId": "${job}", "jobStatus": "CANCELLED"}, "error": "UnknownOperationException", "status": 501},
+  {"op": "describe_classification_job", "args": {"jobId": "00000000000000000000000000000000"}, "error": "ResourceNotFoundException", "status": 404},
   {"op": "get_allow_list", "args": {"id": "aaaaaaaaaaaaaaaaaaaaaa"}, "error": "ResourceNotFoundException", "status": 404}
  ],
  "isolation": [
   {"op": "list_allow_lists", "args": {}, "expect": {"allowLists#count": 0}},
-  {"op": "list_findings_filters", "args": {}, "expect": {"findingsFilterListItems#count": 0}}
+  {"op": "list_findings_filters", "args": {}, "expect": {"findingsFilterListItems#count": 0}},
+  {"op": "list_classification_jobs", "args": {}, "expect": {"items#count": 0}},
+  {"op": "list_findings", "args": {}, "expect": {"findingIds#count": 0}},
+  {"op": "describe_buckets", "args": {}, "expect": {"buckets#count": 0}}
  ],
  "after_restart": [
   {"op": "get_allow_list", "args": {"id": "${allowList}"}, "expect": {"criteria.regex": "TEST-[0-9]{8}", "description": "Synthetic test identifiers"}},
-  {"op": "get_findings_filter", "args": {"id": "${filter}"}, "expect": {"action": "NOOP"}}
+  {"op": "get_findings_filter", "args": {"id": "${filter}"}, "expect": {"action": "NOOP"}},
+  {"op": "describe_classification_job", "args": {"jobId": "${job}"}, "expect": {"jobStatus": "COMPLETE", "name": "scan"}},
+  {"op": "get_findings", "args": {"findingIds": ["${finding}"]}, "expect": {"findings#count": 1, "findings[0].resourcesAffected.s3Bucket.name": "fixture-macie-bucket"}}
  ],
  "cleanup": [
   {"op": "delete_allow_list", "args": {"id": "${allowList}"}},
   {"op": "delete_custom_data_identifier", "args": {"id": "${identifier}"}},
   {"op": "delete_findings_filter", "args": {"id": "${filter}"}},
   {"op": "list_allow_lists", "args": {}, "expect": {"allowLists#count": 0}},
-  {"op": "list_custom_data_identifiers", "args": {}, "expect": {"items#count": 0}}
+  {"op": "list_custom_data_identifiers", "args": {}, "expect": {"items#count": 0}},
+  {"client": "s3", "op": "delete_object", "args": {"Bucket": "fixture-macie-bucket", "Key": "hr/staff.txt"}},
+  {"client": "s3", "op": "delete_object", "args": {"Bucket": "fixture-macie-bucket", "Key": "notes.txt"}},
+  {"client": "s3", "op": "delete_object", "args": {"Bucket": "fixture-macie-bucket", "Key": "staff.csv"}},
+  {"client": "s3", "op": "delete_bucket", "args": {"Bucket": "fixture-macie-bucket"}},
+  {"op": "describe_buckets", "args": {}, "expect": {"buckets#count": 0}},
+  {"op": "get_findings", "args": {"findingIds": ["${finding}"]}, "expect": {"findings#count": 1}}
  ]
 }
