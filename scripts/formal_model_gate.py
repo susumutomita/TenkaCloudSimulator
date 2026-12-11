@@ -10438,3 +10438,54 @@ REQUIRED_SOURCE_SCOPES['ComprehendMedicalJobs'] = {
     'test/e2e/catalog_fixtures/comprehendmedical.json',
     'test/e2e/comprehendmedical_jobs.py',
 }
+
+
+# Amazon Forecast dataset imports and dataset groups: refusal frames, authorization, limits, composition and Region isolation.
+BASE_MODELS.add('ForecastDatasetImports')
+BASE_INVARIANTS['ForecastDatasetImports'] = {
+    'TypeOK',
+    'RefusedFrame',
+    'FailedKeepsData',
+    'AuthorizedImport',
+    'JobLimit',
+    'UniqueNames',
+    'JobsHaveDatasets',
+    'GroupComposition',
+    'RegionIsolation',
+}
+REQUIRED_MUTANTS['ForecastDatasetImports'] = {
+    'UnknownJobStatus',
+    'WriteDataOnRefusal',
+    'WriteDataOnFailure',
+    'IgnoreJobDenial',
+    'IgnorePassRole',
+    'IgnoreTagPermission',
+    'SkipJobLimit',
+    'ReplaceDuplicateName',
+    'ImportIntoMissingDataset',
+    'DeleteDatasetInUse',
+    'AcceptOtherDomain',
+    'AcceptTwoOfOneType',
+    'WritePeerRegion',
+}
+REQUIRED_SOURCE_SCOPES['ForecastDatasetImports'] = {
+    'internal/aws/catalog/forecast_import.go',
+    'internal/aws/catalog/forecast_import_test.go',
+    'internal/aws/catalog/services_ml2.go',
+    'internal/aws/catalog/services_ml2_test.go',
+    'internal/aws/catalog/models/forecast.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/forecast_s3.go',
+    'internal/aws/forecast_s3_test.go',
+    'internal/server/server.go',
+    'test/e2e/catalog_fixtures/forecast.json',
+    'test/e2e/forecast_import.py',
+    'tools/console/src/forecast-imports.jsx',
+    'tools/console/src/forecast-imports.mjs',
+    'tools/console/test/forecast-imports.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}
