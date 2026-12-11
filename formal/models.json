@@ -57045,6 +57045,149 @@
           "expect_invariant": "RegionIsolation"
         }
       ]
+    },
+    {
+      "id": "BraketQuantumTasks",
+      "model": "formal/BraketQuantumTasks.tla",
+      "config": "formal/BraketQuantumTasks.cfg",
+      "bounds": "Two Regions of which one serves SV1, two devices, at most five requests, a task cap of two, and independent outcomes for authorization, program validity and the result bucket.",
+      "properties": [
+        "TypeOK",
+        "DeniedCreateFrame",
+        "RefusedCreateFrame",
+        "EveryTaskHasResult",
+        "CreatedWritesOneResult",
+        "TasksOnServedSV1",
+        "TasksAuthorized",
+        "CancelChangesNothing",
+        "TaskCap"
+      ],
+      "limits": "The finite model checks that a denied CreateQuantumTask simulates and stores nothing, that a refused one (invalid program, another device, an unserved Region, the cap, or a refused result write) stores neither a task nor a result, that a created task stores exactly one result file and every stored task has one, that tasks exist only for SV1 in a served Region and only when authorized, that CancelQuantumTask on a finished task changes nothing, and that the per-Region cap holds. It does not check the OpenQASM parser, the state-vector arithmetic, sampling, the 90-day retention, client-token replay, search filters or tags, which the Go tests cover, and it abstracts IAM policy evaluation, S3 and SQLite; bounded model checking is not a proof of the implementation.",
+      "source_scope": [
+        "internal/aws/catalog/braket_tasks.go",
+        "internal/aws/catalog/braket_tasks_test.go",
+        "internal/aws/catalog/braket_circuit.go",
+        "internal/aws/catalog/braket_circuit_test.go",
+        "internal/aws/catalog/testdata/braket_reference.json",
+        "internal/aws/catalog/braket_device_contract_test.go",
+        "internal/aws/catalog/services_ops2.go",
+        "internal/aws/catalog/services_ops2_test.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/braket.json",
+        "internal/aws/braket_s3.go",
+        "internal/aws/braket_s3_test.go",
+        "internal/server/server.go",
+        "test/e2e/catalog_fixtures/braket.json",
+        "test/e2e/braket_quantum_tasks.py",
+        "test/e2e/aws_catalog_fixtures.py",
+        "tools/console/src/braket-tasks.jsx",
+        "tools/console/src/braket-tasks.mjs",
+        "tools/console/test/braket-tasks.test.mjs",
+        "formal/BraketQuantumTasks.tla",
+        "formal/BraketQuantumTasks.cfg"
+      ],
+      "mutants": [
+        {
+          "id": "SimulateBeforeAuthorization",
+          "edits": [
+            {
+              "old": "/\\ last'=\"denied\" /\\ UNCHANGED <<tasks,results,runs,nextId>>",
+              "new": "/\\ last'=\"denied\" /\\ runs'=runs+1 /\\ UNCHANGED <<tasks,results,nextId>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedCreateFrame"
+        },
+        {
+          "id": "CreateWithoutPermission",
+          "edits": [
+            {
+              "old": "IF ~permitted THEN",
+              "new": "IF FALSE THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TasksAuthorized"
+        },
+        {
+          "id": "RunOtherDevices",
+          "edits": [
+            {
+              "old": "\\/ d # \"SV1\" ",
+              "new": "",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TasksOnServedSV1"
+        },
+        {
+          "id": "RunInUnservedRegion",
+          "edits": [
+            {
+              "old": "\\/ r \\notin Served ",
+              "new": "",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TasksOnServedSV1"
+        },
+        {
+          "id": "IgnoreTaskCap",
+          "edits": [
+            {
+              "old": "\\/ Cardinality(tasks) >= Cap THEN",
+              "new": " THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TaskCap"
+        },
+        {
+          "id": "StoreTaskWhenResultRefused",
+          "edits": [
+            {
+              "old": "/\\ last'=\"refused\" /\\ UNCHANGED <<tasks,results,nextId>>",
+              "new": "/\\ last'=\"refused\" /\\ tasks'=tasks \\cup {[id|->nextId, region|->r, device|->d, permitted|->permitted]} /\\ UNCHANGED <<results,nextId>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedCreateFrame"
+        },
+        {
+          "id": "SkipResultFile",
+          "edits": [
+            {
+              "old": "/\\ results'=results \\cup {nextId}",
+              "new": "/\\ results'=results",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "EveryTaskHasResult"
+        },
+        {
+          "id": "CancelRemovesTask",
+          "edits": [
+            {
+              "old": "/\\ last'=\"conflict\"\n             /\\ UNCHANGED <<tasks,results,runs,nextId>>",
+              "new": "/\\ last'=\"conflict\"\n             /\\ tasks'=tasks \\ {t} /\\ UNCHANGED <<results,runs,nextId>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CancelChangesNothing"
+        },
+        {
+          "id": "WriteTwoResults",
+          "edits": [
+            {
+              "old": "/\\ results'=results \\cup {nextId}",
+              "new": "/\\ results'=results \\cup {nextId, nextId+10}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CreatedWritesOneResult"
+        }
+      ]
     }
   ]
 }

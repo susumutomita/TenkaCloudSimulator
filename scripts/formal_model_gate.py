@@ -10438,3 +10438,52 @@ REQUIRED_SOURCE_SCOPES['ComprehendMedicalJobs'] = {
     'test/e2e/catalog_fixtures/comprehendmedical.json',
     'test/e2e/comprehendmedical_jobs.py',
 }
+
+# Amazon Braket quantum tasks on the local SV1 backend: authorization, device and Region, result file and cap.
+BASE_MODELS.add('BraketQuantumTasks')
+BASE_INVARIANTS['BraketQuantumTasks'] = {
+    'TypeOK',
+    'DeniedCreateFrame',
+    'RefusedCreateFrame',
+    'CreatedWritesOneResult',
+    'EveryTaskHasResult',
+    'TasksOnServedSV1',
+    'TasksAuthorized',
+    'CancelChangesNothing',
+    'TaskCap',
+}
+REQUIRED_MUTANTS['BraketQuantumTasks'] = {
+    'SimulateBeforeAuthorization',
+    'CreateWithoutPermission',
+    'RunOtherDevices',
+    'RunInUnservedRegion',
+    'IgnoreTaskCap',
+    'StoreTaskWhenResultRefused',
+    'SkipResultFile',
+    'CancelRemovesTask',
+    'WriteTwoResults',
+}
+REQUIRED_SOURCE_SCOPES['BraketQuantumTasks'] = {
+    'internal/aws/catalog/braket_tasks.go',
+    'internal/aws/catalog/braket_tasks_test.go',
+    'internal/aws/catalog/braket_circuit.go',
+    'internal/aws/catalog/braket_circuit_test.go',
+    'internal/aws/catalog/testdata/braket_reference.json',
+    'internal/aws/catalog/braket_device_contract_test.go',
+    'internal/aws/catalog/services_ops2.go',
+    'internal/aws/catalog/services_ops2_test.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/braket.json',
+    'internal/aws/braket_s3.go',
+    'internal/aws/braket_s3_test.go',
+    'internal/server/server.go',
+    'test/e2e/catalog_fixtures/braket.json',
+    'test/e2e/braket_quantum_tasks.py',
+    'test/e2e/aws_catalog_fixtures.py',
+    'tools/console/src/braket-tasks.jsx',
+    'tools/console/src/braket-tasks.mjs',
+    'tools/console/test/braket-tasks.test.mjs',
+    'formal/BraketQuantumTasks.tla',
+    'formal/BraketQuantumTasks.cfg',
+}
