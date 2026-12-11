@@ -3,7 +3,10 @@ package catalog
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
@@ -876,5 +879,52 @@ func TestReplicationSetRegionDeletionRefusesAnUnreadableAddedTime(t *testing.T) 
 				t.Fatal("a refused Region deletion changed the stored replication set")
 			}
 		})
+	}
+}
+
+// The served reference must route an unsigned Scalar "Send": without the
+// required X-Simulator-Service default, POST /listIncidentRecords reached the
+// S3 path-style router of the server and answered InvalidBucketName.
+func TestIncidentServedReferenceRoutesUnsignedRequests(t *testing.T) {
+	h := incHarness(t)
+	incSet(t, h, "us-east-1")
+	plan := incPlan(t, h, "routed", nil)
+	arn := incStart(t, h, plan, nil)
+	paths := h.engine.OpenAPI()["ssm-incidents"]["paths"].(map[string]any)
+	for path, entry := range paths {
+		for method, raw := range entry.(map[string]any) {
+			params, _ := raw.(map[string]any)["parameters"].([]any)
+			found := false
+			for _, p := range params {
+				p := p.(map[string]any)
+				if p["name"] != "X-Simulator-Service" {
+					continue
+				}
+				found = true
+				if p["required"] != true || p["example"] != "ssm-incidents" || p["schema"].(map[string]any)["default"] != "ssm-incidents" {
+					t.Fatalf("%s %s does not route an unsigned request: %v", method, path, p)
+				}
+			}
+			if !found {
+				t.Fatalf("%s %s has no routing header", method, path)
+			}
+		}
+	}
+	server := httptest.NewServer(h.engine)
+	t.Cleanup(server.Close)
+	req, err := http.NewRequest(http.MethodPost, server.URL+"/listIncidentRecords", strings.NewReader("{}"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Simulator-Service", "ssm-incidents")
+	res, err := server.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	var out struct{ IncidentRecordSummaries []struct{ Arn string } }
+	if err := json.NewDecoder(res.Body).Decode(&out); err != nil || res.StatusCode != 200 || len(out.IncidentRecordSummaries) != 1 || out.IncidentRecordSummaries[0].Arn != arn {
+		t.Fatalf("status %d, %v, %+v", res.StatusCode, err, out)
 	}
 }

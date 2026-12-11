@@ -51182,7 +51182,7 @@
         "ProtectionSurvivesDelete",
         "EventsNeedIncident"
       ],
-      "limits": "The finite model checks the replication set prerequisite, deduplication into an open incident, that a resolved incident is never reopened, deletion protection, deletion of all data with the replication set, the timeline bound and unchanged state after a refused request. It abstracts the HTTP wire, SQLite, client tokens, related items, tags, pagination, the engine clock and the console, which native tests, SDK scripts and the panel unit test exercise.",
+      "limits": "The finite model checks the replication set prerequisite, deduplication into an open incident, that a resolved incident is never reopened, deletion protection, deletion of all data with the replication set, the timeline bound and unchanged state after a refused request. It abstracts the HTTP wire, SQLite, client tokens, related items, tags, pagination, the engine clock and the console, which native tests, the panel unit test and the by-hand SDK, browser and Scalar script test/e2e/ssm_incidents_workflow.py exercise.",
       "source_scope": [
         "internal/aws/catalog/ssm_incidents.go",
         "internal/aws/catalog/ssm_incidents_test.go",
@@ -51199,7 +51199,10 @@
         "tools/console/test/incident-manager.test.mjs",
         "internal/server/web/app.js",
         "tools/console/bundle-digests.json",
-        "tools/console/bundle-inputs.json"
+        "tools/console/bundle-inputs.json",
+        "internal/aws/catalog/openapi.go",
+        "test/e2e/ssm_incidents_workflow.py",
+        "test/e2e/ssm_incidents_console.cjs"
       ],
       "mutants": [
         {

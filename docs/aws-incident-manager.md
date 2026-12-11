@@ -2,6 +2,8 @@
 
 The simulator keeps Incident Manager data as control-plane records of the local account `000000000000`. Each team runs its own process, SQLite database and token authority. Thirty-one operations exist in the pinned SDK model (`ssm-incidents`); 26 are served and five return `UnknownOperationException` with HTTP 501. The service is global: its ARNs have no Region, and every simulator Region reads and writes the same records.
 
+**Availability.** The Incident Manager user guide page "AWS Systems Manager Incident Manager availability change" states that AWS stopped accepting new customers on November 7, 2025, that existing customers "will be able to continue using the service as normal in accounts where Incident Manager is already enabled", and that no new features will be added. The page names no end-of-support or shutdown date. The simulator serves the operations as for an account where Incident Manager is already enabled and does not model the new-customer cutoff; whether it should is an open decision for the repository owner.
+
 **Nothing is paged, engaged, posted or run.** A response plan keeps its engagement contact ARNs, its chat channel SNS topic ARNs and its Systems Manager Automation runbook as stored references. `StartIncident` notifies no contact, publishes to no SNS topic, starts no automation, creates no OpsItem and connects no alarm or EventBridge rule. An incident therefore never has `automationExecutions`, and no operation reports an engagement or an automation execution as started.
 
 | Data | Operations | Local state |
@@ -59,11 +61,25 @@ The pinned SDK model and the API reference say nothing, or are ambiguous, about 
 - That a resolved incident cannot be reopened, and that updating a resolved incident's other members is allowed.
 - Which event types the service records itself (none are recorded), what `after` and `before` compare (strictly later and earlier), the per-key condition kinds above, the default page size and the default sort direction.
 - Adding a related item that is already present (`ConflictException`) and removing one that is absent (`ResourceNotFoundException`).
-- The limit of 200 incidents per response plan per month and per-second API quotas are not enforced. The quotas of 50 related items, 1000 timeline events, three Regions and one replication set are enforced.
 - Operations whose official error list lacks the natural exception answer `ValidationException` instead of a name the model does not declare: for example exceeding 50 related items on `UpdateRelatedItems`, or a missing incident on the list operations.
+
+## Quotas
+
+The page "AWS Systems Manager Incident Manager endpoints and quotas" lists these non-adjustable quotas: 1 replication set per account, 3 Regions per replication set, 50 related items per incident, 1,000 timeline events per incident and 200 incidents per response plan per month. The simulator enforces the first four. It does not enforce the 200 incidents per response plan per month: the page does not say what happens when that limit is reached, and the user guide page on incident creation does not either, so the error and the month boundary (calendar month or rolling, and in which time zone) are not documented. Whether to enforce it, and how, is an open decision for the repository owner. The adjustable per-second request quotas on the same page are not enforced.
 
 ## Console and SDK
 
 The Incident Manager panel of the catalog console shows the replication set, the incident records, the selected incident's timeline and related items, and offers resolving an incident and adding a note. It calls the same HTTP API as the SDK. Nothing in the panel contacts anyone.
 
-References: [Incident Manager API reference](https://docs.aws.amazon.com/incident-manager/latest/APIReference/Welcome.html), [Incident Manager quotas](https://docs.aws.amazon.com/general/latest/gr/incident-manager.html).
+The embedded API reference marks the `X-Simulator-Service: ssm-incidents` header as required with that default, so its "Send" button routes an unsigned request to Incident Manager. Before this, the header was optional without a default, Scalar sent none, and a request such as `POST /listIncidentRecords` reached the S3 path-style router and answered `InvalidBucketName`.
+
+`test/e2e/ssm_incidents_workflow.py` drives the workflow through the built binary with boto3 and runs `test/e2e/ssm_incidents_console.cjs` in Chromium for the console and the API reference. No CI step runs them; run them by hand:
+
+```
+SIMULATOR_BINARY=$PWD/dist/tenkacloud-simulator PLAYWRIGHT_MODULE=<absolute path of the Node playwright module> \
+  <python with boto3 1.42.0 and botocore 1.41.6> -B test/e2e/ssm_incidents_workflow.py
+```
+
+The script starts two teams with separate processes, databases and tokens; refuses a start without a replication set; replays a client token and refuses it with a different request; deduplicates into the open incident; lists with pages of two and filters; writes timeline events and a related item; checks a participant identity (an explicit deny on one incident, a missing allow, an allowed update) and that refused requests change nothing; cuts a `StartIncident` body short and closes the connection, then checks nothing was stored; resolves the incident and adds a note in the panel at 1440x960, checks the panel at 390x844 without page overflow, and reads the resolved incident back with Scalar "Send"; checks that a resolved incident absorbs no new start; restarts the process; checks that another simulator Region reads the same global records and that the other team sees nothing and refuses the first team's token; and deletes everything with the replication set after deletion protection refused it.
+
+References: [Incident Manager API reference](https://docs.aws.amazon.com/incident-manager/latest/APIReference/Welcome.html), [Incident Manager quotas](https://docs.aws.amazon.com/general/latest/gr/incident-manager.html), [Incident Manager availability change](https://docs.aws.amazon.com/incident-manager/latest/userguide/incident-manager-availability-change.html).
