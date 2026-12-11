@@ -504,7 +504,8 @@ func keyspacesCreateType(input map[string]any) error {
 var grafana = &Service{
 	Model: "grafana", Title: "Amazon Managed Grafana", IAMPrefix: "grafana", Issues: []int{201},
 	Resources: []*Resource{
-		{Kind: "workspace", Shape: "WorkspaceDescription", Summary: "WorkspaceSummary", ID: "hex:10:g-", IDMember: "id", Limit: 10,
+		{Kind: "workspace", Shape: "WorkspaceDescription", Summary: "WorkspaceSummary", ID: "hex:10:g-", IDMember: "id", Limit: 5,
+			TagOnCreate: "TagResource", Beside: []string{"configuration"},
 			ARN: "arn:{partition}:grafana:{region}:{account}:/workspaces/{id}", ARNMember: "",
 			Aliases: map[string]string{"workspaceName": "name", "workspaceDescription": "description", "workspaceDataSources": "dataSources",
 				"workspaceNotificationDestinations": "notificationDestinations", "workspaceOrganizationalUnits": "organizationalUnits",
@@ -512,7 +513,7 @@ var grafana = &Service{
 			Generate: map[string]any{"status": "ACTIVE", "created": "$now", "modified": "$now", "grafanaVersion": grafanaDefaultVersion, "dataSources": []any{}}},
 	},
 	Ops: []Op{
-		{Name: "CreateWorkspace", Kind: Create, Resource: "workspace", Check: grafanaCreate},
+		{Name: "CreateWorkspace", Kind: Create, Resource: "workspace", Check: grafanaCreate, AuthorizeResource: grafanaAnyWorkspace},
 		{Name: "DescribeWorkspace", Kind: Read, Resource: "workspace", Lookup: "workspaceId"},
 		{Name: "ListWorkspaces", Kind: List, Resource: "workspace"},
 		{Name: "UpdateWorkspace", Kind: Update, Resource: "workspace", Lookup: "workspaceId", Touch: []string{"modified"}, Check: grafanaUpdate, Merged: grafanaMerged,
@@ -520,21 +521,34 @@ var grafana = &Service{
 				"removeVpcConfiguration", "stackSetName", "vpcConfiguration", "workspaceDataSources", "workspaceDescription", "workspaceName",
 				"workspaceNotificationDestinations", "workspaceOrganizationalUnits", "workspaceRoleArn"}},
 		{Name: "DeleteWorkspace", Kind: Delete, Resource: "workspace", Lookup: "workspaceId", Set: map[string]any{"status": "DELETING"}},
+		{Name: "DescribeWorkspaceConfiguration", Kind: Native, Handle: grafanaDescribeConfiguration},
+		{Name: "UpdateWorkspaceConfiguration", Kind: Native, Handle: grafanaUpdateConfiguration},
+		{Name: "ListVersions", Kind: Native, Handle: grafanaListVersions},
+		{Name: "ListPermissions", Kind: Native, Handle: grafanaListPermissions},
+		{Name: "UpdatePermissions", Kind: Native, Handle: grafanaUpdatePermissions},
 		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn"},
 		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn"},
 	},
 	Bounds: []string{
-		"Workspaces are stored configuration records that are ACTIVE at once: no Grafana server, workspace URL, dashboard, data source connection, notification channel or license exists, endpoint is never returned, and the Grafana API, console and every other official operation return UnknownOperationException with HTTP 501. No VPC endpoint, network interface or IAM role is created or checked.",
-		"Workspace authentication, configuration and permissions are not implemented: DescribeWorkspaceAuthentication, UpdateWorkspaceAuthentication, DescribeWorkspaceConfiguration, UpdateWorkspaceConfiguration, ListPermissions, UpdatePermissions, ListVersions and the license operations return HTTP 501, and the configuration member of CreateWorkspace is refused. API keys, service accounts and their tokens are secrets that Amazon Managed Grafana generates, so CreateWorkspaceApiKey, DeleteWorkspaceApiKey and the service account and token operations return HTTP 501 and no key or token is ever stored or returned.",
-		"CreateWorkspace stores authenticationProviders as the authentication summary, with samlConfigurationStatus NOT_CONFIGURED when SAML is listed because SAML cannot be configured. Only CUSTOMER_MANAGED permissions are accepted, as the documentation prescribes for the API, and they need a workspaceRoleArn (an IAM role ARN stored without checking that the role exists); ORGANIZATION account access needs workspaceOrganizationalUnits. grafanaVersion is stored as given when it looks like 10.4 and defaults to 10.4, the example the documentation gives for the latest version; it is never upgraded and no version list is served.",
-		"networkAccessControl prefix list IDs must look like pl-1a2b3c4d and VPC configurations need 2 to 6 distinct subnet IDs and 1 to 5 distinct security group IDs, none of which are resolved. UpdateWorkspace keeps omitted settings, removeVpcConfiguration and removeNetworkAccessConfiguration clear a stored setting and are refused together with a replacement, and the merged workspace must still satisfy the rules above. Workspace names need not be unique, ARNs are arn:aws:grafana:region:account:/workspaces/id, and 10 workspaces per Region is a local limit. Deleting a workspace removes the record and returns it with status DELETING.",
+		"Workspaces are stored configuration records that are ACTIVE at once: no Grafana server, workspace URL, dashboard, panel, query, data source connection, notification channel or license exists, endpoint is never returned, and nothing is visualized. The Grafana HTTP API of a workspace is not an operation of the Amazon Managed Grafana model and is not served. No VPC endpoint, network interface or IAM role is created or checked.",
+		"Not implemented, HTTP 501 UnknownOperationException: DescribeWorkspaceAuthentication, UpdateWorkspaceAuthentication, AssociateLicense, DisassociateLicense, CreateWorkspaceApiKey, DeleteWorkspaceApiKey, CreateWorkspaceServiceAccount, DeleteWorkspaceServiceAccount, ListWorkspaceServiceAccounts, CreateWorkspaceServiceAccountToken, DeleteWorkspaceServiceAccountToken and ListWorkspaceServiceAccountTokens. API keys and service account tokens are secrets that only a Grafana server accepts, so none is generated, stored or returned.",
+		"CreateWorkspace stores authenticationProviders as the authentication summary, with samlConfigurationStatus NOT_CONFIGURED when SAML is listed because SAML cannot be configured. Only CUSTOMER_MANAGED permissions are accepted, as the documentation prescribes for the API, and they need a workspaceRoleArn (an IAM role ARN stored without checking that the role exists); ORGANIZATION account access needs workspaceOrganizationalUnits. A workspace is found by its ID only. 5 workspaces per Region is the documented default quota (ServiceQuotaExceededException, HTTP 402); workspaces stored by an earlier release beyond it stay usable.",
+		"IAM follows the service authorization reference: CreateWorkspace is evaluated on *, with iam:PassRole on workspaceRoleArn and, when the request carries tags, grafana:TagResource on the new workspace; UpdateWorkspace evaluates iam:PassRole on a workspaceRoleArn it supplies; ListVersions with a workspace evaluates grafana:DescribeWorkspace and grafana:ListVersions on that workspace, and grafana:ListVersions on * without one; every other operation evaluates its own action on the workspace ARN before the workspace is looked up. The iam:PassedToService condition and tag condition keys are not evaluated.",
+		"Grafana versions: ListVersions serves 9.4, 10.4 and 12.4, the version strings the official pages state. Version 8.4 is refused because AWS no longer supports Grafana version 8 (documentation removed 2026-10-01), and version 13, which AWS supports, is refused because no page that was read states its version string. CreateWorkspace accepts a listed version and defaults to 12.4, the latest listed. UpdateWorkspaceConfiguration upgrades to any later listed version at once, never downgrades (ValidationException), and accepts the stored version unchanged; ListVersions with workspace-id lists the later versions. The status never passes through UPGRADING or VERSION_UPDATING. A version stored by an earlier release is returned as stored and compared numerically.",
+		"DescribeWorkspaceConfiguration returns the configuration string exactly as it was last sent, or {} (a simulator choice) when none was. The string must be one JSON object without duplicate keys that holds only the documented options plugins.pluginAdminEnabled and unifiedAlerting.enabled with boolean values; anything else is refused with ValidationException, a simulator choice because AWS's handling of other keys was not verified. The options are stored and have no effect, since no Grafana server exists; the documented removal of the alerting toggle in version 12 is not enforced.",
+		"UpdatePermissions keeps one role per IAM Identity Center user or group ID in a workspace; IDs must match the documented pattern and are not resolved against IAM Identity Center, and the workspace's authentication providers are not consulted. Instructions run in order in one transaction and each applies to all of its users or to none. AWS does not document the error codes of the errors list, so these are simulator choices: 409 for ADD when the user or group has another role (revoke it first; adding the role already held is a no-op), 404 for REVOKE of a role that is not held, and 400 when the workspace would exceed 10000 entries, the number of the documented quota of provisioned users per workspace. ListPermissions filters by userId, groupId and userType, refuses userId together with groupId, and returns 100 entries per page (the model's maximum, a simulator choice) with a nextToken when maxResults is omitted. Deleting a workspace deletes its permissions.",
+		"networkAccessControl prefix list IDs must look like pl-1a2b3c4d and at most 5 prefix lists and 5 VPC endpoints are accepted (documented quotas); VPC configurations need 2 to 6 distinct subnet IDs and 1 to 5 distinct security group IDs, none of which are resolved. A description holds letters, numbers, punctuation and spaces, as the model documents. UpdateWorkspace keeps omitted settings, removeVpcConfiguration and removeNetworkAccessConfiguration clear a stored setting and are refused together with a replacement, and the merged workspace must still satisfy the rules above. Workspace names need not be unique and ARNs are arn:aws:grafana:region:account:/workspaces/id. Deleting a workspace removes the record and returns it with status DELETING.",
 	},
 }
 
-// grafanaDefaultVersion is the example the documentation gives for the
-// latest Grafana version, used when CreateWorkspace names none.
-const grafanaDefaultVersion = "10.4"
+// grafanaDefaultVersion is the latest version the simulator serves, used
+// when CreateWorkspace names none.
+const grafanaDefaultVersion = "12.4"
+
+// grafanaAnyWorkspace authorizes CreateWorkspace on "*": the service
+// authorization reference lists no resource type for it.
+func grafanaAnyWorkspace(*request, string) string { return "*" }
 
 var (
 	grafanaVersion = regexp.MustCompile(`^[0-9]+\.[0-9]+(\.[0-9]+)?$`)
@@ -559,6 +573,9 @@ func grafanaDistinct(config map[string]any, member string) error {
 func grafanaSettings(input map[string]any) error {
 	if access, ok := input["networkAccessControl"].(map[string]any); ok {
 		ids, _ := access["prefixListIds"].([]any)
+		if endpoints, _ := access["vpceIds"].([]any); len(ids) > 5 || len(endpoints) > 5 {
+			return Failure("ValidationException", "Network access control holds at most 5 prefix lists and 5 VPC endpoints per workspace.")
+		}
 		for _, id := range ids {
 			if text, _ := id.(string); !grafanaPrefix.MatchString(text) {
 				return Failure("ValidationException", "Prefix list IDs look like pl-1a2b3c4d.")
@@ -571,6 +588,9 @@ func grafanaSettings(input map[string]any) error {
 				return err
 			}
 		}
+	}
+	if text, ok := input["workspaceDescription"].(string); ok && !grafanaDescription.MatchString(text) {
+		return Failure("ValidationException", "workspaceDescription holds letters, numbers, punctuation and spaces only.")
 	}
 	if arn, ok := input["workspaceRoleArn"].(string); ok && !iamRoleARN.MatchString(arn) {
 		return Failure("ValidationException", "workspaceRoleArn must be an IAM role ARN.")
@@ -585,8 +605,13 @@ func grafanaCreate(input map[string]any) error {
 	if err := grafanaSettings(input); err != nil {
 		return err
 	}
-	if version, ok := input["grafanaVersion"].(string); ok && !grafanaVersion.MatchString(version) {
-		return Failure("ValidationException", "grafanaVersion looks like 10.4.")
+	if version, ok := input["grafanaVersion"].(string); ok && !containsString(grafanaVersions, version) {
+		return Failure("ValidationException", "grafanaVersion must be one of "+strings.Join(grafanaVersions, ", ")+".")
+	}
+	if text, ok := input["configuration"].(string); ok {
+		if err := grafanaConfiguration(text); err != nil {
+			return err
+		}
 	}
 	if _, ok := input["workspaceRoleArn"]; !ok {
 		return Failure("ValidationException", "CUSTOMER_MANAGED permissions require workspaceRoleArn.")

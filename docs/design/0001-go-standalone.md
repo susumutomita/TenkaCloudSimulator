@@ -78,6 +78,8 @@ Amazon Lightsail は、ブロックストレージのディスクと静的 IP �
 
 Amazon MWAA は、環境を設定メタデータとしてチームごとの SQLite に保存する。公式の値集合（API リファレンスの Airflow バージョン）・スケジューラ数・クォータ（1 リージョン 10 環境、ワーカー 25、Webserver 5。xlarge と 2xlarge の別枠 5 は未実施）を作成と更新で検証し、Apache Airflow は実行しないため環境は常に CREATING のままで、DAG 実行は存在しない。CreateCliToken、CreateWebLoginToken、InvokeRestApi、PublishMetrics は 501 とする。[仕様と未検証事項](../aws-mwaa.md)
 
+Amazon Managed Grafana は、ワークスペース、設定文字列、Grafana バージョン、IAM Identity Center のユーザー／グループ ID ごとのロール（ADMIN・EDITOR・VIEWER）をチームごとの SQLite に保存する。公式クォータ（1 リージョン 5 ワークスペース、プレフィックスリストと VPC エンドポイント各 5）と公式の IAM アクション（CreateWorkspace の iam:PassRole と TagResource、ListVersions の DescribeWorkspace を含む）を検証し、バージョンは 9.4・10.4・12.4 の一覧とアップグレードのみを扱う。Grafana サーバーは実行しないため、ワークスペース URL、ダッシュボード、データソース接続、可視化は存在せず、認証・ライセンス・API キー・サービスアカウントの操作は 501 とする。[仕様と未検証事項](../aws-managed-grafana.md)
+
 AWS AppFabric は、アプリバンドル、アプリ認可、インジェスチョン、インジェスチョン送信先を設定情報としてリージョンごとの SQLite に保存する。認証情報は検証後に破棄し、接続・収集の開始・ユーザーアクセス確認は 501 で拒否する。子リソースは所有する親の下だけで参照でき、削除は依存先を先に削除した場合に限る。[保存と制限の仕様](../aws-appfabric.md)
 
 AWS Global Accelerator は、AWS と同じく全操作を us-west-2 で署名された要求だけに提供し（他リージョンの要求は拒否する）、無効のままの標準アクセラレーターにリスナーとエンドポイントグループを持たせ、チームごとの SQLite の専用テーブルに保存する。リスナーのポートはアクセラレーター内で重複できず、エンドポイントグループはリスナーとリージョンごとに 1 つ、エンドポイントはグループごとに 10 まで、リスナーはアクセラレーターごとに 10 までとし、依存するリソースが残るリスナーやアクセラレーターは削除できない。エンドポイント ID は形式だけを検証し、名指しされたリソースの存在は確認しない。ヘルスチェックとルート選択は行わず、すべてのエンドポイントは HealthState INITIAL を返す。トラフィックダイヤル、重み、ポートオーバーライドは保存された設定であり、何も振り分けない。各操作は状態を読む前に `globalaccelerator:` アクションを評価し、拒否された要求は状態を変えない。[仕様と制限](../aws-global-accelerator.md)
