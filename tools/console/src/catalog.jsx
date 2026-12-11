@@ -872,7 +872,8 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
     {!loading&&page==='detail'&&service.model==='acm-pca'&&resource.kind==='certificateAuthority'&&detail?.Arn&&privateCAOperations.every(op=>service.operations.includes(op))&&
       <PrivateCAAuthority key={region+'-'+detail.Arn} request={request} service={service} region={region} detail={detail} t={t}/>}
     {!loading&&page==='detail'&&service.model==='acm'&&resource.kind==='certificate'&&detail?.CertificateArn&&acmCertificateOperations.every(op=>service.operations.includes(op))&&
-      <AcmCertificate key={region+'-'+detail.CertificateArn} request={request} service={service} region={region} detail={detail} t={t}/>}
+      <AcmCertificate key={region+'-'+detail.CertificateArn} request={request} service={service} region={region} detail={detail} t={t}
+        onCertificate={latest=>setDetail(current=>current?.CertificateArn===latest.CertificateArn?latest:current)}/>}
     {!loading&&page==='detail'&&service.model==='pcs'&&resource.kind==='cluster'&&detail?.id&&pcsPanelOperations.every(op=>service.operations.includes(op))&&
       <PCSCluster key={region+'|'+detail.id} identifier={detail.id} request={request} region={region} busy={busy}
         write={()=>{if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);

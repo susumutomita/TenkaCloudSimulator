@@ -42145,17 +42145,27 @@
       "format": "esm"
     },
     "src/acm-certificate.mjs": {
-      "bytes": 3778,
+      "bytes": 5908,
       "imports": [],
       "format": "esm"
     },
     "src/acm-certificate.jsx": {
-      "bytes": 5484,
+      "bytes": 8162,
       "imports": [
         {
           "path": "node_modules/react/index.js",
           "kind": "import-statement",
           "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/form-field/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/form-field"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/select/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/select"
         },
         {
           "path": "node_modules/@cloudscape-design/components/alert/index.js",
@@ -42892,7 +42902,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 94610,
+      "bytes": 94725,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -48564,7 +48574,7 @@
           "bytesInOutput": 3265
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 63732
+          "bytesInOutput": 63802
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10337
@@ -48969,10 +48979,10 @@
           "bytesInOutput": 1811
         },
         "src/acm-certificate.jsx": {
-          "bytesInOutput": 4718
+          "bytesInOutput": 7040
         },
         "src/acm-certificate.mjs": {
-          "bytesInOutput": 1714
+          "bytesInOutput": 2854
         },
         "src/migration-hub.jsx": {
           "bytesInOutput": 10110
@@ -49134,7 +49144,7 @@
           "bytesInOutput": 10099
         }
       },
-      "bytes": 3912289
+      "bytes": 3915821
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

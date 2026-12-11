@@ -2018,6 +2018,9 @@ func (q *request) responseDocument(res *Resource, r row, shapeName string) map[s
 	}
 	if q.b.spec.Model == "acm" {
 		if _, has := doc["Status"]; has {
+			if _, eligible := doc["RenewalEligibility"]; eligible {
+				doc["RenewalEligibility"] = acmRenewalEligibility(doc, q.now())
+			}
 			doc["Status"] = acmStatus(doc, q.now())
 		}
 		if shapeName == "CertificateSummary" {
