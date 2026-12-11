@@ -161,6 +161,74 @@ class WorkflowTests(unittest.TestCase):
     FULL_RUN = "startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'"
     HEAVY_JOBS = ('console-acceptance', 'go-test', 'platform-audit', 'ssm-documents-browser')
     QUICK_JOBS = ('checks', 'go-static')
+    # Everything a step of `checks` that also runs in a quick run may run. A
+    # command must match one line in full, so that a new kind of command has to
+    # be added here, where a reviewer sees it. No line starts the Go toolchain,
+    # a browser script or an end-to-end script.
+    QUICK_COMMANDS = (
+        r'npm ci --prefix tools/(scalar|console) --ignore-scripts --no-audit --no-fund',
+        r'npm audit --prefix tools/(scalar|console) --audit-level=high',
+        r'node tools/(scalar|console)/build\.mjs',
+        r'python3 tools/scalar/notices\.py',
+        r'git diff --exit-code --( [\w./-]+)+',
+        r'node --test( (test/console|tools/console/tests?)/[\w.*-]+\.test\.mjs)+',
+        r'python3 test/ci/release_pipeline\.py',
+        r'make verify-assets',
+        r"python3 -m unittest discover -s (scripts/verification|test/battle/image) -p 'test_\*\.py'",
+        r'python3 scripts/smithy-contracts\.py --check',
+        r'python3 scripts/test-(smithy-contracts|software-factory|factory-acceptance|coverage-gate)\.py',
+    )
+    # Whatever the list above comes to allow, a quick step names none of these:
+    # the go command, a .cjs browser script, a path under test/e2e/.
+    NEVER_QUICK = re.compile(r'(^|[^\w./-])go\s|\.cjs\b|test/e2e/')
+
+    def quick_command_allowed(self, command):
+        return (any(re.fullmatch(allowed, command) for allowed in self.QUICK_COMMANDS)
+                and not self.NEVER_QUICK.search(command))
+
+    def quick_steps(self):
+        """The actions and the commands of the steps of `checks` that are not full-run steps."""
+        workflow = (ROOT / '.github/workflows/ci.yml').read_text()
+        checks = workflow.split('\n  checks:\n', 1)[1].split('\n  go-static:\n', 1)[0]
+        actions, commands = [], []
+        for step in checks.split('\n      - ')[1:]:
+            lines = [line for line in step.splitlines() if not line.lstrip().startswith('#')]
+            if '        if: ' + self.FULL_RUN in lines:
+                continue
+            runs = [index for index, line in enumerate(lines) if line.startswith('        run:')]
+            if not runs:
+                # A step without a command is an action; nothing else is a step.
+                self.assertTrue(lines[0].startswith('uses: '), step)
+                actions.append(lines[0][6:].split('@')[0])
+                continue
+            self.assertEqual(len(runs), 1, step)
+            self.assertNotIn('uses:', step)
+            value = lines[runs[0]][12:].strip()
+            script = [line[10:] for line in lines[runs[0] + 1:] if line.startswith(' ' * 10)]
+            if value == '|':
+                commands += script  # A literal block: one command a line.
+            elif value == '>-':
+                commands.append(' '.join(line.strip() for line in script))  # A folded block: one command.
+            else:
+                self.assertEqual(script, [], step)
+                commands.append(value)
+        return actions, commands
+
+    @staticmethod
+    def make_rules(makefile, target):
+        """Every rule line of the Makefile whose targets include the target."""
+        return [line for line in makefile.splitlines()
+                if re.match(r'[^\t#:=]+:(?!=)', line) and target in line.split(':', 1)[0].split()]
+
+    @staticmethod
+    def make_recipe(makefile, rule):
+        recipe = []
+        for line in makefile.split('\n' + rule + '\n', 1)[1].splitlines():
+            if line.startswith('\t'):
+                recipe.append(line[1:])
+            elif line.strip() and not line.startswith('#'):
+                break  # Neither a blank line nor a comment ends a recipe; the next rule does.
+        return recipe
 
     def gate_script(self):
         workflow = (ROOT / '.github/workflows/ci.yml').read_text()
@@ -211,18 +279,36 @@ class WorkflowTests(unittest.TestCase):
         # The quick step lists the commands of make test-scripts itself, so that it
         # can leave the Go acceptance run out; it must not drift from the Makefile.
         makefile = (ROOT / 'Makefile').read_text()
-        self.assertEqual(re.findall(r'^test-scripts[ \t]*:.*$', makefile, re.M), ['test-scripts:'])
-        recipe = []
-        for line in makefile.split('\ntest-scripts:\n', 1)[1].splitlines():
-            if line.startswith('\t'):
-                recipe.append(line[1:].replace('$(PYTHON)', 'python3'))
-            elif line.strip() and not line.startswith('#'):
-                break  # Neither a blank line nor a comment ends a recipe; the next rule does.
+        self.assertEqual(self.make_rules(makefile, 'test-scripts'), ['test-scripts:'])
+        recipe = [line.replace('$(PYTHON)', 'python3') for line in self.make_recipe(makefile, 'test-scripts:')]
         self.assertEqual(recipe.count(acceptance), 1)
         quick = checks.split('      - name: Check embedded assets and script gates\n', 1)[1]
         quick = quick.split('        run: |\n', 1)[1].split('\n      - ', 1)[0]
         self.assertEqual([line[10:] for line in quick.splitlines()],
                          ['make verify-assets'] + [line for line in recipe if line != acceptance])
+
+    def test_quick_checks_run_only_the_listed_commands(self):
+        # The list of forbidden words above cannot name every way to start a
+        # browser, an end-to-end script or Go; these spellings got past it.
+        for spelling in ('node test/console/ec2_vpc_create_browser.cjs', 'python3 test/e2e/aws_catalog_fixtures.py',
+                         'go vet ./...', 'python3 scripts/factory_acceptance.py', 'python3 scripts/check-cross-build.py',
+                         'node --test test/e2e/case.test.mjs', 'make verify-assets test',
+                         'git diff --exit-code -- Makefile && go vet ./...',
+                         'node --test test/console/sns-subscriptions.test.mjs; go version'):
+            self.assertFalse(self.quick_command_allowed(spelling), spelling)
+        actions, commands = self.quick_steps()
+        self.assertEqual(actions, ['actions/checkout', 'actions/setup-go'])
+        self.assertIn('make verify-assets', commands)
+        for command in commands:
+            self.assertTrue(self.quick_command_allowed(command), command)
+
+    def test_make_test_is_the_script_gates_the_go_gate_and_the_statement_floor(self):
+        # The quick run mirrors make test-scripts and a full run make test-go;
+        # a third gate must not join make test without this test noticing.
+        makefile = (ROOT / 'Makefile').read_text()
+        self.assertEqual(self.make_rules(makefile, 'test'), ['test: test-scripts test-go'])
+        self.assertEqual(self.make_recipe(makefile, 'test: test-scripts test-go'),
+                         ['$(PYTHON) scripts/check-coverage.py $(COVERAGE_PROFILE)'])
 
     def test_quick_jobs_and_the_gate_cannot_pass_by_being_switched_off(self):
         workflow = (ROOT / '.github/workflows/ci.yml').read_text()
