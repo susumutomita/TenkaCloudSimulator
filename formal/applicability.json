@@ -18,14 +18,14 @@
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "1469313154e15dbfa89ec3e2755534914966e8f3d6f05dae190e44569ecafd02",
+      "sha256": "876ea0988726147bdbf78ed8f49fc2142f05f5c9ec8c940a613887a929c62353",
       "disposition": "documentation",
       "reason": "Regenerated service table with the new AWS Service Catalog operations and bounds.",
       "models": []
     },
     {
       "path": "docs/aws-service-catalog.md",
-      "sha256": "29dedba8551ae6189f8d40ead0274a4249220ff4ecb1a488ca31b0daf0f66ed0",
+      "sha256": "d89178c72b3747947c7dd90c50a4393990c83f2fe1a633894aec8b984fad07d8",
       "disposition": "documentation",
       "reason": "Documents the Service Catalog operations, template source, access and IAM decisions, provisioning through the local CloudFormation engine, limits and what was not verified (#208).",
       "models": []
@@ -39,7 +39,7 @@
     },
     {
       "path": "formal/ServiceCatalogProvisioning.cfg",
-      "sha256": "32042a7e1cd59b6cf9f352ca76ec8cedc8fb2ae264f4ff04a96eae2a36a6e3dd",
+      "sha256": "bd9bb3702c72f678a74e44acd98f6d107f5915018369f12e60bbf630c2f7566e",
       "disposition": "modeled",
       "reason": "AWS Service Catalog products, versions, launch access and provisioning into local CloudFormation stacks, with tests, fixture, console panel, model and generated files (#208).",
       "models": [
@@ -51,7 +51,7 @@
             "LaunchRequiresAccess",
             "AvailableHasStack",
             "FailedProvisionNoStack",
-            "InterruptedReadsAsError",
+            "InterruptedCanTerminate",
             "TerminationRemovesStack",
             "FailedTerminationKeepsProduct",
             "PortfolioDeleteGuard"
@@ -62,7 +62,7 @@
     },
     {
       "path": "formal/ServiceCatalogProvisioning.tla",
-      "sha256": "645ed3c4130602f4454bef1283926ca537858b545ed542cdf8d99b2c0f718209",
+      "sha256": "1136d06d45d4b11e0102e26db693121f6589d84dac4d272cf651a330d155caf9",
       "disposition": "modeled",
       "reason": "AWS Service Catalog products, versions, launch access and provisioning into local CloudFormation stacks, with tests, fixture, console panel, model and generated files (#208).",
       "models": [
@@ -74,7 +74,7 @@
             "LaunchRequiresAccess",
             "AvailableHasStack",
             "FailedProvisionNoStack",
-            "InterruptedReadsAsError",
+            "InterruptedCanTerminate",
             "TerminationRemovesStack",
             "FailedTerminationKeepsProduct",
             "PortfolioDeleteGuard"
@@ -85,7 +85,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "f97fb478f284e30698c47e9e30c7e1e567a23b83ad656fc8a9bcf951bab817d1",
+      "sha256": "5cd8c9169635a62d463d5baee29fdb74c868cd0b4b0963dfe93a6740849bd625",
       "disposition": "formal-infrastructure",
       "reason": "Registers the ServiceCatalogProvisioning model with its properties, limits, source scope and mutants.",
       "models": []
@@ -896,7 +896,7 @@
             "LaunchRequiresAccess",
             "AvailableHasStack",
             "FailedProvisionNoStack",
-            "InterruptedReadsAsError",
+            "InterruptedCanTerminate",
             "TerminationRemovesStack",
             "FailedTerminationKeepsProduct",
             "PortfolioDeleteGuard"
@@ -938,7 +938,7 @@
             "LaunchRequiresAccess",
             "AvailableHasStack",
             "FailedProvisionNoStack",
-            "InterruptedReadsAsError",
+            "InterruptedCanTerminate",
             "TerminationRemovesStack",
             "FailedTerminationKeepsProduct",
             "PortfolioDeleteGuard"
@@ -1577,7 +1577,7 @@
             "LaunchRequiresAccess",
             "AvailableHasStack",
             "FailedProvisionNoStack",
-            "InterruptedReadsAsError",
+            "InterruptedCanTerminate",
             "TerminationRemovesStack",
             "FailedTerminationKeepsProduct",
             "PortfolioDeleteGuard"
@@ -2287,7 +2287,7 @@
             "LaunchRequiresAccess",
             "AvailableHasStack",
             "FailedProvisionNoStack",
-            "InterruptedReadsAsError",
+            "InterruptedCanTerminate",
             "TerminationRemovesStack",
             "FailedTerminationKeepsProduct",
             "PortfolioDeleteGuard"
@@ -2298,7 +2298,7 @@
     },
     {
       "path": "internal/aws/catalog/servicecatalog.go",
-      "sha256": "2b4d8ee493e96d54116f69f2cb3159958146f598f40b687d9ce739a39a9bc8aa",
+      "sha256": "8fef33d2b42aaf535b92ec55a8abe52e06910722875c2304fa0da193b5a3b3bc",
       "disposition": "modeled",
       "reason": "AWS Service Catalog products, versions, launch access and provisioning into local CloudFormation stacks, with tests, fixture, console panel, model and generated files (#208).",
       "models": [
@@ -2310,7 +2310,7 @@
             "LaunchRequiresAccess",
             "AvailableHasStack",
             "FailedProvisionNoStack",
-            "InterruptedReadsAsError",
+            "InterruptedCanTerminate",
             "TerminationRemovesStack",
             "FailedTerminationKeepsProduct",
             "PortfolioDeleteGuard"
@@ -2321,7 +2321,7 @@
     },
     {
       "path": "internal/aws/catalog/servicecatalog_access.go",
-      "sha256": "04e87b51c4b80368e1be19081a6c68591fd0992d82f9a16d180b65e831ddff7f",
+      "sha256": "7fdfb78050e3e1cfb7fbc5bb0f32d64dd44637ce3c523ddaf08277a2131f999a",
       "disposition": "modeled",
       "reason": "AWS Service Catalog products, versions, launch access and provisioning into local CloudFormation stacks, with tests, fixture, console panel, model and generated files (#208).",
       "models": [
@@ -2333,7 +2333,7 @@
             "LaunchRequiresAccess",
             "AvailableHasStack",
             "FailedProvisionNoStack",
-            "InterruptedReadsAsError",
+            "InterruptedCanTerminate",
             "TerminationRemovesStack",
             "FailedTerminationKeepsProduct",
             "PortfolioDeleteGuard"
@@ -2344,7 +2344,7 @@
     },
     {
       "path": "internal/aws/catalog/servicecatalog_boundaries_test.go",
-      "sha256": "bed6f0919751a78e4f35989a1b4f2cb4ee6ccc90976c399195fa1a1ea378271b",
+      "sha256": "cf50697661c299de6289b401a19062accc09adf6ecfa29d3b839694d7d78e59a",
       "disposition": "modeled",
       "reason": "AWS Service Catalog products, versions, launch access and provisioning into local CloudFormation stacks, with tests, fixture, console panel, model and generated files (#208).",
       "models": [
@@ -2356,7 +2356,7 @@
             "LaunchRequiresAccess",
             "AvailableHasStack",
             "FailedProvisionNoStack",
-            "InterruptedReadsAsError",
+            "InterruptedCanTerminate",
             "TerminationRemovesStack",
             "FailedTerminationKeepsProduct",
             "PortfolioDeleteGuard"
@@ -2367,7 +2367,7 @@
     },
     {
       "path": "internal/aws/catalog/servicecatalog_edges_test.go",
-      "sha256": "7e07550305d04fc7aab5349fb9668887bb1a1dbfa6a79d14ad4546901df47dbf",
+      "sha256": "8deaaa10f630546fcdab382e268200e92f4c26fdcc307d336049ec3c0a66f812",
       "disposition": "modeled",
       "reason": "AWS Service Catalog products, versions, launch access and provisioning into local CloudFormation stacks, with tests, fixture, console panel, model and generated files (#208).",
       "models": [
@@ -2379,7 +2379,7 @@
             "LaunchRequiresAccess",
             "AvailableHasStack",
             "FailedProvisionNoStack",
-            "InterruptedReadsAsError",
+            "InterruptedCanTerminate",
             "TerminationRemovesStack",
             "FailedTerminationKeepsProduct",
             "PortfolioDeleteGuard"
@@ -2390,7 +2390,7 @@
     },
     {
       "path": "internal/aws/catalog/servicecatalog_provision.go",
-      "sha256": "e4f1d25882f4a6bd53eac9c8603fc473130a4c9fe0a085f9c366de7adfc80f00",
+      "sha256": "da16292406de655fa913d644dc37c7d1e90f3167ea1de5232e9eb1bd646b8002",
       "disposition": "modeled",
       "reason": "AWS Service Catalog products, versions, launch access and provisioning into local CloudFormation stacks, with tests, fixture, console panel, model and generated files (#208).",
       "models": [
@@ -2402,7 +2402,7 @@
             "LaunchRequiresAccess",
             "AvailableHasStack",
             "FailedProvisionNoStack",
-            "InterruptedReadsAsError",
+            "InterruptedCanTerminate",
             "TerminationRemovesStack",
             "FailedTerminationKeepsProduct",
             "PortfolioDeleteGuard"
@@ -2425,7 +2425,7 @@
             "LaunchRequiresAccess",
             "AvailableHasStack",
             "FailedProvisionNoStack",
-            "InterruptedReadsAsError",
+            "InterruptedCanTerminate",
             "TerminationRemovesStack",
             "FailedTerminationKeepsProduct",
             "PortfolioDeleteGuard"
@@ -2436,7 +2436,7 @@
     },
     {
       "path": "internal/aws/catalog/services_management.go",
-      "sha256": "f5ef98a0bb46cf4984db947edfea3ed852ae5957e112fabaa1e506ad0ad19dd5",
+      "sha256": "b4817b4d5150078bc4d2c65814aad8ccd960c10c47b94b13d3fa08541e4ff8d3",
       "disposition": "modeled",
       "reason": "AWS Service Catalog products, versions, launch access and provisioning into local CloudFormation stacks, with tests, fixture, console panel, model and generated files (#208).",
       "models": [
@@ -2480,7 +2480,7 @@
             "LaunchRequiresAccess",
             "AvailableHasStack",
             "FailedProvisionNoStack",
-            "InterruptedReadsAsError",
+            "InterruptedCanTerminate",
             "TerminationRemovesStack",
             "FailedTerminationKeepsProduct",
             "PortfolioDeleteGuard"
@@ -2491,7 +2491,7 @@
     },
     {
       "path": "internal/aws/servicecatalog_stacks.go",
-      "sha256": "bd397583bdaf9d85b79b36e897b0d56f10ff4c1b02e65f35703c929bb62377b0",
+      "sha256": "e3bd92a470a822dd4d8557d12bdd92deaad9fd95e5d5000bf2fef97f070aedc9",
       "disposition": "modeled",
       "reason": "AWS Service Catalog products, versions, launch access and provisioning into local CloudFormation stacks, with tests, fixture, console panel, model and generated files (#208).",
       "models": [
@@ -2503,7 +2503,7 @@
             "LaunchRequiresAccess",
             "AvailableHasStack",
             "FailedProvisionNoStack",
-            "InterruptedReadsAsError",
+            "InterruptedCanTerminate",
             "TerminationRemovesStack",
             "FailedTerminationKeepsProduct",
             "PortfolioDeleteGuard"
@@ -2514,7 +2514,7 @@
     },
     {
       "path": "internal/aws/servicecatalog_stacks_test.go",
-      "sha256": "43d4d583f8eee73c29ea5a962d26db49b520ede74d5154f32217a052c27be7ea",
+      "sha256": "d38822a535e08b56ab06b9af4e694acee4317894f991eb04127a4b709daf195d",
       "disposition": "modeled",
       "reason": "AWS Service Catalog products, versions, launch access and provisioning into local CloudFormation stacks, with tests, fixture, console panel, model and generated files (#208).",
       "models": [
@@ -2526,7 +2526,7 @@
             "LaunchRequiresAccess",
             "AvailableHasStack",
             "FailedProvisionNoStack",
-            "InterruptedReadsAsError",
+            "InterruptedCanTerminate",
             "TerminationRemovesStack",
             "FailedTerminationKeepsProduct",
             "PortfolioDeleteGuard"
@@ -2798,7 +2798,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/servicecatalog.json",
-      "sha256": "f54ac7f02244172eb0049e49546477bbbe8b6e4f6460eec7d3358fa84c0d0514",
+      "sha256": "2461ce8bd7e38a5884fa5c27bb8a8a7b04f5836fa893e2227bd3e6fe45d8a5af",
       "disposition": "presentation",
       "reason": "Regenerated API reference for the selected Service Catalog operations.",
       "models": []
@@ -4168,7 +4168,7 @@
             "LaunchRequiresAccess",
             "AvailableHasStack",
             "FailedProvisionNoStack",
-            "InterruptedReadsAsError",
+            "InterruptedCanTerminate",
             "TerminationRemovesStack",
             "FailedTerminationKeepsProduct",
             "PortfolioDeleteGuard"
@@ -4179,7 +4179,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "52e54774f7fcc5b3d741680616cbfbb6ce901d7f780050bfb1257c7376da5d51",
+      "sha256": "65b3476f99471a66ff4d3ad36d5e506f08d8a8d76a06e5d8a067aafc62e24f57",
       "disposition": "modeled",
       "reason": "AWS Service Catalog products, versions, launch access and provisioning into local CloudFormation stacks, with tests, fixture, console panel, model and generated files (#208).",
       "models": [
@@ -5422,7 +5422,7 @@
             "LaunchRequiresAccess",
             "AvailableHasStack",
             "FailedProvisionNoStack",
-            "InterruptedReadsAsError",
+            "InterruptedCanTerminate",
             "TerminationRemovesStack",
             "FailedTerminationKeepsProduct",
             "PortfolioDeleteGuard"
@@ -5433,7 +5433,7 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "5485269faa2130525630c0081b1e418375bfd8fed4444f229a0f204e9c7fe7cf",
+      "sha256": "6b8ffb517b5cbac1301cd96497c14686e73149e09247151dd24960a5f2c8880a",
       "disposition": "formal-infrastructure",
       "reason": "Adds the ServiceCatalogProvisioning base invariants, required mutants and source scope.",
       "models": []
@@ -5595,7 +5595,7 @@
             "LaunchRequiresAccess",
             "AvailableHasStack",
             "FailedProvisionNoStack",
-            "InterruptedReadsAsError",
+            "InterruptedCanTerminate",
             "TerminationRemovesStack",
             "FailedTerminationKeepsProduct",
             "PortfolioDeleteGuard"
@@ -5618,7 +5618,7 @@
             "LaunchRequiresAccess",
             "AvailableHasStack",
             "FailedProvisionNoStack",
-            "InterruptedReadsAsError",
+            "InterruptedCanTerminate",
             "TerminationRemovesStack",
             "FailedTerminationKeepsProduct",
             "PortfolioDeleteGuard"
@@ -5641,7 +5641,7 @@
             "LaunchRequiresAccess",
             "AvailableHasStack",
             "FailedProvisionNoStack",
-            "InterruptedReadsAsError",
+            "InterruptedCanTerminate",
             "TerminationRemovesStack",
             "FailedTerminationKeepsProduct",
             "PortfolioDeleteGuard"
@@ -5652,7 +5652,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "e25649b94532f96eb7098d3304ba96fb8d29fc5ca7a3b7b17a1c1e75d25ee367",
+      "sha256": "e398ca109d0a8727d3ccb47f37afd13611fd03c66d2d073805d7a0a5aee79250",
       "disposition": "modeled",
       "reason": "AWS Service Catalog products, versions, launch access and provisioning into local CloudFormation stacks, with tests, fixture, console panel, model and generated files (#208).",
       "models": [
@@ -6166,7 +6166,7 @@
             "LaunchRequiresAccess",
             "AvailableHasStack",
             "FailedProvisionNoStack",
-            "InterruptedReadsAsError",
+            "InterruptedCanTerminate",
             "TerminationRemovesStack",
             "FailedTerminationKeepsProduct",
             "PortfolioDeleteGuard"
@@ -6177,7 +6177,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "de9999460bf820ee104aa2087b186c2ecedb3053336df52d0cb14bcb7ed3cb88",
+      "sha256": "a4935d493c0c740566448af4f2bb2909800ba30681d0721b17c5c838fe76a73f",
       "disposition": "modeled",
       "reason": "AWS Service Catalog products, versions, launch access and provisioning into local CloudFormation stacks, with tests, fixture, console panel, model and generated files (#208).",
       "models": [
@@ -6691,7 +6691,7 @@
             "LaunchRequiresAccess",
             "AvailableHasStack",
             "FailedProvisionNoStack",
-            "InterruptedReadsAsError",
+            "InterruptedCanTerminate",
             "TerminationRemovesStack",
             "FailedTerminationKeepsProduct",
             "PortfolioDeleteGuard"
@@ -7302,7 +7302,7 @@
             "LaunchRequiresAccess",
             "AvailableHasStack",
             "FailedProvisionNoStack",
-            "InterruptedReadsAsError",
+            "InterruptedCanTerminate",
             "TerminationRemovesStack",
             "FailedTerminationKeepsProduct",
             "PortfolioDeleteGuard"
@@ -7313,7 +7313,7 @@
     },
     {
       "path": "tools/console/src/service-catalog.jsx",
-      "sha256": "501e7f85f14f51ca0fac5a13f2cd28f24b8b94296498728c60256067f8d20fb0",
+      "sha256": "65f18acdc84092f46af7f87a6f3a75bf8cde86ff87f0de6e7d223f8b8207797d",
       "disposition": "modeled",
       "reason": "AWS Service Catalog products, versions, launch access and provisioning into local CloudFormation stacks, with tests, fixture, console panel, model and generated files (#208).",
       "models": [
@@ -7325,7 +7325,7 @@
             "LaunchRequiresAccess",
             "AvailableHasStack",
             "FailedProvisionNoStack",
-            "InterruptedReadsAsError",
+            "InterruptedCanTerminate",
             "TerminationRemovesStack",
             "FailedTerminationKeepsProduct",
             "PortfolioDeleteGuard"
@@ -7336,7 +7336,7 @@
     },
     {
       "path": "tools/console/src/service-catalog.mjs",
-      "sha256": "68c35f37d389f9628e964b085af5b4e43ec837ba74e5287ced0b53981487cb8b",
+      "sha256": "f8e6943a2b9d7f80476fe2971f45069c0de281e5f9370cbb833eae44a5e8406a",
       "disposition": "modeled",
       "reason": "AWS Service Catalog products, versions, launch access and provisioning into local CloudFormation stacks, with tests, fixture, console panel, model and generated files (#208).",
       "models": [
@@ -7348,7 +7348,7 @@
             "LaunchRequiresAccess",
             "AvailableHasStack",
             "FailedProvisionNoStack",
-            "InterruptedReadsAsError",
+            "InterruptedCanTerminate",
             "TerminationRemovesStack",
             "FailedTerminationKeepsProduct",
             "PortfolioDeleteGuard"
@@ -7359,7 +7359,7 @@
     },
     {
       "path": "tools/console/test/service-catalog.test.mjs",
-      "sha256": "34a5660d126ea5aeba1068dcec9c9e017333553be2b1873abb469ea330eefe21",
+      "sha256": "88b88797db9bf1ab3ec492fa21aa8e798ef8903c99c5fe8f2e58f260196eba48",
       "disposition": "modeled",
       "reason": "AWS Service Catalog products, versions, launch access and provisioning into local CloudFormation stacks, with tests, fixture, console panel, model and generated files (#208).",
       "models": [
@@ -7371,7 +7371,7 @@
             "LaunchRequiresAccess",
             "AvailableHasStack",
             "FailedProvisionNoStack",
-            "InterruptedReadsAsError",
+            "InterruptedCanTerminate",
             "TerminationRemovesStack",
             "FailedTerminationKeepsProduct",
             "PortfolioDeleteGuard"
