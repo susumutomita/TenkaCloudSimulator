@@ -54,6 +54,8 @@ import {dsqlPanelOperations} from './dsql-cluster.mjs';
 import PCSCluster from './pcs-cluster.jsx';
 import {pcsPanelOperations} from './pcs-cluster.mjs';
 import DlmSchedules from './dlm-schedules.jsx';
+import AutoScalingGroups from './autoscaling-groups.jsx';
+import {groupOperations as autoScalingGroupOperations} from './autoscaling-groups.mjs';
 import GlueJobRuns from './glue-job-runs.jsx';
 import ImageBuilderBuilds from './imagebuilder-builds.jsx';
 import {imageBuilderService} from './imagebuilder-builds.mjs';
@@ -959,6 +961,7 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
    {service.model==='b2bi' && ['StartTransformerJob','GetTransformerJob'].every(op=>service.operations.includes(op)) && <B2BIJobs key={region} region={region} request={request}/>}
    {service.model==='managedblockchain' && fabricOperations.every(op=>service.operations.includes(op)) && <ManagedBlockchainFabric key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='dlm' && <DlmSchedules key={region} region={region} request={request}/>}
+   {service.model==='autoscaling' && autoScalingGroupOperations.every(op=>service.operations.includes(op)) && <AutoScalingGroups key={region} region={region} request={request}/>}
    {service.model==='glue' && ['StartJobRun','GetJobRun','GetJobRuns'].every(op=>service.operations.includes(op)) && <GlueJobRuns key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='license-manager' && ['UpdateLicenseSpecificationsForResource','ListAssociationsForLicenseConfiguration','ListUsageForLicenseConfiguration','ListLicenseSpecificationsForResource'].every(op=>service.operations.includes(op)) &&
     <LicenseAssociations key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}

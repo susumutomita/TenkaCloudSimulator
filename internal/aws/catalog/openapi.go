@@ -452,7 +452,7 @@ func (b *binding) queryPaths(ops []Op, schemas map[string]any, tag string) map[s
 				"schema": map[string]any{"$ref": "#/components/schemas/" + op.Name + "Request"}, "example": example}}},
 			"responses": map[string]any{
 				"200": map[string]any{"description": "XML " + op.Name + "Response with the projected official output shape.", "content": map[string]any{"text/xml": map[string]any{"schema": map[string]any{"$ref": "#/components/schemas/" + op.Name + "Response"}}}},
-				"400": failure("Modeled fault or common Query error (InvalidParameterValue, InvalidAction, MissingAction, MissingParameter, MalformedQueryString)."),
+				"400": failure("Modeled fault or common Query error (" + queryCommonErrors(b.spec.Model) + "InvalidParameterValue, InvalidAction, MissingAction, MissingParameter, MalformedQueryString)."),
 				"403": failure("AccessDenied from local identity policy evaluation."),
 				"404": failure("Modeled not-found fault."),
 				"501": failure("UnknownOperationException: official operation not implemented by the simulator."),
@@ -624,4 +624,13 @@ func (b *binding) denialResponses(name, modeled string, responses map[string]any
 		}
 	}
 	return responses
+}
+
+// queryCommonErrors names the documented common Query errors a service's
+// native operations return beside the ones every Query service uses.
+func queryCommonErrors(model string) string {
+	if model == "autoscaling" {
+		return "ValidationError, "
+	}
+	return ""
 }
