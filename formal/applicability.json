@@ -18,7 +18,7 @@
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "09977fc4c39012623c680cc2d5d335986ca7945ec37c1183ffe8cc7ff2d3d10a",
+      "sha256": "bb701bfb13ebac0b02dd20c20ab3aea8d6ecb6dcd659ebb28360088121b42231",
       "disposition": "documentation",
       "reason": "Regenerated service table: OpenSearch Service now binds 8 operations and states its new bounds.",
       "models": []
@@ -1730,7 +1730,7 @@
     },
     {
       "path": "internal/aws/catalog/services_analytics.go",
-      "sha256": "939afd57fec67cdf1ee1b75efef6da01a7be41ec82341ec0b6db5d8b69b50496",
+      "sha256": "904d99d070ebee26b897d479e836a740c6d35cccc483ef42fe67e2c2c1720eeb",
       "disposition": "modeled",
       "reason": "The OpenSearch Service specification binds the index operations, wraps the domain operations for the endpoint, restricts engine versions and restates the bounds; no other service in the file changes.",
       "models": [
@@ -2068,7 +2068,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/opensearch.json",
-      "sha256": "becac10b8692376f201f1aa80709e62a8ec7e5abbefd71c60e5c30913b992546",
+      "sha256": "089dfd8c448626c73aa3d401a4ffa43ad03f4999dc08fb015028d8bdf32b3502",
       "disposition": "presentation",
       "reason": "Regenerated API reference of the OpenSearch Service model with the four index operations.",
       "models": []
