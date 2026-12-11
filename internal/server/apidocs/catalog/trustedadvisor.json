@@ -1,0 +1,1170 @@
+{
+ "components": {
+  "schemas": {
+   "CheckSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "arn": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     },
+     "awsServices": {
+      "items": {
+       "maxLength": 30,
+       "minLength": 2,
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "description": {
+      "type": "string"
+     },
+     "id": {
+      "type": "string"
+     },
+     "metadata": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "name": {
+      "type": "string"
+     },
+     "pillars": {
+      "items": {
+       "enum": [
+        "cost_optimizing",
+        "performance",
+        "security",
+        "service_limits",
+        "fault_tolerance",
+        "operational_excellence"
+       ],
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "source": {
+      "enum": [
+       "aws_config",
+       "compute_optimizer",
+       "cost_explorer",
+       "lse",
+       "manual",
+       "pse",
+       "rds",
+       "resilience",
+       "resilience_hub",
+       "security_hub",
+       "stir",
+       "ta_check",
+       "well_architected"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "arn",
+     "awsServices",
+     "description",
+     "id",
+     "metadata",
+     "name",
+     "pillars",
+     "source"
+    ],
+    "type": "object"
+   },
+   "Recommendation": {
+    "additionalProperties": false,
+    "properties": {
+     "arn": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     },
+     "awsServices": {
+      "items": {
+       "maxLength": 30,
+       "minLength": 2,
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "checkArn": {
+      "type": "string"
+     },
+     "createdAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "createdBy": {
+      "type": "string"
+     },
+     "description": {
+      "type": "string"
+     },
+     "id": {
+      "type": "string"
+     },
+     "lastUpdatedAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "lifecycleStage": {
+      "enum": [
+       "in_progress",
+       "pending_response",
+       "dismissed",
+       "resolved"
+      ],
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "pillarSpecificAggregates": {
+      "$ref": "#/components/schemas/RecommendationPillarSpecificAggregates"
+     },
+     "pillars": {
+      "items": {
+       "enum": [
+        "cost_optimizing",
+        "performance",
+        "security",
+        "service_limits",
+        "fault_tolerance",
+        "operational_excellence"
+       ],
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "resolvedAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "resourcesAggregates": {
+      "$ref": "#/components/schemas/RecommendationResourcesAggregates"
+     },
+     "source": {
+      "enum": [
+       "aws_config",
+       "compute_optimizer",
+       "cost_explorer",
+       "lse",
+       "manual",
+       "pse",
+       "rds",
+       "resilience",
+       "resilience_hub",
+       "security_hub",
+       "stir",
+       "ta_check",
+       "well_architected"
+      ],
+      "type": "string"
+     },
+     "status": {
+      "enum": [
+       "ok",
+       "warning",
+       "error"
+      ],
+      "type": "string"
+     },
+     "type": {
+      "enum": [
+       "standard",
+       "priority"
+      ],
+      "type": "string"
+     },
+     "updateReason": {
+      "maxLength": 4096,
+      "minLength": 10,
+      "type": "string"
+     },
+     "updateReasonCode": {
+      "enum": [
+       "non_critical_account",
+       "temporary_account",
+       "valid_business_case",
+       "other_methods_available",
+       "low_priority",
+       "not_applicable",
+       "other"
+      ],
+      "type": "string"
+     },
+     "updatedOnBehalfOf": {
+      "type": "string"
+     },
+     "updatedOnBehalfOfJobTitle": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "arn",
+     "description",
+     "id",
+     "name",
+     "pillars",
+     "resourcesAggregates",
+     "source",
+     "status",
+     "type"
+    ],
+    "type": "object"
+   },
+   "RecommendationCostOptimizingAggregates": {
+    "additionalProperties": false,
+    "properties": {
+     "estimatedMonthlySavings": {
+      "type": "number"
+     },
+     "estimatedPercentMonthlySavings": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "estimatedMonthlySavings",
+     "estimatedPercentMonthlySavings"
+    ],
+    "type": "object"
+   },
+   "RecommendationPillarSpecificAggregates": {
+    "additionalProperties": false,
+    "properties": {
+     "costOptimizing": {
+      "$ref": "#/components/schemas/RecommendationCostOptimizingAggregates"
+     }
+    },
+    "type": "object"
+   },
+   "RecommendationResourceExclusion": {
+    "additionalProperties": false,
+    "properties": {
+     "arn": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     },
+     "isExcluded": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "arn",
+     "isExcluded"
+    ],
+    "type": "object"
+   },
+   "RecommendationResourceSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "arn": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     },
+     "awsResourceId": {
+      "type": "string"
+     },
+     "exclusionStatus": {
+      "enum": [
+       "excluded",
+       "included"
+      ],
+      "type": "string"
+     },
+     "id": {
+      "type": "string"
+     },
+     "lastUpdatedAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "metadata": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "recommendationArn": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     },
+     "regionCode": {
+      "maxLength": 20,
+      "minLength": 9,
+      "type": "string"
+     },
+     "status": {
+      "enum": [
+       "ok",
+       "warning",
+       "error"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "arn",
+     "awsResourceId",
+     "id",
+     "lastUpdatedAt",
+     "metadata",
+     "recommendationArn",
+     "regionCode",
+     "status"
+    ],
+    "type": "object"
+   },
+   "RecommendationResourcesAggregates": {
+    "additionalProperties": false,
+    "properties": {
+     "errorCount": {
+      "type": "integer"
+     },
+     "okCount": {
+      "type": "integer"
+     },
+     "warningCount": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "errorCount",
+     "okCount",
+     "warningCount"
+    ],
+    "type": "object"
+   },
+   "RecommendationSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "arn": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     },
+     "awsServices": {
+      "items": {
+       "maxLength": 30,
+       "minLength": 2,
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "checkArn": {
+      "type": "string"
+     },
+     "createdAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "id": {
+      "type": "string"
+     },
+     "lastUpdatedAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "lifecycleStage": {
+      "enum": [
+       "in_progress",
+       "pending_response",
+       "dismissed",
+       "resolved"
+      ],
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "pillarSpecificAggregates": {
+      "$ref": "#/components/schemas/RecommendationPillarSpecificAggregates"
+     },
+     "pillars": {
+      "items": {
+       "enum": [
+        "cost_optimizing",
+        "performance",
+        "security",
+        "service_limits",
+        "fault_tolerance",
+        "operational_excellence"
+       ],
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "resourcesAggregates": {
+      "$ref": "#/components/schemas/RecommendationResourcesAggregates"
+     },
+     "source": {
+      "enum": [
+       "aws_config",
+       "compute_optimizer",
+       "cost_explorer",
+       "lse",
+       "manual",
+       "pse",
+       "rds",
+       "resilience",
+       "resilience_hub",
+       "security_hub",
+       "stir",
+       "ta_check",
+       "well_architected"
+      ],
+      "type": "string"
+     },
+     "status": {
+      "enum": [
+       "ok",
+       "warning",
+       "error"
+      ],
+      "type": "string"
+     },
+     "type": {
+      "enum": [
+       "standard",
+       "priority"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "arn",
+     "id",
+     "name",
+     "pillars",
+     "resourcesAggregates",
+     "source",
+     "status",
+     "type"
+    ],
+    "type": "object"
+   },
+   "UpdateRecommendationResourceExclusionError": {
+    "additionalProperties": false,
+    "properties": {
+     "arn": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     },
+     "errorCode": {
+      "type": "string"
+     },
+     "errorMessage": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   }
+  }
+ },
+ "info": {
+  "description": "Bounded simulator subset of the official TrustedAdvisor Public API API (2022-09-15). Every other official operation returns HTTP 501 UnknownOperationException. Trusted Advisor checks, recommendations and resource findings are produced by AWS from a real account and no operation lets a caller author them, so the simulator has none of its own: they come only from a JSON file the operator names with --trustedadvisor-data-file, and every check, recommendation and resource in it is operator-supplied synthetic data, not an AWS finding. The simulator does not inspect any resource, local or remote, and runs no check. The file is validated whole at start-up (a bad file stops the start), is read once and cannot change while the process runs. Without the file ListChecks and ListRecommendations return empty lists and every recommendation identifier answers ResourceNotFoundException. The file holds check text in one language (en unless it says otherwise); ListChecks with another language answers ValidationException. What the simulator stores is what a caller authors: the lifecycle stage of a priority recommendation (UpdateRecommendationLifecycle) and the exclusion status of a standard recommendation's resources (BatchUpdateRecommendationResourceExclusion), in the team's own SQLite tables aws_ta_lifecycle and aws_ta_exclusions. Both survive a restart. Both are global, as the API reference says (\"eliminating the need to call the API in each AWS Region\"), so they are shared by the six Regions with a Trusted Advisor API endpoint (us-east-1, us-east-2, us-west-2, eu-west-1, ap-northeast-2, ap-southeast-2); a request signed for another Region answers HTTP 400 ValidationException. A stored stage or exclusion of a recommendation or resource that the loaded file no longer lists is not shown and is removed by the next successful write while a data file is loaded; without a data file nothing stored is shown and nothing is removed. Start-up writes no row. A recommendation's status and resourcesAggregates are derived from its included (not excluded) resources: error when one is error, else warning when one is warning, else ok. AWS does not document how exclusion affects them; this is the simulator's rule. lastUpdatedAt of a recommendation or resource is the latest of its file time and the times the simulator stored a change to it. ListRecommendations filters combine with AND; afterLastUpdatedAt and beforeLastUpdatedAt are exclusive bounds (the API reference states no rule). UpdateRecommendationLifecycle answers HTTP 200 with an empty body and accepts only a priority recommendation; a standard one answers ValidationException (the API reference says the operation supports only prioritized recommendations but not which error it answers). The changes allowed are the console actions of the Trusted Advisor Priority user guide: pending_response to in_progress, dismissed or resolved; in_progress to dismissed or resolved; dismissed to in_progress (reopen). Any other change, including to the current stage, answers ConflictException. Dismissing needs updateReasonCode, the reason code other needs updateReason, and reopening needs updateReason, as the user guide asks for them in the console; the API rule is not documented. resolvedAt is the time of the change to resolved. updatedOnBehalfOf and updatedOnBehalfOfJobTitle are never returned because no Technical Account Manager exists. BatchUpdateRecommendationResourceExclusion accepts at most 25 entries per request and refuses more, and refuses an ARN given twice, with ValidationException: the API reference limits the list to 25 items and the current AWS Smithy model gives it 25 unique items, although the pinned botocore model allows 100. Each ARN the simulator cannot find, including one of another account, is returned in batchUpdateRecommendationResourceExclusionErrors with errorCode 404 and the message of the API reference's example; a resource of a priority recommendation, which the API reference says the operation does not support, is returned with errorCode 400 (the simulator's choice). The other entries are stored in the same transaction and take effect at once. Each operation checks only its own IAM action trustedadvisor:\u003cOperation\u003e on *, the resource the service authorization reference lists for these actions (none), before any lookup, so a denied caller learns nothing. The reference's operation list also names legacy actions (trustedadvisor:DescribeChecks, trustedadvisor:DescribeCheckSummaries, trustedadvisor:DescribeCheckItems and support:DescribeTrustedAdvisor*) for the read operations; whether they are needed in addition or instead is not documented, and the simulator does not evaluate them. The support plan requirement (Business Support+, Enterprise Support or Unified Operations) is not simulated. The organization operations (ListOrganizationRecommendations, GetOrganizationRecommendation, ListOrganizationRecommendationAccounts, ListOrganizationRecommendationResources, UpdateOrganizationRecommendationLifecycle) need an AWS Organizations organization with Trusted Advisor Priority and answer HTTP 501 UnknownOperationException. maxResults defaults to 100 (the simulator's choice) and a page token is bound to its operation, its filters and the loaded file.",
+  "title": "AWS Trusted Advisor (simulator catalog)",
+  "version": "2022-09-15"
+ },
+ "openapi": "3.1.0",
+ "paths": {
+  "/v1/batch-update-recommendation-resource-exclusion": {
+   "put": {
+    "operationId": "trustedadvisorBatchUpdateRecommendationResourceExclusion",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "trustedadvisor"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "recommendationResourceExclusions": {
+          "items": {
+           "$ref": "#/components/schemas/RecommendationResourceExclusion"
+          },
+          "maxItems": 100,
+          "minItems": 1,
+          "type": "array"
+         }
+        },
+        "required": [
+         "recommendationResourceExclusions"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "batchUpdateRecommendationResourceExclusionErrors": {
+           "items": {
+            "$ref": "#/components/schemas/UpdateRecommendationResourceExclusionError"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "BatchUpdateRecommendationResourceExclusion",
+    "tags": [
+     "AWS Trusted Advisor"
+    ]
+   }
+  },
+  "/v1/checks": {
+   "get": {
+    "operationId": "trustedadvisorListChecks",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "trustedadvisor"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "awsService",
+      "schema": {
+       "maxLength": 30,
+       "minLength": 2,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "language",
+      "schema": {
+       "enum": [
+        "en",
+        "ja",
+        "zh",
+        "fr",
+        "de",
+        "ko",
+        "zh_TW",
+        "it",
+        "es",
+        "pt_BR",
+        "id"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "maxResults",
+      "schema": {
+       "maximum": 200,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "nextToken",
+      "schema": {
+       "maxLength": 10000,
+       "minLength": 4,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "pillar",
+      "schema": {
+       "enum": [
+        "cost_optimizing",
+        "performance",
+        "security",
+        "service_limits",
+        "fault_tolerance",
+        "operational_excellence"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "source",
+      "schema": {
+       "enum": [
+        "aws_config",
+        "compute_optimizer",
+        "cost_explorer",
+        "lse",
+        "manual",
+        "pse",
+        "rds",
+        "resilience",
+        "resilience_hub",
+        "security_hub",
+        "stir",
+        "ta_check",
+        "well_architected"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "checkSummaries": {
+           "items": {
+            "$ref": "#/components/schemas/CheckSummary"
+           },
+           "type": "array"
+          },
+          "nextToken": {
+           "maxLength": 10000,
+           "minLength": 4,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListChecks",
+    "tags": [
+     "AWS Trusted Advisor"
+    ]
+   }
+  },
+  "/v1/recommendations": {
+   "get": {
+    "operationId": "trustedadvisorListRecommendations",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "trustedadvisor"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "afterLastUpdatedAt",
+      "schema": {
+       "description": "Epoch seconds in JSON protocols",
+       "type": [
+        "number",
+        "string"
+       ]
+      }
+     },
+     {
+      "in": "query",
+      "name": "awsService",
+      "schema": {
+       "maxLength": 30,
+       "minLength": 2,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "beforeLastUpdatedAt",
+      "schema": {
+       "description": "Epoch seconds in JSON protocols",
+       "type": [
+        "number",
+        "string"
+       ]
+      }
+     },
+     {
+      "in": "query",
+      "name": "checkIdentifier",
+      "schema": {
+       "maxLength": 64,
+       "minLength": 20,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "maxResults",
+      "schema": {
+       "maximum": 200,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "nextToken",
+      "schema": {
+       "maxLength": 10000,
+       "minLength": 4,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "pillar",
+      "schema": {
+       "enum": [
+        "cost_optimizing",
+        "performance",
+        "security",
+        "service_limits",
+        "fault_tolerance",
+        "operational_excellence"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "source",
+      "schema": {
+       "enum": [
+        "aws_config",
+        "compute_optimizer",
+        "cost_explorer",
+        "lse",
+        "manual",
+        "pse",
+        "rds",
+        "resilience",
+        "resilience_hub",
+        "security_hub",
+        "stir",
+        "ta_check",
+        "well_architected"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "status",
+      "schema": {
+       "enum": [
+        "ok",
+        "warning",
+        "error"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "type",
+      "schema": {
+       "enum": [
+        "standard",
+        "priority"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "nextToken": {
+           "maxLength": 10000,
+           "minLength": 4,
+           "type": "string"
+          },
+          "recommendationSummaries": {
+           "items": {
+            "$ref": "#/components/schemas/RecommendationSummary"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListRecommendations",
+    "tags": [
+     "AWS Trusted Advisor"
+    ]
+   }
+  },
+  "/v1/recommendations/{recommendationIdentifier}": {
+   "get": {
+    "operationId": "trustedadvisorGetRecommendation",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "trustedadvisor"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "recommendationIdentifier",
+      "required": true,
+      "schema": {
+       "maxLength": 200,
+       "minLength": 20,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "recommendation": {
+           "$ref": "#/components/schemas/Recommendation"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetRecommendation",
+    "tags": [
+     "AWS Trusted Advisor"
+    ]
+   }
+  },
+  "/v1/recommendations/{recommendationIdentifier}/lifecycle": {
+   "put": {
+    "operationId": "trustedadvisorUpdateRecommendationLifecycle",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "trustedadvisor"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "recommendationIdentifier",
+      "required": true,
+      "schema": {
+       "maxLength": 200,
+       "minLength": 20,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "lifecycleStage": {
+          "enum": [
+           "pending_response",
+           "in_progress",
+           "dismissed",
+           "resolved"
+          ],
+          "type": "string"
+         },
+         "updateReason": {
+          "maxLength": 4096,
+          "minLength": 10,
+          "type": "string"
+         },
+         "updateReasonCode": {
+          "enum": [
+           "non_critical_account",
+           "temporary_account",
+           "valid_business_case",
+           "other_methods_available",
+           "low_priority",
+           "not_applicable",
+           "other"
+          ],
+          "type": "string"
+         }
+        },
+        "required": [
+         "lifecycleStage"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "UpdateRecommendationLifecycle",
+    "tags": [
+     "AWS Trusted Advisor"
+    ]
+   }
+  },
+  "/v1/recommendations/{recommendationIdentifier}/resources": {
+   "get": {
+    "operationId": "trustedadvisorListRecommendationResources",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "trustedadvisor"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "exclusionStatus",
+      "schema": {
+       "enum": [
+        "excluded",
+        "included"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "maxResults",
+      "schema": {
+       "maximum": 200,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "nextToken",
+      "schema": {
+       "maxLength": 10000,
+       "minLength": 4,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "recommendationIdentifier",
+      "required": true,
+      "schema": {
+       "maxLength": 200,
+       "minLength": 20,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "regionCode",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "status",
+      "schema": {
+       "enum": [
+        "ok",
+        "warning",
+        "error"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "nextToken": {
+           "maxLength": 10000,
+           "minLength": 4,
+           "type": "string"
+          },
+          "recommendationResourceSummaries": {
+           "items": {
+            "$ref": "#/components/schemas/RecommendationResourceSummary"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListRecommendationResources",
+    "tags": [
+     "AWS Trusted Advisor"
+    ]
+   }
+  }
+ },
+ "servers": [
+  {
+   "description": "This simulator only",
+   "url": "/"
+  }
+ ],
+ "tags": [
+  {
+   "description": "Bounded simulator subset of the official TrustedAdvisor Public API API (2022-09-15). Every other official operation returns HTTP 501 UnknownOperationException. Trusted Advisor checks, recommendations and resource findings are produced by AWS from a real account and no operation lets a caller author them, so the simulator has none of its own: they come only from a JSON file the operator names with --trustedadvisor-data-file, and every check, recommendation and resource in it is operator-supplied synthetic data, not an AWS finding. The simulator does not inspect any resource, local or remote, and runs no check. The file is validated whole at start-up (a bad file stops the start), is read once and cannot change while the process runs. Without the file ListChecks and ListRecommendations return empty lists and every recommendation identifier answers ResourceNotFoundException. The file holds check text in one language (en unless it says otherwise); ListChecks with another language answers ValidationException. What the simulator stores is what a caller authors: the lifecycle stage of a priority recommendation (UpdateRecommendationLifecycle) and the exclusion status of a standard recommendation's resources (BatchUpdateRecommendationResourceExclusion), in the team's own SQLite tables aws_ta_lifecycle and aws_ta_exclusions. Both survive a restart. Both are global, as the API reference says (\"eliminating the need to call the API in each AWS Region\"), so they are shared by the six Regions with a Trusted Advisor API endpoint (us-east-1, us-east-2, us-west-2, eu-west-1, ap-northeast-2, ap-southeast-2); a request signed for another Region answers HTTP 400 ValidationException. A stored stage or exclusion of a recommendation or resource that the loaded file no longer lists is not shown and is removed by the next successful write while a data file is loaded; without a data file nothing stored is shown and nothing is removed. Start-up writes no row. A recommendation's status and resourcesAggregates are derived from its included (not excluded) resources: error when one is error, else warning when one is warning, else ok. AWS does not document how exclusion affects them; this is the simulator's rule. lastUpdatedAt of a recommendation or resource is the latest of its file time and the times the simulator stored a change to it. ListRecommendations filters combine with AND; afterLastUpdatedAt and beforeLastUpdatedAt are exclusive bounds (the API reference states no rule). UpdateRecommendationLifecycle answers HTTP 200 with an empty body and accepts only a priority recommendation; a standard one answers ValidationException (the API reference says the operation supports only prioritized recommendations but not which error it answers). The changes allowed are the console actions of the Trusted Advisor Priority user guide: pending_response to in_progress, dismissed or resolved; in_progress to dismissed or resolved; dismissed to in_progress (reopen). Any other change, including to the current stage, answers ConflictException. Dismissing needs updateReasonCode, the reason code other needs updateReason, and reopening needs updateReason, as the user guide asks for them in the console; the API rule is not documented. resolvedAt is the time of the change to resolved. updatedOnBehalfOf and updatedOnBehalfOfJobTitle are never returned because no Technical Account Manager exists. BatchUpdateRecommendationResourceExclusion accepts at most 25 entries per request and refuses more, and refuses an ARN given twice, with ValidationException: the API reference limits the list to 25 items and the current AWS Smithy model gives it 25 unique items, although the pinned botocore model allows 100. Each ARN the simulator cannot find, including one of another account, is returned in batchUpdateRecommendationResourceExclusionErrors with errorCode 404 and the message of the API reference's example; a resource of a priority recommendation, which the API reference says the operation does not support, is returned with errorCode 400 (the simulator's choice). The other entries are stored in the same transaction and take effect at once. Each operation checks only its own IAM action trustedadvisor:\u003cOperation\u003e on *, the resource the service authorization reference lists for these actions (none), before any lookup, so a denied caller learns nothing. The reference's operation list also names legacy actions (trustedadvisor:DescribeChecks, trustedadvisor:DescribeCheckSummaries, trustedadvisor:DescribeCheckItems and support:DescribeTrustedAdvisor*) for the read operations; whether they are needed in addition or instead is not documented, and the simulator does not evaluate them. The support plan requirement (Business Support+, Enterprise Support or Unified Operations) is not simulated. The organization operations (ListOrganizationRecommendations, GetOrganizationRecommendation, ListOrganizationRecommendationAccounts, ListOrganizationRecommendationResources, UpdateOrganizationRecommendationLifecycle) need an AWS Organizations organization with Trusted Advisor Priority and answer HTTP 501 UnknownOperationException. maxResults defaults to 100 (the simulator's choice) and a page token is bound to its operation, its filters and the loaded file.",
+   "name": "AWS Trusted Advisor"
+  }
+ ],
+ "x-simulator-source": {
+  "package": "botocore",
+  "version": "1.41.6",
+  "file": "botocore/data/trustedadvisor/2022-09-15/service-2.json",
+  "sha256": "7d84f8173b5c9879f91b438c8ebd5c7ace056ca2e42e182160bddb3896a7bb94",
+  "license": "Apache-2.0"
+ }
+}

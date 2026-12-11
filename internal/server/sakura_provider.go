@@ -23,6 +23,15 @@ type ProviderConfig struct {
 	// DevOpsGuru is the validated operator-supplied synthetic insights file; nil means none.
 	DevOpsGuru *catalog.DevOpsGuruInsights
 
+	// LaunchWizard is the validated operator-supplied workload definitions file; nil means none.
+	LaunchWizard *catalog.LaunchWizardCatalog
+	// ControlCatalog is the validated operator-supplied synthetic Control Catalog file; nil means none.
+	ControlCatalog *catalog.ControlCatalog
+	// HealthEvents is the validated operator-supplied synthetic AWS Health events file; nil means none.
+	HealthEvents *catalog.HealthEventsCatalog
+	// TrustedAdvisor is the validated operator-supplied synthetic data file; nil means none.
+	TrustedAdvisor *catalog.TrustedAdvisorData
+
 	FirehoseS3Delivery bool
 	configureInstances func(*sql.DB, *aws.StackStore) error
 	closeInstances     func() error
