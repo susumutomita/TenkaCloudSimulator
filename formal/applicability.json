@@ -1005,7 +1005,7 @@
     },
     {
       "path": "internal/aws/catalog/lattice.go",
-      "sha256": "a4a18523421ca9592d15953705969d0867e95bca16f683705c3758508f8787ee",
+      "sha256": "38c8c01a050986e544dd41fdb7d1bc9e2e24935e10ece9ee3343c18da6cf5038",
       "disposition": "modeled",
       "reason": "#249: association handlers, delete guards, name and tag rules and error members of VPC Lattice.",
       "models": [
@@ -1049,7 +1049,7 @@
     },
     {
       "path": "internal/aws/catalog/lattice_test.go",
-      "sha256": "76aa5f08ed6ccccda5d6cbb5608a340aaf3dc10fc82efa600bc7d756855db0a5",
+      "sha256": "317cea50126b918f4f2ff308576f99656aa895b4b795a1b7d3976acba7229df6",
       "disposition": "modeled",
       "reason": "#249: native tests of the associations, auth policies, request path, IAM, Regions, restart, upgrade, concurrency and storage faults.",
       "models": [
