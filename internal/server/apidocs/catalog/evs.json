@@ -1,0 +1,1087 @@
+{
+ "components": {
+  "schemas": {
+   "Check": {
+    "additionalProperties": false,
+    "properties": {
+     "impairedSince": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "result": {
+      "enum": [
+       "PASSED",
+       "FAILED",
+       "UNKNOWN"
+      ],
+      "type": "string"
+     },
+     "type": {
+      "enum": [
+       "KEY_REUSE",
+       "KEY_COVERAGE",
+       "REACHABILITY",
+       "HOST_COUNT"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ConnectivityInfo": {
+    "additionalProperties": false,
+    "properties": {
+     "privateRouteServerPeerings": {
+      "items": {
+       "maxLength": 21,
+       "minLength": 3,
+       "type": "string"
+      },
+      "maxItems": 2,
+      "minItems": 2,
+      "type": "array"
+     }
+    },
+    "required": [
+     "privateRouteServerPeerings"
+    ],
+    "type": "object"
+   },
+   "CreateEnvironmentHostRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "clientToken": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "environmentId": {
+      "type": "string"
+     },
+     "host": {
+      "$ref": "#/components/schemas/HostInfoForCreate"
+     }
+    },
+    "required": [
+     "environmentId",
+     "host"
+    ],
+    "type": "object"
+   },
+   "CreateEnvironmentHostResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "environmentSummary": {
+      "$ref": "#/components/schemas/EnvironmentSummary"
+     },
+     "host": {
+      "$ref": "#/components/schemas/Host"
+     }
+    },
+    "type": "object"
+   },
+   "CreateEnvironmentRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "clientToken": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "connectivityInfo": {
+      "$ref": "#/components/schemas/ConnectivityInfo"
+     },
+     "environmentName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "hosts": {
+      "items": {
+       "$ref": "#/components/schemas/HostInfoForCreate"
+      },
+      "maxItems": 4,
+      "minItems": 4,
+      "type": "array"
+     },
+     "initialVlans": {
+      "$ref": "#/components/schemas/InitialVlans"
+     },
+     "kmsKeyId": {
+      "type": "string"
+     },
+     "licenseInfo": {
+      "items": {
+       "$ref": "#/components/schemas/LicenseInfo"
+      },
+      "maxItems": 1,
+      "minItems": 1,
+      "type": "array"
+     },
+     "serviceAccessSecurityGroups": {
+      "$ref": "#/components/schemas/ServiceAccessSecurityGroups"
+     },
+     "serviceAccessSubnetId": {
+      "maxLength": 24,
+      "minLength": 15,
+      "type": "string"
+     },
+     "siteId": {
+      "type": "string"
+     },
+     "tags": {
+      "additionalProperties": {
+       "maxLength": 256,
+       "minLength": 0,
+       "type": "string"
+      },
+      "maxProperties": 200,
+      "minProperties": 1,
+      "type": "object"
+     },
+     "termsAccepted": {
+      "type": "boolean"
+     },
+     "vcfHostnames": {
+      "$ref": "#/components/schemas/VcfHostnames"
+     },
+     "vcfVersion": {
+      "enum": [
+       "VCF-5.2.1"
+      ],
+      "type": "string"
+     },
+     "vpcId": {
+      "maxLength": 21,
+      "minLength": 12,
+      "type": "string"
+     }
+    },
+    "required": [
+     "vpcId",
+     "serviceAccessSubnetId",
+     "vcfVersion",
+     "termsAccepted",
+     "licenseInfo",
+     "initialVlans",
+     "hosts",
+     "connectivityInfo",
+     "vcfHostnames",
+     "siteId"
+    ],
+    "type": "object"
+   },
+   "CreateEnvironmentResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "environment": {
+      "$ref": "#/components/schemas/Environment"
+     }
+    },
+    "type": "object"
+   },
+   "DeleteEnvironmentRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "clientToken": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "environmentId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "environmentId"
+    ],
+    "type": "object"
+   },
+   "DeleteEnvironmentResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "environment": {
+      "$ref": "#/components/schemas/Environment"
+     }
+    },
+    "type": "object"
+   },
+   "EipAssociation": {
+    "additionalProperties": false,
+    "properties": {
+     "allocationId": {
+      "maxLength": 26,
+      "minLength": 9,
+      "type": "string"
+     },
+     "associationId": {
+      "maxLength": 26,
+      "minLength": 9,
+      "type": "string"
+     },
+     "ipAddress": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "Environment": {
+    "additionalProperties": false,
+    "properties": {
+     "checks": {
+      "items": {
+       "$ref": "#/components/schemas/Check"
+      },
+      "type": "array"
+     },
+     "connectivityInfo": {
+      "$ref": "#/components/schemas/ConnectivityInfo"
+     },
+     "createdAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "credentials": {
+      "items": {
+       "$ref": "#/components/schemas/Secret"
+      },
+      "type": "array"
+     },
+     "environmentArn": {
+      "maxLength": 1011,
+      "minLength": 1,
+      "type": "string"
+     },
+     "environmentId": {
+      "type": "string"
+     },
+     "environmentName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "environmentState": {
+      "enum": [
+       "CREATING",
+       "CREATED",
+       "DELETING",
+       "DELETED",
+       "CREATE_FAILED"
+      ],
+      "type": "string"
+     },
+     "environmentStatus": {
+      "enum": [
+       "PASSED",
+       "FAILED",
+       "UNKNOWN"
+      ],
+      "type": "string"
+     },
+     "kmsKeyId": {
+      "type": "string"
+     },
+     "licenseInfo": {
+      "items": {
+       "$ref": "#/components/schemas/LicenseInfo"
+      },
+      "maxItems": 1,
+      "minItems": 1,
+      "type": "array"
+     },
+     "modifiedAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "serviceAccessSecurityGroups": {
+      "$ref": "#/components/schemas/ServiceAccessSecurityGroups"
+     },
+     "serviceAccessSubnetId": {
+      "maxLength": 24,
+      "minLength": 15,
+      "type": "string"
+     },
+     "siteId": {
+      "type": "string"
+     },
+     "stateDetails": {
+      "type": "string"
+     },
+     "termsAccepted": {
+      "type": "boolean"
+     },
+     "vcfHostnames": {
+      "$ref": "#/components/schemas/VcfHostnames"
+     },
+     "vcfVersion": {
+      "enum": [
+       "VCF-5.2.1"
+      ],
+      "type": "string"
+     },
+     "vpcId": {
+      "maxLength": 21,
+      "minLength": 12,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "EnvironmentSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "createdAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "environmentArn": {
+      "maxLength": 1011,
+      "minLength": 1,
+      "type": "string"
+     },
+     "environmentId": {
+      "type": "string"
+     },
+     "environmentName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "environmentState": {
+      "enum": [
+       "CREATING",
+       "CREATED",
+       "DELETING",
+       "DELETED",
+       "CREATE_FAILED"
+      ],
+      "type": "string"
+     },
+     "environmentStatus": {
+      "enum": [
+       "PASSED",
+       "FAILED",
+       "UNKNOWN"
+      ],
+      "type": "string"
+     },
+     "modifiedAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "vcfVersion": {
+      "enum": [
+       "VCF-5.2.1"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "GetEnvironmentRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "environmentId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "environmentId"
+    ],
+    "type": "object"
+   },
+   "GetEnvironmentResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "environment": {
+      "$ref": "#/components/schemas/Environment"
+     }
+    },
+    "type": "object"
+   },
+   "Host": {
+    "additionalProperties": false,
+    "properties": {
+     "createdAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "dedicatedHostId": {
+      "maxLength": 25,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ec2InstanceId": {
+      "type": "string"
+     },
+     "hostName": {
+      "type": "string"
+     },
+     "hostState": {
+      "enum": [
+       "CREATING",
+       "CREATED",
+       "UPDATING",
+       "DELETING",
+       "DELETED",
+       "CREATE_FAILED",
+       "UPDATE_FAILED"
+      ],
+      "type": "string"
+     },
+     "instanceType": {
+      "enum": [
+       "i4i.metal"
+      ],
+      "type": "string"
+     },
+     "ipAddress": {
+      "type": "string"
+     },
+     "keyName": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "modifiedAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "networkInterfaces": {
+      "items": {
+       "$ref": "#/components/schemas/NetworkInterface"
+      },
+      "maxItems": 2,
+      "minItems": 0,
+      "type": "array"
+     },
+     "placementGroupId": {
+      "maxLength": 25,
+      "minLength": 1,
+      "type": "string"
+     },
+     "stateDetails": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "HostInfoForCreate": {
+    "additionalProperties": false,
+    "properties": {
+     "dedicatedHostId": {
+      "maxLength": 25,
+      "minLength": 1,
+      "type": "string"
+     },
+     "hostName": {
+      "type": "string"
+     },
+     "instanceType": {
+      "enum": [
+       "i4i.metal"
+      ],
+      "type": "string"
+     },
+     "keyName": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "placementGroupId": {
+      "maxLength": 25,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "hostName",
+     "keyName",
+     "instanceType"
+    ],
+    "type": "object"
+   },
+   "InitialVlanInfo": {
+    "additionalProperties": false,
+    "properties": {
+     "cidr": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "cidr"
+    ],
+    "type": "object"
+   },
+   "InitialVlans": {
+    "additionalProperties": false,
+    "properties": {
+     "edgeVTep": {
+      "$ref": "#/components/schemas/InitialVlanInfo"
+     },
+     "expansionVlan1": {
+      "$ref": "#/components/schemas/InitialVlanInfo"
+     },
+     "expansionVlan2": {
+      "$ref": "#/components/schemas/InitialVlanInfo"
+     },
+     "hcx": {
+      "$ref": "#/components/schemas/InitialVlanInfo"
+     },
+     "hcxNetworkAclId": {
+      "maxLength": 21,
+      "minLength": 4,
+      "type": "string"
+     },
+     "isHcxPublic": {
+      "type": "boolean"
+     },
+     "nsxUplink": {
+      "$ref": "#/components/schemas/InitialVlanInfo"
+     },
+     "vMotion": {
+      "$ref": "#/components/schemas/InitialVlanInfo"
+     },
+     "vSan": {
+      "$ref": "#/components/schemas/InitialVlanInfo"
+     },
+     "vTep": {
+      "$ref": "#/components/schemas/InitialVlanInfo"
+     },
+     "vmManagement": {
+      "$ref": "#/components/schemas/InitialVlanInfo"
+     },
+     "vmkManagement": {
+      "$ref": "#/components/schemas/InitialVlanInfo"
+     }
+    },
+    "required": [
+     "vmkManagement",
+     "vmManagement",
+     "vMotion",
+     "vSan",
+     "vTep",
+     "edgeVTep",
+     "nsxUplink",
+     "hcx",
+     "expansionVlan1",
+     "expansionVlan2"
+    ],
+    "type": "object"
+   },
+   "LicenseInfo": {
+    "additionalProperties": false,
+    "properties": {
+     "solutionKey": {
+      "type": "string"
+     },
+     "vsanKey": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "solutionKey",
+     "vsanKey"
+    ],
+    "type": "object"
+   },
+   "ListEnvironmentHostsRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "environmentId": {
+      "type": "string"
+     },
+     "maxResults": {
+      "maximum": 100,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "nextToken": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "environmentId"
+    ],
+    "type": "object"
+   },
+   "ListEnvironmentHostsResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "environmentHosts": {
+      "items": {
+       "$ref": "#/components/schemas/Host"
+      },
+      "type": "array"
+     },
+     "nextToken": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListEnvironmentVlansRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "environmentId": {
+      "type": "string"
+     },
+     "maxResults": {
+      "maximum": 100,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "nextToken": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "environmentId"
+    ],
+    "type": "object"
+   },
+   "ListEnvironmentVlansResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "environmentVlans": {
+      "items": {
+       "$ref": "#/components/schemas/Vlan"
+      },
+      "type": "array"
+     },
+     "nextToken": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListEnvironmentsRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "maxResults": {
+      "maximum": 100,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "nextToken": {
+      "type": "string"
+     },
+     "state": {
+      "items": {
+       "enum": [
+        "CREATING",
+        "CREATED",
+        "DELETING",
+        "DELETED",
+        "CREATE_FAILED"
+       ],
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "ListEnvironmentsResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "environmentSummaries": {
+      "items": {
+       "$ref": "#/components/schemas/EnvironmentSummary"
+      },
+      "type": "array"
+     },
+     "nextToken": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListTagsForResourceRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "resourceArn": {
+      "maxLength": 1011,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "resourceArn"
+    ],
+    "type": "object"
+   },
+   "ListTagsForResourceResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "tags": {
+      "additionalProperties": {
+       "maxLength": 256,
+       "minLength": 0,
+       "type": "string"
+      },
+      "type": "object"
+     }
+    },
+    "type": "object"
+   },
+   "NetworkInterface": {
+    "additionalProperties": false,
+    "properties": {
+     "networkInterfaceId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "Secret": {
+    "additionalProperties": false,
+    "properties": {
+     "secretArn": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ServiceAccessSecurityGroups": {
+    "additionalProperties": false,
+    "properties": {
+     "securityGroups": {
+      "items": {
+       "maxLength": 25,
+       "minLength": 3,
+       "type": "string"
+      },
+      "maxItems": 2,
+      "minItems": 0,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "TagResourceRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "resourceArn": {
+      "maxLength": 1011,
+      "minLength": 1,
+      "type": "string"
+     },
+     "tags": {
+      "additionalProperties": {
+       "maxLength": 256,
+       "minLength": 0,
+       "type": "string"
+      },
+      "maxProperties": 200,
+      "minProperties": 1,
+      "type": "object"
+     }
+    },
+    "required": [
+     "resourceArn",
+     "tags"
+    ],
+    "type": "object"
+   },
+   "TagResourceResponse": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+   },
+   "UntagResourceRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "resourceArn": {
+      "maxLength": 1011,
+      "minLength": 1,
+      "type": "string"
+     },
+     "tagKeys": {
+      "items": {
+       "maxLength": 128,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 200,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "required": [
+     "resourceArn",
+     "tagKeys"
+    ],
+    "type": "object"
+   },
+   "UntagResourceResponse": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+   },
+   "VcfHostnames": {
+    "additionalProperties": false,
+    "properties": {
+     "cloudBuilder": {
+      "type": "string"
+     },
+     "nsx": {
+      "type": "string"
+     },
+     "nsxEdge1": {
+      "type": "string"
+     },
+     "nsxEdge2": {
+      "type": "string"
+     },
+     "nsxManager1": {
+      "type": "string"
+     },
+     "nsxManager2": {
+      "type": "string"
+     },
+     "nsxManager3": {
+      "type": "string"
+     },
+     "sddcManager": {
+      "type": "string"
+     },
+     "vCenter": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "vCenter",
+     "nsx",
+     "nsxManager1",
+     "nsxManager2",
+     "nsxManager3",
+     "nsxEdge1",
+     "nsxEdge2",
+     "sddcManager",
+     "cloudBuilder"
+    ],
+    "type": "object"
+   },
+   "Vlan": {
+    "additionalProperties": false,
+    "properties": {
+     "availabilityZone": {
+      "type": "string"
+     },
+     "cidr": {
+      "type": "string"
+     },
+     "createdAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "eipAssociations": {
+      "items": {
+       "$ref": "#/components/schemas/EipAssociation"
+      },
+      "type": "array"
+     },
+     "functionName": {
+      "type": "string"
+     },
+     "isPublic": {
+      "type": "boolean"
+     },
+     "modifiedAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "networkAclId": {
+      "maxLength": 21,
+      "minLength": 4,
+      "type": "string"
+     },
+     "stateDetails": {
+      "type": "string"
+     },
+     "subnetId": {
+      "maxLength": 24,
+      "minLength": 15,
+      "type": "string"
+     },
+     "vlanId": {
+      "type": "integer"
+     },
+     "vlanState": {
+      "enum": [
+       "CREATING",
+       "CREATED",
+       "DELETING",
+       "DELETED",
+       "CREATE_FAILED"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   }
+  }
+ },
+ "info": {
+  "description": "Bounded simulator subset of the official Amazon Elastic VMware Service API (2023-07-27). Every other official operation returns HTTP 501 UnknownOperationException. Environments are stored requests, not deployments: no DNS record is validated, no VLAN subnet, ESX host, Elastic IP association or Secrets Manager secret is created, and VMware Cloud Foundation is never deployed. Every environment therefore stays CREATING with a stateDetails that says so; environmentStatus, checks and credentials are never reported, because no check runs and no secret exists. The VPC, subnet, security groups, KMS key, key pairs, placement groups, Dedicated Hosts, route server peers and network ACL are checked for shape only, not against native EC2, KMS or VPC state, and the licence keys and Broadcom site ID are stored as given. ListEnvironmentHosts and ListEnvironmentVlans answer ValidationException for an existing environment, the documented answer for a list operation on an environment that is still initializing, and CreateEnvironmentHost answers ValidationException because a host can only be added after the environment is deployed; a missing environment is ResourceNotFoundException for the two lists and ValidationException for CreateEnvironmentHost, which models no other error. DeleteEnvironmentHost, AssociateEipToVlan and DisassociateEipFromVlan return UnknownOperationException with HTTP 501: they act on hosts and VLANs that the simulator never provisions. The Common Errors page gives UnknownOperationException HTTP 404; the simulator answers 501 for these bound-but-unserved operations and 400 for operation names the pinned model lacks. ValidationException carries reason (fieldValidationFailed for input, other for state and quota refusals) and no fieldList; ResourceNotFoundException carries resourceId (the environment ID, or the ARN for tag operations) and resourceType environment, a value the simulator chose because AWS does not document it. CreateEnvironment follows the pinned model (botocore 1.41.6): every member it marks required, vcfVersion VCF-5.2.1 only and instanceType i4i.metal only, exactly 4 hosts, 1 licence and 2 route server peers. The current API reference also lists VCF-5.2.2, SELF_DEPLOYED and further instance types and makes most members optional; the pinned model refuses them. Documented rules enforced: each initial VLAN CIDR is IPv4 from /24 to /28 and the ten blocks do not overlap; isHcxPublic true needs hcxNetworkAclId and a /28 hcx block; dedicatedHostId and placementGroupId are not used together (also on CreateEnvironmentHost); environmentName starts with an alphanumeric character and is unique in the Region; the nine VCF appliance hostnames are unique (compared without case, as DNS names); host names are unique within the request and across the Region's environments (compared without case, as DNS names); at most 3 environments per Region (the documented default quota, which the simulator does not raise), refused with ValidationException, the only error CreateEnvironment models. termsAccepted false is stored as sent and licence key reuse is not refused (AWS reports reuse through the KEY_REUSE check, which does not run here). Not verified and accepted: a host name equal to a VCF appliance hostname, an empty host name (the model pattern admits it), and a VLAN CIDR with host bits set (overlap is computed on the masked network). DeleteEnvironment removes the environment at once and answers it with environmentState DELETED; nothing is retained, so a later read is ResourceNotFoundException and a DELETED state filter matches nothing. clientToken is accepted and has no effect, as the model documents. Tags: at most 200 per environment (TooManyTagsException documents more than 200 as the limit), refused with ServiceQuotaExceededException, which the reference names instead of the deprecated TooManyTagsException; tag keys follow the model pattern, and keys beginning with aws:, which the AWS tagging guide reserves for AWS use, are refused with ValidationException (in any letter case, a simulator choice). Tag operations refuse an ARN of another Region or account with ResourceNotFoundException after authorizing it as given. CreateEnvironment with tags also needs evs:TagResource on the new environment ARN. ListEnvironments returns environments in creation order (the order is not documented), 100 per page when maxResults is omitted (a simulator choice), and filters by state; an empty state list filters nothing. A nextToken is bound to the operation, Region, caller and state filter and expires after 24 hours of the engine clock, as the model documents; an altered or expired token answers the documented HTTP 400 InvalidToken error, which the model defines no shape for.",
+  "title": "Amazon Elastic VMware Service (simulator catalog)",
+  "version": "2023-07-27"
+ },
+ "openapi": "3.1.0",
+ "paths": {
+  "/": {
+   "post": {
+    "description": "Choose the X-Amz-Target of one implemented operation. Request and response members follow the linked official input/output schemas.",
+    "operationId": "evsJSONOperation",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "X-Amz-Target",
+      "required": true,
+      "schema": {
+       "enum": [
+        "AmazonElasticVMwareService.CreateEnvironment",
+        "AmazonElasticVMwareService.CreateEnvironmentHost",
+        "AmazonElasticVMwareService.DeleteEnvironment",
+        "AmazonElasticVMwareService.GetEnvironment",
+        "AmazonElasticVMwareService.ListEnvironmentHosts",
+        "AmazonElasticVMwareService.ListEnvironmentVlans",
+        "AmazonElasticVMwareService.ListEnvironments",
+        "AmazonElasticVMwareService.ListTagsForResource",
+        "AmazonElasticVMwareService.TagResource",
+        "AmazonElasticVMwareService.UntagResource"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-amz-json-1.0": {
+       "examples": {
+        "CreateEnvironment": {
+         "summary": "X-Amz-Target: AmazonElasticVMwareService.CreateEnvironment",
+         "value": {}
+        },
+        "CreateEnvironmentHost": {
+         "summary": "X-Amz-Target: AmazonElasticVMwareService.CreateEnvironmentHost",
+         "value": {}
+        },
+        "DeleteEnvironment": {
+         "summary": "X-Amz-Target: AmazonElasticVMwareService.DeleteEnvironment",
+         "value": {}
+        },
+        "GetEnvironment": {
+         "summary": "X-Amz-Target: AmazonElasticVMwareService.GetEnvironment",
+         "value": {}
+        },
+        "ListEnvironmentHosts": {
+         "summary": "X-Amz-Target: AmazonElasticVMwareService.ListEnvironmentHosts",
+         "value": {}
+        },
+        "ListEnvironmentVlans": {
+         "summary": "X-Amz-Target: AmazonElasticVMwareService.ListEnvironmentVlans",
+         "value": {}
+        },
+        "ListEnvironments": {
+         "summary": "X-Amz-Target: AmazonElasticVMwareService.ListEnvironments",
+         "value": {}
+        },
+        "ListTagsForResource": {
+         "summary": "X-Amz-Target: AmazonElasticVMwareService.ListTagsForResource",
+         "value": {}
+        },
+        "TagResource": {
+         "summary": "X-Amz-Target: AmazonElasticVMwareService.TagResource",
+         "value": {}
+        },
+        "UntagResource": {
+         "summary": "X-Amz-Target: AmazonElasticVMwareService.UntagResource",
+         "value": {}
+        }
+       },
+       "schema": {
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/x-amz-json-1.0": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception in __type."
+     },
+     "403": {
+      "description": "AccessDeniedException from local identity policy evaluation."
+     },
+     "501": {
+      "description": "Official operation not implemented by the simulator."
+     }
+    },
+    "summary": "Amazon Elastic VMware Service JSON 1.0 operations",
+    "tags": [
+     "Amazon Elastic VMware Service"
+    ]
+   }
+  }
+ },
+ "servers": [
+  {
+   "description": "This simulator only",
+   "url": "/"
+  }
+ ],
+ "tags": [
+  {
+   "description": "Bounded simulator subset of the official Amazon Elastic VMware Service API (2023-07-27). Every other official operation returns HTTP 501 UnknownOperationException. Environments are stored requests, not deployments: no DNS record is validated, no VLAN subnet, ESX host, Elastic IP association or Secrets Manager secret is created, and VMware Cloud Foundation is never deployed. Every environment therefore stays CREATING with a stateDetails that says so; environmentStatus, checks and credentials are never reported, because no check runs and no secret exists. The VPC, subnet, security groups, KMS key, key pairs, placement groups, Dedicated Hosts, route server peers and network ACL are checked for shape only, not against native EC2, KMS or VPC state, and the licence keys and Broadcom site ID are stored as given. ListEnvironmentHosts and ListEnvironmentVlans answer ValidationException for an existing environment, the documented answer for a list operation on an environment that is still initializing, and CreateEnvironmentHost answers ValidationException because a host can only be added after the environment is deployed; a missing environment is ResourceNotFoundException for the two lists and ValidationException for CreateEnvironmentHost, which models no other error. DeleteEnvironmentHost, AssociateEipToVlan and DisassociateEipFromVlan return UnknownOperationException with HTTP 501: they act on hosts and VLANs that the simulator never provisions. The Common Errors page gives UnknownOperationException HTTP 404; the simulator answers 501 for these bound-but-unserved operations and 400 for operation names the pinned model lacks. ValidationException carries reason (fieldValidationFailed for input, other for state and quota refusals) and no fieldList; ResourceNotFoundException carries resourceId (the environment ID, or the ARN for tag operations) and resourceType environment, a value the simulator chose because AWS does not document it. CreateEnvironment follows the pinned model (botocore 1.41.6): every member it marks required, vcfVersion VCF-5.2.1 only and instanceType i4i.metal only, exactly 4 hosts, 1 licence and 2 route server peers. The current API reference also lists VCF-5.2.2, SELF_DEPLOYED and further instance types and makes most members optional; the pinned model refuses them. Documented rules enforced: each initial VLAN CIDR is IPv4 from /24 to /28 and the ten blocks do not overlap; isHcxPublic true needs hcxNetworkAclId and a /28 hcx block; dedicatedHostId and placementGroupId are not used together (also on CreateEnvironmentHost); environmentName starts with an alphanumeric character and is unique in the Region; the nine VCF appliance hostnames are unique (compared without case, as DNS names); host names are unique within the request and across the Region's environments (compared without case, as DNS names); at most 3 environments per Region (the documented default quota, which the simulator does not raise), refused with ValidationException, the only error CreateEnvironment models. termsAccepted false is stored as sent and licence key reuse is not refused (AWS reports reuse through the KEY_REUSE check, which does not run here). Not verified and accepted: a host name equal to a VCF appliance hostname, an empty host name (the model pattern admits it), and a VLAN CIDR with host bits set (overlap is computed on the masked network). DeleteEnvironment removes the environment at once and answers it with environmentState DELETED; nothing is retained, so a later read is ResourceNotFoundException and a DELETED state filter matches nothing. clientToken is accepted and has no effect, as the model documents. Tags: at most 200 per environment (TooManyTagsException documents more than 200 as the limit), refused with ServiceQuotaExceededException, which the reference names instead of the deprecated TooManyTagsException; tag keys follow the model pattern, and keys beginning with aws:, which the AWS tagging guide reserves for AWS use, are refused with ValidationException (in any letter case, a simulator choice). Tag operations refuse an ARN of another Region or account with ResourceNotFoundException after authorizing it as given. CreateEnvironment with tags also needs evs:TagResource on the new environment ARN. ListEnvironments returns environments in creation order (the order is not documented), 100 per page when maxResults is omitted (a simulator choice), and filters by state; an empty state list filters nothing. A nextToken is bound to the operation, Region, caller and state filter and expires after 24 hours of the engine clock, as the model documents; an altered or expired token answers the documented HTTP 400 InvalidToken error, which the model defines no shape for.",
+   "name": "Amazon Elastic VMware Service"
+  }
+ ],
+ "x-simulator-source": {
+  "package": "botocore",
+  "version": "1.41.6",
+  "file": "botocore/data/evs/2023-07-27/service-2.json",
+  "sha256": "b5f4ae3021cb1126cf7e60064a3ba2200097da1d35b39e7431fda39b17c46c48",
+  "license": "Apache-2.0"
+ }
+}

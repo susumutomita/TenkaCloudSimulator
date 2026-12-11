@@ -1227,6 +1227,18 @@
     "UpdateConnection",
     "UpdateEventBus"
   ],
+  "evs": [
+    "CreateEnvironment",
+    "CreateEnvironmentHost",
+    "DeleteEnvironment",
+    "GetEnvironment",
+    "ListEnvironmentHosts",
+    "ListEnvironmentVlans",
+    "ListEnvironments",
+    "ListTagsForResource",
+    "TagResource",
+    "UntagResource"
+  ],
   "firehose": [
     "CreateDeliveryStream",
     "DeleteDeliveryStream",
