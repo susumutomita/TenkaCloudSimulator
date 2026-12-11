@@ -1,6 +1,282 @@
 {
  "components": {
   "schemas": {
+   "ActionMetadata": {
+    "additionalProperties": false,
+    "properties": {
+     "actionType": {
+      "type": "string"
+     },
+     "executableCount": {
+      "type": "integer"
+     },
+     "programCount": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "actionType"
+    ],
+    "type": "object"
+   },
+   "Association": {
+    "additionalProperties": false,
+    "properties": {
+     "arn": {
+      "type": "string"
+     },
+     "type": {
+      "enum": [
+       "RESERVATION_TIME_WINDOW_ARN"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "arn",
+     "type"
+    ],
+    "type": "object"
+   },
+   "DeviceQueueInfo": {
+    "additionalProperties": false,
+    "properties": {
+     "queue": {
+      "enum": [
+       "QUANTUM_TASKS_QUEUE",
+       "JOBS_QUEUE"
+      ],
+      "type": "string"
+     },
+     "queuePriority": {
+      "enum": [
+       "Normal",
+       "Priority"
+      ],
+      "type": "string"
+     },
+     "queueSize": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "queue",
+     "queueSize"
+    ],
+    "type": "object"
+   },
+   "DeviceSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "deviceArn": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "deviceName": {
+      "type": "string"
+     },
+     "deviceStatus": {
+      "enum": [
+       "ONLINE",
+       "OFFLINE",
+       "RETIRED"
+      ],
+      "type": "string"
+     },
+     "deviceType": {
+      "enum": [
+       "QPU",
+       "SIMULATOR"
+      ],
+      "type": "string"
+     },
+     "providerName": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "deviceArn",
+     "deviceName",
+     "providerName",
+     "deviceType",
+     "deviceStatus"
+    ],
+    "type": "object"
+   },
+   "ExperimentalCapabilities": {
+    "additionalProperties": false,
+    "maxProperties": 1,
+    "minProperties": 1,
+    "properties": {
+     "enabled": {
+      "enum": [
+       "ALL",
+       "NONE"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "QuantumTaskQueueInfo": {
+    "additionalProperties": false,
+    "properties": {
+     "message": {
+      "type": "string"
+     },
+     "position": {
+      "type": "string"
+     },
+     "queue": {
+      "enum": [
+       "QUANTUM_TASKS_QUEUE",
+       "JOBS_QUEUE"
+      ],
+      "type": "string"
+     },
+     "queuePriority": {
+      "enum": [
+       "Normal",
+       "Priority"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "queue",
+     "position"
+    ],
+    "type": "object"
+   },
+   "QuantumTaskSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "createdAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "deviceArn": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "endedAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "outputS3Bucket": {
+      "type": "string"
+     },
+     "outputS3Directory": {
+      "type": "string"
+     },
+     "quantumTaskArn": {
+      "maxLength": 256,
+      "minLength": 0,
+      "type": "string"
+     },
+     "shots": {
+      "type": "integer"
+     },
+     "status": {
+      "enum": [
+       "CREATED",
+       "QUEUED",
+       "RUNNING",
+       "COMPLETED",
+       "FAILED",
+       "CANCELLING",
+       "CANCELLED"
+      ],
+      "type": "string"
+     },
+     "tags": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "type": "object"
+     }
+    },
+    "required": [
+     "quantumTaskArn",
+     "status",
+     "deviceArn",
+     "shots",
+     "outputS3Bucket",
+     "outputS3Directory",
+     "createdAt"
+    ],
+    "type": "object"
+   },
+   "SearchDevicesFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "values": {
+      "items": {
+       "maxLength": 256,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "required": [
+     "name",
+     "values"
+    ],
+    "type": "object"
+   },
+   "SearchQuantumTasksFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "operator": {
+      "enum": [
+       "LT",
+       "LTE",
+       "EQUAL",
+       "GT",
+       "GTE",
+       "BETWEEN"
+      ],
+      "type": "string"
+     },
+     "values": {
+      "items": {
+       "maxLength": 256,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "required": [
+     "name",
+     "values",
+     "operator"
+    ],
+    "type": "object"
+   },
    "SearchSpendingLimitsFilter": {
     "additionalProperties": false,
     "properties": {
@@ -118,12 +394,631 @@
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official Braket API (2019-09-01). Every other official operation returns HTTP 501 UnknownOperationException. Spending limits are stored records and are never enforced: no quantum task, hybrid job, device or simulator exists, nothing is run or billed, so queuedSpend and totalSpend stay 0. CreateQuantumTask, CreateJob, GetDevice, SearchDevices and every other official operation not listed here return UnknownOperationException with HTTP 501; the catalog of devices is AWS-owned data. deviceArn must have the documented ARN shape of a regional Braket QPU, including provider and device ID; simulator ARNs are refused. No device catalog lookup is performed, so a matching ARN is not proof of availability. spendingLimit must be a non-negative decimal number of US dollars and endAt must follow startAt. GetSpendingLimit does not exist in the official API: spending limits are read only through SearchSpendingLimits, which returns every stored limit; its filters member is refused. Create client tokens are stored with the idempotent create, update client tokens are accepted and not recorded.",
+  "description": "Bounded simulator subset of the official Braket API (2019-09-01). Every other official operation returns HTTP 501 UnknownOperationException. Spending limits are stored records and are never enforced: nothing is billed, so queuedSpend and totalSpend stay 0, and quantum tasks on SV1 do not count against them. deviceArn must have the documented ARN shape of a regional Braket QPU, including provider and device ID; simulator ARNs are refused. No device catalog lookup is performed, so a matching ARN is not proof of availability. spendingLimit must be a non-negative decimal number of US dollars and endAt must follow startAt. GetSpendingLimit does not exist in the official API: spending limits are read only through SearchSpendingLimits, which returns every stored limit; its filters member is refused. Create client tokens are stored with the idempotent create, update client tokens are accepted and not recorded. The device catalog holds one device: the simulator's own state-vector backend, served under the ARN of the on-demand simulator SV1 (arn:aws:braket:::device/quantum-simulator/amazon/sv1, deviceName SV1, providerName Amazon Braket, SIMULATOR, ONLINE) in us-east-1 and us-west-2, the simulator Regions the Braket developer guide lists for SV1. It is not AWS's SV1: its deviceCapabilities describe what it runs (OpenQASM 3 programs of up to 12 qubits and 10000 gates, simulator limits; 1 to 50000 shots, the documented SV1 shot maximum; no result types, pragmas, modifiers or inputs; gates cnot, cy, cz, h, i, phaseshift, rx, ry, rz, s, si, swap, t, ti, v, vi, x, y, z with the matrices of the Amazon Braket default simulator). GetDevice answers ResourceNotFoundException for every other ARN and in the other Regions, where SearchDevices lists nothing; SearchDevices takes only the deviceArn filter. CreateQuantumTask runs the task inside the request: the program (OPENQASM 3 header, qubit and bit declarations, the listed gates with constant angle expressions of numbers and pi, measure statements after all gates; without a measure every qubit is measured) is checked first, anything else is ValidationException and stores nothing. The state vector is simulated outside the write transaction and the shots are sampled with a generator seeded from the task ARN, so a task's measurements are reproducible but they are not the output of AWS hardware or of AWS's SV1. The write transaction stores \u003coutputS3KeyPrefix without a trailing slash\u003e/\u003ctask id\u003e/results.json (a braket.task_result.gate_model_task_result v1 document with measurements, measuredQubits, taskMetadata and additionalMetadata.action) in the local S3 bucket outputS3Bucket of the request's Region and the task; a missing bucket, a bucket of another Region or an invalid key is ValidationException with nothing stored. The task is COMPLETED with numSuccessfulShots equal to shots when the call returns; CREATED, QUEUED, RUNNING, FAILED, CANCELLING and CANCELLED never occur, so GetQuantumTask with additionalAttributeNames QueueInfo returns queue QUANTUM_TASKS_QUEUE, queuePriority Normal, position None and the message the Braket SDK documents for a COMPLETED task, and CancelQuantumTask answers ConflictException (the documented error for a conflict; the reference does not state the answer for a finished task). The directory layout and the results.json name follow the Braket SDK, which reads \u003coutputS3Directory\u003e/results.json. Refused with ValidationException: shots 0 (result types) or above 50000, an action other than braket.ir.openqasm.program version 1 or with inputs, deviceParameters that are not one JSON object or name another schema, jobToken, associations, experimentalCapabilities ALL, outputS3KeyPrefix with ../, ./ or {}[]\u003c\u003e\\|^~`%#\" (documented), control characters, and a result key over 1024 bytes. deviceParameters are stored and echoed (\"{}\" when omitted, a simulator choice); the backend takes the qubit count from the program. IAM: CreateQuantumTask checks braket:CreateQuantumTask on the device ARN and on the new quantum-task ARN and braket:TagResource when tags are sent; GetDevice uses the device ARN, GetQuantumTask and CancelQuantumTask the task ARN, SearchDevices and SearchQuantumTasks *. Braket writes the result file itself, so no S3 permission of the caller is evaluated. A clientToken replayed within 24 hours with the same request returns the first task; with another request it is ValidationException. SearchQuantumTasks takes the filters quantumTaskArn, deviceArn, jobArn and status with EQUAL (any of the values) and createdAt with LT, LTE, EQUAL, GT, GTE or BETWEEN (RFC 3339 values); several filters must all match. It lists in creation order, 100 per page unless maxResults says otherwise (the default is a simulator choice), with a nextToken bound to the Region and filters. Tasks are kept for 90 days after createdAt and at most 1000 per Region (ServiceQuotaExceededException beyond), simulator limits; expired tasks are not returned and are removed by the next CreateQuantumTask of the Region. The result files stay in S3. Hybrid jobs (CreateJob, GetJob, SearchJobs, CancelJob) return UnknownOperationException with HTTP 501. No QPU, DM1, TN1, analog Hamiltonian program, program set, reservation or cost is simulated.",
   "title": "Amazon Braket (simulator catalog)",
   "version": "2019-09-01"
  },
  "openapi": "3.1.0",
  "paths": {
+  "/device/{deviceArn}": {
+   "get": {
+    "operationId": "braketGetDevice",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "braket"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "deviceArn",
+      "required": true,
+      "schema": {
+       "maxLength": 256,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "deviceArn": {
+           "maxLength": 256,
+           "minLength": 1,
+           "type": "string"
+          },
+          "deviceCapabilities": {
+           "type": "string"
+          },
+          "deviceName": {
+           "type": "string"
+          },
+          "deviceQueueInfo": {
+           "items": {
+            "$ref": "#/components/schemas/DeviceQueueInfo"
+           },
+           "type": "array"
+          },
+          "deviceStatus": {
+           "enum": [
+            "ONLINE",
+            "OFFLINE",
+            "RETIRED"
+           ],
+           "type": "string"
+          },
+          "deviceType": {
+           "enum": [
+            "QPU",
+            "SIMULATOR"
+           ],
+           "type": "string"
+          },
+          "providerName": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetDevice",
+    "tags": [
+     "Amazon Braket"
+    ]
+   }
+  },
+  "/devices": {
+   "post": {
+    "operationId": "braketSearchDevices",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "braket"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "filters": {
+          "items": {
+           "$ref": "#/components/schemas/SearchDevicesFilter"
+          },
+          "maxItems": 10,
+          "minItems": 0,
+          "type": "array"
+         },
+         "maxResults": {
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+         },
+         "nextToken": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "filters"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "devices": {
+           "items": {
+            "$ref": "#/components/schemas/DeviceSummary"
+           },
+           "type": "array"
+          },
+          "nextToken": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "SearchDevices",
+    "tags": [
+     "Amazon Braket"
+    ]
+   }
+  },
+  "/quantum-task": {
+   "post": {
+    "operationId": "braketCreateQuantumTask",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "braket"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "action": {
+          "type": "string"
+         },
+         "associations": {
+          "items": {
+           "$ref": "#/components/schemas/Association"
+          },
+          "maxItems": 1,
+          "minItems": 0,
+          "type": "array"
+         },
+         "clientToken": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+         },
+         "deviceArn": {
+          "maxLength": 256,
+          "minLength": 1,
+          "type": "string"
+         },
+         "deviceParameters": {
+          "maxLength": 48000,
+          "minLength": 1,
+          "type": "string"
+         },
+         "experimentalCapabilities": {
+          "$ref": "#/components/schemas/ExperimentalCapabilities"
+         },
+         "jobToken": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+         },
+         "outputS3Bucket": {
+          "maxLength": 63,
+          "minLength": 3,
+          "type": "string"
+         },
+         "outputS3KeyPrefix": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "type": "string"
+         },
+         "shots": {
+          "minimum": 0,
+          "type": "integer"
+         },
+         "tags": {
+          "additionalProperties": {
+           "type": "string"
+          },
+          "type": "object"
+         }
+        },
+        "required": [
+         "action",
+         "clientToken",
+         "deviceArn",
+         "outputS3Bucket",
+         "outputS3KeyPrefix",
+         "shots"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "quantumTaskArn": {
+           "maxLength": 256,
+           "minLength": 0,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "CreateQuantumTask",
+    "tags": [
+     "Amazon Braket"
+    ]
+   }
+  },
+  "/quantum-task/{quantumTaskArn}": {
+   "get": {
+    "operationId": "braketGetQuantumTask",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "braket"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "additionalAttributeNames",
+      "schema": {
+       "items": {
+        "enum": [
+         "QueueInfo"
+        ],
+        "type": "string"
+       },
+       "type": "array"
+      }
+     },
+     {
+      "in": "path",
+      "name": "quantumTaskArn",
+      "required": true,
+      "schema": {
+       "maxLength": 256,
+       "minLength": 0,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "actionMetadata": {
+           "$ref": "#/components/schemas/ActionMetadata"
+          },
+          "associations": {
+           "items": {
+            "$ref": "#/components/schemas/Association"
+           },
+           "type": "array"
+          },
+          "createdAt": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "deviceArn": {
+           "maxLength": 256,
+           "minLength": 1,
+           "type": "string"
+          },
+          "deviceParameters": {
+           "type": "string"
+          },
+          "endedAt": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "experimentalCapabilities": {
+           "$ref": "#/components/schemas/ExperimentalCapabilities"
+          },
+          "failureReason": {
+           "type": "string"
+          },
+          "jobArn": {
+           "type": "string"
+          },
+          "numSuccessfulShots": {
+           "type": "integer"
+          },
+          "outputS3Bucket": {
+           "type": "string"
+          },
+          "outputS3Directory": {
+           "type": "string"
+          },
+          "quantumTaskArn": {
+           "maxLength": 256,
+           "minLength": 0,
+           "type": "string"
+          },
+          "queueInfo": {
+           "$ref": "#/components/schemas/QuantumTaskQueueInfo"
+          },
+          "shots": {
+           "type": "integer"
+          },
+          "status": {
+           "enum": [
+            "CREATED",
+            "QUEUED",
+            "RUNNING",
+            "COMPLETED",
+            "FAILED",
+            "CANCELLING",
+            "CANCELLED"
+           ],
+           "type": "string"
+          },
+          "tags": {
+           "additionalProperties": {
+            "type": "string"
+           },
+           "type": "object"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetQuantumTask",
+    "tags": [
+     "Amazon Braket"
+    ]
+   }
+  },
+  "/quantum-task/{quantumTaskArn}/cancel": {
+   "put": {
+    "operationId": "braketCancelQuantumTask",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "braket"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "quantumTaskArn",
+      "required": true,
+      "schema": {
+       "maxLength": 256,
+       "minLength": 0,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "clientToken": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+         }
+        },
+        "required": [
+         "clientToken"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "cancellationStatus": {
+           "enum": [
+            "CANCELLING",
+            "CANCELLED"
+           ],
+           "type": "string"
+          },
+          "quantumTaskArn": {
+           "maxLength": 256,
+           "minLength": 0,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "CancelQuantumTask",
+    "tags": [
+     "Amazon Braket"
+    ]
+   }
+  },
+  "/quantum-tasks": {
+   "post": {
+    "operationId": "braketSearchQuantumTasks",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "braket"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "filters": {
+          "items": {
+           "$ref": "#/components/schemas/SearchQuantumTasksFilter"
+          },
+          "maxItems": 10,
+          "minItems": 0,
+          "type": "array"
+         },
+         "maxResults": {
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+         },
+         "nextToken": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "filters"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "nextToken": {
+           "type": "string"
+          },
+          "quantumTasks": {
+           "items": {
+            "$ref": "#/components/schemas/QuantumTaskSummary"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "SearchQuantumTasks",
+    "tags": [
+     "Amazon Braket"
+    ]
+   }
+  },
   "/spending-limit": {
    "post": {
     "operationId": "braketCreateSpendingLimit",
@@ -633,7 +1528,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official Braket API (2019-09-01). Every other official operation returns HTTP 501 UnknownOperationException. Spending limits are stored records and are never enforced: no quantum task, hybrid job, device or simulator exists, nothing is run or billed, so queuedSpend and totalSpend stay 0. CreateQuantumTask, CreateJob, GetDevice, SearchDevices and every other official operation not listed here return UnknownOperationException with HTTP 501; the catalog of devices is AWS-owned data. deviceArn must have the documented ARN shape of a regional Braket QPU, including provider and device ID; simulator ARNs are refused. No device catalog lookup is performed, so a matching ARN is not proof of availability. spendingLimit must be a non-negative decimal number of US dollars and endAt must follow startAt. GetSpendingLimit does not exist in the official API: spending limits are read only through SearchSpendingLimits, which returns every stored limit; its filters member is refused. Create client tokens are stored with the idempotent create, update client tokens are accepted and not recorded.",
+   "description": "Bounded simulator subset of the official Braket API (2019-09-01). Every other official operation returns HTTP 501 UnknownOperationException. Spending limits are stored records and are never enforced: nothing is billed, so queuedSpend and totalSpend stay 0, and quantum tasks on SV1 do not count against them. deviceArn must have the documented ARN shape of a regional Braket QPU, including provider and device ID; simulator ARNs are refused. No device catalog lookup is performed, so a matching ARN is not proof of availability. spendingLimit must be a non-negative decimal number of US dollars and endAt must follow startAt. GetSpendingLimit does not exist in the official API: spending limits are read only through SearchSpendingLimits, which returns every stored limit; its filters member is refused. Create client tokens are stored with the idempotent create, update client tokens are accepted and not recorded. The device catalog holds one device: the simulator's own state-vector backend, served under the ARN of the on-demand simulator SV1 (arn:aws:braket:::device/quantum-simulator/amazon/sv1, deviceName SV1, providerName Amazon Braket, SIMULATOR, ONLINE) in us-east-1 and us-west-2, the simulator Regions the Braket developer guide lists for SV1. It is not AWS's SV1: its deviceCapabilities describe what it runs (OpenQASM 3 programs of up to 12 qubits and 10000 gates, simulator limits; 1 to 50000 shots, the documented SV1 shot maximum; no result types, pragmas, modifiers or inputs; gates cnot, cy, cz, h, i, phaseshift, rx, ry, rz, s, si, swap, t, ti, v, vi, x, y, z with the matrices of the Amazon Braket default simulator). GetDevice answers ResourceNotFoundException for every other ARN and in the other Regions, where SearchDevices lists nothing; SearchDevices takes only the deviceArn filter. CreateQuantumTask runs the task inside the request: the program (OPENQASM 3 header, qubit and bit declarations, the listed gates with constant angle expressions of numbers and pi, measure statements after all gates; without a measure every qubit is measured) is checked first, anything else is ValidationException and stores nothing. The state vector is simulated outside the write transaction and the shots are sampled with a generator seeded from the task ARN, so a task's measurements are reproducible but they are not the output of AWS hardware or of AWS's SV1. The write transaction stores \u003coutputS3KeyPrefix without a trailing slash\u003e/\u003ctask id\u003e/results.json (a braket.task_result.gate_model_task_result v1 document with measurements, measuredQubits, taskMetadata and additionalMetadata.action) in the local S3 bucket outputS3Bucket of the request's Region and the task; a missing bucket, a bucket of another Region or an invalid key is ValidationException with nothing stored. The task is COMPLETED with numSuccessfulShots equal to shots when the call returns; CREATED, QUEUED, RUNNING, FAILED, CANCELLING and CANCELLED never occur, so GetQuantumTask with additionalAttributeNames QueueInfo returns queue QUANTUM_TASKS_QUEUE, queuePriority Normal, position None and the message the Braket SDK documents for a COMPLETED task, and CancelQuantumTask answers ConflictException (the documented error for a conflict; the reference does not state the answer for a finished task). The directory layout and the results.json name follow the Braket SDK, which reads \u003coutputS3Directory\u003e/results.json. Refused with ValidationException: shots 0 (result types) or above 50000, an action other than braket.ir.openqasm.program version 1 or with inputs, deviceParameters that are not one JSON object or name another schema, jobToken, associations, experimentalCapabilities ALL, outputS3KeyPrefix with ../, ./ or {}[]\u003c\u003e\\|^~`%#\" (documented), control characters, and a result key over 1024 bytes. deviceParameters are stored and echoed (\"{}\" when omitted, a simulator choice); the backend takes the qubit count from the program. IAM: CreateQuantumTask checks braket:CreateQuantumTask on the device ARN and on the new quantum-task ARN and braket:TagResource when tags are sent; GetDevice uses the device ARN, GetQuantumTask and CancelQuantumTask the task ARN, SearchDevices and SearchQuantumTasks *. Braket writes the result file itself, so no S3 permission of the caller is evaluated. A clientToken replayed within 24 hours with the same request returns the first task; with another request it is ValidationException. SearchQuantumTasks takes the filters quantumTaskArn, deviceArn, jobArn and status with EQUAL (any of the values) and createdAt with LT, LTE, EQUAL, GT, GTE or BETWEEN (RFC 3339 values); several filters must all match. It lists in creation order, 100 per page unless maxResults says otherwise (the default is a simulator choice), with a nextToken bound to the Region and filters. Tasks are kept for 90 days after createdAt and at most 1000 per Region (ServiceQuotaExceededException beyond), simulator limits; expired tasks are not returned and are removed by the next CreateQuantumTask of the Region. The result files stay in S3. Hybrid jobs (CreateJob, GetJob, SearchJobs, CancelJob) return UnknownOperationException with HTTP 501. No QPU, DM1, TN1, analog Hamiltonian program, program set, reservation or cost is simulated.",
    "name": "Amazon Braket"
   }
  ],

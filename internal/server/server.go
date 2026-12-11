@@ -238,6 +238,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	catalogConfig.EventQueueSend = aws.LocalEventQueueSend
 	catalogConfig.SESDomainDNS = aws.LocalSESDomainDNS
 	catalogConfig.KMSKey = aws.LocalKMSKey
+	catalogConfig.BraketResult = aws.LocalBraketResult
 	catalogConfig.ShieldResource = aws.LocalShieldResource
 	catalogConfig.ValidatePCS = aws.ValidatePCSReferences
 	catalogConfig.DeliverCURReport = aws.DeliverCURReport

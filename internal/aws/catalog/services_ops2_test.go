@@ -465,7 +465,7 @@ func TestBraketSpendingLimits(t *testing.T) {
 	}
 	expect(t, h.rest("braket", "DELETE", "/spending-limit/"+escape(arn)+"/delete", nil), 200, "")
 	expect(t, h.rest("braket", "DELETE", "/spending-limit/"+escape(arn)+"/delete", nil), 404, "ResourceNotFoundException")
-	expect(t, h.rest("braket", "POST", "/quantum-tasks", map[string]any{}), 501, "UnknownOperationException")
+	expect(t, h.rest("braket", "POST", "/jobs", map[string]any{"filters": []any{}}), 501, "UnknownOperationException")
 }
 
 func TestArtifactAccountSettings(t *testing.T) {

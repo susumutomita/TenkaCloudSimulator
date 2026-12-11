@@ -455,9 +455,15 @@
     "UpdatePricingRule"
   ],
   "braket": [
+    "CancelQuantumTask",
+    "CreateQuantumTask",
     "CreateSpendingLimit",
     "DeleteSpendingLimit",
+    "GetDevice",
+    "GetQuantumTask",
     "ListTagsForResource",
+    "SearchDevices",
+    "SearchQuantumTasks",
     "SearchSpendingLimits",
     "TagResource",
     "UntagResource",
