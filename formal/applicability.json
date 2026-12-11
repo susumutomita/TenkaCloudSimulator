@@ -18,14 +18,14 @@
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "f4c23ff622e19ee66bc8751aa0bdc48e616f5a1504ce584dcc425cb6c0052fea",
+      "sha256": "d4116eb56eb3662b04eab12c00e93951b7d51bf7539df0d3f04a8bfb7de764fc",
       "disposition": "documentation",
       "reason": "Regenerated service table: the AWS CloudTrail row lists ten operations and the new bounds.",
       "models": []
     },
     {
       "path": "docs/aws-cloudtrail.md",
-      "sha256": "287212ad23c5ad4cca0727afa5330e4c659a6cc501fda9bf808655921d609a25",
+      "sha256": "5e3288a396e6f544b803163282286a15ad5ad3675b749632a6d4b5f0015c747c",
       "disposition": "documentation",
       "reason": "New page: recorded events, LookupEvents rules, trail logging state, authorization and limits of AWS CloudTrail.",
       "models": []
@@ -106,7 +106,7 @@
     },
     {
       "path": "internal/aws/catalog/cloudtrail_events.go",
-      "sha256": "95587c580f86876fe949214b726ba19ae392d46c18a8fd53657bd04eaa45f9d0",
+      "sha256": "ee6577c58217e10c3313333df5946a6fd3a11a612aba4474082e9e744259a093",
       "disposition": "modeled",
       "reason": "Implements, tests or generates the AWS CloudTrail event history and trail logging state checked by CloudTrailEventHistory (which requests store an event and in which Region, the per-Region bound, the Region and retention filters of a lookup, refused logging changes).",
       "models": [
@@ -129,7 +129,7 @@
     },
     {
       "path": "internal/aws/catalog/cloudtrail_events_test.go",
-      "sha256": "aed0201db5e365b2805d6cf11aa0c06938d6f8b32bb1c8d46beacafa6f72e36a",
+      "sha256": "6bc18e509a121a33a9427d1d3b74f2f9529a3a3600a49994fab35634ebf79922",
       "disposition": "modeled",
       "reason": "Implements, tests or generates the AWS CloudTrail event history and trail logging state checked by CloudTrailEventHistory (which requests store an event and in which Region, the per-Region bound, the Region and retention filters of a lookup, refused logging changes).",
       "models": [
@@ -1846,7 +1846,7 @@
     },
     {
       "path": "internal/aws/catalog/services_management.go",
-      "sha256": "61092266e8d05608290d768af17759176cbae0123708aa2be8cbff1c40e99d9a",
+      "sha256": "4044d8fe4f608a9bbb0aa90c53682518e5b0586414f1742d5117e0390d75c9fb",
       "disposition": "modeled",
       "reason": "Implements, tests or generates the AWS CloudTrail event history and trail logging state checked by CloudTrailEventHistory (which requests store an event and in which Region, the per-Region bound, the Region and retention filters of a lookup, refused logging changes).",
       "models": [
@@ -1924,7 +1924,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/cloudtrail.json",
-      "sha256": "6e4097a62e27012999bb7bce56e9d2d61c0abf941041946e2bab2bd97744654e",
+      "sha256": "f1ec3bdb9dd7fd43f21a085712d5e920c62d4728820cce37ceb45c1500872133",
       "disposition": "presentation",
       "reason": "Generated local API reference for AWS CloudTrail with the four new operations.",
       "models": []
