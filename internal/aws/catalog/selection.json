@@ -138,8 +138,10 @@
     "CreateFlow",
     "DeleteFlow",
     "DescribeFlow",
+    "DescribeFlowExecutionRecords",
     "ListFlows",
     "ListTagsForResource",
+    "StartFlow",
     "TagResource",
     "UntagResource",
     "UpdateFlow"

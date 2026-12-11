@@ -91,6 +91,8 @@ type Config struct {
 	// Manager policy of that resource type covers.
 	FirewallManagerResources func(ctx context.Context, tx *sql.Tx, resourceType, region string) ([]string, error)
 	KMSKey                   func(ctx context.Context, tx *sql.Tx, region, key string) (arn string, exists, enabled bool, err error)
+	// AppFlowTransfer copies S3 objects for an on-demand AppFlow run inside the caller's transaction.
+	AppFlowTransfer func(context.Context, *sql.Tx, AppFlowCopy) (AppFlowCopied, error)
 	// ValidateRDSPrivatePostgres is optional trusted native EC2 composition.
 	// Run only for authorized, explicitly private standalone PostgreSQL writes.
 	ValidateRDSPrivatePostgres func(context.Context, *sql.Tx, RDSPrivatePostgresRefs) error
@@ -348,6 +350,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == coModel {
 			if err := e.initComputeOptimizer(); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == "appflow" {
+			if err := e.initAppFlow(); err != nil {
 				return nil, err
 			}
 		}
