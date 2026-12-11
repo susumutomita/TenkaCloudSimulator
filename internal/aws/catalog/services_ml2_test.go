@@ -348,8 +348,8 @@ func TestPersonalizeSchemasGroupsDatasetsAndFilters(t *testing.T) {
 	}
 	expect(t, h.json1("personalize", "ListTagsForResource", map[string]any{"resourceArn": "arn:aws:personalize:us-east-1:000000000000:dataset/none"}), 400, "ResourceNotFoundException")
 
-	// Training, deployment, ingestion and AWS-owned catalogs are unbound.
-	for _, op := range []string{"CreateSolution", "CreateSolutionVersion", "CreateCampaign", "CreateRecommender", "CreateEventTracker", "CreateDatasetImportJob",
+	// Recommenders, event trackers, batch jobs and AWS-owned catalogs are unbound.
+	for _, op := range []string{"CreateRecommender", "CreateEventTracker", "UpdateSolution", "StopSolutionVersionCreation", "GetSolutionMetrics",
 		"CreateBatchInferenceJob", "DescribeRecipe", "ListRecipes", "DescribeAlgorithm", "CreateMetricAttribution", "StartRecommender"} {
 		expect(t, h.json1("personalize", op, map[string]any{}), 501, "UnknownOperationException")
 	}

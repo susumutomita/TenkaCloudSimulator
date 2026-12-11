@@ -40,6 +40,11 @@ type Config struct {
 	// the job's IAM role, inside the caller's transaction. Refusals the run
 	// reports as FAILED are *GlueObjectError.
 	GlueObject func(context.Context, *sql.Tx, GlueObjectRequest) ([]byte, error)
+	// PersonalizeObject reads one local S3 object for an Amazon Personalize
+	// dataset import job with the job's IAM service role, inside the caller's
+	// transaction. Refusals the job reports as CREATE FAILED are
+	// *PersonalizeObjectError.
+	PersonalizeObject func(context.Context, *sql.Tx, PersonalizeObjectRequest) ([]byte, error)
 	// EventQueueSend writes one EventBridge delivery into a Standard SQS queue
 	// of the simulator account inside the caller's transaction and returns the
 	// message ID. A queue that cannot take the message is an *EventDeliveryFailure.
@@ -257,6 +262,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == "apprunner" {
 			if _, err := db.Exec(appRunnerSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == personalizeModel || spec.Model == personalizeRuntimeModel {
+			if _, err := db.Exec(personalizeSchemaSQL); err != nil {
 				return nil, err
 			}
 		}

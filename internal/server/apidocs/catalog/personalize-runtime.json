@@ -1,0 +1,218 @@
+{
+ "components": {
+  "schemas": {
+   "PredictedItem": {
+    "additionalProperties": false,
+    "properties": {
+     "itemId": {
+      "maxLength": 256,
+      "type": "string"
+     },
+     "metadata": {
+      "additionalProperties": {
+       "maxLength": 20000,
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "promotionName": {
+      "maxLength": 63,
+      "minLength": 1,
+      "type": "string"
+     },
+     "reason": {
+      "items": {
+       "maxLength": 256,
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "score": {
+      "type": "number"
+     }
+    },
+    "type": "object"
+   },
+   "Promotion": {
+    "additionalProperties": false,
+    "properties": {
+     "filterArn": {
+      "maxLength": 256,
+      "type": "string"
+     },
+     "filterValues": {
+      "additionalProperties": {
+       "maxLength": 1000,
+       "type": "string"
+      },
+      "maxProperties": 25,
+      "type": "object"
+     },
+     "name": {
+      "maxLength": 63,
+      "minLength": 1,
+      "type": "string"
+     },
+     "percentPromotedItems": {
+      "maximum": 100,
+      "minimum": 1,
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   }
+  }
+ },
+ "info": {
+  "description": "Bounded simulator subset of the official Amazon Personalize Runtime API (2018-05-22). Every other official operation returns HTTP 501 UnknownOperationException. GetRecommendations returns the ranked items of the Popularity-Count solution version that the campaign deploys (see Amazon Personalize): the same items, in the same order, for every userId, at most numResults (default 25, at most 500), and no score, as the documentation states for Popularity-Count. recommendationId is RID- followed by a generated UUID and is not stored. userId is required (USER_PERSONALIZATION recipe type); itemId is accepted and not used, as documented for that recipe type. recommenderArn, filterArn, filterValues, promotions, metadataColumns and context are refused with InvalidInputException (HTTP 400) and nothing is read. A campaign that does not exist in the Region is ResourceNotFoundException (HTTP 404). IAM: personalize:GetRecommendations on the campaign ARN, before the campaign is read. GetPersonalizedRanking and GetActionRecommendations return UnknownOperationException with HTTP 501: the simulator has no PERSONALIZED_RANKING or PERSONALIZED_ACTIONS solution. personalize-events (PutEvents, PutItems, PutUsers) is a separate client and is not served.",
+  "title": "Amazon Personalize Runtime (simulator catalog)",
+  "version": "2018-05-22"
+ },
+ "openapi": "3.1.0",
+ "paths": {
+  "/recommendations": {
+   "post": {
+    "operationId": "personalize-runtimeGetRecommendations",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "personalize"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "campaignArn": {
+          "maxLength": 256,
+          "type": "string"
+         },
+         "context": {
+          "additionalProperties": {
+           "maxLength": 1000,
+           "type": "string"
+          },
+          "maxProperties": 150,
+          "type": "object"
+         },
+         "filterArn": {
+          "maxLength": 256,
+          "type": "string"
+         },
+         "filterValues": {
+          "additionalProperties": {
+           "maxLength": 1000,
+           "type": "string"
+          },
+          "maxProperties": 25,
+          "type": "object"
+         },
+         "itemId": {
+          "maxLength": 256,
+          "type": "string"
+         },
+         "metadataColumns": {
+          "additionalProperties": {
+           "items": {
+            "maxLength": 150,
+            "type": "string"
+           },
+           "maxItems": 99,
+           "type": "array"
+          },
+          "maxProperties": 1,
+          "type": "object"
+         },
+         "numResults": {
+          "minimum": 0,
+          "type": "integer"
+         },
+         "promotions": {
+          "items": {
+           "$ref": "#/components/schemas/Promotion"
+          },
+          "maxItems": 1,
+          "type": "array"
+         },
+         "recommenderArn": {
+          "maxLength": 256,
+          "type": "string"
+         },
+         "userId": {
+          "maxLength": 256,
+          "type": "string"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "itemList": {
+           "items": {
+            "$ref": "#/components/schemas/PredictedItem"
+           },
+           "type": "array"
+          },
+          "recommendationId": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetRecommendations",
+    "tags": [
+     "Amazon Personalize Runtime"
+    ]
+   }
+  }
+ },
+ "servers": [
+  {
+   "description": "This simulator only",
+   "url": "/"
+  }
+ ],
+ "tags": [
+  {
+   "description": "Bounded simulator subset of the official Amazon Personalize Runtime API (2018-05-22). Every other official operation returns HTTP 501 UnknownOperationException. GetRecommendations returns the ranked items of the Popularity-Count solution version that the campaign deploys (see Amazon Personalize): the same items, in the same order, for every userId, at most numResults (default 25, at most 500), and no score, as the documentation states for Popularity-Count. recommendationId is RID- followed by a generated UUID and is not stored. userId is required (USER_PERSONALIZATION recipe type); itemId is accepted and not used, as documented for that recipe type. recommenderArn, filterArn, filterValues, promotions, metadataColumns and context are refused with InvalidInputException (HTTP 400) and nothing is read. A campaign that does not exist in the Region is ResourceNotFoundException (HTTP 404). IAM: personalize:GetRecommendations on the campaign ARN, before the campaign is read. GetPersonalizedRanking and GetActionRecommendations return UnknownOperationException with HTTP 501: the simulator has no PERSONALIZED_RANKING or PERSONALIZED_ACTIONS solution. personalize-events (PutEvents, PutItems, PutUsers) is a separate client and is not served.",
+   "name": "Amazon Personalize Runtime"
+  }
+ ],
+ "x-simulator-source": {
+  "package": "botocore",
+  "version": "1.41.6",
+  "file": "botocore/data/personalize-runtime/2018-05-22/service-2.json",
+  "sha256": "393683f95e41b32e72ead0016de93a9685edd3d9002ce9f4d6daa732e2fa0842",
+  "license": "Apache-2.0"
+ }
+}

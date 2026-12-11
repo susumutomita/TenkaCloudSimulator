@@ -954,9 +954,16 @@
  {
   "model": "personalize",
   "official": 71,
-  "operations": 20,
+  "operations": 35,
   "protocol": "json",
   "title": "Amazon Personalize"
+ },
+ {
+  "model": "personalize-runtime",
+  "official": 3,
+  "operations": 1,
+  "protocol": "rest-json",
+  "title": "Amazon Personalize Runtime"
  },
  {
   "model": "pinpoint",

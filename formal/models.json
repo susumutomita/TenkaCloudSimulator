@@ -55098,6 +55098,163 @@
           "expect_invariant": "PassRoleRequired"
         }
       ]
+    },
+    {
+      "id": "PersonalizePopularity",
+      "model": "formal/PersonalizePopularity.tla",
+      "config": "formal/PersonalizePopularity.cfg",
+      "bounds": "One Region, one Interactions dataset of two users and two items, three import files (one with repeated interactions, one too small to train, one malformed) imported FULL or INCREMENTAL with an authorization outcome, an eight-record cap, a four-record training minimum, one solution with two versions, one campaign, recommendations, and deletion of the campaign and the solution.",
+      "properties": [
+        "TypeOK",
+        "DistinctUserRanking",
+        "TrainingMinimum",
+        "FailedTrainingKeepsNoRanking",
+        "RefusalFrame",
+        "IncrementalAfterFull",
+        "RowCap",
+        "CampaignNeedsSolution",
+        "DeployedIsActive",
+        "AnswerFromDeployedVersion"
+      ],
+      "limits": "The finite model checks that a trained version ranks items by distinct users rather than raw interaction counts, that training below the minimum fails and keeps no ranking, that denied, refused and failed imports and an in-use solution delete change nothing, that INCREMENTAL needs an earlier successful import, the record cap, that a campaign deploys only an ACTIVE version, that recommendations come from the deployed version and not from the live data, and that a solution with a campaign cannot be deleted. It abstracts the HTTP wire, CSV parsing, IAM evaluation, the S3 bridge, SQLite, Regions, pagination and the console, which the Go tests, the boto3 fixtures and the e2e script exercise.",
+      "source_scope": [
+        "internal/aws/catalog/personalize.go",
+        "internal/aws/catalog/personalize_test.go",
+        "internal/aws/catalog/services_ml2.go",
+        "internal/aws/catalog/services_ml2_test.go",
+        "internal/aws/catalog/services.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/personalize.json",
+        "internal/aws/catalog/models/personalize-runtime.json",
+        "internal/aws/personalize_s3.go",
+        "internal/aws/personalize_s3_test.go",
+        "internal/server/server.go",
+        "test/e2e/catalog_fixtures/personalize.json",
+        "test/e2e/catalog_fixtures/personalize-runtime.json",
+        "test/e2e/personalize_popularity.py",
+        "test/e2e/aws_catalog_fixtures.py",
+        "tools/console/src/personalize.jsx",
+        "tools/console/src/personalize.mjs",
+        "tools/console/test/personalize.test.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "CountRawInteractions",
+          "edits": [
+            {
+              "old": "Cardinality({u \\in Users : data[<<u, i>>] > 0})",
+              "new": "SumOver(data, {<<u, i>> : u \\in Users})",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DistinctUserRanking"
+        },
+        {
+          "id": "TrainBelowMinimum",
+          "edits": [
+            {
+              "old": "IF Total(data) >= MinRecords",
+              "new": "IF TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TrainingMinimum"
+        },
+        {
+          "id": "KeepRankingOfFailedTraining",
+          "edits": [
+            {
+              "old": "ELSE /\\ vst' = [vst EXCEPT ![v] = \"FAILED\"] /\\ op' = \"trainFailed\" /\\ UNCHANGED snap",
+              "new": "ELSE /\\ vst' = [vst EXCEPT ![v] = \"FAILED\"] /\\ op' = \"trainFailed\" /\\ snap' = [snap EXCEPT ![v] = [i \\in Items |-> 1]]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedTrainingKeepsNoRanking"
+        },
+        {
+          "id": "FailedImportWritesData",
+          "edits": [
+            {
+              "old": "ELSE IF f = \"Bad\" \\/ Total(new) > Cap THEN op' = \"importFailed\" /\\ UNCHANGED <<data, imported>>",
+              "new": "ELSE IF f = \"Bad\" THEN op' = \"importFailed\" /\\ data' = F2 /\\ UNCHANGED imported ELSE IF Total(new) > Cap THEN op' = \"importFailed\" /\\ UNCHANGED <<data, imported>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalFrame"
+        },
+        {
+          "id": "DeniedImportWritesData",
+          "edits": [
+            {
+              "old": "IF ~allowed THEN op' = \"denied\" /\\ UNCHANGED <<data, imported>>",
+              "new": "IF ~allowed THEN op' = \"denied\" /\\ data' = File(f) /\\ imported' = TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalFrame"
+        },
+        {
+          "id": "IncrementalBeforeFull",
+          "edits": [
+            {
+              "old": "ELSE IF ~full /\\ ~imported THEN",
+              "new": "ELSE IF FALSE THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "IncrementalAfterFull"
+        },
+        {
+          "id": "IgnoreRowCap",
+          "edits": [
+            {
+              "old": "f = \"Bad\" \\/ Total(new) > Cap",
+              "new": "f = \"Bad\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RowCap"
+        },
+        {
+          "id": "DeployFailedVersion",
+          "edits": [
+            {
+              "old": "IF vst[v] = \"ACTIVE\" THEN campaign' = v",
+              "new": "IF vst[v] # \"none\" THEN campaign' = v",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeployedIsActive"
+        },
+        {
+          "id": "RecommendFromLiveData",
+          "edits": [
+            {
+              "old": "answer' = Top(snap[campaign])",
+              "new": "answer' = Top([i \\in Items |-> DistinctUsers(data, i)])",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AnswerFromDeployedVersion"
+        },
+        {
+          "id": "DeleteSolutionWithCampaign",
+          "edits": [
+            {
+              "old": "/\\ IF campaign = 0\n",
+              "new": "/\\ IF TRUE\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CampaignNeedsSolution"
+        }
+      ]
     }
   ]
 }
