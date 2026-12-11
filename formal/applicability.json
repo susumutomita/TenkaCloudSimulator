@@ -3,6 +3,13 @@
   "base_sha": "f2cafe5efc403be47fdb26b8f39d057f4f36fc69",
   "changes": [
     {
+      "path": ".github/workflows/ci.yml",
+      "sha256": "39d95ab2fe3ad5f5466088d2d14702908631e9c081bb1217330d08b7a7e5dc9a",
+      "disposition": "formal-infrastructure",
+      "reason": "Runs the AppConfig rollout console helper tests in a new CI step; no gate is removed or weakened.",
+      "models": []
+    },
+    {
       "path": "README.md",
       "sha256": "3045bf43007e8e0cf6c588b22b88d27b753844372d712781ea7c38ffdf51ed7e",
       "disposition": "documentation",
@@ -11,14 +18,14 @@
     },
     {
       "path": "docs/aws-appconfig.md",
-      "sha256": "34cf56efbb959d508a9a3f52886d8ae2bd08a8c82c467dc8095def1eab7d2f3b",
+      "sha256": "762d3ccc2f26e02e083d88cacb6dc433d37e1249be33f598d87641b7587213fd",
       "disposition": "documentation",
       "reason": "Documents hosted versions, validators, the clock-derived rollout schedule, authorization, limits and the refused data plane.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "072dd4ce73e7fdb00b012ea7ffc8b59a3d7f6e598b07f89d802afe3030399216",
+      "sha256": "32396c2d145c980014b9209261c9e4fcadee760efc27f79a80024954dbb1ef75",
       "disposition": "documentation",
       "reason": "Regenerated service table with the nine added AppConfig operations and the new bounds.",
       "models": []
@@ -87,7 +94,7 @@
     },
     {
       "path": "internal/aws/catalog/appconfig.go",
-      "sha256": "4a17df0b7f867921f82e6fda1cc19a1aed7ae268ea5248fc1e92ee09c7b4a714",
+      "sha256": "2f5532697110b2e9b1e31c61ca5db6c97102ee166ac87eca7dbf412c223600de",
       "disposition": "modeled",
       "reason": "Implements hosted versions, ValidateConfiguration and clock-derived deployments, with the one-in-progress, stop, revert and in-use deletion rules the model checks.",
       "models": [
@@ -111,7 +118,7 @@
     },
     {
       "path": "internal/aws/catalog/appconfig_schema.go",
-      "sha256": "1f44bf0ee323c195e65876914489ed271e615ac8b71e98fffa0a8cdcb8401472",
+      "sha256": "f567e380349fb668c3d8647b765ba4bbfb6314982f9c2e3c595b3add1205d1ca",
       "disposition": "modeled",
       "reason": "Bounded JSON Schema subset used by ValidateConfiguration and StartDeployment; refusal of unsupported keywords keeps the validation outcome a pure function of the stored content.",
       "models": [
@@ -135,7 +142,7 @@
     },
     {
       "path": "internal/aws/catalog/appconfig_schema_test.go",
-      "sha256": "ab8ac385e0c3be0466e37c3eaa127fd8c983c992b086cbc84ef238af11b6b3cd",
+      "sha256": "181c074f7bc06035a132e3e56f67c34e8ff0ffa1c2bd8d971af49afa65385d90",
       "disposition": "modeled",
       "reason": "Covers the JSON Schema subset, its refusals and the recursion bound.",
       "models": [
@@ -159,7 +166,7 @@
     },
     {
       "path": "internal/aws/catalog/appconfig_test.go",
-      "sha256": "e46082a14c2c61320838960f812f781cc919aed1d07f62a5a39b038d373698d1",
+      "sha256": "bf88f5c580a510c8ab7cf1fdd5a909b05d4bc1081610cbc674f3cbb67e5d5e34",
       "disposition": "modeled",
       "reason": "Covers rollout, stop and revert, refusals without side effects, deletion guards, pagination, limits, IAM, Region isolation, restart and legacy rows.",
       "models": [
@@ -183,7 +190,7 @@
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "1e0b1c9da06985d334e0f38676e427b977546570ab5f958b39240be6224a5fba",
+      "sha256": "a226806c50475f7193e5cbecfbc9611099cc2efdbc196176a0d0a51274e2a008",
       "disposition": "modeled",
       "reason": "Initializes the AppConfig tables and writes the modeled BadRequestException body for failed validation.",
       "models": [
@@ -1325,7 +1332,7 @@
     },
     {
       "path": "internal/aws/catalog/services_management.go",
-      "sha256": "d3d8c859ae6789a5eb2cfa3012e871670f2dcb78acba4525ebd439c6a19bf512",
+      "sha256": "3d796ea8f9e8235f6cd356dcd54d5ea778f46ef472e3c86729dad466b1823c9f",
       "disposition": "modeled",
       "reason": "Binds the nine operations, derives environment state from the latest deployment and states the updated bounds.",
       "models": [
@@ -1374,7 +1381,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/appconfig.json",
-      "sha256": "5a2eabb1c7864cb7ed3a334c7bdf10dcbf2be5484a01d8465db1e4e7d99eeeb3",
+      "sha256": "292d0d5410bacd67c8a047bec0cd2d3ff0adf8ac77a4cd67cc37294ad44c2e8e",
       "disposition": "modeled",
       "reason": "Regenerated API reference for the added operations.",
       "models": [
@@ -1477,7 +1484,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "b13d2237fa45d684aed5b814003bcd238b485ff1e39de1f55abc056a34ce6f39",
+      "sha256": "ec9294af21581bb61e46936e8a276f04e7701469195aa8a989d3f8164804b557",
       "disposition": "modeled",
       "reason": "Rebuilt console bundle with the AppConfig rollout panel.",
       "models": [
@@ -2374,7 +2381,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "a9b44baaf033c9fc4ccf6b13f282360e6cd89666e70dae0966804047cec90096",
+      "sha256": "9ddae73647d2f10810cc22112e3bef0a72f0f228fb3a8c318a90d8f904ad5faa",
       "disposition": "modeled",
       "reason": "Bundle digest for the rebuilt console.",
       "models": [
@@ -2528,7 +2535,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "84f3ba43898ff3ad545fe67be50de3699d62c03611a25a7b8b1e439d9c849700",
+      "sha256": "109cf76382a79cbac5f1300dda75dbf53df5e2d8551bb59648261c2f53cefc9f",
       "disposition": "modeled",
       "reason": "Bundle input list for the rebuilt console.",
       "models": [
@@ -2682,14 +2689,14 @@
     },
     {
       "path": "tools/console/src/appconfig-rollout.jsx",
-      "sha256": "3315164281e787624148e45f36d5f5f492c3c6b9c7fc6defd78e026cc0d1a21c",
+      "sha256": "75398b87d8a560a72518f2f9616bb85e04b9192e5e71f475390d110f7721186a",
       "disposition": "presentation",
       "reason": "New console panel for AppConfig versions, validation and rollouts.",
       "models": []
     },
     {
       "path": "tools/console/src/appconfig-rollout.mjs",
-      "sha256": "eac3a8db014ad0347fd9fc31c61ef2bdc2f9d5041d24d27c5da887c91fc1b89f",
+      "sha256": "cfb63177ede2e3c591eacd6386057cf639c0288eae8061e2ab446210bb53954b",
       "disposition": "presentation",
       "reason": "Pure helpers for the panel.",
       "models": []
@@ -2941,7 +2948,7 @@
     },
     {
       "path": "tools/console/test/appconfig-rollout.test.mjs",
-      "sha256": "17111076789b987531a3e5f736f9beaedff5d7f1aeee60a06e60c9840c29b8da",
+      "sha256": "45d50dde176e9da3aa35a07a21202e30f935a2e337445ed34d5e72f07a932359",
       "disposition": "presentation",
       "reason": "Unit tests for the panel helpers.",
       "models": []
