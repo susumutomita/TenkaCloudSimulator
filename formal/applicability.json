@@ -18,14 +18,14 @@
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "71085ef4a61f3358bdb342de3ce21de39a5219577e703df3ea346403d544d392",
+      "sha256": "47ee47863f5e4716949040571e996ece01b015470f8351d3bfdfaedcdfc2bb4e",
       "disposition": "documentation",
       "reason": "#95: regenerated service table with the new operations and Bounds of AWS End User Messaging SMS.",
       "models": []
     },
     {
       "path": "docs/aws-end-user-messaging-sms.md",
-      "sha256": "78e5049763b4f1a7606b42920580e52981831b58037bf66f7044090487bf0026",
+      "sha256": "bbeec6929a8e4be194530fbdc57f9ab2e83a5c261fd038c3b030c15423771839",
       "disposition": "documentation",
       "reason": "#95: the operation, error, IAM, quota and limit decisions of AWS End User Messaging SMS and what was not checked against AWS.",
       "models": []
@@ -1906,9 +1906,9 @@
     },
     {
       "path": "internal/aws/catalog/services_integration.go",
-      "sha256": "5da371b6aef73d498f05358eeb617d15cb10d49e96ce3a69f0c281836b3b0ef3",
+      "sha256": "8179dd47b84802f15bd0a3cef0097d461631c89d2c9de9a4cd7c5691354c03e7",
       "disposition": "modeled",
-      "reason": "#95: binds the eleven native operations of AWS End User Messaging SMS and rewrites its Bounds; no other service changes.",
+      "reason": "#95: binds the eleven native operations of AWS End User Messaging SMS and rewrites its Bounds; no other service changes. Configuration sets and opt-out lists created with tags check sms-voice:TagResource; TagResource and the creates refuse aws: keys and NUL.",
       "models": [
         {
           "id": "CatalogResourceLifecycle",
@@ -2065,9 +2065,9 @@
     },
     {
       "path": "internal/aws/catalog/sms_voice.go",
-      "sha256": "5248fcb78fe3feb2db05e3e404de7ddf66d9301b9aaf706752b11cf6fd09dd03",
+      "sha256": "7bb8199eaed50ecc9b66f71cd1ef37b98cbd678c3a0ca24c2590e3d58abbb0de",
       "disposition": "modeled",
-      "reason": "#95: sender IDs, pools, pool membership, client tokens and paging of AWS End User Messaging SMS.",
+      "reason": "#95: sender IDs, pools, pool membership, client tokens and paging of AWS End User Messaging SMS. Tagged RequestSenderId and CreatePool also check sms-voice:TagResource on the new ARN, and aws: tag keys and NUL in tags are refused before any write; the model does not represent tags or IAM actions.",
       "models": [
         {
           "id": "SMSLocalSink",
@@ -2092,9 +2092,9 @@
     },
     {
       "path": "internal/aws/catalog/sms_voice_send.go",
-      "sha256": "9ecc2a832bc980fba79ee34ffa8574a40834f9d89bee2e8d605e6759dad04855",
+      "sha256": "8c438c8b46a88f0188123b04a9fce3ebf5f6abd93fc82838919a75b1c0f0552a",
       "disposition": "modeled",
-      "reason": "#95: the documented simulator numbers, SendTextMessage, PutMessageFeedback and the local sink of AWS End User Messaging SMS.",
+      "reason": "#95: the documented simulator numbers, SendTextMessage, PutMessageFeedback and the local sink of AWS End User Messaging SMS. A phone number origination identity is authorized against phone-number/<identity> and then answers ResourceNotFoundException; nothing is written.",
       "models": [
         {
           "id": "SMSLocalSink",
@@ -2119,9 +2119,9 @@
     },
     {
       "path": "internal/aws/catalog/sms_voice_test.go",
-      "sha256": "c8f8c59ff5597f7791e5a2f5426a8a409ed4e7eacf122b31c832a8e58b6a9ee2",
+      "sha256": "a4a6454bd24217c4ff46e4d32540330728c406c845466290ac9a0adcc830b43d",
       "disposition": "modeled",
-      "reason": "#95: native tests of wire shapes, refusals, quotas, paging, restart, Region isolation, authorization, concurrency, storage faults and rows of the previous release.",
+      "reason": "#95: native tests of wire shapes, refusals, quotas, paging, restart, Region isolation, authorization, concurrency, storage faults and rows of the previous release. Adds tests for TagResource on tagged creates and the tag rules.",
       "models": [
         {
           "id": "SMSLocalSink",
@@ -2407,7 +2407,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/pinpoint-sms-voice-v2.json",
-      "sha256": "3f2278151731b9bc2b958d33dde13649e04450359479a9bb3e54cf3dee0ddfbb",
+      "sha256": "8140db72d08e974d7004c5e2bad762112509e84bc4fdfd2e96d27f0866af8ea5",
       "disposition": "presentation",
       "reason": "#95: regenerated local API reference of AWS End User Messaging SMS with the eleven new operations and HTTP 400 for AccessDeniedException.",
       "models": []
