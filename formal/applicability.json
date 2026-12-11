@@ -18,14 +18,14 @@
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "f117c3fc29cb51e28d40274954a0df263cd6864d82020d06ca6ebcb70a1e5c04",
+      "sha256": "b998eccf0e588de4a4229356a5b3c9a94f43de0cbff3dcfbef7b0f01b71233db",
       "disposition": "documentation",
       "reason": "#125: Regenerated service table for the edited Amazon ElastiCache bounds and operations.",
       "models": []
     },
     {
       "path": "docs/aws-elasticache.md",
-      "sha256": "e5b122cb88a7d63ab9319dbeba2a8be432535268c1709bcbe05fc03f4f874c9c",
+      "sha256": "f8cea655976d33ab0675562f22851d156964a81894198468abfd1eaac2dafc09",
       "disposition": "documentation",
       "reason": "#125: New page: operations, lifecycle, snapshots, IAM, quotas, limits and upgrade behaviour of Amazon ElastiCache.",
       "models": []
@@ -90,7 +90,7 @@
     },
     {
       "path": "internal/aws/catalog/elasticache_lifecycle.go",
-      "sha256": "ba35854b8d4aa4d64ed3d126c71524a5d30d78df06ab56cef6249d0b2a203469",
+      "sha256": "8605ec5ad25bc90c6e082c5346cd58d56febf76c7ea1ada0893364f4615910be",
       "disposition": "modeled",
       "reason": "#125: Implements, tests or generates the Amazon ElastiCache cluster, replication group and snapshot lifecycle checked by ElastiCacheSnapshotLifecycle (status follows the clock, writes need an available source, refused writes change nothing, snapshots take a new name, a final snapshot is taken with the delete).",
       "models": [
@@ -112,7 +112,7 @@
     },
     {
       "path": "internal/aws/catalog/elasticache_lifecycle_test.go",
-      "sha256": "32ccc7025ce48739b557863cfb6f08c43bd56c882714132faef25ff720a9c390",
+      "sha256": "d8211351d1e68d5d83b41b542829c4c999f078339743dac65db922751fc003ff",
       "disposition": "modeled",
       "reason": "#125: Implements, tests or generates the Amazon ElastiCache cluster, replication group and snapshot lifecycle checked by ElastiCacheSnapshotLifecycle (status follows the clock, writes need an available source, refused writes change nothing, snapshots take a new name, a final snapshot is taken with the delete).",
       "models": [
@@ -1624,7 +1624,7 @@
     },
     {
       "path": "internal/aws/catalog/services_data2.go",
-      "sha256": "ecc769e3c72aebfdf04c8b3c69e5b21f8e4f076b107010164fb642b8a0ce86ee",
+      "sha256": "54cdbd21322876a3919bf012332b3f51e1f3ad86d83b733ada146c357d7f356a",
       "disposition": "modeled",
       "reason": "#125: Implements, tests or generates the Amazon ElastiCache cluster, replication group and snapshot lifecycle checked by ElastiCacheSnapshotLifecycle (status follows the clock, writes need an available source, refused writes change nothing, snapshots take a new name, a final snapshot is taken with the delete).",
       "models": [
@@ -1709,7 +1709,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/elasticache.json",
-      "sha256": "44d6d7dc80bf3e4eb40337e3d763930e4f7bb6185c85d12112fad65918fc5911",
+      "sha256": "64d4b2bec4a78ac3f53b8a1f4d9cec0f3d2a91d26688cc4ce014daf4ced19687",
       "disposition": "presentation",
       "reason": "#125: Regenerated local API reference for the Amazon ElastiCache snapshot operations and bounds.",
       "models": []
@@ -1977,7 +1977,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "8604b98203a265e12051de814374f89b9b5f2863ce0306e7e7da556fc1a295fc",
+      "sha256": "eef720dc1d4cb2286240f664841bd9fb2e46bc439184da57bdba6bb67965b98d",
       "disposition": "modeled",
       "reason": "#125: Generated console bundle with the Amazon ElastiCache lifecycle panel.",
       "models": [
@@ -3318,7 +3318,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "489922856743067507984b75190e4f8a96061acfefb223a72a5fe066af88b422",
+      "sha256": "69a31ddb7a628093aac6731b1e707f94bd7126ff838324b768644ef3307cfc0d",
       "disposition": "modeled",
       "reason": "#125: Generated bundle digest for the Amazon ElastiCache lifecycle panel.",
       "models": [
@@ -3872,7 +3872,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "2255918851653d24148cd92b25b82e75fb91d3fc0c31e4d9530af2bb3c095ce5",
+      "sha256": "eb5da6c16715fcb5479bd8eda67fcaecf8c9fc3b5729fee9db1b7e8d2fbb0260",
       "disposition": "modeled",
       "reason": "#125: Generated bundle inputs for the Amazon ElastiCache lifecycle panel.",
       "models": [
@@ -5088,7 +5088,7 @@
     },
     {
       "path": "tools/console/src/elasticache-caches.mjs",
-      "sha256": "4f410dd56ede5ab2d784219108551b988124d7d3fc7042a32e06bec5e9dc5f42",
+      "sha256": "6dbebdf3f26584fc8e0dac1f3f85850d8bbe26b16a2c2fed2adb2bbe21d4f149",
       "disposition": "modeled",
       "reason": "#125: Implements, tests or generates the Amazon ElastiCache cluster, replication group and snapshot lifecycle checked by ElastiCacheSnapshotLifecycle (status follows the clock, writes need an available source, refused writes change nothing, snapshots take a new name, a final snapshot is taken with the delete).",
       "models": [
@@ -5110,7 +5110,7 @@
     },
     {
       "path": "tools/console/test/elasticache-caches.test.mjs",
-      "sha256": "dd2cab9df5583278ed74e81a4f2b926ea9d5260ae0e1145fdb58b4c7398cd763",
+      "sha256": "5ea005699823a220b6e1b95279531ed48bb40945ed805fa22c5da15b6c2cd788",
       "disposition": "modeled",
       "reason": "#125: Implements, tests or generates the Amazon ElastiCache cluster, replication group and snapshot lifecycle checked by ElastiCacheSnapshotLifecycle (status follows the clock, writes need an available source, refused writes change nothing, snapshots take a new name, a final snapshot is taken with the delete).",
       "models": [
@@ -5132,7 +5132,7 @@
     },
     {
       "path": "tools/console/tests/fixtures/catalog-descriptors.json",
-      "sha256": "b772ee7bc2e2d27bf4106a72cc016c3e7b4c6ea673836fac90b51737251746e1",
+      "sha256": "ed7e18f9943a032415d4565de9d163288382bdeb5fdae2111396304fa20364cd",
       "disposition": "modeled",
       "reason": "#125: Regenerated console descriptor fixture: Amazon ElastiCache gains the snapshot resource and its described native operations.",
       "models": [
