@@ -368,8 +368,8 @@ func writeOutput(w http.ResponseWriter, model *Model, op *Operation, output map[
 		media = "application/octet-stream"
 	}
 	w.Header().Set("Content-Type", media)
-	if raw == nil && len(body) == 0 && model.Metadata.EndpointPrefix == "savingsplans" {
-		// The Savings Plans API reference documents an HTTP 200 with an empty body.
+	if raw == nil && len(body) == 0 && (model.Metadata.EndpointPrefix == "savingsplans" || model.Metadata.EndpointPrefix == "trustedadvisor") {
+		// The Savings Plans and Trusted Advisor API references document an HTTP 200 with an empty body.
 		raw = []byte{}
 	}
 	if raw == nil {

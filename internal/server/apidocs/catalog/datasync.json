@@ -1,0 +1,1659 @@
+{
+ "components": {
+  "schemas": {
+   "CancelTaskExecutionRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "TaskExecutionArn": {
+      "maxLength": 128,
+      "type": "string"
+     }
+    },
+    "required": [
+     "TaskExecutionArn"
+    ],
+    "type": "object"
+   },
+   "CancelTaskExecutionResponse": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+   },
+   "CreateLocationS3Request": {
+    "additionalProperties": false,
+    "properties": {
+     "AgentArns": {
+      "items": {
+       "maxLength": 128,
+       "type": "string"
+      },
+      "maxItems": 4,
+      "minItems": 1,
+      "type": "array"
+     },
+     "S3BucketArn": {
+      "maxLength": 268,
+      "type": "string"
+     },
+     "S3Config": {
+      "$ref": "#/components/schemas/S3Config"
+     },
+     "S3StorageClass": {
+      "enum": [
+       "STANDARD",
+       "STANDARD_IA",
+       "ONEZONE_IA",
+       "INTELLIGENT_TIERING",
+       "GLACIER",
+       "DEEP_ARCHIVE",
+       "OUTPOSTS",
+       "GLACIER_INSTANT_RETRIEVAL"
+      ],
+      "type": "string"
+     },
+     "Subdirectory": {
+      "maxLength": 4096,
+      "type": "string"
+     },
+     "Tags": {
+      "items": {
+       "$ref": "#/components/schemas/TagListEntry"
+      },
+      "maxItems": 50,
+      "minItems": 0,
+      "type": "array"
+     }
+    },
+    "required": [
+     "S3BucketArn",
+     "S3Config"
+    ],
+    "type": "object"
+   },
+   "CreateLocationS3Response": {
+    "additionalProperties": false,
+    "properties": {
+     "LocationArn": {
+      "maxLength": 128,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "CreateTaskRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "CloudWatchLogGroupArn": {
+      "maxLength": 562,
+      "type": "string"
+     },
+     "DestinationLocationArn": {
+      "maxLength": 128,
+      "type": "string"
+     },
+     "Excludes": {
+      "items": {
+       "$ref": "#/components/schemas/FilterRule"
+      },
+      "maxItems": 1,
+      "minItems": 0,
+      "type": "array"
+     },
+     "Includes": {
+      "items": {
+       "$ref": "#/components/schemas/FilterRule"
+      },
+      "maxItems": 1,
+      "minItems": 0,
+      "type": "array"
+     },
+     "ManifestConfig": {
+      "$ref": "#/components/schemas/ManifestConfig"
+     },
+     "Name": {
+      "maxLength": 256,
+      "minLength": 0,
+      "type": "string"
+     },
+     "Options": {
+      "$ref": "#/components/schemas/Options"
+     },
+     "Schedule": {
+      "$ref": "#/components/schemas/TaskSchedule"
+     },
+     "SourceLocationArn": {
+      "maxLength": 128,
+      "type": "string"
+     },
+     "Tags": {
+      "items": {
+       "$ref": "#/components/schemas/TagListEntry"
+      },
+      "maxItems": 50,
+      "minItems": 0,
+      "type": "array"
+     },
+     "TaskMode": {
+      "enum": [
+       "BASIC",
+       "ENHANCED"
+      ],
+      "type": "string"
+     },
+     "TaskReportConfig": {
+      "$ref": "#/components/schemas/TaskReportConfig"
+     }
+    },
+    "required": [
+     "SourceLocationArn",
+     "DestinationLocationArn"
+    ],
+    "type": "object"
+   },
+   "CreateTaskResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "TaskArn": {
+      "maxLength": 128,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "DeleteLocationRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "LocationArn": {
+      "maxLength": 128,
+      "type": "string"
+     }
+    },
+    "required": [
+     "LocationArn"
+    ],
+    "type": "object"
+   },
+   "DeleteLocationResponse": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+   },
+   "DeleteTaskRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "TaskArn": {
+      "maxLength": 128,
+      "type": "string"
+     }
+    },
+    "required": [
+     "TaskArn"
+    ],
+    "type": "object"
+   },
+   "DeleteTaskResponse": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+   },
+   "DescribeLocationS3Request": {
+    "additionalProperties": false,
+    "properties": {
+     "LocationArn": {
+      "maxLength": 128,
+      "type": "string"
+     }
+    },
+    "required": [
+     "LocationArn"
+    ],
+    "type": "object"
+   },
+   "DescribeLocationS3Response": {
+    "additionalProperties": false,
+    "properties": {
+     "AgentArns": {
+      "items": {
+       "maxLength": 128,
+       "type": "string"
+      },
+      "maxItems": 4,
+      "minItems": 1,
+      "type": "array"
+     },
+     "CreationTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "LocationArn": {
+      "maxLength": 128,
+      "type": "string"
+     },
+     "LocationUri": {
+      "maxLength": 4360,
+      "type": "string"
+     },
+     "S3Config": {
+      "$ref": "#/components/schemas/S3Config"
+     },
+     "S3StorageClass": {
+      "enum": [
+       "STANDARD",
+       "STANDARD_IA",
+       "ONEZONE_IA",
+       "INTELLIGENT_TIERING",
+       "GLACIER",
+       "DEEP_ARCHIVE",
+       "OUTPOSTS",
+       "GLACIER_INSTANT_RETRIEVAL"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "DescribeTaskExecutionRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "TaskExecutionArn": {
+      "maxLength": 128,
+      "type": "string"
+     }
+    },
+    "required": [
+     "TaskExecutionArn"
+    ],
+    "type": "object"
+   },
+   "DescribeTaskExecutionResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "BytesCompressed": {
+      "type": "integer"
+     },
+     "BytesTransferred": {
+      "type": "integer"
+     },
+     "BytesWritten": {
+      "type": "integer"
+     },
+     "EndTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "EstimatedBytesToTransfer": {
+      "type": "integer"
+     },
+     "EstimatedFilesToDelete": {
+      "type": "integer"
+     },
+     "EstimatedFilesToTransfer": {
+      "type": "integer"
+     },
+     "Excludes": {
+      "items": {
+       "$ref": "#/components/schemas/FilterRule"
+      },
+      "maxItems": 1,
+      "minItems": 0,
+      "type": "array"
+     },
+     "FilesDeleted": {
+      "type": "integer"
+     },
+     "FilesFailed": {
+      "$ref": "#/components/schemas/TaskExecutionFilesFailedDetail"
+     },
+     "FilesListed": {
+      "$ref": "#/components/schemas/TaskExecutionFilesListedDetail"
+     },
+     "FilesPrepared": {
+      "type": "integer"
+     },
+     "FilesSkipped": {
+      "type": "integer"
+     },
+     "FilesTransferred": {
+      "type": "integer"
+     },
+     "FilesVerified": {
+      "type": "integer"
+     },
+     "Includes": {
+      "items": {
+       "$ref": "#/components/schemas/FilterRule"
+      },
+      "maxItems": 1,
+      "minItems": 0,
+      "type": "array"
+     },
+     "LaunchTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "ManifestConfig": {
+      "$ref": "#/components/schemas/ManifestConfig"
+     },
+     "Options": {
+      "$ref": "#/components/schemas/Options"
+     },
+     "ReportResult": {
+      "$ref": "#/components/schemas/ReportResult"
+     },
+     "Result": {
+      "$ref": "#/components/schemas/TaskExecutionResultDetail"
+     },
+     "StartTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "Status": {
+      "enum": [
+       "QUEUED",
+       "CANCELLING",
+       "LAUNCHING",
+       "PREPARING",
+       "TRANSFERRING",
+       "VERIFYING",
+       "SUCCESS",
+       "ERROR"
+      ],
+      "type": "string"
+     },
+     "TaskExecutionArn": {
+      "maxLength": 128,
+      "type": "string"
+     },
+     "TaskMode": {
+      "enum": [
+       "BASIC",
+       "ENHANCED"
+      ],
+      "type": "string"
+     },
+     "TaskReportConfig": {
+      "$ref": "#/components/schemas/TaskReportConfig"
+     }
+    },
+    "type": "object"
+   },
+   "DescribeTaskRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "TaskArn": {
+      "maxLength": 128,
+      "type": "string"
+     }
+    },
+    "required": [
+     "TaskArn"
+    ],
+    "type": "object"
+   },
+   "DescribeTaskResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "CloudWatchLogGroupArn": {
+      "maxLength": 562,
+      "type": "string"
+     },
+     "CreationTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "CurrentTaskExecutionArn": {
+      "maxLength": 128,
+      "type": "string"
+     },
+     "DestinationLocationArn": {
+      "maxLength": 128,
+      "type": "string"
+     },
+     "DestinationNetworkInterfaceArns": {
+      "items": {
+       "maxLength": 128,
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "ErrorCode": {
+      "type": "string"
+     },
+     "ErrorDetail": {
+      "type": "string"
+     },
+     "Excludes": {
+      "items": {
+       "$ref": "#/components/schemas/FilterRule"
+      },
+      "maxItems": 1,
+      "minItems": 0,
+      "type": "array"
+     },
+     "Includes": {
+      "items": {
+       "$ref": "#/components/schemas/FilterRule"
+      },
+      "maxItems": 1,
+      "minItems": 0,
+      "type": "array"
+     },
+     "ManifestConfig": {
+      "$ref": "#/components/schemas/ManifestConfig"
+     },
+     "Name": {
+      "maxLength": 256,
+      "minLength": 0,
+      "type": "string"
+     },
+     "Options": {
+      "$ref": "#/components/schemas/Options"
+     },
+     "Schedule": {
+      "$ref": "#/components/schemas/TaskSchedule"
+     },
+     "ScheduleDetails": {
+      "$ref": "#/components/schemas/TaskScheduleDetails"
+     },
+     "SourceLocationArn": {
+      "maxLength": 128,
+      "type": "string"
+     },
+     "SourceNetworkInterfaceArns": {
+      "items": {
+       "maxLength": 128,
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "Status": {
+      "enum": [
+       "AVAILABLE",
+       "CREATING",
+       "QUEUED",
+       "RUNNING",
+       "UNAVAILABLE"
+      ],
+      "type": "string"
+     },
+     "TaskArn": {
+      "maxLength": 128,
+      "type": "string"
+     },
+     "TaskMode": {
+      "enum": [
+       "BASIC",
+       "ENHANCED"
+      ],
+      "type": "string"
+     },
+     "TaskReportConfig": {
+      "$ref": "#/components/schemas/TaskReportConfig"
+     }
+    },
+    "type": "object"
+   },
+   "FilterRule": {
+    "additionalProperties": false,
+    "properties": {
+     "FilterType": {
+      "enum": [
+       "SIMPLE_PATTERN"
+      ],
+      "maxLength": 128,
+      "type": "string"
+     },
+     "Value": {
+      "maxLength": 102400,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListLocationsRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "Filters": {
+      "items": {
+       "$ref": "#/components/schemas/LocationFilter"
+      },
+      "type": "array"
+     },
+     "MaxResults": {
+      "maximum": 100,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "NextToken": {
+      "maxLength": 65535,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListLocationsResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "Locations": {
+      "items": {
+       "$ref": "#/components/schemas/LocationListEntry"
+      },
+      "type": "array"
+     },
+     "NextToken": {
+      "maxLength": 65535,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListTagsForResourceRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "MaxResults": {
+      "maximum": 100,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "NextToken": {
+      "maxLength": 65535,
+      "type": "string"
+     },
+     "ResourceArn": {
+      "maxLength": 128,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ResourceArn"
+    ],
+    "type": "object"
+   },
+   "ListTagsForResourceResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "NextToken": {
+      "maxLength": 65535,
+      "type": "string"
+     },
+     "Tags": {
+      "items": {
+       "$ref": "#/components/schemas/TagListEntry"
+      },
+      "maxItems": 55,
+      "minItems": 0,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "ListTaskExecutionsRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "MaxResults": {
+      "maximum": 100,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "NextToken": {
+      "maxLength": 65535,
+      "type": "string"
+     },
+     "TaskArn": {
+      "maxLength": 128,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListTaskExecutionsResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "NextToken": {
+      "maxLength": 65535,
+      "type": "string"
+     },
+     "TaskExecutions": {
+      "items": {
+       "$ref": "#/components/schemas/TaskExecutionListEntry"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "ListTasksRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "Filters": {
+      "items": {
+       "$ref": "#/components/schemas/TaskFilter"
+      },
+      "type": "array"
+     },
+     "MaxResults": {
+      "maximum": 100,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "NextToken": {
+      "maxLength": 65535,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListTasksResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "NextToken": {
+      "maxLength": 65535,
+      "type": "string"
+     },
+     "Tasks": {
+      "items": {
+       "$ref": "#/components/schemas/TaskListEntry"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "LocationFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "Name": {
+      "enum": [
+       "LocationUri",
+       "LocationType",
+       "CreationTime"
+      ],
+      "type": "string"
+     },
+     "Operator": {
+      "enum": [
+       "Equals",
+       "NotEquals",
+       "In",
+       "LessThanOrEqual",
+       "LessThan",
+       "GreaterThanOrEqual",
+       "GreaterThan",
+       "Contains",
+       "NotContains",
+       "BeginsWith"
+      ],
+      "type": "string"
+     },
+     "Values": {
+      "items": {
+       "maxLength": 255,
+       "minLength": 1,
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "Name",
+     "Values",
+     "Operator"
+    ],
+    "type": "object"
+   },
+   "LocationListEntry": {
+    "additionalProperties": false,
+    "properties": {
+     "LocationArn": {
+      "maxLength": 128,
+      "type": "string"
+     },
+     "LocationUri": {
+      "maxLength": 4360,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ManifestConfig": {
+    "additionalProperties": false,
+    "properties": {
+     "Action": {
+      "enum": [
+       "TRANSFER"
+      ],
+      "type": "string"
+     },
+     "Format": {
+      "enum": [
+       "CSV"
+      ],
+      "type": "string"
+     },
+     "Source": {
+      "$ref": "#/components/schemas/SourceManifestConfig"
+     }
+    },
+    "type": "object"
+   },
+   "Options": {
+    "additionalProperties": false,
+    "properties": {
+     "Atime": {
+      "enum": [
+       "NONE",
+       "BEST_EFFORT"
+      ],
+      "type": "string"
+     },
+     "BytesPerSecond": {
+      "minimum": -1,
+      "type": "integer"
+     },
+     "Gid": {
+      "enum": [
+       "NONE",
+       "INT_VALUE",
+       "NAME",
+       "BOTH"
+      ],
+      "type": "string"
+     },
+     "LogLevel": {
+      "enum": [
+       "OFF",
+       "BASIC",
+       "TRANSFER"
+      ],
+      "type": "string"
+     },
+     "Mtime": {
+      "enum": [
+       "NONE",
+       "PRESERVE"
+      ],
+      "type": "string"
+     },
+     "ObjectTags": {
+      "enum": [
+       "PRESERVE",
+       "NONE"
+      ],
+      "type": "string"
+     },
+     "OverwriteMode": {
+      "enum": [
+       "ALWAYS",
+       "NEVER"
+      ],
+      "type": "string"
+     },
+     "PosixPermissions": {
+      "enum": [
+       "NONE",
+       "PRESERVE"
+      ],
+      "type": "string"
+     },
+     "PreserveDeletedFiles": {
+      "enum": [
+       "PRESERVE",
+       "REMOVE"
+      ],
+      "type": "string"
+     },
+     "PreserveDevices": {
+      "enum": [
+       "NONE",
+       "PRESERVE"
+      ],
+      "type": "string"
+     },
+     "SecurityDescriptorCopyFlags": {
+      "enum": [
+       "NONE",
+       "OWNER_DACL",
+       "OWNER_DACL_SACL"
+      ],
+      "type": "string"
+     },
+     "TaskQueueing": {
+      "enum": [
+       "ENABLED",
+       "DISABLED"
+      ],
+      "type": "string"
+     },
+     "TransferMode": {
+      "enum": [
+       "CHANGED",
+       "ALL"
+      ],
+      "type": "string"
+     },
+     "Uid": {
+      "enum": [
+       "NONE",
+       "INT_VALUE",
+       "NAME",
+       "BOTH"
+      ],
+      "type": "string"
+     },
+     "VerifyMode": {
+      "enum": [
+       "POINT_IN_TIME_CONSISTENT",
+       "ONLY_FILES_TRANSFERRED",
+       "NONE"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ReportDestination": {
+    "additionalProperties": false,
+    "properties": {
+     "S3": {
+      "$ref": "#/components/schemas/ReportDestinationS3"
+     }
+    },
+    "type": "object"
+   },
+   "ReportDestinationS3": {
+    "additionalProperties": false,
+    "properties": {
+     "BucketAccessRoleArn": {
+      "maxLength": 2048,
+      "type": "string"
+     },
+     "S3BucketArn": {
+      "maxLength": 268,
+      "type": "string"
+     },
+     "Subdirectory": {
+      "maxLength": 4096,
+      "type": "string"
+     }
+    },
+    "required": [
+     "S3BucketArn",
+     "BucketAccessRoleArn"
+    ],
+    "type": "object"
+   },
+   "ReportOverride": {
+    "additionalProperties": false,
+    "properties": {
+     "ReportLevel": {
+      "enum": [
+       "ERRORS_ONLY",
+       "SUCCESSES_AND_ERRORS"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ReportOverrides": {
+    "additionalProperties": false,
+    "properties": {
+     "Deleted": {
+      "$ref": "#/components/schemas/ReportOverride"
+     },
+     "Skipped": {
+      "$ref": "#/components/schemas/ReportOverride"
+     },
+     "Transferred": {
+      "$ref": "#/components/schemas/ReportOverride"
+     },
+     "Verified": {
+      "$ref": "#/components/schemas/ReportOverride"
+     }
+    },
+    "type": "object"
+   },
+   "ReportResult": {
+    "additionalProperties": false,
+    "properties": {
+     "ErrorCode": {
+      "type": "string"
+     },
+     "ErrorDetail": {
+      "type": "string"
+     },
+     "Status": {
+      "enum": [
+       "PENDING",
+       "SUCCESS",
+       "ERROR"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "S3Config": {
+    "additionalProperties": false,
+    "properties": {
+     "BucketAccessRoleArn": {
+      "maxLength": 2048,
+      "type": "string"
+     }
+    },
+    "required": [
+     "BucketAccessRoleArn"
+    ],
+    "type": "object"
+   },
+   "S3ManifestConfig": {
+    "additionalProperties": false,
+    "properties": {
+     "BucketAccessRoleArn": {
+      "maxLength": 2048,
+      "type": "string"
+     },
+     "ManifestObjectPath": {
+      "maxLength": 4096,
+      "type": "string"
+     },
+     "ManifestObjectVersionId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "S3BucketArn": {
+      "maxLength": 268,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ManifestObjectPath",
+     "BucketAccessRoleArn",
+     "S3BucketArn"
+    ],
+    "type": "object"
+   },
+   "SourceManifestConfig": {
+    "additionalProperties": false,
+    "properties": {
+     "S3": {
+      "$ref": "#/components/schemas/S3ManifestConfig"
+     }
+    },
+    "required": [
+     "S3"
+    ],
+    "type": "object"
+   },
+   "StartTaskExecutionRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "Excludes": {
+      "items": {
+       "$ref": "#/components/schemas/FilterRule"
+      },
+      "maxItems": 1,
+      "minItems": 0,
+      "type": "array"
+     },
+     "Includes": {
+      "items": {
+       "$ref": "#/components/schemas/FilterRule"
+      },
+      "maxItems": 1,
+      "minItems": 0,
+      "type": "array"
+     },
+     "ManifestConfig": {
+      "$ref": "#/components/schemas/ManifestConfig"
+     },
+     "OverrideOptions": {
+      "$ref": "#/components/schemas/Options"
+     },
+     "Tags": {
+      "items": {
+       "$ref": "#/components/schemas/TagListEntry"
+      },
+      "maxItems": 50,
+      "minItems": 0,
+      "type": "array"
+     },
+     "TaskArn": {
+      "maxLength": 128,
+      "type": "string"
+     },
+     "TaskReportConfig": {
+      "$ref": "#/components/schemas/TaskReportConfig"
+     }
+    },
+    "required": [
+     "TaskArn"
+    ],
+    "type": "object"
+   },
+   "StartTaskExecutionResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "TaskExecutionArn": {
+      "maxLength": 128,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "TagListEntry": {
+    "additionalProperties": false,
+    "properties": {
+     "Key": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Value": {
+      "maxLength": 256,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "required": [
+     "Key"
+    ],
+    "type": "object"
+   },
+   "TagResourceRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "ResourceArn": {
+      "maxLength": 128,
+      "type": "string"
+     },
+     "Tags": {
+      "items": {
+       "$ref": "#/components/schemas/TagListEntry"
+      },
+      "maxItems": 50,
+      "minItems": 0,
+      "type": "array"
+     }
+    },
+    "required": [
+     "ResourceArn",
+     "Tags"
+    ],
+    "type": "object"
+   },
+   "TagResourceResponse": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+   },
+   "TaskExecutionFilesFailedDetail": {
+    "additionalProperties": false,
+    "properties": {
+     "Delete": {
+      "type": "integer"
+     },
+     "Prepare": {
+      "type": "integer"
+     },
+     "Transfer": {
+      "type": "integer"
+     },
+     "Verify": {
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "TaskExecutionFilesListedDetail": {
+    "additionalProperties": false,
+    "properties": {
+     "AtDestinationForDelete": {
+      "type": "integer"
+     },
+     "AtSource": {
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "TaskExecutionListEntry": {
+    "additionalProperties": false,
+    "properties": {
+     "Status": {
+      "enum": [
+       "QUEUED",
+       "CANCELLING",
+       "LAUNCHING",
+       "PREPARING",
+       "TRANSFERRING",
+       "VERIFYING",
+       "SUCCESS",
+       "ERROR"
+      ],
+      "type": "string"
+     },
+     "TaskExecutionArn": {
+      "maxLength": 128,
+      "type": "string"
+     },
+     "TaskMode": {
+      "enum": [
+       "BASIC",
+       "ENHANCED"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "TaskExecutionResultDetail": {
+    "additionalProperties": false,
+    "properties": {
+     "ErrorCode": {
+      "type": "string"
+     },
+     "ErrorDetail": {
+      "type": "string"
+     },
+     "PrepareDuration": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "PrepareStatus": {
+      "enum": [
+       "PENDING",
+       "SUCCESS",
+       "ERROR"
+      ],
+      "type": "string"
+     },
+     "TotalDuration": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "TransferDuration": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "TransferStatus": {
+      "enum": [
+       "PENDING",
+       "SUCCESS",
+       "ERROR"
+      ],
+      "type": "string"
+     },
+     "VerifyDuration": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "VerifyStatus": {
+      "enum": [
+       "PENDING",
+       "SUCCESS",
+       "ERROR"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "TaskFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "Name": {
+      "enum": [
+       "LocationId",
+       "CreationTime"
+      ],
+      "type": "string"
+     },
+     "Operator": {
+      "enum": [
+       "Equals",
+       "NotEquals",
+       "In",
+       "LessThanOrEqual",
+       "LessThan",
+       "GreaterThanOrEqual",
+       "GreaterThan",
+       "Contains",
+       "NotContains",
+       "BeginsWith"
+      ],
+      "type": "string"
+     },
+     "Values": {
+      "items": {
+       "maxLength": 255,
+       "minLength": 1,
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "Name",
+     "Values",
+     "Operator"
+    ],
+    "type": "object"
+   },
+   "TaskListEntry": {
+    "additionalProperties": false,
+    "properties": {
+     "Name": {
+      "maxLength": 256,
+      "minLength": 0,
+      "type": "string"
+     },
+     "Status": {
+      "enum": [
+       "AVAILABLE",
+       "CREATING",
+       "QUEUED",
+       "RUNNING",
+       "UNAVAILABLE"
+      ],
+      "type": "string"
+     },
+     "TaskArn": {
+      "maxLength": 128,
+      "type": "string"
+     },
+     "TaskMode": {
+      "enum": [
+       "BASIC",
+       "ENHANCED"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "TaskReportConfig": {
+    "additionalProperties": false,
+    "properties": {
+     "Destination": {
+      "$ref": "#/components/schemas/ReportDestination"
+     },
+     "ObjectVersionIds": {
+      "enum": [
+       "INCLUDE",
+       "NONE"
+      ],
+      "type": "string"
+     },
+     "OutputType": {
+      "enum": [
+       "SUMMARY_ONLY",
+       "STANDARD"
+      ],
+      "type": "string"
+     },
+     "Overrides": {
+      "$ref": "#/components/schemas/ReportOverrides"
+     },
+     "ReportLevel": {
+      "enum": [
+       "ERRORS_ONLY",
+       "SUCCESSES_AND_ERRORS"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "TaskSchedule": {
+    "additionalProperties": false,
+    "properties": {
+     "ScheduleExpression": {
+      "maxLength": 256,
+      "type": "string"
+     },
+     "Status": {
+      "enum": [
+       "ENABLED",
+       "DISABLED"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "ScheduleExpression"
+    ],
+    "type": "object"
+   },
+   "TaskScheduleDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "DisabledBy": {
+      "enum": [
+       "USER",
+       "SERVICE"
+      ],
+      "type": "string"
+     },
+     "DisabledReason": {
+      "maxLength": 8192,
+      "type": "string"
+     },
+     "StatusUpdateTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     }
+    },
+    "type": "object"
+   },
+   "UntagResourceRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "Keys": {
+      "items": {
+       "maxLength": 256,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 50,
+      "minItems": 1,
+      "type": "array"
+     },
+     "ResourceArn": {
+      "maxLength": 128,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ResourceArn",
+     "Keys"
+    ],
+    "type": "object"
+   },
+   "UntagResourceResponse": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+   },
+   "UpdateLocationS3Request": {
+    "additionalProperties": false,
+    "properties": {
+     "LocationArn": {
+      "maxLength": 128,
+      "type": "string"
+     },
+     "S3Config": {
+      "$ref": "#/components/schemas/S3Config"
+     },
+     "S3StorageClass": {
+      "enum": [
+       "STANDARD",
+       "STANDARD_IA",
+       "ONEZONE_IA",
+       "INTELLIGENT_TIERING",
+       "GLACIER",
+       "DEEP_ARCHIVE",
+       "OUTPOSTS",
+       "GLACIER_INSTANT_RETRIEVAL"
+      ],
+      "type": "string"
+     },
+     "Subdirectory": {
+      "maxLength": 4096,
+      "type": "string"
+     }
+    },
+    "required": [
+     "LocationArn"
+    ],
+    "type": "object"
+   },
+   "UpdateLocationS3Response": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+   },
+   "UpdateTaskRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "CloudWatchLogGroupArn": {
+      "maxLength": 562,
+      "type": "string"
+     },
+     "Excludes": {
+      "items": {
+       "$ref": "#/components/schemas/FilterRule"
+      },
+      "maxItems": 1,
+      "minItems": 0,
+      "type": "array"
+     },
+     "Includes": {
+      "items": {
+       "$ref": "#/components/schemas/FilterRule"
+      },
+      "maxItems": 1,
+      "minItems": 0,
+      "type": "array"
+     },
+     "ManifestConfig": {
+      "$ref": "#/components/schemas/ManifestConfig"
+     },
+     "Name": {
+      "maxLength": 256,
+      "minLength": 0,
+      "type": "string"
+     },
+     "Options": {
+      "$ref": "#/components/schemas/Options"
+     },
+     "Schedule": {
+      "$ref": "#/components/schemas/TaskSchedule"
+     },
+     "TaskArn": {
+      "maxLength": 128,
+      "type": "string"
+     },
+     "TaskReportConfig": {
+      "$ref": "#/components/schemas/TaskReportConfig"
+     }
+    },
+    "required": [
+     "TaskArn"
+    ],
+    "type": "object"
+   },
+   "UpdateTaskResponse": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+   }
+  }
+ },
+ "info": {
+  "description": "Bounded simulator subset of the official AWS DataSync API (2018-11-09). Every other official operation returns HTTP 501 UnknownOperationException. Only Amazon S3 locations are served, on buckets of the local S3 store: CreateLocationS3, DescribeLocationS3, UpdateLocationS3, ListLocations and DeleteLocation. CreateLocationS3 and UpdateLocationS3 refuse with InvalidRequestException, storing nothing, a bucket that does not exist and a role that does not exist or does not trust datasync.amazonaws.com (the troubleshooting guide documents creation failing for permission problems); the role's S3 policy is evaluated only when an execution runs. S3 access point and Outposts bucket ARNs, AgentArns, and storage classes other than STANDARD and INTELLIGENT_TIERING (the classes the local store keeps) are refused with InvalidRequestException. Agents, every other location type and UpdateTaskExecution return UnknownOperationException with HTTP 501. A location that a task uses cannot be deleted (InvalidRequestException, the simulator's choice). At most 1000 locations per Region (a simulator limit; no documented quota was found). Tasks copy between two S3 locations of the caller's Region (at most 100 tasks per Region, the documented quota). Schedule, CloudWatchLogGroupArn, a non-empty ManifestConfig or TaskReportConfig, LogLevel other than OFF, PreserveDeletedFiles REMOVE and, for Basic tasks, BytesPerSecond other than -1 are refused with InvalidRequestException, because the simulator has no scheduler, log delivery, manifest, report, deletion pass or bandwidth throttle. Enhanced tasks refuse VerifyMode POINT_IN_TIME_CONSISTENT and Mtime NONE, and Basic tasks enforce the documented Atime and Mtime pairing. The S3 location guide says Basic tasks can't transfer objects whose prefix begins with / or includes //, /./ or /../ without saying how AWS reports them; Basic tasks skip such source or destination keys and count them in FilesSkipped, Enhanced tasks copy them. Atime, Mtime, Uid, Gid, PosixPermissions, PreserveDevices, SecurityDescriptorCopyFlags and ObjectTags are stored and echoed and have no effect: objects of the local S3 store carry no POSIX metadata, tags or user metadata, so an execution copies the bytes and the Content-Type only. StartTaskExecution stores a LAUNCHING execution (QUEUED behind the task's active execution when TaskQueueing is ENABLED, at most 50 queued per task, the documented quota). AWS documents queueing for additional executions with different filters or manifests; the simulator also queues one with the same filters, and refuses with InvalidRequestException when TaskQueueing is DISABLED (both the simulator's choice). An execution runs on the first DataSync task or execution request made at least 3 seconds (the simulator's choice) after it launched, against the engine clock with no background worker; until then the destination is unchanged even when read through S3. The run lists, filters, copies and verifies in one transaction and ends SUCCESS or ERROR, so PREPARING, TRANSFERRING, VERIFYING and CANCELLING are never observed. An execution that ends in ERROR leaves the destination exactly as it was (the simulator rolls back its writes; AWS can leave partial data). CancelTaskExecution ends a LAUNCHING or QUEUED execution in ERROR with nothing written (the documentation does not state the final status of a cancelled execution) and refuses a finished one. Each location's BucketAccessRoleArn must name an existing local IAM role that trusts datasync.amazonaws.com; its identity policy is evaluated for s3:ListBucket on the source bucket, s3:GetObject on each source object, s3:ListBucket on the destination bucket and s3:PutObject on each written object when the execution runs. Bucket policies are not evaluated. Execution ErrorCode values use the troubleshooting guide's FsS3HeadBucketFailed (a missing bucket or a denied s3:ListBucket) and SrcLocHitAccess (an unusable source role or a denied s3:GetObject); the others (SimulatorRoleUnusable, SimulatorAccessDenied, SimulatorLimitExceeded, SimulatorStorageFull, SimulatorVerificationFailed, SimulatorCancelled) are the simulator's own, not AWS codes. Per execution at most 1000 listed source objects and 32 MiB of written bytes (simulator limits; Basic mode's documented quota is 25 million objects between AWS storage services). Executions are kept 30 days after they end (the documented history retention) and are removed with their task; a task with a LAUNCHING or QUEUED execution cannot be deleted (InvalidRequestException, the simulator's choice). Every execution applies the documented default exclusions (any path ending with .snapshot, and the /.aws-datasync, /.awssync and /.zfs folders). Filters are SIMPLE_PATTERN strings with |-separated, case-sensitive patterns relative to the location prefix: * matches any characters including /, a pattern also matches every object below a matching folder, \\ escapes *, | and \\, includes allow * only as the last character, and an excluded object is never transferred even when an include matches (the documentation does not define the precedence). ListLocations filters LocationType and LocationUri, and ListTasks filters LocationId, with Equals, NotEquals, In, Contains, NotContains and BeginsWith (LocationType: Equals, NotEquals and In). CreationTime filters are refused: the guide documents yyyy-MM-dd:mm:ss but its example uses a different form. List operations return at most MaxResults items (1-100, default 100, the simulator's choice) with a NextToken bound to the operation and filters.",
+  "title": "AWS DataSync (simulator catalog)",
+  "version": "2018-11-09"
+ },
+ "openapi": "3.1.0",
+ "paths": {
+  "/": {
+   "post": {
+    "description": "Choose the X-Amz-Target of one implemented operation. Request and response members follow the linked official input/output schemas.",
+    "operationId": "datasyncJSONOperation",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "X-Amz-Target",
+      "required": true,
+      "schema": {
+       "enum": [
+        "FmrsService.CancelTaskExecution",
+        "FmrsService.CreateLocationS3",
+        "FmrsService.CreateTask",
+        "FmrsService.DeleteLocation",
+        "FmrsService.DeleteTask",
+        "FmrsService.DescribeLocationS3",
+        "FmrsService.DescribeTask",
+        "FmrsService.DescribeTaskExecution",
+        "FmrsService.ListLocations",
+        "FmrsService.ListTagsForResource",
+        "FmrsService.ListTaskExecutions",
+        "FmrsService.ListTasks",
+        "FmrsService.StartTaskExecution",
+        "FmrsService.TagResource",
+        "FmrsService.UntagResource",
+        "FmrsService.UpdateLocationS3",
+        "FmrsService.UpdateTask"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-amz-json-1.1": {
+       "examples": {
+        "CancelTaskExecution": {
+         "summary": "X-Amz-Target: FmrsService.CancelTaskExecution",
+         "value": {}
+        },
+        "CreateLocationS3": {
+         "summary": "X-Amz-Target: FmrsService.CreateLocationS3",
+         "value": {}
+        },
+        "CreateTask": {
+         "summary": "X-Amz-Target: FmrsService.CreateTask",
+         "value": {}
+        },
+        "DeleteLocation": {
+         "summary": "X-Amz-Target: FmrsService.DeleteLocation",
+         "value": {}
+        },
+        "DeleteTask": {
+         "summary": "X-Amz-Target: FmrsService.DeleteTask",
+         "value": {}
+        },
+        "DescribeLocationS3": {
+         "summary": "X-Amz-Target: FmrsService.DescribeLocationS3",
+         "value": {}
+        },
+        "DescribeTask": {
+         "summary": "X-Amz-Target: FmrsService.DescribeTask",
+         "value": {}
+        },
+        "DescribeTaskExecution": {
+         "summary": "X-Amz-Target: FmrsService.DescribeTaskExecution",
+         "value": {}
+        },
+        "ListLocations": {
+         "summary": "X-Amz-Target: FmrsService.ListLocations",
+         "value": {}
+        },
+        "ListTagsForResource": {
+         "summary": "X-Amz-Target: FmrsService.ListTagsForResource",
+         "value": {}
+        },
+        "ListTaskExecutions": {
+         "summary": "X-Amz-Target: FmrsService.ListTaskExecutions",
+         "value": {}
+        },
+        "ListTasks": {
+         "summary": "X-Amz-Target: FmrsService.ListTasks",
+         "value": {}
+        },
+        "StartTaskExecution": {
+         "summary": "X-Amz-Target: FmrsService.StartTaskExecution",
+         "value": {}
+        },
+        "TagResource": {
+         "summary": "X-Amz-Target: FmrsService.TagResource",
+         "value": {}
+        },
+        "UntagResource": {
+         "summary": "X-Amz-Target: FmrsService.UntagResource",
+         "value": {}
+        },
+        "UpdateLocationS3": {
+         "summary": "X-Amz-Target: FmrsService.UpdateLocationS3",
+         "value": {}
+        },
+        "UpdateTask": {
+         "summary": "X-Amz-Target: FmrsService.UpdateTask",
+         "value": {}
+        }
+       },
+       "schema": {
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/x-amz-json-1.1": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception in __type."
+     },
+     "403": {
+      "description": "AccessDeniedException from local identity policy evaluation."
+     },
+     "501": {
+      "description": "Official operation not implemented by the simulator."
+     }
+    },
+    "summary": "AWS DataSync JSON 1.1 operations",
+    "tags": [
+     "AWS DataSync"
+    ]
+   }
+  }
+ },
+ "servers": [
+  {
+   "description": "This simulator only",
+   "url": "/"
+  }
+ ],
+ "tags": [
+  {
+   "description": "Bounded simulator subset of the official AWS DataSync API (2018-11-09). Every other official operation returns HTTP 501 UnknownOperationException. Only Amazon S3 locations are served, on buckets of the local S3 store: CreateLocationS3, DescribeLocationS3, UpdateLocationS3, ListLocations and DeleteLocation. CreateLocationS3 and UpdateLocationS3 refuse with InvalidRequestException, storing nothing, a bucket that does not exist and a role that does not exist or does not trust datasync.amazonaws.com (the troubleshooting guide documents creation failing for permission problems); the role's S3 policy is evaluated only when an execution runs. S3 access point and Outposts bucket ARNs, AgentArns, and storage classes other than STANDARD and INTELLIGENT_TIERING (the classes the local store keeps) are refused with InvalidRequestException. Agents, every other location type and UpdateTaskExecution return UnknownOperationException with HTTP 501. A location that a task uses cannot be deleted (InvalidRequestException, the simulator's choice). At most 1000 locations per Region (a simulator limit; no documented quota was found). Tasks copy between two S3 locations of the caller's Region (at most 100 tasks per Region, the documented quota). Schedule, CloudWatchLogGroupArn, a non-empty ManifestConfig or TaskReportConfig, LogLevel other than OFF, PreserveDeletedFiles REMOVE and, for Basic tasks, BytesPerSecond other than -1 are refused with InvalidRequestException, because the simulator has no scheduler, log delivery, manifest, report, deletion pass or bandwidth throttle. Enhanced tasks refuse VerifyMode POINT_IN_TIME_CONSISTENT and Mtime NONE, and Basic tasks enforce the documented Atime and Mtime pairing. The S3 location guide says Basic tasks can't transfer objects whose prefix begins with / or includes //, /./ or /../ without saying how AWS reports them; Basic tasks skip such source or destination keys and count them in FilesSkipped, Enhanced tasks copy them. Atime, Mtime, Uid, Gid, PosixPermissions, PreserveDevices, SecurityDescriptorCopyFlags and ObjectTags are stored and echoed and have no effect: objects of the local S3 store carry no POSIX metadata, tags or user metadata, so an execution copies the bytes and the Content-Type only. StartTaskExecution stores a LAUNCHING execution (QUEUED behind the task's active execution when TaskQueueing is ENABLED, at most 50 queued per task, the documented quota). AWS documents queueing for additional executions with different filters or manifests; the simulator also queues one with the same filters, and refuses with InvalidRequestException when TaskQueueing is DISABLED (both the simulator's choice). An execution runs on the first DataSync task or execution request made at least 3 seconds (the simulator's choice) after it launched, against the engine clock with no background worker; until then the destination is unchanged even when read through S3. The run lists, filters, copies and verifies in one transaction and ends SUCCESS or ERROR, so PREPARING, TRANSFERRING, VERIFYING and CANCELLING are never observed. An execution that ends in ERROR leaves the destination exactly as it was (the simulator rolls back its writes; AWS can leave partial data). CancelTaskExecution ends a LAUNCHING or QUEUED execution in ERROR with nothing written (the documentation does not state the final status of a cancelled execution) and refuses a finished one. Each location's BucketAccessRoleArn must name an existing local IAM role that trusts datasync.amazonaws.com; its identity policy is evaluated for s3:ListBucket on the source bucket, s3:GetObject on each source object, s3:ListBucket on the destination bucket and s3:PutObject on each written object when the execution runs. Bucket policies are not evaluated. Execution ErrorCode values use the troubleshooting guide's FsS3HeadBucketFailed (a missing bucket or a denied s3:ListBucket) and SrcLocHitAccess (an unusable source role or a denied s3:GetObject); the others (SimulatorRoleUnusable, SimulatorAccessDenied, SimulatorLimitExceeded, SimulatorStorageFull, SimulatorVerificationFailed, SimulatorCancelled) are the simulator's own, not AWS codes. Per execution at most 1000 listed source objects and 32 MiB of written bytes (simulator limits; Basic mode's documented quota is 25 million objects between AWS storage services). Executions are kept 30 days after they end (the documented history retention) and are removed with their task; a task with a LAUNCHING or QUEUED execution cannot be deleted (InvalidRequestException, the simulator's choice). Every execution applies the documented default exclusions (any path ending with .snapshot, and the /.aws-datasync, /.awssync and /.zfs folders). Filters are SIMPLE_PATTERN strings with |-separated, case-sensitive patterns relative to the location prefix: * matches any characters including /, a pattern also matches every object below a matching folder, \\ escapes *, | and \\, includes allow * only as the last character, and an excluded object is never transferred even when an include matches (the documentation does not define the precedence). ListLocations filters LocationType and LocationUri, and ListTasks filters LocationId, with Equals, NotEquals, In, Contains, NotContains and BeginsWith (LocationType: Equals, NotEquals and In). CreationTime filters are refused: the guide documents yyyy-MM-dd:mm:ss but its example uses a different form. List operations return at most MaxResults items (1-100, default 100, the simulator's choice) with a NextToken bound to the operation and filters.",
+   "name": "AWS DataSync"
+  }
+ ],
+ "x-simulator-source": {
+  "package": "botocore",
+  "version": "1.41.6",
+  "file": "botocore/data/datasync/2018-11-09/service-2.json",
+  "sha256": "93d4be94d7bd5ca0c5cecf7b75b98e9ecfcf573d6015846681b39b0738139f94",
+  "license": "Apache-2.0"
+ }
+}
