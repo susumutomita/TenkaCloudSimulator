@@ -450,7 +450,7 @@
  {
   "model": "efs",
   "official": 31,
-  "operations": 9,
+  "operations": 18,
   "protocol": "rest-json",
   "title": "Amazon Elastic File System"
  },

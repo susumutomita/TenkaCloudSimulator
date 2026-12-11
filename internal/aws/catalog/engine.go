@@ -89,6 +89,10 @@ type Config struct {
 	// DataPipelineCopy copies one bounded local S3 object under the pipeline
 	// role's permissions inside the caller's transaction.
 	DataPipelineCopy func(context.Context, *sql.Tx, DataPipelineCopyRequest) (DataPipelineCopyResult, error)
+	// EFSNetwork resolves the native EC2 subnet and security groups of an
+	// EFS mount target inside the caller's transaction. Refusals are
+	// *EFSNetworkProblem.
+	EFSNetwork func(context.Context, *sql.Tx, EFSNetworkRequest) (EFSSubnet, error)
 }
 
 // binding joins one reviewed specification with its official model.
@@ -327,6 +331,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == "swf" {
 			if _, err := db.Exec(swfSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == efsModel {
+			if _, err := db.Exec(efsSchema); err != nil {
 				return nil, err
 			}
 		}
