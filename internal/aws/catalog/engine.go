@@ -935,6 +935,9 @@ func (e *Engine) region(r *http.Request, b *binding) (string, error) {
 			if b.spec.Model == medicalModel && !medicalRegions[region] {
 				return "", invalid("Amazon Comprehend Medical has no endpoint in %s.", region)
 			}
+			if b.spec.Model == thinClientModel && !thinClientRegions[region] {
+				return "", invalid("Amazon WorkSpaces Thin Client has no endpoint in %s.", region)
+			}
 			return region, nil
 		}
 	}

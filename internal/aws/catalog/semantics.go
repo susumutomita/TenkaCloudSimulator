@@ -948,6 +948,8 @@ func (q *request) generated(value any, r row, parent *row) any {
 	case "$uuid":
 		id, _ := newID("uuid", "")
 		return id
+	case "$thinClientActivationCode":
+		return thinClientActivationCode()
 	case "$account":
 		return q.e.cfg.Account
 	case "$region":

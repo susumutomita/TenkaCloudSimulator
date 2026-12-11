@@ -57045,6 +57045,154 @@
           "expect_invariant": "RegionIsolation"
         }
       ]
+    },
+    {
+      "id": "ThinClientEnvironments",
+      "model": "formal/ThinClientEnvironments.tla",
+      "config": "formal/ThinClientEnvironments.cfg",
+      "bounds": "Two Regions, two environment IDs that are never reused within a Region, one client token used by both create and delete in each Region, two parameter sets, an allow or deny decision per request, token expiry, and the activation code issued at creation.",
+      "properties": [
+        "TypeOK",
+        "CodedEnvironments",
+        "CreateReplayAnswersFirst",
+        "RefusalFrame",
+        "RecordedDeleteIsGone",
+        "PeerRegionFrame"
+      ],
+      "limits": "The finite model checks that every live environment has an activation code, that a replayed create answers the environment its token created, that refused, replayed and not-found requests change nothing, that a recorded delete token names an environment that is gone, and that a request changes only its own Region. It does not model updates, validation of names and tag keys, list pagination or the Region guard, which native Go tests cover, and it abstracts the HTTP wire, SQLite, IAM evaluation, the console and the 24-hour token lifetime (expiry is a free action). No device or software set exists in the model or in the simulator.",
+      "source_scope": [
+        "internal/aws/catalog/thinclient.go",
+        "internal/aws/catalog/thinclient_test.go",
+        "internal/aws/catalog/services_edge.go",
+        "internal/aws/catalog/services_edge_test.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/models/workspaces-thin-client.json",
+        "internal/aws/catalog/selection.json",
+        "test/e2e/catalog_fixtures/workspaces-thin-client.json",
+        "test/e2e/thinclient_environments.py",
+        "tools/console/src/thinclient-environments.jsx",
+        "tools/console/src/thinclient-environments.mjs",
+        "tools/console/test/thinclient-environments.test.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json",
+        "internal/server/apidocs/catalog/workspaces-thin-client.json",
+        "internal/server/apidocs/catalog/index.json"
+      ],
+      "mutants": [
+        {
+          "id": "CodeOutOfRange",
+          "edits": [
+            {
+              "old": "code' = [code EXCEPT ![r][e] = 1]",
+              "new": "code' = [code EXCEPT ![r][e] = 2]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        },
+        {
+          "id": "CreateWithoutActivationCode",
+          "edits": [
+            {
+              "old": "code' = [code EXCEPT ![r][e] = 1]",
+              "new": "code' = code",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CodedEnvironments"
+        },
+        {
+          "id": "ReplayAnswersAnotherEnvironment",
+          "edits": [
+            {
+              "old": "[op |-> \"replayed\", region |-> r, answer |-> ctok[r][t][1], token |-> t]",
+              "new": "[op |-> \"replayed\", region |-> r, answer |-> e, token |-> t]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CreateReplayAnswersFirst"
+        },
+        {
+          "id": "DeniedCreateRecordsToken",
+          "edits": [
+            {
+              "old": "[op |-> \"createDenied\", region |-> r, answer |-> None, token |-> t]\n          /\\ UNCHANGED <<env, used, code, ctok, dtok>>",
+              "new": "[op |-> \"createDenied\", region |-> r, answer |-> None, token |-> t]\n          /\\ ctok' = [ctok EXCEPT ![r][t] = <<e, p>>]\n          /\\ UNCHANGED <<env, used, code, dtok>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalFrame"
+        },
+        {
+          "id": "MismatchOverwritesToken",
+          "edits": [
+            {
+              "old": "[op |-> \"createMismatch\", region |-> r, answer |-> None, token |-> t]\n          /\\ UNCHANGED <<env, used, code, ctok, dtok>>",
+              "new": "[op |-> \"createMismatch\", region |-> r, answer |-> None, token |-> t]\n          /\\ ctok' = [ctok EXCEPT ![r][t] = <<ctok[r][t][1], p>>]\n          /\\ UNCHANGED <<env, used, code, dtok>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalFrame"
+        },
+        {
+          "id": "DeniedDeleteRecordsToken",
+          "edits": [
+            {
+              "old": "[op |-> \"deleteDenied\", region |-> r, answer |-> None, token |-> t]\n          /\\ UNCHANGED <<env, used, code, ctok, dtok>>",
+              "new": "[op |-> \"deleteDenied\", region |-> r, answer |-> None, token |-> t]\n          /\\ dtok' = [dtok EXCEPT ![r][t] = e]\n          /\\ UNCHANGED <<env, used, code, ctok>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalFrame"
+        },
+        {
+          "id": "DeleteMismatchDeletes",
+          "edits": [
+            {
+              "old": "[op |-> \"deleteMismatch\", region |-> r, answer |-> None, token |-> t]\n          /\\ UNCHANGED <<env, used, code, ctok, dtok>>",
+              "new": "[op |-> \"deleteMismatch\", region |-> r, answer |-> None, token |-> t]\n          /\\ env' = [env EXCEPT ![r] = @ \\ {e}]\n          /\\ code' = [code EXCEPT ![r][e] = 0]\n          /\\ UNCHANGED <<used, ctok, dtok>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalFrame"
+        },
+        {
+          "id": "RecordTokenWithoutDeleting",
+          "edits": [
+            {
+              "old": "env' = [env EXCEPT ![r] = @ \\ {e}]\n          /\\ code' = [code EXCEPT ![r][e] = 0]\n          /\\ dtok'",
+              "new": "env' = env\n          /\\ code' = code\n          /\\ dtok'",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RecordedDeleteIsGone"
+        },
+        {
+          "id": "DeleteTouchesPeerRegion",
+          "edits": [
+            {
+              "old": "env' = [env EXCEPT ![r] = @ \\ {e}]\n          /\\ code' = [code EXCEPT ![r][e] = 0]\n          /\\ dtok'",
+              "new": "env' = [x \\in Regions |-> env[x] \\ {e}]\n          /\\ code' = [x \\in Regions |-> [code[x] EXCEPT ![e] = 0]]\n          /\\ dtok'",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PeerRegionFrame"
+        },
+        {
+          "id": "ExpiryForgetsPeerTokens",
+          "edits": [
+            {
+              "old": "ctok' = [ctok EXCEPT ![r][t] = NoCreate]",
+              "new": "ctok' = [x \\in Regions |-> [ctok[x] EXCEPT ![t] = NoCreate]]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PeerRegionFrame"
+        }
+      ]
     }
   ]
 }

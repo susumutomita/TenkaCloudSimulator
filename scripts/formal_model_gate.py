@@ -10438,3 +10438,46 @@ REQUIRED_SOURCE_SCOPES['ComprehendMedicalJobs'] = {
     'test/e2e/catalog_fixtures/comprehendmedical.json',
     'test/e2e/comprehendmedical_jobs.py',
 }
+
+BASE_MODELS.add('ThinClientEnvironments')
+BASE_INVARIANTS['ThinClientEnvironments'] = {
+    'TypeOK',
+    'CodedEnvironments',
+    'CreateReplayAnswersFirst',
+    'RefusalFrame',
+    'RecordedDeleteIsGone',
+    'PeerRegionFrame',
+}
+REQUIRED_MUTANTS['ThinClientEnvironments'] = {
+    'CodeOutOfRange',
+    'CreateWithoutActivationCode',
+    'ReplayAnswersAnotherEnvironment',
+    'DeniedCreateRecordsToken',
+    'MismatchOverwritesToken',
+    'DeniedDeleteRecordsToken',
+    'DeleteMismatchDeletes',
+    'RecordTokenWithoutDeleting',
+    'DeleteTouchesPeerRegion',
+    'ExpiryForgetsPeerTokens',
+}
+REQUIRED_SOURCE_SCOPES['ThinClientEnvironments'] = {
+    'internal/aws/catalog/thinclient.go',
+    'internal/aws/catalog/thinclient_test.go',
+    'internal/aws/catalog/services_edge.go',
+    'internal/aws/catalog/services_edge_test.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/models/workspaces-thin-client.json',
+    'internal/aws/catalog/selection.json',
+    'test/e2e/catalog_fixtures/workspaces-thin-client.json',
+    'test/e2e/thinclient_environments.py',
+    'tools/console/src/thinclient-environments.jsx',
+    'tools/console/src/thinclient-environments.mjs',
+    'tools/console/test/thinclient-environments.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'internal/server/apidocs/catalog/workspaces-thin-client.json',
+    'internal/server/apidocs/catalog/index.json',
+}

@@ -132,24 +132,29 @@ var thinClient = &Service{
 		{Kind: "environment", Shape: "Environment", Summary: "EnvironmentSummary", ID: "alnum:9",
 			ARN:       "arn:{partition}:thinclient:{region}:{account}:environment/{id}",
 			ARNMember: "arn", NameMember: "name", IDMember: "id", Limit: 50,
-			Generate: map[string]any{"createdAt": "$now", "updatedAt": "$now", "registeredDevicesCount": 0, "softwareSetComplianceStatus": "NO_REGISTERED_DEVICES"}},
+			Generate: map[string]any{"createdAt": "$now", "updatedAt": "$now", "registeredDevicesCount": 0, "softwareSetComplianceStatus": "NO_REGISTERED_DEVICES",
+				"activationCode": "$thinClientActivationCode"}},
 	},
 	Ops: []Op{
-		{Name: "CreateEnvironment", Kind: Create, Resource: "environment", Check: thinClientEnvironment},
-		{Name: "GetEnvironment", Kind: Read, Resource: "environment", Lookup: "id"},
-		{Name: "ListEnvironments", Kind: List, Resource: "environment"},
+		// The service authorization reference lists no resource type for
+		// CreateEnvironment, so it is authorized on "*".
+		{Name: "CreateEnvironment", Kind: Create, Resource: "environment", Check: thinClientEnvironment,
+			AuthorizeResource: func(*request, string) string { return "*" }},
+		{Name: "GetEnvironment", Kind: Read, Resource: "environment", Lookup: "id", Check: thinClientInput},
+		{Name: "ListEnvironments", Kind: List, Resource: "environment", Check: thinClientInput, ListRequiresWildcard: true},
 		{Name: "UpdateEnvironment", Kind: Update, Resource: "environment", Lookup: "id", Touch: []string{"updatedAt"}, Check: thinClientEnvironment,
 			Fields: []string{"name", "desktopArn", "desktopType", "desktopEndpoint", "softwareSetUpdateSchedule", "maintenanceWindow",
 				"softwareSetUpdateMode", "desiredSoftwareSetId", "deviceCreationTags"}},
-		{Name: "DeleteEnvironment", Kind: Delete, Resource: "environment", Lookup: "id", Accept: []string{"clientToken"}},
-		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn"},
-		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn"},
-		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn"},
+		{Name: "DeleteEnvironment", Kind: Delete, Resource: "environment", Lookup: "id", Handle: thinClientDelete, Check: thinClientInput},
+		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn", Check: thinClientInput},
+		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn", Check: thinClientInput},
+		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn", Check: thinClientInput},
 	},
 	Bounds: []string{
-		"Environments are configuration metadata: no device is activated, registered or updated and no activation code is issued, so registeredDevicesCount stays 0. Devices and software sets are not implemented: GetDevice, ListDevices, DeregisterDevice, ListSoftwareSets and UpdateSoftwareSet return UnknownOperationException with HTTP 501.",
-		"desktopArn must be a WorkSpaces directory, WorkSpaces Applications stack or WorkSpaces Secure Browser portal ARN; desktopType is derived from it, but the desktop and its endpoint are neither looked up nor contacted. desiredSoftwareSetId and the USE_DESIRED update mode are refused because no software set exists; KMS keys are stored without resolving them.",
-		"CUSTOM maintenance windows require start and end hours and minutes. Delete client tokens are accepted but not recorded. SDK clients must disable host-prefix injection (botocore inject_host_prefix=False) because the official api. host prefix cannot address the loopback endpoint.",
+		"Environments are configuration metadata with a generated activationCode of the documented pattern; no device can use it, because devices register only when physical WorkSpaces Thin Client hardware is activated, which the simulator does not have. registeredDevicesCount stays 0 and softwareSetComplianceStatus stays NO_REGISTERED_DEVICES. Devices and software sets are not implemented: GetDevice, ListDevices, UpdateDevice, DeregisterDevice, DeleteDevice, GetSoftwareSet, ListSoftwareSets and UpdateSoftwareSet return UnknownOperationException with HTTP 501.",
+		"desktopArn must be a WorkSpaces directory, WorkSpaces Applications stack or WorkSpaces Secure Browser portal ARN; desktopType is derived from it, but the desktop and its endpoint are neither looked up nor contacted. desiredSoftwareSetId and the USE_DESIRED update mode are refused with ResourceNotFoundException because no software set exists; KMS keys are stored without resolving them. CUSTOM maintenance windows require start and end hours and minutes.",
+		"Environment names and deviceCreationTags keys are checked against their official patterns, which RE2 cannot compile ([0-9\\p{IsAlphabetic}+:,.@'\" -] then also =; keys from [A-Za-z0-9 _=@:+,-./] and not starting with aws:), and U+0000 is refused in every string member. CreateEnvironment and DeleteEnvironment record client tokens for 24 hours: a retry with the same token and parameters answers the first result, different parameters answer ConflictException (the pinned model declares no IdempotentParameterMismatchException). A retried delete of a deleted environment succeeds; when the simulator-wide client-token budget is full, a delete with a token answers ThrottlingException and deletes nothing.",
+		"The service answers only in the Regions of its pinned botocore endpoint data (of the simulator's Regions: us-east-1, us-west-2 and eu-west-1); ap-northeast-1 is refused with ValidationException. The limit of 50 environments per Region is a simulator choice, not a documented quota. AWS stopped accepting new WorkSpaces Thin Client customers on April 20, 2026 and ends support on March 31, 2027; the simulator does not change behaviour at either date. SDK clients must disable host-prefix injection (botocore inject_host_prefix=False) because the official api. host prefix cannot address the loopback endpoint.",
 	},
 }
 
@@ -164,6 +169,9 @@ var thinClientDesktops = map[string][2]string{
 // thinClientEnvironment derives desktopType from the desktop ARN and refuses
 // software sets, which the simulator does not publish.
 func thinClientEnvironment(input map[string]any) error {
+	if err := thinClientInput(input); err != nil {
+		return err
+	}
 	if arn, ok := input["desktopArn"].(string); ok {
 		parts := strings.SplitN(arn, ":", 6)
 		var desktop [2]string
