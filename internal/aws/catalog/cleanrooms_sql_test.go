@@ -82,22 +82,22 @@ func TestCleanRoomsSQLTypesNullsAndLiterals(t *testing.T) {
 
 func TestCleanRoomsSQLTokenizerRefusesWhatItCannotRead(t *testing.T) {
 	for sql, fragment := range map[string]string{
-		`SELECT SUM(a) FROM t WHERE b = 'open`:   "Unterminated string",
-		`SELECT SUM("") FROM t`:                  "quoted identifier",
-		`SELECT SUM("a) FROM t`:                  "quoted identifier",
-		`SELECT SUM(a) FROM t WHERE b > 1`:       "'>'",
-		`SELECT SUM(a) FROM t WHERE b = c`:       "literal",
-		`SELECT SUM(a) FROM t WHERE b`:           "Only = and <>",
-		`SELECT SUM(a) FROM t GROUP b`:           "Expected BY",
-		`SELECT SUM(a) t`:                        "Expected FROM",
-		`SELECT SUM(a) FROM t; SELECT`:           "SELECT is not supported here",
-		`SELECT SUM(a) FROM t extra`:             "Unexpected",
-		`SELECT AVG(DISTINCT a) FROM t`:          "AVG(DISTINCT",
-		`SELECT SUM(a) AS FROM t`:                "alias",
-		`SELECT SUM(a) FROM`:                     "association name",
-		`SELECT SUM(a) FROM t WHERE`:             "column in WHERE",
-		`SELECT SUM(a) FROM t GROUP BY`:          "GROUP BY",
-		`SELECT FROM t`:                          "Expected a column",
+		`SELECT SUM(a) FROM t WHERE b = 'open`: "Unterminated string",
+		`SELECT SUM("") FROM t`:                "quoted identifier",
+		`SELECT SUM("a) FROM t`:                "quoted identifier",
+		`SELECT SUM(a) FROM t WHERE b > 1`:     "'>'",
+		`SELECT SUM(a) FROM t WHERE b = c`:     "literal",
+		`SELECT SUM(a) FROM t WHERE b`:         "Only = and <>",
+		`SELECT SUM(a) FROM t GROUP b`:         "Expected BY",
+		`SELECT SUM(a) t`:                      "Expected FROM",
+		`SELECT SUM(a) FROM t; SELECT`:         "SELECT is not supported here",
+		`SELECT SUM(a) FROM t extra`:           "Unexpected",
+		`SELECT AVG(DISTINCT a) FROM t`:        "AVG(DISTINCT",
+		`SELECT SUM(a) AS FROM t`:              "alias",
+		`SELECT SUM(a) FROM`:                   "association name",
+		`SELECT SUM(a) FROM t WHERE`:           "column in WHERE",
+		`SELECT SUM(a) FROM t GROUP BY`:        "GROUP BY",
+		`SELECT FROM t`:                        "Expected a column",
 	} {
 		if _, err := crParse(sql); err == nil || !strings.Contains(err.Error(), fragment) {
 			t.Fatalf("%s: %v", sql, err)

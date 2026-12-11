@@ -89,11 +89,13 @@ func TestCleanRoomsJoinAndRuleCreationAreAtomicUnderStorageFaults(t *testing.T) 
 
 func TestCleanRoomsReadsReportStorageFaults(t *testing.T) {
 	for name, path := range map[string]func(crWorld) string{
-		"GetMembership":                   func(w crWorld) string { return "/memberships/" + w.membership },
-		"ListMemberships":                 func(crWorld) string { return "/memberships" },
-		"ListMembers":                     func(w crWorld) string { return "/collaborations/" + w.collaboration + "/members" },
-		"GetConfiguredTableAnalysisRule":  func(w crWorld) string { return "/configuredTables/" + w.table + "/analysisRule/AGGREGATION" },
-		"GetConfiguredTableAssociation":   func(w crWorld) string { return "/memberships/" + w.membership + "/configuredTableAssociations/" + w.association },
+		"GetMembership":                  func(w crWorld) string { return "/memberships/" + w.membership },
+		"ListMemberships":                func(crWorld) string { return "/memberships" },
+		"ListMembers":                    func(w crWorld) string { return "/collaborations/" + w.collaboration + "/members" },
+		"GetConfiguredTableAnalysisRule": func(w crWorld) string { return "/configuredTables/" + w.table + "/analysisRule/AGGREGATION" },
+		"GetConfiguredTableAssociation": func(w crWorld) string {
+			return "/memberships/" + w.membership + "/configuredTableAssociations/" + w.association
+		},
 		"ListConfiguredTableAssociations": func(w crWorld) string { return "/memberships/" + w.membership + "/configuredTableAssociations" },
 		"ListProtectedQueries":            func(w crWorld) string { return "/memberships/" + w.membership + "/protectedQueries" },
 	} {
