@@ -18,14 +18,14 @@
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "1d1d789be4bd18088559a3e53aeab882bf245a7ed42dfb32f02235f2038b7832",
+      "sha256": "1ffb26100f0f59ec708bb353ba12e210816ab5ead29d03b63e50ba17cac80f65",
       "disposition": "documentation",
       "reason": "Regenerated catalog service table with the Storage Gateway operations and bounds.",
       "models": []
     },
     {
       "path": "docs/aws-storagegateway.md",
-      "sha256": "0eb29b8b1ae06ac7a470e606c910be6b7618fcec8b965cef394af9c2a63bcf49",
+      "sha256": "6ccbe87b0f9cd879489773b6b2a9a78cba6ac427e929b1ad651cadd08827c699",
       "disposition": "documentation",
       "reason": "Documents the Storage Gateway local appliance, operations, limits, errors, authorization and what is not delivered for #279.",
       "models": []
@@ -2223,7 +2223,7 @@
     },
     {
       "path": "internal/aws/catalog/services_data.go",
-      "sha256": "000ee2d7901bfa976cb9bc8f302a9574a6029e15446c8eba83ca212f0341c0eb",
+      "sha256": "8b7f4c7eb159c9d56a859b1aa98ee19e5c2af3c347de6637d3d88e9b7a6f06d2",
       "disposition": "modeled",
       "reason": "#279: Storage Gateway local appliance: activation keys, gateways, disks, tapes, cached volumes, NFS file shares, their tests, console, fixture and SDK workflow.",
       "models": [
@@ -2449,7 +2449,7 @@
     },
     {
       "path": "internal/aws/catalog/storagegateway_test.go",
-      "sha256": "1d1bb69bdb507b9735138432e09be148abf50a220e225ea9fd4a911293d45922",
+      "sha256": "db6f05cc3e6ac0e605f0b0285dda467695144d19ad009c66ce08885caf706ad7",
       "disposition": "modeled",
       "reason": "#279: Storage Gateway local appliance: activation keys, gateways, disks, tapes, cached volumes, NFS file shares, their tests, console, fixture and SDK workflow.",
       "models": [
@@ -2734,7 +2734,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/storagegateway.json",
-      "sha256": "1aa9d9e8ef7c1bf37e2c4299e625f09372c8f66ab51ba4094ab62aad4796ff58",
+      "sha256": "f27892ea8dec4b4ba66be5f22e909d368daa36bce736440e554dc7d512cb6c64",
       "disposition": "presentation",
       "reason": "Generated local Scalar reference for the Storage Gateway bound operations.",
       "models": []
