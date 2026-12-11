@@ -891,3 +891,21 @@ func TestConfigRefusesCorruptStoredRowsWithoutChangingThem(t *testing.T) {
 	// Start-up never fails on a stored row.
 	c.restart(nil)
 }
+
+// A history request for an unknown resource is refused inside its write
+// transaction, so the recording pass it ran is rolled back with it.
+func TestConfigRefusedHistoryKeepsNoRecordingPass(t *testing.T) {
+	c := newConfigTest(t)
+	c.record("us-east-1", nil)
+	c.workGroup("us-east-1", "known", nil)
+	c.tick(time.Second)
+	c.workGroup("us-east-1", "later", nil)
+	before := c.dump()
+	expect(t, c.config("GetResourceConfigHistory", map[string]any{"resourceType": "AWS::Athena::WorkGroup", "resourceId": "missing"}), 400, "ResourceNotDiscoveredException")
+	if c.dump() != before {
+		t.Fatal("a refused history request kept its recording pass")
+	}
+	if items := c.history("AWS::Athena::WorkGroup", "later", nil); len(items) != 1 {
+		t.Fatalf("the next pass records the change: %v", items)
+	}
+}

@@ -23,7 +23,7 @@ Not read or not verifiable from these sources, and therefore marked below as the
 | Delivery channel | PutDeliveryChannel, DescribeDeliveryChannels, DeleteDeliveryChannel | the operation's action on `*` |
 | Recorded state | GetResourceConfigHistory, ListDiscoveredResources, BatchGetResourceConfig | the operation's action on `*` |
 | Rules | PutConfigRule | `config:PutConfigRule` on the rule ARN `arn:aws:config:<region>:<account>:config-rule/<id>`, and `config:TagResource` on it when a new rule carries tags |
-| Rules | DeleteConfigRule, StartConfigRulesEvaluation, GetComplianceDetailsByConfigRule | the operation's action on the rule ARN, or on `config-rule/*` for a name that does not exist |
+| Rules | DeleteConfigRule, StartConfigRulesEvaluation, GetComplianceDetailsByConfigRule | the operation's action on the rule ARN, or on `config-rule/*` for a name that does not exist (and for StartConfigRulesEvaluation without names) |
 | Rules | DescribeConfigRules, DescribeConfigRuleEvaluationStatus, DescribeComplianceByConfigRule, GetComplianceDetailsByResource | the operation's action on `*` |
 | Stored queries, retention | PutStoredQuery, GetStoredQuery, ListStoredQueries, DeleteStoredQuery, PutRetentionConfiguration, DescribeRetentionConfigurations, DeleteRetentionConfiguration | unchanged by this work: the generic catalog authorization of the stored query or retention configuration |
 | Tags | TagResource, UntagResource, ListTagsForResource | the operation's action on the tagged ARN: a recorder, a rule or a stored query |
@@ -103,7 +103,7 @@ The only rule the simulator evaluates is the AWS managed rule `REQUIRED_TAGS`. R
 
 A rule is evaluated inside the request that creates or changes it and in every later pass, against the last recorded item of each live resource in its scope. A result changes only when that item or the rule's scope or parameters change. A deleted resource, or one that left the scope, loses its result instead of becoming `NOT_APPLICABLE`. Results carry `ComplianceType`, `ResultRecordedTime`, `ConfigRuleInvokedTime` and the identifier with `OrderingTimestamp` (the capture time of the evaluated item) and `EvaluationMode` `DETECTIVE`; no `Annotation`, `ResultToken` or `ResourceEvaluationId`.
 
-* `StartConfigRulesEvaluation` evaluates the last recorded state of the named rules again, without a recording pass, and is limited to one call per minute per Region (`LimitExceededException`).
+* `StartConfigRulesEvaluation` evaluates the last recorded state of the named rules again, without a recording pass, and is limited to one call per minute per Region (`LimitExceededException`). Without `ConfigRuleNames`, which the model makes optional without saying what AWS evaluates then, the request is authorized on `config-rule/*` and refused with `InvalidParameterValueException`, a simulator choice; it takes no once-per-minute slot.
 * `DescribeComplianceByConfigRule`: `COMPLIANT`, `NON_COMPLIANT` with `ComplianceContributorCount` (capped at 25, a simulator choice) or `INSUFFICIENT_DATA` when the rule has no result.
 * `GetComplianceDetailsByConfigRule`: `Limit` default 10; `INSUFFICIENT_DATA` cannot be used as a filter (`InvalidParameterValueException`).
 * `GetComplianceDetailsByResource`: needs `ResourceType` and `ResourceId`; `ResourceEvaluationId` is refused; every result is returned in one page, so any `NextToken` is `InvalidParameterValueException`.

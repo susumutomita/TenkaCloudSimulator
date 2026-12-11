@@ -686,43 +686,44 @@ func TestConfigAuthorizesTheDocumentedActionsBeforeAnyDisclosureOrChange(t *test
 		// missing marks a request that is refused as not found once allowed.
 		code string
 	}{
-		"put recorder, update":      {"PutConfigurationRecorder", map[string]any{"ConfigurationRecorder": map[string]any{"roleARN": configRole}, "Tags": tag}, []string{"config:PutConfigurationRecorder " + recorder, "iam:PassRole " + configRole}, ""},
-		"describe recorders":        {"DescribeConfigurationRecorders", map[string]any{}, []string{"config:DescribeConfigurationRecorders " + recorder}, ""},
-		"describe recorder by name": {"DescribeConfigurationRecorders", map[string]any{"ConfigurationRecorderNames": []any{"default"}}, []string{"config:DescribeConfigurationRecorders " + recorder}, ""},
-		"describe missing recorder": {"DescribeConfigurationRecorders", map[string]any{"ConfigurationRecorderNames": []any{"other"}}, []string{"config:DescribeConfigurationRecorders " + recorderPattern + "other/*"}, "NoSuchConfigurationRecorderException"},
-		"describe recorder by arn":  {"DescribeConfigurationRecorders", map[string]any{"Arn": recorder + "x"}, []string{"config:DescribeConfigurationRecorders " + recorder + "x"}, "NoSuchConfigurationRecorderException"},
-		"recorder status":           {"DescribeConfigurationRecorderStatus", map[string]any{}, []string{"config:DescribeConfigurationRecorderStatus " + recorder}, ""},
-		"start recorder":            {"StartConfigurationRecorder", map[string]any{"ConfigurationRecorderName": "default"}, []string{"config:StartConfigurationRecorder " + recorder}, ""},
-		"start missing recorder":    {"StartConfigurationRecorder", map[string]any{"ConfigurationRecorderName": "other"}, []string{"config:StartConfigurationRecorder " + recorderPattern + "other/*"}, "NoSuchConfigurationRecorderException"},
-		"stop recorder":             {"StopConfigurationRecorder", map[string]any{"ConfigurationRecorderName": "default"}, []string{"config:StopConfigurationRecorder " + recorder}, ""},
-		"delete recorder":           {"DeleteConfigurationRecorder", map[string]any{"ConfigurationRecorderName": "default"}, []string{"config:DeleteConfigurationRecorder " + recorder}, ""},
-		"put channel":               {"PutDeliveryChannel", map[string]any{"DeliveryChannel": map[string]any{"s3BucketName": "b2"}}, []string{"config:PutDeliveryChannel *"}, ""},
-		"put channel, no bucket":    {"PutDeliveryChannel", map[string]any{"DeliveryChannel": map[string]any{}}, []string{"config:PutDeliveryChannel *"}, "NoSuchBucketException"},
-		"describe channels":         {"DescribeDeliveryChannels", map[string]any{}, []string{"config:DescribeDeliveryChannels *"}, ""},
-		"describe missing channel":  {"DescribeDeliveryChannels", map[string]any{"DeliveryChannelNames": []any{"x"}}, []string{"config:DescribeDeliveryChannels *"}, "NoSuchDeliveryChannelException"},
-		"delete channel":            {"DeleteDeliveryChannel", map[string]any{"DeliveryChannelName": "default"}, []string{"config:DeleteDeliveryChannel *"}, "LastDeliveryChannelDeleteFailedException"},
-		"history":                   {"GetResourceConfigHistory", map[string]any{"resourceType": configCertificate, "resourceId": certificate}, []string{"config:GetResourceConfigHistory *"}, ""},
-		"history, unknown":          {"GetResourceConfigHistory", map[string]any{"resourceType": configCertificate, "resourceId": "x"}, []string{"config:GetResourceConfigHistory *"}, "ResourceNotDiscoveredException"},
-		"discovered":                {"ListDiscoveredResources", map[string]any{"resourceType": configCertificate}, []string{"config:ListDiscoveredResources *"}, ""},
-		"batch get":                 {"BatchGetResourceConfig", map[string]any{"resourceKeys": []any{map[string]any{"resourceType": configCertificate, "resourceId": certificate}}}, []string{"config:BatchGetResourceConfig *"}, ""},
-		"put rule, create":          {"PutConfigRule", configRule("fresh", `{"tag1Key":"a"}`, nil), nil, ""},
-		"put rule, update":          {"PutConfigRule", map[string]any{"ConfigRule": configRule("tags", `{"tag1Key":"b"}`, nil)["ConfigRule"], "Tags": tag}, []string{"config:PutConfigRule " + rule}, ""},
-		"put rule, bad identity":    {"PutConfigRule", configRule("tags", `{"tag1Key":"b"}`, map[string]any{"ConfigRuleId": "config-rule-zzzzzz"}), []string{"config:PutConfigRule " + rulePattern}, "InvalidParameterValueException"},
-		"put rule, no name":         {"PutConfigRule", map[string]any{"ConfigRule": map[string]any{"Source": map[string]any{"Owner": "AWS", "SourceIdentifier": "REQUIRED_TAGS"}, "InputParameters": `{"tag1Key":"a"}`}}, []string{"config:PutConfigRule " + rulePattern}, "InvalidParameterValueException"},
-		"describe rules":            {"DescribeConfigRules", map[string]any{}, []string{"config:DescribeConfigRules *"}, ""},
-		"describe missing rule":     {"DescribeConfigRules", map[string]any{"ConfigRuleNames": []any{"x"}}, []string{"config:DescribeConfigRules *"}, "NoSuchConfigRuleException"},
-		"delete rule":               {"DeleteConfigRule", map[string]any{"ConfigRuleName": "tags"}, []string{"config:DeleteConfigRule " + rule}, ""},
-		"delete missing rule":       {"DeleteConfigRule", map[string]any{"ConfigRuleName": "x"}, []string{"config:DeleteConfigRule " + rulePattern}, "NoSuchConfigRuleException"},
-		"start evaluation":          {"StartConfigRulesEvaluation", map[string]any{"ConfigRuleNames": []any{"tags"}}, []string{"config:StartConfigRulesEvaluation " + rule}, ""},
-		"start missing evaluation":  {"StartConfigRulesEvaluation", map[string]any{"ConfigRuleNames": []any{"tags", "x"}}, []string{"config:StartConfigRulesEvaluation " + rule, "config:StartConfigRulesEvaluation " + rulePattern}, "NoSuchConfigRuleException"},
-		"evaluation status":         {"DescribeConfigRuleEvaluationStatus", map[string]any{}, []string{"config:DescribeConfigRuleEvaluationStatus *"}, ""},
-		"compliance by rule":        {"DescribeComplianceByConfigRule", map[string]any{}, []string{"config:DescribeComplianceByConfigRule *"}, ""},
-		"details by rule":           {"GetComplianceDetailsByConfigRule", map[string]any{"ConfigRuleName": "tags"}, []string{"config:GetComplianceDetailsByConfigRule " + rule}, ""},
-		"details by missing rule":   {"GetComplianceDetailsByConfigRule", map[string]any{"ConfigRuleName": "x"}, []string{"config:GetComplianceDetailsByConfigRule " + rulePattern}, "NoSuchConfigRuleException"},
-		"details by resource":       {"GetComplianceDetailsByResource", map[string]any{"ResourceType": configCertificate, "ResourceId": certificate}, []string{"config:GetComplianceDetailsByResource *"}, ""},
-		"tag recorder":              {"TagResource", map[string]any{"ResourceArn": recorder, "Tags": tag}, []string{"config:TagResource " + recorder}, ""},
-		"untag rule":                {"UntagResource", map[string]any{"ResourceArn": rule, "TagKeys": []any{"k"}}, []string{"config:UntagResource " + rule}, ""},
-		"list rule tags":            {"ListTagsForResource", map[string]any{"ResourceArn": rule}, []string{"config:ListTagsForResource " + rule}, ""},
+		"put recorder, update":       {"PutConfigurationRecorder", map[string]any{"ConfigurationRecorder": map[string]any{"roleARN": configRole}, "Tags": tag}, []string{"config:PutConfigurationRecorder " + recorder, "iam:PassRole " + configRole}, ""},
+		"describe recorders":         {"DescribeConfigurationRecorders", map[string]any{}, []string{"config:DescribeConfigurationRecorders " + recorder}, ""},
+		"describe recorder by name":  {"DescribeConfigurationRecorders", map[string]any{"ConfigurationRecorderNames": []any{"default"}}, []string{"config:DescribeConfigurationRecorders " + recorder}, ""},
+		"describe missing recorder":  {"DescribeConfigurationRecorders", map[string]any{"ConfigurationRecorderNames": []any{"other"}}, []string{"config:DescribeConfigurationRecorders " + recorderPattern + "other/*"}, "NoSuchConfigurationRecorderException"},
+		"describe recorder by arn":   {"DescribeConfigurationRecorders", map[string]any{"Arn": recorder + "x"}, []string{"config:DescribeConfigurationRecorders " + recorder + "x"}, "NoSuchConfigurationRecorderException"},
+		"recorder status":            {"DescribeConfigurationRecorderStatus", map[string]any{}, []string{"config:DescribeConfigurationRecorderStatus " + recorder}, ""},
+		"start recorder":             {"StartConfigurationRecorder", map[string]any{"ConfigurationRecorderName": "default"}, []string{"config:StartConfigurationRecorder " + recorder}, ""},
+		"start missing recorder":     {"StartConfigurationRecorder", map[string]any{"ConfigurationRecorderName": "other"}, []string{"config:StartConfigurationRecorder " + recorderPattern + "other/*"}, "NoSuchConfigurationRecorderException"},
+		"stop recorder":              {"StopConfigurationRecorder", map[string]any{"ConfigurationRecorderName": "default"}, []string{"config:StopConfigurationRecorder " + recorder}, ""},
+		"delete recorder":            {"DeleteConfigurationRecorder", map[string]any{"ConfigurationRecorderName": "default"}, []string{"config:DeleteConfigurationRecorder " + recorder}, ""},
+		"put channel":                {"PutDeliveryChannel", map[string]any{"DeliveryChannel": map[string]any{"s3BucketName": "b2"}}, []string{"config:PutDeliveryChannel *"}, ""},
+		"put channel, no bucket":     {"PutDeliveryChannel", map[string]any{"DeliveryChannel": map[string]any{}}, []string{"config:PutDeliveryChannel *"}, "NoSuchBucketException"},
+		"describe channels":          {"DescribeDeliveryChannels", map[string]any{}, []string{"config:DescribeDeliveryChannels *"}, ""},
+		"describe missing channel":   {"DescribeDeliveryChannels", map[string]any{"DeliveryChannelNames": []any{"x"}}, []string{"config:DescribeDeliveryChannels *"}, "NoSuchDeliveryChannelException"},
+		"delete channel":             {"DeleteDeliveryChannel", map[string]any{"DeliveryChannelName": "default"}, []string{"config:DeleteDeliveryChannel *"}, "LastDeliveryChannelDeleteFailedException"},
+		"history":                    {"GetResourceConfigHistory", map[string]any{"resourceType": configCertificate, "resourceId": certificate}, []string{"config:GetResourceConfigHistory *"}, ""},
+		"history, unknown":           {"GetResourceConfigHistory", map[string]any{"resourceType": configCertificate, "resourceId": "x"}, []string{"config:GetResourceConfigHistory *"}, "ResourceNotDiscoveredException"},
+		"discovered":                 {"ListDiscoveredResources", map[string]any{"resourceType": configCertificate}, []string{"config:ListDiscoveredResources *"}, ""},
+		"batch get":                  {"BatchGetResourceConfig", map[string]any{"resourceKeys": []any{map[string]any{"resourceType": configCertificate, "resourceId": certificate}}}, []string{"config:BatchGetResourceConfig *"}, ""},
+		"put rule, create":           {"PutConfigRule", configRule("fresh", `{"tag1Key":"a"}`, nil), nil, ""},
+		"put rule, update":           {"PutConfigRule", map[string]any{"ConfigRule": configRule("tags", `{"tag1Key":"b"}`, nil)["ConfigRule"], "Tags": tag}, []string{"config:PutConfigRule " + rule}, ""},
+		"put rule, bad identity":     {"PutConfigRule", configRule("tags", `{"tag1Key":"b"}`, map[string]any{"ConfigRuleId": "config-rule-zzzzzz"}), []string{"config:PutConfigRule " + rulePattern}, "InvalidParameterValueException"},
+		"put rule, no name":          {"PutConfigRule", map[string]any{"ConfigRule": map[string]any{"Source": map[string]any{"Owner": "AWS", "SourceIdentifier": "REQUIRED_TAGS"}, "InputParameters": `{"tag1Key":"a"}`}}, []string{"config:PutConfigRule " + rulePattern}, "InvalidParameterValueException"},
+		"describe rules":             {"DescribeConfigRules", map[string]any{}, []string{"config:DescribeConfigRules *"}, ""},
+		"describe missing rule":      {"DescribeConfigRules", map[string]any{"ConfigRuleNames": []any{"x"}}, []string{"config:DescribeConfigRules *"}, "NoSuchConfigRuleException"},
+		"delete rule":                {"DeleteConfigRule", map[string]any{"ConfigRuleName": "tags"}, []string{"config:DeleteConfigRule " + rule}, ""},
+		"delete missing rule":        {"DeleteConfigRule", map[string]any{"ConfigRuleName": "x"}, []string{"config:DeleteConfigRule " + rulePattern}, "NoSuchConfigRuleException"},
+		"start evaluation":           {"StartConfigRulesEvaluation", map[string]any{"ConfigRuleNames": []any{"tags"}}, []string{"config:StartConfigRulesEvaluation " + rule}, ""},
+		"start evaluation, no names": {"StartConfigRulesEvaluation", map[string]any{}, []string{"config:StartConfigRulesEvaluation " + rulePattern}, "InvalidParameterValueException"},
+		"start missing evaluation":   {"StartConfigRulesEvaluation", map[string]any{"ConfigRuleNames": []any{"tags", "x"}}, []string{"config:StartConfigRulesEvaluation " + rule, "config:StartConfigRulesEvaluation " + rulePattern}, "NoSuchConfigRuleException"},
+		"evaluation status":          {"DescribeConfigRuleEvaluationStatus", map[string]any{}, []string{"config:DescribeConfigRuleEvaluationStatus *"}, ""},
+		"compliance by rule":         {"DescribeComplianceByConfigRule", map[string]any{}, []string{"config:DescribeComplianceByConfigRule *"}, ""},
+		"details by rule":            {"GetComplianceDetailsByConfigRule", map[string]any{"ConfigRuleName": "tags"}, []string{"config:GetComplianceDetailsByConfigRule " + rule}, ""},
+		"details by missing rule":    {"GetComplianceDetailsByConfigRule", map[string]any{"ConfigRuleName": "x"}, []string{"config:GetComplianceDetailsByConfigRule " + rulePattern}, "NoSuchConfigRuleException"},
+		"details by resource":        {"GetComplianceDetailsByResource", map[string]any{"ResourceType": configCertificate, "ResourceId": certificate}, []string{"config:GetComplianceDetailsByResource *"}, ""},
+		"tag recorder":               {"TagResource", map[string]any{"ResourceArn": recorder, "Tags": tag}, []string{"config:TagResource " + recorder}, ""},
+		"untag rule":                 {"UntagResource", map[string]any{"ResourceArn": rule, "TagKeys": []any{"k"}}, []string{"config:UntagResource " + rule}, ""},
+		"list rule tags":             {"ListTagsForResource", map[string]any{"ResourceArn": rule}, []string{"config:ListTagsForResource " + rule}, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			// Changes made by an allowed run are undone by copying the database back.
@@ -1132,5 +1133,55 @@ func TestConfigStartupStoresNoCatalogRow(t *testing.T) {
 	var rows int
 	if err := c.db.QueryRow(`SELECT count(*) FROM aws_catalog_resources`).Scan(&rows); err != nil || rows != 0 {
 		t.Fatalf("a fresh store holds %d catalog rows (%v)", rows, err)
+	}
+}
+
+// A StartConfigRulesEvaluation without rule names is authorized against the
+// Region's rule ARNs and refused, so it cannot take the once-per-minute slot.
+func TestConfigStartEvaluationWithoutNamesTakesNoSlot(t *testing.T) {
+	c := newConfigTest(t)
+	c.record("us-east-1", nil)
+	expect(t, c.config("PutConfigRule", configRule("tags", `{"tag1Key":"a"}`, nil)), 200, "")
+	before := c.dump()
+	expect(t, c.config("StartConfigRulesEvaluation", map[string]any{}), 400, "InvalidParameterValueException")
+	if c.dump() != before {
+		t.Fatal("a refused evaluation without names changed state")
+	}
+	expect(t, c.config("StartConfigRulesEvaluation", map[string]any{"ConfigRuleNames": []any{"tags"}}), 200, "")
+}
+
+// A generated rule ID that is already stored is refused by the catalog's
+// unique ARN with ResourceInUseException, not HTTP 500, and stores nothing.
+func TestConfigNewRuleIDCollisionIsRefused(t *testing.T) {
+	c := newConfigTest(t)
+	c.record("us-east-1", nil)
+	var before string
+	c.restart(func(_ context.Context, _, action, resource string) (string, error) {
+		if action == "config:PutConfigRule" && before == "" {
+			// Store another rule under the ARN this request was authorized for.
+			tx, err := c.db.Begin()
+			if err != nil {
+				return "", err
+			}
+			defer tx.Rollback()
+			seq, err := nextSeq(tx)
+			if err != nil {
+				return "", err
+			}
+			taken := row{Service: configModel, Region: "us-east-1", Kind: configRuleKind, ID: "config-rule-taken0", Name: "other",
+				ARN: resource, Tags: map[string]string{}, Document: map[string]any{"ConfigRuleName": "other"}, Seq: seq}
+			if err := insertRow(tx, taken); err != nil {
+				return "", err
+			}
+			if err := tx.Commit(); err != nil {
+				return "", err
+			}
+			before = c.dump()
+		}
+		return "allowed", nil
+	})
+	expect(t, c.config("PutConfigRule", configRule("fresh", `{"tag1Key":"a"}`, nil)), 400, "ResourceInUseException")
+	if before == "" || c.dump() != before {
+		t.Fatal("a colliding rule ID stored something")
 	}
 }

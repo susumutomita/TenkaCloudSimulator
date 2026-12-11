@@ -79,6 +79,7 @@ def main():
             config.put_config_rule(ConfigRule={'ConfigRuleName': 'cost-centers', 'InputParameters': json.dumps({'tag1Key': 'CostCenter', 'tag1Value': '42'}),
                                                'Source': {'Owner': 'AWS', 'SourceIdentifier': 'REQUIRED_TAGS'}})
             assert compliance(config, 'cost-centers') == {tagged: 'COMPLIANT', bare: 'NON_COMPLIANT'}
+            refused('InvalidParameterValueException', lambda: config.start_config_rules_evaluation())
             config.start_config_rules_evaluation(ConfigRuleNames=['cost-centers'])
             refused('LimitExceededException', lambda: config.start_config_rules_evaluation(ConfigRuleNames=['cost-centers']))
             refused('InvalidParameterValueException', lambda: config.put_config_rule(

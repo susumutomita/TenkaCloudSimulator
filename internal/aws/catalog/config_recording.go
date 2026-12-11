@@ -41,6 +41,10 @@ const configItemVersion = "1.3"
 
 type configKey struct{ resourceType, id string }
 
+func configNotDiscovered(key configKey) error {
+	return &fault{kind: "notfound", code: "ResourceNotDiscoveredException", message: "Resource " + key.id + " of resourceType:" + key.resourceType + " is unknown or has not been discovered."}
+}
+
 type configLive struct {
 	name, arn, document, tags, digest string
 	seq                               int64
@@ -293,13 +297,17 @@ func (q *request) configHistory() (map[string]any, error) {
 		return nil, err
 	}
 	var items []configItem
-	discovered := false
 	err = q.commit(func(tx *sql.Tx) error {
+		discovered := false
 		if err := q.configSync(tx); err != nil {
 			return err
 		}
-		if err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM aws_config_resources WHERE region=? AND resource_type=? AND resource_id=?)`, q.region, key.resourceType, key.id).Scan(&discovered); err != nil || !discovered {
+		if err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM aws_config_resources WHERE region=? AND resource_type=? AND resource_id=?)`, q.region, key.resourceType, key.id).Scan(&discovered); err != nil {
 			return err
+		}
+		if !discovered {
+			// Refused inside the transaction, so the pass above rolls back.
+			return configNotDiscovered(key)
 		}
 		// Reverse order (the default) pages downwards from the newest item.
 		query := "SELECT " + configItemColumns + " FROM aws_config_items WHERE region=? AND resource_type=? AND resource_id=? AND capture_ms>=? AND capture_ms<=?"
@@ -328,9 +336,6 @@ func (q *request) configHistory() (map[string]any, error) {
 	})
 	if err != nil {
 		return nil, err
-	}
-	if !discovered {
-		return nil, &fault{kind: "notfound", code: "ResourceNotDiscoveredException", message: "Resource " + key.id + " of resourceType:" + key.resourceType + " is unknown or has not been discovered."}
 	}
 	out := map[string]any{}
 	if len(items) > limit {

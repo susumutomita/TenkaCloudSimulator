@@ -594,6 +594,16 @@ func (q *request) configDeleteRule() (map[string]any, error) {
 
 func (q *request) configStartEvaluation() (map[string]any, error) {
 	names, _ := q.input["ConfigRuleNames"].([]any)
+	if len(names) == 0 {
+		// The model makes the list optional and does not say what AWS
+		// evaluates without it. The simulator authorizes the request against
+		// every rule ARN of the Region and then refuses it, so a caller
+		// cannot use the once-per-minute slot without naming rules.
+		if err := q.authorize(q.formatARN(configRuleResource, "*", "*", nil)); err != nil {
+			return nil, err
+		}
+		return nil, Failure("InvalidParameterValueException", "The simulator needs ConfigRuleNames: name the rules to evaluate.")
+	}
 	seen := map[string]bool{}
 	var authorized []row
 	for _, item := range names {
