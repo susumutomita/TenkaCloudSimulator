@@ -242,6 +242,10 @@ func cbSchedule(start int64, plan cbPlan) ([]cbPhaseView, bool) {
 // cbTimeline evaluates a build at now. stop is the time StopBuild was
 // accepted, or a negative number.
 func cbTimeline(start int64, plan cbPlan, timeoutMinutes, stop, now int64) cbView {
+	// A build never reads earlier than its own start: an engine clock that
+	// stepped back behind it sees the build as it was when it started, so a
+	// build that ended at its start (it takes no time) stays ended.
+	now = max(now, start)
 	schedule, failed := cbSchedule(start, plan)
 	end, cut := schedule[len(schedule)-1].end, ""
 	if deadline := start + timeoutMinutes*60000; end > deadline {

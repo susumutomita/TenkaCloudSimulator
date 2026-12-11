@@ -55103,7 +55103,7 @@
       "id": "CodeBuildBuildLifecycle",
       "model": "formal/CodeBuildBuildLifecycle.tla",
       "config": "formal/CodeBuildBuildLifecycle.cfg",
-      "bounds": "Two builds of one project with concurrentBuildLimit 1, a clock of three steps that may step back by one once, a timeout of two steps, build lengths of one to three steps, a build that fails or not, and the actions start, clock step, clock step back, stop, read and delete.",
+      "bounds": "Two builds of one project with concurrentBuildLimit 1, a clock of three steps that may step back by one once, a timeout of two steps, build lengths of zero to three steps, a build that fails or not, and the actions start, clock step, clock step back, stop, read and delete.",
       "properties": [
         "TypeOK",
         "LimitHolds",
@@ -55114,7 +55114,7 @@
         "DeletedWasComplete",
         "NumbersNeverReused"
       ],
-      "limits": "The finite model checks that the running builds of a project never exceed its limit when status is computed from a forward clock, that a build no longer runs at its timeout and reads TIMED_OUT only when it is longer than the timeout, that a status once read as final never changes while the clock moves forward and that a stop stays final even after the clock steps back, that a stop is recorded only for a running build, that only a finished build is deleted, and that a build number is never reused after a delete. After a backward clock step a build that ended on its own reads as of the earlier instant and the limit is not claimed. It abstracts the HTTP wire, SQLite, the buildspec parser and the phase transitions after a failed phase, idempotency tokens, retention, pagination, Regions and authorization, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code.",
+      "limits": "The finite model checks that the running builds of a project never exceed its limit when status is computed from a forward clock, that a build no longer runs at its timeout and reads TIMED_OUT only when it is longer than the timeout, that a status once read as final never changes while the clock moves forward and that a stop stays final even after the clock steps back, that a stop is recorded only for a running build (a build read while the clock is behind its start is read at its start, so a build that takes no time is never stopped), that only a finished build is deleted, and that a build number is never reused after a delete. After a backward clock step a build that ended on its own reads as of the earlier instant and the limit is not claimed. It abstracts the HTTP wire, SQLite, the buildspec parser and the phase transitions after a failed phase, idempotency tokens, retention, pagination, Regions and authorization, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code.",
       "source_scope": [
         "internal/aws/catalog/codebuild_builds.go",
         "internal/aws/catalog/codebuild_buildspec.go",
@@ -55215,6 +55215,17 @@
             }
           ],
           "expect_invariant": "TerminalIsFinal"
+        },
+        {
+          "id": "ReadBeforeStart",
+          "edits": [
+            {
+              "old": "ELSE IF At(b) < EndAt(b) THEN",
+              "new": "ELSE IF clock < EndAt(b) THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StopOnlyWhileRunning"
         }
       ]
     }

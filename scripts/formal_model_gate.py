@@ -9854,6 +9854,7 @@ REQUIRED_MUTANTS['CodeBuildBuildLifecycle'] = {
     'DeleteRunningBuild',
     'ReuseNumberAfterDelete',
     'StopReadBehindClock',
+    'ReadBeforeStart',
 }
 REQUIRED_SOURCE_SCOPES['CodeBuildBuildLifecycle'] = {
     'internal/aws/catalog/codebuild_builds.go',

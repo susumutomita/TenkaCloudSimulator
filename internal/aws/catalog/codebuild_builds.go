@@ -109,14 +109,14 @@ func (q *request) cbPassRole() error {
 	return q.authorizeAction("iam:PassRole", role)
 }
 
-// cbControl reports whether a text holds a control character. A buildspec
-// may hold line breaks and tabs; no other StartBuild text may.
+// cbControl reports whether a text holds a C0 or C1 control character or
+// DEL. A buildspec may hold line breaks and tabs; no other StartBuild text may.
 func cbControl(text string, buildspec bool) bool {
 	for _, r := range text {
 		if buildspec && (r == '\n' || r == '\r' || r == '\t') {
 			continue
 		}
-		if r < 0x20 || r == 0x7f {
+		if r < 0x20 || r >= 0x7f && r <= 0x9f {
 			return true
 		}
 	}
@@ -336,6 +336,9 @@ func cbFixture(project, input map[string]any) (*cbSettings, error) {
 	source, _ := project["source"].(map[string]any)
 	if dataText(source["type"]) != "NO_SOURCE" {
 		return refuse("source.type", "must be NO_SOURCE, because no source is downloaded")
+	}
+	if auth, _ := source["auth"].(map[string]any); dataText(auth["type"]) == "SECRETS_MANAGER" {
+		return refuse("source.auth", "names a Secrets Manager secret, which the simulator cannot resolve")
 	}
 	for _, member := range []string{"secondarySources", "secondarySourceVersions", "secondaryArtifacts", "sourceVersion", "vpcConfig", "fileSystemLocations"} {
 		if cbFilled(project[member]) {
@@ -565,9 +568,12 @@ func cbStopBuild(q *request) (map[string]any, error) {
 			return cbNotFound("The build %s does not exist.", id)
 		}
 		if err != nil || build.view(now).complete {
-			// A build that already ended keeps its final status.
+			// A build that already ended, or was stopped, keeps its final
+			// status whatever the engine clock reads.
 			return err
 		}
+		// A build reads as running only before its end, at an instant no
+		// earlier than its start, so the stop falls inside the build.
 		build.stop = sql.NullInt64{Int64: max(now, build.start), Valid: true}
 		return exactlyOne(tx.Exec("UPDATE aws_codebuild_builds SET stop_ms=? WHERE region=? AND id=? AND stop_ms IS NULL", build.stop.Int64, q.region, id))
 	})

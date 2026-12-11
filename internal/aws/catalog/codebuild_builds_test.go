@@ -1500,3 +1500,83 @@ func TestCodeBuildStoredProjectTimeoutDefaultsAndDamage(t *testing.T) {
 		c.start("pj", map[string]any{"timeoutInMinutesOverride": 5})
 	}
 }
+
+func TestCodeBuildZeroLengthBuildStaysEndedWhenTheClockStepsBehindItsStart(t *testing.T) {
+	c := newCBTest(t)
+	c.project("pj", cbSpec("build", "true"))
+	started := c.start("pj", nil)
+	id := str(started["id"])
+	if started["buildStatus"] != "SUCCEEDED" || started["buildComplete"] != true {
+		t.Fatalf("a build that takes no time ends at once: %v", started["buildStatus"])
+	}
+	before := c.dump()
+	c.advance(-5 * time.Second)
+	for range 2 {
+		r := c.call("StopBuild", map[string]any{"id": id})
+		expect(t, r, 200, "")
+		if got := r.body["build"].(map[string]any); got["buildStatus"] != "SUCCEEDED" || got["buildComplete"] != true || got["endTime"] != started["endTime"] {
+			t.Fatalf("StopBuild behind the start: %v %v", got["buildStatus"], got["endTime"])
+		}
+		if c.dump() != before {
+			t.Fatal("StopBuild of an ended build changed the store")
+		}
+	}
+	if got := c.get(id); got["buildStatus"] != "SUCCEEDED" || cbPhases(got) != cbPhases(started) {
+		t.Fatalf("read behind the start %v %s", got["buildStatus"], cbPhases(got))
+	}
+	// A longer build read behind its start is at its start: running, and a stop lands at the start.
+	long := str(c.start("pj", map[string]any{"buildspecOverride": cbSpec("build", "sleep 30")})["id"])
+	c.advance(-5 * time.Second)
+	if got := c.get(long); got["buildStatus"] != "IN_PROGRESS" {
+		t.Fatalf("long build %v", got["buildStatus"])
+	}
+	r := c.call("StopBuild", map[string]any{"id": long})
+	expect(t, r, 200, "")
+	if got := r.body["build"].(map[string]any); got["buildStatus"] != "STOPPED" || cbPhases(got) != "SUBMITTED=SUCCEEDED(0) INSTALL=SUCCEEDED(0) PRE_BUILD=SUCCEEDED(0) BUILD=STOPPED(0) COMPLETED" {
+		t.Fatalf("stop behind the start %v %s", got["buildStatus"], cbPhases(got))
+	}
+	expect(t, c.call("StopBuild", map[string]any{"id": long}), 200, "")
+}
+
+func TestCodeBuildStartRefusesASecretsManagerSourceCredential(t *testing.T) {
+	c := newCBTest(t)
+	expect(t, c.call("CreateProject", cbProject("pj", cbSpec("build", "true"), func(p map[string]any) {
+		p["source"].(map[string]any)["auth"] = map[string]any{"type": "SECRETS_MANAGER", "resource": "arn:aws:secretsmanager:us-east-1:000000000000:secret:token-AbCdEf"}
+	})), 200, "")
+	before := c.dump()
+	r := c.call("StartBuild", map[string]any{"projectName": "pj"})
+	expect(t, r, 400, "InvalidInputException")
+	if !strings.Contains(r.raw, "source.auth") || c.dump() != before {
+		t.Fatalf("%s", r.raw)
+	}
+	// Other source credentials have nothing to act on without a source and are echoed.
+	expect(t, c.call("UpdateProject", map[string]any{"name": "pj", "source": map[string]any{"type": "NO_SOURCE", "buildspec": cbSpec("build", "true"),
+		"auth": map[string]any{"type": "CODECONNECTIONS", "resource": "arn:aws:codeconnections:us-east-1:000000000000:connection/x"}}}), 200, "")
+	c.start("pj", nil)
+}
+
+func TestCodeBuildStartRefusesC1ControlsAndQuotedWhiteSpace(t *testing.T) {
+	c := newCBTest(t)
+	c.project("pj", cbSpec("build", "true"))
+	before := c.dump()
+	for name, input := range map[string]map[string]any{
+		"idempotencyToken":  {"idempotencyToken": "a\u0085b"},
+		"buildspecOverride": {"buildspecOverride": "version: 0.2\nphases:\n  build:\n    commands:\n      - \"true\u0085\"\n"},
+	} {
+		input["projectName"] = "pj"
+		r := c.call("StartBuild", input)
+		expect(t, r, 400, "InvalidInputException")
+		if !strings.Contains(r.raw, name+" must not contain control characters") {
+			t.Fatalf("%s: %s", name, r.raw)
+		}
+	}
+	// A tab inside a quoted command is kept by YAML and refused; YAML drops it around an unquoted one.
+	r := c.call("StartBuild", map[string]any{"projectName": "pj", "buildspecOverride": "version: 0.2\nphases:\n  build:\n    commands:\n      - \"true\t\"\n"})
+	expect(t, r, 400, "InvalidInputException")
+	if c.dump() != before {
+		t.Fatal("a refused StartBuild stored something")
+	}
+	if got := c.start("pj", map[string]any{"buildspecOverride": "version: 0.2\nphases:\n  build:\n    commands:\n      - true\t\n"}); got["buildStatus"] != "SUCCEEDED" {
+		t.Fatalf("unquoted %v", got["buildStatus"])
+	}
+}

@@ -13,7 +13,9 @@ None == MaxClock + 1
 
 EndAt(b) == start[b] + (IF dur[b] > Timeout THEN Timeout ELSE dur[b])
 Outcome(b) == IF dur[b] > Timeout THEN "TIMED_OUT" ELSE IF fail[b] # "none" THEN "FAILED" ELSE "SUCCEEDED"
-Status(b) == IF stop[b] # None THEN "STOPPED" ELSE IF clock < EndAt(b) THEN "IN_PROGRESS" ELSE Outcome(b)
+\* A build is read at its start when the clock is behind it.
+At(b) == IF clock < start[b] THEN start[b] ELSE clock
+Status(b) == IF stop[b] # None THEN "STOPPED" ELSE IF At(b) < EndAt(b) THEN "IN_PROGRESS" ELSE Outcome(b)
 Running == {b \in Builds : st[b]="live" /\ Status(b)="IN_PROGRESS"}
 
 Init == /\ clock=0 /\ back=FALSE /\ st=[b \in Builds |-> "none"] /\ start=[b \in Builds |-> 0]
@@ -31,7 +33,7 @@ Tick == /\ clock < MaxClock /\ clock'=clock+1 /\ UNCHANGED <<back,st,start,dur,f
 TickBack == /\ ~back /\ clock > 0 /\ clock'=clock-1 /\ back'=TRUE
             /\ UNCHANGED <<st,start,dur,fail,stop,seen,num,next,gone>>
 Stop(b) == /\ st[b]="live"
-           /\ stop'=IF Status(b)="IN_PROGRESS" THEN [stop EXCEPT ![b]=IF clock < start[b] THEN start[b] ELSE clock] ELSE stop
+           /\ stop'=IF Status(b)="IN_PROGRESS" THEN [stop EXCEPT ![b]=At(b)] ELSE stop
            /\ UNCHANGED <<clock,back,st,start,dur,fail,seen,num,next,gone>>
 Read(b) == /\ st[b]="live" /\ seen'=[seen EXCEPT ![b]=Status(b)]
            /\ UNCHANGED <<clock,back,st,start,dur,fail,stop,num,next,gone>>
@@ -40,7 +42,7 @@ Delete(b) == /\ st[b]="live" /\ Status(b) # "IN_PROGRESS"
              /\ UNCHANGED <<clock,back,start,dur,fail,stop,seen,num,next>>
 Next == \/ Tick \/ TickBack
         \/ \E b \in Builds : Stop(b) \/ Read(b) \/ Delete(b)
-        \/ \E b \in Builds, d \in 1..(Timeout+1), f \in Fails : Start(b,d,f)
+        \/ \E b \in Builds, d \in 0..(Timeout+1), f \in Fails : Start(b,d,f)
         \/ UNCHANGED vars
 
 TypeOK == /\ clock \in 0..MaxClock /\ back \in BOOLEAN /\ next \in 1..(Cardinality(Builds)+1)
