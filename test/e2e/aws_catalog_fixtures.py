@@ -251,6 +251,10 @@ def run_group(fixtures, owner_flags=()):
                     # Licence keys of the documented form, generated per run.
                     from evs_environment import licence_key
                     saved.update(solution_key=licence_key(), vsan_key=licence_key())
+                if model == 'socialmessaging':
+                    # Meta's embedded signup is replaced by the local fixture token.
+                    from social_messaging import fixture_values as social_values
+                    saved.update(social_values(a))
                 if model == 'managedblockchain':
                     # Generated per run so no literal password sits in the fixture.
                     saved['admin_password'] = 'Aa1' + secrets.token_hex(6)

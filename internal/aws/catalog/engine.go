@@ -123,6 +123,7 @@ type Engine struct {
 	cePageKey        [32]byte
 	waPageKey        [32]byte
 	bkPageKey        [32]byte
+	smPageKey        [32]byte
 	spCatalog        *SavingsPlansCatalog
 	spDigest         string
 	lwCatalog        *LaunchWizardCatalog
@@ -422,6 +423,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == evsModel {
 			if _, err := db.Exec(evsSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == "socialmessaging" {
+			if err := e.initSocialMessaging(db); err != nil {
 				return nil, err
 			}
 		}

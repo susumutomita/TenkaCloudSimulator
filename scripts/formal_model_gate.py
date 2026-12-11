@@ -10490,3 +10490,32 @@ REQUIRED_SOURCE_SCOPES['EVSEnvironments'] = {
     'tools/console/bundle-digests.json',
     'tools/console/bundle-inputs.json',
 }
+BASE_MODELS.add('SocialMessagingLink')
+BASE_INVARIANTS['SocialMessagingLink'] = {
+    'TypeOK',
+    'TokenSingleUse',
+    'NumberLinkedOncePerRegion',
+    'WABAQuota',
+    'PendingBound',
+    'RegionBoundToken',
+    'DeniedChangesNothing',
+}
+REQUIRED_MUTANTS['SocialMessagingLink'] = {
+    'IgnorePendingLimit',
+    'FinalizeDespiteDenial',
+    'FinalizeInAnyRegion',
+    'LinkNumberTwice',
+    'IgnoreWABAQuota',
+    'KeepTokenAfterUse',
+    'DisassociateDespiteDenial',
+}
+REQUIRED_SOURCE_SCOPES['SocialMessagingLink'] = {
+    'internal/aws/catalog/socialmessaging.go',
+    'internal/aws/catalog/socialmessaging_test.go',
+    'internal/aws/catalog/models/socialmessaging.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/services.go',
+    'internal/aws/catalog/engine.go',
+    'test/e2e/catalog_fixtures/socialmessaging.json',
+    'test/e2e/social_messaging.py',
+}
