@@ -9,6 +9,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 )
 
 // Documented Amazon Keyspaces quotas (developer guide, "Quotas for Amazon
@@ -91,27 +93,29 @@ func (q *request) keyspacesTableARN(keyspace, table string) string {
 // A word is a collection keyword only where it opens a parameter list with
 // "<"; any other word that is not a scalar type names a user-defined type,
 // so a type called list, set, map, tuple or frozen is resolved like any other.
+// Words are separated by the white space that keyspacesCQLType trims.
 func keyspacesTypeRefs(text any) []string {
 	refs := []string{}
 	value := strings.ToLower(dataText(text))
 	start := -1
-	for i := 0; i <= len(value); i++ {
-		if i < len(value) && value[i] != '<' && value[i] != '>' && value[i] != ',' && value[i] != ' ' {
+	for i := 0; i <= len(value); {
+		c, size := utf8.DecodeRuneInString(value[i:])
+		if i < len(value) && c != '<' && c != '>' && c != ',' && !unicode.IsSpace(c) {
 			if start < 0 {
 				start = i
 			}
+			i += size
 			continue
 		}
-		if start < 0 {
-			continue
+		if start >= 0 {
+			word := value[start:i]
+			start = -1
+			next := strings.TrimLeftFunc(value[i:], unicode.IsSpace)
+			if !strings.HasPrefix(next, "<") && !slices.Contains(keyspacesScalars, word) && !slices.Contains(refs, word) {
+				refs = append(refs, word)
+			}
 		}
-		word := value[start:i]
-		start = -1
-		next := strings.TrimLeft(value[i:], " ")
-		if strings.HasPrefix(next, "<") || slices.Contains(keyspacesScalars, word) || slices.Contains(refs, word) {
-			continue
-		}
-		refs = append(refs, word)
+		i += max(size, 1)
 	}
 	return refs
 }
@@ -217,8 +221,9 @@ func keyspacesNewTable(tx querier, r row) error {
 // keyspacesDepths returns, for every type of a keyspace, the number of
 // user-defined types on the longest chain of nested types that starts at it.
 // Each type is visited once, so the cost grows with the number of references,
-// not with the number of paths. A type on a cycle, which only rows stored by
-// an earlier release can form, counts as over the nesting limit.
+// not with the number of paths. A type on a cycle counts as over the nesting
+// limit. Only rows stored by an earlier release form cycles: CreateType
+// refuses a type that would close one with them.
 func keyspacesDepths(fields map[string][]string) map[string]int {
 	depths := map[string]int{}
 	visiting := map[string]bool{}
@@ -268,20 +273,29 @@ func keyspacesNewType(tx querier, r row) error {
 	for name, other := range types {
 		fields[name] = keyspacesFieldRefs(other)
 	}
-	depths := keyspacesDepths(fields)
-	for _, ref := range refs {
-		if 1+depths[ref] > keyspacesTypeNesting {
+	// An earlier release could store types that name this one before it
+	// existed. With the new type in place their chains get longer, and one
+	// that this type names in turn would become a cycle: refuse any chain the
+	// new type makes deeper than the limit, but not one that already was.
+	before := keyspacesDepths(fields)
+	fields[r.Name] = refs
+	for name, depth := range keyspacesDepths(fields) {
+		if depth > keyspacesTypeNesting && (name == r.Name || before[name] <= keyspacesTypeNesting) {
 			return keyspacesQuota("User-defined types can be nested at most %d levels deep.", keyspacesTypeNesting)
 		}
 	}
-	for _, ref := range refs {
+	for _, ref := range append(slices.Clone(refs), r.Name) {
 		parents := 0
-		for _, named := range fields {
-			if slices.Contains(named, ref) {
+		for name, named := range fields {
+			if name != r.Name && slices.Contains(named, ref) {
 				parents++
 			}
 		}
-		if parents >= keyspacesTypeParents {
+		// The new type is one more parent of each type it names.
+		if ref != r.Name {
+			parents++
+		}
+		if parents > keyspacesTypeParents {
 			return keyspacesQuota("The user-defined type %s can have at most %d direct parent types.", ref, keyspacesTypeParents)
 		}
 	}

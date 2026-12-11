@@ -1107,6 +1107,21 @@ func TestKeyspacesReadsRowsStoredByThePreviousRelease(t *testing.T) {
 	}
 }
 
+// Earlier versions changed the capacity mode without recording when, so a
+// table they changed from PROVISIONED to PAY_PER_REQUEST reports its creation
+// time, as docs/aws-keyspaces.md says.
+func TestKeyspacesEarlierCapacityChangeReportsTheCreationTime(t *testing.T) {
+	l := newKsLab(t)
+	ksLegacyRows(t, l.db)
+	inject(t, l.db, `UPDATE aws_catalog_resources SET document=json_set(document,'$.capacitySpecification',json('{"throughputMode":"PAY_PER_REQUEST"}')), generation=generation+1 WHERE kind='table'`)
+	l.restart()
+	table := l.ok("GetTable", map[string]any{"keyspaceName": "Legacy", "tableName": "orders"})
+	capacity := table["capacitySpecification"].(map[string]any)
+	if capacity["throughputMode"] != "PAY_PER_REQUEST" || capacity["lastUpdateToPayPerRequestTimestamp"] != table["creationTimestamp"] || table["creationTimestamp"] != json.Number("1793966400") {
+		t.Fatalf("legacy on-demand table %v", table)
+	}
+}
+
 func TestKeyspacesDamagedRowsAreReportedNotServed(t *testing.T) {
 	l := newKsLab(t)
 	l.shop()
@@ -1453,6 +1468,78 @@ func TestKeyspacesLegacyTypeCycles(t *testing.T) {
 	l.ok("DeleteType", map[string]any{"keyspaceName": "old", "typeName": "me"})
 	expect(t, l.call("DeleteType", map[string]any{"keyspaceName": "old", "typeName": "a"}), 400, "ConflictException")
 	l.ok("DeleteKeyspace", map[string]any{"keyspaceName": "old"})
+}
+
+// An earlier release could store a type that names a type which was never
+// created. Creating that type later counts the stored row: it may not close a
+// cycle, make the stored chain deeper than 8 levels, or give the new type more
+// than 10 direct parents.
+func TestKeyspacesCreateTypeCountsStoredTypesThatAlreadyNameIt(t *testing.T) {
+	l := newKsLab(t)
+	l.ok("CreateKeyspace", map[string]any{"keyspaceName": "old"})
+	ks := "arn:aws:cassandra:us-east-1:000000000000:/keyspace/old/"
+	insert := "INSERT INTO aws_catalog_resources(service,region,kind,parent,id,name,arn,document,tags,seq,generation) VALUES('keyspaces','us-east-1','type','old',"
+	udt := func(name, field string, seq int) string {
+		return fmt.Sprintf(`%s'%s','%s','%stype/%s','{"fieldDefinitions":[{"name":"f","type":"%s"}],"keyspaceName":"old","typeName":"%s","status":"ACTIVE"}','{}',%d,1)`, insert, name, name, ks, name, field, name, seq)
+	}
+	// p names the missing q; c1 to c8 are a chain whose last type names the
+	// missing deep; eleven types name the missing popular, ten the missing ten.
+	statements := []string{udt("p", "frozen<q>", 10)}
+	for i := 1; i <= 8; i++ {
+		next := fmt.Sprintf("frozen<c%d>", i+1)
+		if i == 8 {
+			next = "frozen<deep>"
+		}
+		statements = append(statements, udt(fmt.Sprintf("c%d", i), next, 10+i))
+	}
+	for i := range 11 {
+		statements = append(statements, udt(fmt.Sprintf("fan%d", i), "frozen<popular>", 20+i))
+	}
+	for i := range 10 {
+		statements = append(statements, udt(fmt.Sprintf("ten%d", i), "frozen<ten>", 40+i))
+	}
+	inject(t, l.db, append(statements, `UPDATE aws_catalog_sequence SET next=60 WHERE id=1`)...)
+	l.restart()
+	before := l.state()
+	// q naming p would close the cycle p -> q -> p.
+	expect(t, l.udt("old", "q", ksColumn("f", "frozen<p>")), 400, "ServiceQuotaExceededException")
+	// deep would be the ninth level under c1.
+	expect(t, l.udt("old", "deep", ksColumn("f", "int")), 400, "ServiceQuotaExceededException")
+	// popular would have eleven direct parents.
+	expect(t, l.udt("old", "popular", ksColumn("f", "int")), 400, "ServiceQuotaExceededException")
+	if l.state() != before {
+		t.Fatal("a refused type was stored")
+	}
+	// Within the limits the stored rows simply resolve.
+	expect(t, l.udt("old", "q", ksColumn("f", "int")), 200, "")
+	expect(t, l.udt("old", "ten", ksColumn("f", "int")), 200, "")
+	got := l.ok("GetType", map[string]any{"keyspaceName": "old", "typeName": "q"})
+	if !slices.Equal(ksNames(got["directParentTypes"]), []string{"p"}) {
+		t.Fatalf("q %v", got)
+	}
+	expect(t, l.call("DeleteType", map[string]any{"keyspaceName": "old", "typeName": "q"}), 400, "ConflictException")
+	l.ok("DeleteType", map[string]any{"keyspaceName": "old", "typeName": "p"})
+	l.ok("DeleteType", map[string]any{"keyspaceName": "old", "typeName": "q"})
+}
+
+// The type check accepts white space around the words of a CQL type, as CQL
+// does: tabs and line breaks separate words like spaces, and a collection
+// keyword may be followed by white space before "<". The references a column
+// or field makes are read the same way.
+func TestKeyspacesTypeReferencesReadWhiteSpaceLikeTheTypeCheck(t *testing.T) {
+	l := newKsLab(t)
+	l.ok("CreateKeyspace", map[string]any{"keyspaceName": "ws"})
+	expect(t, l.udt("ws", "a", ksColumn("f", "int")), 200, "")
+	kinds := []string{"frozen <a>", "map <text, frozen <a>>", "frozen<\ta>", "list<frozen<\na>>", "frozen<a\r>", "set\t<frozen<a>>"}
+	for i, kind := range kinds {
+		expect(t, l.table("ws", fmt.Sprintf("t%d", i), ksColumn("c", kind)), 200, "")
+	}
+	expect(t, l.udt("ws", "b", ksColumn("f", "frozen <\ta>")), 200, "")
+	got := l.ok("GetType", map[string]any{"keyspaceName": "ws", "typeName": "a"})
+	if tables := ksNames(got["directReferringTables"]); len(tables) != len(kinds) || !slices.Equal(ksNames(got["directParentTypes"]), []string{"b"}) {
+		t.Fatalf("a %v", got)
+	}
+	expect(t, l.call("DeleteType", map[string]any{"keyspaceName": "ws", "typeName": "a"}), 400, "ConflictException")
 }
 
 // Column and field names are refused when empty or carrying a control

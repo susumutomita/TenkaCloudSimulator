@@ -100,10 +100,15 @@ export function nextFeedback(current, form, outcome) {
   return next;
 }
 
-// The details to load again after a column was added: the table, and the
-// selected type of the same keyspace, whose "used by tables" may have changed.
-export function reloadAfterColumn(input, keyspaceName, typeName) {
-  const keys = [input.keyspaceName + '/' + input.tableName];
-  if (typeName && keyspaceName === input.keyspaceName) keys.push(input.keyspaceName + '/' + typeName);
-  return keys;
+// The details to load again once a column was added, for the selection on
+// screen when UpdateTable answered: the table, if it is still selected, and the
+// selected type of that keyspace, whose "used by tables" may have changed. A
+// keyspace, table or type chosen while UpdateTable ran loads its own detail, and
+// reloading what was selected at the click would replace it. '' loads nothing.
+export function reloadAfterColumn(input, selection) {
+  const same = selection?.keyspace === input.keyspaceName;
+  return {
+    table: same && selection.table === input.tableName ? input.keyspaceName + '/' + input.tableName : '',
+    type: same && selection.type ? input.keyspaceName + '/' + selection.type : '',
+  };
 }

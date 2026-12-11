@@ -33,6 +33,8 @@ export default function KeyspacesSchema({region,request,onPending}) {
   const [column,setColumn] = useState({name:'',type:''});
   const [feedback,setFeedback] = useState({});
   const [busy,setBusy] = useState(false);
+  // The selection as chosen, read when a write answers rather than at the click.
+  const selected = useRef({keyspace:'',table:'',type:''});
   const call = useCallback(async (operation,input,signal)=>{
     const response = await request('/',{method:'POST',signal,redirect:'error',
       headers:{'Content-Type':'application/x-amz-json-1.0','X-Simulator-Region':region,'X-Amz-Target':targetFor(operation)},
@@ -49,11 +51,12 @@ export default function KeyspacesSchema({region,request,onPending}) {
   const [typeDetail,loadType] = useSelection((key,signal)=>{const [keyspaceName,typeName]=key.split('/');return call('GetType',{keyspaceName,typeName},signal);});
   useEffect(()=>{loadKeyspaces('all');},[loadKeyspaces,call]);
   function chooseKeyspace(next) {
+    selected.current = {keyspace:next,table:'',type:''};
     setKeyspace(next);setTable('');setType('');setColumn({name:'',type:''});setFeedback(current=>nextFeedback(current,'column',null));
     loadTables(next);loadTypes(next);loadTable('');loadType('');
   }
-  function chooseTable(next) {setTable(next);setColumn({name:'',type:''});setFeedback(current=>nextFeedback(current,'column',null));loadTable(next?keyspace+'/'+next:'');}
-  function chooseType(next) {setType(next);loadType(next?keyspace+'/'+next:'');}
+  function chooseTable(next) {selected.current = {...selected.current,table:next};setTable(next);setColumn({name:'',type:''});setFeedback(current=>nextFeedback(current,'column',null));loadTable(next?keyspace+'/'+next:'');}
+  function chooseType(next) {selected.current = {...selected.current,type:next};setType(next);loadType(next?keyspace+'/'+next:'');}
   useEffect(()=>{chooseKeyspace('');},[region]);
   // Each form reports its own outcome: a later success elsewhere leaves an earlier failure on screen.
   async function run(form,label,action) {
@@ -102,7 +105,8 @@ export default function KeyspacesSchema({region,request,onPending}) {
           <FormField label={t('New column name','新しい列名')}><Input value={column.name} disabled={busy} onChange={({detail})=>setColumn(c=>({...c,name:detail.value}))}/></FormField>
           <FormField label={t('CQL type','CQL 型')}><Input value={column.type} disabled={busy} onChange={({detail})=>setColumn(c=>({...c,type:detail.value}))}/></FormField>
           <Button disabled={busy||!addition} onClick={()=>run('column',t('Column added','列を追加しました'),async()=>{
-            await call('UpdateTable',addition);setColumn({name:'',type:''});const [tableKey,typeKey]=reloadAfterColumn(addition,keyspace,type);await Promise.all([loadTable(tableKey),typeKey&&loadType(typeKey)]);})}>{t('Add column','列を追加')}</Button>
+            await call('UpdateTable',addition);const reload=reloadAfterColumn(addition,selected.current);if(reload.table) setColumn({name:'',type:''});
+            await Promise.all([reload.table&&loadTable(reload.table),reload.type&&loadType(reload.type)]);})}>{t('Add column','列を追加')}</Button>
         </SpaceBetween>}
         {feedback.column&&<Alert type={feedback.column.type}>{feedback.column.message}</Alert>}
         {failure(types)}{truncated(types)}

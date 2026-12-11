@@ -131,7 +131,17 @@ test('a later success in one form leaves the earlier failure of another form on 
 
 test('adding a column reloads the table and the selected type of the same keyspace only', () => {
   const input = {keyspaceName: 'shop', tableName: 'orders', addColumns: [{name: 'c', type: 'frozen<address>'}]};
-  assert.deepEqual(reloadAfterColumn(input, 'shop', 'address'), ['shop/orders', 'shop/address']);
-  assert.deepEqual(reloadAfterColumn(input, 'shop', ''), ['shop/orders']);
-  assert.deepEqual(reloadAfterColumn(input, 'other', 'address'), ['shop/orders']);
+  assert.deepEqual(reloadAfterColumn(input, {keyspace: 'shop', table: 'orders', type: 'address'}), {table: 'shop/orders', type: 'shop/address'});
+  assert.deepEqual(reloadAfterColumn(input, {keyspace: 'shop', table: 'orders', type: ''}), {table: 'shop/orders', type: ''});
+});
+
+test('a selection changed while UpdateTable ran is not replaced by the one selected at the click', () => {
+  const input = {keyspaceName: 'shop', tableName: 'orders', addColumns: [{name: 'c', type: 'frozen<address>'}]};
+  // Another type of the same keyspace: that type is reloaded, not address.
+  assert.deepEqual(reloadAfterColumn(input, {keyspace: 'shop', table: 'orders', type: 'person'}), {table: 'shop/orders', type: 'shop/person'});
+  // Another table: neither the old table nor its form is touched.
+  assert.deepEqual(reloadAfterColumn(input, {keyspace: 'shop', table: 'items', type: 'address'}), {table: '', type: 'shop/address'});
+  // Another keyspace, or nothing selected: nothing of shop is loaded.
+  assert.deepEqual(reloadAfterColumn(input, {keyspace: 'other', table: 'orders', type: 'address'}), {table: '', type: ''});
+  assert.deepEqual(reloadAfterColumn(input, {keyspace: '', table: '', type: ''}), {table: '', type: ''});
 });
