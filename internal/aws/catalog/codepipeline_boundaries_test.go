@@ -356,6 +356,9 @@ func TestCodePipelineAuthorizationPrecedesDisclosureAndMutation(t *testing.T) {
 		}},
 		"UpdatePipeline":      {"codepipeline:UpdatePipeline", func(name string) reply { return e.cp("UpdatePipeline", map[string]any{"pipeline": cpDirect(name)}) }},
 		"UpdatePipeline role": {"iam:PassRole", func(name string) reply { return e.cp("UpdatePipeline", map[string]any{"pipeline": cpDirect(name)}) }},
+		"UpdatePipeline stack role": {"iam:PassRole arn:aws:iam::000000000000:role/cfn", func(name string) reply {
+			return e.cp("UpdatePipeline", map[string]any{"pipeline": func() map[string]any { p := withCFN; p["name"] = name; return p }()})
+		}},
 		"UpdatePipeline connection": {"codestar-connections:PassConnection", func(name string) reply {
 			return e.cp("UpdatePipeline", map[string]any{"pipeline": func() map[string]any { p := withCFN; p["name"] = name; return p }()})
 		}},
@@ -917,4 +920,111 @@ func TestCodePipelineTagsFollowTheDocumentedCharacterRules(t *testing.T) {
 		t.Fatalf("tags %d, before the refusals %d", got, stored)
 	}
 	e.refused(e.cp("GetPipeline", map[string]any{"name": "never"}), 400, "PipelineNotFoundException")
+}
+
+func TestCodePipelineRefusesObjectKeysAndTextTheLocalStoresCannotHold(t *testing.T) {
+	e := newCPEnv(t)
+	withKeys := func(name, sourceKey, deployKey string, more func(p map[string]any)) map[string]any {
+		return cpDeclaration(name, func(p map[string]any) {
+			p["stages"].([]any)[0].(map[string]any)["actions"].([]any)[0].(map[string]any)["configuration"].(map[string]any)["S3ObjectKey"] = sourceKey
+			p["stages"].([]any)[2].(map[string]any)["actions"].([]any)[0].(map[string]any)["configuration"].(map[string]any)["ObjectKey"] = deployKey
+			if more != nil {
+				more(p)
+			}
+		})
+	}
+	// 341 three-byte characters and one byte are exactly 1,024 bytes.
+	longest := strings.Repeat("\u3042", 341) + "a"
+	e.object("us-east-1", "source", longest, "v1", "long key")
+	e.create(withKeys("longest", longest, longest, nil))
+	if id := e.start("longest"); e.status("longest", id) != "InProgress" {
+		t.Fatal("a 1,024-byte key must run")
+	}
+	e.ok(e.answer("longest", e.token("longest"), "Approved"))
+	if e.stored("site", longest) != "long key" {
+		t.Fatal("the 1,024-byte destination key was not written")
+	}
+	before := e.tables()
+	for name, declaration := range map[string]map[string]any{
+		"deploy key of 1,025 bytes":      withKeys("bad", "app.zip", longest+"b", nil),
+		"deploy key of 3,000 bytes":      withKeys("bad", "app.zip", strings.Repeat("\u3042", 1000), nil),
+		"deploy key with NUL":            withKeys("bad", "app.zip", "a\x00b", nil),
+		"deploy key with a line break":   withKeys("bad", "app.zip", "x\ny\x01", nil),
+		"deploy key with a noncharacter": withKeys("bad", "app.zip", "a\uffffb", nil),
+		"source key of 1,025 bytes":      withKeys("bad", longest+"b", "live/app.zip", nil),
+		"source key with a tab":          withKeys("bad", "a\tb", "live/app.zip", nil),
+		"configuration value with NUL": withKeys("bad", "app.zip", "live/app.zip", func(p map[string]any) {
+			p["stages"].([]any)[1].(map[string]any)["actions"].([]any)[0].(map[string]any)["configuration"] = map[string]any{"CustomData": "look\x00here"}
+		}),
+		"configuration key with a control character": withKeys("bad", "app.zip", "live/app.zip", func(p map[string]any) {
+			p["stages"].([]any)[1].(map[string]any)["actions"].([]any)[0].(map[string]any)["configuration"] = map[string]any{"Custom\x07Data": "x"}
+		}),
+	} {
+		e.refused(e.cp("CreatePipeline", map[string]any{"pipeline": declaration}), 400, "InvalidActionDeclarationException")
+		declaration["name"] = "longest"
+		if r := e.cp("UpdatePipeline", map[string]any{"pipeline": declaration}); r.status != 400 || r.code() != "InvalidActionDeclarationException" {
+			t.Fatalf("%s on update: %d %s", name, r.status, r.raw)
+		}
+	}
+	// A key of another provider is that provider's business, and DEL is a
+	// character the S3 store accepts.
+	e.ok(e.cp("CreatePipeline", map[string]any{"pipeline": withKeys("del", "app.zip", "a\x7fb", nil)}))
+	e.ok(e.cp("DeletePipeline", map[string]any{"name": "del"}))
+	if e.tables() != before {
+		t.Fatal("a refused declaration changed state")
+	}
+	// A row of the earlier release can hold such a key: it is refused when started.
+	for column, key := range map[string]string{"ObjectKey": "a\\u0000b", "S3ObjectKey": strings.Repeat("\u3042", 400)} {
+		stage := map[string]int{"S3ObjectKey": 0, "ObjectKey": 2}[column]
+		inject(t, e.h.db, fmt.Sprintf(`UPDATE aws_catalog_resources SET document=json_set(document,'$.stages[%d].actions[0].configuration.%s',json('"%s"')) WHERE name='longest'`, stage, column, key))
+		before = e.tables()
+		r := e.cp("StartPipelineExecution", map[string]any{"name": "longest"})
+		if r.status != 400 || r.code() != "ValidationException" || !strings.Contains(r.raw, column+" of action") || e.tables() != before {
+			t.Fatalf("%s: %d %s", column, r.status, r.raw)
+		}
+		inject(t, e.h.db, fmt.Sprintf(`UPDATE aws_catalog_resources SET document=json_set(document,'$.stages[%d].actions[0].configuration.%s','app.zip') WHERE name='longest'`, stage, column))
+	}
+	// Free text of the history: the stop reason and the approval summary.
+	e.create(cpDeclaration("text", nil))
+	id := e.start("text")
+	token := e.token("text")
+	before = e.tables()
+	e.refused(e.cp("StopPipelineExecution", map[string]any{"pipelineName": "text", "pipelineExecutionId": id, "reason": "x\x00y\x07"}), 400, "ValidationException")
+	e.refused(e.cp("PutApprovalResult", map[string]any{"pipelineName": "text", "stageName": "Gate", "actionName": "Review", "token": token,
+		"result": map[string]any{"summary": "a\x00b", "status": "Approved"}}), 400, "ValidationException")
+	if e.tables() != before {
+		t.Fatal("refused text changed state")
+	}
+	e.ok(e.cp("PutApprovalResult", map[string]any{"pipelineName": "text", "stageName": "Gate", "actionName": "Review", "token": token,
+		"result": map[string]any{"summary": "\u627f\u8a8d ok", "status": "Approved"}}))
+	// One request names a tag key once.
+	arn := "arn:aws:codepipeline:us-east-1:000000000000:text"
+	twice := []any{map[string]any{"key": "team", "value": "a"}, map[string]any{"key": "team", "value": "b"}}
+	e.refused(e.cp("TagResource", map[string]any{"resourceArn": arn, "tags": twice}), 400, "InvalidTagsException")
+	e.refused(e.cp("CreatePipeline", map[string]any{"pipeline": cpDirect("twice"), "tags": twice}), 400, "InvalidTagsException")
+	if tags := e.ok(e.cp("ListTagsForResource", map[string]any{"resourceArn": arn}))["tags"].([]any); len(tags) != 0 {
+		t.Fatalf("tags %v", tags)
+	}
+}
+
+// The store's own rule is the last guard: a key it refuses fails the action
+// and writes nothing.
+func TestCodePipelineActionFailsWhenTheStoreRefusesTheKey(t *testing.T) {
+	e := newCPEnv(t)
+	e.object("us-east-1", "site", "live/app.zip", "old", "previous release")
+	e.create(cpDirect("k"))
+	bridge := e.h.engine.cfg.CodePipelineS3
+	write := bridge.Write
+	bridge.Write = func(ctx context.Context, tx *sql.Tx, region, bucket, key string, data []byte) error {
+		if bucket == "site" {
+			return ErrCodePipelineKeyInvalid
+		}
+		return write(ctx, tx, region, bucket, key, data)
+	}
+	id := e.start("k")
+	details := e.action("k", "Release", "Publish")["errorDetails"].(map[string]any)
+	if e.status("k", id) != "Failed" || details["code"] != "ConfigurationError" || !strings.Contains(fmt.Sprint(details["message"]), "not printable UTF-8 of at most 1024 bytes") ||
+		e.stored("site", "live/app.zip") != "previous release" {
+		t.Fatalf("%s %v", e.status("k", id), details)
+	}
 }

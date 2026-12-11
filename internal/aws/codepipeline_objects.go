@@ -70,6 +70,11 @@ var LocalCodePipelineS3 = &catalog.CodePipelineObjects{
 		return catalog.CodePipelineObject{Data: v.Data, VersionID: v.ID, ETag: v.ETag, Modified: v.Modified}, nil
 	},
 	Write: func(ctx context.Context, tx *sql.Tx, region, bucket, key string, data []byte) error {
+		// The same rule as a native PutObject, so every stored object can be
+		// read and deleted through S3.
+		if key == "" || len(key) > 1024 || !validText(key) {
+			return catalog.ErrCodePipelineKeyInvalid
+		}
 		q := &s3RequestTx{Tx: tx, context: ctx}
 		if err := codePipelineBucket(q, region, bucket); err != nil {
 			return err

@@ -30,7 +30,8 @@ type CodePipelineObjects struct {
 	Versioned func(ctx context.Context, tx *sql.Tx, region, bucket string) (bool, error)
 	// Read returns the current version of one object.
 	Read func(ctx context.Context, tx *sql.Tx, region, bucket, key string) (CodePipelineObject, error)
-	// Write stores one object as the service does for a PutObject request.
+	// Write stores one object under the native object-key rules, or returns
+	// ErrCodePipelineKeyInvalid without writing.
 	Write func(ctx context.Context, tx *sql.Tx, region, bucket, key string, data []byte) error
 }
 
@@ -40,6 +41,7 @@ var (
 	ErrCodePipelineBucketMissing = errors.New("the S3 bucket does not exist in this Region")
 	ErrCodePipelineObjectMissing = errors.New("the S3 object does not exist")
 	ErrCodePipelineStoreFull     = errors.New("the local S3 store refused the object write")
+	ErrCodePipelineKeyInvalid    = errors.New("the object key is not printable UTF-8 of at most 1024 bytes")
 )
 
 // Past declarations, executions, the stages they entered and the actions they
@@ -102,12 +104,12 @@ var codePipeline = &Service{
 		{Name: "ListPipelines", Kind: List, Resource: "pipeline"},
 		{Name: "DeletePipeline", Kind: Delete, Resource: "pipeline", Lookup: "name"},
 		{Name: "StartPipelineExecution", Kind: Native, Check: cpStartInput, Handle: cpStart},
-		{Name: "StopPipelineExecution", Kind: Native, Handle: cpStop},
+		{Name: "StopPipelineExecution", Kind: Native, Check: cpStopInput, Handle: cpStop},
 		{Name: "GetPipelineExecution", Kind: Native, Handle: cpGetExecution},
 		{Name: "ListPipelineExecutions", Kind: Native, Handle: cpListExecutions},
 		{Name: "GetPipelineState", Kind: Native, Handle: cpState},
 		{Name: "ListActionExecutions", Kind: Native, Check: cpActionFilter, Handle: cpListActions},
-		{Name: "PutApprovalResult", Kind: Native, Handle: cpApprove},
+		{Name: "PutApprovalResult", Kind: Native, Check: cpApprovalInput, Handle: cpApprove},
 		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn", Check: cpTags},
 		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn"},
@@ -118,7 +120,7 @@ var codePipeline = &Service{
 		"An S3 source action copies the current version of the object from a versioned bucket of the Region into the artifact bucket; an S3 deploy action copies that stored artifact to BucketName and ObjectKey. Both act as the pipeline role: it must exist in the local IAM store, trust codepipeline.amazonaws.com, and its policy must allow s3:GetBucketVersioning, s3:GetObject and s3:GetObjectVersion on the source, s3:PutObject and s3:GetObject on the artifact, and s3:PutObject on the destination. A missing permission, bucket, object or versioning setting fails the action and the execution; errorDetails codes are simulator choices from the FailureType values.",
 		"Actions of one runOrder run together and the next runOrder starts when all succeeded. A stage holds one execution at a time; in SUPERSEDED mode the newest waiting execution replaces older waiting ones, in QUEUED mode they enter in start order and the 51st unfinished execution is refused with ConcurrentPipelineExecutionsLimitExceededException. A manual approval waits for PutApprovalResult and fails when its timeout (timeoutInMinutes, 7 days by default) has passed on the engine clock, evaluated by the next request for that pipeline. StopPipelineExecution waits for open approvals or, with abandon, marks them Abandoned. UpdatePipeline cancels waiting executions at once and an execution inside a stage after its open approvals complete.",
 		"GetPipelineState, GetPipelineExecution, ListPipelineExecutions and ListActionExecutions read the same rows. Finished executions leave the history 12 months after their start time; the simulator also keeps at most 1,000 finished executions per pipeline. currentRevision, entityUrl, revisionUrl, revisionSummary and externalExecutionId are never returned, and the latestInPipelineExecution filter is refused with ValidationException.",
-		"Tag keys and values follow the documented rule: letters, numbers, spaces and + - = . _ : / @, not beginning with aws: and not ending with a space; a violation is InvalidTagsException. Stage transitions, retries, rollbacks, condition overrides, jobs, webhooks, custom action types, action and rule type listings, rule executions, deploy targets and PutActionRevision return UnknownOperationException with HTTP 501.",
+		"Tag keys and values follow the documented rule: letters, numbers, spaces and + - = . _ : / @, not beginning with aws:, not ending with a space, and each key once in a request; a violation is InvalidTagsException. Action configuration text, the stop reason and the approval summary must not contain control characters, and an S3 object key is printable UTF-8 of at most 1,024 bytes as in the local S3 store (InvalidActionDeclarationException on a declaration, ValidationException elsewhere). Stage transitions, retries, rollbacks, condition overrides, jobs, webhooks, custom action types, action and rule type listings, rule executions, deploy targets and PutActionRevision return UnknownOperationException with HTTP 501.",
 	},
 }
 
@@ -169,8 +171,48 @@ func codePipelineDeclaration(input map[string]any) error {
 			if actionNames[actionName] {
 				return Failure("InvalidActionDeclarationException", "Action names must be unique within a stage.")
 			}
+			for key, value := range cpObject(action["configuration"]) {
+				text := cpText(value)
+				if !cpPrintable(key) || !cpPrintable(text) {
+					return Failure("InvalidActionDeclarationException", "Action configuration keys and values must not contain control characters.")
+				}
+				if typeID["provider"] == "S3" && (key == "S3ObjectKey" || key == "ObjectKey") && !cpObjectKey(text) {
+					return Failure("InvalidActionDeclarationException", "An S3 object key is printable UTF-8 of at most 1024 bytes.")
+				}
+			}
 			actionNames[actionName] = true
 		}
+	}
+	return nil
+}
+
+// cpPrintable is the text rule of the local S3 store for decoded request
+// text, which is always valid UTF-8: no character below U+0020 and neither
+// noncharacter U+FFFE nor U+FFFF.
+func cpPrintable(text string) bool {
+	for _, r := range text {
+		if r < 32 || r == 0xfffe || r == 0xffff {
+			return false
+		}
+	}
+	return true
+}
+
+// cpObjectKey is the rule of the local S3 store for an object key.
+func cpObjectKey(key string) bool { return key != "" && len(key) <= 1024 && cpPrintable(key) }
+
+// cpStopInput and cpApprovalInput refuse control characters in the free text
+// that the history returns.
+func cpStopInput(input map[string]any) error {
+	if !cpPrintable(cpText(input["reason"])) {
+		return invalid("reason must not contain control characters.")
+	}
+	return nil
+}
+
+func cpApprovalInput(input map[string]any) error {
+	if !cpPrintable(cpText(cpObject(input["result"])["summary"])) {
+		return invalid("result.summary must not contain control characters.")
 	}
 	return nil
 }
@@ -192,8 +234,13 @@ func cpTagText(text string) bool {
 
 // cpTags checks the tags of CreatePipeline and TagResource.
 func cpTags(input map[string]any) error {
+	seen := map[string]bool{}
 	for _, item := range cpList(input["tags"]) {
 		tag := cpObject(item)
+		if seen[cpText(tag["key"])] {
+			return Failure("InvalidTagsException", "Tag keys must be unique within a request.")
+		}
+		seen[cpText(tag["key"])] = true
 		if !cpTagText(cpText(tag["key"])) || !cpTagText(cpText(tag["value"])) {
 			return Failure("InvalidTagsException", "Tag keys and values hold letters, numbers, spaces and + - = . _ : / @, do not begin with aws: and do not end with a space.")
 		}

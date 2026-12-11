@@ -135,6 +135,9 @@ func cpPlanOf(doc map[string]any, region string) (*cpPlan, error) {
 				if a.config["S3Bucket"] == "" || a.config["S3ObjectKey"] == "" || override != "" && override != "true" && override != "false" {
 					return refuse("source action %s needs S3Bucket and S3ObjectKey, and AllowOverrideForS3ObjectKey is true or false.", a.name)
 				}
+				if !cpObjectKey(a.config["S3ObjectKey"]) {
+					return refuse("S3ObjectKey of action %s is not printable UTF-8 of at most 1024 bytes.", a.name)
+				}
 				if a.config["PollForSourceChanges"] != "false" {
 					return refuse("source action %s must set PollForSourceChanges to false, because the simulator never polls for source changes.", a.name)
 				}
@@ -142,6 +145,9 @@ func cpPlanOf(doc map[string]any, region string) (*cpPlan, error) {
 				inputs, unknown = 1, cpOnlyKeys(a.config, "BucketName", "Extract", "ObjectKey")
 				if a.config["BucketName"] == "" || a.config["Extract"] != "false" || a.config["ObjectKey"] == "" {
 					return refuse("deploy action %s needs BucketName, Extract false and ObjectKey; extraction is not simulated.", a.name)
+				}
+				if !cpObjectKey(a.config["ObjectKey"]) {
+					return refuse("ObjectKey of action %s is not printable UTF-8 of at most 1024 bytes.", a.name)
 				}
 			default:
 				a.timeout, unknown = cpApprovalDefaultMin, cpOnlyKeys(a.config, "CustomData", "ExternalEntityLink")
@@ -579,6 +585,9 @@ func (q *request) cpWrite(tx *sql.Tx, bucket, key string, data []byte) (*cpResul
 	switch {
 	case errors.Is(err, ErrCodePipelineBucketMissing):
 		result := cpFailed("ConfigurationError", "The bucket %s does not exist in this Region.", bucket)
+		failed = &result
+	case errors.Is(err, ErrCodePipelineKeyInvalid):
+		result := cpFailed("ConfigurationError", "The object key for bucket %s is not printable UTF-8 of at most 1024 bytes.", bucket)
 		failed = &result
 	case errors.Is(err, ErrCodePipelineStoreFull):
 		result := cpFailed("JobFailed", "The local S3 store refused the object %s in bucket %s.", key, bucket)

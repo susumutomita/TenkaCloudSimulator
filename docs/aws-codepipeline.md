@@ -16,21 +16,21 @@ No other page was read. Where a rule below does not come from one of these, it i
 
 | Operation | IAM action and resource | What it does |
 | --- | --- | --- |
-| CreatePipeline | `codepipeline:CreatePipeline` on the pipeline ARN; `iam:PassRole` on `roleArn` and on the `RoleArn` of a CloudFormation action; `codestar-connections:PassConnection` on the `ConnectionArn` of a `CodeStarSourceConnection` action; `codepipeline:TagResource` when tags are sent | Stores the declaration as version 1 |
-| UpdatePipeline | `codepipeline:UpdatePipeline`, `iam:PassRole` and `codestar-connections:PassConnection` as above | Replaces the declaration, adds 1 to the version, cancels executions |
-| GetPipeline | `codepipeline:GetPipeline` on the pipeline ARN | Current or earlier version, with `metadata` (`pipelineArn`, `created`, `updated`) |
-| ListPipelines | `codepipeline:ListPipelines` on `*` | Name, version, type, mode and dates |
-| DeletePipeline | `codepipeline:DeletePipeline` on the pipeline ARN | Removes the pipeline, its versions and its history |
-| StartPipelineExecution | `codepipeline:StartPipelineExecution` on the pipeline ARN | Starts an execution of the current version |
-| StopPipelineExecution | `codepipeline:StopPipelineExecution` on the pipeline ARN | Stop and wait, or stop and abandon |
-| GetPipelineExecution | `codepipeline:GetPipelineExecution` on the pipeline ARN | Status, version, artifact revisions, trigger |
-| ListPipelineExecutions | `codepipeline:ListPipelineExecutions` on the pipeline ARN | History, newest first |
-| GetPipelineState | `codepipeline:GetPipelineState` on the pipeline ARN | Latest and inbound execution of each stage, latest run of each action |
-| ListActionExecutions | `codepipeline:ListActionExecutions` on the pipeline ARN | Action runs with input, output artifacts and variables |
-| PutApprovalResult | `codepipeline:PutApprovalResult` on `<pipeline ARN>/<stage>/<action>` | Approves or rejects an open approval |
-| TagResource, UntagResource, ListTagsForResource | the action of the same name on the pipeline ARN | Pipeline tags |
+| [CreatePipeline](https://docs.aws.amazon.com/codepipeline/latest/APIReference/API_CreatePipeline.html) | `codepipeline:CreatePipeline` on the pipeline ARN; `iam:PassRole` on `roleArn` and on the `RoleArn` of a CloudFormation action; `codestar-connections:PassConnection` on the `ConnectionArn` of a `CodeStarSourceConnection` action; `codepipeline:TagResource` when tags are sent | Stores the declaration as version 1 |
+| [UpdatePipeline](https://docs.aws.amazon.com/codepipeline/latest/APIReference/API_UpdatePipeline.html) | `codepipeline:UpdatePipeline`, `iam:PassRole` and `codestar-connections:PassConnection` as above | Replaces the declaration, adds 1 to the version, cancels executions |
+| [GetPipeline](https://docs.aws.amazon.com/codepipeline/latest/APIReference/API_GetPipeline.html) | `codepipeline:GetPipeline` on the pipeline ARN | Current or earlier version, with `metadata` (`pipelineArn`, `created`, `updated`) |
+| [ListPipelines](https://docs.aws.amazon.com/codepipeline/latest/APIReference/API_ListPipelines.html) | `codepipeline:ListPipelines` on `*` | Name, version, type, mode and dates |
+| [DeletePipeline](https://docs.aws.amazon.com/codepipeline/latest/APIReference/API_DeletePipeline.html) | `codepipeline:DeletePipeline` on the pipeline ARN | Removes the pipeline, its versions and its history |
+| [StartPipelineExecution](https://docs.aws.amazon.com/codepipeline/latest/APIReference/API_StartPipelineExecution.html) | `codepipeline:StartPipelineExecution` on the pipeline ARN | Starts an execution of the current version |
+| [StopPipelineExecution](https://docs.aws.amazon.com/codepipeline/latest/APIReference/API_StopPipelineExecution.html) | `codepipeline:StopPipelineExecution` on the pipeline ARN | Stop and wait, or stop and abandon |
+| [GetPipelineExecution](https://docs.aws.amazon.com/codepipeline/latest/APIReference/API_GetPipelineExecution.html) | `codepipeline:GetPipelineExecution` on the pipeline ARN | Status, version, artifact revisions, trigger |
+| [ListPipelineExecutions](https://docs.aws.amazon.com/codepipeline/latest/APIReference/API_ListPipelineExecutions.html) | `codepipeline:ListPipelineExecutions` on the pipeline ARN | History, newest first |
+| [GetPipelineState](https://docs.aws.amazon.com/codepipeline/latest/APIReference/API_GetPipelineState.html) | `codepipeline:GetPipelineState` on the pipeline ARN | Latest and inbound execution of each stage, latest run of each action |
+| [ListActionExecutions](https://docs.aws.amazon.com/codepipeline/latest/APIReference/API_ListActionExecutions.html) | `codepipeline:ListActionExecutions` on the pipeline ARN | Action runs with input, output artifacts and variables |
+| [PutApprovalResult](https://docs.aws.amazon.com/codepipeline/latest/APIReference/API_PutApprovalResult.html) | `codepipeline:PutApprovalResult` on `<pipeline ARN>/<stage>/<action>` | Approves or rejects an open approval |
+| [TagResource](https://docs.aws.amazon.com/codepipeline/latest/APIReference/API_TagResource.html), [UntagResource](https://docs.aws.amazon.com/codepipeline/latest/APIReference/API_UntagResource.html), [ListTagsForResource](https://docs.aws.amazon.com/codepipeline/latest/APIReference/API_ListTagsForResource.html) | the action of the same name on the pipeline ARN | Pipeline tags |
 
-The actions are the ones the service authorization reference lists for each operation. It lists `iam:PassRole` for CreatePipeline and UpdatePipeline with the services `codepipeline.amazonaws.com`, `cloudformation.amazonaws.com` and `codebuild.amazonaws.com`; the simulator checks it on the pipeline role and on the role a CloudFormation action passes to CloudFormation. Which role of a declaration is passed to CodeBuild was not verified, so no check is made for it. Authorization comes before any read: a denied caller gets HTTP 403 `AccessDeniedException` (the status "Common Error Types" gives) whether or not the pipeline exists, and a denied request changes nothing.
+Each operation name links to its page of the CodePipeline API Reference. Of those pages only GetPipelineState, StartPipelineExecution, StopPipelineExecution, PutApprovalResult and UpdatePipeline were read; members, ranges and errors of the others come from the pinned model. The actions are the ones the service authorization reference lists for each operation. It lists `iam:PassRole` for CreatePipeline and UpdatePipeline with the services `codepipeline.amazonaws.com`, `cloudformation.amazonaws.com` and `codebuild.amazonaws.com`; the simulator checks it on the pipeline role and on the role a CloudFormation action passes to CloudFormation. Which role of a declaration is passed to CodeBuild was not verified, so no check is made for it. Authorization comes before any read: a denied caller gets HTTP 403 `AccessDeniedException` (the status "Common Error Types" gives) whether or not the pipeline exists, and a denied request changes nothing.
 
 The other 29 operations of the model answer HTTP 501 `UnknownOperationException`: AcknowledgeJob, AcknowledgeThirdPartyJob, CreateCustomActionType, DeleteCustomActionType, DeleteWebhook, DeregisterWebhookWithThirdParty, DisableStageTransition, EnableStageTransition, GetActionType, GetJobDetails, GetThirdPartyJobDetails, ListActionTypes, ListDeployActionExecutionTargets, ListRuleExecutions, ListRuleTypes, ListWebhooks, OverrideStageCondition, PollForJobs, PollForThirdPartyJobs, PutActionRevision, PutJobFailureResult, PutJobSuccessResult, PutThirdPartyJobFailureResult, PutThirdPartyJobSuccessResult, PutWebhook, RegisterWebhookWithThirdParty, RetryStageExecution, RollbackStage and UpdateActionType.
 
@@ -50,7 +50,9 @@ CreatePipeline and UpdatePipeline validate the official input shape and then the
 
 The documented quota of 1,000 actions in a pipeline cannot be reached: a request holds at most 4,096 decoded values (a simulator bound, answered with `ValidationException`), which a declaration exceeds first. Action configuration keys and values follow the model (1 to 50 and 1 to 1,000 characters), `timeoutInMinutes` is 5 to 86,400.
 
-Tags of CreatePipeline and TagResource follow the "Pipeline tag key names" and "Pipeline tag values" rows of the quotas page: Unicode letters, numbers, spaces and `+ - = . _ : / @`, not beginning with `aws:` in any case, not only spaces and not ending with a space, at most 50 per pipeline; a violation answers `InvalidTagsException`. Lengths follow the model (key 1 to 128, value 0 to 256).
+Tags of CreatePipeline and TagResource follow the "Pipeline tag key names" and "Pipeline tag values" rows of the quotas page: Unicode letters, numbers, spaces and `+ - = . _ : / @`, not beginning with `aws:` in any case, not only spaces and not ending with a space, at most 50 per pipeline; each key once in a request; a violation answers `InvalidTagsException`. Lengths follow the model (key 1 to 128, value 0 to 256).
+
+Action configuration keys and values must not contain characters below U+0020 or the noncharacters U+FFFE and U+FFFF, and the `S3ObjectKey` and `ObjectKey` of an `S3` action must be a key the local S3 store accepts: printable UTF-8 of at most 1,024 bytes. A violation answers `InvalidActionDeclarationException`. These are simulator rules that keep every object an action writes readable and deletable through S3; what AWS answers for such text was not verified. The same text rule applies to the `reason` of StopPipelineExecution and the `summary` of PutApprovalResult (`ValidationException`).
 
 A declaration is stored whatever its action providers are. Storing it contacts no bucket, role or provider.
 
@@ -96,7 +98,7 @@ An action that cannot do its step fails, and with it the stage and the execution
 | Code | When |
 | --- | --- |
 | `PermissionError` | The role is missing, does not trust CodePipeline, or its policy does not allow the step |
-| `ConfigurationError` | A bucket does not exist in the Region, the source bucket is not versioned, or the source object does not exist |
+| `ConfigurationError` | A bucket does not exist in the Region, the source bucket is not versioned, the source object does not exist, or the store refuses the object key |
 | `JobFailed` | The local S3 store refused the object (size or quota), the stored artifact was removed, an approval was rejected or timed out |
 
 A refused object write leaves the destination object as it was. An infrastructure failure rolls the whole request back.
@@ -115,7 +117,7 @@ PutApprovalResult with `Approved` lets the stage continue; `Rejected` fails the 
 | --- | --- |
 | The token is not the token of an approval of this action | `InvalidApprovalTokenException` |
 | The approval was already approved or rejected | `ApprovalAlreadyCompletedException` |
-| The approval timed out or was abandoned | `InvalidApprovalTokenException` |
+| The approval timed out or was abandoned | `InvalidApprovalTokenException` (a simulator choice: the model says of this error "The approval request already received a response or has expired"; an abandoned approval is not mentioned) |
 | No matching token and the stage or action is not in the current declaration | `StageNotFoundException`, `ActionNotFoundException` |
 
 StopPipelineExecution follows "Stop a pipeline execution in CodePipeline". Without `abandon`, an execution with an open approval becomes `Stopping` and is `Stopped` when the approval completes; nothing later starts. With `abandon`, open approvals become `Abandoned` and the execution is `Stopped` at once. A waiting execution is `Stopped` at once. A second stop-and-wait answers `DuplicatedStopRequestException`; an abandon while `Stopping` is accepted. An execution that is finished, or an ID the pipeline does not have, answers `PipelineExecutionNotStoppableException` (the model declares no not-found error for an execution here; what AWS answers for an unknown ID was not verified).

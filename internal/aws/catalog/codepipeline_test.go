@@ -104,6 +104,8 @@ func (e *cpEnv) install(h *harness) {
 			broken, full := e.broken, e.full
 			e.mu.Unlock()
 			switch {
+			case !cpObjectKey(key):
+				return ErrCodePipelineKeyInvalid
 			case n == 0:
 				return ErrCodePipelineBucketMissing
 			case bucket == broken:

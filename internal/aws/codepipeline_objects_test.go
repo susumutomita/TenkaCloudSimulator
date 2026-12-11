@@ -182,6 +182,21 @@ func TestCodePipelineRunsOnNativeS3AsItsServiceRole(t *testing.T) {
 	if _, err := b.Read(ctx, tx, "us-east-1", "cp-source", "absent"); !errors.Is(err, catalog.ErrCodePipelineObjectMissing) {
 		t.Fatalf("missing key: %v", err)
 	}
+	// Keys follow the native PutObject rule, so what the bridge stores can be
+	// read and deleted through S3.
+	longest := strings.Repeat("\u3042", 341) + "a"
+	for name, key := range map[string]string{"1,025 bytes": longest + "b", "3,000 bytes": strings.Repeat("\u3042", 1000), "NUL": "a\x00b", "control": "x\ny\x01", "noncharacter": "a\ufffeb", "empty": "", "invalid UTF-8": "a\xffb"} {
+		if err := b.Write(ctx, tx, "us-east-1", "cp-site", key, []byte("x")); !errors.Is(err, catalog.ErrCodePipelineKeyInvalid) {
+			t.Fatalf("key of %s: %v", name, err)
+		}
+	}
+	if err := b.Write(ctx, tx, "us-east-1", "cp-site", longest, []byte("kept")); err != nil {
+		t.Fatal(err)
+	}
+	var kept int
+	if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM objects WHERE bucket='cp-site' AND length(CAST(key AS BLOB))>1024").Scan(&kept); err != nil || kept != 0 {
+		t.Fatalf("oversized keys stored: %d %v", kept, err)
+	}
 	full := make([]byte, core.MaxObjectBytes)
 	err = nil
 	for i := 0; i < core.MaxStoredBytes/core.MaxObjectBytes+1 && err == nil; i++ {
