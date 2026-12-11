@@ -693,23 +693,7 @@ func TestCloudTrailStartLoggingStorageFaultsAreAtomic(t *testing.T) {
 	})
 }
 
-func TestCloudTrailEventOutcomeReadsBothErrorEnvelopes(t *testing.T) {
-	header := http.Header{}
-	header.Set("X-Amzn-ErrorType", "TrailNotFoundException")
-	for _, c := range []struct{ name, body, code, message string }{
-		{"lower message", `{"__type":"TrailNotFoundException","message":"gone"}`, "TrailNotFoundException", "gone"},
-		{"upper message", `{"Message":"gone"}`, "TrailNotFoundException", "gone"},
-		{"no message", `{"other":1}`, "TrailNotFoundException", ""},
-		{"empty body", ``, "TrailNotFoundException", ""},
-	} {
-		if code, message := cloudTrailError(header, []byte(c.body)); code != c.code || message != c.message {
-			t.Errorf("%s: %q %q", c.name, code, message)
-		}
-	}
-	code, message := cloudTrailError(http.Header{}, []byte(`<ErrorResponse><Error><Type>Sender</Type><Code>DBSubnetGroupNotFoundFault</Code><Message>a &amp; b</Message></Error><RequestId>1</RequestId></ErrorResponse>`))
-	if code != "DBSubnetGroupNotFoundFault" || message != "a & b" {
-		t.Fatalf("query envelope %q %q", code, message)
-	}
+func TestCloudTrailEventOutcomeComesFromEveryErrorWriter(t *testing.T) {
 	if clipped := cloudTrailClip(strings.Repeat("a", 1023) + "é"); len(clipped) != 1023 {
 		t.Fatalf("clipped to %d bytes", len(clipped))
 	}
@@ -721,8 +705,26 @@ func TestCloudTrailEventOutcomeReadsBothErrorEnvelopes(t *testing.T) {
 	h := newTrailHarness(t, cloudTrail, rds)
 	expectQuery(t, h.query("DescribeDBSubnetGroups", "DBSubnetGroupName", "missing"), 404, "DBSubnetGroupNotFoundFault")
 	events := lookup(h, map[string]any{})
-	if eventNames(events) != "DescribeDBSubnetGroups" || events[0]["EventSource"] != "rds.amazonaws.com" || !strings.Contains(str(events[0]["CloudTrailEvent"]), `"errorCode":"DBSubnetGroupNotFoundFault"`) {
+	if eventNames(events) != "DescribeDBSubnetGroups" || events[0]["EventSource"] != "rds.amazonaws.com" || !strings.Contains(str(events[0]["CloudTrailEvent"]), `"errorCode":"DBSubnetGroupNotFoundFault"`) ||
+		!strings.Contains(str(events[0]["CloudTrailEvent"]), `"errorMessage":"`) {
 		t.Fatalf("query event %v", events)
+	}
+	// A service-specific error envelope sets only the error type header: the
+	// event has that code and no message.
+	recorder := httptest.NewRecorder()
+	request := httptest.NewRequest("POST", "/", nil)
+	writer, done := h.engine.audited(recorder, request, h.binding("cloudtrail"), &Op{Name: "GetTrail", Kind: Read}, "us-east-1", "simulator-admin")
+	writer.Header().Set("X-Amzn-ErrorType", "SpecificException")
+	writer.WriteHeader(http.StatusConflict)
+	done()
+	// A handler that ends without writing a status is recorded as a success.
+	silent, finish := h.engine.audited(httptest.NewRecorder(), request, h.binding("cloudtrail"), &Op{Name: "ListTrails", Kind: List}, "us-east-1", "simulator-admin")
+	_ = silent
+	finish()
+	events = lookup(h, map[string]any{})
+	specific, quiet := str(events[1]["CloudTrailEvent"]), str(events[0]["CloudTrailEvent"])
+	if eventNames(events) != "ListTrails,GetTrail,LookupEvents,DescribeDBSubnetGroups" || !strings.Contains(specific, `"errorCode":"SpecificException"`) || strings.Contains(specific, "errorMessage") || strings.Contains(quiet, "errorCode") {
+		t.Fatalf("events %v", events)
 	}
 }
 

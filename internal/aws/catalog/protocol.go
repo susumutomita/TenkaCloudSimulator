@@ -391,6 +391,9 @@ func writeErrorFields(w http.ResponseWriter, model *Model, code string, status i
 		writeQueryError(w, model, code, status, message)
 		return
 	}
+	if noter, ok := w.(errorNoter); ok {
+		noter.noteError(code, message)
+	}
 	body := map[string]any{"message": message}
 	if model != nil {
 		if shape := model.Shapes[code]; shape != nil {
@@ -977,6 +980,9 @@ func xmlElement(buffer *bytes.Buffer, model *Model, tag, shapeName string, value
 func writeQueryError(w http.ResponseWriter, model *Model, code string, status int, message string) {
 	if shape := model.Shapes[code]; shape != nil && shape.Error != nil && shape.Error.Code != "" {
 		code = shape.Error.Code
+	}
+	if noter, ok := w.(errorNoter); ok {
+		noter.noteError(code, message)
 	}
 	party := "Sender"
 	if status >= 500 {

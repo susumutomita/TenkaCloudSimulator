@@ -6,7 +6,6 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
-	"encoding/xml"
 	"errors"
 	"fmt"
 	"net"
@@ -35,9 +34,10 @@ const (
 	cloudTrailPageSize   = 50
 )
 
-// auditWriter observes the response of one executed catalog request and
-// stores its event before the first body byte (or the end of the handler), so
-// a caller that has read a response can already look its event up.
+// auditWriter observes the status of one executed catalog request and stores
+// its event when the status line is written (or at the end of the handler), so
+// a caller that has read a response can already look its event up. It never
+// reads or writes a response body.
 type auditWriter struct {
 	http.ResponseWriter
 	e         *Engine
@@ -47,6 +47,8 @@ type auditWriter struct {
 	region    string
 	principal string
 	status    int
+	code      string
+	message   string
 	done      bool
 }
 
@@ -54,13 +56,16 @@ func (a *auditWriter) WriteHeader(status int) {
 	if a.status == 0 {
 		a.status = status
 	}
+	a.finish()
 	a.ResponseWriter.WriteHeader(status)
 }
 
-func (a *auditWriter) Write(body []byte) (int, error) {
-	a.finish(body)
-	return a.ResponseWriter.Write(body)
-}
+// noteError receives the code and message of an error the engine's common
+// error writers are about to send.
+func (a *auditWriter) noteError(code, message string) { a.code, a.message = code, message }
+
+// errorNoter is implemented by a response writer that records error outcomes.
+type errorNoter interface{ noteError(code, message string) }
 
 // audited wraps the response of a request when the event history is kept:
 // AWS CloudTrail is bound and the composition enabled Config.CloudTrailEventHistory.
@@ -69,7 +74,7 @@ func (e *Engine) audited(w http.ResponseWriter, r *http.Request, b *binding, op 
 		return w, func() {}
 	}
 	a := &auditWriter{ResponseWriter: w, e: e, r: r, b: b, op: op, region: region, principal: principal}
-	return a, func() { a.finish(nil) }
+	return a, a.finish
 }
 
 // cloudTrailReadOnly classifies an operation for the readOnly member. AWS
@@ -97,33 +102,9 @@ func cloudTrailClip(text string) string {
 	return text
 }
 
-// cloudTrailError reads the error code and message a failed response carries.
-func cloudTrailError(header http.Header, body []byte) (string, string) {
-	code := header.Get("X-Amzn-ErrorType")
-	var fields map[string]any
-	if json.Unmarshal(body, &fields) == nil {
-		for _, key := range []string{"message", "Message"} {
-			if text, ok := fields[key].(string); ok {
-				return code, text
-			}
-		}
-		return code, ""
-	}
-	var query struct {
-		Error struct {
-			Code    string `xml:"Code"`
-			Message string `xml:"Message"`
-		} `xml:"Error"`
-	}
-	if xml.Unmarshal(body, &query) == nil && query.Error.Code != "" {
-		return query.Error.Code, query.Error.Message
-	}
-	return code, ""
-}
-
 // finish stores the event once. Responses with a 5xx status are not recorded:
 // they report a failing store, which the event would have to be written to.
-func (a *auditWriter) finish(body []byte) {
+func (a *auditWriter) finish() {
 	if a.done {
 		return
 	}
@@ -175,10 +156,14 @@ func (a *auditWriter) finish(body []byte) {
 		record["userAgent"] = cloudTrailClip(agent)
 	}
 	if status >= 400 {
-		code, message := cloudTrailError(a.ResponseWriter.Header(), body)
+		code := a.code
+		if code == "" {
+			// Service-specific error envelopes set only the error type header.
+			code = a.ResponseWriter.Header().Get("X-Amzn-ErrorType")
+		}
 		record["errorCode"] = cloudTrailClip(code)
-		if message != "" {
-			record["errorMessage"] = cloudTrailClip(message)
+		if a.message != "" {
+			record["errorMessage"] = cloudTrailClip(a.message)
 		}
 	}
 	raw, _ := json.Marshal(record)
