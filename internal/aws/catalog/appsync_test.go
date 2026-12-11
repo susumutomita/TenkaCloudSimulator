@@ -1008,6 +1008,14 @@ func TestAppSyncPassedRolesNeedIAMPassRole(t *testing.T) {
 	id := l.shop()
 	base := "/v1/apis/" + id
 	role := "arn:aws:iam::000000000000:role/appsync-pass"
+	event := l.call("POST", "/v2/apis", map[string]any{"name": "events"})
+	expect(t, event, 200, "")
+	eventID := event.body["api"].(map[string]any)["apiId"].(string)
+	eventConfig := func(role string) map[string]any {
+		mode := []any{map[string]any{"authType": "API_KEY"}}
+		return map[string]any{"authProviders": mode, "connectionAuthModes": mode, "defaultPublishAuthModes": mode, "defaultSubscribeAuthModes": mode,
+			"logConfig": map[string]any{"logLevel": "ALL", "cloudWatchLogsRoleArn": role}}
+	}
 	cases := []struct {
 		name, method, path string
 		input              map[string]any
@@ -1019,6 +1027,8 @@ func TestAppSyncPassedRolesNeedIAMPassRole(t *testing.T) {
 			"mergedApiExecutionRoleArn": role + "m", "logConfig": map[string]any{"fieldLogLevel": "ALL", "cloudWatchLogsRoleArn": role + "l"}}, []string{role + "l", role + "m"}},
 		{"UpdateGraphqlApi", "POST", base, map[string]any{"name": "shop", "authenticationType": "API_KEY",
 			"logConfig": map[string]any{"fieldLogLevel": "ERROR", "cloudWatchLogsRoleArn": role + "u"}}, []string{role + "u"}},
+		{"CreateApi", "POST", "/v2/apis", map[string]any{"name": "logged", "eventConfig": eventConfig(role + "e")}, []string{role + "e"}},
+		{"UpdateApi", "POST", "/v2/apis/" + eventID, map[string]any{"name": "events", "eventConfig": eventConfig(role + "f")}, []string{role + "f"}},
 	}
 	passes := func() []string {
 		var out []string
@@ -1100,6 +1110,102 @@ func TestAppSyncCreateGraphqlApiTagsNeedTagResource(t *testing.T) {
 	arn := r.body["graphqlApi"].(map[string]any)["arn"].(string)
 	if !slices.Contains(l.policy.calls, "simulator-admin appsync:TagResource "+arn) {
 		t.Fatalf("tagged create authorized %v", l.policy.calls)
+	}
+}
+
+// TestAppSyncEventAPITaggedCreatesNeedTagResource checks the dependent
+// appsync:TagResource that the service authorization reference lists for
+// CreateApi and CreateChannelNamespace, on the new resource, when tags are
+// supplied: a denial stores nothing, and an untagged create does not ask.
+func TestAppSyncEventAPITaggedCreatesNeedTagResource(t *testing.T) {
+	l := newAppSyncLab(t)
+	event := l.call("POST", "/v2/apis", map[string]any{"name": "events"})
+	expect(t, event, 200, "")
+	eventID := event.body["api"].(map[string]any)["apiId"].(string)
+	cases := []struct {
+		name, path, wrapper, arnMember string
+	}{
+		{"CreateApi", "/v2/apis", "api", "apiArn"},
+		{"CreateChannelNamespace", "/v2/apis/" + eventID + "/channelNamespaces", "channelNamespace", "channelNamespaceArn"},
+	}
+	for _, c := range cases {
+		tagged := map[string]any{"name": "tagged", "tags": map[string]any{"team": "a"}}
+		before := appSyncDump(t, l.db)
+		l.policy.deny = map[string]bool{"appsync:TagResource": true}
+		l.policy.calls = nil
+		r := l.call("POST", c.path, tagged)
+		expect(t, r, 403, "AccessDeniedException")
+		if r.header.Get("X-Simulator-IAM-Decision") != "explicit-deny" || appSyncDump(t, l.db) != before {
+			t.Fatalf("%s with TagResource denied: %v %s", c.name, r.header, r.raw)
+		}
+		// Without tags the deny does not apply and TagResource is not asked for.
+		l.policy.calls = nil
+		expect(t, l.call("POST", c.path, map[string]any{"name": "plain"}), 200, "")
+		for _, call := range l.policy.calls {
+			if strings.Contains(call, "TagResource") {
+				t.Fatalf("untagged %s asked for %s", c.name, call)
+			}
+		}
+		l.policy.deny = map[string]bool{}
+		l.policy.calls = nil
+		r = l.call("POST", c.path, tagged)
+		expect(t, r, 200, "")
+		arn := r.body[c.wrapper].(map[string]any)[c.arnMember].(string)
+		if !slices.Contains(l.policy.calls, "simulator-admin appsync:TagResource "+arn) {
+			t.Fatalf("tagged %s authorized %v", c.name, l.policy.calls)
+		}
+	}
+}
+
+// TestAppSyncLostRaceAnswersConcurrentModification changes the row between
+// the read and the write of each generic write: the call answers the modeled
+// ConcurrentModificationException (HTTP 409) and writes nothing.
+func TestAppSyncLostRaceAnswersConcurrentModification(t *testing.T) {
+	l := newAppSyncLab(t)
+	id := l.shop()
+	event := l.call("POST", "/v2/apis", map[string]any{"name": "events"})
+	expect(t, event, 200, "")
+	eventID := event.body["api"].(map[string]any)["apiId"].(string)
+	expect(t, l.call("POST", "/v2/apis/"+eventID+"/channelNamespaces", map[string]any{"name": "chat"}), 200, "")
+	cases := []struct {
+		action, kind, method, path string
+		input                      any
+	}{
+		{"UpdateGraphqlApi", "graphqlApi", "POST", "/v1/apis/" + id, map[string]any{"name": "shop2", "authenticationType": "API_KEY"}},
+		{"UpdateDataSource", "dataSource", "POST", "/v1/apis/" + id + "/datasources/none", map[string]any{"type": "NONE", "description": "d"}},
+		{"UpdateApi", "api", "POST", "/v2/apis/" + eventID, map[string]any{"name": "events2"}},
+		{"UpdateChannelNamespace", "channelNamespace", "POST", "/v2/apis/" + eventID + "/channelNamespaces/chat", map[string]any{"codeHandlers": "x"}},
+		{"DeleteDataSource", "dataSource", "DELETE", "/v1/apis/" + id + "/datasources/none", nil},
+	}
+	inner := l.engine.cfg.Authorize
+	defer func() { l.engine.cfg.Authorize = inner }()
+	for _, c := range cases {
+		l.engine.cfg.Authorize = func(ctx context.Context, principal, action, resource string) (string, error) {
+			if action == "appsync:"+c.action {
+				if _, err := l.db.Exec("UPDATE aws_catalog_resources SET generation=generation+1 WHERE service='appsync' AND kind=?", c.kind); err != nil {
+					t.Fatal(err)
+				}
+			}
+			return inner(ctx, principal, action, resource)
+		}
+		// The stored rows without their generations, which the test raises.
+		rows := func() string {
+			var out string
+			if err := l.db.QueryRow("SELECT coalesce(group_concat(line, char(10)), '') FROM (SELECT arn || ' ' || document || ' ' || tags AS line FROM aws_catalog_resources WHERE service='appsync' ORDER BY seq)").Scan(&out); err != nil {
+				t.Fatal(err)
+			}
+			return out
+		}
+		before := rows()
+		r := l.call(c.method, c.path, c.input)
+		expect(t, r, 409, "ConcurrentModificationException")
+		if !strings.Contains(r.raw, "changed concurrently") {
+			t.Fatalf("%s lost race: %s", c.action, r.raw)
+		}
+		if after := rows(); after != before {
+			t.Fatalf("%s lost race changed the rows:\n%s\n%s", c.action, before, after)
+		}
+		l.engine.cfg.Authorize = inner
 	}
 }
 

@@ -1666,7 +1666,12 @@ func (q *request) commit(change func(*sql.Tx) error) error {
 			return err
 		}
 		if strings.Contains(err.Error(), "exactly one") {
-			return &fault{kind: "conflict", message: "The resource changed concurrently; read it again before retrying."}
+			lost := &fault{kind: "conflict", message: "The resource changed concurrently; read it again before retrying."}
+			// AppSync models ConcurrentModificationException (HTTP 409) on its writes.
+			if q.b.spec.Model == "appsync" {
+				lost.code = "ConcurrentModificationException"
+			}
+			return lost
 		}
 		return err
 	}

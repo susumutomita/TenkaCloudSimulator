@@ -301,12 +301,14 @@ var appSyncDataSourceFields = []string{"description", "type", "serviceRoleArn", 
 
 // appSyncPassedRoles names, per operation, the members that pass an IAM role
 // to AppSync. The service authorization reference lists iam:PassRole as a
-// dependent action of exactly these four operations.
+// dependent action of exactly these six served operations.
 var appSyncPassedRoles = map[string][]string{
 	"CreateGraphqlApi": {"logConfig.cloudWatchLogsRoleArn", "mergedApiExecutionRoleArn"},
 	"UpdateGraphqlApi": {"logConfig.cloudWatchLogsRoleArn", "mergedApiExecutionRoleArn"},
 	"CreateDataSource": {"serviceRoleArn"},
 	"UpdateDataSource": {"serviceRoleArn"},
+	"CreateApi":        {"eventConfig.logConfig.cloudWatchLogsRoleArn"},
+	"UpdateApi":        {"eventConfig.logConfig.cloudWatchLogsRoleArn"},
 }
 
 // appSyncStoring lists the native operations that store request text.
