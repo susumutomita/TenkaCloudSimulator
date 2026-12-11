@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "base_sha": "422b988b89cdead8e0c1ba1e90b615486a0ace0f",
+  "base_sha": "93cc32aa1797fdad240f7648053fab5a9efe9f81",
   "changes": [
     {
       "path": "README.md",
-      "sha256": "52918777f0af85338a96c79e3bb88030e6473f60b67cc5362e643d13ad28387b",
+      "sha256": "ca1936003a301567da70e4a82b8f99a8346e56c6d85a89cbb01f16472c69cd17",
       "disposition": "documentation",
       "reason": "The AWS Data Exchange line says that the embedded API reference reads and changes the same state as the console and SDK.",
       "models": []
@@ -18,14 +18,14 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "12c11dfe0398c4bb056a9273e14bbece337d131bf27c0e1a86772a571d6b9b87",
+      "sha256": "9672cb9653ea073c3d88f2903eef79eaec5c66b7ae516c1b978f4c3180dca3fd",
       "disposition": "documentation",
       "reason": "One sentence in the AWS Data Exchange paragraph: the embedded reference sends the required routing header so Scalar Send reads and writes the same state as the SDK.",
       "models": []
     },
     {
       "path": "formal/models.json",
-      "sha256": "f331fcaab571d815fb61ac06722f9972c0e86f4d48354258b8862436214b44cf",
+      "sha256": "ad3e121990f59dba86616ecfa41b6543d1765467042c5195d28e6dd2da63d350",
       "disposition": "formal-infrastructure",
       "reason": "Adds test/e2e/dataexchange_scalar.py to the DataExchangeAssets source_scope; no model, property, mutant or limit changes.",
       "models": []
@@ -54,7 +54,7 @@
     },
     {
       "path": "internal/aws/catalog/openapi.go",
-      "sha256": "09eef4244733a77aa511f56665e9ed05f03af2f2d700da98bd98d498117d7405",
+      "sha256": "0b23432321b182aa54f09b8da590df84ca5f61bb2458893dcab8e23fe144c81c",
       "disposition": "modeled",
       "reason": "The served reference marks the X-Simulator-Service routing header required with default dataexchange for AWS Data Exchange, as it already does for kafka, sesv2, wellarchitected, bedrock and entityresolution; no wire behaviour, state transition or other service changes. Bound to every model whose scope declares the file.",
       "models": [
@@ -170,6 +170,35 @@
             "PositiveOperations"
           ],
           "limits": "The model represents the successful operation sequence and refused local commits. SQLite constraints, actual IAM, risk expression parsing, concurrent interleavings within a team, paging, exact wire shapes, quotas, and restart require native or external client tests."
+        },
+        {
+          "id": "GlobalAcceleratorListeners",
+          "properties": [
+            "TypeOK",
+            "ListenerParent",
+            "GroupParent",
+            "OneGroupPerRegion",
+            "UniquePorts",
+            "EndpointQuota",
+            "OverridesOutsideListeners",
+            "FailedWriteFrame"
+          ],
+          "limits": "The finite model checks parent existence for listeners and endpoint groups, one endpoint group per listener and Region, port uniqueness per accelerator, the endpoint quota, endpoint ports of port overrides outside listener ports, and that a refused request changes nothing. It does not model the ListenerPort of a port override: the rule that it is a port of the group's listener, and the refusal of a listener update that would drop it, are checked by the Go tests only. It abstracts port ranges to single ports, the listener quota, health check settings, weights, traffic dials, idempotency tokens, paging, the HTTP wire and SQLite, which the native Go tests and the boto3 script exercise. No health check or route selection exists to model."
+        },
+        {
+          "id": "AWSLicenseManagerAssociations",
+          "properties": [
+            "TypeOK",
+            "FailedUpdateFrame",
+            "NoOrphanAssociation",
+            "SameRegion",
+            "CountableInstances",
+            "PerResourceQuota",
+            "HardLimitAdmission",
+            "DisabledServesNoInstance",
+            "DurableRestart"
+          ],
+          "limits": "The finite model checks all-or-nothing association updates, authorization and storage failures, the enforced license count at admission, Region isolation, countable instance associations, the per-resource quota, deactivation and deletion guards and restart durability. It abstracts the HTTP wire, SQLite, paging, the console and the real quotas (10 per resource, 25 configurations per Region), which native Go tests, the console unit test and the boto3 scripts exercise."
         }
       ]
     },
@@ -182,7 +211,7 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "8569df0292318c4c2b508d8cffc564cbec9413eee8f3a9c5c1e3b360ad02b809",
+      "sha256": "0e00b494f7871d4ed0dfed0ed8280dd6a96d1be228b58548c2f0fe680a133b57",
       "disposition": "formal-infrastructure",
       "reason": "Adds test/e2e/dataexchange_scalar.py to REQUIRED_SOURCE_SCOPES for DataExchangeAssets, equal to the registry scope; nothing else changes.",
       "models": []

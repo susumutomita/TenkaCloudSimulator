@@ -40,7 +40,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@v7.1.0
         with:
-          go-version: '1.26.11'
+          go-version: '1.26.12'
           cache: true
       - name: Check release packaging and refusal regressions
         run: python3 test/ci/release_pipeline.py
