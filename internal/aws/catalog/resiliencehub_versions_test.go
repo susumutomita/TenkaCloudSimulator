@@ -241,7 +241,7 @@ func TestResilienceHubRefusedTemplatesChangeNothing(t *testing.T) {
 		"excluded two sources":     `{"excludedResources":{"logicalResourceIds":[{"identifier":"a","logicalStackName":"s","terraformSourceName":"t"}]}}`,
 		"version string":           `{"version":"2.0"}`,
 		"version null":             `{"version":null}`,
-		"one byte over the quota":  padded(rhTemplateBytes + 1),
+		"one byte over the quota":  padded(51201),
 		"root additionalInfo list": `{"additionalInfo":["a"]}`,
 	}
 	for name, body := range refused {
@@ -256,7 +256,7 @@ func TestResilienceHubRefusedTemplatesChangeNothing(t *testing.T) {
 	// The neighbours of each limit and rule are accepted.
 	accepted := map[string]string{
 		"empty object":   `{}`,
-		"exactly quota":  padded(rhTemplateBytes),
+		"exactly quota":  padded(51200),
 		"400 resources":  `{"resources":[` + repeat(400, short) + `]}`,
 		"200 components": `{"appComponents":[` + repeat(200, shortComponent) + `]}`,
 		"five components per resource, named twice in one": `{"resources":[` + resource("shared") + `],"appComponents":[` +
@@ -754,5 +754,273 @@ func TestResilienceHubUnboundOperationsAnswer501(t *testing.T) {
 	var assessments int
 	if err := h.db.QueryRow("SELECT count(*) FROM aws_catalog_resources WHERE kind NOT IN ('app', 'resiliencyPolicy')").Scan(&assessments); err != nil || assessments != 0 {
 		t.Fatalf("an unbound operation stored %d rows (%v)", assessments, err)
+	}
+}
+
+func TestResilienceHubARNMembersAreValidatedBeforeAuthorizationAndLookup(t *testing.T) {
+	h := rhHarness(t)
+	app := h.rhApp("us-east-1", "same")
+	h.rhPut(app, rhSample)
+	targets := map[string]any{"rpoInSecs": 300, "rtoInSecs": 600}
+	objectives := map[string]any{"Software": targets, "Hardware": targets, "AZ": targets}
+	created := h.rest("resiliencehub", "POST", "/create-resiliency-policy", map[string]any{"policyName": "gold", "tier": "Critical", "policy": objectives})
+	expect(t, created, 200, "")
+	policy := str(created.body["policy"].(map[string]any)["policyArn"])
+	var rows int
+	count := func() int {
+		t.Helper()
+		if err := h.db.QueryRow("SELECT (SELECT count(*) FROM aws_catalog_resources) * 1000 + (SELECT count(*) FROM aws_resiliencehub_versions)").Scan(&rows); err != nil {
+			t.Fatal(err)
+		}
+		return rows
+	}
+	before, dump := count(), h.rhDump()
+	h.policy.calls = nil
+	post := func(path string, input map[string]any) reply { return h.rest("resiliencehub", "POST", path, input) }
+	// The resource part of an ARN holds at most 1,024 characters: "app/" and 1,020 more.
+	tail := strings.Repeat("a", 1020)
+	// A stored name, free text, a truncated ARN and an ARN one character over
+	// the model's bound are not ARNs: ValidationException before anything is
+	// authorized or looked up.
+	for _, text := range []string{"same", "gold", "not an arn", "arn:aws:resiliencehub:us-east-1:000000000000", "arn:aws:resiliencehub:us-east-1:00000000000:app/x",
+		"arn:aws:resiliencehub:us-east-1:000000000000:app/" + tail + "a", "arn:aws:resiliencehub:mars:000000000000:app/x", app + " "} {
+		for name, r := range map[string]reply{
+			"PutDraftAppVersionTemplate": post("/put-draft-app-version-template", map[string]any{"appArn": text, "appTemplateBody": `{"version":7}`}),
+			"DescribeAppVersionTemplate": post("/describe-app-version-template", map[string]any{"appArn": text, "appVersion": "draft"}),
+			"PublishAppVersion":          post("/publish-app-version", map[string]any{"appArn": text}),
+			"ListAppVersions":            post("/list-app-versions", map[string]any{"appArn": text}),
+			"DescribeApp":                post("/describe-app", map[string]any{"appArn": text}),
+			"UpdateApp":                  post("/update-app", map[string]any{"appArn": text, "description": "d"}),
+			"UpdateApp policyArn":        post("/update-app", map[string]any{"appArn": app, "policyArn": text}),
+			"UpdateApp snsTopicArn":      post("/update-app", map[string]any{"appArn": app, "eventSubscriptions": []any{map[string]any{"name": "n", "eventType": "DriftDetected", "snsTopicArn": text}}}),
+			"DeleteApp":                  post("/delete-app", map[string]any{"appArn": text}),
+			"CreateApp policyArn":        post("/create-app", map[string]any{"name": "other", "policyArn": text}),
+			"CreateApp awsApplication":   post("/create-app", map[string]any{"name": "other", "awsApplicationArn": text}),
+			"ListApps appArn":            h.rest("resiliencehub", "GET", "/list-apps?appArn="+url.QueryEscape(text), nil),
+			"DescribeResiliencyPolicy":   post("/describe-resiliency-policy", map[string]any{"policyArn": text}),
+			"UpdateResiliencyPolicy":     post("/update-resiliency-policy", map[string]any{"policyArn": text, "policyDescription": "d"}),
+			"DeleteResiliencyPolicy":     post("/delete-resiliency-policy", map[string]any{"policyArn": text}),
+			"TagResource":                post("/tags/"+url.PathEscape(text), map[string]any{"tags": map[string]any{"k": "v"}}),
+			"UntagResource":              h.rest("resiliencehub", "DELETE", "/tags/"+url.PathEscape(text)+"?tagKeys=k", nil),
+			"ListTagsForResource":        h.rest("resiliencehub", "GET", "/tags/"+url.PathEscape(text), nil),
+		} {
+			if r.status != 400 || r.code() != "ValidationException" {
+				t.Errorf("%s with %q: %d %s", name, text, r.status, r.raw)
+			}
+		}
+	}
+	if len(h.policy.calls) != 0 {
+		t.Fatalf("a malformed ARN was authorized: %v", h.policy.calls)
+	}
+	if count() != before || h.rhDump() != dump {
+		t.Fatal("a request with a malformed ARN changed stored state")
+	}
+	// Well-formed ARNs that name nothing here are ResourceNotFoundException:
+	// another service, Region or account, and the longest ARN the model allows.
+	for _, arn := range []string{strings.Replace(app, ":resiliencehub:", ":s3:", 1), strings.Replace(app, "us-east-1", "eu-west-1", 1),
+		strings.Replace(app, "000000000000", "111111111111", 1), "arn:aws:resiliencehub:us-east-1:000000000000:app/" + tail} {
+		for name, r := range map[string]reply{
+			"PutDraftAppVersionTemplate": post("/put-draft-app-version-template", map[string]any{"appArn": arn, "appTemplateBody": `{"version":7}`}),
+			"DescribeAppVersionTemplate": post("/describe-app-version-template", map[string]any{"appArn": arn, "appVersion": "draft"}),
+			"PublishAppVersion":          post("/publish-app-version", map[string]any{"appArn": arn}),
+			"ListAppVersions":            post("/list-app-versions", map[string]any{"appArn": arn}),
+			"DescribeApp":                post("/describe-app", map[string]any{"appArn": arn}),
+		} {
+			if r.status != 404 || r.code() != "ResourceNotFoundException" {
+				t.Errorf("%s with %q: %d %s", name, arn, r.status, r.raw)
+			}
+		}
+	}
+	if count() != before || h.rhDump() != dump {
+		t.Fatal("a request for an unknown ARN changed stored state")
+	}
+	// The real ARNs still work, and a well-formed SNS topic ARN is stored.
+	expect(t, post("/describe-resiliency-policy", map[string]any{"policyArn": policy}), 200, "")
+	expect(t, post("/update-app", map[string]any{"appArn": app, "policyArn": policy,
+		"eventSubscriptions": []any{map[string]any{"name": "n", "eventType": "DriftDetected", "snsTopicArn": "arn:aws:sns:us-east-1:000000000000:drift"}}}), 200, "")
+}
+
+func TestResilienceHubCreateWithTagsAlsoNeedsTagResource(t *testing.T) {
+	targets := map[string]any{"rpoInSecs": 300, "rtoInSecs": 600}
+	creates := map[string]struct {
+		path  string
+		input map[string]any
+		arn   string
+	}{
+		"CreateApp":              {"/create-app", map[string]any{"name": "shop"}, "arn:aws:resiliencehub:us-east-1:000000000000:app/"},
+		"CreateResiliencyPolicy": {"/create-resiliency-policy", map[string]any{"policyName": "gold", "tier": "Critical", "policy": map[string]any{"Software": targets, "Hardware": targets, "AZ": targets}}, "arn:aws:resiliencehub:us-east-1:000000000000:resiliency-policy/"},
+	}
+	for operation, c := range creates {
+		t.Run(operation, func(t *testing.T) {
+			h := rhHarness(t)
+			var seen []string
+			decision := "allowed"
+			h.engine.cfg.Authorize = func(_ context.Context, _, action, resource string) (string, error) {
+				seen = append(seen, action+" "+resource)
+				if action == "resiliencehub:TagResource" {
+					return decision, nil
+				}
+				return "allowed", nil
+			}
+			rows := func() (n int) {
+				t.Helper()
+				if err := h.db.QueryRow("SELECT count(*) FROM aws_catalog_resources").Scan(&n); err != nil {
+					t.Fatal(err)
+				}
+				return
+			}
+			tagged := map[string]any{"tags": map[string]any{"team": "a"}}
+			for key, value := range c.input {
+				tagged[key] = value
+			}
+			for _, decision = range []string{"denied", "explicit-deny"} {
+				seen = nil
+				expect(t, h.rest("resiliencehub", "POST", c.path, tagged), 403, "AccessDeniedException")
+				// Exactly the two actions the reference lists, both on the new ARN.
+				if len(seen) != 2 || !strings.HasPrefix(seen[0], "resiliencehub:"+operation+" "+c.arn) || !strings.HasPrefix(seen[1], "resiliencehub:TagResource "+c.arn) ||
+					strings.TrimPrefix(seen[0], "resiliencehub:"+operation+" ") != strings.TrimPrefix(seen[1], "resiliencehub:TagResource ") {
+					t.Fatalf("%s evaluated %v", decision, seen)
+				}
+				if rows() != 0 {
+					t.Fatal("a create refused for its tags stored a row")
+				}
+			}
+			// Without tags the dependent action is not evaluated at all.
+			seen = nil
+			expect(t, h.rest("resiliencehub", "POST", c.path, c.input), 200, "")
+			if len(seen) != 1 || !strings.HasPrefix(seen[0], "resiliencehub:"+operation+" ") {
+				t.Fatalf("untagged create evaluated %v", seen)
+			}
+			decision = "allowed"
+			tagged["name"], tagged["policyName"] = "second", "second"
+			if operation == "CreateApp" {
+				delete(tagged, "policyName")
+			} else {
+				delete(tagged, "name")
+			}
+			expect(t, h.rest("resiliencehub", "POST", c.path, tagged), 200, "")
+			if rows() != 2 {
+				t.Fatalf("stored rows %d", rows())
+			}
+		})
+	}
+}
+
+func TestResilienceHubInvokerRoleNeedsPassRole(t *testing.T) {
+	h := rhHarness(t)
+	app := h.rhApp("us-east-1", "shop")
+	const role = "arn:aws:iam::000000000000:role/team/role-x"
+	var seen []string
+	decision := "denied"
+	h.engine.cfg.Authorize = func(_ context.Context, _, action, resource string) (string, error) {
+		seen = append(seen, action+" "+resource)
+		if action == "iam:PassRole" {
+			return decision, nil
+		}
+		return "allowed", nil
+	}
+	stored := func() string {
+		t.Helper()
+		var out string
+		if err := h.db.QueryRow("SELECT group_concat(name || document || generation, ';') FROM aws_catalog_resources").Scan(&out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	before := stored()
+	roleBased := map[string]any{"type": "RoleBased", "invokerRoleName": "team/role-x"}
+	for _, decision = range []string{"denied", "explicit-deny"} {
+		for name, call := range map[string]map[string]any{
+			"/create-app": {"name": "with-role", "permissionModel": roleBased},
+			"/update-app": {"appArn": app, "permissionModel": roleBased},
+			// An unknown application is not revealed to a caller who may not pass the role.
+			"/update-app unknown": {"appArn": strings.Replace(app, "app/", "app/0", 1), "permissionModel": roleBased},
+		} {
+			seen = nil
+			expect(t, h.rest("resiliencehub", "POST", strings.Fields(name)[0], call), 403, "AccessDeniedException")
+			if len(seen) != 1 || seen[0] != "iam:PassRole "+role {
+				t.Fatalf("%s %s evaluated %v", name, decision, seen)
+			}
+		}
+	}
+	if stored() != before {
+		t.Fatal("a request refused for iam:PassRole changed stored state")
+	}
+	// No role is handed over without invokerRoleName, so nothing is checked.
+	seen = nil
+	expect(t, h.rest("resiliencehub", "POST", "/create-app", map[string]any{"name": "legacy", "permissionModel": map[string]any{"type": "LegacyIAMUser"}}), 200, "")
+	expect(t, h.rest("resiliencehub", "POST", "/update-app", map[string]any{"appArn": app, "description": "d"}), 200, "")
+	for _, call := range seen {
+		if strings.HasPrefix(call, "iam:") {
+			t.Fatalf("PassRole evaluated without a role: %v", seen)
+		}
+	}
+	decision = "allowed"
+	seen = nil
+	updated := h.rest("resiliencehub", "POST", "/update-app", map[string]any{"appArn": app, "permissionModel": roleBased})
+	expect(t, updated, 200, "")
+	if len(seen) != 2 || seen[0] != "iam:PassRole "+role || seen[1] != "resiliencehub:UpdateApp "+app {
+		t.Fatalf("allowed update evaluated %v", seen)
+	}
+	if got := updated.body["app"].(map[string]any)["permissionModel"].(map[string]any); got["invokerRoleName"] != "team/role-x" {
+		t.Fatalf("permission model %v", got)
+	}
+	seen = nil
+	expect(t, h.rest("resiliencehub", "POST", "/create-app", map[string]any{"name": "with-role", "permissionModel": roleBased, "tags": map[string]any{"k": "v"}}), 200, "")
+	if len(seen) != 3 || seen[0] != "iam:PassRole "+role || !strings.HasPrefix(seen[1], "resiliencehub:CreateApp ") || !strings.HasPrefix(seen[2], "resiliencehub:TagResource ") {
+		t.Fatalf("allowed create evaluated %v", seen)
+	}
+}
+
+func TestResilienceHubAppReportsTheDefaultAssessmentSchedule(t *testing.T) {
+	h := rhHarness(t)
+	created := h.rh("CreateApp", map[string]any{"name": "shop"})
+	expect(t, created, 200, "")
+	app := created.body["app"].(map[string]any)
+	if app["assessmentSchedule"] != "Disabled" {
+		t.Fatalf("created app %v", app)
+	}
+	// The default is not stored: a row of the previous release, which has no
+	// such member either, reads the same way and is not rewritten.
+	var document string
+	if err := h.db.QueryRow("SELECT document FROM aws_catalog_resources").Scan(&document); err != nil || strings.Contains(document, "assessmentSchedule") {
+		t.Fatalf("stored document %s (%v)", document, err)
+	}
+	described := h.rh("DescribeApp", map[string]any{"appArn": app["appArn"]})
+	listed := h.rest("resiliencehub", "GET", "/list-apps", nil)
+	if described.body["app"].(map[string]any)["assessmentSchedule"] != "Disabled" || listed.body["appSummaries"].([]any)[0].(map[string]any)["assessmentSchedule"] != "Disabled" {
+		t.Fatalf("read back %s %s", described.raw, listed.raw)
+	}
+	if err := h.db.QueryRow("SELECT document FROM aws_catalog_resources").Scan(&document); err != nil || strings.Contains(document, "assessmentSchedule") {
+		t.Fatalf("a read stored the default: %s (%v)", document, err)
+	}
+}
+
+func TestResilienceHubListsRefuseTokensTheyDidNotIssue(t *testing.T) {
+	h := rhHarness(t)
+	h.rhApp("us-east-1", "shop")
+	// The model's NextToken pattern cannot be compiled, so the handlers are
+	// the only check: free text and an over-long token are both refused.
+	for _, token := range []string{"bogus", strings.Repeat("a", 2001)} {
+		for _, path := range []string{"/list-apps", "/list-resiliency-policies"} {
+			expect(t, h.rest("resiliencehub", "GET", path+"?nextToken="+token, nil), 400, "ValidationException")
+		}
+	}
+}
+
+func TestResilienceHubConsoleStillDescribesApplicationCreateAndUpdate(t *testing.T) {
+	// CreateApp and UpdateApp run through a handler for iam:PassRole; the
+	// console forms are built from the descriptors and must keep both.
+	h := rhHarness(t)
+	services := h.engine.Describe()
+	if len(services) != 1 || len(services[0].Resources) != 2 {
+		t.Fatalf("described %d services", len(services))
+	}
+	for _, resource := range services[0].Resources {
+		for _, kind := range []string{"create", "read", "list", "update", "delete"} {
+			if _, described := resource.Ops[kind]; !described {
+				t.Errorf("%s has no %s operation in the descriptors", resource.Kind, kind)
+			}
+		}
 	}
 }

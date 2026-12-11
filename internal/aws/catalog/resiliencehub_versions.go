@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -46,6 +47,62 @@ const (
 	rhDraft   = "draft"
 	rhRelease = "release"
 )
+
+// rhARN is the model's Arn pattern. Go's regexp refuses a repeat count above
+// 1000, so the catalog drops the model pattern whole; here its final
+// {0,1023} is written as {0,1000} followed by {0,23}, which matches the same
+// strings.
+var rhARN = regexp.MustCompile(`^arn:(aws|aws-cn|aws-iso|aws-iso-[a-z]{1}|aws-us-gov):[A-Za-z0-9][A-Za-z0-9_/.-]{0,62}:([a-z]{2}-((iso[a-z]{0,1}-)|(gov-)){0,1}[a-z]+-[0-9]):[0-9]{12}:[A-Za-z0-9/][A-Za-z0-9:_/+.-]{0,1000}[A-Za-z0-9:_/+.-]{0,23}$`)
+
+// rhARNMembers are the input members of the bound operations whose shape is Arn.
+var rhARNMembers = []string{"appArn", "awsApplicationArn", "policyArn", "resourceArn"}
+
+// rhARNs validates every Arn member of a request before authorization and
+// lookup, then runs the operation's own check. Without it a name or any other
+// text would reach the lookup, which also matches stored names.
+func rhARNs(next func(map[string]any) error) func(map[string]any) error {
+	return func(input map[string]any) error {
+		for _, member := range rhARNMembers {
+			if text, sent := input[member].(string); sent && !rhARN.MatchString(text) {
+				return invalid("%s must be an Amazon Resource Name.", member)
+			}
+		}
+		subscriptions, _ := input["eventSubscriptions"].([]any)
+		for _, item := range subscriptions {
+			subscription, _ := item.(map[string]any)
+			if text, sent := subscription["snsTopicArn"].(string); sent && !rhARN.MatchString(text) {
+				return invalid("snsTopicArn must be an Amazon Resource Name.")
+			}
+		}
+		if next == nil {
+			return nil
+		}
+		return next(input)
+	}
+}
+
+// rhPassRole runs CreateApp and UpdateApp. The service authorization
+// reference lists iam:PassRole beside both, for the invoker role a RoleBased
+// permission model hands to the service; it is checked on that role before
+// anything is looked up or stored.
+func rhPassRole(q *request) (map[string]any, error) {
+	model, _ := q.input["permissionModel"].(map[string]any)
+	if role, named := model["invokerRoleName"].(string); named {
+		if err := q.authorizeAction("iam:PassRole", "arn:aws:iam::"+q.e.cfg.Account+":role/"+role); err != nil {
+			return nil, err
+		}
+	}
+	return q.executeKind()
+}
+
+// rhAppDefaults reports the documented default of a member the caller left
+// out. It is applied to the answer only, so rows of the previous release,
+// which stored no default, read the same way.
+func rhAppDefaults(document map[string]any) {
+	if _, set := document["assessmentSchedule"]; !set {
+		document["assessmentSchedule"] = "Disabled"
+	}
+}
 
 var errRHJSON = invalid("appTemplateBody must be exactly one JSON value without repeated object keys.")
 
