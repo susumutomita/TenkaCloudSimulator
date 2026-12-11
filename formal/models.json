@@ -57045,6 +57045,190 @@
           "expect_invariant": "RegionIsolation"
         }
       ]
+    },
+    {
+      "id": "ForecastDatasetImports",
+      "model": "formal/ForecastDatasetImports.tla",
+      "config": "formal/ForecastDatasetImports.cfg",
+      "bounds": "One Region with a peer Region, three datasets (two target time series of the group's domain, one related time series of another domain), one job name, objects of size 1 or 2, FULL and INCREMENTAL imports, a limit of 2 jobs, data sizes up to 2, allow or deny of the job, iam:PassRole and tagging, and usable or unusable data.",
+      "properties": [
+        "TypeOK",
+        "RefusedFrame",
+        "FailedKeepsData",
+        "AuthorizedImport",
+        "JobLimit",
+        "UniqueNames",
+        "JobsHaveDatasets",
+        "GroupComposition",
+        "RegionIsolation"
+      ],
+      "limits": "The finite model checks that refused imports change nothing, failed imports keep the dataset's data, every stored job was authorized including iam:PassRole and tagging, the job limit, unique job names per dataset, that a dataset with jobs is never deleted, the one-dataset-per-type and same-domain composition of a dataset group, and Region isolation. CSV parsing, field statistics, the S3 and IAM bridge, paging, the HTTP wire, SQLite and the console are exercised by the Go tests in internal/aws/catalog/forecast_import_test.go and internal/aws/forecast_s3_test.go and the SDK script; the model does not prove the Go implementation.",
+      "source_scope": [
+        "internal/aws/catalog/forecast_import.go",
+        "internal/aws/catalog/forecast_import_test.go",
+        "internal/aws/catalog/services_ml2.go",
+        "internal/aws/catalog/services_ml2_test.go",
+        "internal/aws/catalog/models/forecast.json",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/forecast_s3.go",
+        "internal/aws/forecast_s3_test.go",
+        "internal/server/server.go",
+        "test/e2e/catalog_fixtures/forecast.json",
+        "test/e2e/forecast_import.py",
+        "tools/console/src/forecast-imports.jsx",
+        "tools/console/src/forecast-imports.mjs",
+        "tools/console/test/forecast-imports.test.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "UnknownJobStatus",
+          "edits": [
+            {
+              "old": "jobs \\cup {[ds |-> d, name |-> n, status |-> \"ACTIVE\"]}",
+              "new": "jobs \\cup {[ds |-> d, name |-> n, status |-> \"DONE\"]}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        },
+        {
+          "id": "WriteDataOnRefusal",
+          "edits": [
+            {
+              "old": "/\\ last' = \"refused\" /\\ UNCHANGED <<jobs, data>>",
+              "new": "/\\ last' = \"refused\" /\\ UNCHANGED jobs /\\ data' = [data EXCEPT ![d] = size]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "WriteDataOnFailure",
+          "edits": [
+            {
+              "old": "/\\ last' = \"failed\" /\\ UNCHANGED data",
+              "new": "/\\ last' = \"failed\" /\\ data' = [data EXCEPT ![d] = size]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedKeepsData"
+        },
+        {
+          "id": "IgnoreJobDenial",
+          "edits": [
+            {
+              "old": "allowJob /\\ allowPass /\\ tagOK",
+              "new": "TRUE /\\ allowPass /\\ tagOK",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AuthorizedImport"
+        },
+        {
+          "id": "IgnorePassRole",
+          "edits": [
+            {
+              "old": "allowJob /\\ allowPass /\\ tagOK",
+              "new": "allowJob /\\ TRUE /\\ tagOK",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AuthorizedImport"
+        },
+        {
+          "id": "IgnoreTagPermission",
+          "edits": [
+            {
+              "old": "allowJob /\\ allowPass /\\ tagOK",
+              "new": "allowJob /\\ allowPass /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AuthorizedImport"
+        },
+        {
+          "id": "SkipJobLimit",
+          "edits": [
+            {
+              "old": "/\\ Cardinality(jobs) < MaxJobs",
+              "new": "/\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "JobLimit"
+        },
+        {
+          "id": "ReplaceDuplicateName",
+          "edits": [
+            {
+              "old": "~(\\E j \\in jobs : j.ds = d /\\ j.name = n)",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UniqueNames"
+        },
+        {
+          "id": "ImportIntoMissingDataset",
+          "edits": [
+            {
+              "old": "authorized /\\ d \\in exists",
+              "new": "authorized /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "JobsHaveDatasets"
+        },
+        {
+          "id": "DeleteDatasetInUse",
+          "edits": [
+            {
+              "old": "IF \\E j \\in jobs : j.ds = d",
+              "new": "IF FALSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "JobsHaveDatasets"
+        },
+        {
+          "id": "AcceptOtherDomain",
+          "edits": [
+            {
+              "old": "\\A d \\in s : Domain[d] = GroupDomain",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "GroupComposition"
+        },
+        {
+          "id": "AcceptTwoOfOneType",
+          "edits": [
+            {
+              "old": "\\A a, b \\in s : a # b => Type[a] # Type[b]",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "GroupComposition"
+        },
+        {
+          "id": "WritePeerRegion",
+          "edits": [
+            {
+              "old": "/\\ UNCHANGED <<exists, group, peer>>",
+              "new": "/\\ UNCHANGED <<exists, group>> /\\ peer' = [peer EXCEPT !.jobs = 1]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionIsolation"
+        }
+      ]
     }
   ]
 }

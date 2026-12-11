@@ -22,7 +22,9 @@ import (
 // store through a role Forecast can assume, check every row against the
 // dataset schema and record the job's field statistics and the dataset's
 // imported size. Jobs are catalog rows (kind datasetImportJob under their
-// dataset), so the generic tag operations reach them.
+// dataset), so the generic tag operations reach them; the kind is not a
+// specification resource, so the generic console lists jobs only through
+// the Forecast panel, which calls ListDatasetImportJobs.
 const forecastImportSchema = `CREATE TABLE IF NOT EXISTS aws_forecast_data(
  dataset TEXT PRIMARY KEY REFERENCES aws_catalog_resources(arn) ON DELETE CASCADE,
  bytes INTEGER NOT NULL CHECK(bytes >= 0), rows INTEGER NOT NULL CHECK(rows >= 0))`
@@ -479,6 +481,19 @@ func (q *request) forecastRunImport(tx *sql.Tx, dataset row, document map[string
 	document["FieldStatistics"] = statistics
 	document["DataSize"] = float64(size) / 1e9
 	return "", nil
+}
+
+// forecastDatasetInUse refuses deleting a dataset that still has import jobs,
+// in the delete transaction.
+func forecastDatasetInUse(tx querier, dataset row) error {
+	var jobs int
+	if err := tx.QueryRow("SELECT count(*) FROM aws_catalog_resources WHERE service='forecast' AND region=? AND kind='datasetImportJob' AND parent=?", dataset.Region, dataset.ID).Scan(&jobs); err != nil {
+		return err
+	}
+	if jobs > 0 {
+		return &fault{kind: "dependents", code: "ResourceInUseException", message: "The dataset has dataset import jobs; delete them first."}
+	}
+	return nil
 }
 
 func anyList(value any) []any {
