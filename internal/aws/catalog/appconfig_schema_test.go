@@ -235,3 +235,43 @@ func TestAppConfigEachChargeIsPinned(t *testing.T) {
 	}
 	run("sort", copies(100, `{"properties":{"a":{}}}`), object, 3*time.Second)
 }
+
+func TestAppConfigPatternAndListChargesArePinnedByRate(t *testing.T) {
+	// 300,000 characters under a pattern of about 100 instructions cost 27 million
+	// instruction visits: over the cap at 8 per step, under it at 64 per step.
+	cost, err := acPatternCost(`a{0,90}`)
+	if err != nil || cost < 60 || cost > 200 {
+		t.Fatalf("pattern program size %d (%v)", cost, err)
+	}
+	if visits := 300000 * cost; visits <= acValidationSteps*acRegexpUnit || visits >= acValidationSteps*64 {
+		t.Fatalf("the input no longer separates the unit of %d: %d visits", acRegexpUnit, visits)
+	}
+	s, err := acCompileSchema(`{"pattern":"a{0,90}"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	violations := s.validate(strings.Repeat("a", 300000))
+	found := false
+	for _, v := range violations {
+		found = found || v.Constraint == "bound"
+	}
+	if !found {
+		t.Error("the pattern charge did not stop a long match")
+	}
+	// An array is charged per element before any element is looked at.
+	long := make([]any, 300000)
+	for i := range long {
+		long[i] = json.Number("1")
+	}
+	list, err := acCompileSchema(`{"allOf":[{"minItems":1},{"minItems":1},{"minItems":1},{"minItems":1}]}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found = false
+	for _, v := range list.validate(long) {
+		found = found || v.Constraint == "bound"
+	}
+	if !found {
+		t.Error("the array length charge did not stop the validation")
+	}
+}

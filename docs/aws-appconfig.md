@@ -34,6 +34,7 @@ Each operation is evaluated as `appconfig:<Operation>` against every resource th
 - Text members (`Description`, `VersionLabel`, `ContentType`) containing control characters are refused.
 - Duplicate version labels are accepted, as the pinned model does not forbid them; a deployment that names an ambiguous label is refused and the number must be used. AWS behavior for duplicates was not verified.
 - `EventLog` is oldest first. AWS's own example order for a multi-event log was not verified.
+- A validator stored by an earlier release that this release refuses (an unsupported keyword, a recursive reference, or a pattern over 2,000 compiled instructions) is not an error of the simulator: ValidateConfiguration and StartDeployment answer `BadRequestException` with a `validator` row in `Details.InvalidConfiguration`, and the profile can still be read, updated or deleted.
 - Content is not validated when a version is created, only by ValidateConfiguration and StartDeployment.
 - Deleting a profile deletes its versions. Deleting an environment deletes its deployment history. A finished deployment survives its profile.
 

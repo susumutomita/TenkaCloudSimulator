@@ -936,3 +936,51 @@ func TestAppConfigStopRacesWithDeletion(t *testing.T) {
 	}
 	expect(t, h.rest("appconfig", "DELETE", ids.deps()+"/1", nil), 404, "ResourceNotFoundException")
 }
+
+func TestAppConfigValidatorStoredByAnEarlierReleaseIsAnswered(t *testing.T) {
+	h := newHarness(t, appConfig)
+	ids := acFixture(t, h, 0, 0)
+	// The previous release stored any JSON_SCHEMA text. Write such rows exactly as it did.
+	for name, schema := range map[string]string{
+		"keyword": `{"format":"email"}`,
+		"pattern": `{"pattern":"(a{0,999}){0,1}b{0,999}c{0,999}$"}`,
+		"cycle":   `{"definitions":{"a":{"anyOf":[{"$ref":"#/definitions/a"}]}},"$ref":"#/definitions/a"}`,
+		"syntax":  `not json`,
+	} {
+		var document string
+		if err := h.db.QueryRow("SELECT document FROM aws_catalog_resources WHERE id=?", ids.profile).Scan(&document); err != nil {
+			t.Fatal(err)
+		}
+		var stored map[string]any
+		if err := json.Unmarshal([]byte(document), &stored); err != nil {
+			t.Fatal(err)
+		}
+		stored["Validators"] = []any{map[string]any{"Type": "JSON_SCHEMA", "Content": schema}}
+		raw, _ := json.Marshal(stored)
+		if _, err := h.db.Exec("UPDATE aws_catalog_resources SET document=? WHERE id=?", string(raw), ids.profile); err != nil {
+			t.Fatal(err)
+		}
+		created := h.acVersion(ids, `"aaa"`, nil)
+		expect(t, created, 201, "")
+		number := created.header.Get("Version-Number")
+		before := h.acCount("aws_appconfig_deployments")
+		for _, r := range []reply{
+			h.ac("POST", ids.prof()+"/validators?configuration_version="+number, nil, nil),
+			h.acStart(ids, number),
+		} {
+			expect(t, r, 400, "BadRequestException")
+			details, _ := r.body["Details"].(map[string]any)["InvalidConfiguration"].([]any)
+			if r.body["Reason"] != "InvalidConfiguration" || len(details) != 1 || details[0].(map[string]any)["Constraint"] != "validator" {
+				t.Fatalf("%s: %s", name, r.raw)
+			}
+		}
+		if h.acCount("aws_appconfig_deployments") != before {
+			t.Fatalf("%s: a refused start stored a deployment", name)
+		}
+		// The profile itself stays readable and replaceable.
+		expect(t, h.rest("appconfig", "GET", ids.prof(), nil), 200, "")
+		expect(t, h.rest("appconfig", "PATCH", ids.prof(), map[string]any{"Validators": []any{}}), 200, "")
+		expect(t, h.ac("POST", ids.prof()+"/validators?configuration_version="+number, nil, nil), 204, "")
+		expect(t, h.rest("appconfig", "DELETE", ids.vers()+"/"+number, nil), 204, "")
+	}
+}

@@ -456,7 +456,10 @@ func acValidate(profile row, v acVersion) error {
 		text, _ := validator["Content"].(string)
 		schema, err := acCompileSchema(text)
 		if err != nil {
-			return fmt.Errorf("stored JSON Schema validator is invalid: %w", err)
+			// A validator stored by an earlier release can use a keyword this release refuses.
+			// It answers like any failed validation, never as an internal error.
+			return acInvalid("The stored JSON_SCHEMA validator is not supported by this release of the simulator.",
+				[]acViolation{{Constraint: "validator", Location: "#", Reason: err.Error()}})
 		}
 		instance, err := acParseJSON(v.Content)
 		var violations []acViolation
