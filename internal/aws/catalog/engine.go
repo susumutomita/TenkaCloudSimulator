@@ -126,6 +126,10 @@ type Config struct {
 	// ServiceCatalogStacks creates and deletes the local CloudFormation
 	// stacks of AWS Service Catalog provisioned products. nil refuses them.
 	ServiceCatalogStacks *ServiceCatalogStacks
+	// EFSNetwork resolves the native EC2 subnet and security groups of an
+	// EFS mount target inside the caller's transaction. Refusals are
+	// *EFSNetworkProblem.
+	EFSNetwork func(context.Context, *sql.Tx, EFSNetworkRequest) (EFSSubnet, error)
 }
 
 // binding joins one reviewed specification with its official model.
@@ -566,6 +570,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == "codedeploy" {
 			if _, err := db.Exec(codeDeploySchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == efsModel {
+			if _, err := db.Exec(efsSchema); err != nil {
 				return nil, err
 			}
 		}

@@ -275,6 +275,9 @@ def run_group(fixtures, owner_flags=()):
                     # Meta's embedded signup is replaced by the local fixture token.
                     from social_messaging import fixture_values as social_values
                     saved.update(social_values(a))
+                if model == 'efs':
+                    from efs_mount_targets import native_network
+                    saved.update(native_network(a))
                 if model == 'managedblockchain':
                     # Generated per run so no literal password sits in the fixture.
                     saved['admin_password'] = 'Aa1' + secrets.token_hex(6)

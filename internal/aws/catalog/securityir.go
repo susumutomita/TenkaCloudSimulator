@@ -161,6 +161,9 @@ func (b *binding) errorMembers(code string, f *fault) map[string]any {
 	if b.spec.Model == latticeModel && shape != nil {
 		return latticeErrorMembers(shape, f)
 	}
+	if b.spec.Model == efsModel && shape != nil {
+		return efsErrorMembers(shape, code, f)
+	}
 	if b.spec.Model != "security-ir" && b.spec.Model != "outposts" && b.spec.Model != erModel && b.spec.Model != "dataexchange" && b.spec.Model != "transfer" && b.spec.Model != smsModel && b.spec.Model != amModel && b.spec.Model != pcModel && b.spec.Model != pcDataModel && b.spec.Model != evsModel && b.spec.Model != "notifications" && b.spec.Model != devopsGuruModel || shape == nil {
 		return nil
 	}
