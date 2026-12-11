@@ -40,6 +40,8 @@ import {imageBuilderService} from './imagebuilder-builds.mjs';
 import EntityResolution from './entity-resolution.jsx';
 import PollyLexicons from './polly-lexicons.jsx';
 import OutpostsSites from './outposts-sites.jsx';
+import PaymentCryptography, {PaymentCryptographyData} from './payment-cryptography.jsx';
+import {PAYMENT_OPERATIONS} from './payment-cryptography.mjs';
 import SageMakerStudio from './sagemaker-studio.jsx';
 import FlinkApplications from './flink-applications.jsx';
 import {flinkPanel} from './flink-applications.mjs';
@@ -947,6 +949,9 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
     <AccountProfile key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> :
     service.model==='savingsplans' && ['DescribeSavingsPlans','DescribeSavingsPlansOfferings','CreateSavingsPlan','ReturnSavingsPlan','DeleteQueuedSavingsPlan'].every(op=>service.operations.includes(op)) ?
     <SavingsPlans key="savingsplans" request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> :
+    service.model==='payment-cryptography' && PAYMENT_OPERATIONS.every(op=>service.operations.includes(op)) ?
+    <PaymentCryptography key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> :
+    service.model==='payment-cryptography-data' ? <PaymentCryptographyData/> :
     service.model==='swf' && swfOperations.every(op=>service.operations.includes(op)) ?
     <SimpleWorkflow key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> :
     service.model==='polly' && ['PutLexicon','GetLexicon','ListLexicons','DeleteLexicon'].every(op=>service.operations.includes(op)) ?

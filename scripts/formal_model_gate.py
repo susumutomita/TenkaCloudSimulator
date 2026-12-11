@@ -9834,3 +9834,39 @@ REQUIRED_SOURCE_SCOPES['DataPipelineCopyRun'] = {
     'tools/console/src/datapipeline.mjs',
     'tools/console/test/datapipeline.test.mjs',
 }
+BASE_MODELS.add('PaymentCryptographyKeys')
+BASE_INVARIANTS['PaymentCryptographyKeys'] = {
+    'TypeOK',
+    'UseNeedsEnabledLiveKey',
+    'AliasUseNeedsAssociation',
+    'PendingKeyIsDisabled',
+    'DeletionIsFinal',
+    'MaterialErasedOnlyAfterDeletion',
+}
+REQUIRED_MUTANTS['PaymentCryptographyKeys'] = {
+    'UseDisabledKey',
+    'UseThroughUnassignedAlias',
+    'DeleteLeavesKeyEnabled',
+    'StartPendingKey',
+    'RestoreAfterDeadline',
+    'EraseScheduledKey',
+    'DeadlineOutOfRange',
+}
+REQUIRED_SOURCE_SCOPES['PaymentCryptographyKeys'] = {
+    'internal/aws/catalog/paymentcrypto_algorithms.go',
+    'internal/aws/catalog/paymentcrypto_aliases.go',
+    'internal/aws/catalog/paymentcrypto_data.go',
+    'internal/aws/catalog/paymentcrypto_keys.go',
+    'internal/aws/catalog/paymentcrypto_spec.go',
+    'internal/aws/catalog/paymentcrypto_algorithms_test.go',
+    'internal/aws/catalog/paymentcrypto_data_test.go',
+    'internal/aws/catalog/paymentcrypto_test.go',
+    'internal/aws/catalog/services_security2_test.go',
+    'internal/aws/catalog/models/payment-cryptography.json',
+    'internal/aws/catalog/models/payment-cryptography-data.json',
+    'test/e2e/catalog_fixtures/payment-cryptography.json',
+    'test/e2e/catalog_fixtures/payment-cryptography-data.json',
+    'test/e2e/payment_cryptography_keys.py',
+    'formal/PaymentCryptographyKeys.tla',
+    'formal/PaymentCryptographyKeys.cfg',
+}

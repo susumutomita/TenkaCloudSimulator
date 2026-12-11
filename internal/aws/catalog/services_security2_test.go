@@ -67,8 +67,6 @@ func TestSecurity2CheckHooksApplyDocumentedRules(t *testing.T) {
 		{"short filter name", macieFindingsFilter, map[string]any{"name": "ab"}, "ValidationException"},
 		{"long filter name", macieFindingsFilter, map[string]any{"name": strings.Repeat("f", 65)}, "ValidationException"},
 		{"long filter description", macieFindingsFilter, map[string]any{"name": "abc", "description": strings.Repeat("d", 513)}, "ValidationException"},
-		{"keyless alias", noPaymentKey, map[string]any{"AliasName": "alias/a"}, ""},
-		{"alias key", noPaymentKey, map[string]any{"KeyArn": "arn:aws:payment-cryptography:us-east-1:000000000000:key/abcdefghijklmnop"}, "ResourceNotFoundException"},
 		{"standalone membership", standaloneMembership, map[string]any{"coverEntireOrganization": false, "optInFeatures": []any{map[string]any{"featureName": "Triage", "isEnabled": false}}}, ""},
 		{"organization membership", standaloneMembership, map[string]any{"coverEntireOrganization": true}, "ValidationException"},
 		{"triage enabled", standaloneMembership, map[string]any{"optInFeatures": []any{map[string]any{"featureName": "Triage", "isEnabled": true}}}, "ValidationException"},

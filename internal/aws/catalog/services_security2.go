@@ -270,35 +270,6 @@ func macieFindingsFilter(input map[string]any) error {
 	return nil
 }
 
-var paymentCryptography = &Service{
-	Model: "payment-cryptography", Title: "AWS Payment Cryptography", IAMPrefix: "payment-cryptography", Issues: []int{264},
-	Resources: []*Resource{
-		{Kind: "alias", Shape: "Alias", ID: "name", ARN: "arn:{partition}:payment-cryptography:{region}:{account}:{name}",
-			NameMember: "AliasName", Unique: true, Limit: 100},
-	},
-	Ops: []Op{
-		{Name: "CreateAlias", Kind: Create, Resource: "alias", Check: noPaymentKey},
-		{Name: "GetAlias", Kind: Read, Resource: "alias", Lookup: "AliasName"},
-		{Name: "ListAliases", Kind: List, Resource: "alias", Check: noPaymentKey},
-		{Name: "UpdateAlias", Kind: Update, Resource: "alias", Lookup: "AliasName", Check: noPaymentKey},
-		{Name: "DeleteAlias", Kind: Delete, Resource: "alias", Lookup: "AliasName"},
-	},
-	Bounds: []string{
-		"Aliases are configuration metadata that never name a key: creating, importing or exporting a key generates or carries key material, so CreateKey, ImportKey, ExportKey, GetParametersForImport, GetParametersForExport, certificates, key usage, replication and every other key operation return UnknownOperationException with HTTP 501.",
-		"KeyArn is refused with ResourceNotFoundException on CreateAlias, UpdateAlias and ListAliases because no key exists; UpdateAlias without KeyArn keeps the alias unassociated.",
-		"Tagging applies to keys only and returns UnknownOperationException with HTTP 501; the separate data-plane service (encryption, PIN, MAC and card data operations) is not served.",
-	},
-}
-
-// noPaymentKey reports every key ARN as missing: the simulator never
-// creates payment keys because doing so would generate key material.
-func noPaymentKey(input map[string]any) error {
-	if _, ok := input["KeyArn"]; ok {
-		return Failure("ResourceNotFoundException", "The simulator stores no AWS Payment Cryptography keys, so no key can be associated with an alias.")
-	}
-	return nil
-}
-
 var securityIncidentResponse = &Service{
 	Model: "security-ir", Title: "AWS Security Incident Response", IAMPrefix: "security-ir", Issues: []int{269},
 	Resources: []*Resource{

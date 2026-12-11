@@ -150,6 +150,7 @@ export const AWS_NAVIGATION_COVERAGE = Object.freeze([
   product('ram', 'AWS Resource Access Manager', 'security', model('ram', 'GetResourceShares')),
   product('secretsmanager', 'AWS Secrets Manager', 'security', route('secretsmanager')),
   product('waf', 'AWS WAF', 'security', route('wafv2')),
+  product('payment-cryptography-data', 'AWS Payment Cryptography Data', 'security', model('payment-cryptography-data', 'EncryptData', 'catalog-panel')),
 
   product('lambda', 'AWS Lambda', 'serverless', route('lambda')),
 

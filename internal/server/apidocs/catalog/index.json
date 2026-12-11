@@ -940,9 +940,16 @@
  {
   "model": "payment-cryptography",
   "official": 26,
-  "operations": 5,
+  "operations": 15,
   "protocol": "json",
   "title": "AWS Payment Cryptography"
+ },
+ {
+  "model": "payment-cryptography-data",
+  "official": 13,
+  "operations": 6,
+  "protocol": "rest-json",
+  "title": "AWS Payment Cryptography Data"
  },
  {
   "model": "pcs",
