@@ -1255,7 +1255,7 @@
  {
   "model": "vpc-lattice",
   "official": 73,
-  "operations": 22,
+  "operations": 34,
   "protocol": "rest-json",
   "title": "Amazon VPC Lattice"
  },
