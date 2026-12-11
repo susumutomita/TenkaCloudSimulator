@@ -21,9 +21,12 @@ function useList(request, region, operation, member, onPending) {
   const [busy,setBusy] = useState(false);
   const active = useRef(null);
   function begin() {
-    if(active.current) active.current.abort();
+    // A replaced request never reaches end(), so it is not counted twice.
+    const replaced = Boolean(active.current);
+    if(replaced) active.current.abort();
     const controller = new AbortController();
-    active.current=controller;setBusy(true);onPending(true);
+    active.current=controller;setBusy(true);
+    if(!replaced) onPending(true);
     return controller;
   }
   function end(controller) {if(active.current===controller){active.current=null;setBusy(false);onPending(false);}}

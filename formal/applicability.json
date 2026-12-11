@@ -2538,7 +2538,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "fc9d0c0d14b47db5816882ba903e4b2802f5ef1e66dde86582d3d343079d6313",
+      "sha256": "8d2f61eb044eca059ee45a6b1aadef0853ca86b7694892063ff8a16aea574f42",
       "disposition": "modeled",
       "reason": "#264: Rebuilt console bundle with the Payment Cryptography panel and the data-plane notice.",
       "models": [
@@ -3881,7 +3881,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "a9ce35fe50d13a7095becc1c06aa8caf42058efd06fc38dbf25fcd2fd064b754",
+      "sha256": "0d5a4bacc16c7536eca5e98260c2c33217dbc00745e7ca72b4bb10703e62b450",
       "disposition": "modeled",
       "reason": "#264: Regenerated digests of the rebuilt console bundle.",
       "models": [
@@ -4421,7 +4421,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "f660b0dd62431937777d97f7a16315c0e9886f248bd7f66f8463b28684b11e29",
+      "sha256": "55aa2ca7e9dd0fb32e4e16d0154de3f17e1f0f4675f4740f0e3b350823d9176c",
       "disposition": "modeled",
       "reason": "#264: Regenerated input list of the rebuilt console bundle, with the Payment Cryptography panel sources.",
       "models": [
@@ -5594,7 +5594,7 @@
     },
     {
       "path": "tools/console/src/payment-cryptography.jsx",
-      "sha256": "04862a71612dd2409f6e7798c818b8360372d35b1b0de44d77732d7613d7d168",
+      "sha256": "1642d6153c37bbe2aca447db1272c38cb9c0d66e9adc53be7ce312d9b6061cf0",
       "disposition": "presentation",
       "reason": "#264: Generated local API reference or console source of AWS Payment Cryptography; it presents the state the native API serves.",
       "models": []
