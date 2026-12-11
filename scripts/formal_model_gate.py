@@ -10445,6 +10445,7 @@ BASE_INVARIANTS['DMSFullLoadCheckpoint'] = {
     'RefusedChangesNothing',
     'DeniedNeverRuns',
     'StartOnce',
+    'FirstRunStarts',
     'ErrorKeepsTarget',
     'CompletedHoldsSource',
     'ResumeSkipsCompleted',
@@ -10460,6 +10461,7 @@ REQUIRED_MUTANTS['DMSFullLoadCheckpoint'] = {
     'ResumeReloadsCompleted',
     'ReloadSkipsCompleted',
     'FailWhenAnyTableErrors',
+    'ResumeOnFirstRun',
 }
 REQUIRED_SOURCE_SCOPES['DMSFullLoadCheckpoint'] = {
     'internal/aws/catalog/dms_endpoints.go',

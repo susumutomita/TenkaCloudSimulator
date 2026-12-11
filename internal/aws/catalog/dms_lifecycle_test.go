@@ -440,3 +440,45 @@ func TestDMSSkippedHeaderMayHaveAnyFieldCount(t *testing.T) {
 		t.Fatal("a data record with an extra field was accepted")
 	}
 }
+
+func TestDMSFirstRunAcceptsOnlyStartReplication(t *testing.T) {
+	d := newDMSHarness(t)
+	instance, source, target := d.fixture()
+	task := d.task(instance, source, target)
+	d.seed()
+	for _, kind := range []string{"resume-processing", "reload-target"} {
+		expect(t, d.call("StartReplicationTask", map[string]any{"ReplicationTaskArn": task, "StartReplicationTaskType": kind}), 400, "InvalidResourceStateFault")
+	}
+	if d.fake.reads != 0 || d.count("dms_fake_objects WHERE bucket='dms-target'") != 0 {
+		t.Fatal("a refused first start read or wrote S3")
+	}
+	got := d.ok("DescribeReplicationTasks", map[string]any{})["ReplicationTasks"].([]any)[0].(map[string]any)
+	if got["Status"] != "ready" || got["ReplicationTaskStats"] != nil {
+		t.Fatalf("a refused first start changed the task: %v", got)
+	}
+	d.ok("StartReplicationTask", map[string]any{"ReplicationTaskArn": task, "StartReplicationTaskType": "start-replication"})
+}
+
+func TestDMSFailedTableRollsBackWhatItWrote(t *testing.T) {
+	d := newDMSHarness(t)
+	instance, source, target := d.fixture()
+	task := d.task(instance, source, target)
+	d.seed()
+	d.put("dms-source", "landing/hr/dept/LOAD001.csv", "1,1.5\n")
+	d.ok("StartReplicationTask", map[string]any{"ReplicationTaskArn": task, "StartReplicationTaskType": "start-replication"})
+	before, _ := d.object("dms-target", "out/hr/dept/LOAD00000001.csv")
+	// The reload writes the dept object and is then refused: the savepoint
+	// must restore the object the first run wrote.
+	d.put("dms-source", "landing/hr/dept/LOAD001.csv", "2,2.5\n")
+	d.fake.denied["partial:out/hr/dept/LOAD00000001.csv"] = true
+	run := d.ok("StartReplicationTask", map[string]any{"ReplicationTaskArn": task, "StartReplicationTaskType": "reload-target"})["ReplicationTask"].(map[string]any)
+	if fmt.Sprint(run["ReplicationTaskStats"].(map[string]any)["TablesErrored"]) != "1" {
+		t.Fatalf("run %v", run)
+	}
+	if after, _ := d.object("dms-target", "out/hr/dept/LOAD00000001.csv"); after != before || before != "1,1.5\n" {
+		t.Fatalf("the failed table changed its target: %q -> %q", before, after)
+	}
+	if got, _ := d.object("dms-target", "out/hr/employee/LOAD00000001.csv"); !strings.Contains(got, "103,") {
+		t.Fatalf("the other table did not load: %q", got)
+	}
+}

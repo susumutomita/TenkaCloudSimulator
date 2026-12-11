@@ -271,6 +271,11 @@ func dmsStartTask(q *request) (map[string]any, error) {
 		if kind == "start-replication" && ran {
 			return dmsState("Start Type : START_REPLICATION, valid only for tasks running for the first time.")
 		}
+		if kind != "start-replication" && !ran {
+			// StartReplicationTaskType: start-replication is the only valid action
+			// for the first run; resume-processing needs a previously executed task.
+			return dmsState("Start Type : %s is not valid for the first run of a task; use start-replication.", kind)
+		}
 		src, err := q.dmsEndpointDoc(tx, r.Source)
 		if err != nil {
 			return err

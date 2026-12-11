@@ -246,3 +246,96 @@ func TestDMSBridgeRefusesRolesOutsideTheLocalAccount(t *testing.T) {
 		t.Fatalf("oversize write: %v", err)
 	}
 }
+
+func TestDMSBridgeRefusesMissingBucketsPoliciesAndWrites(t *testing.T) {
+	st := newDMSStack(t)
+	tx, err := st.s3.db.BeginTx(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	problem := func(err error, want string) {
+		t.Helper()
+		var p *catalog.DMSProblem
+		if !errors.As(err, &p) || !strings.Contains(p.Message, want) {
+			t.Fatalf("error %v, want a problem containing %q", err, want)
+		}
+	}
+	read := catalog.DMSRead{Region: "us-east-1", Role: st.role.Arn, Bucket: "nobucket", Prefix: "in/", MaxObjects: 1, MaxBytes: 1}
+	_, err = dmsRead(t.Context(), tx, read)
+	problem(err, "Bucket nobucket does not exist in us-east-1")
+	read.Bucket = "dms-tokyo"
+	_, err = dmsRead(t.Context(), tx, read)
+	problem(err, "Bucket dms-tokyo does not exist in us-east-1")
+	write := catalog.DMSWrite{Region: "us-east-1", Role: "arn:aws:iam::000000000000:role/missing", Bucket: "dms-target", Key: "k", Data: []byte("x")}
+	problem(dmsWrite(t.Context(), tx, write), "does not exist")
+	write.Role, write.Bucket = st.role.Arn, "nobucket"
+	problem(dmsWrite(t.Context(), tx, write), "Bucket nobucket does not exist")
+	if _, err := tx.Exec("UPDATE identity_policies SET document='{not json' WHERE name=?", st.role.RoleName); err != nil {
+		t.Fatal(err)
+	}
+	write.Bucket = "dms-target"
+	problem(dmsWrite(t.Context(), tx, write), "cannot be evaluated")
+}
+
+func TestDMSFullStoreFailsTheTableAndKeepsItsEarlierTarget(t *testing.T) {
+	st := newDMSStack(t)
+	task := st.task("dms-target")
+	st.put("versions-test", "in/shop/items/LOAD001.csv", "1,apple\n")
+	if run := st.start(task, "start-replication"); run["Status"] != "stopped" {
+		t.Fatalf("first run %v", run)
+	}
+	before, err := st.s3.Get("dms-target", "shop/items/LOAD00000001.csv", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.put("versions-test", "in/shop/items/LOAD001.csv", "1,apple\n2,pear\n3,plum\n")
+	// Leave less room than the reload needs: the store refuses the new version
+	// after the previous object was already replaced, and the table's savepoint
+	// must restore it.
+	var used int
+	if err := st.s3.db.QueryRow(`SELECT
+ (SELECT coalesce(sum(length(data)),0) FROM aws_s3_parts)+(SELECT coalesce(sum(length(data)),0) FROM aws_s3_versions)+(SELECT coalesce(sum(length(data)),0) FROM objects o WHERE NOT EXISTS(SELECT 1 FROM aws_s3_versions v WHERE v.bucket=o.bucket AND v.key=o.key))`).Scan(&used); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.s3.db.Exec(`INSERT INTO objects(bucket,key,content_type,etag,modified,data) VALUES('versions-test','filler','x','"e"','2026-12-01T00:00:00Z',zeroblob(?))`, core.MaxStoredBytes-used-5); err != nil {
+		t.Fatal(err)
+	}
+	run := st.start(task, "reload-target")
+	if run["Status"] != "failed" || !strings.Contains(run["LastFailureMessage"].(string), "storage limit") {
+		t.Fatalf("reload %v", run)
+	}
+	after, err := st.s3.Get("dms-target", "shop/items/LOAD00000001.csv", "")
+	if err != nil || string(after.Data) != string(before.Data) || after.ETag != before.ETag {
+		t.Fatalf("the failed reload changed the target: %v %q -> %q", err, before.Data, after.Data)
+	}
+}
+
+func TestDMSBridgeReportsStoreFaultsAsErrorsNotRefusals(t *testing.T) {
+	// A store fault is not a table error: the bridge returns it as an error, so
+	// the engine answers 500 and the run changes nothing.
+	for name, fault := range map[string]string{
+		"role table":   "ALTER TABLE aws_iam_roles RENAME TO broken_roles",
+		"policy table": "ALTER TABLE identity_policies RENAME TO broken_policies",
+		"bucket table": "ALTER TABLE buckets RENAME TO broken_buckets",
+		"object table": "ALTER TABLE objects RENAME TO broken_objects",
+	} {
+		t.Run(name, func(t *testing.T) {
+			st := newDMSStack(t)
+			st.put("versions-test", "in/shop/items/LOAD001.csv", "1,apple\n")
+			tx, err := st.s3.db.BeginTx(t.Context(), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer tx.Rollback()
+			if _, err := tx.Exec(fault); err != nil {
+				t.Fatal(err)
+			}
+			var problem *catalog.DMSProblem
+			_, err = dmsRead(t.Context(), tx, catalog.DMSRead{Region: "us-east-1", Role: st.role.Arn, Bucket: "versions-test", Prefix: "in/shop/items/", MaxObjects: 16, MaxBytes: 1 << 20})
+			if err == nil || errors.As(err, &problem) {
+				t.Fatalf("read: want a store error, got %v", err)
+			}
+		})
+	}
+}

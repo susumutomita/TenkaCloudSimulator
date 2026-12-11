@@ -59,6 +59,13 @@ func (f *dmsFake) write(ctx context.Context, tx *sql.Tx, w DMSWrite) error {
 		return &DMSProblem{Message: "Access denied: the service access role may not write " + w.Key + "."}
 	}
 	_, err := tx.ExecContext(ctx, "INSERT INTO dms_fake_objects(bucket,key,data) VALUES(?,?,?) ON CONFLICT(bucket,key) DO UPDATE SET data=excluded.data", w.Bucket, w.Key, w.Data)
+	f.mu.Lock()
+	partial := f.denied["partial:"+w.Key]
+	f.mu.Unlock()
+	if err == nil && partial {
+		// The store refuses after it has already written, as a full S3 store does.
+		return &DMSProblem{Message: "Writing " + w.Key + " failed: storage limit reached."}
+	}
 	return err
 }
 

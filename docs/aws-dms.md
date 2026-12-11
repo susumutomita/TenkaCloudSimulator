@@ -54,7 +54,7 @@ The reference also lists `dms:AddTagsToResource` for the create operations and `
 | Situation | Response |
 | --- | --- |
 | Invalid or unsupported input (another engine, an unsupported setting, CDC, a bad identifier, a bad table definition or mapping, a bad filter, `MaxRecords` or `Marker`) | `ValidationException`, HTTP 400. The other DMS operations of this catalog answer the same; the Common Errors page names the generic error `ValidationError`, which the catalog does not use. |
-| Unknown resource in the Region, or a Describe call that matches nothing | `ResourceNotFoundFault`, HTTP 400. The waiters `EndpointDeleted`, `ReplicationInstanceDeleted` and `ReplicationTaskDeleted` expect this fault from a filtered Describe call. |
+| Unknown resource in the Region, or a Describe call that matches nothing | `ResourceNotFoundFault`, HTTP 400. The waiters `EndpointDeleted`, `ReplicationInstanceDeleted` and `ReplicationTaskDeleted` expect this fault from a filtered Describe call. For an unfiltered Describe call in a Region with no such resource the same fault is the simulator's choice, not verified: no waiter or page read covers that case. |
 | Identifier already used | `ResourceAlreadyExistsFault`, HTTP 400 (ModifyReplicationConfig models no such fault and answers `ValidationException`). |
 | Repeated start, stop, delete of an endpoint or instance in use, modify of a started configuration | `InvalidResourceStateFault`, HTTP 400 |
 | Quota | `ResourceQuotaExceededFault`, HTTP 400 |
@@ -117,8 +117,8 @@ Start types, following the `StartReplicationTaskType` reference:
 | Type | Behaviour |
 | --- | --- |
 | `start-replication` | Loads every selected table. Refused with `InvalidResourceStateFault` after the first run ("valid only for tasks running for the first time"). |
-| `resume-processing` | "For a full-load task, the resume-processing option will reload any tables that were partially loaded or not yet loaded": tables the checkpoint records as `Table completed` keep their target and statistics; the others are loaded. On a first run it loads every table. |
-| `reload-target` | Loads every selected table again and sets a new `FreshStartDate`. |
+| `resume-processing` | "For a full-load task, the resume-processing option will reload any tables that were partially loaded or not yet loaded": tables the checkpoint records as `Table completed` keep their target and statistics; the others are loaded. Refused with `InvalidResourceStateFault` on a task that has never run. |
+| `reload-target` | Loads every selected table again and sets a new `FreshStartDate`. Refused with `InvalidResourceStateFault` on a task that has never run, because the reference names start-replication "the only valid action that can be used for the first time a task ... is run". |
 
 `ReplicationTaskStats` reports `FullLoadProgressPercent`, `TablesLoaded`, `TablesErrored`, zero `TablesLoading` and `TablesQueued`, `ElapsedTimeMillis` 0 (the engine clock does not advance inside a request) and the start, stop and full-load dates.
 

@@ -4,7 +4,8 @@
 \* (start-replication, reload-target) or only the tables the checkpoint does not
 \* record as completed (resume-processing). Each table runs in its own
 \* savepoint: a table that fails keeps the target as it was and is recorded as
-\* an error. start-replication is accepted only for the first run.
+\* an error. start-replication is accepted only for the first run, and only
+\* start-replication is accepted for it.
 EXTENDS Naturals
 Tables == {"t1","t2"}
 Kinds == {"start","resume","reload"}
@@ -24,7 +25,7 @@ Change(t) == /\ src'=[src EXCEPT ![t]=3-src[t]]
 
 \* ok[t] is whether table t can be read, validated and written this run.
 Start(kind, allowed, ok) ==
-  LET accepted == allowed /\ (kind # "start" \/ ~started)
+  LET accepted == allowed /\ (kind # "start" \/ ~started) /\ (kind = "start" \/ started)
       tried == [t \in Tables |-> accepted /\ (kind # "resume" \/ state[t] # "completed")]
       newState == [t \in Tables |-> IF tried[t] THEN (IF ok[t] THEN "completed" ELSE "error") ELSE state[t]]
       newTarget == [t \in Tables |-> IF tried[t] /\ ok[t] THEN src[t] ELSE target[t]]
@@ -52,6 +53,8 @@ RefusedChangesNothing == ~lastAccepted => (state=prevState /\ target=prevTarget 
 DeniedNeverRuns == ~lastAllowed => ~lastAccepted
 \* start-replication is accepted only for the first run.
 StartOnce == starts <= 1
+\* The first accepted run of a task is a start-replication.
+FirstRunStarts == (lastAccepted /\ prevStatus = "ready") => lastKind = "start"
 \* A table that errored keeps the target exactly as before the run.
 ErrorKeepsTarget == \A t \in Tables : (lastTried[t] /\ state[t]="error") => target[t]=prevTarget[t]
 \* A table completed in this run holds the source data read by this run.
