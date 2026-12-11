@@ -75,7 +75,7 @@ export default function IncidentManager({region, request}) {
   const incidentColumns = [
     {id: 'title', header: t('Title', 'タイトル'), isRowHeader: true, minWidth: 200, cell: item =>
       <Link href="#" onFollow={event => { event.preventDefault(); open(item.arn); }}>{item.title}</Link>},
-    {id: 'status', header: t('Status', '状態'), minWidth: 120, cell: item => <StatusIndicator type={statusType(item.status)}>{item.status}</StatusIndicator>},
+    {id: 'status', header: t('Status', '状態'), minWidth: 120, cell: item => <span style={{whiteSpace: 'nowrap'}}><StatusIndicator type={statusType(item.status)}>{item.status}</StatusIndicator></span>},
     {id: 'impact', header: t('Impact', '影響度'), minWidth: 130, cell: item => impactLabel(item.impact)},
     {id: 'created', header: t('Created (UTC)', '作成時刻 (UTC)'), minWidth: 190, cell: item => item.created},
     {id: 'resolved', header: t('Resolved (UTC)', '解決時刻 (UTC)'), minWidth: 190, cell: item => item.resolved},

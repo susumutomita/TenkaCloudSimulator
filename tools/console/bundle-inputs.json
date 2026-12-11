@@ -39347,7 +39347,7 @@
       "format": "esm"
     },
     "src/incident-manager.jsx": {
-      "bytes": 10488,
+      "bytes": 10532,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -48735,7 +48735,7 @@
           "bytesInOutput": 2619
         },
         "src/incident-manager.jsx": {
-          "bytesInOutput": 8235
+          "bytesInOutput": 8298
         },
         "src/incident-manager.mjs": {
           "bytesInOutput": 3330
@@ -49134,7 +49134,7 @@
           "bytesInOutput": 10099
         }
       },
-      "bytes": 3912289
+      "bytes": 3912352
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
