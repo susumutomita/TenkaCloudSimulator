@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // shProviderFields are the attributes a finding provider gives through
@@ -45,6 +46,10 @@ func shRatio(document map[string]any, name string) bool {
 	return !present || number >= 0 && number <= 100
 }
 
+// shChars counts characters, the unit the ASFF limits are stated in, not
+// bytes of the UTF-8 encoding.
+func shChars(text string) int { return utf8.RuneCountInString(text) }
+
 func shFieldMap(value any, pairs, key, text int) bool {
 	fields, _ := value.(map[string]any)
 	if len(fields) > pairs {
@@ -52,7 +57,7 @@ func shFieldMap(value any, pairs, key, text int) bool {
 	}
 	for name, entry := range fields {
 		content, _ := entry.(string)
-		if len(name) > key || len(content) > text {
+		if shChars(name) > key || shChars(content) > text {
 			return false
 		}
 	}
@@ -75,7 +80,7 @@ func shValidate(finding map[string]any) (updated time.Time, reason string) {
 	if text("SchemaVersion") != "2018-10-08" {
 		return updated, "SchemaVersion must be 2018-10-08."
 	}
-	if len(text("Id")) > 512 || len(text("Title")) > 256 || len(text("Description")) > 1024 {
+	if shChars(text("Id")) > 512 || shChars(text("Title")) > 256 || shChars(text("Description")) > 1024 {
 		return updated, "Id, Title and Description hold at most 512, 256 and 1024 characters."
 	}
 	if count := len(anyList(finding["Resources"])); count < 1 || count > 32 {
@@ -101,7 +106,7 @@ func shValidate(finding map[string]any) (updated time.Time, reason string) {
 	if note, present := finding["Note"].(map[string]any); present {
 		noted, _ := note["UpdatedAt"].(string)
 		_, stored, ok := shParseTime(noted)
-		if noteText, _ := note["Text"].(string); !ok || len(noteText) > 512 {
+		if noteText, _ := note["Text"].(string); !ok || shChars(noteText) > 512 {
 			return updated, "Note needs an UpdatedAt timestamp in a documented format and a Text of at most 512 characters."
 		}
 		note["UpdatedAt"] = stored
@@ -235,14 +240,20 @@ type shStored struct {
 
 func shLoadFinding(tx querier, region, product, id string, now int64) (*shStored, error) {
 	s := &shStored{}
-	var customer, document string
-	err := tx.QueryRow("SELECT seq,updated_ms,customer,document FROM aws_securityhub_finding WHERE region=? AND product_arn=? AND id=? AND expires_ms>?", region, product, id, now).
-		Scan(&s.seq, &s.updated, &customer, &document)
+	var customer, attributes, document string
+	err := tx.QueryRow("SELECT seq,updated_ms,customer,attributes,document FROM aws_securityhub_finding WHERE region=? AND product_arn=? AND id=? AND expires_ms>?", region, product, id, now).
+		Scan(&s.seq, &s.updated, &customer, &attributes, &document)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
+	}
+	// The attributes column is derived from the document; damage to it is
+	// reported, not silently rewritten by the next import or update.
+	var values map[string][]any
+	if err := json.Unmarshal([]byte(attributes), &values); err != nil || values == nil {
+		return nil, errors.New("stored Security Hub finding attributes are corrupt")
 	}
 	if err := json.Unmarshal([]byte(customer), &s.customer); err != nil || s.customer == nil {
 		return nil, errors.New("stored Security Hub finding state is corrupt")
@@ -332,8 +343,11 @@ func shBatchImportFindings(q *request) (map[string]any, error) {
 			}
 			archived, expires := shExpiry(finding, updated, now)
 			if old != nil {
-				err = exactlyOne(tx.Exec("UPDATE aws_securityhub_finding SET updated_ms=?,archived=?,expires_ms=?,customer=?,document=? WHERE seq=?",
-					updated.UnixMilli(), archived, expires, shJSON(customer), document, old.seq))
+				err = exactlyOne(tx.Exec("UPDATE aws_securityhub_finding SET updated_ms=?,archived=?,expires_ms=?,customer=?,attributes=?,document=? WHERE seq=?",
+					updated.UnixMilli(), archived, expires, shJSON(customer), shAttributes(finding), document, old.seq))
+				if err == nil {
+					err = shStoreFields(tx, old.seq, finding)
+				}
 			} else {
 				var live int
 				if err := tx.QueryRow("SELECT COUNT(*) FROM aws_securityhub_finding WHERE region=?", q.region).Scan(&live); err != nil {
@@ -342,8 +356,12 @@ func shBatchImportFindings(q *request) (map[string]any, error) {
 				if live >= shFindingLimit {
 					return shFault("limit", "LimitExceededException", "The simulator stores at most 10000 findings in each Region.")
 				}
-				err = exactlyOne(tx.Exec("INSERT INTO aws_securityhub_finding(region,product_arn,id,updated_ms,archived,expires_ms,customer,document) VALUES(?,?,?,?,?,?,?,?)",
-					q.region, product, id, updated.UnixMilli(), archived, expires, shJSON(customer), document))
+				var seq int64
+				err = tx.QueryRow("INSERT INTO aws_securityhub_finding(region,product_arn,id,updated_ms,archived,expires_ms,customer,attributes,document) VALUES(?,?,?,?,?,?,?,?,?) RETURNING seq",
+					q.region, product, id, updated.UnixMilli(), archived, expires, shJSON(customer), shAttributes(finding), document).Scan(&seq)
+				if err == nil {
+					err = shStoreFields(tx, seq, finding)
+				}
 			}
 			if err != nil {
 				return err
@@ -357,6 +375,24 @@ func shBatchImportFindings(q *request) (map[string]any, error) {
 	return map[string]any{"FailedCount": int64(len(failed)), "SuccessCount": int64(len(findings) - len(failed)), "FailedFindings": failed}, nil
 }
 
+// shCheckImport applies the official pattern of AssumeRolePolicyDocument,
+// which the generic validation cannot compile, and refuses the request as the
+// other shape violations do.
+func shCheckImport(input map[string]any) error {
+	for i, item := range anyList(input["Findings"]) {
+		finding, _ := item.(map[string]any)
+		for j, entry := range anyList(finding["Resources"]) {
+			resource, _ := entry.(map[string]any)
+			details, _ := resource["Details"].(map[string]any)
+			role, _ := details["AwsIamRole"].(map[string]any)
+			if document, sent := role["AssumeRolePolicyDocument"].(string); sent && !shAssumeRolePolicy.MatchString(document) {
+				return shInvalid("Findings[%d].Resources[%d].Details.AwsIamRole.AssumeRolePolicyDocument does not match the official pattern.", i, j)
+			}
+		}
+	}
+	return nil
+}
+
 func shGetFindings(q *request) (map[string]any, error) {
 	now := q.now()
 	query, err := shCompile(q.input, now)
@@ -368,53 +404,91 @@ func shGetFindings(q *request) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Only the filter attributes the query names are read, from the small
+	// attributes column; key and value filters are answered by the index of
+	// aws_securityhub_finding_field; and only the documents of the page are
+	// decoded. The cost of a query does not grow with the size of the stored
+	// documents.
+	names := query.attributes()
+	columns := "seq"
+	for _, name := range names {
+		columns += `,json_extract(attributes,'$."` + name + `"')`
+	}
 	var found []shFound
+	page, next := []any{}, ""
 	err = q.shRead(func(tx *sql.Tx) error {
 		if _, err := q.shEnabledHub(tx); err != nil {
 			return err
 		}
-		rows, err := tx.Query("SELECT seq,document FROM aws_securityhub_finding WHERE region=? AND expires_ms>? ORDER BY seq", q.region, now.UnixMilli())
+		if err := query.resolveFields(tx); err != nil {
+			return err
+		}
+		rows, err := tx.Query("SELECT "+columns+" FROM aws_securityhub_finding WHERE region=? AND expires_ms>? ORDER BY seq", q.region, now.UnixMilli())
 		if err != nil {
 			return err
 		}
 		defer rows.Close()
 		for rows.Next() {
 			var seq int64
+			texts := make([]sql.NullString, len(names))
+			targets := []any{&seq}
+			for i := range texts {
+				targets = append(targets, &texts[i])
+			}
+			if err := rows.Scan(targets...); err != nil {
+				return err
+			}
+			values := make(map[string][]any, len(names))
+			for i, name := range names {
+				if texts[i].Valid {
+					list, err := shDecodeValues(texts[i].String)
+					if err != nil {
+						return err
+					}
+					values[name] = list
+				}
+			}
+			if query.matches(seq, values) {
+				found = append(found, shFound{seq, values})
+			}
+		}
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		// Without SortCriteria the token is the sequence number of the last
+		// finding of the page; with it, the number of findings already returned.
+		sorted := len(query.sorts) > 0
+		query.order(found)
+		var seqs []int64
+		for index, item := range found {
+			if sorted && int64(index) < after || !sorted && item.seq <= after {
+				continue
+			}
+			if len(seqs) == limit {
+				cursor := found[index-1].seq
+				if sorted {
+					cursor = int64(index)
+				}
+				next = pageToken(q.op.Name, q.region, scope, cursor)
+				break
+			}
+			seqs = append(seqs, item.seq)
+		}
+		for _, seq := range seqs {
 			var text string
-			if err := rows.Scan(&seq, &text); err != nil {
+			if err := tx.QueryRow("SELECT document FROM aws_securityhub_finding WHERE seq=?", seq).Scan(&text); err != nil {
 				return err
 			}
 			document, err := shDecodeDocument(text)
 			if err != nil {
 				return err
 			}
-			if query.matches(document) {
-				found = append(found, shFound{seq, document})
-			}
+			page = append(page, document)
 		}
-		return rows.Err()
+		return nil
 	})
 	if err != nil {
 		return nil, err
-	}
-	// Without SortCriteria the token is the sequence number of the last
-	// finding of the page; with it, the number of findings already returned.
-	sorted := len(query.sorts) > 0
-	query.order(found)
-	page, next := []any{}, ""
-	for index, item := range found {
-		if sorted && int64(index) < after || !sorted && item.seq <= after {
-			continue
-		}
-		if len(page) == limit {
-			cursor := found[index-1].seq
-			if sorted {
-				cursor = int64(index)
-			}
-			next = pageToken(q.op.Name, q.region, scope, cursor)
-			break
-		}
-		page = append(page, item.document)
 	}
 	out := map[string]any{"Findings": page}
 	if next != "" {
@@ -445,7 +519,7 @@ func shCheckBatchUpdate(input map[string]any) error {
 	if workflow, sent := input["Workflow"].(map[string]any); sent && len(workflow) == 0 {
 		return shInvalid("Workflow needs a Status.")
 	}
-	if note, _ := input["Note"].(map[string]any); len(dataText(note["Text"])) > 512 {
+	if note, _ := input["Note"].(map[string]any); shChars(dataText(note["Text"])) > 512 {
 		return shInvalid("Note.Text holds at most 512 characters.")
 	}
 	if len(anyList(input["Types"])) > 50 {
@@ -530,7 +604,10 @@ func shBatchUpdateFindings(q *request) (map[string]any, error) {
 				refuse("FindingSizeExceeded", "Finding size exceeded 240 KB")
 				continue
 			}
-			if err := exactlyOne(tx.Exec("UPDATE aws_securityhub_finding SET customer=?,document=? WHERE seq=?", shJSON(stored.customer), encoded, stored.seq)); err != nil {
+			if err := exactlyOne(tx.Exec("UPDATE aws_securityhub_finding SET customer=?,attributes=?,document=? WHERE seq=?", shJSON(stored.customer), shAttributes(document), encoded, stored.seq)); err != nil {
+				return err
+			}
+			if err := shStoreFields(tx, stored.seq, document); err != nil {
 				return err
 			}
 			processed = append(processed, identifiers[index])

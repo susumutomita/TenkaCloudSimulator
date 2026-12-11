@@ -120,7 +120,7 @@ func (e *shEnv) enable(input map[string]any) {
 func (e *shEnv) dump() string {
 	e.t.Helper()
 	var out strings.Builder
-	for _, table := range []string{"aws_securityhub_hub", "aws_securityhub_standard", "aws_securityhub_control", "aws_securityhub_member", "aws_securityhub_finding", "aws_catalog_resources"} {
+	for _, table := range []string{"aws_securityhub_hub", "aws_securityhub_standard", "aws_securityhub_control", "aws_securityhub_member", "aws_securityhub_finding", "aws_securityhub_finding_field", "aws_catalog_resources"} {
 		rows, err := e.store.Database().Query("SELECT * FROM " + table + " ORDER BY 1,2,3")
 		if err != nil {
 			e.t.Fatal(err)
@@ -882,4 +882,96 @@ func TestSecurityHubReEnablingIsAtomicUnderStorageFaults(t *testing.T) {
 			return nil
 		}
 	})
+}
+
+// The service authorization reference lists securityhub:TagResource as the
+// dependent action of EnableSecurityHub: it is evaluated on the hub ARN when
+// the request carries tags, and only then.
+func TestSecurityHubEnableWithTagsAuthorizesTagResource(t *testing.T) {
+	tagPath := "/tags/" + strings.ReplaceAll(shTestHub, "/", "%2F")
+	e := newSecurityHub(t)
+	e.calls = nil
+	e.ok("POST", "/accounts", map[string]any{"EnableDefaultStandards": false, "Tags": map[string]any{"team": "blue"}})
+	if want := []string{"securityhub:EnableSecurityHub " + shTestHub, "securityhub:TagResource " + shTestHub}; fmt.Sprint(e.calls) != fmt.Sprint(want) {
+		t.Fatalf("authorized %v, want %v", e.calls, want)
+	}
+	if tags := e.ok("GET", tagPath, nil).body["Tags"].(map[string]any); tags["team"] != "blue" {
+		t.Fatalf("tags %v", tags)
+	}
+	// Without tags TagResource is not asked (the model refuses an empty map).
+	for _, input := range []map[string]any{{"EnableDefaultStandards": false}} {
+		e := newSecurityHub(t)
+		e.decide = func(action, _ string) string {
+			if action == "securityhub:TagResource" {
+				return "explicit-deny"
+			}
+			return "allowed"
+		}
+		e.calls = nil
+		e.ok("POST", "/accounts", input)
+		if len(e.calls) != 1 {
+			t.Fatalf("authorized %v", e.calls)
+		}
+	}
+	// A denied TagResource refuses the request and enables nothing.
+	for _, decision := range []string{"implicitDeny", "explicit-deny"} {
+		e := newSecurityHub(t)
+		e.decide = func(action, _ string) string {
+			if action == "securityhub:TagResource" {
+				return decision
+			}
+			return "allowed"
+		}
+		r := e.refused(403, "AccessDeniedException", "POST", "/accounts", map[string]any{"Tags": map[string]any{"a": "b"}})
+		if got := r.header.Get("X-Simulator-IAM-Decision"); got != decision {
+			t.Fatalf("decision header %q", got)
+		}
+		e.decide = nil
+		e.refused(401, "InvalidAccessException", "GET", "/accounts", nil)
+	}
+}
+
+// The served reference lists, for each bound operation, the status of every
+// exception the wire answers: 401 InvalidAccessException, 409
+// ResourceConflictException and 429 LimitExceededException included.
+func TestSecurityHubServedReferenceListsTheWireStatuses(t *testing.T) {
+	e := newSecurityHub(t)
+	document := e.engine.OpenAPI()["securityhub"]
+	model := e.engine.bindings[0].model
+	operations := map[string]map[string]any{}
+	for _, item := range document["paths"].(map[string]any) {
+		for _, entry := range item.(map[string]any) {
+			if operation, ok := entry.(map[string]any); ok {
+				if summary, ok := operation["summary"].(string); ok {
+					operations[summary] = operation["responses"].(map[string]any)
+				}
+			}
+		}
+	}
+	for i := range securityHub.Ops {
+		name := securityHub.Ops[i].Name
+		responses := operations[name]
+		if responses == nil {
+			t.Fatalf("%s is not in the served reference", name)
+		}
+		for _, status := range []string{"200", "400", "403"} {
+			if responses[status] == nil {
+				t.Errorf("%s lists no %s", name, status)
+			}
+		}
+		for _, exception := range model.Operations[name].Errors {
+			if code := model.shape(exception).Error.HTTPStatus; code < 500 && responses[fmt.Sprint(code)] == nil {
+				t.Errorf("%s lists no %d for %s", name, code, exception)
+			}
+		}
+	}
+	for name, status := range map[string]string{"DescribeHub": "401", "EnableSecurityHub": "409", "CreateMembers": "429"} {
+		if operations[name][status] == nil {
+			t.Errorf("%s lists no %s", name, status)
+		}
+	}
+	// The wire answers those statuses.
+	e.refused(401, "InvalidAccessException", "GET", "/accounts", nil)
+	e.enable(nil)
+	e.refused(409, "ResourceConflictException", "POST", "/accounts", map[string]any{})
 }

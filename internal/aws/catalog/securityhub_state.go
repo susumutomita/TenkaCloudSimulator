@@ -51,8 +51,16 @@ CREATE TABLE IF NOT EXISTS aws_securityhub_finding(
 	archived INTEGER NOT NULL CHECK(archived IN (0,1)),
 	expires_ms INTEGER NOT NULL,
 	customer TEXT NOT NULL,
+	attributes TEXT NOT NULL,
 	document TEXT NOT NULL,
-	UNIQUE(region, product_arn, id));`
+	UNIQUE(region, product_arn, id));
+CREATE TABLE IF NOT EXISTS aws_securityhub_finding_field(
+	seq INTEGER NOT NULL REFERENCES aws_securityhub_finding(seq) ON DELETE CASCADE,
+	attribute TEXT NOT NULL,
+	key TEXT NOT NULL,
+	value TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS aws_securityhub_finding_field_pair ON aws_securityhub_finding_field(attribute, key, value);
+CREATE INDEX IF NOT EXISTS aws_securityhub_finding_field_seq ON aws_securityhub_finding_field(seq);`
 
 const (
 	// shMemberQuota is the documented quota "Number of Security Hub member
@@ -79,6 +87,11 @@ const (
 // shTagKey is the official TagKey pattern without its negative lookahead,
 // which the engine cannot compile; the aws: prefix is refused beside it.
 var shTagKey = regexp.MustCompile(`^[a-zA-Z+-=._:/]+$`)
+
+// shAssumeRolePolicy is the official AwsIamRoleAssumeRolePolicyDocument
+// pattern [\u0009\u000A\u000D\u0020-\u007E\u00A1-\u00FF]+ in RE2 syntax; the
+// generic validation drops it because RE2 does not read \u escapes.
+var shAssumeRolePolicy = regexp.MustCompile(`^[\x{0009}\x{000A}\x{000D}\x{0020}-\x{007E}\x{00A1}-\x{00FF}]+$`)
 
 var shAccountID = regexp.MustCompile(`^[0-9]{12}$`)
 
@@ -248,6 +261,14 @@ func shEnableSecurityHub(q *request) (map[string]any, error) {
 	defaults := true
 	if value, sent := q.input["EnableDefaultStandards"].(bool); sent {
 		defaults = value
+	}
+	// The service authorization reference lists securityhub:TagResource as a
+	// dependent action of EnableSecurityHub; it is evaluated on the hub ARN
+	// when the request carries tags, before the transaction.
+	if len(tags) > 0 {
+		if err := q.authorizeAction("securityhub:TagResource", q.shHubARN()); err != nil {
+			return nil, err
+		}
 	}
 	now := q.now().UnixMilli()
 	return map[string]any{}, q.commit(func(tx *sql.Tx) error {

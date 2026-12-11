@@ -152,6 +152,19 @@ func (b *binding) openAPI() map[string]any {
 			if b.usesModeledForbidden(op.Name) {
 				operation["responses"].(map[string]any)["403"] = map[string]any{"description": "ForbiddenException."}
 			}
+			if b.spec.Model == "securityhub" {
+				// Security Hub answers its modeled exceptions with the statuses
+				// the model gives them (401, 409 and 429 among them).
+				responses := operation["responses"].(map[string]any)
+				for _, name := range official.Errors {
+					if shape := m.shape(name); shape != nil && shape.Error != nil && shape.Error.HTTPStatus >= 400 && shape.Error.HTTPStatus < 500 {
+						status := strconv.Itoa(shape.Error.HTTPStatus)
+						if _, listed := responses[status]; !listed {
+							responses[status] = map[string]any{"description": "Modeled exception named by X-Amzn-ErrorType."}
+						}
+					}
+				}
+			}
 			if official.Input != "" {
 				shape := m.shape(official.Input)
 				params := operation["parameters"].([]any)

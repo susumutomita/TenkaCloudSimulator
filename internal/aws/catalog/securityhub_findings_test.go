@@ -772,7 +772,7 @@ func TestSecurityHubFindingLimitIsCountedInTheWriteTransaction(t *testing.T) {
 		t.Fatal(err)
 	}
 	insert := func(region, id string, expires int64) {
-		if _, err := tx.Exec("INSERT INTO aws_securityhub_finding(region,product_arn,id,updated_ms,archived,expires_ms,customer,document) VALUES(?,?,?,0,0,?,'{}','{}')", region, shTestProduct, id, expires); err != nil {
+		if _, err := tx.Exec("INSERT INTO aws_securityhub_finding(region,product_arn,id,updated_ms,archived,expires_ms,customer,attributes,document) VALUES(?,?,?,0,0,?,'{}','{}','{}')", region, shTestProduct, id, expires); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -797,6 +797,7 @@ func TestSecurityHubFindingLimitIsCountedInTheWriteTransaction(t *testing.T) {
 func TestSecurityHubStoredFindingDamageIsReportedNotRepaired(t *testing.T) {
 	for _, damage := range []string{
 		"UPDATE aws_securityhub_finding SET document='{'", "UPDATE aws_securityhub_finding SET document='null'", "UPDATE aws_securityhub_finding SET customer='['", "UPDATE aws_securityhub_finding SET customer='null'",
+		"UPDATE aws_securityhub_finding SET attributes='{'", `UPDATE aws_securityhub_finding SET attributes='{"Id":"f"}'`, "UPDATE aws_securityhub_finding SET attributes='null'",
 		"UPDATE aws_securityhub_hub SET tags='['", "UPDATE aws_securityhub_hub SET tags='null'",
 	} {
 		e := newSecurityHub(t)
@@ -808,6 +809,7 @@ func TestSecurityHubStoredFindingDamageIsReportedNotRepaired(t *testing.T) {
 		failed := 0
 		for _, request := range []shOperation{
 			{"", "GET", "/accounts", nil, ""}, {"", "POST", "/findings", map[string]any{}, ""},
+			{"", "POST", "/findings", map[string]any{"Filters": map[string]any{"Id": []any{map[string]any{"Value": "f", "Comparison": "EQUALS"}}}}, ""},
 			{"", "POST", "/findings/import", map[string]any{"Findings": []any{shFinding("f", "UpdatedAt", "2026-11-06T11:30:00Z")}}, ""},
 			{"", "PATCH", "/findings/batchupdate", map[string]any{"FindingIdentifiers": []any{map[string]any{"Id": "f", "ProductArn": shTestProduct}}, "Confidence": 1}, ""},
 		} {
@@ -820,5 +822,166 @@ func TestSecurityHubStoredFindingDamageIsReportedNotRepaired(t *testing.T) {
 		if failed == 0 || e.dump() != state {
 			t.Errorf("%s: %d requests reported it; state changed: %v", damage, failed, e.dump() != state)
 		}
+	}
+}
+
+// The ASFF limits are stated in characters: a text of multi-byte characters
+// at the limit is accepted, and one character more is refused.
+func TestSecurityHubLengthsCountCharactersNotBytes(t *testing.T) {
+	e := newSecurityHub(t)
+	e.enable(nil)
+	kanji := func(n int) string { return strings.Repeat("日", n) }
+	fields := func(key, value int) map[string]any { return map[string]any{kanji(key): kanji(value)} }
+	note := func(n int) map[string]any {
+		return map[string]any{"Text": kanji(n), "UpdatedBy": "u", "UpdatedAt": "2026-11-06T11:00:00.000Z"}
+	}
+	cases := []struct {
+		name      string
+		at, above map[string]any
+	}{
+		{"Id", map[string]any{"Id": kanji(512)}, map[string]any{"Id": kanji(513)}},
+		{"Title", map[string]any{"Title": kanji(256)}, map[string]any{"Title": kanji(257)}},
+		{"Description", map[string]any{"Description": kanji(1024)}, map[string]any{"Description": kanji(1025)}},
+		{"Note", map[string]any{"Note": note(512)}, map[string]any{"Note": note(513)}},
+		{"ProductFields key", map[string]any{"ProductFields": fields(128, 1)}, map[string]any{"ProductFields": fields(129, 1)}},
+		{"ProductFields value", map[string]any{"ProductFields": fields(1, 2048)}, map[string]any{"ProductFields": fields(1, 2049)}},
+		{"UserDefinedFields value", map[string]any{"UserDefinedFields": fields(1, 1024)}, map[string]any{"UserDefinedFields": fields(1, 1025)}},
+	}
+	for i, c := range cases {
+		build := func(id string, extra map[string]any) map[string]any {
+			finding := shFinding(id)
+			for key, value := range extra {
+				finding[key] = value
+			}
+			return finding
+		}
+		shImported(e, build(fmt.Sprintf("ok-%d", i), c.at))
+		r := shImport(e, build(fmt.Sprintf("over-%d", i), c.above))
+		if failed := shList(r, "FailedFindings"); len(failed) != 1 || failed[0]["ErrorCode"] != "InvalidInput" {
+			t.Fatalf("%s above the limit: %s", c.name, r.raw)
+		}
+	}
+	if id := shFindings(e, nil)[0]["Id"].(string); id != kanji(512) {
+		t.Fatalf("first finding %q", id)
+	}
+	identifier := []any{map[string]any{"Id": kanji(512), "ProductArn": shTestProduct}}
+	e.ok("PATCH", "/findings/batchupdate", map[string]any{"FindingIdentifiers": identifier, "Note": map[string]any{"Text": kanji(512), "UpdatedBy": "u"}})
+	e.refused(400, "InvalidInputException", "PATCH", "/findings/batchupdate", map[string]any{"FindingIdentifiers": identifier, "Note": map[string]any{"Text": kanji(513), "UpdatedBy": "u"}})
+	e.ok("PATCH", "/findings/batchupdate", map[string]any{"FindingIdentifiers": identifier, "UserDefinedFields": fields(128, 1024)})
+	e.refused(400, "InvalidInputException", "PATCH", "/findings/batchupdate", map[string]any{"FindingIdentifiers": identifier, "UserDefinedFields": fields(1, 1025)})
+}
+
+// GetFindings decodes only the documents of the page it returns: filters and
+// sorting read the attributes column. A damaged document outside the page
+// therefore does not take part in a query, and one on the page is reported.
+func TestSecurityHubGetFindingsDecodesOnlyThePage(t *testing.T) {
+	e := newSecurityHub(t)
+	e.enable(nil)
+	shImported(e, shFinding("f1", "Confidence", 10), shFinding("f2", "Confidence", 20), shFinding("f3", "Confidence", 30))
+	inject(t, e.store.Database(), "UPDATE aws_securityhub_finding SET document='{' WHERE id<>'f1'")
+	equals := func(value string) []any { return []any{map[string]any{"Value": value, "Comparison": "EQUALS"}} }
+	for _, input := range []map[string]any{
+		{"MaxResults": 1},
+		{"Filters": map[string]any{"Title": equals("Title of f1")}},
+		{"Filters": map[string]any{"Confidence": []any{map[string]any{"Lte": 15}}}},
+		{"MaxResults": 1, "SortCriteria": []any{map[string]any{"Field": "Confidence", "SortOrder": "asc"}}},
+	} {
+		if got := shIDs(shList(e.ok("POST", "/findings", input), "Findings")); got != "f1" {
+			t.Fatalf("%v: %s", input, got)
+		}
+	}
+	for _, input := range []map[string]any{
+		{"MaxResults": 2},
+		{"MaxResults": 1, "SortCriteria": []any{map[string]any{"Field": "Confidence", "SortOrder": "desc"}}},
+	} {
+		if r := e.call("POST", "/findings", input); r.status != 500 {
+			t.Fatalf("%v: %d %s", input, r.status, r.raw)
+		}
+	}
+}
+
+// Repeating a sort field cannot change the order, so a repeated criterion is
+// dropped instead of being evaluated again for every comparison.
+func TestSecurityHubRepeatedSortFieldKeepsTheFirstOrder(t *testing.T) {
+	e := newSecurityHub(t)
+	e.enable(nil)
+	shImported(e, shFinding("a", "Confidence", 10, "Criticality", 2), shFinding("b", "Confidence", 10, "Criticality", 1), shFinding("c", "Confidence", 5, "Criticality", 3))
+	criteria := []any{map[string]any{"Field": "Confidence", "SortOrder": "desc"}}
+	for i := 0; i < 1000; i++ {
+		criteria = append(criteria, map[string]any{"Field": "Confidence", "SortOrder": "asc"})
+	}
+	criteria = append(criteria, map[string]any{"Field": "Criticality", "SortOrder": "asc"})
+	query, err := shCompile(map[string]any{"SortCriteria": criteria}, e.now)
+	if err != nil || len(query.sorts) != 2 {
+		t.Fatalf("sorts %v %v", query, err)
+	}
+	if got := shIDs(shList(e.ok("POST", "/findings", map[string]any{"SortCriteria": criteria}), "Findings")); got != "b,a,c" {
+		t.Fatalf("order %s", got)
+	}
+}
+
+// The key and value entries follow every write of a finding: a provider
+// update and BatchUpdateFindings replace them, and expiry removes them.
+func TestSecurityHubKeyValueFiltersFollowEveryWrite(t *testing.T) {
+	e := newSecurityHub(t)
+	e.enable(nil)
+	pair := func(name, key, value string) map[string]any {
+		return map[string]any{name: []any{map[string]any{"Key": key, "Value": value, "Comparison": "EQUALS"}}}
+	}
+	shImported(e, shFinding("f", "ProductFields", map[string]any{"rule": "a"}, "UserDefinedFields", map[string]any{"owner": "x"},
+		"Resources", []any{map[string]any{"Type": "Other", "Id": "r", "Tags": map[string]any{"env": "prod"}}}))
+	shImported(e, shFinding("f", "UpdatedAt", "2026-11-06T11:30:00.001Z", "ProductFields", map[string]any{"rule": "b"},
+		"Resources", []any{map[string]any{"Type": "Other", "Id": "r", "Tags": map[string]any{"env": "test"}}}))
+	for filter, want := range map[string]string{"rule=a": "", "rule=b": "f", "env=prod": "", "env=test": "f", "owner=x": "f"} {
+		key, value, _ := strings.Cut(filter, "=")
+		name := map[string]string{"rule": "ProductFields", "env": "ResourceTags", "owner": "UserDefinedFields"}[key]
+		if got := shIDs(shFindings(e, pair(name, key, value))); got != want {
+			t.Fatalf("%s matched %q, want %q", filter, got, want)
+		}
+	}
+	identifier := []any{map[string]any{"Id": "f", "ProductArn": shTestProduct}}
+	e.ok("PATCH", "/findings/batchupdate", map[string]any{"FindingIdentifiers": identifier, "UserDefinedFields": map[string]any{"owner": "y"}})
+	if shIDs(shFindings(e, pair("UserDefinedFields", "owner", "y"))) != "f" || shIDs(shFindings(e, pair("UserDefinedFields", "owner", "x"))) != "" {
+		t.Fatal("UserDefinedFields filter does not follow BatchUpdateFindings")
+	}
+	e.now = e.now.Add(91 * 24 * time.Hour)
+	shImported(e, shFinding("g"))
+	var rows int
+	if err := e.store.Database().QueryRow("SELECT COUNT(*) FROM aws_securityhub_finding_field").Scan(&rows); err != nil || rows != 0 {
+		t.Fatalf("%d key and value entries left after expiry: %v", rows, err)
+	}
+}
+
+// Timestamps stay within the years 0001 to 9999 after rounding and after
+// conversion to UTC.
+func TestSecurityHubTimestampsStayWithinFourDigitYears(t *testing.T) {
+	for text, ok := range map[string]bool{
+		"9999-12-31T23:59:59.999Z": true, "9999-12-31T23:59:59.9994Z": true, "9999-12-31T23:59:59.9995Z": false, "9999-12-31T23:59:59.9999Z": false,
+		"9999-12-31T23:00:00-05:00": false, "0001-01-01T00:00:00Z": true, "0001-01-01T00:00:00+01:00": false, "0001-01-01T00:00:00-01:00": true,
+	} {
+		if _, _, got := shParseTime(text); got != ok {
+			t.Errorf("%s accepted %v, want %v", text, got, ok)
+		}
+	}
+	e := newSecurityHub(t)
+	e.enable(nil)
+	r := shImport(e, shFinding("late", "UpdatedAt", "9999-12-31T23:59:59.9999Z"))
+	if failed := shList(r, "FailedFindings"); len(failed) != 1 || failed[0]["ErrorCode"] != "InvalidInput" {
+		t.Fatalf("import: %s", r.raw)
+	}
+}
+
+// AssumeRolePolicyDocument follows its official pattern: tab, line feed,
+// carriage return, printable ASCII and U+00A1 to U+00FF.
+func TestSecurityHubAssumeRolePolicyDocumentFollowsItsPattern(t *testing.T) {
+	e := newSecurityHub(t)
+	e.enable(nil)
+	role := func(id, document string) map[string]any {
+		return shFinding(id, "Resources", []any{map[string]any{"Type": "AwsIamRole", "Id": "role",
+			"Details": map[string]any{"AwsIamRole": map[string]any{"AssumeRolePolicyDocument": document}}}})
+	}
+	shImported(e, role("ok", "{\"Version\":\"2012-10-17\"}\t\r\n¡ÿ"))
+	for _, document := range []string{"\u0001", "a\u0000", "日本", "Ā", " ", "\u007f"} {
+		e.refused(400, "InvalidInputException", "POST", "/findings/import", map[string]any{"Findings": []any{shFinding("other"), role("bad", document)}})
 	}
 }
