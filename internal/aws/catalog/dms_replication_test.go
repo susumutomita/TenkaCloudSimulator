@@ -827,6 +827,12 @@ func TestDMSServerlessReplicationRunsOnceThenReloads(t *testing.T) {
 	if len(listed["ReplicationConfigs"].([]any)) != 1 {
 		t.Fatalf("after restart %v", listed)
 	}
+	for _, op := range []string{"DescribeReplicationConfigs", "DescribeReplications"} {
+		for name, value := range map[string]string{"replication-config-id": "hr-serverless", "replication-config-arn": arn} {
+			expect(t, d.call(op, map[string]any{"Filters": []any{map[string]any{"Name": name, "Values": []any{value}}}}), 200, "")
+			expect(t, d.call(op, map[string]any{"Filters": []any{map[string]any{"Name": name, "Values": []any{"nope"}}}}), 400, "ResourceNotFoundFault")
+		}
+	}
 	deleted := d.ok("DeleteReplicationConfig", map[string]any{"ReplicationConfigArn": arn})["ReplicationConfig"].(map[string]any)
 	if deleted["ReplicationConfigArn"] != arn {
 		t.Fatalf("deleted %v", deleted)
