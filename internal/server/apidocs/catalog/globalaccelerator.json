@@ -83,6 +83,44 @@
     },
     "type": "object"
    },
+   "AddEndpointsRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "EndpointConfigurations": {
+      "items": {
+       "$ref": "#/components/schemas/EndpointConfiguration"
+      },
+      "maxItems": 10,
+      "minItems": 0,
+      "type": "array"
+     },
+     "EndpointGroupArn": {
+      "maxLength": 255,
+      "type": "string"
+     }
+    },
+    "required": [
+     "EndpointConfigurations",
+     "EndpointGroupArn"
+    ],
+    "type": "object"
+   },
+   "AddEndpointsResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "EndpointDescriptions": {
+      "items": {
+       "$ref": "#/components/schemas/EndpointDescription"
+      },
+      "type": "array"
+     },
+     "EndpointGroupArn": {
+      "maxLength": 255,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "Attachment": {
     "additionalProperties": false,
     "properties": {
@@ -274,6 +312,137 @@
     },
     "type": "object"
    },
+   "CreateEndpointGroupRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "EndpointConfigurations": {
+      "items": {
+       "$ref": "#/components/schemas/EndpointConfiguration"
+      },
+      "maxItems": 10,
+      "minItems": 0,
+      "type": "array"
+     },
+     "EndpointGroupRegion": {
+      "maxLength": 255,
+      "type": "string"
+     },
+     "HealthCheckIntervalSeconds": {
+      "maximum": 30,
+      "minimum": 10,
+      "type": "integer"
+     },
+     "HealthCheckPath": {
+      "maxLength": 255,
+      "type": "string"
+     },
+     "HealthCheckPort": {
+      "maximum": 65535,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "HealthCheckProtocol": {
+      "enum": [
+       "TCP",
+       "HTTP",
+       "HTTPS"
+      ],
+      "type": "string"
+     },
+     "IdempotencyToken": {
+      "maxLength": 255,
+      "type": "string"
+     },
+     "ListenerArn": {
+      "maxLength": 255,
+      "type": "string"
+     },
+     "PortOverrides": {
+      "items": {
+       "$ref": "#/components/schemas/PortOverride"
+      },
+      "maxItems": 10,
+      "minItems": 0,
+      "type": "array"
+     },
+     "ThresholdCount": {
+      "maximum": 10,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "TrafficDialPercentage": {
+      "maximum": 100,
+      "minimum": 0,
+      "type": "number"
+     }
+    },
+    "required": [
+     "ListenerArn",
+     "EndpointGroupRegion",
+     "IdempotencyToken"
+    ],
+    "type": "object"
+   },
+   "CreateEndpointGroupResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "EndpointGroup": {
+      "$ref": "#/components/schemas/EndpointGroup"
+     }
+    },
+    "type": "object"
+   },
+   "CreateListenerRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "AcceleratorArn": {
+      "maxLength": 255,
+      "type": "string"
+     },
+     "ClientAffinity": {
+      "enum": [
+       "NONE",
+       "SOURCE_IP"
+      ],
+      "type": "string"
+     },
+     "IdempotencyToken": {
+      "maxLength": 255,
+      "type": "string"
+     },
+     "PortRanges": {
+      "items": {
+       "$ref": "#/components/schemas/PortRange"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "type": "array"
+     },
+     "Protocol": {
+      "enum": [
+       "TCP",
+       "UDP"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "AcceleratorArn",
+     "PortRanges",
+     "Protocol",
+     "IdempotencyToken"
+    ],
+    "type": "object"
+   },
+   "CreateListenerResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "Listener": {
+      "$ref": "#/components/schemas/Listener"
+     }
+    },
+    "type": "object"
+   },
    "CustomRoutingAccelerator": {
     "additionalProperties": false,
     "properties": {
@@ -368,6 +537,32 @@
     ],
     "type": "object"
    },
+   "DeleteEndpointGroupRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "EndpointGroupArn": {
+      "maxLength": 255,
+      "type": "string"
+     }
+    },
+    "required": [
+     "EndpointGroupArn"
+    ],
+    "type": "object"
+   },
+   "DeleteListenerRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "ListenerArn": {
+      "maxLength": 255,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ListenerArn"
+    ],
+    "type": "object"
+   },
    "DescribeAcceleratorRequest": {
     "additionalProperties": false,
     "properties": {
@@ -432,6 +627,178 @@
       "$ref": "#/components/schemas/CustomRoutingAccelerator"
      }
     },
+    "type": "object"
+   },
+   "DescribeEndpointGroupRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "EndpointGroupArn": {
+      "maxLength": 255,
+      "type": "string"
+     }
+    },
+    "required": [
+     "EndpointGroupArn"
+    ],
+    "type": "object"
+   },
+   "DescribeEndpointGroupResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "EndpointGroup": {
+      "$ref": "#/components/schemas/EndpointGroup"
+     }
+    },
+    "type": "object"
+   },
+   "DescribeListenerRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "ListenerArn": {
+      "maxLength": 255,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ListenerArn"
+    ],
+    "type": "object"
+   },
+   "DescribeListenerResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "Listener": {
+      "$ref": "#/components/schemas/Listener"
+     }
+    },
+    "type": "object"
+   },
+   "EndpointConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "AttachmentArn": {
+      "maxLength": 255,
+      "type": "string"
+     },
+     "ClientIPPreservationEnabled": {
+      "type": "boolean"
+     },
+     "EndpointId": {
+      "maxLength": 255,
+      "type": "string"
+     },
+     "Weight": {
+      "maximum": 255,
+      "minimum": 0,
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "EndpointDescription": {
+    "additionalProperties": false,
+    "properties": {
+     "ClientIPPreservationEnabled": {
+      "type": "boolean"
+     },
+     "EndpointId": {
+      "maxLength": 255,
+      "type": "string"
+     },
+     "HealthReason": {
+      "maxLength": 255,
+      "type": "string"
+     },
+     "HealthState": {
+      "enum": [
+       "INITIAL",
+       "HEALTHY",
+       "UNHEALTHY"
+      ],
+      "type": "string"
+     },
+     "Weight": {
+      "maximum": 255,
+      "minimum": 0,
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "EndpointGroup": {
+    "additionalProperties": false,
+    "properties": {
+     "EndpointDescriptions": {
+      "items": {
+       "$ref": "#/components/schemas/EndpointDescription"
+      },
+      "type": "array"
+     },
+     "EndpointGroupArn": {
+      "maxLength": 255,
+      "type": "string"
+     },
+     "EndpointGroupRegion": {
+      "maxLength": 255,
+      "type": "string"
+     },
+     "HealthCheckIntervalSeconds": {
+      "maximum": 30,
+      "minimum": 10,
+      "type": "integer"
+     },
+     "HealthCheckPath": {
+      "maxLength": 255,
+      "type": "string"
+     },
+     "HealthCheckPort": {
+      "maximum": 65535,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "HealthCheckProtocol": {
+      "enum": [
+       "TCP",
+       "HTTP",
+       "HTTPS"
+      ],
+      "type": "string"
+     },
+     "PortOverrides": {
+      "items": {
+       "$ref": "#/components/schemas/PortOverride"
+      },
+      "maxItems": 10,
+      "minItems": 0,
+      "type": "array"
+     },
+     "ThresholdCount": {
+      "maximum": 10,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "TrafficDialPercentage": {
+      "maximum": 100,
+      "minimum": 0,
+      "type": "number"
+     }
+    },
+    "type": "object"
+   },
+   "EndpointIdentifier": {
+    "additionalProperties": false,
+    "properties": {
+     "ClientIPPreservationEnabled": {
+      "type": "boolean"
+     },
+     "EndpointId": {
+      "maxLength": 255,
+      "type": "string"
+     }
+    },
+    "required": [
+     "EndpointId"
+    ],
     "type": "object"
    },
    "IpSet": {
@@ -553,6 +920,82 @@
     },
     "type": "object"
    },
+   "ListEndpointGroupsRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "ListenerArn": {
+      "maxLength": 255,
+      "type": "string"
+     },
+     "MaxResults": {
+      "maximum": 100,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "NextToken": {
+      "maxLength": 255,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ListenerArn"
+    ],
+    "type": "object"
+   },
+   "ListEndpointGroupsResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "EndpointGroups": {
+      "items": {
+       "$ref": "#/components/schemas/EndpointGroup"
+      },
+      "type": "array"
+     },
+     "NextToken": {
+      "maxLength": 255,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListListenersRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "AcceleratorArn": {
+      "maxLength": 255,
+      "type": "string"
+     },
+     "MaxResults": {
+      "maximum": 100,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "NextToken": {
+      "maxLength": 255,
+      "type": "string"
+     }
+    },
+    "required": [
+     "AcceleratorArn"
+    ],
+    "type": "object"
+   },
+   "ListListenersResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "Listeners": {
+      "items": {
+       "$ref": "#/components/schemas/Listener"
+      },
+      "type": "array"
+     },
+     "NextToken": {
+      "maxLength": 255,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "ListTagsForResourceRequest": {
     "additionalProperties": false,
     "properties": {
@@ -577,6 +1020,92 @@
       "type": "array"
      }
     },
+    "type": "object"
+   },
+   "Listener": {
+    "additionalProperties": false,
+    "properties": {
+     "ClientAffinity": {
+      "enum": [
+       "NONE",
+       "SOURCE_IP"
+      ],
+      "type": "string"
+     },
+     "ListenerArn": {
+      "maxLength": 255,
+      "type": "string"
+     },
+     "PortRanges": {
+      "items": {
+       "$ref": "#/components/schemas/PortRange"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "type": "array"
+     },
+     "Protocol": {
+      "enum": [
+       "TCP",
+       "UDP"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "PortOverride": {
+    "additionalProperties": false,
+    "properties": {
+     "EndpointPort": {
+      "maximum": 65535,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "ListenerPort": {
+      "maximum": 65535,
+      "minimum": 1,
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "PortRange": {
+    "additionalProperties": false,
+    "properties": {
+     "FromPort": {
+      "maximum": 65535,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "ToPort": {
+      "maximum": 65535,
+      "minimum": 1,
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "RemoveEndpointsRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "EndpointGroupArn": {
+      "maxLength": 255,
+      "type": "string"
+     },
+     "EndpointIdentifiers": {
+      "items": {
+       "$ref": "#/components/schemas/EndpointIdentifier"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "required": [
+     "EndpointIdentifiers",
+     "EndpointGroupArn"
+    ],
     "type": "object"
    },
    "Resource": {
@@ -814,11 +1343,125 @@
      }
     },
     "type": "object"
+   },
+   "UpdateEndpointGroupRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "EndpointConfigurations": {
+      "items": {
+       "$ref": "#/components/schemas/EndpointConfiguration"
+      },
+      "maxItems": 10,
+      "minItems": 0,
+      "type": "array"
+     },
+     "EndpointGroupArn": {
+      "maxLength": 255,
+      "type": "string"
+     },
+     "HealthCheckIntervalSeconds": {
+      "maximum": 30,
+      "minimum": 10,
+      "type": "integer"
+     },
+     "HealthCheckPath": {
+      "maxLength": 255,
+      "type": "string"
+     },
+     "HealthCheckPort": {
+      "maximum": 65535,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "HealthCheckProtocol": {
+      "enum": [
+       "TCP",
+       "HTTP",
+       "HTTPS"
+      ],
+      "type": "string"
+     },
+     "PortOverrides": {
+      "items": {
+       "$ref": "#/components/schemas/PortOverride"
+      },
+      "maxItems": 10,
+      "minItems": 0,
+      "type": "array"
+     },
+     "ThresholdCount": {
+      "maximum": 10,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "TrafficDialPercentage": {
+      "maximum": 100,
+      "minimum": 0,
+      "type": "number"
+     }
+    },
+    "required": [
+     "EndpointGroupArn"
+    ],
+    "type": "object"
+   },
+   "UpdateEndpointGroupResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "EndpointGroup": {
+      "$ref": "#/components/schemas/EndpointGroup"
+     }
+    },
+    "type": "object"
+   },
+   "UpdateListenerRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "ClientAffinity": {
+      "enum": [
+       "NONE",
+       "SOURCE_IP"
+      ],
+      "type": "string"
+     },
+     "ListenerArn": {
+      "maxLength": 255,
+      "type": "string"
+     },
+     "PortRanges": {
+      "items": {
+       "$ref": "#/components/schemas/PortRange"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "type": "array"
+     },
+     "Protocol": {
+      "enum": [
+       "TCP",
+       "UDP"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "ListenerArn"
+    ],
+    "type": "object"
+   },
+   "UpdateListenerResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "Listener": {
+      "$ref": "#/components/schemas/Listener"
+     }
+    },
+    "type": "object"
    }
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official AWS Global Accelerator API (2018-08-08). Every other official operation returns HTTP 501 UnknownOperationException. Standard and custom routing accelerators are global configuration metadata reported DEPLOYED with no IpSets, DnsName or DualStackDnsName: no anycast address is allocated and no traffic is accepted or routed. Accelerators must stay disabled, so Enabled must be false at creation and cannot become true; IpAddresses (bring your own IP) is refused. Listeners, endpoint groups, endpoints, accelerator attributes (flow logs), custom routing traffic rules and BYOIP address ranges are not implemented; CreateListener, CreateEndpointGroup, AddEndpoints, ProvisionByoipCidr and their other operations return UnknownOperationException with HTTP 501, so no accelerator has a listener when it is deleted. Cross-account attachments store their principals and resources without sharing anything with another account or checking the named endpoints and CIDR ranges; UpdateCrossAccountAttachment can only rename an attachment and refuses AddPrincipals, RemovePrincipals, AddResources and RemoveResources.",
+  "description": "Bounded simulator subset of the official AWS Global Accelerator API (2018-08-08). Every other official operation returns HTTP 501 UnknownOperationException. AWS runs every Global Accelerator API operation in us-west-2 only; a request signed for another Region is refused with InvalidArgumentException before it is authorized (a simulator choice of error). Standard and custom routing accelerators are global configuration metadata reported DEPLOYED with no IpSets, DnsName or DualStackDnsName: no anycast address is allocated and no traffic is accepted or routed. Accelerators must stay disabled, so Enabled must be false at creation and cannot become true; IpAddresses (bring your own IP) is refused. At most 20 standard and 10 custom routing accelerators exist, the documented quotas (LimitExceededException). DeleteAccelerator refuses an accelerator that still has listeners with AssociatedListenerFoundException. Standard accelerators take listeners and endpoint groups stored in this team's SQLite store and looked up only by their ARNs. Listener port ranges need FromPort and ToPort with FromPort at most ToPort and may not share a port with another range or another listener of the accelerator, whatever the protocol (InvalidPortRangeException); ClientAffinity defaults to NONE. At most 10 listeners per accelerator and 10 endpoints per endpoint group (LimitExceededException), one endpoint group per listener and Region (EndpointGroupAlreadyExistsException); EndpointGroupRegion must be a Region this simulator serves, so the quota of 42 endpoint groups per accelerator cannot be reached and is not checked. DeleteListener refuses a listener with endpoint groups (AssociatedEndpointGroupFoundException). Endpoint groups store the traffic dial (default 100), health check protocol (default TCP), interval (10 or 30, default 30), threshold count (default 3), port (default the listener's first port, evaluated on read) and path (default / for HTTP and HTTPS), and port overrides whose listener port must be a port of the listener and whose endpoint port may not fall in a listener port range of the accelerator nor serve two listener ports; UpdateListener refuses to drop a port an override names. Endpoints are Application or Network Load Balancer ARNs in the endpoint group's Region and the simulator account, Elastic IP allocation IDs or EC2 instance IDs, checked by form only: the named resource is not looked up. Weight defaults to 128 and ClientIPPreservationEnabled to true for Application Load Balancers. Cross-account endpoints (AttachmentArn) are refused; AddEndpoints refuses an endpoint already in the group and RemoveEndpoints one that is not. No health check is ever run, so every endpoint reports HealthState INITIAL with no HealthReason, and no route is selected: traffic dials, weights, client affinity and port overrides are stored configuration that steers nothing. Accelerator attributes (flow logs), custom routing listeners, endpoint groups and traffic rules, and BYOIP address ranges are not implemented; CreateCustomRoutingListener, DescribeAcceleratorAttributes, ProvisionByoipCidr and their other operations return UnknownOperationException with HTTP 501. Cross-account attachments store their principals and resources without sharing anything with another account or checking the named endpoints and CIDR ranges; UpdateCrossAccountAttachment can only rename an attachment and refuses AddPrincipals, RemovePrincipals, AddResources and RemoveResources. AccessDeniedException is returned with HTTP 400, as the API reference documents.",
   "title": "AWS Global Accelerator (simulator catalog)",
   "version": "2018-08-08"
  },
@@ -835,24 +1478,36 @@
       "required": true,
       "schema": {
        "enum": [
+        "GlobalAccelerator_V20180706.AddEndpoints",
         "GlobalAccelerator_V20180706.CreateAccelerator",
         "GlobalAccelerator_V20180706.CreateCrossAccountAttachment",
         "GlobalAccelerator_V20180706.CreateCustomRoutingAccelerator",
+        "GlobalAccelerator_V20180706.CreateEndpointGroup",
+        "GlobalAccelerator_V20180706.CreateListener",
         "GlobalAccelerator_V20180706.DeleteAccelerator",
         "GlobalAccelerator_V20180706.DeleteCrossAccountAttachment",
         "GlobalAccelerator_V20180706.DeleteCustomRoutingAccelerator",
+        "GlobalAccelerator_V20180706.DeleteEndpointGroup",
+        "GlobalAccelerator_V20180706.DeleteListener",
         "GlobalAccelerator_V20180706.DescribeAccelerator",
         "GlobalAccelerator_V20180706.DescribeCrossAccountAttachment",
         "GlobalAccelerator_V20180706.DescribeCustomRoutingAccelerator",
+        "GlobalAccelerator_V20180706.DescribeEndpointGroup",
+        "GlobalAccelerator_V20180706.DescribeListener",
         "GlobalAccelerator_V20180706.ListAccelerators",
         "GlobalAccelerator_V20180706.ListCrossAccountAttachments",
         "GlobalAccelerator_V20180706.ListCustomRoutingAccelerators",
+        "GlobalAccelerator_V20180706.ListEndpointGroups",
+        "GlobalAccelerator_V20180706.ListListeners",
         "GlobalAccelerator_V20180706.ListTagsForResource",
+        "GlobalAccelerator_V20180706.RemoveEndpoints",
         "GlobalAccelerator_V20180706.TagResource",
         "GlobalAccelerator_V20180706.UntagResource",
         "GlobalAccelerator_V20180706.UpdateAccelerator",
         "GlobalAccelerator_V20180706.UpdateCrossAccountAttachment",
-        "GlobalAccelerator_V20180706.UpdateCustomRoutingAccelerator"
+        "GlobalAccelerator_V20180706.UpdateCustomRoutingAccelerator",
+        "GlobalAccelerator_V20180706.UpdateEndpointGroup",
+        "GlobalAccelerator_V20180706.UpdateListener"
        ],
        "type": "string"
       }
@@ -862,6 +1517,10 @@
      "content": {
       "application/x-amz-json-1.1": {
        "examples": {
+        "AddEndpoints": {
+         "summary": "X-Amz-Target: GlobalAccelerator_V20180706.AddEndpoints",
+         "value": {}
+        },
         "CreateAccelerator": {
          "summary": "X-Amz-Target: GlobalAccelerator_V20180706.CreateAccelerator",
          "value": {}
@@ -872,6 +1531,14 @@
         },
         "CreateCustomRoutingAccelerator": {
          "summary": "X-Amz-Target: GlobalAccelerator_V20180706.CreateCustomRoutingAccelerator",
+         "value": {}
+        },
+        "CreateEndpointGroup": {
+         "summary": "X-Amz-Target: GlobalAccelerator_V20180706.CreateEndpointGroup",
+         "value": {}
+        },
+        "CreateListener": {
+         "summary": "X-Amz-Target: GlobalAccelerator_V20180706.CreateListener",
          "value": {}
         },
         "DeleteAccelerator": {
@@ -886,6 +1553,14 @@
          "summary": "X-Amz-Target: GlobalAccelerator_V20180706.DeleteCustomRoutingAccelerator",
          "value": {}
         },
+        "DeleteEndpointGroup": {
+         "summary": "X-Amz-Target: GlobalAccelerator_V20180706.DeleteEndpointGroup",
+         "value": {}
+        },
+        "DeleteListener": {
+         "summary": "X-Amz-Target: GlobalAccelerator_V20180706.DeleteListener",
+         "value": {}
+        },
         "DescribeAccelerator": {
          "summary": "X-Amz-Target: GlobalAccelerator_V20180706.DescribeAccelerator",
          "value": {}
@@ -896,6 +1571,14 @@
         },
         "DescribeCustomRoutingAccelerator": {
          "summary": "X-Amz-Target: GlobalAccelerator_V20180706.DescribeCustomRoutingAccelerator",
+         "value": {}
+        },
+        "DescribeEndpointGroup": {
+         "summary": "X-Amz-Target: GlobalAccelerator_V20180706.DescribeEndpointGroup",
+         "value": {}
+        },
+        "DescribeListener": {
+         "summary": "X-Amz-Target: GlobalAccelerator_V20180706.DescribeListener",
          "value": {}
         },
         "ListAccelerators": {
@@ -910,8 +1593,20 @@
          "summary": "X-Amz-Target: GlobalAccelerator_V20180706.ListCustomRoutingAccelerators",
          "value": {}
         },
+        "ListEndpointGroups": {
+         "summary": "X-Amz-Target: GlobalAccelerator_V20180706.ListEndpointGroups",
+         "value": {}
+        },
+        "ListListeners": {
+         "summary": "X-Amz-Target: GlobalAccelerator_V20180706.ListListeners",
+         "value": {}
+        },
         "ListTagsForResource": {
          "summary": "X-Amz-Target: GlobalAccelerator_V20180706.ListTagsForResource",
+         "value": {}
+        },
+        "RemoveEndpoints": {
+         "summary": "X-Amz-Target: GlobalAccelerator_V20180706.RemoveEndpoints",
          "value": {}
         },
         "TagResource": {
@@ -932,6 +1627,14 @@
         },
         "UpdateCustomRoutingAccelerator": {
          "summary": "X-Amz-Target: GlobalAccelerator_V20180706.UpdateCustomRoutingAccelerator",
+         "value": {}
+        },
+        "UpdateEndpointGroup": {
+         "summary": "X-Amz-Target: GlobalAccelerator_V20180706.UpdateEndpointGroup",
+         "value": {}
+        },
+        "UpdateListener": {
+         "summary": "X-Amz-Target: GlobalAccelerator_V20180706.UpdateListener",
          "value": {}
         }
        },
@@ -954,10 +1657,7 @@
       "description": "Projected official output shape."
      },
      "400": {
-      "description": "Modeled exception in __type."
-     },
-     "403": {
-      "description": "AccessDeniedException from local identity policy evaluation."
+      "description": "Modeled Global Accelerator exception in __type, including AccessDeniedException; requests outside us-west-2 are refused."
      },
      "501": {
       "description": "Official operation not implemented by the simulator."
@@ -978,7 +1678,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official AWS Global Accelerator API (2018-08-08). Every other official operation returns HTTP 501 UnknownOperationException. Standard and custom routing accelerators are global configuration metadata reported DEPLOYED with no IpSets, DnsName or DualStackDnsName: no anycast address is allocated and no traffic is accepted or routed. Accelerators must stay disabled, so Enabled must be false at creation and cannot become true; IpAddresses (bring your own IP) is refused. Listeners, endpoint groups, endpoints, accelerator attributes (flow logs), custom routing traffic rules and BYOIP address ranges are not implemented; CreateListener, CreateEndpointGroup, AddEndpoints, ProvisionByoipCidr and their other operations return UnknownOperationException with HTTP 501, so no accelerator has a listener when it is deleted. Cross-account attachments store their principals and resources without sharing anything with another account or checking the named endpoints and CIDR ranges; UpdateCrossAccountAttachment can only rename an attachment and refuses AddPrincipals, RemovePrincipals, AddResources and RemoveResources.",
+   "description": "Bounded simulator subset of the official AWS Global Accelerator API (2018-08-08). Every other official operation returns HTTP 501 UnknownOperationException. AWS runs every Global Accelerator API operation in us-west-2 only; a request signed for another Region is refused with InvalidArgumentException before it is authorized (a simulator choice of error). Standard and custom routing accelerators are global configuration metadata reported DEPLOYED with no IpSets, DnsName or DualStackDnsName: no anycast address is allocated and no traffic is accepted or routed. Accelerators must stay disabled, so Enabled must be false at creation and cannot become true; IpAddresses (bring your own IP) is refused. At most 20 standard and 10 custom routing accelerators exist, the documented quotas (LimitExceededException). DeleteAccelerator refuses an accelerator that still has listeners with AssociatedListenerFoundException. Standard accelerators take listeners and endpoint groups stored in this team's SQLite store and looked up only by their ARNs. Listener port ranges need FromPort and ToPort with FromPort at most ToPort and may not share a port with another range or another listener of the accelerator, whatever the protocol (InvalidPortRangeException); ClientAffinity defaults to NONE. At most 10 listeners per accelerator and 10 endpoints per endpoint group (LimitExceededException), one endpoint group per listener and Region (EndpointGroupAlreadyExistsException); EndpointGroupRegion must be a Region this simulator serves, so the quota of 42 endpoint groups per accelerator cannot be reached and is not checked. DeleteListener refuses a listener with endpoint groups (AssociatedEndpointGroupFoundException). Endpoint groups store the traffic dial (default 100), health check protocol (default TCP), interval (10 or 30, default 30), threshold count (default 3), port (default the listener's first port, evaluated on read) and path (default / for HTTP and HTTPS), and port overrides whose listener port must be a port of the listener and whose endpoint port may not fall in a listener port range of the accelerator nor serve two listener ports; UpdateListener refuses to drop a port an override names. Endpoints are Application or Network Load Balancer ARNs in the endpoint group's Region and the simulator account, Elastic IP allocation IDs or EC2 instance IDs, checked by form only: the named resource is not looked up. Weight defaults to 128 and ClientIPPreservationEnabled to true for Application Load Balancers. Cross-account endpoints (AttachmentArn) are refused; AddEndpoints refuses an endpoint already in the group and RemoveEndpoints one that is not. No health check is ever run, so every endpoint reports HealthState INITIAL with no HealthReason, and no route is selected: traffic dials, weights, client affinity and port overrides are stored configuration that steers nothing. Accelerator attributes (flow logs), custom routing listeners, endpoint groups and traffic rules, and BYOIP address ranges are not implemented; CreateCustomRoutingListener, DescribeAcceleratorAttributes, ProvisionByoipCidr and their other operations return UnknownOperationException with HTTP 501. Cross-account attachments store their principals and resources without sharing anything with another account or checking the named endpoints and CIDR ranges; UpdateCrossAccountAttachment can only rename an attachment and refuses AddPrincipals, RemovePrincipals, AddResources and RemoveResources. AccessDeniedException is returned with HTTP 400, as the API reference documents.",
    "name": "AWS Global Accelerator"
   }
  ],

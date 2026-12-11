@@ -1,5 +1,6 @@
 {
  "client": "globalaccelerator",
+ "denied_status": 400,
  "steps": [
   {"op": "create_accelerator", "args": {"Name": "fixture-accelerator", "Enabled": false, "IdempotencyToken": "fixture-1", "Tags": [{"Key": "team", "Value": "a"}]}, "save": {"acc": "Accelerator.AcceleratorArn"}, "expect": {"Accelerator.Name": "fixture-accelerator", "Accelerator.Enabled": false, "Accelerator.Status": "DEPLOYED", "Accelerator.IpAddressType": "IPV4", "Accelerator.IpSets#count": 0}},
   {"op": "describe_accelerator", "args": {"AcceleratorArn": "${acc}"}, "expect": {"Accelerator.AcceleratorArn": "${acc}"}},
@@ -20,7 +21,17 @@
   {"op": "tag_resource", "args": {"ResourceArn": "${acc}", "Tags": [{"Key": "k", "Value": "v"}]}},
   {"op": "untag_resource", "args": {"ResourceArn": "${acc}", "TagKeys": ["k"]}},
   {"op": "list_tags_for_resource", "args": {"ResourceArn": "${acc}"}, "expect": {"Tags": [{"Key": "team", "Value": "a"}]}},
-  {"op": "create_listener", "args": {"AcceleratorArn": "${acc}", "PortRanges": [{"FromPort": 80, "ToPort": 80}], "Protocol": "TCP", "IdempotencyToken": "fixture-5"}, "error": "UnknownOperationException", "status": 501},
+  {"op": "create_listener", "args": {"AcceleratorArn": "${acc}", "PortRanges": [{"FromPort": 80, "ToPort": 80}], "Protocol": "TCP", "IdempotencyToken": "fixture-5"}, "save": {"listener": "Listener.ListenerArn"}, "expect": {"Listener.Protocol": "TCP", "Listener.ClientAffinity": "NONE"}},
+  {"op": "create_endpoint_group", "args": {"ListenerArn": "${listener}", "EndpointGroupRegion": "us-east-1", "IdempotencyToken": "fixture-6", "EndpointConfigurations": [{"EndpointId": "i-0123456789abcdef0"}]}, "save": {"group": "EndpointGroup.EndpointGroupArn"}, "expect": {"EndpointGroup.TrafficDialPercentage": 100.0, "EndpointGroup.EndpointDescriptions[0].HealthState": "INITIAL", "EndpointGroup.EndpointDescriptions[0].Weight": 128}},
+  {"op": "list_listeners", "args": {"AcceleratorArn": "${acc}"}, "expect": {"Listeners#count": 1}},
+  {"op": "describe_listener", "args": {"ListenerArn": "${listener}"}, "expect": {"Listener.ListenerArn": "${listener}"}},
+  {"op": "update_listener", "args": {"ListenerArn": "${listener}", "ClientAffinity": "SOURCE_IP"}, "expect": {"Listener.ClientAffinity": "SOURCE_IP"}},
+  {"op": "list_endpoint_groups", "args": {"ListenerArn": "${listener}"}, "expect": {"EndpointGroups#count": 1}},
+  {"op": "update_endpoint_group", "args": {"EndpointGroupArn": "${group}", "TrafficDialPercentage": 25.5}, "expect": {"EndpointGroup.TrafficDialPercentage": 25.5}},
+  {"op": "add_endpoints", "args": {"EndpointGroupArn": "${group}", "EndpointConfigurations": [{"EndpointId": "eipalloc-0123456789abcdef0", "Weight": 9}]}, "expect": {"EndpointDescriptions#count": 1, "EndpointDescriptions[0].Weight": 9}},
+  {"op": "remove_endpoints", "args": {"EndpointGroupArn": "${group}", "EndpointIdentifiers": [{"EndpointId": "eipalloc-0123456789abcdef0"}]}},
+  {"op": "delete_accelerator", "args": {"AcceleratorArn": "${acc}"}, "error": "AssociatedListenerFoundException"},
+  {"op": "create_custom_routing_listener", "args": {"AcceleratorArn": "${custom}", "PortRanges": [{"FromPort": 5000, "ToPort": 5010}], "IdempotencyToken": "fixture-7"}, "error": "UnknownOperationException", "status": 501},
   {"op": "describe_accelerator", "args": {"AcceleratorArn": "arn:aws:globalaccelerator::000000000000:accelerator/00000000-0000-4000-8000-000000000000"}, "error": "AcceleratorNotFoundException"}
  ],
  "isolation": [
@@ -28,12 +39,15 @@
   {"op": "list_cross_account_attachments", "args": {}, "expect": {"CrossAccountAttachments#count": 0}}
  ],
  "after_restart": [
-  {"op": "describe_accelerator", "args": {"AcceleratorArn": "${acc}"}, "expect": {"Accelerator.Name": "renamed"}}
+  {"op": "describe_accelerator", "args": {"AcceleratorArn": "${acc}"}, "expect": {"Accelerator.Name": "renamed"}},
+  {"op": "describe_endpoint_group", "args": {"EndpointGroupArn": "${group}"}, "expect": {"EndpointGroup.EndpointDescriptions#count": 1}}
  ],
  "cleanup": [
+  {"op": "delete_endpoint_group", "args": {"EndpointGroupArn": "${group}"}},
+  {"op": "delete_listener", "args": {"ListenerArn": "${listener}"}},
   {"op": "delete_accelerator", "args": {"AcceleratorArn": "${acc}"}},
   {"op": "delete_custom_routing_accelerator", "args": {"AcceleratorArn": "${custom}"}},
   {"op": "delete_cross_account_attachment", "args": {"AttachmentArn": "${att}"}},
-  {"op": "list_accelerators", "args": {}, "expect": {"Accelerators#count": 0}}
+  {"op": "describe_accelerator", "args": {"AcceleratorArn": "${acc}"}, "error": "AcceleratorNotFoundException"}
  ]
 }
