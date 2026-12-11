@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"regexp"
 	"slices"
 	"sort"
@@ -1011,7 +1012,8 @@ func (q *request) lexPage(total int, scope string) ([2]int, string, error) {
 	start := 0
 	if token, ok := q.input["nextToken"].(string); ok && token != "" {
 		after, valid := pageAfter(token, q.op.Name, q.region, scope)
-		if !valid || after > int64(total) {
+		// A valid token never points past the list, which is far below MaxInt32.
+		if !valid || after > int64(total) || after > math.MaxInt32 {
 			return [2]int{}, "", lexValidation("The nextToken is not valid for this request.")
 		}
 		start = int(after)

@@ -1186,7 +1186,7 @@
     },
     {
       "path": "internal/aws/catalog/lex_models.go",
-      "sha256": "5a5c4dca61c3ce4f78658a05fd5f3ba81aa4fb1b70fe78cc7096b435d428cbeb",
+      "sha256": "489d6ba83df0f67647dffc8128bf727a3e230138020d1f5b678087c2878ae5d8",
       "disposition": "modeled",
       "reason": "#175: implements, binds, tests, generates or presents the Amazon Lex V2 build, version, alias and runtime dialog checked by LexDialogLifecycle (guards of builds, versions, aliases, the runtime and sessions; slot elicitation order, completion, retry bound, never Fulfilled); the wire, SQLite, matching, quotas, IAM resources and console are covered by the Go, fixture and console tests. For the other models whose scope holds this shared file, the change only adds Lex hooks and lines and leaves their behaviour unchanged.",
       "models": [
