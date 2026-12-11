@@ -1315,3 +1315,32 @@ func (e *dxEnv) fillTo(region, revisionARN, id string, room int64) {
 	inject(e.t, e.h.db, fmt.Sprintf("INSERT INTO aws_dx_jobs(id,region,revision,dataset,revid,type,state,details,errors,created_ms,updated_ms) VALUES('%s','%s','%s','d','r','IMPORT_ASSETS_FROM_S3','WAITING',printf('%%.*c',%d,'x'),'[]',%d,%d)",
 		id, region, revisionARN, filler, e.h.now.UnixMilli(), e.h.now.UnixMilli()))
 }
+
+// The REST paths of Data Exchange (/v1/jobs, /v1/data-sets/...) are also valid
+// S3 bucket paths, so an unsigned Send from the embedded reference reaches Data
+// Exchange only when it carries X-Simulator-Service. Scalar sends an optional
+// header only after the user ticks it; the reference must require it with the
+// service as default, as it does for the other shared REST paths.
+func TestDataExchangeReferenceRequiresTheRoutingHeader(t *testing.T) {
+	h := newHarness(t, dataExchange)
+	paths := h.engine.OpenAPI()["dataexchange"]["paths"].(map[string]any)
+	seen := 0
+	for path, methods := range paths {
+		for method, raw := range methods.(map[string]any) {
+			var header map[string]any
+			for _, p := range raw.(map[string]any)["parameters"].([]any) {
+				if p.(map[string]any)["name"] == "X-Simulator-Service" {
+					header = p.(map[string]any)
+				}
+			}
+			if header == nil || header["in"] != "header" || header["required"] != true || header["example"] != "dataexchange" ||
+				header["schema"].(map[string]any)["default"] != "dataexchange" {
+				t.Fatalf("%s %s: routing header %v", method, path, header)
+			}
+			seen++
+		}
+	}
+	if seen != 19 {
+		t.Fatalf("bound operations in the reference: %d", seen)
+	}
+}

@@ -8166,6 +8166,7 @@ REQUIRED_SOURCE_SCOPES['DataExchangeAssets'] = {
     'tools/console/bundle-digests.json',
     'tools/console/bundle-inputs.json',
     'test/e2e/dataexchange_assets.py',
+    'test/e2e/dataexchange_scalar.py',
     'test/e2e/catalog_fixtures/dataexchange.json',
 }
 
