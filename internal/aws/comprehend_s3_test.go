@@ -83,6 +83,16 @@ func TestLocalComprehendS3UsesTheDataAccessRoleNotTheCaller(t *testing.T) {
 			t.Fatalf("%s: want a refusal, got %v", name, err)
 		}
 	}
+	// A stored policy that cannot be evaluated refuses the access.
+	if _, err := state.Database().Exec("UPDATE identity_policies SET document='{' WHERE name='data'"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := call(base); !refused(err) {
+		t.Fatalf("unevaluable policy: %v", err)
+	}
+	if _, err := state.Database().Exec("UPDATE identity_policies SET document=? WHERE name='data'", policy); err != nil {
+		t.Fatal(err)
+	}
 	// "in" without a slash also covers in2/.
 	req := base
 	req.Key = "in"
@@ -111,5 +121,71 @@ func TestLocalComprehendS3UsesTheDataAccessRoleNotTheCaller(t *testing.T) {
 	_ = tx.Rollback()
 	if _, err := s3.Get("versions-test", "out/job2/output.tar.gz", ""); err == nil {
 		t.Fatal("rolled back write is visible")
+	}
+}
+
+// Every storage operation of a read and a write is failed once; the bridge
+// must surface each failure as an error and never return a partial listing.
+func TestLocalComprehendS3SurfacesEveryStorageFault(t *testing.T) {
+	for _, write := range []bool{false, true} {
+		db := newFaultDB(t)
+		s3, err := NewS3Store(db.DB)
+		if err != nil {
+			t.Fatal(err)
+		}
+		iam, err := NewIAMRoleStore(db.DB)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s3.Create("corpus", "us-east-1"); err != nil {
+			t.Fatal(err)
+		}
+		for _, key := range []string{"in/a", "in/b"} {
+			if _, err := s3.Put("corpus", key, "text/plain", []byte(key), "", ""); err != nil {
+				t.Fatal(err)
+			}
+		}
+		role, err := iam.Create(t.Context(), "data", `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"sts:AssumeRole","Principal":{"Service":"comprehend.amazonaws.com"}}]}`, "", 3600)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := iam.PutPolicy(t.Context(), role.RoleName, "p", `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["s3:ListBucket","s3:GetObject","s3:PutObject"],"Resource":"*"}]}`); err != nil {
+			t.Fatal(err)
+		}
+		req := catalog.ComprehendS3Request{Region: "us-east-1", Role: "arn:aws:iam::000000000000:role/data", Bucket: "corpus", Key: "in/", MaxObjects: 10, MaxBytes: 100}
+		if write {
+			req.Write, req.Key, req.Data = true, "out/x", []byte("x")
+		}
+		run := func() ([]catalog.ComprehendS3Object, error) {
+			tx, err := db.Begin()
+			if err != nil {
+				return nil, err
+			}
+			defer tx.Rollback()
+			return LocalComprehendS3(t.Context(), tx, req)
+		}
+		db.arm(1 << 62)
+		objects, err := run()
+		total := db.faults.seen.Load()
+		db.disarm()
+		if err != nil || !write && len(objects) != 2 {
+			t.Fatalf("fault-free run: %v %v", objects, err)
+		}
+		failed := 0
+		for at := int64(1); at <= total; at++ {
+			db.arm(at)
+			objects, err := run()
+			db.disarm()
+			if err == nil {
+				if !write && len(objects) != 2 {
+					t.Fatalf("fault %d/%d returned a partial listing %v", at, total, objects)
+				}
+				continue
+			}
+			failed++
+		}
+		if failed == 0 {
+			t.Fatalf("write=%v: no injected fault surfaced", write)
+		}
 	}
 }

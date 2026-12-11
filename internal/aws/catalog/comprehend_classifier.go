@@ -138,6 +138,9 @@ func comprehendRefuse(node map[string]any, scope string, reasons map[string]stri
 // comprehendTags validates the request tags. Keys and values must not hold
 // control characters; at most 50 tags fit a resource.
 func (q *request) comprehendTags() (map[string]string, error) {
+	if err := comprehendReservedTags(q.input); err != nil {
+		return nil, err
+	}
 	tags := map[string]string{}
 	value, ok := q.input["Tags"]
 	if !ok {
@@ -153,6 +156,12 @@ func (q *request) comprehendTags() (map[string]string, error) {
 		return nil, comprehendFault("TooManyTagsException", "At most %d tags can be associated with a resource.", maxTagsPerResource)
 	}
 	return tags, nil
+}
+
+// comprehendReservedTags refuses tag keys with the aws: prefix, which the
+// Comprehend guide "Tagging your resources" reserves for AWS use.
+func comprehendReservedTags(input map[string]any) error {
+	return ml2ReservedTagKeys(input, "Tags", "Key", "InvalidRequestException")
 }
 
 func (q *request) comprehendProject(value map[string]any) (map[string]any, error) {
@@ -247,6 +256,17 @@ func (q *request) comprehendRead(tx *sql.Tx, role, uri string) ([]ComprehendS3Ob
 	return q.e.cfg.ComprehendS3(q.ctx, tx, ComprehendS3Request{Region: q.region, Role: role, Bucket: bucket, Key: key, MaxObjects: comprehendMaxObjects, MaxBytes: comprehendMaxInputBytes})
 }
 
+// comprehendSnapshot runs reads in a transaction that writes nothing and is
+// rolled back, so the work that follows does not hold the store.
+func (q *request) comprehendSnapshot(read func(*sql.Tx) error) error {
+	tx, err := q.e.store.db.BeginTx(q.ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	return read(tx)
+}
+
 func (q *request) comprehendBound() error {
 	if q.e.cfg.ComprehendS3 == nil {
 		return comprehendInvalid("This simulator has no local S3 store bound for Amazon Comprehend.")
@@ -255,13 +275,15 @@ func (q *request) comprehendBound() error {
 }
 
 // comprehendModelData is the stored naive Bayes model: labels in sorted
-// order, the documents and tokens counted per label, and per token the
-// count of its occurrences per label.
+// order, the documents and tokens counted per label, and per token only its
+// non-zero counts as [label index, count] pairs in label order. The pairs
+// number at most the training tokens, so the model grows with the training
+// bytes, not with vocabulary times labels.
 type comprehendModelData struct {
-	Labels     []string           `json:"labels"`
-	Documents  []int64            `json:"documents"`
-	Tokens     []int64            `json:"tokens"`
-	Vocabulary map[string][]int64 `json:"vocabulary"`
+	Labels     []string              `json:"labels"`
+	Documents  []int64               `json:"documents"`
+	Tokens     []int64               `json:"tokens"`
+	Vocabulary map[string][][2]int64 `json:"vocabulary"`
 }
 
 func comprehendTokens(text string) []string {
@@ -318,7 +340,7 @@ func comprehendTrain(objects []ComprehendS3Object) (*comprehendModelData, int64,
 	if len(labels) < comprehendMinClasses || len(labels) > comprehendMaxClasses {
 		return nil, 0, fmt.Sprintf("The training data has %d labels; a multi-class classifier needs %d to %d.", len(labels), comprehendMinClasses, comprehendMaxClasses)
 	}
-	model := &comprehendModelData{Vocabulary: map[string][]int64{}}
+	model := &comprehendModelData{Vocabulary: map[string][][2]int64{}}
 	for label := range labels {
 		model.Labels = append(model.Labels, label)
 	}
@@ -331,15 +353,33 @@ func comprehendTrain(objects []ComprehendS3Object) (*comprehendModelData, int64,
 		model.Documents = append(model.Documents, c.documents)
 		model.Tokens = append(model.Tokens, c.tokens)
 		for token, n := range c.vocabulary {
-			row := model.Vocabulary[token]
-			if row == nil {
-				row = make([]int64, len(model.Labels))
-				model.Vocabulary[token] = row
-			}
-			row[i] = n
+			model.Vocabulary[token] = append(model.Vocabulary[token], [2]int64{int64(i), n})
 		}
 	}
 	return model, documents, ""
+}
+
+// valid checks a stored model before it is used: one count per label, and
+// pairs naming each label at most once, in label order, with positive counts.
+func (m *comprehendModelData) valid() bool {
+	if len(m.Labels) < comprehendMinClasses || len(m.Documents) != len(m.Labels) || len(m.Tokens) != len(m.Labels) {
+		return false
+	}
+	for i := range m.Labels {
+		if m.Documents[i] < 1 || m.Tokens[i] < 0 {
+			return false
+		}
+	}
+	for _, pairs := range m.Vocabulary {
+		previous := int64(-1)
+		for _, pair := range pairs {
+			if pair[0] <= previous || pair[0] >= int64(len(m.Labels)) || pair[1] < 1 {
+				return false
+			}
+			previous = pair[0]
+		}
+	}
+	return true
 }
 
 type comprehendScore struct {
@@ -348,7 +388,10 @@ type comprehendScore struct {
 }
 
 // classify returns the posterior probability of the top labels for one
-// document, highest first; equal scores are ordered by label.
+// document, highest first; equal scores are ordered by label. With add-one
+// smoothing every known token contributes log(1/(tokens+V)) to each label
+// and log(count+1) only to the labels that saw it, so the work per document
+// is the labels plus the stored pairs of its tokens.
 func (m *comprehendModelData) classify(text string) []comprehendScore {
 	var total int64
 	for _, n := range m.Documents {
@@ -356,39 +399,42 @@ func (m *comprehendModelData) classify(text string) []comprehendScore {
 	}
 	vocabulary := float64(len(m.Vocabulary))
 	logs := make([]float64, len(m.Labels))
-	for i := range m.Labels {
-		logs[i] = math.Log(float64(m.Documents[i]) / float64(total))
-	}
+	known := 0.0
 	for _, token := range comprehendTokens(text) {
-		counts, known := m.Vocabulary[token]
-		if !known {
+		pairs, ok := m.Vocabulary[token]
+		if !ok {
 			continue
 		}
-		for i := range m.Labels {
-			logs[i] += math.Log((float64(counts[i]) + 1) / (float64(m.Tokens[i]) + vocabulary))
+		known++
+		for _, pair := range pairs {
+			logs[pair[0]] += math.Log(float64(pair[1]) + 1)
 		}
 	}
 	highest := math.Inf(-1)
-	for _, value := range logs {
-		highest = math.Max(highest, value)
+	for i := range m.Labels {
+		logs[i] += math.Log(float64(m.Documents[i])/float64(total)) - known*math.Log(float64(m.Tokens[i])+vocabulary)
+		highest = math.Max(highest, logs[i])
 	}
 	var sum float64
-	scores := make([]comprehendScore, len(m.Labels))
-	for i, label := range m.Labels {
-		scores[i] = comprehendScore{Name: label, Score: math.Exp(logs[i] - highest)}
-		sum += scores[i].Score
-	}
-	for i := range scores {
-		scores[i].Score /= sum
-	}
-	sort.SliceStable(scores, func(a, b int) bool {
-		if scores[a].Score != scores[b].Score {
-			return scores[a].Score > scores[b].Score
+	top := make([]int, 0, comprehendTopClasses+1)
+	for i := range m.Labels {
+		logs[i] = math.Exp(logs[i] - highest)
+		sum += logs[i]
+		// Labels are sorted, so a lower index wins a tie.
+		at := len(top)
+		for at > 0 && logs[i] > logs[top[at-1]] {
+			at--
 		}
-		return scores[a].Name < scores[b].Name
-	})
-	if len(scores) > comprehendTopClasses {
-		scores = scores[:comprehendTopClasses]
+		if at < comprehendTopClasses {
+			top = append(top[:at], append([]int{i}, top[at:]...)...)
+			if len(top) > comprehendTopClasses {
+				top = top[:comprehendTopClasses]
+			}
+		}
+	}
+	scores := make([]comprehendScore, len(top))
+	for n, i := range top {
+		scores[n] = comprehendScore{Name: m.Labels[i], Score: logs[i] / sum}
 	}
 	return scores
 }
@@ -474,30 +520,72 @@ func comprehendCreateClassifier(q *request) (map[string]any, error) {
 	}
 	token := dataText(q.input["ClientRequestToken"])
 	request := fingerprint(q.input, "ClientRequestToken")
-	err = q.commit(func(tx *sql.Tx) error {
+	// admit answers a replayed token and refuses a name in use or a full
+	// Region. It runs before the training data is read and again in the
+	// transaction that stores the classifier.
+	admit := func(tx *sql.Tx) (bool, error) {
 		replayed, err := q.comprehendIdempotent(tx, token, request)
 		if err != nil {
-			return err
+			return false, err
 		}
 		if replayed != "" {
 			// The fingerprint covers the name and version, so the replayed
 			// ARN is this request's ARN.
 			if _, err := q.comprehendClassifier(tx, replayed); err != nil {
-				return comprehendInvalid("The document classifier created with this ClientRequestToken no longer exists.")
+				return false, comprehendInvalid("The document classifier created with this ClientRequestToken no longer exists.")
 			}
-			return nil
+			return true, nil
 		}
 		if _, err := findARN(tx, comprehendModel, arn); err == nil {
-			return comprehendFault("ResourceInUseException", "A document classifier with this name and version already exists.")
+			return false, comprehendFault("ResourceInUseException", "A document classifier with this name and version already exists.")
 		} else if !errors.Is(err, sql.ErrNoRows) {
-			return err
+			return false, err
 		}
 		held, err := countKind(tx, comprehendModel, q.region, comprehendClassifierKind, "")
 		if err != nil {
-			return err
+			return false, err
 		}
 		if held >= comprehendMaxClassifiers {
-			return comprehendFault("ResourceLimitExceededException", "The simulator keeps at most %d document classifiers per Region.", comprehendMaxClassifiers)
+			return false, comprehendFault("ResourceLimitExceededException", "The simulator keeps at most %d document classifiers per Region.", comprehendMaxClassifiers)
+		}
+		return false, nil
+	}
+	// The training data is read in a read-only snapshot and the model is
+	// computed after it ends, so training never holds the store.
+	var objects []ComprehendS3Object
+	message, replayed := "", false
+	err = q.comprehendSnapshot(func(tx *sql.Tx) error {
+		var err error
+		if replayed, err = admit(tx); err != nil || replayed {
+			return err
+		}
+		objects, err = q.comprehendRead(tx, role, uri)
+		var failed *ComprehendS3Error
+		if errors.As(err, &failed) {
+			message, err = failed.Message, nil
+		}
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	if replayed {
+		return q.comprehendProject(map[string]any{"DocumentClassifierArn": arn})
+	}
+	var model *comprehendModelData
+	var trained int64
+	var modelData []byte
+	if message == "" {
+		if model, trained, message = comprehendTrain(objects); model != nil {
+			if modelData, err = json.Marshal(model); err != nil {
+				return nil, err
+			}
+		}
+	}
+	err = q.commit(func(tx *sql.Tx) error {
+		replayed, err := admit(tx)
+		if err != nil || replayed {
+			return err
 		}
 		now := q.now().Format(time.RFC3339Nano)
 		inputConfig := map[string]any{"S3Uri": uri, "DataFormat": "COMPREHEND_CSV"}
@@ -510,18 +598,6 @@ func comprehendCreateClassifier(q *request) (map[string]any, error) {
 			"InputDataConfig": inputConfig, "DataAccessRoleArn": role, "Mode": "MULTI_CLASS"}
 		if version != "" {
 			document["VersionName"] = version
-		}
-		var model *comprehendModelData
-		var trained int64
-		objects, err := q.comprehendRead(tx, role, uri)
-		var failed *ComprehendS3Error
-		message := ""
-		if errors.As(err, &failed) {
-			message = failed.Message
-		} else if err != nil {
-			return err
-		} else {
-			model, trained, message = comprehendTrain(objects)
 		}
 		if message != "" {
 			document["Status"], document["Message"] = "IN_ERROR", message
@@ -538,12 +614,8 @@ func comprehendCreateClassifier(q *request) (map[string]any, error) {
 		if err := insertRow(tx, r); err != nil {
 			return err
 		}
-		if model != nil {
-			data, err := json.Marshal(model)
-			if err != nil {
-				return err
-			}
-			if err := exactlyOne(tx.Exec("INSERT INTO comprehend_classifier_models(arn, seq, model) VALUES(?,?,?)", arn, seq, string(data))); err != nil {
+		if modelData != nil {
+			if err := exactlyOne(tx.Exec("INSERT INTO comprehend_classifier_models(arn, seq, model) VALUES(?,?,?)", arn, seq, string(modelData))); err != nil {
 				return err
 			}
 		}
@@ -789,13 +861,8 @@ func comprehendLoadModel(ctx context.Context, tx *sql.Tx, r row) (*comprehendMod
 		return nil, fmt.Errorf("the model of classifier %s cannot be read: %w", r.ARN, err)
 	}
 	model := &comprehendModelData{}
-	if err := json.Unmarshal([]byte(text), model); err != nil || len(model.Labels) < comprehendMinClasses || len(model.Documents) != len(model.Labels) || len(model.Tokens) != len(model.Labels) {
+	if err := json.Unmarshal([]byte(text), model); err != nil || !model.valid() {
 		return nil, fmt.Errorf("the stored model of classifier %s is invalid", r.ARN)
-	}
-	for _, counts := range model.Vocabulary {
-		if len(counts) != len(model.Labels) {
-			return nil, fmt.Errorf("the stored model of classifier %s is invalid", r.ARN)
-		}
 	}
 	return model, nil
 }

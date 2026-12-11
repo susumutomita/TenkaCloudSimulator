@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"net/http/httptest"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -35,7 +36,7 @@ func newComprehendS3() *comprehendS3 {
 	return &comprehendS3{objects: map[string][]byte{}, deny: map[string]bool{}}
 }
 
-func (f *comprehendS3) hook(_ context.Context, _ *sql.Tx, r ComprehendS3Request) ([]ComprehendS3Object, error) {
+func (f *comprehendS3) hook(_ context.Context, tx *sql.Tx, r ComprehendS3Request) ([]ComprehendS3Object, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, fmt.Sprintf("%s %v %s %s/%s", r.Region, r.Write, r.Role, r.Bucket, r.Key))
@@ -44,6 +45,14 @@ func (f *comprehendS3) hook(_ context.Context, _ *sql.Tx, r ComprehendS3Request)
 	}
 	if f.deny[r.Bucket] {
 		return nil, &ComprehendS3Error{"Access denied to " + r.Bucket}
+	}
+	if r.Write && r.Bucket == "probe-out" {
+		// Writes through the request's transaction, then refuses, as a real
+		// store refusal after a partial write would.
+		if _, err := tx.Exec("INSERT INTO comprehend_probe(key) VALUES(?)", r.Key); err != nil {
+			return nil, err
+		}
+		return nil, &ComprehendS3Error{"probe refusal after a partial write"}
 	}
 	if r.Write {
 		f.objects[r.Bucket+"/"+r.Key] = append([]byte(nil), r.Data...)
@@ -309,7 +318,7 @@ func TestComprehendClassifierTrainsAndClassificationJobWritesPredictions(t *test
 
 func TestComprehendClassifyRanksTwoLabelsAndIgnoresUnknownTokens(t *testing.T) {
 	model := &comprehendModelData{Labels: []string{"a", "b"}, Documents: []int64{1, 3}, Tokens: []int64{2, 2},
-		Vocabulary: map[string][]int64{"x": {2, 0}, "y": {0, 2}}}
+		Vocabulary: map[string][][2]int64{"x": {{0, 2}}, "y": {{1, 2}}}}
 	// Unknown tokens leave the priors 1/4 and 3/4.
 	scores := model.classify("zzz")
 	near := func(a, b float64) bool { return math.Abs(a-b) < 1e-12 }
@@ -320,6 +329,80 @@ func TestComprehendClassifyRanksTwoLabelsAndIgnoresUnknownTokens(t *testing.T) {
 	scores = model.classify("X")
 	if scores[0].Name != "a" || !near(scores[0].Score, 0.5) || !near(scores[1].Score, 0.5) {
 		t.Fatalf("tie %v", scores)
+	}
+}
+
+// The sparse scoring must equal the dense add-one formula for every label,
+// and the top three must be the three highest of all labels.
+func TestComprehendSparseScoresMatchTheDenseFormula(t *testing.T) {
+	model := &comprehendModelData{Labels: []string{"a", "b", "c", "d", "e"}, Documents: []int64{50, 60, 70, 55, 65}, Tokens: []int64{120, 90, 80, 150, 40},
+		Vocabulary: map[string][][2]int64{"x": {{0, 9}, {3, 1}}, "y": {{1, 7}, {2, 3}, {4, 2}}, "z": {{4, 30}}, "w": {{0, 1}, {1, 1}, {2, 1}, {3, 1}, {4, 1}}}}
+	if !model.valid() {
+		t.Fatal("a well-formed model is invalid")
+	}
+	for _, text := range []string{"x y z w", "z z z", "y w unknown", "", "x"} {
+		var total float64
+		for _, n := range model.Documents {
+			total += float64(n)
+		}
+		dense := make([]float64, len(model.Labels))
+		for i := range model.Labels {
+			dense[i] = math.Log(float64(model.Documents[i]) / total)
+			for _, token := range comprehendTokens(text) {
+				pairs, ok := model.Vocabulary[token]
+				if !ok {
+					continue
+				}
+				count := 0.0
+				for _, pair := range pairs {
+					if pair[0] == int64(i) {
+						count = float64(pair[1])
+					}
+				}
+				dense[i] += math.Log((count + 1) / (float64(model.Tokens[i]) + float64(len(model.Vocabulary))))
+			}
+		}
+		highest, sum := math.Inf(-1), 0.0
+		for _, v := range dense {
+			highest = math.Max(highest, v)
+		}
+		for i := range dense {
+			dense[i] = math.Exp(dense[i] - highest)
+			sum += dense[i]
+		}
+		order := []int{0, 1, 2, 3, 4}
+		sort.SliceStable(order, func(a, b int) bool { return dense[order[a]] > dense[order[b]] })
+		scores := model.classify(text)
+		if len(scores) != 3 {
+			t.Fatalf("%q: %v", text, scores)
+		}
+		for n, score := range scores {
+			want := order[n]
+			if score.Name != model.Labels[want] || math.Abs(score.Score-dense[want]/sum) > 1e-12 {
+				t.Fatalf("%q: rank %d got %v, want %s %v", text, n, score, model.Labels[want], dense[want]/sum)
+			}
+		}
+	}
+	for name, broken := range map[string]func(*comprehendModelData){
+		"one label": func(m *comprehendModelData) {
+			m.Labels, m.Documents, m.Tokens = m.Labels[:1], m.Documents[:1], m.Tokens[:1]
+		},
+		"counts missing":       func(m *comprehendModelData) { m.Tokens = m.Tokens[:4] },
+		"no documents":         func(m *comprehendModelData) { m.Documents[2] = 0 },
+		"negative tokens":      func(m *comprehendModelData) { m.Tokens[2] = -1 },
+		"label out of range":   func(m *comprehendModelData) { m.Vocabulary["q"] = [][2]int64{{5, 1}} },
+		"label repeated":       func(m *comprehendModelData) { m.Vocabulary["q"] = [][2]int64{{1, 1}, {1, 2}} },
+		"labels out of order":  func(m *comprehendModelData) { m.Vocabulary["q"] = [][2]int64{{2, 1}, {1, 2}} },
+		"zero count":           func(m *comprehendModelData) { m.Vocabulary["q"] = [][2]int64{{1, 0}} },
+		"negative label index": func(m *comprehendModelData) { m.Vocabulary["q"] = [][2]int64{{-1, 1}} },
+	} {
+		data, _ := json.Marshal(model)
+		copy := &comprehendModelData{}
+		_ = json.Unmarshal(data, copy)
+		broken(copy)
+		if copy.valid() {
+			t.Fatalf("%s: a damaged model is valid", name)
+		}
 	}
 }
 
@@ -895,5 +978,192 @@ func TestComprehendConcurrentCreatesAndJobsNeverAnswer500(t *testing.T) {
 	}
 	if created != 1 || c.rows(comprehendJobKind) != 12 {
 		t.Fatalf("created %d classifiers and %d jobs", created, c.rows(comprehendJobKind))
+	}
+}
+
+func TestComprehendFailedOutputWriteIsRolledBackToTheSavepoint(t *testing.T) {
+	c := newComprehendHarness(t)
+	arn := c.trained("tickets")
+	if _, err := c.db.Exec("CREATE TABLE comprehend_probe(key TEXT)"); err != nil {
+		t.Fatal(err)
+	}
+	c.s3.put("job-in/docs/one.txt", "invoice\n")
+	r := c.json1("comprehend", "StartDocumentClassificationJob", comprehendJobInput(arn, map[string]any{"OutputDataConfig": map[string]any{"S3Uri": "s3://probe-out/x/"}}))
+	expect(t, r, 200, "")
+	if r.body["JobStatus"] != "FAILED" {
+		t.Fatalf("job %v", r.body)
+	}
+	var written int
+	if err := c.db.QueryRow("SELECT count(*) FROM comprehend_probe").Scan(&written); err != nil || written != 0 {
+		t.Fatalf("the refused write left %d rows behind: %v", written, err)
+	}
+	if c.job(str(r.body["JobId"]))["Message"] != "probe refusal after a partial write" {
+		t.Fatal("the failure was not recorded")
+	}
+}
+
+func TestComprehendRefusesInvalidJobLocationsAndRole(t *testing.T) {
+	c := newComprehendHarness(t)
+	arn := c.trained("tickets")
+	calls := c.s3.count()
+	for name, extra := range map[string]map[string]any{
+		"input uri":   {"InputDataConfig": map[string]any{"S3Uri": "s3://Job_In/docs/"}},
+		"input key":   {"InputDataConfig": map[string]any{"S3Uri": "s3://job-in/a\x01b"}},
+		"output uri":  {"OutputDataConfig": map[string]any{"S3Uri": "s3://x/"}},
+		"output key":  {"OutputDataConfig": map[string]any{"S3Uri": "s3://job-out/a\x00b"}},
+		"role":        {"DataAccessRoleArn": "arn:aws:iam::000000000000:role/a\x01b"},
+		"reserved":    {"Tags": []any{map[string]any{"Key": "aws:team", "Value": "a"}}},
+		"reserved uc": {"Tags": []any{map[string]any{"Key": "AWS:team", "Value": "a"}}},
+	} {
+		if r := c.json1("comprehend", "StartDocumentClassificationJob", comprehendJobInput(arn, extra)); r.status != 400 || r.code() != "InvalidRequestException" {
+			t.Fatalf("%s: %d %s", name, r.status, r.raw)
+		}
+	}
+	if c.rows(comprehendJobKind) != 0 || c.s3.count() != calls {
+		t.Fatal("a refused job was stored or reached S3")
+	}
+}
+
+func TestComprehendReservesTheAwsTagPrefixButKeepsStoredKeysRemovable(t *testing.T) {
+	c := newComprehendHarness(t)
+	arn := c.trained("tickets")
+	reserved := []any{map[string]any{"Key": "aws:team", "Value": "a"}}
+	expect(t, c.json1("comprehend", "CreateDocumentClassifier", comprehendClassifierInput("tagged", map[string]any{"Tags": reserved})), 400, "InvalidRequestException")
+	expect(t, c.json1("comprehend", "TagResource", map[string]any{"ResourceArn": arn, "Tags": []any{map[string]any{"Key": "Aws:x", "Value": "v"}}}), 400, "InvalidRequestException")
+	expect(t, c.json1("comprehend", "CreateFlywheel", map[string]any{"FlywheelName": "f", "DataAccessRoleArn": comprehendRole, "DataLakeS3Uri": "s3://lake/f",
+		"ModelType": "DOCUMENT_CLASSIFIER", "TaskConfig": map[string]any{"LanguageCode": "en", "DocumentClassificationConfig": map[string]any{"Mode": "MULTI_CLASS", "Labels": []any{"a", "b"}}}, "Tags": reserved}), 400, "InvalidRequestException")
+	if c.rows(comprehendClassifierKind) != 1 || c.rows("flywheel") != 0 {
+		t.Fatal("a refused create stored a resource")
+	}
+	// A key stored by an earlier release that accepted it can still be removed.
+	inject(t, c.db, `UPDATE aws_catalog_resources SET tags='{"aws:legacy":"v","keep":"k"}' WHERE arn='`+arn+`'`)
+	expect(t, c.json1("comprehend", "UntagResource", map[string]any{"ResourceArn": arn, "TagKeys": []any{"aws:legacy"}}), 200, "")
+	tags := c.json1("comprehend", "ListTagsForResource", map[string]any{"ResourceArn": arn}).body["Tags"].([]any)
+	if len(tags) != 1 || tags[0].(map[string]any)["Key"] != "keep" {
+		t.Fatalf("tags %v", tags)
+	}
+}
+
+// The worst accepted training input: the documented 1000 labels with 50
+// one-token documents each, every token distinct, inside the 1 MiB limit.
+// The stored model holds one pair per distinct label and token, so it stays
+// near the input size instead of vocabulary x labels.
+func TestComprehendWorstAcceptedTrainingKeepsTheModelSparse(t *testing.T) {
+	c := newComprehendHarness(t)
+	var b strings.Builder
+	for i := 0; i < comprehendMaxClasses*comprehendMinPerClass; i++ {
+		fmt.Fprintf(&b, "l%d,t%d\n", i%comprehendMaxClasses, i)
+	}
+	if b.Len() > comprehendMaxInputBytes {
+		t.Fatalf("the input is %d bytes", b.Len())
+	}
+	c.s3.put("train-data/set/a.csv", b.String())
+	started := time.Now()
+	r := c.json1("comprehend", "CreateDocumentClassifier", comprehendClassifierInput("wide", nil))
+	expect(t, r, 200, "")
+	arn := str(r.body["DocumentClassifierArn"])
+	if props := c.describe(arn); props["Status"] != "TRAINED" || props["ClassifierMetadata"].(map[string]any)["NumberOfLabels"] != json.Number("1000") {
+		t.Fatalf("classifier %v", props)
+	}
+	var size int
+	if err := c.db.QueryRow("SELECT length(model) FROM comprehend_classifier_models").Scan(&size); err != nil {
+		t.Fatal(err)
+	}
+	if size > 2*b.Len() {
+		t.Fatalf("the model takes %d bytes for %d bytes of training data", size, b.Len())
+	}
+	var lines strings.Builder
+	for i := 0; i < comprehendMaxJobDocs; i++ {
+		fmt.Fprintf(&lines, "t%d t%d\n", i, i+7)
+	}
+	c.s3.put("job-in/docs/one.txt", lines.String())
+	job := c.json1("comprehend", "StartDocumentClassificationJob", comprehendJobInput(arn, nil))
+	expect(t, job, 200, "")
+	if job.body["JobStatus"] != "COMPLETED" {
+		t.Fatalf("job %v", job.body)
+	}
+	t.Logf("training %d bytes and classifying %d documents took %s; model %d bytes", b.Len(), comprehendMaxJobDocs, time.Since(started), size)
+}
+
+// comprehendFaultEngine binds Comprehend with an in-memory S3 on a fault
+// database; prepare runs fault-free before the counted operation.
+func comprehendFaultEngine(t *testing.T, db *sql.DB, prepare func(call func(op string, input any) (int, string))) func(op string, input any) (int, string) {
+	t.Helper()
+	s3 := newComprehendS3()
+	s3.put("train-data/set/a.csv", comprehendTraining(50, "billing", "support"))
+	s3.put("job-in/docs/one.txt", "invoice\nlogin crash\n")
+	now := time.Date(2026, 11, 6, 12, 0, 0, 123_000_000, time.UTC)
+	e, err := New(db, Config{Regions: []string{"us-east-1"}, Account: "000000000000", DefaultPrincipal: "simulator-admin",
+		Authorize: (&policy{deny: map[string]bool{}}).authorize, Now: func() time.Time { return now }, ComprehendS3: s3.hook}, []*Service{comprehend})
+	if err != nil {
+		t.Fatal(err)
+	}
+	call := func(op string, input any) (int, string) {
+		data, _ := json.Marshal(input)
+		req := httptest.NewRequest("POST", "/", bytes.NewReader(data))
+		req.Header.Set("X-Amz-Target", "Comprehend_20171127."+op)
+		req.Header.Set("Content-Type", "application/x-amz-json-1.1")
+		sign(req, "comprehend", "us-east-1")
+		recorder := httptest.NewRecorder()
+		e.ServeHTTP(recorder, req)
+		return recorder.Code, recorder.Body.String()
+	}
+	if prepare != nil {
+		prepare(call)
+	}
+	// The classifier and the first job are 100 days old when the counted operation runs.
+	now = now.Add(100 * 24 * time.Hour)
+	return call
+}
+
+func comprehendFaultOp(call func(string, any) (int, string), op string, input any) func(context.Context) error {
+	return func(context.Context) error {
+		if status, body := call(op, input); status != 200 {
+			return fmt.Errorf("%s: %d %s", op, status, body)
+		}
+		return nil
+	}
+}
+
+func TestComprehendWritesAreAtomicUnderStorageFaults(t *testing.T) {
+	const classifier = "arn:aws:comprehend:us-east-1:000000000000:document-classifier/base"
+	prepare := func(call func(string, any) (int, string)) {
+		for op, input := range map[string]any{"CreateDocumentClassifier": comprehendClassifierInput("base", nil)} {
+			if status, body := call(op, input); status != 200 {
+				t.Fatalf("prepare %s: %s", op, body)
+			}
+		}
+		if status, body := call("StartDocumentClassificationJob", comprehendJobInput(classifier, nil)); status != 200 {
+			t.Fatalf("prepare job: %s", body)
+		}
+	}
+	tagged := []any{map[string]any{"Key": "team", "Value": "a"}}
+	for name, op := range map[string]struct {
+		op    string
+		input any
+	}{
+		"create": {"CreateDocumentClassifier", comprehendClassifierInput("atomic", map[string]any{"ClientRequestToken": "t-1", "Tags": tagged})},
+		"start":  {"StartDocumentClassificationJob", comprehendJobInput(classifier, map[string]any{"ClientRequestToken": "j-1", "Tags": tagged, "JobName": "n"})},
+		"delete": {"DeleteDocumentClassifier", map[string]any{"DocumentClassifierArn": classifier}},
+	} {
+		setup := func(t *testing.T, db *sql.DB) func(context.Context) error {
+			return comprehendFaultOp(comprehendFaultEngine(t, db, prepare), op.op, op.input)
+		}
+		t.Run(name, func(t *testing.T) { sweepFaultsMode(t, faultAtomic, setup) })
+		t.Run(name+" retry", func(t *testing.T) { sweepFaultsMode(t, faultRecover, setup) })
+	}
+	for name, op := range map[string]struct {
+		op    string
+		input any
+	}{
+		"describe classifier": {"DescribeDocumentClassifier", map[string]any{"DocumentClassifierArn": classifier}},
+		"list classifiers":    {"ListDocumentClassifiers", map[string]any{"Filter": map[string]any{"SubmitTimeAfter": 0}}},
+		"summaries":           {"ListDocumentClassifierSummaries", map[string]any{}},
+		"list jobs":           {"ListDocumentClassificationJobs", map[string]any{}},
+	} {
+		setup := func(t *testing.T, db *sql.DB) func(context.Context) error {
+			return comprehendFaultOp(comprehendFaultEngine(t, db, prepare), op.op, op.input)
+		}
+		t.Run(name, func(t *testing.T) { sweepFaultsMode(t, faultReported, setup) })
 	}
 }

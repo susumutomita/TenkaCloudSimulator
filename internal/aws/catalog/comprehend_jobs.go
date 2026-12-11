@@ -167,121 +167,165 @@ func comprehendStartJob(q *request) (map[string]any, error) {
 	}
 	token := dataText(q.input["ClientRequestToken"])
 	request := fingerprint(q.input, "ClientRequestToken")
-	var job map[string]any
-	err = q.commit(func(tx *sql.Tx) error {
+	// admit answers a replayed token and refuses a full Region or a
+	// classifier that is missing or not TRAINED. It runs before the input is
+	// read and again in the transaction that stores the job, where the
+	// classifier must still be the row the model was loaded from.
+	admit := func(tx *sql.Tx, purge bool) (map[string]any, row, error) {
 		replayed, err := q.comprehendIdempotent(tx, token, request)
 		if err != nil {
-			return err
+			return nil, row{}, err
 		}
 		if replayed != "" {
+			// A token lives 24 hours and a job 90 days, so the job exists.
 			r, err := findARN(tx, comprehendModel, replayed)
-			visible := false
-			if err == nil {
-				visible, err = q.comprehendJobVisible(r)
-				if err != nil {
-					return err
-				}
-			}
-			if !visible {
-				return comprehendInvalid("The job started with this ClientRequestToken no longer exists.")
-			}
-			job = r.Document
-			return nil
+			return r.Document, row{}, err
 		}
-		if err := q.comprehendPurgeJobs(tx); err != nil {
-			return err
+		if purge {
+			if err := q.comprehendPurgeJobs(tx); err != nil {
+				return nil, row{}, err
+			}
 		}
-		held, err := countKind(tx, comprehendModel, q.region, comprehendJobKind, "")
+		live, err := q.comprehendLiveJobs(tx)
 		if err != nil {
-			return err
+			return nil, row{}, err
 		}
-		if held >= comprehendMaxJobs {
-			return comprehendInvalid("The simulator keeps at most %d document classification jobs per Region; jobs are kept for 90 days.", comprehendMaxJobs)
+		if live >= comprehendMaxJobs {
+			return nil, row{}, comprehendInvalid("The simulator keeps at most %d document classification jobs per Region; jobs are kept for 90 days.", comprehendMaxJobs)
 		}
 		classifier, err := q.comprehendClassifier(tx, classifierARN)
 		if err != nil {
-			return err
+			return nil, row{}, err
 		}
 		if status := dataText(classifier.Document["Status"]); status != "TRAINED" {
-			return comprehendFault("ResourceUnavailableException", "The document classifier %s is %s, not TRAINED.", classifierARN, status)
+			return nil, row{}, comprehendFault("ResourceUnavailableException", "The document classifier %s is %s, not TRAINED.", classifierARN, status)
 		}
-		model, err := comprehendLoadModel(q.ctx, tx, classifier)
-		if err != nil {
+		return nil, classifier, nil
+	}
+	// The model and the input are read in a read-only snapshot; documents
+	// are classified after it ends, so a job never holds the store.
+	var job map[string]any
+	var loaded row
+	var model *comprehendModelData
+	var objects []ComprehendS3Object
+	message := ""
+	err = q.comprehendSnapshot(func(tx *sql.Tx) error {
+		var err error
+		if job, loaded, err = admit(tx, false); err != nil || job != nil {
 			return err
 		}
-		submitted := q.now()
-		now := submitted.Format(time.RFC3339Nano)
-		storedInput := map[string]any{}
-		for key, value := range input {
-			storedInput[key] = stored(value)
-		}
-		storedOutput := map[string]any{"S3Uri": outURI}
-		job = map[string]any{"JobId": id, "JobArn": jobARN, "SubmitTime": now, "EndTime": now, "DocumentClassifierArn": classifierARN,
-			"InputDataConfig": storedInput, "OutputDataConfig": storedOutput, "DataAccessRoleArn": role}
-		if name, ok := q.input["JobName"].(string); ok {
-			job["JobName"] = name
-		}
-		message, key, err := q.comprehendRun(tx, model, role, inURI, input, outBucket, outPrefix, id, submitted)
-		if err != nil {
+		if model, err = comprehendLoadModel(q.ctx, tx, loaded); err != nil {
 			return err
 		}
-		if message != "" {
-			job["JobStatus"], job["Message"] = "FAILED", message
-		} else {
-			job["JobStatus"] = "COMPLETED"
-			storedOutput["S3Uri"] = "s3://" + outBucket + "/" + key
+		objects, err = q.comprehendRead(tx, role, inURI)
+		var failed *ComprehendS3Error
+		if errors.As(err, &failed) {
+			message, err = failed.Message, nil
 		}
-		seq, err := nextSeq(tx)
-		if err != nil {
-			return err
-		}
-		r := row{Service: comprehendModel, Region: q.region, Kind: comprehendJobKind, ID: id, Name: dataText(job["JobName"]), ARN: jobARN, Document: job, Tags: tags, Seq: seq}
-		if err := insertRow(tx, r); err != nil {
-			return err
-		}
-		return q.comprehendRemember(tx, token, request, jobARN)
+		return err
 	})
 	if err != nil {
 		return nil, err
 	}
+	submitted := q.now()
+	var archive []byte
+	key := q.comprehendOutputKey(outPrefix, id)
+	if job == nil && message == "" {
+		var documents []comprehendDocument
+		if documents, message = comprehendDocuments(objects, dataText(input["InputFormat"]) == "ONE_DOC_PER_LINE"); message == "" {
+			if archive, err = comprehendArchive(model, documents, submitted); err != nil {
+				return nil, err
+			}
+		}
+	}
+	if job == nil {
+		err = q.commit(func(tx *sql.Tx) error {
+			replayed, classifier, err := admit(tx, true)
+			if err != nil || replayed != nil {
+				job = replayed
+				return err
+			}
+			if classifier.Seq != loaded.Seq {
+				return comprehendFault("ResourceNotFoundException", "The document classifier %s was replaced while the job started.", classifierARN)
+			}
+			now := submitted.Format(time.RFC3339Nano)
+			storedInput := map[string]any{}
+			for key, value := range input {
+				storedInput[key] = stored(value)
+			}
+			storedOutput := map[string]any{"S3Uri": outURI}
+			job = map[string]any{"JobId": id, "JobArn": jobARN, "SubmitTime": now, "EndTime": now, "DocumentClassifierArn": classifierARN,
+				"InputDataConfig": storedInput, "OutputDataConfig": storedOutput, "DataAccessRoleArn": role}
+			if name, ok := q.input["JobName"].(string); ok {
+				job["JobName"] = name
+			}
+			if message == "" {
+				if message, err = q.comprehendWrite(tx, role, outBucket, key, archive); err != nil {
+					return err
+				}
+			}
+			if message != "" {
+				job["JobStatus"], job["Message"] = "FAILED", message
+			} else {
+				job["JobStatus"] = "COMPLETED"
+				storedOutput["S3Uri"] = "s3://" + outBucket + "/" + key
+			}
+			seq, err := nextSeq(tx)
+			if err != nil {
+				return err
+			}
+			r := row{Service: comprehendModel, Region: q.region, Kind: comprehendJobKind, ID: id, Name: dataText(job["JobName"]), ARN: jobARN, Document: job, Tags: tags, Seq: seq}
+			if err := insertRow(tx, r); err != nil {
+				return err
+			}
+			return q.comprehendRemember(tx, token, request, jobARN)
+		})
+		if err != nil {
+			return nil, err
+		}
+	}
 	return q.comprehendProject(map[string]any{"JobId": job["JobId"], "JobArn": job["JobArn"], "JobStatus": job["JobStatus"], "DocumentClassifierArn": job["DocumentClassifierArn"]})
 }
 
-// comprehendRun reads, classifies and writes one job. A failure the job
-// reports is returned as its message; the output write is undone with a
-// savepoint so a failed job leaves no object behind.
-func (q *request) comprehendRun(tx *sql.Tx, model *comprehendModelData, role, inURI string, input map[string]any, outBucket, outPrefix, id string, at time.Time) (string, string, error) {
-	var failed *ComprehendS3Error
-	objects, err := q.comprehendRead(tx, role, inURI)
-	if errors.As(err, &failed) {
-		return failed.Message, "", nil
-	} else if err != nil {
-		return "", "", err
-	}
-	documents, message := comprehendDocuments(objects, dataText(input["InputFormat"]) == "ONE_DOC_PER_LINE")
-	if message != "" {
-		return message, "", nil
-	}
-	archive, err := comprehendArchive(model, documents, at)
-	if err != nil {
-		return "", "", err
-	}
-	key := q.comprehendOutputKey(outPrefix, id)
+// comprehendWrite stores the output object with the data access role. A
+// refusal the job reports is returned as its message, and the write is
+// undone with a savepoint so a failed job leaves no object behind.
+func (q *request) comprehendWrite(tx *sql.Tx, role, bucket, key string, archive []byte) (string, error) {
 	if _, err := tx.ExecContext(q.ctx, "SAVEPOINT comprehend_job_write"); err != nil {
-		return "", "", err
+		return "", err
 	}
-	_, err = q.e.cfg.ComprehendS3(q.ctx, tx, ComprehendS3Request{Region: q.region, Role: role, Bucket: outBucket, Key: key, Write: true, Data: archive})
+	_, err := q.e.cfg.ComprehendS3(q.ctx, tx, ComprehendS3Request{Region: q.region, Role: role, Bucket: bucket, Key: key, Write: true, Data: archive})
+	var failed *ComprehendS3Error
 	if errors.As(err, &failed) {
 		if _, err := tx.ExecContext(q.ctx, "ROLLBACK TO comprehend_job_write"); err != nil {
-			return "", "", err
+			return "", err
 		}
 		_, err = tx.ExecContext(q.ctx, "RELEASE comprehend_job_write")
-		return failed.Message, "", err
+		return failed.Message, err
 	} else if err != nil {
-		return "", "", err
+		return "", err
 	}
 	_, err = tx.ExecContext(q.ctx, "RELEASE comprehend_job_write")
-	return "", key, err
+	return "", err
+}
+
+// comprehendLiveJobs counts the jobs of this Region the retention still shows.
+func (q *request) comprehendLiveJobs(tx *sql.Tx) (int, error) {
+	rows, err := list(tx, comprehendModel, q.region, comprehendJobKind, "")
+	if err != nil {
+		return 0, err
+	}
+	live := 0
+	for _, r := range rows {
+		visible, err := q.comprehendJobVisible(r)
+		if err != nil {
+			return 0, err
+		}
+		if visible {
+			live++
+		}
+	}
+	return live, nil
 }
 
 // comprehendPurgeJobs removes the jobs of this Region that the retention
