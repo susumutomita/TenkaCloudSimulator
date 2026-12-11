@@ -203,7 +203,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		_ = store.Close()
 		return nil, nil, err
 	}
-	catalogConfig := catalog.Config{DiscoveryImportObject: core.ReadObjectSnapshot, Regions: aws.Regions, Account: "000000000000", DefaultPrincipal: core.Administrator, Authorize: identities.DecisionContext, AuthorizeSnapshot: identities.DecisionSnapshot}
+	catalogConfig := catalog.Config{DiscoveryImportObject: core.ReadObjectSnapshot, GlueObject: aws.LocalGlueObject, Regions: aws.Regions, Account: "000000000000", DefaultPrincipal: core.Administrator, Authorize: identities.DecisionContext, AuthorizeSnapshot: identities.DecisionSnapshot}
 	cloudControl, err := aws.NewCloudControl(store.Database(), identities.DecisionSnapshot)
 	if err != nil {
 		_ = lambdas.Close()
@@ -242,6 +242,9 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	catalogConfig.DeliverCURReport = aws.DeliverCURReport
 	catalogConfig.B2BI = aws.LocalB2BIObjects()
 	catalogConfig.Macie = aws.LocalMacieObjects()
+	catalogConfig.EMR = aws.LocalEMR()
+	catalogConfig.DataPipelineRole = aws.DataPipelineRole
+	catalogConfig.DataPipelineCopy = aws.DataPipelineCopy
 	catalogConfig.CostExplorerMicrosPerByteDay = options.CostExplorerMicrosPerByteDay
 	catalogConfig.SavingsPlans = options.SavingsPlans
 	if options.RDSPrivatePostgresTopology {

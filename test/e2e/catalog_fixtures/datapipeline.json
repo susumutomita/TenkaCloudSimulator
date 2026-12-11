@@ -1,0 +1,699 @@
+{
+  "client": "datapipeline",
+  "steps": [
+    {
+      "op": "create_pipeline",
+      "args": {
+        "name": "fixture-copy",
+        "uniqueId": "fixture-1",
+        "description": "copy fixture"
+      },
+      "save": {
+        "pid": "pipelineId"
+      }
+    },
+    {
+      "op": "create_pipeline",
+      "args": {
+        "name": "fixture-copy",
+        "uniqueId": "fixture-1"
+      },
+      "expect": {
+        "pipelineId": "${pid}"
+      }
+    },
+    {
+      "op": "create_pipeline",
+      "args": {
+        "name": "tagged",
+        "uniqueId": "t",
+        "tags": [
+          {
+            "key": "k",
+            "value": "v"
+          }
+        ]
+      },
+      "error": "InvalidRequestException",
+      "status": 400
+    },
+    {
+      "client": "iam",
+      "op": "create_role",
+      "args": {
+        "RoleName": "DataPipelineFixtureRole",
+        "AssumeRolePolicyDocument": "{\"Version\": \"2012-10-17\", \"Statement\": [{\"Effect\": \"Allow\", \"Principal\": {\"Service\": \"datapipeline.amazonaws.com\"}, \"Action\": \"sts:AssumeRole\"}]}"
+      }
+    },
+    {
+      "client": "iam",
+      "op": "put_role_policy",
+      "args": {
+        "RoleName": "DataPipelineFixtureRole",
+        "PolicyName": "copy",
+        "PolicyDocument": "{\"Version\": \"2012-10-17\", \"Statement\": [{\"Effect\": \"Allow\", \"Action\": \"s3:GetObject\", \"Resource\": \"arn:aws:s3:::dp-fixture-bucket/in/*\"}, {\"Effect\": \"Allow\", \"Action\": \"s3:PutObject\", \"Resource\": \"arn:aws:s3:::dp-fixture-bucket/out/*\"}]}"
+      }
+    },
+    {
+      "client": "s3",
+      "op": "create_bucket",
+      "args": {
+        "Bucket": "dp-fixture-bucket"
+      }
+    },
+    {
+      "client": "s3",
+      "op": "put_object",
+      "args": {
+        "Bucket": "dp-fixture-bucket",
+        "Key": "in/data.csv",
+        "Body": "id,name\n1,héllo 日本\n"
+      }
+    },
+    {
+      "op": "validate_pipeline_definition",
+      "args": {
+        "pipelineId": "${pid}",
+        "pipelineObjects": [
+          {
+            "id": "Default",
+            "name": "Default",
+            "fields": [
+              {
+                "key": "scheduleType",
+                "stringValue": "ondemand"
+              },
+              {
+                "key": "role",
+                "stringValue": "DataPipelineFixtureRole"
+              }
+            ]
+          },
+          {
+            "id": "In",
+            "name": "In",
+            "fields": [
+              {
+                "key": "type",
+                "stringValue": "S3DataNode"
+              },
+              {
+                "key": "filePath",
+                "stringValue": "s3://dp-fixture-bucket/in/data.csv"
+              },
+              {
+                "key": "s3EncryptionType",
+                "stringValue": "NONE"
+              },
+              {
+                "key": "parent",
+                "refValue": "Default"
+              }
+            ]
+          },
+          {
+            "id": "Out",
+            "name": "Out",
+            "fields": [
+              {
+                "key": "type",
+                "stringValue": "S3DataNode"
+              },
+              {
+                "key": "filePath",
+                "stringValue": "s3://dp-fixture-bucket/out/copy.csv"
+              },
+              {
+                "key": "s3EncryptionType",
+                "stringValue": "NONE"
+              },
+              {
+                "key": "parent",
+                "refValue": "Default"
+              }
+            ]
+          },
+          {
+            "id": "Copy",
+            "name": "Copy",
+            "fields": [
+              {
+                "key": "type",
+                "stringValue": "ShellCommandActivity"
+              },
+              {
+                "key": "input",
+                "refValue": "In"
+              },
+              {
+                "key": "output",
+                "refValue": "Out"
+              },
+              {
+                "key": "workerGroup",
+                "stringValue": "local-copy"
+              },
+              {
+                "key": "parent",
+                "refValue": "Default"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "errored": true,
+        "validationErrors#count": 2,
+        "validationErrors[0].id": "Copy"
+      }
+    },
+    {
+      "op": "put_pipeline_definition",
+      "args": {
+        "pipelineId": "${pid}",
+        "pipelineObjects": [
+          {
+            "id": "Default",
+            "name": "Default",
+            "fields": [
+              {
+                "key": "scheduleType",
+                "stringValue": "ondemand"
+              },
+              {
+                "key": "role",
+                "stringValue": "DataPipelineFixtureRole"
+              }
+            ]
+          },
+          {
+            "id": "In",
+            "name": "In",
+            "fields": [
+              {
+                "key": "type",
+                "stringValue": "S3DataNode"
+              },
+              {
+                "key": "filePath",
+                "stringValue": "s3://dp-fixture-bucket/in/data.csv"
+              },
+              {
+                "key": "s3EncryptionType",
+                "stringValue": "NONE"
+              },
+              {
+                "key": "parent",
+                "refValue": "Default"
+              }
+            ]
+          },
+          {
+            "id": "Out",
+            "name": "Out",
+            "fields": [
+              {
+                "key": "type",
+                "stringValue": "S3DataNode"
+              },
+              {
+                "key": "filePath",
+                "stringValue": "s3://dp-fixture-bucket/out/copy.csv"
+              },
+              {
+                "key": "s3EncryptionType",
+                "stringValue": "NONE"
+              },
+              {
+                "key": "parent",
+                "refValue": "Default"
+              }
+            ]
+          },
+          {
+            "id": "Copy",
+            "name": "Copy",
+            "fields": [
+              {
+                "key": "type",
+                "stringValue": "ShellCommandActivity"
+              },
+              {
+                "key": "input",
+                "refValue": "In"
+              },
+              {
+                "key": "output",
+                "refValue": "Out"
+              },
+              {
+                "key": "workerGroup",
+                "stringValue": "local-copy"
+              },
+              {
+                "key": "parent",
+                "refValue": "Default"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "errored": true
+      }
+    },
+    {
+      "op": "activate_pipeline",
+      "args": {
+        "pipelineId": "${pid}"
+      },
+      "error": "InvalidRequestException",
+      "status": 400
+    },
+    {
+      "op": "validate_pipeline_definition",
+      "args": {
+        "pipelineId": "${pid}",
+        "pipelineObjects": [
+          {
+            "id": "Default",
+            "name": "Default",
+            "fields": [
+              {
+                "key": "scheduleType",
+                "stringValue": "ondemand"
+              },
+              {
+                "key": "role",
+                "stringValue": "DataPipelineFixtureRole"
+              }
+            ]
+          },
+          {
+            "id": "In",
+            "name": "In",
+            "fields": [
+              {
+                "key": "type",
+                "stringValue": "S3DataNode"
+              },
+              {
+                "key": "filePath",
+                "stringValue": "s3://dp-fixture-bucket/in/data.csv"
+              },
+              {
+                "key": "s3EncryptionType",
+                "stringValue": "NONE"
+              },
+              {
+                "key": "parent",
+                "refValue": "Default"
+              }
+            ]
+          },
+          {
+            "id": "Out",
+            "name": "Out",
+            "fields": [
+              {
+                "key": "type",
+                "stringValue": "S3DataNode"
+              },
+              {
+                "key": "filePath",
+                "stringValue": "s3://dp-fixture-bucket/out/copy.csv"
+              },
+              {
+                "key": "s3EncryptionType",
+                "stringValue": "NONE"
+              },
+              {
+                "key": "parent",
+                "refValue": "Default"
+              }
+            ]
+          },
+          {
+            "id": "Copy",
+            "name": "Copy",
+            "fields": [
+              {
+                "key": "type",
+                "stringValue": "CopyActivity"
+              },
+              {
+                "key": "input",
+                "refValue": "In"
+              },
+              {
+                "key": "output",
+                "refValue": "Out"
+              },
+              {
+                "key": "workerGroup",
+                "stringValue": "local-copy"
+              },
+              {
+                "key": "parent",
+                "refValue": "Default"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "errored": false,
+        "validationErrors#count": 0
+      }
+    },
+    {
+      "op": "put_pipeline_definition",
+      "args": {
+        "pipelineId": "${pid}",
+        "pipelineObjects": [
+          {
+            "id": "Default",
+            "name": "Default",
+            "fields": [
+              {
+                "key": "scheduleType",
+                "stringValue": "ondemand"
+              },
+              {
+                "key": "role",
+                "stringValue": "DataPipelineFixtureRole"
+              }
+            ]
+          },
+          {
+            "id": "In",
+            "name": "In",
+            "fields": [
+              {
+                "key": "type",
+                "stringValue": "S3DataNode"
+              },
+              {
+                "key": "filePath",
+                "stringValue": "s3://dp-fixture-bucket/in/data.csv"
+              },
+              {
+                "key": "s3EncryptionType",
+                "stringValue": "NONE"
+              },
+              {
+                "key": "parent",
+                "refValue": "Default"
+              }
+            ]
+          },
+          {
+            "id": "Out",
+            "name": "Out",
+            "fields": [
+              {
+                "key": "type",
+                "stringValue": "S3DataNode"
+              },
+              {
+                "key": "filePath",
+                "stringValue": "s3://dp-fixture-bucket/out/copy.csv"
+              },
+              {
+                "key": "s3EncryptionType",
+                "stringValue": "NONE"
+              },
+              {
+                "key": "parent",
+                "refValue": "Default"
+              }
+            ]
+          },
+          {
+            "id": "Copy",
+            "name": "Copy",
+            "fields": [
+              {
+                "key": "type",
+                "stringValue": "CopyActivity"
+              },
+              {
+                "key": "input",
+                "refValue": "In"
+              },
+              {
+                "key": "output",
+                "refValue": "Out"
+              },
+              {
+                "key": "workerGroup",
+                "stringValue": "local-copy"
+              },
+              {
+                "key": "parent",
+                "refValue": "Default"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "errored": false
+      }
+    },
+    {
+      "op": "get_pipeline_definition",
+      "args": {
+        "pipelineId": "${pid}"
+      },
+      "expect": {
+        "pipelineObjects#count": 4
+      }
+    },
+    {
+      "op": "get_pipeline_definition",
+      "args": {
+        "pipelineId": "${pid}",
+        "version": "active"
+      },
+      "error": "InvalidRequestException",
+      "status": 400
+    },
+    {
+      "op": "describe_pipelines",
+      "args": {
+        "pipelineIds": [
+          "${pid}"
+        ]
+      },
+      "expect": {
+        "pipelineDescriptionList[0].name": "fixture-copy",
+        "pipelineDescriptionList[0].fields[0].stringValue": "PENDING"
+      }
+    },
+    {
+      "op": "list_pipelines",
+      "args": {},
+      "expect": {
+        "pipelineIdList#count": 1,
+        "pipelineIdList[0].id": "${pid}"
+      }
+    },
+    {
+      "op": "activate_pipeline",
+      "args": {
+        "pipelineId": "${pid}"
+      }
+    },
+    {
+      "op": "describe_objects",
+      "args": {
+        "pipelineId": "${pid}",
+        "objectIds": [
+          "@Copy_run1"
+        ]
+      },
+      "until": {
+        "pipelineObjects[0].fields[1].stringValue": "FINISHED"
+      }
+    },
+    {
+      "op": "query_objects",
+      "args": {
+        "pipelineId": "${pid}",
+        "sphere": "ATTEMPT"
+      },
+      "expect": {
+        "ids#count": 1,
+        "ids[0]": "@Copy_run1_Attempt=1"
+      }
+    },
+    {
+      "op": "query_objects",
+      "args": {
+        "pipelineId": "${pid}",
+        "sphere": "COMPONENT"
+      },
+      "expect": {
+        "ids#count": 4
+      }
+    },
+    {
+      "client": "s3",
+      "op": "get_object",
+      "args": {
+        "Bucket": "dp-fixture-bucket",
+        "Key": "out/copy.csv"
+      },
+      "expect_utf8_bytes": {
+        "Body": "id,name\n1,héllo 日本\n"
+      }
+    },
+    {
+      "op": "deactivate_pipeline",
+      "args": {
+        "pipelineId": "${pid}"
+      }
+    },
+    {
+      "op": "describe_pipelines",
+      "args": {
+        "pipelineIds": [
+          "${pid}"
+        ]
+      },
+      "expect": {
+        "pipelineDescriptionList[0].fields[0].stringValue": "INACTIVE"
+      }
+    }
+  ],
+  "after_restart": [
+    {
+      "op": "describe_pipelines",
+      "args": {
+        "pipelineIds": [
+          "${pid}"
+        ]
+      },
+      "expect": {
+        "pipelineDescriptionList[0].fields[0].stringValue": "INACTIVE"
+      }
+    },
+    {
+      "op": "describe_objects",
+      "args": {
+        "pipelineId": "${pid}",
+        "objectIds": [
+          "@Copy_run1"
+        ]
+      },
+      "expect": {
+        "pipelineObjects[0].fields[1].stringValue": "FINISHED"
+      }
+    },
+    {
+      "op": "get_pipeline_definition",
+      "args": {
+        "pipelineId": "${pid}",
+        "version": "active"
+      },
+      "expect": {
+        "pipelineObjects#count": 4
+      }
+    },
+    {
+      "client": "s3",
+      "op": "get_object",
+      "args": {
+        "Bucket": "dp-fixture-bucket",
+        "Key": "out/copy.csv"
+      },
+      "expect_utf8_bytes": {
+        "Body": "id,name\n1,héllo 日本\n"
+      }
+    }
+  ],
+  "cleanup": [
+    {
+      "op": "delete_pipeline",
+      "args": {
+        "pipelineId": "${pid}"
+      }
+    },
+    {
+      "op": "describe_pipelines",
+      "args": {
+        "pipelineIds": [
+          "${pid}"
+        ]
+      },
+      "error": "PipelineNotFoundException",
+      "status": 400
+    },
+    {
+      "client": "s3",
+      "op": "get_object",
+      "args": {
+        "Bucket": "dp-fixture-bucket",
+        "Key": "out/copy.csv"
+      }
+    },
+    {
+      "client": "s3",
+      "op": "delete_object",
+      "args": {
+        "Bucket": "dp-fixture-bucket",
+        "Key": "out/copy.csv"
+      }
+    },
+    {
+      "client": "s3",
+      "op": "delete_object",
+      "args": {
+        "Bucket": "dp-fixture-bucket",
+        "Key": "in/data.csv"
+      }
+    },
+    {
+      "client": "s3",
+      "op": "delete_bucket",
+      "args": {
+        "Bucket": "dp-fixture-bucket"
+      }
+    },
+    {
+      "client": "iam",
+      "op": "delete_role_policy",
+      "args": {
+        "RoleName": "DataPipelineFixtureRole",
+        "PolicyName": "copy"
+      }
+    },
+    {
+      "client": "iam",
+      "op": "delete_role",
+      "args": {
+        "RoleName": "DataPipelineFixtureRole"
+      }
+    }
+  ],
+  "isolation": [
+    {
+      "op": "list_pipelines",
+      "args": {},
+      "expect": {
+        "pipelineIdList#count": 0
+      }
+    },
+    {
+      "op": "describe_pipelines",
+      "args": {
+        "pipelineIds": [
+          "df-NOTHERE"
+        ]
+      },
+      "error": "PipelineNotFoundException",
+      "status": 400
+    }
+  ]
+}

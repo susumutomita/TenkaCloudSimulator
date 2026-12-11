@@ -40,6 +40,10 @@ type Config struct {
 	FirehoseS3   FirehoseSink
 	// DataExchangeS3 is the trusted local S3 bridge for Data Exchange jobs.
 	DataExchangeS3 *DataExchangeObjects
+	// GlueObject reads or writes one local S3 object for a Glue job run with
+	// the job's IAM role, inside the caller's transaction. Refusals the run
+	// reports as FAILED are *GlueObjectError.
+	GlueObject func(context.Context, *sql.Tx, GlueObjectRequest) ([]byte, error)
 	// EventQueueSend writes one EventBridge delivery into a Standard SQS queue
 	// of the simulator account inside the caller's transaction and returns the
 	// message ID. A queue that cannot take the message is an *EventDeliveryFailure.
@@ -78,9 +82,17 @@ type Config struct {
 	// ValidateRDSPrivatePostgres is optional trusted native EC2 composition.
 	// Run only for authorized, explicitly private standalone PostgreSQL writes.
 	ValidateRDSPrivatePostgres func(context.Context, *sql.Tx, RDSPrivatePostgresRefs) error
+	// EMR is trusted native IAM and S3 composition for EMR clusters and S3DistCp steps.
+	EMR *EMRBridge
 	// ValidatePCS checks the subnets, security groups and instance profile of a
 	// PCS write in the native EC2 and IAM stores, inside the writing transaction.
 	ValidatePCS func(context.Context, *sql.Tx, PCSReferences) error
+	// DataPipelineRole resolves a local native IAM role that trusts
+	// datapipeline.amazonaws.com. A *DataPipelineProblem reports why it cannot serve.
+	DataPipelineRole func(context.Context, *sql.Tx, string) (DataPipelineRole, error)
+	// DataPipelineCopy copies one bounded local S3 object under the pipeline
+	// role's permissions inside the caller's transaction.
+	DataPipelineCopy func(context.Context, *sql.Tx, DataPipelineCopyRequest) (DataPipelineCopyResult, error)
 }
 
 // binding joins one reviewed specification with its official model.
@@ -163,6 +175,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec != nil && spec.Model == "emr" {
+			if _, err := db.Exec(emrSchema); err != nil {
+				return nil, err
+			}
+		}
 		if spec != nil && spec.Model == "cloudsearch" {
 			if _, err := db.Exec(cloudSearchSchema); err != nil {
 				return nil, err
@@ -229,6 +246,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == "acm" {
 			if _, err := db.Exec(acmSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == "glue" {
+			if _, err := db.Exec(glueJobRunSchema); err != nil {
 				return nil, err
 			}
 		}
@@ -302,6 +324,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == "lightsail" {
+			if err := e.lightsailInit(); err != nil {
+				return nil, err
+			}
+		}
 		if spec.Model == "glacier" {
 			if _, err := db.Exec(glacierSchema); err != nil {
 				return nil, err
@@ -332,6 +359,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 	}
 	if seen["servicediscovery"] {
 		if _, err := db.Exec(cloudMapSchema); err != nil {
+			return nil, err
+		}
+	}
+	if seen["datapipeline"] {
+		if _, err := db.Exec(dataPipelineSchema); err != nil {
 			return nil, err
 		}
 	}
@@ -1008,16 +1040,10 @@ func pick(errors, candidates []string, kind string) (string, bool) {
 }
 
 func (b *binding) status(code, kind string) int {
-	// Service Quotas documents AccessDeniedException as HTTP 400. The JSON 1.1
-	// model names the exception without recording its HTTP status.
 	if b.spec.Model == "firehose" && code == "ServiceUnavailableException" {
 		return http.StatusInternalServerError
 	}
-	// The Recovery Cluster API reference documents every modeled client error as HTTP 400.
-	if b.spec.Model == arcClusterModel && code == "AccessDeniedException" {
-		return http.StatusBadRequest
-	}
-	if (b.spec.Model == "service-quotas" || b.spec.Model == "organizations") && code == "AccessDeniedException" {
+	if code == "AccessDeniedException" && accessDeniedIsBadRequest(b.spec.Model) {
 		return http.StatusBadRequest
 	}
 	// The Cloud Control API documents this named exception as HTTP 500.
@@ -1031,6 +1057,20 @@ func (b *binding) status(code, kind string) int {
 		return 400
 	}
 	return familyDefaults[kind][1].(int)
+}
+
+// accessDeniedIsBadRequest reports the models whose API references document
+// AccessDeniedException as HTTP 400. Their JSON models name the exception
+// without recording its HTTP status. The Recovery Cluster reference documents
+// every modeled client error as HTTP 400. The engine answers a denial of these
+// models with 400 through status, and the served reference (openapi.go) takes
+// its denial status from status too, so the two cannot differ.
+func accessDeniedIsBadRequest(model string) bool {
+	switch model {
+	case "service-quotas", "organizations", "lightsail", arcClusterModel:
+		return true
+	}
+	return false
 }
 
 // bindStorage checks the concurrency token and the members kept beside

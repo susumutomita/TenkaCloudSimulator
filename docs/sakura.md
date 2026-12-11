@@ -131,8 +131,11 @@ Those historical receipts are not a current-main global gate pass.
 
 The native two-CLI probe is now a mandatory Conformance wrapper. The pinned community SDK
 fixture is checked in as an isolated development module outside runtime
-dependencies. The dedicated `Sakura SDK acceptance` workflow runs on every pull
-request and main push, without a path filter or opt-in condition. Its
+dependencies. The dedicated `Sakura SDK acceptance` workflow runs on a pull
+request or main push that changes `internal/sakura/**`,
+`internal/server/sakura_provider.go`, `cmd/simulator/sakura_flags.go`,
+`test/sdk/sakura/**`, `test/e2e/sakura_cli.py`, `test/e2e/sakura_sdk.py`,
+`test/e2e/test_sakura_sdk.py` or the workflow file, and on a manual run. Its
 `Pinned Sakura SDK against two standalone CLIs` job fails when SDK acceptance
 fails; repository branch-protection requirements are managed separately. It verifies the real serializer and
 response decoder through a terminal loopback-only middleware, not stock SDK

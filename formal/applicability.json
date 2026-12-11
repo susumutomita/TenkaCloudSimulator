@@ -1,24 +1,24 @@
 {
   "version": 1,
-  "base_sha": "185db82fe2bbf66503df4bb5ecf9f86f9cd671cc",
+  "base_sha": "422b988b89cdead8e0c1ba1e90b615486a0ace0f",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "24881d64ea7d3f07cbc212ff11fdd1da846ecaff4f7d2d6863bd221a094e3813",
+      "sha256": "6d64430aa6494d10db3ce63fc90151ba10acdcf542f73a27342166c07cd6dd6d",
       "disposition": "formal-infrastructure",
       "reason": "Appends the Amazon Macie panel unit test to the existing step \"Check native catalog service panels\"; nothing else changes.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "9f8129b68f4cb31ed17676ab37c7016719d651fd9b265e0c065ff1244ab0daad",
+      "sha256": "4435c41863b8f01d3a59d1b77966259b60963d2ddf5494d9de3ff66abc12b521",
       "disposition": "documentation",
       "reason": "Adds one bullet for Amazon Macie that links the operations page.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "1cca9d9b368697b6b5ff008569af5598cc1581361d4c5a5f34468388c669ead8",
+      "sha256": "85598e497a5febe2d31adbb5d99c4bf9871dbf460480fb8a39e643cf0c084bcc",
       "disposition": "documentation",
       "reason": "Regenerated service table: the Amazon Macie row lists the new operations and bounds.",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "fe19086623e483bdf918d775653ac14f81888122d89a0de30eb163ac7e803598",
+      "sha256": "b0f1a9f24d770a6c8b999417004e26d58cfbfcba06946c145ff919d9c5aad217",
       "disposition": "documentation",
       "reason": "Adds one paragraph on the Amazon Macie classification job design.",
       "models": []
@@ -83,14 +83,14 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "d88cc7a18afbee96d57e31466f130d31124f8cd5a1387a9a076d85f58037183b",
+      "sha256": "ce2e46c8af0bedc4d12ff228e711366a73deda059f6077b06bdeb6e898bfa95b",
       "disposition": "formal-infrastructure",
       "reason": "Registers the MacieClassificationJob model with its properties, limits, source scope and mutants.",
       "models": []
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "10dc37462ed2b48d971b2649f131098dfd9296be98ee528987bd1c8ef99f9a88",
+      "sha256": "d6e87ce3bbdfdf49358722f3ec5a22544ab1668f6d51e0e0f307feb2222d0a3c",
       "disposition": "modeled",
       "reason": "Adds the Macie object source to the engine configuration and creates the findings table when the Macie service is bound; no other service changes. The bound models list this shared file in their scope; the transitions of the models of other services are unchanged.",
       "models": [
@@ -944,6 +944,50 @@
           "limits": "The finite model checks that one workflowId has one open execution, that a closed execution holds no task, that an event arriving during a decision task is held rather than lost, that a close decision made with a held event does not close the execution, and that an activity task answers once. It abstracts the HTTP wire, SQLite, timeouts and retention, task lists, priorities, Regions and authorization, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code."
         },
         {
+          "id": "LightsailRecords",
+          "properties": [
+            "TypeOK",
+            "RefusedFrame",
+            "NameExclusive",
+            "DiskLimitHolds",
+            "StaticLimitHolds",
+            "AddressUnique",
+            "RegionFrame",
+            "KindFrame"
+          ],
+          "limits": "The finite model checks that a refused disk or static IP change stores nothing, that one name never names two records in a Region, the disk and static IP limits, that no address is held twice across Regions, and that a delete or release touches only its own Region and kind. It abstracts the HTTP wire, tags, pagination, authorization, time and SQLite, which native tests cover; it is not a proof of the implementation."
+        },
+        {
+          "id": "GlueVisualJobRun",
+          "properties": [
+            "TypeOK",
+            "DeniedStartFrame",
+            "DeniedNoLookup",
+            "RefusedStartFrame",
+            "SuccessWritesOneObject",
+            "FailedRunWritesNothing",
+            "RunsFollowJob",
+            "HistoryCap",
+            "CreateNeedsPassRole"
+          ],
+          "limits": "The finite model checks that a denied StartJobRun looks nothing up, reads nothing and writes nothing, that a refused start changes nothing, that a run which fails writes no output and one that succeeds writes exactly one, that runs follow their job incarnation, that the per-job run cap holds, and that a CreateJob refused for iam:PassRole stores no job. It does not check Region scoping or the 365-day retention, which only the Go tests cover, and it abstracts CSV parsing, the mapping, IAM policy evaluation, S3 and SQLite; bounded model checking is not a proof of the implementation."
+        },
+        {
+          "id": "DataPipelineCopyRun",
+          "properties": [
+            "TypeOK",
+            "InvalidNeverActivates",
+            "PassRoleRequired",
+            "NoEarlyCopy",
+            "UnsuccessfulLeavesOutput",
+            "CanceledNeverCopies",
+            "FinishedCopiesOnce",
+            "RoleGate",
+            "ExecutedOnlyWhenDue"
+          ],
+          "limits": "The finite model checks that only a valid definition activates and only when the caller may pass its role, that no copy happens before the start time or after cancellation, that a run that fails or is canceled leaves the output exactly as before while a finished run wrote it once, and that the role permission gates the copy. It abstracts the HTTP wire, SQLite transactions and savepoints, Region isolation, the S3 byte comparison, IAM policy evaluation and the console, which are exercised by native tests, SDK clients and the e2e script. Bounded model checking is not an implementation proof."
+        },
+        {
           "id": "MacieClassificationJob",
           "properties": [
             "TypeOK",
@@ -1200,7 +1244,7 @@
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "0aeb2ae6a10b6fc3b34edcbbf96fd03c0b57f0d688635b5dd4425008a2f4748f",
+      "sha256": "6521dfa62069562ad16c672034be296ca3b0703093913642d10d59cad3c11b68",
       "disposition": "modeled",
       "reason": "Generated: adds the Macie operations that are now bound. The bound models list this shared file in their scope; the transitions of the models of other services are unchanged.",
       "models": [
@@ -1878,6 +1922,36 @@
           "limits": "The finite model checks that one workflowId has one open execution, that a closed execution holds no task, that an event arriving during a decision task is held rather than lost, that a close decision made with a held event does not close the execution, and that an activity task answers once. It abstracts the HTTP wire, SQLite, timeouts and retention, task lists, priorities, Regions and authorization, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code."
         },
         {
+          "id": "GlueVisualJobRun",
+          "properties": [
+            "TypeOK",
+            "DeniedStartFrame",
+            "DeniedNoLookup",
+            "RefusedStartFrame",
+            "SuccessWritesOneObject",
+            "FailedRunWritesNothing",
+            "RunsFollowJob",
+            "HistoryCap",
+            "CreateNeedsPassRole"
+          ],
+          "limits": "The finite model checks that a denied StartJobRun looks nothing up, reads nothing and writes nothing, that a refused start changes nothing, that a run which fails writes no output and one that succeeds writes exactly one, that runs follow their job incarnation, that the per-job run cap holds, and that a CreateJob refused for iam:PassRole stores no job. It does not check Region scoping or the 365-day retention, which only the Go tests cover, and it abstracts CSV parsing, the mapping, IAM policy evaluation, S3 and SQLite; bounded model checking is not a proof of the implementation."
+        },
+        {
+          "id": "DataPipelineCopyRun",
+          "properties": [
+            "TypeOK",
+            "InvalidNeverActivates",
+            "PassRoleRequired",
+            "NoEarlyCopy",
+            "UnsuccessfulLeavesOutput",
+            "CanceledNeverCopies",
+            "FinishedCopiesOnce",
+            "RoleGate",
+            "ExecutedOnlyWhenDue"
+          ],
+          "limits": "The finite model checks that only a valid definition activates and only when the caller may pass its role, that no copy happens before the start time or after cancellation, that a run that fails or is canceled leaves the output exactly as before while a finished run wrote it once, and that the role permission gates the copy. It abstracts the HTTP wire, SQLite transactions and savepoints, Region isolation, the S3 byte comparison, IAM policy evaluation and the console, which are exercised by native tests, SDK clients and the e2e script. Bounded model checking is not an implementation proof."
+        },
+        {
           "id": "MacieClassificationJob",
           "properties": [
             "TypeOK",
@@ -1895,7 +1969,7 @@
     },
     {
       "path": "internal/aws/catalog/semantics.go",
-      "sha256": "5babe5b9da24b2c5bee01708bfb2ab00c56ea1e46f1d41a8ad5ee4dc18221394",
+      "sha256": "7cc2bc6019665ecb4e8e5885e5e26119af53d4c2d8953d180c024e3ee8941ef6",
       "disposition": "modeled",
       "reason": "Runs a new Macie classification job inside the generic create transaction before the job row is inserted; no other service changes. The bound models list this shared file in their scope; the transitions of the models of other services are unchanged.",
       "models": [
@@ -2632,6 +2706,35 @@
           "limits": "The finite model checks the per-edition peer node limit, absence of orphan nodes, refusal without side effects, deletion of the network and its nodes with the last member, and that an operation in one Region leaves the other Region's network and nodes unchanged. It abstracts identifiers, tags, log settings, pagination, client request token replay, time, the HTTP wire and SQLite, which are exercised by native tests, storage fault sweeps and SDK clients. It does not model any ledger, transaction or peer process because none exists."
         },
         {
+          "id": "LightsailRecords",
+          "properties": [
+            "TypeOK",
+            "RefusedFrame",
+            "NameExclusive",
+            "DiskLimitHolds",
+            "StaticLimitHolds",
+            "AddressUnique",
+            "RegionFrame",
+            "KindFrame"
+          ],
+          "limits": "The finite model checks that a refused disk or static IP change stores nothing, that one name never names two records in a Region, the disk and static IP limits, that no address is held twice across Regions, and that a delete or release touches only its own Region and kind. It abstracts the HTTP wire, tags, pagination, authorization, time and SQLite, which native tests cover; it is not a proof of the implementation."
+        },
+        {
+          "id": "DataPipelineCopyRun",
+          "properties": [
+            "TypeOK",
+            "InvalidNeverActivates",
+            "PassRoleRequired",
+            "NoEarlyCopy",
+            "UnsuccessfulLeavesOutput",
+            "CanceledNeverCopies",
+            "FinishedCopiesOnce",
+            "RoleGate",
+            "ExecutedOnlyWhenDue"
+          ],
+          "limits": "The finite model checks that only a valid definition activates and only when the caller may pass its role, that no copy happens before the start time or after cancellation, that a run that fails or is canceled leaves the output exactly as before while a finished run wrote it once, and that the role permission gates the copy. It abstracts the HTTP wire, SQLite transactions and savepoints, Region isolation, the S3 byte comparison, IAM policy evaluation and the console, which are exercised by native tests, SDK clients and the e2e script. Bounded model checking is not an implementation proof."
+        },
+        {
           "id": "MacieClassificationJob",
           "properties": [
             "TypeOK",
@@ -2748,7 +2851,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "158abb3fe7cc02fda44d2ec8d8d10c0aae2a4359034944d6353f6fc60af12da0",
+      "sha256": "28ea6c8b6214398bcc846fdf7ffff041f938c448f11e3060d2861042bc3c421f",
       "disposition": "modeled",
       "reason": "Generated API reference index: the Amazon Macie entry lists the new operations. The bound models list this shared file in their scope; the transitions of the models of other services are unchanged.",
       "models": [
@@ -3038,7 +3141,7 @@
     },
     {
       "path": "internal/server/server.go",
-      "sha256": "a1f4f0a0037a11a9fdac820bf98a5ab4dbd1eaa7d5fc0c3cd3f730fc631a2652",
+      "sha256": "c3c61ece16ef0d097ccd8d2c84f0653c8954d8e34d9b8915f8d6620ff4f90e06",
       "disposition": "modeled",
       "reason": "Supplies the native S3 bridge to the catalog configuration for Amazon Macie; one line. The bound models list this shared file in their scope; the transitions of the models of other services are unchanged.",
       "models": [
@@ -4394,6 +4497,21 @@
           "limits": "The finite model checks that a plan exists only for an operator-supplied offering, that a client token creates at most one plan, that a queued purchase is deleted only before it starts, that a return happens only inside the documented window and under the yearly limit, and that the clock alone never changes stored state. It abstracts the HTTP wire, SQLite, IAM, tags, amounts and paging, which native tests and the SDK script exercise, and it does not prove the Go implementation."
         },
         {
+          "id": "GlueVisualJobRun",
+          "properties": [
+            "TypeOK",
+            "DeniedStartFrame",
+            "DeniedNoLookup",
+            "RefusedStartFrame",
+            "SuccessWritesOneObject",
+            "FailedRunWritesNothing",
+            "RunsFollowJob",
+            "HistoryCap",
+            "CreateNeedsPassRole"
+          ],
+          "limits": "The finite model checks that a denied StartJobRun looks nothing up, reads nothing and writes nothing, that a refused start changes nothing, that a run which fails writes no output and one that succeeds writes exactly one, that runs follow their job incarnation, that the per-job run cap holds, and that a CreateJob refused for iam:PassRole stores no job. It does not check Region scoping or the 365-day retention, which only the Go tests cover, and it abstracts CSV parsing, the mapping, IAM policy evaluation, S3 and SQLite; bounded model checking is not a proof of the implementation."
+        },
+        {
           "id": "MacieClassificationJob",
           "properties": [
             "TypeOK",
@@ -4418,7 +4536,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "bf7139cc1da2e30353201311662ac0febc1917b00f476d7cfdc355b7eb3e39c0",
+      "sha256": "9cbfadb83becbbdad2ee7f6ed8c64c4ab1a0df3ead5fa649367fd6b2f33cea06",
       "disposition": "modeled",
       "reason": "Generated console bundle with the Amazon Macie panel. The bound models list this shared file in their scope; the transitions of the models of other services are unchanged.",
       "models": [
@@ -5682,19 +5800,48 @@
             "PeerFrame"
           ],
           "limits": "The finite model checks the per-edition peer node limit, absence of orphan nodes, refusal without side effects, deletion of the network and its nodes with the last member, and that an operation in one Region leaves the other Region's network and nodes unchanged. It abstracts identifiers, tags, log settings, pagination, client request token replay, time, the HTTP wire and SQLite, which are exercised by native tests, storage fault sweeps and SDK clients. It does not model any ledger, transaction or peer process because none exists."
+        },
+        {
+          "id": "LightsailRecords",
+          "properties": [
+            "TypeOK",
+            "RefusedFrame",
+            "NameExclusive",
+            "DiskLimitHolds",
+            "StaticLimitHolds",
+            "AddressUnique",
+            "RegionFrame",
+            "KindFrame"
+          ],
+          "limits": "The finite model checks that a refused disk or static IP change stores nothing, that one name never names two records in a Region, the disk and static IP limits, that no address is held twice across Regions, and that a delete or release touches only its own Region and kind. It abstracts the HTTP wire, tags, pagination, authorization, time and SQLite, which native tests cover; it is not a proof of the implementation."
+        },
+        {
+          "id": "DataPipelineCopyRun",
+          "properties": [
+            "TypeOK",
+            "InvalidNeverActivates",
+            "PassRoleRequired",
+            "NoEarlyCopy",
+            "UnsuccessfulLeavesOutput",
+            "CanceledNeverCopies",
+            "FinishedCopiesOnce",
+            "RoleGate",
+            "ExecutedOnlyWhenDue"
+          ],
+          "limits": "The finite model checks that only a valid definition activates and only when the caller may pass its role, that no copy happens before the start time or after cancellation, that a run that fails or is canceled leaves the output exactly as before while a finished run wrote it once, and that the role permission gates the copy. It abstracts the HTTP wire, SQLite transactions and savepoints, Region isolation, the S3 byte comparison, IAM policy evaluation and the console, which are exercised by native tests, SDK clients and the e2e script. Bounded model checking is not an implementation proof."
         }
       ]
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "2bd500dfa85d16b205dce4138fb8090eb36c3de35f818733ca5dec857f31c2f9",
+      "sha256": "ddffbc715ed3c9347d9a93d3593c175e5575d84adb8e003a7c4d299ed9d85466",
       "disposition": "formal-infrastructure",
       "reason": "Registers the MacieClassificationJob invariants, mutants and source scope in the gate.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "e0a81fbf19062bcbd77f6625ac0250aa043ed3bf9e6a010d94538ab22d1acbb1",
+      "sha256": "9cc36ff81497ba4c6a8a94f6596b49aea586321cc02cdcd48314b8b11075fbd6",
       "disposition": "formal-infrastructure",
       "reason": "Adds MacieClassificationJob to the expected set of registry ids.",
       "models": []
@@ -5745,7 +5892,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "54bca2b5ef084e187e9dca0c7068ff4cff77656060a4ca153d58370277ab0316",
+      "sha256": "3afb1bf66a7530ab11f0455eecba1a00d4ad9c00e39463b93a5d7c3024b72db9",
       "disposition": "modeled",
       "reason": "Generated digests of the console bundle with the Amazon Macie panel. The bound models list this shared file in their scope; the transitions of the models of other services are unchanged.",
       "models": [
@@ -6280,12 +6427,41 @@
             "PeerFrame"
           ],
           "limits": "The finite model checks the per-edition peer node limit, absence of orphan nodes, refusal without side effects, deletion of the network and its nodes with the last member, and that an operation in one Region leaves the other Region's network and nodes unchanged. It abstracts identifiers, tags, log settings, pagination, client request token replay, time, the HTTP wire and SQLite, which are exercised by native tests, storage fault sweeps and SDK clients. It does not model any ledger, transaction or peer process because none exists."
+        },
+        {
+          "id": "LightsailRecords",
+          "properties": [
+            "TypeOK",
+            "RefusedFrame",
+            "NameExclusive",
+            "DiskLimitHolds",
+            "StaticLimitHolds",
+            "AddressUnique",
+            "RegionFrame",
+            "KindFrame"
+          ],
+          "limits": "The finite model checks that a refused disk or static IP change stores nothing, that one name never names two records in a Region, the disk and static IP limits, that no address is held twice across Regions, and that a delete or release touches only its own Region and kind. It abstracts the HTTP wire, tags, pagination, authorization, time and SQLite, which native tests cover; it is not a proof of the implementation."
+        },
+        {
+          "id": "DataPipelineCopyRun",
+          "properties": [
+            "TypeOK",
+            "InvalidNeverActivates",
+            "PassRoleRequired",
+            "NoEarlyCopy",
+            "UnsuccessfulLeavesOutput",
+            "CanceledNeverCopies",
+            "FinishedCopiesOnce",
+            "RoleGate",
+            "ExecutedOnlyWhenDue"
+          ],
+          "limits": "The finite model checks that only a valid definition activates and only when the caller may pass its role, that no copy happens before the start time or after cancellation, that a run that fails or is canceled leaves the output exactly as before while a finished run wrote it once, and that the role permission gates the copy. It abstracts the HTTP wire, SQLite transactions and savepoints, Region isolation, the S3 byte comparison, IAM policy evaluation and the console, which are exercised by native tests, SDK clients and the e2e script. Bounded model checking is not an implementation proof."
         }
       ]
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "92b2218d8407ed3e70f91933726102ecec3fa4b65ab830eb64e0128e1e934d85",
+      "sha256": "97e69b485d458cf42b9aa65dd9255d0abc96b4bc67af6ea63384bdb10fcc27ae",
       "disposition": "modeled",
       "reason": "Generated input list of the console bundle with the Amazon Macie panel. The bound models list this shared file in their scope; the transitions of the models of other services are unchanged.",
       "models": [
@@ -6820,12 +6996,41 @@
             "PeerFrame"
           ],
           "limits": "The finite model checks the per-edition peer node limit, absence of orphan nodes, refusal without side effects, deletion of the network and its nodes with the last member, and that an operation in one Region leaves the other Region's network and nodes unchanged. It abstracts identifiers, tags, log settings, pagination, client request token replay, time, the HTTP wire and SQLite, which are exercised by native tests, storage fault sweeps and SDK clients. It does not model any ledger, transaction or peer process because none exists."
+        },
+        {
+          "id": "LightsailRecords",
+          "properties": [
+            "TypeOK",
+            "RefusedFrame",
+            "NameExclusive",
+            "DiskLimitHolds",
+            "StaticLimitHolds",
+            "AddressUnique",
+            "RegionFrame",
+            "KindFrame"
+          ],
+          "limits": "The finite model checks that a refused disk or static IP change stores nothing, that one name never names two records in a Region, the disk and static IP limits, that no address is held twice across Regions, and that a delete or release touches only its own Region and kind. It abstracts the HTTP wire, tags, pagination, authorization, time and SQLite, which native tests cover; it is not a proof of the implementation."
+        },
+        {
+          "id": "DataPipelineCopyRun",
+          "properties": [
+            "TypeOK",
+            "InvalidNeverActivates",
+            "PassRoleRequired",
+            "NoEarlyCopy",
+            "UnsuccessfulLeavesOutput",
+            "CanceledNeverCopies",
+            "FinishedCopiesOnce",
+            "RoleGate",
+            "ExecutedOnlyWhenDue"
+          ],
+          "limits": "The finite model checks that only a valid definition activates and only when the caller may pass its role, that no copy happens before the start time or after cancellation, that a run that fails or is canceled leaves the output exactly as before while a finished run wrote it once, and that the role permission gates the copy. It abstracts the HTTP wire, SQLite transactions and savepoints, Region isolation, the S3 byte comparison, IAM policy evaluation and the console, which are exercised by native tests, SDK clients and the e2e script. Bounded model checking is not an implementation proof."
         }
       ]
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "6e37e8846b45b5b84d3056f5f3ccfee2dad93026c5b6717989f1f4faa4adcc20",
+      "sha256": "053747119565139a9de6a90d71e62beb52a9192280f8986611ec55d88ec0588a",
       "disposition": "modeled",
       "reason": "Registers the Amazon Macie panel for the macie2 service; three lines. The bound models list this shared file in their scope; the transitions of the models of other services are unchanged.",
       "models": [
@@ -7446,6 +7651,35 @@
             "PeerFrame"
           ],
           "limits": "The finite model checks the per-edition peer node limit, absence of orphan nodes, refusal without side effects, deletion of the network and its nodes with the last member, and that an operation in one Region leaves the other Region's network and nodes unchanged. It abstracts identifiers, tags, log settings, pagination, client request token replay, time, the HTTP wire and SQLite, which are exercised by native tests, storage fault sweeps and SDK clients. It does not model any ledger, transaction or peer process because none exists."
+        },
+        {
+          "id": "LightsailRecords",
+          "properties": [
+            "TypeOK",
+            "RefusedFrame",
+            "NameExclusive",
+            "DiskLimitHolds",
+            "StaticLimitHolds",
+            "AddressUnique",
+            "RegionFrame",
+            "KindFrame"
+          ],
+          "limits": "The finite model checks that a refused disk or static IP change stores nothing, that one name never names two records in a Region, the disk and static IP limits, that no address is held twice across Regions, and that a delete or release touches only its own Region and kind. It abstracts the HTTP wire, tags, pagination, authorization, time and SQLite, which native tests cover; it is not a proof of the implementation."
+        },
+        {
+          "id": "DataPipelineCopyRun",
+          "properties": [
+            "TypeOK",
+            "InvalidNeverActivates",
+            "PassRoleRequired",
+            "NoEarlyCopy",
+            "UnsuccessfulLeavesOutput",
+            "CanceledNeverCopies",
+            "FinishedCopiesOnce",
+            "RoleGate",
+            "ExecutedOnlyWhenDue"
+          ],
+          "limits": "The finite model checks that only a valid definition activates and only when the caller may pass its role, that no copy happens before the start time or after cancellation, that a run that fails or is canceled leaves the output exactly as before while a finished run wrote it once, and that the role permission gates the copy. It abstracts the HTTP wire, SQLite transactions and savepoints, Region isolation, the S3 byte comparison, IAM policy evaluation and the console, which are exercised by native tests, SDK clients and the e2e script. Bounded model checking is not an implementation proof."
         }
       ]
     },
