@@ -10438,3 +10438,55 @@ REQUIRED_SOURCE_SCOPES['ComprehendMedicalJobs'] = {
     'test/e2e/catalog_fixtures/comprehendmedical.json',
     'test/e2e/comprehendmedical_jobs.py',
 }
+
+
+# Neptune Analytics graphs: quotas, lifecycle, protection, point-in-time snapshots and authorized writes.
+BASE_MODELS.add('NeptuneGraphLifecycle')
+BASE_INVARIANTS['NeptuneGraphLifecycle'] = {
+    'TypeOK',
+    'GraphQuota',
+    'SnapshotQuota',
+    'WritesNeedCompute',
+    'ProtectedNotDeleted',
+    'StopStartFollowDocs',
+    'SnapshotIsPointInTime',
+    'RestoreCopiesSnapshot',
+    'DeniedChangesNothing',
+}
+REQUIRED_MUTANTS['NeptuneGraphLifecycle'] = {
+    'WriteOutsideDomain',
+    'CreateBeyondQuota',
+    'SnapshotBeyondQuota',
+    'WriteWithoutCompute',
+    'WriteWithoutAuthorization',
+    'DeleteProtectedGraph',
+    'DeleteWithoutAuthorization',
+    'StopFromStopped',
+    'StartFromAvailable',
+    'SnapshotFollowsWrites',
+    'RestoreEmptyGraph',
+}
+REQUIRED_SOURCE_SCOPES['NeptuneGraphLifecycle'] = {
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/models/neptune-graph.json',
+    'internal/aws/catalog/neptunegraph.go',
+    'internal/aws/catalog/neptunegraph_boundaries_test.go',
+    'internal/aws/catalog/neptunegraph_cypher.go',
+    'internal/aws/catalog/neptunegraph_cypher_test.go',
+    'internal/aws/catalog/neptunegraph_eval.go',
+    'internal/aws/catalog/neptunegraph_snapshot.go',
+    'internal/aws/catalog/neptunegraph_test.go',
+    'internal/aws/catalog/securityir.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/services.go',
+    'internal/aws/catalog/services_neptunegraph.go',
+    'internal/server/web/app.js',
+    'test/e2e/catalog_fixtures/neptune-graph.json',
+    'test/e2e/neptune_graph.py',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'tools/console/src/catalog.jsx',
+    'tools/console/src/neptune-graphs.jsx',
+    'tools/console/src/neptune-graphs.mjs',
+    'tools/console/test/neptune-graphs.test.mjs',
+}

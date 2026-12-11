@@ -19,6 +19,8 @@ import TrustedAdvisor from './trusted-advisor.jsx';
 import ManagedBlockchainFabric from './managedblockchain-fabric.jsx';
 import {fabricOperations} from './managedblockchain-fabric.mjs';
 import SimpleWorkflow from './swf-workflows.jsx';
+import NeptuneGraphs from './neptune-graphs.jsx';
+import {neptuneGraphOperations} from './neptune-graphs.mjs';
 import LaunchWizard from './launch-wizard.jsx';
 import {lwPanel} from './launch-wizard.mjs';
 import MarketplaceCatalog from './marketplace-catalog.jsx';
@@ -993,6 +995,8 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
     <MQBrokers key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> : service.model==='datapipeline' && service.operations.includes('ListPipelines') ?
     <DataPipelinePanel key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> : flinkPanel(service) ?
     <FlinkApplications key={region} region={region} request={request} t={t}/> :
+    service.model==='neptune-graph' && neptuneGraphOperations.every(op=>service.operations.includes(op)) ?
+    <NeptuneGraphs key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> :
     service.model==='notifications' && ['ListNotificationConfigurations','ListEventRules','ListChannels','ListNotificationEvents','GetNotificationEvent'].every(op=>service.operations.includes(op)) ?
     <UserNotifications key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> :
     service.model==='datasync' && ['ListLocations','ListTasks','ListTaskExecutions','DescribeTaskExecution'].every(op=>service.operations.includes(op)) ?

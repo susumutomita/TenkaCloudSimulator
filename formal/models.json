@@ -57045,6 +57045,171 @@
           "expect_invariant": "RegionIsolation"
         }
       ]
+    },
+    {
+      "id": "NeptuneGraphLifecycle",
+      "model": "formal/NeptuneGraphLifecycle.tla",
+      "config": "formal/NeptuneGraphLifecycle.cfg",
+      "bounds": "Two graph identifiers with at most one live graph, two snapshot identifiers with at most one kept snapshot, two data contents, every graph status the simulator produces, an engine-clock step that settles each transitional status, and an allow or deny decision for openCypher writes and deletes.",
+      "properties": [
+        "TypeOK",
+        "GraphQuota",
+        "SnapshotQuota",
+        "WritesNeedCompute",
+        "ProtectedNotDeleted",
+        "StopStartFollowDocs",
+        "SnapshotIsPointInTime",
+        "RestoreCopiesSnapshot",
+        "DeniedChangesNothing"
+      ],
+      "limits": "The finite model checks the documented quotas, the stop and start transitions, writes only on an AVAILABLE or SNAPSHOTTING graph, deletion protection, point-in-time snapshots, restores that copy the snapshot and refused writes and deletes that change nothing. It abstracts graph data to two contents and does not model the openCypher grammar, pagination, tags, Regions, restart or the HTTP wire, which are exercised by native Go tests, the console unit test and the boto3 fixture.",
+      "source_scope": [
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/models/neptune-graph.json",
+        "internal/aws/catalog/neptunegraph.go",
+        "internal/aws/catalog/neptunegraph_boundaries_test.go",
+        "internal/aws/catalog/neptunegraph_cypher.go",
+        "internal/aws/catalog/neptunegraph_cypher_test.go",
+        "internal/aws/catalog/neptunegraph_eval.go",
+        "internal/aws/catalog/neptunegraph_snapshot.go",
+        "internal/aws/catalog/neptunegraph_test.go",
+        "internal/aws/catalog/securityir.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/services.go",
+        "internal/aws/catalog/services_neptunegraph.go",
+        "internal/server/web/app.js",
+        "test/e2e/catalog_fixtures/neptune-graph.json",
+        "test/e2e/neptune_graph.py",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json",
+        "tools/console/src/catalog.jsx",
+        "tools/console/src/neptune-graphs.jsx",
+        "tools/console/src/neptune-graphs.mjs",
+        "tools/console/test/neptune-graphs.test.mjs"
+      ],
+      "mutants": [
+        {
+          "id": "WriteOutsideDomain",
+          "edits": [
+            {
+              "old": "1 - gdata[g]",
+              "new": "gdata[g] + 1",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        },
+        {
+          "id": "CreateBeyondQuota",
+          "edits": [
+            {
+              "old": "  /\\ gstatus[g] = \"NONE\" /\\ Cardinality(Live) < MaxGraphs",
+              "new": "  /\\ gstatus[g] = \"NONE\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "GraphQuota"
+        },
+        {
+          "id": "SnapshotBeyondQuota",
+          "edits": [
+            {
+              "old": " /\\ Cardinality(Kept) < MaxSnapshots",
+              "new": "",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SnapshotQuota"
+        },
+        {
+          "id": "WriteWithoutCompute",
+          "edits": [
+            {
+              "old": "LET ok == allowed /\\ gstatus[g] \\in Queryable IN",
+              "new": "LET ok == allowed IN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "WritesNeedCompute"
+        },
+        {
+          "id": "WriteWithoutAuthorization",
+          "edits": [
+            {
+              "old": "LET ok == allowed /\\ gstatus[g] \\in Queryable IN",
+              "new": "LET ok == TRUE /\\ gstatus[g] \\in Queryable IN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedChangesNothing"
+        },
+        {
+          "id": "DeleteProtectedGraph",
+          "edits": [
+            {
+              "old": "LET ok == allowed /\\ ~protect[g] IN",
+              "new": "LET ok == allowed IN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ProtectedNotDeleted"
+        },
+        {
+          "id": "DeleteWithoutAuthorization",
+          "edits": [
+            {
+              "old": "LET ok == allowed /\\ ~protect[g] IN",
+              "new": "LET ok == TRUE /\\ ~protect[g] IN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedChangesNothing"
+        },
+        {
+          "id": "StopFromStopped",
+          "edits": [
+            {
+              "old": "  /\\ gstatus[g] = \"AVAILABLE\"\n  /\\ gstatus' = [gstatus EXCEPT ![g] = \"STOPPING\"]",
+              "new": "  /\\ gstatus[g] \\in {\"AVAILABLE\", \"STOPPED\"}\n  /\\ gstatus' = [gstatus EXCEPT ![g] = \"STOPPING\"]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StopStartFollowDocs"
+        },
+        {
+          "id": "StartFromAvailable",
+          "edits": [
+            {
+              "old": "  /\\ gstatus[g] = \"STOPPED\"\n  /\\ gstatus' = [gstatus EXCEPT ![g] = \"STARTING\"]",
+              "new": "  /\\ gstatus[g] \\in {\"AVAILABLE\", \"STOPPED\"}\n  /\\ gstatus' = [gstatus EXCEPT ![g] = \"STARTING\"]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StopStartFollowDocs"
+        },
+        {
+          "id": "SnapshotFollowsWrites",
+          "edits": [
+            {
+              "old": "       /\\ sdata' = sdata\n",
+              "new": "       /\\ sdata' = [s \\in Snaps |-> IF sstatus[s] # \"NONE\" THEN gdata'[g] ELSE sdata[s]]\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SnapshotIsPointInTime"
+        },
+        {
+          "id": "RestoreEmptyGraph",
+          "edits": [
+            {
+              "old": "gdata' = [gdata EXCEPT ![g] = sdata[s]]",
+              "new": "gdata' = [gdata EXCEPT ![g] = 0]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RestoreCopiesSnapshot"
+        }
+      ]
     }
   ]
 }

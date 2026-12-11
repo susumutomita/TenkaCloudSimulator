@@ -2157,6 +2157,26 @@
     "UntagResource",
     "UpdateEnvironment"
   ],
+  "neptune-graph": [
+    "CreateGraph",
+    "CreateGraphSnapshot",
+    "DeleteGraph",
+    "DeleteGraphSnapshot",
+    "ExecuteQuery",
+    "GetGraph",
+    "GetGraphSnapshot",
+    "GetGraphSummary",
+    "ListGraphSnapshots",
+    "ListGraphs",
+    "ListTagsForResource",
+    "ResetGraph",
+    "RestoreGraphFromSnapshot",
+    "StartGraph",
+    "StopGraph",
+    "TagResource",
+    "UntagResource",
+    "UpdateGraph"
+  ],
   "network-firewall": [
     "CreateFirewallPolicy",
     "CreateRuleGroup",

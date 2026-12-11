@@ -94,6 +94,7 @@ export const AWS_NAVIGATION_COVERAGE = Object.freeze([
   product('dynamodb', 'Amazon DynamoDB', 'database', route('dynamodb')),
   product('elasticache', 'Amazon ElastiCache', 'database', model('elasticache', 'DescribeCacheClusters')),
   product('rds', 'Amazon RDS', 'database', model('rds', 'DescribeDBInstances')),
+  product('neptune-analytics', 'Amazon Neptune Analytics', 'database', model('neptune-graph', 'ListGraphs', 'catalog-panel')),
   // https://docs.aws.amazon.com/timestream/latest/developerguide/console_timestream.html
   product('timestream-liveanalytics', 'Amazon Timestream for LiveAnalytics', 'database', model('timestream-write', 'ListDatabases', 'named-catalog-landing'),
     model('timestream-query', 'Query', 'catalog-bridge')),

@@ -1,0 +1,52 @@
+{
+ "client": "neptune-graph",
+ "inject_host_prefix": false,
+ "steps": [
+  {"op": "create_graph", "args": {"graphName": "fixture-graph", "provisionedMemory": 16, "replicaCount": 0, "deletionProtection": false, "tags": {"team": "a"}}, "save": {"graph": "id", "graph_arn": "arn"}, "expect": {"status": "CREATING", "replicaCount": 0, "deletionProtection": false}},
+  {"op": "get_graph", "args": {"graphIdentifier": "${graph}"}, "until": {"status": "AVAILABLE"}, "expect": {"name": "fixture-graph", "provisionedMemory": 16}},
+  {"op": "list_graphs", "args": {}, "expect": {"graphs#count": 1, "graphs[0].id": "${graph}"}},
+  {"op": "update_graph", "args": {"graphIdentifier": "${graph}", "deletionProtection": true}, "expect": {"deletionProtection": true, "status": "AVAILABLE"}},
+  {"op": "delete_graph", "args": {"graphIdentifier": "${graph}", "skipSnapshot": true}, "error": "ValidationException", "status": 400},
+  {"op": "update_graph", "args": {"graphIdentifier": "${graph}", "deletionProtection": false}},
+  {"op": "execute_query", "args": {"graphIdentifier": "${graph}", "language": "OPEN_CYPHER", "queryString": "CREATE (:Person {name: $name})-[:KNOWS]->(:Person {name: 'Bob'})", "parameters": {"name": "Ann"}}, "expect_utf8_bytes": {"payload": "{\"results\":[]}"}},
+  {"op": "execute_query", "args": {"graphIdentifier": "${graph}", "language": "OPEN_CYPHER", "queryString": "MATCH (a:Person)-[:KNOWS]->(b) RETURN a.name AS a, b.name AS b"}, "expect_utf8_bytes": {"payload": "{\"results\":[{\"a\":\"Ann\",\"b\":\"Bob\"}]}"}},
+  {"op": "execute_query", "args": {"graphIdentifier": "${graph}", "language": "OPEN_CYPHER", "queryString": "MERGE (n:Person)"}, "error": "ValidationException", "status": 400},
+  {"op": "get_graph_summary", "args": {"graphIdentifier": "${graph}", "mode": "DETAILED"}, "expect": {"graphSummary.numNodes": 2, "graphSummary.numEdges": 1, "graphSummary.edgeLabels": ["KNOWS"], "graphSummary.nodeStructures#count": 2}},
+  {"op": "create_graph_snapshot", "args": {"graphIdentifier": "${graph}", "snapshotName": "fixture-snapshot", "tags": {"team": "a"}}, "save": {"snapshot": "id", "snapshot_arn": "arn"}, "expect": {"status": "CREATING", "sourceGraphId": "${graph}"}},
+  {"op": "get_graph_snapshot", "args": {"snapshotIdentifier": "${snapshot}"}, "until": {"status": "AVAILABLE"}},
+  {"op": "list_graph_snapshots", "args": {"graphIdentifier": "${graph}"}, "expect": {"graphSnapshots#count": 1, "graphSnapshots[0].id": "${snapshot}"}},
+  {"op": "get_graph", "args": {"graphIdentifier": "${graph}"}, "until": {"status": "AVAILABLE"}},
+  {"op": "restore_graph_from_snapshot", "args": {"snapshotIdentifier": "${snapshot}", "graphName": "fixture-copy", "deletionProtection": false}, "save": {"copy": "id"}, "expect": {"sourceSnapshotId": "${snapshot}", "status": "CREATING"}},
+  {"op": "get_graph", "args": {"graphIdentifier": "${copy}"}, "until": {"status": "AVAILABLE"}},
+  {"op": "tag_resource", "args": {"resourceArn": "${graph_arn}", "tags": {"stage": "dev", "drop": "me"}}},
+  {"op": "untag_resource", "args": {"resourceArn": "${graph_arn}", "tagKeys": ["drop"]}},
+  {"op": "list_tags_for_resource", "args": {"resourceArn": "${graph_arn}"}, "expect": {"tags": {"team": "a", "stage": "dev"}}},
+  {"op": "list_tags_for_resource", "args": {"resourceArn": "${snapshot_arn}"}, "expect": {"tags": {"team": "a"}}},
+  {"op": "stop_graph", "args": {"graphIdentifier": "${graph}"}, "expect": {"status": "STOPPING"}},
+  {"op": "get_graph", "args": {"graphIdentifier": "${graph}"}, "until": {"status": "STOPPED"}},
+  {"op": "execute_query", "args": {"graphIdentifier": "${graph}", "language": "OPEN_CYPHER", "queryString": "MATCH (n) RETURN n"}, "error": "ValidationException", "status": 400},
+  {"op": "start_graph", "args": {"graphIdentifier": "${graph}"}, "expect": {"status": "STARTING"}},
+  {"op": "get_graph", "args": {"graphIdentifier": "${graph}"}, "until": {"status": "AVAILABLE"}},
+  {"op": "reset_graph", "args": {"graphIdentifier": "${graph}", "skipSnapshot": true}, "expect": {"status": "RESETTING"}},
+  {"op": "get_graph", "args": {"graphIdentifier": "${graph}"}, "until": {"status": "AVAILABLE"}},
+  {"op": "execute_query", "args": {"graphIdentifier": "${graph}", "language": "OPEN_CYPHER", "queryString": "MATCH (n) RETURN count(n) AS nodes"}, "expect_utf8_bytes": {"payload": "{\"results\":[{\"nodes\":0}]}"}},
+  {"op": "list_queries", "args": {"graphIdentifier": "${graph}", "maxResults": 1}, "error": "UnknownOperationException", "status": 501},
+  {"op": "get_graph", "args": {"graphIdentifier": "g-0000000000"}, "error": "ResourceNotFoundException", "status": 404}
+ ],
+ "isolation": [
+  {"op": "list_graphs", "args": {}, "expect": {"graphs#count": 0}},
+  {"op": "list_graph_snapshots", "args": {}, "expect": {"graphSnapshots#count": 0}}
+ ],
+ "after_restart": [
+  {"op": "execute_query", "args": {"graphIdentifier": "${copy}", "language": "OPEN_CYPHER", "queryString": "MATCH (a:Person)-[:KNOWS]->(b) RETURN a.name AS a, b.name AS b"}, "expect_utf8_bytes": {"payload": "{\"results\":[{\"a\":\"Ann\",\"b\":\"Bob\"}]}"}},
+  {"op": "list_tags_for_resource", "args": {"resourceArn": "${graph_arn}"}, "expect": {"tags": {"team": "a", "stage": "dev"}}}
+ ],
+ "cleanup": [
+  {"op": "delete_graph", "args": {"graphIdentifier": "${graph}", "skipSnapshot": true}, "expect": {"status": "DELETING"}},
+  {"op": "delete_graph", "args": {"graphIdentifier": "${copy}", "skipSnapshot": true}, "expect": {"status": "DELETING"}},
+  {"op": "delete_graph_snapshot", "args": {"snapshotIdentifier": "${snapshot}"}, "expect": {"status": "DELETING"}},
+  {"op": "get_graph", "args": {"graphIdentifier": "${graph}"}, "error": "ResourceNotFoundException", "status": 404},
+  {"op": "list_graphs", "args": {}, "expect": {"graphs#count": 0}},
+  {"op": "list_graph_snapshots", "args": {}, "expect": {"graphSnapshots#count": 0}}
+ ]
+}
