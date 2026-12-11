@@ -121,6 +121,9 @@ type Config struct {
 	// CloudTrailEventHistory makes the engine store one CloudTrail management
 	// event for every catalog request it executes, when AWS CloudTrail is bound.
 	CloudTrailEventHistory bool
+	// ServiceCatalogStacks creates and deletes the local CloudFormation
+	// stacks of AWS Service Catalog provisioned products. nil refuses them.
+	ServiceCatalogStacks *ServiceCatalogStacks
 }
 
 // binding joins one reviewed specification with its official model.
@@ -320,6 +323,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == "acm-pca" {
 			if _, err := db.Exec(pcaSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == "servicecatalog" {
+			if _, err := db.Exec(scSchema); err != nil {
 				return nil, err
 			}
 		}

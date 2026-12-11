@@ -273,6 +273,9 @@ def run_group(fixtures, owner_flags=()):
                 if model == 'managedblockchain':
                     # Generated per run so no literal password sits in the fixture.
                     saved['admin_password'] = 'Aa1' + secrets.token_hex(6)
+                if model == 'servicecatalog':
+                    from servicecatalog_provision import stage_template
+                    saved.update(stage_template(a))
                 run_steps(a, fixture, fixture['steps'], saved, called)
                 if model == 'application-autoscaling':
                     observe_target_tracking(a, saved['table'], saved['table_id'], saved['metric_namespace'], saved['metric_name'])
