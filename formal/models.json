@@ -57045,6 +57045,214 @@
           "expect_invariant": "RegionIsolation"
         }
       ]
+    },
+    {
+      "id": "CleanRoomsProtectedQuery",
+      "model": "formal/CleanRoomsProtectedQuery.tla",
+      "config": "formal/CleanRoomsProtectedQuery.cfg",
+      "bounds": "One collaboration of the simulator account, its creator's membership, one configured table with one aggregation rule, one association, two groups with one and three distinct values against a minimum of two, independent IAM, rule and data-access outcomes for each query, and a flag that records whether any result was written.",
+      "properties": [
+        "TypeOK",
+        "AuthorizedWrites",
+        "QueryNeedsActiveMembership",
+        "SuccessNeedsRuleAndAssociation",
+        "SuppressedGroupsNeverReleased",
+        "FailedQueryReleasesNothing",
+        "RefusalFrame",
+        "NoDanglingAssociation",
+        "RuleNeedsTable",
+        "CreatorLeavesOnlyAfterDeletion"
+      ],
+      "limits": "The finite model checks authorization before writes, that queries need an ACTIVE membership, that a successful query needs the rule, the association, a permitted query and readable data, that only groups meeting the minimum are released and none on failure, that refusals change nothing, and the delete order of tables, associations and the creator's membership. It abstracts SQL parsing, Hive text parsing, aggregation arithmetic, S3 and IAM, Region isolation, restart and the HTTP wire, which the Go tests in internal/aws/catalog/cleanrooms_*_test.go and internal/aws/cleanrooms_s3_test.go and the boto3 scripts exercise.",
+      "source_scope": [
+        "internal/aws/catalog/cleanrooms.go",
+        "internal/aws/catalog/cleanrooms_tables.go",
+        "internal/aws/catalog/cleanrooms_sql.go",
+        "internal/aws/catalog/cleanrooms_query.go",
+        "internal/aws/catalog/cleanrooms_test.go",
+        "internal/aws/catalog/cleanrooms_boundaries_test.go",
+        "internal/aws/catalog/cleanrooms_faults_test.go",
+        "internal/aws/catalog/cleanrooms_sql_test.go",
+        "internal/aws/catalog/services_analytics2.go",
+        "internal/aws/catalog/services_analytics2_test.go",
+        "internal/aws/catalog/models/cleanrooms.json",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/cleanrooms_s3.go",
+        "internal/aws/cleanrooms_s3_test.go",
+        "internal/server/server.go",
+        "test/e2e/catalog_fixtures/cleanrooms.json",
+        "test/e2e/cleanrooms_query.py",
+        "formal/CleanRoomsProtectedQuery.tla",
+        "formal/CleanRoomsProtectedQuery.cfg"
+      ],
+      "mutants": [
+        {
+          "id": "JoinWithoutAuthorization",
+          "edits": [
+            {
+              "old": "IF allowed /\\ collab=\"exists\"",
+              "new": "IF collab=\"exists\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AuthorizedWrites"
+        },
+        {
+          "id": "AssociateWithoutAuthorization",
+          "edits": [
+            {
+              "old": "IF allowed /\\ membership=\"active\" /\\ table",
+              "new": "IF membership=\"active\" /\\ table",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AuthorizedWrites"
+        },
+        {
+          "id": "QueryWithoutAuthorization",
+          "edits": [
+            {
+              "old": "IF allowed /\\ membership=\"active\"\n  THEN LET",
+              "new": "IF membership=\"active\"\n  THEN LET",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AuthorizedWrites"
+        },
+        {
+          "id": "QueryWithoutActiveMembership",
+          "edits": [
+            {
+              "old": "IF allowed /\\ membership=\"active\"\n  THEN LET",
+              "new": "IF allowed\n  THEN LET",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "QueryNeedsActiveMembership"
+        },
+        {
+          "id": "SucceedWithoutRule",
+          "edits": [
+            {
+              "old": "ok == rule /\\ assoc",
+              "new": "ok == TRUE /\\ assoc",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SuccessNeedsRuleAndAssociation"
+        },
+        {
+          "id": "SucceedWithoutAssociation",
+          "edits": [
+            {
+              "old": "ok == rule /\\ assoc /\\ table",
+              "new": "ok == rule /\\ TRUE /\\ table",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SuccessNeedsRuleAndAssociation"
+        },
+        {
+          "id": "SucceedOutsideTheRule",
+          "edits": [
+            {
+              "old": "/\\ permitted /\\ readable IN",
+              "new": "/\\ TRUE /\\ readable IN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SuccessNeedsRuleAndAssociation"
+        },
+        {
+          "id": "SucceedWithoutReadableData",
+          "edits": [
+            {
+              "old": "/\\ permitted /\\ readable IN",
+              "new": "/\\ permitted /\\ TRUE IN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SuccessNeedsRuleAndAssociation"
+        },
+        {
+          "id": "ReleaseSuppressedGroups",
+          "edits": [
+            {
+              "old": "IF ok THEN {g \\in Groups : Distinct[g] >= Min} ELSE {}",
+              "new": "IF ok THEN Groups ELSE {}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SuppressedGroupsNeverReleased"
+        },
+        {
+          "id": "ReleaseOnFailure",
+          "edits": [
+            {
+              "old": "IF ok THEN {g \\in Groups : Distinct[g] >= Min} ELSE {}",
+              "new": "IF ok THEN {g \\in Groups : Distinct[g] >= Min} ELSE {g \\in Groups : Distinct[g] >= Min}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedQueryReleasesNothing"
+        },
+        {
+          "id": "RefusalDropsAssociation",
+          "edits": [
+            {
+              "old": "Refuse(name) == /\\ op'=name /\\ prior'=State /\\ UNCHANGED <<collab,member,membership,table,rule,assoc>>",
+              "new": "Refuse(name) == /\\ op'=name /\\ prior'=State /\\ assoc'=FALSE /\\ UNCHANGED <<collab,member,membership,table,rule>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalFrame"
+        },
+        {
+          "id": "DeleteTableWhileAssociated",
+          "edits": [
+            {
+              "old": "IF table /\\ ~assoc",
+              "new": "IF table",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoDanglingAssociation"
+        },
+        {
+          "id": "AssociateWithoutActiveMembership",
+          "edits": [
+            {
+              "old": "IF allowed /\\ membership=\"active\" /\\ table",
+              "new": "IF allowed /\\ TRUE /\\ table",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoDanglingAssociation"
+        },
+        {
+          "id": "KeepRuleOfDeletedTable",
+          "edits": [
+            {
+              "old": "table'=FALSE /\\ rule'=FALSE",
+              "new": "table'=FALSE /\\ rule'=rule",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RuleNeedsTable"
+        },
+        {
+          "id": "CreatorLeavesEarly",
+          "edits": [
+            {
+              "old": "IF membership=\"collabDeleted\" /\\ ~assoc",
+              "new": "IF membership # \"none\" /\\ ~assoc",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CreatorLeavesOnlyAfterDeletion"
+        }
+      ]
     }
   ]
 }
