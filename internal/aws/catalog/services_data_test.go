@@ -214,7 +214,9 @@ func TestDataServicesServeOfficialProtocols(t *testing.T) {
 
 	expect(t, h.rest("backup", "PUT", "/backup-vaults/v1", map[string]any{}), 200, "")
 	expect(t, h.rest("backup", "GET", "/backup-vaults/v1?backupVaultAccountId=111111111111", nil), 400, "InvalidParameterValueException")
-	expect(t, h.rest("backup", "GET", "/backup-vaults/?shared=true", nil), 400, "InvalidParameterValueException")
+	if shared := h.rest("backup", "GET", "/backup-vaults/?shared=true", nil); shared.status != 200 || len(shared.body["BackupVaultList"].([]any)) != 0 {
+		t.Fatalf("no vault is shared with the simulator account: %s", shared.raw)
+	}
 
 	expect(t, h.json1("storagegateway", "CreateTapePool", map[string]any{"PoolName": "p", "StorageClass": "GLACIER"}), 200, "")
 	expect(t, h.json1("storagegateway", "ListTapePools", map[string]any{"PoolARNs": []any{"arn:aws:storagegateway:us-east-1:000000000000:tapepool/pool-00000000"}}), 400, "")

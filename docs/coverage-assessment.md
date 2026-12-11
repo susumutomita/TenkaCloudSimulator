@@ -121,14 +121,14 @@ and [onboarding guide](https://docs.cloud.google.com/universal-ledger/getting-st
 
 | Issue | Product | Finding |
 | --- | --- | --- |
-| #167 | Amazon Comprehend Medical | Only Detect*, Infer* and analysis-job operations. |
+| #167 | Amazon Comprehend Medical | Only Detect*, Infer* and analysis-job operations. AWS analyzes real clinical text. The simulator separately records analysis jobs as FAILED, because it has no analysis engine, and refuses Detect* and Infer*. [Job lifecycle](aws-comprehend-medical.md) |
 | #176 | Amazon Machine Learning | Data sources read S3, RDS or Redshift; models train; predictions infer; endpoints are provisioned. |
 | #230 | Amazon Elastic VMware Service | Every operation provisions VMware Cloud Foundation on bare-metal hosts, VLANs and Elastic IPs. |
 | #96 | AWS End User Messaging Social | Every resource links a WhatsApp Business Account through Meta, or sends templates and messages to Meta. |
 | #102 | Savings Plans | Plans are purchased commitments; offerings and rates are AWS price data. |
-| #213 | AWS Trusted Advisor | Checks and recommendations are AWS-owned data. |
-| #198 | AWS Health | Events and entities are AWS-owned data; the rest is organization-level. |
-| #217 | AWS Marketplace | Catalog change sets are listing requests reviewed by AWS; agreements and entitlements are purchases. |
+| #213 | AWS Trusted Advisor | Checks and recommendations are AWS-owned data. The simulator separately stores lifecycle stages and resource exclusions over operator-supplied synthetic data. [Local workflow](aws-trusted-advisor.md) |
+| #198 | AWS Health | Events and entities are AWS-owned data; the rest is organization-level. The simulator separately serves operator-supplied synthetic events, event types and affected entities read from a file. [Local workflow](aws-health.md) |
+| #217 | AWS Marketplace | Agreements and entitlements are purchases; metering bills buyers; releasing or publishing a listing is reviewed by AWS. The simulator separately serves local draft SaaS products through the Catalog API. [Local workflow](aws-marketplace-catalog.md) |
 | #301 | AWS Support | AWS handles real support cases. The simulator separately stores participant-authored local practice cases, communications and attachments. [Local workflow](aws-support.md) |
 | #195 | AWS Control Tower | Landing zones, controls and baselines deploy across an AWS Organizations organization; catalogs are AWS-owned. |
 | #199 | AWS Launch Wizard | Deployments provision workloads; workloads and patterns are AWS-owned catalogs. |
