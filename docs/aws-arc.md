@@ -50,6 +50,28 @@ These were not verified against AWS and are the simulator's reading.
 - Readiness checks, Region switch and **zonal shift are not implemented**. Zonal shift manages load balancers and Auto Scaling groups per Availability Zone. The simulator's load balancers have no Availability Zone traffic model, so a StartZonalShift success would claim a traffic shift that nothing observes. No `arc-zonal-shift` operation is bound.
 - Other AWS services are not required: no dependency on EC2, ELB or Route 53 exists in this subset.
 
+## Re-check of the open items (2026-12-11, main 93cc32a)
+
+- **Zonal shift** stays unbound. The native Elastic Load Balancing service still forwards only to one Python Lambda target per target group, and a Lambda target is registered with the Availability Zone `all` (docs/elb.md). No request reaches a load balancer through one zone, so a StartZonalShift success would describe a traffic change that nothing in the simulator performs. The botocore model of `arc-zonal-shift` (API version 2022-10-30) is not extracted and no catalog service claims its requests: a boto3 `arc-zonal-shift` call such as ListZonalShifts (GET /zonalshifts) currently falls through to the simulator's S3 endpoint, which answers HTTP 501 `NotImplemented` as if `zonalshifts` were a bucket. Nothing is stored either way.
+- **Route 53 health checks**: the simulator has no native Route 53 health check (no `CreateHealthCheck`), so ListAssociatedRoute53HealthChecks could only ever report an empty list and no DNS answer would follow a routing control. It stays HTTP 501.
+- **Readiness checks** (`route53-recovery-readiness`) evaluate the configuration of resources in each cell. The simulator has no rules engine over those resources, so readiness is not served. It is not part of the scope named in issue #242.
+
 ## Console and SDK
 
 Open **AWS service catalog**, select **Amazon Application Recovery Controller - Recovery Cluster** to list routing controls, set them On or Off and name safety rules to override. The generic catalog views of both services and the API reference use the same API and state as boto3.
+
+Selecting **Amazon Application Recovery Controller - Recovery Cluster** in the catalog crashed the console page on main 93cc32a. That service has no catalog resource, but the page still drew the generic resource view below the routing control panel. The generic view is now drawn only for a service that has a resource (tools/console/src/catalog.jsx), and `tools/console/test/arc-routing.test.mjs` checks this.
+
+## Runs
+
+`test/e2e/arc_console_runs.py` drives the following against the built binary:
+
+- two teams, each with its own process, database and token: team B sees none of team A's clusters or routing controls, and team B's token is refused by team A's listener with HTTP 401;
+- a participant allowed only GetRoutingControlState and ListRoutingControls: UpdateRoutingControlState answers AccessDeniedException with HTTP 400 and changes nothing;
+- a client that disconnects in the middle of an UpdateRoutingControlState body: the state does not change;
+- the console at 1440x960: listing a control panel, a blocked Set Off that names the assertion rule while the state stays On, and a Set On that the SDK reads back; then the same page at 390x844 with no horizontal scroll;
+- the Scalar API reference's Send button for ListRoutingControls, which returns the same states as boto3;
+- a restart, then cleanup.
+
+It is not part of test/e2e/check.py or CI and is run by hand:
+`SIMULATOR_BINARY=dist/tenkacloud-simulator python -B test/e2e/arc_console_runs.py`. `test/e2e/arc_failover.py` covers the failover itself: gating, the wait period, an override and a restart.
