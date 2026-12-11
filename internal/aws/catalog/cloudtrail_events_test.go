@@ -165,8 +165,8 @@ func TestCloudTrailDoesNotRecordUnresolvedOrFailedRequests(t *testing.T) {
 		t.Fatalf("events %d then %d, want only CreateTrail", before, eventRows(t, h.db))
 	}
 	// A validation refusal of a resolved operation is an executed request.
-	expect(t, h.json1("cloudtrail", "LookupEvents", map[string]any{"MaxResults": 51}), 400, "")
-	expect(t, h.json1("cloudtrail", "LookupEvents", map[string]any{"MaxResults": 0}), 400, "")
+	expect(t, h.json1("cloudtrail", "LookupEvents", map[string]any{"MaxResults": 51}), 400, "InvalidMaxResultsException")
+	expect(t, h.json1("cloudtrail", "LookupEvents", map[string]any{"MaxResults": 0}), 400, "InvalidMaxResultsException")
 	if n := eventRows(t, h.db); n != 3 {
 		t.Fatalf("events %d", n)
 	}
@@ -243,9 +243,20 @@ func TestCloudTrailLookupAttributesSelectExactMatches(t *testing.T) {
 	}
 	expect(t, h.json1("cloudtrail", "LookupEvents", attribute("EventName", strings.Repeat("_", 1000))), 200, "")
 	expect(t, h.json1("cloudtrail", "LookupEvents", attribute("EventName", strings.Repeat("a", 2000))), 200, "")
-	expect(t, h.json1("cloudtrail", "LookupEvents", attribute("EventName", strings.Repeat("a", 2001))), 400, "")
-	expect(t, h.json1("cloudtrail", "LookupEvents", attribute("Unknown", "a")), 400, "")
-	expect(t, h.json1("cloudtrail", "LookupEvents", map[string]any{"EventCategory": "management"}), 400, "")
+	expect(t, h.json1("cloudtrail", "LookupEvents", attribute("EventName", strings.Repeat("a", 2001))), 400, "InvalidLookupAttributesException")
+	expect(t, h.json1("cloudtrail", "LookupEvents", attribute("EventName", "")), 400, "InvalidLookupAttributesException")
+	expect(t, h.json1("cloudtrail", "LookupEvents", attribute("Unknown", "a")), 400, "InvalidLookupAttributesException")
+	expect(t, h.json1("cloudtrail", "LookupEvents", map[string]any{"LookupAttributes": []any{map[string]any{"AttributeKey": "EventName"}}}), 400, "InvalidLookupAttributesException")
+	expect(t, h.json1("cloudtrail", "LookupEvents", map[string]any{"EventCategory": "management"}), 400, "InvalidEventCategoryException")
+	expect(t, h.json1("cloudtrail", "LookupEvents", map[string]any{"MaxResults": "ten"}), 400, "InvalidMaxResultsException")
+	expect(t, h.json1("cloudtrail", "LookupEvents", map[string]any{"MaxResults": 1.5}), 400, "InvalidMaxResultsException")
+	// A member the reference names no exception for keeps the common validation error.
+	for _, input := range []map[string]any{{"NextToken": 5}, {"MaxResults": 10, "StartTime": "soon"}, {"EventCategory": "insight", "Bogus": 1},
+		{"LookupAttributes": []any{map[string]any{"AttributeKey": "EventName", "AttributeValue": "a"}}, "EndTime": "later"}} {
+		if r := h.json1("cloudtrail", "LookupEvents", input); r.status != 400 || strings.HasPrefix(r.code(), "Invalid") {
+			t.Fatalf("%v: %d %s", input, r.status, r.raw)
+		}
+	}
 	if got := lookup(h, map[string]any{"EventCategory": "insight"}); len(got) != 0 {
 		t.Fatalf("insight lookup returned management events: %s", eventNames(got))
 	}
@@ -309,25 +320,55 @@ func TestCloudTrailLookupTimeRangeAndRetentionFollowTheEngineClock(t *testing.T)
 	if inside != 2 {
 		t.Fatalf("%d of the four events are inside the window, want 2: %s", inside, r.raw)
 	}
-	// That lookup stored its own event and removed the expired rows.
-	var oldest int64
-	if err := h.db.QueryRow("SELECT min(event_s) FROM aws_cloudtrail_events").Scan(&oldest); err != nil {
-		t.Fatal(err)
+	// Expired rows are removed by the periodic pruning, not by every request.
+	expired := func() int {
+		t.Helper()
+		var n int
+		if err := h.db.QueryRow("SELECT count(*) FROM aws_cloudtrail_events WHERE event_s<?", h.now.Add(-cloudTrailRetention).Unix()).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
 	}
-	if oldest != h.now.Add(-cloudTrailRetention).Unix() && oldest != start.Truncate(time.Second).Unix()+2 {
-		t.Fatalf("oldest stored second %d", oldest)
+	if expired() != 2 || eventRows(t, h.db) != stored+1 {
+		t.Fatalf("one request pruned the history: %d expired rows of %d", expired(), eventRows(t, h.db))
 	}
-	if eventRows(t, h.db) >= stored+1 {
-		t.Fatalf("expired events were kept: %d rows", eventRows(t, h.db))
+	requests := 0
+	for ; expired() != 0 && requests < cloudTrailPruneInterval; requests++ {
+		expect(t, trailCall(h, "us-east-1", "TCSIMEXAMPLE", "GetEventSelectors", map[string]any{"TrailName": "none"}), 501, "")
+		expect(t, h.json1("cloudtrail", "ListTrails", map[string]any{}), 200, "")
+	}
+	if expired() != 0 || requests < 2 {
+		t.Fatalf("%d expired rows after %d more requests", expired(), requests)
+	}
+}
+
+func TestCloudTrailRetentionBoundaryIsInclusive(t *testing.T) {
+	h := newTrailHarness(t, cloudTrail)
+	start := time.Date(2026, 11, 6, 12, 0, 0, 250_000_000, time.UTC)
+	h.now = start
+	expect(t, h.json1("cloudtrail", "ListTrails", map[string]any{}), 200, "")
+	listed := func() int {
+		t.Helper()
+		n := 0
+		for _, event := range lookup(h, map[string]any{}) {
+			if event["EventName"] == "ListTrails" {
+				n++
+			}
+		}
+		return n
 	}
 	// An event exactly 90 days old is still returned; a second later it is not.
-	h.now = start.Truncate(time.Second).Add(2*time.Second + cloudTrailRetention)
-	if got := count(map[string]any{}); got != 2 {
-		t.Fatalf("at the boundary %d events, want 2", got)
+	h.now = start.Truncate(time.Second).Add(cloudTrailRetention)
+	if got := listed(); got != 1 {
+		t.Fatalf("at the boundary %d events, want 1", got)
 	}
-	// Well past a second window nothing of the first period is left.
+	h.now = h.now.Add(time.Second)
+	if got := listed(); got != 0 {
+		t.Fatalf("one second past the boundary %d events", got)
+	}
+	// Well past a second and third window nothing of the first period is left.
 	h.now = h.now.Add(3 * cloudTrailRetention)
-	if got := count(map[string]any{}); got != 0 {
+	if got := listed(); got != 0 {
 		t.Fatalf("after three more periods %d events", got)
 	}
 }
@@ -415,20 +456,70 @@ func TestCloudTrailEventsAreIsolatedByRegionAndBounded(t *testing.T) {
 		t.Fatalf("us-east-1 %v", virginia)
 	}
 
-	// The per-Region bound removes the oldest events of that Region only.
+	// The per-Region bound is enforced every cloudTrailPruneInterval stored
+	// events of that Region and removes its oldest events only.
 	inject(t, h.db, fmt.Sprintf(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<%d)
 		INSERT INTO aws_cloudtrail_events(region,event_id,event_s,source,name,read_only,username,access_key,record)
 		SELECT 'us-east-1','bulk-'||i,%d,'cloudtrail.amazonaws.com','ListTrails','true','simulator-admin','','{}' FROM n`, cloudTrailEventLimit, h.now.Unix()))
-	expect(t, h.json1("cloudtrail", "ListTrails", map[string]any{}), 200, "")
-	var east, tokyoRows, old int
-	if err := h.db.QueryRow(`SELECT (SELECT count(*) FROM aws_cloudtrail_events WHERE region='us-east-1'),
-		(SELECT count(*) FROM aws_cloudtrail_events WHERE region='ap-northeast-1'),
-		(SELECT count(*) FROM aws_cloudtrail_events WHERE name IN ('ListAccelerators','LookupEvents') AND region='us-east-1' OR event_id IN ('bulk-1','bulk-2'))`).Scan(&east, &tokyoRows, &old); err != nil {
-		t.Fatal(err)
+	counts := func() (east, tokyoRows, old int) {
+		t.Helper()
+		if err := h.db.QueryRow(`SELECT (SELECT count(*) FROM aws_cloudtrail_events WHERE region='us-east-1'),
+			(SELECT count(*) FROM aws_cloudtrail_events WHERE region='ap-northeast-1'),
+			(SELECT count(*) FROM aws_cloudtrail_events WHERE name IN ('ListAccelerators','LookupEvents') AND region='us-east-1' OR event_id='bulk-1')`).Scan(&east, &tokyoRows, &old); err != nil {
+			t.Fatal(err)
+		}
+		return
 	}
-	// Before the last request us-east-1 held 2 + limit events; the oldest three go.
-	if east != cloudTrailEventLimit || tokyoRows != 2 || old != 1 {
+	// This engine has stored two us-east-1 events so far; the next 253 only insert.
+	for i := 0; i < cloudTrailPruneInterval-3; i++ {
+		expect(t, h.json1("cloudtrail", "ListTrails", map[string]any{}), 200, "")
+	}
+	if east, _, old := counts(); east != cloudTrailEventLimit+cloudTrailPruneInterval-1 || old != 3 {
+		t.Fatalf("pruned before the interval: us-east-1 %d, oldest kept %d", east, old)
+	}
+	expect(t, h.json1("cloudtrail", "ListTrails", map[string]any{}), 200, "")
+	if east, tokyoRows, old := counts(); east != cloudTrailEventLimit || tokyoRows != 2 || old != 0 {
 		t.Fatalf("us-east-1 %d, ap-northeast-1 %d, oldest kept %d", east, tokyoRows, old)
+	}
+	var newest string
+	if err := h.db.QueryRow("SELECT name FROM aws_cloudtrail_events WHERE region='us-east-1' ORDER BY seq DESC LIMIT 1").Scan(&newest); err != nil || newest != "ListTrails" {
+		t.Fatalf("newest %q %v", newest, err)
+	}
+}
+
+// The pruning statements must be answered from indexes: a plan that sorts or
+// scans the history would make every pruning cost grow with its size.
+func TestCloudTrailPruningUsesIndexes(t *testing.T) {
+	h := newTrailHarness(t, cloudTrail)
+	plan := func(statement string, args ...any) string {
+		t.Helper()
+		rows, err := h.db.Query("EXPLAIN QUERY PLAN "+statement, args...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		var out []string
+		for rows.Next() {
+			var id, parent, unused int
+			var detail string
+			if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
+				t.Fatal(err)
+			}
+			out = append(out, detail)
+		}
+		return strings.Join(out, "; ")
+	}
+	bound := plan(cloudTrailPruneBound, "us-east-1", "us-east-1", cloudTrailEventLimit)
+	if strings.Contains(bound, "TEMP B-TREE") || strings.Contains(bound, "SCAN") || strings.Count(bound, "aws_cloudtrail_events_bound") != 2 {
+		t.Fatalf("bound pruning plan: %s", bound)
+	}
+	expired := plan(cloudTrailPruneExpired, "us-east-1", 0)
+	if strings.Contains(expired, "TEMP B-TREE") || strings.Contains(expired, "SCAN") || !strings.Contains(expired, "USING") {
+		t.Fatalf("retention pruning plan: %s", expired)
+	}
+	insert := plan(cloudTrailInsert, "us-east-1", "id", 0, "s", "n", "true", "u", "", "{}")
+	if strings.Contains(insert, "SCAN") || strings.Contains(insert, "SEARCH") {
+		t.Fatalf("insert plan reads the history: %s", insert)
 	}
 }
 
@@ -717,13 +808,21 @@ func TestCloudTrailEventOutcomeComesFromEveryErrorWriter(t *testing.T) {
 	writer.Header().Set("X-Amzn-ErrorType", "SpecificException")
 	writer.WriteHeader(http.StatusConflict)
 	done()
+	// A long message from the common error writer is clipped to 1 KB.
+	long, end := h.engine.audited(httptest.NewRecorder(), request, h.binding("cloudtrail"), &Op{Name: "DeleteTrail", Kind: Delete}, "us-east-1", "simulator-admin")
+	writeError(long, h.binding("cloudtrail").model, "TrailNotFoundException", 400, strings.Repeat("m", 3000))
+	end()
+	var clipped string
+	if err := h.db.QueryRow("SELECT json_extract(record,'$.errorMessage') FROM aws_cloudtrail_events WHERE name='DeleteTrail'").Scan(&clipped); err != nil || clipped != strings.Repeat("m", 1024) {
+		t.Fatalf("stored message has %d bytes, %v", len(clipped), err)
+	}
 	// A handler that ends without writing a status is recorded as a success.
 	silent, finish := h.engine.audited(httptest.NewRecorder(), request, h.binding("cloudtrail"), &Op{Name: "ListTrails", Kind: List}, "us-east-1", "simulator-admin")
 	_ = silent
 	finish()
 	events = lookup(h, map[string]any{})
-	specific, quiet := str(events[1]["CloudTrailEvent"]), str(events[0]["CloudTrailEvent"])
-	if eventNames(events) != "ListTrails,GetTrail,LookupEvents,DescribeDBSubnetGroups" || !strings.Contains(specific, `"errorCode":"SpecificException"`) || strings.Contains(specific, "errorMessage") || strings.Contains(quiet, "errorCode") {
+	specific, quiet := str(events[2]["CloudTrailEvent"]), str(events[0]["CloudTrailEvent"])
+	if eventNames(events) != "ListTrails,DeleteTrail,GetTrail,LookupEvents,DescribeDBSubnetGroups" || !strings.Contains(specific, `"errorCode":"SpecificException"`) || strings.Contains(specific, "errorMessage") || strings.Contains(quiet, "errorCode") {
 		t.Fatalf("events %v", events)
 	}
 }

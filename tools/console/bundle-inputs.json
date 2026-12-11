@@ -12127,7 +12127,7 @@
       "format": "esm"
     },
     "src/cloudtrail-events.mjs": {
-      "bytes": 7341,
+      "bytes": 7433,
       "imports": [],
       "format": "esm"
     },
@@ -45206,7 +45206,7 @@
           "bytesInOutput": 5773
         },
         "src/cloudtrail-events.mjs": {
-          "bytesInOutput": 3947
+          "bytesInOutput": 3959
         },
         "src/cloudtrail-trails.mjs": {
           "bytesInOutput": 5221
@@ -47306,7 +47306,7 @@
           "bytesInOutput": 10104
         }
       },
-      "bytes": 3707339
+      "bytes": 3707351
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

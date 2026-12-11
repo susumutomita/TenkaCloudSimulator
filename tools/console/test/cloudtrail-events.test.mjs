@@ -110,6 +110,17 @@ test('event history drops a slower earlier lookup and keeps its own error', asyn
   const failing = cloudTrailEventHistory({lookup:async () => { throw new Error('AccessDeniedException: no'); }});
   await failing.search({});
   assert.deepEqual([failing.state().error, failing.state().events, failing.state().busy], ['AccessDeniedException: no', null, false]);
+  // While a new lookup or page is loading, the previous rows are not shown.
+  const pending = deferred();
+  const replies = [Promise.resolve({events:['first'], next:'n'}), pending.promise];
+  const clearing = cloudTrailEventHistory({lookup:() => replies.shift()});
+  await clearing.search({key:'EventName', value:'A'});
+  assert.deepEqual(clearing.state().events, ['first']);
+  const paging = clearing.next();
+  assert.deepEqual([clearing.state().events, clearing.state().busy], [null, true]);
+  pending.resolve({events:['second']});
+  await paging;
+  assert.deepEqual([clearing.state().events, clearing.state().page], [['second'], 1]);
   // A late failure of an aborted lookup does not replace newer rows.
   const late = deferred(), good = deferred();
   const queue = [late.promise, good.promise];

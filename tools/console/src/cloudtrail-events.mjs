@@ -82,7 +82,8 @@ export function cloudTrailEventHistory(client, onChange = () => {}) {
     active?.abort();
     const current = new AbortController();
     active = current;
-    set({busy:true, error:''});
+    // Rows of the previous lookup or page are not shown while this one loads.
+    set({busy:true, error:'', events:null});
     try {
       const result = await client.lookup(filter, tokens[page], current.signal);
       if (active !== current) return;

@@ -114,6 +114,9 @@ type Engine struct {
 	// cloudTrailEvents is set when AWS CloudTrail is bound and the composition
 	// asks for its event history: every executed catalog request then stores one event.
 	cloudTrailEvents bool
+	// cloudTrailStored counts, per Region, the events stored since the last pruning.
+	cloudTrailMu     sync.Mutex
+	cloudTrailStored map[string]int
 }
 
 // New validates every reviewed specification against its embedded official
@@ -697,6 +700,9 @@ func (e *Engine) run(w http.ResponseWriter, r *http.Request, b *binding, op *Op,
 			d.requiredErrors = gitRequiredErrors
 		}
 		decoded, err := d.decode(official.Input, raw, official.Input, 0)
+		if err != nil && b.spec.Model == "cloudtrail" && op.Name == "LookupEvents" {
+			err = cloudTrailLookupFault(raw, err)
+		}
 		if err != nil {
 			e.fail(w, b, op, err)
 			return

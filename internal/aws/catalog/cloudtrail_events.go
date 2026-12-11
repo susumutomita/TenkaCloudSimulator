@@ -22,13 +22,16 @@ const cloudTrailSchema = `CREATE TABLE IF NOT EXISTS aws_cloudtrail_events(
  seq INTEGER PRIMARY KEY AUTOINCREMENT, region TEXT NOT NULL, event_id TEXT NOT NULL UNIQUE,
  event_s INTEGER NOT NULL, source TEXT NOT NULL, name TEXT NOT NULL, read_only TEXT NOT NULL,
  username TEXT NOT NULL, access_key TEXT NOT NULL, record TEXT NOT NULL);
-CREATE INDEX IF NOT EXISTS aws_cloudtrail_events_time ON aws_cloudtrail_events(region, event_s, seq);`
+CREATE INDEX IF NOT EXISTS aws_cloudtrail_events_time ON aws_cloudtrail_events(region, event_s, seq);
+CREATE INDEX IF NOT EXISTS aws_cloudtrail_events_bound ON aws_cloudtrail_events(region, seq);`
 
 const (
 	// cloudTrailRetention is the documented event history window.
 	cloudTrailRetention = 90 * 24 * time.Hour
 	// cloudTrailEventLimit is a simulator bound on stored events per Region.
 	cloudTrailEventLimit = 10000
+	// cloudTrailPruneInterval is how many events a Region stores between prunings.
+	cloudTrailPruneInterval = 256
 	// cloudTrailFieldLimit is the documented 1 KB bound of userAgent, errorCode and errorMessage.
 	cloudTrailFieldLimit = 1024
 	cloudTrailPageSize   = 50
@@ -169,26 +172,87 @@ func (a *auditWriter) finish() {
 	raw, _ := json.Marshal(record)
 	// The request may already be cancelled; the event of an executed request is still kept.
 	ctx := context.WithoutCancel(a.r.Context())
+	args := []any{region, eventID, now.Unix(), source, a.op.Name, strconv.FormatBool(readOnly), a.principal, accessKey, string(raw)}
+	if !e.cloudTrailPruneDue(region) {
+		// The usual case: one indexed insert, whatever the size of the history.
+		_, _ = e.store.db.ExecContext(ctx, cloudTrailInsert, args...)
+		return
+	}
 	tx, err := e.store.db.BeginTx(ctx, nil)
 	if err != nil {
 		return
 	}
 	defer tx.Rollback()
-	if _, err = tx.ExecContext(ctx, `INSERT INTO aws_cloudtrail_events(region,event_id,event_s,source,name,read_only,username,access_key,record)
-		VALUES(?,?,?,?,?,?,?,?,?)`, region, eventID, now.Unix(), source, a.op.Name, strconv.FormatBool(readOnly), a.principal, accessKey, string(raw)); err != nil {
+	if _, err = tx.ExecContext(ctx, cloudTrailInsert, args...); err != nil {
 		return
 	}
 	// Remove what no lookup can return any more: events past the retention
 	// window and events beyond the per-Region bound, oldest first.
-	if _, err = tx.ExecContext(ctx, "DELETE FROM aws_cloudtrail_events WHERE region=? AND event_s<?", region, now.Add(-cloudTrailRetention).Unix()); err != nil {
+	if _, err = tx.ExecContext(ctx, cloudTrailPruneExpired, region, now.Add(-cloudTrailRetention).Unix()); err != nil {
 		return
 	}
-	if _, err = tx.ExecContext(ctx, `DELETE FROM aws_cloudtrail_events WHERE region=? AND seq<=
-		(SELECT seq FROM aws_cloudtrail_events WHERE region=? ORDER BY seq DESC LIMIT 1 OFFSET ?)`, region, region, cloudTrailEventLimit); err != nil {
+	if _, err = tx.ExecContext(ctx, cloudTrailPruneBound, region, region, cloudTrailEventLimit); err != nil {
 		return
 	}
 	_ = tx.Commit()
 }
+
+const (
+	cloudTrailInsert = `INSERT INTO aws_cloudtrail_events(region,event_id,event_s,source,name,read_only,username,access_key,record)
+		VALUES(?,?,?,?,?,?,?,?,?)`
+	cloudTrailPruneExpired = "DELETE FROM aws_cloudtrail_events WHERE region=? AND event_s<?"
+	// The subquery walks the (region, seq) index backwards to the first event beyond the bound.
+	cloudTrailPruneBound = `DELETE FROM aws_cloudtrail_events WHERE region=? AND seq<=
+		(SELECT seq FROM aws_cloudtrail_events WHERE region=? ORDER BY seq DESC LIMIT 1 OFFSET ?)`
+)
+
+// cloudTrailPruneDue counts the events stored in a Region since the last
+// pruning by this process and reports every cloudTrailPruneInterval-th one.
+func (e *Engine) cloudTrailPruneDue(region string) bool {
+	e.cloudTrailMu.Lock()
+	defer e.cloudTrailMu.Unlock()
+	if e.cloudTrailStored == nil {
+		e.cloudTrailStored = map[string]int{}
+	}
+	e.cloudTrailStored[region]++
+	if e.cloudTrailStored[region] < cloudTrailPruneInterval {
+		return false
+	}
+	e.cloudTrailStored[region] = 0
+	return true
+}
+
+// cloudTrailLookupFault gives a LookupEvents input the model refuses the
+// exception the API reference names for that member.
+func cloudTrailLookupFault(raw map[string]any, err error) error {
+	var f *fault
+	if !errors.As(err, &f) || f.kind != "validation" || f.code != "" {
+		return err
+	}
+	if value, sent := raw["MaxResults"]; sent {
+		number, _ := value.(json.Number)
+		if n, bad := strconv.ParseInt(string(number), 10, 64); bad != nil || n < 1 || n > cloudTrailPageSize {
+			return &fault{kind: "validation", code: "InvalidMaxResultsException", message: f.message}
+		}
+	}
+	if value, sent := raw["EventCategory"]; sent && value != "insight" {
+		return &fault{kind: "validation", code: "InvalidEventCategoryException", message: f.message}
+	}
+	attributes, _ := raw["LookupAttributes"].([]any)
+	for _, item := range attributes {
+		attribute, _ := item.(map[string]any)
+		key, _ := attribute["AttributeKey"].(string)
+		value, _ := attribute["AttributeValue"].(string)
+		if _, known := cloudTrailLookupKeys[key]; !known || value == "" || len([]rune(value)) > 2000 {
+			return &fault{kind: "validation", code: "InvalidLookupAttributesException", message: f.message}
+		}
+	}
+	return err
+}
+
+// cloudTrailLookupKeys are the values of the model's LookupAttributeKey enum.
+var cloudTrailLookupKeys = map[string]bool{"EventId": true, "EventName": true, "ReadOnly": true, "Username": true,
+	"ResourceType": true, "ResourceName": true, "EventSource": true, "AccessKeyId": true}
 
 // lookupAttributeWeight counts an attribute value as the API reference does:
 // underscore, space, comma and newline count twice toward the 2000 limit.
