@@ -259,10 +259,19 @@ func TestArtifactAuthorizesBeforeItDisclosesAReport(t *testing.T) {
 		}
 	}
 	delete(h.policy.deny, "artifact:GetReportMetadata")
-	// A deny on one report ARN leaves the other report readable.
+	// A deny on one report ARN leaves the other report readable. The denied
+	// caller is answered from the "*" ARN, like a caller of an unknown report.
 	h.policy.deny["artifact:GetReportMetadata arn:aws:artifact:us-east-1::report/report-AAAAAAAAAAAAAAAA:3"] = true
-	expect(t, h.artifactGet("/v1/report/getMetadata?reportId="+artifactReportA), 403, "AccessDeniedException")
+	hidden := h.artifactGet("/v1/report/getMetadata?reportId=" + artifactReportA)
+	if hidden.status != 404 || hidden.code() != "ResourceNotFoundException" || strings.Contains(hidden.raw, "Synthetic") || hidden.header.Get("X-Simulator-IAM-Decision") != "allowed" {
+		t.Fatalf("a report denied at its held version: %d %s %v", hidden.status, hidden.raw, hidden.header)
+	}
+	expect(t, h.artifactGet("/v1/report/getMetadata?reportId="+artifactReportA+"&reportVersion=3"), 403, "AccessDeniedException")
 	expect(t, h.artifactGet("/v1/report/getMetadata?reportId="+artifactReportB), 200, "")
+	if got := calls(); !strings.HasSuffix(got, "report-AAAAAAAAAAAAAAAA:3\nsimulator-admin artifact:GetReportMetadata arn:aws:artifact:us-east-1::report/report-AAAAAAAAAAAAAAAA:*\n"+
+		"simulator-admin artifact:GetReportMetadata arn:aws:artifact:us-east-1::report/report-AAAAAAAAAAAAAAAA:3\nsimulator-admin artifact:GetReportMetadata arn:aws:artifact:us-east-1::report/report-BBBBBBBBBBBBBBBB:1") {
+		t.Fatalf("authorization calls of the hidden read:\n%s", got)
+	}
 	for action, path := range map[string]string{"artifact:ListReports": "/v1/report/list", "artifact:ListCustomerAgreements": "/v1/customer-agreement/list"} {
 		h.policy.deny[action] = true
 		if r := h.artifactGet(path); r.status != 403 || r.code() != "AccessDeniedException" || strings.Contains(r.raw, "ynthetic") {
@@ -287,26 +296,124 @@ func TestArtifactAuthorizesBeforeItDisclosesAReport(t *testing.T) {
 	}
 }
 
-func TestArtifactVersionSpecificDenyMatchesOnlyTheHeldVersion(t *testing.T) {
+// artifactGlob matches an IAM resource pattern with * and ?.
+func artifactGlob(pattern, text string) bool {
+	if pattern == "" {
+		return text == ""
+	}
+	switch pattern[0] {
+	case '*':
+		return artifactGlob(pattern[1:], text) || text != "" && artifactGlob(pattern, text[1:])
+	case '?':
+		return text != "" && artifactGlob(pattern[1:], text[1:])
+	}
+	return text != "" && pattern[0] == text[0] && artifactGlob(pattern[1:], text[1:])
+}
+
+// artifactPolicy evaluates GetReportMetadata statements the way an identity
+// policy does: an explicit deny wins, an allow is needed, patterns are globs.
+func artifactPolicy(t *testing.T, h *harness, allow, deny []string) {
+	t.Helper()
+	const prefix = "arn:aws:artifact:us-east-1::report/"
+	cfg := h.engine.cfg
+	cfg.Authorize = func(_ context.Context, _, action, resource string) (string, error) {
+		if action != "artifact:GetReportMetadata" {
+			return "implicitDeny", nil
+		}
+		for _, pattern := range deny {
+			if artifactGlob(prefix+pattern, resource) {
+				return "explicitDeny", nil
+			}
+		}
+		for _, pattern := range allow {
+			if artifactGlob(prefix+pattern, resource) {
+				return "allowed", nil
+			}
+		}
+		return "implicitDeny", nil
+	}
+	engine, err := New(h.db, cfg, []*Service{artifact})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.engine = engine
+}
+
+// A caller who may not read a report gets one answer for a held report and
+// for a report that is not held, with and without reportVersion.
+func TestArtifactDeniedCallerCannotTellAHeldReportFromAnUnknownOne(t *testing.T) {
+	h := newHarness(t, artifact)
+	file := `{"reports":[` + artifactReportJSON(artifactReportA, 30, "") + `,` + artifactReportJSON(artifactReportB, 30, "") + `,` + artifactReportJSON("report-CCCCCCCCCCCCCCCC", 7, "") + `]}`
+	artifactRestart(t, h, file)
+	const unknown = "report-ZZZZZZZZZZZZZZZZ"
+	answer := func(id, version string) string {
+		t.Helper()
+		path := "/v1/report/getMetadata?reportId=" + id
+		if version != "" {
+			path += "&reportVersion=" + version
+		}
+		r := h.artifactGet(path)
+		if r.status != 200 && strings.Contains(r.raw, "Synthetic") {
+			t.Fatalf("a refused read disclosed the report: %s", r.raw)
+		}
+		return fmt.Sprintf("%d %s %s %s", r.status, r.code(), r.header.Get("X-Simulator-IAM-Decision"), strings.ReplaceAll(r.raw, id, "ID"))
+	}
+	same := func(name, held, missing string, versions ...string) {
+		t.Helper()
+		for _, version := range versions {
+			if a, z := answer(held, version), answer(missing, version); a != z || strings.HasPrefix(a, "200") {
+				t.Errorf("%s, version %q: held %q, unknown %q", name, version, a, z)
+			}
+		}
+	}
+	// An allow whose pattern covers single-digit versions only: version 30 is
+	// not readable, and the caller must not learn that the report is held.
+	artifactPolicy(t, h, []string{artifactReportA + ":?", unknown + ":?"}, nil)
+	same("one-character allow", artifactReportA, unknown, "", "30", "3")
+	if got := answer(artifactReportA, ""); !strings.HasPrefix(got, "404 ResourceNotFoundException allowed") {
+		t.Errorf("one-character allow without a version: %s", got)
+	}
+	// An allow on every version with a deny on the held one.
+	artifactPolicy(t, h, []string{artifactReportA + ":*", unknown + ":*"}, []string{artifactReportA + ":30", unknown + ":30"})
+	same("deny on the held version", artifactReportA, unknown, "", "30", "29")
+	if got := answer(artifactReportA, ""); !strings.HasPrefix(got, "404 ResourceNotFoundException allowed") {
+		t.Errorf("deny on the held version without a version: %s", got)
+	}
+	if got := answer(artifactReportA, "30"); !strings.HasPrefix(got, "403 AccessDeniedException explicitDeny") {
+		t.Errorf("deny on the held version, named: %s", got)
+	}
+	// A third held report that no statement names is refused like an unknown one.
+	same("no statement", artifactReportB, "report-YYYYYYYYYYYYYYYY", "", "30")
+	if got := answer(artifactReportB, ""); !strings.HasPrefix(got, "403 AccessDeniedException implicitDeny") {
+		t.Errorf("no statement: %s", got)
+	}
+	// A deny that covers every version, and no allow at all.
+	artifactPolicy(t, h, []string{"*"}, []string{artifactReportA + ":*", unknown + ":*"})
+	same("deny on every version", artifactReportA, unknown, "", "30")
+	artifactPolicy(t, h, nil, nil)
+	same("no allow", artifactReportA, unknown, "", "30")
+	// The grant itself still works: the held version's ARN, exactly or by pattern.
+	artifactPolicy(t, h, []string{artifactReportA + ":30", "report-CCCCCCCCCCCCCCCC:?"}, nil)
+	for _, read := range [][2]string{{artifactReportA, ""}, {artifactReportA, "30"}, {"report-CCCCCCCCCCCCCCCC", ""}, {"report-CCCCCCCCCCCCCCCC", "7"}} {
+		if got := answer(read[0], read[1]); !strings.HasPrefix(got, "200  allowed") {
+			t.Errorf("an allowed read of %v: %s", read, got)
+		}
+	}
+	// An allow on the "*" ARN alone does not grant a held version that a deny covers.
+	artifactPolicy(t, h, []string{"*"}, []string{artifactReportA + ":3?"})
+	if got := answer(artifactReportA, ""); !strings.HasPrefix(got, "404 ResourceNotFoundException allowed") {
+		t.Errorf("deny by pattern on the held version: %s", got)
+	}
+}
+
+func TestArtifactAuthorizerFailureIsAnInternalErrorWithoutDisclosure(t *testing.T) {
 	h := artifactHarness(t)
-	held := "artifact:GetReportMetadata arn:aws:artifact:us-east-1::report/report-AAAAAAAAAAAAAAAA:3"
-	h.policy.deny[held] = true
-	h.policy.deny["artifact:GetReportMetadata arn:aws:artifact:us-east-1::report/report-ZZZZZZZZZZZZZZZZ:5"] = true
-	h.policy.deny["artifact:GetReportMetadata arn:aws:artifact:us-east-1::report/report-BBBBBBBBBBBBBBBB:7"] = true
-	// The denied version is held: denied with and without reportVersion.
-	expect(t, h.artifactGet("/v1/report/getMetadata?reportId="+artifactReportA), 403, "AccessDeniedException")
-	expect(t, h.artifactGet("/v1/report/getMetadata?reportId="+artifactReportA+"&reportVersion=3"), 403, "AccessDeniedException")
-	// A statement on a version that is not held matches only a request that names it.
-	expect(t, h.artifactGet("/v1/report/getMetadata?reportId=report-ZZZZZZZZZZZZZZZZ"), 404, "ResourceNotFoundException")
-	expect(t, h.artifactGet("/v1/report/getMetadata?reportId=report-ZZZZZZZZZZZZZZZZ&reportVersion=5"), 403, "AccessDeniedException")
-	expect(t, h.artifactGet("/v1/report/getMetadata?reportId="+artifactReportB), 200, "")
-	expect(t, h.artifactGet("/v1/report/getMetadata?reportId="+artifactReportB+"&reportVersion=7"), 403, "AccessDeniedException")
-	// A deny that covers every version answers alike for held and unknown reports.
-	delete(h.policy.deny, held)
-	h.policy.deny["artifact:GetReportMetadata"] = true
-	for _, path := range []string{"/v1/report/getMetadata?reportId=" + artifactReportA, "/v1/report/getMetadata?reportId=report-ZZZZZZZZZZZZZZZZ",
-		"/v1/report/getMetadata?reportId=" + artifactReportA + "&reportVersion=9"} {
-		expect(t, h.artifactGet(path), 403, "AccessDeniedException")
+	h.policy.err = fmt.Errorf("policy store unavailable")
+	for _, path := range []string{"/v1/report/getMetadata?reportId=" + artifactReportA, "/v1/report/getMetadata?reportId=" + artifactReportA + "&reportVersion=3",
+		"/v1/report/getMetadata?reportId=report-ZZZZZZZZZZZZZZZZ", "/v1/report/list", "/v1/customer-agreement/list"} {
+		if r := h.artifactGet(path); r.status != 500 || strings.Contains(r.raw, "ynthetic") || strings.Contains(r.raw, "policy store") {
+			t.Errorf("%s: %d %s", path, r.status, r.raw)
+		}
 	}
 }
 

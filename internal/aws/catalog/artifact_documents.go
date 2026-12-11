@@ -303,11 +303,15 @@ func artifactHandle(q *request) (map[string]any, error) {
 	return projected.(map[string]any), nil
 }
 
-// artifactReport authorizes the report ARN before it answers. Without
-// reportVersion the ARN of the held version is used; a report that is not
-// held is authorized with the version the caller named, or "*". A policy
-// statement that names one version of a report is therefore matched on a
-// versionless read only when that version is held.
+// artifactReport answers a caller who may not read the report the same way
+// whether or not the report is held.
+//
+// With reportVersion the ARN of that version is evaluated, held or not. A
+// read without reportVersion is granted only by a policy that allows the ARN
+// of the held version. A caller without that grant, and every caller of a
+// report that is not held, is answered from the ARN with "*" as the version,
+// which does not depend on what is held: ResourceNotFoundException when the
+// policy allows it, AccessDeniedException otherwise.
 func (q *request) artifactReport(catalog *ArtifactCatalog) (map[string]any, error) {
 	id, _ := q.input["reportId"].(string)
 	requested, versioned := q.input["reportVersion"].(int64)
@@ -317,19 +321,30 @@ func (q *request) artifactReport(catalog *ArtifactCatalog) (map[string]any, erro
 			found = report
 		}
 	}
-	version := "*"
+	missing := &fault{kind: "notfound", code: "ResourceNotFoundException", message: "The simulator holds no report " + id + " at that version."}
+	action := q.b.spec.IAMPrefix + ":" + q.op.action()
 	if versioned {
-		version = strconv.FormatInt(requested, 10)
-	} else if found != nil {
-		version = strconv.FormatInt(found["version"].(int64), 10)
+		if err := q.authorizeAction(action, artifactReportARN(id, strconv.FormatInt(requested, 10))); err != nil {
+			return nil, err
+		}
+		if found == nil || found["version"] != requested {
+			return nil, missing
+		}
+		return map[string]any{"reportDetails": found}, nil
 	}
-	if err := q.authorize(artifactReportARN(id, version)); err != nil {
+	if found != nil {
+		decision, err := q.e.cfg.Authorize(q.ctx, q.principal, action, artifactReportARN(id, strconv.FormatInt(found["version"].(int64), 10)))
+		if err != nil {
+			return nil, err
+		}
+		if decision == "allowed" {
+			return map[string]any{"reportDetails": found}, q.checkDecision(decision)
+		}
+	}
+	if err := q.authorizeAction(action, artifactReportARN(id, "*")); err != nil {
 		return nil, err
 	}
-	if found == nil || versioned && found["version"] != requested {
-		return nil, &fault{kind: "notfound", code: "ResourceNotFoundException", message: "The simulator holds no report " + id + " at that version."}
-	}
-	return map[string]any{"reportDetails": found}, nil
+	return nil, missing
 }
 
 // artifactPage returns one page in file order. A token is bound to the

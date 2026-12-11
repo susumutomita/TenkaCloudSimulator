@@ -9842,21 +9842,21 @@ BASE_INVARIANTS['ArtifactDocumentCatalog'] = {
     'NoSkip',
     'TokenBound',
     'DeniedLearnsNothing',
+    'DetailNeedsAllow',
     'HeldVersionOnly',
-    'CheckedResource',
 }
 REQUIRED_MUTANTS['ArtifactDocumentCatalog'] = {
     'RepeatLastRecordOfPage',
     'SkipFirstRecordOfNextPage',
     'EndListBeforeLastRecord',
     'AcceptTokenOfAnotherFile',
+    'LeaveTokenPositionPastTheFile',
+    'AnswerDeniedOnlyWhenHeld',
+    'ReportMissingBeforeAuthorization',
     'IgnoreExplicitDeny',
     'AcceptImplicitDeny',
-    'ReportMissingBeforeAuthorization',
+    'GrantOnWildcardAllowAlone',
     'ReturnAnotherVersion',
-    'AuthorizeWildcardForHeldReport',
-    'AuthorizeHeldVersionDespiteRequest',
-    'LeaveTokenPositionPastTheFile',
 }
 REQUIRED_SOURCE_SCOPES['ArtifactDocumentCatalog'] = {
     'internal/aws/catalog/artifact_documents.go',

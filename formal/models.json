@@ -55103,17 +55103,17 @@
       "id": "ArtifactDocumentCatalog",
       "model": "formal/ArtifactDocumentCatalog.tla",
       "config": "formal/ArtifactDocumentCatalog.cfg",
-      "bounds": "One operator file of three records, a second file content, pages of one or two records, one outstanding page token, restarts with the same or the other file, and one metadata read of a held or unknown report at no, the held or another version under an allow, an explicit deny or an implicit deny.",
+      "bounds": "One operator file of three records, a second file content, pages of one or two records, one outstanding page token, restarts with the same or the other file, and one metadata read at no, the held or another version, with an allow, an explicit deny or an implicit deny as the policy decision on the ARN of the held version and, independently, on the ARN the request alone determines (the requested version, or * when none was requested).",
       "properties": [
         "TypeOK",
         "NoRepeat",
         "NoSkip",
         "TokenBound",
         "DeniedLearnsNothing",
-        "HeldVersionOnly",
-        "CheckedResource"
+        "DetailNeedsAllow",
+        "HeldVersionOnly"
       ],
-      "limits": "The finite model checks that pages return no record twice and, once a list ends, every record once; that a page token continues only for the file content it was issued for; that a denied metadata read gets the same answer whether or not the report exists; that metadata is returned only for the held version; and which report version is named in the authorized ARN. It abstracts the HTTP wire, the file validation, the customer agreement list (which shares the paging code), the account setting and the console, which native tests, the SDK fixture and the console unit test exercise, and it does not prove the Go implementation.",
+      "limits": "The finite model checks that pages return no record twice and, once a list ends, every record once; that a page token continues only for the file content it was issued for; that under the same pair of policy decisions a caller who does not get the metadata is answered alike for a held report and for one that is not held; that metadata is returned only when the ARN of the held version is allowed; and that it is returned only for the held version. The two decisions are inputs: the model does not evaluate policy statements or resource patterns against ARNs, so it cannot show which statement matches which ARN; the native test with pattern policies does that. It abstracts the HTTP wire, the file validation, the customer agreement list (which shares the paging code), the account setting and the console, which native tests, the SDK fixture and the console unit test exercise, and it does not prove the Go implementation.",
       "source_scope": [
         "internal/aws/catalog/artifact_documents.go",
         "internal/aws/catalog/artifact_documents_test.go",
@@ -55183,72 +55183,6 @@
           "expect_invariant": "TokenBound"
         },
         {
-          "id": "IgnoreExplicitDeny",
-          "edits": [
-            {
-              "old": "answer'=IF d # \"allow\" THEN \"denied\"",
-              "new": "answer'=IF d = \"implicit\" THEN \"denied\"",
-              "count": 1
-            }
-          ],
-          "expect_invariant": "DeniedLearnsNothing"
-        },
-        {
-          "id": "AcceptImplicitDeny",
-          "edits": [
-            {
-              "old": "answer'=IF d # \"allow\" THEN \"denied\"",
-              "new": "answer'=IF d = \"deny\" THEN \"denied\"",
-              "count": 1
-            }
-          ],
-          "expect_invariant": "DeniedLearnsNothing"
-        },
-        {
-          "id": "ReportMissingBeforeAuthorization",
-          "edits": [
-            {
-              "old": "answer'=IF d # \"allow\" THEN \"denied\"",
-              "new": "answer'=IF id # \"unknown\" /\\ d # \"allow\" THEN \"denied\"",
-              "count": 1
-            }
-          ],
-          "expect_invariant": "DeniedLearnsNothing"
-        },
-        {
-          "id": "ReturnAnotherVersion",
-          "edits": [
-            {
-              "old": "ELSE IF id=\"held\" /\\ version \\in {\"none\",\"held\"} THEN \"detail\"",
-              "new": "ELSE IF id=\"held\" /\\ version \\in {\"none\",\"held\",\"other\"} THEN \"detail\"",
-              "count": 1
-            }
-          ],
-          "expect_invariant": "HeldVersionOnly"
-        },
-        {
-          "id": "AuthorizeWildcardForHeldReport",
-          "edits": [
-            {
-              "old": "ELSE IF id=\"held\" THEN \"held\" ELSE \"any\"",
-              "new": "ELSE IF id=\"held\" THEN \"any\" ELSE \"any\"",
-              "count": 1
-            }
-          ],
-          "expect_invariant": "CheckedResource"
-        },
-        {
-          "id": "AuthorizeHeldVersionDespiteRequest",
-          "edits": [
-            {
-              "old": "checked'=IF version # \"none\" THEN version ELSE",
-              "new": "checked'=IF version # \"none\" THEN \"held\" ELSE",
-              "count": 1
-            }
-          ],
-          "expect_invariant": "CheckedResource"
-        },
-        {
           "id": "LeaveTokenPositionPastTheFile",
           "edits": [
             {
@@ -55258,6 +55192,72 @@
             }
           ],
           "expect_invariant": "TypeOK"
+        },
+        {
+          "id": "AnswerDeniedOnlyWhenHeld",
+          "edits": [
+            {
+              "old": "THEN (IF dh=\"allow\" THEN \"detail\" ELSE IF dr=\"allow\" THEN \"notfound\" ELSE \"denied\")",
+              "new": "THEN (IF dh=\"allow\" THEN \"detail\" ELSE \"denied\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedLearnsNothing"
+        },
+        {
+          "id": "ReportMissingBeforeAuthorization",
+          "edits": [
+            {
+              "old": "/\\ missAns'=IF dr=\"allow\" THEN \"notfound\" ELSE \"denied\"",
+              "new": "/\\ missAns'=\"notfound\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedLearnsNothing"
+        },
+        {
+          "id": "IgnoreExplicitDeny",
+          "edits": [
+            {
+              "old": "THEN (IF dh=\"allow\" THEN \"detail\"",
+              "new": "THEN (IF dh # \"implicit\" THEN \"detail\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DetailNeedsAllow"
+        },
+        {
+          "id": "AcceptImplicitDeny",
+          "edits": [
+            {
+              "old": "THEN (IF dh=\"allow\" THEN \"detail\"",
+              "new": "THEN (IF dh # \"deny\" THEN \"detail\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DetailNeedsAllow"
+        },
+        {
+          "id": "GrantOnWildcardAllowAlone",
+          "edits": [
+            {
+              "old": "THEN (IF dh=\"allow\" THEN \"detail\"",
+              "new": "THEN (IF dh=\"allow\" \\/ dr=\"allow\" THEN \"detail\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DetailNeedsAllow"
+        },
+        {
+          "id": "ReturnAnotherVersion",
+          "edits": [
+            {
+              "old": "ELSE IF v \\in {\"held\"} THEN \"detail\"",
+              "new": "ELSE IF v \\in {\"held\",\"other\"} THEN \"detail\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "HeldVersionOnly"
         }
       ]
     }
