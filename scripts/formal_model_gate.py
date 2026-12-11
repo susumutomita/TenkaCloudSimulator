@@ -10480,6 +10480,7 @@ REQUIRED_SOURCE_SCOPES['StorageGatewayAppliance'] = {
     'internal/aws/catalog/storagegateway_faults_test.go',
     'internal/aws/catalog/storagegateway_media.go',
     'internal/aws/catalog/storagegateway_media_test.go',
+    'internal/aws/catalog/storagegateway_review_test.go',
     'internal/aws/catalog/storagegateway_test.go',
     'internal/server/server.go',
     'internal/server/storagegateway_activation.go',

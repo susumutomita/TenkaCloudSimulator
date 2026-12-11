@@ -658,6 +658,10 @@ func sgwCreateShare(q *request) (map[string]any, error) {
 		}
 		count := 0
 		for _, share := range shares {
+			// The quota is "File shares per S3 bucket: 1" in each Region.
+			if share.Region != q.region {
+				continue
+			}
 			if share.Parent == gw.ARN {
 				count++
 			}
