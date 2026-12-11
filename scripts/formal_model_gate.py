@@ -9321,6 +9321,7 @@ REQUIRED_SOURCE_SCOPES['CloudSearchIndex'] = {
     'internal/aws/catalog/semantics.go',
     'test/e2e/catalog_fixtures/cloudsearch.json',
     'test/e2e/cloudsearch_documents.py',
+    'test/e2e/cloudsearch_teams.py',
     'tools/console/src/cloudsearch-domain.jsx',
     'tools/console/src/cloudsearch-domain.mjs',
     'tools/console/src/catalog.jsx',

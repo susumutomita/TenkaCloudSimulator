@@ -17,6 +17,13 @@
       "models": []
     },
     {
+      "path": "scripts/formal_model_gate.py",
+      "sha256": "32f3b4abb7e9846b11b910d9900de22fd2550d853b598433f9532d676826eafd",
+      "disposition": "formal-infrastructure",
+      "reason": "#63: Adds test/e2e/cloudsearch_teams.py to the required source scope of CloudSearchIndex; no invariant, mutant or other model changes.",
+      "models": []
+    },
+    {
       "path": "test/e2e/cloudsearch_teams.py",
       "sha256": "9ed7b0cf7c08e0ee3d44e679984cdf1e229116689b533e5946f75697ebb50a21",
       "disposition": "modeled",
