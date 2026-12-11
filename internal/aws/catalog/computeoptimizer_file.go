@@ -195,6 +195,11 @@ func coWalk(decoder *json.Decoder, depth int) error {
 	if err != nil {
 		return err
 	}
+	if token == nil {
+		// encoding/json leaves a number or string unchanged for null, so a
+		// null sample would read as 0 and a null member as absent.
+		return errors.New("null is not a value of the file; leave an optional member out")
+	}
 	delim, ok := token.(json.Delim)
 	if !ok {
 		return nil

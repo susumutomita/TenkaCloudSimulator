@@ -211,6 +211,10 @@ func TestComputeOptimizerFileIsValidatedWhole(t *testing.T) {
 		"nested too deeply":    {`{"provenance":[[[[[[[[[1]]]]]]]]]}`, "nested too deeply"},
 		"misplaced member":     {`{"provenance":{"source":"s","generatedBy":"g","rank":1},"instanceRecommendations":[]}`, "not valid"},
 		"wrong type":           {strings.Replace(valid, `"rank":1`, `"rank":"1"`, 1), "not valid"},
+		"null sample":          {strings.Replace(valid, `[12.5,40.125,33]`, `[12.5,null,33]`, 1), "null is not a value"},
+		"null only sample":     {strings.Replace(valid, `[12.5,40.125,33]`, `[null]`, 1), "null is not a value"},
+		"null risk":            {strings.Replace(valid, `"performanceRisk":1.5`, `"performanceRisk":null`, 1), "null is not a value"},
+		"null optional member": {strings.Replace(valid, `"instanceName":"web-1"`, `"instanceName":null`, 1), "null is not a value"},
 		"no provenance":        {`{"instanceRecommendations":[]}`, "provenance: source"},
 		"no generatedBy":       {`{"provenance":{"source":"s"},"instanceRecommendations":[]}`, "provenance: generatedBy"},
 		"provenance control":   {`{"provenance":{"source":"a\u0007","generatedBy":"g"},"instanceRecommendations":[]}`, "printable ASCII"},
@@ -249,7 +253,7 @@ func TestComputeOptimizerFileIsValidatedWhole(t *testing.T) {
 		"metric twice": {coDocument(coEntry(coWeb, func(e map[string]any) {
 			e["utilizationSamples"] = []any{map[string]any{"name": "Cpu", "values": []any{1}}, map[string]any{"name": "Cpu", "values": []any{2}}}
 		})), "must name each metric once"},
-		"no values":            {coDocument(coEntry(coWeb, samples())), "needs 1 to 2232 values"},
+		"no values":            {coDocument(coEntry(coWeb, samples([]any{}...))), "needs 1 to 2232 values"},
 		"too many values":      {coDocument(coEntry(coWeb, samples(many...))), "needs 1 to 2232 values"},
 		"negative value":       {coDocument(coEntry(coWeb, samples(5, -0.5))), "must not be negative"},
 		"percentage above 100": {coDocument(coEntry(coWeb, samples(100.5))), "at most 100"},

@@ -218,6 +218,27 @@ test('each section keeps its own error: a list failure, a status failure and a r
   assert.equal(ui.button('Opt out').props.disabled, true);
 });
 
+test('after a failed status read Reload reads the status and the list again, and the write buttons return', async () => {
+  const ui = await panel();
+  await ui.answer('GetEnrollmentStatus', {__type: 'InternalServerException', message: 'status broke'}, 500);
+  await ui.answer('GetEC2InstanceRecommendations', {__type: 'InternalServerException', message: 'list broke'}, 500);
+  assert.equal(ui.status(), null);
+  assert.equal(ui.button('Opt in').props.disabled, true);
+  assert.equal(ui.button('Opt out').props.disabled, true);
+  await ui.click('Reload');
+  assert.deepEqual(ui.pending.map(entry => entry.operation).sort(), ['GetEC2InstanceRecommendations', 'GetEnrollmentStatus']);
+  await ui.answer('GetEnrollmentStatus', {status: 'Inactive'});
+  assert.deepEqual((await ui.answer('GetEC2InstanceRecommendations', optIn, 403)).input, {maxResults: 10});
+  assert.deepEqual(ui.status(), ['Inactive', 'Never']);
+  assert.deepEqual(ui.alerts(), [['info', '', 'This Region is not opted in. Opt in to list its recommendations.']]);
+  assert.equal(ui.button('Opt in').props.disabled, false);
+  // While a write is in flight Reload is disabled too; the write reads both again itself.
+  await ui.click('Opt in');
+  assert.equal(ui.button('Reload').props.disabled, true);
+  await ui.answer('UpdateEnrollmentStatus', {status: 'Active'});
+  assert.equal(ui.button('Reload').props.disabled, false);
+});
+
 test('the answer of a replaced page request that resolves last is dropped', async () => {
   const ui = await panel();
   await ui.answer('GetEnrollmentStatus', {status: 'Active'});

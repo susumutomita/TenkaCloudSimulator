@@ -73,7 +73,10 @@ export default function ComputeOptimizer({region,request}) {
       if(current(listCall,controller)) setListing(false);
     }
   }
-  useEffect(()=>{loadStatus();loadPage(0,[]);},[]);
+  // Reads the stored status and the first page again; the only way out of a
+  // failed GetEnrollmentStatus, after which neither write button can be used.
+  function reload() {loadStatus();loadPage(0,[]);}
+  useEffect(()=>{reload();},[]);
 
   async function update(next) {
     if(writeCall.current) return;
@@ -89,12 +92,13 @@ export default function ComputeOptimizer({region,request}) {
       if(alive.current) setSaving(false);
     }
     // The stored status is read again after a success and after a failure.
-    if(alive.current){loadStatus();loadPage(0,[]);}
+    if(alive.current) reload();
   }
   const active = status?.status==='Active';
   return <Container header={<Header variant="h2" description={t('Recommendations are operator-supplied synthetic data, not AWS findings. The simulator analyzes no resource.','推奨事項はオペレーターが用意した合成データであり、AWS の分析結果ではありません。シミュレーターはリソースを分析しません。')}>{t('Compute Optimizer','Compute Optimizer')}</Header>}>
     <SpaceBetween size="m">
       <Header variant="h3" actions={<SpaceBetween direction="horizontal" size="xs">
+        <Button iconName="refresh" disabled={saving} onClick={reload}>{t('Reload','再読み込み')}</Button>
         <Button disabled={saving||!status||active} onClick={()=>update('Active')}>{t('Opt in','オプトイン')}</Button>
         <Button disabled={saving||!status||!active} onClick={()=>update('Inactive')}>{t('Opt out','オプトアウト')}</Button></SpaceBetween>}>{t('Enrollment in ','登録状況: ')+region}</Header>
       {statusError&&<Alert type="error" header={t('The enrollment status could not be loaded','登録状況を読み込めませんでした')}>{statusError}</Alert>}

@@ -38293,7 +38293,7 @@
       "format": "esm"
     },
     "src/compute-optimizer.jsx": {
-      "bytes": 8271,
+      "bytes": 8550,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -49008,7 +49008,7 @@
           "bytesInOutput": 2491
         },
         "src/compute-optimizer.jsx": {
-          "bytesInOutput": 5770
+          "bytesInOutput": 5892
         },
         "src/compute-optimizer.mjs": {
           "bytesInOutput": 1284
@@ -49524,7 +49524,7 @@
           "bytesInOutput": 10099
         }
       },
-      "bytes": 3950063
+      "bytes": 3950185
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
