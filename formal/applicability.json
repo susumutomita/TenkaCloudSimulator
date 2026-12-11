@@ -11,21 +11,21 @@
     },
     {
       "path": "README.md",
-      "sha256": "3bb8b6a865e10f0e252330fe7615d3fda36daeb36191bf602dea1eb0130f1718",
+      "sha256": "6140e00dc25d286acb47a4e7d27e737bcf8aec038c7050e713e9b905d9041035",
       "disposition": "documentation",
       "reason": "Adds one bullet linking the AWS Fault Injection Service page.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "e7d37082949db0681123fc63693619410abaac5f44f7282bccb949e094501461",
+      "sha256": "972ac3c152a75c63dcd7ddea15dfeb513b65e2a246b0b99195c58af6dc622703",
       "disposition": "documentation",
       "reason": "Regenerated service table: the FIS row lists the experiment operations and the new bounds.",
       "models": []
     },
     {
       "path": "docs/aws-fis.md",
-      "sha256": "8868527bf82cbe4b772d2f908f4b2f44b9a3a0925b7433bc0a76ca4d4d545920",
+      "sha256": "60450e3753c08a09793e8f144d4c544ca9407a24569531d6c61b87821abb762a",
       "disposition": "documentation",
       "reason": "New page: operations, IAM resources, supported actions, states, quotas, limits and sources.",
       "models": []
@@ -999,7 +999,7 @@
     },
     {
       "path": "internal/aws/catalog/fis_experiments.go",
-      "sha256": "cac4ef165c50b1535d56b327fc5c4322cf4b113fb8ea2242d99c4b005c6857f7",
+      "sha256": "6bdea232221a98ec90068f427d8fa4f3c802dd0006bf2740da1127f1a8028630",
       "disposition": "modeled",
       "reason": "New native handlers: StartExperiment, StopExperiment, GetExperiment, ListExperiments, ListExperimentResolvedTargets, the template quotas and the Kinesis fault check.",
       "models": [
@@ -1019,7 +1019,7 @@
     },
     {
       "path": "internal/aws/catalog/fis_experiments_test.go",
-      "sha256": "ffa81fc4b74a11e1ff1579336bd3f46ad5451644a219d6cac0aee5aeecd116f0",
+      "sha256": "f831121b988ce3242d480b231fe94162b777c7edbf9307645361ac56778751d1",
       "disposition": "modeled",
       "reason": "Tests of the experiment workflow, the fault windows, refusals, quotas, IAM, paging, Regions, restart, old rows, damaged rows, storage faults and concurrency.",
       "models": [
@@ -1105,6 +1105,127 @@
             "DataPlaneMatches"
           ],
           "limits": "The finite model checks that a fault window is open exactly while its experiment runs against the stream incarnation it resolved, that stopped, previewed and failed experiments inject nothing, that the active-experiment quota holds and that refused requests change nothing. It abstracts the HTTP wire, SQLite, IAM policy evaluation, multi-action schedules, pagination, retention and the console, which the native tests and the boto3 flows exercise; it is not a proof of the Go code."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/openapi.go",
+      "sha256": "0710544b3a0b19cbac8d6d9cf0e1ad79634c0aab53cb394e05c9340854c5795f",
+      "disposition": "modeled",
+      "reason": "FIS only: the served reference of each REST operation also lists the HTTP statuses of the operation's modeled errors (402 ServiceQuotaExceededException, 409 ConflictException); other services are unchanged.",
+      "models": [
+        {
+          "id": "CatalogResourceLifecycle",
+          "properties": [
+            "TypeOK",
+            "AuthorizationFirst",
+            "ReplayNoDuplicate",
+            "FailureFrame",
+            "PeerFrame",
+            "QuotaBound",
+            "UniqueNames",
+            "FreshIDs",
+            "StaleWriteRejected",
+            "GenerationAdvances",
+            "ChildGuard",
+            "TokenBinding",
+            "TokenOnce"
+          ],
+          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
+        },
+        {
+          "id": "Cloud9Memberships",
+          "properties": [
+            "TypeOK",
+            "Admission",
+            "RefusalFrame",
+            "OwnerIdentity",
+            "DurableIdentity",
+            "Cleanup",
+            "LiveOperations"
+          ],
+          "limits": "Finite abstraction of stored identities, admission, actor decision and atomic commits. Excludes SigV4, IAM policy parsing, wall-clock expiry, SQL, pagination, transport and browser behavior."
+        },
+        {
+          "id": "BedrockFoundationCatalog",
+          "properties": [
+            "AuthorityFirst",
+            "ActionResource",
+            "LocalInventory",
+            "IdentityFields",
+            "ReadOutcome",
+            "NoGeneration"
+          ],
+          "limits": "Checks the admitted identity projection, authorization target, rejection and absence of inference. It abstracts Go decoding, URL/ARN spelling, SQLite guardrails, IAM policy evaluation, process restart, SDK and browser rendering."
+        },
+        {
+          "id": "CloudMapHTTPRegistry",
+          "properties": [
+            "TypeOK",
+            "InvisibleStage",
+            "PeerIdentity",
+            "RegisteredState",
+            "AtomicReceipt",
+            "DiscoveryRevision",
+            "ScopedDiscovery",
+            "ParentDeletion",
+            "DelayedHealth"
+          ],
+          "limits": "Models service membership, namespace/service grants, cancellation, delayed custom health, revision and atomic operation records. SDK serialization, SQL execution, real-time scheduling, IAM parsing, UI and DNS are outside the abstraction."
+        },
+        {
+          "id": "OrganizationsMembership",
+          "properties": [
+            "TypeOK",
+            "RefusalAtomic",
+            "OtherTeamPreserved",
+            "ActualDirectory",
+            "CreationReceipt",
+            "NativeGeneration",
+            "OneCorrectParent",
+            "MembershipHistory",
+            "NoOrphanAttachments"
+          ],
+          "limits": "Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks."
+        },
+        {
+          "id": "OrganizationsSCP",
+          "properties": [
+            "TypeOK",
+            "MemberDecision",
+            "ManagementDecision",
+            "UnknownPrincipalDenied"
+          ],
+          "limits": "The model abstracts per-level policy sets to their combined per-action outcomes. It does not parse JSON, authenticate a principal or enforce other AWS services. Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks."
+        },
+        {
+          "id": "KinesisStreamRecords",
+          "properties": [
+            "TypeOK",
+            "BatchAgreement",
+            "IteratorAgreement",
+            "RestartKeepsPosition",
+            "RetentionAgreement",
+            "ScopedRecordView"
+          ],
+          "limits": "Models per-entry result ordering, typed authorization and transactional commit, correct record bytes, shard-specific iteration, stream deletion/recreation, stable authority on reopen, expiry and retention non-resurrection, and retirement of a mounted read result. MD5 ranges, HMAC, deadlines, numeric timestamps, SQLite storage and faults, SDK and wire schemas, browser settlement, IAM policy evaluation and actual physical quotas are checked separately. The finite write trial covers the prefix admitted at a count limit. A later small entry can still fit a byte budget after a larger entry is refused."
+        },
+        {
+          "id": "WellArchitectedMilestones",
+          "properties": [
+            "TypeOK",
+            "DeniedAtomic",
+            "PeerFrame",
+            "NoForeignRead",
+            "PublishedBeforeAttach",
+            "LiveSelection",
+            "FirstSnapshot",
+            "DistinctMilestones",
+            "CleanReassociation",
+            "Cleanup",
+            "PositiveOperations"
+          ],
+          "limits": "The model represents the successful operation sequence and refused local commits. SQLite constraints, actual IAM, risk expression parsing, concurrent interleavings within a team, paging, exact wire shapes, quotas, and restart require native or external client tests."
         }
       ]
     },
@@ -1833,9 +1954,9 @@
     },
     {
       "path": "internal/aws/catalog/semantics.go",
-      "sha256": "84a6e663eaa2b90c20a1b8b935bc0ce3ed6bd5e8803f1cd4c9a89c25c5812304",
+      "sha256": "08d316b7912cc56bd192942024c370554430f6796055719e8344c0b96b554292",
       "disposition": "modeled",
-      "reason": "FIS only: a template write is also authorized on its action ARNs, and tag operations treat an experiment past its retention as missing.",
+      "reason": "FIS only: a template write is also authorized on its action ARNs and on iam:PassRole for the role it names, and tag operations treat an experiment past its retention as missing.",
       "models": [
         {
           "id": "CatalogResourceLifecycle",
@@ -2614,7 +2735,7 @@
     },
     {
       "path": "internal/aws/catalog/services_ops.go",
-      "sha256": "327a39d09cdfb3ac79a65d437a36d33d8bc6fabf3df01e3685b2e26df1228d65",
+      "sha256": "07c1e447a59b993a9a5d01a074a8acb1ed42dc4af655c8ea7625e7c2f304172b",
       "disposition": "modeled",
       "reason": "FIS specification only: binds the experiment operations, applies the documented template quotas and defaults, and rewrites the bounds.",
       "models": [
@@ -2888,7 +3009,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/fis.json",
-      "sha256": "526e6eacd1530678635eab7c0d6d4dff6ef44c7156d522e1ba6d35e2690df2c9",
+      "sha256": "7966d46568c01baed78f9c95aeb01aaa706b3d2dc15fac6775006833fab760ab",
       "disposition": "presentation",
       "reason": "Regenerated API reference of the FIS service with the five experiment operations.",
       "models": []
