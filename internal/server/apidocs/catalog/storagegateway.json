@@ -1,6 +1,104 @@
 {
  "components": {
   "schemas": {
+   "ActivateGatewayInput": {
+    "additionalProperties": false,
+    "properties": {
+     "ActivationKey": {
+      "maxLength": 50,
+      "minLength": 1,
+      "type": "string"
+     },
+     "GatewayName": {
+      "maxLength": 255,
+      "minLength": 2,
+      "type": "string"
+     },
+     "GatewayRegion": {
+      "maxLength": 25,
+      "minLength": 1,
+      "type": "string"
+     },
+     "GatewayTimezone": {
+      "maxLength": 10,
+      "minLength": 3,
+      "type": "string"
+     },
+     "GatewayType": {
+      "maxLength": 20,
+      "minLength": 2,
+      "type": "string"
+     },
+     "MediumChangerType": {
+      "maxLength": 50,
+      "minLength": 2,
+      "type": "string"
+     },
+     "Tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "type": "array"
+     },
+     "TapeDriveType": {
+      "maxLength": 50,
+      "minLength": 2,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ActivationKey",
+     "GatewayName",
+     "GatewayTimezone",
+     "GatewayRegion"
+    ],
+    "type": "object"
+   },
+   "ActivateGatewayOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "GatewayARN": {
+      "maxLength": 500,
+      "minLength": 50,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "AddCacheInput": {
+    "additionalProperties": false,
+    "properties": {
+     "DiskIds": {
+      "items": {
+       "maxLength": 300,
+       "minLength": 1,
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "GatewayARN": {
+      "maxLength": 500,
+      "minLength": 50,
+      "type": "string"
+     }
+    },
+    "required": [
+     "GatewayARN",
+     "DiskIds"
+    ],
+    "type": "object"
+   },
+   "AddCacheOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "GatewayARN": {
+      "maxLength": 500,
+      "minLength": 50,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "AddTagsToResourceInput": {
     "additionalProperties": false,
     "properties": {
@@ -26,6 +124,284 @@
     "additionalProperties": false,
     "properties": {
      "ResourceARN": {
+      "maxLength": 500,
+      "minLength": 50,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "CacheAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "CacheStaleTimeoutInSeconds": {
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "CachediSCSIVolume": {
+    "additionalProperties": false,
+    "properties": {
+     "CreatedDate": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "KMSKey": {
+      "maxLength": 2048,
+      "minLength": 7,
+      "type": "string"
+     },
+     "SourceSnapshotId": {
+      "type": "string"
+     },
+     "TargetName": {
+      "maxLength": 200,
+      "minLength": 1,
+      "type": "string"
+     },
+     "VolumeARN": {
+      "maxLength": 500,
+      "minLength": 50,
+      "type": "string"
+     },
+     "VolumeAttachmentStatus": {
+      "maxLength": 50,
+      "minLength": 3,
+      "type": "string"
+     },
+     "VolumeId": {
+      "maxLength": 30,
+      "minLength": 12,
+      "type": "string"
+     },
+     "VolumeProgress": {
+      "type": "number"
+     },
+     "VolumeSizeInBytes": {
+      "type": "integer"
+     },
+     "VolumeStatus": {
+      "maxLength": 50,
+      "minLength": 3,
+      "type": "string"
+     },
+     "VolumeType": {
+      "maxLength": 100,
+      "minLength": 3,
+      "type": "string"
+     },
+     "VolumeUsedInBytes": {
+      "type": "integer"
+     },
+     "VolumeiSCSIAttributes": {
+      "$ref": "#/components/schemas/VolumeiSCSIAttributes"
+     }
+    },
+    "type": "object"
+   },
+   "CreateCachediSCSIVolumeInput": {
+    "additionalProperties": false,
+    "properties": {
+     "ClientToken": {
+      "maxLength": 100,
+      "minLength": 5,
+      "type": "string"
+     },
+     "GatewayARN": {
+      "maxLength": 500,
+      "minLength": 50,
+      "type": "string"
+     },
+     "KMSEncrypted": {
+      "type": "boolean"
+     },
+     "KMSKey": {
+      "maxLength": 2048,
+      "minLength": 7,
+      "type": "string"
+     },
+     "NetworkInterfaceId": {
+      "type": "string"
+     },
+     "SnapshotId": {
+      "type": "string"
+     },
+     "SourceVolumeARN": {
+      "maxLength": 500,
+      "minLength": 50,
+      "type": "string"
+     },
+     "Tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "type": "array"
+     },
+     "TargetName": {
+      "maxLength": 200,
+      "minLength": 1,
+      "type": "string"
+     },
+     "VolumeSizeInBytes": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "GatewayARN",
+     "VolumeSizeInBytes",
+     "TargetName",
+     "NetworkInterfaceId",
+     "ClientToken"
+    ],
+    "type": "object"
+   },
+   "CreateCachediSCSIVolumeOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "TargetARN": {
+      "maxLength": 800,
+      "minLength": 50,
+      "type": "string"
+     },
+     "VolumeARN": {
+      "maxLength": 500,
+      "minLength": 50,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "CreateNFSFileShareInput": {
+    "additionalProperties": false,
+    "properties": {
+     "AuditDestinationARN": {
+      "maxLength": 1024,
+      "type": "string"
+     },
+     "BucketRegion": {
+      "maxLength": 25,
+      "minLength": 1,
+      "type": "string"
+     },
+     "CacheAttributes": {
+      "$ref": "#/components/schemas/CacheAttributes"
+     },
+     "ClientList": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 100,
+      "minItems": 1,
+      "type": "array"
+     },
+     "ClientToken": {
+      "maxLength": 100,
+      "minLength": 5,
+      "type": "string"
+     },
+     "DefaultStorageClass": {
+      "maxLength": 50,
+      "minLength": 5,
+      "type": "string"
+     },
+     "EncryptionType": {
+      "enum": [
+       "SseS3",
+       "SseKms",
+       "DsseKms"
+      ],
+      "type": "string"
+     },
+     "FileShareName": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "GatewayARN": {
+      "maxLength": 500,
+      "minLength": 50,
+      "type": "string"
+     },
+     "GuessMIMETypeEnabled": {
+      "type": "boolean"
+     },
+     "KMSEncrypted": {
+      "type": "boolean"
+     },
+     "KMSKey": {
+      "maxLength": 2048,
+      "minLength": 7,
+      "type": "string"
+     },
+     "LocationARN": {
+      "maxLength": 1400,
+      "minLength": 16,
+      "type": "string"
+     },
+     "NFSFileShareDefaults": {
+      "$ref": "#/components/schemas/NFSFileShareDefaults"
+     },
+     "NotificationPolicy": {
+      "maxLength": 100,
+      "minLength": 2,
+      "type": "string"
+     },
+     "ObjectACL": {
+      "enum": [
+       "private",
+       "public-read",
+       "public-read-write",
+       "authenticated-read",
+       "bucket-owner-read",
+       "bucket-owner-full-control",
+       "aws-exec-read"
+      ],
+      "type": "string"
+     },
+     "ReadOnly": {
+      "type": "boolean"
+     },
+     "RequesterPays": {
+      "type": "boolean"
+     },
+     "Role": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     },
+     "Squash": {
+      "maxLength": 15,
+      "minLength": 5,
+      "type": "string"
+     },
+     "Tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "type": "array"
+     },
+     "VPCEndpointDNSName": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ClientToken",
+     "GatewayARN",
+     "Role",
+     "LocationARN"
+    ],
+    "type": "object"
+   },
+   "CreateNFSFileShareOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "FileShareARN": {
       "maxLength": 500,
       "minLength": 50,
       "type": "string"
@@ -85,6 +461,222 @@
     },
     "type": "object"
    },
+   "CreateTapeWithBarcodeInput": {
+    "additionalProperties": false,
+    "properties": {
+     "GatewayARN": {
+      "maxLength": 500,
+      "minLength": 50,
+      "type": "string"
+     },
+     "KMSEncrypted": {
+      "type": "boolean"
+     },
+     "KMSKey": {
+      "maxLength": 2048,
+      "minLength": 7,
+      "type": "string"
+     },
+     "PoolId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "type": "array"
+     },
+     "TapeBarcode": {
+      "maxLength": 16,
+      "minLength": 5,
+      "type": "string"
+     },
+     "TapeSizeInBytes": {
+      "type": "integer"
+     },
+     "Worm": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "GatewayARN",
+     "TapeSizeInBytes",
+     "TapeBarcode"
+    ],
+    "type": "object"
+   },
+   "CreateTapeWithBarcodeOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "TapeARN": {
+      "maxLength": 500,
+      "minLength": 50,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "CreateTapesInput": {
+    "additionalProperties": false,
+    "properties": {
+     "ClientToken": {
+      "maxLength": 100,
+      "minLength": 5,
+      "type": "string"
+     },
+     "GatewayARN": {
+      "maxLength": 500,
+      "minLength": 50,
+      "type": "string"
+     },
+     "KMSEncrypted": {
+      "type": "boolean"
+     },
+     "KMSKey": {
+      "maxLength": 2048,
+      "minLength": 7,
+      "type": "string"
+     },
+     "NumTapesToCreate": {
+      "maximum": 10,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "PoolId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "type": "array"
+     },
+     "TapeBarcodePrefix": {
+      "maxLength": 4,
+      "minLength": 1,
+      "type": "string"
+     },
+     "TapeSizeInBytes": {
+      "type": "integer"
+     },
+     "Worm": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "GatewayARN",
+     "TapeSizeInBytes",
+     "ClientToken",
+     "NumTapesToCreate",
+     "TapeBarcodePrefix"
+    ],
+    "type": "object"
+   },
+   "CreateTapesOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "TapeARNs": {
+      "items": {
+       "maxLength": 500,
+       "minLength": 50,
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "DeleteFileShareInput": {
+    "additionalProperties": false,
+    "properties": {
+     "FileShareARN": {
+      "maxLength": 500,
+      "minLength": 50,
+      "type": "string"
+     },
+     "ForceDelete": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "FileShareARN"
+    ],
+    "type": "object"
+   },
+   "DeleteFileShareOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "FileShareARN": {
+      "maxLength": 500,
+      "minLength": 50,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "DeleteGatewayInput": {
+    "additionalProperties": false,
+    "properties": {
+     "GatewayARN": {
+      "maxLength": 500,
+      "minLength": 50,
+      "type": "string"
+     }
+    },
+    "required": [
+     "GatewayARN"
+    ],
+    "type": "object"
+   },
+   "DeleteGatewayOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "GatewayARN": {
+      "maxLength": 500,
+      "minLength": 50,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "DeleteTapeInput": {
+    "additionalProperties": false,
+    "properties": {
+     "BypassGovernanceRetention": {
+      "type": "boolean"
+     },
+     "GatewayARN": {
+      "maxLength": 500,
+      "minLength": 50,
+      "type": "string"
+     },
+     "TapeARN": {
+      "maxLength": 500,
+      "minLength": 50,
+      "type": "string"
+     }
+    },
+    "required": [
+     "GatewayARN",
+     "TapeARN"
+    ],
+    "type": "object"
+   },
+   "DeleteTapeOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "TapeARN": {
+      "maxLength": 500,
+      "minLength": 50,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "DeleteTapePoolInput": {
     "additionalProperties": false,
     "properties": {
@@ -103,6 +695,513 @@
     "additionalProperties": false,
     "properties": {
      "PoolARN": {
+      "maxLength": 500,
+      "minLength": 50,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "DeleteVolumeInput": {
+    "additionalProperties": false,
+    "properties": {
+     "VolumeARN": {
+      "maxLength": 500,
+      "minLength": 50,
+      "type": "string"
+     }
+    },
+    "required": [
+     "VolumeARN"
+    ],
+    "type": "object"
+   },
+   "DeleteVolumeOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "VolumeARN": {
+      "maxLength": 500,
+      "minLength": 50,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "DescribeCachediSCSIVolumesInput": {
+    "additionalProperties": false,
+    "properties": {
+     "VolumeARNs": {
+      "items": {
+       "maxLength": 500,
+       "minLength": 50,
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "VolumeARNs"
+    ],
+    "type": "object"
+   },
+   "DescribeCachediSCSIVolumesOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "CachediSCSIVolumes": {
+      "items": {
+       "$ref": "#/components/schemas/CachediSCSIVolume"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "DescribeGatewayInformationInput": {
+    "additionalProperties": false,
+    "properties": {
+     "GatewayARN": {
+      "maxLength": 500,
+      "minLength": 50,
+      "type": "string"
+     }
+    },
+    "required": [
+     "GatewayARN"
+    ],
+    "type": "object"
+   },
+   "DescribeGatewayInformationOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "CloudWatchLogGroupARN": {
+      "maxLength": 562,
+      "type": "string"
+     },
+     "DeprecationDate": {
+      "maxLength": 25,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Ec2InstanceId": {
+      "type": "string"
+     },
+     "Ec2InstanceRegion": {
+      "type": "string"
+     },
+     "EndpointType": {
+      "maxLength": 8,
+      "minLength": 4,
+      "type": "string"
+     },
+     "GatewayARN": {
+      "maxLength": 500,
+      "minLength": 50,
+      "type": "string"
+     },
+     "GatewayCapacity": {
+      "enum": [
+       "Small",
+       "Medium",
+       "Large"
+      ],
+      "type": "string"
+     },
+     "GatewayId": {
+      "maxLength": 30,
+      "minLength": 12,
+      "type": "string"
+     },
+     "GatewayName": {
+      "type": "string"
+     },
+     "GatewayNetworkInterfaces": {
+      "items": {
+       "$ref": "#/components/schemas/NetworkInterface"
+      },
+      "type": "array"
+     },
+     "GatewayState": {
+      "maxLength": 25,
+      "minLength": 2,
+      "type": "string"
+     },
+     "GatewayTimezone": {
+      "maxLength": 10,
+      "minLength": 3,
+      "type": "string"
+     },
+     "GatewayType": {
+      "maxLength": 20,
+      "minLength": 2,
+      "type": "string"
+     },
+     "HostEnvironment": {
+      "enum": [
+       "VMWARE",
+       "HYPER-V",
+       "EC2",
+       "KVM",
+       "OTHER",
+       "SNOWBALL"
+      ],
+      "type": "string"
+     },
+     "HostEnvironmentId": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "LastSoftwareUpdate": {
+      "maxLength": 25,
+      "minLength": 1,
+      "type": "string"
+     },
+     "NextUpdateAvailabilityDate": {
+      "maxLength": 25,
+      "minLength": 1,
+      "type": "string"
+     },
+     "SoftwareUpdatesEndDate": {
+      "maxLength": 25,
+      "minLength": 1,
+      "type": "string"
+     },
+     "SoftwareVersion": {
+      "type": "string"
+     },
+     "SupportedGatewayCapacities": {
+      "items": {
+       "enum": [
+        "Small",
+        "Medium",
+        "Large"
+       ],
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "Tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "type": "array"
+     },
+     "VPCEndpoint": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "DescribeNFSFileSharesInput": {
+    "additionalProperties": false,
+    "properties": {
+     "FileShareARNList": {
+      "items": {
+       "maxLength": 500,
+       "minLength": 50,
+       "type": "string"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "required": [
+     "FileShareARNList"
+    ],
+    "type": "object"
+   },
+   "DescribeNFSFileSharesOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "NFSFileShareInfoList": {
+      "items": {
+       "$ref": "#/components/schemas/NFSFileShareInfo"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "DescribeTapesInput": {
+    "additionalProperties": false,
+    "properties": {
+     "GatewayARN": {
+      "maxLength": 500,
+      "minLength": 50,
+      "type": "string"
+     },
+     "Limit": {
+      "minimum": 1,
+      "type": "integer"
+     },
+     "Marker": {
+      "maxLength": 2000,
+      "minLength": 1,
+      "type": "string"
+     },
+     "TapeARNs": {
+      "items": {
+       "maxLength": 500,
+       "minLength": 50,
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "GatewayARN"
+    ],
+    "type": "object"
+   },
+   "DescribeTapesOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "Marker": {
+      "maxLength": 2000,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Tapes": {
+      "items": {
+       "$ref": "#/components/schemas/Tape"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "Disk": {
+    "additionalProperties": false,
+    "properties": {
+     "DiskAllocationResource": {
+      "type": "string"
+     },
+     "DiskAllocationType": {
+      "maxLength": 100,
+      "minLength": 3,
+      "type": "string"
+     },
+     "DiskAttributeList": {
+      "items": {
+       "maxLength": 64,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 10,
+      "minItems": 0,
+      "type": "array"
+     },
+     "DiskId": {
+      "maxLength": 300,
+      "minLength": 1,
+      "type": "string"
+     },
+     "DiskNode": {
+      "type": "string"
+     },
+     "DiskPath": {
+      "type": "string"
+     },
+     "DiskSizeInBytes": {
+      "type": "integer"
+     },
+     "DiskStatus": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "FileShareInfo": {
+    "additionalProperties": false,
+    "properties": {
+     "FileShareARN": {
+      "maxLength": 500,
+      "minLength": 50,
+      "type": "string"
+     },
+     "FileShareId": {
+      "maxLength": 30,
+      "minLength": 12,
+      "type": "string"
+     },
+     "FileShareStatus": {
+      "maxLength": 50,
+      "minLength": 3,
+      "type": "string"
+     },
+     "FileShareType": {
+      "enum": [
+       "NFS",
+       "SMB"
+      ],
+      "type": "string"
+     },
+     "GatewayARN": {
+      "maxLength": 500,
+      "minLength": 50,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "GatewayInfo": {
+    "additionalProperties": false,
+    "properties": {
+     "DeprecationDate": {
+      "maxLength": 25,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Ec2InstanceId": {
+      "type": "string"
+     },
+     "Ec2InstanceRegion": {
+      "type": "string"
+     },
+     "GatewayARN": {
+      "maxLength": 500,
+      "minLength": 50,
+      "type": "string"
+     },
+     "GatewayId": {
+      "maxLength": 30,
+      "minLength": 12,
+      "type": "string"
+     },
+     "GatewayName": {
+      "type": "string"
+     },
+     "GatewayOperationalState": {
+      "maxLength": 25,
+      "minLength": 2,
+      "type": "string"
+     },
+     "GatewayType": {
+      "maxLength": 20,
+      "minLength": 2,
+      "type": "string"
+     },
+     "HostEnvironment": {
+      "enum": [
+       "VMWARE",
+       "HYPER-V",
+       "EC2",
+       "KVM",
+       "OTHER",
+       "SNOWBALL"
+      ],
+      "type": "string"
+     },
+     "HostEnvironmentId": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "SoftwareVersion": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListFileSharesInput": {
+    "additionalProperties": false,
+    "properties": {
+     "GatewayARN": {
+      "maxLength": 500,
+      "minLength": 50,
+      "type": "string"
+     },
+     "Limit": {
+      "minimum": 1,
+      "type": "integer"
+     },
+     "Marker": {
+      "maxLength": 2000,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListFileSharesOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "FileShareInfoList": {
+      "items": {
+       "$ref": "#/components/schemas/FileShareInfo"
+      },
+      "type": "array"
+     },
+     "Marker": {
+      "maxLength": 2000,
+      "minLength": 1,
+      "type": "string"
+     },
+     "NextMarker": {
+      "maxLength": 2000,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListGatewaysInput": {
+    "additionalProperties": false,
+    "properties": {
+     "Limit": {
+      "minimum": 1,
+      "type": "integer"
+     },
+     "Marker": {
+      "maxLength": 2000,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListGatewaysOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "Gateways": {
+      "items": {
+       "$ref": "#/components/schemas/GatewayInfo"
+      },
+      "type": "array"
+     },
+     "Marker": {
+      "maxLength": 2000,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListLocalDisksInput": {
+    "additionalProperties": false,
+    "properties": {
+     "GatewayARN": {
+      "maxLength": 500,
+      "minLength": 50,
+      "type": "string"
+     }
+    },
+    "required": [
+     "GatewayARN"
+    ],
+    "type": "object"
+   },
+   "ListLocalDisksOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "Disks": {
+      "items": {
+       "$ref": "#/components/schemas/Disk"
+      },
+      "type": "array"
+     },
+     "GatewayARN": {
       "maxLength": 500,
       "minLength": 50,
       "type": "string"
@@ -195,6 +1294,259 @@
     },
     "type": "object"
    },
+   "ListTapesInput": {
+    "additionalProperties": false,
+    "properties": {
+     "Limit": {
+      "minimum": 1,
+      "type": "integer"
+     },
+     "Marker": {
+      "maxLength": 2000,
+      "minLength": 1,
+      "type": "string"
+     },
+     "TapeARNs": {
+      "items": {
+       "maxLength": 500,
+       "minLength": 50,
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "ListTapesOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "Marker": {
+      "maxLength": 2000,
+      "minLength": 1,
+      "type": "string"
+     },
+     "TapeInfos": {
+      "items": {
+       "$ref": "#/components/schemas/TapeInfo"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "ListVolumesInput": {
+    "additionalProperties": false,
+    "properties": {
+     "GatewayARN": {
+      "maxLength": 500,
+      "minLength": 50,
+      "type": "string"
+     },
+     "Limit": {
+      "minimum": 1,
+      "type": "integer"
+     },
+     "Marker": {
+      "maxLength": 2000,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListVolumesOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "GatewayARN": {
+      "maxLength": 500,
+      "minLength": 50,
+      "type": "string"
+     },
+     "Marker": {
+      "maxLength": 2000,
+      "minLength": 1,
+      "type": "string"
+     },
+     "VolumeInfos": {
+      "items": {
+       "$ref": "#/components/schemas/VolumeInfo"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "NFSFileShareDefaults": {
+    "additionalProperties": false,
+    "properties": {
+     "DirectoryMode": {
+      "maxLength": 4,
+      "minLength": 1,
+      "type": "string"
+     },
+     "FileMode": {
+      "maxLength": 4,
+      "minLength": 1,
+      "type": "string"
+     },
+     "GroupId": {
+      "maximum": 4294967294,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "OwnerId": {
+      "maximum": 4294967294,
+      "minimum": 0,
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "NFSFileShareInfo": {
+    "additionalProperties": false,
+    "properties": {
+     "AuditDestinationARN": {
+      "maxLength": 1024,
+      "type": "string"
+     },
+     "BucketRegion": {
+      "maxLength": 25,
+      "minLength": 1,
+      "type": "string"
+     },
+     "CacheAttributes": {
+      "$ref": "#/components/schemas/CacheAttributes"
+     },
+     "ClientList": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 100,
+      "minItems": 1,
+      "type": "array"
+     },
+     "DefaultStorageClass": {
+      "maxLength": 50,
+      "minLength": 5,
+      "type": "string"
+     },
+     "EncryptionType": {
+      "enum": [
+       "SseS3",
+       "SseKms",
+       "DsseKms"
+      ],
+      "type": "string"
+     },
+     "FileShareARN": {
+      "maxLength": 500,
+      "minLength": 50,
+      "type": "string"
+     },
+     "FileShareId": {
+      "maxLength": 30,
+      "minLength": 12,
+      "type": "string"
+     },
+     "FileShareName": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "FileShareStatus": {
+      "maxLength": 50,
+      "minLength": 3,
+      "type": "string"
+     },
+     "GatewayARN": {
+      "maxLength": 500,
+      "minLength": 50,
+      "type": "string"
+     },
+     "GuessMIMETypeEnabled": {
+      "type": "boolean"
+     },
+     "KMSEncrypted": {
+      "type": "boolean"
+     },
+     "KMSKey": {
+      "maxLength": 2048,
+      "minLength": 7,
+      "type": "string"
+     },
+     "LocationARN": {
+      "maxLength": 1400,
+      "minLength": 16,
+      "type": "string"
+     },
+     "NFSFileShareDefaults": {
+      "$ref": "#/components/schemas/NFSFileShareDefaults"
+     },
+     "NotificationPolicy": {
+      "maxLength": 100,
+      "minLength": 2,
+      "type": "string"
+     },
+     "ObjectACL": {
+      "enum": [
+       "private",
+       "public-read",
+       "public-read-write",
+       "authenticated-read",
+       "bucket-owner-read",
+       "bucket-owner-full-control",
+       "aws-exec-read"
+      ],
+      "type": "string"
+     },
+     "Path": {
+      "type": "string"
+     },
+     "ReadOnly": {
+      "type": "boolean"
+     },
+     "RequesterPays": {
+      "type": "boolean"
+     },
+     "Role": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     },
+     "Squash": {
+      "maxLength": 15,
+      "minLength": 5,
+      "type": "string"
+     },
+     "Tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "type": "array"
+     },
+     "VPCEndpointDNSName": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "NetworkInterface": {
+    "additionalProperties": false,
+    "properties": {
+     "Ipv4Address": {
+      "type": "string"
+     },
+     "Ipv6Address": {
+      "type": "string"
+     },
+     "MacAddress": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "PoolInfo": {
     "additionalProperties": false,
     "properties": {
@@ -272,6 +1624,56 @@
     },
     "type": "object"
    },
+   "ShutdownGatewayInput": {
+    "additionalProperties": false,
+    "properties": {
+     "GatewayARN": {
+      "maxLength": 500,
+      "minLength": 50,
+      "type": "string"
+     }
+    },
+    "required": [
+     "GatewayARN"
+    ],
+    "type": "object"
+   },
+   "ShutdownGatewayOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "GatewayARN": {
+      "maxLength": 500,
+      "minLength": 50,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "StartGatewayInput": {
+    "additionalProperties": false,
+    "properties": {
+     "GatewayARN": {
+      "maxLength": 500,
+      "minLength": 50,
+      "type": "string"
+     }
+    },
+    "required": [
+     "GatewayARN"
+    ],
+    "type": "object"
+   },
+   "StartGatewayOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "GatewayARN": {
+      "maxLength": 500,
+      "minLength": 50,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "Tag": {
     "additionalProperties": false,
     "properties": {
@@ -290,11 +1692,187 @@
      "Value"
     ],
     "type": "object"
+   },
+   "Tape": {
+    "additionalProperties": false,
+    "properties": {
+     "KMSKey": {
+      "maxLength": 2048,
+      "minLength": 7,
+      "type": "string"
+     },
+     "PoolEntryDate": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "PoolId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Progress": {
+      "type": "number"
+     },
+     "RetentionStartDate": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "TapeARN": {
+      "maxLength": 500,
+      "minLength": 50,
+      "type": "string"
+     },
+     "TapeBarcode": {
+      "maxLength": 16,
+      "minLength": 5,
+      "type": "string"
+     },
+     "TapeCreatedDate": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "TapeSizeInBytes": {
+      "type": "integer"
+     },
+     "TapeStatus": {
+      "type": "string"
+     },
+     "TapeUsedInBytes": {
+      "type": "integer"
+     },
+     "VTLDevice": {
+      "maxLength": 500,
+      "minLength": 50,
+      "type": "string"
+     },
+     "Worm": {
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "TapeInfo": {
+    "additionalProperties": false,
+    "properties": {
+     "GatewayARN": {
+      "maxLength": 500,
+      "minLength": 50,
+      "type": "string"
+     },
+     "PoolEntryDate": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "PoolId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "RetentionStartDate": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "TapeARN": {
+      "maxLength": 500,
+      "minLength": 50,
+      "type": "string"
+     },
+     "TapeBarcode": {
+      "maxLength": 16,
+      "minLength": 5,
+      "type": "string"
+     },
+     "TapeSizeInBytes": {
+      "type": "integer"
+     },
+     "TapeStatus": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "VolumeInfo": {
+    "additionalProperties": false,
+    "properties": {
+     "GatewayARN": {
+      "maxLength": 500,
+      "minLength": 50,
+      "type": "string"
+     },
+     "GatewayId": {
+      "maxLength": 30,
+      "minLength": 12,
+      "type": "string"
+     },
+     "VolumeARN": {
+      "maxLength": 500,
+      "minLength": 50,
+      "type": "string"
+     },
+     "VolumeAttachmentStatus": {
+      "maxLength": 50,
+      "minLength": 3,
+      "type": "string"
+     },
+     "VolumeId": {
+      "maxLength": 30,
+      "minLength": 12,
+      "type": "string"
+     },
+     "VolumeSizeInBytes": {
+      "type": "integer"
+     },
+     "VolumeType": {
+      "maxLength": 100,
+      "minLength": 3,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "VolumeiSCSIAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "ChapEnabled": {
+      "type": "boolean"
+     },
+     "LunNumber": {
+      "minimum": 1,
+      "type": "integer"
+     },
+     "NetworkInterfaceId": {
+      "type": "string"
+     },
+     "NetworkInterfacePort": {
+      "type": "integer"
+     },
+     "TargetARN": {
+      "maxLength": 800,
+      "minLength": 50,
+      "type": "string"
+     }
+    },
+    "type": "object"
    }
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official AWS Storage Gateway API (2013-06-30). Every other official operation returns HTTP 501 UnknownOperationException. Only custom tape pools are stored: no gateway is activated or contacted, no tape, volume, file share, cache or upload buffer exists, and ActivateGateway and every gateway, tape, volume and file share API return UnknownOperationException with HTTP 501. Tape pool IDs use lowercase hexadecimal, pool names are not required to be unique and ListTapePools fails when any requested pool ARN is missing. Unknown members, missing pools and simulator limits are reported as the modeled InvalidGatewayRequestException, and the tagging APIs do not echo ResourceARN.",
+  "description": "Bounded simulator subset of the official AWS Storage Gateway API (2013-06-30). Every other official operation returns HTTP 501 UnknownOperationException. Gateways run on the simulator's local appliance, not a gateway VM. GET /_simulator/v1/storagegateway/activation?activationRegion=\u003cRegion\u003e (an authenticated local identity, not an AWS API) answers like a gateway VM: a redirect whose activationKey query parameter is a single-use key for that Region. A key expires 30 minutes after it is issued if unused (the user guide's \"Getting an activation key\"); at most 100 unused keys exist per Region (the simulator's bound). ActivateGateway consumes the key and answers ActivationKeyNotFound for an unknown or used key, ActivationKeyExpired after 30 minutes and ActivationKeyInvalid for a key of another Region. GatewayRegion must be the Region of the request (RegionInvalid). GatewayType is STORED, CACHED (the default), VTL or FILE_S3; FILE_FSX_SMB is refused (NotSupported) because the API reference says FSx File Gateway is no longer available to new customers. GatewayTimezone is GMT or GMT followed by +/- hours 0 to 14 and minutes (the hour range is the simulator's check). TapeDriveType and MediumChangerType take the documented values and are stored but not reported. At most 20 gateways exist per Region (the simulator's bound). No storage protocol is served: no NFS export, iSCSI target or virtual tape library accepts a connection, no byte is cached, uploaded or archived, nothing is written to Amazon S3, and the appliance does not contact AWS. Issue #279 is therefore only partly met. A gateway reports one network interface, 127.0.0.1, HostEnvironment OTHER, EndpointType STANDARD and GatewayOperationalState ACTIVE, and has two local disks of 150 GiB (the documented cache minimum), pci-0000:03:00.0-scsi-0:0:1:0 and pci-0000:03:00.0-scsi-0:0:2:0, status present; these are the simulator appliance's own layout. Software version, update and deprecation dates, CloudWatch log group, VPC endpoint and gateway capacity are not reported. ShutdownGateway and StartGateway set GatewayState to SHUTDOWN or RUNNING at once; ShutdownGateway refuses an S3 File Gateway (NotSupported), as the API reference states. While a gateway is shut down, every implemented operation that names it, other than StartGateway, DescribeGatewayInformation and ListGateways, answers GatewayNotConnected, DeleteGateway included, following the ShutdownGateway reference; the generic tag operations are not refused. StartGateway on a running gateway succeeds without change. DeleteGateway removes the gateway with its tapes, volumes and file shares at once (the reference does not say what happens to them); used barcodes stay used. AddCache allocates disks of a CACHED, VTL or FILE_S3 gateway as CACHE_STORAGE (STORED answers NotSupported); an unknown disk is DiskDoesNotExist and an allocated one DiskAlreadyAllocated. Cache is required, as the references state, before CreateTapes, CreateTapeWithBarcode and CreateCachediSCSIVolume (NoDisksAvailable); NFS file shares do not require it. Upload buffers, working storage and removing cache are not implemented. Tapes need a VTL gateway. TapeSizeInBytes must be gigabyte aligned (DiskSizeNotGigAligned) and 100 GiB to 15 TiB; a gateway holds at most 1,500 tapes and 1 PiB of tapes (MaximumTapeCartridgeCountExceeded); these are the documented quotas. A barcode is never reused in a Region, also after its tape or gateway is deleted; the simulator remembers at most 10,000 barcodes per Region. CreateTapes makes TapeBarcodePrefix followed by 8 uppercase hexadecimal digits (the simulator's format). PoolId is GLACIER, DEEP_ARCHIVE or the ID of a custom tape pool of the Region; DeleteTapePool refuses a pool that still holds a tape. KMSKey must be set exactly when KMSEncrypted is true and is not resolved. A tape is AVAILABLE at once with TapeUsedInBytes 0 (AWS reports CREATING first); it is never archived, retrieved, ejected or written, so no VTL device, progress or retention start date is reported and BypassGovernanceRetention has no effect. DeleteTape needs the tape's own gateway (TapeCartridgeNotFound). Cached volumes need a CACHED gateway; VolumeSizeInBytes is 1 byte to 32 TiB and a gateway holds at most 32 volumes (documented quotas; alignment is not checked). NetworkInterfaceId must be 127.0.0.1. TargetName is unique per gateway (TargetAlreadyExists) and the target ARN is the gateway ARN, /target/iqn.1997-05.com.amazon: and the name, as the reference shows; the target reports port 3260, LUN 0 and CHAP disabled but accepts no connection. SnapshotId and SourceVolumeARN are refused (NotSupported): no snapshot or recovery point exists. A volume is AVAILABLE and ATTACHED with VolumeType CACHED iSCSI and VolumeUsedInBytes 0. DescribeCachediSCSIVolumes requires volumes of one gateway (InvalidParameters) and omits ARNs that do not exist; DeleteVolume of a missing volume is VolumeNotFound. NFS file shares need a FILE_S3 gateway; iam:PassRole is checked on Role. LocationARN must be an S3 bucket ARN, optionally with a prefix ending in /; access points and aliases are refused (NotSupported), and the bucket is neither looked up nor written. FileShareName is required with a prefix, takes a-z, A-Z, 0-9, -, . and _, and defaults to the bucket name (the simulator's choice); Path is / and the name. Documented defaults are reported: FileMode 0666, DirectoryMode 0777, owner and group 65534 (nfsnobody), S3_STANDARD, private, GuessMIMETypeEnabled true, ReadOnly and RequesterPays false, and SseS3. ClientList entries must be IP addresses or CIDR blocks, CacheStaleTimeoutInSeconds 0 or 300 to 2,592,000, and KMSEncrypted, EncryptionType and KMSKey must agree. A gateway holds at most 50 file shares and a bucket backs at most one file share (documented quotas). A share is AVAILABLE at once and DeleteFileShare removes it at once, with or without ForceDelete. Update, refresh, cache reports, SMB shares and notifications are not implemented. ClientToken of CreateTapes, CreateCachediSCSIVolume and CreateNFSFileShare returns the first result again for the same parameters and is refused (InvalidParameters) with other parameters; a token is remembered for 24 hours, and at most 10,000 tokens per Region (the simulator's bounds). ListGateways, ListVolumes, DescribeTapes, ListTapes and ListFileShares list in ARN order, 100 per page by default (documented for the first four; the simulator's choice for ListFileShares), with a Marker bound to the operation, Region and scope; a foreign marker is InvalidParameters. ListFileShares echoes Marker and returns NextMarker. DescribeTapes, ListTapes, DescribeCachediSCSIVolumes and DescribeNFSFileShares omit requested ARNs that do not exist (the simulator's choice). Every refusal is InvalidGatewayRequestException with HTTP 400 and, where named here, an error.errorCode from the model's ErrorCode list; which code AWS sends in each case is not documented, so the codes are the simulator's choice. Control characters are refused in every text member, and tag keys may not start with aws: or repeat, and at most 50 tags are accepted. Authorization follows the service authorization reference: ActivateGateway and the list operations check \"*\", gateway operations the gateway ARN, CreateTapes and CreateTapeWithBarcode the gateway and a custom tape pool, DeleteTape the gateway and the tape, CreateCachediSCSIVolume the gateway and the new volume, the describe and delete operations of volumes and shares each named ARN; AddTagsToResource is checked on each new resource when tags are sent, and iam:PassRole on Role for CreateNFSFileShare. A denial is AccessDeniedException with HTTP 403 and changes nothing; it is decided before anything is read. State is in aws_catalog_resources and three aws_storagegateway_* tables, survives restart and is isolated by Region; start-up stores no row. Tape pool IDs use lowercase hexadecimal, pool names are not required to be unique and ListTapePools fails when any requested pool ARN is missing. Unknown members, missing pools and simulator limits are reported as the modeled InvalidGatewayRequestException, and the tagging APIs do not echo ResourceARN. Every other operation of the pinned model, including SMB shares, stored volumes, snapshots, archives, upload buffers, bandwidth, maintenance, CHAP and Active Directory operations, returns UnknownOperationException with HTTP 501.",
   "title": "AWS Storage Gateway (simulator catalog)",
   "version": "2013-06-30"
  },
@@ -311,12 +1889,33 @@
       "required": true,
       "schema": {
        "enum": [
+        "StorageGateway_20130630.ActivateGateway",
+        "StorageGateway_20130630.AddCache",
         "StorageGateway_20130630.AddTagsToResource",
+        "StorageGateway_20130630.CreateCachediSCSIVolume",
+        "StorageGateway_20130630.CreateNFSFileShare",
         "StorageGateway_20130630.CreateTapePool",
+        "StorageGateway_20130630.CreateTapeWithBarcode",
+        "StorageGateway_20130630.CreateTapes",
+        "StorageGateway_20130630.DeleteFileShare",
+        "StorageGateway_20130630.DeleteGateway",
+        "StorageGateway_20130630.DeleteTape",
         "StorageGateway_20130630.DeleteTapePool",
+        "StorageGateway_20130630.DeleteVolume",
+        "StorageGateway_20130630.DescribeCachediSCSIVolumes",
+        "StorageGateway_20130630.DescribeGatewayInformation",
+        "StorageGateway_20130630.DescribeNFSFileShares",
+        "StorageGateway_20130630.DescribeTapes",
+        "StorageGateway_20130630.ListFileShares",
+        "StorageGateway_20130630.ListGateways",
+        "StorageGateway_20130630.ListLocalDisks",
         "StorageGateway_20130630.ListTagsForResource",
         "StorageGateway_20130630.ListTapePools",
-        "StorageGateway_20130630.RemoveTagsFromResource"
+        "StorageGateway_20130630.ListTapes",
+        "StorageGateway_20130630.ListVolumes",
+        "StorageGateway_20130630.RemoveTagsFromResource",
+        "StorageGateway_20130630.ShutdownGateway",
+        "StorageGateway_20130630.StartGateway"
        ],
        "type": "string"
       }
@@ -326,16 +1925,84 @@
      "content": {
       "application/x-amz-json-1.1": {
        "examples": {
+        "ActivateGateway": {
+         "summary": "X-Amz-Target: StorageGateway_20130630.ActivateGateway",
+         "value": {}
+        },
+        "AddCache": {
+         "summary": "X-Amz-Target: StorageGateway_20130630.AddCache",
+         "value": {}
+        },
         "AddTagsToResource": {
          "summary": "X-Amz-Target: StorageGateway_20130630.AddTagsToResource",
+         "value": {}
+        },
+        "CreateCachediSCSIVolume": {
+         "summary": "X-Amz-Target: StorageGateway_20130630.CreateCachediSCSIVolume",
+         "value": {}
+        },
+        "CreateNFSFileShare": {
+         "summary": "X-Amz-Target: StorageGateway_20130630.CreateNFSFileShare",
          "value": {}
         },
         "CreateTapePool": {
          "summary": "X-Amz-Target: StorageGateway_20130630.CreateTapePool",
          "value": {}
         },
+        "CreateTapeWithBarcode": {
+         "summary": "X-Amz-Target: StorageGateway_20130630.CreateTapeWithBarcode",
+         "value": {}
+        },
+        "CreateTapes": {
+         "summary": "X-Amz-Target: StorageGateway_20130630.CreateTapes",
+         "value": {}
+        },
+        "DeleteFileShare": {
+         "summary": "X-Amz-Target: StorageGateway_20130630.DeleteFileShare",
+         "value": {}
+        },
+        "DeleteGateway": {
+         "summary": "X-Amz-Target: StorageGateway_20130630.DeleteGateway",
+         "value": {}
+        },
+        "DeleteTape": {
+         "summary": "X-Amz-Target: StorageGateway_20130630.DeleteTape",
+         "value": {}
+        },
         "DeleteTapePool": {
          "summary": "X-Amz-Target: StorageGateway_20130630.DeleteTapePool",
+         "value": {}
+        },
+        "DeleteVolume": {
+         "summary": "X-Amz-Target: StorageGateway_20130630.DeleteVolume",
+         "value": {}
+        },
+        "DescribeCachediSCSIVolumes": {
+         "summary": "X-Amz-Target: StorageGateway_20130630.DescribeCachediSCSIVolumes",
+         "value": {}
+        },
+        "DescribeGatewayInformation": {
+         "summary": "X-Amz-Target: StorageGateway_20130630.DescribeGatewayInformation",
+         "value": {}
+        },
+        "DescribeNFSFileShares": {
+         "summary": "X-Amz-Target: StorageGateway_20130630.DescribeNFSFileShares",
+         "value": {}
+        },
+        "DescribeTapes": {
+         "summary": "X-Amz-Target: StorageGateway_20130630.DescribeTapes",
+         "value": {}
+        },
+        "ListFileShares": {
+         "summary": "X-Amz-Target: StorageGateway_20130630.ListFileShares",
+         "value": {}
+        },
+        "ListGateways": {
+         "summary": "X-Amz-Target: StorageGateway_20130630.ListGateways",
+         "value": {}
+        },
+        "ListLocalDisks": {
+         "summary": "X-Amz-Target: StorageGateway_20130630.ListLocalDisks",
          "value": {}
         },
         "ListTagsForResource": {
@@ -346,8 +2013,24 @@
          "summary": "X-Amz-Target: StorageGateway_20130630.ListTapePools",
          "value": {}
         },
+        "ListTapes": {
+         "summary": "X-Amz-Target: StorageGateway_20130630.ListTapes",
+         "value": {}
+        },
+        "ListVolumes": {
+         "summary": "X-Amz-Target: StorageGateway_20130630.ListVolumes",
+         "value": {}
+        },
         "RemoveTagsFromResource": {
          "summary": "X-Amz-Target: StorageGateway_20130630.RemoveTagsFromResource",
+         "value": {}
+        },
+        "ShutdownGateway": {
+         "summary": "X-Amz-Target: StorageGateway_20130630.ShutdownGateway",
+         "value": {}
+        },
+        "StartGateway": {
+         "summary": "X-Amz-Target: StorageGateway_20130630.StartGateway",
          "value": {}
         }
        },
@@ -394,7 +2077,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official AWS Storage Gateway API (2013-06-30). Every other official operation returns HTTP 501 UnknownOperationException. Only custom tape pools are stored: no gateway is activated or contacted, no tape, volume, file share, cache or upload buffer exists, and ActivateGateway and every gateway, tape, volume and file share API return UnknownOperationException with HTTP 501. Tape pool IDs use lowercase hexadecimal, pool names are not required to be unique and ListTapePools fails when any requested pool ARN is missing. Unknown members, missing pools and simulator limits are reported as the modeled InvalidGatewayRequestException, and the tagging APIs do not echo ResourceARN.",
+   "description": "Bounded simulator subset of the official AWS Storage Gateway API (2013-06-30). Every other official operation returns HTTP 501 UnknownOperationException. Gateways run on the simulator's local appliance, not a gateway VM. GET /_simulator/v1/storagegateway/activation?activationRegion=\u003cRegion\u003e (an authenticated local identity, not an AWS API) answers like a gateway VM: a redirect whose activationKey query parameter is a single-use key for that Region. A key expires 30 minutes after it is issued if unused (the user guide's \"Getting an activation key\"); at most 100 unused keys exist per Region (the simulator's bound). ActivateGateway consumes the key and answers ActivationKeyNotFound for an unknown or used key, ActivationKeyExpired after 30 minutes and ActivationKeyInvalid for a key of another Region. GatewayRegion must be the Region of the request (RegionInvalid). GatewayType is STORED, CACHED (the default), VTL or FILE_S3; FILE_FSX_SMB is refused (NotSupported) because the API reference says FSx File Gateway is no longer available to new customers. GatewayTimezone is GMT or GMT followed by +/- hours 0 to 14 and minutes (the hour range is the simulator's check). TapeDriveType and MediumChangerType take the documented values and are stored but not reported. At most 20 gateways exist per Region (the simulator's bound). No storage protocol is served: no NFS export, iSCSI target or virtual tape library accepts a connection, no byte is cached, uploaded or archived, nothing is written to Amazon S3, and the appliance does not contact AWS. Issue #279 is therefore only partly met. A gateway reports one network interface, 127.0.0.1, HostEnvironment OTHER, EndpointType STANDARD and GatewayOperationalState ACTIVE, and has two local disks of 150 GiB (the documented cache minimum), pci-0000:03:00.0-scsi-0:0:1:0 and pci-0000:03:00.0-scsi-0:0:2:0, status present; these are the simulator appliance's own layout. Software version, update and deprecation dates, CloudWatch log group, VPC endpoint and gateway capacity are not reported. ShutdownGateway and StartGateway set GatewayState to SHUTDOWN or RUNNING at once; ShutdownGateway refuses an S3 File Gateway (NotSupported), as the API reference states. While a gateway is shut down, every implemented operation that names it, other than StartGateway, DescribeGatewayInformation and ListGateways, answers GatewayNotConnected, DeleteGateway included, following the ShutdownGateway reference; the generic tag operations are not refused. StartGateway on a running gateway succeeds without change. DeleteGateway removes the gateway with its tapes, volumes and file shares at once (the reference does not say what happens to them); used barcodes stay used. AddCache allocates disks of a CACHED, VTL or FILE_S3 gateway as CACHE_STORAGE (STORED answers NotSupported); an unknown disk is DiskDoesNotExist and an allocated one DiskAlreadyAllocated. Cache is required, as the references state, before CreateTapes, CreateTapeWithBarcode and CreateCachediSCSIVolume (NoDisksAvailable); NFS file shares do not require it. Upload buffers, working storage and removing cache are not implemented. Tapes need a VTL gateway. TapeSizeInBytes must be gigabyte aligned (DiskSizeNotGigAligned) and 100 GiB to 15 TiB; a gateway holds at most 1,500 tapes and 1 PiB of tapes (MaximumTapeCartridgeCountExceeded); these are the documented quotas. A barcode is never reused in a Region, also after its tape or gateway is deleted; the simulator remembers at most 10,000 barcodes per Region. CreateTapes makes TapeBarcodePrefix followed by 8 uppercase hexadecimal digits (the simulator's format). PoolId is GLACIER, DEEP_ARCHIVE or the ID of a custom tape pool of the Region; DeleteTapePool refuses a pool that still holds a tape. KMSKey must be set exactly when KMSEncrypted is true and is not resolved. A tape is AVAILABLE at once with TapeUsedInBytes 0 (AWS reports CREATING first); it is never archived, retrieved, ejected or written, so no VTL device, progress or retention start date is reported and BypassGovernanceRetention has no effect. DeleteTape needs the tape's own gateway (TapeCartridgeNotFound). Cached volumes need a CACHED gateway; VolumeSizeInBytes is 1 byte to 32 TiB and a gateway holds at most 32 volumes (documented quotas; alignment is not checked). NetworkInterfaceId must be 127.0.0.1. TargetName is unique per gateway (TargetAlreadyExists) and the target ARN is the gateway ARN, /target/iqn.1997-05.com.amazon: and the name, as the reference shows; the target reports port 3260, LUN 0 and CHAP disabled but accepts no connection. SnapshotId and SourceVolumeARN are refused (NotSupported): no snapshot or recovery point exists. A volume is AVAILABLE and ATTACHED with VolumeType CACHED iSCSI and VolumeUsedInBytes 0. DescribeCachediSCSIVolumes requires volumes of one gateway (InvalidParameters) and omits ARNs that do not exist; DeleteVolume of a missing volume is VolumeNotFound. NFS file shares need a FILE_S3 gateway; iam:PassRole is checked on Role. LocationARN must be an S3 bucket ARN, optionally with a prefix ending in /; access points and aliases are refused (NotSupported), and the bucket is neither looked up nor written. FileShareName is required with a prefix, takes a-z, A-Z, 0-9, -, . and _, and defaults to the bucket name (the simulator's choice); Path is / and the name. Documented defaults are reported: FileMode 0666, DirectoryMode 0777, owner and group 65534 (nfsnobody), S3_STANDARD, private, GuessMIMETypeEnabled true, ReadOnly and RequesterPays false, and SseS3. ClientList entries must be IP addresses or CIDR blocks, CacheStaleTimeoutInSeconds 0 or 300 to 2,592,000, and KMSEncrypted, EncryptionType and KMSKey must agree. A gateway holds at most 50 file shares and a bucket backs at most one file share (documented quotas). A share is AVAILABLE at once and DeleteFileShare removes it at once, with or without ForceDelete. Update, refresh, cache reports, SMB shares and notifications are not implemented. ClientToken of CreateTapes, CreateCachediSCSIVolume and CreateNFSFileShare returns the first result again for the same parameters and is refused (InvalidParameters) with other parameters; a token is remembered for 24 hours, and at most 10,000 tokens per Region (the simulator's bounds). ListGateways, ListVolumes, DescribeTapes, ListTapes and ListFileShares list in ARN order, 100 per page by default (documented for the first four; the simulator's choice for ListFileShares), with a Marker bound to the operation, Region and scope; a foreign marker is InvalidParameters. ListFileShares echoes Marker and returns NextMarker. DescribeTapes, ListTapes, DescribeCachediSCSIVolumes and DescribeNFSFileShares omit requested ARNs that do not exist (the simulator's choice). Every refusal is InvalidGatewayRequestException with HTTP 400 and, where named here, an error.errorCode from the model's ErrorCode list; which code AWS sends in each case is not documented, so the codes are the simulator's choice. Control characters are refused in every text member, and tag keys may not start with aws: or repeat, and at most 50 tags are accepted. Authorization follows the service authorization reference: ActivateGateway and the list operations check \"*\", gateway operations the gateway ARN, CreateTapes and CreateTapeWithBarcode the gateway and a custom tape pool, DeleteTape the gateway and the tape, CreateCachediSCSIVolume the gateway and the new volume, the describe and delete operations of volumes and shares each named ARN; AddTagsToResource is checked on each new resource when tags are sent, and iam:PassRole on Role for CreateNFSFileShare. A denial is AccessDeniedException with HTTP 403 and changes nothing; it is decided before anything is read. State is in aws_catalog_resources and three aws_storagegateway_* tables, survives restart and is isolated by Region; start-up stores no row. Tape pool IDs use lowercase hexadecimal, pool names are not required to be unique and ListTapePools fails when any requested pool ARN is missing. Unknown members, missing pools and simulator limits are reported as the modeled InvalidGatewayRequestException, and the tagging APIs do not echo ResourceARN. Every other operation of the pinned model, including SMB shares, stored volumes, snapshots, archives, upload buffers, bandwidth, maintenance, CHAP and Active Directory operations, returns UnknownOperationException with HTTP 501.",
    "name": "AWS Storage Gateway"
   }
  ],

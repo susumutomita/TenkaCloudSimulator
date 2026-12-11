@@ -1185,7 +1185,7 @@
  {
   "model": "storagegateway",
   "official": 96,
-  "operations": 6,
+  "operations": 27,
   "protocol": "json",
   "title": "AWS Storage Gateway"
  },
