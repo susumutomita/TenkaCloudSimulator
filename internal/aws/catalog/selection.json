@@ -887,6 +887,18 @@
     "UpdateTestGridProject",
     "UpdateVPCEConfiguration"
   ],
+  "devops-guru": [
+    "DeleteInsight",
+    "DescribeFeedback",
+    "DescribeInsight",
+    "GetResourceCollection",
+    "ListEvents",
+    "ListInsights",
+    "ListRecommendations",
+    "PutFeedback",
+    "SearchInsights",
+    "UpdateResourceCollection"
+  ],
   "directconnect": [
     "CreateDirectConnectGateway",
     "DeleteDirectConnectGateway",

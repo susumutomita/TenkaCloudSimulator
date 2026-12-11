@@ -392,6 +392,13 @@
   "title": "AWS Device Farm"
  },
  {
+  "model": "devops-guru",
+  "official": 31,
+  "operations": 10,
+  "protocol": "rest-json",
+  "title": "Amazon DevOps Guru"
+ },
+ {
   "model": "directconnect",
   "official": 63,
   "operations": 6,

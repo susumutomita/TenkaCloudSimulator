@@ -55098,6 +55098,228 @@
           "expect_invariant": "PassRoleRequired"
         }
       ]
+    },
+    {
+      "id": "DevOpsGuruInsights",
+      "model": "formal/DevOpsGuruInsights.tla",
+      "config": "formal/DevOpsGuruInsights.cfg",
+      "bounds": "Two Regions, one insight in each (one starts after the first tick and closes at the second, one stays ongoing), a clock of four steps with the new-customer cutoff at the third and the end of support at the fourth, the operator file present or absent, one feedback option, two collection kinds with ADD and REMOVE, and allow, deny or storage-fault outcomes for every write and allow or deny for reads.",
+      "properties": [
+        "TypeOK",
+        "RefusedFrame",
+        "RegionFrame",
+        "NotFoundFrame",
+        "FeedbackOnLiveInsight",
+        "StatusFromClock",
+        "ReadVisibility",
+        "OneKind",
+        "NewCustomerGate",
+        "EndOfSupportRefusal"
+      ],
+      "limits": "The finite model checks that a denied or failed call changes nothing, that a call changes nothing outside its Region, that deleting or giving feedback on a deleted or not yet started insight changes nothing, that deletion removes the insight's feedback, that a read reports the status the clock gives at the read and not-found for deleted, future and foreign insights, that a Region's collection holds stacks or one tag key and never both, that without the operator file no first resource collection is created at or after the new-customer cutoff, and that every call is refused from the end of support. It abstracts the HTTP wire, the operator file's validation, SQLite transactions, IAM policy evaluation, filters, pagination, the tag key prefix and the console, which are exercised by native Go tests, the boto3 fixture and workflow script and the console unit tests. Bounded model checking is not an implementation proof.",
+      "source_scope": [
+        "internal/aws/catalog/devopsguru.go",
+        "internal/aws/catalog/devopsguru_catalog.go",
+        "internal/aws/catalog/devopsguru_test.go",
+        "internal/aws/catalog/models/devops-guru.json",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/services.go",
+        "internal/aws/catalog/securityir.go",
+        "internal/server/server.go",
+        "internal/server/sakura_provider.go",
+        "cmd/simulator/main.go",
+        "cmd/simulator/devopsguru_flag_test.go",
+        "test/e2e/catalog_fixtures/devops-guru.json",
+        "test/e2e/devops_guru.py",
+        "test/e2e/devops_guru_workflow.py",
+        "test/e2e/aws_catalog_fixtures.py",
+        "tools/console/src/devops-guru.jsx",
+        "tools/console/src/devops-guru.mjs",
+        "tools/console/src/catalog.jsx",
+        "tools/console/test/devops-guru.test.mjs",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "DeleteIgnoresDecision",
+          "edits": [
+            {
+              "old": "commitDelete == Supported /\\ d = \"allow\" /\\ foundDelete",
+              "new": "commitDelete == Supported /\\ foundDelete",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "FeedbackIgnoresDecision",
+          "edits": [
+            {
+              "old": "commitPut == Supported /\\ d = \"allow\" /\\ foundPut",
+              "new": "commitPut == Supported /\\ foundPut",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "UpdateIgnoresDecision",
+          "edits": [
+            {
+              "old": "commitUpdate == Supported /\\ d = \"allow\" /\\ fits",
+              "new": "commitUpdate == Supported /\\ fits",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "DeleteAcrossRegions",
+          "edits": [
+            {
+              "old": "foundDelete == Home(i) = r /\\ now",
+              "new": "foundDelete == TRUE /\\ now",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionFrame"
+        },
+        {
+          "id": "UpdateEveryRegion",
+          "edits": [
+            {
+              "old": "[coll EXCEPT ![r] = IF add THEN @ \\cup {k} ELSE @ \\ {k}]",
+              "new": "[x \\in Regions |-> IF add THEN coll[x] \\cup {k} ELSE coll[x] \\ {k}]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionFrame"
+        },
+        {
+          "id": "DeleteFutureInsight",
+          "edits": [
+            {
+              "old": "foundDelete == Home(i) = r /\\ now >= Start(i) /\\ i \\notin deleted",
+              "new": "foundDelete == Home(i) = r /\\ i \\notin deleted",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NotFoundFrame"
+        },
+        {
+          "id": "FeedbackOnDeletedInsight",
+          "edits": [
+            {
+              "old": "foundPut == Home(i) = r /\\ now >= Start(i) /\\ i \\notin deleted",
+              "new": "foundPut == Home(i) = r /\\ now >= Start(i)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NotFoundFrame"
+        },
+        {
+          "id": "DeleteKeepsFeedback",
+          "edits": [
+            {
+              "old": "[feedback EXCEPT ![i] = \"none\"] ELSE feedback",
+              "new": "feedback ELSE feedback",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FeedbackOnLiveInsight"
+        },
+        {
+          "id": "ReportStatusIgnoringClock",
+          "edits": [
+            {
+              "old": "THEN StatusAt(i, now) ELSE",
+              "new": "THEN StatusAt(i, 9) ELSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StatusFromClock"
+        },
+        {
+          "id": "ShowDeletedInsight",
+          "edits": [
+            {
+              "old": "IF Visible(i, r) THEN",
+              "new": "IF Home(i) = r /\\ now >= Start(i) THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReadVisibility"
+        },
+        {
+          "id": "ShowFutureInsight",
+          "edits": [
+            {
+              "old": "IF Visible(i, r) THEN",
+              "new": "IF Home(i) = r /\\ i \\notin deleted THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReadVisibility"
+        },
+        {
+          "id": "MixCollectionKinds",
+          "edits": [
+            {
+              "old": "IF add THEN coll[r] \\subseteq {k}",
+              "new": "IF add THEN TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OneKind"
+        },
+        {
+          "id": "AcceptNewCustomers",
+          "edits": [
+            {
+              "old": "gate == ~add \\/ file \\/ now < Cutoff \\/ Existing",
+              "new": "gate == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NewCustomerGate"
+        },
+        {
+          "id": "ServeReadAfterEndOfSupport",
+          "edits": [
+            {
+              "old": "served == Supported /\\ d = \"allow\"",
+              "new": "served == d = \"allow\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "EndOfSupportRefusal"
+        },
+        {
+          "id": "WriteAfterEndOfSupport",
+          "edits": [
+            {
+              "old": "commitUpdate == Supported /\\ d = \"allow\" /\\ fits",
+              "new": "commitUpdate == d = \"allow\" /\\ fits",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "EndOfSupportRefusal"
+        },
+        {
+          "id": "ReportUnknownReadOutcome",
+          "edits": [
+            {
+              "old": "shown' = IF ~served THEN \"refused\"",
+              "new": "shown' = IF ~served THEN \"denied\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        }
+      ]
     }
   ]
 }

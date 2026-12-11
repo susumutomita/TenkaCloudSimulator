@@ -158,7 +158,7 @@ func checkSecurityIRCaseCreate(tx querier, r row) error {
 // fill are left out.
 func (b *binding) errorMembers(code string, f *fault) map[string]any {
 	shape := b.model.Shapes[code]
-	if b.spec.Model != "security-ir" && b.spec.Model != "outposts" && b.spec.Model != erModel && b.spec.Model != "dataexchange" || shape == nil {
+	if b.spec.Model != "security-ir" && b.spec.Model != "outposts" && b.spec.Model != erModel && b.spec.Model != "dataexchange" && b.spec.Model != devopsGuruModel || shape == nil {
 		return nil
 	}
 	out := map[string]any{}

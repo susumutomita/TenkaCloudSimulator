@@ -51,6 +51,8 @@ type Config struct {
 	CostExplorerMicrosPerByteDay int64
 	// SavingsPlans holds the operator-supplied synthetic offerings and rates. nil means none.
 	SavingsPlans *SavingsPlansCatalog
+	// DevOpsGuru holds the operator-supplied synthetic insights. nil means none.
+	DevOpsGuru *DevOpsGuruInsights
 	// DeliverCURReport writes the native S3 usage report in the definition transaction.
 	DeliverCURReport    func(context.Context, *sql.Tx, CURDelivery) error
 	BudgetActionTargets func(context.Context, *sql.Tx, string, string, string) (BudgetTargetIdentity, error)
@@ -356,6 +358,18 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 	if seen["datapipeline"] {
 		if _, err := db.Exec(dataPipelineSchema); err != nil {
 			return nil, err
+		}
+	}
+	if seen[devopsGuruModel] {
+		if _, err := db.Exec(dgSchema); err != nil {
+			return nil, err
+		}
+		if cfg.DevOpsGuru != nil {
+			for _, region := range cfg.DevOpsGuru.Regions() {
+				if !slices.Contains(cfg.Regions, region) {
+					return nil, fmt.Errorf("DevOps Guru insights file names Region %s, which the simulator does not serve", region)
+				}
+			}
 		}
 	}
 	if seen["dsql"] {
