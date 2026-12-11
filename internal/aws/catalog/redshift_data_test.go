@@ -151,7 +151,7 @@ func TestRedshiftDataEvaluatesOnlyTheBoundedSelectForm(t *testing.T) {
 		"  select\n42 ;  ":               {"?column?"},
 		"SELECT -2147483648, 2147483647": {"?column?", "?column?"},
 		"SELECT 007 AS Answer":           {"answer"},
-		"select 1 as select, 2 as _x$":   {"select", "_x$"},
+		"select 1 as selected, 2 as _x$": {"selected", "_x$"},
 		"SELECT 1 AS " + long:            {long},
 		"SELECT " + items:                nil,
 	}
@@ -204,7 +204,7 @@ func TestRedshiftDataRefusesConnectionFormsItDoesNotSimulate(t *testing.T) {
 	for member, value := range map[string]any{
 		"WorkgroupName": "analytics", "SecretArn": "arn:aws:secretsmanager:us-east-1:000000000000:secret:x", "Parameters": []any{map[string]any{"name": "a", "value": "1"}},
 		"SessionKeepAliveSeconds": 60, "SessionId": "abcdefgh-abcd-abcd-abcd-abcdefghijkl", "WithEvent": true, "ResultFormat": "CSV",
-		"StatementName": "a\x01", "Database": "d\x00ev", "DbUser": "db\nadmin",
+		"StatementName": "a\x01", "Database": "d\x00ev", "DbUser": "db\nadmin", "ClientToken": "token\x7f",
 	} {
 		expect(t, h.rsd("ExecuteStatement", rsdRun("SELECT 1", member, value)), 400, "ValidationException")
 	}
@@ -570,7 +570,7 @@ func rsdFaultEngine(t *testing.T, db *sql.DB) *Engine {
 		t.Fatal(err)
 	}
 	inject(t, db, `INSERT INTO aws_catalog_resources VALUES('redshift','us-east-1','cluster','','app-wh','app-wh','arn:aws:redshift:us-east-1:000000000000:cluster:app-wh',
-		'{"ClusterIdentifier":"app-wh","ClusterStatus":"creating","ClusterCreateTime":"2026-11-01T00:00:00Z","DBName":"dev","MasterUsername":"dbadmin"}','{}',1,1)`,
+		'{"ClusterIdentifier":"app-wh","ClusterStatus":"creating","ClusterCreateTime":"2026-11-01T00:00:00Z","DBName":"dev","MasterUsername":"dbadmin","NodeType":"ra3.xlplus"}','{}',1,1)`,
 		fmt.Sprintf(`INSERT INTO aws_redshift_data_statements(id, region, principal, cluster, database, db_user, query, status, result, result_rows, created_ms, updated_ms, client_token, fingerprint)
 		VALUES('11111111-1111-1111-1111-111111111111','us-east-1','%s','app-wh','dev','dbadmin','SELECT 1','FINISHED','[{"name":"?column?","value":1}]',1,%d,%d,'old','x'),
 		('22222222-2222-2222-2222-222222222222','us-east-1','%s','app-wh','dev','dbadmin','SELECT 2','FINISHED','[{"name":"?column?","value":2}]',1,%d,%d,'live','y')`,
@@ -635,4 +635,114 @@ func TestRedshiftDataDamagedResultAnswersInternalErrorAndKeepsTheRow(t *testing.
 		t.Fatalf("damaged row changed: %q %v", result, err)
 	}
 	expect(t, h.rsd("DescribeStatement", map[string]any{"Id": id}), 200, "")
+}
+
+func TestRedshiftDataFailsStatementsWhoseAliasIsAReservedWord(t *testing.T) {
+	h := rsdHarness(t)
+	for sql, word := range map[string]string{"SELECT 1 AS from": "from", "select 1 AS a, 2 as Select": "Select", "SELECT 1 AS user;": "user"} {
+		id := h.rsdExec(sql)
+		d := h.rsd("DescribeStatement", map[string]any{"Id": id})
+		expect(t, d, 200, "")
+		if d.body["Status"] != "FAILED" || d.body["Error"] != fmt.Sprintf("syntax error at or near %q", word) || d.body["HasResultSet"] != false {
+			t.Fatalf("%q: %s", sql, d.raw)
+		}
+		expect(t, h.rsd("GetStatementResult", map[string]any{"Id": id}), 400, "ValidationException")
+	}
+	// START and CONNECT are not reserved words and serve as aliases after AS.
+	h.rsdExec("SELECT 1 AS start, 2 AS connect, 3 AS fromage")
+	if items, _ := h.rsd("ListStatements", map[string]any{}).body["Statements"].([]any); len(items) != 1 {
+		t.Fatalf("finished statements %v", items)
+	}
+	// A database or user error comes first: the connection fails before parsing.
+	d := h.rsd("DescribeStatement", map[string]any{"Id": h.rsdExec("SELECT 1 AS from", "DbUser", "reader")})
+	if d.body["Error"] != `user "reader" does not exist` {
+		t.Fatalf("connection error first: %s", d.raw)
+	}
+}
+
+func TestRedshiftDataRunsOnlyOnTheDocumentedNodeTypes(t *testing.T) {
+	h := rsdHarness(t)
+	for i, node := range []string{"dc2.large", "dc2.8xlarge", "ds2.xlarge", "ra3.xlplus ", "RA3.XLPLUS"} {
+		cluster := fmt.Sprintf("old-%d", i)
+		h.warehouse("CreateCluster", "ClusterIdentifier", cluster, "NodeType", node, "MasterUsername", "dbadmin").result(t, "CreateCluster")
+		h.now = h.now.Add(redshiftProvisioning)
+		r := h.rsd("ExecuteStatement", rsdRun("SELECT 1", "ClusterIdentifier", cluster))
+		expect(t, r, 400, "ValidationException")
+		if !strings.Contains(str(r.body["Message"]), "node type") {
+			t.Fatalf("%s: %s", node, r.raw)
+		}
+	}
+	for i, node := range []string{"rg.large", "rg.xlarge", "rg.4xlarge", "rg.12xlarge", "ra3.large", "ra3.xlplus", "ra3.4xlarge", "ra3.16xlarge"} {
+		cluster := fmt.Sprintf("new-%d", i)
+		h.warehouse("CreateCluster", "ClusterIdentifier", cluster, "NodeType", node, "MasterUsername", "dbadmin").result(t, "CreateCluster")
+		h.now = h.now.Add(redshiftProvisioning)
+		h.rsdExec("SELECT 1", "ClusterIdentifier", cluster)
+	}
+	if h.rsdStatements() != 8 {
+		t.Fatalf("statements %d", h.rsdStatements())
+	}
+}
+
+func TestRedshiftDataListMatchesNonASCIIStatementNamePrefixes(t *testing.T) {
+	h := rsdHarness(t)
+	id := h.rsdExec("SELECT 1", "StatementName", "日本語テスト")
+	h.rsdExec("SELECT 2", "StatementName", "日本")
+	h.rsdExec("SELECT 3", "StatementName", "日")
+	h.rsdExec("SELECT 4", "StatementName", "abc")
+	names := func(prefix string) int {
+		items, _ := h.rsd("ListStatements", map[string]any{"StatementName": prefix, "Status": "ALL"}).body["Statements"].([]any)
+		return len(items)
+	}
+	for prefix, want := range map[string]int{"日本": 2, "日本語": 1, "日本語テスト": 1, "日": 3, "日本語テストX": 0, "本": 0, "a": 1, "ABC": 0} {
+		if got := names(prefix); got != want {
+			t.Fatalf("prefix %q: %d statements, want %d", prefix, got, want)
+		}
+	}
+	items, _ := h.rsd("ListStatements", map[string]any{"StatementName": "日本語"}).body["Statements"].([]any)
+	if len(items) != 1 || items[0].(map[string]any)["Id"] != id {
+		t.Fatalf("listed %v", items)
+	}
+}
+
+func TestRedshiftDataBoundsStoredStatementBytesPerRegion(t *testing.T) {
+	h := rsdHarness(t)
+	sql := "SELECT 1" + strings.Repeat(" ", rsdMaxSQL-len("SELECT 1"))
+	full := 0
+	for {
+		if full > rsdMaxStoredBytes/rsdMaxSQL {
+			t.Fatalf("%d statements of 200 KB were stored without reaching the budget", full)
+		}
+		r := h.rsd("ExecuteStatement", rsdRun(sql))
+		if r.status != 200 {
+			expect(t, r, 400, "ValidationException")
+			if !strings.Contains(str(r.body["Message"]), "bytes") {
+				t.Fatalf("limit message %s", r.raw)
+			}
+			break
+		}
+		full++
+	}
+	var stored int64
+	if err := h.db.QueryRow("SELECT SUM(length(query) + length(result)) FROM aws_redshift_data_statements").Scan(&stored); err != nil {
+		t.Fatal(err)
+	}
+	if want := rsdMaxStoredBytes / (rsdMaxSQL + 20); full < want-1 || stored > rsdMaxStoredBytes {
+		t.Fatalf("%d statements, %d bytes stored", full, stored)
+	}
+	// The budget is per Region, a short statement still fits, and expiry frees the budget.
+	h.rsdExec("SELECT 1")
+	expect(t, h.rsdIn("ap-northeast-1", rsdCaller, "ExecuteStatement", rsdRun(sql)), 400, "ResourceNotFoundException")
+	h.now = h.now.Add(rsdRetention)
+	h.rsdExec(sql)
+	if h.rsdStatements() != 1 {
+		t.Fatalf("expired statements kept: %d", h.rsdStatements())
+	}
+	// A replayed token does not store anything new, so it is answered even at the limit.
+	h.rsdExec(sql, "ClientToken", "replay-1")
+	for i := 0; h.rsd("ExecuteStatement", rsdRun(sql)).status == 200; i++ {
+		if i > rsdMaxStoredBytes/rsdMaxSQL {
+			t.Fatal("the budget was not reached again")
+		}
+	}
+	h.rsdExec(sql, "ClientToken", "replay-1")
 }

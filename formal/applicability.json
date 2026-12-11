@@ -18,21 +18,21 @@
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "ac79f673dc4fae7e216ea6a92d628f2d39c4d616e25230890f56a3b2a608069f",
+      "sha256": "b2380d0244f8f40a200eb42d65820c8e084ba3621cdc0eee862356fd11899a74",
       "disposition": "documentation",
       "reason": "#77: Documents the Redshift Data API statement lifecycle, its bounded SQL form, limits and the cluster availability rule.",
       "models": []
     },
     {
       "path": "docs/aws-redshift-data.md",
-      "sha256": "f3bce5f106675f1d37d9117685249df67ec4c6cac653e16dc04011261e65da95",
+      "sha256": "a3c874a624c809be08507714a4cac52e2bc650c8a58477733163bfbbf22782a5",
       "disposition": "documentation",
       "reason": "#77: Documents the Redshift Data API statement lifecycle, its bounded SQL form, limits and the cluster availability rule.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "235174e1b5611ceae715be0a49510e5666af6077b04a35374ca647544c0ba63b",
+      "sha256": "87a44be52f77e0332b7449bee731697e211bf963b9789de4dd9d20eb19179733",
       "disposition": "documentation",
       "reason": "#77: Documents the Redshift Data API statement lifecycle, its bounded SQL form, limits and the cluster availability rule.",
       "models": []
@@ -55,7 +55,7 @@
             "OwnerScopedRead",
             "TokenOnce"
           ],
-          "limits": "The finite model checks that a statement is stored only for an authorized request with supported SQL on an available cluster of the caller's Region, that a refused, replayed or cancel request changes no statement, that a finished statement holds exactly the value its query names and a failed one none, that reads disclose only the caller's own statement in its Region within retention, and that a client token yields one statement per lifetime. It abstracts the SQL grammar, the HTTP wire, SQLite, real time and the console, which the Go tests, the SDK fixtures and the console unit tests exercise."
+          "limits": "The finite model checks that a statement is stored only for an authorized request with supported SQL on an available cluster of the caller's Region, that a refused, replayed or cancel request changes no statement, that a finished statement holds exactly the value its query names and a failed one none, that reads disclose only the caller's own statement in its Region within retention, and that a client token yields one statement per lifetime. It abstracts the SQL grammar (including reserved-word aliases that fail a statement), the node types the Data API serves, the per-Region stored-bytes budget, the byte-wise StatementName prefix, the HTTP wire, SQLite, real time and the console, which the Go tests, the SDK fixtures and the console unit tests exercise."
         }
       ]
     },
@@ -77,7 +77,7 @@
             "OwnerScopedRead",
             "TokenOnce"
           ],
-          "limits": "The finite model checks that a statement is stored only for an authorized request with supported SQL on an available cluster of the caller's Region, that a refused, replayed or cancel request changes no statement, that a finished statement holds exactly the value its query names and a failed one none, that reads disclose only the caller's own statement in its Region within retention, and that a client token yields one statement per lifetime. It abstracts the SQL grammar, the HTTP wire, SQLite, real time and the console, which the Go tests, the SDK fixtures and the console unit tests exercise."
+          "limits": "The finite model checks that a statement is stored only for an authorized request with supported SQL on an available cluster of the caller's Region, that a refused, replayed or cancel request changes no statement, that a finished statement holds exactly the value its query names and a failed one none, that reads disclose only the caller's own statement in its Region within retention, and that a client token yields one statement per lifetime. It abstracts the SQL grammar (including reserved-word aliases that fail a statement), the node types the Data API serves, the per-Region stored-bytes budget, the byte-wise StatementName prefix, the HTTP wire, SQLite, real time and the console, which the Go tests, the SDK fixtures and the console unit tests exercise."
         }
       ]
     },
@@ -1180,7 +1180,7 @@
             "OwnerScopedRead",
             "TokenOnce"
           ],
-          "limits": "The finite model checks that a statement is stored only for an authorized request with supported SQL on an available cluster of the caller's Region, that a refused, replayed or cancel request changes no statement, that a finished statement holds exactly the value its query names and a failed one none, that reads disclose only the caller's own statement in its Region within retention, and that a client token yields one statement per lifetime. It abstracts the SQL grammar, the HTTP wire, SQLite, real time and the console, which the Go tests, the SDK fixtures and the console unit tests exercise."
+          "limits": "The finite model checks that a statement is stored only for an authorized request with supported SQL on an available cluster of the caller's Region, that a refused, replayed or cancel request changes no statement, that a finished statement holds exactly the value its query names and a failed one none, that reads disclose only the caller's own statement in its Region within retention, and that a client token yields one statement per lifetime. It abstracts the SQL grammar (including reserved-word aliases that fail a statement), the node types the Data API serves, the per-Region stored-bytes budget, the byte-wise StatementName prefix, the HTTP wire, SQLite, real time and the console, which the Go tests, the SDK fixtures and the console unit tests exercise."
         }
       ]
     },
@@ -1202,13 +1202,13 @@
             "OwnerScopedRead",
             "TokenOnce"
           ],
-          "limits": "The finite model checks that a statement is stored only for an authorized request with supported SQL on an available cluster of the caller's Region, that a refused, replayed or cancel request changes no statement, that a finished statement holds exactly the value its query names and a failed one none, that reads disclose only the caller's own statement in its Region within retention, and that a client token yields one statement per lifetime. It abstracts the SQL grammar, the HTTP wire, SQLite, real time and the console, which the Go tests, the SDK fixtures and the console unit tests exercise."
+          "limits": "The finite model checks that a statement is stored only for an authorized request with supported SQL on an available cluster of the caller's Region, that a refused, replayed or cancel request changes no statement, that a finished statement holds exactly the value its query names and a failed one none, that reads disclose only the caller's own statement in its Region within retention, and that a client token yields one statement per lifetime. It abstracts the SQL grammar (including reserved-word aliases that fail a statement), the node types the Data API serves, the per-Region stored-bytes budget, the byte-wise StatementName prefix, the HTTP wire, SQLite, real time and the console, which the Go tests, the SDK fixtures and the console unit tests exercise."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/redshift_data.go",
-      "sha256": "8059df032c5c041c57d55f887695258756472f717033455fb10129025910296c",
+      "sha256": "aeeeb7ffd6d01ff273c141e6a100ee90410a1f18584db7c2bee73e70b08aceeb",
       "disposition": "modeled",
       "reason": "#77: Implements, tests, generates, registers or presents the Redshift Data API statement lifecycle and the cluster availability rule checked by RedshiftDataStatements; the SQL grammar, wire, SQLite and console are covered by native Go tests, SDK fixtures and console tests.",
       "models": [
@@ -1224,13 +1224,13 @@
             "OwnerScopedRead",
             "TokenOnce"
           ],
-          "limits": "The finite model checks that a statement is stored only for an authorized request with supported SQL on an available cluster of the caller's Region, that a refused, replayed or cancel request changes no statement, that a finished statement holds exactly the value its query names and a failed one none, that reads disclose only the caller's own statement in its Region within retention, and that a client token yields one statement per lifetime. It abstracts the SQL grammar, the HTTP wire, SQLite, real time and the console, which the Go tests, the SDK fixtures and the console unit tests exercise."
+          "limits": "The finite model checks that a statement is stored only for an authorized request with supported SQL on an available cluster of the caller's Region, that a refused, replayed or cancel request changes no statement, that a finished statement holds exactly the value its query names and a failed one none, that reads disclose only the caller's own statement in its Region within retention, and that a client token yields one statement per lifetime. It abstracts the SQL grammar (including reserved-word aliases that fail a statement), the node types the Data API serves, the per-Region stored-bytes budget, the byte-wise StatementName prefix, the HTTP wire, SQLite, real time and the console, which the Go tests, the SDK fixtures and the console unit tests exercise."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/redshift_data_test.go",
-      "sha256": "6c0b2686b3249f42a395f029fed541465f3d39044979318ea926bfc2e37945a6",
+      "sha256": "dbb34720122ecb098b1dfc2631b347caf243217cadb486da6d5117dcf870039e",
       "disposition": "modeled",
       "reason": "#77: Implements, tests, generates, registers or presents the Redshift Data API statement lifecycle and the cluster availability rule checked by RedshiftDataStatements; the SQL grammar, wire, SQLite and console are covered by native Go tests, SDK fixtures and console tests.",
       "models": [
@@ -1246,7 +1246,7 @@
             "OwnerScopedRead",
             "TokenOnce"
           ],
-          "limits": "The finite model checks that a statement is stored only for an authorized request with supported SQL on an available cluster of the caller's Region, that a refused, replayed or cancel request changes no statement, that a finished statement holds exactly the value its query names and a failed one none, that reads disclose only the caller's own statement in its Region within retention, and that a client token yields one statement per lifetime. It abstracts the SQL grammar, the HTTP wire, SQLite, real time and the console, which the Go tests, the SDK fixtures and the console unit tests exercise."
+          "limits": "The finite model checks that a statement is stored only for an authorized request with supported SQL on an available cluster of the caller's Region, that a refused, replayed or cancel request changes no statement, that a finished statement holds exactly the value its query names and a failed one none, that reads disclose only the caller's own statement in its Region within retention, and that a client token yields one statement per lifetime. It abstracts the SQL grammar (including reserved-word aliases that fail a statement), the node types the Data API serves, the per-Region stored-bytes budget, the byte-wise StatementName prefix, the HTTP wire, SQLite, real time and the console, which the Go tests, the SDK fixtures and the console unit tests exercise."
         }
       ]
     },
@@ -1324,7 +1324,7 @@
             "OwnerScopedRead",
             "TokenOnce"
           ],
-          "limits": "The finite model checks that a statement is stored only for an authorized request with supported SQL on an available cluster of the caller's Region, that a refused, replayed or cancel request changes no statement, that a finished statement holds exactly the value its query names and a failed one none, that reads disclose only the caller's own statement in its Region within retention, and that a client token yields one statement per lifetime. It abstracts the SQL grammar, the HTTP wire, SQLite, real time and the console, which the Go tests, the SDK fixtures and the console unit tests exercise."
+          "limits": "The finite model checks that a statement is stored only for an authorized request with supported SQL on an available cluster of the caller's Region, that a refused, replayed or cancel request changes no statement, that a finished statement holds exactly the value its query names and a failed one none, that reads disclose only the caller's own statement in its Region within retention, and that a client token yields one statement per lifetime. It abstracts the SQL grammar (including reserved-word aliases that fail a statement), the node types the Data API serves, the per-Region stored-bytes budget, the byte-wise StatementName prefix, the HTTP wire, SQLite, real time and the console, which the Go tests, the SDK fixtures and the console unit tests exercise."
         }
       ]
     },
@@ -2230,7 +2230,7 @@
             "OwnerScopedRead",
             "TokenOnce"
           ],
-          "limits": "The finite model checks that a statement is stored only for an authorized request with supported SQL on an available cluster of the caller's Region, that a refused, replayed or cancel request changes no statement, that a finished statement holds exactly the value its query names and a failed one none, that reads disclose only the caller's own statement in its Region within retention, and that a client token yields one statement per lifetime. It abstracts the SQL grammar, the HTTP wire, SQLite, real time and the console, which the Go tests, the SDK fixtures and the console unit tests exercise."
+          "limits": "The finite model checks that a statement is stored only for an authorized request with supported SQL on an available cluster of the caller's Region, that a refused, replayed or cancel request changes no statement, that a finished statement holds exactly the value its query names and a failed one none, that reads disclose only the caller's own statement in its Region within retention, and that a client token yields one statement per lifetime. It abstracts the SQL grammar (including reserved-word aliases that fail a statement), the node types the Data API serves, the per-Region stored-bytes budget, the byte-wise StatementName prefix, the HTTP wire, SQLite, real time and the console, which the Go tests, the SDK fixtures and the console unit tests exercise."
         }
       ]
     },
@@ -3111,7 +3111,7 @@
             "OwnerScopedRead",
             "TokenOnce"
           ],
-          "limits": "The finite model checks that a statement is stored only for an authorized request with supported SQL on an available cluster of the caller's Region, that a refused, replayed or cancel request changes no statement, that a finished statement holds exactly the value its query names and a failed one none, that reads disclose only the caller's own statement in its Region within retention, and that a client token yields one statement per lifetime. It abstracts the SQL grammar, the HTTP wire, SQLite, real time and the console, which the Go tests, the SDK fixtures and the console unit tests exercise."
+          "limits": "The finite model checks that a statement is stored only for an authorized request with supported SQL on an available cluster of the caller's Region, that a refused, replayed or cancel request changes no statement, that a finished statement holds exactly the value its query names and a failed one none, that reads disclose only the caller's own statement in its Region within retention, and that a client token yields one statement per lifetime. It abstracts the SQL grammar (including reserved-word aliases that fail a statement), the node types the Data API serves, the per-Region stored-bytes budget, the byte-wise StatementName prefix, the HTTP wire, SQLite, real time and the console, which the Go tests, the SDK fixtures and the console unit tests exercise."
         }
       ]
     },
@@ -3409,7 +3409,7 @@
             "OwnerScopedRead",
             "TokenOnce"
           ],
-          "limits": "The finite model checks that a statement is stored only for an authorized request with supported SQL on an available cluster of the caller's Region, that a refused, replayed or cancel request changes no statement, that a finished statement holds exactly the value its query names and a failed one none, that reads disclose only the caller's own statement in its Region within retention, and that a client token yields one statement per lifetime. It abstracts the SQL grammar, the HTTP wire, SQLite, real time and the console, which the Go tests, the SDK fixtures and the console unit tests exercise."
+          "limits": "The finite model checks that a statement is stored only for an authorized request with supported SQL on an available cluster of the caller's Region, that a refused, replayed or cancel request changes no statement, that a finished statement holds exactly the value its query names and a failed one none, that reads disclose only the caller's own statement in its Region within retention, and that a client token yields one statement per lifetime. It abstracts the SQL grammar (including reserved-word aliases that fail a statement), the node types the Data API serves, the per-Region stored-bytes budget, the byte-wise StatementName prefix, the HTTP wire, SQLite, real time and the console, which the Go tests, the SDK fixtures and the console unit tests exercise."
         }
       ]
     },
@@ -3450,7 +3450,7 @@
             "OwnerScopedRead",
             "TokenOnce"
           ],
-          "limits": "The finite model checks that a statement is stored only for an authorized request with supported SQL on an available cluster of the caller's Region, that a refused, replayed or cancel request changes no statement, that a finished statement holds exactly the value its query names and a failed one none, that reads disclose only the caller's own statement in its Region within retention, and that a client token yields one statement per lifetime. It abstracts the SQL grammar, the HTTP wire, SQLite, real time and the console, which the Go tests, the SDK fixtures and the console unit tests exercise."
+          "limits": "The finite model checks that a statement is stored only for an authorized request with supported SQL on an available cluster of the caller's Region, that a refused, replayed or cancel request changes no statement, that a finished statement holds exactly the value its query names and a failed one none, that reads disclose only the caller's own statement in its Region within retention, and that a client token yields one statement per lifetime. It abstracts the SQL grammar (including reserved-word aliases that fail a statement), the node types the Data API serves, the per-Region stored-bytes budget, the byte-wise StatementName prefix, the HTTP wire, SQLite, real time and the console, which the Go tests, the SDK fixtures and the console unit tests exercise."
         }
       ]
     },
@@ -3717,7 +3717,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/redshift-data.json",
-      "sha256": "ad768e432bc7106346530e74d9b12f7c0dae0d55e7a8da9275d977ddf990e44f",
+      "sha256": "fef729db07d36d678ba15ccaf06f060019a2e632cd5745ce0e68f56d50613ce6",
       "disposition": "presentation",
       "reason": "#77: Console navigation mapping, generated API reference or console descriptor fixture for the Redshift Data API; it presents the native API and holds no state.",
       "models": []
@@ -5191,7 +5191,7 @@
             "OwnerScopedRead",
             "TokenOnce"
           ],
-          "limits": "The finite model checks that a statement is stored only for an authorized request with supported SQL on an available cluster of the caller's Region, that a refused, replayed or cancel request changes no statement, that a finished statement holds exactly the value its query names and a failed one none, that reads disclose only the caller's own statement in its Region within retention, and that a client token yields one statement per lifetime. It abstracts the SQL grammar, the HTTP wire, SQLite, real time and the console, which the Go tests, the SDK fixtures and the console unit tests exercise."
+          "limits": "The finite model checks that a statement is stored only for an authorized request with supported SQL on an available cluster of the caller's Region, that a refused, replayed or cancel request changes no statement, that a finished statement holds exactly the value its query names and a failed one none, that reads disclose only the caller's own statement in its Region within retention, and that a client token yields one statement per lifetime. It abstracts the SQL grammar (including reserved-word aliases that fail a statement), the node types the Data API serves, the per-Region stored-bytes budget, the byte-wise StatementName prefix, the HTTP wire, SQLite, real time and the console, which the Go tests, the SDK fixtures and the console unit tests exercise."
         }
       ]
     },
@@ -5227,7 +5227,7 @@
             "OwnerScopedRead",
             "TokenOnce"
           ],
-          "limits": "The finite model checks that a statement is stored only for an authorized request with supported SQL on an available cluster of the caller's Region, that a refused, replayed or cancel request changes no statement, that a finished statement holds exactly the value its query names and a failed one none, that reads disclose only the caller's own statement in its Region within retention, and that a client token yields one statement per lifetime. It abstracts the SQL grammar, the HTTP wire, SQLite, real time and the console, which the Go tests, the SDK fixtures and the console unit tests exercise."
+          "limits": "The finite model checks that a statement is stored only for an authorized request with supported SQL on an available cluster of the caller's Region, that a refused, replayed or cancel request changes no statement, that a finished statement holds exactly the value its query names and a failed one none, that reads disclose only the caller's own statement in its Region within retention, and that a client token yields one statement per lifetime. It abstracts the SQL grammar (including reserved-word aliases that fail a statement), the node types the Data API serves, the per-Region stored-bytes budget, the byte-wise StatementName prefix, the HTTP wire, SQLite, real time and the console, which the Go tests, the SDK fixtures and the console unit tests exercise."
         }
       ]
     },
@@ -5249,7 +5249,7 @@
             "OwnerScopedRead",
             "TokenOnce"
           ],
-          "limits": "The finite model checks that a statement is stored only for an authorized request with supported SQL on an available cluster of the caller's Region, that a refused, replayed or cancel request changes no statement, that a finished statement holds exactly the value its query names and a failed one none, that reads disclose only the caller's own statement in its Region within retention, and that a client token yields one statement per lifetime. It abstracts the SQL grammar, the HTTP wire, SQLite, real time and the console, which the Go tests, the SDK fixtures and the console unit tests exercise."
+          "limits": "The finite model checks that a statement is stored only for an authorized request with supported SQL on an available cluster of the caller's Region, that a refused, replayed or cancel request changes no statement, that a finished statement holds exactly the value its query names and a failed one none, that reads disclose only the caller's own statement in its Region within retention, and that a client token yields one statement per lifetime. It abstracts the SQL grammar (including reserved-word aliases that fail a statement), the node types the Data API serves, the per-Region stored-bytes budget, the byte-wise StatementName prefix, the HTTP wire, SQLite, real time and the console, which the Go tests, the SDK fixtures and the console unit tests exercise."
         }
       ]
     },
@@ -5271,7 +5271,7 @@
             "OwnerScopedRead",
             "TokenOnce"
           ],
-          "limits": "The finite model checks that a statement is stored only for an authorized request with supported SQL on an available cluster of the caller's Region, that a refused, replayed or cancel request changes no statement, that a finished statement holds exactly the value its query names and a failed one none, that reads disclose only the caller's own statement in its Region within retention, and that a client token yields one statement per lifetime. It abstracts the SQL grammar, the HTTP wire, SQLite, real time and the console, which the Go tests, the SDK fixtures and the console unit tests exercise."
+          "limits": "The finite model checks that a statement is stored only for an authorized request with supported SQL on an available cluster of the caller's Region, that a refused, replayed or cancel request changes no statement, that a finished statement holds exactly the value its query names and a failed one none, that reads disclose only the caller's own statement in its Region within retention, and that a client token yields one statement per lifetime. It abstracts the SQL grammar (including reserved-word aliases that fail a statement), the node types the Data API serves, the per-Region stored-bytes budget, the byte-wise StatementName prefix, the HTTP wire, SQLite, real time and the console, which the Go tests, the SDK fixtures and the console unit tests exercise."
         }
       ]
     },
@@ -6008,7 +6008,7 @@
             "OwnerScopedRead",
             "TokenOnce"
           ],
-          "limits": "The finite model checks that a statement is stored only for an authorized request with supported SQL on an available cluster of the caller's Region, that a refused, replayed or cancel request changes no statement, that a finished statement holds exactly the value its query names and a failed one none, that reads disclose only the caller's own statement in its Region within retention, and that a client token yields one statement per lifetime. It abstracts the SQL grammar, the HTTP wire, SQLite, real time and the console, which the Go tests, the SDK fixtures and the console unit tests exercise."
+          "limits": "The finite model checks that a statement is stored only for an authorized request with supported SQL on an available cluster of the caller's Region, that a refused, replayed or cancel request changes no statement, that a finished statement holds exactly the value its query names and a failed one none, that reads disclose only the caller's own statement in its Region within retention, and that a client token yields one statement per lifetime. It abstracts the SQL grammar (including reserved-word aliases that fail a statement), the node types the Data API serves, the per-Region stored-bytes budget, the byte-wise StatementName prefix, the HTTP wire, SQLite, real time and the console, which the Go tests, the SDK fixtures and the console unit tests exercise."
         }
       ]
     },
@@ -6745,7 +6745,7 @@
             "OwnerScopedRead",
             "TokenOnce"
           ],
-          "limits": "The finite model checks that a statement is stored only for an authorized request with supported SQL on an available cluster of the caller's Region, that a refused, replayed or cancel request changes no statement, that a finished statement holds exactly the value its query names and a failed one none, that reads disclose only the caller's own statement in its Region within retention, and that a client token yields one statement per lifetime. It abstracts the SQL grammar, the HTTP wire, SQLite, real time and the console, which the Go tests, the SDK fixtures and the console unit tests exercise."
+          "limits": "The finite model checks that a statement is stored only for an authorized request with supported SQL on an available cluster of the caller's Region, that a refused, replayed or cancel request changes no statement, that a finished statement holds exactly the value its query names and a failed one none, that reads disclose only the caller's own statement in its Region within retention, and that a client token yields one statement per lifetime. It abstracts the SQL grammar (including reserved-word aliases that fail a statement), the node types the Data API serves, the per-Region stored-bytes budget, the byte-wise StatementName prefix, the HTTP wire, SQLite, real time and the console, which the Go tests, the SDK fixtures and the console unit tests exercise."
         }
       ]
     },
@@ -7616,7 +7616,7 @@
             "OwnerScopedRead",
             "TokenOnce"
           ],
-          "limits": "The finite model checks that a statement is stored only for an authorized request with supported SQL on an available cluster of the caller's Region, that a refused, replayed or cancel request changes no statement, that a finished statement holds exactly the value its query names and a failed one none, that reads disclose only the caller's own statement in its Region within retention, and that a client token yields one statement per lifetime. It abstracts the SQL grammar, the HTTP wire, SQLite, real time and the console, which the Go tests, the SDK fixtures and the console unit tests exercise."
+          "limits": "The finite model checks that a statement is stored only for an authorized request with supported SQL on an available cluster of the caller's Region, that a refused, replayed or cancel request changes no statement, that a finished statement holds exactly the value its query names and a failed one none, that reads disclose only the caller's own statement in its Region within retention, and that a client token yields one statement per lifetime. It abstracts the SQL grammar (including reserved-word aliases that fail a statement), the node types the Data API serves, the per-Region stored-bytes budget, the byte-wise StatementName prefix, the HTTP wire, SQLite, real time and the console, which the Go tests, the SDK fixtures and the console unit tests exercise."
         }
       ]
     },
@@ -7638,7 +7638,7 @@
             "OwnerScopedRead",
             "TokenOnce"
           ],
-          "limits": "The finite model checks that a statement is stored only for an authorized request with supported SQL on an available cluster of the caller's Region, that a refused, replayed or cancel request changes no statement, that a finished statement holds exactly the value its query names and a failed one none, that reads disclose only the caller's own statement in its Region within retention, and that a client token yields one statement per lifetime. It abstracts the SQL grammar, the HTTP wire, SQLite, real time and the console, which the Go tests, the SDK fixtures and the console unit tests exercise."
+          "limits": "The finite model checks that a statement is stored only for an authorized request with supported SQL on an available cluster of the caller's Region, that a refused, replayed or cancel request changes no statement, that a finished statement holds exactly the value its query names and a failed one none, that reads disclose only the caller's own statement in its Region within retention, and that a client token yields one statement per lifetime. It abstracts the SQL grammar (including reserved-word aliases that fail a statement), the node types the Data API serves, the per-Region stored-bytes budget, the byte-wise StatementName prefix, the HTTP wire, SQLite, real time and the console, which the Go tests, the SDK fixtures and the console unit tests exercise."
         }
       ]
     },
@@ -7660,7 +7660,7 @@
             "OwnerScopedRead",
             "TokenOnce"
           ],
-          "limits": "The finite model checks that a statement is stored only for an authorized request with supported SQL on an available cluster of the caller's Region, that a refused, replayed or cancel request changes no statement, that a finished statement holds exactly the value its query names and a failed one none, that reads disclose only the caller's own statement in its Region within retention, and that a client token yields one statement per lifetime. It abstracts the SQL grammar, the HTTP wire, SQLite, real time and the console, which the Go tests, the SDK fixtures and the console unit tests exercise."
+          "limits": "The finite model checks that a statement is stored only for an authorized request with supported SQL on an available cluster of the caller's Region, that a refused, replayed or cancel request changes no statement, that a finished statement holds exactly the value its query names and a failed one none, that reads disclose only the caller's own statement in its Region within retention, and that a client token yields one statement per lifetime. It abstracts the SQL grammar (including reserved-word aliases that fail a statement), the node types the Data API serves, the per-Region stored-bytes budget, the byte-wise StatementName prefix, the HTTP wire, SQLite, real time and the console, which the Go tests, the SDK fixtures and the console unit tests exercise."
         }
       ]
     },
@@ -7682,7 +7682,7 @@
             "OwnerScopedRead",
             "TokenOnce"
           ],
-          "limits": "The finite model checks that a statement is stored only for an authorized request with supported SQL on an available cluster of the caller's Region, that a refused, replayed or cancel request changes no statement, that a finished statement holds exactly the value its query names and a failed one none, that reads disclose only the caller's own statement in its Region within retention, and that a client token yields one statement per lifetime. It abstracts the SQL grammar, the HTTP wire, SQLite, real time and the console, which the Go tests, the SDK fixtures and the console unit tests exercise."
+          "limits": "The finite model checks that a statement is stored only for an authorized request with supported SQL on an available cluster of the caller's Region, that a refused, replayed or cancel request changes no statement, that a finished statement holds exactly the value its query names and a failed one none, that reads disclose only the caller's own statement in its Region within retention, and that a client token yields one statement per lifetime. It abstracts the SQL grammar (including reserved-word aliases that fail a statement), the node types the Data API serves, the per-Region stored-bytes budget, the byte-wise StatementName prefix, the HTTP wire, SQLite, real time and the console, which the Go tests, the SDK fixtures and the console unit tests exercise."
         }
       ]
     },

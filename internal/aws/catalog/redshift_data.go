@@ -41,6 +41,8 @@ CREATE INDEX IF NOT EXISTS aws_redshift_data_listing ON aws_redshift_data_statem
 	rsdMaxColumns = 1600 // select-list items; Redshift's documented columns-per-table quota
 	rsdMaxAlias   = 127  // identifier bytes, the documented Redshift name length
 	rsdPageSize   = 100  // ListStatements page when MaxResults is absent or 0
+	// Bytes of statement text, names, results and errors one Region keeps.
+	rsdMaxStoredBytes = 32 << 20
 	// A cluster reports available this long after ClusterCreateTime.
 	redshiftProvisioning = time.Second
 )
@@ -67,6 +69,31 @@ func redshiftClusterStatus(document map[string]any, now time.Time) any {
 	return status
 }
 
+// rsdNodeTypes are the provisioned node types the Data API documentation
+// ("Considerations when calling the Amazon Redshift Data API") lists.
+var rsdNodeTypes = map[string]bool{"rg.large": true, "rg.xlarge": true, "rg.4xlarge": true, "rg.12xlarge": true,
+	"ra3.large": true, "ra3.xlplus": true, "ra3.4xlarge": true, "ra3.16xlarge": true}
+
+// rsdReserved are the Amazon Redshift reserved words ("Reserved words" in the
+// Database Developer Guide); an unquoted alias cannot be one of them.
+var rsdReserved = func() map[string]bool {
+	words := map[string]bool{}
+	for _, w := range strings.Fields(`AES128 AES256 ALL ALLOWOVERWRITE ANALYSE ANALYZE AND ANY ARRAY AS ASC AUTHORIZATION AZ64
+		BACKUP BETWEEN BINARY BLANKSASNULL BOTH BYTEDICT BZIP2 CASE CAST CHECK COLLATE COLUMN CONSTRAINT CREATE CREDENTIALS
+		CROSS CURRENT_DATE CURRENT_TIME CURRENT_TIMESTAMP CURRENT_USER CURRENT_USER_ID DEFAULT DEFERRABLE DEFLATE DEFRAG
+		DELTA DELTA32K DESC DISABLE DISTINCT DO ELSE EMPTYASNULL ENABLE ENCODE ENCRYPT ENCRYPTION END EXCEPT EXPLICIT FALSE
+		FOR FOREIGN FREEZE FROM FULL GLOBALDICT256 GLOBALDICT64K GRANT GROUP GZIP HAVING IDENTITY IGNORE ILIKE IN INITIALLY
+		INNER INTERSECT INTERVAL INTO IS ISNULL JOIN LEADING LEFT LIKE LIMIT LOCALTIME LOCALTIMESTAMP LUN LUNS LZO LZOP
+		MINUS MOSTLY16 MOSTLY32 MOSTLY8 NATURAL NEW NOT NOTNULL NULL NULLS OFF OFFLINE OFFSET OID OLD ON ONLY OPEN OR ORDER
+		OUTER OVERLAPS PARALLEL PARTITION PERCENT PERMISSIONS PIVOT PLACING PRIMARY RAW READRATIO RECOVER REFERENCES
+		REJECTLOG RESORT RESPECT RESTORE RIGHT SELECT SESSION_USER SIMILAR SNAPSHOT SOME SYSDATE SYSTEM TABLE TAG TDES
+		TEXT255 TEXT32K THEN TIMESTAMP TO TOP TRAILING TRUE TRUNCATECOLUMNS UNION UNIQUE UNNEST UNPIVOT USER USING VERBOSE
+		WALLET WHEN WHERE WITH WITHOUT`) {
+		words[strings.ToLower(w)] = true
+	}
+	return words
+}()
+
 // rsdColumn is one result column of the supported statement form.
 type rsdColumn struct {
 	Name  string `json:"name"`
@@ -77,10 +104,13 @@ type rsdColumn struct {
 //
 //	SELECT <int4 literal> [AS <identifier>] {, <int4 literal> [AS <identifier>]} [;]
 //
-// and returns its single result row. Anything else is refused.
-func rsdParse(sqlText string) ([]rsdColumn, error) {
-	refuse := func(reason string) ([]rsdColumn, error) {
-		return nil, invalid("The simulator runs only SELECT statements whose select list holds integer literals in the int4 range, each with an optional AS alias, and no FROM clause or other clause (%s).", reason)
+// and returns its single result row and, when an alias is a reserved word
+// (valid input that Redshift itself rejects), the error the statement fails
+// with. Anything else is refused.
+func rsdParse(sqlText string) ([]rsdColumn, string, error) {
+	syntax := ""
+	refuse := func(reason string) ([]rsdColumn, string, error) {
+		return nil, "", invalid("The simulator runs only SELECT statements whose select list holds integer literals in the int4 range, each with an optional AS alias, and no FROM clause or other clause (%s).", reason)
 	}
 	s := sqlText
 	pos := 0
@@ -137,6 +167,9 @@ func rsdParse(sqlText string) ([]rsdColumn, error) {
 				return refuse("an alias must be at most 127 bytes")
 			}
 			column.Name = strings.ToLower(alias)
+			if rsdReserved[column.Name] && syntax == "" {
+				syntax = fmt.Sprintf("syntax error at or near %q", alias)
+			}
 		} else {
 			pos = mark
 		}
@@ -158,7 +191,7 @@ func rsdParse(sqlText string) ([]rsdColumn, error) {
 	if pos != len(s) {
 		return refuse("only one statement without FROM, WHERE, comments, quoted aliases or other clauses is supported")
 	}
-	return columns, nil
+	return columns, syntax, nil
 }
 
 // rsdText refuses control characters in a stored text member.
@@ -197,7 +230,7 @@ func rsdCheckExecute(input map[string]any) error {
 			return invalid("%s is required: the simulator runs statements only on a provisioned cluster with temporary credentials for a database user (ClusterIdentifier, Database and DbUser).", member)
 		}
 	}
-	for _, member := range []string{"Database", "DbUser", "StatementName"} {
+	for _, member := range []string{"Database", "DbUser", "StatementName", "ClientToken"} {
 		if err := rsdText(input, member, false); err != nil {
 			return err
 		}
@@ -209,7 +242,7 @@ func rsdCheckExecute(input map[string]any) error {
 	if len(text) > rsdMaxSQL {
 		return invalid("The SQL statement exceeds the maximum query statement size of 200 KB.")
 	}
-	_, err := rsdParse(text)
+	_, _, err := rsdParse(text)
 	return err
 }
 
@@ -273,7 +306,7 @@ func rsdExecute(q *request) (map[string]any, error) {
 	if err := q.authorizeAction("redshift:GetClusterCredentials", "arn:aws:redshift:"+q.region+":"+q.e.cfg.Account+":dbuser:"+cluster+"/"+user); err != nil {
 		return nil, err
 	}
-	columns, _ := rsdParse(text) // rsdCheckExecute refused every text it cannot parse
+	columns, syntax, _ := rsdParse(text) // rsdCheckExecute refused every text it cannot parse
 	request := fingerprint(q.input, "ClientToken")
 	now := q.now()
 	var out map[string]any
@@ -310,15 +343,28 @@ func rsdExecute(q *request) (map[string]any, error) {
 		if status := redshiftClusterStatus(target.Document, now); status != "available" {
 			return invalid("Cluster %s is not available (its status is %v).", cluster, status)
 		}
+		if node := dataText(target.Document["NodeType"]); !rsdNodeTypes[node] {
+			return invalid("Cluster %s has node type %s: the Data API serves provisioned clusters of the rg.large, rg.xlarge, rg.4xlarge, rg.12xlarge, ra3.large, ra3.xlplus, ra3.4xlarge and ra3.16xlarge node types.", cluster, node)
+		}
 		status, result, failure, rows := "FINISHED", sql.NullString{}, sql.NullString{}, int64(1)
 		switch {
 		case database != dataText(target.Document["DBName"]):
 			status, failure, rows = "FAILED", sql.NullString{String: fmt.Sprintf("database %q does not exist", database), Valid: true}, -1
 		case user != dataText(target.Document["MasterUsername"]):
 			status, failure, rows = "FAILED", sql.NullString{String: fmt.Sprintf("user %q does not exist", user), Valid: true}, -1
+		case syntax != "":
+			status, failure, rows = "FAILED", sql.NullString{String: syntax, Valid: true}, -1
 		default:
 			data, _ := json.Marshal(columns) // integers and ASCII names always encode
 			result = sql.NullString{String: string(data), Valid: true}
+		}
+		var stored int64
+		if err := tx.QueryRowContext(q.ctx, `SELECT COALESCE(SUM(length(CAST(query AS BLOB)) + COALESCE(length(CAST(statement_name AS BLOB)), 0)
+			+ COALESCE(length(CAST(result AS BLOB)), 0) + COALESCE(length(CAST(error AS BLOB)), 0)), 0) FROM aws_redshift_data_statements WHERE region=?`, q.region).Scan(&stored); err != nil {
+			return err
+		}
+		if stored+int64(len(text)+len(name)+len(result.String)+len(failure.String)) > rsdMaxStoredBytes {
+			return &fault{kind: "limit", message: fmt.Sprintf("The simulator keeps at most %d bytes of statement text, names, results and errors per Region for the 24-hour retention.", rsdMaxStoredBytes)}
 		}
 		id, err := newID("uuid", "")
 		if err != nil {
@@ -434,7 +480,8 @@ func rsdList(q *request) (map[string]any, error) {
 		args = append(args, status)
 	}
 	if name, ok := q.input["StatementName"].(string); ok && name != "" {
-		where += " AND statement_name IS NOT NULL AND substr(statement_name, 1, ?)=?"
+		// Byte-wise, so a prefix of any characters matches case-sensitively.
+		where += " AND statement_name IS NOT NULL AND substr(CAST(statement_name AS BLOB), 1, ?)=CAST(? AS BLOB)"
 		args = append(args, len(name), name)
 	}
 	if cluster, ok := q.input["ClusterIdentifier"].(string); ok {
@@ -513,13 +560,13 @@ var redshiftData = &Service{
 		{Name: "ListStatements", Kind: Native, Handle: rsdList, Check: rsdCheckList},
 	},
 	Bounds: []string{
-		"ExecuteStatement runs on a provisioned cluster of the redshift model with temporary credentials for a database user: ClusterIdentifier, Database and DbUser are required. WorkgroupName (Redshift Serverless is not simulated), SecretArn, the IAM-identity form without DbUser, Parameters, SessionKeepAliveSeconds, SessionId, WithEvent true and ResultFormat CSV are refused with ValidationException. A missing cluster answers ResourceNotFoundException and a cluster that is not available answers ValidationException; a cluster reports available one second after its ClusterCreateTime (a simulator choice). The caller needs redshift-data:ExecuteStatement on the cluster ARN and redshift:GetClusterCredentials on arn:aws:redshift:region:account:dbuser:cluster/user.",
-		"The simulator has no SQL engine. It evaluates exactly one statement form itself: SELECT followed by a comma-separated list of 1 to 1600 integer literals in the int4 range, each with an optional AS alias (an unquoted ASCII identifier of at most 127 bytes, folded to lowercase), and an optional trailing semicolon. Every other statement, including FROM, WHERE, functions, strings, comments, bare or quoted aliases and multiple statements, is refused with ValidationException and nothing is stored. Sql is at most 200 KB (documented) and must not contain control characters other than tab and line breaks.",
+		"ExecuteStatement runs on a provisioned cluster of the redshift model with temporary credentials for a database user: ClusterIdentifier, Database and DbUser are required. WorkgroupName (Redshift Serverless is not simulated), SecretArn, the IAM-identity form without DbUser, Parameters, SessionKeepAliveSeconds, SessionId, WithEvent true and ResultFormat CSV are refused with ValidationException. A missing cluster answers ResourceNotFoundException; a cluster that is not available, or whose NodeType is not one the Data API documentation lists (rg.large, rg.xlarge, rg.4xlarge, rg.12xlarge, ra3.large, ra3.xlplus, ra3.4xlarge, ra3.16xlarge), answers ValidationException with the simulator's message; a cluster reports available one second after its ClusterCreateTime (a simulator choice). The caller needs redshift-data:ExecuteStatement on the cluster ARN and redshift:GetClusterCredentials on arn:aws:redshift:region:account:dbuser:cluster/user.",
+		"The simulator has no SQL engine. It evaluates exactly one statement form itself: SELECT followed by a comma-separated list of 1 to 1600 integer literals in the int4 range, each with an optional AS alias (an unquoted ASCII identifier of at most 127 bytes, folded to lowercase), and an optional trailing semicolon. An alias that is an Amazon Redshift reserved word makes the statement FAILED with the simulator's message syntax error at or near \"word\". Every other statement, including FROM, WHERE, functions, strings, comments, bare or quoted aliases and multiple statements, is refused with ValidationException and nothing is stored. Sql is at most 200 KB (documented) and must not contain control characters other than tab and line breaks; Database, DbUser, StatementName and ClientToken contain none.",
 		"A statement completes when it is submitted. It is FINISHED with one result row when Database equals the cluster's DBName and DbUser equals its MasterUsername (the only database and user a simulated cluster has); otherwise it is FAILED with the simulator's message database \"name\" does not exist or user \"name\" does not exist. No statement is ever SUBMITTED, PICKED, STARTED or ABORTED, so CancelStatement always answers ValidationException, and the active-statement quota cannot be reached. Error texts are the simulator's.",
 		"DescribeStatement returns Id, ClusterIdentifier, Database, DbUser, QueryString, Status, Error, CreatedAt, UpdatedAt, HasResultSet, ResultRows (1, or -1 for a failed statement), ResultSize -1 (not computed) and ResultFormat JSON; Duration, RedshiftPid, RedshiftQueryId, SecretArn, QueryParameters and SubStatements are not returned. GetStatementResult returns the row with one ColumnMetadata entry per column, built from the Data API documentation's SELECT 1 example (typeName int4, label and name ?column? or the alias), and TotalNumRows 1; it issues no NextToken and refuses one. A FAILED statement has no result and answers ValidationException.",
-		"Statements are visible only to the principal that ran them, in the Region where they ran: another caller, another Region, an unknown Id, a batch sub-statement Id and a statement older than the documented 24-hour retention all answer ResourceNotFoundException. DescribeStatement, GetStatementResult, CancelStatement and ListStatements are authorized on resource * (the service authorization reference lists no resource for them). Expired statements are deleted by the next ExecuteStatement in the Region.",
+		"Statements are visible only to the principal that ran them, in the Region where they ran: another caller, another Region, an unknown Id, a batch sub-statement Id and a statement older than the documented 24-hour retention all answer ResourceNotFoundException. DescribeStatement, GetStatementResult, CancelStatement and ListStatements are authorized on resource * (the service authorization reference lists no resource for them). Expired statements are deleted by the next ExecuteStatement in the Region. A Region keeps at most 32 MiB of statement text, names, results and errors across all callers (a simulator choice); an ExecuteStatement that would exceed it answers ValidationException and stores nothing.",
 		"A ClientToken repeated by the same principal within the documented 8 hours returns the original statement without running it again; the same token with different parameters answers ValidationException (a simulator choice).",
-		"ListStatements returns the caller's statements newest first (of two submitted in the same millisecond, the later one first). Status defaults to FINISHED as documented and accepts ALL; StatementName is a case-sensitive prefix; ClusterIdentifier and Database filter, WorkgroupName matches nothing and cannot be combined with ClusterIdentifier. RoleLevel false is refused because the simulator has no IAM sessions. MaxResults absent or 0 returns 100 statements (a simulator choice). NextToken values are signed for the request and are valid only in the process that issued them.",
+		"ListStatements returns the caller's statements newest first (of two submitted in the same millisecond, the later one first). Status defaults to FINISHED as documented and accepts ALL; StatementName is a case-sensitive prefix compared byte by byte; ClusterIdentifier and Database filter, WorkgroupName matches nothing and cannot be combined with ClusterIdentifier. RoleLevel false is refused because the simulator has no IAM sessions. MaxResults absent or 0 returns 100 statements (a simulator choice). NextToken values are signed for the request and are valid only in the process that issued them.",
 		"BatchExecuteStatement, GetStatementResultV2, DescribeTable, ListDatabases, ListSchemas, ListTables and every other official operation return UnknownOperationException with HTTP 501. Statements are stored in SQLite and survive a restart.",
 	},
 }
