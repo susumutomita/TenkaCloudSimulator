@@ -426,6 +426,10 @@ func backupReportPlan(input map[string]any) error {
 
 var storageGateway = &Service{
 	Model: "storagegateway", Title: "AWS Storage Gateway", IAMPrefix: "storagegateway", Issues: []int{279},
+	// Gateways, tapes, cached volumes and NFS file shares are rows of
+	// aws_catalog_resources written only by the native handlers of
+	// storagegateway.go; the generic tag operations reach them by ARN and the
+	// console's Storage Gateway panel lists them.
 	Resources: []*Resource{
 		{Kind: "tapePool", Shape: "PoolInfo", ID: "hex:8:pool-", ARN: "arn:{partition}:storagegateway:{region}:{account}:tapepool/{id}",
 			ARNMember: "PoolARN", NameMember: "PoolName", Limit: 50,
@@ -434,15 +438,58 @@ var storageGateway = &Service{
 	Ops: []Op{
 		{Name: "CreateTapePool", Kind: Create, Resource: "tapePool", Check: storageGatewayRetention},
 		{Name: "ListTapePools", Kind: List, Resource: "tapePool", Names: "PoolARNs"},
-		{Name: "DeleteTapePool", Kind: Delete, Resource: "tapePool", Lookup: "PoolARN"},
-		{Name: "AddTagsToResource", Kind: Tag, Lookup: "ResourceARN"},
+		{Name: "DeleteTapePool", Kind: Delete, Resource: "tapePool", Lookup: "PoolARN", CheckDelete: sgwPoolUnused},
+		{Name: "AddTagsToResource", Kind: Tag, Lookup: "ResourceARN", Check: sgwCheck},
 		{Name: "RemoveTagsFromResource", Kind: Untag, Lookup: "ResourceARN"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "ResourceARN"},
+		{Name: "ActivateGateway", Kind: Native, Handle: sgwActivate, Check: sgwCheck},
+		{Name: "DescribeGatewayInformation", Kind: Native, Handle: sgwDescribeGateway, Check: sgwCheck},
+		{Name: "ListGateways", Kind: Native, Handle: sgwListGateways, Check: sgwCheck},
+		{Name: "ShutdownGateway", Kind: Native, Handle: sgwSetState, Check: sgwCheck},
+		{Name: "StartGateway", Kind: Native, Handle: sgwSetState, Check: sgwCheck},
+		{Name: "DeleteGateway", Kind: Native, Handle: sgwDeleteGateway, Check: sgwCheck},
+		{Name: "ListLocalDisks", Kind: Native, Handle: sgwListLocalDisks, Check: sgwCheck},
+		{Name: "AddCache", Kind: Native, Handle: sgwAddCache, Check: sgwCheck},
+		{Name: "CreateTapes", Kind: Native, Handle: sgwCreateTapes, Check: sgwCheck},
+		{Name: "CreateTapeWithBarcode", Kind: Native, Handle: sgwCreateTapes, Check: sgwCheck},
+		{Name: "DescribeTapes", Kind: Native, Handle: sgwDescribeTapes, Check: sgwCheck},
+		{Name: "ListTapes", Kind: Native, Handle: sgwListTapes, Check: sgwCheck},
+		{Name: "DeleteTape", Kind: Native, Handle: sgwDeleteTape, Check: sgwCheck},
+		{Name: "CreateCachediSCSIVolume", Kind: Native, Handle: sgwCreateVolume, Check: sgwCheck},
+		{Name: "DescribeCachediSCSIVolumes", Kind: Native, Handle: sgwDescribeVolumes, Check: sgwCheck},
+		{Name: "ListVolumes", Kind: Native, Handle: sgwListVolumes, Check: sgwCheck},
+		{Name: "DeleteVolume", Kind: Native, Handle: sgwDeleteVolume, Check: sgwCheck},
+		{Name: "CreateNFSFileShare", Kind: Native, Handle: sgwCreateShare, Check: sgwCheck},
+		{Name: "DescribeNFSFileShares", Kind: Native, Handle: sgwDescribeShares, Check: sgwCheck},
+		{Name: "ListFileShares", Kind: Native, Handle: sgwListShares, Check: sgwCheck},
+		{Name: "DeleteFileShare", Kind: Native, Handle: sgwDeleteShare, Check: sgwCheck},
 	},
 	Bounds: []string{
-		"Only custom tape pools are stored: no gateway is activated or contacted, no tape, volume, file share, cache or upload buffer exists, and ActivateGateway and every gateway, tape, volume and file share API return UnknownOperationException with HTTP 501.",
-		"Tape pool IDs use lowercase hexadecimal, pool names are not required to be unique and ListTapePools fails when any requested pool ARN is missing. Unknown members, missing pools and simulator limits are reported as the modeled InvalidGatewayRequestException, and the tagging APIs do not echo ResourceARN.",
+		"Gateways run on the simulator's local appliance, not a gateway VM. GET /_simulator/v1/storagegateway/activation?activationRegion=<Region> (an authenticated local identity, not an AWS API) answers like a gateway VM: a redirect whose activationKey query parameter is a single-use key for that Region. A key expires 30 minutes after it is issued if unused (the user guide's \"Getting an activation key\"); at most 100 unused keys exist per Region (the simulator's bound). ActivateGateway consumes the key and answers ActivationKeyNotFound for an unknown or used key, ActivationKeyExpired after 30 minutes and ActivationKeyInvalid for a key of another Region. GatewayRegion must be the Region of the request (RegionInvalid). GatewayType is STORED, CACHED (the default), VTL or FILE_S3; FILE_FSX_SMB is refused (NotSupported) because the API reference says FSx File Gateway is no longer available to new customers. GatewayTimezone is GMT or GMT followed by +/- hours 0 to 14 and minutes (the hour range is the simulator's check). TapeDriveType and MediumChangerType take the documented values and are stored but not reported. At most 20 gateways exist per Region (the simulator's bound).",
+		"No storage protocol is served: no NFS export, iSCSI target or virtual tape library accepts a connection, no byte is cached, uploaded or archived, nothing is written to Amazon S3, and the appliance does not contact AWS. Issue #279 is therefore only partly met. A gateway reports one network interface, 127.0.0.1, HostEnvironment OTHER, EndpointType STANDARD and GatewayOperationalState ACTIVE, and has two local disks of 150 GiB (the documented cache minimum), pci-0000:03:00.0-scsi-0:0:1:0 and pci-0000:03:00.0-scsi-0:0:2:0, status present; these are the simulator appliance's own layout. Software version, update and deprecation dates, CloudWatch log group, VPC endpoint and gateway capacity are not reported.",
+		"ShutdownGateway and StartGateway set GatewayState to SHUTDOWN or RUNNING at once; ShutdownGateway refuses an S3 File Gateway (NotSupported), as the API reference states. While a gateway is shut down, every implemented operation that names it, other than StartGateway, DescribeGatewayInformation and ListGateways, answers GatewayNotConnected, DeleteGateway included, following the ShutdownGateway reference; the generic tag operations are not refused. StartGateway on a running gateway succeeds without change. DeleteGateway removes the gateway with its tapes, volumes and file shares at once (the reference does not say what happens to them); used barcodes stay used.",
+		"AddCache allocates disks of a CACHED, VTL or FILE_S3 gateway as CACHE_STORAGE (STORED answers NotSupported); an unknown disk is DiskDoesNotExist and an allocated one DiskAlreadyAllocated. Cache is required, as the references state, before CreateTapes, CreateTapeWithBarcode and CreateCachediSCSIVolume (NoDisksAvailable); NFS file shares do not require it. Upload buffers, working storage and removing cache are not implemented.",
+		"Tapes need a VTL gateway. TapeSizeInBytes must be gigabyte aligned (DiskSizeNotGigAligned) and 100 GiB to 15 TiB; a gateway holds at most 1,500 tapes and 1 PiB of tapes (MaximumTapeCartridgeCountExceeded); these are the documented quotas. A barcode is never reused in a Region, also after its tape or gateway is deleted; the simulator remembers at most 10,000 barcodes per Region. CreateTapes makes TapeBarcodePrefix followed by 8 uppercase hexadecimal digits (the simulator's format). PoolId is GLACIER, DEEP_ARCHIVE or the ID of a custom tape pool of the Region; DeleteTapePool refuses a pool that still holds a tape. KMSKey must be set exactly when KMSEncrypted is true and is not resolved. A tape is AVAILABLE at once with TapeUsedInBytes 0 (AWS reports CREATING first); it is never archived, retrieved, ejected or written, so no VTL device, progress or retention start date is reported and BypassGovernanceRetention has no effect. DeleteTape needs the tape's own gateway (TapeCartridgeNotFound).",
+		"Cached volumes need a CACHED gateway; VolumeSizeInBytes is 1 byte to 32 TiB and a gateway holds at most 32 volumes (documented quotas; alignment is not checked). NetworkInterfaceId must be 127.0.0.1. TargetName is unique per gateway (TargetAlreadyExists) and the target ARN is the gateway ARN, /target/iqn.1997-05.com.amazon: and the name, as the reference shows; the target reports port 3260, LUN 0 and CHAP disabled but accepts no connection. SnapshotId and SourceVolumeARN are refused (NotSupported): no snapshot or recovery point exists. A volume is AVAILABLE and ATTACHED with VolumeType CACHED iSCSI and VolumeUsedInBytes 0. DescribeCachediSCSIVolumes requires volumes of one gateway (InvalidParameters) and omits ARNs that do not exist; DeleteVolume of a missing volume is VolumeNotFound.",
+		"NFS file shares need a FILE_S3 gateway; iam:PassRole is checked on Role. LocationARN must be an S3 bucket ARN, optionally with a prefix ending in /; access points and aliases are refused (NotSupported), and the bucket is neither looked up nor written. FileShareName is required with a prefix, takes a-z, A-Z, 0-9, -, . and _, and defaults to the bucket name (the simulator's choice); Path is / and the name. Documented defaults are reported: FileMode 0666, DirectoryMode 0777, owner and group 65534 (nfsnobody), S3_STANDARD, private, GuessMIMETypeEnabled true, ReadOnly and RequesterPays false, and SseS3. ClientList entries must be IP addresses or CIDR blocks, CacheStaleTimeoutInSeconds 0 or 300 to 2,592,000, and KMSEncrypted, EncryptionType and KMSKey must agree. A gateway holds at most 50 file shares and a bucket backs at most one file share in a Region (documented quotas, per Region). A share is AVAILABLE at once and DeleteFileShare removes it at once, with or without ForceDelete. Update, refresh, cache reports, SMB shares and notifications are not implemented.",
+		"ClientToken of CreateTapes, CreateCachediSCSIVolume and CreateNFSFileShare returns the first result again for the same parameters and is refused (InvalidParameters) with other parameters; a token is remembered for 24 hours, and at most 10,000 tokens per Region (the simulator's bounds). ListGateways, ListVolumes, DescribeTapes, ListTapes and ListFileShares list in ARN order, 100 per page by default (documented for the first four; the simulator's choice for ListFileShares), with a Marker bound to the operation, Region and scope; a foreign marker is InvalidParameters. ListFileShares echoes Marker and returns NextMarker. DescribeTapes, ListTapes, DescribeCachediSCSIVolumes and DescribeNFSFileShares omit requested ARNs that do not exist (the simulator's choice).",
+		"Every refusal is InvalidGatewayRequestException with HTTP 400 and, where named here, an error.errorCode from the model's ErrorCode list; which code AWS sends in each case is not documented, so the codes are the simulator's choice. Control characters are refused in every text member of the gateway, tape, volume and file share operations and of AddTagsToResource; there, tag keys may not start with aws: or repeat and at most 50 tags are accepted per request. RemoveTagsFromResource accepts any stored key, so tags written by earlier versions stay removable. Authorization follows the service authorization reference: ActivateGateway and the list operations check \"*\", gateway operations the gateway ARN, CreateTapes and CreateTapeWithBarcode the gateway and a custom tape pool, DeleteTape the gateway and the tape, CreateCachediSCSIVolume the gateway and the new volume, the describe and delete operations of volumes and shares each named ARN; AddTagsToResource is checked on each new resource when tags are sent, and iam:PassRole on Role for CreateNFSFileShare, as the reference's Operations AuthorizedActions list them (the resource each is checked against is the simulator's choice). A denial is AccessDeniedException with HTTP 403 and changes nothing; it is decided before anything is read. State is in aws_catalog_resources and three aws_storagegateway_* tables, survives restart and is isolated by Region; start-up stores no row.",
+		"Tape pool IDs use lowercase hexadecimal, pool names are not required to be unique and ListTapePools fails when any requested pool ARN is missing. Unknown members, missing pools and simulator limits are reported as the modeled InvalidGatewayRequestException, and the tagging APIs do not echo ResourceARN. Every other operation of the pinned model, including SMB shares, stored volumes, snapshots, archives, upload buffers, bandwidth, maintenance, CHAP and Active Directory operations, returns UnknownOperationException with HTTP 501.",
 	},
+}
+
+// sgwPoolUnused refuses to delete a custom tape pool that still holds a tape.
+func sgwPoolUnused(db querier, pool row) error {
+	tapes, err := listKind(db, sgwModel, "tape")
+	if err != nil {
+		return err
+	}
+	for _, tape := range tapes {
+		if tape.Region == pool.Region && tape.Document["PoolId"] == pool.ID {
+			return Failure("InvalidGatewayRequestException", "A custom tape pool can only be deleted when no tape is in the pool.")
+		}
+	}
+	return nil
 }
 
 // storageGatewayRetention requires a lock period exactly when a lock is set.

@@ -10438,3 +10438,61 @@ REQUIRED_SOURCE_SCOPES['ComprehendMedicalJobs'] = {
     'test/e2e/catalog_fixtures/comprehendmedical.json',
     'test/e2e/comprehendmedical_jobs.py',
 }
+
+
+# Storage Gateway local appliance: single-use activation keys, tape preconditions and barcodes.
+BASE_MODELS.add('StorageGatewayAppliance')
+BASE_INVARIANTS['StorageGatewayAppliance'] = {
+    'TypeOK',
+    'KeySingleUse',
+    'KeyFreshAndRegional',
+    'TapesNeedCachedVTL',
+    'TapeRegion',
+    'BarcodeOnce',
+    'NoOrphanTapes',
+    'ShutdownTakesNoWrite',
+    'FileGatewayNeverShutDown',
+    'DeniedChangesNothing',
+}
+REQUIRED_MUTANTS['StorageGatewayAppliance'] = {
+    'AddTapeOutsideRegionSet',
+    'ReuseUsedKey',
+    'AcceptExpiredKey',
+    'AcceptKeyOfOtherRegion',
+    'CreateTapeWithoutCache',
+    'CreateTapeOnFileGateway',
+    'CreateTapeAcrossRegions',
+    'ReuseDeletedBarcode',
+    'DeleteGatewayKeepsTapes',
+    'WriteToShutdownGateway',
+    'ShutDownFileGateway',
+    'IgnoreDenial',
+}
+REQUIRED_SOURCE_SCOPES['StorageGatewayAppliance'] = {
+    'formal/StorageGatewayAppliance.cfg',
+    'formal/StorageGatewayAppliance.tla',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/models/storagegateway.json',
+    'internal/aws/catalog/securityir.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/services_data.go',
+    'internal/aws/catalog/storagegateway.go',
+    'internal/aws/catalog/storagegateway_faults_test.go',
+    'internal/aws/catalog/storagegateway_media.go',
+    'internal/aws/catalog/storagegateway_media_test.go',
+    'internal/aws/catalog/storagegateway_review_test.go',
+    'internal/aws/catalog/storagegateway_test.go',
+    'internal/server/server.go',
+    'internal/server/storagegateway_activation.go',
+    'internal/server/storagegateway_activation_test.go',
+    'internal/server/web/app.js',
+    'test/e2e/aws_catalog_fixtures.py',
+    'test/e2e/catalog_fixtures/storagegateway.json',
+    'test/e2e/storagegateway_appliance.py',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'tools/console/src/catalog.jsx',
+    'tools/console/src/storagegateway.jsx',
+    'tools/console/src/storagegateway.mjs',
+    'tools/console/test/storagegateway.test.mjs',
+}

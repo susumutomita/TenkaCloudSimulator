@@ -390,6 +390,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == sgwModel {
+			if err := e.storageGatewayInit(); err != nil {
+				return nil, err
+			}
+		}
 		if spec.Model == "license-manager" {
 			if _, err := db.Exec(lmSchema); err != nil {
 				return nil, err

@@ -57045,6 +57045,187 @@
           "expect_invariant": "RegionIsolation"
         }
       ]
+    },
+    {
+      "id": "StorageGatewayAppliance",
+      "model": "formal/StorageGatewayAppliance.tla",
+      "config": "formal/StorageGatewayAppliance.cfg",
+      "bounds": "Three activation keys (two in one Region, one in a peer Region), two gateways of a VTL or file type, two Regions, two barcodes, issue and expiry of keys, activation, cache, tape create and delete, shutdown, start and gateway deletion, each write allowed or denied.",
+      "properties": [
+        "TypeOK",
+        "KeySingleUse",
+        "KeyFreshAndRegional",
+        "TapesNeedCachedVTL",
+        "TapeRegion",
+        "BarcodeOnce",
+        "NoOrphanTapes",
+        "ShutdownTakesNoWrite",
+        "FileGatewayNeverShutDown",
+        "DeniedChangesNothing"
+      ],
+      "limits": "The finite model checks single-use, unexpired, same-Region activation keys, the cache, gateway-type and Region preconditions of tapes, barcode non-reuse, removal of tapes with their gateway, the shutdown and file-gateway rules and that a denied call changes nothing. It abstracts the HTTP wire, SQLite, client tokens, pagination, volumes, file shares and the console, which the Go tests and the SDK script exercise; it is bounded model checking, not an implementation proof.",
+      "source_scope": [
+        "formal/StorageGatewayAppliance.cfg",
+        "formal/StorageGatewayAppliance.tla",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/models/storagegateway.json",
+        "internal/aws/catalog/securityir.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/services_data.go",
+        "internal/aws/catalog/storagegateway.go",
+        "internal/aws/catalog/storagegateway_faults_test.go",
+        "internal/aws/catalog/storagegateway_media.go",
+        "internal/aws/catalog/storagegateway_media_test.go",
+        "internal/aws/catalog/storagegateway_review_test.go",
+        "internal/aws/catalog/storagegateway_test.go",
+        "internal/server/server.go",
+        "internal/server/storagegateway_activation.go",
+        "internal/server/storagegateway_activation_test.go",
+        "internal/server/web/app.js",
+        "test/e2e/aws_catalog_fixtures.py",
+        "test/e2e/catalog_fixtures/storagegateway.json",
+        "test/e2e/storagegateway_appliance.py",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json",
+        "tools/console/src/catalog.jsx",
+        "tools/console/src/storagegateway.jsx",
+        "tools/console/src/storagegateway.mjs",
+        "tools/console/test/storagegateway.test.mjs"
+      ],
+      "mutants": [
+        {
+          "id": "AddTapeOutsideRegionSet",
+          "edits": [
+            {
+              "old": "tapes \\cup {<<b, g, r>>}",
+              "new": "tapes \\cup {<<b, g, \"r3\">>}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        },
+        {
+          "id": "ReuseUsedKey",
+          "edits": [
+            {
+              "old": "gw[g] = \"absent\" /\\ keyState[k] = \"issued\"",
+              "new": "gw[g] = \"absent\" /\\ keyState[k] \\in {\"issued\", \"used\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "KeySingleUse"
+        },
+        {
+          "id": "AcceptExpiredKey",
+          "edits": [
+            {
+              "old": "gw[g] = \"absent\" /\\ keyState[k] = \"issued\"",
+              "new": "gw[g] = \"absent\" /\\ keyState[k] \\in {\"issued\", \"expired\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "KeyFreshAndRegional"
+        },
+        {
+          "id": "AcceptKeyOfOtherRegion",
+          "edits": [
+            {
+              "old": "keyState[k] = \"issued\" /\\ KeyRegion[k] = r\n  IN",
+              "new": "keyState[k] = \"issued\"\n  IN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "KeyFreshAndRegional"
+        },
+        {
+          "id": "CreateTapeWithoutCache",
+          "edits": [
+            {
+              "old": "gwType[g] = \"VTL\" /\\ cache[g] /\\ made",
+              "new": "gwType[g] = \"VTL\" /\\ made",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TapesNeedCachedVTL"
+        },
+        {
+          "id": "CreateTapeOnFileGateway",
+          "edits": [
+            {
+              "old": "/\\ gwType[g] = \"VTL\" /\\ cache[g]",
+              "new": "/\\ cache[g]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TapesNeedCachedVTL"
+        },
+        {
+          "id": "CreateTapeAcrossRegions",
+          "edits": [
+            {
+              "old": "gw[g] = \"running\" /\\ gwRegion[g] = r /\\ gwType[g] = \"VTL\" /\\ cache[g]",
+              "new": "gw[g] = \"running\" /\\ gwType[g] = \"VTL\" /\\ cache[g]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TapeRegion"
+        },
+        {
+          "id": "ReuseDeletedBarcode",
+          "edits": [
+            {
+              "old": "made[<<r, b>>] = 0",
+              "new": "~\\E x \\in tapes : x[1] = b /\\ x[3] = r",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "BarcodeOnce"
+        },
+        {
+          "id": "DeleteGatewayKeepsTapes",
+          "edits": [
+            {
+              "old": "{t \\in tapes : t[2] # g}",
+              "new": "tapes",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoOrphanTapes"
+        },
+        {
+          "id": "WriteToShutdownGateway",
+          "edits": [
+            {
+              "old": "gw[g] = \"running\" /\\ gwRegion[g] = r /\\ gwType[g] = \"VTL\" /\\ cache[g]",
+              "new": "gw[g] \\in {\"running\", \"shutdown\"} /\\ gwRegion[g] = r /\\ gwType[g] = \"VTL\" /\\ cache[g]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ShutdownTakesNoWrite"
+        },
+        {
+          "id": "ShutDownFileGateway",
+          "edits": [
+            {
+              "old": "gwRegion[g] = r /\\ gwType[g] = \"VTL\"\n  IN /\\ gw' = IF ok THEN [gw EXCEPT ![g] = \"shutdown\"]",
+              "new": "gwRegion[g] = r\n  IN /\\ gw' = IF ok THEN [gw EXCEPT ![g] = \"shutdown\"]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FileGatewayNeverShutDown"
+        },
+        {
+          "id": "IgnoreDenial",
+          "edits": [
+            {
+              "old": "ok == allow /\\ gw[g] = \"running\" /\\ gwRegion[g] = r /\\ gwType[g] = \"VTL\" /\\ cache[g]",
+              "new": "ok == TRUE /\\ gw[g] = \"running\" /\\ gwRegion[g] = r /\\ gwType[g] = \"VTL\" /\\ cache[g]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedChangesNothing"
+        }
+      ]
     }
   ]
 }
