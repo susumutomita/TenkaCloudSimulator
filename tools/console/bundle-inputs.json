@@ -38390,12 +38390,12 @@
       "format": "esm"
     },
     "src/service-catalog.mjs": {
-      "bytes": 5243,
+      "bytes": 5643,
       "imports": [],
       "format": "esm"
     },
     "src/service-catalog.jsx": {
-      "bytes": 10997,
+      "bytes": 11632,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -43115,7 +43115,7 @@
       "format": "esm"
     },
     "src/vpc-lattice.mjs": {
-      "bytes": 8757,
+      "bytes": 9209,
       "imports": [],
       "format": "esm"
     },
@@ -50530,10 +50530,10 @@
           "bytesInOutput": 3943
         },
         "src/artifact-documents.jsx": {
-          "bytesInOutput": 7473
+          "bytesInOutput": 7475
         },
         "src/artifact-documents.mjs": {
-          "bytesInOutput": 2880
+          "bytesInOutput": 2881
         },
         "src/auditmanager.jsx": {
           "bytesInOutput": 9826
@@ -50581,10 +50581,10 @@
           "bytesInOutput": 2954
         },
         "src/service-catalog.jsx": {
-          "bytesInOutput": 8319
+          "bytesInOutput": 8550
         },
         "src/service-catalog.mjs": {
-          "bytesInOutput": 2870
+          "bytesInOutput": 2948
         },
         "src/savings-plans.jsx": {
           "bytesInOutput": 7705
@@ -50965,7 +50965,7 @@
           "bytesInOutput": 7058
         },
         "src/vpc-lattice.mjs": {
-          "bytesInOutput": 4746
+          "bytesInOutput": 4853
         },
         "src/fraud-detector.jsx": {
           "bytesInOutput": 9971
@@ -51202,7 +51202,7 @@
           "bytesInOutput": 10094
         }
       },
-      "bytes": 4142193
+      "bytes": 4142612
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
