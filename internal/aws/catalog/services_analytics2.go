@@ -92,80 +92,67 @@ func appFlowEndpoint(config map[string]any, role, propertiesMember string) error
 	return nil
 }
 
-// cleanRooms serves configured tables and collaborations as stored records.
+// cleanRooms serves collaborations, memberships, configured tables with an
+// aggregation analysis rule, their associations and bounded protected queries
+// over local Glue and S3 data (cleanrooms*.go).
 var cleanRooms = &Service{
 	Model: "cleanrooms", Title: "AWS Clean Rooms", IAMPrefix: "cleanrooms", Issues: []int{62},
 	Resources: []*Resource{
 		{Kind: "configuredTable", Shape: "ConfiguredTable", Summary: "ConfiguredTableSummary", ID: "uuid",
 			ARN:       "arn:{partition}:cleanrooms:{region}:{account}:configuredtable/{id}",
-			ARNMember: "arn", NameMember: "name", IDMember: "id", Limit: 100,
+			ARNMember: "arn", NameMember: "name", IDMember: "id", Limit: crConfiguredTables, TagOnCreate: "TagResource", CheckCreate: crGlueTableExists,
 			Generate: map[string]any{"createTime": "$now", "updateTime": "$now", "analysisRuleTypes": []any{}}},
 		{Kind: "collaboration", Shape: "Collaboration", Summary: "CollaborationSummary", ID: "uuid",
 			ARN:       "arn:{partition}:cleanrooms:{region}:{account}:collaboration/{id}",
-			ARNMember: "arn", NameMember: "name", IDMember: "id", Limit: 50,
-			Aliases:  map[string]string{"autoApprovedChangeRequestTypes": "autoApprovedChangeTypes"},
-			Generate: map[string]any{"createTime": "$now", "updateTime": "$now", "creatorAccountId": "$account", "memberStatus": "ACTIVE"}},
+			ARNMember: "arn", NameMember: "name", IDMember: "id", Limit: crCollaborations},
+		{Kind: "membership", Shape: "Membership", Summary: "MembershipSummary", ID: "uuid",
+			ARN:       "arn:{partition}:cleanrooms:{region}:{account}:membership/{id}",
+			ARNMember: "arn", IDMember: "id", Limit: crMemberships},
+		{Kind: "configuredTableAssociation", Shape: "ConfiguredTableAssociation", Summary: "ConfiguredTableAssociationSummary", ID: "uuid",
+			Parent: "membership", ParentMember: "membershipId",
+			ARN:       "arn:{partition}:cleanrooms:{region}:{account}:membership/{parent}/configuredtableassociation/{id}",
+			ARNMember: "arn", NameMember: "name", IDMember: "id", Unique: true, Limit: crAssociations},
 	},
 	Ops: []Op{
 		{Name: "CreateConfiguredTable", Kind: Create, Resource: "configuredTable", Check: cleanRoomsTable},
-		{Name: "GetConfiguredTable", Kind: Read, Resource: "configuredTable", Lookup: "configuredTableIdentifier"},
+		{Name: "GetConfiguredTable", Kind: Read, Resource: "configuredTable", Lookup: "configuredTableIdentifier", By: "id"},
 		{Name: "ListConfiguredTables", Kind: List, Resource: "configuredTable"},
-		{Name: "UpdateConfiguredTable", Kind: Update, Resource: "configuredTable", Lookup: "configuredTableIdentifier", Touch: []string{"updateTime"}, Check: cleanRoomsTable,
-			Fields: []string{"name", "description", "tableReference", "allowedColumns", "analysisMethod", "selectedAnalysisMethods"}},
-		{Name: "DeleteConfiguredTable", Kind: Delete, Resource: "configuredTable", Lookup: "configuredTableIdentifier"},
-		{Name: "CreateCollaboration", Kind: Create, Resource: "collaboration", Check: cleanRoomsCollaboration},
-		{Name: "GetCollaboration", Kind: Read, Resource: "collaboration", Lookup: "collaborationIdentifier"},
+		{Name: "UpdateConfiguredTable", Kind: Update, Resource: "configuredTable", Lookup: "configuredTableIdentifier", By: "id", Touch: []string{"updateTime"}, Check: cleanRoomsTable,
+			Fields: []string{"name", "description", "tableReference", "allowedColumns", "analysisMethod", "selectedAnalysisMethods"}, CheckUpdate: crTableColumnsInUse, Handle: crUpdateConfiguredTable},
+		{Name: "DeleteConfiguredTable", Kind: Delete, Resource: "configuredTable", Lookup: "configuredTableIdentifier", By: "id", CheckInUse: crTableInUse},
+		{Name: "CreateConfiguredTableAnalysisRule", Kind: Native, Handle: crCreateRule},
+		{Name: "GetConfiguredTableAnalysisRule", Kind: Native, Handle: crGetRule},
+		{Name: "DeleteConfiguredTableAnalysisRule", Kind: Native, Handle: crDeleteRule},
+		{Name: "CreateCollaboration", Kind: Native, Handle: crCreateCollaboration},
+		{Name: "GetCollaboration", Kind: Read, Resource: "collaboration", Lookup: "collaborationIdentifier", By: "id"},
 		{Name: "ListCollaborations", Kind: List, Resource: "collaboration", Filters: map[string]string{"memberStatus": "memberStatus"}},
-		{Name: "UpdateCollaboration", Kind: Update, Resource: "collaboration", Lookup: "collaborationIdentifier", Touch: []string{"updateTime"},
-			Fields: []string{"name", "description", "analyticsEngine"}},
-		{Name: "DeleteCollaboration", Kind: Delete, Resource: "collaboration", Lookup: "collaborationIdentifier"},
-		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn"},
+		{Name: "UpdateCollaboration", Kind: Update, Resource: "collaboration", Lookup: "collaborationIdentifier", By: "id", Touch: []string{"updateTime"},
+			Fields: []string{"name", "description", "analyticsEngine"}, Check: crCollaborationCheck},
+		{Name: "DeleteCollaboration", Kind: Native, Handle: crDeleteCollaboration},
+		{Name: "ListMembers", Kind: Native, Handle: crListMembers},
+		{Name: "CreateMembership", Kind: Native, Handle: crCreateMembership},
+		{Name: "GetMembership", Kind: Read, Resource: "membership", Lookup: "membershipIdentifier", Handle: crGetMembership, Described: true},
+		{Name: "ListMemberships", Kind: List, Resource: "membership", Handle: crListMemberships, Described: true},
+		{Name: "UpdateMembership", Kind: Native, Handle: crUpdateMembership},
+		{Name: "DeleteMembership", Kind: Native, Handle: crDeleteMembership},
+		{Name: "CreateConfiguredTableAssociation", Kind: Native, Handle: crCreateAssociation},
+		{Name: "GetConfiguredTableAssociation", Kind: Read, Resource: "configuredTableAssociation", Parent: "membershipIdentifier", Lookup: "configuredTableAssociationIdentifier", Handle: crGetAssociation, Described: true},
+		{Name: "ListConfiguredTableAssociations", Kind: List, Resource: "configuredTableAssociation", Parent: "membershipIdentifier", Handle: crListAssociations, Described: true},
+		{Name: "DeleteConfiguredTableAssociation", Kind: Native, Handle: crDeleteAssociation},
+		{Name: "StartProtectedQuery", Kind: Native, Handle: crStartQuery},
+		{Name: "GetProtectedQuery", Kind: Native, Handle: crGetQuery},
+		{Name: "ListProtectedQueries", Kind: Native, Handle: crListQueries},
+		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn", Check: crTagKeys},
 		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn"},
 	},
 	Bounds: []string{
-		"Configured tables and collaborations are stored records: no data is read from the referenced table, no query or job is run, no result is produced, and no other account is invited. StartProtectedQuery, StartProtectedJob, PopulateIdMappingTable, PreviewPrivacyImpact, schemas and every other official operation return UnknownOperationException with HTTP 501.",
-		"Memberships, members, analysis templates, privacy budget templates, configured table associations and analysis rules are not implemented. A membership is created by the invited account and the creator's own membership appears with the collaboration, which a one-account simulator cannot model, and an analysis rule would have to appear in the analysisRuleTypes of its table. A configured table therefore always reports an empty analysisRuleTypes list and a collaboration reports no membershipId or membershipArn.",
-		"A collaboration has only its creator: members must be an empty list, so no invitation is sent and the member status is always ACTIVE. creatorMemberAbilities is validated as a list of the documented abilities and then dropped because nothing in the stored model can use it, and creatorMLMemberAbilities and creatorPaymentConfiguration are refused.",
-		"A configured table points at an AWS Glue or Amazon Athena table by name; the reference is not resolved and Snowflake references are refused because they name a secret. selectedAnalysisMethods, when given, must list at least two methods as documented. Deleting a configured table does not check collaborations. Tags are stored from the create operations and by TagResource on the ARN. The limits of 100 configured tables and 50 collaborations per Region are local. GetCollaboration, UpdateCollaboration and DeleteCollaboration model no not-found exception, so an unknown collaboration fails with ValidationException.",
+		"Implemented: collaborations (CreateCollaboration, GetCollaboration, ListCollaborations, UpdateCollaboration, DeleteCollaboration, ListMembers), memberships (CreateMembership, GetMembership, ListMemberships, UpdateMembership, DeleteMembership), configured tables (Create, Get, List, Update, Delete), their analysis rule (CreateConfiguredTableAnalysisRule, GetConfiguredTableAnalysisRule, DeleteConfiguredTableAnalysisRule), configured table associations (Create, Get, List, Delete), protected SQL queries (StartProtectedQuery, GetProtectedQuery, ListProtectedQueries) and TagResource, UntagResource and ListTagsForResource on collaborations, configured tables, memberships and associations. Every other official operation returns UnknownOperationException with HTTP 501, among them UpdateConfiguredTableAnalysisRule, UpdateConfiguredTableAssociation, UpdateProtectedQuery, DeleteMember, schemas, analysis templates, privacy budgets, change requests, ID mapping, protected jobs, association analysis rules and Clean Rooms ML.",
+		"The simulator has one account, so the creator is the only member who can join: members other than the creator are stored with status INVITED and never join, and DeleteMember is not implemented. A new collaboration reports the creator as INVITED until the creator's CreateMembership makes it ACTIVE; the API reference read does not state the creator's initial status, so this is unverified. The creator cannot delete its membership while the collaboration exists (ConflictException, a simulator choice); DeleteCollaboration sets the creator's membership to COLLABORATION_DELETED and DeleteMembership then removes it with its protected queries, after its associations are deleted (ConflictException otherwise, a simulator choice). Up to 10 invited members per collaboration, 500 collaborations, 500 memberships and 250 configured tables per Region, 100 associations per membership, 100 allowed columns per table and 100 KB per analysis rule are the documented quotas (ServiceQuotaExceededException). One member may pay for query compute; without a named payer the members with CAN_QUERY pay, as documented. ML abilities and ML payment, dataEncryptionMetadata, PARQUET, member and distribute outputs, defaultJobResultConfiguration and the CLEAN_ROOMS_SQL engine (unavailable after July 16, 2025) are refused with ValidationException; autoApprovedChangeRequestTypes, jobLogStatus and queryLogStatus are stored but no change request is processed and no log is written. A collaboration stored by the previous release keeps its stored memberStatus, lists its creator with no abilities and cannot be joined (ValidationException).",
+		"Only an AGGREGATION analysis rule is accepted (LIST, CUSTOM and additionalAnalyses REQUIRED are refused); its columns must be allowed columns of the table and a dimension column cannot also be a join or aggregate column. While a rule exists, UpdateConfiguredTable cannot remove a column it names, and a configured table with an association cannot be deleted (ConflictException). UpdateConfiguredTable also checks cleanrooms:UpdateConfiguredTableAllowedColumns and cleanrooms:UpdateConfiguredTableReference when those members are sent, create operations with tags check cleanrooms:TagResource on the new resource, and CreateMembership, UpdateMembership and CreateConfiguredTableAssociation check iam:PassRole on the role they name, as the service authorization reference lists. Association names are stored in lowercase. A Glue table reference must name a table of the local Glue Data Catalog in its Region (ResourceNotFoundException otherwise, at create and on an update that changes the reference); Athena references are stored unresolved and cannot be queried. Up to 200 tags per resource (the TagMap maximum of the model) and no key starting with aws: in any letter case (ValidationException).",
+		"StartProtectedQuery runs inside the request and returns SUCCESS or FAILED at once (SUBMITTED, STARTED, CANCELLING, CANCELLED and TIMED_OUT never occur; totalDurationInMillis is 0 and computeConfiguration is only recorded). The membership must be ACTIVE with CAN_QUERY and CAN_RECEIVE_RESULTS, results go to S3 in CSV in the query's Region (allowedResultRegions must include it) at <keyPrefix>/<query id>/result.csv, a simulator choice, written with the membership's result role or, without one, with the caller's own s3:PutObject. The SQL is SELECT of dimension columns and COUNT, SUM or AVG (with DISTINCT as the rule allows) of one column, FROM one association name, an optional WHERE of = or <> comparisons joined by AND and an optional GROUP BY; joins, scalar functions, expressions, ORDER BY, LIMIT and everything else fail with MALFORMED_QUERY, as does a query the rule does not allow. Every output row whose group has fewer distinct values of an output constraint column than its minimum is removed. Rows are ordered by the group values and aggregate columns are named like sum(amount) unless aliased (simulator choices).",
+		"The data is read with the association's role, which must trust cleanrooms.amazonaws.com and allow glue:GetTable on the Glue table, s3:ListBucket on the bucket and s3:GetObject on the objects (RESOURCE_ACCESS_DENIED otherwise). The Glue table must be in the query's Region, unpartitioned, TextInputFormat with LazySimpleSerDe (field.delim one character, default Ctrl-A), skip.header.line.count 0 or 1 and columns of type string, int, bigint or double (INVALID_RESOURCE otherwise). Objects directly under the table location whose names do not start with _ or . are read, at most 100 objects, 1 MiB and 10000 rows (INSUFFICIENT_COMPUTE, simulator limits); \\N and numbers that do not parse are NULL. A failed query writes nothing. A membership keeps at most 1000 protected queries (ServiceQuotaExceededException, a simulator choice) until it is deleted; lists return 50 items by default (a simulator choice).",
 	},
-}
-
-func cleanRoomsTable(input map[string]any) error {
-	if reference, ok := input["tableReference"].(map[string]any); ok {
-		if _, snowflake := reference["snowflake"]; snowflake {
-			return Failure("ValidationException", "Snowflake table references name a secret and are not supported.")
-		}
-	}
-	// Interpret the documented selection of at least two methods as a set.
-	if methods, ok := input["selectedAnalysisMethods"].([]any); ok {
-		seen := make(map[string]bool, len(methods))
-		for _, method := range methods {
-			name, _ := method.(string)
-			if seen[name] {
-				return Failure("ValidationException", "selectedAnalysisMethods must not repeat an analysis method.")
-			}
-			seen[name] = true
-		}
-		if len(seen) < 2 {
-			return Failure("ValidationException", "When selectedAnalysisMethods is configured, specify at least two distinct analysis methods.")
-		}
-	}
-	return nil
-}
-
-func cleanRoomsCollaboration(input map[string]any) error {
-	if members, _ := input["members"].([]any); len(members) > 0 {
-		return Failure("ValidationException", "Inviting other accounts is not supported: members must be an empty list.")
-	}
-	for _, member := range []string{"creatorMLMemberAbilities", "creatorPaymentConfiguration"} {
-		if _, ok := input[member]; ok {
-			return Failure("ValidationException", member+" is not supported by the simulator.")
-		}
-	}
-	delete(input, "members")
-	delete(input, "creatorMemberAbilities")
-	return nil
 }
 
 // cleanRoomsML serves training datasets and configured model algorithms as

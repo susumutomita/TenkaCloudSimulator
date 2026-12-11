@@ -38363,6 +38363,77 @@
       ],
       "format": "esm"
     },
+    "src/cleanrooms-queries.mjs": {
+      "bytes": 3270,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/cleanrooms-queries.jsx": {
+      "bytes": 7966,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/box/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/box"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/form-field/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/form-field"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/textarea/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/textarea"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/cleanrooms-queries.mjs",
+          "kind": "import-statement",
+          "original": "./cleanrooms-queries.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/swf-workflows.mjs": {
       "bytes": 2980,
       "imports": [],
@@ -42892,7 +42963,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 94610,
+      "bytes": 94955,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -42993,6 +43064,16 @@
           "path": "src/managedblockchain-fabric.mjs",
           "kind": "import-statement",
           "original": "./managedblockchain-fabric.mjs"
+        },
+        {
+          "path": "src/cleanrooms-queries.jsx",
+          "kind": "import-statement",
+          "original": "./cleanrooms-queries.jsx"
+        },
+        {
+          "path": "src/cleanrooms-queries.mjs",
+          "kind": "import-statement",
+          "original": "./cleanrooms-queries.mjs"
         },
         {
           "path": "src/swf-workflows.jsx",
@@ -48564,7 +48645,7 @@
           "bytesInOutput": 3265
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 63732
+          "bytesInOutput": 63887
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10337
@@ -48652,6 +48733,12 @@
         },
         "src/managedblockchain-fabric.mjs": {
           "bytesInOutput": 1664
+        },
+        "src/cleanrooms-queries.jsx": {
+          "bytesInOutput": 5730
+        },
+        "src/cleanrooms-queries.mjs": {
+          "bytesInOutput": 1469
         },
         "src/swf-workflows.jsx": {
           "bytesInOutput": 7033
@@ -48795,16 +48882,16 @@
           "bytesInOutput": 2268
         },
         "src/entity-resolution.jsx": {
-          "bytesInOutput": 5123
+          "bytesInOutput": 5130
         },
         "src/entity-resolution.mjs": {
-          "bytesInOutput": 1180
+          "bytesInOutput": 1181
         },
         "src/polly-lexicons.jsx": {
-          "bytesInOutput": 4633
+          "bytesInOutput": 4636
         },
         "src/polly-lexicons.mjs": {
-          "bytesInOutput": 829
+          "bytesInOutput": 833
         },
         "src/guardduty-findings.jsx": {
           "bytesInOutput": 9498
@@ -48813,10 +48900,10 @@
           "bytesInOutput": 251
         },
         "node_modules/@cloudscape-design/components/segmented-control/internal.js": {
-          "bytesInOutput": 846
+          "bytesInOutput": 847
         },
         "node_modules/@cloudscape-design/components/segmented-control/internal-segmented-control.js": {
-          "bytesInOutput": 1218
+          "bytesInOutput": 1219
         },
         "node_modules/@cloudscape-design/components/segmented-control/segment.js": {
           "bytesInOutput": 1213
@@ -49134,7 +49221,7 @@
           "bytesInOutput": 10099
         }
       },
-      "bytes": 3912289
+      "bytes": 3919660
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

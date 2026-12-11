@@ -1019,8 +1019,8 @@ func (q *request) prepareCreate(ecsRevision int) (row, *row, error) {
 			tags = q.tagsFrom(inputShape.Members[tagsMember].Shape, value)
 		}
 	}
-	if len(tags) > maxTagsPerResource {
-		return row{}, nil, &fault{kind: "tags", message: fmt.Sprintf("At most %d tags are supported per resource.", maxTagsPerResource)}
+	if len(tags) > q.tagLimit() {
+		return row{}, nil, &fault{kind: "tags", message: fmt.Sprintf("At most %d tags are supported per resource.", q.tagLimit())}
 	}
 	r := row{Service: q.b.spec.Model, Region: q.region, Kind: res.Kind, Parent: parentID(parent), ID: id, Name: name, Tags: tags}
 	r.ARN = q.formatARN(res, id, name, parent)
@@ -2172,6 +2172,15 @@ func parentAlive(tx *sql.Tx, parent *row) error {
 	return nil
 }
 
+// tagLimit is the per-resource tag limit: the simulator's 50, or the TagMap
+// maximum of the official model for a service that serves it (Clean Rooms).
+func (q *request) tagLimit() int {
+	if q.b.spec.Model == crService {
+		return crTagLimit
+	}
+	return maxTagsPerResource
+}
+
 func (q *request) tag() (map[string]any, error) {
 	r, err := q.tagged()
 	if err != nil {
@@ -2197,8 +2206,8 @@ func (q *request) tag() (map[string]any, error) {
 			return nil, &fault{kind: "unsupported", message: fmt.Sprintf("Member %s of %s is not supported by the simulator.", key, q.op.Name)}
 		}
 	}
-	if len(r.Tags) > maxTagsPerResource {
-		return nil, &fault{kind: "tags", message: fmt.Sprintf("At most %d tags are supported per resource.", maxTagsPerResource)}
+	if len(r.Tags) > q.tagLimit() {
+		return nil, &fault{kind: "tags", message: fmt.Sprintf("At most %d tags are supported per resource.", q.tagLimit())}
 	}
 	if err := q.retireOwnedPrivateRDS(r); err != nil {
 		return nil, err
