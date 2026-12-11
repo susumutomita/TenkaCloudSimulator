@@ -30,6 +30,8 @@ Amazon Simple Workflow Service は、ドメイン、ワークフロー／アク�
 
 Amazon Verified Permissions は、ポリシーストアごとにスキーマと静的 Cedar ポリシーを SQLite に保存し、リポジトリ内の Go 実装による限定的な Cedar サブセットで IsAuthorized と BatchIsAuthorized を評価する。サブセット外のポリシーとスキーマは作成・更新時に拒否して保存せず、ポリシーテンプレート、ID ソース、トークン系操作は HTTP 501 を返す。評価は Cedar の意味論に従い、既定は拒否、forbid が permit に優先する。[サブセットと制限](../aws-verifiedpermissions.md)
 
+AWS Payment Cryptography は、コントロールプレーン（payment-cryptography）とデータプレーン（payment-cryptography-data）の 2 つの公式モデルを、チームごとの SQLite にあるリージョン別のキー、タグ、エイリアスの 3 テーブルで提供する。CreateKey は公式ユーザーガイドの対称キーの属性表にある組み合わせだけを受け付け、OS の乱数で生成したキーマテリアルを保存する。HSM ではなく、PCI の保証はない。キーマテリアルを返す操作はない。キーの状態は保存せず、削除期限とエンジンの時計から読み取りのたびに導出する（バックグラウンド処理なし）。削除完了後 30 日間は DELETE_COMPLETE として報告し（保持期間はシミュレーターの選択）、マテリアルとタグは同じリージョンの次の CreateKey が消去する。データプレーンは TDES/AES の ECB・CBC、HMAC、CMAC、CVV/CVV2 を、NIST・RFC の既知解テストで検証した実装で計算する。非対称キー、インポート／エクスポート、レプリケーション、PIN、DUKPT、EMV は 501 または ValidationException で拒否する。IAM はキー ARN と、エイリアス経由の場合はエイリアス ARN の両方で評価し、コントロールプレーンの AccessDeniedException は API リファレンスどおり HTTP 400 で返す。以前のリリースが共有カタログ行として保存したエイリアスは起動時に未割り当てのエイリアスとして移行する。
+
 AWS Signer は Notation プロファイルの SignPayload を実装する。プロファイルごとに最初の署名時に生成する ECDSA P-384 の鍵を SQLite に保存し、返す署名は同梱の証明書でオフライン検証できる。署名ジョブは署名の有効期限から 6 か月後まで（エンジンの時計で読み取り時に判定）保持し、ジョブとプロファイルの取り消しを記録する。プロファイルの取り消しの有効時刻は未来を指定できず、繰り返しによって前にだけ動かせる。シミュレーターが適用できない overrides と範囲外の署名有効期間は作成時に拒否する。S3 を要する StartSigningJob、プラットフォーム一覧、プロファイル権限は実装せず 501 を返す。[操作と制限](../aws-signer.md)
 
 AWS Outposts は、サイトと Outpost を SQLite の保存レコードとして管理する。サイトの住所とラック物理プロパティを保存し、Outpost は存在するサイトを必須とする。ハードウェアの発注・出荷・設置は行わず、旧版が保存した行はそのまま読み取れる。[保存と認可の仕様](../aws-outposts.md)

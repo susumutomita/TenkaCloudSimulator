@@ -2117,10 +2117,28 @@
   ],
   "payment-cryptography": [
     "CreateAlias",
+    "CreateKey",
     "DeleteAlias",
+    "DeleteKey",
     "GetAlias",
+    "GetKey",
     "ListAliases",
+    "ListKeys",
+    "ListTagsForResource",
+    "RestoreKey",
+    "StartKeyUsage",
+    "StopKeyUsage",
+    "TagResource",
+    "UntagResource",
     "UpdateAlias"
+  ],
+  "payment-cryptography-data": [
+    "DecryptData",
+    "EncryptData",
+    "GenerateCardValidationData",
+    "GenerateMac",
+    "VerifyCardValidationData",
+    "VerifyMac"
   ],
   "pcs": [
     "CreateCluster",

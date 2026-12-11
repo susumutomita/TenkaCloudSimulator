@@ -54606,6 +54606,118 @@
           "expect_invariant": "ActivityTokenSingleUse"
         }
       ]
+    },
+    {
+      "id": "PaymentCryptographyKeys",
+      "model": "formal/PaymentCryptographyKeys.tla",
+      "config": "formal/PaymentCryptographyKeys.cfg",
+      "bounds": "One key, one alias, a clock of four steps, deletion waiting periods of one or two steps, and the operations create, stop, start, schedule deletion, restore, erase, associate, dissociate and a cryptographic request by key or by alias.",
+      "properties": [
+        "TypeOK",
+        "UseNeedsEnabledLiveKey",
+        "AliasUseNeedsAssociation",
+        "PendingKeyIsDisabled",
+        "DeletionIsFinal",
+        "MaterialErasedOnlyAfterDeletion"
+      ],
+      "limits": "The finite model checks the key state derived from the deletion deadline and the clock, the rule that only an enabled key that is not scheduled for deletion performs a cryptographic request, alias resolution, the finality of a completed deletion and the erasure of material. It abstracts the HTTP wire, IAM, SQLite, tags, quotas, Regions and the cryptographic algorithms, which are exercised by native tests, known-answer tests and SDK clients; it is not a proof of the Go code.",
+      "source_scope": [
+        "internal/aws/catalog/paymentcrypto_algorithms.go",
+        "internal/aws/catalog/paymentcrypto_aliases.go",
+        "internal/aws/catalog/paymentcrypto_data.go",
+        "internal/aws/catalog/paymentcrypto_keys.go",
+        "internal/aws/catalog/paymentcrypto_spec.go",
+        "internal/aws/catalog/paymentcrypto_algorithms_test.go",
+        "internal/aws/catalog/paymentcrypto_data_test.go",
+        "internal/aws/catalog/paymentcrypto_test.go",
+        "internal/aws/catalog/services_security2_test.go",
+        "internal/aws/catalog/models/payment-cryptography.json",
+        "internal/aws/catalog/models/payment-cryptography-data.json",
+        "test/e2e/catalog_fixtures/payment-cryptography.json",
+        "test/e2e/catalog_fixtures/payment-cryptography-data.json",
+        "test/e2e/payment_cryptography_keys.py",
+        "formal/PaymentCryptographyKeys.tla",
+        "formal/PaymentCryptographyKeys.cfg"
+      ],
+      "mutants": [
+        {
+          "id": "UseDisabledKey",
+          "edits": [
+            {
+              "old": "usable == State=\"complete\" /\\ enabled",
+              "new": "usable == State=\"complete\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UseNeedsEnabledLiveKey"
+        },
+        {
+          "id": "UseThroughUnassignedAlias",
+          "edits": [
+            {
+              "old": "named == ~byAlias \\/ alias=\"key\"",
+              "new": "named == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AliasUseNeedsAssociation"
+        },
+        {
+          "id": "DeleteLeavesKeyEnabled",
+          "edits": [
+            {
+              "old": "/\\ State=\"complete\" /\\ enabled'=FALSE /\\ deadline'=clock+wait",
+              "new": "/\\ State=\"complete\" /\\ enabled'=enabled /\\ deadline'=clock+wait",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PendingKeyIsDisabled"
+        },
+        {
+          "id": "StartPendingKey",
+          "edits": [
+            {
+              "old": "Start == /\\ State=\"complete\" /\\ enabled'=TRUE",
+              "new": "Start == /\\ State \\in {\"complete\",\"pending\"} /\\ enabled'=TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PendingKeyIsDisabled"
+        },
+        {
+          "id": "RestoreAfterDeadline",
+          "edits": [
+            {
+              "old": "Restore == /\\ State=\"pending\" /\\ deadline'=0",
+              "new": "Restore == /\\ State \\in {\"pending\",\"deleted\"} /\\ deadline'=0",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeletionIsFinal"
+        },
+        {
+          "id": "EraseScheduledKey",
+          "edits": [
+            {
+              "old": "Erase == /\\ State=\"deleted\" /\\ material'=FALSE",
+              "new": "Erase == /\\ State \\in {\"pending\",\"deleted\"} /\\ material'=FALSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "MaterialErasedOnlyAfterDeletion"
+        },
+        {
+          "id": "DeadlineOutOfRange",
+          "edits": [
+            {
+              "old": "deadline'=clock+wait",
+              "new": "deadline'=clock+wait+MaxClock+MaxWait",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        }
+      ]
     }
   ]
 }

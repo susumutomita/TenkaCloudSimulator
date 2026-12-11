@@ -228,6 +228,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == pcModel || spec.Model == pcDataModel {
+			if err := initPaymentCryptography(db); err != nil {
+				return nil, err
+			}
+		}
 		if spec.Model == "signer" {
 			if _, err := db.Exec(signerSchema); err != nil {
 				return nil, err
@@ -1009,6 +1014,11 @@ func (b *binding) status(code, kind string) int {
 		return http.StatusBadRequest
 	}
 	if (b.spec.Model == "service-quotas" || b.spec.Model == "organizations") && code == "AccessDeniedException" {
+		return http.StatusBadRequest
+	}
+	// The Payment Cryptography control plane reference lists HTTP 400 for
+	// AccessDeniedException; the JSON 1.0 model records no status.
+	if b.spec.Model == pcModel && code == "AccessDeniedException" {
 		return http.StatusBadRequest
 	}
 	// The Cloud Control API documents this named exception as HTTP 500.

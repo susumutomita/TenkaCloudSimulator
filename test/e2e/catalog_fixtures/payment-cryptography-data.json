@@ -1,0 +1,35 @@
+{
+ "client": "payment-cryptography-data",
+ "steps": [
+  {"op": "encrypt_data", "args": {"KeyIdentifier": "alias/fixture-data-missing", "PlainText": "00112233445566778899AABBCCDDEEFF", "EncryptionAttributes": {"Symmetric": {"Mode": "ECB"}}}, "error": "ResourceNotFoundException", "status": 404},
+  {"client": "payment-cryptography", "op": "create_key", "args": {"Exportable": true, "KeyAttributes": {"KeyAlgorithm": "AES_128", "KeyClass": "SYMMETRIC_KEY", "KeyUsage": "TR31_D0_SYMMETRIC_DATA_ENCRYPTION_KEY", "KeyModesOfUse": {"Encrypt": true, "Decrypt": true, "Wrap": true, "Unwrap": true}}}, "save": {"dek": "Key.KeyArn", "dek_kcv": "Key.KeyCheckValue"}},
+  {"client": "payment-cryptography", "op": "create_alias", "args": {"AliasName": "alias/fixture-data", "KeyArn": "${dek}"}},
+  {"client": "payment-cryptography", "op": "create_key", "args": {"Exportable": true, "KeyAttributes": {"KeyAlgorithm": "HMAC_SHA256", "KeyClass": "SYMMETRIC_KEY", "KeyUsage": "TR31_M7_HMAC_KEY", "KeyModesOfUse": {"Generate": true, "Verify": true}}}, "save": {"hmac": "Key.KeyArn"}},
+  {"client": "payment-cryptography", "op": "create_key", "args": {"Exportable": true, "KeyAttributes": {"KeyAlgorithm": "TDES_2KEY", "KeyClass": "SYMMETRIC_KEY", "KeyUsage": "TR31_C0_CARD_VERIFICATION_KEY", "KeyModesOfUse": {"Generate": true, "Verify": true}}}, "save": {"cvk": "Key.KeyArn"}},
+  {"op": "encrypt_data", "args": {"KeyIdentifier": "alias/fixture-data", "PlainText": "00112233445566778899AABBCCDDEEFF", "EncryptionAttributes": {"Symmetric": {"Mode": "CBC", "InitializationVector": "0F0E0D0C0B0A09080706050403020100"}}}, "save": {"cipher": "CipherText"}, "expect": {"KeyArn": "${dek}", "KeyCheckValue": "${dek_kcv}"}},
+  {"op": "decrypt_data", "args": {"KeyIdentifier": "${dek}", "CipherText": "${cipher}", "DecryptionAttributes": {"Symmetric": {"Mode": "CBC", "InitializationVector": "0F0E0D0C0B0A09080706050403020100"}}}, "expect": {"PlainText": "00112233445566778899AABBCCDDEEFF", "KeyArn": "${dek}"}},
+  {"op": "encrypt_data", "args": {"KeyIdentifier": "${dek}", "PlainText": "0011", "EncryptionAttributes": {"Symmetric": {"Mode": "ECB"}}}, "error": "ValidationException", "status": 400},
+  {"op": "encrypt_data", "args": {"KeyIdentifier": "${dek}", "PlainText": "00112233445566778899AABBCCDDEEFF", "EncryptionAttributes": {"Symmetric": {"Mode": "OFB"}}}, "error": "ValidationException", "status": 400},
+  {"op": "generate_mac", "args": {"KeyIdentifier": "${hmac}", "MessageData": "3B313038383439303031", "GenerationAttributes": {"Algorithm": "HMAC"}}, "save": {"mac": "Mac"}, "expect": {"KeyArn": "${hmac}"}},
+  {"op": "verify_mac", "args": {"KeyIdentifier": "${hmac}", "MessageData": "3B313038383439303031", "Mac": "${mac}", "VerificationAttributes": {"Algorithm": "HMAC"}}, "expect": {"KeyArn": "${hmac}"}},
+  {"op": "verify_mac", "args": {"KeyIdentifier": "${hmac}", "MessageData": "3B313038383439303032", "Mac": "${mac}", "VerificationAttributes": {"Algorithm": "HMAC"}}, "error": "VerificationFailedException", "status": 400},
+  {"op": "generate_card_validation_data", "args": {"KeyIdentifier": "${cvk}", "PrimaryAccountNumber": "171234567890123", "GenerationAttributes": {"CardVerificationValue2": {"CardExpiryDate": "0127"}}}, "save": {"cvv2": "ValidationData"}, "expect": {"KeyArn": "${cvk}"}},
+  {"op": "verify_card_validation_data", "args": {"KeyIdentifier": "${cvk}", "PrimaryAccountNumber": "171234567890123", "VerificationAttributes": {"CardVerificationValue2": {"CardExpiryDate": "0127"}}, "ValidationData": "${cvv2}"}, "expect": {"KeyArn": "${cvk}"}},
+  {"op": "verify_card_validation_data", "args": {"KeyIdentifier": "${cvk}", "PrimaryAccountNumber": "171234567890124", "VerificationAttributes": {"CardVerificationValue1": {"CardExpiryDate": "0127", "ServiceCode": "999"}}, "ValidationData": "${cvv2}"}, "error": "VerificationFailedException", "status": 400},
+  {"op": "generate_pin_data", "args": {"GenerationKeyIdentifier": "${cvk}", "EncryptionKeyIdentifier": "${dek}", "GenerationAttributes": {"VisaPin": {"PinVerificationKeyIndex": 1}}, "PrimaryAccountNumber": "171234567890123", "PinBlockFormat": "ISO_FORMAT_0"}, "error": "UnknownOperationException", "status": 501}
+ ],
+ "isolation": [
+  {"op": "encrypt_data", "args": {"KeyIdentifier": "alias/fixture-data", "PlainText": "00112233445566778899AABBCCDDEEFF", "EncryptionAttributes": {"Symmetric": {"Mode": "ECB"}}}, "error": "ResourceNotFoundException", "status": 404}
+ ],
+ "after_restart": [
+  {"op": "decrypt_data", "args": {"KeyIdentifier": "alias/fixture-data", "CipherText": "${cipher}", "DecryptionAttributes": {"Symmetric": {"Mode": "CBC", "InitializationVector": "0F0E0D0C0B0A09080706050403020100"}}}, "expect": {"PlainText": "00112233445566778899AABBCCDDEEFF"}},
+  {"op": "verify_mac", "args": {"KeyIdentifier": "${hmac}", "MessageData": "3B313038383439303031", "Mac": "${mac}", "VerificationAttributes": {"Algorithm": "HMAC"}}, "expect": {"KeyArn": "${hmac}"}}
+ ],
+ "cleanup": [
+  {"client": "payment-cryptography", "op": "delete_alias", "args": {"AliasName": "alias/fixture-data"}},
+  {"client": "payment-cryptography", "op": "delete_key", "args": {"KeyIdentifier": "${dek}", "DeleteKeyInDays": 3}},
+  {"client": "payment-cryptography", "op": "delete_key", "args": {"KeyIdentifier": "${hmac}", "DeleteKeyInDays": 3}},
+  {"client": "payment-cryptography", "op": "delete_key", "args": {"KeyIdentifier": "${cvk}", "DeleteKeyInDays": 3}},
+  {"op": "encrypt_data", "args": {"KeyIdentifier": "${dek}", "PlainText": "00112233445566778899AABBCCDDEEFF", "EncryptionAttributes": {"Symmetric": {"Mode": "ECB"}}}, "error": "ValidationException", "status": 400}
+ ]
+}

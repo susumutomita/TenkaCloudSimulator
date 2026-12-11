@@ -1,23 +1,45 @@
 {
  "client": "payment-cryptography",
+ "denied_status": 400,
  "steps": [
-  {"op": "create_alias", "args": {"AliasName": "alias/fixture-pin"}, "expect": {"Alias.AliasName": "alias/fixture-pin"}},
-  {"op": "get_alias", "args": {"AliasName": "alias/fixture-pin"}, "expect": {"Alias.AliasName": "alias/fixture-pin"}},
-  {"op": "list_aliases", "args": {}, "expect": {"Aliases#count": 1}},
+  {"op": "create_key", "args": {"Exportable": true, "KeyAttributes": {"KeyAlgorithm": "AES_256", "KeyClass": "SYMMETRIC_KEY", "KeyUsage": "TR31_D0_SYMMETRIC_DATA_ENCRYPTION_KEY", "KeyModesOfUse": {"Encrypt": true, "Decrypt": true, "Wrap": true, "Unwrap": true}}, "Tags": [{"Key": "purpose", "Value": "fixture"}]},
+   "save": {"key": "Key.KeyArn", "kcv": "Key.KeyCheckValue"}, "expect": {"Key.KeyState": "CREATE_COMPLETE", "Key.Enabled": true, "Key.KeyCheckValueAlgorithm": "CMAC", "Key.KeyOrigin": "AWS_PAYMENT_CRYPTOGRAPHY"}},
+  {"op": "get_key", "args": {"KeyIdentifier": "${key}"}, "expect": {"Key.KeyCheckValue": "${kcv}", "Key.KeyAttributes.KeyAlgorithm": "AES_256"}},
+  {"op": "list_keys", "args": {"KeyState": "DELETE_PENDING"}, "expect": {"Keys#count": 0}},
+  {"op": "create_alias", "args": {"AliasName": "alias/fixture-pin", "KeyArn": "${key}"}, "expect": {"Alias.AliasName": "alias/fixture-pin", "Alias.KeyArn": "${key}"}},
+  {"op": "get_alias", "args": {"AliasName": "alias/fixture-pin"}, "expect": {"Alias.KeyArn": "${key}"}},
+  {"op": "get_key", "args": {"KeyIdentifier": "alias/fixture-pin"}, "expect": {"Key.KeyArn": "${key}"}},
+  {"op": "list_aliases", "args": {"KeyArn": "${key}"}, "expect": {"Aliases#count": 1}},
   {"op": "update_alias", "args": {"AliasName": "alias/fixture-pin"}, "expect": {"Alias.AliasName": "alias/fixture-pin"}},
-  {"op": "create_alias", "args": {"AliasName": "alias/fixture-pin"}, "error": "ConflictException"},
-  {"op": "update_alias", "args": {"AliasName": "alias/fixture-pin", "KeyArn": "arn:aws:payment-cryptography:us-east-1:000000000000:key/abcdefghijklmnop"}, "error": "ResourceNotFoundException"},
-  {"op": "create_key", "args": {"Exportable": false, "KeyAttributes": {"KeyAlgorithm": "TDES_3KEY", "KeyClass": "SYMMETRIC_KEY", "KeyUsage": "TR31_P0_PIN_ENCRYPTION_KEY", "KeyModesOfUse": {"Encrypt": true, "Decrypt": true}}}, "error": "UnknownOperationException", "status": 501},
-  {"op": "get_alias", "args": {"AliasName": "alias/missing"}, "error": "ResourceNotFoundException"}
+  {"op": "update_alias", "args": {"AliasName": "alias/fixture-pin", "KeyArn": "${key}"}, "expect": {"Alias.KeyArn": "${key}"}},
+  {"op": "create_alias", "args": {"AliasName": "alias/fixture-pin"}, "error": "ConflictException", "status": 400},
+  {"op": "update_alias", "args": {"AliasName": "alias/fixture-pin", "KeyArn": "arn:aws:payment-cryptography:us-east-1:000000000000:key/abcdefghijklmnop"}, "error": "ResourceNotFoundException", "status": 400},
+  {"op": "tag_resource", "args": {"ResourceArn": "${key}", "Tags": [{"Key": "team", "Value": "a"}]}},
+  {"op": "list_tags_for_resource", "args": {"ResourceArn": "${key}"}, "expect": {"Tags#count": 2}},
+  {"op": "untag_resource", "args": {"ResourceArn": "${key}", "TagKeys": ["team"]}},
+  {"op": "list_tags_for_resource", "args": {"ResourceArn": "${key}"}, "expect": {"Tags#count": 1, "Tags[0].Key": "purpose"}},
+  {"op": "stop_key_usage", "args": {"KeyIdentifier": "${key}"}, "expect": {"Key.Enabled": false}},
+  {"op": "start_key_usage", "args": {"KeyIdentifier": "${key}"}, "expect": {"Key.Enabled": true}},
+  {"op": "delete_key", "args": {"KeyIdentifier": "${key}", "DeleteKeyInDays": 3}, "expect": {"Key.KeyState": "DELETE_PENDING", "Key.Enabled": false}},
+  {"op": "delete_key", "args": {"KeyIdentifier": "${key}"}, "error": "ConflictException", "status": 400},
+  {"op": "list_keys", "args": {"KeyState": "DELETE_PENDING"}, "expect": {"Keys#count": 1, "Keys[0].KeyArn": "${key}"}},
+  {"op": "restore_key", "args": {"KeyIdentifier": "${key}"}, "expect": {"Key.KeyState": "CREATE_COMPLETE", "Key.Enabled": false}},
+  {"op": "create_key", "args": {"Exportable": true, "KeyAttributes": {"KeyAlgorithm": "RSA_2048", "KeyClass": "ASYMMETRIC_KEY_PAIR", "KeyUsage": "TR31_D1_ASYMMETRIC_KEY_FOR_DATA_ENCRYPTION", "KeyModesOfUse": {"Encrypt": true, "Decrypt": true, "Wrap": true, "Unwrap": true}}}, "error": "ValidationException", "status": 400},
+  {"op": "get_public_key_certificate", "args": {"KeyIdentifier": "${key}"}, "error": "UnknownOperationException", "status": 501},
+  {"op": "get_alias", "args": {"AliasName": "alias/missing"}, "error": "ResourceNotFoundException", "status": 400}
  ],
  "isolation": [
-  {"op": "list_aliases", "args": {}, "expect": {"Aliases#count": 0}}
+  {"op": "list_aliases", "args": {}, "expect": {"Aliases#count": 0}},
+  {"op": "list_keys", "args": {}, "expect": {"Keys#count": 0}}
  ],
  "after_restart": [
-  {"op": "get_alias", "args": {"AliasName": "alias/fixture-pin"}, "expect": {"Alias.AliasName": "alias/fixture-pin"}}
+  {"op": "get_alias", "args": {"AliasName": "alias/fixture-pin"}, "expect": {"Alias.KeyArn": "${key}"}},
+  {"op": "get_key", "args": {"KeyIdentifier": "alias/fixture-pin"}, "expect": {"Key.KeyCheckValue": "${kcv}", "Key.KeyState": "CREATE_COMPLETE", "Key.Enabled": false}}
  ],
  "cleanup": [
   {"op": "delete_alias", "args": {"AliasName": "alias/fixture-pin"}},
-  {"op": "list_aliases", "args": {}, "expect": {"Aliases#count": 0}}
+  {"op": "list_aliases", "args": {}, "expect": {"Aliases#count": 0}},
+  {"op": "delete_key", "args": {"KeyIdentifier": "${key}", "DeleteKeyInDays": 3}, "expect": {"Key.KeyState": "DELETE_PENDING"}},
+  {"op": "list_keys", "args": {"KeyState": "CREATE_COMPLETE"}, "expect": {"Keys#count": 0}}
  ]
 }
