@@ -10438,3 +10438,41 @@ REQUIRED_SOURCE_SCOPES['ComprehendMedicalJobs'] = {
     'test/e2e/catalog_fixtures/comprehendmedical.json',
     'test/e2e/comprehendmedical_jobs.py',
 }
+
+# Amazon Kendra documents: authorized, valid, bounded ingestion, index cascade, isolation and exact query answers.
+BASE_MODELS.add('KendraIndexDocuments')
+BASE_INVARIANTS['KendraIndexDocuments'] = {
+    'TypeOK',
+    'QuotaBound',
+    'RefusedFrame',
+    'NoOrphanDocuments',
+    'IndexIsolation',
+    'QueryAnswersStored',
+}
+REQUIRED_MUTANTS['KendraIndexDocuments'] = {
+    'PutWithoutAuthorization',
+    'PutInvalidBatch',
+    'PutIntoMissingIndex',
+    'IgnoreQuota',
+    'DeleteWithoutAuthorization',
+    'DropIndexKeepsDocuments',
+    'DeleteFromEveryIndex',
+    'QueryWithoutAuthorization',
+    'QueryOtherIndex',
+    'QueryMissesDocuments',
+}
+REQUIRED_SOURCE_SCOPES['KendraIndexDocuments'] = {
+    'internal/aws/catalog/kendra_documents.go',
+    'internal/aws/catalog/kendra_search.go',
+    'internal/aws/catalog/kendra_test.go',
+    'internal/aws/catalog/kendra_boundaries_test.go',
+    'internal/aws/catalog/services_ml.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/kendra.json',
+    'test/e2e/catalog_fixtures/kendra.json',
+    'test/e2e/kendra_documents.py',
+    'formal/KendraIndexDocuments.tla',
+    'formal/KendraIndexDocuments.cfg',
+}

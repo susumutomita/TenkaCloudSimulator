@@ -41554,6 +41554,82 @@
       ],
       "format": "esm"
     },
+    "src/kendra-documents.mjs": {
+      "bytes": 3470,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/kendra-documents.jsx": {
+      "bytes": 8095,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/box/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/box"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/form-field/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/form-field"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/input/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/input"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/segmented-control/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/segmented-control"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/textarea/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/textarea"
+        },
+        {
+          "path": "src/kendra-documents.mjs",
+          "kind": "import-statement",
+          "original": "./kendra-documents.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/repostspace-access.mjs": {
       "bytes": 3468,
       "imports": [],
@@ -42892,7 +42968,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 94610,
+      "bytes": 95185,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -43260,6 +43336,11 @@
           "original": "./cloud9-memberships.jsx"
         },
         {
+          "path": "src/kendra-documents.jsx",
+          "kind": "import-statement",
+          "original": "./kendra-documents.jsx"
+        },
+        {
           "path": "src/repostspace-access.jsx",
           "kind": "import-statement",
           "original": "./repostspace-access.jsx"
@@ -43373,6 +43454,11 @@
           "path": "src/cloud9-memberships.mjs",
           "kind": "import-statement",
           "original": "./cloud9-memberships.mjs"
+        },
+        {
+          "path": "src/kendra-documents.mjs",
+          "kind": "import-statement",
+          "original": "./kendra-documents.mjs"
         },
         {
           "path": "src/beanstalk-environments.mjs",
@@ -48564,7 +48650,7 @@
           "bytesInOutput": 3265
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 63732
+          "bytesInOutput": 64015
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10337
@@ -48813,10 +48899,10 @@
           "bytesInOutput": 251
         },
         "node_modules/@cloudscape-design/components/segmented-control/internal.js": {
-          "bytesInOutput": 846
+          "bytesInOutput": 847
         },
         "node_modules/@cloudscape-design/components/segmented-control/internal-segmented-control.js": {
-          "bytesInOutput": 1218
+          "bytesInOutput": 1219
         },
         "node_modules/@cloudscape-design/components/segmented-control/segment.js": {
           "bytesInOutput": 1213
@@ -48907,6 +48993,12 @@
         },
         "src/cloud9-memberships.mjs": {
           "bytesInOutput": 1079
+        },
+        "src/kendra-documents.jsx": {
+          "bytesInOutput": 5677
+        },
+        "src/kendra-documents.mjs": {
+          "bytesInOutput": 1857
         },
         "src/repostspace-access.jsx": {
           "bytesInOutput": 4545
@@ -49134,7 +49226,7 @@
           "bytesInOutput": 10099
         }
       },
-      "bytes": 3912289
+      "bytes": 3920108
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

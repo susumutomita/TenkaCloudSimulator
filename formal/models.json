@@ -57045,6 +57045,148 @@
           "expect_invariant": "RegionIsolation"
         }
       ]
+    },
+    {
+      "id": "KendraIndexDocuments",
+      "model": "formal/KendraIndexDocuments.tla",
+      "config": "formal/KendraIndexDocuments.cfg",
+      "bounds": "Two indexes (this index and any other index, Region or team), two document IDs, two words, a quota of one document per index, authorized or denied and valid or invalid batches, document deletion, index deletion and queries.",
+      "properties": [
+        "TypeOK",
+        "QuotaBound",
+        "RefusedFrame",
+        "NoOrphanDocuments",
+        "IndexIsolation",
+        "QueryAnswersStored"
+      ],
+      "limits": "The finite model checks that a document batch is stored only when authorized, valid, for an existing index and within the per-index quota, that a refused request changes nothing and discloses nothing, that deleting an index removes its documents, that a write touches no other index and that a query answers exactly the stored documents of its index that contain the word. It abstracts text to a single word per document, BM25 ranking, excerpts, passages, paging, the 10-document batch, replacement byte counts, the HTTP wire, SQLite and the console, which the native Go tests, the boto3 fixture and the console helper test exercise; it does not prove that the implementation refines it.",
+      "source_scope": [
+        "internal/aws/catalog/kendra_documents.go",
+        "internal/aws/catalog/kendra_search.go",
+        "internal/aws/catalog/kendra_test.go",
+        "internal/aws/catalog/kendra_boundaries_test.go",
+        "internal/aws/catalog/services_ml.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/kendra.json",
+        "test/e2e/catalog_fixtures/kendra.json",
+        "test/e2e/kendra_documents.py",
+        "formal/KendraIndexDocuments.tla",
+        "formal/KendraIndexDocuments.cfg"
+      ],
+      "mutants": [
+        {
+          "id": "PutWithoutAuthorization",
+          "edits": [
+            {
+              "old": "IF allowed /\\ valid /\\ exists[i] /\\ fits",
+              "new": "IF TRUE /\\ valid /\\ exists[i] /\\ fits",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "PutInvalidBatch",
+          "edits": [
+            {
+              "old": "IF allowed /\\ valid /\\ exists[i] /\\ fits",
+              "new": "IF allowed /\\ TRUE /\\ exists[i] /\\ fits",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "PutIntoMissingIndex",
+          "edits": [
+            {
+              "old": "IF allowed /\\ valid /\\ exists[i] /\\ fits",
+              "new": "IF allowed /\\ valid /\\ TRUE /\\ fits",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoOrphanDocuments"
+        },
+        {
+          "id": "IgnoreQuota",
+          "edits": [
+            {
+              "old": "IF allowed /\\ valid /\\ exists[i] /\\ fits",
+              "new": "IF allowed /\\ valid /\\ exists[i] /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "QuotaBound"
+        },
+        {
+          "id": "DeleteWithoutAuthorization",
+          "edits": [
+            {
+              "old": "IF allowed /\\ exists[i] THEN [stored EXCEPT ![i][d] = None]",
+              "new": "IF exists[i] THEN [stored EXCEPT ![i][d] = None]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "DropIndexKeepsDocuments",
+          "edits": [
+            {
+              "old": "/\\ stored' = IF allowed THEN [stored EXCEPT ![i] = Empty] ELSE stored",
+              "new": "/\\ stored' = stored",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoOrphanDocuments"
+        },
+        {
+          "id": "DeleteFromEveryIndex",
+          "edits": [
+            {
+              "old": "THEN [stored EXCEPT ![i][d] = None] ELSE stored",
+              "new": "THEN [j \\in Indexes |-> [stored[j] EXCEPT ![d] = None]] ELSE stored",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "IndexIsolation"
+        },
+        {
+          "id": "QueryWithoutAuthorization",
+          "edits": [
+            {
+              "old": "IF allowed /\\ exists[i] THEN {d \\in Docs : stored[i][d] = w}",
+              "new": "IF exists[i] THEN {d \\in Docs : stored[i][d] = w}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "QueryOtherIndex",
+          "edits": [
+            {
+              "old": "THEN {d \\in Docs : stored[i][d] = w}",
+              "new": "THEN {d \\in Docs : \\E j \\in Indexes : stored[j][d] = w}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "QueryAnswersStored"
+        },
+        {
+          "id": "QueryMissesDocuments",
+          "edits": [
+            {
+              "old": "THEN {d \\in Docs : stored[i][d] = w}",
+              "new": "THEN {d \\in {\"d1\"} : stored[i][d] = w}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "QueryAnswersStored"
+        }
+      ]
     }
   ]
 }

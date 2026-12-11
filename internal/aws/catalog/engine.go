@@ -420,6 +420,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == "kendra" {
+			if _, err := db.Exec(kendraSchema); err != nil {
+				return nil, err
+			}
+		}
 		b, err := bind(spec)
 		if err != nil {
 			return nil, err
@@ -1200,7 +1205,7 @@ func (b *binding) status(code, kind string) int {
 // its denial status from status too, so the two cannot differ.
 func accessDeniedIsBadRequest(model string) bool {
 	switch model {
-	case "service-quotas", "organizations", "lightsail", "license-manager", arcClusterModel, gaModel:
+	case "service-quotas", "organizations", "lightsail", "license-manager", arcClusterModel, gaModel, "kendra":
 		return true
 	}
 	return false
