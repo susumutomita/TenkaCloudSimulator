@@ -18,14 +18,14 @@
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "e30ebc09088a9d9b4d4a7082351e511b323c9a598fbd1e165cd5d897a3ae41b1",
+      "sha256": "3474b8c54e32143b9269e733789ea848e665bc6525e8276bd420a4f52a056df2",
       "disposition": "documentation",
       "reason": "#249: regenerated service table with the new VPC Lattice operations and Bounds.",
       "models": []
     },
     {
       "path": "docs/aws-vpc-lattice.md",
-      "sha256": "aa7e781a20e6210ed67d2910100d89fc678d18a0385b4298843a2c526ec6f492",
+      "sha256": "fb6d4b025798ac8ee886e1ad19bff262be860c08cde31457f45a16a674e9fa2f",
       "disposition": "documentation",
       "reason": "#249: the Amazon VPC Lattice contract: operations, rules, the local request path, limits and what was not verified.",
       "models": []
@@ -1937,7 +1937,7 @@
     },
     {
       "path": "internal/aws/catalog/services_network.go",
-      "sha256": "8de9d29f09f837e44634c5a0d0900aab578fc7df9cc5458d2a1d164a8eb2c09a",
+      "sha256": "4051631b1b41c1941fdc65122003d77c7f12129791c4e6d72efe593b422fe866",
       "disposition": "modeled",
       "reason": "#249: binds the new VPC Lattice operations, documented quotas, name rules, delete guards and Bounds; other services in the file are unchanged.",
       "models": [
@@ -2266,7 +2266,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/vpc-lattice.json",
-      "sha256": "7f6cd9201201d550cf07038bff1d48853d41d2d30b6eaac37c6d1c8456784ce2",
+      "sha256": "0e4b1ad2b51211a6b373a75dd67ee341d33cf751d182a6ff23f5c33fd48a06df",
       "disposition": "presentation",
       "reason": "#249: generated local Scalar reference for the VPC Lattice bound.",
       "models": []
