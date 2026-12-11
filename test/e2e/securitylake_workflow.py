@@ -39,6 +39,13 @@ def main():
                                         metaStoreManagerRoleArn=META, tags=[{'key': 'team', 'value': 'blue'}])['dataLakes']
             assert [l['region'] for l in lakes] == ['us-east-1', 'ap-northeast-1']
             assert all(l['createStatus'] == 'COMPLETED' and 's3BucketArn' not in l for l in lakes)
+            # The aws: prefix is reserved and tag text has a documented character set.
+            lake_arn = lakes[0]['dataLakeArn']
+            for bad in ({'key': 'aws:x', 'value': 'v'}, {'key': 'k', 'value': 'aws:v'}, {'key': 'a*b', 'value': 'v'}):
+                refused('BadRequestException', lambda: sl.tag_resource(resourceArn=lake_arn, tags=[bad]), 400)
+                refused('BadRequestException', lambda: sl.create_subscriber(subscriberName='tagged', sources=[], tags=[bad],
+                        subscriberIdentity={'principal': '444455556666', 'externalId': 'ext-t'}), 400)
+            assert sl.list_tags_for_resource(resourceArn=lake_arn)['tags'] == [{'key': 'team', 'value': 'blue'}]
             failed = sl.create_aws_log_source(sources=[{'sourceName': 'ROUTE53', 'sourceVersion': '2.0',
                                                         'regions': ['us-east-1', 'ap-northeast-1'],
                                                         'accounts': ['000000000000', '999999999999']}])['failed']
