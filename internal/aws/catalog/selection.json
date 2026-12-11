@@ -283,9 +283,18 @@
     "UpdateSettings"
   ],
   "autoscaling": [
+    "CreateAutoScalingGroup",
     "CreateLaunchConfiguration",
+    "DeleteAutoScalingGroup",
     "DeleteLaunchConfiguration",
-    "DescribeLaunchConfigurations"
+    "DeletePolicy",
+    "DescribeAutoScalingGroups",
+    "DescribeLaunchConfigurations",
+    "DescribePolicies",
+    "ExecutePolicy",
+    "PutScalingPolicy",
+    "SetDesiredCapacity",
+    "UpdateAutoScalingGroup"
   ],
   "b2bi": [
     "CreateCapability",

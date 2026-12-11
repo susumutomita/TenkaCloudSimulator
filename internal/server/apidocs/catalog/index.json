@@ -121,7 +121,7 @@
  {
   "model": "autoscaling",
   "official": 66,
-  "operations": 3,
+  "operations": 12,
   "protocol": "query",
   "title": "Amazon EC2 Auto Scaling"
  },

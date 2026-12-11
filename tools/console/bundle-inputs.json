@@ -38936,6 +38936,98 @@
       ],
       "format": "esm"
     },
+    "src/beanstalk-environments.mjs": {
+      "bytes": 5648,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/autoscaling-groups.mjs": {
+      "bytes": 10541,
+      "imports": [
+        {
+          "path": "src/beanstalk-environments.mjs",
+          "kind": "import-statement",
+          "original": "./beanstalk-environments.mjs"
+        }
+      ],
+      "format": "esm"
+    },
+    "src/autoscaling-groups.jsx": {
+      "bytes": 8651,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/box/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/box"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/checkbox/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/checkbox"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/form-field/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/form-field"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/input/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/input"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/status-indicator/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/status-indicator"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/autoscaling-groups.mjs",
+          "kind": "import-statement",
+          "original": "./autoscaling-groups.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/glue-job-runs.mjs": {
       "bytes": 1793,
       "imports": [],
@@ -40036,11 +40128,6 @@
           "original": "@cloudscape-design/components/textarea"
         }
       ],
-      "format": "esm"
-    },
-    "src/beanstalk-environments.mjs": {
-      "bytes": 5648,
-      "imports": [],
       "format": "esm"
     },
     "src/beanstalk-environments.jsx": {
@@ -41528,7 +41615,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 89662,
+      "bytes": 89987,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -41704,6 +41791,16 @@
           "path": "src/dlm-schedules.jsx",
           "kind": "import-statement",
           "original": "./dlm-schedules.jsx"
+        },
+        {
+          "path": "src/autoscaling-groups.jsx",
+          "kind": "import-statement",
+          "original": "./autoscaling-groups.jsx"
+        },
+        {
+          "path": "src/autoscaling-groups.mjs",
+          "kind": "import-statement",
+          "original": "./autoscaling-groups.mjs"
         },
         {
           "path": "src/glue-job-runs.jsx",
@@ -45495,7 +45592,7 @@
           "bytesInOutput": 0
         },
         "src/main.jsx": {
-          "bytesInOutput": 60348
+          "bytesInOutput": 60349
         },
         "node_modules/@cloudscape-design/global-styles/index.css": {
           "bytesInOutput": 0
@@ -47115,7 +47212,7 @@
           "bytesInOutput": 3265
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 60484
+          "bytesInOutput": 60609
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10339
@@ -47255,6 +47352,15 @@
         "src/dlm-schedules.mjs": {
           "bytesInOutput": 812
         },
+        "src/autoscaling-groups.jsx": {
+          "bytesInOutput": 7335
+        },
+        "src/beanstalk-environments.mjs": {
+          "bytesInOutput": 2913
+        },
+        "src/autoscaling-groups.mjs": {
+          "bytesInOutput": 5617
+        },
         "src/glue-job-runs.jsx": {
           "bytesInOutput": 4282
         },
@@ -47341,9 +47447,6 @@
         },
         "src/beanstalk-environments.jsx": {
           "bytesInOutput": 7635
-        },
-        "src/beanstalk-environments.mjs": {
-          "bytesInOutput": 2920
         },
         "src/cloud9-memberships.jsx": {
           "bytesInOutput": 4233
@@ -47493,7 +47596,7 @@
           "bytesInOutput": 1677
         },
         "src/gcp-appengine.jsx": {
-          "bytesInOutput": 24915
+          "bytesInOutput": 24916
         },
         "src/gcp-appengine-traffic-split.jsx": {
           "bytesInOutput": 8161
@@ -47505,16 +47608,16 @@
           "bytesInOutput": 0
         },
         "src/gcp-dns.jsx": {
-          "bytesInOutput": 11520
+          "bytesInOutput": 11522
         },
         "src/gcp-dns-srv.mjs": {
-          "bytesInOutput": 1718
+          "bytesInOutput": 1728
         },
         "src/gcp-dns-requests.mjs": {
-          "bytesInOutput": 2343
+          "bytesInOutput": 2346
         },
         "src/gcp-dns-srv-form.jsx": {
-          "bytesInOutput": 5693
+          "bytesInOutput": 5696
         },
         "src/gcp-dns-srv.css": {
           "bytesInOutput": 0
@@ -47577,7 +47680,7 @@
           "bytesInOutput": 10104
         }
       },
-      "bytes": 3732191
+      "bytes": 3745281
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
