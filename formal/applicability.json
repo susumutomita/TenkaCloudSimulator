@@ -18,14 +18,14 @@
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "7cdb4f1e55a6950412fa8482d4998ec271ce49cc2cf1a13a7409e81be62bd0f6",
+      "sha256": "e1b3918591fe6e5b36f293cd3352c786fc8882960b57d96447766f0f6303abe1",
       "disposition": "documentation",
       "reason": "Regenerated service table: the AWS CloudTrail row lists ten operations and the new bounds.",
       "models": []
     },
     {
       "path": "docs/aws-cloudtrail.md",
-      "sha256": "a2e26a2ee08531a72eefc34a95ff872c88b3871a6b6ec13aa4a421c98bb62c4d",
+      "sha256": "f55837255ef6d9167556d0b6151e340c627bd5f97c04e9eb5c059eb407c3cd77",
       "disposition": "documentation",
       "reason": "New page: recorded events, LookupEvents rules, trail logging state, authorization and limits of AWS CloudTrail.",
       "models": []
@@ -106,7 +106,7 @@
     },
     {
       "path": "internal/aws/catalog/cloudtrail_events.go",
-      "sha256": "4a942f89dc67ddf665da94f5f8fa640578725673cb308adb293b4f4d6d0e333f",
+      "sha256": "5f1feb259b0dc816fe17aebff760860f35889fc7e3b488e2e576bb67afad9c9a",
       "disposition": "modeled",
       "reason": "Implements, tests or generates the AWS CloudTrail event history and trail logging state checked by CloudTrailEventHistory (which requests store an event and in which Region, the per-Region bound, the Region and retention filters of a lookup, refused logging changes).",
       "models": [
@@ -129,7 +129,7 @@
     },
     {
       "path": "internal/aws/catalog/cloudtrail_events_test.go",
-      "sha256": "d9a135cfdeb2af6e92dc083f3d90176fdb20c557418dc8a389208174f275d987",
+      "sha256": "a18fcc3327bd3ad7916edfd8db9c72d9cae9b45799d3271a3ebc9037c83a7d8f",
       "disposition": "modeled",
       "reason": "Implements, tests or generates the AWS CloudTrail event history and trail logging state checked by CloudTrailEventHistory (which requests store an event and in which Region, the per-Region bound, the Region and retention filters of a lookup, refused logging changes).",
       "models": [
@@ -1065,6 +1065,90 @@
       ]
     },
     {
+      "path": "internal/aws/catalog/protocol.go",
+      "sha256": "f6796929b423d5140fb98d7984df5c422d81ec6e5eefc81fc33166a4a9adfbec",
+      "disposition": "modeled",
+      "reason": "The two common error writers hand the code and message they are about to send to a response writer that records error outcomes (the CloudTrail event history); the bytes written are unchanged.",
+      "models": [
+        {
+          "id": "CatalogResourceLifecycle",
+          "properties": [
+            "TypeOK",
+            "AuthorizationFirst",
+            "ReplayNoDuplicate",
+            "FailureFrame",
+            "PeerFrame",
+            "QuotaBound",
+            "UniqueNames",
+            "FreshIDs",
+            "StaleWriteRejected",
+            "GenerationAdvances",
+            "ChildGuard",
+            "TokenBinding",
+            "TokenOnce"
+          ],
+          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
+        },
+        {
+          "id": "GlacierArchiveJobs",
+          "properties": [
+            "TypeOK",
+            "RefusalFrame",
+            "OutputOnlyFromHeldJob",
+            "PopulatedVaultKept",
+            "RetrievalNeedsArchive",
+            "JobsKeepTheirCopy",
+            "IdempotentCreate",
+            "InventoryCurrent",
+            "DeletedVaultIsEmpty",
+            "PeerFrame"
+          ],
+          "limits": "The finite model checks that a refused request changes nothing, that job output is given only to a permitted caller for a completed job that is still held, the vault deletion rule and its cleanup, the inventory taken at initiation, the copy an archive job keeps, and the other Region. Validity stands for the tree hash, request members, retrieval policy and simulator limits as one outcome. It abstracts archive bytes, byte ranges, checksums, pagination, the HTTP wire, SQLite and the console, which Go tests and the SDK exercise; it does not prove that the implementation refines it."
+        },
+        {
+          "id": "SecurityIRCases",
+          "properties": [
+            "TypeOK",
+            "FailedWriteFrame",
+            "QuotaBound",
+            "CreateNeedsActiveMembership",
+            "ClosedIsFinal",
+            "DocumentedTransitions",
+            "CloseIsClosed",
+            "PeerFrame"
+          ],
+          "limits": "The finite model checks that a refused, invalid, unauthorized or failed case write changes nothing, that creation needs an active membership and a Self resolver, the active-case quota, the documented status transitions, closed cases being final and peer isolation. It abstracts the HTTP wire, SQLite, restart, pagination, watcher lists and the console, which native Go tests and SDK clients exercise; the quota of 100 is modeled as 2."
+        },
+        {
+          "id": "CodeArtifactPackages",
+          "properties": [
+            "TypeOK",
+            "ServedExactlyStored",
+            "PublishFrame",
+            "DisposedHasNoAssets",
+            "DisposedStays",
+            "UnfinishedOnlyPublishes",
+            "NeverBackToUnfinished",
+            "RevisionTracksChange"
+          ],
+          "limits": "The finite model checks which statuses accept assets, that a stored asset never changes, that a disposed version keeps no asset, which statuses serve their bytes, that an Unfinished version only becomes Published and that the revision changes exactly when the set of assets does. It abstracts domains, repositories, several versions and packages, expectedStatus and revision arguments, per-version failure codes, SHA-256 and size checks, simulator limits, authorization, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script and the console helper test exercise."
+        },
+        {
+          "id": "SavingsPlanPurchase",
+          "properties": [
+            "TypeOK",
+            "OnlyCatalogOfferings",
+            "TokenOnce",
+            "DeletedBeforeStart",
+            "ReturnWindow",
+            "ReturnLimit",
+            "StoredStateOnlyByRequests"
+          ],
+          "limits": "The finite model checks that a plan exists only for an operator-supplied offering, that a client token creates at most one plan, that a queued purchase is deleted only before it starts, that a return happens only inside the documented window and under the yearly limit, and that the clock alone never changes stored state. It abstracts the HTTP wire, SQLite, IAM, tags, amounts and paging, which native tests and the SDK script exercise, and it does not prove the Go implementation."
+        }
+      ]
+    },
+    {
       "path": "internal/aws/catalog/selection.json",
       "sha256": "51d8850e858c581c3c812b288d67e75a3d5007d1555e3339ae7939e985043a09",
       "disposition": "modeled",
@@ -1762,7 +1846,7 @@
     },
     {
       "path": "internal/aws/catalog/services_management.go",
-      "sha256": "9b9039bf3e639e462ef083fd9b351b28820b0c4f3575d86b025036fcbc136be7",
+      "sha256": "99588ff8c23c21d552e9843683b02fd3930f5191631762f90691a904c45a7fe6",
       "disposition": "modeled",
       "reason": "Implements, tests or generates the AWS CloudTrail event history and trail logging state checked by CloudTrailEventHistory (which requests store an event and in which Region, the per-Region bound, the Region and retention filters of a lookup, refused logging changes).",
       "models": [
@@ -1840,7 +1924,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/cloudtrail.json",
-      "sha256": "9b3a5a9e0cea52565413de9ef35a5c4a215fcea668e721afce6d19cc395830e7",
+      "sha256": "16d77c656c38ddec799e8baa37b3193486e0ec8b26a24eb59cae5d770bd357d3",
       "disposition": "presentation",
       "reason": "Generated local API reference for AWS CloudTrail with the four new operations.",
       "models": []
