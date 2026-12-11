@@ -596,13 +596,17 @@ func (q *request) memDBApplyUpdate(c memDBCluster) (memDBCluster, error) {
 		}
 		c.Engine, c.EngineVersion = engine, version
 	}
+	// ReplicaCount and ShardCount are optional members, so a configuration
+	// without its count names no change.
 	if m, ok := q.input["ReplicaConfiguration"].(map[string]any); ok {
-		n, _ := m["ReplicaCount"].(int64)
-		c.NumReplicasPerShard = n
+		if n, ok := m["ReplicaCount"].(int64); ok {
+			c.NumReplicasPerShard = n
+		}
 	}
 	if m, ok := q.input["ShardConfiguration"].(map[string]any); ok {
-		n, _ := m["ShardCount"].(int64)
-		c.NumShards = n
+		if n, ok := m["ShardCount"].(int64); ok {
+			c.NumShards = n
+		}
 	}
 	if err := q.memDBCheckShape(&c); err != nil {
 		return c, err

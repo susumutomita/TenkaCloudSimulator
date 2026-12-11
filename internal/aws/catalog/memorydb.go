@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 )
 
 // Amazon MemoryDB control plane: clusters and access control lists (ACLs)
@@ -133,6 +134,9 @@ func memDBStrings(value any) []string {
 }
 
 func (q *request) memDBTags() (map[string]string, error) {
+	if err := memDBTagRule(q.input); err != nil {
+		return nil, err
+	}
 	tags := map[string]string{}
 	if value, ok := q.input["Tags"]; ok {
 		tags = q.tagsFrom("TagList", value)
@@ -141,6 +145,25 @@ func (q *request) memDBTags() (map[string]string, error) {
 		return nil, memDBFault("tags", "TagQuotaPerResourceExceeded", "At most %d tags are supported per resource.", maxTagsPerResource)
 	}
 	return tags, nil
+}
+
+// memDBTagRule refuses a tag key with the aws: prefix, which the developer
+// guide page "Tagging your MemoryDB resources" reserves for AWS use, and, as
+// the simulator's choice, a control character in a key or a value.
+func memDBTagRule(input map[string]any) error {
+	tags, _ := input["Tags"].([]any)
+	for _, item := range tags {
+		tag, _ := item.(map[string]any)
+		key, _ := tag["Key"].(string)
+		value, _ := tag["Value"].(string)
+		if strings.HasPrefix(key, "aws:") {
+			return memDBInvalid("Tag keys must not use the reserved aws: prefix.")
+		}
+		if strings.ContainsFunc(key+value, unicode.IsControl) {
+			return memDBInvalid("Tag keys and values must not contain control characters.")
+		}
+	}
+	return nil
 }
 
 // memDBTagOnCreate authorizes memorydb:TagResource on a new resource that is
@@ -661,7 +684,7 @@ func memDBBuiltinTags(input map[string]any) error {
 	if arn, _ := input["ResourceArn"].(string); memDBBuiltinARN.MatchString(arn) {
 		return Failure("InvalidParameterValueException", "The built-in open-access ACL and default user are not stored and carry no tags in the simulator.")
 	}
-	return nil
+	return memDBTagRule(input)
 }
 
 // memDBListTags answers an empty tag list for the built-in open-access ACL and

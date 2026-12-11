@@ -810,6 +810,70 @@ func TestMemoryDBCreateWithTagsAuthorizesTagResource(t *testing.T) {
 	l.refused("CreateCluster", map[string]any{"ClusterName": "many", "NodeType": "db.t4g.small", "ACLName": "open-access", "Tags": many}, 400, "TagQuotaPerResourceExceeded")
 }
 
+// ReplicaCount and ShardCount are optional members of their configurations: an
+// empty ReplicaConfiguration or ShardConfiguration names no change, so the
+// cluster keeps its replicas and shards and stays available.
+func TestMemoryDBUpdateClusterEmptyConfigurationsChangeNothing(t *testing.T) {
+	l := newMemDBLab(t)
+	l.cluster("orders", map[string]any{"NumShards": 2, "NumReplicasPerShard": 2})
+	l.settle()
+	for _, member := range []string{"ReplicaConfiguration", "ShardConfiguration"} {
+		before := l.snapshot()
+		got := l.ok("UpdateCluster", map[string]any{"ClusterName": "orders", member: map[string]any{}})["Cluster"].(map[string]any)
+		if got["Status"] != "available" || fmt.Sprint(got["NumberOfShards"]) != "2" || l.snapshot() != before {
+			t.Fatalf("%s {} changed the cluster: %v\n%s\n%s", member, got, before, l.snapshot())
+		}
+	}
+	// A count that is sent still applies.
+	got := l.ok("UpdateCluster", map[string]any{"ClusterName": "orders", "ReplicaConfiguration": map[string]any{"ReplicaCount": 0}})["Cluster"].(map[string]any)
+	if got["Status"] != "updating" || !strings.Contains(l.snapshot(), `"NumReplicasPerShard":0`) {
+		t.Fatalf("ReplicaCount 0: %v\n%s", got, l.snapshot())
+	}
+}
+
+// The developer guide page "Tagging your MemoryDB resources" reserves the aws:
+// prefix for AWS use. Every MemoryDB write that stores tags refuses such a key
+// and, as the simulator's choice, a control character in a key or a value; the
+// page says MemoryDB otherwise allows any character in its tags.
+func TestMemoryDBTagsRefuseTheReservedPrefixAndControlCharacters(t *testing.T) {
+	l := newMemDBLab(t)
+	l.user("app")
+	l.acl("readers", "app")
+	arn := l.cluster("orders", nil)["ARN"].(string)
+	bad := []map[string]any{{"Key": "aws:team", "Value": "a"}, {"Key": "k\x00", "Value": "a"}, {"Key": "k", "Value": "line\nbreak"}, {"Key": "k\u0085", "Value": "a"}}
+	for _, tag := range bad {
+		tags := []any{tag}
+		for _, c := range []struct {
+			op    string
+			input map[string]any
+		}{
+			{"CreateCluster", map[string]any{"ClusterName": "tagged", "NodeType": "db.t4g.small", "ACLName": "open-access", "Tags": tags}},
+			{"CreateACL", map[string]any{"ACLName": "tagged", "Tags": tags}},
+			{"CreateUser", map[string]any{"UserName": "tagged", "AccessString": "on ~* +@all", "AuthenticationMode": map[string]any{"Type": "iam"}, "Tags": tags}},
+			{"CreateParameterGroup", map[string]any{"ParameterGroupName": "tagged", "Family": "memorydb_redis7", "Tags": tags}},
+			{"CreateSubnetGroup", map[string]any{"SubnetGroupName": "tagged", "SubnetIds": []any{"subnet-1"}, "Tags": tags}},
+			{"TagResource", map[string]any{"ResourceArn": arn, "Tags": tags}},
+		} {
+			before := l.snapshot()
+			r := l.call(c.op, c.input)
+			if r.status != 400 || !strings.Contains(r.raw, "aws:") && !strings.Contains(r.raw, "control characters") || l.snapshot() != before {
+				t.Fatalf("%s with %q: %d %s", c.op, tag, r.status, r.raw)
+			}
+			// CreateSubnetGroup models no InvalidParameterValueException, so it
+			// answers the common ValidationException.
+			want := "InvalidParameterValueException"
+			if c.op == "CreateSubnetGroup" {
+				want = "ValidationException"
+			}
+			if r.code() != want {
+				t.Fatalf("%s with %q: %s", c.op, tag, r.raw)
+			}
+		}
+	}
+	// A key that only contains aws: elsewhere, and other text, are accepted.
+	expect(t, l.call("TagResource", map[string]any{"ResourceArn": arn, "Tags": []any{map[string]any{"Key": "team:aws:x", "Value": "Ünïcode @ / + = ."}}}), 200, "")
+}
+
 func TestMemoryDBUnboundOperationsAnswer501(t *testing.T) {
 	l := newMemDBLab(t)
 	for _, op := range []string{"CreateSnapshot", "DescribeEngineVersions", "ListAllowedNodeTypeUpdates", "FailoverShard", "BatchUpdateCluster", "CreateMultiRegionCluster", "DescribeParameters", "DescribeEvents"} {
