@@ -53,6 +53,11 @@ func cbParseBuildspec(text string) (cbPlan, error) {
 	if len(text) > cbMaxBuildspec {
 		return plan, errors.New("the inline buildspec is longer than the simulator limit of " + strconv.Itoa(cbMaxBuildspec) + " bytes")
 	}
+	// The project's buildspec is stored as given, so it is checked here, like
+	// buildspecOverride: YAML reads some controls (U+0085) as white space.
+	if cbControl(text, true) {
+		return plan, errors.New("the buildspec must not contain control characters other than line breaks and tabs")
+	}
 	decoder := yaml.NewDecoder(strings.NewReader(text))
 	var document yaml.Node
 	if err := decoder.Decode(&document); err != nil {

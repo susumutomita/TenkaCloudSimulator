@@ -48,6 +48,23 @@ func (c *cbTest) sendCtx(ctx context.Context, region, op string, input any) repl
 	return out
 }
 
+// The project's own inline buildspec follows the same rule as an override: a
+// C0 or C1 control other than a line break or tab refuses the build, quoted
+// or not, and nothing is stored. The project itself is stored as AWS does.
+func TestCodeBuildStartRefusesControlsInTheProjectBuildspec(t *testing.T) {
+	c := newCBTest(t)
+	for i, command := range []string{"\"true\u0085\"", "true\u0085", "\"true\u0001\"", "true\u007f"} {
+		name := fmt.Sprintf("pj%d", i)
+		c.project(name, cbSpec("build", command))
+		before := c.dump()
+		r := c.call("StartBuild", map[string]any{"projectName": name})
+		expect(t, r, 400, "InvalidInputException")
+		if !strings.Contains(r.raw, "control characters") || c.dump() != before {
+			t.Fatalf("%q: %s", command, r.raw)
+		}
+	}
+}
+
 func (c *cbTest) send(region, op string, input any) reply {
 	return c.sendCtx(context.Background(), region, op, input)
 }
