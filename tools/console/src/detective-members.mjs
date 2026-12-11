@@ -57,7 +57,13 @@ export function createMembersStore({request, region, notify}) {
   let state = initialState();
   let graphLoad = null;
   let memberLoad = null;
-  const set = patch => { state = {...state, ...patch}; notify(state); };
+  let disposed = false;
+  // After disposal nothing is published and no request is started.
+  const set = patch => {
+    if (disposed) return;
+    state = {...state, ...patch};
+    notify(state);
+  };
 
   async function call(path, body, signal) {
     const response = await request(path, {method: 'POST', signal,
@@ -73,7 +79,7 @@ export function createMembersStore({request, region, notify}) {
 
   async function loadMembers(page) {
     const arn = state.graphArn;
-    if (!arn) return;
+    if (!arn || disposed) return;
     dropMemberLoad();
     const controller = new AbortController();
     memberLoad = controller;
@@ -96,6 +102,7 @@ export function createMembersStore({request, region, notify}) {
   }
 
   async function loadGraphs() {
+    if (disposed) return;
     if (graphLoad) graphLoad.abort();
     const controller = new AbortController();
     graphLoad = controller;
@@ -122,12 +129,15 @@ export function createMembersStore({request, region, notify}) {
     } catch (error) {
       if (graphLoad !== controller) return;
       graphLoad = null;
-      set({graphs: {...state.graphs, status: 'error', error: error.message}});
+      // Whether the graph still exists is unknown, so neither it nor the
+      // members loaded for it are shown as current beside the error.
+      dropMemberLoad();
+      set({graphs: {status: 'error', items: [], error: error.message}, graphArn: null, members: noMembers()});
     }
   }
 
   async function write(path, body, describe, after) {
-    if (state.write.busy) return;
+    if (state.write.busy || disposed) return;
     const arn = state.graphArn;
     set({write: {busy: true, error: null, notice: null}});
     try {
@@ -137,7 +147,7 @@ export function createMembersStore({request, region, notify}) {
       set({write: {busy: false, error: error.message, notice: null}});
       return;
     }
-    await after(arn);
+    if (!disposed) await after(arn);
   }
 
   async function reloadFirstPage(arn) {
@@ -167,6 +177,7 @@ export function createMembersStore({request, region, notify}) {
     remove: account => state.graphArn && write('/graph/members/removal', arn => ({GraphArn: arn, AccountIds: [account]}),
       result => removeNotice(account, result), reloadFirstPage),
     dispose() {
+      disposed = true;
       if (graphLoad) graphLoad.abort();
       graphLoad = null;
       dropMemberLoad();

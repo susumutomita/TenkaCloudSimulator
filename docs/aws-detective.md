@@ -8,7 +8,7 @@ The simulator keeps one Amazon Detective **behavior graph** per Region and the *
 | --- | --- | --- |
 | Behavior graph | CreateGraph, ListGraphs, DeleteGraph | The simulator account (`000000000000`) is the administrator account. CreateGraph in a Region that already has a graph returns the ARN of that graph and changes nothing, tags included: the operation documents that it "always returns the same behavior graph ARN" and "does not create a new behavior graph". Whether AWS applies the tags of such a repeated call is not documented. DeleteGraph removes the graph and its members at once, where AWS "queues it to be deleted". A graph ARN is never reused. |
 | Members | CreateMembers, GetMembers, ListMembers, DeleteMembers | See "Members" below. |
-| Tags | TagResource, UntagResource, ListTagsForResource | The behavior graph, by ARN. Tag keys follow the official pattern `^(?!aws:)[a-zA-Z+-=._:/]+$` (in the class, `+-=` is the range from `+` to `=`), 1 to 128 characters, at most 50 tags. |
+| Tags | TagResource, UntagResource, ListTagsForResource | The behavior graph, by ARN. CreateGraph and TagResource accept only tag keys of the official pattern `^(?!aws:)[a-zA-Z+-=._:/]+$` (in the class, `+-=` is the range from `+` to `=`), 1 to 128 characters, at most 50 tags. UntagResource does not apply the pattern: the previous release stored any key, such a key stays listed after the upgrade, and it must remain removable. |
 
 The other 19 operations of the pinned model return `UnknownOperationException` with HTTP 501 and reach neither authorization nor storage:
 
@@ -31,7 +31,7 @@ The page "Managing invited member accounts in Detective" describes the flow: the
 - **No answer.** No local caller is a member account, so a member stays `INVITED` or `VERIFICATION_FAILED` until DeleteMembers or DeleteGraph removes it. `ENABLED` and `ACCEPTED_BUT_DISABLED` are never reported. A member that failed verification is not verified again later; remove it and invite it again.
 - **Unprocessed accounts.** CreateMembers returns in `UnprocessedAccounts`, and leaves unchanged, an account that is already a member (documented), an account repeated in the same request and the administrator account. GetMembers and DeleteMembers report there the accounts that are not members, and the administrator account (the operation documents that it "cannot use DeleteMembers to remove their own account"). The `Reason` texts are the simulator's own: the documentation defines `Reason` as a string and lists no values.
 - **Response members.** A member reports `AccountId`, `EmailAddress` (as supplied), `GraphArn`, `AdministratorId`, the deprecated `MasterId`, `Status`, `InvitationType` `INVITATION`, `UpdatedTime` and, when invited, `InvitedTime`. It reports no `DisabledReason`, `DatasourcePackageIngestStates`, `VolumeUsageByDatasourcePackage` or deprecated volume member, because nothing is ingested. Timestamps are ISO 8601 strings with milliseconds, the format the model declares. DeleteMembers leaves `AccountIds` out when it removed no account, because the official list holds at least one identifier; whether AWS returns an empty list instead is not documented.
-- **Input rules.** `Accounts` and `AccountIds` hold 1 to 50 entries, an account identifier is 12 digits, and an email address is 1 to 64 characters and follows the official pattern (a local part, then domain labels of letters, digits and inner hyphens, then a top-level label of 2 to 63 letters). The local part may not contain a line break.
+- **Input rules.** `Accounts` and `AccountIds` hold 1 to 50 entries, an account identifier is 12 digits, and an email address is 1 to 64 characters and follows the official pattern (a local part, then domain labels of letters, digits and inner hyphens, then a top-level label of 2 to 63 letters). The local part may not contain a line break, which the pattern excludes, or any other ASCII control character (U+0000 to U+001F and U+007F), which is the simulator's own rule: the pattern would allow them, and the simulator stores and compares the address as text. Such an address is refused with `ValidationException` and nothing of the request is stored.
 
 ## Limits and pagination
 
@@ -59,6 +59,8 @@ Authorization comes before any read, so a denied caller cannot tell a missing gr
 | Unbound operation | `UnknownOperationException` | 501 |
 | Storage failure, damaged stored row | `InternalServerException` | 500 |
 
+The served API reference lists 200, 400, 403 and 404 for CreateMembers; the 402 of the member quota is not listed there, because the shared reference generator has no entry for it.
+
 CreateGraph models no `ValidationException`; malformed CreateGraph input is still answered with that code and HTTP 400. The simulator never returns `ConflictException` or `TooManyRequestsException`.
 
 ## Persistence
@@ -67,7 +69,7 @@ Graphs are rows of the catalog table; members are rows of `aws_detective_members
 
 ## Console and API reference
 
-Open **AWS service catalog → Amazon Detective**. The panel **Behavior graph members** enables Detective when the Region has no graph, lists the members page by page with the API's `NextToken`, invites one account and removes a member. The graph list, the member list and the last change each show their own error. The Scalar reference is at `/_simulator/docs/catalog.html?api=detective`.
+Open **AWS service catalog → Amazon Detective**. The panel **Behavior graph members** enables Detective when the Region has no graph, lists the members page by page with the API's `NextToken`, invites one account and removes a member. The graph list, the member list and the last change each show their own error. When the graph list fails, the panel shows the error and neither a graph nor members, because it no longer knows whether the graph exists. The Scalar reference is at `/_simulator/docs/catalog.html?api=detective`.
 
 ## Verification
 
@@ -75,7 +77,7 @@ Open **AWS service catalog → Amazon Detective**. The panel **Behavior graph me
 - Console unit tests: `node --test tools/console/test/detective-members.test.mjs` (run by CI).
 - SDK fixture, run by `test/e2e/aws_catalog_fixtures.py detective` with boto3 1.42.0 against the built binary.
 - `test/e2e/detective_members.py` drives the workflow with boto3 against the built binary, including a local Organizations account, a restart, a second Region and a second team. No CI step runs it; it is run by hand.
-- `formal/DetectiveMembership.tla` is a finite model of graph and member state with a quota of one. It is not a proof of the Go code.
+- `formal/DetectiveMembership.tla` is a finite model of graph and member state with a quota of one; its invariants observe the authorization decision and the storage outcome of each request. It is not a proof of the Go code.
 
 ## Official sources
 

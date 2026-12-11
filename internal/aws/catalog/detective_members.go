@@ -51,22 +51,12 @@ func detectiveTagKey(key string) bool {
 	return true
 }
 
-// detectiveCheckTags validates the tag keys of CreateGraph, TagResource and
-// UntagResource before authorization.
+// detectiveCheckTags validates the tag keys of CreateGraph and TagResource
+// before authorization. UntagResource is not checked: the previous release
+// stored any key, and such a key must stay removable.
 func detectiveCheckTags(input map[string]any) error {
-	var keys []string
-	if tags, ok := input["Tags"].(map[string]any); ok {
-		for key := range tags {
-			keys = append(keys, key)
-		}
-	}
-	if list, ok := input["TagKeys"].([]any); ok {
-		for _, key := range list {
-			text, _ := key.(string)
-			keys = append(keys, text)
-		}
-	}
-	for _, key := range keys {
+	tags, _ := input["Tags"].(map[string]any)
+	for key := range tags {
 		if !detectiveTagKey(key) {
 			return invalid("Tag keys must match ^(?!aws:)[a-zA-Z+-=._:/]+$.")
 		}
@@ -79,11 +69,19 @@ func detectiveCheckTags(input map[string]any) error {
 // whose lookahead the engine cannot compile: a local part without a line
 // break, then labels of 1 to 63 letters, digits or hyphens that do not start
 // with a hyphen and end with a letter or digit, then a top-level label of 2
-// to 63 letters.
+// to 63 letters. ASCII control characters are refused as well.
 func detectiveEmail(address string) bool {
 	at := strings.LastIndexByte(address, '@')
-	if at < 1 || strings.ContainsAny(address[:at], "\r\n") {
+	if at < 1 {
 		return false
+	}
+	// The pattern's "." excludes line breaks. The simulator also refuses the
+	// other ASCII control characters, U+0000 among them: an address is stored
+	// and compared as text.
+	for _, c := range []byte(address[:at]) {
+		if c < 0x20 || c == 0x7f {
+			return false
+		}
 	}
 	labels := strings.Split(address[at+1:], ".")
 	if len(labels) < 2 {

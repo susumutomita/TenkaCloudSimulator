@@ -306,6 +306,8 @@ func TestDetectiveRefusalsChangeNothing(t *testing.T) {
 		"short account id":                {"/graph/members", detectiveInvite(graph, "12345", "a@example.test"), 400, "ValidationException"},
 		"account id with a letter":        {"/graph/members", detectiveInvite(graph, "12345678901a", "a@example.test"), 400, "ValidationException"},
 		"address without a domain":        {"/graph/members", detectiveInvite(graph, "111122223333", "a@localhost"), 400, "ValidationException"},
+		"address that is only a NUL":      {"/graph/members", detectiveInvite(graph, "444455556666", "ok@example.test", "111122223333", "\x00@example.test"), 400, "ValidationException"},
+		"address with an inner NUL":       {"/graph/members", detectiveInvite(graph, "111122223333", "a\x00b@example.test"), 400, "ValidationException"},
 		"second address is malformed":     {"/graph/members", detectiveInvite(graph, "111122223333", "a@example.test", "111122224444", "b"), 400, "ValidationException"},
 		"unknown member":                  {"/graph/members", invite(func(in map[string]any) { in["Force"] = true }), 400, "ValidationException"},
 		"malformed graph ARN":             {"/graph/members", detectiveInvite("arn:aws:detective:us-east-1:000000000000:graph:xyz", "111122223333", "a@example.test"), 400, "ValidationException"},
@@ -352,6 +354,12 @@ func TestDetectiveEmailAddressesFollowTheOfficialPattern(t *testing.T) {
 		"a@example..test":                        false,
 		"a\nb@example.test":                      false,
 		"a\rb@example.test":                      false,
+		"\x00@example.test":                      false,
+		"a\x00b@example.test":                    false,
+		"a\tb@example.test":                      false,
+		"a\x1fb@example.test":                    false,
+		"a\x7fb@example.test":                    false,
+		"a b\u00e9@example.test":                 true,
 		"a@example.test\n":                       false,
 	} {
 		if got := detectiveEmail(address); got != want {
@@ -376,7 +384,14 @@ func TestDetectiveTagKeysFollowTheOfficialPattern(t *testing.T) {
 		expect(t, r, want, code)
 	}
 	expect(t, h.detective("/graph", map[string]any{"Tags": map[string]any{"aws:reserved": "v"}}), 400, "ValidationException")
-	expect(t, h.detectiveIn("us-east-1", "DELETE", path+"?tagKeys=has%20space", nil), 400, "ValidationException")
+	// The previous release stored any key. Such a key stays listed and can
+	// still be removed, so UntagResource does not apply the pattern.
+	inject(t, h.db, `UPDATE aws_catalog_resources SET tags=json_set(tags,'$."has space"','old','$."aws:legacy"','old') WHERE service='detective'`)
+	if stored := h.detectiveIn("us-east-1", "GET", path, nil).body["Tags"].(map[string]any); stored["has space"] != "old" || stored["aws:legacy"] != "old" {
+		t.Fatalf("tags stored by the previous release %v", stored)
+	}
+	expect(t, h.detectiveIn("us-east-1", "POST", path, map[string]any{"Tags": map[string]any{"has space": "new"}}), 400, "ValidationException")
+	expect(t, h.detectiveIn("us-east-1", "DELETE", path+"?tagKeys=has%20space&tagKeys=aws%3Alegacy&tagKeys=never%20stored", nil), 204, "")
 	expect(t, h.detectiveIn("us-east-1", "DELETE", path+"?tagKeys=Team&tagKeys=awsome", nil), 204, "")
 	tags := h.detectiveIn("us-east-1", "GET", path, nil).body["Tags"].(map[string]any)
 	if len(tags) != 3 || tags["a+b,c.d/e:f;g<h=i"] != "v" {

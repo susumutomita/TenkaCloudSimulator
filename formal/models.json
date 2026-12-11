@@ -54618,12 +54618,13 @@
         "QuotaHeld",
         "InvitedIsInLedger",
         "AdministratorIsNoMember",
-        "RefusedFrame",
+        "DeniedFrame",
+        "StorageFailureFrame",
         "RegionFrame",
         "RepeatedCreateFrame",
         "KeptMember"
       ],
-      "limits": "The finite model checks that members exist only under a behavior graph, the member quota, verification against the ledger at invitation time, exclusion of the administrator account, that a refused request and a request signed for another Region change nothing, and that a repeated CreateGraph or invitation keeps stored members. It abstracts the HTTP wire, SQLite, pagination, tags and the console, which are exercised by native tests and SDK clients, and it uses a quota of one in place of 1,200. It is not a proof of the Go code.",
+      "limits": "The finite model checks that members exist only under a behavior graph, the member quota, verification against the ledger at invitation time, exclusion of the administrator account, that a denied request, a request whose storage fails and a request signed for another Region change nothing, and that a repeated CreateGraph or invitation keeps stored members. It abstracts the HTTP wire, SQLite, pagination, tags and the console, which are exercised by native tests and SDK clients, and it uses a quota of one in place of 1,200. It is not a proof of the Go code.",
       "source_scope": [
         "internal/aws/catalog/detective_members.go",
         "internal/aws/catalog/detective_members_test.go",
@@ -54642,7 +54643,7 @@
           "id": "KeepMembersOfDeletedGraph",
           "edits": [
             {
-              "old": "member'=IF ok THEN [member EXCEPT ![t]=Empty] ELSE member",
+              "old": "member'=IF deleteOk THEN [member EXCEPT ![t]=Empty] ELSE member",
               "new": "member'=member",
               "count": 1
             }
@@ -54683,33 +54684,99 @@
           "expect_invariant": "AdministratorIsNoMember"
         },
         {
-          "id": "InviteWithoutPermission",
+          "id": "CreateWithoutPermission",
           "edits": [
             {
-              "old": "member'=IF allow /\\ ok THEN",
-              "new": "member'=IF durable /\\ r=t /\\ graph[t] /\\ fits THEN",
+              "old": "createOk == allow /\\ durable",
+              "new": "createOk == durable",
               "count": 1
             }
           ],
-          "expect_invariant": "RefusedFrame"
+          "expect_invariant": "DeniedFrame"
+        },
+        {
+          "id": "CreateAfterStorageFailure",
+          "edits": [
+            {
+              "old": "createOk == allow /\\ durable",
+              "new": "createOk == allow",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StorageFailureFrame"
+        },
+        {
+          "id": "InviteWithoutPermission",
+          "edits": [
+            {
+              "old": "inviteOk == allow /\\ durable",
+              "new": "inviteOk == durable",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedFrame"
+        },
+        {
+          "id": "InviteAfterStorageFailure",
+          "edits": [
+            {
+              "old": "inviteOk == allow /\\ durable",
+              "new": "inviteOk == allow",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StorageFailureFrame"
+        },
+        {
+          "id": "RemoveWithoutPermission",
+          "edits": [
+            {
+              "old": "removeOk == allow /\\ durable",
+              "new": "removeOk == durable",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedFrame"
         },
         {
           "id": "RemoveAfterStorageFailure",
           "edits": [
             {
-              "old": "member'=IF durable /\\ ok THEN",
-              "new": "member'=IF allow /\\ r=t /\\ graph[t] THEN",
+              "old": "removeOk == allow /\\ durable",
+              "new": "removeOk == allow",
               "count": 1
             }
           ],
-          "expect_invariant": "RefusedFrame"
+          "expect_invariant": "StorageFailureFrame"
+        },
+        {
+          "id": "DeleteWithoutPermission",
+          "edits": [
+            {
+              "old": "deleteOk == allow /\\ durable",
+              "new": "deleteOk == durable",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedFrame"
+        },
+        {
+          "id": "DeleteAfterStorageFailure",
+          "edits": [
+            {
+              "old": "deleteOk == allow /\\ durable",
+              "new": "deleteOk == allow",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StorageFailureFrame"
         },
         {
           "id": "DeleteThroughOtherRegion",
           "edits": [
             {
-              "old": "ok == r=t /\\ allow",
-              "new": "ok == allow",
+              "old": "deleteOk == allow /\\ durable /\\ r=t",
+              "new": "deleteOk == allow /\\ durable",
               "count": 1
             }
           ],
@@ -54719,8 +54786,8 @@
           "id": "InviteThroughOtherRegion",
           "edits": [
             {
-              "old": "ok == allow /\\ durable /\\ r=t /\\ graph[t] /\\ fits",
-              "new": "ok == allow /\\ durable /\\ graph[t] /\\ fits",
+              "old": "inviteOk == allow /\\ durable /\\ r=t",
+              "new": "inviteOk == allow /\\ durable",
               "count": 1
             }
           ],
@@ -54731,7 +54798,7 @@
           "edits": [
             {
               "old": "     /\\ member'=member\n",
-              "new": "     /\\ member'=IF ok THEN [member EXCEPT ![r]=Empty] ELSE member\n",
+              "new": "     /\\ member'=IF createOk THEN [member EXCEPT ![r]=Empty] ELSE member\n",
               "count": 1
             }
           ],

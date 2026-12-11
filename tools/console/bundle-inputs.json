@@ -38998,7 +38998,7 @@
       "format": "esm"
     },
     "src/detective-members.mjs": {
-      "bytes": 7419,
+      "bytes": 7835,
       "imports": [],
       "format": "esm"
     },
@@ -47002,7 +47002,7 @@
           "bytesInOutput": 6441
         },
         "src/detective-members.mjs": {
-          "bytesInOutput": 3649
+          "bytesInOutput": 3713
         },
         "src/sagemaker-studio.jsx": {
           "bytesInOutput": 3908
@@ -47296,7 +47296,7 @@
           "bytesInOutput": 10104
         }
       },
-      "bytes": 3707486
+      "bytes": 3707550
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

@@ -186,8 +186,56 @@ test('each section keeps its own failure: a successful write does not hide a fai
   h.last().answer('<html>bad gateway</html>', 502);
   await graphs;
   state = h.store.state();
-  assert.deepEqual([state.write.error, state.write.notice, state.members.error, state.graphs.error, state.graphArn],
-    ['IAM evaluation: explicit-deny', null, 'members are still unreadable', 'HTTP 502', GRAPH_A]);
+  assert.deepEqual([state.write.error, state.write.notice, state.graphs.error], ['IAM evaluation: explicit-deny', null, 'HTTP 502']);
+});
+
+test('a failed graph list shows no graph and no members: what was loaded before is not presented as current', async () => {
+  const h = harness();
+  await ready(h, GRAPH_A, {MemberDetails: [member('100000000001')], NextToken: 't1'});
+  const slow = h.store.refreshMembers();
+  const pending = h.last();
+  const refreshing = h.store.refresh();
+  h.last().answer({message: 'IAM evaluation: explicit-deny'}, 403);
+  await refreshing;
+  assert.equal(pending.signal.aborted, true, 'the member load of the graph that is no longer confirmed is aborted');
+  pending.answer({MemberDetails: [member('100000000001')]});
+  await slow;
+  const state = h.store.state();
+  assert.deepEqual([state.graphs.status, state.graphs.error, state.graphs.items, state.graphArn], ['error', 'IAM evaluation: explicit-deny', [], null]);
+  assert.deepEqual([state.members.status, state.members.items, state.members.hasNext, state.members.page], ['idle', [], false, 0]);
+  assert.equal(h.store.invite('111122223333', 'a@example.test'), null, 'no write is offered against an unconfirmed graph');
+  // The next successful list brings the graph and its first page back.
+  const again = h.store.refresh();
+  h.last().answer({GraphList: [{Arn: GRAPH_A}]});
+  await h.settle();
+  assert.deepEqual(h.last().body, {GraphArn: GRAPH_A, MaxResults: PAGE_SIZE});
+  h.last().answer({MemberDetails: [member('100000000001')]});
+  await again;
+  assert.deepEqual([h.store.state().graphArn, h.store.state().members.items.length, h.store.state().graphs.error], [GRAPH_A, 1, null]);
+});
+
+test('a write that answers after disposal publishes nothing and starts no further request', async () => {
+  for (const [start, answer] of [
+    [h => h.store.invite('111122223333', 'a@example.test'), {Members: [{AccountId: '111122223333', Status: 'INVITED'}]}],
+    [h => h.store.remove('100000000001'), {AccountIds: ['100000000001']}],
+    [h => h.store.enable(), {GraphArn: GRAPH_A}],
+  ]) {
+    const h = harness();
+    await ready(h, GRAPH_A, {MemberDetails: [member('100000000001')]});
+    const writing = start(h);
+    const write = h.last();
+    h.store.dispose();
+    const [calls, states] = [h.calls.length, h.states.length];
+    write.answer(answer);
+    await writing;
+    await h.settle();
+    assert.deepEqual([h.calls.length, h.states.length], [calls, states], write.path);
+  }
+  const h = harness();
+  h.store.dispose();
+  await h.store.loadGraphs();
+  await h.store.refresh();
+  assert.deepEqual([h.calls.length, h.states.length], [0, 0], 'a disposed store sends nothing');
 });
 
 test('a refused write changes neither the member list nor the page that is shown', async () => {
