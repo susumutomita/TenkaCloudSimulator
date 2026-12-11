@@ -9874,58 +9874,6 @@ REQUIRED_SOURCE_SCOPES['DataPipelineCopyRun'] = {
     'tools/console/test/datapipeline.test.mjs',
 }
 
-
-# Amazon MemoryDB users, ACLs and clusters: membership, associations, quota, atomic refusal and Region isolation.
-BASE_MODELS.add('MemoryDBClusterACL')
-BASE_INVARIANTS['MemoryDBClusterACL'] = {
-    'TypeOK',
-    'DefaultOnlyOpenAccess',
-    'MembersExist',
-    'ClusterACLExists',
-    'PlainUsesOpenAccess',
-    'NodeQuota',
-    'AssociateActive',
-    'FailedWriteFrame',
-    'RegionFrame',
-}
-REQUIRED_MUTANTS['MemoryDBClusterACL'] = {
-    'CorruptNodeCount',
-    'AdmitDefaultUser',
-    'AddUnknownUser',
-    'KeepDeletedUserInACL',
-    'DeleteACLInUse',
-    'PlainClusterCustomACL',
-    'ExceedRegionNodes',
-    'AssociateCreatingACL',
-    'IgnoreExplicitDeny',
-    'AcceptImplicitDeny',
-    'CommitInvalidInput',
-    'CommitAfterStorageFailure',
-    'DeleteUserInEveryRegion',
-}
-REQUIRED_SOURCE_SCOPES['MemoryDBClusterACL'] = {
-    'formal/MemoryDBClusterACL.cfg',
-    'formal/MemoryDBClusterACL.tla',
-    'internal/aws/catalog/engine.go',
-    'internal/aws/catalog/memorydb.go',
-    'internal/aws/catalog/memorydb_cluster.go',
-    'internal/aws/catalog/memorydb_faults_test.go',
-    'internal/aws/catalog/memorydb_test.go',
-    'internal/aws/catalog/models/memorydb.json',
-    'internal/aws/catalog/selection.json',
-    'internal/aws/catalog/semantics.go',
-    'internal/aws/catalog/services_data.go',
-    'internal/aws/catalog/services_data_test.go',
-    'internal/aws/catalog/store.go',
-    'internal/server/web/app.js',
-    'test/e2e/catalog_fixtures/memorydb.json',
-    'test/e2e/memorydb_workflow.py',
-    'tools/console/bundle-digests.json',
-    'tools/console/bundle-inputs.json',
-    'tools/console/src/catalog.jsx',
-    'tools/console/src/memorydb-clusters.jsx',
-    'tools/console/src/memorydb-clusters.mjs',
-    'tools/console/test/memorydb-clusters.test.mjs',
 BASE_MODELS.add('ResourceShareInvitations')
 BASE_INVARIANTS['ResourceShareInvitations'] = {
     'TypeOK',
@@ -10489,4 +10437,58 @@ REQUIRED_SOURCE_SCOPES['ComprehendMedicalJobs'] = {
     'internal/aws/catalog/engine.go',
     'test/e2e/catalog_fixtures/comprehendmedical.json',
     'test/e2e/comprehendmedical_jobs.py',
+}
+
+
+# Amazon MemoryDB users, ACLs and clusters: membership, associations, quota, atomic refusal and Region isolation.
+BASE_MODELS.add('MemoryDBClusterACL')
+BASE_INVARIANTS['MemoryDBClusterACL'] = {
+    'TypeOK',
+    'DefaultOnlyOpenAccess',
+    'MembersExist',
+    'ClusterACLExists',
+    'PlainUsesOpenAccess',
+    'NodeQuota',
+    'AssociateActive',
+    'FailedWriteFrame',
+    'RegionFrame',
+}
+REQUIRED_MUTANTS['MemoryDBClusterACL'] = {
+    'CorruptNodeCount',
+    'AdmitDefaultUser',
+    'AddUnknownUser',
+    'KeepDeletedUserInACL',
+    'DeleteACLInUse',
+    'PlainClusterCustomACL',
+    'ExceedRegionNodes',
+    'AssociateCreatingACL',
+    'IgnoreExplicitDeny',
+    'AcceptImplicitDeny',
+    'CommitInvalidInput',
+    'CommitAfterStorageFailure',
+    'DeleteUserInEveryRegion',
+}
+REQUIRED_SOURCE_SCOPES['MemoryDBClusterACL'] = {
+    'formal/MemoryDBClusterACL.cfg',
+    'formal/MemoryDBClusterACL.tla',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/memorydb.go',
+    'internal/aws/catalog/memorydb_cluster.go',
+    'internal/aws/catalog/memorydb_faults_test.go',
+    'internal/aws/catalog/memorydb_test.go',
+    'internal/aws/catalog/models/memorydb.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/services_data.go',
+    'internal/aws/catalog/services_data_test.go',
+    'internal/aws/catalog/store.go',
+    'internal/server/web/app.js',
+    'test/e2e/catalog_fixtures/memorydb.json',
+    'test/e2e/memorydb_workflow.py',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'tools/console/src/catalog.jsx',
+    'tools/console/src/memorydb-clusters.jsx',
+    'tools/console/src/memorydb-clusters.mjs',
+    'tools/console/test/memorydb-clusters.test.mjs',
 }
