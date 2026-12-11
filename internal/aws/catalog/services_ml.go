@@ -248,15 +248,29 @@ var comprehend = &Service{
 		{Name: "UpdateFlywheel", Kind: Update, Resource: "flywheel", Lookup: "FlywheelArn", Check: noActiveModel,
 			Fields: []string{"DataAccessRoleArn"}, Touch: []string{"LastModifiedTime"}},
 		{Name: "DeleteFlywheel", Kind: Delete, Resource: "flywheel", Lookup: "FlywheelArn"},
+		{Name: "CreateDocumentClassifier", Kind: Native, Handle: comprehendCreateClassifier},
+		{Name: "DescribeDocumentClassifier", Kind: Native, Handle: comprehendDescribeClassifier},
+		{Name: "ListDocumentClassifiers", Kind: Native, Handle: comprehendListClassifiers},
+		{Name: "ListDocumentClassifierSummaries", Kind: Native, Handle: comprehendListSummaries},
+		{Name: "DeleteDocumentClassifier", Kind: Native, Handle: comprehendDeleteClassifier},
+		{Name: "StartDocumentClassificationJob", Kind: Native, Handle: comprehendStartJob},
+		{Name: "DescribeDocumentClassificationJob", Kind: Native, Handle: comprehendDescribeJob},
+		{Name: "ListDocumentClassificationJobs", Kind: Native, Handle: comprehendListJobs},
 		{Name: "TagResource", Kind: Tag, Lookup: "ResourceArn"},
 		{Name: "UntagResource", Kind: Untag, Lookup: "ResourceArn"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "ResourceArn"},
 	},
 	Bounds: []string{
 		"Flywheels are stored ACTIVE configuration for a new model: no data lake is created in the DataLakeS3Uri bucket, no dataset is ingested and no iteration trains, evaluates or promotes a model, so LatestFlywheelIteration and ActiveModelArn stay absent.",
-		"ActiveModelArn is refused on CreateFlywheel and UpdateFlywheel because no trained document classifier or entity recognizer exists; TaskConfig must carry the configuration of its ModelType, and UpdateFlywheel changes only DataAccessRoleArn (DataSecurityConfig is refused).",
+		"ActiveModelArn is refused on CreateFlywheel and UpdateFlywheel because flywheels in the simulator manage no model; TaskConfig must carry the configuration of its ModelType, and UpdateFlywheel changes only DataAccessRoleArn (DataSecurityConfig is refused).",
 		"ListFlywheels is not implemented because its FlywheelSummary list differs from the FlywheelProperties description; use DescribeFlywheel with the flywheel ARN.",
-		"Detection, classification and every analysis job, document classifiers and entity recognizers (which train), endpoints (which need a trained model), datasets, flywheel iterations, model import and resource policies return UnknownOperationException with HTTP 501.",
+		"CreateDocumentClassifier trains a MULTI_CLASS plain-text classifier inside the request from COMPREHEND_CSV data (two columns, label then document, no header, UTF-8) read from every object of the local S3 store whose key starts with InputDataConfig.S3Uri. The model is the simulator's multinomial naive Bayes over lower-cased letter and digit tokens with add-one smoothing; it is computed from the training documents but it is not the Amazon Comprehend model, and its scores are not comparable to Comprehend's. The classifier is TRAINED (with NumberOfLabels and NumberOfTrainedDocuments; all documents train it, none is held out, so NumberOfTestDocuments and EvaluationMetrics are absent) or IN_ERROR with Message when the call returns; SUBMITTED, TRAINING, STOP_REQUESTED, STOPPED, DELETING and TRAINED_WITH_WARNING never occur, so StopTrainingDocumentClassifier returns UnknownOperationException with HTTP 501. Documented rules applied: 2 to 1000 labels, at least 50 training documents per label, labels of at most 5000 characters, LanguageCode de, en, es, fr, it or pt (others are UnsupportedLanguageException). Simulator limits: at most 100 objects and 1 MiB of training data, at most 100 classifiers per Region (ResourceLimitExceededException).",
+		"Refused with InvalidRequestException because nothing would honour them: Mode MULTI_LABEL, AUGMENTED_MANIFEST, SEMI_STRUCTURED_DOCUMENT, Documents, TestS3Uri, OutputDataConfig (no confusion matrix is written), VolumeKmsKeyId, ModelKmsKeyId, VpcConfig and ModelPolicy on CreateDocumentClassifier, and FlywheelArn, VolumeKmsKeyId, VpcConfig and OutputDataConfig.KmsKeyId on StartDocumentClassificationJob. LabelDelimiter and DocumentReaderConfig are stored and echoed; they do not apply to multi-class plain text.",
+		"StartDocumentClassificationJob runs the job inside the request with a TRAINED classifier of the Region (ResourceNotFoundException when it does not exist, ResourceUnavailableException when it is IN_ERROR): every object whose key starts with InputDataConfig.S3Uri is one document (ONE_DOC_PER_FILE, also when InputFormat is omitted) or one document per line (ONE_DOC_PER_LINE, zero-based Line numbers), at most 100 objects, 1 MiB and 10000 documents (simulator limits). The output is one object <OutputDataConfig.S3Uri>/<account>-CLN-<JobId>/output/output.tar.gz holding predictions.jsonl with one JSON line per document (File is the object's base name, Classes the top three labels with their naive Bayes posterior as Score); the path layout and the archive member name are the simulator's choice, not verified. The job is COMPLETED, with OutputDataConfig.S3Uri naming that object, or FAILED with Message and no object written; SUBMITTED, IN_PROGRESS, STOP_REQUESTED and STOPPED never occur.",
+		"S3 access uses only DataAccessRoleArn, which must be a role of this account that trusts comprehend.amazonaws.com and whose identity policy allows s3:ListBucket on the bucket, s3:GetObject on each input object and s3:PutObject on the output; the bucket must be in the request's Region. A denied or missing role, bucket or object leaves the classifier IN_ERROR or the job FAILED. Bucket policies and KMS are not evaluated.",
+		"IAM: CreateDocumentClassifier checks comprehend:CreateDocumentClassifier on the classifier ARN, iam:PassRole on DataAccessRoleArn and, when Tags are given, comprehend:TagResource; StartDocumentClassificationJob checks iam:PassRole, comprehend:StartDocumentClassificationJob on the new job ARN and on the classifier ARN, and comprehend:TagResource when Tags are given; Describe and Delete use the classifier or job ARN and the list operations *. Authorization precedes every lookup. A ClientRequestToken replayed within 24 hours with the same parameters returns the first result; with other parameters it is InvalidRequestException (the real error is not documented).",
+		"DeleteDocumentClassifier removes the classifier and its model at once instead of passing through DELETING; jobs keep naming it. Jobs are kept for 90 days after SubmitTime (simulator retention), at most 1000 per Region (InvalidRequestException beyond). The list operations take one Filter member at a time (InvalidFilterException otherwise), list oldest first or newest first for SubmitTimeAfter, 100 per page by default (documented) and at most 500, with a NextToken bound to the operation, Region and filter. ListDocumentClassifierSummaries groups versions by classifier name.",
+		"Detection, real-time classification, every other analysis job, entity recognizers (which train), endpoints, datasets, flywheel iterations, model import and resource policies return UnknownOperationException with HTTP 501.",
 	},
 }
 
@@ -276,10 +290,10 @@ func flywheelCreate(input map[string]any) error {
 	return nil
 }
 
-// noActiveModel refuses active model ARNs: the simulator trains no model.
+// noActiveModel refuses active model ARNs: simulator flywheels manage no model.
 func noActiveModel(input map[string]any) error {
 	if _, ok := input["ActiveModelArn"]; ok {
-		return Failure("InvalidRequestException", "No trained Amazon Comprehend model exists in the simulator, so ActiveModelArn cannot be set.")
+		return Failure("InvalidRequestException", "Flywheels in the simulator manage no model, so ActiveModelArn cannot be set.")
 	}
 	return nil
 }

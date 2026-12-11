@@ -1,0 +1,115 @@
+package aws
+
+import (
+	"errors"
+	"fmt"
+	"testing"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
+)
+
+func TestLocalComprehendS3UsesTheDataAccessRoleNotTheCaller(t *testing.T) {
+	state, s3 := s3TestState(t)
+	iam, err := NewIAMRoleStore(state.Database())
+	if err != nil {
+		t.Fatal(err)
+	}
+	trust := func(service string) string {
+		return `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"sts:AssumeRole","Principal":{"Service":"` + service + `"}}]}`
+	}
+	policy := `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"s3:ListBucket","Resource":"arn:aws:s3:::versions-test"},{"Effect":"Allow","Action":"s3:GetObject","Resource":"arn:aws:s3:::versions-test/in/*"},{"Effect":"Allow","Action":"s3:PutObject","Resource":["arn:aws:s3:::versions-test/out/*","arn:aws:s3:::tokyo/out/*"]}]}`
+	noList := `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"s3:GetObject","Resource":"*"}]}`
+	for name, setup := range map[string][2]string{"data": {"comprehend.amazonaws.com", policy}, "glue": {"glue.amazonaws.com", policy}, "nolist": {"comprehend.amazonaws.com", noList}, "bare": {"comprehend.amazonaws.com", ""}} {
+		role, err := iam.Create(t.Context(), name, trust(setup[0]), "", 3600)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if setup[1] != "" {
+			if err := iam.PutPolicy(t.Context(), role.RoleName, "p", setup[1]); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	for key, data := range map[string]string{"in/a.csv": "a", "in/b.csv": "bb", "in/folder/": "", "in2/c.csv": "c", "secret/d.csv": "d"} {
+		if _, err := s3.Put("versions-test", key, "text/csv", []byte(data), "", ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s3.Create("tokyo", "ap-northeast-1"); err != nil {
+		t.Fatal(err)
+	}
+	call := func(req catalog.ComprehendS3Request) ([]catalog.ComprehendS3Object, error) {
+		t.Helper()
+		tx, err := state.Database().Begin()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer tx.Rollback()
+		out, err := LocalComprehendS3(t.Context(), tx, req)
+		if err == nil {
+			if err := tx.Commit(); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return out, err
+	}
+	base := catalog.ComprehendS3Request{Region: "us-east-1", Role: "arn:aws:iam::000000000000:role/data", Bucket: "versions-test", Key: "in/", MaxObjects: 10, MaxBytes: 100}
+	objects, err := call(base)
+	if err != nil || fmt.Sprint(len(objects)) != "2" || objects[0].Key != "in/a.csv" || string(objects[1].Data) != "bb" {
+		t.Fatalf("read %v %v", objects, err)
+	}
+	refused := func(err error) bool { var f *catalog.ComprehendS3Error; return errors.As(err, &f) }
+	for name, mutate := range map[string]func(*catalog.ComprehendS3Request){
+		"prefix covers an object outside the policy": func(r *catalog.ComprehendS3Request) { r.Key = "" },
+		"role not trusted":                           func(r *catalog.ComprehendS3Request) { r.Role = "arn:aws:iam::000000000000:role/glue" },
+		"role without s3:ListBucket":                 func(r *catalog.ComprehendS3Request) { r.Role = "arn:aws:iam::000000000000:role/nolist" },
+		"role without policy":                        func(r *catalog.ComprehendS3Request) { r.Role = "arn:aws:iam::000000000000:role/bare" },
+		"role missing":                               func(r *catalog.ComprehendS3Request) { r.Role = "arn:aws:iam::000000000000:role/ghost" },
+		"role of another account":                    func(r *catalog.ComprehendS3Request) { r.Role = "arn:aws:iam::111111111111:role/data" },
+		"bare role name":                             func(r *catalog.ComprehendS3Request) { r.Role = "data" },
+		"no object under the prefix":                 func(r *catalog.ComprehendS3Request) { r.Key = "none/" },
+		"too many objects":                           func(r *catalog.ComprehendS3Request) { r.MaxObjects = 1 },
+		"too many bytes":                             func(r *catalog.ComprehendS3Request) { r.MaxBytes = 2 },
+		"bucket missing":                             func(r *catalog.ComprehendS3Request) { r.Bucket = "ghost" },
+		"bucket in another Region":                   func(r *catalog.ComprehendS3Request) { r.Region = "ap-northeast-1" },
+		"write outside the policy":                   func(r *catalog.ComprehendS3Request) { r.Write, r.Key, r.Data = true, "in/new", []byte("x") },
+		"cross-Region write": func(r *catalog.ComprehendS3Request) {
+			r.Bucket, r.Write, r.Key, r.Data = "tokyo", true, "out/x", []byte("x")
+		},
+	} {
+		req := base
+		mutate(&req)
+		if _, err := call(req); !refused(err) {
+			t.Fatalf("%s: want a refusal, got %v", name, err)
+		}
+	}
+	// "in" without a slash also covers in2/.
+	req := base
+	req.Key = "in"
+	req.Role = "arn:aws:iam::000000000000:role/nolist"
+	if _, err := call(req); !refused(err) {
+		t.Fatal("listing without s3:ListBucket")
+	}
+	write := base
+	write.Write, write.Key, write.Data = true, "out/job/output.tar.gz", []byte("archive")
+	if _, err := call(write); err != nil {
+		t.Fatal(err)
+	}
+	if obj, err := s3.Get("versions-test", "out/job/output.tar.gz", ""); err != nil || string(obj.Data) != "archive" {
+		t.Fatalf("stored %v %v", obj, err)
+	}
+	// A rolled back transaction leaves no object.
+	tx, err := state.Database().Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := write
+	other.Key = "out/job2/output.tar.gz"
+	if _, err := LocalComprehendS3(t.Context(), tx, other); err != nil {
+		t.Fatal(err)
+	}
+	_ = tx.Rollback()
+	if _, err := s3.Get("versions-test", "out/job2/output.tar.gz", ""); err == nil {
+		t.Fatal("rolled back write is visible")
+	}
+}
