@@ -30,7 +30,7 @@
  {
   "model": "amp",
   "official": 44,
-  "operations": 13,
+  "operations": 17,
   "protocol": "rest-json",
   "title": "Amazon Managed Service for Prometheus"
  },
@@ -135,7 +135,7 @@
  {
   "model": "backup",
   "official": 108,
-  "operations": 17,
+  "operations": 39,
   "protocol": "rest-json",
   "title": "AWS Backup"
  },
@@ -329,6 +329,13 @@
   "title": "Amazon Comprehend"
  },
  {
+  "model": "comprehendmedical",
+  "official": 26,
+  "operations": 20,
+  "protocol": "json",
+  "title": "Amazon Comprehend Medical"
+ },
+ {
   "model": "config",
   "official": 97,
   "operations": 10,
@@ -341,6 +348,20 @@
   "operations": 30,
   "protocol": "rest-json",
   "title": "Amazon Connect"
+ },
+ {
+  "model": "controlcatalog",
+  "official": 6,
+  "operations": 2,
+  "protocol": "rest-json",
+  "title": "AWS Control Catalog"
+ },
+ {
+  "model": "controltower",
+  "official": 28,
+  "operations": 10,
+  "protocol": "rest-json",
+  "title": "AWS Control Tower"
  },
  {
   "model": "cur",
@@ -362,6 +383,13 @@
   "operations": 11,
   "protocol": "json",
   "title": "AWS Data Pipeline"
+ },
+ {
+  "model": "datasync",
+  "official": 53,
+  "operations": 17,
+  "protocol": "json",
+  "title": "AWS DataSync"
  },
  {
   "model": "datazone",
@@ -576,7 +604,7 @@
  {
   "model": "globalaccelerator",
   "official": 56,
-  "operations": 18,
+  "operations": 30,
   "protocol": "json",
   "title": "AWS Global Accelerator"
  },
@@ -611,9 +639,16 @@
  {
   "model": "guardduty",
   "official": 87,
-  "operations": 13,
+  "operations": 23,
   "protocol": "rest-json",
   "title": "Amazon GuardDuty"
+ },
+ {
+  "model": "health",
+  "official": 14,
+  "operations": 6,
+  "protocol": "json",
+  "title": "AWS Health"
  },
  {
   "model": "healthlake",
@@ -742,6 +777,13 @@
   "title": "AWS Lake Formation"
  },
  {
+  "model": "launch-wizard",
+  "official": 12,
+  "operations": 12,
+  "protocol": "rest-json",
+  "title": "AWS Launch Wizard"
+ },
+ {
   "model": "lexv2-models",
   "official": 102,
   "operations": 13,
@@ -751,7 +793,7 @@
  {
   "model": "license-manager",
   "official": 62,
-  "operations": 8,
+  "operations": 12,
   "protocol": "json",
   "title": "AWS License Manager"
  },
@@ -789,6 +831,13 @@
   "operations": 19,
   "protocol": "rest-json",
   "title": "Amazon Managed Blockchain"
+ },
+ {
+  "model": "marketplace-catalog",
+  "official": 13,
+  "operations": 10,
+  "protocol": "rest-json",
+  "title": "AWS Marketplace Catalog Service"
  },
  {
   "model": "mediaconnect",
@@ -898,7 +947,7 @@
  {
   "model": "notifications",
   "official": 39,
-  "operations": 8,
+  "operations": 18,
   "protocol": "rest-json",
   "title": "AWS User Notifications"
  },
@@ -1003,7 +1052,7 @@
  {
   "model": "ram",
   "official": 34,
-  "operations": 6,
+  "operations": 13,
   "protocol": "rest-json",
   "title": "AWS Resource Access Manager"
  },
@@ -1251,6 +1300,13 @@
   "operations": 11,
   "protocol": "json",
   "title": "Amazon Translate"
+ },
+ {
+  "model": "trustedadvisor",
+  "official": 11,
+  "operations": 6,
+  "protocol": "rest-json",
+  "title": "AWS Trusted Advisor"
  },
  {
   "model": "verifiedpermissions",
