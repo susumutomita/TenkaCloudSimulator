@@ -1073,15 +1073,24 @@
     "UpdateClusterSettings"
   ],
   "efs": [
+    "CreateAccessPoint",
     "CreateFileSystem",
+    "CreateMountTarget",
+    "DeleteAccessPoint",
     "DeleteFileSystem",
+    "DeleteMountTarget",
+    "DescribeAccessPoints",
     "DescribeAccountPreferences",
     "DescribeFileSystems",
+    "DescribeMountTargetSecurityGroups",
+    "DescribeMountTargets",
     "ListTagsForResource",
+    "ModifyMountTargetSecurityGroups",
     "PutAccountPreferences",
     "TagResource",
     "UntagResource",
-    "UpdateFileSystem"
+    "UpdateFileSystem",
+    "UpdateFileSystemProtection"
   ],
   "eks": [
     "CreateCluster",

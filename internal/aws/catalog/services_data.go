@@ -256,83 +256,46 @@ var efs = &Service{
 	Model: "efs", Title: "Amazon Elastic File System", IAMPrefix: "elasticfilesystem", Issues: []int{277},
 	Resources: []*Resource{
 		{Kind: "fileSystem", Shape: "FileSystemDescription", ID: "hex:17:fs-", ARN: "arn:{partition}:elasticfilesystem:{region}:{account}:file-system/{id}",
-			ARNMember: "FileSystemArn", IDMember: "FileSystemId", Limit: 20,
-			Generate: map[string]any{"OwnerId": "$account", "CreationTime": "$now", "LifeCycleState": "available", "NumberOfMountTargets": 0,
-				"SizeInBytes":     map[string]any{"Value": 0, "ValueInStandard": 0, "ValueInIA": 0, "ValueInArchive": 0},
-				"PerformanceMode": "generalPurpose", "ThroughputMode": "bursting", "Encrypted": false,
-				"FileSystemProtection": map[string]any{"ReplicationOverwriteProtection": "ENABLED"}}},
+			ARNMember: "FileSystemArn", IDMember: "FileSystemId", Limit: efsMaxFileSystems, TagOnCreate: "TagResource"},
+		{Kind: "accessPoint", Shape: "AccessPointDescription", ID: "hex:17:fsap-", ARN: "arn:{partition}:elasticfilesystem:{region}:{account}:access-point/{id}",
+			ARNMember: "AccessPointArn", IDMember: "AccessPointId", Limit: efsMaxAccessPoints, TagOnCreate: "TagResource"},
 		{Kind: "accountPreferences", Shape: "ResourceIdPreference", Singleton: true, ID: "name",
 			ARN: "arn:{partition}:elasticfilesystem:{region}:{account}:account-preferences", NameMember: "ResourceIdType",
 			Generate: map[string]any{"ResourceIdType": "LONG_ID", "Resources": []any{"FILE_SYSTEM", "MOUNT_TARGET"}}},
 	},
 	Ops: []Op{
-		{Name: "CreateFileSystem", Kind: Create, Resource: "fileSystem", Check: efsFileSystem},
-		{Name: "DescribeFileSystems", Kind: List, Resource: "fileSystem", Filters: map[string]string{"FileSystemId": "FileSystemId"}, Check: efsFileSystemFilter},
-		{Name: "UpdateFileSystem", Kind: Update, Resource: "fileSystem", Lookup: "FileSystemId", Fields: []string{"ThroughputMode", "ProvisionedThroughputInMibps"}, Check: efsThroughput, Merged: efsMergedThroughput},
-		{Name: "DeleteFileSystem", Kind: Delete, Resource: "fileSystem", Lookup: "FileSystemId"},
+		{Name: "CreateFileSystem", Kind: Native, Handle: efsCreateFileSystem},
+		{Name: "DescribeFileSystems", Kind: Native, Handle: efsDescribeFileSystems},
+		{Name: "UpdateFileSystem", Kind: Native, Handle: efsUpdateFileSystem},
+		{Name: "UpdateFileSystemProtection", Kind: Native, Handle: efsUpdateFileSystemProtection},
+		{Name: "DeleteFileSystem", Kind: Native, Handle: efsDeleteFileSystem},
+		{Name: "CreateAccessPoint", Kind: Native, Handle: efsCreateAccessPoint},
+		{Name: "DescribeAccessPoints", Kind: Native, Handle: efsDescribeAccessPoints},
+		{Name: "DeleteAccessPoint", Kind: Native, Handle: efsDeleteAccessPoint},
+		{Name: "CreateMountTarget", Kind: Native, Handle: efsCreateMountTarget},
+		{Name: "DescribeMountTargets", Kind: Native, Handle: efsDescribeMountTargets},
+		{Name: "DeleteMountTarget", Kind: Native, Handle: efsDeleteMountTarget},
+		{Name: "DescribeMountTargetSecurityGroups", Kind: Native, Handle: efsDescribeMountTargetSecurityGroups},
+		{Name: "ModifyMountTargetSecurityGroups", Kind: Native, Handle: efsModifyMountTargetSecurityGroups},
 		{Name: "PutAccountPreferences", Kind: Put, Resource: "accountPreferences", Check: efsPreferences},
 		{Name: "DescribeAccountPreferences", Kind: Read, Resource: "accountPreferences"},
-		{Name: "TagResource", Kind: Tag, Lookup: "ResourceId", Check: efsResourceARN},
-		{Name: "UntagResource", Kind: Untag, Lookup: "ResourceId", Check: efsResourceARN},
-		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "ResourceId", Check: efsResourceARN},
+		{Name: "TagResource", Kind: Native, Handle: efsTagResource},
+		{Name: "UntagResource", Kind: Native, Handle: efsUntagResource},
+		{Name: "ListTagsForResource", Kind: Native, Handle: efsListTagsForResource},
 	},
 	Bounds: []string{
-		"File systems are configuration records that are available immediately with no mount targets: no NFS endpoint, storage or data exists, SizeInBytes is always zero, and mount target, access point, replication, file system policy, lifecycle and backup policy APIs return UnknownOperationException with HTTP 501. The Backup member is refused.",
-		"CreationToken is used as the client token: repeating it with identical input returns the original file system instead of FileSystemAlreadyExists, and it is not echoed in descriptions. The Name member, which AWS derives from the Name tag, is not reported, and KMS keys are stored without contacting KMS.",
-		"DescribeFileSystems filters by FileSystemId and returns an empty list for an unknown ID; the CreationToken filter is refused. Tagging APIs require the resource ARN, and the legacy CreateTags, DeleteTags and DescribeTags APIs are not implemented. PutAccountPreferences accepts only LONG_ID because identifiers are always long.",
+		"File systems, access points and mount targets are stored locally and survive a restart; every lifecycle transition is immediate, so creating, updating and deleting states are never reported and a deleted resource is gone at once. The simulator serves no NFS endpoint: nothing listens on a mount target address, no client can mount a file system, no file data exists, SizeInBytes is always zero, and the ClientMount, ClientWrite and ClientRootAccess actions are never evaluated. Replication, file system policies, lifecycle configuration, backup policies and the deprecated CreateTags, DeleteTags and DescribeTags answer UnknownOperationException with HTTP 501.",
+		"CreateFileSystem repeated with a CreationToken already used in the Region answers FileSystemAlreadyExists (HTTP 409) with the existing FileSystemId. Backup true and a One Zone file system without Backup false are refused, because no automatic backup is taken. One Zone AvailabilityZoneName must be one of the Region's simulator zones a, b and c (UnsupportedAvailabilityZone otherwise) and AvailabilityZoneId is never reported. maxIO is refused with elastic throughput and for One Zone. KMS keys are stored without contacting KMS. Provisioned throughput is limited to 3,414 MiBps in us-east-1, us-east-2, us-west-2 and eu-west-1 and to 1,024 MiBps elsewhere (ThroughputLimitExceeded). UpdateFileSystem answers TooManyRequests (HTTP 429) when a throughput mode change or a provisioned throughput decrease follows the previous one of an update within 24 hours on the engine clock; creation does not start that wait. UpdateFileSystemProtection accepts ENABLED and DISABLED and refuses REPLICATING.",
+		"DeleteFileSystem answers FileSystemInUse (HTTP 409) while the file system has mount targets or access points. A file system stored by the previous release keeps its ID, tags and settings; its CreationToken is reported only while the shared idempotency record of its creation still exists. Quotas from the Amazon EFS quotas page: 1,000 file systems per Region (FileSystemLimitExceeded), 10,000 access points per file system (AccessPointLimitExceeded), 50 tags per resource (BadRequest), 5 security groups per mount target (SecurityGroupLimitExceeded) and one mount target per Availability Zone; the 1,400 mount targets per VPC quota is not enforced.",
+		"CreateAccessPoint stores PosixUser and RootDirectory as given and creates no directory; a repeated ClientToken in the Region answers AccessPointAlreadyExists with the existing AccessPointId. DescribeAccessPoints takes AccessPointId or FileSystemId, not both, and lists every access point of the Region when given neither. Tagging operations accept the ID or the ARN of a file system or access point; an ARN of another Region or account answers FileSystemNotFound or AccessPointNotFound. Tag keys follow the official pattern, including its character class and the aws: prefix rule; UntagResource removes any stored key.",
+		"CreateMountTarget places the mount target in a subnet of the native EC2 store, in the same transaction: an unknown subnet answers SubnetNotFound and a security group that does not exist in the subnet's VPC answers SecurityGroupNotFound (both HTTP 400). SecurityGroups is required because the native EC2 store has no default security group. Only IPv4 is supported. The address is the requested one or the lowest free one of the subnet's CIDR block, skipping the five addresses AWS reserves; only addresses of other EFS mount targets count as used (IpAddressInUse, NoFreeAddressesInSubnet). No network interface is created, so NetworkInterfaceId and AvailabilityZoneId are not reported, and the native EC2 store does not see the mount target when a subnet or security group is deleted. Mount targets of a file system must share one VPC and use distinct Availability Zones (MountTargetConflict).",
+		"DescribeFileSystems answers FileSystemNotFound for an unknown FileSystemId and pages by Marker with at most 100 file systems. DescribeMountTargets takes exactly one of FileSystemId, MountTargetId and AccessPointId and pages 10 mount targets by default, up to 100 when MaxItems asks for more. DescribeAccessPoints and ListTagsForResource page 100 by default. List operations without an identifier authorize the wildcard resource; operations on a mount target authorize its file system's ARN. PutAccountPreferences accepts only LONG_ID because identifiers are always long.",
 	},
-}
-
-func efsThroughput(input map[string]any) error {
-	_, provisioned := input["ProvisionedThroughputInMibps"]
-	if mode, ok := input["ThroughputMode"]; ok && (mode == "provisioned") != provisioned {
-		return Failure("BadRequest", "ProvisionedThroughputInMibps is required with, and only with, the provisioned throughput mode.")
-	}
-	return nil
-}
-
-// efsMergedThroughput keeps the stored throughput consistent: leaving the
-// provisioned mode drops the provisioned throughput, and the resulting file
-// system carries ProvisionedThroughputInMibps only in the provisioned mode.
-func efsMergedThroughput(document, supplied map[string]any) error {
-	if mode, ok := supplied["ThroughputMode"]; ok && mode != "provisioned" {
-		delete(document, "ProvisionedThroughputInMibps")
-	}
-	_, provisioned := document["ProvisionedThroughputInMibps"]
-	if (document["ThroughputMode"] == "provisioned") != provisioned {
-		return Failure("BadRequest", "ProvisionedThroughputInMibps is required with, and only with, the provisioned throughput mode.")
-	}
-	return nil
-}
-
-func efsFileSystem(input map[string]any) error {
-	if _, ok := input["KmsKeyId"]; ok && input["Encrypted"] != true {
-		return Failure("BadRequest", "Encrypted must be true when KmsKeyId is specified.")
-	}
-	if _, ok := input["ProvisionedThroughputInMibps"]; ok && input["ThroughputMode"] != "provisioned" {
-		return Failure("BadRequest", "ProvisionedThroughputInMibps requires the provisioned throughput mode.")
-	}
-	return efsThroughput(input)
-}
-
-// efsFileSystemFilter compares a FileSystemId given as an ARN by its ID.
-func efsFileSystemFilter(input map[string]any) error {
-	if id, ok := input["FileSystemId"].(string); ok {
-		input["FileSystemId"] = id[strings.LastIndex(id, "/")+1:]
-	}
-	return nil
 }
 
 func efsPreferences(input map[string]any) error {
 	if input["ResourceIdType"] != "LONG_ID" {
 		return Failure("BadRequest", "Only LONG_ID is supported: the simulator always issues long identifiers.")
-	}
-	return nil
-}
-
-func efsResourceARN(input map[string]any) error {
-	if id, _ := input["ResourceId"].(string); !strings.HasPrefix(id, "arn:") {
-		return Failure("BadRequest", "Specify the resource ARN: the simulator resolves tagged resources by ARN.")
 	}
 	return nil
 }

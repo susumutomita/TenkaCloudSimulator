@@ -10438,3 +10438,58 @@ REQUIRED_SOURCE_SCOPES['ComprehendMedicalJobs'] = {
     'test/e2e/catalog_fixtures/comprehendmedical.json',
     'test/e2e/comprehendmedical_jobs.py',
 }
+
+
+# Amazon EFS mount target placement, file system deletion and guarded writes.
+BASE_MODELS.add('EFSMountTargets')
+BASE_INVARIANTS['EFSMountTargets'] = {
+    'TypeOK',
+    'OneTargetPerZone',
+    'OneVPCPerFileSystem',
+    'UniqueAddress',
+    'NoOrphans',
+    'AuthorizedChange',
+    'ValidatedChange',
+}
+REQUIRED_MUTANTS['EFSMountTargets'] = {
+    'AllowSecondTargetInZone',
+    'AllowSecondVPC',
+    'ReuseAddress',
+    'DeleteFileSystemWithTargets',
+    'DeleteFileSystemWithAccessPoints',
+    'MountTargetOnMissingFileSystem',
+    'AccessPointOnMissingFileSystem',
+    'CreateTargetWithoutAuthorization',
+    'DeleteFileSystemWithoutAuthorization',
+    'DeleteAccessPointWithoutAuthorization',
+    'CommitInvalidMountTarget',
+    'RefusedWriteClearsTargets',
+}
+REQUIRED_SOURCE_SCOPES['EFSMountTargets'] = {
+    'internal/aws/catalog/efs_faults_test.go',
+    'formal/EFSMountTargets.cfg',
+    'formal/EFSMountTargets.tla',
+    'internal/aws/catalog/efs.go',
+    'internal/aws/catalog/efs_access.go',
+    'internal/aws/catalog/efs_mount.go',
+    'internal/aws/catalog/efs_test.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/models/efs.json',
+    'internal/aws/catalog/review_test.go',
+    'internal/aws/catalog/securityir.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/services_data.go',
+    'internal/aws/catalog/services_data_test.go',
+    'internal/aws/efs_network.go',
+    'internal/aws/efs_network_test.go',
+    'internal/server/server.go',
+    'internal/server/web/app.js',
+    'test/e2e/catalog_fixtures/efs.json',
+    'test/e2e/efs_mount_targets.py',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'tools/console/src/catalog.jsx',
+    'tools/console/src/efs-file-systems.jsx',
+    'tools/console/src/efs-file-systems.mjs',
+    'tools/console/test/efs-file-systems.test.mjs',
+}

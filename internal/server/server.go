@@ -240,6 +240,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	catalogConfig.KMSKey = aws.LocalKMSKey
 	catalogConfig.ShieldResource = aws.LocalShieldResource
 	catalogConfig.ValidatePCS = aws.ValidatePCSReferences
+	catalogConfig.EFSNetwork = aws.EFSNetwork
 	catalogConfig.DeliverCURReport = aws.DeliverCURReport
 	catalogConfig.B2BI = aws.LocalB2BIObjects()
 	catalogConfig.EMR = aws.LocalEMR()

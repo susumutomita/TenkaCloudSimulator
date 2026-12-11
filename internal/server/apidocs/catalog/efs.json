@@ -1,6 +1,85 @@
 {
  "components": {
   "schemas": {
+   "AccessPointDescription": {
+    "additionalProperties": false,
+    "properties": {
+     "AccessPointArn": {
+      "maxLength": 128,
+      "type": "string"
+     },
+     "AccessPointId": {
+      "maxLength": 128,
+      "type": "string"
+     },
+     "ClientToken": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "FileSystemId": {
+      "maxLength": 128,
+      "type": "string"
+     },
+     "LifeCycleState": {
+      "enum": [
+       "creating",
+       "available",
+       "updating",
+       "deleting",
+       "deleted",
+       "error"
+      ],
+      "type": "string"
+     },
+     "Name": {
+      "type": "string"
+     },
+     "OwnerId": {
+      "maxLength": 14,
+      "type": "string"
+     },
+     "PosixUser": {
+      "$ref": "#/components/schemas/PosixUser"
+     },
+     "RootDirectory": {
+      "$ref": "#/components/schemas/RootDirectory"
+     },
+     "Tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "CreationInfo": {
+    "additionalProperties": false,
+    "properties": {
+     "OwnerGid": {
+      "maximum": 4294967295,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "OwnerUid": {
+      "maximum": 4294967295,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "Permissions": {
+      "maxLength": 4,
+      "minLength": 3,
+      "type": "string"
+     }
+    },
+    "required": [
+     "OwnerUid",
+     "OwnerGid",
+     "Permissions"
+    ],
+    "type": "object"
+   },
    "FileSystemDescription": {
     "additionalProperties": false,
     "properties": {
@@ -152,6 +231,101 @@
     ],
     "type": "object"
    },
+   "MountTargetDescription": {
+    "additionalProperties": false,
+    "properties": {
+     "AvailabilityZoneId": {
+      "type": "string"
+     },
+     "AvailabilityZoneName": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "FileSystemId": {
+      "maxLength": 128,
+      "type": "string"
+     },
+     "IpAddress": {
+      "maxLength": 15,
+      "minLength": 7,
+      "type": "string"
+     },
+     "Ipv6Address": {
+      "maxLength": 39,
+      "minLength": 3,
+      "type": "string"
+     },
+     "LifeCycleState": {
+      "enum": [
+       "creating",
+       "available",
+       "updating",
+       "deleting",
+       "deleted",
+       "error"
+      ],
+      "type": "string"
+     },
+     "MountTargetId": {
+      "maxLength": 45,
+      "minLength": 13,
+      "type": "string"
+     },
+     "NetworkInterfaceId": {
+      "type": "string"
+     },
+     "OwnerId": {
+      "maxLength": 14,
+      "type": "string"
+     },
+     "SubnetId": {
+      "maxLength": 47,
+      "minLength": 15,
+      "type": "string"
+     },
+     "VpcId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "MountTargetId",
+     "FileSystemId",
+     "SubnetId",
+     "LifeCycleState"
+    ],
+    "type": "object"
+   },
+   "PosixUser": {
+    "additionalProperties": false,
+    "properties": {
+     "Gid": {
+      "maximum": 4294967295,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "SecondaryGids": {
+      "items": {
+       "maximum": 4294967295,
+       "minimum": 0,
+       "type": "integer"
+      },
+      "maxItems": 16,
+      "minItems": 0,
+      "type": "array"
+     },
+     "Uid": {
+      "maximum": 4294967295,
+      "minimum": 0,
+      "type": "integer"
+     }
+    },
+    "required": [
+     "Uid",
+     "Gid"
+    ],
+    "type": "object"
+   },
    "ResourceIdPreference": {
     "additionalProperties": false,
     "properties": {
@@ -171,6 +345,20 @@
        "type": "string"
       },
       "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "RootDirectory": {
+    "additionalProperties": false,
+    "properties": {
+     "CreationInfo": {
+      "$ref": "#/components/schemas/CreationInfo"
+     },
+     "Path": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
      }
     },
     "type": "object"
@@ -197,12 +385,275 @@
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official Amazon Elastic File System API (2015-02-01). Every other official operation returns HTTP 501 UnknownOperationException. File systems are configuration records that are available immediately with no mount targets: no NFS endpoint, storage or data exists, SizeInBytes is always zero, and mount target, access point, replication, file system policy, lifecycle and backup policy APIs return UnknownOperationException with HTTP 501. The Backup member is refused. CreationToken is used as the client token: repeating it with identical input returns the original file system instead of FileSystemAlreadyExists, and it is not echoed in descriptions. The Name member, which AWS derives from the Name tag, is not reported, and KMS keys are stored without contacting KMS. DescribeFileSystems filters by FileSystemId and returns an empty list for an unknown ID; the CreationToken filter is refused. Tagging APIs require the resource ARN, and the legacy CreateTags, DeleteTags and DescribeTags APIs are not implemented. PutAccountPreferences accepts only LONG_ID because identifiers are always long.",
+  "description": "Bounded simulator subset of the official Amazon Elastic File System API (2015-02-01). Every other official operation returns HTTP 501 UnknownOperationException. File systems, access points and mount targets are stored locally and survive a restart; every lifecycle transition is immediate, so creating, updating and deleting states are never reported and a deleted resource is gone at once. The simulator serves no NFS endpoint: nothing listens on a mount target address, no client can mount a file system, no file data exists, SizeInBytes is always zero, and the ClientMount, ClientWrite and ClientRootAccess actions are never evaluated. Replication, file system policies, lifecycle configuration, backup policies and the deprecated CreateTags, DeleteTags and DescribeTags answer UnknownOperationException with HTTP 501. CreateFileSystem repeated with a CreationToken already used in the Region answers FileSystemAlreadyExists (HTTP 409) with the existing FileSystemId. Backup true and a One Zone file system without Backup false are refused, because no automatic backup is taken. One Zone AvailabilityZoneName must be one of the Region's simulator zones a, b and c (UnsupportedAvailabilityZone otherwise) and AvailabilityZoneId is never reported. maxIO is refused with elastic throughput and for One Zone. KMS keys are stored without contacting KMS. Provisioned throughput is limited to 3,414 MiBps in us-east-1, us-east-2, us-west-2 and eu-west-1 and to 1,024 MiBps elsewhere (ThroughputLimitExceeded). UpdateFileSystem answers TooManyRequests (HTTP 429) when a throughput mode change or a provisioned throughput decrease follows the previous one of an update within 24 hours on the engine clock; creation does not start that wait. UpdateFileSystemProtection accepts ENABLED and DISABLED and refuses REPLICATING. DeleteFileSystem answers FileSystemInUse (HTTP 409) while the file system has mount targets or access points. A file system stored by the previous release keeps its ID, tags and settings; its CreationToken is reported only while the shared idempotency record of its creation still exists. Quotas from the Amazon EFS quotas page: 1,000 file systems per Region (FileSystemLimitExceeded), 10,000 access points per file system (AccessPointLimitExceeded), 50 tags per resource (BadRequest), 5 security groups per mount target (SecurityGroupLimitExceeded) and one mount target per Availability Zone; the 1,400 mount targets per VPC quota is not enforced. CreateAccessPoint stores PosixUser and RootDirectory as given and creates no directory; a repeated ClientToken in the Region answers AccessPointAlreadyExists with the existing AccessPointId. DescribeAccessPoints takes AccessPointId or FileSystemId, not both, and lists every access point of the Region when given neither. Tagging operations accept the ID or the ARN of a file system or access point; an ARN of another Region or account answers FileSystemNotFound or AccessPointNotFound. Tag keys follow the official pattern, including its character class and the aws: prefix rule; UntagResource removes any stored key. CreateMountTarget places the mount target in a subnet of the native EC2 store, in the same transaction: an unknown subnet answers SubnetNotFound and a security group that does not exist in the subnet's VPC answers SecurityGroupNotFound (both HTTP 400). SecurityGroups is required because the native EC2 store has no default security group. Only IPv4 is supported. The address is the requested one or the lowest free one of the subnet's CIDR block, skipping the five addresses AWS reserves; only addresses of other EFS mount targets count as used (IpAddressInUse, NoFreeAddressesInSubnet). No network interface is created, so NetworkInterfaceId and AvailabilityZoneId are not reported, and the native EC2 store does not see the mount target when a subnet or security group is deleted. Mount targets of a file system must share one VPC and use distinct Availability Zones (MountTargetConflict). DescribeFileSystems answers FileSystemNotFound for an unknown FileSystemId and pages by Marker with at most 100 file systems. DescribeMountTargets takes exactly one of FileSystemId, MountTargetId and AccessPointId and pages 10 mount targets by default, up to 100 when MaxItems asks for more. DescribeAccessPoints and ListTagsForResource page 100 by default. List operations without an identifier authorize the wildcard resource; operations on a mount target authorize its file system's ARN. PutAccountPreferences accepts only LONG_ID because identifiers are always long.",
   "title": "Amazon Elastic File System (simulator catalog)",
   "version": "2015-02-01"
  },
  "openapi": "3.1.0",
  "paths": {
+  "/2015-02-01/access-points": {
+   "get": {
+    "operationId": "efsDescribeAccessPoints",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "elasticfilesystem"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "AccessPointId",
+      "schema": {
+       "maxLength": 128,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "FileSystemId",
+      "schema": {
+       "maxLength": 128,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "MaxResults",
+      "schema": {
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "NextToken",
+      "schema": {
+       "maxLength": 128,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "AccessPoints": {
+           "items": {
+            "$ref": "#/components/schemas/AccessPointDescription"
+           },
+           "type": "array"
+          },
+          "NextToken": {
+           "maxLength": 128,
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DescribeAccessPoints",
+    "tags": [
+     "Amazon Elastic File System"
+    ]
+   },
+   "post": {
+    "operationId": "efsCreateAccessPoint",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "elasticfilesystem"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "ClientToken": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+         },
+         "FileSystemId": {
+          "maxLength": 128,
+          "type": "string"
+         },
+         "PosixUser": {
+          "$ref": "#/components/schemas/PosixUser"
+         },
+         "RootDirectory": {
+          "$ref": "#/components/schemas/RootDirectory"
+         },
+         "Tags": {
+          "items": {
+           "$ref": "#/components/schemas/Tag"
+          },
+          "type": "array"
+         }
+        },
+        "required": [
+         "ClientToken",
+         "FileSystemId"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "AccessPointArn": {
+           "maxLength": 128,
+           "type": "string"
+          },
+          "AccessPointId": {
+           "maxLength": 128,
+           "type": "string"
+          },
+          "ClientToken": {
+           "maxLength": 64,
+           "minLength": 1,
+           "type": "string"
+          },
+          "FileSystemId": {
+           "maxLength": 128,
+           "type": "string"
+          },
+          "LifeCycleState": {
+           "enum": [
+            "creating",
+            "available",
+            "updating",
+            "deleting",
+            "deleted",
+            "error"
+           ],
+           "type": "string"
+          },
+          "Name": {
+           "type": "string"
+          },
+          "OwnerId": {
+           "maxLength": 14,
+           "type": "string"
+          },
+          "PosixUser": {
+           "$ref": "#/components/schemas/PosixUser"
+          },
+          "RootDirectory": {
+           "$ref": "#/components/schemas/RootDirectory"
+          },
+          "Tags": {
+           "items": {
+            "$ref": "#/components/schemas/Tag"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "CreateAccessPoint",
+    "tags": [
+     "Amazon Elastic File System"
+    ]
+   }
+  },
+  "/2015-02-01/access-points/{AccessPointId}": {
+   "delete": {
+    "operationId": "efsDeleteAccessPoint",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "elasticfilesystem"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "AccessPointId",
+      "required": true,
+      "schema": {
+       "maxLength": 128,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DeleteAccessPoint",
+    "tags": [
+     "Amazon Elastic File System"
+    ]
+   }
+  },
   "/2015-02-01/account-preferences": {
    "get": {
     "operationId": "efsDescribeAccountPreferences",
@@ -842,6 +1293,517 @@
     ]
    }
   },
+  "/2015-02-01/file-systems/{FileSystemId}/protection": {
+   "put": {
+    "operationId": "efsUpdateFileSystemProtection",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "elasticfilesystem"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "FileSystemId",
+      "required": true,
+      "schema": {
+       "maxLength": 128,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "ReplicationOverwriteProtection": {
+          "enum": [
+           "ENABLED",
+           "DISABLED",
+           "REPLICATING"
+          ],
+          "type": "string"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ReplicationOverwriteProtection": {
+           "enum": [
+            "ENABLED",
+            "DISABLED",
+            "REPLICATING"
+           ],
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "UpdateFileSystemProtection",
+    "tags": [
+     "Amazon Elastic File System"
+    ]
+   }
+  },
+  "/2015-02-01/mount-targets": {
+   "get": {
+    "operationId": "efsDescribeMountTargets",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "elasticfilesystem"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "AccessPointId",
+      "schema": {
+       "maxLength": 128,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "FileSystemId",
+      "schema": {
+       "maxLength": 128,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "Marker",
+      "schema": {
+       "maxLength": 128,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "MaxItems",
+      "schema": {
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "MountTargetId",
+      "schema": {
+       "maxLength": 45,
+       "minLength": 13,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "Marker": {
+           "maxLength": 128,
+           "minLength": 1,
+           "type": "string"
+          },
+          "MountTargets": {
+           "items": {
+            "$ref": "#/components/schemas/MountTargetDescription"
+           },
+           "type": "array"
+          },
+          "NextMarker": {
+           "maxLength": 128,
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DescribeMountTargets",
+    "tags": [
+     "Amazon Elastic File System"
+    ]
+   },
+   "post": {
+    "operationId": "efsCreateMountTarget",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "elasticfilesystem"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "FileSystemId": {
+          "maxLength": 128,
+          "type": "string"
+         },
+         "IpAddress": {
+          "maxLength": 15,
+          "minLength": 7,
+          "type": "string"
+         },
+         "IpAddressType": {
+          "enum": [
+           "IPV4_ONLY",
+           "IPV6_ONLY",
+           "DUAL_STACK"
+          ],
+          "type": "string"
+         },
+         "Ipv6Address": {
+          "maxLength": 39,
+          "minLength": 3,
+          "type": "string"
+         },
+         "SecurityGroups": {
+          "items": {
+           "maxLength": 43,
+           "minLength": 11,
+           "type": "string"
+          },
+          "maxItems": 100,
+          "type": "array"
+         },
+         "SubnetId": {
+          "maxLength": 47,
+          "minLength": 15,
+          "type": "string"
+         }
+        },
+        "required": [
+         "FileSystemId",
+         "SubnetId"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "AvailabilityZoneId": {
+           "type": "string"
+          },
+          "AvailabilityZoneName": {
+           "maxLength": 64,
+           "minLength": 1,
+           "type": "string"
+          },
+          "FileSystemId": {
+           "maxLength": 128,
+           "type": "string"
+          },
+          "IpAddress": {
+           "maxLength": 15,
+           "minLength": 7,
+           "type": "string"
+          },
+          "Ipv6Address": {
+           "maxLength": 39,
+           "minLength": 3,
+           "type": "string"
+          },
+          "LifeCycleState": {
+           "enum": [
+            "creating",
+            "available",
+            "updating",
+            "deleting",
+            "deleted",
+            "error"
+           ],
+           "type": "string"
+          },
+          "MountTargetId": {
+           "maxLength": 45,
+           "minLength": 13,
+           "type": "string"
+          },
+          "NetworkInterfaceId": {
+           "type": "string"
+          },
+          "OwnerId": {
+           "maxLength": 14,
+           "type": "string"
+          },
+          "SubnetId": {
+           "maxLength": 47,
+           "minLength": 15,
+           "type": "string"
+          },
+          "VpcId": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "CreateMountTarget",
+    "tags": [
+     "Amazon Elastic File System"
+    ]
+   }
+  },
+  "/2015-02-01/mount-targets/{MountTargetId}": {
+   "delete": {
+    "operationId": "efsDeleteMountTarget",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "elasticfilesystem"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "MountTargetId",
+      "required": true,
+      "schema": {
+       "maxLength": 45,
+       "minLength": 13,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DeleteMountTarget",
+    "tags": [
+     "Amazon Elastic File System"
+    ]
+   }
+  },
+  "/2015-02-01/mount-targets/{MountTargetId}/security-groups": {
+   "get": {
+    "operationId": "efsDescribeMountTargetSecurityGroups",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "elasticfilesystem"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "MountTargetId",
+      "required": true,
+      "schema": {
+       "maxLength": 45,
+       "minLength": 13,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "SecurityGroups": {
+           "items": {
+            "maxLength": 43,
+            "minLength": 11,
+            "type": "string"
+           },
+           "maxItems": 100,
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DescribeMountTargetSecurityGroups",
+    "tags": [
+     "Amazon Elastic File System"
+    ]
+   },
+   "put": {
+    "operationId": "efsModifyMountTargetSecurityGroups",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "elasticfilesystem"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "MountTargetId",
+      "required": true,
+      "schema": {
+       "maxLength": 45,
+       "minLength": 13,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "SecurityGroups": {
+          "items": {
+           "maxLength": 43,
+           "minLength": 11,
+           "type": "string"
+          },
+          "maxItems": 100,
+          "type": "array"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ModifyMountTargetSecurityGroups",
+    "tags": [
+     "Amazon Elastic File System"
+    ]
+   }
+  },
   "/2015-02-01/resource-tags/{ResourceId}": {
    "delete": {
     "operationId": "efsUntagResource",
@@ -1056,7 +2018,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official Amazon Elastic File System API (2015-02-01). Every other official operation returns HTTP 501 UnknownOperationException. File systems are configuration records that are available immediately with no mount targets: no NFS endpoint, storage or data exists, SizeInBytes is always zero, and mount target, access point, replication, file system policy, lifecycle and backup policy APIs return UnknownOperationException with HTTP 501. The Backup member is refused. CreationToken is used as the client token: repeating it with identical input returns the original file system instead of FileSystemAlreadyExists, and it is not echoed in descriptions. The Name member, which AWS derives from the Name tag, is not reported, and KMS keys are stored without contacting KMS. DescribeFileSystems filters by FileSystemId and returns an empty list for an unknown ID; the CreationToken filter is refused. Tagging APIs require the resource ARN, and the legacy CreateTags, DeleteTags and DescribeTags APIs are not implemented. PutAccountPreferences accepts only LONG_ID because identifiers are always long.",
+   "description": "Bounded simulator subset of the official Amazon Elastic File System API (2015-02-01). Every other official operation returns HTTP 501 UnknownOperationException. File systems, access points and mount targets are stored locally and survive a restart; every lifecycle transition is immediate, so creating, updating and deleting states are never reported and a deleted resource is gone at once. The simulator serves no NFS endpoint: nothing listens on a mount target address, no client can mount a file system, no file data exists, SizeInBytes is always zero, and the ClientMount, ClientWrite and ClientRootAccess actions are never evaluated. Replication, file system policies, lifecycle configuration, backup policies and the deprecated CreateTags, DeleteTags and DescribeTags answer UnknownOperationException with HTTP 501. CreateFileSystem repeated with a CreationToken already used in the Region answers FileSystemAlreadyExists (HTTP 409) with the existing FileSystemId. Backup true and a One Zone file system without Backup false are refused, because no automatic backup is taken. One Zone AvailabilityZoneName must be one of the Region's simulator zones a, b and c (UnsupportedAvailabilityZone otherwise) and AvailabilityZoneId is never reported. maxIO is refused with elastic throughput and for One Zone. KMS keys are stored without contacting KMS. Provisioned throughput is limited to 3,414 MiBps in us-east-1, us-east-2, us-west-2 and eu-west-1 and to 1,024 MiBps elsewhere (ThroughputLimitExceeded). UpdateFileSystem answers TooManyRequests (HTTP 429) when a throughput mode change or a provisioned throughput decrease follows the previous one of an update within 24 hours on the engine clock; creation does not start that wait. UpdateFileSystemProtection accepts ENABLED and DISABLED and refuses REPLICATING. DeleteFileSystem answers FileSystemInUse (HTTP 409) while the file system has mount targets or access points. A file system stored by the previous release keeps its ID, tags and settings; its CreationToken is reported only while the shared idempotency record of its creation still exists. Quotas from the Amazon EFS quotas page: 1,000 file systems per Region (FileSystemLimitExceeded), 10,000 access points per file system (AccessPointLimitExceeded), 50 tags per resource (BadRequest), 5 security groups per mount target (SecurityGroupLimitExceeded) and one mount target per Availability Zone; the 1,400 mount targets per VPC quota is not enforced. CreateAccessPoint stores PosixUser and RootDirectory as given and creates no directory; a repeated ClientToken in the Region answers AccessPointAlreadyExists with the existing AccessPointId. DescribeAccessPoints takes AccessPointId or FileSystemId, not both, and lists every access point of the Region when given neither. Tagging operations accept the ID or the ARN of a file system or access point; an ARN of another Region or account answers FileSystemNotFound or AccessPointNotFound. Tag keys follow the official pattern, including its character class and the aws: prefix rule; UntagResource removes any stored key. CreateMountTarget places the mount target in a subnet of the native EC2 store, in the same transaction: an unknown subnet answers SubnetNotFound and a security group that does not exist in the subnet's VPC answers SecurityGroupNotFound (both HTTP 400). SecurityGroups is required because the native EC2 store has no default security group. Only IPv4 is supported. The address is the requested one or the lowest free one of the subnet's CIDR block, skipping the five addresses AWS reserves; only addresses of other EFS mount targets count as used (IpAddressInUse, NoFreeAddressesInSubnet). No network interface is created, so NetworkInterfaceId and AvailabilityZoneId are not reported, and the native EC2 store does not see the mount target when a subnet or security group is deleted. Mount targets of a file system must share one VPC and use distinct Availability Zones (MountTargetConflict). DescribeFileSystems answers FileSystemNotFound for an unknown FileSystemId and pages by Marker with at most 100 file systems. DescribeMountTargets takes exactly one of FileSystemId, MountTargetId and AccessPointId and pages 10 mount targets by default, up to 100 when MaxItems asks for more. DescribeAccessPoints and ListTagsForResource page 100 by default. List operations without an identifier authorize the wildcard resource; operations on a mount target authorize its file system's ARN. PutAccountPreferences accepts only LONG_ID because identifiers are always long.",
    "name": "Amazon Elastic File System"
   }
  ],

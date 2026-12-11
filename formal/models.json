@@ -57045,6 +57045,184 @@
           "expect_invariant": "RegionIsolation"
         }
       ]
+    },
+    {
+      "id": "EFSMountTargets",
+      "model": "formal/EFSMountTargets.tla",
+      "config": "formal/EFSMountTargets.cfg",
+      "bounds": "Two file systems, three subnets (two zones of one VPC and one zone of a second VPC), two addresses per subnet, access point presence per file system, three authorization decisions and a validation outcome per write.",
+      "properties": [
+        "TypeOK",
+        "OneTargetPerZone",
+        "OneVPCPerFileSystem",
+        "UniqueAddress",
+        "NoOrphans",
+        "AuthorizedChange",
+        "ValidatedChange"
+      ],
+      "limits": "The finite model checks mount target placement (one per Availability Zone, one VPC per file system, distinct addresses per subnet), that file systems are deleted only without mount targets and access points, and that only authorized and validated writes change state. It abstracts the HTTP wire, SQLite, the native EC2 store, Region isolation, tags, throughput and the console, which native Go tests and the boto3 script exercise. It is not a proof of the Go implementation.",
+      "source_scope": [
+        "formal/EFSMountTargets.cfg",
+        "formal/EFSMountTargets.tla",
+        "internal/aws/catalog/efs.go",
+        "internal/aws/catalog/efs_access.go",
+        "internal/aws/catalog/efs_faults_test.go",
+        "internal/aws/catalog/efs_mount.go",
+        "internal/aws/catalog/efs_test.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/models/efs.json",
+        "internal/aws/catalog/review_test.go",
+        "internal/aws/catalog/securityir.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/services_data.go",
+        "internal/aws/catalog/services_data_test.go",
+        "internal/aws/efs_network.go",
+        "internal/aws/efs_network_test.go",
+        "internal/server/server.go",
+        "internal/server/web/app.js",
+        "test/e2e/catalog_fixtures/efs.json",
+        "test/e2e/efs_mount_targets.py",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json",
+        "tools/console/src/catalog.jsx",
+        "tools/console/src/efs-file-systems.jsx",
+        "tools/console/src/efs-file-systems.mjs",
+        "tools/console/test/efs-file-systems.test.mjs"
+      ],
+      "mutants": [
+        {
+          "id": "AllowSecondTargetInZone",
+          "edits": [
+            {
+              "old": "m.fs = f => Zone[m.subnet] # Zone[s]",
+              "new": "m.fs = f => TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OneTargetPerZone"
+        },
+        {
+          "id": "AllowSecondVPC",
+          "edits": [
+            {
+              "old": "m.fs = f => VPC[m.subnet] = VPC[s]",
+              "new": "m.fs = f => TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OneVPCPerFileSystem"
+        },
+        {
+          "id": "ReuseAddress",
+          "edits": [
+            {
+              "old": "m.subnet = s => m.ip # ip",
+              "new": "m.subnet = s => TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UniqueAddress"
+        },
+        {
+          "id": "DeleteFileSystemWithTargets",
+          "edits": [
+            {
+              "old": "exists[f] /\\ (\\A m \\in mts : m.fs # f) /\\ ~points[f]",
+              "new": "exists[f] /\\ TRUE /\\ ~points[f]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoOrphans"
+        },
+        {
+          "id": "DeleteFileSystemWithAccessPoints",
+          "edits": [
+            {
+              "old": "(\\A m \\in mts : m.fs # f) /\\ ~points[f]",
+              "new": "(\\A m \\in mts : m.fs # f) /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoOrphans"
+        },
+        {
+          "id": "MountTargetOnMissingFileSystem",
+          "edits": [
+            {
+              "old": "d = \"allow\" /\\ v /\\ exists[f] /\\ Placeable",
+              "new": "d = \"allow\" /\\ v /\\ TRUE /\\ Placeable",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoOrphans"
+        },
+        {
+          "id": "AccessPointOnMissingFileSystem",
+          "edits": [
+            {
+              "old": "CreateAP(f, d) == Write(d, TRUE, d = \"allow\" /\\ exists[f]",
+              "new": "CreateAP(f, d) == Write(d, TRUE, d = \"allow\" /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoOrphans"
+        },
+        {
+          "id": "CreateTargetWithoutAuthorization",
+          "edits": [
+            {
+              "old": "Write(d, v, d = \"allow\" /\\ v",
+              "new": "Write(d, v, TRUE /\\ v",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AuthorizedChange"
+        },
+        {
+          "id": "DeleteFileSystemWithoutAuthorization",
+          "edits": [
+            {
+              "old": "DeleteFS(f, d) == Write(d, TRUE, d = \"allow\"",
+              "new": "DeleteFS(f, d) == Write(d, TRUE, TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AuthorizedChange"
+        },
+        {
+          "id": "DeleteAccessPointWithoutAuthorization",
+          "edits": [
+            {
+              "old": "DeleteAP(f, d) == Write(d, TRUE, d = \"allow\"",
+              "new": "DeleteAP(f, d) == Write(d, TRUE, TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AuthorizedChange"
+        },
+        {
+          "id": "CommitInvalidMountTarget",
+          "edits": [
+            {
+              "old": "Write(d, v, d = \"allow\" /\\ v /\\",
+              "new": "Write(d, v, d = \"allow\" /\\ TRUE /\\",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ValidatedChange"
+        },
+        {
+          "id": "RefusedWriteClearsTargets",
+          "edits": [
+            {
+              "old": "ELSE UNCHANGED <<exists, points, mts>>",
+              "new": "ELSE exists' = exists /\\ points' = points /\\ mts' = {}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AuthorizedChange"
+        }
+      ]
     }
   ]
 }
