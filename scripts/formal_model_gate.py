@@ -9834,3 +9834,36 @@ REQUIRED_SOURCE_SCOPES['DataPipelineCopyRun'] = {
     'tools/console/src/datapipeline.mjs',
     'tools/console/test/datapipeline.test.mjs',
 }
+BASE_MODELS.add('CodeBuildBuildLifecycle')
+BASE_INVARIANTS['CodeBuildBuildLifecycle'] = {
+    'TypeOK',
+    'LimitHolds',
+    'TimeoutEnds',
+    'TimedOutOnlyWhenLonger',
+    'TerminalIsFinal',
+    'StopOnlyWhileRunning',
+    'DeletedWasComplete',
+    'NumbersNeverReused',
+}
+REQUIRED_MUTANTS['CodeBuildBuildLifecycle'] = {
+    'StartBeyondLimit',
+    'RunPastTimeout',
+    'TimeOutAtExactLength',
+    'StoppedBuildResumes',
+    'StopFinishedBuild',
+    'DeleteRunningBuild',
+    'ReuseNumberAfterDelete',
+    'StopReadBehindClock',
+}
+REQUIRED_SOURCE_SCOPES['CodeBuildBuildLifecycle'] = {
+    'internal/aws/catalog/codebuild_builds.go',
+    'internal/aws/catalog/codebuild_buildspec.go',
+    'internal/aws/catalog/codebuild_builds_test.go',
+    'internal/aws/catalog/services_compute.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/models/codebuild.json',
+    'internal/aws/catalog/selection.json',
+    'test/e2e/catalog_fixtures/codebuild.json',
+    'test/e2e/codebuild_builds.py',
+}

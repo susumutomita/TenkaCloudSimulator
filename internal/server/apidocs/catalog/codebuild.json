@@ -1,6 +1,102 @@
 {
  "components": {
   "schemas": {
+   "AutoRetryConfig": {
+    "additionalProperties": false,
+    "properties": {
+     "autoRetryLimit": {
+      "type": "integer"
+     },
+     "autoRetryNumber": {
+      "type": "integer"
+     },
+     "nextAutoRetry": {
+      "type": "string"
+     },
+     "previousAutoRetry": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "BatchDeleteBuildsInput": {
+    "additionalProperties": false,
+    "properties": {
+     "ids": {
+      "items": {
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 100,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "required": [
+     "ids"
+    ],
+    "type": "object"
+   },
+   "BatchDeleteBuildsOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "buildsDeleted": {
+      "items": {
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 100,
+      "minItems": 1,
+      "type": "array"
+     },
+     "buildsNotDeleted": {
+      "items": {
+       "$ref": "#/components/schemas/BuildNotDeleted"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "BatchGetBuildsInput": {
+    "additionalProperties": false,
+    "properties": {
+     "ids": {
+      "items": {
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 100,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "required": [
+     "ids"
+    ],
+    "type": "object"
+   },
+   "BatchGetBuildsOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "builds": {
+      "items": {
+       "$ref": "#/components/schemas/Build"
+      },
+      "type": "array"
+     },
+     "buildsNotFound": {
+      "items": {
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 100,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
    "BatchGetProjectsInput": {
     "additionalProperties": false,
     "properties": {
@@ -100,6 +196,262 @@
      },
      "maximumBuildsAllowed": {
       "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "Build": {
+    "additionalProperties": false,
+    "properties": {
+     "arn": {
+      "minLength": 1,
+      "type": "string"
+     },
+     "artifacts": {
+      "$ref": "#/components/schemas/BuildArtifacts"
+     },
+     "autoRetryConfig": {
+      "$ref": "#/components/schemas/AutoRetryConfig"
+     },
+     "buildBatchArn": {
+      "type": "string"
+     },
+     "buildComplete": {
+      "type": "boolean"
+     },
+     "buildNumber": {
+      "type": "integer"
+     },
+     "buildStatus": {
+      "enum": [
+       "SUCCEEDED",
+       "FAILED",
+       "FAULT",
+       "TIMED_OUT",
+       "IN_PROGRESS",
+       "STOPPED"
+      ],
+      "type": "string"
+     },
+     "cache": {
+      "$ref": "#/components/schemas/ProjectCache"
+     },
+     "currentPhase": {
+      "type": "string"
+     },
+     "debugSession": {
+      "$ref": "#/components/schemas/DebugSession"
+     },
+     "encryptionKey": {
+      "minLength": 1,
+      "type": "string"
+     },
+     "endTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "environment": {
+      "$ref": "#/components/schemas/ProjectEnvironment"
+     },
+     "exportedEnvironmentVariables": {
+      "items": {
+       "$ref": "#/components/schemas/ExportedEnvironmentVariable"
+      },
+      "type": "array"
+     },
+     "fileSystemLocations": {
+      "items": {
+       "$ref": "#/components/schemas/ProjectFileSystemLocation"
+      },
+      "type": "array"
+     },
+     "id": {
+      "minLength": 1,
+      "type": "string"
+     },
+     "initiator": {
+      "type": "string"
+     },
+     "logs": {
+      "$ref": "#/components/schemas/LogsLocation"
+     },
+     "networkInterface": {
+      "$ref": "#/components/schemas/NetworkInterface"
+     },
+     "phases": {
+      "items": {
+       "$ref": "#/components/schemas/BuildPhase"
+      },
+      "type": "array"
+     },
+     "projectName": {
+      "minLength": 1,
+      "type": "string"
+     },
+     "queuedTimeoutInMinutes": {
+      "type": "integer"
+     },
+     "reportArns": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "resolvedSourceVersion": {
+      "minLength": 1,
+      "type": "string"
+     },
+     "secondaryArtifacts": {
+      "items": {
+       "$ref": "#/components/schemas/BuildArtifacts"
+      },
+      "maxItems": 12,
+      "minItems": 0,
+      "type": "array"
+     },
+     "secondarySourceVersions": {
+      "items": {
+       "$ref": "#/components/schemas/ProjectSourceVersion"
+      },
+      "maxItems": 12,
+      "minItems": 0,
+      "type": "array"
+     },
+     "secondarySources": {
+      "items": {
+       "$ref": "#/components/schemas/ProjectSource"
+      },
+      "maxItems": 12,
+      "minItems": 0,
+      "type": "array"
+     },
+     "serviceRole": {
+      "minLength": 1,
+      "type": "string"
+     },
+     "source": {
+      "$ref": "#/components/schemas/ProjectSource"
+     },
+     "sourceVersion": {
+      "minLength": 1,
+      "type": "string"
+     },
+     "startTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "timeoutInMinutes": {
+      "type": "integer"
+     },
+     "vpcConfig": {
+      "$ref": "#/components/schemas/VpcConfig"
+     }
+    },
+    "type": "object"
+   },
+   "BuildArtifacts": {
+    "additionalProperties": false,
+    "properties": {
+     "artifactIdentifier": {
+      "type": "string"
+     },
+     "bucketOwnerAccess": {
+      "enum": [
+       "NONE",
+       "READ_ONLY",
+       "FULL"
+      ],
+      "type": "string"
+     },
+     "encryptionDisabled": {
+      "type": "boolean"
+     },
+     "location": {
+      "type": "string"
+     },
+     "md5sum": {
+      "type": "string"
+     },
+     "overrideArtifactName": {
+      "type": "boolean"
+     },
+     "sha256sum": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "BuildNotDeleted": {
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "minLength": 1,
+      "type": "string"
+     },
+     "statusCode": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "BuildPhase": {
+    "additionalProperties": false,
+    "properties": {
+     "contexts": {
+      "items": {
+       "$ref": "#/components/schemas/PhaseContext"
+      },
+      "type": "array"
+     },
+     "durationInSeconds": {
+      "type": "integer"
+     },
+     "endTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "phaseStatus": {
+      "enum": [
+       "SUCCEEDED",
+       "FAILED",
+       "FAULT",
+       "TIMED_OUT",
+       "IN_PROGRESS",
+       "STOPPED"
+      ],
+      "type": "string"
+     },
+     "phaseType": {
+      "enum": [
+       "SUBMITTED",
+       "QUEUED",
+       "PROVISIONING",
+       "DOWNLOAD_SOURCE",
+       "INSTALL",
+       "PRE_BUILD",
+       "BUILD",
+       "POST_BUILD",
+       "UPLOAD_ARTIFACTS",
+       "FINALIZING",
+       "COMPLETED"
+      ],
+      "type": "string"
+     },
+     "startTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
      }
     },
     "type": "object"
@@ -328,6 +680,19 @@
     },
     "type": "object"
    },
+   "DebugSession": {
+    "additionalProperties": false,
+    "properties": {
+     "sessionEnabled": {
+      "type": "boolean"
+     },
+     "sessionTarget": {
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "DeleteProjectInput": {
     "additionalProperties": false,
     "properties": {
@@ -441,6 +806,19 @@
     ],
     "type": "object"
    },
+   "ExportedEnvironmentVariable": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "minLength": 1,
+      "type": "string"
+     },
+     "value": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "GitSubmodulesConfig": {
     "additionalProperties": false,
     "properties": {
@@ -451,6 +829,81 @@
     "required": [
      "fetchSubmodules"
     ],
+    "type": "object"
+   },
+   "ListBuildsForProjectInput": {
+    "additionalProperties": false,
+    "properties": {
+     "nextToken": {
+      "type": "string"
+     },
+     "projectName": {
+      "minLength": 1,
+      "type": "string"
+     },
+     "sortOrder": {
+      "enum": [
+       "ASCENDING",
+       "DESCENDING"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "projectName"
+    ],
+    "type": "object"
+   },
+   "ListBuildsForProjectOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "ids": {
+      "items": {
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 100,
+      "minItems": 1,
+      "type": "array"
+     },
+     "nextToken": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListBuildsInput": {
+    "additionalProperties": false,
+    "properties": {
+     "nextToken": {
+      "type": "string"
+     },
+     "sortOrder": {
+      "enum": [
+       "ASCENDING",
+       "DESCENDING"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListBuildsOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "ids": {
+      "items": {
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 100,
+      "minItems": 1,
+      "type": "array"
+     },
+     "nextToken": {
+      "type": "string"
+     }
+    },
     "type": "object"
    },
    "ListProjectsInput": {
@@ -551,6 +1004,62 @@
      },
      "s3Logs": {
       "$ref": "#/components/schemas/S3LogsConfig"
+     }
+    },
+    "type": "object"
+   },
+   "LogsLocation": {
+    "additionalProperties": false,
+    "properties": {
+     "cloudWatchLogs": {
+      "$ref": "#/components/schemas/CloudWatchLogsConfig"
+     },
+     "cloudWatchLogsArn": {
+      "type": "string"
+     },
+     "deepLink": {
+      "type": "string"
+     },
+     "groupName": {
+      "type": "string"
+     },
+     "s3DeepLink": {
+      "type": "string"
+     },
+     "s3Logs": {
+      "$ref": "#/components/schemas/S3LogsConfig"
+     },
+     "s3LogsArn": {
+      "type": "string"
+     },
+     "streamName": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "NetworkInterface": {
+    "additionalProperties": false,
+    "properties": {
+     "networkInterfaceId": {
+      "minLength": 1,
+      "type": "string"
+     },
+     "subnetId": {
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "PhaseContext": {
+    "additionalProperties": false,
+    "properties": {
+     "message": {
+      "type": "string"
+     },
+     "statusCode": {
+      "type": "string"
      }
     },
     "type": "object"
@@ -1237,6 +1746,215 @@
     ],
     "type": "object"
    },
+   "StartBuildInput": {
+    "additionalProperties": false,
+    "properties": {
+     "artifactsOverride": {
+      "$ref": "#/components/schemas/ProjectArtifacts"
+     },
+     "autoRetryLimitOverride": {
+      "type": "integer"
+     },
+     "buildStatusConfigOverride": {
+      "$ref": "#/components/schemas/BuildStatusConfig"
+     },
+     "buildspecOverride": {
+      "type": "string"
+     },
+     "cacheOverride": {
+      "$ref": "#/components/schemas/ProjectCache"
+     },
+     "certificateOverride": {
+      "type": "string"
+     },
+     "computeTypeOverride": {
+      "enum": [
+       "BUILD_GENERAL1_SMALL",
+       "BUILD_GENERAL1_MEDIUM",
+       "BUILD_GENERAL1_LARGE",
+       "BUILD_GENERAL1_XLARGE",
+       "BUILD_GENERAL1_2XLARGE",
+       "BUILD_LAMBDA_1GB",
+       "BUILD_LAMBDA_2GB",
+       "BUILD_LAMBDA_4GB",
+       "BUILD_LAMBDA_8GB",
+       "BUILD_LAMBDA_10GB",
+       "ATTRIBUTE_BASED_COMPUTE",
+       "CUSTOM_INSTANCE_TYPE"
+      ],
+      "type": "string"
+     },
+     "debugSessionEnabled": {
+      "type": "boolean"
+     },
+     "encryptionKeyOverride": {
+      "minLength": 1,
+      "type": "string"
+     },
+     "environmentTypeOverride": {
+      "enum": [
+       "WINDOWS_CONTAINER",
+       "LINUX_CONTAINER",
+       "LINUX_GPU_CONTAINER",
+       "ARM_CONTAINER",
+       "WINDOWS_SERVER_2019_CONTAINER",
+       "WINDOWS_SERVER_2022_CONTAINER",
+       "LINUX_LAMBDA_CONTAINER",
+       "ARM_LAMBDA_CONTAINER",
+       "LINUX_EC2",
+       "ARM_EC2",
+       "WINDOWS_EC2",
+       "MAC_ARM"
+      ],
+      "type": "string"
+     },
+     "environmentVariablesOverride": {
+      "items": {
+       "$ref": "#/components/schemas/EnvironmentVariable"
+      },
+      "type": "array"
+     },
+     "fleetOverride": {
+      "$ref": "#/components/schemas/ProjectFleet"
+     },
+     "gitCloneDepthOverride": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "gitSubmodulesConfigOverride": {
+      "$ref": "#/components/schemas/GitSubmodulesConfig"
+     },
+     "idempotencyToken": {
+      "type": "string"
+     },
+     "imageOverride": {
+      "minLength": 1,
+      "type": "string"
+     },
+     "imagePullCredentialsTypeOverride": {
+      "enum": [
+       "CODEBUILD",
+       "SERVICE_ROLE"
+      ],
+      "type": "string"
+     },
+     "insecureSslOverride": {
+      "type": "boolean"
+     },
+     "logsConfigOverride": {
+      "$ref": "#/components/schemas/LogsConfig"
+     },
+     "privilegedModeOverride": {
+      "type": "boolean"
+     },
+     "projectName": {
+      "minLength": 1,
+      "type": "string"
+     },
+     "queuedTimeoutInMinutesOverride": {
+      "maximum": 480,
+      "minimum": 5,
+      "type": "integer"
+     },
+     "registryCredentialOverride": {
+      "$ref": "#/components/schemas/RegistryCredential"
+     },
+     "reportBuildStatusOverride": {
+      "type": "boolean"
+     },
+     "secondaryArtifactsOverride": {
+      "items": {
+       "$ref": "#/components/schemas/ProjectArtifacts"
+      },
+      "maxItems": 12,
+      "minItems": 0,
+      "type": "array"
+     },
+     "secondarySourcesOverride": {
+      "items": {
+       "$ref": "#/components/schemas/ProjectSource"
+      },
+      "maxItems": 12,
+      "minItems": 0,
+      "type": "array"
+     },
+     "secondarySourcesVersionOverride": {
+      "items": {
+       "$ref": "#/components/schemas/ProjectSourceVersion"
+      },
+      "maxItems": 12,
+      "minItems": 0,
+      "type": "array"
+     },
+     "serviceRoleOverride": {
+      "minLength": 1,
+      "type": "string"
+     },
+     "sourceAuthOverride": {
+      "$ref": "#/components/schemas/SourceAuth"
+     },
+     "sourceLocationOverride": {
+      "type": "string"
+     },
+     "sourceTypeOverride": {
+      "enum": [
+       "CODECOMMIT",
+       "CODEPIPELINE",
+       "GITHUB",
+       "GITLAB",
+       "GITLAB_SELF_MANAGED",
+       "S3",
+       "BITBUCKET",
+       "GITHUB_ENTERPRISE",
+       "NO_SOURCE"
+      ],
+      "type": "string"
+     },
+     "sourceVersion": {
+      "type": "string"
+     },
+     "timeoutInMinutesOverride": {
+      "maximum": 2160,
+      "minimum": 5,
+      "type": "integer"
+     }
+    },
+    "required": [
+     "projectName"
+    ],
+    "type": "object"
+   },
+   "StartBuildOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "build": {
+      "$ref": "#/components/schemas/Build"
+     }
+    },
+    "type": "object"
+   },
+   "StopBuildInput": {
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "id"
+    ],
+    "type": "object"
+   },
+   "StopBuildOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "build": {
+      "$ref": "#/components/schemas/Build"
+     }
+    },
+    "type": "object"
+   },
    "Tag": {
     "additionalProperties": false,
     "properties": {
@@ -1529,7 +2247,7 @@
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official AWS CodeBuild API (2016-10-06). Every other official operation returns HTTP 501 UnknownOperationException. Projects and report groups are configuration metadata: no build, batch, sandbox, report, webhook, fleet or source credential exists, and sources, roles and keys are stored without contacting them. StartBuild and other build APIs return UnknownOperationException with HTTP 501. BatchGetProjects and BatchGetReportGroups fail with ResourceNotFoundException when any identifier is missing instead of listing it as not found. Tags are set at creation only; tags and badgeEnabled in updates and sortBy/sortOrder are refused. Report groups hold no reports, so deleteReports has no further effect.",
+  "description": "Bounded simulator subset of the official AWS CodeBuild API (2016-10-06). Every other official operation returns HTTP 501 UnknownOperationException. Projects and report groups are configuration metadata: sources, roles, images and keys are stored without contacting them, and no batch build, sandbox, report, webhook, fleet or source credential exists. CreateProject and UpdateProject check iam:PassRole on the serviceRole they name (a role name is the account's role ARN) before anything is stored, because the service authorization reference lists it as their dependent action; its condition iam:PassedToService is not evaluated, and the role is never assumed. StartBuild checks no iam:PassRole: the reference lists it for the role StartBuild passes, and serviceRoleOverride, the only member that passes one, is refused. The reference also lists secretsmanager:DescribeSecret for CreateProject and UpdateProject; the simulator does not check it, and a project that names a Secrets Manager variable or credential is stored but cannot run a build. concurrentBuildLimit must be at least 1, and UpdateProject also takes the documented -1 that removes it; the model states no range, so refusing 0 and other negative values with InvalidInputException is a simulator choice. One build fixture runs, and nothing else: StartBuild starts no container, shell, image pull or log delivery. The simulator itself interprets the inline buildspec of a NO_SOURCE project (or an inline buildspecOverride) that holds only version 0.2 and phases install, pre_build, build and post_build, each with only commands, and each command exactly true, false or sleep followed by whole seconds of at most six digits, with only ASCII spaces around it. Simulator limits, not AWS quotas: the buildspec is at most 16384 bytes and a phase has at most 100 commands. StartBuild answers InvalidInputException, names the member and stores nothing when the buildspec holds anything else (env, artifacts, reports, cache, finally, on-failure, run-as, runtime-versions, any other command, YAML anchors or repeated keys, a file path or an S3 ARN), or when the project is outside the fixture: a source other than NO_SOURCE, artifacts other than NO_ARTIFACTS, a cache other than NO_CACHE, an environment type other than LINUX_CONTAINER or ARM_CONTAINER, environment members other than type, image, computeType, environmentVariables, privilegedMode and imagePullCredentialsType, a PARAMETER_STORE or SECRETS_MANAGER variable, CloudWatch Logs not set to DISABLED (they are enabled by default) or S3 logs enabled, secondary sources or artifacts, sourceVersion, vpcConfig, fileSystemLocations or an autoRetryLimit above 0. Of the StartBuild members only projectName, buildspecOverride, timeoutInMinutesOverride, logsConfigOverride and idempotencyToken are accepted; every other override is refused, and so is a control character in any of their text (a buildspec may hold line breaks and tabs). A project with no stored timeoutInMinutes runs with the documented default of 60; a stored value outside 5 to 2160, which no write accepts, is refused with InvalidInputException naming timeoutInMinutes. A build is evaluated when it is read, against the engine clock, with no background work: sleep takes its seconds, false fails its phase with the context COMMAND_EXECUTION_ERROR (that code and its message are the ones AWS builds show; no reference page that could be read states them), and the commands after a failed one are skipped. Phases follow the user guide's Build phase transitions diagram: a failed INSTALL or PRE_BUILD ends the buildspec phases, a failed BUILD still runs POST_BUILD, and any failed phase makes the build FAILED. A build still running at its timeout (timeoutInMinutes, 5 to 2160) reads TIMED_OUT from that instant, and StopBuild makes a running build STOPPED at once and leaves a finished build as it is. Only SUBMITTED, INSTALL, PRE_BUILD, BUILD, POST_BUILD and COMPLETED are reported: QUEUED, PROVISIONING, DOWNLOAD_SOURCE, UPLOAD_ARTIFACTS and FINALIZING never appear because nothing is queued, provisioned, downloaded or uploaded, and builds are never in FAULT. A build whose commands take no time (only true and false) has already ended when StartBuild answers, so the StartBuild response reports it complete with its final status, unlike AWS, where a started build is always still in progress. A recorded stop is final: if the engine clock steps back behind it, the build still reads STOPPED and a second StopBuild changes nothing. The engine clock is otherwise assumed to move forward; after it steps back, a build that ended on its own reads as of the earlier instant, may be stopped again and counts against concurrentBuildLimit again. A build reports id, arn, buildNumber, times, status, phases, the timeout and the source, environment, logs configuration, serviceRole, encryptionKey, cache and queuedTimeoutInMinutes it started with; artifacts, initiator, resolvedSourceVersion, exportedEnvironmentVariables, log group, stream and links, networkInterface and reportArns are never reported, and queuedTimeoutInMinutes has no effect. concurrentBuildLimit counts the project's builds that are running at the engine clock; a StartBuild beyond it returns an error, as the user guide page Builds in AWS CodeBuild says; the code AccountLimitExceededException is StartBuild's only modeled limit exception and is unverified. There is no account-level concurrency quota and no build queue, because no compute is used, so a project limit is never compared with an account limit. An idempotencyToken replays the build it started for the documented 5 minutes in its Region and answers InvalidInputException when the other parameters differ. Build history is retained for the documented 1 year, counted as 365 days from the end of the build; after that the build is unknown to every operation and its row is removed by the next StartBuild in the Region. Simulator limit, not an AWS quota: a Region stores at most 1000 builds, and StartBuild answers AccountLimitExceededException beyond that. DeleteProject keeps the builds, as documented: they stay readable, stoppable and deletable by ID. A new project with the same name numbers its builds from 1 again and ListBuildsForProject lists only its own builds, which is a simulator choice that could not be checked against AWS. BatchGetBuilds returns each requested build once and lists unknown IDs in buildsNotFound; a value that is not \u003cproject-name\u003e:\u003cbuild-uuid\u003e (an ARN included) answers InvalidInputException in BatchGetBuilds, BatchDeleteBuilds and StopBuild, which is a simulator choice. BatchDeleteBuilds reports deleted builds by ARN and a running build in buildsNotDeleted with statusCode BUILD_IN_PROGRESS, as the user guide shows; when an ID names no build the whole call answers InvalidInputException and deletes nothing, a simulator choice because AWS documents no status code for that case. ListBuilds and ListBuildsForProject page by the documented 100. ListBuilds orders by build ID as documented, descending unless sortOrder says otherwise (the default order is not documented). ListBuildsForProject orders by build number, descending by default, and refuses sortOrder for a project with more than 100 builds, as documented. RetryBuild, batch builds, sandboxes, reports and every other build API return UnknownOperationException with HTTP 501. BatchGetProjects lists unknown names in projectsNotFound; BatchGetReportGroups fails with ResourceNotFoundException when any identifier is missing instead of listing it as not found. Tags are set at creation only; tags and badgeEnabled in updates and sortBy/sortOrder of ListProjects and ListReportGroups are refused. Report groups hold no reports, so deleteReports has no further effect.",
   "title": "AWS CodeBuild (simulator catalog)",
   "version": "2016-10-06"
  },
@@ -1546,14 +2264,20 @@
       "required": true,
       "schema": {
        "enum": [
+        "CodeBuild_20161006.BatchDeleteBuilds",
+        "CodeBuild_20161006.BatchGetBuilds",
         "CodeBuild_20161006.BatchGetProjects",
         "CodeBuild_20161006.BatchGetReportGroups",
         "CodeBuild_20161006.CreateProject",
         "CodeBuild_20161006.CreateReportGroup",
         "CodeBuild_20161006.DeleteProject",
         "CodeBuild_20161006.DeleteReportGroup",
+        "CodeBuild_20161006.ListBuilds",
+        "CodeBuild_20161006.ListBuildsForProject",
         "CodeBuild_20161006.ListProjects",
         "CodeBuild_20161006.ListReportGroups",
+        "CodeBuild_20161006.StartBuild",
+        "CodeBuild_20161006.StopBuild",
         "CodeBuild_20161006.UpdateProject",
         "CodeBuild_20161006.UpdateReportGroup"
        ],
@@ -1565,6 +2289,14 @@
      "content": {
       "application/x-amz-json-1.1": {
        "examples": {
+        "BatchDeleteBuilds": {
+         "summary": "X-Amz-Target: CodeBuild_20161006.BatchDeleteBuilds",
+         "value": {}
+        },
+        "BatchGetBuilds": {
+         "summary": "X-Amz-Target: CodeBuild_20161006.BatchGetBuilds",
+         "value": {}
+        },
         "BatchGetProjects": {
          "summary": "X-Amz-Target: CodeBuild_20161006.BatchGetProjects",
          "value": {}
@@ -1589,12 +2321,28 @@
          "summary": "X-Amz-Target: CodeBuild_20161006.DeleteReportGroup",
          "value": {}
         },
+        "ListBuilds": {
+         "summary": "X-Amz-Target: CodeBuild_20161006.ListBuilds",
+         "value": {}
+        },
+        "ListBuildsForProject": {
+         "summary": "X-Amz-Target: CodeBuild_20161006.ListBuildsForProject",
+         "value": {}
+        },
         "ListProjects": {
          "summary": "X-Amz-Target: CodeBuild_20161006.ListProjects",
          "value": {}
         },
         "ListReportGroups": {
          "summary": "X-Amz-Target: CodeBuild_20161006.ListReportGroups",
+         "value": {}
+        },
+        "StartBuild": {
+         "summary": "X-Amz-Target: CodeBuild_20161006.StartBuild",
+         "value": {}
+        },
+        "StopBuild": {
+         "summary": "X-Amz-Target: CodeBuild_20161006.StopBuild",
          "value": {}
         },
         "UpdateProject": {
@@ -1649,7 +2397,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official AWS CodeBuild API (2016-10-06). Every other official operation returns HTTP 501 UnknownOperationException. Projects and report groups are configuration metadata: no build, batch, sandbox, report, webhook, fleet or source credential exists, and sources, roles and keys are stored without contacting them. StartBuild and other build APIs return UnknownOperationException with HTTP 501. BatchGetProjects and BatchGetReportGroups fail with ResourceNotFoundException when any identifier is missing instead of listing it as not found. Tags are set at creation only; tags and badgeEnabled in updates and sortBy/sortOrder are refused. Report groups hold no reports, so deleteReports has no further effect.",
+   "description": "Bounded simulator subset of the official AWS CodeBuild API (2016-10-06). Every other official operation returns HTTP 501 UnknownOperationException. Projects and report groups are configuration metadata: sources, roles, images and keys are stored without contacting them, and no batch build, sandbox, report, webhook, fleet or source credential exists. CreateProject and UpdateProject check iam:PassRole on the serviceRole they name (a role name is the account's role ARN) before anything is stored, because the service authorization reference lists it as their dependent action; its condition iam:PassedToService is not evaluated, and the role is never assumed. StartBuild checks no iam:PassRole: the reference lists it for the role StartBuild passes, and serviceRoleOverride, the only member that passes one, is refused. The reference also lists secretsmanager:DescribeSecret for CreateProject and UpdateProject; the simulator does not check it, and a project that names a Secrets Manager variable or credential is stored but cannot run a build. concurrentBuildLimit must be at least 1, and UpdateProject also takes the documented -1 that removes it; the model states no range, so refusing 0 and other negative values with InvalidInputException is a simulator choice. One build fixture runs, and nothing else: StartBuild starts no container, shell, image pull or log delivery. The simulator itself interprets the inline buildspec of a NO_SOURCE project (or an inline buildspecOverride) that holds only version 0.2 and phases install, pre_build, build and post_build, each with only commands, and each command exactly true, false or sleep followed by whole seconds of at most six digits, with only ASCII spaces around it. Simulator limits, not AWS quotas: the buildspec is at most 16384 bytes and a phase has at most 100 commands. StartBuild answers InvalidInputException, names the member and stores nothing when the buildspec holds anything else (env, artifacts, reports, cache, finally, on-failure, run-as, runtime-versions, any other command, YAML anchors or repeated keys, a file path or an S3 ARN), or when the project is outside the fixture: a source other than NO_SOURCE, artifacts other than NO_ARTIFACTS, a cache other than NO_CACHE, an environment type other than LINUX_CONTAINER or ARM_CONTAINER, environment members other than type, image, computeType, environmentVariables, privilegedMode and imagePullCredentialsType, a PARAMETER_STORE or SECRETS_MANAGER variable, CloudWatch Logs not set to DISABLED (they are enabled by default) or S3 logs enabled, secondary sources or artifacts, sourceVersion, vpcConfig, fileSystemLocations or an autoRetryLimit above 0. Of the StartBuild members only projectName, buildspecOverride, timeoutInMinutesOverride, logsConfigOverride and idempotencyToken are accepted; every other override is refused, and so is a control character in any of their text (a buildspec may hold line breaks and tabs). A project with no stored timeoutInMinutes runs with the documented default of 60; a stored value outside 5 to 2160, which no write accepts, is refused with InvalidInputException naming timeoutInMinutes. A build is evaluated when it is read, against the engine clock, with no background work: sleep takes its seconds, false fails its phase with the context COMMAND_EXECUTION_ERROR (that code and its message are the ones AWS builds show; no reference page that could be read states them), and the commands after a failed one are skipped. Phases follow the user guide's Build phase transitions diagram: a failed INSTALL or PRE_BUILD ends the buildspec phases, a failed BUILD still runs POST_BUILD, and any failed phase makes the build FAILED. A build still running at its timeout (timeoutInMinutes, 5 to 2160) reads TIMED_OUT from that instant, and StopBuild makes a running build STOPPED at once and leaves a finished build as it is. Only SUBMITTED, INSTALL, PRE_BUILD, BUILD, POST_BUILD and COMPLETED are reported: QUEUED, PROVISIONING, DOWNLOAD_SOURCE, UPLOAD_ARTIFACTS and FINALIZING never appear because nothing is queued, provisioned, downloaded or uploaded, and builds are never in FAULT. A build whose commands take no time (only true and false) has already ended when StartBuild answers, so the StartBuild response reports it complete with its final status, unlike AWS, where a started build is always still in progress. A recorded stop is final: if the engine clock steps back behind it, the build still reads STOPPED and a second StopBuild changes nothing. The engine clock is otherwise assumed to move forward; after it steps back, a build that ended on its own reads as of the earlier instant, may be stopped again and counts against concurrentBuildLimit again. A build reports id, arn, buildNumber, times, status, phases, the timeout and the source, environment, logs configuration, serviceRole, encryptionKey, cache and queuedTimeoutInMinutes it started with; artifacts, initiator, resolvedSourceVersion, exportedEnvironmentVariables, log group, stream and links, networkInterface and reportArns are never reported, and queuedTimeoutInMinutes has no effect. concurrentBuildLimit counts the project's builds that are running at the engine clock; a StartBuild beyond it returns an error, as the user guide page Builds in AWS CodeBuild says; the code AccountLimitExceededException is StartBuild's only modeled limit exception and is unverified. There is no account-level concurrency quota and no build queue, because no compute is used, so a project limit is never compared with an account limit. An idempotencyToken replays the build it started for the documented 5 minutes in its Region and answers InvalidInputException when the other parameters differ. Build history is retained for the documented 1 year, counted as 365 days from the end of the build; after that the build is unknown to every operation and its row is removed by the next StartBuild in the Region. Simulator limit, not an AWS quota: a Region stores at most 1000 builds, and StartBuild answers AccountLimitExceededException beyond that. DeleteProject keeps the builds, as documented: they stay readable, stoppable and deletable by ID. A new project with the same name numbers its builds from 1 again and ListBuildsForProject lists only its own builds, which is a simulator choice that could not be checked against AWS. BatchGetBuilds returns each requested build once and lists unknown IDs in buildsNotFound; a value that is not \u003cproject-name\u003e:\u003cbuild-uuid\u003e (an ARN included) answers InvalidInputException in BatchGetBuilds, BatchDeleteBuilds and StopBuild, which is a simulator choice. BatchDeleteBuilds reports deleted builds by ARN and a running build in buildsNotDeleted with statusCode BUILD_IN_PROGRESS, as the user guide shows; when an ID names no build the whole call answers InvalidInputException and deletes nothing, a simulator choice because AWS documents no status code for that case. ListBuilds and ListBuildsForProject page by the documented 100. ListBuilds orders by build ID as documented, descending unless sortOrder says otherwise (the default order is not documented). ListBuildsForProject orders by build number, descending by default, and refuses sortOrder for a project with more than 100 builds, as documented. RetryBuild, batch builds, sandboxes, reports and every other build API return UnknownOperationException with HTTP 501. BatchGetProjects lists unknown names in projectsNotFound; BatchGetReportGroups fails with ResourceNotFoundException when any identifier is missing instead of listing it as not found. Tags are set at creation only; tags and badgeEnabled in updates and sortBy/sortOrder of ListProjects and ListReportGroups are refused. Report groups hold no reports, so deleteReports has no further effect.",
    "name": "AWS CodeBuild"
   }
  ],
