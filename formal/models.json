@@ -57045,6 +57045,169 @@
           "expect_invariant": "RegionIsolation"
         }
       ]
+    },
+    {
+      "id": "LocationGeofenceEvents",
+      "model": "formal/LocationGeofenceEvents.tla",
+      "config": "formal/LocationGeofenceEvents.cfg",
+      "bounds": "Two Regions with requests on one and the other as peer, one device, two geofences put and deleted, a clock of 2 steps with membership kept 2 steps after the latest update, an event log of 2 per Region, a budget of 2 stored positions, allow or deny, valid or invalid input and stored or unstored positions.",
+      "properties": [
+        "TypeOK",
+        "TransitionEvents",
+        "MembershipCurrent",
+        "RefusedFrame",
+        "AuthorizedEvaluation",
+        "EventBound",
+        "PositionBudget",
+        "RegionIsolation"
+      ],
+      "limits": "The finite model checks ENTER and EXIT events against the membership kept for the retention window after the latest update, forgetting deleted geofences, refusal without side effects, authorization, the event log and position budgets and Region isolation. Geometry is abstracted as the set of geofences that hold a position; polygon and circle containment, position filtering, paging, the HTTP wire, SQLite and the console are exercised by the Go tests in internal/aws/catalog/location_test.go and location_boundaries_test.go, the server test and the SDK script.",
+      "source_scope": [
+        "internal/aws/catalog/location_geofence.go",
+        "internal/aws/catalog/location_geometry.go",
+        "internal/aws/catalog/location_tracker.go",
+        "internal/aws/catalog/location_test.go",
+        "internal/aws/catalog/location_boundaries_test.go",
+        "internal/aws/catalog/models/location.json",
+        "internal/aws/catalog/services_network.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/engine.go",
+        "internal/server/location_events.go",
+        "internal/server/location_events_test.go",
+        "internal/server/server.go",
+        "test/e2e/catalog_fixtures/location.json",
+        "test/e2e/location_tracking.py",
+        "tools/console/src/location-tracking.jsx",
+        "tools/console/src/location-tracking.mjs",
+        "tools/console/test/location-tracking.test.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "UnknownResult",
+          "edits": [
+            {
+              "old": "last' = \"tick\"",
+              "new": "last' = \"ticked\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        },
+        {
+          "id": "NeverExpireMembership",
+          "edits": [
+            {
+              "old": "IF clock < updated[r] + Retention THEN inside[r] ELSE {}",
+              "new": "inside[r]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TransitionEvents"
+        },
+        {
+          "id": "ExitDeletedGeofence",
+          "edits": [
+            {
+              "old": "f \\in (previous \\cap fences[r]) \\ holds",
+              "new": "f \\in previous \\ holds",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TransitionEvents"
+        },
+        {
+          "id": "SkipEnterEvents",
+          "edits": [
+            {
+              "old": "enters == {[kind |-> \"ENTER\", fence |-> f] : f \\in holds \\ previous}",
+              "new": "enters == {}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TransitionEvents"
+        },
+        {
+          "id": "KeepStaleMembership",
+          "edits": [
+            {
+              "old": "inside' = [inside EXCEPT ![r] = holds]",
+              "new": "inside' = [inside EXCEPT ![r] = @ \\cup holds]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "MembershipCurrent"
+        },
+        {
+          "id": "StoreRefusedPosition",
+          "edits": [
+            {
+              "old": "ELSE /\\ UNCHANGED <<inside, updated, log, positions>>",
+              "new": "ELSE /\\ UNCHANGED <<inside, updated, log>> /\\ positions' = [positions EXCEPT ![r] = Min(@ + 1, MaxPositions)]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "IgnoreDeny",
+          "edits": [
+            {
+              "old": "ok == allowed /\\ valid",
+              "new": "ok == TRUE /\\ valid",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AuthorizedEvaluation"
+        },
+        {
+          "id": "CommitInvalidInput",
+          "edits": [
+            {
+              "old": "ok == allowed /\\ valid",
+              "new": "ok == allowed /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AuthorizedEvaluation"
+        },
+        {
+          "id": "UnboundedEventLog",
+          "edits": [
+            {
+              "old": "Min(@ + Cardinality(exits \\cup enters), MaxEvents)",
+              "new": "@ + Cardinality(exits \\cup enters)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "EventBound"
+        },
+        {
+          "id": "SkipPositionBudget",
+          "edits": [
+            {
+              "old": "(~store \\/ positions[r] < MaxPositions)",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PositionBudget"
+        },
+        {
+          "id": "WritePeerRegionLog",
+          "edits": [
+            {
+              "old": "log' = [log EXCEPT ![r] = Min(@ + Cardinality(exits \\cup enters), MaxEvents)]",
+              "new": "log' = [o \\in Regions |-> Min(log[r] + Cardinality(exits \\cup enters), MaxEvents)]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionIsolation"
+        }
+      ]
     }
   ]
 }
