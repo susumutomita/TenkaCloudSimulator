@@ -100,7 +100,7 @@
  {
   "model": "artifact",
   "official": 7,
-  "operations": 2,
+  "operations": 5,
   "protocol": "rest-json",
   "title": "AWS Artifact"
  },
@@ -121,7 +121,7 @@
  {
   "model": "autoscaling",
   "official": 66,
-  "operations": 3,
+  "operations": 12,
   "protocol": "query",
   "title": "Amazon EC2 Auto Scaling"
  },
@@ -415,7 +415,7 @@
  {
   "model": "detective",
   "official": 29,
-  "operations": 6,
+  "operations": 10,
   "protocol": "rest-json",
   "title": "Amazon Detective"
  },
@@ -632,7 +632,7 @@
  {
   "model": "grafana",
   "official": 25,
-  "operations": 8,
+  "operations": 13,
   "protocol": "rest-json",
   "title": "Amazon Managed Grafana"
  },
@@ -1003,9 +1003,16 @@
  {
   "model": "payment-cryptography",
   "official": 26,
-  "operations": 5,
+  "operations": 15,
   "protocol": "json",
   "title": "AWS Payment Cryptography"
+ },
+ {
+  "model": "payment-cryptography-data",
+  "official": 13,
+  "operations": 6,
+  "protocol": "rest-json",
+  "title": "AWS Payment Cryptography Data"
  },
  {
   "model": "pcs",
@@ -1101,7 +1108,7 @@
  {
   "model": "resiliencehub",
   "official": 63,
-  "operations": 13,
+  "operations": 17,
   "protocol": "rest-json",
   "title": "AWS Resilience Hub"
  },
