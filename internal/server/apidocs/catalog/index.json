@@ -415,7 +415,7 @@
  {
   "model": "dms",
   "official": 119,
-  "operations": 20,
+  "operations": 42,
   "protocol": "json",
   "title": "AWS Database Migration Service"
  },

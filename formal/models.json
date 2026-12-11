@@ -55098,6 +55098,139 @@
           "expect_invariant": "PassRoleRequired"
         }
       ]
+    },
+    {
+      "id": "DMSFullLoadCheckpoint",
+      "model": "formal/DMSFullLoadCheckpoint.tla",
+      "config": "formal/DMSFullLoadCheckpoint.cfg",
+      "bounds": "One full-load task over two source tables, two source data versions, at most three start requests of the three documented start types, an independent IAM decision per start and an independent load outcome per table per run.",
+      "properties": [
+        "TypeOK",
+        "RefusedChangesNothing",
+        "DeniedNeverRuns",
+        "StartOnce",
+        "ErrorKeepsTarget",
+        "CompletedHoldsSource",
+        "ResumeSkipsCompleted",
+        "FullRunTriesAll",
+        "StatusMatchesCheckpoint"
+      ],
+      "limits": "The finite model checks that a refused start (IAM denial or a repeated start-replication) changes nothing, that start-replication is accepted only once, that a failed table keeps the target as it was while a completed table holds the data the run read, that resume-processing never reloads a table the checkpoint records as completed while start-replication and reload-target load every table, and that the task status matches the checkpoint. It abstracts the HTTP wire, SQLite transactions and savepoints, CSV parsing and type validation, selection rules, IAM and S3 policy evaluation of the service access role, serverless replications, Region isolation and the console, which are exercised by native Go tests, the bridge tests over the native S3 and IAM stores, SDK clients and the e2e script. Bounded model checking is not an implementation proof.",
+      "source_scope": [
+        "internal/aws/catalog/dms_replication.go",
+        "internal/aws/catalog/dms_endpoints.go",
+        "internal/aws/catalog/dms_migrate.go",
+        "internal/aws/catalog/dms_tasks.go",
+        "internal/aws/catalog/dms_replication_test.go",
+        "internal/aws/catalog/dms_lifecycle_test.go",
+        "internal/aws/catalog/services_ops2.go",
+        "internal/aws/catalog/services_ops2_test.go",
+        "internal/aws/catalog/models/dms.json",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/dms_bridge.go",
+        "internal/aws/dms_bridge_test.go",
+        "internal/server/server.go",
+        "test/e2e/catalog_fixtures/dms.json",
+        "test/e2e/dms_full_load.py",
+        "tools/console/src/dms-replication.jsx",
+        "tools/console/src/dms-replication.mjs",
+        "tools/console/src/catalog.jsx",
+        "tools/console/test/dms-replication.test.mjs",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "MarkTablesOnRefusal",
+          "edits": [
+            {
+              "old": "ELSE UNCHANGED <<state,target,started,starts,status>>",
+              "new": "ELSE /\\ state'=[t \\in Tables |-> \"error\"] /\\ UNCHANGED <<target,started,starts,status>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedChangesNothing"
+        },
+        {
+          "id": "IgnoreIAMDecision",
+          "edits": [
+            {
+              "old": "accepted == allowed /\\",
+              "new": "accepted == TRUE /\\",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedNeverRuns"
+        },
+        {
+          "id": "RepeatStartReplication",
+          "edits": [
+            {
+              "old": "(kind # \"start\" \\/ ~started)",
+              "new": "(kind # \"start\" \\/ TRUE)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StartOnce"
+        },
+        {
+          "id": "WriteErroredTable",
+          "edits": [
+            {
+              "old": "IF tried[t] /\\ ok[t] THEN src[t] ELSE target[t]",
+              "new": "IF tried[t] THEN src[t] ELSE target[t]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ErrorKeepsTarget"
+        },
+        {
+          "id": "CompleteWithoutWriting",
+          "edits": [
+            {
+              "old": "IF tried[t] /\\ ok[t] THEN src[t] ELSE target[t]",
+              "new": "IF tried[t] /\\ ok[t] THEN target[t] ELSE target[t]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CompletedHoldsSource"
+        },
+        {
+          "id": "ResumeReloadsCompleted",
+          "edits": [
+            {
+              "old": "(kind # \"resume\" \\/ state[t] # \"completed\")",
+              "new": "(kind # \"resume\" \\/ TRUE)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ResumeSkipsCompleted"
+        },
+        {
+          "id": "ReloadSkipsCompleted",
+          "edits": [
+            {
+              "old": "(kind # \"resume\" \\/ state[t] # \"completed\")",
+              "new": "(kind = \"start\" \\/ state[t] # \"completed\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FullRunTriesAll"
+        },
+        {
+          "id": "FailWhenAnyTableErrors",
+          "edits": [
+            {
+              "old": "IF \\E t \\in Tables : newState[t]=\"completed\"",
+              "new": "IF \\A t \\in Tables : newState[t]=\"completed\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StatusMatchesCheckpoint"
+        }
+      ]
     }
   ]
 }
