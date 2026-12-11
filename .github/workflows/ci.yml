@@ -28,7 +28,7 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: actions/setup-go@v7.1.0
         with:
-          go-version: '1.26.11'
+          go-version: '1.26.12'
           cache: true
       - name: Build the actual embedded simulator
         run: make build
@@ -79,7 +79,7 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: actions/setup-go@v7.1.0
         with:
-          go-version: '1.26.11'
+          go-version: '1.26.12'
           cache: true
       - name: Rebuild the API reference without the excluded color picker
         run: |
@@ -101,7 +101,7 @@ jobs:
       - name: Check native S3 selected bucket location and default storage class parsing
         run: node --test tools/console/test/s3-bucket-location.test.mjs tools/console/test/s3-default-storage-class.test.mjs
       - name: Check native catalog service panels
-        run: node --test tools/console/test/xray-traces.test.mjs tools/console/test/glacier-jobs.test.mjs test/console/private-ca.test.mjs tools/console/test/dsql-cluster.test.mjs tools/console/test/request-failure.test.mjs tools/console/test/codeartifact-packages.test.mjs tools/console/test/imagebuilder-builds.test.mjs tools/console/test/verified-permissions.test.mjs tools/console/test/incident-manager.test.mjs tools/console/test/shield-subscription.test.mjs tools/console/test/acm-certificate.test.mjs tools/console/test/resource-explorer-search.test.mjs tools/console/test/signer-jobs.test.mjs tools/console/test/serverlessrepo-versions.test.mjs tools/console/test/event-deliveries.test.mjs tools/console/test/pcs-cluster.test.mjs tools/console/test/outposts-sites.test.mjs tools/console/tests/outposts-list.test.mjs tools/console/test/mq-brokers.test.mjs tools/console/test/mwaa-environment.test.mjs tools/console/test/apprunner-services.test.mjs tools/console/test/sagemaker-studio.test.mjs tools/console/test/cloudsearch-domain.test.mjs tools/console/test/entity-resolution.test.mjs tools/console/test/appfabric-destinations.test.mjs tools/console/test/dataexchange-assets.test.mjs tools/console/test/b2bi-jobs.test.mjs tools/console/test/savings-plans.test.mjs tools/console/test/flink-applications.test.mjs tools/console/test/beanstalk-environments.test.mjs tools/console/test/managedblockchain-fabric.test.mjs tools/console/test/swf-workflows.test.mjs tools/console/test/lightsail-records.test.mjs tools/console/test/glue-job-runs.test.mjs tools/console/test/emr-clusters.test.mjs tools/console/test/datapipeline.test.mjs tools/console/test/security-lake.test.mjs
+        run: node --test tools/console/test/xray-traces.test.mjs tools/console/test/glacier-jobs.test.mjs test/console/private-ca.test.mjs tools/console/test/dsql-cluster.test.mjs tools/console/test/request-failure.test.mjs tools/console/test/codeartifact-packages.test.mjs tools/console/test/imagebuilder-builds.test.mjs tools/console/test/verified-permissions.test.mjs tools/console/test/incident-manager.test.mjs tools/console/test/shield-subscription.test.mjs tools/console/test/acm-certificate.test.mjs tools/console/test/resource-explorer-search.test.mjs tools/console/test/signer-jobs.test.mjs tools/console/test/serverlessrepo-versions.test.mjs tools/console/test/event-deliveries.test.mjs tools/console/test/pcs-cluster.test.mjs tools/console/test/outposts-sites.test.mjs tools/console/tests/outposts-list.test.mjs tools/console/test/mq-brokers.test.mjs tools/console/test/mwaa-environment.test.mjs tools/console/test/apprunner-services.test.mjs tools/console/test/sagemaker-studio.test.mjs tools/console/test/cloudsearch-domain.test.mjs tools/console/test/entity-resolution.test.mjs tools/console/test/appfabric-destinations.test.mjs tools/console/test/dataexchange-assets.test.mjs tools/console/test/b2bi-jobs.test.mjs tools/console/test/savings-plans.test.mjs tools/console/test/flink-applications.test.mjs tools/console/test/beanstalk-environments.test.mjs tools/console/test/managedblockchain-fabric.test.mjs tools/console/test/swf-workflows.test.mjs tools/console/test/lightsail-records.test.mjs tools/console/test/glue-job-runs.test.mjs tools/console/test/emr-clusters.test.mjs tools/console/test/datapipeline.test.mjs tools/console/test/ram-sharing.test.mjs tools/console/test/global-accelerator.test.mjs tools/console/test/guardduty-findings.test.mjs tools/console/test/amp-workspace.test.mjs tools/console/test/license-associations.test.mjs tools/console/test/user-notifications.test.mjs tools/console/test/backup-recovery.test.mjs tools/console/test/launch-wizard.test.mjs tools/console/test/control-tower.test.mjs tools/console/test/health-events.test.mjs tools/console/test/marketplace-catalog.test.mjs tools/console/test/trusted-advisor.test.mjs tools/console/test/datasync-transfers.test.mjs tools/console/test/comprehendmedical-jobs.test.mjs tools/console/test/security-lake.test.mjs
       - name: Check saved AppConfig Applications rendering and regional read contracts
         run: >-
           node --test tools/console/test/appconfig-applications.test.mjs
@@ -190,7 +190,7 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: actions/setup-go@v7.1.0
         with:
-          go-version: '1.26.11'
+          go-version: '1.26.12'
           cache: true
       - name: Check Go format, vet and module integrity
         run: |
@@ -232,7 +232,7 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: actions/setup-go@v7.1.0
         with:
-          go-version: '1.26.11'
+          go-version: '1.26.12'
           cache: true
       - name: Run this shard under the race detector with full-module coverage
         shell: bash
@@ -295,7 +295,7 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: actions/setup-go@v7.1.0
         with:
-          go-version: '1.26.11'
+          go-version: '1.26.12'
           cache: true
       - name: Build the actual embedded simulator
         run: |
@@ -371,7 +371,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@v7.1.0
         with:
-          go-version: '1.26.11'
+          go-version: '1.26.12'
           cache: true
       - name: Build the actual embedded simulator as the unprivileged runner
         run: |
@@ -466,7 +466,7 @@ jobs:
       - uses: actions/setup-go@v7.1.0
         if: env.FULL_RUN == 'true'
         with:
-          go-version: '1.26.11'
+          go-version: '1.26.12'
           cache: true
       - uses: actions/download-artifact@v8.0.2
         if: env.FULL_RUN == 'true'
@@ -508,7 +508,7 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: actions/setup-go@v7.1.0
         with:
-          go-version: '1.26.11'
+          go-version: '1.26.12'
           cache: true
       - name: Install Python SDK and browser tools
         timeout-minutes: 3
@@ -577,7 +577,7 @@ jobs:
           ref: ${{ github.sha }}
       - uses: actions/setup-go@v7.1.0
         with:
-          go-version: '1.26.11'
+          go-version: '1.26.12'
           cache: true
       - name: Build and identify the dispatched simulator
         run: |
@@ -629,7 +629,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@v7.1.0
         with:
-          go-version: '1.26.11'
+          go-version: '1.26.12'
           cache: true
       - name: Prepare pinned clients, browser, codecs and accessibility tools
         run: |

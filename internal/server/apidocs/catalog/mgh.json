@@ -827,10 +827,7 @@
       "description": "Projected official output shape."
      },
      "400": {
-      "description": "Modeled exception in __type."
-     },
-     "403": {
-      "description": "AccessDeniedException from local identity policy evaluation."
+      "description": "Modeled exception in __type, including AccessDeniedException from local identity policy evaluation."
      },
      "501": {
       "description": "Official operation not implemented by the simulator."

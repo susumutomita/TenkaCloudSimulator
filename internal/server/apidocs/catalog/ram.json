@@ -1,6 +1,35 @@
 {
  "components": {
   "schemas": {
+   "Principal": {
+    "additionalProperties": false,
+    "properties": {
+     "creationTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "external": {
+      "type": "boolean"
+     },
+     "id": {
+      "type": "string"
+     },
+     "lastUpdatedTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "resourceShareArn": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "ResourceShare": {
     "additionalProperties": false,
     "properties": {
@@ -60,6 +89,104 @@
     },
     "type": "object"
    },
+   "ResourceShareAssociation": {
+    "additionalProperties": false,
+    "properties": {
+     "associatedEntity": {
+      "type": "string"
+     },
+     "associationType": {
+      "enum": [
+       "PRINCIPAL",
+       "RESOURCE"
+      ],
+      "type": "string"
+     },
+     "creationTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "external": {
+      "type": "boolean"
+     },
+     "lastUpdatedTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "resourceShareArn": {
+      "type": "string"
+     },
+     "resourceShareName": {
+      "type": "string"
+     },
+     "status": {
+      "enum": [
+       "ASSOCIATING",
+       "ASSOCIATED",
+       "FAILED",
+       "DISASSOCIATING",
+       "DISASSOCIATED"
+      ],
+      "type": "string"
+     },
+     "statusMessage": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ResourceShareInvitation": {
+    "additionalProperties": false,
+    "properties": {
+     "invitationTimestamp": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "receiverAccountId": {
+      "type": "string"
+     },
+     "receiverArn": {
+      "type": "string"
+     },
+     "resourceShareArn": {
+      "type": "string"
+     },
+     "resourceShareAssociations": {
+      "items": {
+       "$ref": "#/components/schemas/ResourceShareAssociation"
+      },
+      "type": "array"
+     },
+     "resourceShareInvitationArn": {
+      "type": "string"
+     },
+     "resourceShareName": {
+      "type": "string"
+     },
+     "senderAccountId": {
+      "type": "string"
+     },
+     "status": {
+      "enum": [
+       "PENDING",
+       "ACCEPTED",
+       "REJECTED",
+       "EXPIRED"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "Tag": {
     "additionalProperties": false,
     "properties": {
@@ -90,12 +217,177 @@
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official AWS Resource Access Manager API (2018-01-04). Every other official operation returns HTTP 501 UnknownOperationException. Resource shares are configuration metadata owned by the simulator account: resourceArns, principals, sources and permissionArns are refused, so nothing is shared, no invitation is sent and no other account gains access. Associations, invitations, managed permissions, resource policies and organization sharing return UnknownOperationException with HTTP 501. GetResourceShares returns no shares for resourceOwner OTHER-ACCOUNTS. DeleteResourceShare removes the share immediately instead of keeping it in the DELETED state; clientToken members are refused.",
+  "description": "Bounded simulator subset of the official AWS Resource Access Manager API (2018-01-04). Every other official operation returns HTTP 501 UnknownOperationException. The simulator account owns every resource share. A principal is a 12-digit account ID; organization, organizational unit, IAM role and IAM user principals are refused with InvalidParameterException. resourceArns, permissionArns and sources are refused: no resource is verified, shared or made accessible, no managed permission is evaluated and no other account gains access. A new principal association is reported ASSOCIATED and sends one PENDING invitation addressed to that account. The simulator account can list, accept and reject only the invitations addressed to itself, so sharing with its own account ID (accepted as a simulator choice; AWS behavior for self-sharing was not verified) is how a single-account exercise drives the whole lifecycle. An invitation addressed to another account is invisible and answers ResourceShareInvitationArnNotFoundException. Accepting or rejecting does not change the association, and invitations never expire. Quotas: 25,000 resource shares and 25,000 principal associations per Region, 5,000 principals per share and 250 pending invitations per Region, each refused with ResourceShareLimitExceededException. The Associate, Disassociate, Create, Accept and Reject operations replay the stored result of a repeated clientToken for 24 hours and refuse a changed request with IdempotentParameterMismatchException. UpdateResourceShare and DeleteResourceShare refuse clientToken. CreateResourceShare with tags also needs ram:TagResource. Native list pages hold at most 500 items by default. DisassociateResourceShare and DeleteResourceShare remove the association, its invitation and the share immediately instead of keeping DISASSOCIATED or DELETED records; the response reports DISASSOCIATED once. GetResourceShareAssociations with associationType RESOURCE and ListPrincipals with resourceOwner OTHER-ACCOUNTS return no items, and ListPrincipals refuses the resourceArn and resourceType filters. GetResourceShares returns no shares for resourceOwner OTHER-ACCOUNTS. Managed permissions, resource policies, resource types, listing of resources, replace-permission work, organization sharing and promotion operations return UnknownOperationException with HTTP 501.",
   "title": "AWS Resource Access Manager (simulator catalog)",
   "version": "2018-01-04"
  },
  "openapi": "3.1.0",
  "paths": {
+  "/acceptresourceshareinvitation": {
+   "post": {
+    "operationId": "ramAcceptResourceShareInvitation",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "ram"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "clientToken": {
+          "type": "string"
+         },
+         "resourceShareInvitationArn": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "resourceShareInvitationArn"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "clientToken": {
+           "type": "string"
+          },
+          "resourceShareInvitation": {
+           "$ref": "#/components/schemas/ResourceShareInvitation"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "AcceptResourceShareInvitation",
+    "tags": [
+     "AWS Resource Access Manager"
+    ]
+   }
+  },
+  "/associateresourceshare": {
+   "post": {
+    "operationId": "ramAssociateResourceShare",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "ram"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "clientToken": {
+          "type": "string"
+         },
+         "principals": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "resourceArns": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "resourceShareArn": {
+          "type": "string"
+         },
+         "sources": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         }
+        },
+        "required": [
+         "resourceShareArn"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "clientToken": {
+           "type": "string"
+          },
+          "resourceShareAssociations": {
+           "items": {
+            "$ref": "#/components/schemas/ResourceShareAssociation"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "AssociateResourceShare",
+    "tags": [
+     "AWS Resource Access Manager"
+    ]
+   }
+  },
   "/createresourceshare": {
    "post": {
     "operationId": "ramCreateResourceShare",
@@ -267,6 +559,291 @@
     ]
    }
   },
+  "/disassociateresourceshare": {
+   "post": {
+    "operationId": "ramDisassociateResourceShare",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "ram"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "clientToken": {
+          "type": "string"
+         },
+         "principals": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "resourceArns": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "resourceShareArn": {
+          "type": "string"
+         },
+         "sources": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         }
+        },
+        "required": [
+         "resourceShareArn"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "clientToken": {
+           "type": "string"
+          },
+          "resourceShareAssociations": {
+           "items": {
+            "$ref": "#/components/schemas/ResourceShareAssociation"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DisassociateResourceShare",
+    "tags": [
+     "AWS Resource Access Manager"
+    ]
+   }
+  },
+  "/getresourceshareassociations": {
+   "post": {
+    "operationId": "ramGetResourceShareAssociations",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "ram"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "associationStatus": {
+          "enum": [
+           "ASSOCIATING",
+           "ASSOCIATED",
+           "FAILED",
+           "DISASSOCIATING",
+           "DISASSOCIATED"
+          ],
+          "type": "string"
+         },
+         "associationType": {
+          "enum": [
+           "PRINCIPAL",
+           "RESOURCE"
+          ],
+          "type": "string"
+         },
+         "maxResults": {
+          "maximum": 500,
+          "minimum": 1,
+          "type": "integer"
+         },
+         "nextToken": {
+          "type": "string"
+         },
+         "principal": {
+          "type": "string"
+         },
+         "resourceArn": {
+          "type": "string"
+         },
+         "resourceShareArns": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         }
+        },
+        "required": [
+         "associationType"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "nextToken": {
+           "type": "string"
+          },
+          "resourceShareAssociations": {
+           "items": {
+            "$ref": "#/components/schemas/ResourceShareAssociation"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetResourceShareAssociations",
+    "tags": [
+     "AWS Resource Access Manager"
+    ]
+   }
+  },
+  "/getresourceshareinvitations": {
+   "post": {
+    "operationId": "ramGetResourceShareInvitations",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "ram"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "maxResults": {
+          "maximum": 500,
+          "minimum": 1,
+          "type": "integer"
+         },
+         "nextToken": {
+          "type": "string"
+         },
+         "resourceShareArns": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "resourceShareInvitationArns": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "nextToken": {
+           "type": "string"
+          },
+          "resourceShareInvitations": {
+           "items": {
+            "$ref": "#/components/schemas/ResourceShareInvitation"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetResourceShareInvitations",
+    "tags": [
+     "AWS Resource Access Manager"
+    ]
+   }
+  },
   "/getresourceshares": {
    "post": {
     "operationId": "ramGetResourceShares",
@@ -377,6 +954,180 @@
      }
     },
     "summary": "GetResourceShares",
+    "tags": [
+     "AWS Resource Access Manager"
+    ]
+   }
+  },
+  "/listprincipals": {
+   "post": {
+    "operationId": "ramListPrincipals",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "ram"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "maxResults": {
+          "maximum": 500,
+          "minimum": 1,
+          "type": "integer"
+         },
+         "nextToken": {
+          "type": "string"
+         },
+         "principals": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "resourceArn": {
+          "type": "string"
+         },
+         "resourceOwner": {
+          "enum": [
+           "SELF",
+           "OTHER-ACCOUNTS"
+          ],
+          "type": "string"
+         },
+         "resourceShareArns": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "resourceType": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "resourceOwner"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "nextToken": {
+           "type": "string"
+          },
+          "principals": {
+           "items": {
+            "$ref": "#/components/schemas/Principal"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListPrincipals",
+    "tags": [
+     "AWS Resource Access Manager"
+    ]
+   }
+  },
+  "/rejectresourceshareinvitation": {
+   "post": {
+    "operationId": "ramRejectResourceShareInvitation",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "ram"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "clientToken": {
+          "type": "string"
+         },
+         "resourceShareInvitationArn": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "resourceShareInvitationArn"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "clientToken": {
+           "type": "string"
+          },
+          "resourceShareInvitation": {
+           "$ref": "#/components/schemas/ResourceShareInvitation"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "RejectResourceShareInvitation",
     "tags": [
      "AWS Resource Access Manager"
     ]
@@ -611,7 +1362,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official AWS Resource Access Manager API (2018-01-04). Every other official operation returns HTTP 501 UnknownOperationException. Resource shares are configuration metadata owned by the simulator account: resourceArns, principals, sources and permissionArns are refused, so nothing is shared, no invitation is sent and no other account gains access. Associations, invitations, managed permissions, resource policies and organization sharing return UnknownOperationException with HTTP 501. GetResourceShares returns no shares for resourceOwner OTHER-ACCOUNTS. DeleteResourceShare removes the share immediately instead of keeping it in the DELETED state; clientToken members are refused.",
+   "description": "Bounded simulator subset of the official AWS Resource Access Manager API (2018-01-04). Every other official operation returns HTTP 501 UnknownOperationException. The simulator account owns every resource share. A principal is a 12-digit account ID; organization, organizational unit, IAM role and IAM user principals are refused with InvalidParameterException. resourceArns, permissionArns and sources are refused: no resource is verified, shared or made accessible, no managed permission is evaluated and no other account gains access. A new principal association is reported ASSOCIATED and sends one PENDING invitation addressed to that account. The simulator account can list, accept and reject only the invitations addressed to itself, so sharing with its own account ID (accepted as a simulator choice; AWS behavior for self-sharing was not verified) is how a single-account exercise drives the whole lifecycle. An invitation addressed to another account is invisible and answers ResourceShareInvitationArnNotFoundException. Accepting or rejecting does not change the association, and invitations never expire. Quotas: 25,000 resource shares and 25,000 principal associations per Region, 5,000 principals per share and 250 pending invitations per Region, each refused with ResourceShareLimitExceededException. The Associate, Disassociate, Create, Accept and Reject operations replay the stored result of a repeated clientToken for 24 hours and refuse a changed request with IdempotentParameterMismatchException. UpdateResourceShare and DeleteResourceShare refuse clientToken. CreateResourceShare with tags also needs ram:TagResource. Native list pages hold at most 500 items by default. DisassociateResourceShare and DeleteResourceShare remove the association, its invitation and the share immediately instead of keeping DISASSOCIATED or DELETED records; the response reports DISASSOCIATED once. GetResourceShareAssociations with associationType RESOURCE and ListPrincipals with resourceOwner OTHER-ACCOUNTS return no items, and ListPrincipals refuses the resourceArn and resourceType filters. GetResourceShares returns no shares for resourceOwner OTHER-ACCOUNTS. Managed permissions, resource policies, resource types, listing of resources, replace-permission work, organization sharing and promotion operations return UnknownOperationException with HTTP 501.",
    "name": "AWS Resource Access Manager"
   }
  ],

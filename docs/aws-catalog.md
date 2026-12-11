@@ -37,7 +37,9 @@ Services whose official API needs behavior the engine cannot express truthfully
 remain unimplemented rather than approximated, for example Managed Service for
 Apache Flink, AWS Data Pipeline, Amazon SWF, Amazon Managed Grafana,
 Amazon Cognito, AWS Control
-Tower, AWS Launch Wizard, Amazon Keyspaces and Amazon Comprehend Medical.
+Tower, AWS Launch Wizard and Amazon Keyspaces. Amazon Comprehend Medical serves only its
+analysis job lifecycle, with every job FAILED because no analysis engine exists
+([job lifecycle](aws-comprehend-medical.md)).
 Amazon RDS, Amazon ElastiCache, Amazon Redshift, Amazon EC2 Auto Scaling and
 AWS Elastic Beanstalk are served over the Query protocol. Services that use the
 EC2 or REST-XML protocols are not served by the catalog yet.
