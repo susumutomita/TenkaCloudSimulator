@@ -481,7 +481,7 @@ func TestArtifactAccountSettings(t *testing.T) {
 		t.Fatal("setting not stored")
 	}
 	expect(t, h.rest("artifact", "PUT", "/v1/account-settings/put", map[string]any{"notificationSubscriptionStatus": "MAYBE"}), 400, "ValidationException")
-	expect(t, h.rest("artifact", "GET", "/v1/report/list", nil), 501, "UnknownOperationException")
+	expect(t, h.rest("artifact", "GET", "/v1/report/getTermForReport?reportId=report-AAAAAAAAAAAAAAAA", nil), 501, "UnknownOperationException")
 }
 
 func TestAIOpsInvestigationGroup(t *testing.T) {

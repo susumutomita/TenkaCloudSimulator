@@ -100,7 +100,7 @@
  {
   "model": "artifact",
   "official": 7,
-  "operations": 2,
+  "operations": 5,
   "protocol": "rest-json",
   "title": "AWS Artifact"
  },

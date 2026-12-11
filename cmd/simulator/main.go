@@ -65,6 +65,7 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	showToken := flags.Bool("show-token", false, "Display the operator token only on an interactive terminal with CI unset")
 	billingRate := flags.Int64("ce-s3-microusd-per-byte-day", 0, "Synthetic micro-USD per observed local S3 byte per UTC day (1-1000000; 0 disables Cost Explorer observations)")
 	savingsPlansFile := flags.String("savingsplans-offerings-file", "", "Operator-supplied JSON file of synthetic Savings Plans offerings and rates (not AWS prices); without it the simulator has no offerings")
+	artifactFile := flags.String("artifact-documents-file", "", "Operator-supplied JSON file of synthetic AWS Artifact reports and customer agreements (not AWS documents); without it the simulator has none")
 	defaults := server.DefaultCloudStorageConfig()
 	gcpProject := flags.String("gcp-project", defaults.GCPProject, "Configured Google Cloud project ID for this local database")
 	gcpNumber := flags.String("gcp-project-number", defaults.GCPProjectNumber, "Configured Google Cloud project number for this local database")
@@ -116,6 +117,12 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 			return err
 		}
 	}
+	var artifactDocuments *catalog.ArtifactCatalog
+	if *artifactFile != "" {
+		if artifactDocuments, err = catalog.LoadArtifactCatalog(*artifactFile); err != nil {
+			return err
+		}
+	}
 	host, _, err := net.SplitHostPort(*listen)
 	if err != nil {
 		return err
@@ -147,7 +154,7 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 			return err
 		}
 	}
-	options := server.ProviderConfig{OrganizationsMembers: orgMembers, CostExplorerMicrosPerByteDay: *billingRate, SavingsPlans: savingsPlans, FirehoseS3Delivery: *firehoseDelivery, CloudStorage: cloudConfig, SakuraDisks: sakuraScope, SakuraServerConsole: sakuraOptions.serverConsole,
+	options := server.ProviderConfig{OrganizationsMembers: orgMembers, CostExplorerMicrosPerByteDay: *billingRate, SavingsPlans: savingsPlans, Artifact: artifactDocuments, FirehoseS3Delivery: *firehoseDelivery, CloudStorage: cloudConfig, SakuraDisks: sakuraScope, SakuraServerConsole: sakuraOptions.serverConsole,
 		BedrockRuntime: bedrockRuntime, RDSPrivatePostgresTopology: *rdsTopology,
 		CognitoLocalFederationConfig: *cognitoConfig}
 	options, err = configureOwnedPostgres(options, *rdsOwned, *statePath, ip, *unsafe, *remote)

@@ -253,6 +253,9 @@
   ],
   "artifact": [
     "GetAccountSettings",
+    "GetReportMetadata",
+    "ListCustomerAgreements",
+    "ListReports",
     "PutAccountSettings"
   ],
   "athena": [

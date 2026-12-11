@@ -20,6 +20,8 @@ type ProviderConfig struct {
 
 	// SavingsPlans is the validated operator-supplied synthetic offerings file; nil means none.
 	SavingsPlans *catalog.SavingsPlansCatalog
+	// Artifact is the validated operator-supplied synthetic Artifact documents file; nil means none.
+	Artifact *catalog.ArtifactCatalog
 
 	FirehoseS3Delivery bool
 	configureInstances func(*sql.DB, *aws.StackStore) error

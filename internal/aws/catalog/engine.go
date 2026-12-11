@@ -51,6 +51,8 @@ type Config struct {
 	CostExplorerMicrosPerByteDay int64
 	// SavingsPlans holds the operator-supplied synthetic offerings and rates. nil means none.
 	SavingsPlans *SavingsPlansCatalog
+	// Artifact holds the operator-supplied synthetic reports and customer agreements. nil means none.
+	Artifact *ArtifactCatalog
 	// DeliverCURReport writes the native S3 usage report in the definition transaction.
 	DeliverCURReport    func(context.Context, *sql.Tx, CURDelivery) error
 	BudgetActionTargets func(context.Context, *sql.Tx, string, string, string) (BudgetTargetIdentity, error)
@@ -114,6 +116,7 @@ type Engine struct {
 	waPageKey        [32]byte
 	spCatalog        *SavingsPlansCatalog
 	spDigest         string
+	artifact         *ArtifactCatalog
 	ownedPrivateRDS  privateRDSLifecycle // installed only by trusted native composition
 	// reOnce guards the Resource Explorer inventory description derived from
 	// the bound specifications.
@@ -272,6 +275,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == "savingsplans" {
 			if err := e.initSavingsPlans(); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == "artifact" {
+			if err := e.initArtifact(); err != nil {
 				return nil, err
 			}
 		}

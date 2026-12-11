@@ -9834,3 +9834,50 @@ REQUIRED_SOURCE_SCOPES['DataPipelineCopyRun'] = {
     'tools/console/src/datapipeline.mjs',
     'tools/console/test/datapipeline.test.mjs',
 }
+
+BASE_MODELS.add('ArtifactDocumentCatalog')
+BASE_INVARIANTS['ArtifactDocumentCatalog'] = {
+    'TypeOK',
+    'NoRepeat',
+    'NoSkip',
+    'TokenBound',
+    'DeniedLearnsNothing',
+    'DetailNeedsAllow',
+    'HeldVersionOnly',
+}
+REQUIRED_MUTANTS['ArtifactDocumentCatalog'] = {
+    'RepeatLastRecordOfPage',
+    'SkipFirstRecordOfNextPage',
+    'EndListBeforeLastRecord',
+    'AcceptTokenOfAnotherFile',
+    'LeaveTokenPositionPastTheFile',
+    'AnswerDeniedOnlyWhenHeld',
+    'ReportMissingBeforeAuthorization',
+    'IgnoreExplicitDeny',
+    'AcceptImplicitDeny',
+    'GrantOnWildcardAllowAlone',
+    'ReturnAnotherVersion',
+}
+REQUIRED_SOURCE_SCOPES['ArtifactDocumentCatalog'] = {
+    'internal/aws/catalog/artifact_documents.go',
+    'internal/aws/catalog/artifact_documents_test.go',
+    'internal/aws/catalog/services_ops2.go',
+    'internal/aws/catalog/services_ops2_test.go',
+    'internal/aws/catalog/models/artifact.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/engine.go',
+    'cmd/simulator/main.go',
+    'cmd/simulator/artifact_flag_test.go',
+    'internal/server/server.go',
+    'internal/server/sakura_provider.go',
+    'test/e2e/catalog_fixtures/artifact.json',
+    'test/e2e/artifact_documents.py',
+    'test/e2e/aws_catalog_fixtures.py',
+    'tools/console/src/artifact-documents.jsx',
+    'tools/console/src/artifact-documents.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'tools/console/test/artifact-documents.test.mjs',
+}

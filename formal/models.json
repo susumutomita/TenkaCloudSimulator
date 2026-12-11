@@ -55098,6 +55098,168 @@
           "expect_invariant": "PassRoleRequired"
         }
       ]
+    },
+    {
+      "id": "ArtifactDocumentCatalog",
+      "model": "formal/ArtifactDocumentCatalog.tla",
+      "config": "formal/ArtifactDocumentCatalog.cfg",
+      "bounds": "One operator file of three records, a second file content, pages of one or two records, one outstanding page token, restarts with the same or the other file, and one metadata read at no, the held or another version, with an allow, an explicit deny or an implicit deny as the policy decision on the ARN of the held version and, independently, on the ARN the request alone determines (the requested version, or * when none was requested).",
+      "properties": [
+        "TypeOK",
+        "NoRepeat",
+        "NoSkip",
+        "TokenBound",
+        "DeniedLearnsNothing",
+        "DetailNeedsAllow",
+        "HeldVersionOnly"
+      ],
+      "limits": "The finite model checks that pages return no record twice and, once a list ends, every record once; that a page token continues only for the file content it was issued for; that under the same pair of policy decisions a caller who does not get the metadata is answered alike for a held report and for one that is not held; that metadata is returned only when the ARN of the held version is allowed; and that it is returned only for the held version. The two decisions are inputs: the model does not evaluate policy statements or resource patterns against ARNs, so it cannot show which statement matches which ARN; the native test with pattern policies does that. It abstracts the HTTP wire, the file validation, the customer agreement list (which shares the paging code), the account setting and the console, which native tests, the SDK fixture and the console unit test exercise, and it does not prove the Go implementation.",
+      "source_scope": [
+        "internal/aws/catalog/artifact_documents.go",
+        "internal/aws/catalog/artifact_documents_test.go",
+        "internal/aws/catalog/services_ops2.go",
+        "internal/aws/catalog/services_ops2_test.go",
+        "internal/aws/catalog/models/artifact.json",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/engine.go",
+        "cmd/simulator/main.go",
+        "cmd/simulator/artifact_flag_test.go",
+        "internal/server/server.go",
+        "internal/server/sakura_provider.go",
+        "test/e2e/catalog_fixtures/artifact.json",
+        "test/e2e/artifact_documents.py",
+        "test/e2e/aws_catalog_fixtures.py",
+        "tools/console/src/artifact-documents.jsx",
+        "tools/console/src/artifact-documents.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json",
+        "tools/console/test/artifact-documents.test.mjs"
+      ],
+      "mutants": [
+        {
+          "id": "RepeatLastRecordOfPage",
+          "edits": [
+            {
+              "old": "LET start == tokAfter\n",
+              "new": "LET start == tokAfter - 1\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoRepeat"
+        },
+        {
+          "id": "SkipFirstRecordOfNextPage",
+          "edits": [
+            {
+              "old": "LET start == tokAfter\n",
+              "new": "LET start == tokAfter + 1\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoSkip"
+        },
+        {
+          "id": "EndListBeforeLastRecord",
+          "edits": [
+            {
+              "old": "more == end < N\n",
+              "new": "more == end < N - 1\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoSkip"
+        },
+        {
+          "id": "AcceptTokenOfAnotherFile",
+          "edits": [
+            {
+              "old": "/\\ tokFile # \"none\" /\\ tokFile = file /\\ tokAfter >= 1",
+              "new": "/\\ tokFile # \"none\" /\\ tokAfter >= 1",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TokenBound"
+        },
+        {
+          "id": "LeaveTokenPositionPastTheFile",
+          "edits": [
+            {
+              "old": "/\\ tokAfter'=IF more THEN end ELSE 0",
+              "new": "/\\ tokAfter'=IF more THEN end ELSE N + 1",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        },
+        {
+          "id": "AnswerDeniedOnlyWhenHeld",
+          "edits": [
+            {
+              "old": "THEN (IF dh=\"allow\" THEN \"detail\" ELSE IF dr=\"allow\" THEN \"notfound\" ELSE \"denied\")",
+              "new": "THEN (IF dh=\"allow\" THEN \"detail\" ELSE \"denied\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedLearnsNothing"
+        },
+        {
+          "id": "ReportMissingBeforeAuthorization",
+          "edits": [
+            {
+              "old": "/\\ missAns'=IF dr=\"allow\" THEN \"notfound\" ELSE \"denied\"",
+              "new": "/\\ missAns'=\"notfound\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedLearnsNothing"
+        },
+        {
+          "id": "IgnoreExplicitDeny",
+          "edits": [
+            {
+              "old": "THEN (IF dh=\"allow\" THEN \"detail\"",
+              "new": "THEN (IF dh # \"implicit\" THEN \"detail\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DetailNeedsAllow"
+        },
+        {
+          "id": "AcceptImplicitDeny",
+          "edits": [
+            {
+              "old": "THEN (IF dh=\"allow\" THEN \"detail\"",
+              "new": "THEN (IF dh # \"deny\" THEN \"detail\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DetailNeedsAllow"
+        },
+        {
+          "id": "GrantOnWildcardAllowAlone",
+          "edits": [
+            {
+              "old": "THEN (IF dh=\"allow\" THEN \"detail\"",
+              "new": "THEN (IF dh=\"allow\" \\/ dr=\"allow\" THEN \"detail\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DetailNeedsAllow"
+        },
+        {
+          "id": "ReturnAnotherVersion",
+          "edits": [
+            {
+              "old": "ELSE IF v \\in {\"held\"} THEN \"detail\"",
+              "new": "ELSE IF v \\in {\"held\",\"other\"} THEN \"detail\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "HeldVersionOnly"
+        }
+      ]
     }
   ]
 }
