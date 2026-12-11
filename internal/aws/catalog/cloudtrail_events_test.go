@@ -808,6 +808,33 @@ func TestCloudTrailEventOutcomeComesFromEveryErrorWriter(t *testing.T) {
 	writer.Header().Set("X-Amzn-ErrorType", "SpecificException")
 	writer.WriteHeader(http.StatusConflict)
 	done()
+	// The event is stored when the status line is written, before the handler
+	// ends, and a second status or the end of the handler stores nothing more.
+	before := eventRows(t, h.db)
+	early, finishEarly := h.engine.audited(httptest.NewRecorder(), request, h.binding("cloudtrail"), &Op{Name: "UpdateTrail", Kind: Update}, "us-east-1", "simulator-admin")
+	early.WriteHeader(http.StatusOK)
+	if eventRows(t, h.db) != before+1 {
+		t.Fatal("the event was not stored when the status line was written")
+	}
+	early.WriteHeader(http.StatusBadRequest)
+	finishEarly()
+	if eventRows(t, h.db) != before+1 {
+		t.Fatal("one request stored more than one event")
+	}
+	// A handler that panics stores no event and the panic continues.
+	func() {
+		defer func() {
+			if recover() != "handler failed" {
+				t.Fatal("the panic did not continue")
+			}
+		}()
+		_, finishPanic := h.engine.audited(httptest.NewRecorder(), request, h.binding("cloudtrail"), &Op{Name: "CreateTrail", Kind: Create}, "us-east-1", "simulator-admin")
+		defer finishPanic()
+		panic("handler failed")
+	}()
+	if eventRows(t, h.db) != before+1 {
+		t.Fatal("a panicking handler stored an event")
+	}
 	// A long message from the common error writer is clipped to 1 KB.
 	long, end := h.engine.audited(httptest.NewRecorder(), request, h.binding("cloudtrail"), &Op{Name: "DeleteTrail", Kind: Delete}, "us-east-1", "simulator-admin")
 	writeError(long, h.binding("cloudtrail").model, "TrailNotFoundException", 400, strings.Repeat("m", 3000))
@@ -821,8 +848,8 @@ func TestCloudTrailEventOutcomeComesFromEveryErrorWriter(t *testing.T) {
 	_ = silent
 	finish()
 	events = lookup(h, map[string]any{})
-	specific, quiet := str(events[2]["CloudTrailEvent"]), str(events[0]["CloudTrailEvent"])
-	if eventNames(events) != "ListTrails,DeleteTrail,GetTrail,LookupEvents,DescribeDBSubnetGroups" || !strings.Contains(specific, `"errorCode":"SpecificException"`) || strings.Contains(specific, "errorMessage") || strings.Contains(quiet, "errorCode") {
+	specific, quiet := str(events[3]["CloudTrailEvent"]), str(events[0]["CloudTrailEvent"])
+	if eventNames(events) != "ListTrails,DeleteTrail,UpdateTrail,GetTrail,LookupEvents,DescribeDBSubnetGroups" || !strings.Contains(specific, `"errorCode":"SpecificException"`) || strings.Contains(specific, "errorMessage") || strings.Contains(quiet, "errorCode") {
 		t.Fatalf("events %v", events)
 	}
 }

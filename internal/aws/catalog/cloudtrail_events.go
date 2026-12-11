@@ -77,7 +77,15 @@ func (e *Engine) audited(w http.ResponseWriter, r *http.Request, b *binding, op 
 		return w, func() {}
 	}
 	a := &auditWriter{ResponseWriter: w, e: e, r: r, b: b, op: op, region: region, principal: principal}
-	return a, a.finish
+	return a, func() {
+		// A handler that panics has executed nothing to report: store no event
+		// and let the panic continue.
+		if failure := recover(); failure != nil {
+			a.done = true
+			panic(failure)
+		}
+		a.finish()
+	}
 }
 
 // cloudTrailReadOnly classifies an operation for the readOnly member. AWS
