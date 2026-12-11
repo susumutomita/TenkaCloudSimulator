@@ -57045,6 +57045,167 @@
           "expect_invariant": "RegionIsolation"
         }
       ]
+    },
+    {
+      "id": "SecurityLakeSubscribers",
+      "model": "formal/SecurityLakeSubscribers.tla",
+      "config": "formal/SecurityLakeSubscribers.cfg",
+      "bounds": "Two Regions, two log sources, one subscriber identifier, a per-subscriber source quota of one, three authorization outcomes (allow, explicit deny, implicit deny), validation and storage-commit outcomes, and the data lake, AWS log source and subscriber create, update and delete operations.",
+      "properties": [
+        "TypeOK",
+        "FailedWriteFrame",
+        "SourceNeedsLake",
+        "SubscriberNeedsLake",
+        "SubscriberSourcesEnabled",
+        "SourceQuota",
+        "RegionIsolation",
+        "DeleteLakeKeepsSettings"
+      ],
+      "limits": "The finite model checks that a refused, invalid, unauthorized or failed write changes nothing, that log sources and subscribers need a data lake in their Region, that a subscriber names only sources enabled in its Region, the per-subscriber source quota, that subscriber operations of one Region never change another Region's subscriber, and that deleting a data lake keeps its sources and subscribers. It abstracts the HTTP wire, SQLite, custom log sources, tags, pagination, restart and the console, which native Go tests and the boto3 script exercise; the source quota of 10 is modeled as 1. It models configuration only: Security Lake collects and serves no security records in the simulator.",
+      "source_scope": [
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/models/securitylake.json",
+        "internal/aws/catalog/securityir.go",
+        "internal/aws/catalog/securitylake.go",
+        "internal/aws/catalog/securitylake_lake.go",
+        "internal/aws/catalog/securitylake_sources.go",
+        "internal/aws/catalog/securitylake_subscribers.go",
+        "internal/aws/catalog/securitylake_test.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/services_security2.go",
+        "internal/server/web/app.js",
+        "test/e2e/catalog_fixtures/securitylake.json",
+        "test/e2e/securitylake_workflow.py",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json",
+        "tools/console/src/catalog.jsx",
+        "tools/console/src/security-lake.jsx",
+        "tools/console/src/security-lake.mjs",
+        "tools/console/test/security-lake.test.mjs"
+      ],
+      "mutants": [
+        {
+          "id": "IgnoreDenyOnCreateSubscriber",
+          "edits": [
+            {
+              "old": "ok == auth=\"allow\" /\\ valid /\\ durable /\\ subs[i]=None",
+              "new": "ok == TRUE /\\ valid /\\ durable /\\ subs[i]=None",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "CommitInvalidSubscriber",
+          "edits": [
+            {
+              "old": "ok == auth=\"allow\" /\\ valid /\\ durable /\\ subs[i]=None",
+              "new": "ok == auth=\"allow\" /\\ TRUE /\\ durable /\\ subs[i]=None",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "CommitAfterStorageFailure",
+          "edits": [
+            {
+              "old": "ok == auth=\"allow\" /\\ durable /\\ r \\in lakes",
+              "new": "ok == auth=\"allow\" /\\ r \\in lakes",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "EnableWithoutLake",
+          "edits": [
+            {
+              "old": "auth=\"allow\" /\\ r \\in lakes /\\ durable",
+              "new": "auth=\"allow\" /\\ durable",
+              "count": 2
+            }
+          ],
+          "expect_invariant": "SourceNeedsLake"
+        },
+        {
+          "id": "CreateSubscriberWithoutLake",
+          "edits": [
+            {
+              "old": "/\\ subs[i]=None /\\ r \\in lakes /\\",
+              "new": "/\\ subs[i]=None /\\",
+              "count": 2
+            }
+          ],
+          "expect_invariant": "SubscriberNeedsLake"
+        },
+        {
+          "id": "CreateSubscriberWithUnknownSource",
+          "edits": [
+            {
+              "old": "/\\ subs[i]=None /\\ r \\in lakes /\\ S \\subseteq srcs[r]",
+              "new": "/\\ subs[i]=None /\\ r \\in lakes /\\ TRUE",
+              "count": 2
+            }
+          ],
+          "expect_invariant": "SubscriberSourcesEnabled"
+        },
+        {
+          "id": "UpdateSubscriberWithUnknownSource",
+          "edits": [
+            {
+              "old": "/\\ subs[i].region = r /\\ S \\subseteq srcs[r]",
+              "new": "/\\ subs[i].region = r /\\ TRUE",
+              "count": 2
+            }
+          ],
+          "expect_invariant": "SubscriberSourcesEnabled"
+        },
+        {
+          "id": "ExceedSubscriberSourceQuota",
+          "edits": [
+            {
+              "old": "Cardinality(S) <= MaxSources",
+              "new": "TRUE",
+              "count": 4
+            }
+          ],
+          "expect_invariant": "SourceQuota"
+        },
+        {
+          "id": "UpdateAcrossRegions",
+          "edits": [
+            {
+              "old": "auth=\"allow\" /\\ valid /\\ durable /\\ subs[i].region = r",
+              "new": "auth=\"allow\" /\\ valid /\\ durable /\\ subs[i] # None",
+              "count": 2
+            }
+          ],
+          "expect_invariant": "RegionIsolation"
+        },
+        {
+          "id": "DeleteAcrossRegions",
+          "edits": [
+            {
+              "old": "auth=\"allow\" /\\ durable /\\ subs[i].region = r",
+              "new": "auth=\"allow\" /\\ durable /\\ subs[i] # None",
+              "count": 2
+            }
+          ],
+          "expect_invariant": "RegionIsolation"
+        },
+        {
+          "id": "CascadeLakeDelete",
+          "edits": [
+            {
+              "old": "lakes \\ {r}, srcs, subs)",
+              "new": "lakes \\ {r}, [srcs EXCEPT ![r] = {}], subs)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeleteLakeKeepsSettings"
+        }
+      ]
     }
   ]
 }

@@ -2684,10 +2684,28 @@
     "UpdateInsight"
   ],
   "securitylake": [
+    "CreateAwsLogSource",
+    "CreateCustomLogSource",
+    "CreateDataLake",
     "CreateDataLakeExceptionSubscription",
+    "CreateSubscriber",
+    "DeleteAwsLogSource",
+    "DeleteCustomLogSource",
+    "DeleteDataLake",
     "DeleteDataLakeExceptionSubscription",
+    "DeleteSubscriber",
     "GetDataLakeExceptionSubscription",
-    "UpdateDataLakeExceptionSubscription"
+    "GetDataLakeSources",
+    "GetSubscriber",
+    "ListDataLakes",
+    "ListLogSources",
+    "ListSubscribers",
+    "ListTagsForResource",
+    "TagResource",
+    "UntagResource",
+    "UpdateDataLake",
+    "UpdateDataLakeExceptionSubscription",
+    "UpdateSubscriber"
   ],
   "serverlessrepo": [
     "CreateApplication",
