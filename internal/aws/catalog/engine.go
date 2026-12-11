@@ -99,6 +99,9 @@ type Config struct {
 	// DataPipelineCopy copies one bounded local S3 object under the pipeline
 	// role's permissions inside the caller's transaction.
 	DataPipelineCopy func(context.Context, *sql.Tx, DataPipelineCopyRequest) (DataPipelineCopyResult, error)
+	// BraketResult writes one Amazon Braket quantum task result file into the
+	// local S3 store inside the caller's transaction. Refusals are *BraketResultError.
+	BraketResult func(context.Context, *sql.Tx, BraketResultRequest) error
 }
 
 // binding joins one reviewed specification with its official model.
