@@ -53052,7 +53052,8 @@
         "formal/ImageBuilderLifecycle.tla",
         "formal/ImageBuilderLifecycle.cfg",
         "test/e2e/catalog_fixtures/imagebuilder.json",
-        "test/e2e/imagebuilder_build.py"
+        "test/e2e/imagebuilder_build.py",
+        "test/e2e/imagebuilder_teams.py"
       ],
       "mutants": [
         {
