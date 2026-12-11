@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -183,5 +184,77 @@ func TestCleanRoomsBridgeWritesForTheCallerWithoutAResultRole(t *testing.T) {
 	}
 	if object, err := st.s3.Get("versions-test", "results/"+pq["id"].(string)+"/result.csv", ""); err != nil || len(object.Data) == 0 {
 		t.Fatalf("result %v", err)
+	}
+}
+
+// Direct calls of the bridge: every refusal is a *CleanRoomsS3Error with a
+// documented ProtectedQueryError code and writes nothing.
+func TestCleanRoomsBridgeRefusalsCarryDocumentedCodes(t *testing.T) {
+	state, s3 := s3TestState(t)
+	iam, err := NewIAMRoleStore(state.Database())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s3.Create("tokyo-bucket", "ap-northeast-1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := iam.Create(t.Context(), "reader", crReaderTrust, "", 3600); err != nil {
+		t.Fatal(err)
+	}
+	if err := iam.PutPolicy(t.Context(), "reader", "access", `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["s3:ListBucket","s3:GetObject","s3:PutObject"],"Resource":"*"}]}`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := iam.Create(t.Context(), "garbled", crReaderTrust, "", 3600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := state.Database().Exec("INSERT INTO identity_policies(name,document) VALUES('garbled','not json')"); err != nil {
+		t.Skip("identity_policies has another shape:", err)
+	}
+	if _, err := s3.Put("versions-test", "orders/a", "text/csv", []byte("x"), "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s3.Put("versions-test", "orders/b", "text/csv", []byte("y"), "", ""); err != nil {
+		t.Fatal(err)
+	}
+	role := "arn:aws:iam::000000000000:role/reader"
+	for name, tc := range map[string]struct {
+		req  catalog.CleanRoomsS3Request
+		code string
+	}{
+		"other account":   {catalog.CleanRoomsS3Request{Op: "get", Region: "us-east-1", Role: "arn:aws:iam::111122223333:role/reader", Bucket: "versions-test", Key: "orders/a", Max: 10}, "RESOURCE_ACCESS_DENIED"},
+		"missing role":    {catalog.CleanRoomsS3Request{Op: "get", Region: "us-east-1", Role: "arn:aws:iam::000000000000:role/absent", Bucket: "versions-test", Key: "orders/a", Max: 10}, "RESOURCE_ACCESS_DENIED"},
+		"garbled policy":  {catalog.CleanRoomsS3Request{Op: "get", Region: "us-east-1", Role: "arn:aws:iam::000000000000:role/garbled", Bucket: "versions-test", Key: "orders/a", Max: 10}, "RESOURCE_ACCESS_DENIED"},
+		"missing bucket":  {catalog.CleanRoomsS3Request{Op: "get", Region: "us-east-1", Role: role, Bucket: "absent-bucket", Key: "orders/a", Max: 10}, "RESOURCE_NOT_FOUND"},
+		"other Region":    {catalog.CleanRoomsS3Request{Op: "get", Region: "us-east-1", Role: role, Bucket: "tokyo-bucket", Key: "orders/a", Max: 10}, "RESOURCE_NOT_FOUND"},
+		"too large":       {catalog.CleanRoomsS3Request{Op: "get", Region: "us-east-1", Role: role, Bucket: "versions-test", Key: "orders/a", Max: 0}, "INSUFFICIENT_COMPUTE"},
+		"too many":        {catalog.CleanRoomsS3Request{Op: "list", Region: "us-east-1", Role: role, Bucket: "versions-test", Key: "orders/", Max: 1}, "INSUFFICIENT_COMPUTE"},
+		"bad key":         {catalog.CleanRoomsS3Request{Op: "put", Region: "us-east-1", Role: role, Bucket: "versions-test", Key: "out/a\tb", Data: []byte("r")}, "INVALID_RESOURCE"},
+		"existing object": {catalog.CleanRoomsS3Request{Op: "put", Region: "us-east-1", Role: role, Bucket: "versions-test", Key: "orders/a", Data: []byte("r")}, "INVALID_RESOURCE"},
+		"caller too big":  {catalog.CleanRoomsS3Request{Op: "put", Region: "us-east-1", Bucket: "versions-test", Key: "out/big", Data: make([]byte, core.MaxObjectBytes+1)}, "INSUFFICIENT_COMPUTE"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			tx, err := state.Database().BeginTx(t.Context(), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer tx.Rollback()
+			_, err = LocalCleanRoomsS3(t.Context(), tx, tc.req)
+			var failure *catalog.CleanRoomsS3Error
+			if !errors.As(err, &failure) || failure.Code != tc.code {
+				t.Fatalf("%v, want %s", err, tc.code)
+			}
+		})
+	}
+	tx, err := state.Database().BeginTx(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	keys, err := LocalCleanRoomsS3(t.Context(), tx, catalog.CleanRoomsS3Request{Op: "list", Region: "us-east-1", Role: role, Bucket: "versions-test", Key: "orders/", Max: 2})
+	if err != nil || len(keys) != 2 || keys[0].Key != "orders/a" {
+		t.Fatalf("list %v %v", keys, err)
+	}
+	if _, err := LocalCleanRoomsS3(t.Context(), tx, catalog.CleanRoomsS3Request{Op: "copy", Region: "us-east-1", Role: role, Bucket: "versions-test"}); err == nil || errors.As(err, new(*catalog.CleanRoomsS3Error)) {
+		t.Fatalf("an unknown operation is a fault, not a query failure: %v", err)
 	}
 }
