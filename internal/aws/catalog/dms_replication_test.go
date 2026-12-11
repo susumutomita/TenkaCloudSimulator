@@ -505,6 +505,7 @@ func TestDMSRefusedRequestsChangeNothing(t *testing.T) {
 		"double hyphen":   func() map[string]any { m := s3(nil); m["EndpointIdentifier"] = "a--b"; return m }(),
 		"trailing hyphen": func() map[string]any { m := s3(nil); m["EndpointIdentifier"] = "ab-"; return m }(),
 		"digit first":     func() map[string]any { m := s3(nil); m["EndpointIdentifier"] = "1ab"; return m }(),
+		"long identifier": func() map[string]any { m := s3(nil); m["EndpointIdentifier"] = strings.Repeat("a", 256); return m }(),
 		"resource id": func() map[string]any {
 			m := s3(nil)
 			m["EndpointIdentifier"] = "x"
