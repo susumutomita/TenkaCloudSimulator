@@ -9,35 +9,151 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"unicode"
 	"unicode/utf8"
 )
 
 // Amazon OpenSearch Service keeps the indexes of a domain and their documents
-// in their own tables, keyed by the creation sequence of the domain row. A
-// trigger removes them when the domain row goes, so a domain created again
-// under the same name starts empty and an endpoint that names the earlier
-// creation cannot reach it.
-// aws_opensearch_terms holds the indexed terms of each document field (the
-// whole value of a keyword field, the words of a text field), written with the
-// document, so a search reads the terms and the page it returns and never
-// decodes the other stored documents.
+// in their own tables. An index row is named by the creation sequence of its
+// domain row, and a trigger removes the index rows when the domain row goes,
+// so a domain created again under the same name starts empty and an endpoint
+// that names the earlier creation cannot reach it.
+//
+// Every index gets a key ix that is never used again (AUTOINCREMENT).
+// Documents and their indexed terms (the whole value of a keyword field, the
+// words of a text field) are keyed by ix, so a search reads the terms and only
+// the page it returns. Removing an index row records its ix in
+// aws_opensearch_reclaim; its documents and terms are then unreachable and are
+// deleted in short steps by openSearchReclaimLoop, so deleting a large index
+// never holds the single store connection for long.
 const openSearchSchema = `CREATE TABLE IF NOT EXISTS aws_opensearch_indexes(
-	region TEXT NOT NULL, domain_seq INTEGER NOT NULL, name TEXT NOT NULL, mappings TEXT NOT NULL,
-	PRIMARY KEY(region, domain_seq, name));
+	ix INTEGER PRIMARY KEY AUTOINCREMENT, region TEXT NOT NULL, domain_seq INTEGER NOT NULL, name TEXT NOT NULL, mappings TEXT NOT NULL,
+	UNIQUE(region, domain_seq, name));
 CREATE TABLE IF NOT EXISTS aws_opensearch_documents(
-	region TEXT NOT NULL, domain_seq INTEGER NOT NULL, index_name TEXT NOT NULL, id TEXT NOT NULL,
-	source TEXT NOT NULL, version INTEGER NOT NULL, doc INTEGER PRIMARY KEY,
-	UNIQUE(region, domain_seq, index_name, id),
-	FOREIGN KEY(region, domain_seq, index_name) REFERENCES aws_opensearch_indexes(region, domain_seq, name) ON DELETE CASCADE);
+	doc INTEGER PRIMARY KEY, ix INTEGER NOT NULL, id TEXT NOT NULL, source TEXT NOT NULL, version INTEGER NOT NULL,
+	UNIQUE(ix, id));
 CREATE TABLE IF NOT EXISTS aws_opensearch_terms(
-	doc INTEGER NOT NULL REFERENCES aws_opensearch_documents(doc) ON DELETE CASCADE, field TEXT NOT NULL, token TEXT NOT NULL,
-	PRIMARY KEY(doc, field, token)) WITHOUT ROWID;
+	ix INTEGER NOT NULL, field TEXT NOT NULL, token TEXT NOT NULL, doc INTEGER NOT NULL,
+	PRIMARY KEY(ix, field, token, doc)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS aws_opensearch_reclaim(ix INTEGER PRIMARY KEY);
+CREATE TRIGGER IF NOT EXISTS aws_opensearch_index_removed AFTER DELETE ON aws_opensearch_indexes
+BEGIN
+	INSERT OR IGNORE INTO aws_opensearch_reclaim(ix) VALUES(old.ix);
+END;
 CREATE TRIGGER IF NOT EXISTS aws_opensearch_domain_removed AFTER DELETE ON aws_catalog_resources
 WHEN old.service='opensearch' AND old.kind='domain'
 BEGIN
 	DELETE FROM aws_opensearch_indexes WHERE region=old.region AND domain_seq=old.seq;
 END;`
+
+// One reclamation step deletes at most this many term rows or documents in
+// its own short transaction.
+const (
+	openSearchReclaimTerms     = 1024
+	openSearchReclaimDocuments = 32
+)
+
+// openSearchReclaimer runs at most one reclamation loop per database.
+type openSearchReclaimer struct {
+	mu      sync.Mutex
+	idle    *sync.Cond
+	running bool
+	again   bool
+}
+
+var openSearchReclaimers sync.Map // *sql.DB -> *openSearchReclaimer
+
+func openSearchReclaimerOf(db *sql.DB) *openSearchReclaimer {
+	fresh := &openSearchReclaimer{}
+	fresh.idle = sync.NewCond(&fresh.mu)
+	r, _ := openSearchReclaimers.LoadOrStore(db, fresh)
+	return r.(*openSearchReclaimer)
+}
+
+// openSearchKick starts the reclamation loop of db, or makes a running loop
+// look again before it stops.
+func openSearchKick(db *sql.DB) {
+	r := openSearchReclaimerOf(db)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.running {
+		r.again = true
+		return
+	}
+	r.running = true
+	go openSearchReclaimLoop(db, r)
+}
+
+// openSearchResume restarts the reclamation left over by a stopped process.
+// It only reads at start-up; the deletions run afterwards in their own steps.
+func openSearchResume(db *sql.DB) error {
+	var pending bool
+	if err := db.QueryRow(`SELECT EXISTS(SELECT 1 FROM aws_opensearch_reclaim)`).Scan(&pending); err != nil {
+		return err
+	}
+	if pending {
+		openSearchKick(db)
+	}
+	return nil
+}
+
+func openSearchReclaimLoop(db *sql.DB, r *openSearchReclaimer) {
+	for {
+		more, err := openSearchReclaimStep(context.Background(), db)
+		if err == nil && more {
+			continue
+		}
+		r.mu.Lock()
+		if err == nil && r.again {
+			r.again = false
+			r.mu.Unlock()
+			continue
+		}
+		// A failed step stops the loop; the next deletion or start-up resumes it.
+		r.running, r.again = false, false
+		r.idle.Broadcast()
+		r.mu.Unlock()
+		return
+	}
+}
+
+// openSearchReclaimWait blocks until no reclamation loop of db runs.
+func openSearchReclaimWait(db *sql.DB) {
+	r := openSearchReclaimerOf(db)
+	r.mu.Lock()
+	for r.running {
+		r.idle.Wait()
+	}
+	r.mu.Unlock()
+}
+
+// openSearchReclaimStep deletes one bounded batch of the rows of a removed
+// index and reports whether anything was left to do.
+func openSearchReclaimStep(ctx context.Context, db *sql.DB) (bool, error) {
+	var ix int64
+	err := db.QueryRowContext(ctx, `SELECT ix FROM aws_opensearch_reclaim LIMIT 1`).Scan(&ix)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	for _, statement := range []string{
+		`DELETE FROM aws_opensearch_terms WHERE (ix, field, token, doc) IN (SELECT ix, field, token, doc FROM aws_opensearch_terms WHERE ix=? LIMIT ` + strconv.Itoa(openSearchReclaimTerms) + `)`,
+		`DELETE FROM aws_opensearch_documents WHERE doc IN (SELECT doc FROM aws_opensearch_documents WHERE ix=? LIMIT ` + strconv.Itoa(openSearchReclaimDocuments) + `)`,
+		`DELETE FROM aws_opensearch_reclaim WHERE ix=?`,
+	} {
+		result, err := db.ExecContext(ctx, statement, ix)
+		if err != nil {
+			return false, err
+		}
+		if n, err := result.RowsAffected(); err != nil || n > 0 {
+			return err == nil, err
+		}
+	}
+	return true, nil
+}
 
 // These limits are the simulator's own choices, stated in the service bounds.
 // The 512 byte document id and the 10,000 hit result window are OpenSearch's.
@@ -49,7 +165,15 @@ const (
 	openSearchMaxIDBytes     = 512
 	openSearchResultWindow   = 10000
 	openSearchDefaultSize    = 10
-	openSearchPathPrefix     = "/_opensearch/"
+	// openSearchMaxClauses is the default indices.query.bool.max_clause_count
+	// of OpenSearch. openSearchMaxQueryTerms bounds the terms one search looks
+	// up and openSearchMaxDocumentTerms the distinct terms one document
+	// stores; both are the simulator's own, so that the cost of a search and of
+	// a write, and the space of an index, stay bounded.
+	openSearchMaxClauses       = 1024
+	openSearchMaxQueryTerms    = 16
+	openSearchMaxDocumentTerms = 1024
+	openSearchPathPrefix       = "/_opensearch/"
 )
 
 // openSearchVersions are the OpenSearch engine versions the developer guide
@@ -133,6 +257,8 @@ func openSearchDomainSeq(db querier, region, name string) (int64, error) {
 type openSearchMapping struct {
 	Fields map[string]string `json:"fields"`
 	Strict bool              `json:"strict,omitempty"`
+	// ix is the key of the index row; it is not part of the stored mapping.
+	ix int64
 }
 
 func (m openSearchMapping) schema() map[string]any {
@@ -221,9 +347,11 @@ func openSearchParseSchema(schema map[string]any, update bool) (openSearchMappin
 func openSearchLoadMapping(ctx context.Context, tx *sql.Tx, region string, seq int64, index string) (openSearchMapping, error) {
 	var text string
 	var out openSearchMapping
-	if err := tx.QueryRowContext(ctx, `SELECT mappings FROM aws_opensearch_indexes WHERE region=? AND domain_seq=? AND name=?`, region, seq, index).Scan(&text); err != nil {
+	var ix int64
+	if err := tx.QueryRowContext(ctx, `SELECT ix, mappings FROM aws_opensearch_indexes WHERE region=? AND domain_seq=? AND name=?`, region, seq, index).Scan(&ix, &text); err != nil {
 		return out, err
 	}
+	out.ix = ix // json.Unmarshal leaves the unexported key alone
 	if err := json.Unmarshal([]byte(text), &out); err != nil || out.Fields == nil {
 		return out, errors.New("invalid stored OpenSearch index mapping")
 	}
@@ -317,6 +445,21 @@ func openSearchIndexes(q *request) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if q.op.Name == "DeleteIndex" {
+		openSearchKick(q.e.store.db)
+	}
+	return out, nil
+}
+
+// openSearchDeleteDomain wraps DeleteDomain: the domain trigger removes the
+// index rows in the same transaction, and their documents and terms are
+// reclaimed in steps afterwards.
+func openSearchDeleteDomain(q *request) (map[string]any, error) {
+	out, err := q.executeKind()
+	if err != nil {
+		return nil, err
+	}
+	openSearchKick(q.e.store.db)
 	return out, nil
 }
 

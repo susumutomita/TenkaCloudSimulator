@@ -276,17 +276,39 @@ func (e *Engine) openSearchIndex(w http.ResponseWriter, r *http.Request, target 
 			return openSearchRefuse(http.StatusBadRequest, "mapper_parsing_exception", "failed to parse field [%s] of type [%s] in document with id '%s'. The simulator accepts a string or an array of strings.", name, kind, id)
 		}
 	}
-	var version, doc int64
-	if err := tx.QueryRowContext(r.Context(), `INSERT INTO aws_opensearch_documents(region,domain_seq,index_name,id,source,version) VALUES(?,?,?,?,?,1)
-		ON CONFLICT(region,domain_seq,index_name,id) DO UPDATE SET source=excluded.source, version=version+1 RETURNING version, doc`,
-		target.region, target.seq, index, id, string(raw)).Scan(&version, &doc); err != nil {
-		return err
+	terms, total := openSearchFieldTerms(mapping, source)
+	if total > openSearchMaxDocumentTerms {
+		return openSearchRefuse(http.StatusBadRequest, "illegal_argument_exception", "A document holds at most %d distinct terms in the simulator (each distinct word of a text field and each distinct value of a keyword field counts); this one holds %d.", openSearchMaxDocumentTerms, total)
 	}
-	if err := openSearchWriteTerms(r.Context(), tx, doc, mapping, source); err != nil {
+	var doc, version int64
+	var previous string
+	err = tx.QueryRowContext(r.Context(), `SELECT doc, source, version FROM aws_opensearch_documents WHERE ix=? AND id=?`, mapping.ix, id).Scan(&doc, &previous, &version)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		version = 1
+		if err := tx.QueryRowContext(r.Context(), `INSERT INTO aws_opensearch_documents(ix,id,source,version) VALUES(?,?,?,1) RETURNING doc`, mapping.ix, id, string(raw)).Scan(&doc); err != nil {
+			return err
+		}
+	case err != nil:
+		return err
+	default:
+		stored, err := openSearchStoredTerms(mapping, previous)
+		if err != nil {
+			return err
+		}
+		if err := openSearchTermsChange(r.Context(), tx, openSearchDeleteTerms, mapping, doc, stored); err != nil {
+			return err
+		}
+		version++
+		if _, err := tx.ExecContext(r.Context(), `UPDATE aws_opensearch_documents SET source=?, version=? WHERE doc=?`, string(raw), version, doc); err != nil {
+			return err
+		}
+	}
+	if err := openSearchTermsChange(r.Context(), tx, `INSERT OR IGNORE INTO aws_opensearch_terms(ix,field,doc,token) SELECT ?, ?, ?, CAST(unhex(value) AS TEXT) FROM json_each(?)`, mapping, doc, terms); err != nil {
 		return err
 	}
 	var count int
-	if err := tx.QueryRowContext(r.Context(), `SELECT count(*) FROM aws_opensearch_documents WHERE region=? AND domain_seq=? AND index_name=?`, target.region, target.seq, index).Scan(&count); err != nil {
+	if err := tx.QueryRowContext(r.Context(), `SELECT count(*) FROM aws_opensearch_documents WHERE ix=?`, mapping.ix).Scan(&count); err != nil {
 		return err
 	}
 	if count > openSearchMaxDocuments {
@@ -313,12 +335,13 @@ func (e *Engine) openSearchGet(w http.ResponseWriter, r *http.Request, target op
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := openSearchIndexOf(r, tx, target); err != nil {
+	mapping, err := openSearchIndexOf(r, tx, target)
+	if err != nil {
 		return err
 	}
 	var source string
 	var version int64
-	err = tx.QueryRowContext(r.Context(), `SELECT source, version FROM aws_opensearch_documents WHERE region=? AND domain_seq=? AND index_name=? AND id=?`, target.region, target.seq, index, id).Scan(&source, &version)
+	err = tx.QueryRowContext(r.Context(), `SELECT source, version FROM aws_opensearch_documents WHERE ix=? AND id=?`, mapping.ix, id).Scan(&source, &version)
 	if errors.Is(err, sql.ErrNoRows) {
 		return &openSearchRefusal{status: http.StatusNotFound, body: map[string]any{"_index": index, "_id": id, "found": false}}
 	}
@@ -342,15 +365,27 @@ func (e *Engine) openSearchDelete(w http.ResponseWriter, r *http.Request, target
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := openSearchIndexOf(r, tx, target); err != nil {
+	mapping, err := openSearchIndexOf(r, tx, target)
+	if err != nil {
 		return err
 	}
-	var version int64
-	err = tx.QueryRowContext(r.Context(), `DELETE FROM aws_opensearch_documents WHERE region=? AND domain_seq=? AND index_name=? AND id=? RETURNING version`, target.region, target.seq, index, id).Scan(&version)
+	var doc, version int64
+	var previous string
+	err = tx.QueryRowContext(r.Context(), `SELECT doc, source, version FROM aws_opensearch_documents WHERE ix=? AND id=?`, mapping.ix, id).Scan(&doc, &previous, &version)
 	if errors.Is(err, sql.ErrNoRows) {
 		return &openSearchRefusal{status: http.StatusNotFound, body: map[string]any{"_index": index, "_id": id, "result": "not_found"}}
 	}
 	if err != nil {
+		return err
+	}
+	stored, err := openSearchStoredTerms(mapping, previous)
+	if err != nil {
+		return err
+	}
+	if err := openSearchTermsChange(r.Context(), tx, openSearchDeleteTerms, mapping, doc, stored); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(r.Context(), `DELETE FROM aws_opensearch_documents WHERE doc=?`, doc); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {
@@ -380,58 +415,92 @@ func openSearchTerms(kind, value string) []string {
 	return []string{value}
 }
 
-// openSearchWriteTerms replaces the stored terms of one document inside the
-// transaction that writes it, one statement per field. Terms travel as
-// hexadecimal text so a NUL inside a keyword value survives.
-func openSearchWriteTerms(ctx context.Context, tx *sql.Tx, doc int64, mapping openSearchMapping, source map[string]any) error {
-	if _, err := tx.ExecContext(ctx, `DELETE FROM aws_opensearch_terms WHERE doc=?`, doc); err != nil {
-		return err
-	}
-	for field, value := range source {
+// openSearchFieldTerms returns the distinct terms of each field of a
+// document source as hexadecimal text, so a NUL inside a keyword value
+// survives the JSON array the statements read, and their total.
+func openSearchFieldTerms(mapping openSearchMapping, object map[string]any) (map[string][]string, int) {
+	out := map[string][]string{}
+	total := 0
+	for field, value := range object {
 		values, _ := openSearchValues(value)
 		seen := map[string]bool{}
-		var terms []string
 		for _, v := range values {
 			for _, term := range openSearchTerms(mapping.Fields[field], v) {
 				if !seen[term] {
 					seen[term] = true
-					terms = append(terms, hex.EncodeToString([]byte(term)))
+					out[field] = append(out[field], hex.EncodeToString([]byte(term)))
+					total++
 				}
 			}
 		}
-		if len(terms) == 0 {
-			continue
-		}
-		list, _ := json.Marshal(terms)
-		if _, err := tx.ExecContext(ctx, `INSERT INTO aws_opensearch_terms(doc,field,token) SELECT ?, ?, CAST(unhex(value) AS TEXT) FROM json_each(?)`, doc, field, string(list)); err != nil {
+	}
+	return out, total
+}
+
+// openSearchTermsChange runs statement once per field of a document with
+// (ix, field, doc, JSON array of hexadecimal terms); the statement turns the
+// terms back with CAST(unhex(value) AS TEXT).
+func openSearchTermsChange(ctx context.Context, tx *sql.Tx, statement string, mapping openSearchMapping, doc int64, terms map[string][]string) error {
+	for field, list := range terms {
+		encoded, _ := json.Marshal(list)
+		if _, err := tx.ExecContext(ctx, statement, mapping.ix, field, doc, string(encoded)); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// sql returns the condition a document must meet for the clause, against the
-// stored terms, and its arguments. A match on a text field whose query has no
-// word matches nothing.
+const openSearchDeleteTerms = `DELETE FROM aws_opensearch_terms WHERE ix=? AND field=? AND doc=? AND token IN (SELECT CAST(unhex(value) AS TEXT) FROM json_each(?))`
+
+// openSearchStoredTerms returns the terms of a stored document source.
+func openSearchStoredTerms(mapping openSearchMapping, source string) (map[string][]string, error) {
+	object, ok := openSearchObject([]byte(source))
+	if !ok {
+		return nil, errors.New("invalid stored OpenSearch document")
+	}
+	terms, _ := openSearchFieldTerms(mapping, object)
+	return terms, nil
+}
+
+// wanted returns the terms a clause looks up: none for match_all, the
+// distinct words of a match on a text field, else the text as given.
+func (c openSearchClause) wanted(mapping openSearchMapping) []string {
+	if c.kind == "match_all" {
+		return nil
+	}
+	if c.kind != "match" || mapping.Fields[c.field] != "text" {
+		return []string{c.text}
+	}
+	seen := map[string]bool{}
+	var out []string
+	for _, word := range openSearchTokens(c.text) {
+		if !seen[word] {
+			seen[word] = true
+			out = append(out, word)
+		}
+	}
+	return out
+}
+
+// sql returns the condition a document must meet for the clause and its
+// arguments. The subquery does not depend on the document, so it is computed
+// once from the term rows of the wanted terms: its cost is bounded by the
+// number of wanted terms times the documents of the index, and a search names
+// at most openSearchMaxQueryTerms terms. A match on a text field whose query
+// has no word matches nothing.
 func (c openSearchClause) sql(mapping openSearchMapping) (string, []any) {
 	if c.kind == "match_all" {
 		return "", nil
 	}
-	wanted := []string{c.text}
-	if c.kind == "match" && mapping.Fields[c.field] == "text" {
-		wanted = openSearchTokens(c.text)
-	}
+	wanted := c.wanted(mapping)
 	if len(wanted) == 0 {
 		return " AND 0", nil
 	}
-	list, _ := json.Marshal(wanted)
-	// d.doc IN (...) is a set test, so a document whose field holds several
-	// wanted terms is still one hit. Each test is one primary key lookup.
-	condition := " AND d.doc IN (SELECT t.doc FROM aws_opensearch_terms t WHERE t.doc=d.doc AND t.field=? AND "
-	if len(wanted) == 1 {
-		return condition + "t.token=?)", []any{c.field, wanted[0]}
+	args := []any{mapping.ix, c.field}
+	for _, term := range wanted {
+		args = append(args, term)
 	}
-	return condition + "t.token IN (SELECT value FROM json_each(?)))", []any{c.field, string(list)}
+	return " AND d.doc IN (SELECT t.doc FROM aws_opensearch_terms t WHERE t.ix=? AND t.field=? AND t.token IN (?" + strings.Repeat(",?", len(wanted)-1) + "))", args
 }
 
 func openSearchBadQuery(format string, args ...any) error {
@@ -508,6 +577,9 @@ func openSearchQuery(body map[string]any) ([]openSearchClause, json.Number, erro
 		list, many := filter.([]any)
 		if !many {
 			list = []any{filter}
+		}
+		if len(list) > openSearchMaxClauses {
+			return nil, "", openSearchRefuse(http.StatusBadRequest, "illegal_argument_exception", "bool.filter holds at most %d clauses (the default indices.query.bool.max_clause_count of OpenSearch); this one holds %d.", openSearchMaxClauses, len(list))
 		}
 		var clauses []openSearchClause
 		for _, item := range list {
@@ -586,37 +658,51 @@ func (e *Engine) openSearchSearch(w http.ResponseWriter, r *http.Request, target
 	// The total is counted from the stored terms and only the requested page
 	// of sources is read, so the cost of a search follows its page, not the
 	// stored data.
-	where := ` FROM aws_opensearch_documents d WHERE d.region=? AND d.domain_seq=? AND d.index_name=?`
-	args := []any{target.region, target.seq, index}
+	terms := 0
+	for _, clause := range clauses {
+		terms += len(clause.wanted(mapping))
+	}
+	if terms > openSearchMaxQueryTerms {
+		return openSearchRefuse(http.StatusBadRequest, "illegal_argument_exception", "A search names at most %d terms in the simulator (each distinct word of a match on a text field and each other term or match clause counts); this one names %d.", openSearchMaxQueryTerms, terms)
+	}
+	where := ` FROM aws_opensearch_documents d WHERE d.ix=?`
+	args := []any{mapping.ix}
 	for _, clause := range clauses {
 		condition, more := clause.sql(mapping)
 		where += condition
 		args = append(args, more...)
 	}
-	var total int64
-	if err := tx.QueryRowContext(r.Context(), `SELECT count(*)`+where, args...).Scan(&total); err != nil {
+	// One query evaluates the filters once and returns the keys of every
+	// matching document (at most openSearchMaxDocuments) in _id order; only
+	// the sources of the requested page are read afterwards.
+	rows, err := tx.QueryContext(r.Context(), `SELECT d.doc`+where+` ORDER BY d.id`, args...)
+	if err != nil {
 		return err
 	}
+	var matched []int64
+	for rows.Next() {
+		var doc int64
+		if err := rows.Scan(&doc); err != nil {
+			rows.Close()
+			return err
+		}
+		matched = append(matched, doc)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	total := int64(len(matched))
 	hits := []any{}
-	if size > 0 && from < total {
-		rows, err := tx.QueryContext(r.Context(), `SELECT d.id, d.source`+where+` ORDER BY d.id LIMIT ? OFFSET ?`, append(args, size, from)...)
-		if err != nil {
+	for i := from; i < total && i < from+size; i++ {
+		var id, text string
+		if err := tx.QueryRowContext(r.Context(), `SELECT id, source FROM aws_opensearch_documents WHERE doc=?`, matched[i]).Scan(&id, &text); err != nil {
 			return err
 		}
-		defer rows.Close()
-		for rows.Next() {
-			var id, text string
-			if err := rows.Scan(&id, &text); err != nil {
-				return err
-			}
-			if !json.Valid([]byte(text)) || !strings.HasPrefix(text, "{") {
-				return errors.New("invalid stored OpenSearch document")
-			}
-			hits = append(hits, map[string]any{"_index": index, "_id": id, "_score": score, "_source": json.RawMessage(text)})
+		if !json.Valid([]byte(text)) || !strings.HasPrefix(text, "{") {
+			return errors.New("invalid stored OpenSearch document")
 		}
-		if err := rows.Err(); err != nil {
-			return err
-		}
+		hits = append(hits, map[string]any{"_index": index, "_id": id, "_score": score, "_source": json.RawMessage(text)})
 	}
 	var maxScore any
 	if len(hits) > 0 {

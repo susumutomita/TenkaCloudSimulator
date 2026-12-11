@@ -109,7 +109,7 @@ func osType(r reply) string {
 func osRows(t *testing.T, db *sql.DB) string {
 	t.Helper()
 	var out []string
-	for _, table := range []string{"aws_opensearch_indexes", "aws_opensearch_documents", "aws_opensearch_terms", "aws_catalog_resources"} {
+	for _, table := range []string{"aws_opensearch_indexes", "aws_opensearch_documents", "aws_opensearch_terms", "aws_opensearch_reclaim", "aws_catalog_resources"} {
 		probe, err := db.Query("SELECT * FROM " + table + " LIMIT 0")
 		if err != nil {
 			t.Fatal(err)
@@ -428,7 +428,8 @@ func TestOpenSearchDocumentsAreIndexedReadSearchedAndDeleted(t *testing.T) {
 	// Deleting the index removes its documents.
 	h.osAPI("DELETE", "/2021-01-01/opensearch/domain/movies/index/films", nil)
 	var left int
-	if err := h.db.QueryRow("SELECT (SELECT count(*) FROM aws_opensearch_documents) + (SELECT count(*) FROM aws_opensearch_terms)").Scan(&left); err != nil || left != 0 {
+	openSearchReclaimWait(h.db)
+	if err := h.db.QueryRow("SELECT (SELECT count(*) FROM aws_opensearch_documents) + (SELECT count(*) FROM aws_opensearch_terms) + (SELECT count(*) FROM aws_opensearch_reclaim)").Scan(&left); err != nil || left != 0 {
 		t.Fatalf("%d documents outlived their index (%v)", left, err)
 	}
 	if r := h.osSearch(ep, "films", ""); r.status != 404 || osType(r) != "index_not_found_exception" {
@@ -574,6 +575,183 @@ func TestOpenSearchTermsFollowTheStoredDocument(t *testing.T) {
 	}
 }
 
+// A search looks up at most 16 terms (a simulator bound) and a bool filter
+// holds at most 1024 clauses (the default indices.query.bool.max_clause_count
+// of OpenSearch), so the cost of one search cannot grow with the size of its
+// body. Both refusals are 400 and change nothing.
+func TestOpenSearchSearchBoundsItsTermsAndClauses(t *testing.T) {
+	h := newHarness(t, openSearch)
+	ep := h.osMovies()
+	h.osPut(ep, "films", "a", `{"title":"w1 w16","genre":"g"}`)
+	words := func(from, to int) string {
+		var out []string
+		for i := from; i <= to; i++ {
+			out = append(out, fmt.Sprint("w", i))
+		}
+		return strings.Join(out, " ")
+	}
+	clauses := func(n int, clause string) string {
+		return `{"query":{"bool":{"filter":[` + strings.TrimSuffix(strings.Repeat(clause+",", n), ",") + `]}}}`
+	}
+	filter := func(clause string) string { return `{"query":{"bool":{"filter":` + clause + `}}}` }
+	before := osRows(t, h.db)
+	for query, want := range map[string]string{
+		filter(`{"match":{"title":"` + words(1, 16) + `"}}`):                                             "1",
+		filter(`{"match":{"title":"` + words(1, 16) + " " + words(1, 16) + `"}}`):                        "1",
+		filter(`[{"match":{"title":"` + words(1, 8) + `"}},{"match":{"title":"` + words(9, 16) + `"}}]`): "1",
+		filter(`{"match":{"genre":"` + words(1, 500) + `"}}`):                                            "0",
+		clauses(16, `{"term":{"genre":"g"}}`):                                                            "1",
+		clauses(1024, `{"match_all":{}}`):                                                                "1",
+		clauses(1024, `{"match":{"title":"!"}}`):                                                         "0",
+	} {
+		if total, _ := osHits(t, h.osSearch(ep, "films", query)); total != want {
+			t.Fatalf("%.80s: total %s, want %s", query, total, want)
+		}
+	}
+	for name, query := range map[string]string{
+		"17 words":          filter(`{"match":{"title":"` + words(1, 17) + `"}}`),
+		"17 words in two":   filter(`[{"match":{"title":"` + words(1, 9) + `"}},{"match":{"title":"` + words(9, 16) + `"}}]`),
+		"17 term clauses":   clauses(17, `{"term":{"genre":"g"}}`),
+		"900 term clauses":  clauses(900, `{"term":{"genre":"g"}}`),
+		"1025 clauses":      clauses(1025, `{"match_all":{}}`),
+		"1100 term clauses": clauses(1100, `{"term":{"genre":"g"}}`),
+		"8000 words":        filter(`{"match":{"title":"` + words(1, 8000) + `"}}`),
+	} {
+		r := h.osSearch(ep, "films", query)
+		if r.status != 400 || osType(r) != "illegal_argument_exception" {
+			t.Fatalf("%s: %d %.300s", name, r.status, r.raw)
+		}
+	}
+	if after := osRows(t, h.db); after != before {
+		t.Fatal("a search changed state")
+	}
+}
+
+// A document stores at most 1024 distinct terms (a simulator bound), counted
+// over its fields after analysis: repeated words count once.
+func TestOpenSearchDocumentsHoldAtMost1024DistinctTerms(t *testing.T) {
+	h := newHarness(t, openSearch)
+	ep := h.osMovies()
+	distinct := func(n int) string {
+		var out []string
+		for i := 0; i < n; i++ {
+			out = append(out, fmt.Sprint("w", i))
+		}
+		return strings.Join(out, " ")
+	}
+	if r := h.osPut(ep, "films", "1", `{"title":"`+distinct(1023)+" W0 w0 "+`","genre":["a","a"]}`); r.status != 201 {
+		t.Fatalf("1024 terms %d %s", r.status, r.raw)
+	}
+	before := osRows(t, h.db)
+	for name, source := range map[string]string{
+		"text":    `{"title":"` + distinct(1025) + `"}`,
+		"keyword": `{"title":"` + distinct(1023) + `","genre":["a","b"]}`,
+	} {
+		r := h.osPut(ep, "films", "1", source)
+		if r.status != 400 || osType(r) != "illegal_argument_exception" || !strings.Contains(r.raw, "at most 1024 distinct terms") {
+			t.Fatalf("%s: %d %s", name, r.status, r.raw)
+		}
+	}
+	if after := osRows(t, h.db); after != before {
+		t.Fatal("a refused document changed state")
+	}
+}
+
+// Removing an index row leaves its documents and terms unreachable; they are
+// deleted in steps of at most 1024 term rows and then 32 documents, each its
+// own statement, and an index created again under the same name gets a new
+// key and starts empty while the old rows are still being removed.
+func TestOpenSearchRemovedIndexesAreReclaimedInBoundedSteps(t *testing.T) {
+	h := newHarness(t, openSearch)
+	ep := h.osMovies()
+	for i := 0; i < 70; i++ {
+		if r := h.osPut(ep, "films", fmt.Sprint("d", i), `{"title":"`+words100(i)+`","genre":"g"}`); r.status != 201 {
+			t.Fatalf("put %d %s", r.status, r.raw)
+		}
+	}
+	count := func(table string) int {
+		var n int
+		if err := h.db.QueryRow(`SELECT count(*) FROM ` + table).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	terms := count("aws_opensearch_terms")
+	if terms <= openSearchReclaimTerms {
+		t.Fatalf("only %d terms", terms)
+	}
+	// Remove the row without the operation, so no loop runs and every step is
+	// observed here.
+	inject(t, h.db, `DELETE FROM aws_opensearch_indexes WHERE name='films'`)
+	h.osIndex("movies", "films", "title", "text", "genre", "keyword")
+	if total, _ := osHits(t, h.osSearch(ep, "films", "")); total != "0" {
+		t.Fatalf("a recreated index sees %s old documents", total)
+	}
+	var steps []string
+	for {
+		more, err := openSearchReclaimStep(context.Background(), h.db)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !more {
+			break
+		}
+		steps = append(steps, fmt.Sprint(count("aws_opensearch_terms"), "/", count("aws_opensearch_documents"), "/", count("aws_opensearch_reclaim")))
+	}
+	var want []string
+	for left := terms - openSearchReclaimTerms; ; left -= openSearchReclaimTerms {
+		want = append(want, fmt.Sprint(max(left, 0), "/70/1"))
+		if left <= 0 {
+			break
+		}
+	}
+	for left := 70 - openSearchReclaimDocuments; ; left -= openSearchReclaimDocuments {
+		want = append(want, fmt.Sprint("0/", max(left, 0), "/1"))
+		if left <= 0 {
+			break
+		}
+	}
+	want = append(want, "0/0/0")
+	if strings.Join(steps, " ") != strings.Join(want, " ") {
+		t.Fatalf("steps %v, want %v", steps, want)
+	}
+
+	// The operations start the loop themselves; a restart resumes one left
+	// over by a stopped process.
+	h.osPut(ep, "films", "n", `{"title":"new"}`)
+	expect(t, h.osAPI("DELETE", "/2021-01-01/opensearch/domain/movies/index/films", nil), 200, "")
+	openSearchReclaimWait(h.db)
+	if n := count("aws_opensearch_terms") + count("aws_opensearch_documents") + count("aws_opensearch_reclaim"); n != 0 {
+		t.Fatalf("%d rows left after DeleteIndex", n)
+	}
+	h.osIndex("movies", "films", "title", "text")
+	h.osPut(ep, "films", "n", `{"title":"new"}`)
+	inject(t, h.db, `DELETE FROM aws_opensearch_indexes WHERE name='films'`)
+	osRestart(t, h)
+	openSearchReclaimWait(h.db)
+	if n := count("aws_opensearch_terms") + count("aws_opensearch_documents") + count("aws_opensearch_reclaim"); n != 0 {
+		t.Fatalf("%d rows left after a restart", n)
+	}
+	h.osIndex("movies", "films", "title", "text")
+	h.osPut(ep, "films", "n", `{"title":"new"}`)
+	if r := h.osAPI("DELETE", "/2021-01-01/opensearch/domain/movies", nil); r.status != 200 {
+		t.Fatalf("delete domain %d %s", r.status, r.raw)
+	}
+	openSearchReclaimWait(h.db)
+	if n := count("aws_opensearch_indexes") + count("aws_opensearch_terms") + count("aws_opensearch_documents") + count("aws_opensearch_reclaim"); n != 0 {
+		t.Fatalf("%d rows left after DeleteDomain", n)
+	}
+}
+
+// words100 returns 100 distinct words for document i.
+func words100(i int) string {
+	var out []string
+	for j := 0; j < 100; j++ {
+		out = append(out, fmt.Sprintf("t%dx%d", i, j))
+	}
+	return strings.Join(out, " ")
+}
+
 func TestOpenSearchEndpointRefusesWhatItWouldNotAnswerCorrectly(t *testing.T) {
 	h := newHarness(t, openSearch)
 	ep := h.osMovies()
@@ -683,7 +861,7 @@ func TestOpenSearchIndexHoldsAtMost1024Documents(t *testing.T) {
 	ep := h.osMovies()
 	h.osIndex("movies", "other")
 	for i := 0; i < openSearchMaxDocuments; i++ {
-		inject(t, h.db, fmt.Sprintf(`INSERT INTO aws_opensearch_documents(region,domain_seq,index_name,id,source,version) SELECT region, domain_seq, name, 'd%04d', '{}', 1 FROM aws_opensearch_indexes WHERE name='films'`, i))
+		inject(t, h.db, fmt.Sprintf(`INSERT INTO aws_opensearch_documents(ix,id,source,version) SELECT ix, 'd%04d', '{}', 1 FROM aws_opensearch_indexes WHERE name='films'`, i))
 	}
 	before := osRows(t, h.db)
 	r := h.osPut(ep, "films", "one-more", `{}`)
@@ -782,7 +960,10 @@ func TestOpenSearchEndpointIsBoundToItsDomainCreationAndRegion(t *testing.T) {
 		t.Fatalf("deleted %d %s", deleted.status, deleted.raw)
 	}
 	var left int
-	if err := h.db.QueryRow("SELECT (SELECT count(*) FROM aws_opensearch_indexes WHERE region='us-east-1') + (SELECT count(*) FROM aws_opensearch_documents WHERE region='us-east-1') + (SELECT count(*) FROM aws_opensearch_terms WHERE doc NOT IN (SELECT doc FROM aws_opensearch_documents))").Scan(&left); err != nil || left != 0 {
+	openSearchReclaimWait(h.db)
+	if err := h.db.QueryRow(`SELECT (SELECT count(*) FROM aws_opensearch_indexes WHERE region='us-east-1') + (SELECT count(*) FROM aws_opensearch_reclaim)
+		+ (SELECT count(*) FROM aws_opensearch_documents WHERE ix NOT IN (SELECT ix FROM aws_opensearch_indexes))
+		+ (SELECT count(*) FROM aws_opensearch_terms WHERE ix NOT IN (SELECT ix FROM aws_opensearch_indexes))`).Scan(&left); err != nil || left != 0 {
 		t.Fatalf("%d rows outlived the domain (%v)", left, err)
 	}
 	if _, ids := osHits(t, h.osCall("GET", "ap-northeast-1", west+"/films/_search", "")); strings.Join(ids, ",") != "w" {
@@ -917,7 +1098,7 @@ func TestOpenSearchStateSurvivesRestartAndRowsOfThePreviousReleaseLoad(t *testin
 	// A database written by the release before this one has domain rows and
 	// none of the index tables. That release accepted every version the model
 	// pattern allows, so one of its rows names a version that is now refused.
-	for _, statement := range []string{"DROP TRIGGER aws_opensearch_domain_removed", "DROP TABLE aws_opensearch_terms", "DROP TABLE aws_opensearch_documents", "DROP TABLE aws_opensearch_indexes"} {
+	for _, statement := range []string{"DROP TRIGGER aws_opensearch_domain_removed", "DROP TRIGGER aws_opensearch_index_removed", "DROP TABLE aws_opensearch_reclaim", "DROP TABLE aws_opensearch_terms", "DROP TABLE aws_opensearch_documents", "DROP TABLE aws_opensearch_indexes"} {
 		if _, err := h.db.Exec(statement); err != nil {
 			t.Fatal(err)
 		}

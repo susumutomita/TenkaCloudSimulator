@@ -185,6 +185,9 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 			if _, err := db.Exec(openSearchSchema); err != nil {
 				return nil, err
 			}
+			if err := openSearchResume(db); err != nil {
+				return nil, err
+			}
 		}
 		if spec != nil && spec.Model == "firehose" {
 			if _, err := db.Exec(firehoseSchema); err != nil {
