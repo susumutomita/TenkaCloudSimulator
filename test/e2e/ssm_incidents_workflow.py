@@ -198,8 +198,8 @@ def main():
             for running in (team, other):
                 if running.process is not None:
                     running.stop()
-    print('Incident Manager: prerequisite, dedupe and client tokens, timeline and related items, participant deny, '
-          'cut-short request, console resolve and note, Scalar Send readback, restart, Region and team isolation, cleanup passed.')
+    print('Incident Manager: prerequisite, dedupe and client tokens, timeline and related items, PassRole and TagResource on plans, participant deny, '
+          'cut-short request, console resolve and note, Scalar Send readback equal to the SDK, restart, Region and team isolation, cleanup passed.')
 
 
 if __name__ == '__main__':
