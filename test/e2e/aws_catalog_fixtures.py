@@ -159,7 +159,12 @@ def main(selected=None):
     health = [f for f in fixtures if f.stem == 'health']
     advisor = [f for f in fixtures if f.stem == 'trustedadvisor']
     optimizer = [f for f in fixtures if f.stem == 'compute-optimizer']
-    own = [f for f in fixtures if f not in borrowed and f not in metered and f not in savings and f not in wizard and f not in controls and f not in health and f not in advisor and f not in optimizer]
+    # Firewall Manager needs the organization and the Shield Advanced subscription
+    # of its own team, which the Organizations and Shield fixtures also create.
+    firewall = [f for f in fixtures if f.stem == 'fms']
+    own = [f for f in fixtures if f not in borrowed and f not in metered and f not in savings and f not in wizard and f not in controls and f not in health and f not in advisor and f not in optimizer and f not in firewall]
+    if firewall:
+        run_group(firewall)
     if metered:
         from cost_explorer import FLAGS
         for fixture in metered:
