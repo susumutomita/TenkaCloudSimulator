@@ -55,7 +55,8 @@ export const AWS_NAVIGATION_COVERAGE = Object.freeze([
   // https://docs.aws.amazon.com/streams/latest/dev/updating-a-stream.html
   product('kinesis', 'Amazon Kinesis Data Streams', 'analytics', route('kinesis', kinesisStreamsRead), model('kinesis', 'ListStreams')),
   product('opensearch', 'Amazon OpenSearch Service', 'analytics', model('opensearch', 'ListDomainNames')),
-  product('redshift', 'Amazon Redshift', 'analytics', model('redshift', 'DescribeClusters')),
+  // https://docs.aws.amazon.com/redshift/latest/mgmt/data-api.html
+  product('redshift', 'Amazon Redshift', 'analytics', model('redshift', 'DescribeClusters'), model('redshift-data', 'ListStatements')),
 
   product('eventbridge', 'Amazon EventBridge', 'integration', model('events', 'ListEventBuses')),
   product('sns', 'Amazon SNS', 'integration', route('sns')),

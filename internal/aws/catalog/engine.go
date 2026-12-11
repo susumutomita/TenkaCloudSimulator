@@ -112,6 +112,7 @@ type Engine struct {
 	kinesisCursorKey [32]byte
 	cePageKey        [32]byte
 	waPageKey        [32]byte
+	rsdPageKey       [32]byte
 	spCatalog        *SavingsPlansCatalog
 	spDigest         string
 	ownedPrivateRDS  privateRDSLifecycle // installed only by trusted native composition
@@ -262,6 +263,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == erModel {
 			if _, err := db.Exec(erSchemaSQL); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == rsdModel {
+			if err := e.initRedshiftData(); err != nil {
 				return nil, err
 			}
 		}
