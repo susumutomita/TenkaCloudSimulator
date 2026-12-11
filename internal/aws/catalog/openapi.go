@@ -60,10 +60,26 @@ func (b *binding) openAPI() map[string]any {
 			"403": map[string]any{"description": "AccessDeniedException from local identity policy evaluation."},
 			"501": map[string]any{"description": "Official operation not implemented by the simulator."},
 		}
-		// Document a denial with the status the engine answers it with.
-		if denied := b.status("AccessDeniedException", "denied"); denied != http.StatusForbidden {
-			delete(responses, "403")
-			responses[strconv.Itoa(denied)] = map[string]any{"description": "Modeled exception in __type, including AccessDeniedException from local identity policy evaluation."}
+		// Document each denial with the code and status the engine answers it with.
+		denials, codes := map[int][]string{}, map[int][]string{}
+		for i := range ops {
+			code, status := b.denial(&ops[i])
+			denials[status] = append(denials[status], ops[i].Name)
+			if !slices.Contains(codes[status], code) {
+				codes[status] = append(codes[status], code)
+			}
+		}
+		delete(responses, "403")
+		for status, names := range denials {
+			text := strings.Join(codes[status], " or ") + " from local identity policy evaluation"
+			if len(denials) > 1 {
+				text += " for " + strings.Join(names, ", ")
+			}
+			if status == http.StatusForbidden {
+				responses["403"] = map[string]any{"description": text + "."}
+			} else {
+				responses[strconv.Itoa(status)] = map[string]any{"description": "Modeled exception in __type, including " + text + "."}
+			}
 		}
 		if b.spec.Model == "application-autoscaling" {
 			for _, op := range ops {
@@ -88,6 +104,16 @@ func (b *binding) openAPI() map[string]any {
 		if b.spec.Model == "organizations" {
 			responses["400"] = map[string]any{"description": "Modeled Organizations exception in __type, including AccessDeniedException for IAM or member SCP refusals."}
 			responses["500"] = map[string]any{"description": "The organization transaction or backing store failed."}
+		}
+		if b.spec.Model == gaModel {
+			// The API reference documents every Global Accelerator error, AccessDeniedException included, as HTTP 400.
+			responses["400"] = map[string]any{"description": "Modeled Global Accelerator exception in __type, including AccessDeniedException; requests outside us-west-2 are refused."}
+		}
+		if b.spec.Model == "license-manager" {
+			// The License Manager API reference gives every client error,
+			// AccessDeniedException included, HTTP 400.
+			responses["400"] = map[string]any{"description": "Modeled License Manager exception in __type, including AccessDeniedException for local identity policy refusals, InvalidParameterValueException, LicenseUsageException, FilterLimitExceededException and ResourceLimitExceededException."}
+			responses["500"] = map[string]any{"description": "ServerInternalException when the local license transaction or storage fails."}
 		}
 		if b.spec.Model == "service-quotas" {
 			responses["400"] = map[string]any{"description": "Modeled Service Quotas exception in __type, including AccessDeniedException, IllegalArgumentException, NoSuchResourceException, InvalidPaginationTokenException, ResourceAlreadyExistsException and QuotaExceededException."}
@@ -582,6 +608,18 @@ func (b *binding) timestreamReference(paths map[string]map[string]any, schemas m
 		"operationId": b.spec.Model + name, "summary": name, "tags": []any{tag}, "description": description,
 		"parameters":  []any{map[string]any{"name": "X-Amz-Target", "in": "header", "required": true, "example": target, "schema": map[string]any{"type": "string", "enum": []any{target}, "default": target}}},
 		"requestBody": map[string]any{"required": true, "content": map[string]any{media: map[string]any{"schema": b.schema(op.Input, schemas, 0), "example": example}}},
-		"responses":   map[string]any{"200": map[string]any{"description": "The native response from this local table.", "content": map[string]any{media: map[string]any{"schema": b.schema(op.Output, schemas, 0)}}}, "400": map[string]any{"description": "A modeled LiveAnalytics error."}},
+		"responses":   b.denialResponses(name, "A modeled LiveAnalytics error", map[string]any{"200": map[string]any{"description": "The native response from this local table.", "content": map[string]any{media: map[string]any{"schema": b.schema(op.Output, schemas, 0)}}}, "400": map[string]any{"description": "A modeled LiveAnalytics error."}}),
 	}}
+}
+
+// denialResponses documents, beside the modeled errors, the denial the engine
+// answers the named operation with.
+func (b *binding) denialResponses(name, modeled string, responses map[string]any) map[string]any {
+	for i := range b.spec.Ops {
+		if b.spec.Ops[i].Name == name {
+			code, status := b.denial(&b.spec.Ops[i])
+			responses[strconv.Itoa(status)] = map[string]any{"description": modeled + ", including " + code + " from local identity policy evaluation."}
+		}
+	}
+	return responses
 }
