@@ -2495,7 +2495,7 @@
     },
     {
       "path": "internal/aws/cleanrooms_s3_test.go",
-      "sha256": "b887551a45bea621bfb6021da139915540885a9495133c74db6ebe0f20945518",
+      "sha256": "9990d0a6b3220ea4812570e35caeb2e4880e97b7f45c9de84a7da989fdd4be98",
       "disposition": "modeled",
       "reason": "Bridge tests over the real IAM and S3 tables: role trust, each permission and the caller-written result.",
       "models": [
