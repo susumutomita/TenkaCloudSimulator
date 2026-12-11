@@ -941,10 +941,10 @@ func (q *request) dsCopy(tx *sql.Tx, x dsExecution) (map[string]any, *dsFailure,
 		if !dstRole("s3:PutObject", "arn:aws:s3:::"+dst.bucket+"/"+w.key) {
 			return fail("Transfer", "SimulatorAccessDenied", "The destination role is not allowed s3:PutObject on %s/%s.", dst.bucket, w.key)
 		}
+		// Both buckets were found in this transaction before the transfer, so a
+		// missing bucket here is not a run failure but a fault.
 		err := bridge.Write(q.ctx, tx, dst.bucket, w.key, w.object.ContentType, dst.class, w.object.Data)
 		switch {
-		case errors.Is(err, ErrDataSyncBucketMissing):
-			return fail("Transfer", "FsS3HeadBucketFailed", "DataSync can't access the S3 bucket %s: it does not exist.", dst.bucket)
 		case errors.Is(err, ErrDataSyncStorageFull):
 			return fail("Transfer", "SimulatorStorageFull", "The local S3 store refused %s/%s.", dst.bucket, w.key)
 		case err != nil:
