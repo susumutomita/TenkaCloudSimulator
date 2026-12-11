@@ -53296,20 +53296,20 @@
       "id": "EntityResolutionMatching",
       "model": "formal/EntityResolutionMatching.tla",
       "config": "formal/EntityResolutionMatching.cfg",
-      "bounds": "One schema mapping and one matching workflow in one Region, a peer Region, five record identifiers submitted in order, two email values and two phone values or none, a four-record cap, an authorization and validation outcome per submission, creation and deletion of the schema mapping and the workflow.",
+      "bounds": "One schema mapping and one matching workflow in one Region, four record identifiers created in order, two email values and two phone values (one value or none each), a three-record cap, an authorization and validation outcome per submission, job and deletion, record submission (GenerateMatchId), matching jobs that add or re-read one record and regroup every record, unique ID deletion that regroups the rest, and creation and deletion of the schema mapping and the workflow.",
       "properties": [
         "TypeOK",
+        "RefusalFrame",
+        "ResubmitFrame",
         "SameKeySameGroup",
         "IsolatedStaysAlone",
         "GroupIsEarliest",
-        "RefusalFrame",
-        "ResubmitFrame",
         "RecordCap",
         "NoDanglingSchema",
         "DeleteClears",
         "PeerFrame"
       ],
-      "limits": "The finite model checks transitive grouping by equal matching keys, the earliest founder keeping a merged group, refusals and resubmissions leaving records unchanged, the record cap, schema mapping protection while a workflow names it, record removal with the workflow, and that a submission leaves a peer Region's records untouched (a frame property only: no action reads or writes a peer, so actual isolation is covered by the Go tests). It abstracts the HTTP wire, normalization, IAM evaluation, SQLite and the console, which are exercised by native tests and SDK clients.",
+      "limits": "The finite model checks that records sharing a matching key share a group and that a group holds only records connected by shared keys, after submissions, jobs that change a record's attributes, and deletions that split groups; that a group's ID belongs to a record no later than any member, and that a split never gives two groups one ID; that refused submissions, failed jobs and refused deletions leave records unchanged; that a resubmission changes nothing; the record cap; schema mapping protection while a workflow names it; record removal with the workflow, and that a step leaves a peer Region's records untouched (a frame property only: no action reads or writes a peer Region, so isolation itself is covered by the Go tests). It abstracts the HTTP wire, CSV parsing, the S3 store, the role checks, normalization, IAM evaluation, Regions, SQLite and the console, which the native tests, the SDK script and the console tests exercise. It is not a proof of the Go implementation.",
       "source_scope": [
         "internal/aws/catalog/entityresolution.go",
         "internal/aws/catalog/entityresolution_test.go",
@@ -53325,15 +53325,22 @@
         "internal/server/web/app.js",
         "tools/console/bundle-digests.json",
         "tools/console/bundle-inputs.json",
-        "test/e2e/catalog_fixtures/entityresolution.json"
+        "test/e2e/catalog_fixtures/entityresolution.json",
+        "internal/aws/catalog/entityresolution_jobs.go",
+        "internal/aws/catalog/entityresolution_jobs_test.go",
+        "internal/aws/entityresolution_s3.go",
+        "internal/aws/entityresolution_s3_test.go",
+        "internal/server/server.go",
+        "test/e2e/entityresolution_match.py",
+        "tools/console/test/entity-resolution.test.mjs"
       ],
       "mutants": [
         {
           "id": "IgnoreSharedPhone",
           "edits": [
             {
-              "old": "(e # 0 /\\ attr[s].e = e) \\/ (p # 0 /\\ attr[s].p = p)}",
-              "new": "(e # 0 /\\ attr[s].e = e)}",
+              "old": "\\/ (p # 0 /\\ attr[s].p = p)",
+              "new": "",
               "count": 1
             }
           ],
@@ -53343,8 +53350,8 @@
           "id": "LeaveGroupsUnmerged",
           "edits": [
             {
-              "old": "IF s \\in stored /\\ grp[s] \\in G THEN newg ELSE grp[s]",
-              "new": "grp[s]",
+              "old": "IF s=i \\/ s \\in Members THEN newg",
+              "new": "IF s=i THEN newg",
               "count": 1
             }
           ],
@@ -53354,8 +53361,8 @@
           "id": "JoinWithoutSharedKey",
           "edits": [
             {
-              "old": "LET M == {s \\in stored : (e # 0 /\\ attr[s].e = e) \\/ (p # 0 /\\ attr[s].p = p)}",
-              "new": "LET M == {s \\in stored : (e # 0 /\\ attr[s].e = e) \\/ (p # 0 /\\ attr[s].p = p) \\/ (e = 0 /\\ p = 0)}",
+              "old": "newg == IF M = {} THEN i ELSE",
+              "new": "newg == IF M = {} /\\ stored = {} THEN i ELSE IF M = {} THEN grp[First(stored,born)] ELSE",
               "count": 1
             }
           ],
@@ -53365,8 +53372,8 @@
           "id": "LatestFounderWins",
           "edits": [
             {
-              "old": "CHOOSE g \\in G : \\A h \\in G : born[g] <= born[h]",
-              "new": "CHOOSE g \\in G : \\A h \\in G : born[g] >= born[h]",
+              "old": "grp[First(Members,born)]",
+              "new": "grp[CHOOSE x \\in Members : \\A y \\in Members : born[x] >= born[y]]",
               "count": 1
             }
           ],
@@ -53376,8 +53383,30 @@
           "id": "StoreRefusedRecord",
           "edits": [
             {
-              "old": "ELSE /\\ op'=\"refused\" /\\ ok'=FALSE /\\ UNCHANGED <<stored,attr,grp,born,clock,peer,schema,wf>>",
-              "new": "ELSE /\\ op'=\"refused\" /\\ ok'=FALSE /\\ attr'=[attr EXCEPT ![i]=[e |-> e, p |-> p]] /\\ UNCHANGED <<stored,grp,born,clock,peer,schema,wf>>",
+              "old": "ELSE Refuse(\"refused\")",
+              "new": "ELSE /\\ op'=\"refused\" /\\ stored'=stored \\cup {i} /\\ UNCHANGED <<attr,grp,born,clock,schema,wf,peer>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalFrame"
+        },
+        {
+          "id": "FailedJobKeepsAttributes",
+          "edits": [
+            {
+              "old": "ELSE Refuse(\"jobFailed\")",
+              "new": "ELSE /\\ op'=\"jobFailed\" /\\ attr'=at /\\ UNCHANGED <<stored,grp,born,clock,schema,wf,peer>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalFrame"
+        },
+        {
+          "id": "RefusedDeleteRemovesRecord",
+          "edits": [
+            {
+              "old": "ELSE Refuse(\"deleteRefused\")",
+              "new": "ELSE /\\ op'=\"deleteRefused\" /\\ stored'=stored \\ {i} /\\ UNCHANGED <<attr,grp,born,clock,schema,wf,peer>>",
               "count": 1
             }
           ],
@@ -53387,8 +53416,8 @@
           "id": "ResubmitOverwritesAttributes",
           "edits": [
             {
-              "old": "THEN /\\ op'=\"resubmit\" /\\ ok'=TRUE /\\ UNCHANGED <<stored,attr,grp,born,clock,peer,schema,wf>>",
-              "new": "THEN /\\ op'=\"resubmit\" /\\ ok'=TRUE /\\ attr'=[attr EXCEPT ![i]=[e |-> e, p |-> p]] /\\ UNCHANGED <<stored,grp,born,clock,peer,schema,wf>>",
+              "old": "THEN Refuse(\"resubmit\")",
+              "new": "THEN /\\ op'=\"resubmit\" /\\ attr'=[attr EXCEPT ![i]=[e |-> e, p |-> p]] /\\ UNCHANGED <<stored,grp,born,clock,schema,wf,peer>>",
               "count": 1
             }
           ],
@@ -53398,19 +53427,63 @@
           "id": "IgnoreRecordCap",
           "edits": [
             {
-              "old": " /\\ wf /\\ Cardinality(stored) < Cap",
-              "new": " /\\ wf",
+              "old": "ELSE IF allowed /\\ wf /\\ Cardinality(stored) < Cap",
+              "new": "ELSE IF allowed /\\ wf",
               "count": 1
             }
           ],
           "expect_invariant": "RecordCap"
         },
         {
+          "id": "JobIgnoresRecordCap",
+          "edits": [
+            {
+              "old": "IF ok /\\ wf /\\ Cardinality(st) <= Cap",
+              "new": "IF ok /\\ wf",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RecordCap"
+        },
+        {
+          "id": "JobSkipsRegroup",
+          "edits": [
+            {
+              "old": "grp'=Regroup(st,at,bn,grp)",
+              "new": "grp'=[grp EXCEPT ![i]=IF i \\in stored THEN grp[i] ELSE i]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SameKeySameGroup"
+        },
+        {
+          "id": "DeleteSkipsRegroup",
+          "edits": [
+            {
+              "old": "grp'=Regroup(st,at,born,grp)",
+              "new": "grp'=[grp EXCEPT ![i]=0]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "IsolatedStaysAlone"
+        },
+        {
+          "id": "SplitReusesTakenID",
+          "edits": [
+            {
+              "old": "IF g[e] # 0 /\\ \\A f \\in {x \\in Firsts(st,at,bn) : bn[x] < bn[e]} : IdOf(f,st,at,bn,g) # g[e]",
+              "new": "IF g[e] # 0",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "IsolatedStaysAlone"
+        },
+        {
           "id": "DeleteSchemaInUse",
           "edits": [
             {
-              "old": "DeleteSchema == /\\ schema /\\ ~wf /\\ schema'=FALSE",
-              "new": "DeleteSchema == /\\ schema /\\ schema'=FALSE",
+              "old": "DeleteSchema == /\\ schema /\\ ~wf",
+              "new": "DeleteSchema == /\\ schema",
               "count": 1
             }
           ],
@@ -53420,8 +53493,8 @@
           "id": "KeepRecordsAfterWorkflowDelete",
           "edits": [
             {
-              "old": "/\\ wf /\\ wf'=FALSE /\\ stored'={} /\\ attr'=[i \\in Ids |-> Blank] /\\ grp'=Zero\n                  /\\ born'=Zero /\\ clock'=0",
-              "new": "/\\ wf /\\ wf'=FALSE /\\ UNCHANGED <<stored,attr,grp,born,clock>>",
+              "old": "stored'={} /\\ attr'=[i \\in Ids |-> Blank] /\\ grp'=Zero",
+              "new": "stored'=stored /\\ attr'=attr /\\ grp'=grp",
               "count": 1
             }
           ],
@@ -53431,23 +53504,12 @@
           "id": "WriteToPeerRegion",
           "edits": [
             {
-              "old": "/\\ born'=[born EXCEPT ![i]=clock+1] /\\ clock'=clock+1\n                  /\\ UNCHANGED <<schema,wf,peer>>",
-              "new": "/\\ born'=[born EXCEPT ![i]=clock+1] /\\ clock'=clock+1\n                  /\\ peer'=peer \\cup {i} /\\ UNCHANGED <<schema,wf>>",
+              "old": "          /\\ grp'=Regroup(st,at,bn,grp)\n          /\\ UNCHANGED <<schema,wf,peer>>",
+              "new": "          /\\ grp'=Regroup(st,at,bn,grp)\n          /\\ UNCHANGED <<schema,wf>> /\\ peer'={i}",
               "count": 1
             }
           ],
           "expect_invariant": "PeerFrame"
-        },
-        {
-          "id": "EarliestMatchedWins",
-          "edits": [
-            {
-              "old": "newg == IF M = {} THEN i ELSE Earliest(G)",
-              "new": "newg == IF M = {} THEN i ELSE grp[CHOOSE s \\in M : \\A t \\in M : born[s] <= born[t]]",
-              "count": 1
-            }
-          ],
-          "expect_invariant": "GroupIsEarliest"
         }
       ]
     },

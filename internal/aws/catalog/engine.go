@@ -40,6 +40,11 @@ type Config struct {
 	// the job's IAM role, inside the caller's transaction. Refusals the run
 	// reports as FAILED are *GlueObjectError.
 	GlueObject func(context.Context, *sql.Tx, GlueObjectRequest) ([]byte, error)
+	// EntityResolutionObject lists, reads or writes local S3 objects for an
+	// Entity Resolution matching job with the workflow's IAM role, inside the
+	// caller's transaction. Refusals the job reports as FAILED are
+	// *EntityResolutionObjectError.
+	EntityResolutionObject func(context.Context, *sql.Tx, EntityResolutionObjectRequest) (EntityResolutionObjectResult, error)
 	// DataSyncS3 is the trusted local S3 and IAM bridge for DataSync executions.
 	DataSyncS3 *DataSyncObjects
 	// EventQueueSend writes one EventBridge delivery into a Standard SQS queue
@@ -296,6 +301,9 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == erModel {
 			if _, err := db.Exec(erSchemaSQL); err != nil {
+				return nil, err
+			}
+			if _, err := db.Exec(erJobSQL); err != nil {
 				return nil, err
 			}
 		}

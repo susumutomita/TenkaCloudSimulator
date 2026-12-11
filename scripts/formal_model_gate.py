@@ -9332,27 +9332,32 @@ REQUIRED_SOURCE_SCOPES['CloudSearchIndex'] = {
 BASE_MODELS.add('EntityResolutionMatching')
 BASE_INVARIANTS['EntityResolutionMatching'] = {
     'TypeOK',
+    'RefusalFrame',
+    'ResubmitFrame',
     'SameKeySameGroup',
     'IsolatedStaysAlone',
     'GroupIsEarliest',
-    'RefusalFrame',
-    'ResubmitFrame',
     'RecordCap',
     'NoDanglingSchema',
     'DeleteClears',
     'PeerFrame',
 }
 REQUIRED_MUTANTS['EntityResolutionMatching'] = {
-    'EarliestMatchedWins',
-    'IgnoreSharedPhone',
-    'LeaveGroupsUnmerged',
-    'JoinWithoutSharedKey',
-    'LatestFounderWins',
-    'StoreRefusedRecord',
-    'ResubmitOverwritesAttributes',
-    'IgnoreRecordCap',
     'DeleteSchemaInUse',
+    'DeleteSkipsRegroup',
+    'FailedJobKeepsAttributes',
+    'IgnoreRecordCap',
+    'IgnoreSharedPhone',
+    'JobIgnoresRecordCap',
+    'JobSkipsRegroup',
+    'JoinWithoutSharedKey',
     'KeepRecordsAfterWorkflowDelete',
+    'LatestFounderWins',
+    'LeaveGroupsUnmerged',
+    'RefusedDeleteRemovesRecord',
+    'ResubmitOverwritesAttributes',
+    'SplitReusesTakenID',
+    'StoreRefusedRecord',
     'WriteToPeerRegion',
 }
 REQUIRED_SOURCE_SCOPES['EntityResolutionMatching'] = {
@@ -9371,6 +9376,13 @@ REQUIRED_SOURCE_SCOPES['EntityResolutionMatching'] = {
     'tools/console/bundle-digests.json',
     'tools/console/bundle-inputs.json',
     'test/e2e/catalog_fixtures/entityresolution.json',
+    'internal/aws/catalog/entityresolution_jobs.go',
+    'internal/aws/catalog/entityresolution_jobs_test.go',
+    'internal/aws/entityresolution_s3.go',
+    'internal/aws/entityresolution_s3_test.go',
+    'internal/server/server.go',
+    'test/e2e/entityresolution_match.py',
+    'tools/console/test/entity-resolution.test.mjs',
 }
 BASE_MODELS.add('AppFabricResources')
 BASE_INVARIANTS['AppFabricResources'] = {

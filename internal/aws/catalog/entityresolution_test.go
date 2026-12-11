@@ -580,11 +580,6 @@ func TestEntityResolutionUnboundOperationsAreNotImplemented(t *testing.T) {
 	h := newER(t)
 	expect(t, h.workflow("people"), 200, "")
 	calls := []struct{ method, path string }{
-		{"POST", "/matchingworkflows/people/jobs"},
-		{"GET", "/matchingworkflows/people/jobs"},
-		{"GET", "/matchingworkflows/people/jobs/0123456789abcdef0123456789abcdef"},
-		{"POST", "/matchingworkflows/people/matches"},
-		{"DELETE", "/matchingworkflows/people/uniqueids"},
 		{"GET", "/idmappingworkflows"},
 		{"GET", "/idnamespaces"},
 		{"GET", "/providerservices"},
