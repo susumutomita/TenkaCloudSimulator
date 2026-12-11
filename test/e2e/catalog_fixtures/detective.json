@@ -2,12 +2,25 @@
  "client": "detective",
  "steps": [
   {"op": "create_graph", "args": {"Tags": {"team": "a"}}, "save": {"graph": "GraphArn"}},
+  {"op": "create_graph", "args": {"Tags": {"team": "b"}}, "expect": {"GraphArn": "${graph}"}},
   {"op": "list_graphs", "args": {}, "expect": {"GraphList#count": 1, "GraphList[0].Arn": "${graph}"}},
   {"op": "tag_resource", "args": {"ResourceArn": "${graph}", "Tags": {"k": "v"}}},
+  {"op": "tag_resource", "args": {"ResourceArn": "${graph}", "Tags": {"has space": "v"}}, "error": "ValidationException", "status": 400},
   {"op": "untag_resource", "args": {"ResourceArn": "${graph}", "TagKeys": ["k"]}},
   {"op": "list_tags_for_resource", "args": {"ResourceArn": "${graph}"}, "expect": {"Tags": {"team": "a"}}},
-  {"op": "create_graph", "args": {}, "error": "ServiceQuotaExceededException"},
+  {"op": "create_members", "args": {"GraphArn": "${graph}", "Accounts": [{"AccountId": "111122223333", "EmailAddress": "member@example.test"}]}, "error": "ValidationException", "status": 400},
+  {"op": "create_members", "args": {"GraphArn": "${graph}", "DisableEmailNotification": true, "Message": "hello", "Accounts": [{"AccountId": "111122223333", "EmailAddress": "member@example.test"}]}, "error": "ValidationException", "status": 400},
+  {"op": "create_members", "args": {"GraphArn": "${graph}", "DisableEmailNotification": true, "Accounts": [{"AccountId": "111122223333", "EmailAddress": "member@example.test"}, {"AccountId": "000000000000", "EmailAddress": "root@example.test"}]},
+   "expect": {"Members#count": 1, "Members[0].AccountId": "111122223333", "Members[0].Status": "VERIFICATION_FAILED", "Members[0].AdministratorId": "000000000000", "Members[0].InvitationType": "INVITATION", "UnprocessedAccounts#count": 1, "UnprocessedAccounts[0].AccountId": "000000000000"}},
+  {"op": "create_members", "args": {"GraphArn": "${graph}", "DisableEmailNotification": true, "Accounts": [{"AccountId": "111122223333", "EmailAddress": "member@example.test"}]},
+   "expect": {"Members#count": 0, "UnprocessedAccounts#count": 1}},
+  {"op": "get_members", "args": {"GraphArn": "${graph}", "AccountIds": ["111122223333", "444455556666"]},
+   "expect": {"MemberDetails#count": 1, "MemberDetails[0].EmailAddress": "member@example.test", "UnprocessedAccounts#count": 1, "UnprocessedAccounts[0].AccountId": "444455556666"}},
+  {"op": "list_members", "args": {"GraphArn": "${graph}", "MaxResults": 1}, "expect": {"MemberDetails#count": 1, "MemberDetails[0].GraphArn": "${graph}"}},
   {"op": "list_investigations", "args": {"GraphArn": "${graph}"}, "error": "UnknownOperationException", "status": 501},
+  {"op": "list_invitations", "args": {}, "error": "UnknownOperationException", "status": 501},
+  {"op": "list_datasource_packages", "args": {"GraphArn": "${graph}"}, "error": "UnknownOperationException", "status": 501},
+  {"op": "list_members", "args": {"GraphArn": "arn:aws:detective:us-east-1:000000000000:graph:00000000000000000000000000000000"}, "error": "ResourceNotFoundException", "status": 404},
   {"op": "delete_graph", "args": {"GraphArn": "arn:aws:detective:us-east-1:000000000000:graph:00000000000000000000000000000000"}, "error": "ResourceNotFoundException", "status": 404}
  ],
  "isolation": [
@@ -15,9 +28,12 @@
  ],
  "after_restart": [
   {"op": "list_graphs", "args": {}, "expect": {"GraphList[0].Arn": "${graph}"}},
-  {"op": "list_tags_for_resource", "args": {"ResourceArn": "${graph}"}, "expect": {"Tags": {"team": "a"}}}
+  {"op": "list_tags_for_resource", "args": {"ResourceArn": "${graph}"}, "expect": {"Tags": {"team": "a"}}},
+  {"op": "list_members", "args": {"GraphArn": "${graph}"}, "expect": {"MemberDetails#count": 1, "MemberDetails[0].AccountId": "111122223333", "MemberDetails[0].Status": "VERIFICATION_FAILED"}}
  ],
  "cleanup": [
+  {"op": "delete_members", "args": {"GraphArn": "${graph}", "AccountIds": ["111122223333", "444455556666"]}, "expect": {"AccountIds": ["111122223333"], "UnprocessedAccounts#count": 1}},
+  {"op": "list_members", "args": {"GraphArn": "${graph}"}, "expect": {"MemberDetails#count": 0}},
   {"op": "delete_graph", "args": {"GraphArn": "${graph}"}},
   {"op": "list_graphs", "args": {}, "expect": {"GraphList#count": 0}}
  ]

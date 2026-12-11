@@ -40,6 +40,7 @@ import {imageBuilderService} from './imagebuilder-builds.mjs';
 import EntityResolution from './entity-resolution.jsx';
 import PollyLexicons from './polly-lexicons.jsx';
 import OutpostsSites from './outposts-sites.jsx';
+import DetectiveMembers from './detective-members.jsx';
 import SageMakerStudio from './sagemaker-studio.jsx';
 import FlinkApplications from './flink-applications.jsx';
 import {flinkPanel} from './flink-applications.mjs';
@@ -923,6 +924,7 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
    {service.model==='dlm' && <DlmSchedules key={region} region={region} request={request}/>}
    {service.model==='glue' && ['StartJobRun','GetJobRun','GetJobRuns'].every(op=>service.operations.includes(op)) && <GlueJobRuns key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='outposts' && ['GetSiteAddress','UpdateSiteAddress'].every(op=>service.operations.includes(op)) && <OutpostsSites key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
+   {service.model==='detective' && ['CreateMembers','ListMembers','DeleteMembers'].every(op=>service.operations.includes(op)) && <DetectiveMembers key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='apprunner'&&appRunnerOperations.every(op=>service.operations.includes(op))&&
     <AppRunnerServices key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='sagemaker' && (()=>{const project=service.resources.find(r=>r.kind==='project'),domain=service.resources.find(r=>r.kind==='domain');

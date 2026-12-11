@@ -9834,3 +9834,49 @@ REQUIRED_SOURCE_SCOPES['DataPipelineCopyRun'] = {
     'tools/console/src/datapipeline.mjs',
     'tools/console/test/datapipeline.test.mjs',
 }
+
+BASE_MODELS.add('DetectiveMembership')
+BASE_INVARIANTS['DetectiveMembership'] = {
+    'TypeOK',
+    'MembersNeedGraph',
+    'QuotaHeld',
+    'InvitedIsInLedger',
+    'AdministratorIsNoMember',
+    'DeniedFrame',
+    'StorageFailureFrame',
+    'RegionFrame',
+    'RepeatedCreateFrame',
+    'KeptMember',
+}
+REQUIRED_MUTANTS['DetectiveMembership'] = {
+    'KeepMembersOfDeletedGraph',
+    'DropMemberQuota',
+    'InviteUnverifiedAccount',
+    'InviteAdministrator',
+    'CreateWithoutPermission',
+    'CreateAfterStorageFailure',
+    'InviteWithoutPermission',
+    'InviteAfterStorageFailure',
+    'RemoveWithoutPermission',
+    'RemoveAfterStorageFailure',
+    'DeleteWithoutPermission',
+    'DeleteAfterStorageFailure',
+    'DeleteThroughOtherRegion',
+    'InviteThroughOtherRegion',
+    'RepeatedCreateClearsMembers',
+    'ReverifyStoredMember',
+    'StoreUnknownStatus',
+}
+REQUIRED_SOURCE_SCOPES['DetectiveMembership'] = {
+    'internal/aws/catalog/detective_members.go',
+    'internal/aws/catalog/detective_members_test.go',
+    'internal/aws/catalog/services_security.go',
+    'internal/aws/catalog/services_security_test.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/detective.json',
+    'test/e2e/catalog_fixtures/detective.json',
+    'test/e2e/detective_members.py',
+    'formal/DetectiveMembership.tla',
+    'formal/DetectiveMembership.cfg',
+}

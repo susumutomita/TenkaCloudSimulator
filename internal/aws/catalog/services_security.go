@@ -175,16 +175,22 @@ var detective = &Service{
 			Generate: map[string]any{"GraphArn": "$arn", "CreatedTime": "$now"}},
 	},
 	Ops: []Op{
-		{Name: "CreateGraph", Kind: Create, Resource: "graph"},
-		{Name: "ListGraphs", Kind: List, Resource: "graph"},
+		{Name: "CreateGraph", Kind: Create, Resource: "graph", Check: detectiveCheckTags, Handle: detectiveCreateGraph},
+		{Name: "ListGraphs", Kind: List, Resource: "graph", ListRequiresWildcard: true},
 		{Name: "DeleteGraph", Kind: Delete, Resource: "graph", Lookup: "GraphArn"},
-		{Name: "TagResource", Kind: Tag, Lookup: "ResourceArn"},
+		{Name: "CreateMembers", Kind: Native, Check: detectiveCheckCreateMembers, Handle: detectiveCreateMembers},
+		{Name: "GetMembers", Kind: Native, Handle: detectiveGetMembers},
+		{Name: "ListMembers", Kind: Native, Handle: detectiveListMembers},
+		{Name: "DeleteMembers", Kind: Native, Handle: detectiveDeleteMembers},
+		{Name: "TagResource", Kind: Tag, Lookup: "ResourceArn", Check: detectiveCheckTags},
 		{Name: "UntagResource", Kind: Untag, Lookup: "ResourceArn"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "ResourceArn"},
 	},
 	Bounds: []string{
-		"A behavior graph is configuration metadata: no data source is ingested and no investigation, indicator or finding is produced. A second graph in the same Region is refused.",
-		"Members, invitations, datasource packages, investigations and organization APIs return UnknownOperationException with HTTP 501.",
+		"One behavior graph per Region, owned by the simulator account as its administrator account. CreateGraph on a Region that already has a graph returns the ARN of that graph and changes nothing, tags included, as the operation documents. No data source is ingested, no data table is built and no finding, entity profile, investigation or indicator is produced. DeleteGraph deletes the graph and its members at once. CreateGraph and TagResource accept only tag keys of the official pattern ^(?!aws:)[a-zA-Z+-=._:/]+$; UntagResource removes any stored key, so a key stored by an earlier release can still be removed.",
+		"CreateMembers verifies each account against the local AWS Organizations account ledger of the same simulator, the only other accounts the process knows: an account whose identifier and email address (compared without regard to case) match a ledger account is stored as INVITED with InvitedTime, any other as VERIFICATION_FAILED without InvitedTime. Verification is immediate, so VERIFICATION_IN_PROGRESS is never reported. The simulator sends no email: CreateMembers requires DisableEmailNotification true and refuses Message, both with ValidationException. An email address must follow the official pattern and hold no ASCII control character. An account that is already a member, a repeated account in one request and the administrator account are returned in UnprocessedAccounts and change nothing; the Reason texts are the simulator's own, because the documentation gives none.",
+		"A behavior graph holds at most 1,200 member accounts, the documented quota, counting every stored member; a request that would pass it is refused whole with ServiceQuotaExceededException (HTTP 402). GetMembers and DeleteMembers report accounts that are not members, and the administrator account, in UnprocessedAccounts; DeleteMembers leaves AccountIds out when it removed none. ListMembers returns members in invitation order, at most MaxResults per page and 200 without it (the documented maximum; the default is the simulator's choice), with a NextToken bound to the operation, Region and graph. Members report no DisabledReason, data source package state or volume usage.",
+		"The process hosts only the administrator account, so no member can answer an invitation: a member stays INVITED or VERIFICATION_FAILED until DeleteMembers or DeleteGraph removes it, and ENABLED and ACCEPTED_BUT_DISABLED are never reported. AcceptInvitation, RejectInvitation, DisassociateMembership, ListInvitations and StartMonitoringMember return UnknownOperationException with HTTP 501, as do the data source package, investigation, indicator and organization operations (19 of the 29 operations of the pinned model). CreateGraph and ListGraphs are authorized on \"*\", a CreateGraph that carries Tags also as detective:TagResource on the graph it would create, and every other operation on the graph ARN, before anything is read.",
 	},
 }
 

@@ -220,6 +220,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == "detective" {
+			if _, err := db.Exec(detectiveSchema); err != nil {
+				return nil, err
+			}
+		}
 		if spec.Model == reModel {
 			if _, err := db.Exec(reDefaultsSchema); err != nil {
 				return nil, err
