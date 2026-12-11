@@ -9,6 +9,8 @@ import AccountProfile from './account-profile.jsx';
 import RamSharing from './ram-sharing.jsx';
 import LicenseAssociations from './license-associations.jsx';
 import ArtifactDocuments from './artifact-documents.jsx';
+import AuditManager from './auditmanager.jsx';
+import {auditManagerAvailable} from './auditmanager.mjs';
 import B2BIJobs from './b2bi-jobs.jsx';
 import DataSyncTransfers from './datasync-transfers.jsx';
 import MacieJobs from './macie-jobs.jsx';
@@ -977,6 +979,7 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
         return ()=>{endCatalogWrite(owner);if(alive.current)setBusy(false)}}}/>}
    {dataExchangeAvailable(service) && <DataExchangeAssets key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='b2bi' && ['StartTransformerJob','GetTransformerJob'].every(op=>service.operations.includes(op)) && <B2BIJobs key={region} region={region} request={request}/>}
+   {auditManagerAvailable(service) && <AuditManager key={region} region={region} request={request}/>}
    {service.model==='managedblockchain' && fabricOperations.every(op=>service.operations.includes(op)) && <ManagedBlockchainFabric key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='dlm' && <DlmSchedules key={region} region={region} request={request}/>}
    {service.model==='autoscaling' && autoScalingGroupOperations.every(op=>service.operations.includes(op)) && <AutoScalingGroups key={region} region={region} request={request}/>}

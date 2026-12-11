@@ -249,6 +249,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	catalogConfig.DataPipelineRole = aws.DataPipelineRole
 	catalogConfig.DataPipelineCopy = aws.DataPipelineCopy
 	catalogConfig.AppFlowTransfer = aws.AppFlowTransfer
+	catalogConfig.AuditManagerS3 = aws.LocalB2BIObjects()
 	catalogConfig.CostExplorerMicrosPerByteDay = options.CostExplorerMicrosPerByteDay
 	catalogConfig.SavingsPlans = options.SavingsPlans
 	catalogConfig.LaunchWizard = options.LaunchWizard

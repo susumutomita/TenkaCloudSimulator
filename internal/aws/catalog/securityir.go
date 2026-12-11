@@ -161,7 +161,7 @@ func (b *binding) errorMembers(code string, f *fault) map[string]any {
 	if b.spec.Model == latticeModel && shape != nil {
 		return latticeErrorMembers(shape, f)
 	}
-	if b.spec.Model != "security-ir" && b.spec.Model != "outposts" && b.spec.Model != erModel && b.spec.Model != "dataexchange" && b.spec.Model != pcModel && b.spec.Model != pcDataModel && b.spec.Model != evsModel && b.spec.Model != "notifications" || shape == nil {
+	if b.spec.Model != "security-ir" && b.spec.Model != "outposts" && b.spec.Model != erModel && b.spec.Model != "dataexchange" && b.spec.Model != amModel && b.spec.Model != pcModel && b.spec.Model != pcDataModel && b.spec.Model != evsModel && b.spec.Model != "notifications" || shape == nil {
 		return nil
 	}
 	out := map[string]any{}
