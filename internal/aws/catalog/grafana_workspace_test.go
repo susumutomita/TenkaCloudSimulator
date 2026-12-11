@@ -189,7 +189,7 @@ func TestGrafanaPermissionsWireShapeAndInstructionOutcomes(t *testing.T) {
 	}
 	// A second role, and a revoke of a role that is not held, are reported per instruction with HTTP 200.
 	problems := g.grant("us-east-1", id, grafanaInstruction("ADD", "EDITOR", grafanaUser(4), grafanaUser(1)), grafanaInstruction("REVOKE", "ADMIN", grafanaUser(2)),
-		grafanaInstruction("REVOKE", "EDITOR", grafanaUser(9)), grafanaInstruction("REVOKE", "VIEWER", grafanaUser(3), grafanaUser(3)))
+		grafanaInstruction("REVOKE", "EDITOR", grafanaUser(9)), grafanaInstruction("REVOKE", "VIEWER", grafanaUser(3), grafanaUser(9)))
 	if len(problems) != 4 || g.snapshot() != before {
 		t.Fatalf("failed instructions change nothing, not even for their valid users: %v\n%s", problems, g.snapshot())
 	}
@@ -222,6 +222,13 @@ func TestGrafanaPermissionsWireShapeAndInstructionOutcomes(t *testing.T) {
 	}
 	if got := g.permissions("us-east-1", id, "groupId="+shared); len(got) != 1 || got[0] != "ADMIN SSO_GROUP "+shared {
 		t.Fatalf("group entry %v", got)
+	}
+	// A user named twice in one revoke is revoked once, as a repeated add adds once.
+	if problems := g.grant("us-east-1", id, grafanaInstruction("REVOKE", "VIEWER", grafanaUser(3), grafanaUser(3))); len(problems) != 0 {
+		t.Fatalf("a repeated revoke %v", problems)
+	}
+	if got := g.permissions("us-east-1", id, "userId="+str(grafanaUser(3)["id"])); len(got) != 0 {
+		t.Fatalf("user 3 after a repeated revoke %v", got)
 	}
 }
 
@@ -432,6 +439,9 @@ func TestGrafanaConfigurationIsStoredAsSentAndValidated(t *testing.T) {
 	}
 	g.refused("a missing configuration", before, g.call("us-east-1", "PUT", path, map[string]any{"grafanaVersion": "12.4"}), 400, "ValidationException")
 	g.refused("an oversized configuration", before, g.call("us-east-1", "PUT", path, map[string]any{"configuration": `{"plugins":{}` + strings.Repeat(" ", 65536) + `}`}), 400, "ValidationException")
+	// The model allows 65536 characters, but the workspace record holding the
+	// configuration must fit the simulator's 64 KiB metadata limit.
+	g.refused("a configuration of the model's maximum length", before, g.call("us-east-1", "PUT", path, map[string]any{"configuration": `{"plugins":{}` + strings.Repeat(" ", 65536-15) + `}`}), 400, "ValidationException")
 	g.refused("a missing workspace", before, g.call("us-east-1", "PUT", "/workspaces/g-0123456789/configuration", map[string]any{"configuration": "{}"}), 404, "ResourceNotFoundException")
 	g.refused("a missing workspace read", before, g.call("us-east-1", "GET", "/workspaces/g-0123456789/configuration", nil), 404, "ResourceNotFoundException")
 	// CreateWorkspace stores a configuration the same way.

@@ -303,6 +303,8 @@ func (q *request) grafanaInstruction(tx *sql.Tx, arn string, instruction map[str
 			}
 		}
 		switch {
+		case action == "REVOKE" && seen:
+			// A user named twice is revoked once, as a repeated ADD adds once.
 		case action == "REVOKE" && current != role:
 			return 404, key[0] + " " + key[1] + " does not have the " + role + " role in this workspace.", nil
 		case action == "REVOKE":
