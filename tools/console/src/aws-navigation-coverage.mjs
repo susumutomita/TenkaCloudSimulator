@@ -185,7 +185,7 @@ export const AWS_NAVIGATION_LIMITS = Object.freeze([
   limitation('timestream-write', 'DescribeEndpoints', 'reference-only'),
   limitation('timestream-query', 'DescribeEndpoints', 'reference-only'),
   limitation('athena', 'StartQueryExecution', 'not-selected'),
-  limitation('cloudtrail', 'StartLogging', 'not-selected'),
+  limitation('cloudtrail', 'PutEventSelectors', 'not-selected'),
   limitation('ecr', 'InitiateLayerUpload', 'not-selected'),
   limitation('emr', 'AddInstanceFleet', 'not-selected'),
   limitation('emr-serverless', 'StartJobRun', 'not-selected'),
