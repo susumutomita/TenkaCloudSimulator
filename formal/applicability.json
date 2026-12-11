@@ -11,28 +11,28 @@
     },
     {
       "path": "README.md",
-      "sha256": "999b3eac05fd04f8f9b14ce071c4154438ce31cf25330d2ae9b410494f319bb8",
+      "sha256": "00345f6be9a2966fae36aa6ef7ffdf49b54c20251b444767cc5cdb68b77e4113",
       "disposition": "documentation",
       "reason": "Adds one bullet for AWS Transfer Family users and accesses that links the operations page.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "faa42f125d44620908515b280b5a4df379b362a4c085efef92abcf737c6d09f3",
+      "sha256": "9b54a6678e5dd32b0187ae5ec3be423e402a4f2c1c7ee1f37ca04def3da0bccd",
       "disposition": "documentation",
       "reason": "Regenerated service table: the AWS Transfer Family row lists the twelve new operations and the rewritten bounds.",
       "models": []
     },
     {
       "path": "docs/aws-transfer-family.md",
-      "sha256": "1b767ba30225134ef135bfc2bd0eeed0a2de66cb76b0f68204fcef04b8e3df8c",
+      "sha256": "3f4d129339cf4325634833bf8004d57e3fdaaa7fba52920c6b6f61da1eb7afcd",
       "disposition": "documentation",
       "reason": "New page: operations, IAM actions, rules with their sources, limits, what is not implemented and how it was verified.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "3cf88365e8e685b9a33da1660c9e23e02a881693daffda1a2298b4f82254c8f9",
+      "sha256": "18f97293aef349165b18ca043eb769fe89a48a83928d678e3f0530e508c1c76f",
       "disposition": "documentation",
       "reason": "Adds one Japanese paragraph on Transfer Family users and accesses and what stays refused.",
       "models": []
@@ -83,7 +83,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "9994b10d73267999cf88acd2ca322247bccdefc5bc26c67f039da21e7738f657",
+      "sha256": "b4b255d0376dcd4f6d2022a7977d15b2553213914bc60f192a3a255cf62199cb",
       "disposition": "formal-infrastructure",
       "reason": "Registers TransferServerPrincipals with its properties, limits, source scope and 17 mutants; no other entry changes.",
       "models": []
@@ -1882,7 +1882,7 @@
     },
     {
       "path": "internal/aws/catalog/services_migration.go",
-      "sha256": "18003e609e78680df899612f07768558abd39efdd3cdeb942e6f44a042af7cf3",
+      "sha256": "bf7581b976e4f8784fc0aa2d3e507b754347206a051b0ad53e3a865d2f8f14e1",
       "disposition": "modeled",
       "reason": "Binds the Transfer Family user and access operations, declares their kinds below a cascading server and rewrites the bounds; Migration Hub and the other services in the file are unchanged. Implements, tests, generates or exercises the Transfer Family user, SSH public key and access operations that TransferServerPrincipals abstracts (refusal frames, Region isolation, stored user count, quotas, provider match and cascade on server deletion). The other bound models cover code this change does not alter; their properties are unaffected.",
       "models": [
@@ -1979,7 +1979,7 @@
     },
     {
       "path": "internal/aws/catalog/transfer_principals.go",
-      "sha256": "c18f3c11e6d3478298447ec73d4dbc9642b2dc577a4f943c74b576f07d978eab",
+      "sha256": "b84d7590b7db1882a27804f6ef9661d8d176cad286cd020483f04a90733f9568",
       "disposition": "modeled",
       "reason": "Implements, tests, generates or exercises the Transfer Family user, SSH public key and access operations that TransferServerPrincipals abstracts (refusal frames, Region isolation, stored user count, quotas, provider match and cascade on server deletion).",
       "models": [
@@ -2001,7 +2001,7 @@
     },
     {
       "path": "internal/aws/catalog/transfer_principals_test.go",
-      "sha256": "dd951ec84023776e58cab749b115df1d4749cb8ecd98ca2ec74f8a455f4fc31c",
+      "sha256": "c69d87c068f42abdd945ab45f1bf991fabf3a2ef3fbe0af419736b0d8c89409a",
       "disposition": "modeled",
       "reason": "Implements, tests, generates or exercises the Transfer Family user, SSH public key and access operations that TransferServerPrincipals abstracts (refusal frames, Region isolation, stored user count, quotas, provider match and cascade on server deletion).",
       "models": [
@@ -2284,7 +2284,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/transfer.json",
-      "sha256": "1fc28a52c1d265ade35651bce77ea6c6b1d0b638c1c7655fbca26088523084d5",
+      "sha256": "1ef269679bc6c92765df76b91133c4a6b2f9d3390004a1e31e75f5fe37970c89",
       "disposition": "presentation",
       "reason": "Regenerated AWS Transfer Family API reference with the twelve user and access operations, the new bounds and the 400/403 AccessDeniedException descriptions.",
       "models": []

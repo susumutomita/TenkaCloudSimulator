@@ -219,7 +219,7 @@ func TestTransferUserKeysAndTagsRoundTripOverTheWire(t *testing.T) {
 		t.Fatalf("tags %v", tags)
 	}
 	expect(t, h.tf("UntagResource", map[string]any{"Arn": arn, "TagKeys": []any{"k"}}), 200, "")
-	if user = h.tf("DescribeUser", map[string]any{"ServerId": server, "UserName": "alice"}).body["User"].(map[string]any); user["Tags"] != nil {
+	if user = h.tf("DescribeUser", map[string]any{"ServerId": server, "UserName": "alice"}).body["User"].(map[string]any); len(user["Tags"].([]any)) != 0 {
 		t.Fatalf("an untagged user reports tags %v", user)
 	}
 
@@ -256,6 +256,9 @@ func TestTransferUserRefusalsChangeNothing(t *testing.T) {
 	point := append([]byte{4}, make([]byte, 64)...)
 	badKeys := map[string]string{
 		"type only":               "ssh-ed25519",
+		"type and a blank":        "ssh-ed25519 ",
+		"blob with a lone char":   "ssh-ed25519 AAAAA",
+		"blob under four bytes":   "ssh-ed25519 AAA=",
 		"unsupported type":        "ssh-dss " + transferWire([]byte("ssh-dss"), []byte{1}),
 		"not base64":              "ssh-ed25519 AAA*",
 		"blob names another type": "ssh-ed25519 " + transferWire([]byte("ssh-rsa"), make([]byte, 32)),
@@ -885,5 +888,69 @@ func TestTransferAccessDeniedStatusMatchesTheServedReference(t *testing.T) {
 	slices.Sort(modeled)
 	if strings.Join(modeled, ",") != "CreateServer,CreateWorkflow,DeleteServer,DeleteWorkflow,UpdateServer" || !strings.Contains(responses["403"].Description, "every other operation") {
 		t.Fatalf("modeled %v, 403: %s", modeled, responses["403"].Description)
+	}
+}
+
+// transferMappings builds n logical directory mappings, each with or without Type.
+func transferMappings(n int, typed bool) []any {
+	out := make([]any, n)
+	for i := range out {
+		mapping := map[string]any{"Entry": fmt.Sprintf("/%d", i), "Target": "/b"}
+		if typed {
+			mapping["Type"] = "DIRECTORY"
+		}
+		out[i] = mapping
+	}
+	return out
+}
+
+func TestTransferMappingLimitIsAppliedByItsOwnCheckForUsersAndAccesses(t *testing.T) {
+	h := newHarness(t, transferFamily)
+	server := h.tfServer(map[string]any{})
+	directory := h.tfDirectoryServer()
+	sid := "S-1-5-21-1111-2222"
+	expect(t, h.tf("CreateUser", map[string]any{"ServerId": server, "UserName": "bob", "Role": transferRole}), 200, "")
+	expect(t, h.tf("CreateAccess", map[string]any{"ServerId": directory, "ExternalId": sid, "Role": transferRole}), 200, "")
+	before := h.tfDump()
+	limited := func(name string, got reply) {
+		t.Helper()
+		expect(t, got, 400, "InvalidRequestException")
+		if message := str(got.body["Message"]); !strings.Contains(message, fmt.Sprintf("at most %d logical directory mappings", transferMaxMappings)) {
+			t.Fatalf("%s was not refused by the mapping limit: %s", name, got.raw)
+		}
+		if h.tfDump() != before {
+			t.Fatalf("%s changed state", name)
+		}
+	}
+	for _, typed := range []bool{true, false} {
+		over := transferMappings(transferMaxMappings+1, typed)
+		limited("CreateUser", h.tf("CreateUser", map[string]any{"ServerId": server, "UserName": "carol", "Role": transferRole, "HomeDirectoryType": "LOGICAL", "HomeDirectoryMappings": over}))
+		limited("UpdateUser", h.tf("UpdateUser", map[string]any{"ServerId": server, "UserName": "bob", "Role": transferRole, "HomeDirectoryType": "LOGICAL", "HomeDirectoryMappings": over}))
+		limited("CreateAccess", h.tf("CreateAccess", map[string]any{"ServerId": directory, "ExternalId": "S-1-5-21-3", "Role": transferRole, "HomeDirectoryType": "LOGICAL", "HomeDirectoryMappings": over}))
+		limited("UpdateAccess", h.tf("UpdateAccess", map[string]any{"ServerId": directory, "ExternalId": sid, "Role": transferRole, "HomeDirectoryType": "LOGICAL", "HomeDirectoryMappings": over}))
+	}
+	// The limit itself is accepted and stored for a user and an access.
+	full := transferMappings(transferMaxMappings, true)
+	expect(t, h.tf("CreateUser", map[string]any{"ServerId": server, "UserName": "carol", "Role": transferRole, "HomeDirectoryType": "LOGICAL", "HomeDirectoryMappings": full}), 200, "")
+	user := h.tf("DescribeUser", map[string]any{"ServerId": server, "UserName": "carol"})
+	expect(t, user, 200, "")
+	if got := len(user.body["User"].(map[string]any)["HomeDirectoryMappings"].([]any)); got != transferMaxMappings {
+		t.Fatalf("stored %d mappings", got)
+	}
+	expect(t, h.tf("UpdateAccess", map[string]any{"ServerId": directory, "ExternalId": sid, "HomeDirectoryType": "LOGICAL", "HomeDirectoryMappings": full}), 200, "")
+	access := h.tf("DescribeAccess", map[string]any{"ServerId": directory, "ExternalId": sid})
+	if got := len(access.body["Access"].(map[string]any)["HomeDirectoryMappings"].([]any)); got != transferMaxMappings {
+		t.Fatalf("stored %d access mappings", got)
+	}
+}
+
+func TestTransferDescribeUserReturnsAnEmptyTagListForAnUntaggedUser(t *testing.T) {
+	h := newHarness(t, transferFamily)
+	server := h.tfServer(map[string]any{})
+	expect(t, h.tf("CreateUser", map[string]any{"ServerId": server, "UserName": "bob", "Role": transferRole}), 200, "")
+	described := h.tf("DescribeUser", map[string]any{"ServerId": server, "UserName": "bob"})
+	expect(t, described, 200, "")
+	if !strings.Contains(string(described.raw), `"Tags":[]`) {
+		t.Fatalf("untagged user %s", described.raw)
 	}
 }

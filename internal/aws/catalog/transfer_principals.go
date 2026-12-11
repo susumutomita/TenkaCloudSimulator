@@ -23,7 +23,11 @@ const (
 	transferMaxUsers    = 10000
 	transferMaxKeys     = 50
 	transferMaxAccesses = 100
-	transferMaxMappings = 2000
+	// The quotas page allows 2,000 logical directory mappings per user, but
+	// the engine's 4,096-node request bound refuses about 1,022 typed
+	// mappings. The simulator therefore applies its own lower limit to users
+	// and accesses, small enough that a request over it reaches this check.
+	transferMaxMappings = 1000
 	// The API reference states no default page size; 100 is the simulator's.
 	transferDefaultPage = 100
 )
@@ -111,7 +115,7 @@ func transferPublicKey(body string) (string, error) {
 // transferSettings copies the supplied home, policy, POSIX and role members
 // into a stored user or access and applies the documented relations between
 // them to the result.
-func transferSettings(document, input map[string]any, user bool) error {
+func transferSettings(document, input map[string]any) error {
 	for _, member := range []string{"Role", "HomeDirectory", "HomeDirectoryType", "PosixProfile"} {
 		if value, ok := input[member]; ok {
 			document[member] = value
@@ -133,8 +137,8 @@ func transferSettings(document, input map[string]any, user bool) error {
 		}
 	}
 	if mappings, ok := input["HomeDirectoryMappings"].([]any); ok {
-		if user && len(mappings) > transferMaxMappings {
-			return invalid("A service-managed user has at most %d logical directory mappings.", transferMaxMappings)
+		if len(mappings) > transferMaxMappings {
+			return invalid("The simulator accepts at most %d logical directory mappings per user or access; the AWS quota for a service-managed user is 2,000.", transferMaxMappings)
 		}
 		filled := make([]any, 0, len(mappings))
 		for _, item := range mappings {
@@ -271,7 +275,7 @@ func transferPrincipals(q *request) (map[string]any, error) {
 	settings := map[string]any{}
 	if strings.HasPrefix(q.op.Name, "Create") {
 		// Relations that the request alone decides fail before authorization.
-		if err := transferSettings(settings, q.input, !access); err != nil {
+		if err := transferSettings(settings, q.input); err != nil {
 			return nil, err
 		}
 	}
@@ -369,7 +373,7 @@ func transferPrincipals(q *request) (map[string]any, error) {
 		case "DeleteAccess":
 			return deleteRow(tx, child)
 		case "UpdateUser", "UpdateAccess":
-			if err := transferSettings(child.Document, q.input, !access); err != nil {
+			if err := transferSettings(child.Document, q.input); err != nil {
 				return err
 			}
 		case "ImportSshPublicKey":
@@ -446,9 +450,9 @@ func (q *request) transferView(out map[string]any, access bool) (map[string]any,
 			if _, err := transferKeys(child); err != nil {
 				return err
 			}
-			if len(child.Tags) > 0 {
-				child.Document["Tags"] = q.renderTags("Tags", child.Tags)
-			}
+			// The DescribeUser API reference example shows an untagged user
+			// with an empty Tags list.
+			child.Document["Tags"] = q.renderTags("Tags", child.Tags)
 			out["User"] = child.Document
 			return nil
 		}

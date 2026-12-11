@@ -9,10 +9,10 @@ This page covers the user, SSH public key and access operations added for issue 
 - The official service model of the pinned botocore 1.41.6 (`transfer`, API version 2018-11-05): operations, members, constraints, errors and documentation strings.
 - Service authorization reference, "Actions, resources, and condition keys for AWS Transfer Family" (`https://docs.aws.amazon.com/service-authorization/latest/reference/list_transfer.html`) and `https://servicereference.us-east-1.amazonaws.com/v1/transfer/transfer.json`.
 - "AWS Transfer Family endpoints and quotas" (`https://docs.aws.amazon.com/general/latest/gr/transfer-service.html`).
-- API reference pages CreateUser, DeleteUser, CreateAccess, DeleteServer and "Common Error Types" (`https://docs.aws.amazon.com/transfer/latest/APIReference/`).
+- API reference pages CreateUser, DescribeUser, DeleteUser, CreateAccess, CreateServer, UpdateServer, DeleteServer, CreateWorkflow, DeleteWorkflow and "Common Error Types" (`https://docs.aws.amazon.com/transfer/latest/APIReference/`).
 - User guide page "Managing servers" (`https://docs.aws.amazon.com/transfer/latest/userguide/configuring-servers.html`).
 
-All were read on 2026-12-10. No request was sent to AWS; nothing here was observed on a real account.
+All were read on 2026-12-10; the CreateServer, UpdateServer, CreateWorkflow, DeleteWorkflow and DescribeUser pages on 2026-12-11. No request was sent to AWS; nothing here was observed on a real account.
 
 ## Operations
 
@@ -35,7 +35,7 @@ The resource of each action and the additional actions are the ones the service 
 
 Authorization happens on ARNs derived from the request, before any row is read, so a denied caller cannot learn whether a server, user or access exists. A refused request changes nothing. Every write reads the server and the user or access inside its own transaction.
 
-`AccessDeniedException` is answered with HTTP 403, the status of the "Common Error Types" page, on every operation whose model does not list the exception, which includes all twelve above. CreateServer, UpdateServer, DeleteServer, CreateWorkflow and DeleteWorkflow list it, the DeleteServer API reference page gives it HTTP 400, and the simulator answers 400 on those five. The pages of the other four were not read; 400 for them is inferred from the same modeled exception.
+`AccessDeniedException` is answered with HTTP 403, the status of the "Common Error Types" page, on every operation whose model does not list the exception, which includes all twelve above. CreateServer, UpdateServer, DeleteServer, CreateWorkflow and DeleteWorkflow list it, their API reference pages give it HTTP 400, and the simulator answers 400 on those five; the served API reference says the same.
 
 `ResourceNotFoundException` and `ResourceExistsException` carry the modeled `Resource` and `ResourceType` members (`Server`, `User`, `Access`, `SshPublicKey`). The `ResourceType` values and all message texts are the simulator's; AWS's values were not verified.
 
@@ -60,6 +60,8 @@ Authorization happens on ARNs derived from the request, before any row is read, 
 | `UserCount` of a server is the number of its users. | Model, DescribedServer. |
 | Users can be tagged, untagged and listed by ARN; an access has no ARN and no tags. | Service authorization reference resource types. |
 
+DescribeUser returns `Tags` as an empty list for an untagged user, as the DescribeUser API reference example shows.
+
 Documented defaults that are not reported because no source states them: `HomeDirectoryType` and `HomeDirectory` are returned only when the caller set them.
 
 ## Limits
@@ -68,13 +70,14 @@ Documented defaults that are not reported because no source states them: `HomeDi
 | --- | --- | --- |
 | Service-managed users per server | 10,000 | Quotas page. |
 | SSH keys per service-managed user | 50 | Quotas page. The model's `SshPublicKeys` output list says at most 5; the simulator follows the quotas page. |
-| Logical directory mappings per user | 2,000 | Quotas page ("per Service Managed user"); not applied to accesses, where the model's 50,000 applies. |
+| Logical directory mappings per user or access | 1,000 | Simulator limit. The quotas page allows 2,000 per service-managed user (the model allows 50,000 for an access), but the simulator's 4,096-node request bound cannot carry that many: a request with more than 1,000 mappings is refused by this limit, before the node bound. |
 | Accesses per server | 100 | Quotas page ("Maximum number of AD Groups for access"). |
 | Default page size of ListUsers and ListAccesses | 100 | Simulator choice; the reference states none. |
-| Stored size of one user or access | 64 KiB | Simulator limit. The documented 2,100,000-byte mapping document does not fit. |
+| Stored size of one user or access | 64 KiB | Simulator limit, answered with InvalidRequestException. The documented 2,100,000-byte mapping document does not fit; long mapping paths fill it before 1,000 mappings, and about 42 RSA-4096 keys fill it before the 50-key quota. |
+| Decoded request nodes | 4,096 | Simulator limit of the engine for every service, answered with InvalidRequestException. 1,000 typed mappings fit, but the same request with many tags or secondary group IDs as well can exceed it. |
 | Request body | 256 KiB | Simulator limit. |
 
-A request over one of the four documented quotas is refused with InvalidRequestException. The error AWS returns was not verified. Each quota is counted inside the write transaction. The quotas are adjustable in AWS; the simulator has no quota increase.
+A request over one of the three documented quotas or the mapping limit is refused with InvalidRequestException. The error AWS returns was not verified. Each quota is counted inside the write transaction. The quotas are adjustable in AWS; the simulator has no quota increase.
 
 Lists return creation order. A `NextToken` is bound to its operation, server and Region; any other token is InvalidNextTokenException.
 
@@ -92,12 +95,17 @@ Every official operation without a binding answers HTTP 501 `UnknownOperationExc
 - StartFileTransfer, ListFileTransferResults, StartDirectoryListing, StartRemoteDelete, StartRemoteMove and TestConnection. A connector never becomes `ACTIVE` and no transfer record exists.
 - TestIdentityProvider, ImportHostKey, DescribeHostKey, ListHostKeys, UpdateHostKey, DeleteHostKey, the certificate, agreement, web app, security policy and workflow execution operations.
 
-Also not done: the workflow, profile, connector and server operations check neither `iam:PassRole` nor `transfer:TagResource` on create; roles, session policies, home directories, POSIX profiles and group SIDs are stored and never evaluated or resolved; changing a server's identity provider type does not touch its users or accesses.
+Also not done: the workflow, profile, connector and server operations check neither `iam:PassRole` nor `transfer:TagResource` on create; roles, session policies, home directories, POSIX profiles and group SIDs are stored and never evaluated or resolved; changing a server's identity provider type does not touch its users or accesses, so after UpdateServer a server can hold users under `AWS_DIRECTORY_SERVICE` or accesses under `SERVICE_MANAGED`, and further users or accesses follow the new type.
+
+Known limits of this change:
+
+- `UserCount` is stored on the server row, so every CreateUser and DeleteUser rewrites it. A concurrent UpdateServer, TagResource or DeleteServer on the same server can then fail with ConflictException or InvalidRequestException ("The resource changed concurrently"); a retry succeeds. No request answers 5xx and nothing is written partly.
+- Tag keys starting with `aws:` are accepted on CreateUser and TagResource. The model gives `TagKey` no pattern, and whether AWS refuses such keys for Transfer Family was not verified.
 
 ## Verification
 
 - Go: `go test -race -count=1 -run 'TestTransfer' ./internal/aws/catalog/`.
 - Catalog fixture through boto3 and the built binary: `test/e2e/catalog_fixtures/transfer.json`, run by `test/e2e/aws_catalog_fixtures.py transfer` (part of `make e2e` through `test/e2e/check.py`).
 - `test/e2e/transfer_users.py` drives users, keys, accesses, paging, a restart, a second team and the 501 refusals through boto3. No CI step runs it; it is run by hand.
-- Console: the catalog's Users and Accesses tabs list, show, create, edit and delete through the same twelve operations, per server, and the server detail page lists the server's users and accesses read-only, following every NextToken (`tools/console/test/transfer-principals.test.mjs`). Checked by hand in Chromium at 1440x960 and 390x844 against the built binary: both lists with 120 users, a user detail page and a user created through the form. The edit and delete forms were not driven in a browser. SSH public keys have no console form; use an SDK.
+- Console: the catalog's Users and Accesses tabs list, show, create, edit and delete through ten of the twelve operations (all but ImportSshPublicKey and DeleteSshPublicKey), per server, and the server detail page lists the server's users and accesses read-only, following every NextToken (`tools/console/test/transfer-principals.test.mjs`). Checked by hand in Chromium at 1440x960 and 390x844 against the built binary: both lists with 120 users, a user detail page and a user created through the form. The edit and delete forms were not driven in a browser. SSH public keys have no console form; use an SDK.
 - Finite model `formal/TransferServerPrincipals.tla` with 17 mutants. It is bounded model checking of an abstraction, not a proof of the Go code.
