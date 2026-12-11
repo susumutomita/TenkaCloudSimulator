@@ -14,6 +14,10 @@ import SimpleWorkflow from './swf-workflows.jsx';
 import ConfigRecording from './config-recording.jsx';
 import {configPanel} from './config-recording.mjs';
 const swfOperations=['ListDomains','ListOpenWorkflowExecutions','ListClosedWorkflowExecutions','GetWorkflowExecutionHistory','RegisterDomain','StartWorkflowExecution','TerminateWorkflowExecution'];
+import LightsailRecords from './lightsail-records.jsx';
+import EmrClusters from './emr-clusters.jsx';
+import {emrOperations} from './emr-clusters.mjs';
+import DataPipelinePanel from './datapipeline.jsx';
 import ResourceSearch from './resource-explorer-search.jsx';
 import MQBrokers from './mq-brokers.jsx';
 import CloudSearchIndex from './cloudsearch-domain.jsx';
@@ -32,6 +36,7 @@ import {dsqlPanelOperations} from './dsql-cluster.mjs';
 import PCSCluster from './pcs-cluster.jsx';
 import {pcsPanelOperations} from './pcs-cluster.mjs';
 import DlmSchedules from './dlm-schedules.jsx';
+import GlueJobRuns from './glue-job-runs.jsx';
 import ImageBuilderBuilds from './imagebuilder-builds.jsx';
 import {imageBuilderService} from './imagebuilder-builds.mjs';
 import EntityResolution from './entity-resolution.jsx';
@@ -918,6 +923,7 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
    {service.model==='b2bi' && ['StartTransformerJob','GetTransformerJob'].every(op=>service.operations.includes(op)) && <B2BIJobs key={region} region={region} request={request}/>}
    {service.model==='managedblockchain' && fabricOperations.every(op=>service.operations.includes(op)) && <ManagedBlockchainFabric key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='dlm' && <DlmSchedules key={region} region={region} request={request}/>}
+   {service.model==='glue' && ['StartJobRun','GetJobRun','GetJobRuns'].every(op=>service.operations.includes(op)) && <GlueJobRuns key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='outposts' && ['GetSiteAddress','UpdateSiteAddress'].every(op=>service.operations.includes(op)) && <OutpostsSites key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='apprunner'&&appRunnerOperations.every(op=>service.operations.includes(op))&&
     <AppRunnerServices key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
@@ -929,6 +935,7 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
    {service.model==='ssm-incidents' && ['ListIncidentRecords','GetIncidentRecord','ListTimelineEvents','ListRelatedItems','ListReplicationSets','GetReplicationSet'].every(op=>service.operations.includes(op)) && <IncidentManager key={region} region={region} request={request}/>}
    {service.model==='xray' && ['GetTraceSummaries','BatchGetTraces'].every(op=>service.operations.includes(op)) && <XRayTraces key={region} region={region} request={request}/>}
    {service.model==='cloudsearch' && ['DefineIndexField','DescribeIndexFields','DeleteIndexField','IndexDocuments','DescribeDomains'].every(op=>service.operations.includes(op)) && <CloudSearchIndex key={region} region={region} request={request}/>}
+   {service.model==='emr' && emrOperations.every(op=>service.operations.includes(op)) && <EmrClusters key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='shield' && ['GetSubscriptionState','DescribeSubscription','ListProtections'].every(op=>service.operations.includes(op)) && <ShieldSubscription key={region} region={region} request={request}/>}
    {service.model==='events' && service.operations.includes('PutEvents') && <EventDeliveries key={region} region={region} request={request}/>}
    {/* Bounds stay complete but collapsed, so they do not push the list down. */}
@@ -946,8 +953,10 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
     service.model==='swf' && swfOperations.every(op=>service.operations.includes(op)) ?
     <SimpleWorkflow key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> :
     service.model==='polly' && ['PutLexicon','GetLexicon','ListLexicons','DeleteLexicon'].every(op=>service.operations.includes(op)) ?
-    <PollyLexicons key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> : service.model==='mq' && service.operations.includes('ListBrokers') ?
-    <MQBrokers key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> : flinkPanel(service) ?
+    <PollyLexicons key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> : service.model==='lightsail' && ['GetDisks','GetStaticIps','CreateDisk','AllocateStaticIp'].every(op=>service.operations.includes(op)) ?
+    <LightsailRecords key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> : service.model==='mq' && service.operations.includes('ListBrokers') ?
+    <MQBrokers key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> : service.model==='datapipeline' && service.operations.includes('ListPipelines') ?
+    <DataPipelinePanel key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> : flinkPanel(service) ?
     <FlinkApplications key={region} region={region} request={request} t={t}/> : service.model!=='discovery'&&<>
    {appBlock&&crumbs()}
    {!named&&<Tabs activeTabId={resource.kind} onChange={e=>{if(!busy){setKind(e.detail.activeTabId);setParent('')}}} tabs={service.resources.map(r=>({id:r.kind,label:plural(kindName(r))}))}/>}

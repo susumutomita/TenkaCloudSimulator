@@ -811,6 +811,19 @@
     "UpdateDataSet",
     "UpdateRevision"
   ],
+  "datapipeline": [
+    "ActivatePipeline",
+    "CreatePipeline",
+    "DeactivatePipeline",
+    "DeletePipeline",
+    "DescribeObjects",
+    "DescribePipelines",
+    "GetPipelineDefinition",
+    "ListPipelines",
+    "PutPipelineDefinition",
+    "QueryObjects",
+    "ValidatePipelineDefinition"
+  ],
   "datazone": [
     "CreateDomain",
     "CreateProject",
@@ -1062,12 +1075,20 @@
     "UpdateEnvironment"
   ],
   "emr": [
+    "AddJobFlowSteps",
+    "CancelSteps",
     "CreateSecurityConfiguration",
     "DeleteSecurityConfiguration",
+    "DescribeCluster",
     "DescribeSecurityConfiguration",
+    "DescribeStep",
     "GetBlockPublicAccessConfiguration",
+    "ListClusters",
     "ListSecurityConfigurations",
-    "PutBlockPublicAccessConfiguration"
+    "ListSteps",
+    "PutBlockPublicAccessConfiguration",
+    "RunJobFlow",
+    "TerminateJobFlows"
   ],
   "emr-containers": [
     "CreateJobTemplate",
@@ -1304,12 +1325,15 @@
     "GetDatabase",
     "GetDatabases",
     "GetJob",
+    "GetJobRun",
+    "GetJobRuns",
     "GetJobs",
     "GetTable",
     "GetTables",
     "GetTags",
     "ListCrawlers",
     "ListJobs",
+    "StartJobRun",
     "TagResource",
     "UntagResource",
     "UpdateCrawler",
@@ -1684,6 +1708,18 @@
     "TagResource",
     "UntagResource",
     "UpdateLicenseConfiguration"
+  ],
+  "lightsail": [
+    "AllocateStaticIp",
+    "CreateDisk",
+    "DeleteDisk",
+    "GetDisk",
+    "GetDisks",
+    "GetStaticIp",
+    "GetStaticIps",
+    "ReleaseStaticIp",
+    "TagResource",
+    "UntagResource"
   ],
   "location": [
     "CreateGeofenceCollection",
