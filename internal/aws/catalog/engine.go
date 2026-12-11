@@ -527,6 +527,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == "athena" {
+			if _, err := db.Exec(athenaSchema); err != nil {
+				return nil, err
+			}
+		}
 		if spec.Model == "swf" {
 			if _, err := db.Exec(swfSchema); err != nil {
 				return nil, err
