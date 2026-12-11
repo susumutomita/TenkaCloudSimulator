@@ -39317,7 +39317,7 @@
       "format": "esm"
     },
     "src/payment-cryptography.jsx": {
-      "bytes": 10854,
+      "bytes": 11271,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -47367,7 +47367,7 @@
           "bytesInOutput": 1588
         },
         "src/payment-cryptography.jsx": {
-          "bytesInOutput": 9048
+          "bytesInOutput": 9238
         },
         "src/payment-cryptography.mjs": {
           "bytesInOutput": 2898
@@ -47664,7 +47664,7 @@
           "bytesInOutput": 10104
         }
       },
-      "bytes": 3744391
+      "bytes": 3744581
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

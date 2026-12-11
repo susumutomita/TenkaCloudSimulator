@@ -7,7 +7,9 @@ import (
 	"log"
 	"regexp"
 	"sort"
+	"strings"
 	"time"
+	"unicode"
 )
 
 // AWS Payment Cryptography keeps its keys, their tags and its aliases in
@@ -399,17 +401,32 @@ func pcAllows(modes map[string]bool, combinations [][]string) bool {
 	return false
 }
 
-// pcTags reads the Tags member and refuses a repeated tag key.
+// pcControl reports a control character, which no tag key or value may hold.
+func pcControl(text string) bool {
+	return strings.ContainsFunc(text, unicode.IsControl)
+}
+
+// pcTags reads the Tags member. It refuses a repeated tag key, a key with the
+// reserved aws: prefix and control characters in a key or value. The pinned
+// model gives tag keys and values no pattern; the reserved prefix is the rule
+// of "Tag naming limits and requirements" in the Tag Editor user guide.
 func pcTags(value any) (map[string]string, error) {
 	tags := map[string]string{}
 	items, _ := value.([]any)
 	for _, item := range items {
 		tag, _ := item.(map[string]any)
 		key, _ := tag["Key"].(string)
+		text, _ := tag["Value"].(string)
 		if _, repeated := tags[key]; repeated {
-			return nil, invalid("Tags names the tag key %s more than once.", key)
+			return nil, invalid("Tags names the tag key %q more than once.", key)
 		}
-		tags[key], _ = tag["Value"].(string)
+		if strings.HasPrefix(key, "aws:") {
+			return nil, invalid("Tag keys that begin with aws: are reserved for AWS.")
+		}
+		if pcControl(key) || pcControl(text) {
+			return nil, invalid("Tag keys and values cannot contain control characters.")
+		}
+		tags[key] = text
 	}
 	return tags, nil
 }
@@ -467,23 +484,30 @@ func pcCreateKey(q *request) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if len(tags) > pcTagQuota {
-		return nil, pcQuota("A key can have up to %d tags.", pcTagQuota)
+	id, err := newID("alnum:16", "")
+	if err != nil {
+		return nil, err
 	}
-	// The service authorization reference lists no resource type and no
-	// dependent action for CreateKey.
+	// The service authorization reference lists no resource type for
+	// CreateKey and authorizes it with payment-cryptography:CreateKey and
+	// payment-cryptography:TagResource. TagResource is checked on the new
+	// key when the request carries tags.
 	if err := q.authorize("*"); err != nil {
 		return nil, err
+	}
+	if len(tags) > 0 {
+		if err := q.authorizeAction(q.b.spec.IAMPrefix+":TagResource", q.pcKeyARN(id)); err != nil {
+			return nil, err
+		}
+	}
+	if len(tags) > pcTagQuota {
+		return nil, pcQuota("A key can have up to %d tags.", pcTagQuota)
 	}
 	material, err := pcNewMaterial(algorithm)
 	if err != nil {
 		return nil, err
 	}
 	kcv, err := pcKCV(algorithm, material)
-	if err != nil {
-		return nil, err
-	}
-	id, err := newID("alnum:16", "")
 	if err != nil {
 		return nil, err
 	}

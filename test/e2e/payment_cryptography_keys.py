@@ -101,6 +101,19 @@ def main():
             refused('AccessDeniedException', 400, clerk_control.list_keys)
             assert control.get_key(KeyIdentifier=dek['KeyArn'])['Key']['KeyState'] == 'CREATE_COMPLETE'
 
+            # CreateKey with Tags also needs TagResource; without tags it does not.
+            team.control('PUT', '/_simulator/v1/iam/principals/pc-maker/policy', {'Version': '2012-10-17', 'Statement': [
+                {'Effect': 'Allow', 'Action': ['payment-cryptography:CreateKey', 'payment-cryptography:DeleteKey'], 'Resource': '*'}]})
+            maker = team.client('payment-cryptography', team.control('POST', '/_simulator/v1/access', {'Principal': 'pc-maker'})['AccessToken'])
+            attributes = {'KeyUsage': 'TR31_M7_HMAC_KEY', 'KeyClass': 'SYMMETRIC_KEY', 'KeyAlgorithm': 'HMAC_SHA256', 'KeyModesOfUse': {'Generate': True}}
+            keys_before = len(control.list_keys()['Keys'])
+            refused('AccessDeniedException', 400, maker.create_key, Exportable=False, KeyAttributes=attributes, Tags=[{'Key': 'team', 'Value': 'a'}])
+            assert len(control.list_keys()['Keys']) == keys_before
+            made = maker.create_key(Exportable=False, KeyAttributes=attributes)['Key']
+            refused('AccessDeniedException', 400, maker.tag_resource, ResourceArn=made['KeyArn'], Tags=[{'Key': 'team', 'Value': 'a'}])
+            assert control.list_tags_for_resource(ResourceArn=made['KeyArn'])['Tags'] == []
+            maker.delete_key(KeyIdentifier=made['KeyArn'], DeleteKeyInDays=3)
+
             control.stop_key_usage(KeyIdentifier=mac_key['KeyArn'])
             refused('ValidationException', 400, data.generate_mac, KeyIdentifier=mac_key['KeyArn'], MessageData=BLOCK_1,
                     GenerationAttributes={'Algorithm': 'CMAC'})
@@ -112,7 +125,8 @@ def main():
             team.start()
             control, data = team.client('payment-cryptography'), team.client('payment-cryptography-data')
             assert {k['KeyArn']: (k['KeyState'], k['Enabled']) for k in control.list_keys()['Keys']} == {
-                dek['KeyArn']: ('CREATE_COMPLETE', True), mac_key['KeyArn']: ('CREATE_COMPLETE', False), cvk['KeyArn']: ('DELETE_PENDING', False)}
+                dek['KeyArn']: ('CREATE_COMPLETE', True), mac_key['KeyArn']: ('CREATE_COMPLETE', False), cvk['KeyArn']: ('DELETE_PENDING', False),
+                made['KeyArn']: ('DELETE_PENDING', False)}
             assert data.decrypt_data(KeyIdentifier='alias/e2e-dek', CipherText=cbc['CipherText'],
                                      DecryptionAttributes={'Symmetric': {'Mode': 'CBC'}})['PlainText'] == BLOCK_1 + BLOCK_2
             control.start_key_usage(KeyIdentifier=mac_key['KeyArn'])

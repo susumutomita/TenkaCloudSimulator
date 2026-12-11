@@ -48,15 +48,16 @@ function useList(request, region, operation, member, onPending) {
     setNotice('');setError('');
     try {
       await call(request, region, name, input, controller.signal);
-      if(active.current!==controller) return;
+      if(active.current!==controller) return false;
       setNotice(done);
     } catch(failure) {
       if(active.current!==controller) return;
       setError(failure.message);end(controller);
-      return;
+      return false;
     }
     end(controller);
     await load(pager.index, pager, true);
+    return true;
   }
   useEffect(()=>{load(0,newPager());return ()=>{if(active.current){active.current.abort();active.current=null;onPending(false);}};},[]);
   return {rows,pager,error,notice,busy,load,write};
@@ -85,8 +86,13 @@ export default function PaymentCryptography({region,request,onPending}) {
   const labels = {StopKeyUsage:t('Stop key usage','キーの使用を停止'),StartKeyUsage:t('Start key usage','キーの使用を開始'),
     DeleteKey:t('Schedule deletion in 7 days','7 日後の削除を予約'),RestoreKey:t('Cancel deletion','削除を取り消す')};
   const option = p => ({value:p.id,label:t(p.en,p.ja)});
+  // A key state change can change what the aliases report (an alias of a
+  // deleted key is unassigned), so the alias page is read again after it.
+  async function changeKey(action, input, done) {
+    if(await keys.write(action, input, done)) await aliases.load(aliases.pager.index);
+  }
   return <SpaceBetween size="l">
-    <Container header={<Header variant="h2" counter={'('+rows.length+')'} actions={<Paging list={keys} t={t}/>}
+    <Container header={<Header variant="h2" counter={t('(page ','(ページ ')+(keys.pager.index+1)+': '+rows.length+')'} actions={<Paging list={keys} t={t}/>}
       description={t('Keys are generated locally and stored in the simulator database. This is not a hardware security module and gives no PCI assurance.','キーはローカルで生成され、シミュレーターのデータベースに保存されます。ハードウェアセキュリティモジュールではなく、PCI の保証もありません。')}>{t('Keys','キー')}</Header>}>
       <SpaceBetween size="m">
         {keys.error&&<Alert type="error">{keys.error}</Alert>}
@@ -102,7 +108,7 @@ export default function PaymentCryptography({region,request,onPending}) {
             {id:'enabled',header:t('Enabled','有効'),minWidth:100,cell:row=>row.enabled?t('Yes','はい'):t('No','いいえ')},
             {id:'kcv',header:t('Key check value','キーチェック値'),minWidth:150,cell:row=>row.checkValue}]}/>
         <SpaceBetween direction="horizontal" size="xs">
-          {keyActions(current).map(action=><Button key={action} disabled={keys.busy} onClick={()=>keys.write(action,{KeyIdentifier:current.arn},labels[action]+': '+current.id)}>{labels[action]}</Button>)}
+          {keyActions(current).map(action=><Button key={action} disabled={keys.busy} onClick={()=>changeKey(action,{KeyIdentifier:current.arn},labels[action]+': '+current.id)}>{labels[action]}</Button>)}
           {!current&&<span>{t('Select a key to change its state.','状態を変更するキーを選択してください。')}</span>}
         </SpaceBetween>
         <FormField label={t('New key','新しいキー')} description={t('Symmetric keys only. The key material never leaves the simulator.','対称キーのみです。キーマテリアルがシミュレーターの外に出ることはありません。')}
@@ -111,7 +117,7 @@ export default function PaymentCryptography({region,request,onPending}) {
         </FormField>
       </SpaceBetween>
     </Container>
-    <Container header={<Header variant="h2" counter={'('+aliases.rows.length+')'} actions={<Paging list={aliases} t={t}/>}>{t('Aliases','エイリアス')}</Header>}>
+    <Container header={<Header variant="h2" counter={t('(page ','(ページ ')+(aliases.pager.index+1)+': '+aliases.rows.length+')'} actions={<Paging list={aliases} t={t}/>}>{t('Aliases','エイリアス')}</Header>}>
       <SpaceBetween size="m">
         {aliases.error&&<Alert type="error">{aliases.error}</Alert>}
         {aliases.notice&&<Alert type="success">{aliases.notice}</Alert>}

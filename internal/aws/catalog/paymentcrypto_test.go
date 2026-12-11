@@ -1035,7 +1035,7 @@ func TestPaymentCryptographyAuthorizationPerOperation(t *testing.T) {
 		resources []string
 	}{
 		{"CreateKey", func() reply {
-			return l.cp("CreateKey", map[string]any{"Exportable": true, "Tags": tags, "KeyAttributes": pcAttributes("TR31_M7_HMAC_KEY", "HMAC_SHA256", "Generate")})
+			return l.cp("CreateKey", map[string]any{"Exportable": true, "KeyAttributes": pcAttributes("TR31_M7_HMAC_KEY", "HMAC_SHA256", "Generate")})
 		}, "CreateKey", []string{"*"}},
 		{"GetKey by ARN", func() reply { return l.cp("GetKey", map[string]any{"KeyIdentifier": key}) }, "GetKey", []string{key}},
 		{"GetKey by alias", func() reply { return l.cp("GetKey", map[string]any{"KeyIdentifier": "alias/app"}) }, "GetKey", []string{key}},
@@ -1470,5 +1470,104 @@ func TestPaymentCryptographyServedReferenceMatchesDeniedStatus(t *testing.T) {
 	}
 	if control.status != 400 || data.status != 403 {
 		t.Fatal(control.status, data.status)
+	}
+}
+
+// CreateKey with Tags is authorized with CreateKey on * and with TagResource
+// on the new key, as the service authorization reference lists both actions
+// for it. Without tags TagResource is not asked for.
+func TestPaymentCryptographyCreateKeyWithTagsNeedsTagResource(t *testing.T) {
+	attributes := pcAttributes("TR31_M7_HMAC_KEY", "HMAC_SHA256", "Generate")
+	tagged := map[string]any{"Exportable": true, "KeyAttributes": attributes, "Tags": []any{map[string]any{"Key": "team", "Value": "a"}}}
+	plain := map[string]any{"Exportable": true, "KeyAttributes": attributes}
+	tooMany := []any{}
+	for i := range 51 {
+		tooMany = append(tooMany, map[string]any{"Key": fmt.Sprintf("k%02d", i), "Value": "v"})
+	}
+	const keyPrefix = "simulator-admin payment-cryptography:TagResource arn:aws:payment-cryptography:us-east-1:000000000000:key/"
+
+	l := newPCLab(t)
+	l.pcCalls()
+	created := l.cp("CreateKey", tagged)
+	expect(t, created, 200, "")
+	arn := str(created.body["Key"].(map[string]any)["KeyArn"])
+	if got := l.pcCalls(); !slices.Equal(got, []string{"simulator-admin payment-cryptography:CreateKey *", keyPrefix + strings.TrimPrefix(arn, "arn:aws:payment-cryptography:us-east-1:000000000000:key/")}) {
+		t.Fatalf("checked %v for key %s", got, arn)
+	}
+	expect(t, l.cp("CreateKey", plain), 200, "")
+	if got := l.pcCalls(); !slices.Equal(got, []string{"simulator-admin payment-cryptography:CreateKey *"}) {
+		t.Fatalf("an untagged CreateKey checked %v", got)
+	}
+	before := l.dump()
+
+	for _, decision := range []string{"implicitDeny", "explicitDeny"} {
+		// CreateKey is allowed; only TagResource is refused.
+		l.engine.cfg.Authorize = func(_ context.Context, _, action, _ string) (string, error) {
+			if action == "payment-cryptography:TagResource" {
+				return decision, nil
+			}
+			return "allowed", nil
+		}
+		denied := l.cp("CreateKey", tagged)
+		expectNamed(t, decision+" on TagResource", denied, 400, "AccessDeniedException")
+		if denied.header.Get("X-Simulator-IAM-Decision") != decision {
+			t.Errorf("%s: decision %q", decision, denied.header.Get("X-Simulator-IAM-Decision"))
+		}
+		// The quota of fifty tags is not disclosed before authorization.
+		expectNamed(t, decision+" with too many tags", l.cp("CreateKey", map[string]any{"Exportable": true, "KeyAttributes": attributes, "Tags": tooMany}), 400, "AccessDeniedException")
+		if l.dump() != before {
+			t.Fatalf("%s: a CreateKey denied TagResource stored a key or a tag", decision)
+		}
+		// The same caller creates a key without tags and may not tag it afterwards.
+		untagged := l.cp("CreateKey", plain)
+		expect(t, untagged, 200, "")
+		own := str(untagged.body["Key"].(map[string]any)["KeyArn"])
+		expectNamed(t, decision+" TagResource", l.cp("TagResource", map[string]any{"ResourceArn": own, "Tags": tagged["Tags"]}), 400, "AccessDeniedException")
+		before = l.dump()
+	}
+	// A caller allowed both stores the key with its tag; too many tags are refused then.
+	l.engine.cfg.Authorize = func(context.Context, string, string, string) (string, error) { return "allowed", nil }
+	expectNamed(t, "too many tags when allowed", l.cp("CreateKey", map[string]any{"Exportable": true, "KeyAttributes": attributes, "Tags": tooMany}), 400, "ServiceQuotaExceededException")
+	if l.dump() != before {
+		t.Fatal("a CreateKey over the tag quota stored rows")
+	}
+	if got := l.cp("ListTagsForResource", map[string]any{"ResourceArn": arn}); fmt.Sprint(got.body) != "map[Tags:[map[Key:team Value:a]]]" {
+		t.Fatal(got.raw)
+	}
+}
+
+// Tag keys with the reserved aws: prefix and control characters in a tag key
+// or value are refused on CreateKey and TagResource alike; other text is kept
+// as sent.
+func TestPaymentCryptographyTagKeysAndValuesAreChecked(t *testing.T) {
+	l := newPCLab(t)
+	arn := l.dataKey()
+	before := l.dump()
+	attributes := pcAttributes("TR31_M7_HMAC_KEY", "HMAC_SHA256", "Generate")
+	for name, tag := range map[string][2]string{
+		"reserved prefix":       {"aws:foo", "v"},
+		"reserved prefix alone": {"aws:", "v"},
+		"NUL in key":            {"a\u0000b", "v"},
+		"newline at end of key": {"ab\n", "v"},
+		"tab in key":            {"a\tb", "v"},
+		"DEL in key":            {"a\u007fb", "v"},
+		"control in value":      {"k", "x\u0001y"},
+		"newline in value":      {"k", "line\nbreak"},
+		"C1 control in value":   {"k", "x\u0085y"},
+	} {
+		tags := []any{map[string]any{"Key": tag[0], "Value": tag[1]}}
+		expectNamed(t, name+" on TagResource", l.cp("TagResource", map[string]any{"ResourceArn": arn, "Tags": tags}), 400, "ValidationException")
+		expectNamed(t, name+" on CreateKey", l.cp("CreateKey", map[string]any{"Exportable": true, "KeyAttributes": attributes, "Tags": tags}), 400, "ValidationException")
+	}
+	if l.dump() != before {
+		t.Fatal("a refused tag was stored")
+	}
+	kept := []any{
+		map[string]any{"Key": "AWS:upper", "Value": "v"}, map[string]any{"Key": "xaws:inside", "Value": "v"},
+		map[string]any{"Key": "has space", "Value": "a b"}, map[string]any{"Key": "k@x_.:/=+-", "Value": "日本語"},
+	}
+	expect(t, l.cp("TagResource", map[string]any{"ResourceArn": arn, "Tags": kept}), 200, "")
+	if got := l.cp("ListTagsForResource", map[string]any{"ResourceArn": arn}).body["Tags"].([]any); len(got) != 4 {
+		t.Fatal(got)
 	}
 }
