@@ -23,17 +23,43 @@
   {"op": "tag_resource", "args": {"resourceArn": "${snArn}", "tags": {"k": "v"}}},
   {"op": "untag_resource", "args": {"resourceArn": "${snArn}", "tagKeys": ["k"]}},
   {"op": "list_tags_for_resource", "args": {"resourceArn": "${snArn}"}, "expect": {"tags": {"team": "a"}}},
-  {"op": "create_service_network_service_association", "args": {"serviceIdentifier": "${svc}", "serviceNetworkIdentifier": "${sn}"}, "error": "UnknownOperationException", "status": 501},
+  {"op": "create_service_network_service_association", "args": {"serviceIdentifier": "${svc}", "serviceNetworkIdentifier": "${sn}", "tags": {"team": "a"}}, "save": {"snsa": "id", "snsaArn": "arn"}, "expect": {"status": "ACTIVE", "createdBy": "000000000000"}},
+  {"op": "create_service_network_service_association", "args": {"serviceIdentifier": "${svc}", "serviceNetworkIdentifier": "${sn}"}, "error": "ConflictException", "status": 409},
+  {"op": "get_service_network_service_association", "args": {"serviceNetworkServiceAssociationIdentifier": "${snsa}"}, "expect": {"arn": "${snsaArn}", "serviceId": "${svc}", "serviceNetworkId": "${sn}", "serviceName": "fixture-service", "serviceNetworkName": "fixture-network"}},
+  {"op": "list_service_network_service_associations", "args": {"serviceNetworkIdentifier": "${sn}"}, "expect": {"items#count": 1, "items[0].id": "${snsa}"}},
+  {"op": "list_service_network_service_associations", "args": {}, "error": "ValidationException", "status": 400},
+  {"op": "list_tags_for_resource", "args": {"resourceArn": "${snsaArn}"}, "expect": {"tags": {"team": "a"}}},
+  {"op": "create_service_network_vpc_association", "args": {"serviceNetworkIdentifier": "${sn}", "vpcIdentifier": "vpc-0123456789abcdef0", "securityGroupIds": ["sg-0123456789abcdef0"]}, "save": {"snva": "id"}, "expect": {"status": "ACTIVE", "securityGroupIds": ["sg-0123456789abcdef0"]}},
+  {"op": "create_service_network_vpc_association", "args": {"serviceNetworkIdentifier": "${sn}", "vpcIdentifier": "vpc-0123456789abcdef0"}, "error": "ConflictException", "status": 409},
+  {"op": "create_service_network_vpc_association", "args": {"serviceNetworkIdentifier": "${sn}", "vpcIdentifier": "vpc-0fedcba9876543210", "privateDnsEnabled": true}, "error": "ValidationException", "status": 400},
+  {"op": "update_service_network_vpc_association", "args": {"serviceNetworkVpcAssociationIdentifier": "${snva}", "securityGroupIds": ["sg-01234567"]}, "expect": {"securityGroupIds": ["sg-01234567"]}},
+  {"op": "get_service_network_vpc_association", "args": {"serviceNetworkVpcAssociationIdentifier": "${snva}"}, "expect": {"vpcId": "vpc-0123456789abcdef0", "serviceNetworkId": "${sn}", "securityGroupIds": ["sg-01234567"]}},
+  {"op": "list_service_network_vpc_associations", "args": {"vpcIdentifier": "vpc-0123456789abcdef0"}, "expect": {"items#count": 1, "items[0].id": "${snva}"}},
+  {"op": "get_service_network", "args": {"serviceNetworkIdentifier": "${sn}"}, "expect": {"numberOfAssociatedServices": 1, "numberOfAssociatedVPCs": 1}},
+  {"op": "delete_service", "args": {"serviceIdentifier": "${svc}"}, "error": "ConflictException", "status": 409},
+  {"op": "delete_service_network", "args": {"serviceNetworkIdentifier": "${sn}"}, "error": "ConflictException", "status": 409},
+  {"op": "get_auth_policy", "args": {"resourceIdentifier": "${svc}"}, "error": "ResourceNotFoundException", "status": 404},
+  {"op": "put_auth_policy", "args": {"resourceIdentifier": "${svc}", "policy": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Principal\":\"*\",\"Action\":\"vpc-lattice-svcs:Invoke\",\"Resource\":\"*\"}]}"}, "expect": {"state": "Active"}},
+  {"op": "put_auth_policy", "args": {"resourceIdentifier": "${svc}", "policy": "{\"Statement\":[{\"Effect\":\"Allow\",\"Principal\":\"*\",\"Action\":\"*\",\"Resource\":\"*\",\"Condition\":{}}]}"}, "error": "ValidationException", "status": 400},
+  {"op": "get_auth_policy", "args": {"resourceIdentifier": "${svcArn}"}, "expect": {"state": "Active", "policy": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Principal\":\"*\",\"Action\":\"vpc-lattice-svcs:Invoke\",\"Resource\":\"*\"}]}"}},
+  {"op": "create_rule", "args": {"serviceIdentifier": "${svc}", "listenerIdentifier": "${listener}", "name": "rule", "priority": 1, "match": {"httpMatch": {"method": "GET"}}, "action": {"fixedResponse": {"statusCode": 404}}}, "error": "UnknownOperationException", "status": 501},
   {"op": "get_service", "args": {"serviceIdentifier": "svc-00000000000000000"}, "error": "ResourceNotFoundException", "status": 404}
  ],
  "isolation": [
   {"op": "list_services", "args": {}, "expect": {"items#count": 0}},
-  {"op": "list_service_networks", "args": {}, "expect": {"items#count": 0}}
+  {"op": "list_service_networks", "args": {}, "expect": {"items#count": 0}},
+  {"op": "list_service_network_vpc_associations", "args": {"vpcIdentifier": "vpc-0123456789abcdef0"}, "expect": {"items#count": 0}}
  ],
  "after_restart": [
-  {"op": "get_listener", "args": {"serviceIdentifier": "${svc}", "listenerIdentifier": "${listener}"}, "expect": {"defaultAction.fixedResponse.statusCode": 500}}
+  {"op": "get_listener", "args": {"serviceIdentifier": "${svc}", "listenerIdentifier": "${listener}"}, "expect": {"defaultAction.fixedResponse.statusCode": 500}},
+  {"op": "get_service_network_service_association", "args": {"serviceNetworkServiceAssociationIdentifier": "${snsaArn}"}, "expect": {"status": "ACTIVE", "serviceId": "${svc}"}},
+  {"op": "get_service_network_vpc_association", "args": {"serviceNetworkVpcAssociationIdentifier": "${snva}"}, "expect": {"securityGroupIds": ["sg-01234567"]}},
+  {"op": "get_auth_policy", "args": {"resourceIdentifier": "${svc}"}, "expect": {"state": "Active"}}
  ],
  "cleanup": [
+  {"op": "delete_auth_policy", "args": {"resourceIdentifier": "${svc}"}},
+  {"op": "delete_service_network_service_association", "args": {"serviceNetworkServiceAssociationIdentifier": "${snsa}"}, "expect": {"status": "DELETE_IN_PROGRESS"}},
+  {"op": "delete_service_network_vpc_association", "args": {"serviceNetworkVpcAssociationIdentifier": "${snva}"}, "expect": {"status": "DELETE_IN_PROGRESS"}},
   {"op": "delete_listener", "args": {"serviceIdentifier": "${svc}", "listenerIdentifier": "${listener}"}},
   {"op": "delete_service", "args": {"serviceIdentifier": "${svc}"}, "expect": {"status": "DELETE_IN_PROGRESS"}},
   {"op": "delete_target_group", "args": {"targetGroupIdentifier": "${tg}"}, "expect": {"status": "DELETE_IN_PROGRESS"}},

@@ -59,6 +59,8 @@ import RePostAccess from './repostspace-access.jsx';
 import {accessOperations as rePostAccessOperations} from './repostspace-access.mjs';
 import AppFabricDestinations from './appfabric-destinations.jsx';
 import {appFabricIngestion} from './appfabric-destinations.mjs';
+import LatticeAccess from './vpc-lattice.jsx';
+import {latticeTarget} from './vpc-lattice.mjs';
 import CodeArtifactPackages from './codeartifact-packages.jsx';
 import ServerlessRepoVersions from './serverlessrepo-versions.jsx';
 import {serverlessRepoApplication} from './serverlessrepo-versions.mjs';
@@ -823,6 +825,8 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
           return ()=>{endCatalogWrite(owner);if(alive.current)setBusy(false)}}}/>}
     {!loading&&page==='detail'&&service.model==='repostspace'&&resource.kind==='space'&&detail?.spaceId&&rePostAccessOperations.every(operation=>service.operations.includes(operation))&&
       <RePostAccess key={region+'-'+detail.spaceId} spaceId={detail.spaceId} request={request} region={region} t={t} busy={busy} write={lockCustomReview}/>}
+    {!loading&&page==='detail'&&latticeTarget(service,resource,detail,region)&&<LatticeAccess key={region+'|'+detail.arn}
+      target={latticeTarget(service,resource,detail,region)} region={region} request={request} t={t}/>}
     {!loading&&page==='detail'&&appFabricIngestion(service,resource,detail,region)&&<AppFabricDestinations key={region+'|'+detail.arn}
       ingestion={appFabricIngestion(service,resource,detail,region)} region={region} request={request} t={t}/>}
     {!loading&&page==='detail'&&codeArtifactRepository(service,resource,detail,region)&&<CodeArtifactPackages key={region+'|'+detail.arn}

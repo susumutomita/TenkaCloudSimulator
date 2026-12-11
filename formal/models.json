@@ -55098,6 +55098,192 @@
           "expect_invariant": "PassRoleRequired"
         }
       ]
+    },
+    {
+      "id": "VPCLatticeRequestPath",
+      "model": "formal/VPCLatticeRequestPath.tla",
+      "config": "formal/VPCLatticeRequestPath.cfg",
+      "bounds": "One Region with one service network, one service and one VPC; a service association and a VPC association that are created and deleted, deletion of the service network and of the service, two auth types and four policy states (none, allows the caller, silent for the caller, denies the caller) on each of the two resources, three IAM outcomes for every control-plane call and for the identity policy of a request, and the outcome of the last data-plane request, kept until the next control-plane call.",
+      "properties": [
+        "TypeOK",
+        "NoOrphanAssociation",
+        "CountMatches",
+        "FailedWriteFrame",
+        "ResolvedRoute",
+        "AuthorizedRoute",
+        "InactivePolicyIgnored",
+        "DenialReason"
+      ],
+      "limits": "The finite model checks that an association never outlives its service network or service, that the stored service count equals the associations, that a refused control-plane call changes nothing, that a request is routed only when the VPC and the service are both associated, that with AWS_IAM on either resource a routed request had an allowing identity policy and an allowing auth policy on every resource that uses AWS_IAM, that auth policies of resources with auth type NONE deny nothing, and that a denial names the first failing level. It abstracts the HTTP wire, SQLite, Regions, policy parsing and pattern matching, principals, listeners and their fixed responses, pagination, client tokens, quotas, the console and rows written by earlier versions, which native tests and the SDK script exercise. It is not a proof of the Go implementation.",
+      "source_scope": [
+        "formal/VPCLatticeRequestPath.tla",
+        "formal/VPCLatticeRequestPath.cfg",
+        "internal/aws/catalog/lattice.go",
+        "internal/aws/catalog/lattice_auth.go",
+        "internal/aws/catalog/lattice_traffic.go",
+        "internal/aws/catalog/lattice_test.go",
+        "internal/aws/catalog/services_network.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/securityir.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/vpc-lattice.json",
+        "internal/server/vpc_lattice_test.go",
+        "test/e2e/catalog_fixtures/vpc-lattice.json",
+        "test/e2e/vpc_lattice_request.py",
+        "tools/console/src/vpc-lattice.jsx",
+        "tools/console/src/vpc-lattice.mjs",
+        "tools/console/test/vpc-lattice.test.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json",
+        "tools/console/tests/fixtures/catalog-descriptors.json"
+      ],
+      "mutants": [
+        {
+          "id": "DeleteNetworkWithAssociations",
+          "edits": [
+            {
+              "old": "Write(a, net /\\ ~av /\\ ~as, FALSE,",
+              "new": "Write(a, net, FALSE,",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoOrphanAssociation"
+        },
+        {
+          "id": "DeleteAssociatedService",
+          "edits": [
+            {
+              "old": "Write(a, svc /\\ ~as, net, FALSE,",
+              "new": "Write(a, svc, net, FALSE,",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoOrphanAssociation"
+        },
+        {
+          "id": "AssociateMissingService",
+          "edits": [
+            {
+              "old": "Write(a, net /\\ svc /\\ ~as,",
+              "new": "Write(a, net /\\ ~as,",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoOrphanAssociation"
+        },
+        {
+          "id": "DisassociateKeepsCount",
+          "edits": [
+            {
+              "old": "sp, count - 1)",
+              "new": "sp, count)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CountMatches"
+        },
+        {
+          "id": "IgnoreExplicitDeny",
+          "edits": [
+            {
+              "old": "IF a = \"allow\" /\\ guard",
+              "new": "IF a # \"implicit\" /\\ guard",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "AcceptImplicitDeny",
+          "edits": [
+            {
+              "old": "IF a = \"allow\" /\\ guard",
+              "new": "IF a # \"explicit\" /\\ guard",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "RouteWithoutServiceAssociation",
+          "edits": [
+            {
+              "old": "IF ~(av /\\ as) THEN \"unresolved\"",
+              "new": "IF ~av THEN \"unresolved\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ResolvedRoute"
+        },
+        {
+          "id": "RouteWithoutVpcAssociation",
+          "edits": [
+            {
+              "old": "IF ~(av /\\ as) THEN \"unresolved\"",
+              "new": "IF ~as THEN \"unresolved\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ResolvedRoute"
+        },
+        {
+          "id": "SkipIdentityPolicy",
+          "edits": [
+            {
+              "old": "ELSE IF id # \"allow\" THEN \"denied\"",
+              "new": "ELSE IF FALSE THEN \"denied\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AuthorizedRoute"
+        },
+        {
+          "id": "MissingNetworkPolicyAllows",
+          "edits": [
+            {
+              "old": "ELSE IF na = \"AWS_IAM\" /\\ np # \"allow\" THEN \"denied\"",
+              "new": "ELSE IF na = \"AWS_IAM\" /\\ np = \"deny\" THEN \"denied\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AuthorizedRoute"
+        },
+        {
+          "id": "SkipServicePolicy",
+          "edits": [
+            {
+              "old": "ELSE IF sa = \"AWS_IAM\" /\\ sp # \"allow\" THEN \"denied\"",
+              "new": "ELSE IF FALSE THEN \"denied\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AuthorizedRoute"
+        },
+        {
+          "id": "EvaluateInactivePolicy",
+          "edits": [
+            {
+              "old": "Enabled == na = \"AWS_IAM\" \\/ sa = \"AWS_IAM\"",
+              "new": "Enabled == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "InactivePolicyIgnored"
+        },
+        {
+          "id": "ReportServiceForNetworkDenial",
+          "edits": [
+            {
+              "old": "np # \"allow\" THEN \"Network\"\n                ELSE \"Service\"",
+              "new": "np # \"allow\" THEN \"Service\"\n                ELSE \"Service\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DenialReason"
+        }
+      ]
     }
   ]
 }
