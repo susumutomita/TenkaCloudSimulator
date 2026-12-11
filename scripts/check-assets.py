@@ -58,7 +58,7 @@ assert native_provenance['main']()==0, 'Native provenance gate did not pass.'
 # Exercise refusal cases in the same required asset check, including missing
 # historical notices and unreviewed or modified current-source identities.
 import subprocess,sys
-subprocess.run([sys.executable,'scripts/test-native-provenance.py'],check=True)
+subprocess.run([sys.executable,'-B','scripts/test-native-provenance.py'],check=True)
 
 # The eighth Secrets operation must stay discoverable without dropping the
 # original request templates or narrowing the shared JSON1.1 response to one API.

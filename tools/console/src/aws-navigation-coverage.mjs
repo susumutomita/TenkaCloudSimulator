@@ -45,6 +45,7 @@ const imageBuilderRead = Object.freeze({model: 'imagebuilder', operations: Objec
 // supporting the review, not a claim that it or all related controls were run.
 export const AWS_NAVIGATION_COVERAGE = Object.freeze([
   product('athena', 'Amazon Athena', 'analytics', model('athena', 'ListWorkGroups')),
+  product('data-pipeline', 'AWS Data Pipeline', 'analytics', model('datapipeline', 'ListPipelines')),
   // https://docs.aws.amazon.com/emr/latest/ManagementGuide/whats-new-in-console.html
   // https://docs.aws.amazon.com/emr/latest/EMR-Serverless-UserGuide/gs-console.html
   product('emr', 'Amazon EMR', 'analytics', model('emr', 'ListSecurityConfigurations'),
@@ -75,6 +76,7 @@ export const AWS_NAVIGATION_COVERAGE = Object.freeze([
     model('cur', 'DescribeReportDefinitions')),
 
   product('batch', 'AWS Batch', 'compute', model('batch', 'DescribeJobDefinitions')),
+  product('lightsail', 'Amazon Lightsail', 'compute', model('lightsail', 'GetDisks')),
   product('ec2', 'Amazon EC2', 'compute', route('ec2')),
   product('elasticbeanstalk', 'AWS Elastic Beanstalk', 'compute', model('elasticbeanstalk', 'DescribeApplications')),
   // https://aws.amazon.com/products/compute/
@@ -168,7 +170,7 @@ export const AWS_NAVIGATION_LIMITS = Object.freeze([
   limitation('athena', 'StartQueryExecution', 'not-selected'),
   limitation('cloudtrail', 'StartLogging', 'not-selected'),
   limitation('ecr', 'InitiateLayerUpload', 'not-selected'),
-  limitation('emr', 'RunJobFlow', 'not-selected'),
+  limitation('emr', 'AddInstanceFleet', 'not-selected'),
   limitation('emr-serverless', 'StartJobRun', 'not-selected'),
   limitation('appconfig', 'StartDeployment', 'not-selected'),
   limitation('kinesis', 'SplitShard', 'not-selected'),

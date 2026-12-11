@@ -1,8 +1,29 @@
 name: Sakura SDK acceptance
+# The SDK acceptance builds the simulator and drives it for more than a minute,
+# so it runs only when the Sakura provider, its wiring into the server and the
+# command line, its SDK fixture, the scripts that drive it or this file changes.
 on:
   push:
     branches: [main]
+    paths:
+      - 'internal/sakura/**'
+      - 'internal/server/sakura_provider.go'
+      - 'cmd/simulator/sakura_flags.go'
+      - 'test/sdk/sakura/**'
+      - 'test/e2e/sakura_cli.py'
+      - 'test/e2e/sakura_sdk.py'
+      - 'test/e2e/test_sakura_sdk.py'
+      - '.github/workflows/sakura-sdk.yml'
   pull_request:
+    paths:
+      - 'internal/sakura/**'
+      - 'internal/server/sakura_provider.go'
+      - 'cmd/simulator/sakura_flags.go'
+      - 'test/sdk/sakura/**'
+      - 'test/e2e/sakura_cli.py'
+      - 'test/e2e/sakura_sdk.py'
+      - 'test/e2e/test_sakura_sdk.py'
+      - '.github/workflows/sakura-sdk.yml'
   workflow_dispatch:
 permissions:
   contents: read
