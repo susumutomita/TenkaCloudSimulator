@@ -228,6 +228,12 @@ func TestAppFlowStartFlowRefusalsChangeNothing(t *testing.T) {
 			f["kmsArn"] = "arn:aws:kms:us-east-1:000000000000:key/1234abcd-12ab-34cd-56ef-1234567890ab"
 		}),
 		"same-bucket-loop": mutate(func(f map[string]any) { s3out(f)["bucketName"], s3out(f)["bucketPrefix"] = "src", "in/copy/" }),
+		"incremental-pull": mutate(func(f map[string]any) {
+			f["sourceFlowConfig"].(map[string]any)["incrementalPullConfig"] = map[string]any{"datetimeTypeFieldName": "ts"}
+		}),
+		"metadata-catalog": mutate(func(f map[string]any) {
+			f["metadataCatalogConfig"] = map[string]any{"glueDataCatalog": map[string]any{"roleArn": "arn:aws:iam::000000000000:role/r", "databaseName": "d", "tablePrefix": "p"}}
+		}),
 	}
 	for name, flow := range cases {
 		flow["flowName"] = "flow-" + name
@@ -460,6 +466,39 @@ func TestAppFlowUpdateFlowClientTokenAppliesOnce(t *testing.T) {
 	if call("/describe-flow", map[string]any{"flowName": "up"}).body["description"] != "third" {
 		t.Fatal("an expired token must apply again")
 	}
+}
+
+func TestAppFlowUpdateFlowClientTokenBudgetIsBounded(t *testing.T) {
+	h := appFlowHarness(t)
+	expect(t, h.rest("appflow", "POST", "/create-flow", runnableFlow("budget")), 200, "")
+	if _, err := h.db.Exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<?)
+		INSERT INTO aws_catalog_idempotency SELECT 'filler','us-east-1','Filler',printf('t%d',i),'f','a',? FROM n`, maxIdempotencyRows, h.now.Unix()); err != nil {
+		t.Fatal(err)
+	}
+	before := h.rest("appflow", "POST", "/describe-flow", map[string]any{"flowName": "budget"}).raw
+	f := runnableFlow("budget")
+	delete(f, "tags")
+	f["description"], f["clientToken"] = "changed", "new-token"
+	expect(t, h.rest("appflow", "POST", "/update-flow", f), 402, "ServiceQuotaExceededException")
+	if after := h.rest("appflow", "POST", "/describe-flow", map[string]any{"flowName": "budget"}).raw; after != before {
+		t.Fatalf("an exhausted token budget changed the flow:\n%s\n%s", before, after)
+	}
+}
+
+func TestAppFlowCreateFlowClientTokenLastsEightHours(t *testing.T) {
+	h := appFlowHarness(t)
+	create := func() reply {
+		f := runnableFlow("ct")
+		f["clientToken"] = "c-1"
+		return h.rest("appflow", "POST", "/create-flow", f)
+	}
+	expect(t, create(), 200, "")
+	h.now = h.now.Add(7 * time.Hour)
+	expect(t, create(), 200, "")
+	// After the 8 hours the AWS API reference states the token is forgotten,
+	// so the same request creates a flow whose name is taken.
+	h.now = h.now.Add(2 * time.Hour)
+	expect(t, create(), 409, "ConflictException")
 }
 
 func TestAppFlowUnboundOperationsStayUnavailable(t *testing.T) {

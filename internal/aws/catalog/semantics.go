@@ -1162,7 +1162,13 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 	defer tx.Rollback()
 	if token != "" {
 		var previous, arn string
-		err := tx.QueryRow("SELECT fingerprint, arn FROM aws_catalog_idempotency WHERE service=? AND region=? AND operation=? AND token=? AND created>?", r.Service, r.Region, q.op.Name, token, q.now().Unix()-idempotencyLifetime).Scan(&previous, &arn)
+		lifetime := int64(idempotencyLifetime)
+		if r.Service == "appflow" {
+			// The AppFlow API reference states 8 hours for a clientToken, and
+			// appFlowUpdateToken drops AppFlow token rows at that age.
+			lifetime = int64(appFlowTokenLife / time.Second)
+		}
+		err := tx.QueryRow("SELECT fingerprint, arn FROM aws_catalog_idempotency WHERE service=? AND region=? AND operation=? AND token=? AND created>?", r.Service, r.Region, q.op.Name, token, q.now().Unix()-lifetime).Scan(&previous, &arn)
 		if err == nil {
 			if previous != request {
 				if r.Service == "billingconductor" {

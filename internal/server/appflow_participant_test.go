@@ -2,6 +2,8 @@ package server
 
 import (
 	"encoding/json"
+	"io"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -23,7 +25,16 @@ func TestAppFlowStartFlowRunsForAParticipantWithoutStallingTheServer(t *testing.
 	}
 	s := httptest.NewServer(access)
 	t.Cleanup(func() {
-		s.Close()
+		// A stalled request would keep Close waiting forever, so the test
+		// would hang instead of failing; the wait is bounded.
+		closed := make(chan struct{})
+		go func() { s.CloseClientConnections(); s.Close(); close(closed) }()
+		select {
+		case <-closed:
+		case <-time.After(5 * time.Second):
+			t.Error("the server did not stop within 5 s: a request is still stalled")
+			return
+		}
 		if err := closeState(); err != nil {
 			t.Error(err)
 		}
@@ -47,18 +58,55 @@ func TestAppFlowStartFlowRunsForAParticipantWithoutStallingTheServer(t *testing.
 	if err := json.Unmarshal(status(t, s, "POST", "/_simulator/v1/access", `{"Principal":"flow-user"}`, 200, admin), &issued); err != nil || issued.AccessToken == "" {
 		t.Fatal("no participant token", err)
 	}
-	done := make(chan []byte, 1)
-	go func() {
-		_, data := call(t, s, "POST", "/start-flow", `{"flowName":"participant-flow"}`, signed(issued.AccessToken))
-		done <- data
-	}()
-	select {
-	case data := <-done:
-		if !strings.Contains(string(data), `"executionId"`) {
-			t.Fatalf("start-flow: %s", data)
+	// send runs one request on its own goroutine and never touches t, so a
+	// request still stalled when the test fails cannot fail it again later.
+	type answer struct {
+		code int
+		data []byte
+		err  error
+	}
+	send := func(method, path, body string, headers map[string]string) <-chan answer {
+		out := make(chan answer, 1)
+		go func() {
+			r, err := http.NewRequest(method, s.URL+path, strings.NewReader(body))
+			if err != nil {
+				out <- answer{err: err}
+				return
+			}
+			for k, v := range headers {
+				r.Header.Set(k, v)
+			}
+			resp, err := s.Client().Do(r)
+			if err != nil {
+				out <- answer{err: err}
+				return
+			}
+			defer resp.Body.Close()
+			data, err := io.ReadAll(resp.Body)
+			out <- answer{resp.StatusCode, data, err}
+		}()
+		return out
+	}
+	started := send("POST", "/start-flow", `{"flowName":"participant-flow"}`, signed(issued.AccessToken))
+	// The administrator is served while the participant's run is in flight.
+	served := send("GET", "/flow-in/in/a.json", "", admin)
+	deadline := time.After(20 * time.Second)
+	for _, wait := range []struct {
+		what string
+		ch   <-chan answer
+		want func(answer) bool
+	}{
+		{"StartFlow for a participant", started, func(a answer) bool { return a.code == 200 && strings.Contains(string(a.data), `"executionId"`) }},
+		{"an administrator read during the run", served, func(a answer) bool { return a.code == 200 && string(a.data) == `{"a":1}` }},
+	} {
+		select {
+		case a := <-wait.ch:
+			if a.err != nil || !wait.want(a) {
+				t.Fatalf("%s: %d %s %v", wait.what, a.code, a.data, a.err)
+			}
+		case <-deadline:
+			t.Fatalf("%s did not finish within 20 s", wait.what)
 		}
-	case <-time.After(20 * time.Second):
-		t.Fatal("StartFlow did not finish for a participant")
 	}
 	copied := status(t, s, "GET", "/flow-out/out/a.json", "", 200, admin)
 	if string(copied) != `{"a":1}` {
