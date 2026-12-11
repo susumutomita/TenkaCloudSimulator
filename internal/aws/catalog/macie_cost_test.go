@@ -106,6 +106,36 @@ func TestMacieAnalyzesOutsideTheWriteTransaction(t *testing.T) {
 	}
 }
 
+func TestMacieMatchesAfterReleasingTheStore(t *testing.T) {
+	l := newMacieLab(t)
+	l.bucket("us-east-1", "b")
+	l.object("b", "a.txt", "EMP-1")
+	id := l.identifier("employee", `EMP-\d`, nil)
+	reached := 0
+	done := make(chan [2]reply, 1)
+	l.engine.macieMatching = func() {
+		reached++
+		l.engine.macieMatching = nil
+		// While the job is matched, a read and a write of other requests complete.
+		go func() {
+			done <- [2]reply{l.call("GET", "/allow-lists", nil), l.call("POST", "/custom-data-identifiers", map[string]any{"name": "meanwhile", "regex": "x"})}
+		}()
+		select {
+		case replies := <-done:
+			done <- replies
+		case <-time.After(5 * time.Second):
+			t.Error("other requests waited for the store while a Macie job was matched")
+		}
+	}
+	expect(t, l.call("POST", "/jobs", macieJobInput("outer", []string{id}, "b")), 200, "")
+	replies := <-done
+	expect(t, replies[0], 200, "")
+	expect(t, replies[1], 200, "")
+	if reached != 1 || len(l.findingIDs(nil)) != 1 {
+		t.Fatalf("seam reached %d times, %d findings", reached, len(l.findingIDs(nil)))
+	}
+}
+
 func TestMacieJobConflictsWhenWhatItAnalyzedChangedBeforeCommit(t *testing.T) {
 	for name, change := range map[string]string{
 		"object content":                     `UPDATE objects SET etag='"other"' WHERE key='a.txt'`,

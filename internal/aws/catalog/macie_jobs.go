@@ -228,6 +228,13 @@ func (q *request) macieAnalyze(r *row, token string) (*maciePlan, error) {
 		r.Service, r.Region, q.op.Name, token, q.now().Unix()-idempotencyLifetime).Scan(&replay); err != nil || replay > 0 {
 		return nil, err
 	}
+	// The create transaction checks the job limit again; checking it here
+	// first spares a request that will be refused the matching.
+	if jobs, err := countKind(tx, r.Service, r.Region, r.Kind, r.Parent); err != nil {
+		return nil, err
+	} else if jobs >= macieJobLimit {
+		return nil, &fault{kind: "limit", message: fmt.Sprintf("The simulator allows at most %d %s resources per scope.", macieJobLimit, r.Kind)}
+	}
 	plan := &maciePlan{listings: map[string][]MacieObject{}}
 	ids, _ := r.Document["customDataIdentifierIds"].([]any)
 	var identifiers []*macieCriteria
@@ -295,6 +302,9 @@ func (q *request) macieAnalyze(r *row, token string) (*maciePlan, error) {
 	}
 	// Nothing below needs the store.
 	_ = tx.Rollback()
+	if q.e.macieMatching != nil {
+		q.e.macieMatching()
+	}
 	for i, target := range targets {
 		if !utf8.Valid(contents[i]) {
 			continue

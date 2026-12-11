@@ -338,10 +338,17 @@ func TestMacieLimitsCountStoredStateInsideTheTransaction(t *testing.T) {
 		SELECT 'macie2','us-east-1','classificationJob','','id'||i,'n','arn:aws:macie2:us-east-1:000000000000:classification-job/id'||i,'{}','{}',100000+i,1 FROM n`, macieJobLimit-1))
 	l.job([]string{id}, "b")
 	before = l.macieState()
-	r = l.call("POST", "/jobs", macieJobInput("too-many", []string{id}, "b"))
-	if r.status != 402 || r.code() != "ServiceQuotaExceededException" || l.macieState() != before {
-		t.Fatalf("job limit: %d %s", r.status, r.raw)
+	// The job limit is checked before the analysis: a refused job reads no object.
+	read, reads := l.engine.cfg.Macie.Read, 0
+	l.engine.cfg.Macie.Read = func(c context.Context, tx *sql.Tx, region, bucket, key string, max int) ([]byte, error) {
+		reads++
+		return read(c, tx, region, bucket, key, max)
 	}
+	r = l.call("POST", "/jobs", macieJobInput("too-many", []string{id}, "b"))
+	if r.status != 402 || r.code() != "ServiceQuotaExceededException" || !strings.Contains(r.raw, "at most 1000 classificationJob resources") || l.macieState() != before || reads != 0 {
+		t.Fatalf("job limit: %d %s, %d objects read", r.status, r.raw, reads)
+	}
+	l.engine.cfg.Macie.Read = read
 	expect(t, l.in("ap-northeast-1", "POST", "/jobs/list", map[string]any{}), 200, "")
 }
 

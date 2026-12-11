@@ -139,6 +139,9 @@ type Engine struct {
 	// macieAnalyzed, when set by a test, runs between the analysis of a Macie
 	// classification job and the transaction that stores it.
 	macieAnalyzed func()
+	// macieMatching, when set by a test, runs while a Macie classification
+	// job is matched, after the analysis has ended its read transaction.
+	macieMatching func()
 	cfg           Config
 	store         *store
 	bindings      []*binding
