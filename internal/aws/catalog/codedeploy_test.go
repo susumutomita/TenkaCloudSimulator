@@ -1104,13 +1104,17 @@ func TestCodeDeployCreateDeploymentRechecksTheGroupItAuthorized(t *testing.T) {
 		inject(t, c.db, `UPDATE aws_catalog_resources SET id='replaced', document=json_set(document,'$.deploymentGroupId','replaced') WHERE name='prod'`)
 	}
 	c.withPolicy(p)
-	before := ""
 	r := c.call("CreateDeployment", cdDeployInput(nil))
-	before = c.dump()
 	expect(t, r, 400, "DeploymentGroupDoesNotExistException")
-	if strings.Contains(before, "d-0") {
-		t.Fatalf("a deployment was created for a replaced group: %s", before)
+	// Counted, not searched for in a dump: a random UUID can contain "d-0".
+	deployments := func(want int) {
+		t.Helper()
+		var n int
+		if err := c.db.QueryRow("SELECT count(*) FROM aws_codedeploy_deployments").Scan(&n); err != nil || n != want {
+			t.Fatalf("%d deployments, want %d: %v\n%s", n, want, err, c.dump())
+		}
 	}
+	deployments(0)
 	// The same group with a changed configuration is refused too: the caller
 	// was authorized for the old configuration only.
 	c.withPolicy(&cdPolicy{})
@@ -1123,7 +1127,9 @@ func TestCodeDeployCreateDeploymentRechecksTheGroupItAuthorized(t *testing.T) {
 	c.withPolicy(p)
 	expect(t, c.call("CreateDeployment", cdDeployInput(nil)), 400, "DeploymentGroupDoesNotExistException")
 	// An explicit configuration in the request does not depend on the group's.
+	deployments(0)
 	expect(t, c.call("CreateDeployment", cdDeployInput(map[string]any{"deploymentConfigName": "two"})), 200, "")
+	deployments(1)
 }
 
 func TestCodeDeployConcurrentCallsNeverFailWithServerErrors(t *testing.T) {
