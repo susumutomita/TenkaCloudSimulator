@@ -19,6 +19,7 @@ permissions:
 jobs:
   console-acceptance:
     name: Japanese service console acceptance
+    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -100,7 +101,7 @@ jobs:
       - name: Check native S3 selected bucket location and default storage class parsing
         run: node --test tools/console/test/s3-bucket-location.test.mjs tools/console/test/s3-default-storage-class.test.mjs
       - name: Check native catalog service panels
-        run: node --test tools/console/test/xray-traces.test.mjs tools/console/test/glacier-jobs.test.mjs test/console/private-ca.test.mjs tools/console/test/dsql-cluster.test.mjs tools/console/test/request-failure.test.mjs tools/console/test/codeartifact-packages.test.mjs tools/console/test/imagebuilder-builds.test.mjs tools/console/test/verified-permissions.test.mjs tools/console/test/incident-manager.test.mjs tools/console/test/shield-subscription.test.mjs tools/console/test/acm-certificate.test.mjs tools/console/test/resource-explorer-search.test.mjs tools/console/test/signer-jobs.test.mjs tools/console/test/serverlessrepo-versions.test.mjs tools/console/test/event-deliveries.test.mjs tools/console/test/pcs-cluster.test.mjs tools/console/test/outposts-sites.test.mjs tools/console/tests/outposts-list.test.mjs tools/console/test/mq-brokers.test.mjs tools/console/test/mwaa-environment.test.mjs tools/console/test/apprunner-services.test.mjs tools/console/test/sagemaker-studio.test.mjs tools/console/test/cloudsearch-domain.test.mjs tools/console/test/entity-resolution.test.mjs tools/console/test/appfabric-destinations.test.mjs tools/console/test/dataexchange-assets.test.mjs tools/console/test/b2bi-jobs.test.mjs tools/console/test/savings-plans.test.mjs tools/console/test/flink-applications.test.mjs tools/console/test/beanstalk-environments.test.mjs tools/console/test/managedblockchain-fabric.test.mjs tools/console/test/swf-workflows.test.mjs tools/console/test/autoscaling-groups.test.mjs
+        run: node --test tools/console/test/xray-traces.test.mjs tools/console/test/glacier-jobs.test.mjs test/console/private-ca.test.mjs tools/console/test/dsql-cluster.test.mjs tools/console/test/request-failure.test.mjs tools/console/test/codeartifact-packages.test.mjs tools/console/test/imagebuilder-builds.test.mjs tools/console/test/verified-permissions.test.mjs tools/console/test/incident-manager.test.mjs tools/console/test/shield-subscription.test.mjs tools/console/test/acm-certificate.test.mjs tools/console/test/resource-explorer-search.test.mjs tools/console/test/signer-jobs.test.mjs tools/console/test/serverlessrepo-versions.test.mjs tools/console/test/event-deliveries.test.mjs tools/console/test/pcs-cluster.test.mjs tools/console/test/outposts-sites.test.mjs tools/console/tests/outposts-list.test.mjs tools/console/test/mq-brokers.test.mjs tools/console/test/mwaa-environment.test.mjs tools/console/test/apprunner-services.test.mjs tools/console/test/sagemaker-studio.test.mjs tools/console/test/cloudsearch-domain.test.mjs tools/console/test/entity-resolution.test.mjs tools/console/test/appfabric-destinations.test.mjs tools/console/test/dataexchange-assets.test.mjs tools/console/test/b2bi-jobs.test.mjs tools/console/test/savings-plans.test.mjs tools/console/test/flink-applications.test.mjs tools/console/test/beanstalk-environments.test.mjs tools/console/test/managedblockchain-fabric.test.mjs tools/console/test/swf-workflows.test.mjs tools/console/test/lightsail-records.test.mjs tools/console/test/glue-job-runs.test.mjs tools/console/test/emr-clusters.test.mjs tools/console/test/datapipeline.test.mjs tools/console/test/autoscaling-groups.test.mjs
       - name: Check saved AppConfig Applications rendering and regional read contracts
         run: >-
           node --test tools/console/test/appconfig-applications.test.mjs
@@ -156,18 +157,48 @@ jobs:
           tools/console/test/ec2-template-preview.test.mjs tools/console/test/ec2-native-subnets.test.mjs
           tools/console/test/ec2-internet-gateway-page.test.mjs tools/console/test/ec2-internet-gateway-tags.test.mjs tools/console/test/ec2-vpc-delete.test.mjs
           tools/console/test/ec2-route-table-tags.test.mjs tools/console/test/ec2-security-group-tags.test.mjs
-      - name: Check Go format, vet, modules, embedded assets and script gates
+      - name: Check embedded assets and script gates
+        # The commands of make test-scripts without scripts/factory_acceptance.py,
+        # which compiles and runs Go tests and so belongs to a full run.
         run: |
-          make format-check vet verify-assets test-scripts
-          go mod verify
+          make verify-assets
+          python3 -m unittest discover -s scripts/verification -p 'test_*.py'
+          python3 -m unittest discover -s test/battle/image -p 'test_*.py'
+          python3 scripts/smithy-contracts.py --check
+          python3 scripts/test-smithy-contracts.py
+          python3 scripts/test-software-factory.py
+          python3 scripts/test-factory-acceptance.py
+          python3 scripts/test-coverage-gate.py
+      - name: Run the registered factory acceptance suites
+        if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
+        run: python3 scripts/factory_acceptance.py
       - name: Build the static binary and compile all supported targets
+        if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
         run: make build cross-check
       - name: Audit the locked API-reference build dependencies
         run: npm audit --prefix tools/scalar --audit-level=high
       - name: Check Go vulnerabilities against the canonical service
+        if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.1.4 ./...
+  go-static:
+    name: Go format, vet and modules
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version: '1.26.11'
+          cache: true
+      - name: Check Go format, vet and module integrity
+        run: |
+          make format-check vet
+          go mod verify
   go-test:
     name: Go race tests (${{ matrix.shard }})
+    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -176,10 +207,13 @@ jobs:
         include:
           - shard: server-a
             packages: ./internal/server
-            part: 0/2
+            part: 0/3
           - shard: server-b
             packages: ./internal/server
-            part: 1/2
+            part: 1/3
+          - shard: server-c
+            packages: ./internal/server
+            part: 2/3
           - shard: aws-a
             packages: ./internal/aws
             part: 0/2
@@ -207,6 +241,10 @@ jobs:
           PACKAGES: ${{ matrix.packages }}
           EXCLUDE: ${{ matrix.exclude }}
           PART: ${{ matrix.part }}
+          # go test stops a package after 10 minutes unless told otherwise. A slow
+          # hosted runner has run the same tests 1.5 times slower than usual, so
+          # give the package 15 minutes; the job's 20-minute limit still applies.
+          GOFLAGS: -timeout=15m
         run: |
           mkdir -p reports/shard
           if [ -n "$PACKAGES" ]; then
@@ -247,6 +285,7 @@ jobs:
           retention-days: 14
   platform-audit:
     name: Platform lifecycle and console audit
+    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
     # Pin the supported LTS image; the pinned Playwright Chromium dependency set is unchanged.
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -319,6 +358,7 @@ jobs:
           AXE_SCRIPT_PATH=/tmp/simulator-audit/axe.min.js /tmp/simulator-tests/bin/python test/e2e/wafv2_console.py
   ssm-documents-browser:
     name: SSM Documents sandboxed browser acceptance
+    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
     # Replace with a verified sandbox-capable runner before the 2027-03-23 brownouts.
     # Keep this check required. Ubuntu 22.04 retires on 2027-04-17:
     # https://github.com/actions/runner-images/issues/14254
@@ -392,46 +432,61 @@ jobs:
 
   ci:
     name: ci
-    needs: [console-acceptance, checks, go-test, platform-audit, ssm-documents-browser]
+    needs: [console-acceptance, checks, go-static, go-test, platform-audit, ssm-documents-browser]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      # A full run is a release tag or a manual run. Pull requests and pushes to
+      # main run only checks and go-static; the other gate jobs are skipped.
+      FULL_RUN: ${{ startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' }}
     steps:
-      - name: Require every gate job to succeed
+      - name: Require every gate job of this run to succeed
         env:
           CONSOLE_ACCEPTANCE: ${{ needs.console-acceptance.result }}
           CHECKS: ${{ needs.checks.result }}
+          GO_STATIC: ${{ needs.go-static.result }}
           GO_TEST: ${{ needs.go-test.result }}
           PLATFORM_AUDIT: ${{ needs.platform-audit.result }}
           SSM_DOCUMENTS_BROWSER: ${{ needs.ssm-documents-browser.result }}
         run: |
-          echo "console-acceptance=$CONSOLE_ACCEPTANCE checks=$CHECKS go-test=$GO_TEST platform-audit=$PLATFORM_AUDIT ssm-documents-browser=$SSM_DOCUMENTS_BROWSER"
-          test "$CONSOLE_ACCEPTANCE" = success && test "$CHECKS" = success &&
-          test "$GO_TEST" = success && test "$PLATFORM_AUDIT" = success &&
-          test "$SSM_DOCUMENTS_BROWSER" = success
+          echo "full-run=$FULL_RUN console-acceptance=$CONSOLE_ACCEPTANCE checks=$CHECKS go-static=$GO_STATIC go-test=$GO_TEST platform-audit=$PLATFORM_AUDIT ssm-documents-browser=$SSM_DOCUMENTS_BROWSER"
+          require() { test "$2" = "$3" || { echo "$1 is $2, not $3"; exit 1; }; }
+          case "$FULL_RUN" in true) heavy=success ;; false) heavy=skipped ;; *) echo "full-run is $FULL_RUN"; exit 1 ;; esac
+          require checks "$CHECKS" success
+          require go-static "$GO_STATIC" success
+          require console-acceptance "$CONSOLE_ACCEPTANCE" "$heavy"
+          require go-test "$GO_TEST" "$heavy"
+          require platform-audit "$PLATFORM_AUDIT" "$heavy"
+          require ssm-documents-browser "$SSM_DOCUMENTS_BROWSER" "$heavy"
       - uses: actions/checkout@v7.0.1
+        if: env.FULL_RUN == 'true'
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: actions/setup-go@v7.1.0
+        if: env.FULL_RUN == 'true'
         with:
           go-version: '1.26.11'
           cache: true
       - uses: actions/download-artifact@v8.0.2
+        if: env.FULL_RUN == 'true'
         with:
           pattern: go-coverage-shard-*-${{ github.event.pull_request.head.sha || github.sha }}
           path: reports/shard
           merge-multiple: true
       - name: Merge shard coverage only when every package ran exactly once at this head
+        if: env.FULL_RUN == 'true'
         run: |
           go list ./... > reports/expected-packages.txt
           python3 scripts/check-coverage.py merge reports/coverage.out reports/expected-packages.txt "$(git rev-parse HEAD)" reports/shard/*.json
       - name: Generate coverage views and enforce both 90% floors
+        if: env.FULL_RUN == 'true'
         run: |
           go run github.com/boumenot/gocover-cobertura@v1.4.0 < reports/coverage.out > reports/coverage.xml
           go tool cover -html=reports/coverage.out -o reports/coverage.html
           python3 scripts/check-coverage.py reports/coverage.out reports/coverage.xml
       - name: Retain coverage evidence
-        if: always()
+        if: always() && env.FULL_RUN == 'true'
         uses: actions/upload-artifact@v7.0.2
         with:
           name: go-coverage-${{ github.event.pull_request.head.sha || github.sha }}

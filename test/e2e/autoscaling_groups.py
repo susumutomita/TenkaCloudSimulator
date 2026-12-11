@@ -86,6 +86,18 @@ def main():
             limited.execute_policy(AutoScalingGroupName=GROUP, PolicyName='out')
             assert group(sdk)['DesiredCapacity'] == 5
 
+            # A create with tags also needs autoscaling:CreateOrUpdateTags.
+            policy = {'Version': '2012-10-17', 'Statement': [
+                {'Effect': 'Allow', 'Action': 'autoscaling:*', 'Resource': '*'},
+                {'Effect': 'Deny', 'Action': 'autoscaling:CreateOrUpdateTags', 'Resource': '*'}]}
+            team.control('PUT', '/_simulator/v1/iam/principals/tagless/policy', policy)
+            tagless = team.client('autoscaling', token=team.control('POST', '/_simulator/v1/access', {'Principal': 'tagless'})['AccessToken'])
+            refused('AccessDenied', lambda: tagless.create_auto_scaling_group(AutoScalingGroupName='tagged', LaunchConfigurationName='shop-lc',
+                MinSize=0, MaxSize=1, Tags=[{'Key': 'k', 'Value': 'v'}]), 403)
+            assert sdk.describe_auto_scaling_groups(AutoScalingGroupNames=['tagged'])['AutoScalingGroups'] == []
+            tagless.create_auto_scaling_group(AutoScalingGroupName='untagged', LaunchConfigurationName='shop-lc', MinSize=0, MaxSize=1)
+            tagless.delete_auto_scaling_group(AutoScalingGroupName='untagged')
+
             # The other Region shares nothing.
             tokyo = team.client('autoscaling', region='ap-northeast-1')
             assert tokyo.describe_auto_scaling_groups()['AutoScalingGroups'] == [] and tokyo.describe_policies()['ScalingPolicies'] == []

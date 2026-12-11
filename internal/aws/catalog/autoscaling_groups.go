@@ -170,6 +170,12 @@ func asgSizes(low, high, desired int64) error {
 	return nil
 }
 
+// asgReservedTag reports the aws: prefix in any combination of upper and
+// lower case.
+func asgReservedTag(text string) bool {
+	return len(text) >= 4 && strings.EqualFold(text[:4], "aws:")
+}
+
 // asgTags applies the documented tag restrictions to the tags of a new group.
 func asgTags(group string, input map[string]any) error {
 	tags, _ := input["Tags"].([]any)
@@ -180,8 +186,9 @@ func asgTags(group string, input map[string]any) error {
 	for _, item := range tags {
 		tag := item.(map[string]any)
 		key, _ := tag["Key"].(string)
-		if strings.HasPrefix(key, "aws:") {
-			return asgInvalid("Tag keys must not use the reserved aws: prefix.")
+		value, _ := tag["Value"].(string)
+		if asgReservedTag(key) || asgReservedTag(value) {
+			return asgInvalid("Tag keys and values must not use the reserved aws: prefix.")
 		}
 		if seen[key] {
 			return asgInvalid("Tag key %s is given more than once.", key)
@@ -351,6 +358,13 @@ func (q *request) asgCreate() (map[string]any, error) {
 	name, _ := q.input["AutoScalingGroupName"].(string)
 	if err := q.authorize(q.asgGroupARN("*", name)); err != nil {
 		return nil, err
+	}
+	// The service authorization reference lists autoscaling:CreateOrUpdateTags
+	// for CreateAutoScalingGroup when the request carries tags.
+	if tags, _ := q.input["Tags"].([]any); len(tags) > 0 {
+		if err := q.authorizeAction("autoscaling:CreateOrUpdateTags", q.asgGroupARN("*", name)); err != nil {
+			return nil, err
+		}
 	}
 	launch, _ := q.input["LaunchConfigurationName"].(string)
 	now := q.now()

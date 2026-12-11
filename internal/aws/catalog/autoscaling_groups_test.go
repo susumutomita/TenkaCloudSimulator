@@ -250,7 +250,9 @@ func TestAutoScalingGroupRefusalsChangeNothing(t *testing.T) {
 	expectFault(t, update("Unknown", "x"), 400, "InvalidParameterValue")
 	// Tag restrictions.
 	for _, pairs := range [][]string{
-		{"Tags.member.1.Key", "aws:reserved"}, {"Tags.member.1.Key", "a", "Tags.member.2.Key", "a"},
+		{"Tags.member.1.Key", "aws:reserved"}, {"Tags.member.1.Key", "AWS:reserved"}, {"Tags.member.1.Key", "aWs:"},
+		{"Tags.member.1.Key", "a", "Tags.member.1.Value", "aws:value"}, {"Tags.member.1.Key", "a", "Tags.member.1.Value", "Aws:value"},
+		{"Tags.member.1.Key", "a", "Tags.member.2.Key", "a"},
 		{"Tags.member.1.Key", "a", "Tags.member.1.ResourceId", "other"}, {"Tags.member.1.Key", "a", "Tags.member.1.ResourceType", "launch-configuration"},
 	} {
 		expectFault(t, create("tagged", pairs...), 400, "ValidationError")
@@ -261,7 +263,8 @@ func TestAutoScalingGroupRefusalsChangeNothing(t *testing.T) {
 		many = append(many, fmt.Sprintf("Tags.member.%d.Key", i), fmt.Sprintf("k%d", i))
 	}
 	expectFault(t, create("tagged", many...), 400, "LimitExceeded")
-	create("tagged", many[:100]...).result(t, "CreateAutoScalingGroup")
+	// Only the prefix is reserved: "aws" without the colon and "aws:" inside a key or value are ordinary text.
+	create("tagged", append(many[:96], "Tags.member.49.Key", "awsome", "Tags.member.49.Value", "x-aws:y", "Tags.member.50.Key", "my:aws:key", "Tags.member.50.Value", "aws")...).result(t, "CreateAutoScalingGroup")
 	h.scaling("DeleteAutoScalingGroup", "AutoScalingGroupName", "tagged").result(t, "DeleteAutoScalingGroup")
 	// Describe input.
 	for _, pairs := range [][]string{
@@ -551,7 +554,7 @@ func TestAutoScalingAuthorizationPrecedesDisclosureAndMutation(t *testing.T) {
 		pairs  []string
 		want   string
 	}{
-		{"CreateAutoScalingGroup", groupPairs("tagged", "Tags.member.1.Key", "a"), "simulator-admin autoscaling:CreateAutoScalingGroup arn:aws:autoscaling:us-east-1:000000000000:autoScalingGroup:*:autoScalingGroupName/tagged"},
+		{"CreateAutoScalingGroup", groupPairs("untagged"), "simulator-admin autoscaling:CreateAutoScalingGroup arn:aws:autoscaling:us-east-1:000000000000:autoScalingGroup:*:autoScalingGroupName/untagged"},
 		{"DescribeAutoScalingGroups", nil, "simulator-admin autoscaling:DescribeAutoScalingGroups *"},
 		{"DescribePolicies", []string{"AutoScalingGroupName", "web-asg"}, "simulator-admin autoscaling:DescribePolicies *"},
 		{"UpdateAutoScalingGroup", []string{"AutoScalingGroupName", "web-asg", "LaunchConfigurationName", "other"}, "simulator-admin autoscaling:UpdateAutoScalingGroup " + arn},
@@ -568,6 +571,66 @@ func TestAutoScalingAuthorizationPrecedesDisclosureAndMutation(t *testing.T) {
 		if len(h.policy.calls) != 1 || h.policy.calls[0] != tc.want {
 			t.Errorf("%s authorized %v, want %s", tc.action, h.policy.calls, tc.want)
 		}
+	}
+}
+
+// The service authorization reference lists autoscaling:CreateOrUpdateTags as
+// a second action of CreateAutoScalingGroup when the request carries tags.
+func TestAutoScalingCreateWithTagsAlsoNeedsCreateOrUpdateTags(t *testing.T) {
+	h := asgFixture(t)
+	pattern := "arn:aws:autoscaling:us-east-1:000000000000:autoScalingGroup:*:autoScalingGroupName/"
+	tagged := func(name string) queryReply {
+		return h.scaling("CreateAutoScalingGroup", groupPairs(name, "Tags.member.1.Key", "team", "Tags.member.1.Value", "web")...)
+	}
+	allow := h.engine.cfg.Authorize
+	for label, deny := range map[string]func(){
+		"explicit deny of the action":   func() { h.policy.deny["autoscaling:CreateOrUpdateTags"] = true },
+		"explicit deny on the resource": func() { h.policy.deny["autoscaling:CreateOrUpdateTags "+pattern+"g"] = true },
+		"no allow": func() {
+			h.engine.cfg.Authorize = func(ctx context.Context, principal, action, resource string) (string, error) {
+				if action == "autoscaling:CreateOrUpdateTags" {
+					return "implicit-deny", nil
+				}
+				return allow(ctx, principal, action, resource)
+			}
+		},
+	} {
+		deny()
+		before := asgSnapshot(h)
+		// A missing launch configuration is not disclosed to the denied caller either.
+		for _, reply := range []queryReply{tagged("g"), h.scaling("CreateAutoScalingGroup", "AutoScalingGroupName", "g", "LaunchConfigurationName", "missing", "MinSize", "1", "MaxSize", "1", "Tags.member.1.Key", "k")} {
+			if reply.status != 403 || reply.code() != "AccessDenied" {
+				t.Fatalf("%s: tagged create answered %d %s", label, reply.status, reply.raw)
+			}
+		}
+		if asgSnapshot(h) != before || len(h.groups()) != 0 {
+			t.Fatalf("%s: a refused tagged create stored something", label)
+		}
+		// Without tags, and with an empty tag list, the second action is not evaluated.
+		h.scaling("CreateAutoScalingGroup", groupPairs("plain")...).result(t, "CreateAutoScalingGroup")
+		h.scaling("CreateAutoScalingGroup", groupPairs("empty", "Tags", "")...).result(t, "CreateAutoScalingGroup")
+		for _, name := range []string{"plain", "empty"} {
+			h.scaling("DeleteAutoScalingGroup", "AutoScalingGroupName", name).result(t, "DeleteAutoScalingGroup")
+		}
+		h.engine.cfg.Authorize = allow
+		delete(h.policy.deny, "autoscaling:CreateOrUpdateTags")
+		delete(h.policy.deny, "autoscaling:CreateOrUpdateTags "+pattern+"g")
+	}
+	// Allowed: both actions are evaluated on the group ARN, the create first.
+	h.policy.calls = nil
+	tagged("g").result(t, "CreateAutoScalingGroup")
+	want := []string{"simulator-admin autoscaling:CreateAutoScalingGroup " + pattern + "g", "simulator-admin autoscaling:CreateOrUpdateTags " + pattern + "g"}
+	if fmt.Sprint(h.policy.calls) != fmt.Sprint(want) {
+		t.Fatalf("authorized %v, want %v", h.policy.calls, want)
+	}
+	if tags := h.group("g").get("Tags").all("member"); len(tags) != 1 || tags[0].get("Key").text != "team" {
+		t.Fatalf("tags %v", tags)
+	}
+	// A deny of the create itself is answered before the tag action is evaluated.
+	h.policy.deny["autoscaling:CreateAutoScalingGroup"] = true
+	h.policy.calls = nil
+	if reply := tagged("h"); reply.status != 403 || len(h.policy.calls) != 1 {
+		t.Fatalf("denied create: %d, authorized %v", reply.status, h.policy.calls)
 	}
 }
 

@@ -269,3 +269,23 @@ test('a selected group that disappears from the list is deselected, and a closed
   assert.equal(views.length, count);
   assert.ok(seen.length > 0);
 });
+
+test('the outcome of a write for one group is cleared when another group is selected', async () => {
+  const {request} = server({DescribeAutoScalingGroups: () => reply(groupsPage(['a', 'b'])), DescribePolicies: () => reply(policiesPage([])),
+    SetDesiredCapacity: form => form.get('DesiredCapacity') === '9' ? failure('ScalingActivityInProgress', 'cooling') : reply(empty('SetDesiredCapacity'))});
+  const c = createController(request, 'us-east-1');
+  await c.loadGroups();
+  await c.select('a');
+  assert.equal(await c.setDesired('9', true), false);
+  assert.equal(c.state().writeError, 'ScalingActivityInProgress: cooling');
+  // Selecting the same group keeps what its write reported.
+  await c.select('a');
+  assert.equal(c.state().writeError, 'ScalingActivityInProgress: cooling');
+  await c.select('b');
+  assert.equal(c.state().writeError, '');
+  assert.equal(await c.setDesired('3', false), true);
+  assert.equal(c.state().notice, 'SetDesiredCapacity b');
+  await c.select('a');
+  assert.equal(c.state().notice, '');
+  assert.equal(c.state().writeError, '');
+});

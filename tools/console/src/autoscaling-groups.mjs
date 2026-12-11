@@ -151,6 +151,8 @@ export function createController(request, region, notify = () => {}) {
   function select(name) {
     if (name === state.selected) return Promise.resolve();
     state.selected = name || null;
+    // What a write reported belongs to the selection it was made for.
+    state.writeError = ''; state.notice = '';
     return loadPolicies();
   }
 

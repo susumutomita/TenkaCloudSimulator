@@ -421,7 +421,7 @@ func TestEMRStoresSecurityConfigurationsAndBlockPublicAccess(t *testing.T) {
 		bad := map[string]any{"BlockPublicSecurityGroupRules": true, "PermittedPublicSecurityGroupRuleRanges": ranges}
 		expect(t, h.json1("emr", "PutBlockPublicAccessConfiguration", map[string]any{"BlockPublicAccessConfiguration": bad}), 400, "InvalidRequestException")
 	}
-	expect(t, h.json1("emr", "RunJobFlow", map[string]any{"Name": "c"}), 501, "UnknownOperationException")
+	expect(t, h.json1("emr", "AddTags", map[string]any{"ResourceId": "j-ABCDEFGHIJKLM"}), 501, "UnknownOperationException")
 	expect(t, h.json1("emr", "CreateStudio", map[string]any{"Name": "s"}), 501, "UnknownOperationException")
 }
 
