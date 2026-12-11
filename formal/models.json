@@ -51456,7 +51456,7 @@
       "id": "ACMCertificates",
       "model": "formal/ACMCertificates.tla",
       "config": "formal/ACMCertificates.cfg",
-      "bounds": "One certificate and one Private CA authority whose state changes at any time (absent, pending, active or disabled). Request with or without an authority, import whose key, validity and encryption each match or not, get, export with a valid or invalid passphrase, and delete, each with three authorization decisions and a storage outcome.",
+      "bounds": "One certificate and one Private CA authority whose state changes at any time (absent, pending, active or disabled). Request with or without an authority, import whose key, validity and encryption each match or not, get, export with a valid or invalid passphrase, and delete, each with three authorization decisions and a storage outcome. Renew and revoke, each with three authorization decisions and a storage outcome, with at most two renewals.",
       "properties": [
         "TypeOK",
         "KeyIffIssued",
@@ -51466,9 +51466,13 @@
         "GetOnlyIssued",
         "ExportOnlyPrivate",
         "DeleteRemovesKey",
-        "RefusalFrame"
+        "RefusalFrame",
+        "RenewOnlyExported",
+        "RevokeOnlyExported",
+        "NoRenewAfterRevoke",
+        "ExportNeverRevoked"
       ],
-      "limits": "The finite model checks which certificates hold a key, that a private certificate is signed only while its authority is ACTIVE, that a public request is never issued, that an import is accepted only when its key matches, it is valid and its key is unencrypted, that only a private certificate is exported and only encrypted, removal of the key with the certificate and refusal without change. It abstracts X.509 encoding, signatures, chains, key algorithms, passphrase characters, PBES2 encryption, validity periods, the certificate limit, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script, OpenSSL and the console helper test exercise.",
+      "limits": "The finite model checks which certificates hold a key, that a private certificate is signed only while its authority is ACTIVE, that a public request is never issued, that an import is accepted only when its key matches, it is valid and its key is unencrypted, that only a private certificate is exported and only encrypted, removal of the key with the certificate, refusal without change, that only an exported private certificate is renewed (by an ACTIVE authority) or revoked, that a revoked certificate is never renewed and its key never exported again. The 72-hour validation timeout of a public request is evaluated on read and tested natively, not modeled. It abstracts X.509 encoding, signatures, chains, key algorithms, passphrase characters, PBES2 encryption, validity periods, the certificate limit, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script, OpenSSL and the console helper test exercise.",
       "source_scope": [
         "internal/aws/catalog/acm_certificates.go",
         "internal/aws/catalog/acm_certificates_test.go",
@@ -51488,7 +51492,8 @@
         "tools/console/src/catalog.jsx",
         "internal/server/web/app.js",
         "tools/console/bundle-digests.json",
-        "tools/console/bundle-inputs.json"
+        "tools/console/bundle-inputs.json",
+        "test/e2e/acm_certificate_console.py"
       ],
       "mutants": [
         {
@@ -51666,6 +51671,61 @@
             }
           ],
           "expect_invariant": "RefusalFrame"
+        },
+        {
+          "id": "RenewWithoutExport",
+          "edits": [
+            {
+              "old": "CanRenew == cert=\"private\" /\\ exported /\\ ~revoked",
+              "new": "CanRenew == cert=\"private\" /\\ ~revoked",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RenewOnlyExported"
+        },
+        {
+          "id": "RevokeWithoutExport",
+          "edits": [
+            {
+              "old": "CanRevoke == cert=\"private\" /\\ exported /\\ ~revoked",
+              "new": "CanRevoke == cert=\"private\" /\\ ~revoked",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RevokeOnlyExported"
+        },
+        {
+          "id": "RenewFromInactiveAuthority",
+          "edits": [
+            {
+              "old": "/\\ auth=\"active\" /\\ gen<MaxRenewals",
+              "new": "/\\ gen<MaxRenewals",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PrivateNeedsActiveAuthority"
+        },
+        {
+          "id": "RenewRevokedCertificate",
+          "edits": [
+            {
+              "old": "/\\ exported /\\ ~revoked /\\ auth=\"active\"",
+              "new": "/\\ exported /\\ auth=\"active\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoRenewAfterRevoke"
+        },
+        {
+          "id": "ExportRevokedCertificate",
+          "edits": [
+            {
+              "old": "CanExport(p) == cert=\"private\" /\\ p /\\ ~revoked",
+              "new": "CanExport(p) == cert=\"private\" /\\ p",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExportNeverRevoked"
         }
       ]
     },

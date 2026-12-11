@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"bytes"
+	"context"
 	"crypto"
 	"crypto/aes"
 	"crypto/cipher"
@@ -587,7 +588,7 @@ func TestACMRemoveTagsRemovesByKeyOrMatchingValue(t *testing.T) {
 
 func TestACMRefusesIdempotencyTokensAndUnsupportedOperations(t *testing.T) {
 	l := newACMLab(t)
-	for _, op := range []string{"RenewCertificate", "RevokeCertificate", "ResendValidationEmail"} {
+	for _, op := range []string{"ResendValidationEmail"} {
 		expect(t, l.acm(op, map[string]any{"CertificateArn": "arn:aws:acm:us-east-1:000000000000:certificate/0f1e2d3c-aaaa-4bbb-8ccc-111122223333"}), 501, "UnknownOperationException")
 	}
 	authority := l.activeRoot()
@@ -869,5 +870,320 @@ func TestACMCertificatePastNotAfterReadsAsExpired(t *testing.T) {
 	}
 	if after := stored(); after != before {
 		t.Fatal("reading an expired certificate changed its stored row")
+	}
+}
+
+// restartACM starts a new engine with both services on the same database.
+func (l *acmLab) restartACM() {
+	l.t.Helper()
+	engine, err := New(l.db, l.engine.cfg, []*Service{acm, acmPCA})
+	if err != nil {
+		l.t.Fatal(err)
+	}
+	l.engine = engine
+}
+
+func (l *acmLab) export(arn string) map[string]any {
+	l.t.Helper()
+	return l.acmOK("ExportCertificate", map[string]any{"CertificateArn": arn, "Passphrase": []byte("passphrase")})
+}
+
+// The model: "only exported private certificates can be renewed with the
+// RenewCertificate command". A renewal signs a new certificate with a new key
+// from the same local authority and keeps the ARN.
+func TestACMRenewCertificateReissuesAnExportedPrivateCertificate(t *testing.T) {
+	l := newACMLab(t)
+	authority, root, _ := l.root("RSA_2048", pcaRSA, "Lab Root")
+	arn := l.request(authority, map[string]any{"SubjectAlternativeNames": []string{"api.lab.example"}})
+	if got := l.describeCertificate(arn)["RenewalEligibility"]; got != "INELIGIBLE" {
+		t.Fatalf("a certificate that was never exported is not eligible: %v", got)
+	}
+	l.refusedACM("not exported", "RenewCertificate", map[string]any{"CertificateArn": arn}, 400, "ValidationException")
+	first := l.export(arn)
+	firstKey, err := decryptKey(t, str(first["PrivateKey"]), "passphrase")
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := l.describeCertificate(arn)
+	if before["RenewalEligibility"] != "ELIGIBLE" {
+		t.Fatalf("an exported private certificate is eligible: %v", before["RenewalEligibility"])
+	}
+	l.now = l.now.Add(30*24*time.Hour + 250*time.Millisecond)
+	if out := l.acmOK("RenewCertificate", map[string]any{"CertificateArn": arn}); len(out) != 0 {
+		t.Fatalf("RenewCertificate has no output: %v", out)
+	}
+	after := l.describeCertificate(arn)
+	if after["CertificateArn"] != arn || after["Serial"] == before["Serial"] || after["Status"] != "ISSUED" || after["Type"] != "PRIVATE" {
+		t.Fatalf("the renewal keeps the ARN and changes the serial: %v", after)
+	}
+	if after["NotBefore"] == before["NotBefore"] || after["NotAfter"] == before["NotAfter"] || after["Issuer"] != before["Issuer"] || after["DomainName"] != before["DomainName"] {
+		t.Fatalf("the renewal re-signs the same names from the same authority: %v / %v", before, after)
+	}
+	if fmt.Sprint(after["SubjectAlternativeNames"]) != fmt.Sprint(before["SubjectAlternativeNames"]) || after["CreatedAt"] != before["CreatedAt"] {
+		t.Fatalf("names and creation time are kept: %v", after)
+	}
+	leaf := pcaOne(t, strings.TrimSuffix(str(l.acmOK("GetCertificate", map[string]any{"CertificateArn": arn})["Certificate"]), "\n"))
+	if err := l.verify(leaf, root); err != nil {
+		t.Fatal(err)
+	}
+	if acmSerial(leaf) != after["Serial"] {
+		t.Fatal("GetCertificate returns the renewed certificate")
+	}
+	second := l.export(arn)
+	secondKey, err := decryptKey(t, str(second["PrivateKey"]), "passphrase")
+	if err != nil || !pcaSameKey(secondKey.Public(), leaf.PublicKey) || pcaSameKey(secondKey.Public(), firstKey.Public()) {
+		t.Fatalf("the renewed certificate has a new key that the export returns: %v", err)
+	}
+	// A second renewal works too, and both survive a restart.
+	l.now = l.now.Add(time.Hour)
+	l.acmOK("RenewCertificate", map[string]any{"CertificateArn": arn})
+	third := l.describeCertificate(arn)
+	l.restartACM()
+	if got := l.describeCertificate(arn); got["Serial"] != third["Serial"] || got["Serial"] == after["Serial"] {
+		t.Fatalf("after restart %v", got)
+	}
+}
+
+func TestACMRenewRefusesIneligibleCertificatesWithoutChanges(t *testing.T) {
+	l := newACMLab(t)
+	authority := l.activeRoot()
+	public := str(l.acmOK("RequestCertificate", map[string]any{"DomainName": "public.lab.example"})["CertificateArn"])
+	l.refusedACM("public", "RenewCertificate", map[string]any{"CertificateArn": public}, 400, "RequestInProgressException")
+	imported := l.importable(t, ecKey(t, elliptic.P256()), nil, nil)
+	importedARN := str(l.acmOK("ImportCertificate", map[string]any{"Certificate": []byte(imported.text), "PrivateKey": []byte(imported.keyText)})["CertificateArn"])
+	l.refusedACM("imported", "RenewCertificate", map[string]any{"CertificateArn": importedARN}, 400, "ValidationException")
+	expired := l.request(authority, nil)
+	l.export(expired)
+	missing := "arn:aws:acm:us-east-1:000000000000:certificate/0f1e2d3c-aaaa-4bbb-8ccc-111122223333"
+	l.refusedACM("missing", "RenewCertificate", map[string]any{"CertificateArn": missing}, 400, "ResourceNotFoundException")
+	// An authority that is no longer ACTIVE cannot sign the renewal.
+	l.json1("acm-pca", "UpdateCertificateAuthority", map[string]any{"CertificateAuthorityArn": authority, "Status": "DISABLED"})
+	// RenewCertificate models no InvalidParameterException, so the engine answers ValidationException.
+	l.refusedACM("disabled authority", "RenewCertificate", map[string]any{"CertificateArn": expired}, 400, "ValidationException")
+	l.json1("acm-pca", "UpdateCertificateAuthority", map[string]any{"CertificateAuthorityArn": authority, "Status": "ACTIVE"})
+	// Past NotAfter the certificate reads EXPIRED and is not eligible.
+	l.now = l.now.Add(acmPrivateValidity + time.Hour)
+	if got := l.describeCertificate(expired)["RenewalEligibility"]; got != "INELIGIBLE" {
+		t.Fatalf("an expired certificate is not eligible: %v", got)
+	}
+	l.refusedACM("expired", "RenewCertificate", map[string]any{"CertificateArn": expired}, 400, "ValidationException")
+}
+
+// The guide page "Revoke an AWS Certificate Manager public certificate": only
+// exported certificates can be revoked, a reason is required, and revocation
+// is permanent.
+func TestACMRevokeCertificateIsPermanentAndNeedsAnExport(t *testing.T) {
+	l := newACMLab(t)
+	arn := l.request(l.activeRoot(), nil)
+	l.refusedACM("not exported", "RevokeCertificate", map[string]any{"CertificateArn": arn, "RevocationReason": "SUPERSEDED"}, 400, "ConflictException")
+	l.export(arn)
+	for _, reason := range []string{"KEY_COMPROMISE", "CA_COMPROMISE", "SUPERCEDED", "CERTIFICATE_HOLD", "REMOVE_FROM_CRL", "PRIVILEGE_WITHDRAWN", "A_A_COMPROMISE"} {
+		l.refusedACM(reason, "RevokeCertificate", map[string]any{"CertificateArn": arn, "RevocationReason": reason}, 400, "ValidationException")
+	}
+	l.refusedACM("no reason", "RevokeCertificate", map[string]any{"CertificateArn": arn}, 400, "ValidationException")
+	l.now = l.now.Add(1500 * time.Millisecond)
+	out := l.acmOK("RevokeCertificate", map[string]any{"CertificateArn": arn, "RevocationReason": "CESSATION_OF_OPERATION"})
+	if out["CertificateArn"] != arn {
+		t.Fatalf("RevokeCertificate returns the ARN: %v", out)
+	}
+	detail := l.describeCertificate(arn)
+	if detail["Status"] != "REVOKED" || detail["RevocationReason"] != "CESSATION_OF_OPERATION" || fmt.Sprint(detail["RevokedAt"]) != fmt.Sprintf("%d.%d", l.now.Unix(), l.now.Nanosecond()/100000000) || detail["RenewalEligibility"] != "INELIGIBLE" {
+		t.Fatalf("revoked detail %v", detail)
+	}
+	l.refusedACM("again", "RevokeCertificate", map[string]any{"CertificateArn": arn, "RevocationReason": "UNSPECIFIED"}, 400, "ConflictException")
+	l.refusedACM("renew revoked", "RenewCertificate", map[string]any{"CertificateArn": arn}, 400, "ValidationException")
+	l.refusedACM("export revoked", "ExportCertificate", map[string]any{"CertificateArn": arn, "Passphrase": []byte("passphrase")}, 400, "ValidationException")
+	l.acmOK("GetCertificate", map[string]any{"CertificateArn": arn})
+	listed := l.acmOK("ListCertificates", map[string]any{"CertificateStatuses": []string{"REVOKED"}})["CertificateSummaryList"].([]any)
+	if len(listed) != 1 || listed[0].(map[string]any)["CertificateArn"] != arn {
+		t.Fatalf("CertificateStatuses REVOKED: %v", listed)
+	}
+	// Revocation is permanent: past NotAfter it still reads REVOKED, and after a restart.
+	l.now = l.now.Add(acmPrivateValidity + time.Hour)
+	l.restartACM()
+	if got := l.describeCertificate(arn)["Status"]; got != "REVOKED" {
+		t.Fatalf("a revoked certificate stays revoked: %v", got)
+	}
+	imported := l.importable(t, ecKey(t, elliptic.P256()), nil, nil)
+	importedARN := str(l.acmOK("ImportCertificate", map[string]any{"Certificate": []byte(imported.text), "PrivateKey": []byte(imported.keyText)})["CertificateArn"])
+	l.refusedACM("imported", "RevokeCertificate", map[string]any{"CertificateArn": importedARN, "RevocationReason": "UNSPECIFIED"}, 400, "ConflictException")
+	public := str(l.acmOK("RequestCertificate", map[string]any{"DomainName": "public.lab.example"})["CertificateArn"])
+	l.refusedACM("public", "RevokeCertificate", map[string]any{"CertificateArn": public, "RevocationReason": "UNSPECIFIED"}, 400, "ConflictException")
+}
+
+// The model's Status documentation: "ACM makes repeated attempts to validate
+// a certificate for 72 hours and then times out." The simulator never
+// validates, so a public request reads VALIDATION_TIMED_OUT from then on.
+func TestACMPublicRequestTimesOutAfterSeventyTwoHours(t *testing.T) {
+	l := newACMLab(t)
+	l.now = l.now.Add(321 * time.Millisecond)
+	arn := str(l.acmOK("RequestCertificate", map[string]any{"DomainName": "public.lab.example"})["CertificateArn"])
+	stored := func() string {
+		var document string
+		if err := l.db.QueryRow("SELECT document FROM aws_catalog_resources WHERE arn=?", arn).Scan(&document); err != nil {
+			t.Fatal(err)
+		}
+		return document
+	}
+	before := stored()
+	l.now = l.now.Add(acmValidationWindow - time.Millisecond)
+	if got := l.describeCertificate(arn)["Status"]; got != "PENDING_VALIDATION" {
+		t.Fatalf("before 72 hours: %v", got)
+	}
+	l.now = l.now.Add(time.Millisecond)
+	for _, later := range []time.Duration{0, 1000 * time.Hour} {
+		l.now = l.now.Add(later)
+		if got := l.describeCertificate(arn)["Status"]; got != "VALIDATION_TIMED_OUT" {
+			t.Fatalf("after 72 hours: %v", got)
+		}
+		listed := l.acmOK("ListCertificates", map[string]any{"CertificateStatuses": []string{"VALIDATION_TIMED_OUT"}})["CertificateSummaryList"].([]any)
+		if len(listed) != 1 || listed[0].(map[string]any)["Status"] != "VALIDATION_TIMED_OUT" {
+			t.Fatalf("CertificateStatuses VALIDATION_TIMED_OUT: %v", listed)
+		}
+		if pending := l.acmOK("ListCertificates", map[string]any{"CertificateStatuses": []string{"PENDING_VALIDATION"}})["CertificateSummaryList"].([]any); len(pending) != 0 {
+			t.Fatalf("a timed-out request is not pending: %v", pending)
+		}
+	}
+	if stored() != before {
+		t.Fatal("the timeout is evaluated on read and stores nothing")
+	}
+	l.acmOK("DeleteCertificate", map[string]any{"CertificateArn": arn})
+}
+
+func TestACMRenewAndRevokeAuthorizeBeforeLookup(t *testing.T) {
+	l := newACMLab(t)
+	arn := l.request(l.activeRoot(), nil)
+	l.export(arn)
+	missing := "arn:aws:acm:us-east-1:000000000000:certificate/0f1e2d3c-aaaa-4bbb-8ccc-111122223333"
+	for op, input := range map[string]map[string]any{
+		"RenewCertificate":  {"CertificateArn": arn},
+		"RevokeCertificate": {"CertificateArn": arn, "RevocationReason": "UNSPECIFIED"},
+	} {
+		l.policy.deny["acm:"+op] = true
+		l.refusedACM(op, op, input, 403, "AccessDeniedException")
+		input["CertificateArn"] = missing
+		l.refusedACM(op+" missing", op, input, 403, "AccessDeniedException")
+		delete(l.policy.deny, "acm:"+op)
+		l.policy.calls = nil
+		input["CertificateArn"] = arn
+		expect(t, l.acm(op, input), 200, "")
+		if got := strings.Join(l.policy.calls, "\n"); got != "simulator-admin acm:"+op+" "+arn {
+			t.Fatalf("%s authorizes exactly its own action on the certificate: %s", op, got)
+		}
+	}
+}
+
+// Concurrent renewals and a revocation of one certificate never answer 500:
+// each either commits or sees the change and answers RequestInProgressException.
+func TestACMConcurrentRenewalsAndRevocationNeverFailInternally(t *testing.T) {
+	l := newACMLab(t)
+	arn := l.request(l.activeRoot(), nil)
+	l.export(arn)
+	const callers = 8
+	start := make(chan struct{})
+	replies := make(chan reply, callers+1)
+	var wg sync.WaitGroup
+	for i := range callers + 1 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			if i == callers {
+				replies <- l.acm("RevokeCertificate", map[string]any{"CertificateArn": arn, "RevocationReason": "SUPERSEDED"})
+				return
+			}
+			replies <- l.acm("RenewCertificate", map[string]any{"CertificateArn": arn})
+		}()
+	}
+	close(start)
+	wg.Wait()
+	close(replies)
+	committed := 0
+	for out := range replies {
+		switch {
+		case out.status == 200:
+			committed++
+		case out.status == 400 && (out.code() == "RequestInProgressException" || out.code() == "ValidationException" || out.code() == "ConflictException"):
+		default:
+			t.Fatalf("unexpected reply %d %s", out.status, out.raw)
+		}
+	}
+	if committed == 0 {
+		t.Fatal("at least one change commits")
+	}
+	detail := l.describeCertificate(arn)
+	leaf := pcaOne(t, strings.TrimSuffix(str(l.acmOK("GetCertificate", map[string]any{"CertificateArn": arn})["Certificate"]), "\n"))
+	if acmSerial(leaf) != detail["Serial"] {
+		t.Fatalf("the stored certificate and its description disagree: %v", detail)
+	}
+}
+
+// A certificate renewed or revoked between the read that authorizes a
+// renewal and its write is not overwritten: the write sees the change and
+// answers RequestInProgressException.
+func TestACMRenewalRefusesACertificateChangedBeforeCommit(t *testing.T) {
+	l := newACMLab(t)
+	arn := l.request(l.activeRoot(), nil)
+	l.export(arn)
+	cfg := l.engine.cfg
+	swapped := false
+	cfg.Authorize = func(_ context.Context, _, action, _ string) (string, error) {
+		if action == "acm:RenewCertificate" && !swapped {
+			swapped = true
+			inject(t, l.db, `UPDATE aws_catalog_resources SET document=json_set(document,'$.Serial','00:11') WHERE arn='`+arn+`'`)
+		}
+		return "allowed", nil
+	}
+	engine, err := New(l.db, cfg, []*Service{acm, acmPCA})
+	if err != nil {
+		t.Fatal(err)
+	}
+	l.engine = engine
+	stored := func() (string, string) {
+		var serial string
+		var certificate []byte
+		if err := l.db.QueryRow("SELECT json_extract(r.document,'$.Serial'), c.certificate FROM aws_catalog_resources r JOIN aws_acm_certificates c ON c.arn=r.arn WHERE r.arn=?", arn).Scan(&serial, &certificate); err != nil {
+			t.Fatal(err)
+		}
+		return serial, fmt.Sprintf("%x", sha256.Sum256(certificate))
+	}
+	_, certificate := stored()
+	out := l.acm("RenewCertificate", map[string]any{"CertificateArn": arn})
+	if out.status != 400 || out.code() != "RequestInProgressException" {
+		t.Fatalf("%d %s", out.status, out.raw)
+	}
+	if serial, after := stored(); serial != "00:11" || after != certificate {
+		t.Fatalf("a renewal of a changed certificate wrote state: %s", serial)
+	}
+}
+
+// A certificate deleted after the renewal read it answers not found, and a
+// certificate renewed after a revocation read it is not revoked.
+func TestACMRenewAndRevokeSeeDeletionsAndChangesBeforeCommit(t *testing.T) {
+	l := newACMLab(t)
+	renewed := l.request(l.activeRoot(), nil)
+	revoked := l.request(l.activeRoot(), map[string]any{"DomainName": "other.lab.example"})
+	l.export(renewed)
+	l.export(revoked)
+	cfg := l.engine.cfg
+	cfg.Authorize = func(_ context.Context, _, action, resource string) (string, error) {
+		switch {
+		case action == "acm:RenewCertificate" && resource == renewed:
+			inject(t, l.db, `DELETE FROM aws_catalog_resources WHERE arn='`+renewed+`'`)
+		case action == "acm:RevokeCertificate" && resource == revoked:
+			inject(t, l.db, `UPDATE aws_catalog_resources SET document=json_set(document,'$.Serial','00:22') WHERE arn='`+revoked+`'`)
+		}
+		return "allowed", nil
+	}
+	engine, err := New(l.db, cfg, []*Service{acm, acmPCA})
+	if err != nil {
+		t.Fatal(err)
+	}
+	l.engine = engine
+	expect(t, l.acm("RenewCertificate", map[string]any{"CertificateArn": renewed}), 400, "ResourceNotFoundException")
+	expect(t, l.acm("RevokeCertificate", map[string]any{"CertificateArn": revoked, "RevocationReason": "UNSPECIFIED"}), 400, "ConflictException")
+	var status string
+	if err := l.db.QueryRow("SELECT json_extract(document,'$.Status') FROM aws_catalog_resources WHERE arn=?", revoked).Scan(&status); err != nil || status != "ISSUED" {
+		t.Fatalf("a revocation of a changed certificate wrote %q: %v", status, err)
 	}
 }

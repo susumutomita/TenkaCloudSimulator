@@ -8866,6 +8866,10 @@ BASE_INVARIANTS['ACMCertificates'] = {
     'ExportOnlyPrivate',
     'DeleteRemovesKey',
     'RefusalFrame',
+    'RenewOnlyExported',
+    'RevokeOnlyExported',
+    'NoRenewAfterRevoke',
+    'ExportNeverRevoked',
 }
 REQUIRED_MUTANTS['ACMCertificates'] = {
     'IssueWithoutActiveAuthority',
@@ -8884,6 +8888,11 @@ REQUIRED_MUTANTS['ACMCertificates'] = {
     'RequestAfterExplicitDeny',
     'ImportOnImplicitDeny',
     'DeleteAfterStorageFailure',
+    'RenewWithoutExport',
+    'RevokeWithoutExport',
+    'RenewFromInactiveAuthority',
+    'RenewRevokedCertificate',
+    'ExportRevokedCertificate',
 }
 REQUIRED_SOURCE_SCOPES['ACMCertificates'] = {
     'internal/aws/catalog/acm_certificates.go',

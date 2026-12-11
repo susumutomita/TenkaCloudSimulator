@@ -2,7 +2,8 @@
 
 A local Private CA root signs a private certificate requested through ACM,
 GetCertificate and ExportCertificate return it, and the exported key is
-decrypted with the cryptography package and OpenSSL. Imports, refusals,
+decrypted with the cryptography package and OpenSSL. RenewCertificate re-signs
+the exported certificate with a new key and RevokeCertificate revokes another. Imports, refusals,
 identity policies, restart persistence and cleanup use the same HTTP API.
 No AWS account, credentials or network.
 """
@@ -116,17 +117,45 @@ def main():
             refused('ValidationException', lambda: acm.export_certificate(CertificateArn=imported_arn, Passphrase=b'passphrase'), 400)
             acm.remove_tags_from_certificate(CertificateArn=imported_arn, Tags=[{'Key': 'team'}])
             assert acm.list_tags_for_certificate(CertificateArn=imported_arn)['Tags'] == []
-            for operation in ('renew_certificate', 'resend_validation_email'):
-                refused('UnknownOperationException', lambda: getattr(acm, operation)(CertificateArn=arn, **(
-                    {'Domain': 'a.example', 'ValidationDomain': 'example'} if operation == 'resend_validation_email' else {})), 501)
+            refused('UnknownOperationException', lambda: acm.resend_validation_email(CertificateArn=public, Domain='public.lab.example',
+                                                                                     ValidationDomain='lab.example'), 501)
+
+            # The exported private certificate is eligible and renews with a new key from the same authority.
+            before = acm.describe_certificate(CertificateArn=arn)['Certificate']
+            assert before['RenewalEligibility'] == 'ELIGIBLE', before
+            acm.renew_certificate(CertificateArn=arn)
+            renewed = acm.describe_certificate(CertificateArn=arn)['Certificate']
+            assert renewed['Serial'] != before['Serial'] and renewed['Status'] == 'ISSUED' and renewed['CertificateArn'] == arn, renewed
+            got = acm.get_certificate(CertificateArn=arn)
+            new_leaf = x509.load_pem_x509_certificate(got['Certificate'].encode())
+            new_leaf.verify_directly_issued_by(root_cert)
+            new_key = serialization.load_pem_private_key(acm.export_certificate(CertificateArn=arn, Passphrase=b'correct horse')['PrivateKey'].encode(), b'correct horse')
+            assert new_key.public_key().public_numbers() == new_leaf.public_key().public_numbers() != key.public_key().public_numbers()
+            refused('ValidationException', lambda: acm.renew_certificate(CertificateArn=imported_arn), 400)
+            refused('RequestInProgressException', lambda: acm.renew_certificate(CertificateArn=public), 400)
+
+            # Revocation needs an export and a documented reason, and is permanent.
+            doomed = acm.request_certificate(DomainName='old.lab.example', CertificateAuthorityArn=root, KeyAlgorithm='EC_prime256v1')['CertificateArn']
+            refused('ConflictException', lambda: acm.revoke_certificate(CertificateArn=doomed, RevocationReason='SUPERSEDED'), 400)
+            acm.export_certificate(CertificateArn=doomed, Passphrase=b'passphrase')
+            refused('ValidationException', lambda: acm.revoke_certificate(CertificateArn=doomed, RevocationReason='KEY_COMPROMISE'), 400)
+            assert acm.revoke_certificate(CertificateArn=doomed, RevocationReason='SUPERSEDED')['CertificateArn'] == doomed
+            revoked = acm.describe_certificate(CertificateArn=doomed)['Certificate']
+            assert revoked['Status'] == 'REVOKED' and revoked['RevocationReason'] == 'SUPERSEDED' and 'RevokedAt' in revoked, revoked
+            refused('ConflictException', lambda: acm.revoke_certificate(CertificateArn=doomed, RevocationReason='UNSPECIFIED'), 400)
+            refused('ValidationException', lambda: acm.renew_certificate(CertificateArn=doomed), 400)
+            refused('ValidationException', lambda: acm.export_certificate(CertificateArn=doomed, Passphrase=b'passphrase'), 400)
 
             # An identity policy that denies ExportCertificate is evaluated before the certificate is read.
             team.control('PUT', '/_simulator/v1/iam/principals/acm-reader/policy', {'Version': '2012-10-17', 'Statement': [
-                {'Effect': 'Allow', 'Action': ['acm:GetCertificate', 'acm:DescribeCertificate'], 'Resource': arn}]})
+                {'Effect': 'Allow', 'Action': ['acm:GetCertificate', 'acm:DescribeCertificate'], 'Resource': arn},
+                {'Effect': 'Deny', 'Action': 'acm:RenewCertificate', 'Resource': arn}]})
             reader = team.client('acm', team.control('POST', '/_simulator/v1/access', {'Principal': 'acm-reader'})['AccessToken'])
             assert reader.get_certificate(CertificateArn=arn)['Certificate'] == got['Certificate']
             refused('AccessDeniedException', lambda: reader.export_certificate(CertificateArn=arn, Passphrase=b'passphrase'), 403)
             refused('AccessDeniedException', lambda: reader.get_certificate(CertificateArn=imported_arn), 403)
+            refused('AccessDeniedException', lambda: reader.renew_certificate(CertificateArn=arn), 403)
+            refused('AccessDeniedException', lambda: reader.revoke_certificate(CertificateArn=arn, RevocationReason='UNSPECIFIED'), 403)
 
             # Certificates and keys survive a restart.
             team.stop()
@@ -135,16 +164,18 @@ def main():
             assert acm.get_certificate(CertificateArn=arn)['Certificate'] == got['Certificate']
             again = acm.export_certificate(CertificateArn=arn, Passphrase=b'correct horse')
             serialization.load_pem_private_key(again['PrivateKey'].encode(), b'correct horse')
+            assert acm.describe_certificate(CertificateArn=arn)['Certificate']['Serial'] == renewed['Serial']
+            assert acm.describe_certificate(CertificateArn=doomed)['Certificate']['Status'] == 'REVOKED'
 
             # Deleting a certificate deletes it and its key.
-            for target in (arn, imported_arn, public):
+            for target in (arn, imported_arn, public, doomed):
                 acm.delete_certificate(CertificateArn=target)
             assert acm.list_certificates()['CertificateSummaryList'] == []
             refused('ResourceNotFoundException', lambda: acm.get_certificate(CertificateArn=arn), 400)
         finally:
             if team.process is not None:
                 team.stop()
-    print('ACM private issuance from a local authority, encrypted export checked with OpenSSL, import, refusals, '
+    print('ACM private issuance from a local authority, encrypted export checked with OpenSSL, renewal, revocation, import, refusals, '
           'identity policies, restart persistence and cleanup passed.')
 
 

@@ -43,7 +43,15 @@ const (
 	maxACMChainCertificates = 10
 	// acmExportIterations is the PBKDF2 cost of an exported private key.
 	acmExportIterations = 100000
+	// acmValidationWindow is how long ACM tries to validate a requested
+	// certificate before it reads as VALIDATION_TIMED_OUT (model: 72 hours).
+	acmValidationWindow = 72 * time.Hour
 )
+
+// acmRevocationReasons are the reasons the ACM user guide page "Revoke an
+// AWS Certificate Manager public certificate" lists: Unspecified,
+// Affiliation changed, Superseded and Cessation of operation.
+var acmRevocationReasons = []string{"UNSPECIFIED", "AFFILIATION_CHANGED", "SUPERSEDED", "CESSATION_OF_OPERATION"}
 
 var (
 	acmRequestKeys = []string{"RSA_2048", "EC_prime256v1", "EC_secp384r1"}
@@ -256,6 +264,24 @@ func (q *request) acmIssue(r *row) (*acmMaterial, error) {
 	if !ok {
 		return nil, nil
 	}
+	algorithm := dataText(q.input["KeyAlgorithm"])
+	if algorithm == "" {
+		algorithm = "RSA_2048"
+	}
+	domain := dataText(q.input["DomainName"])
+	sans, _ := q.input["SubjectAlternativeNames"].([]any)
+	material, err := q.acmSign(r, arn, algorithm, domain, sans)
+	if err != nil {
+		return nil, err
+	}
+	r.Document["Exported"] = false
+	return material, nil
+}
+
+// acmSign generates a key pair and has the local authority sign a private
+// certificate for domain and sans. It sets the certificate fields of the
+// document; issuance and renewal both use it.
+func (q *request) acmSign(r *row, arn, algorithm, domain string, sans []any) (*acmMaterial, error) {
 	missing := acmFailure("InvalidArnException", "The certificate authority %s does not exist in this Region.", arn)
 	authorityRow, err := findARN(q.e.store.db, "acm-pca", arn)
 	if errors.Is(err, sql.ErrNoRows) || err == nil && (authorityRow.Region != q.region || authorityRow.Kind != "certificateAuthority") {
@@ -284,9 +310,8 @@ func (q *request) acmIssue(r *row) (*acmMaterial, error) {
 	if notAfter.After(authority.certificate.NotAfter) {
 		return nil, acmFailure("InvalidParameterException", "The certificate authority expires at %s, before the %d-day validity of a certificate.", authority.certificate.NotAfter.UTC().Format(time.RFC3339), acmPrivateValidity/(24*time.Hour))
 	}
-	algorithm := dataText(q.input["KeyAlgorithm"])
-	if algorithm == "" {
-		algorithm = "RSA_2048"
+	if _, known := pcaKeyAlgorithms[algorithm]; !known {
+		return nil, fmt.Errorf("stored certificate has an unknown key algorithm %q", algorithm)
 	}
 	if want := pcaKeyAlgorithms[algorithm].family; want != pcaFamily(key) {
 		return nil, acmFailure("InvalidParameterException", "The %s key algorithm %s does not match the %s key of the certificate authority; the algorithm family must match.", want, algorithm, pcaFamily(key))
@@ -295,13 +320,10 @@ func (q *request) acmIssue(r *row) (*acmMaterial, error) {
 	if err != nil {
 		return nil, err
 	}
-	domain := dataText(q.input["DomainName"])
 	names := []string{domain}
-	if sans, ok := q.input["SubjectAlternativeNames"].([]any); ok {
-		for _, item := range sans {
-			if name := dataText(item); !containsString(names, name) {
-				names = append(names, name)
-			}
+	for _, item := range sans {
+		if name := dataText(item); !containsString(names, name) {
+			names = append(names, name)
 		}
 	}
 	der, err := x509.CreateCertificateRequest(rand.Reader, &x509.CertificateRequest{Subject: pkix.Name{CommonName: domain}, DNSNames: names}, certificateKey)
@@ -338,7 +360,6 @@ func (q *request) acmIssue(r *row) (*acmMaterial, error) {
 	r.Document["Type"] = "PRIVATE"
 	delete(r.Document, "Options")
 	r.Document["IssuedAt"] = now.Format(time.RFC3339Nano)
-	r.Document["Exported"] = false
 	return &acmMaterial{certificate: signed, chain: acmChainPEM(chain...), pkcs8: pkcs8, authority: &authorityRow}, nil
 }
 
@@ -358,6 +379,14 @@ func acmSignatureFamily(algorithm x509.SignatureAlgorithm) string {
 // pcaStatus does for an authority.
 func acmStatus(document map[string]any, now time.Time) any {
 	status := document["Status"]
+	if status == "PENDING_VALIDATION" {
+		// The model's Status documentation: "ACM makes repeated attempts to
+		// validate a certificate for 72 hours and then times out."
+		if created, err := time.Parse(time.RFC3339Nano, dataText(document["CreatedAt"])); err == nil && now.Sub(created) >= acmValidationWindow {
+			return "VALIDATION_TIMED_OUT"
+		}
+		return status
+	}
 	if status != "ISSUED" {
 		return status
 	}
@@ -516,12 +545,16 @@ func (q *request) acmLoad() (row, *acmMaterial, error) {
 	if err != nil {
 		return r, nil, err
 	}
-	if r.Document["Status"] != "ISSUED" {
+	if status := r.Document["Status"]; status != "ISSUED" && status != "REVOKED" {
 		return r, nil, acmFailure("RequestInProgressException", "The certificate request is pending validation; the simulator never validates a public certificate, so none is issued.")
 	}
 	material := &acmMaterial{}
 	err = q.e.store.db.QueryRowContext(q.ctx, "SELECT certificate, chain, pkcs8 FROM aws_acm_certificates WHERE arn=?", r.ARN).Scan(&material.certificate, &material.chain, &material.pkcs8)
 	if errors.Is(err, sql.ErrNoRows) {
+		// A certificate deleted after it was looked up is missing, not damaged.
+		if _, gone := findARN(q.e.store.db, r.Service, r.ARN); errors.Is(gone, sql.ErrNoRows) {
+			return r, nil, q.missingResource(r.Kind, r.ARN, fmt.Sprintf("The certificate %s does not exist.", r.ARN))
+		}
 		return r, nil, errors.New("an issued certificate has no stored certificate")
 	}
 	return r, material, err
@@ -590,6 +623,9 @@ func (q *request) acmExport() (map[string]any, error) {
 	if r.Document["Type"] != "PRIVATE" {
 		return nil, acmFailure("ValidationException", "The simulator exports only certificates issued from a private certificate authority; this certificate is %v.", r.Document["Type"])
 	}
+	if r.Document["Status"] == "REVOKED" {
+		return nil, acmFailure("ValidationException", "The certificate was revoked; a revoked certificate cannot be exported for reuse.")
+	}
 	passphrase, _ := q.input["Passphrase"].([]byte)
 	key := acmEncryptKey(material.pkcs8, passphrase)
 	if r.Document["Exported"] != true {
@@ -627,4 +663,118 @@ func acmSummarize(document map[string]any) {
 			document[member] = names
 		}
 	}
+}
+
+// acmRenewalEligibility is ELIGIBLE for an exported private certificate that
+// is ISSUED at now. The model: "only exported private certificates can be
+// renewed with the RenewCertificate command".
+func acmRenewalEligibility(document map[string]any, now time.Time) string {
+	if document["Type"] == "PRIVATE" && document["Exported"] == true && acmStatus(document, now) == "ISSUED" {
+		return "ELIGIBLE"
+	}
+	return "INELIGIBLE"
+}
+
+// acmFingerprint names one issued certificate of a row: a renewal or a
+// revocation in between changes it.
+func acmFingerprint(document map[string]any) string {
+	return dataText(document["Serial"]) + "|" + dataText(document["Status"])
+}
+
+// acmCurrent re-reads the certificate inside the write transaction and
+// refuses the write when it was deleted, renewed or revoked since it was read.
+func (q *request) acmCurrent(tx *sql.Tx, read row, code string) (row, error) {
+	current, err := findARN(tx, read.Service, read.ARN)
+	if errors.Is(err, sql.ErrNoRows) || err == nil && current.ID != read.ID {
+		return current, q.missingResource(read.Kind, read.ARN, fmt.Sprintf("The certificate %s does not exist.", read.ARN))
+	}
+	if err != nil {
+		return current, err
+	}
+	if acmFingerprint(current.Document) != acmFingerprint(read.Document) {
+		return current, acmFailure(code, "The certificate changed while the request was processed; read it again and retry.")
+	}
+	return current, nil
+}
+
+// acmRenew issues a new certificate for an exported private certificate from
+// the same local authority, with a new key pair of the same algorithm and the
+// same names, and keeps the ARN. It runs at once: there is no pending renewal.
+func (q *request) acmRenew() (map[string]any, error) {
+	r, _, err := q.acmLoad()
+	if err != nil {
+		return nil, err
+	}
+	now := q.now()
+	if acmRenewalEligibility(r.Document, now) != "ELIGIBLE" {
+		return nil, acmFailure("ValidationException", "Only an exported private certificate in status ISSUED can be renewed; this certificate is %v, status %v, exported %v.", r.Document["Type"], acmStatus(r.Document, now), r.Document["Exported"] == true)
+	}
+	authority := dataText(r.Document["CertificateAuthorityArn"])
+	sans, _ := r.Document["SubjectAlternativeNames"].([]any)
+	renewed := row{Service: r.Service, Region: r.Region, Kind: r.Kind, ID: r.ID, ARN: r.ARN, Document: map[string]any{}}
+	for key, value := range r.Document {
+		renewed.Document[key] = value
+	}
+	material, err := q.acmSign(&renewed, authority, dataText(r.Document["KeyAlgorithm"]), dataText(r.Document["DomainName"]), sans)
+	if err != nil {
+		return nil, err
+	}
+	err = q.commit(func(tx *sql.Tx) error {
+		current, err := q.acmCurrent(tx, r, "RequestInProgressException")
+		if err != nil {
+			return err
+		}
+		if err := pcaUnchanged(tx, *material.authority, "InvalidArnException"); err != nil {
+			return err
+		}
+		for _, key := range []string{"Serial", "Subject", "Issuer", "NotBefore", "NotAfter", "IssuedAt", "KeyUsages", "ExtendedKeyUsages", "SignatureAlgorithm", "KeyAlgorithm", "SubjectAlternativeNames", "DomainName"} {
+			if value, ok := renewed.Document[key]; ok {
+				current.Document[key] = value
+			} else {
+				delete(current.Document, key)
+			}
+		}
+		if err := updateRow(tx, current); err != nil {
+			return err
+		}
+		return exactlyOne(tx.Exec("UPDATE aws_acm_certificates SET certificate=?, chain=?, pkcs8=? WHERE arn=?", material.certificate, material.chain, material.pkcs8, r.ARN))
+	})
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{}, nil
+}
+
+// acmRevoke revokes an exported certificate. The simulator records the
+// revocation in ACM only: no certificate revocation list or OCSP responder
+// exists, and the local authority does not learn of it.
+func (q *request) acmRevoke() (map[string]any, error) {
+	reason := dataText(q.input["RevocationReason"])
+	if !slices.Contains(acmRevocationReasons, reason) {
+		return nil, acmFailure("ValidationException", "RevocationReason %s is not one of the reasons ACM lists: %s.", reason, strings.Join(acmRevocationReasons, ", "))
+	}
+	r, _, err := q.lookup()
+	if err != nil {
+		return nil, err
+	}
+	if r.Document["Status"] == "REVOKED" {
+		return nil, acmFailure("ConflictException", "The certificate is already revoked; revocation is permanent.")
+	}
+	if r.Document["Exported"] != true {
+		return nil, acmFailure("ConflictException", "Only a certificate that was exported can be revoked; delete it instead.")
+	}
+	err = q.commit(func(tx *sql.Tx) error {
+		current, err := q.acmCurrent(tx, r, "ConflictException")
+		if err != nil {
+			return err
+		}
+		current.Document["Status"] = "REVOKED"
+		current.Document["RevokedAt"] = q.now().Format(time.RFC3339Nano)
+		current.Document["RevocationReason"] = reason
+		return updateRow(tx, current)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"CertificateArn": r.ARN}, nil
 }
