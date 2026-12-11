@@ -25,7 +25,7 @@
     },
     {
       "path": "docs/aws-iam-identity-center.md",
-      "sha256": "ed4c5eaa1b7dcefd07a0da04c865317ce45f807470c9a5e891bace5f78bf2083",
+      "sha256": "f24f88c7a7c201ec31a67159bedbeffba8d2bcc9a2274dd953bfac5daa8b15f1",
       "disposition": "documentation",
       "reason": "#260: New page: operations, IAM resources, request lifecycle, refusals, limits, the stated instance deviation and the missing SSO token services.",
       "models": []
@@ -88,9 +88,9 @@
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "3d17c8066b64434396b305a85da93622cd4a3d3a2c0a47f5fe0c083eb9780829",
+      "sha256": "5e870005bb9d6f2478015a2a4b301c190c0d3fdf4041858c4ce210561890ed26",
       "disposition": "modeled",
-      "reason": "#260: Creates the two IAM Identity Center tables at start-up and answers AccessDeniedException with HTTP 400 for sso-admin; no other service changes.",
+      "reason": "#260: Creates the two IAM Identity Center tables at start-up and adds sso-admin to accessDeniedIsBadRequest, so it answers AccessDeniedException with HTTP 400; no other service changes.",
       "models": [
         {
           "id": "CatalogResourceLifecycle",
@@ -989,7 +989,7 @@
     },
     {
       "path": "internal/aws/catalog/identitycenter_assignments.go",
-      "sha256": "8ef2db812d7eb7f687266bed86b3ad11589902e28202349ebe45682ea8168134",
+      "sha256": "3432b31f79168db0f7a6be0ffbb866712085ad6cc0886dca4d0878c2ef690858",
       "disposition": "modeled",
       "reason": "#260: Implements the account assignment lifecycle that IdentityCenterAssignments checks: refusals without change, the outstanding-creation limit, time-derived listing, and permission set deletion only without assignments.",
       "models": [
@@ -1010,7 +1010,7 @@
     },
     {
       "path": "internal/aws/catalog/identitycenter_assignments_test.go",
-      "sha256": "22aeacf9b2055b964c7cd476bdc7498259125e614b0ff6d6d2bbfd4232fe0e29",
+      "sha256": "e1571d93dbaeb1ae13b0c6c9744a25e285ef14de37326ba14e65bd1fc0410cd4",
       "disposition": "modeled",
       "reason": "#260: Go tests of the account assignment lifecycle, refusals, limits, authorization, paging, restart, Regions and storage faults.",
       "models": [
@@ -1071,9 +1071,130 @@
     },
     {
       "path": "internal/aws/catalog/openapi.go",
-      "sha256": "b94f5afe610a2b1b3dd6d5f09b8f54afe92a7ee4c1c0b0452968e4f2ffba9fc2",
+      "sha256": "467d20dff864f4c7337fd304296b1c67debb44ad592449d0d3ca6cb9184314e9",
       "disposition": "modeled",
-      "reason": "#260: Served reference for sso-admin documents AccessDeniedException under HTTP 400 instead of 403; no other service changes.",
+      "reason": "#260: The served reference for sso-admin documents AccessDeniedException under HTTP 400 instead of 403 through the generic override for the models in accessDeniedIsBadRequest; no other service changes.",
+      "models": [
+        {
+          "id": "CatalogResourceLifecycle",
+          "properties": [
+            "TypeOK",
+            "AuthorizationFirst",
+            "ReplayNoDuplicate",
+            "FailureFrame",
+            "PeerFrame",
+            "QuotaBound",
+            "UniqueNames",
+            "FreshIDs",
+            "StaleWriteRejected",
+            "GenerationAdvances",
+            "ChildGuard",
+            "TokenBinding",
+            "TokenOnce"
+          ],
+          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
+        },
+        {
+          "id": "Cloud9Memberships",
+          "properties": [
+            "TypeOK",
+            "Admission",
+            "RefusalFrame",
+            "OwnerIdentity",
+            "DurableIdentity",
+            "Cleanup",
+            "LiveOperations"
+          ],
+          "limits": "Finite abstraction of stored identities, admission, actor decision and atomic commits. Excludes SigV4, IAM policy parsing, wall-clock expiry, SQL, pagination, transport and browser behavior."
+        },
+        {
+          "id": "BedrockFoundationCatalog",
+          "properties": [
+            "AuthorityFirst",
+            "ActionResource",
+            "LocalInventory",
+            "IdentityFields",
+            "ReadOutcome",
+            "NoGeneration"
+          ],
+          "limits": "Checks the admitted identity projection, authorization target, rejection and absence of inference. It abstracts Go decoding, URL/ARN spelling, SQLite guardrails, IAM policy evaluation, process restart, SDK and browser rendering."
+        },
+        {
+          "id": "CloudMapHTTPRegistry",
+          "properties": [
+            "TypeOK",
+            "InvisibleStage",
+            "PeerIdentity",
+            "RegisteredState",
+            "AtomicReceipt",
+            "DiscoveryRevision",
+            "ScopedDiscovery",
+            "ParentDeletion",
+            "DelayedHealth"
+          ],
+          "limits": "Models service membership, namespace/service grants, cancellation, delayed custom health, revision and atomic operation records. SDK serialization, SQL execution, real-time scheduling, IAM parsing, UI and DNS are outside the abstraction."
+        },
+        {
+          "id": "OrganizationsMembership",
+          "properties": [
+            "TypeOK",
+            "RefusalAtomic",
+            "OtherTeamPreserved",
+            "ActualDirectory",
+            "CreationReceipt",
+            "NativeGeneration",
+            "OneCorrectParent",
+            "MembershipHistory",
+            "NoOrphanAttachments"
+          ],
+          "limits": "Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks."
+        },
+        {
+          "id": "OrganizationsSCP",
+          "properties": [
+            "TypeOK",
+            "MemberDecision",
+            "ManagementDecision",
+            "UnknownPrincipalDenied"
+          ],
+          "limits": "The model abstracts per-level policy sets to their combined per-action outcomes. It does not parse JSON, authenticate a principal or enforce other AWS services. Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks."
+        },
+        {
+          "id": "KinesisStreamRecords",
+          "properties": [
+            "TypeOK",
+            "BatchAgreement",
+            "IteratorAgreement",
+            "RestartKeepsPosition",
+            "RetentionAgreement",
+            "ScopedRecordView"
+          ],
+          "limits": "Models per-entry result ordering, typed authorization and transactional commit, correct record bytes, shard-specific iteration, stream deletion/recreation, stable authority on reopen, expiry and retention non-resurrection, and retirement of a mounted read result. MD5 ranges, HMAC, deadlines, numeric timestamps, SQLite storage and faults, SDK and wire schemas, browser settlement, IAM policy evaluation and actual physical quotas are checked separately. The finite write trial covers the prefix admitted at a count limit. A later small entry can still fit a byte budget after a larger entry is refused."
+        },
+        {
+          "id": "WellArchitectedMilestones",
+          "properties": [
+            "TypeOK",
+            "DeniedAtomic",
+            "PeerFrame",
+            "NoForeignRead",
+            "PublishedBeforeAttach",
+            "LiveSelection",
+            "FirstSnapshot",
+            "DistinctMilestones",
+            "CleanReassociation",
+            "Cleanup",
+            "PositiveOperations"
+          ],
+          "limits": "The model represents the successful operation sequence and refused local commits. SQLite constraints, actual IAM, risk expression parsing, concurrent interleavings within a team, paging, exact wire shapes, quotas, and restart require native or external client tests."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/openapi_test.go",
+      "sha256": "6a6fb3fc3a15e03971c612ccc13d948c526ef2cb32ec39bd6a9514afbb60a518",
+      "disposition": "modeled",
+      "reason": "#260: The test that the served reference documents the AccessDeniedException status the engine sends now expects sso-admin among the models answering HTTP 400.",
       "models": [
         {
           "id": "CatalogResourceLifecycle",
@@ -2987,14 +3108,14 @@
     },
     {
       "path": "internal/server/apidocs/catalog/sso-admin.json",
-      "sha256": "80562d86cf3e1081afb45643859f4772c7d6f812386e0aa60a42847c74d1c8b1",
+      "sha256": "e08e9404efd5cf576769973a72517044dd033d4b84405a48c3105f62b3f0050c",
       "disposition": "presentation",
       "reason": "#260: Generated IAM Identity Center API reference: ten more operations, AccessDeniedException documented under HTTP 400.",
       "models": []
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "da0d3c981c983b8c50360cd5442f67e06748574d8ee4daa45d12d9a67fd9ca6a",
+      "sha256": "e0d1429934d5f62dc6055b44de57d93762b7b11af0859971f038e0dd45dca728",
       "disposition": "modeled",
       "reason": "#260: Generated console bundle with the IAM Identity Center account assignments panel.",
       "models": [
@@ -4348,7 +4469,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "84efb83ac10d5cf7dadd5f65951739b1d96384df25c3daf081930ddb979549ec",
+      "sha256": "2873836a73df01d529b6b0e4b1d8527c74290a79d0239c53f68ec7ee051596f1",
       "disposition": "modeled",
       "reason": "#260: Generated bundle digests for the rebuilt console.",
       "models": [
@@ -4917,7 +5038,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "825971abbfebf3a6073c7edb7c6107528b9d0b8239534bdf8cb9fea2e3be0e7f",
+      "sha256": "0f80e6c9db68e71d2687c4c6df6068a80033bf2a407d77f2fa3ddfc3ff987e43",
       "disposition": "modeled",
       "reason": "#260: Generated bundle input list: adds the IAM Identity Center panel sources.",
       "models": [
@@ -6141,21 +6262,21 @@
     },
     {
       "path": "tools/console/src/identitycenter-assignments.jsx",
-      "sha256": "c03964390ada3459324c44760406f69c916631cfb92c84c652e6a8ba22740d8a",
+      "sha256": "45b8c53fb75adb46ccfe6dbe62ee994b7b612a53b63ece99ee424b9449ce61ce",
       "disposition": "presentation",
       "reason": "#260: Console panel for IAM Identity Center account assignments and their requests.",
       "models": []
     },
     {
       "path": "tools/console/src/identitycenter-assignments.mjs",
-      "sha256": "44bfbbe173c41951f54645487cde1c57868eae9fa5b381035f55e334c095bea8",
+      "sha256": "c3e2facf60c46eb5d46d4c4a9e16d877cbebd12454aaf2086baf8eb41afbbfaf",
       "disposition": "presentation",
       "reason": "#260: State and request ordering of the IAM Identity Center panel, without React.",
       "models": []
     },
     {
       "path": "tools/console/test/identitycenter-assignments.test.mjs",
-      "sha256": "2e09e561058398155306391ee7b755076643408708c93246bccaa18b7bf68af0",
+      "sha256": "26c6f8d561f37a66758234f94b1fb995bff606d09193755fab5604f46fd0434c",
       "disposition": "presentation",
       "reason": "#260: Unit test of the IAM Identity Center panel store: paging, stale responses, per-section errors, writes.",
       "models": []
