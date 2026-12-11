@@ -986,7 +986,7 @@
     },
     {
       "path": "internal/aws/catalog/opensearch.go",
-      "sha256": "f56c0e03830a2760e74a469a0f4d81a5e201af3f87745820dea7cb4db54ea353",
+      "sha256": "a7d6ee8f2deb34326ec8d1076e44add89e95860a796771489636e65c46adbbb1",
       "disposition": "modeled",
       "reason": "Index operations, schema validation, the store tables and the domain endpoint decoration.",
       "models": [
@@ -1030,7 +1030,7 @@
     },
     {
       "path": "internal/aws/catalog/opensearch_test.go",
-      "sha256": "8ea586eafd6ef0d5efd2f557b7ab65e0eaefaf9099f4172dfad93cd56fe47076",
+      "sha256": "613ffdc732dad005862042cac8e7bc1e3f36cdd056725e234ab30ae98bf13b8c",
       "disposition": "modeled",
       "reason": "Native tests of the OpenSearch index operations and domain endpoint.",
       "models": [
