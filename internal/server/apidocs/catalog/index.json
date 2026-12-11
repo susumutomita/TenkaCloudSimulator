@@ -1108,7 +1108,7 @@
  {
   "model": "securitylake",
   "official": 31,
-  "operations": 4,
+  "operations": 22,
   "protocol": "rest-json",
   "title": "Amazon Security Lake"
  },

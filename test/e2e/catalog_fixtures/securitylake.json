@@ -1,19 +1,51 @@
 {
  "client": "securitylake",
  "steps": [
+  {"op": "create_data_lake", "args": {"configurations": [{"region": "us-east-1", "lifecycleConfiguration": {"expiration": {"days": 365}}}], "metaStoreManagerRoleArn": "arn:aws:iam::000000000000:role/lake-meta", "tags": [{"key": "team", "value": "blue"}]},
+   "expect": {"dataLakes[0].dataLakeArn": "arn:aws:securitylake:us-east-1:000000000000:data-lake/default", "dataLakes[0].createStatus": "COMPLETED", "dataLakes[0].encryptionConfiguration.kmsKeyId": "S3_MANAGED_KEY"}},
+  {"op": "update_data_lake", "args": {"configurations": [{"region": "us-east-1", "encryptionConfiguration": {"kmsKeyId": "alias/lake"}}]},
+   "expect": {"dataLakes[0].encryptionConfiguration.kmsKeyId": "alias/lake", "dataLakes[0].lifecycleConfiguration.expiration.days": 365, "dataLakes[0].updateStatus.status": "COMPLETED"}},
+  {"op": "list_data_lakes", "args": {}, "expect": {"dataLakes#count": 1, "dataLakes[0].region": "us-east-1"}},
+  {"op": "create_aws_log_source", "args": {"sources": [{"sourceName": "CLOUD_TRAIL_MGMT", "sourceVersion": "2.0", "regions": ["us-east-1"], "accounts": ["000000000000", "999999999999"]}]},
+   "expect": {"failed": ["999999999999"]}},
+  {"op": "create_aws_log_source", "args": {"sources": [{"sourceName": "WAF", "sourceVersion": "1.0", "regions": ["us-east-1"]}]}, "error": "BadRequestException", "status": 400},
+  {"op": "create_custom_log_source", "args": {"sourceName": "firewall", "sourceVersion": "1.0", "eventClasses": ["NETWORK_ACTIVITY"], "configuration": {"crawlerConfiguration": {"roleArn": "arn:aws:iam::000000000000:role/lake-crawler"}, "providerIdentity": {"principal": "111122223333", "externalId": "provider-ext"}}},
+   "expect": {"source": {"sourceName": "firewall", "sourceVersion": "1.0"}}},
+  {"op": "get_data_lake_sources", "args": {}, "expect": {"dataLakeSources#count": 2, "dataLakeSources[0].sourceStatuses[0].status": "NOT_COLLECTING"}},
+  {"op": "list_log_sources", "args": {"regions": ["us-east-1"]}, "expect": {"sources[0].sources#count": 2}},
+  {"op": "create_subscriber", "args": {"subscriberName": "siem", "subscriberIdentity": {"principal": "444455556666", "externalId": "siem-ext"}, "sources": [{"awsLogSource": {"sourceName": "CLOUD_TRAIL_MGMT"}}, {"customLogSource": {"sourceName": "firewall"}}], "accessTypes": ["S3"], "tags": [{"key": "env", "value": "lab"}]},
+   "save": {"subscriber": "subscriber.subscriberId", "subscriber_arn": "subscriber.subscriberArn"}, "expect": {"subscriber.sources[0].awsLogSource.sourceVersion": "2.0"}},
+  {"op": "create_subscriber", "args": {"subscriberName": "bad", "subscriberIdentity": {"principal": "444455556666", "externalId": "siem-ext"}, "sources": [{"awsLogSource": {"sourceName": "VPC_FLOW"}}]}, "error": "ResourceNotFoundException", "status": 404},
+  {"op": "update_subscriber", "args": {"subscriberId": "${subscriber}", "subscriberName": "siem-2", "sources": [{"customLogSource": {"sourceName": "firewall"}}]},
+   "expect": {"subscriber.subscriberName": "siem-2", "subscriber.sources#count": 1}},
+  {"op": "get_subscriber", "args": {"subscriberId": "${subscriber}"}, "expect": {"subscriber.subscriberName": "siem-2"}},
+  {"op": "list_subscribers", "args": {"maxResults": 10}, "expect": {"subscribers#count": 1, "subscribers[0].subscriberId": "${subscriber}"}},
+  {"op": "tag_resource", "args": {"resourceArn": "${subscriber_arn}", "tags": [{"key": "owner", "value": "sec"}]}},
+  {"op": "untag_resource", "args": {"resourceArn": "${subscriber_arn}", "tagKeys": ["env"]}},
+  {"op": "list_tags_for_resource", "args": {"resourceArn": "${subscriber_arn}"}, "expect": {"tags": [{"key": "owner", "value": "sec"}]}},
   {"op": "create_data_lake_exception_subscription", "args": {"notificationEndpoint": "arn:aws:sqs:us-east-1:000000000000:lake-exceptions", "subscriptionProtocol": "sqs", "exceptionTimeToLive": 7}},
   {"op": "get_data_lake_exception_subscription", "args": {}, "expect": {"subscriptionProtocol": "sqs", "exceptionTimeToLive": 7}},
   {"op": "update_data_lake_exception_subscription", "args": {"notificationEndpoint": "security@example.com", "subscriptionProtocol": "email", "exceptionTimeToLive": 30}},
   {"op": "create_data_lake_exception_subscription", "args": {"notificationEndpoint": "arn:aws:sqs:us-east-1:000000000000:other", "subscriptionProtocol": "sqs"}, "error": "ConflictException"},
-  {"op": "create_data_lake", "args": {"configurations": [{"region": "us-east-1"}], "metaStoreManagerRoleArn": "arn:aws:iam::000000000000:role/lake"}, "error": "UnknownOperationException", "status": 501}
+  {"op": "create_subscriber_notification", "args": {"subscriberId": "${subscriber}", "configuration": {"sqsNotificationConfiguration": {}}}, "error": "UnknownOperationException", "status": 501}
  ],
  "isolation": [
+  {"op": "list_data_lakes", "args": {}, "expect": {"dataLakes#count": 0}},
+  {"op": "list_subscribers", "args": {}, "expect": {"subscribers#count": 0}},
   {"op": "get_data_lake_exception_subscription", "args": {}, "expect": {}}
  ],
  "after_restart": [
+  {"op": "get_subscriber", "args": {"subscriberId": "${subscriber}"}, "expect": {"subscriber.subscriberName": "siem-2"}},
+  {"op": "list_tags_for_resource", "args": {"resourceArn": "arn:aws:securitylake:us-east-1:000000000000:data-lake/default"}, "expect": {"tags": [{"key": "team", "value": "blue"}]}},
   {"op": "get_data_lake_exception_subscription", "args": {}, "expect": {"notificationEndpoint": "security@example.com", "exceptionTimeToLive": 30}}
  ],
  "cleanup": [
+  {"op": "delete_subscriber", "args": {"subscriberId": "${subscriber}"}},
+  {"op": "get_subscriber", "args": {"subscriberId": "${subscriber}"}, "error": "ResourceNotFoundException", "status": 404},
+  {"op": "delete_custom_log_source", "args": {"sourceName": "firewall"}},
+  {"op": "delete_aws_log_source", "args": {"sources": [{"sourceName": "CLOUD_TRAIL_MGMT", "regions": ["us-east-1"]}]}},
+  {"op": "delete_data_lake", "args": {"regions": ["us-east-1"]}},
+  {"op": "delete_data_lake", "args": {"regions": ["us-east-1"]}, "error": "ResourceNotFoundException", "status": 404},
   {"op": "delete_data_lake_exception_subscription", "args": {}},
   {"op": "delete_data_lake_exception_subscription", "args": {}, "error": "ResourceNotFoundException", "status": 404}
  ]

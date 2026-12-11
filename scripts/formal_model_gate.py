@@ -9834,3 +9834,51 @@ REQUIRED_SOURCE_SCOPES['DataPipelineCopyRun'] = {
     'tools/console/src/datapipeline.mjs',
     'tools/console/test/datapipeline.test.mjs',
 }
+
+
+# Amazon Security Lake data lakes, log sources and subscribers.
+BASE_MODELS.add('SecurityLakeSubscribers')
+BASE_INVARIANTS['SecurityLakeSubscribers'] = {
+    'TypeOK',
+    'FailedWriteFrame',
+    'SourceNeedsLake',
+    'SubscriberNeedsLake',
+    'SubscriberSourcesEnabled',
+    'SourceQuota',
+    'RegionIsolation',
+    'DeleteLakeKeepsSettings',
+}
+REQUIRED_MUTANTS['SecurityLakeSubscribers'] = {
+    'IgnoreDenyOnCreateSubscriber',
+    'CommitInvalidSubscriber',
+    'CommitAfterStorageFailure',
+    'EnableWithoutLake',
+    'CreateSubscriberWithoutLake',
+    'CreateSubscriberWithUnknownSource',
+    'UpdateSubscriberWithUnknownSource',
+    'ExceedSubscriberSourceQuota',
+    'UpdateAcrossRegions',
+    'DeleteAcrossRegions',
+    'CascadeLakeDelete',
+}
+REQUIRED_SOURCE_SCOPES['SecurityLakeSubscribers'] = {
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/models/securitylake.json',
+    'internal/aws/catalog/securityir.go',
+    'internal/aws/catalog/securitylake.go',
+    'internal/aws/catalog/securitylake_lake.go',
+    'internal/aws/catalog/securitylake_sources.go',
+    'internal/aws/catalog/securitylake_subscribers.go',
+    'internal/aws/catalog/securitylake_test.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/services_security2.go',
+    'internal/server/web/app.js',
+    'test/e2e/catalog_fixtures/securitylake.json',
+    'test/e2e/securitylake_workflow.py',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'tools/console/src/catalog.jsx',
+    'tools/console/src/security-lake.jsx',
+    'tools/console/src/security-lake.mjs',
+    'tools/console/test/security-lake.test.mjs',
+}

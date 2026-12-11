@@ -1,0 +1,46 @@
+# Amazon Security Lake
+
+The local service stores the Security Lake configuration of a team: one data lake per Region, natively supported AWS log sources, custom log sources and subscribers, with their tags. A team's process, SQLite database and token authority hold them. The service uses the Security Lake REST JSON protocol of the pinned botocore 1.41.6 model (`securitylake` 2018-05-10). Every official operation not listed below returns HTTP 501 `UnknownOperationException`.
+
+## What is not simulated
+
+Security Lake on AWS collects logs from AWS services and custom providers into an Amazon S3 bucket, normalizes them to OCSF Parquet, registers Glue tables and crawlers, and gives subscribers access through Lake Formation (queried with Amazon Athena) or through an IAM role on the S3 bucket. None of that exists locally:
+
+- No security record is collected, ingested, stored or queried. The simulator creates no S3 bucket, Glue database, crawler or table, Lake Formation permission, IAM role, AWS RAM resource share, Lambda function or notification endpoint.
+- Subscriber access to records is therefore not enforced: there are no records. The simulator's Athena runs no queries and its Lake Formation does not evaluate permissions (see their Bounds in [the catalog table](aws-catalog-services.md)), and its S3 has no bucket policies, so no local backend could serve or guard the data.
+- Members that describe those resources are never returned: a data lake's `s3BucketArn`; a custom source's `provider` and `attributes`; a subscriber's `roleArn`, `s3BucketArn`, `resourceShareArn`, `resourceShareName`, `subscriberEndpoint` and `subscriberStatus`.
+- `GetDataLakeSources` reports every source as `NOT_COLLECTING`.
+
+This is why issue #270's minimal scope ("ingest/query bounded local security records and enforce subscriber access") is only partly met: data lakes, sources and subscribers work, ingestion, query and access enforcement do not.
+
+## Operations
+
+| Operation | Local behavior |
+| --- | --- |
+| CreateDataLake, UpdateDataLake | Upsert one data lake per configured Region. The pinned model says CreateDataLake "will update the Region if you provide new configuration parameters" for an enabled Region, and that UpdateDataLake "works as an upsert". A member a configuration omits keeps its stored value, as UpdateDataLake documents for `encryptionConfiguration` (the simulator applies the same rule to lifecycle and replication settings). A new data lake has `createStatus` `COMPLETED` and `encryptionConfiguration.kmsKeyId` `S3_MANAGED_KEY`, the value UpdateDataLake documents for the default SSE-S3 encryption. UpdateDataLake records `updateStatus` `COMPLETED` with a new `requestId`. Only Regions the simulator serves are accepted, each at most once (`BadRequestException`). KMS keys, lifecycle and replication settings and `metaStoreManagerRoleArn` are stored without contacting KMS, S3 or the role. Tags on CreateDataLake go to every configured data lake. |
+| DeleteDataLake | Removes the data lakes of the named Regions; a Region without one is `ResourceNotFoundException` and nothing is removed. Log sources and subscribers stay, as the reference says Security Lake "retains all of your existing settings". |
+| ListDataLakes | Lists the data lakes of the named Regions. Without `regions` it lists the request's Region; the reference does not say, so this is a simulator choice. |
+| CreateAwsLogSource, DeleteAwsLogSource | Enable or remove a source for the simulator account in each named Region. Other accounts are returned in `failed`, which the reference describes for accounts "not part of an organization". Enabling needs a data lake in each Region (`ResourceNotFoundException`). `sourceVersion` must be `latest` or a version the [OCSF page of the User Guide](https://docs.aws.amazon.com/security-lake/latest/userguide/open-cybersecurity-schema-framework.html) lists for the source: 1.0 or 2.0, and only 2.0 for `EKS_AUDIT` and `WAF`. The version is stored as given; an omitted version is stored as none, because the API reference states no default. Enabling an enabled source again with the same version changes nothing, with another version is `ConflictException`; removing a source that is not enabled with that version is `ResourceNotFoundException`. These three answers are simulator choices. A refused request changes nothing. |
+| CreateCustomLogSource, DeleteCustomLogSource | A custom source belongs to the request's Region, which needs a data lake. Its name has at most 20 characters, as the API reference requires, and is unique in the Region (`ConflictException`). An account holds at most 50 custom sources, the [User Guide quota](https://docs.aws.amazon.com/security-lake/latest/userguide/custom-sources.html) (`BadRequestException`). Event classes, the crawler role and the provider identity are stored. Delete with a `sourceVersion` other than the stored one is `ResourceNotFoundException`. |
+| GetDataLakeSources | The request Region's sources of the simulator account, AWS sources and custom sources in creation order, each `NOT_COLLECTING`. Needs a data lake (`ResourceNotFoundException`). |
+| ListLogSources | One entry per Region (the request's Region when `regions` is omitted, a simulator choice) for the simulator account, filtered by `accounts` and `sources` (name, and version when given). |
+| CreateSubscriber | Needs a data lake in the request's Region. At most 10 sources, the [User Guide quota](https://docs.aws.amazon.com/security-lake/latest/userguide/subscriber-management.html); each names exactly one AWS source enabled for the simulator account in the Region or one custom source of the Region (`ResourceNotFoundException` otherwise; a given version must match the stored one). `provider` and `attributes` are refused, because the simulator never creates them. A Region holds at most 100 subscribers; the pages read state no subscriber quota, so this is a simulator limit. The subscriber ID is a random lowercase UUID. |
+| GetSubscriber, UpdateSubscriber, DeleteSubscriber, ListSubscribers | Look a subscriber up by ID in the request's Region only. UpdateSubscriber replaces each member it is given, `sources` as a whole list. ListSubscribers pages in creation order. Removing a source or a data lake leaves subscribers that name it unchanged. |
+| TagResource, UntagResource, ListTagsForResource | The Region's data lake ARN (`data-lake/default`) or a subscriber ARN. At most 50 tags (`BadRequestException` beyond). An ARN of another Region or account is `ResourceNotFoundException`. |
+| Data lake exception subscription | `Create`, `Get`, `Update` and `DeleteDataLakeExceptionSubscription` are unchanged from the previous release. No exception ever occurs and no notification is sent. |
+
+Subscriber notifications, organization configuration, delegated administrators and `ListDataLakeExceptions` return 501. Notifications would be sent when new data arrives, which never happens; organization operations need AWS Organizations.
+
+## Shared rules
+
+- IAM checks follow the [service authorization reference](https://servicereference.us-east-1.amazonaws.com/v1/securitylake/securitylake.json): the `securitylake:<Operation>` action on the data-lake ARN of each Region the call names (or of the request's Region), on the subscriber ARN for subscriber reads and writes, and on `*` for CreateSubscriber, ListDataLakes, ListLogSources and ListSubscribers, as the reference lists no resource for them. `iam:PassRole` is checked on `metaStoreManagerRoleArn` and replication roles (CreateDataLake), on replication roles (UpdateDataLake) and on the crawler role (CreateCustomLogSource), the roles the reference's dependent PassRole entries name. `securitylake:TagResource` is also checked when CreateDataLake or CreateSubscriber carries tags. Authorization runs before anything is read, so a denied caller cannot learn whether a subscriber exists.
+- Errors use the modeled codes and the API reference's statuses: `BadRequestException` 400, `AccessDeniedException` 403, `ResourceNotFoundException` 404 (with `resourceName`), `ConflictException` 409 (with `resourceName`). `resourceType` is never filled, because the reference lists no values for it.
+- Control characters in any text member are `BadRequestException`.
+- Pages hold `maxResults` items, or 100 when it is omitted (a simulator choice). A `nextToken` is bound to the operation, the Region and the filters; any other token is `BadRequestException`.
+- State is kept in SQLite across restarts, every write is one transaction, and nothing runs on a timer.
+
+## Use
+
+Open **AWS service catalog** and select **Amazon Security Lake**. The panel enables Security Lake in the selected Region, adds and removes AWS log sources, lists custom sources, creates, inspects and deletes subscribers with paging, and keeps the generic exception-subscription view below. The same state is reachable with boto3 and the bundled Scalar reference.
+
+`test/e2e/catalog_fixtures/securitylake.json` runs in the catalog fixture suite. `test/e2e/securitylake_workflow.py` drives two Regions, participant IAM policies, `iam:PassRole`, paging, a restart and a second team; no CI step runs it, so it is run by hand: `python3 -B test/e2e/securitylake_workflow.py` with `dist/tenkacloud-simulator` built and the pinned boto3.
