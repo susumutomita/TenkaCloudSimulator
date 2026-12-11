@@ -18,7 +18,7 @@
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "cd90f3cdee4aa9fe6a3a77f7f99f37fd4d863356d4a6027d2925eb590ab305ff",
+      "sha256": "be1d1dd190cc38a1c32472b081d010005d6861b90f33a09392ea2d542c9f2be6",
       "disposition": "documentation",
       "reason": "Regenerated service table: CodePipeline operations and Bounds.",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/aws-codepipeline.md",
-      "sha256": "be3e617e65e1182f111678e4c6bf2ab618bee393096df35ab8385291110ab850",
+      "sha256": "6fe86b5a02b076e1deadfa59db012128506a8d9da331967eb4bc271125cda346",
       "disposition": "documentation",
       "reason": "New page: operations, IAM actions, declaration rules, runnable subset, actions and artifacts, execution flow, errors, limits and unverified points.",
       "models": []
@@ -97,7 +97,7 @@
     },
     {
       "path": "internal/aws/catalog/codepipeline.go",
-      "sha256": "40ca5ae448090ededd857a6040f71b05f3d087e96f82084527d9b01f5b5d1492",
+      "sha256": "9e9f23186062d645246d0befd49dcc9352a6654d2057ca320f6a465aceedd21a",
       "disposition": "modeled",
       "reason": "AWS CodePipeline pipeline versions, executions, approvals and real S3 artifacts (#139); the stage lock, superseding and queue order, stop, cancel and approval timeouts are checked by CodePipelineExecutions, the rest by native tests and the boto3 flows.",
       "models": [
@@ -119,7 +119,7 @@
     },
     {
       "path": "internal/aws/catalog/codepipeline_boundaries_test.go",
-      "sha256": "6ab715d5701f5c37c5ec28496749508c6b9b924d3a582d15e2ba1b80487d16b8",
+      "sha256": "ffb694bca973096dd97ae3e3c072ebf4431cb14454e2462e98a32574979d70f7",
       "disposition": "modeled",
       "reason": "AWS CodePipeline pipeline versions, executions, approvals and real S3 artifacts (#139); the stage lock, superseding and queue order, stop, cancel and approval timeouts are checked by CodePipelineExecutions, the rest by native tests and the boto3 flows.",
       "models": [
@@ -185,7 +185,7 @@
     },
     {
       "path": "internal/aws/catalog/codepipeline_run.go",
-      "sha256": "8ef1d7d0bf171ee69bf7a5f08b4d1daaba2288ed92b30616720558fab029c545",
+      "sha256": "e536a6f88f1beaf00114e2de5973a8c2613b00b7d0e6cf869c5af9a2cf4f7876",
       "disposition": "modeled",
       "reason": "AWS CodePipeline pipeline versions, executions, approvals and real S3 artifacts (#139); the stage lock, superseding and queue order, stop, cancel and approval timeouts are checked by CodePipelineExecutions, the rest by native tests and the boto3 flows.",
       "models": [
@@ -207,7 +207,7 @@
     },
     {
       "path": "internal/aws/catalog/codepipeline_test.go",
-      "sha256": "c9c8ebb04d6a20c48ff3a890f79c8481cec011e6bc14a005a0018cf0a05d162f",
+      "sha256": "997a5672c1c2d88f20f9bf51a4d690b219576c5dba4504ffec577b15081278b4",
       "disposition": "modeled",
       "reason": "AWS CodePipeline pipeline versions, executions, approvals and real S3 artifacts (#139); the stage lock, superseding and queue order, stop, cancel and approval timeouts are checked by CodePipelineExecutions, the rest by native tests and the boto3 flows.",
       "models": [
@@ -2041,7 +2041,7 @@
     },
     {
       "path": "internal/aws/codepipeline_objects.go",
-      "sha256": "3a2a82814b055a698e2148a3df0fc79db80e0e30b67d709728c9eb22f994abd9",
+      "sha256": "716834c8be6590317337986ee934cf1fbe45c450f250df526279cfbfaefb4490",
       "disposition": "modeled",
       "reason": "AWS CodePipeline pipeline versions, executions, approvals and real S3 artifacts (#139); the stage lock, superseding and queue order, stop, cancel and approval timeouts are checked by CodePipelineExecutions, the rest by native tests and the boto3 flows.",
       "models": [
@@ -2063,7 +2063,7 @@
     },
     {
       "path": "internal/aws/codepipeline_objects_test.go",
-      "sha256": "6af0cc48972970a2a35eff8638b0aeb81fc70fbbc37a5e1aa26f30b5250beaf7",
+      "sha256": "58198e923a78f189de69138efce19663eadecafe2825331f8a22d229c106d011",
       "disposition": "modeled",
       "reason": "AWS CodePipeline pipeline versions, executions, approvals and real S3 artifacts (#139); the stage lock, superseding and queue order, stop, cancel and approval timeouts are checked by CodePipelineExecutions, the rest by native tests and the boto3 flows.",
       "models": [
@@ -2085,7 +2085,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/codepipeline.json",
-      "sha256": "c83bd022ef7f21976fd65581510f19cb90c332a04283a66a3e5c243fd5b15fd3",
+      "sha256": "276bd3344d750dd073b3725f55676a87470c933f802dc7106430ce3f85598a78",
       "disposition": "presentation",
       "reason": "Regenerated API reference for the bound CodePipeline operations.",
       "models": []
