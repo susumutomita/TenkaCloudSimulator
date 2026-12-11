@@ -93,7 +93,7 @@
  {
   "model": "appsync",
   "official": 74,
-  "operations": 22,
+  "operations": 31,
   "protocol": "rest-json",
   "title": "AWS AppSync"
  },
@@ -107,7 +107,7 @@
  {
   "model": "athena",
   "official": 70,
-  "operations": 13,
+  "operations": 18,
   "protocol": "json",
   "title": "Amazon Athena"
  },
@@ -282,7 +282,7 @@
  {
   "model": "codebuild",
   "official": 59,
-  "operations": 10,
+  "operations": 16,
   "protocol": "json",
   "title": "AWS CodeBuild"
  },
@@ -427,6 +427,13 @@
   "title": "AWS Device Farm"
  },
  {
+  "model": "devops-guru",
+  "official": 31,
+  "operations": 10,
+  "protocol": "rest-json",
+  "title": "Amazon DevOps Guru"
+ },
+ {
   "model": "directconnect",
   "official": 63,
   "operations": 6,
@@ -485,7 +492,7 @@
  {
   "model": "efs",
   "official": 31,
-  "operations": 9,
+  "operations": 18,
   "protocol": "rest-json",
   "title": "Amazon Elastic File System"
  },
@@ -758,7 +765,7 @@
  {
   "model": "keyspaces",
   "official": 19,
-  "operations": 15,
+  "operations": 16,
   "protocol": "json",
   "title": "Amazon Keyspaces (for Apache Cassandra)"
  },
@@ -912,7 +919,7 @@
  {
   "model": "memorydb",
   "official": 45,
-  "operations": 14,
+  "operations": 22,
   "protocol": "json",
   "title": "Amazon MemoryDB"
  },
@@ -1038,7 +1045,7 @@
  {
   "model": "pinpoint-sms-voice-v2",
   "official": 91,
-  "operations": 9,
+  "operations": 20,
   "protocol": "json",
   "title": "AWS End User Messaging SMS"
  },
@@ -1171,7 +1178,7 @@
  {
   "model": "securityhub",
   "official": 107,
-  "operations": 8,
+  "operations": 27,
   "protocol": "rest-json",
   "title": "AWS Security Hub"
  },
@@ -1311,7 +1318,7 @@
  {
   "model": "transfer",
   "official": 71,
-  "operations": 22,
+  "operations": 34,
   "protocol": "json",
   "title": "AWS Transfer Family"
  },
