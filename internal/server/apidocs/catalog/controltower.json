@@ -1,0 +1,1257 @@
+{
+ "components": {
+  "schemas": {
+   "ControlOperation": {
+    "additionalProperties": false,
+    "properties": {
+     "controlIdentifier": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     },
+     "enabledControlIdentifier": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     },
+     "endTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "operationIdentifier": {
+      "maxLength": 36,
+      "minLength": 36,
+      "type": "string"
+     },
+     "operationType": {
+      "enum": [
+       "ENABLE_CONTROL",
+       "DISABLE_CONTROL",
+       "UPDATE_ENABLED_CONTROL",
+       "RESET_ENABLED_CONTROL"
+      ],
+      "type": "string"
+     },
+     "startTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "status": {
+      "enum": [
+       "SUCCEEDED",
+       "FAILED",
+       "IN_PROGRESS"
+      ],
+      "type": "string"
+     },
+     "statusMessage": {
+      "type": "string"
+     },
+     "targetIdentifier": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ControlOperationFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "controlIdentifiers": {
+      "items": {
+       "maxLength": 2048,
+       "minLength": 20,
+       "type": "string"
+      },
+      "maxItems": 1,
+      "minItems": 1,
+      "type": "array"
+     },
+     "controlOperationTypes": {
+      "items": {
+       "enum": [
+        "ENABLE_CONTROL",
+        "DISABLE_CONTROL",
+        "UPDATE_ENABLED_CONTROL",
+        "RESET_ENABLED_CONTROL"
+       ],
+       "type": "string"
+      },
+      "maxItems": 1,
+      "minItems": 1,
+      "type": "array"
+     },
+     "enabledControlIdentifiers": {
+      "items": {
+       "maxLength": 2048,
+       "minLength": 20,
+       "type": "string"
+      },
+      "maxItems": 1,
+      "minItems": 1,
+      "type": "array"
+     },
+     "statuses": {
+      "items": {
+       "enum": [
+        "SUCCEEDED",
+        "FAILED",
+        "IN_PROGRESS"
+       ],
+       "type": "string"
+      },
+      "maxItems": 1,
+      "minItems": 1,
+      "type": "array"
+     },
+     "targetIdentifiers": {
+      "items": {
+       "maxLength": 2048,
+       "minLength": 20,
+       "type": "string"
+      },
+      "maxItems": 1,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "ControlOperationSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "controlIdentifier": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     },
+     "enabledControlIdentifier": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     },
+     "endTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "operationIdentifier": {
+      "maxLength": 36,
+      "minLength": 36,
+      "type": "string"
+     },
+     "operationType": {
+      "enum": [
+       "ENABLE_CONTROL",
+       "DISABLE_CONTROL",
+       "UPDATE_ENABLED_CONTROL",
+       "RESET_ENABLED_CONTROL"
+      ],
+      "type": "string"
+     },
+     "startTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "status": {
+      "enum": [
+       "SUCCEEDED",
+       "FAILED",
+       "IN_PROGRESS"
+      ],
+      "type": "string"
+     },
+     "statusMessage": {
+      "type": "string"
+     },
+     "targetIdentifier": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "Document": {
+    "description": "Arbitrary JSON document"
+   },
+   "DriftStatusSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "driftStatus": {
+      "enum": [
+       "DRIFTED",
+       "IN_SYNC",
+       "NOT_CHECKING",
+       "UNKNOWN"
+      ],
+      "type": "string"
+     },
+     "types": {
+      "$ref": "#/components/schemas/EnabledControlDriftTypes"
+     }
+    },
+    "type": "object"
+   },
+   "EnabledControlDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "arn": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     },
+     "controlIdentifier": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     },
+     "driftStatusSummary": {
+      "$ref": "#/components/schemas/DriftStatusSummary"
+     },
+     "parameters": {
+      "items": {
+       "$ref": "#/components/schemas/EnabledControlParameterSummary"
+      },
+      "type": "array"
+     },
+     "parentIdentifier": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     },
+     "statusSummary": {
+      "$ref": "#/components/schemas/EnablementStatusSummary"
+     },
+     "targetIdentifier": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     },
+     "targetRegions": {
+      "items": {
+       "$ref": "#/components/schemas/Region"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "EnabledControlDriftTypes": {
+    "additionalProperties": false,
+    "properties": {
+     "inheritance": {
+      "$ref": "#/components/schemas/EnabledControlInheritanceDrift"
+     },
+     "resource": {
+      "$ref": "#/components/schemas/EnabledControlResourceDrift"
+     }
+    },
+    "type": "object"
+   },
+   "EnabledControlFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "controlIdentifiers": {
+      "items": {
+       "maxLength": 2048,
+       "minLength": 20,
+       "type": "string"
+      },
+      "maxItems": 1,
+      "minItems": 1,
+      "type": "array"
+     },
+     "driftStatuses": {
+      "items": {
+       "enum": [
+        "DRIFTED",
+        "IN_SYNC",
+        "NOT_CHECKING",
+        "UNKNOWN"
+       ],
+       "type": "string"
+      },
+      "maxItems": 1,
+      "minItems": 1,
+      "type": "array"
+     },
+     "inheritanceDriftStatuses": {
+      "items": {
+       "enum": [
+        "DRIFTED",
+        "IN_SYNC",
+        "NOT_CHECKING",
+        "UNKNOWN"
+       ],
+       "type": "string"
+      },
+      "maxItems": 1,
+      "minItems": 1,
+      "type": "array"
+     },
+     "parentIdentifiers": {
+      "items": {
+       "maxLength": 2048,
+       "minLength": 20,
+       "type": "string"
+      },
+      "maxItems": 1,
+      "minItems": 1,
+      "type": "array"
+     },
+     "resourceDriftStatuses": {
+      "items": {
+       "enum": [
+        "DRIFTED",
+        "IN_SYNC",
+        "NOT_CHECKING",
+        "UNKNOWN"
+       ],
+       "type": "string"
+      },
+      "maxItems": 1,
+      "minItems": 1,
+      "type": "array"
+     },
+     "statuses": {
+      "items": {
+       "enum": [
+        "SUCCEEDED",
+        "FAILED",
+        "UNDER_CHANGE"
+       ],
+       "type": "string"
+      },
+      "maxItems": 1,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "EnabledControlInheritanceDrift": {
+    "additionalProperties": false,
+    "properties": {
+     "status": {
+      "enum": [
+       "DRIFTED",
+       "IN_SYNC",
+       "NOT_CHECKING",
+       "UNKNOWN"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "EnabledControlParameter": {
+    "additionalProperties": false,
+    "properties": {
+     "key": {
+      "type": "string"
+     },
+     "value": {
+      "$ref": "#/components/schemas/Document"
+     }
+    },
+    "required": [
+     "key",
+     "value"
+    ],
+    "type": "object"
+   },
+   "EnabledControlParameterSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "key": {
+      "type": "string"
+     },
+     "value": {
+      "$ref": "#/components/schemas/Document"
+     }
+    },
+    "required": [
+     "key",
+     "value"
+    ],
+    "type": "object"
+   },
+   "EnabledControlResourceDrift": {
+    "additionalProperties": false,
+    "properties": {
+     "status": {
+      "enum": [
+       "DRIFTED",
+       "IN_SYNC",
+       "NOT_CHECKING",
+       "UNKNOWN"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "EnabledControlSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "arn": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     },
+     "controlIdentifier": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     },
+     "driftStatusSummary": {
+      "$ref": "#/components/schemas/DriftStatusSummary"
+     },
+     "parentIdentifier": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     },
+     "statusSummary": {
+      "$ref": "#/components/schemas/EnablementStatusSummary"
+     },
+     "targetIdentifier": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "EnablementStatusSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "lastOperationIdentifier": {
+      "maxLength": 36,
+      "minLength": 36,
+      "type": "string"
+     },
+     "status": {
+      "enum": [
+       "SUCCEEDED",
+       "FAILED",
+       "UNDER_CHANGE"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "Region": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "maxLength": 50,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   }
+  }
+ },
+ "info": {
+  "description": "Bounded simulator subset of the official AWS Control Tower API (2018-05-10). Every other official operation returns HTTP 501 UnknownOperationException. Enabled controls are governance records of the team's SQLite database (tables aws_ct_enabled_controls, aws_ct_tags and aws_ct_operations); enabling a control deploys nothing: no SCP, AWS Config rule, CloudFormation hook or Security Hub control is created or enforced, and no resource of a member account changes. Every operation completes when it is answered: the operation is SUCCEEDED with equal start and end times and the enabled control's status is SUCCEEDED, which here means only that the record was stored. The simulator does not check drift, so driftStatusSummary.driftStatus is UNKNOWN and drift types, parentIdentifier and targetRegions are not reported. EnableControl takes a controlIdentifier in the Control Catalog ARN form that names a control of the operator's Control Catalog file (an unknown control answers ResourceNotFoundException; the Control Tower form arn:aws:controltower:\u003cregion\u003e::control/\u003cid\u003e answers ValidationException because the simulator holds no mapping), deployable in the request Region (a REGIONAL control lists the Region in DeployableRegions). targetIdentifier is the ARN arn:aws:organizations::\u003caccount\u003e:ou/\u003corg\u003e/\u003cou\u003e of an organizational unit of the team's native organization whose management account is the simulator account; any other target answers ValidationException and an OU that does not exist ResourceNotFoundException. The landing zone, OU registration and baselines that AWS requires first are not modeled, and the restriction to Strongly recommended and Elective controls is not checked because the catalog file has no guidance member. parameters keys must be parameter names of the control, appear once, and hold at most 32 KiB of JSON together (at most 100 parameters, local limits). A control already enabled on the target in the Region answers ValidationException with a message containing \"already enabled\": the API reference does not name the error, and the AWS SDK code library examples for EnableControl (https://docs.aws.amazon.com/code-library/latest/ug/controltower_example_controltower_EnableControl_section.html) treat a ValidationException whose message contains \"already enabled\" as this case. The control's parameter names are stored with the enabled control, so later updates do not need the file. DisableControl takes either enabledControlIdentifier or both controlIdentifier and targetIdentifier (mixing the forms answers ValidationException, a simulator choice) and removes the enabled control and its tags. UpdateEnabledControl replaces parameters; identical parameters answer ValidationException because the API reference says a SUCCEEDED control does not accept them. ResetEnabledControl, landing zone and baseline operations are not served (HTTP 501): they deploy or repair resources across an organization. At most 500 enabled controls per Region and 200 tags per enabled control (local limits answering ServiceQuotaExceededException and ValidationException). GetControlOperation and ListControlOperations report ENABLE_CONTROL, DISABLE_CONTROL and UPDATE_ENABLED_CONTROL operations of the Region for 90 days, as the API reference documents, evaluated against the engine clock on every read; older records are removed by later writes, and at most 10,000 records are kept per Region (older ones are removed first, a local limit). ListControlOperations lists the newest first. ListEnabledControls lists enabled controls of the Region ordered by creation, filtered by targetIdentifier (an existing OU; with includeChildren the OUs below it too), controlIdentifiers, statuses and driftStatuses; parentIdentifiers, inheritanceDriftStatuses and resourceDriftStatuses match nothing because the simulator reports none of them. Default page sizes are 100 (the simulator's choice). Page tokens are bound to the operation, Region and filter. IAM follows the operation list of the service authorization reference: EnableControl checks controltower:EnableControl on the new enabled control ARN, controltower:EnableGuardrail on * and, when tags are given, controltower:TagResource on the new ARN; DisableControl checks controltower:DisableGuardrail on * and controltower:DisableControl on the enabled control (by identifier pairs first on arn:aws:controltower:\u003cregion\u003e:\u003caccount\u003e:enabledcontrol/* and then on the found ARN); GetEnabledControl checks controltower:DescribeGuardrailForTarget on * and controltower:GetEnabledControl on the ARN; ListEnabledControls checks controltower:ListEnabledControls and controltower:ListGuardrailsForTarget on *; UpdateEnabledControl, TagResource, UntagResource and ListTagsForResource check their own action on the ARN; the operation reads check their own action on *. Authorization precedes every lookup. Condition keys are not evaluated. Enabled control ARNs are arn:aws:controltower:\u003cregion\u003e:\u003caccount\u003e:enabledcontrol/\u003c16 uppercase letters or digits\u003e (the identifier format is the simulator's choice) and Regions are isolated.",
+  "title": "AWS Control Tower (simulator catalog)",
+  "version": "2018-05-10"
+ },
+ "openapi": "3.1.0",
+ "paths": {
+  "/disable-control": {
+   "post": {
+    "operationId": "controltowerDisableControl",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "controltower"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "controlIdentifier": {
+          "maxLength": 2048,
+          "minLength": 20,
+          "type": "string"
+         },
+         "enabledControlIdentifier": {
+          "maxLength": 2048,
+          "minLength": 20,
+          "type": "string"
+         },
+         "targetIdentifier": {
+          "maxLength": 2048,
+          "minLength": 20,
+          "type": "string"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "operationIdentifier": {
+           "maxLength": 36,
+           "minLength": 36,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DisableControl",
+    "tags": [
+     "AWS Control Tower"
+    ]
+   }
+  },
+  "/enable-control": {
+   "post": {
+    "operationId": "controltowerEnableControl",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "controltower"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "controlIdentifier": {
+          "maxLength": 2048,
+          "minLength": 20,
+          "type": "string"
+         },
+         "parameters": {
+          "items": {
+           "$ref": "#/components/schemas/EnabledControlParameter"
+          },
+          "type": "array"
+         },
+         "tags": {
+          "additionalProperties": {
+           "maxLength": 256,
+           "minLength": 0,
+           "type": "string"
+          },
+          "maxProperties": 200,
+          "minProperties": 0,
+          "type": "object"
+         },
+         "targetIdentifier": {
+          "maxLength": 2048,
+          "minLength": 20,
+          "type": "string"
+         }
+        },
+        "required": [
+         "controlIdentifier",
+         "targetIdentifier"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "arn": {
+           "maxLength": 2048,
+           "minLength": 20,
+           "type": "string"
+          },
+          "operationIdentifier": {
+           "maxLength": 36,
+           "minLength": 36,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "EnableControl",
+    "tags": [
+     "AWS Control Tower"
+    ]
+   }
+  },
+  "/get-control-operation": {
+   "post": {
+    "operationId": "controltowerGetControlOperation",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "controltower"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "operationIdentifier": {
+          "maxLength": 36,
+          "minLength": 36,
+          "type": "string"
+         }
+        },
+        "required": [
+         "operationIdentifier"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "controlOperation": {
+           "$ref": "#/components/schemas/ControlOperation"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetControlOperation",
+    "tags": [
+     "AWS Control Tower"
+    ]
+   }
+  },
+  "/get-enabled-control": {
+   "post": {
+    "operationId": "controltowerGetEnabledControl",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "controltower"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "enabledControlIdentifier": {
+          "maxLength": 2048,
+          "minLength": 20,
+          "type": "string"
+         }
+        },
+        "required": [
+         "enabledControlIdentifier"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "enabledControlDetails": {
+           "$ref": "#/components/schemas/EnabledControlDetails"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetEnabledControl",
+    "tags": [
+     "AWS Control Tower"
+    ]
+   }
+  },
+  "/list-control-operations": {
+   "post": {
+    "operationId": "controltowerListControlOperations",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "controltower"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "filter": {
+          "$ref": "#/components/schemas/ControlOperationFilter"
+         },
+         "maxResults": {
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+         },
+         "nextToken": {
+          "type": "string"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "controlOperations": {
+           "items": {
+            "$ref": "#/components/schemas/ControlOperationSummary"
+           },
+           "type": "array"
+          },
+          "nextToken": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListControlOperations",
+    "tags": [
+     "AWS Control Tower"
+    ]
+   }
+  },
+  "/list-enabled-controls": {
+   "post": {
+    "operationId": "controltowerListEnabledControls",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "controltower"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "filter": {
+          "$ref": "#/components/schemas/EnabledControlFilter"
+         },
+         "includeChildren": {
+          "type": "boolean"
+         },
+         "maxResults": {
+          "maximum": 200,
+          "minimum": 1,
+          "type": "integer"
+         },
+         "nextToken": {
+          "type": "string"
+         },
+         "targetIdentifier": {
+          "maxLength": 2048,
+          "minLength": 20,
+          "type": "string"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "enabledControls": {
+           "items": {
+            "$ref": "#/components/schemas/EnabledControlSummary"
+           },
+           "type": "array"
+          },
+          "nextToken": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListEnabledControls",
+    "tags": [
+     "AWS Control Tower"
+    ]
+   }
+  },
+  "/tags/{resourceArn}": {
+   "delete": {
+    "operationId": "controltowerUntagResource",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "controltower"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "resourceArn",
+      "required": true,
+      "schema": {
+       "maxLength": 2048,
+       "minLength": 20,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "tagKeys",
+      "schema": {
+       "items": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+       },
+       "maxItems": 200,
+       "minItems": 0,
+       "type": "array"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {},
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "UntagResource",
+    "tags": [
+     "AWS Control Tower"
+    ]
+   },
+   "get": {
+    "operationId": "controltowerListTagsForResource",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "controltower"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "resourceArn",
+      "required": true,
+      "schema": {
+       "maxLength": 2048,
+       "minLength": 20,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "tags": {
+           "additionalProperties": {
+            "maxLength": 256,
+            "minLength": 0,
+            "type": "string"
+           },
+           "maxProperties": 200,
+           "minProperties": 0,
+           "type": "object"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListTagsForResource",
+    "tags": [
+     "AWS Control Tower"
+    ]
+   },
+   "post": {
+    "operationId": "controltowerTagResource",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "controltower"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "resourceArn",
+      "required": true,
+      "schema": {
+       "maxLength": 2048,
+       "minLength": 20,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "tags": {
+          "additionalProperties": {
+           "maxLength": 256,
+           "minLength": 0,
+           "type": "string"
+          },
+          "maxProperties": 200,
+          "minProperties": 0,
+          "type": "object"
+         }
+        },
+        "required": [
+         "tags"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {},
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "TagResource",
+    "tags": [
+     "AWS Control Tower"
+    ]
+   }
+  },
+  "/update-enabled-control": {
+   "post": {
+    "operationId": "controltowerUpdateEnabledControl",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "controltower"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "enabledControlIdentifier": {
+          "maxLength": 2048,
+          "minLength": 20,
+          "type": "string"
+         },
+         "parameters": {
+          "items": {
+           "$ref": "#/components/schemas/EnabledControlParameter"
+          },
+          "type": "array"
+         }
+        },
+        "required": [
+         "enabledControlIdentifier",
+         "parameters"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "operationIdentifier": {
+           "maxLength": 36,
+           "minLength": 36,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "UpdateEnabledControl",
+    "tags": [
+     "AWS Control Tower"
+    ]
+   }
+  }
+ },
+ "servers": [
+  {
+   "description": "This simulator only",
+   "url": "/"
+  }
+ ],
+ "tags": [
+  {
+   "description": "Bounded simulator subset of the official AWS Control Tower API (2018-05-10). Every other official operation returns HTTP 501 UnknownOperationException. Enabled controls are governance records of the team's SQLite database (tables aws_ct_enabled_controls, aws_ct_tags and aws_ct_operations); enabling a control deploys nothing: no SCP, AWS Config rule, CloudFormation hook or Security Hub control is created or enforced, and no resource of a member account changes. Every operation completes when it is answered: the operation is SUCCEEDED with equal start and end times and the enabled control's status is SUCCEEDED, which here means only that the record was stored. The simulator does not check drift, so driftStatusSummary.driftStatus is UNKNOWN and drift types, parentIdentifier and targetRegions are not reported. EnableControl takes a controlIdentifier in the Control Catalog ARN form that names a control of the operator's Control Catalog file (an unknown control answers ResourceNotFoundException; the Control Tower form arn:aws:controltower:\u003cregion\u003e::control/\u003cid\u003e answers ValidationException because the simulator holds no mapping), deployable in the request Region (a REGIONAL control lists the Region in DeployableRegions). targetIdentifier is the ARN arn:aws:organizations::\u003caccount\u003e:ou/\u003corg\u003e/\u003cou\u003e of an organizational unit of the team's native organization whose management account is the simulator account; any other target answers ValidationException and an OU that does not exist ResourceNotFoundException. The landing zone, OU registration and baselines that AWS requires first are not modeled, and the restriction to Strongly recommended and Elective controls is not checked because the catalog file has no guidance member. parameters keys must be parameter names of the control, appear once, and hold at most 32 KiB of JSON together (at most 100 parameters, local limits). A control already enabled on the target in the Region answers ValidationException with a message containing \"already enabled\": the API reference does not name the error, and the AWS SDK code library examples for EnableControl (https://docs.aws.amazon.com/code-library/latest/ug/controltower_example_controltower_EnableControl_section.html) treat a ValidationException whose message contains \"already enabled\" as this case. The control's parameter names are stored with the enabled control, so later updates do not need the file. DisableControl takes either enabledControlIdentifier or both controlIdentifier and targetIdentifier (mixing the forms answers ValidationException, a simulator choice) and removes the enabled control and its tags. UpdateEnabledControl replaces parameters; identical parameters answer ValidationException because the API reference says a SUCCEEDED control does not accept them. ResetEnabledControl, landing zone and baseline operations are not served (HTTP 501): they deploy or repair resources across an organization. At most 500 enabled controls per Region and 200 tags per enabled control (local limits answering ServiceQuotaExceededException and ValidationException). GetControlOperation and ListControlOperations report ENABLE_CONTROL, DISABLE_CONTROL and UPDATE_ENABLED_CONTROL operations of the Region for 90 days, as the API reference documents, evaluated against the engine clock on every read; older records are removed by later writes, and at most 10,000 records are kept per Region (older ones are removed first, a local limit). ListControlOperations lists the newest first. ListEnabledControls lists enabled controls of the Region ordered by creation, filtered by targetIdentifier (an existing OU; with includeChildren the OUs below it too), controlIdentifiers, statuses and driftStatuses; parentIdentifiers, inheritanceDriftStatuses and resourceDriftStatuses match nothing because the simulator reports none of them. Default page sizes are 100 (the simulator's choice). Page tokens are bound to the operation, Region and filter. IAM follows the operation list of the service authorization reference: EnableControl checks controltower:EnableControl on the new enabled control ARN, controltower:EnableGuardrail on * and, when tags are given, controltower:TagResource on the new ARN; DisableControl checks controltower:DisableGuardrail on * and controltower:DisableControl on the enabled control (by identifier pairs first on arn:aws:controltower:\u003cregion\u003e:\u003caccount\u003e:enabledcontrol/* and then on the found ARN); GetEnabledControl checks controltower:DescribeGuardrailForTarget on * and controltower:GetEnabledControl on the ARN; ListEnabledControls checks controltower:ListEnabledControls and controltower:ListGuardrailsForTarget on *; UpdateEnabledControl, TagResource, UntagResource and ListTagsForResource check their own action on the ARN; the operation reads check their own action on *. Authorization precedes every lookup. Condition keys are not evaluated. Enabled control ARNs are arn:aws:controltower:\u003cregion\u003e:\u003caccount\u003e:enabledcontrol/\u003c16 uppercase letters or digits\u003e (the identifier format is the simulator's choice) and Regions are isolated.",
+   "name": "AWS Control Tower"
+  }
+ ],
+ "x-simulator-source": {
+  "package": "botocore",
+  "version": "1.41.6",
+  "file": "botocore/data/controltower/2018-05-10/service-2.json",
+  "sha256": "914199f4614a24930dc1ef20d7abd2883303d737b6277e307882fed630858561",
+  "license": "Apache-2.0"
+ }
+}
