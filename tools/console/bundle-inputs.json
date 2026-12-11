@@ -37472,7 +37472,7 @@
       "format": "esm"
     },
     "src/artifact-documents.mjs": {
-      "bytes": 5400,
+      "bytes": 5883,
       "imports": [],
       "format": "esm"
     },
@@ -46876,7 +46876,7 @@
           "bytesInOutput": 7477
         },
         "src/artifact-documents.mjs": {
-          "bytesInOutput": 2717
+          "bytesInOutput": 2880
         },
         "src/b2bi-jobs.jsx": {
           "bytesInOutput": 4531
@@ -47296,7 +47296,7 @@
           "bytesInOutput": 10104
         }
       },
-      "bytes": 3707577
+      "bytes": 3707740
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

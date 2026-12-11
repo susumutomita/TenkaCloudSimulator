@@ -12,8 +12,10 @@ import (
 	"time"
 )
 
-// A bad operator documents file stops the start before any state is opened;
-// a good one reaches the AWS Artifact service.
+// A file that fails the rules checked while it is loaded stops the start
+// before any state is opened; a good one reaches the AWS Artifact service.
+// The account of a customer agreement ARN is checked later, when the engine
+// starts: that file also stops the start, after the state database exists.
 func TestArtifactDocumentsFileIsValidatedAtStartUp(t *testing.T) {
 	dir := t.TempDir()
 	write := func(name, content string) string {
@@ -27,12 +29,14 @@ func TestArtifactDocumentsFileIsValidatedAtStartUp(t *testing.T) {
 	for name, tc := range map[string]struct {
 		file   string
 		accept bool
+		late   bool
 	}{
-		"valid":          {good, true},
-		"missing":        {filepath.Join(dir, "none.json"), false},
-		"unknown member": {write("unknown.json", `{"reports":[],"documents":[]}`), false},
-		"bad report":     {write("bad.json", `{"reports":[{"id":"x","version":1}]}`), false},
-		"trailing data":  {write("trailing.json", `{"reports":[]}{}`), false},
+		"valid":             {good, true, false},
+		"foreign agreement": {write("foreign.json", `{"customerAgreements":[{"id":"customer-agreement-0000000000000001","arn":"arn:aws:artifact::111111111111:customer-agreement/customer-agreement-0000000000000001"}]}`), false, true},
+		"missing":           {filepath.Join(dir, "none.json"), false, false},
+		"unknown member":    {write("unknown.json", `{"reports":[],"documents":[]}`), false, false},
+		"bad report":        {write("bad.json", `{"reports":[{"id":"x","version":1}]}`), false, false},
+		"trailing data":     {write("trailing.json", `{"reports":[]}{}`), false, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			state := filepath.Join(t.TempDir(), "state.db")
@@ -70,7 +74,7 @@ func TestArtifactDocumentsFileIsValidatedAtStartUp(t *testing.T) {
 				if tc.accept || err == nil || !strings.Contains(err.Error(), "Artifact documents file") {
 					t.Fatalf("start-up failed with the wrong error: %v", err)
 				}
-				if _, statErr := os.Stat(state); statErr == nil {
+				if _, statErr := os.Stat(state); statErr == nil && !tc.late {
 					t.Fatal("a refused start opened the state database")
 				}
 			case <-ctx.Done():

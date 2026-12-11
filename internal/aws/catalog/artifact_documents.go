@@ -193,6 +193,11 @@ func artifactRecord(model *Model, shapeName string, raw any, at string, derived 
 			if !isText || err != nil || parsed.Nanosecond()%int(time.Millisecond) != 0 {
 				return nil, fmt.Errorf("%s.%s must be an ISO 8601 timestamp no finer than a millisecond", at, name)
 			}
+			// The wire carries UTC with a four-digit year; an offset can
+			// move a parsed time outside it.
+			if year := parsed.UTC().Year(); year < 1 || year > 9999 {
+				return nil, fmt.Errorf("%s.%s must fall in the years 0001 to 9999 in UTC", at, name)
+			}
 		case "long":
 			if _, isNumber := value.(json.Number); !isNumber {
 				return nil, fmt.Errorf("%s.%s must be a JSON number", at, name)
@@ -298,9 +303,11 @@ func artifactHandle(q *request) (map[string]any, error) {
 	return projected.(map[string]any), nil
 }
 
-// artifactReport authorizes the report ARN before it says whether the report
-// exists. Without reportVersion the ARN of the held version is used; an
-// unknown report is authorized with the version the caller named, or "*".
+// artifactReport authorizes the report ARN before it answers. Without
+// reportVersion the ARN of the held version is used; a report that is not
+// held is authorized with the version the caller named, or "*". A policy
+// statement that names one version of a report is therefore matched on a
+// versionless read only when that version is held.
 func (q *request) artifactReport(catalog *ArtifactCatalog) (map[string]any, error) {
 	id, _ := q.input["reportId"].(string)
 	requested, versioned := q.input["reportVersion"].(int64)

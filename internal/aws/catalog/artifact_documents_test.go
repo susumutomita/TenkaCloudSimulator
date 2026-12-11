@@ -287,6 +287,49 @@ func TestArtifactAuthorizesBeforeItDisclosesAReport(t *testing.T) {
 	}
 }
 
+func TestArtifactVersionSpecificDenyMatchesOnlyTheHeldVersion(t *testing.T) {
+	h := artifactHarness(t)
+	held := "artifact:GetReportMetadata arn:aws:artifact:us-east-1::report/report-AAAAAAAAAAAAAAAA:3"
+	h.policy.deny[held] = true
+	h.policy.deny["artifact:GetReportMetadata arn:aws:artifact:us-east-1::report/report-ZZZZZZZZZZZZZZZZ:5"] = true
+	h.policy.deny["artifact:GetReportMetadata arn:aws:artifact:us-east-1::report/report-BBBBBBBBBBBBBBBB:7"] = true
+	// The denied version is held: denied with and without reportVersion.
+	expect(t, h.artifactGet("/v1/report/getMetadata?reportId="+artifactReportA), 403, "AccessDeniedException")
+	expect(t, h.artifactGet("/v1/report/getMetadata?reportId="+artifactReportA+"&reportVersion=3"), 403, "AccessDeniedException")
+	// A statement on a version that is not held matches only a request that names it.
+	expect(t, h.artifactGet("/v1/report/getMetadata?reportId=report-ZZZZZZZZZZZZZZZZ"), 404, "ResourceNotFoundException")
+	expect(t, h.artifactGet("/v1/report/getMetadata?reportId=report-ZZZZZZZZZZZZZZZZ&reportVersion=5"), 403, "AccessDeniedException")
+	expect(t, h.artifactGet("/v1/report/getMetadata?reportId="+artifactReportB), 200, "")
+	expect(t, h.artifactGet("/v1/report/getMetadata?reportId="+artifactReportB+"&reportVersion=7"), 403, "AccessDeniedException")
+	// A deny that covers every version answers alike for held and unknown reports.
+	delete(h.policy.deny, held)
+	h.policy.deny["artifact:GetReportMetadata"] = true
+	for _, path := range []string{"/v1/report/getMetadata?reportId=" + artifactReportA, "/v1/report/getMetadata?reportId=report-ZZZZZZZZZZZZZZZZ",
+		"/v1/report/getMetadata?reportId=" + artifactReportA + "&reportVersion=9"} {
+		expect(t, h.artifactGet(path), 403, "AccessDeniedException")
+	}
+}
+
+func TestArtifactDefaultPageHoldsEveryRecordOfTheLargestFile(t *testing.T) {
+	h := newHarness(t, artifact)
+	reports, agreements := make([]string, 300), make([]string, 300)
+	for i := range reports {
+		reports[i] = artifactReportJSON(fmt.Sprintf("report-%016d", i), 1, "")
+		agreements[i] = artifactAgreementJSON(i)
+	}
+	artifactRestart(t, h, `{"reports":[`+strings.Join(reports, ",")+`],"customerAgreements":[`+strings.Join(agreements, ",")+`]}`)
+	for path, member := range map[string]string{"/v1/report/list": "reports", "/v1/customer-agreement/list": "customerAgreements"} {
+		r := h.artifactGet(path)
+		if ids := artifactIDs(t, r, member); len(ids) != 300 || r.body["nextToken"] != nil {
+			t.Fatalf("%s without maxResults returned %d records, token %v", path, len(ids), r.body["nextToken"])
+		}
+		limited := h.artifactGet(path + "?maxResults=299")
+		if ids := artifactIDs(t, limited, member); len(ids) != 299 || str(limited.body["nextToken"]) == "" {
+			t.Fatalf("%s with maxResults=299 returned %d records", path, len(ids))
+		}
+	}
+}
+
 func TestArtifactWithoutAFileHoldsNoDocumentAndStoresNothing(t *testing.T) {
 	h := newHarness(t, artifact)
 	for path, member := range map[string]string{"/v1/report/list": "reports", "/v1/customer-agreement/list": "customerAgreements"} {
@@ -405,59 +448,63 @@ func TestArtifactDocumentsFileIsRefusedWhole(t *testing.T) {
 		return `{"` + member + `":[` + strings.Join(items, ",") + `]}`
 	}
 	for name, file := range map[string]string{
-		"not JSON":                      `{"reports":`,
-		"two documents":                 `{"reports":[]}{}`,
-		"trailing bracket":              `{"reports":[]}]`,
-		"a list":                        `[]`,
-		"number as a key":               `{1:2}`,
-		"number as a nested key":        `{"reports":[{1:2}]}`,
-		"unterminated list":             `{"reports":[`,
-		"unknown list":                  `{"agreements":[]}`,
-		"member in another case":        `{"Reports":[]}`,
-		"reports not a list":            `{"reports":{}}`,
-		"duplicate list":                `{"reports":[],"reports":[]}`,
-		"duplicate member":              `{"reports":[{"id":"report-AAAAAAAAAAAAAAAA","id":"report-BBBBBBBBBBBBBBBB","version":1}]}`,
-		"nested too deeply":             `{"customerAgreements":[{"id":"customer-agreement-0000000000000001","acceptanceTerms":[[["x"]]]}]}`,
-		"report not an object":          `{"reports":["report-AAAAAAAAAAAAAAAA"]}`,
-		"unknown report member":         report(`,"title":"x"`),
-		"supplied report arn":           report(`,"arn":"arn:aws:artifact:us-east-1::report/report-AAAAAAAAAAAAAAAA:1"`),
-		"deleted report":                report(`,"deletedAt":"2026-01-01T00:00:00Z"`),
-		"missing report id":             `{"reports":[{"version":1}]}`,
-		"missing version":               `{"reports":[{"id":"report-AAAAAAAAAAAAAAAA"}]}`,
-		"report id pattern":             `{"reports":[{"id":"report-AAAA","version":1}]}`,
-		"version zero":                  `{"reports":[{"id":"report-AAAAAAAAAAAAAAAA","version":0}]}`,
-		"version text":                  `{"reports":[{"id":"report-AAAAAAAAAAAAAAAA","version":"1"}]}`,
-		"unpublished report":            report(`,"state":"UNPUBLISHED"`),
-		"unknown state":                 report(`,"state":"DRAFT"`),
-		"unknown acceptance type":       report(`,"acceptanceType":"IMPLICIT"`),
-		"unknown upload state":          report(`,"uploadState":"DONE"`),
-		"name outside the pattern":      report(`,"series":"a.b"`),
-		"description with a tag":        report(`,"description":"<b>"`),
-		"empty category":                report(`,"category":""`),
-		"long product name":             report(`,"productName":"` + strings.Repeat("a", 257) + `"`),
-		"epoch timestamp":               report(`,"periodStart":1767225600`),
-		"timestamp finer than a ms":     report(`,"periodEnd":"2026-01-01T00:00:00.0001Z"`),
-		"timestamp without a zone":      report(`,"createdAt":"2026-01-01T00:00:00"`),
-		"sequence number zero":          report(`,"sequenceNumber":0`),
-		"sequence number text":          report(`,"sequenceNumber":"7"`),
-		"report listed twice":           `{"reports":[` + artifactReportJSON(artifactReportA, 1, "") + `,` + artifactReportJSON(artifactReportA, 2, "") + `]}`,
-		"too many reports":              many("reports", 301, func(i int) string { return artifactReportJSON(fmt.Sprintf("report-%016d", i), 1, "") }),
-		"too many agreements":           many("customerAgreements", 301, artifactAgreementJSON),
-		"agreement not an object":       `{"customerAgreements":[1]}`,
-		"agreement without an arn":      `{"customerAgreements":[{"id":"customer-agreement-0000000000000001"}]}`,
-		"agreement without an id":       `{"customerAgreements":[{"arn":"arn:aws:artifact::000000000000:customer-agreement/x"}]}`,
-		"agreement id pattern":          `{"customerAgreements":[{"id":"agreement-1","arn":"arn:aws:artifact::000000000000:customer-agreement/x"}]}`,
-		"terminated agreement":          agreement(`,"state":"CUSTOMER_TERMINATED"`),
-		"agreement end":                 agreement(`,"effectiveEnd":"2026-01-01T00:00:00Z"`),
-		"organization agreement":        agreement(`,"organizationArn":"arn:aws:organizations::000000000000:organization/o-example"`),
-		"supplied account":              agreement(`,"awsAccountId":"000000000000"`),
-		"agreement ARN of another kind": agreement(`,"agreementArn":"arn:aws:artifact:::report/x"`),
-		"unknown agreement type":        agreement(`,"type":"SPECIAL"`),
-		"eleven acceptance terms":       agreement(`,"acceptanceTerms":["1","2","3","4","5","6","7","8","9","10","11"]`),
-		"agreement start as a number":   agreement(`,"effectiveStart":1`),
-		"agreement id listed twice":     `{"customerAgreements":[` + artifactAgreementJSON(1) + `,` + strings.Replace(artifactAgreementJSON(1), "customer-agreement/customer", "customer-agreement/other", 1) + `]}`,
-		"agreement arn listed twice":    `{"customerAgreements":[` + artifactAgreementJSON(1) + `,` + strings.Replace(artifactAgreementJSON(1), `"id":"customer-agreement-0000000000000001"`, `"id":"customer-agreement-0000000000000009"`, 1) + `]}`,
-		"larger than the file limit":    `{"reports":[` + strings.Repeat(" ", artifactFileLimit) + `]}`,
+		"not JSON":                        `{"reports":`,
+		"two documents":                   `{"reports":[]}{}`,
+		"trailing bracket":                `{"reports":[]}]`,
+		"a list":                          `[]`,
+		"number as a key":                 `{1:2}`,
+		"number as a nested key":          `{"reports":[{1:2}]}`,
+		"unterminated list":               `{"reports":[`,
+		"unknown list":                    `{"agreements":[]}`,
+		"member in another case":          `{"Reports":[]}`,
+		"reports not a list":              `{"reports":{}}`,
+		"duplicate list":                  `{"reports":[],"reports":[]}`,
+		"duplicate member":                `{"reports":[{"id":"report-AAAAAAAAAAAAAAAA","id":"report-BBBBBBBBBBBBBBBB","version":1}]}`,
+		"nested too deeply":               `{"customerAgreements":[{"id":"customer-agreement-0000000000000001","acceptanceTerms":[[["x"]]]}]}`,
+		"report not an object":            `{"reports":["report-AAAAAAAAAAAAAAAA"]}`,
+		"unknown report member":           report(`,"title":"x"`),
+		"supplied report arn":             report(`,"arn":"arn:aws:artifact:us-east-1::report/report-AAAAAAAAAAAAAAAA:1"`),
+		"deleted report":                  report(`,"deletedAt":"2026-01-01T00:00:00Z"`),
+		"missing report id":               `{"reports":[{"version":1}]}`,
+		"missing version":                 `{"reports":[{"id":"report-AAAAAAAAAAAAAAAA"}]}`,
+		"report id pattern":               `{"reports":[{"id":"report-AAAA","version":1}]}`,
+		"version zero":                    `{"reports":[{"id":"report-AAAAAAAAAAAAAAAA","version":0}]}`,
+		"version text":                    `{"reports":[{"id":"report-AAAAAAAAAAAAAAAA","version":"1"}]}`,
+		"unpublished report":              report(`,"state":"UNPUBLISHED"`),
+		"unknown state":                   report(`,"state":"DRAFT"`),
+		"unknown acceptance type":         report(`,"acceptanceType":"IMPLICIT"`),
+		"unknown upload state":            report(`,"uploadState":"DONE"`),
+		"name outside the pattern":        report(`,"series":"a.b"`),
+		"description with a tag":          report(`,"description":"<b>"`),
+		"empty category":                  report(`,"category":""`),
+		"long product name":               report(`,"productName":"` + strings.Repeat("a", 257) + `"`),
+		"epoch timestamp":                 report(`,"periodStart":1767225600`),
+		"timestamp finer than a ms":       report(`,"periodEnd":"2026-01-01T00:00:00.0001Z"`),
+		"timestamp without a zone":        report(`,"createdAt":"2026-01-01T00:00:00"`),
+		"timestamp past year 9999 in UTC": report(`,"periodEnd":"9999-12-31T23:59:59-05:00"`),
+		"timestamp in year 0000":          report(`,"periodStart":"0000-01-01T00:00:00Z"`),
+		"timestamp before year 0001":      report(`,"createdAt":"0001-01-01T00:00:00+01:00"`),
+		"agreement start past year 9999":  agreement(`,"effectiveStart":"9999-12-31T23:59:59.999-00:01"`),
+		"sequence number zero":            report(`,"sequenceNumber":0`),
+		"sequence number text":            report(`,"sequenceNumber":"7"`),
+		"report listed twice":             `{"reports":[` + artifactReportJSON(artifactReportA, 1, "") + `,` + artifactReportJSON(artifactReportA, 2, "") + `]}`,
+		"too many reports":                many("reports", 301, func(i int) string { return artifactReportJSON(fmt.Sprintf("report-%016d", i), 1, "") }),
+		"too many agreements":             many("customerAgreements", 301, artifactAgreementJSON),
+		"agreement not an object":         `{"customerAgreements":[1]}`,
+		"agreement without an arn":        `{"customerAgreements":[{"id":"customer-agreement-0000000000000001"}]}`,
+		"agreement without an id":         `{"customerAgreements":[{"arn":"arn:aws:artifact::000000000000:customer-agreement/x"}]}`,
+		"agreement id pattern":            `{"customerAgreements":[{"id":"agreement-1","arn":"arn:aws:artifact::000000000000:customer-agreement/x"}]}`,
+		"terminated agreement":            agreement(`,"state":"CUSTOMER_TERMINATED"`),
+		"agreement end":                   agreement(`,"effectiveEnd":"2026-01-01T00:00:00Z"`),
+		"organization agreement":          agreement(`,"organizationArn":"arn:aws:organizations::000000000000:organization/o-example"`),
+		"supplied account":                agreement(`,"awsAccountId":"000000000000"`),
+		"agreement ARN of another kind":   agreement(`,"agreementArn":"arn:aws:artifact:::report/x"`),
+		"unknown agreement type":          agreement(`,"type":"SPECIAL"`),
+		"eleven acceptance terms":         agreement(`,"acceptanceTerms":["1","2","3","4","5","6","7","8","9","10","11"]`),
+		"agreement start as a number":     agreement(`,"effectiveStart":1`),
+		"agreement id listed twice":       `{"customerAgreements":[` + artifactAgreementJSON(1) + `,` + strings.Replace(artifactAgreementJSON(1), "customer-agreement/customer", "customer-agreement/other", 1) + `]}`,
+		"agreement arn listed twice":      `{"customerAgreements":[` + artifactAgreementJSON(1) + `,` + strings.Replace(artifactAgreementJSON(1), `"id":"customer-agreement-0000000000000001"`, `"id":"customer-agreement-0000000000000009"`, 1) + `]}`,
+		"larger than the file limit":      `{"reports":[` + strings.Repeat(" ", artifactFileLimit) + `]}`,
 	} {
 		if catalog, err := ParseArtifactCatalog([]byte(file)); err == nil || catalog != nil || !strings.Contains(err.Error(), "Artifact documents file") {
 			t.Errorf("%s was accepted: %v", name, err)
@@ -465,6 +512,7 @@ func TestArtifactDocumentsFileIsRefusedWhole(t *testing.T) {
 	}
 	for name, file := range map[string]string{
 		"empty object": `{}`, "empty lists": `{"reports":[],"customerAgreements":[]}`, "the test file": artifactFileJSON(),
+		"first and last UTC instants": `{"reports":[` + artifactReportJSON(artifactReportA, 1, `,"periodStart":"0001-01-01T00:00:00Z","periodEnd":"9999-12-31T23:59:59.999Z","createdAt":"0001-01-01T09:00:00+09:00","lastModifiedAt":"9999-12-31T18:59:59-05:00"`) + `]}`,
 		"exactly the limits": `{"reports":[` + strings.TrimSuffix(strings.TrimPrefix(many("reports", 300, func(i int) string { return artifactReportJSON(fmt.Sprintf("report-%016d", i), 1, "") }), `{"reports":[`), `]}`) + `],` +
 			strings.TrimPrefix(many("customerAgreements", 300, artifactAgreementJSON), `{`),
 	} {

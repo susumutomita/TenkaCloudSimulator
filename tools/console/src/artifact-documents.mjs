@@ -38,7 +38,7 @@ export function hasNext(tokens, index) {
 export function metadataPath(id, version) {
   if (!REPORT_ID.test(String(id))) throw new Error('A report ID is report- followed by 16 letters or digits.');
   const query = new URLSearchParams({reportId: id});
-  if (Number.isSafeInteger(version) && version >= 1) query.set('reportVersion', String(version));
+  if (Number.isSafeInteger(version) && version >= 1 || /^\d{16,}$/.test(version)) query.set('reportVersion', String(version));
   return '/v1/report/getMetadata?' + query;
 }
 
@@ -58,6 +58,14 @@ export function readBody(text) {
   }
 }
 
+// version and sequenceNumber are 64-bit on the wire. JSON.parse rounds an
+// integer above 2^53, so a long digit run of either member is kept as text.
+// Inside a JSON string a quote is written \", so the pattern cannot match
+// text that only looks like a member.
+export function exactIntegers(text) {
+  return text.replace(/"(version|sequenceNumber)"(\s*:\s*)(\d{16,})(?=\s*[,}])/g, '"$1"$2"$3"');
+}
+
 export function errorMessage(status, body) {
   return (body && !body.unreadable && typeof body.message === 'string' && body.message) || 'HTTP ' + status;
 }
@@ -65,7 +73,7 @@ export function errorMessage(status, body) {
 // call sends one read and returns the decoded body, or throws the service message.
 export async function call(request, path, signal) {
   const response = await request(path, requestOptions(signal));
-  const body = readBody(await response.text());
+  const body = readBody(exactIntegers(await response.text()));
   if (!response.ok || body.unreadable) throw new Error(errorMessage(response.status, body));
   return body;
 }
@@ -84,7 +92,7 @@ const text = value => typeof value === 'string' ? value : '';
 
 export function reportRow(item) {
   return {
-    id: text(item?.id), name: text(item?.name), version: Number.isSafeInteger(item?.version) ? item.version : null,
+    id: text(item?.id), name: text(item?.name), version: Number.isSafeInteger(item?.version) || /^\d{16,}$/.test(item?.version) ? item.version : null,
     state: text(item?.state), category: text(item?.category), series: text(item?.series),
     periodStart: text(item?.periodStart), periodEnd: text(item?.periodEnd), arn: text(item?.arn)
   };

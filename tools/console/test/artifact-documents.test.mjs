@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {test} from 'node:test';
 import {fileURLToPath} from 'node:url';
-import {PAGE_SIZE, agreementRow, call, detailPairs, errorMessage, hasNext, latest, listPath, loadPage, metadataPath, readBody, reportRow,
+import {PAGE_SIZE, agreementRow, call, detailPairs, errorMessage, exactIntegers, hasNext, latest, listPath, loadPage, metadataPath, readBody, reportRow,
   requestOptions, storeNextToken} from '../src/artifact-documents.mjs';
 
 const idA = 'report-AAAAAAAAAAAAAAAA', idB = 'report-BBBBBBBBBBBBBBBB';
@@ -82,6 +82,20 @@ test('detail pairs list only the members the answer holds, in a fixed order', ()
     [{label: 'id', value: idA}, {label: 'version', value: '3'}, {label: 'termArn', value: 't'}]);
   assert.throws(() => detailPairs({}), /no reportDetails/);
   assert.throws(() => detailPairs({reportDetails: 'x'}), /no reportDetails/);
+});
+
+test('64-bit version and sequenceNumber survive the answer exactly', async () => {
+  const wire = '{"reportDetails":{"id":"' + idA + '","version":9223372036854775807,"sequenceNumber": 9007199254740993,"description":"\\"version\\":9007199254740993,","name":"n"}}';
+  const body = await call(async () => answer(wire), '/p');
+  assert.deepEqual(detailPairs(body).map(pair => pair.label + '=' + pair.value), ['id=' + idA, 'name=n', 'version=9223372036854775807',
+    'description="version":9007199254740993,', 'sequenceNumber=9007199254740993']);
+  // Short integers stay numbers and text that only looks like a member is untouched.
+  assert.equal(exactIntegers('{"version":3,"sequenceNumber":7}'), '{"version":3,"sequenceNumber":7}');
+  assert.equal(exactIntegers('{"other":9007199254740993}'), '{"other":9007199254740993}');
+  // A list row keeps a large version and sends it back unchanged.
+  const page = await loadPage(async () => answer('{"reports":[{"id":"' + idA + '","version":9007199254740993}]}'), 'reports', [], 0);
+  assert.equal(page.rows[0].version, '9007199254740993');
+  assert.equal(metadataPath(idA, page.rows[0].version), '/v1/report/getMetadata?reportId=' + idA + '&reportVersion=9007199254740993');
 });
 
 test('a later turn aborts the earlier one and only the latest is current', () => {
