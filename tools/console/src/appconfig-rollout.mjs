@@ -73,3 +73,8 @@ export function startDeploymentRequest(app, env, {strategy, profile, version, de
 export function stopDeploymentRequest(app, env, number, revert) {
   return {path: deploymentBase(app, env) + '/' + seg(number), method: 'DELETE', headers: revert ? {'Allow-Revert': 'true'} : {}};
 }
+
+// pagedPath continues a listing request after the token of the previous page.
+export function pagedPath(path, token) {
+  return token ? path + (path.includes('?') ? '&' : '?') + 'next_token=' + encodeURIComponent(token) : path;
+}

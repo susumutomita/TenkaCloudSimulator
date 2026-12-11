@@ -23,6 +23,8 @@ const (
 	acMaxViolations      = 50
 	acSchemaMaxNodes     = 2000
 	acValuePreviewLength = 200
+	// acValidationSteps bounds the work of one validation, whatever the schema.
+	acValidationSteps = 1_000_000
 )
 
 // acAnnotations never constrain an instance.
@@ -98,6 +100,53 @@ func acCompileSchema(text string) (*acSchema, error) {
 			return nil, fmt.Errorf("$ref %q must name an entry of the schema's own definitions", s.ref)
 		}
 		s.target = target
+	}
+	// References must not form a cycle, and the schema expanded through its
+	// references must stay small, so that no instance can make a validation
+	// exceed the bound that the stored schema was accepted under.
+	sizes := map[*acSchema]int{}
+	visiting := map[*acSchema]bool{}
+	var expand func(*acSchema) (int, error)
+	expand = func(s *acSchema) (int, error) {
+		if n, done := sizes[s]; done {
+			return n, nil
+		}
+		if visiting[s] {
+			return 0, fmt.Errorf("recursive $ref %q is not supported by the simulator", s.ref)
+		}
+		visiting[s] = true
+		defer delete(visiting, s)
+		total := 1
+		children := []*acSchema{s.additional, s.items, s.not, s.target}
+		for _, sub := range s.properties {
+			children = append(children, sub)
+		}
+		children = append(children, s.allOf...)
+		children = append(children, s.anyOf...)
+		children = append(children, s.oneOf...)
+		for _, child := range children {
+			if child == nil {
+				continue
+			}
+			n, err := expand(child)
+			if err != nil {
+				return 0, err
+			}
+			total += n
+			if total > acSchemaMaxNodes {
+				return 0, fmt.Errorf("the JSON Schema expands through its references beyond %d nodes", acSchemaMaxNodes)
+			}
+		}
+		sizes[s] = total
+		return total, nil
+	}
+	if _, err := expand(root); err != nil {
+		return nil, err
+	}
+	for _, name := range sortedKeys(c.definitions) {
+		if _, err := expand(c.definitions[name]); err != nil {
+			return nil, err
+		}
 	}
 	return root, nil
 }
@@ -260,6 +309,15 @@ func (c *acCompiler) compile(raw any, at string, depth int) (*acSchema, error) {
 	return s, nil
 }
 
+func sortedKeys(m map[string]*acSchema) []string {
+	keys := make([]string, 0, len(m))
+	for key := range m {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	return keys
+}
+
 func acTypes(value any, at string) ([]string, error) {
 	valid := []string{"string", "number", "integer", "boolean", "object", "array", "null"}
 	var names []string
@@ -343,6 +401,8 @@ type acViolation struct{ Constraint, Location, Reason, Value string }
 
 type acRun struct {
 	violations []acViolation
+	steps      *int
+	exhausted  bool
 }
 
 func (r *acRun) add(constraint, at, reason string, value any) {
@@ -363,8 +423,12 @@ func (r *acRun) add(constraint, at, reason string, value any) {
 // acValidate checks one parsed instance and returns every violation found,
 // in a deterministic order, up to a fixed cap.
 func (s *acSchema) validate(value any) []acViolation {
-	run := &acRun{}
+	steps := 0
+	run := &acRun{steps: &steps}
 	s.check(value, "#", run, 0)
+	if run.exhausted && !slices.ContainsFunc(run.violations, func(v acViolation) bool { return v.Constraint == "bound" }) {
+		run.violations = append(run.violations, acViolation{Constraint: "bound", Location: "#", Reason: "the validation exceeds the simulator's bounded work"})
+	}
 	return run.violations
 }
 
@@ -387,15 +451,20 @@ func acTypeOf(value any) string {
 	return "object"
 }
 
-func (s *acSchema) matches(value any) bool {
-	probe := &acRun{}
-	s.check(value, "#", probe, 0)
+func (s *acSchema) matches(value any, run *acRun, depth int) bool {
+	probe := &acRun{steps: run.steps}
+	s.check(value, "#", probe, depth+1)
+	run.exhausted = run.exhausted || probe.exhausted
 	return len(probe.violations) == 0
 }
 
 func (s *acSchema) check(value any, at string, run *acRun, depth int) {
-	if depth > 4*acSchemaMaxDepth+acInstanceMaxDepth {
-		run.add("$ref", at, "the schema recursion exceeds the simulator's bound", value)
+	*run.steps++
+	if run.exhausted || *run.steps > acValidationSteps || depth > 4*acSchemaMaxDepth+acInstanceMaxDepth {
+		if !run.exhausted {
+			run.add("bound", at, "the validation exceeds the simulator's bounded work", nil)
+		}
+		run.exhausted = true
 		return
 	}
 	if s.target != nil {
@@ -498,13 +567,13 @@ func (s *acSchema) check(value any, at string, run *acRun, depth int) {
 	for _, sub := range s.allOf {
 		sub.check(value, at, run, depth+1)
 	}
-	if len(s.anyOf) > 0 && !slices.ContainsFunc(s.anyOf, func(sub *acSchema) bool { return sub.matches(value) }) {
+	if len(s.anyOf) > 0 && !slices.ContainsFunc(s.anyOf, func(sub *acSchema) bool { return sub.matches(value, run, depth) }) {
 		run.add("anyOf", at, "the value matches none of the anyOf schemas", value)
 	}
 	if len(s.oneOf) > 0 {
 		count := 0
 		for _, sub := range s.oneOf {
-			if sub.matches(value) {
+			if sub.matches(value, run, depth) {
 				count++
 			}
 		}
@@ -512,7 +581,7 @@ func (s *acSchema) check(value any, at string, run *acRun, depth int) {
 			run.add("oneOf", at, fmt.Sprintf("the value matches %d of the oneOf schemas instead of exactly one", count), value)
 		}
 	}
-	if s.not != nil && s.not.matches(value) {
+	if s.not != nil && s.not.matches(value, run, depth) {
 		run.add("not", at, "the value matches the forbidden not schema", value)
 	}
 }

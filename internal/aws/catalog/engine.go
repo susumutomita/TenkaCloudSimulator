@@ -455,6 +455,10 @@ func (e *Engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	body, err := readBody(w, r)
 	if err != nil {
+		if b.spec.Model == "appconfig" && op.Name == "CreateHostedConfigurationVersion" {
+			writeAppConfigTooLarge(w, b.model, r.ContentLength)
+			return
+		}
 		e.fail(w, b, op, err)
 		return
 	}

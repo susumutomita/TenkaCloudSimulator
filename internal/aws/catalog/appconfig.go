@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"bytes"
 	"database/sql"
 	"encoding/base64"
 	"encoding/json"
@@ -12,6 +13,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 )
 
 // AppConfig hosted configuration versions and bounded rollouts.
@@ -63,6 +65,21 @@ func (e *acInvalidConfiguration) Unwrap() error { return e.failure }
 
 func acInvalid(message string, violations []acViolation) error {
 	return &acInvalidConfiguration{failure: &fault{kind: "validation", code: "BadRequestException", message: message}, violations: violations}
+}
+
+// writeAppConfigTooLarge answers an oversized hosted version with the modeled
+// PayloadTooLargeException. The limit is the simulator's request bound, not
+// the official 2,048 KB quota; Size is the declared length when there is one.
+func writeAppConfigTooLarge(w http.ResponseWriter, model *Model, declared int64) {
+	body := map[string]any{"Message": "The configuration exceeds the simulator's 256 KiB request limit.", "Measure": "KILOBYTES", "Limit": float64(maxRequestBytes) / 1024}
+	if declared > 0 {
+		body["Size"] = float64(declared) / 1024
+	}
+	raw, _ := json.Marshal(body)
+	w.Header().Set("X-Amzn-ErrorType", "PayloadTooLargeException")
+	w.Header().Set("Content-Type", contentType(model))
+	w.WriteHeader(http.StatusRequestEntityTooLarge)
+	_, _ = w.Write(raw)
 }
 
 // writeAppConfigInvalid answers with the modeled BadRequestException body,
@@ -169,9 +186,6 @@ func (d acDeploy) percent(at time.Time) float64 {
 		return 0
 	}
 	interval := time.Duration(float64(total) * d.Growth / 100)
-	if interval <= 0 {
-		return 100
-	}
 	return math.Min(100, float64(int64(elapsed/interval))*d.Growth)
 }
 
@@ -390,18 +404,9 @@ func (q *request) acAuthorized(s *acScope, extra ...string) error {
 }
 
 func acNumber64(value any) float64 {
-	switch n := value.(type) {
-	case json.Number:
-		f, _ := n.Float64()
-		return f
-	case float64:
-		return n
-	case int64:
-		return float64(n)
-	case int:
-		return float64(n)
-	}
-	return 0
+	number, _ := value.(json.Number)
+	f, _ := number.Float64()
+	return f
 }
 
 // acReadVersion resolves a hosted configuration version by number or by the
@@ -444,27 +449,24 @@ func acValidate(profile row, v acVersion) error {
 	validators, _ := profile.Document["Validators"].([]any)
 	for _, raw := range validators {
 		validator, _ := raw.(map[string]any)
-		switch validator["Type"] {
-		case "LAMBDA":
+		if validator["Type"] == "LAMBDA" {
 			return &fault{kind: "unsupported", message: "The configuration profile has a LAMBDA validator, which the simulator cannot invoke."}
-		case "JSON_SCHEMA":
-			text, _ := validator["Content"].(string)
-			schema, err := acCompileSchema(text)
-			if err != nil {
-				return fmt.Errorf("stored JSON Schema validator is invalid: %w", err)
-			}
-			instance, err := acParseJSON(v.Content)
-			var violations []acViolation
-			if err != nil {
-				violations = []acViolation{{Constraint: "JSON", Location: "#", Reason: err.Error()}}
-			} else {
-				violations = schema.validate(instance)
-			}
-			if len(violations) > 0 {
-				return acInvalid(fmt.Sprintf("The configuration does not satisfy the JSON_SCHEMA validator (%d violation(s)).", len(violations)), violations)
-			}
-		default:
-			return fmt.Errorf("stored validator type %v is unknown", validator["Type"])
+		}
+		// The only other documented validator type is JSON_SCHEMA.
+		text, _ := validator["Content"].(string)
+		schema, err := acCompileSchema(text)
+		if err != nil {
+			return fmt.Errorf("stored JSON Schema validator is invalid: %w", err)
+		}
+		instance, err := acParseJSON(v.Content)
+		var violations []acViolation
+		if err != nil {
+			violations = []acViolation{{Constraint: "JSON", Location: "#", Reason: err.Error()}}
+		} else {
+			violations = schema.validate(instance)
+		}
+		if len(violations) > 0 {
+			return acInvalid(fmt.Sprintf("The configuration does not satisfy the JSON_SCHEMA validator (%d violation(s)).", len(violations)), violations)
 		}
 	}
 	return nil
@@ -575,9 +577,6 @@ func (q *request) acVersionOutput(app, profile string, v acVersion) map[string]a
 func (q *request) acPage(scope string) (limit int, after int64, err error) {
 	limit = acDefaultPage
 	if n, ok := q.input["MaxResults"].(int64); ok {
-		if n < 1 || n > acDefaultPage {
-			return 0, 0, invalid("MaxResults must be between 1 and %d.", acDefaultPage)
-		}
 		limit = int(n)
 	}
 	after = math.MaxInt64
@@ -591,36 +590,15 @@ func (q *request) acPage(scope string) (limit int, after int64, err error) {
 	return limit, after, nil
 }
 
-// appConfigOperation implements the hosted-version and deployment operations.
-func (q *request) appConfigOperation() (map[string]any, error) {
-	var out map[string]any
-	var err error
-	switch q.op.Name {
-	case "CreateHostedConfigurationVersion":
-		out, err = q.acCreateVersion()
-	case "GetHostedConfigurationVersion":
-		out, err = q.acGetVersion()
-	case "ListHostedConfigurationVersions":
-		out, err = q.acListVersions()
-	case "DeleteHostedConfigurationVersion":
-		out, err = q.acDeleteVersion()
-	case "ValidateConfiguration":
-		out, err = q.acValidateConfiguration()
-	case "StartDeployment":
-		out, err = q.acStartDeployment()
-	case "GetDeployment":
-		out, err = q.acGetDeployment()
-	case "ListDeployments":
-		out, err = q.acListDeployments()
-	case "StopDeployment":
-		out, err = q.acStopDeployment()
-	default:
-		return nil, errors.New("unknown appconfig operation")
+// acHandle projects the result of one operation onto its official output shape.
+func acHandle(operation func(*request) (map[string]any, error)) func(*request) (map[string]any, error) {
+	return func(q *request) (map[string]any, error) {
+		out, err := operation(q)
+		if err != nil || q.official.Output == "" {
+			return out, err
+		}
+		return q.acOutput(out)
 	}
-	if err != nil || q.official.Output == "" {
-		return out, err
-	}
-	return q.acOutput(out)
 }
 
 func (q *request) acVersionRequest() (*acScope, error) {
@@ -629,6 +607,16 @@ func (q *request) acVersionRequest() (*acScope, error) {
 		return nil, err
 	}
 	return s, q.acAuthorized(s)
+}
+
+// acText refuses control characters in a stored text member.
+func acText(name, text string) error {
+	for _, r := range text {
+		if r < 0x20 || r == 0x7f || unicode.IsControl(r) {
+			return invalid("%s must not contain control characters.", name)
+		}
+	}
+	return nil
 }
 
 func acASCII(text string) bool {
@@ -641,9 +629,6 @@ func acASCII(text string) bool {
 }
 
 func (q *request) acCreateVersion() (map[string]any, error) {
-	if q.input["Content"] == nil {
-		return nil, invalid("Content is required.")
-	}
 	s, err := q.acVersionRequest()
 	if err != nil {
 		return nil, err
@@ -655,12 +640,14 @@ func (q *request) acCreateVersion() (map[string]any, error) {
 	}
 	label, hasLabel := q.input["VersionLabel"].(string)
 	contentType, _ := q.input["ContentType"].(string)
+	for name, text := range map[string]string{"Description": description, "VersionLabel": label, "ContentType": contentType} {
+		if err := acText(name, text); err != nil {
+			return nil, err
+		}
+	}
 	var created acVersion
 	err = q.commit(func(tx *sql.Tx) error {
-		profile, err := findARN(tx, q.b.spec.Model, s.profile.ARN)
-		if errors.Is(err, sql.ErrNoRows) {
-			return &fault{kind: "notfound", message: "The configuration profile does not exist."}
-		}
+		profile, err := acCurrent(tx, q.b.spec.Model, s.profile, true)
 		if err != nil {
 			return err
 		}
@@ -742,8 +729,14 @@ func (q *request) acListVersions() (map[string]any, error) {
 	query := "SELECT number,label,description,content_type FROM aws_appconfig_versions WHERE profile=? AND number<?"
 	args := []any{s.profile.ARN, after}
 	if filtered {
-		query += " AND label=?"
-		args = append(args, label)
+		// A trailing asterisk filters by prefix; otherwise only an exact match is returned.
+		if prefix, wildcard := strings.CutSuffix(label, "*"); wildcard {
+			query += " AND substr(label,1,?)=?"
+			args = append(args, utf8.RuneCountInString(prefix), prefix)
+		} else {
+			query += " AND label=?"
+			args = append(args, label)
+		}
 	}
 	rows, err := q.e.store.db.Query(query+" ORDER BY number DESC LIMIT ?", append(args, limit+1)...)
 	if err != nil {
@@ -856,37 +849,46 @@ func (q *request) acStartDeployment() (map[string]any, error) {
 	}
 	reference, _ := q.input["ConfigurationVersion"].(string)
 	description, _ := q.input["Description"].(string)
+	if err := acText("Description", description); err != nil {
+		return nil, err
+	}
+	if err := acRequireHosted(s.profile); err != nil {
+		return nil, err
+	}
+	growthType, _ := s.strategy.Document["GrowthType"].(string)
+	if growthType == "" {
+		growthType = "LINEAR"
+	}
+	if growthType != "LINEAR" {
+		return nil, &fault{kind: "unsupported", message: "Only LINEAR deployment strategies are supported: the documentation gives the step percentages of EXPONENTIAL growth but not their timing."}
+	}
+	// Validation is bounded but is still the longest step, so it runs before
+	// the write transaction and the transaction proves nothing changed since.
+	version, err := acReadVersion(q.e.store.db, s.profile.ARN, reference)
+	if err != nil {
+		return nil, err
+	}
+	if err := acValidate(s.profile, version); err != nil {
+		return nil, err
+	}
 	var started acDeploy
 	var location string
 	err = q.commit(func(tx *sql.Tx) error {
-		env, err := findARN(tx, q.b.spec.Model, s.env.ARN)
-		if err != nil {
-			return acGone(err, "environment")
-		}
-		profile, err := findARN(tx, q.b.spec.Model, s.profile.ARN)
-		if err != nil {
-			return acGone(err, "configuration profile")
-		}
-		strategy, err := findARN(tx, q.b.spec.Model, s.strategy.ARN)
-		if err != nil {
-			return acGone(err, "deployment strategy")
-		}
-		if err := acRequireHosted(profile); err != nil {
-			return err
-		}
-		growthType, _ := strategy.Document["GrowthType"].(string)
-		if growthType == "" {
-			growthType = "LINEAR"
-		}
-		if growthType != "LINEAR" {
-			return &fault{kind: "unsupported", message: "Only LINEAR deployment strategies are supported: the documentation gives the step percentages of EXPONENTIAL growth but not their timing."}
-		}
-		version, err := acReadVersion(tx, profile.ARN, reference)
+		env, err := acCurrent(tx, q.b.spec.Model, s.env, false)
 		if err != nil {
 			return err
 		}
-		if err := acValidate(profile, version); err != nil {
+		profile, err := acCurrent(tx, q.b.spec.Model, s.profile, true)
+		if err != nil {
 			return err
+		}
+		strategy, err := acCurrent(tx, q.b.spec.Model, s.strategy, true)
+		if err != nil {
+			return err
+		}
+		again, err := acReadVersion(tx, profile.ARN, strconv.FormatInt(version.Number, 10))
+		if err != nil || !bytes.Equal(again.Content, version.Content) {
+			return &fault{kind: "conflict", code: "ConflictException", message: "The hosted configuration version changed while it was validated."}
 		}
 		if latest, err := acLatestDeploy(tx, env.ARN); err == nil {
 			if latest.at(q.now()).inProgress() {
@@ -903,9 +905,6 @@ func (q *request) acStartDeployment() (map[string]any, error) {
 			return err
 		}
 		growth := acNumber64(strategy.Document["GrowthFactor"])
-		if growth < 1 || growth > 100 {
-			return fmt.Errorf("stored deployment strategy growth factor %v is invalid", growth)
-		}
 		started = acDeploy{Environment: env.ARN, Number: next, ProfileID: profile.ID, StrategyID: strategy.ID, Name: profile.Name, Version: version.Number,
 			Label: version.Label, Description: description, Duration: int64(acNumber64(strategy.Document["DeploymentDurationInMinutes"])),
 			GrowthType: growthType, Growth: growth, Bake: int64(acNumber64(strategy.Document["FinalBakeTimeInMinutes"])), Started: q.now()}
@@ -925,11 +924,21 @@ func (q *request) acStartDeployment() (map[string]any, error) {
 	return q.acDeployment(s.app.ID, started, q.now(), location), nil
 }
 
-func acGone(err error, what string) error {
+// acCurrent re-reads a resource in the write transaction. A resource that was
+// deleted, or whose settings changed (when strict) since the request was
+// authorized and validated, is a conflict, so the request commits nothing.
+func acCurrent(tx *sql.Tx, service string, seen row, strict bool) (row, error) {
+	current, err := findARN(tx, service, seen.ARN)
 	if errors.Is(err, sql.ErrNoRows) {
-		return &fault{kind: "notfound", message: "The " + what + " no longer exists."}
+		return row{}, &fault{kind: "conflict", code: "ConflictException", message: "The " + seen.Kind + " was deleted while the request ran."}
 	}
-	return err
+	if err != nil {
+		return row{}, err
+	}
+	if strict && current.Generation != seen.Generation {
+		return row{}, &fault{kind: "conflict", code: "ConflictException", message: "The " + seen.Kind + " changed while the request ran."}
+	}
+	return current, nil
 }
 
 // acDeploymentTarget authorizes against the application, environment and
@@ -1024,8 +1033,11 @@ func (q *request) acStopDeployment() (map[string]any, error) {
 	var stopped acDeploy
 	err = q.commit(func(tx *sql.Tx) error {
 		current, err := acLoadDeploy(tx, d.Environment, d.Number)
+		if errors.Is(err, sql.ErrNoRows) {
+			return &fault{kind: "conflict", code: "ConflictException", message: "The deployment was deleted while the request ran."}
+		}
 		if err != nil {
-			return acGone(err, "deployment")
+			return err
 		}
 		now := q.now()
 		view := current.at(now)
@@ -1039,7 +1051,7 @@ func (q *request) acStopDeployment() (map[string]any, error) {
 			return invalid("StopDeployment without AllowRevert works only on a DEPLOYING deployment; this deployment is %s.", view.State)
 		case view.State == "BAKING":
 			kind = "rolledBack"
-		case view.State == "COMPLETE":
+		default:
 			if now.Sub(*view.Completed) > acRevertWindow {
 				return invalid("A completed deployment can be reverted only within 72 hours of completion.")
 			}
@@ -1051,8 +1063,6 @@ func (q *request) acStopDeployment() (map[string]any, error) {
 				return invalid("Only the latest deployment of an environment can be reverted.")
 			}
 			kind = "reverted"
-		default:
-			return invalid("The deployment is %s and cannot be stopped.", view.State)
 		}
 		result, err := tx.Exec("UPDATE aws_appconfig_deployments SET stop=?, stopped_ms=? WHERE environment=? AND number=? AND stop IS NULL", kind, now.UnixMilli(), current.Environment, current.Number)
 		if err != nil {

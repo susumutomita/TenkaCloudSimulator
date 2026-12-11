@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {
+import {pagedPath,
   createVersionRequest, deploymentRows, deploymentsRequest, eventLogRows, formatPercentage, hostedVersionRows,
   startDeploymentRequest, stopDeploymentRequest, validateRequest, validationRows,
 } from '../src/appconfig-rollout.mjs';
@@ -45,4 +45,10 @@ test('rows are sorted newest first and event logs are flattened', () => {
   assert.deepEqual(rows.map(r => [r.number, r.percentage]), [[2, '20%'], [1, '100%']]);
   assert.equal(eventLogRows({EventLog: [{EventType: 'DEPLOYMENT_STARTED', TriggeredBy: 'USER', OccurredAt: '2026-01-01T00:00:00Z'}]})[0].occurredAt, '2026-01-01T00:00:00.000Z');
   assert.deepEqual(eventLogRows({}), []);
+});
+
+test('pagedPath appends the continuation token to a listing path', () => {
+  assert.equal(pagedPath('/a?max_results=50', ''), '/a?max_results=50');
+  assert.equal(pagedPath('/a?max_results=50', 'x y'), '/a?max_results=50&next_token=x%20y');
+  assert.equal(pagedPath('/a', 't'), '/a?next_token=t');
 });

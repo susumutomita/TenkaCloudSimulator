@@ -1,6 +1,8 @@
 package catalog
 
 import (
+	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -60,13 +62,9 @@ func TestAppConfigSchemaSubset(t *testing.T) {
 	if _, err := acCompileSchema(`{"$ref":"#/definitions/missing"}`); err == nil {
 		t.Fatal("dangling reference accepted")
 	}
-	// A schema that refers to itself terminates with a violation, not a hang.
-	loop, err := acCompileSchema(`{"definitions":{"a":{"$ref":"#/definitions/a"}},"$ref":"#/definitions/a"}`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if v := check(t, loop, `1`); len(v) == 0 {
-		t.Fatal("recursive reference reported no violation")
+	// A schema that refers to itself is refused when it is stored.
+	if _, err := acCompileSchema(`{"definitions":{"a":{"$ref":"#/definitions/a"}},"$ref":"#/definitions/a"}`); err == nil {
+		t.Fatal("recursive reference accepted")
 	}
 }
 
@@ -120,5 +118,51 @@ func TestAppConfigSchemaTypesAndEquality(t *testing.T) {
 	msg := (&acInvalidConfiguration{failure: &fault{message: "m"}}).Error()
 	if msg != "m" {
 		t.Fatal(msg)
+	}
+}
+
+func TestAppConfigSchemaWorkIsBounded(t *testing.T) {
+	// A reference cycle is refused when the schema is stored, whether it goes
+	// through anyOf, allOf or not.
+	for _, cyc := range []string{
+		`{"definitions":{"a":{"anyOf":[{"$ref":"#/definitions/a"}]}},"$ref":"#/definitions/a"}`,
+		`{"definitions":{"a":{"not":{"$ref":"#/definitions/b"}},"b":{"$ref":"#/definitions/a"}}}`,
+		`{"definitions":{"a":{"properties":{"x":{"$ref":"#/definitions/a"}}}}}`,
+	} {
+		if _, err := acCompileSchema(cyc); err == nil {
+			t.Errorf("accepted %s", cyc)
+		}
+	}
+	// 23 levels of doubling references expand to millions of nodes.
+	var b strings.Builder
+	b.WriteString(`{"definitions":{`)
+	for i := 0; i < 23; i++ {
+		fmt.Fprintf(&b, `"d%d":{"allOf":[{"$ref":"#/definitions/d%d"},{"$ref":"#/definitions/d%d"}]},`, i, i+1, i+1)
+	}
+	b.WriteString(`"d23":{"type":"integer"}},"$ref":"#/definitions/d0"}`)
+	if _, err := acCompileSchema(b.String()); err == nil {
+		t.Error("an exponentially expanding schema was accepted")
+	}
+	// A large instance cannot exceed the step budget under an accepted schema.
+	s, err := acCompileSchema(`{"type":"array","items":{"anyOf":[{"not":{"type":"string"}},{"type":"integer"}]}}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := &acRun{steps: new(int)}
+	instance := make([]any, 0)
+	for i := 0; i < acValidationSteps; i++ {
+		instance = append(instance, json.Number("1"))
+	}
+	s.check(instance, "#", run, 0)
+	if !run.exhausted {
+		t.Fatal("the step budget did not stop the validation")
+	}
+	if v := s.validate(instance); len(v) == 0 || v[len(v)-1].Constraint != "bound" && v[0].Constraint != "bound" {
+		t.Fatalf("an exhausted validation passed: %v", v[:min(len(v), 2)])
+	}
+	// An exhausted probe under not must not turn into a pass.
+	n, _ := acCompileSchema(`{"items":{"not":{"allOf":[{"type":"integer"},{"type":"integer"},{"type":"integer"}]}}}`)
+	if v := n.validate(instance); len(v) == 0 {
+		t.Fatal("exhaustion passed through not")
 	}
 }

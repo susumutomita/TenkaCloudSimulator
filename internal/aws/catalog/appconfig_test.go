@@ -2,7 +2,9 @@ package catalog
 
 import (
 	"bytes"
+	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"net/http/httptest"
 	"strings"
@@ -388,7 +390,11 @@ func TestAppConfigVersionLimits(t *testing.T) {
 		expect(t, h2.acVersion(ids2, big, nil), 201, "")
 	}
 	expect(t, h2.acVersion(ids2, big, nil), 402, "ServiceQuotaExceededException")
-	expect(t, h2.acVersion(ids2, strings.Repeat("a", 300<<10), nil), 400, "BadRequestException")
+	tooLarge := h2.acVersion(ids2, strings.Repeat("a", 300<<10), nil)
+	expect(t, tooLarge, 413, "PayloadTooLargeException")
+	if tooLarge.body["Measure"] != "KILOBYTES" || num(tooLarge.body["Limit"]) != "256" || num(tooLarge.body["Size"]) != "300" {
+		t.Fatal(tooLarge.raw)
+	}
 }
 
 func TestAppConfigAuthorization(t *testing.T) {
@@ -506,4 +512,279 @@ func TestAppConfigUnboundOperationsStay501(t *testing.T) {
 	for _, c := range []struct{ method, path string }{{"GET", "/settings"}, {"PATCH", "/settings"}, {"GET", "/extensions"}, {"POST", "/extensions"}} {
 		expect(t, h.rest("appconfig", c.method, c.path, map[string]any{}), 501, "UnknownOperationException")
 	}
+}
+
+func TestAppConfigHostileValidatorsAreRefusedOrBounded(t *testing.T) {
+	h := newHarness(t, appConfig)
+	ids := acFixture(t, h, 0, 0)
+	recursive := `{"definitions":{"a":{"anyOf":[{"$ref":"#/definitions/a"}]}},"$ref":"#/definitions/a"}`
+	expect(t, h.rest("appconfig", "PATCH", ids.prof(), map[string]any{"Validators": []any{map[string]any{"Type": "JSON_SCHEMA", "Content": recursive}}}), 400, "BadRequestException")
+	var b strings.Builder
+	b.WriteString(`{"definitions":{`)
+	for i := 0; i < 23; i++ {
+		fmt.Fprintf(&b, `"d%d":{"allOf":[{"$ref":"#/definitions/d%d"},{"$ref":"#/definitions/d%d"}]},`, i, i+1, i+1)
+	}
+	b.WriteString(`"d23":{"type":"integer"}},"$ref":"#/definitions/d0"}`)
+	start := time.Now()
+	expect(t, h.rest("appconfig", "PATCH", ids.prof(), map[string]any{"Validators": []any{map[string]any{"Type": "JSON_SCHEMA", "Content": b.String()}}}), 400, "BadRequestException")
+	if time.Since(start) > 5*time.Second {
+		t.Fatal("a hostile schema was slow to refuse")
+	}
+	// The stored validator is untouched and a non-JSON version fails validation, not the process.
+	expect(t, h.acVersion(ids, `not json`, nil), 201, "")
+	bad := h.ac("POST", ids.prof()+"/validators?configuration_version=1", nil, nil)
+	expect(t, bad, 400, "BadRequestException")
+	if bad.body["Reason"] != "InvalidConfiguration" {
+		t.Fatal(bad.raw)
+	}
+	expect(t, h.acStart(ids, "1"), 400, "BadRequestException")
+}
+
+func TestAppConfigLabelPrefixAndControlCharacters(t *testing.T) {
+	h := newHarness(t, appConfig)
+	ids := acFixture(t, h, 0, 0)
+	for _, label := range []string{"v1", "v2", "w1"} {
+		expect(t, h.acVersion(ids, `{"limit":1}`, map[string]string{"VersionLabel": label}), 201, "")
+	}
+	count := func(filter string) int {
+		r := h.rest("appconfig", "GET", ids.vers()+"?version_label="+filter, nil)
+		expect(t, r, 200, "")
+		return len(r.body["Items"].([]any))
+	}
+	if count("v*") != 2 || count("v1") != 1 || count("v") != 0 || count("*") != 3 || count("x*") != 0 {
+		t.Fatalf("label filters: %d %d %d %d %d", count("v*"), count("v1"), count("v"), count("*"), count("x*"))
+	}
+	for _, c := range []string{"a\u0000b", "a\u0001b", "a\u007fb", "a\nb", "a\u0085b"} {
+		body := map[string]any{"DeploymentStrategyId": ids.strategy, "ConfigurationProfileId": ids.profile, "ConfigurationVersion": "1", "Description": c}
+		expect(t, h.rest("appconfig", "POST", ids.deps(), body), 400, "BadRequestException")
+	}
+	if h.acCount("aws_appconfig_deployments") != 0 {
+		t.Fatal("a refused description stored a deployment")
+	}
+	expect(t, h.acVersion(ids, `{}`, map[string]string{"VersionLabel": "a\x01b"}), 400, "BadRequestException")
+}
+
+func TestAppConfigAuthorizationNamesEveryDocumentedResource(t *testing.T) {
+	h := newHarness(t, appConfig)
+	ids := acFixture(t, h, 10, 0)
+	expect(t, h.acVersion(ids, `{"limit":5}`, nil), 201, "")
+	expect(t, h.acStart(ids, "1"), 201, "")
+	prefix := "arn:aws:appconfig:us-east-1:000000000000:application/" + ids.app
+	deny := func(action, resource string, call func() reply) {
+		t.Helper()
+		h.policy.deny = map[string]bool{action + " " + resource: true}
+		if r := call(); r.status != 403 {
+			t.Errorf("%s on %s: %d %s", action, resource, r.status, r.raw)
+		}
+		h.policy.deny = map[string]bool{}
+	}
+	deny("appconfig:DeleteHostedConfigurationVersion", prefix, func() reply { return h.rest("appconfig", "DELETE", ids.vers()+"/1", nil) })
+	deny("appconfig:DeleteHostedConfigurationVersion", prefix+"/configurationprofile/"+ids.profile, func() reply { return h.rest("appconfig", "DELETE", ids.vers()+"/1", nil) })
+	deny("appconfig:GetDeployment", prefix+"/environment/"+ids.env+"/deployment/1", func() reply { return h.rest("appconfig", "GET", ids.deps()+"/1", nil) })
+	deny("appconfig:GetDeployment", prefix+"/environment/"+ids.env, func() reply { return h.rest("appconfig", "GET", ids.deps()+"/1", nil) })
+	deny("appconfig:StopDeployment", prefix+"/environment/"+ids.env+"/deployment/1", func() reply { return h.rest("appconfig", "DELETE", ids.deps()+"/1", nil) })
+	deny("appconfig:StopDeployment", prefix, func() reply { return h.rest("appconfig", "DELETE", ids.deps()+"/1", nil) })
+	deny("appconfig:ListEnvironments", "arn:aws:appconfig:us-east-1:000000000000:application/"+ids.app+"/environment/*", func() reply { return h.rest("appconfig", "GET", "/applications/"+ids.app+"/environments", nil) })
+	if got := h.rest("appconfig", "GET", ids.deps()+"/1", nil); got.body["State"] != "DEPLOYING" || h.acCount("aws_appconfig_versions") != 1 {
+		t.Fatal("a denied call changed state")
+	}
+	list := h.rest("appconfig", "GET", "/applications/"+ids.app+"/environments", nil)
+	if items := list.body["Items"].([]any); len(items) != 1 || items[0].(map[string]any)["State"] != "DEPLOYING" {
+		t.Fatalf("ListEnvironments state: %s", list.raw)
+	}
+	// A policy snapshot, when the provider supplies one, decides every resource together.
+	snapshots := 0
+	engine, err := New(h.db, Config{Regions: []string{"us-east-1"}, Account: "000000000000", DefaultPrincipal: "simulator-admin", Authorize: h.policy.authorize, Now: func() time.Time { return h.now },
+		AuthorizeSnapshot: func(context.Context, string) (func(string, string) string, error) {
+			snapshots++
+			return func(action, resource string) string {
+				if strings.HasSuffix(resource, "/deployment/1") {
+					return "explicit-deny"
+				}
+				return "allowed"
+			}, nil
+		}}, []*Service{appConfig})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.engine = engine
+	expect(t, h.rest("appconfig", "GET", ids.deps()+"/1", nil), 403, "AccessDeniedException")
+	expect(t, h.rest("appconfig", "GET", ids.deps(), nil), 200, "")
+	if snapshots != 2 {
+		t.Fatalf("snapshots %d", snapshots)
+	}
+	for _, broken := range []func(context.Context, string) (func(string, string) string, error){
+		func(context.Context, string) (func(string, string) string, error) { return nil, errors.New("down") },
+		func(context.Context, string) (func(string, string) string, error) { return nil, nil },
+	} {
+		engine, err = New(h.db, Config{Regions: []string{"us-east-1"}, Account: "000000000000", DefaultPrincipal: "simulator-admin", Authorize: h.policy.authorize, Now: func() time.Time { return h.now }, AuthorizeSnapshot: broken}, []*Service{appConfig})
+		if err != nil {
+			t.Fatal(err)
+		}
+		h.engine = engine
+		expect(t, h.rest("appconfig", "DELETE", ids.deps()+"/1", nil), 500, "")
+	}
+	if got := h.acCount("aws_appconfig_deployments"); got != 1 {
+		t.Fatal("a failed authorization changed state")
+	}
+}
+
+func TestAppConfigCurrentRowsAreRevalidatedInTheWriteTransaction(t *testing.T) {
+	h := newHarness(t, appConfig)
+	ids := acFixture(t, h, 10, 0)
+	var seen row
+	seen, err := find(h.db, "appconfig", "us-east-1", "configurationProfile", "", ids.profile)
+	if err != nil {
+		seen, err = find(h.db, "appconfig", "us-east-1", "configurationProfile", findParent(t, h, ids), ids.profile)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	tx, err := h.db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	if _, err := acCurrent(tx, "appconfig", seen, true); err != nil {
+		t.Fatal(err)
+	}
+	stale := seen
+	stale.Generation++
+	if _, err := acCurrent(tx, "appconfig", stale, true); err == nil {
+		t.Fatal("a changed row was accepted")
+	}
+	if _, err := acCurrent(tx, "appconfig", stale, false); err != nil {
+		t.Fatal("a non-strict read must ignore the generation")
+	}
+	gone := seen
+	gone.ARN += "-gone"
+	if _, err := acCurrent(tx, "appconfig", gone, false); err == nil {
+		t.Fatal("a deleted row was accepted")
+	}
+	if _, err := acCurrent(tx, "appconfig", seen, false); err != nil {
+		t.Fatal(err)
+	}
+	// A failing read is an error, not a conflict.
+	_ = tx.Rollback()
+	if _, err := acCurrent(tx, "appconfig", seen, false); err == nil || strings.Contains(err.Error(), "deleted") {
+		t.Fatalf("a failed read was reported as %v", err)
+	}
+}
+
+func findParent(t *testing.T, h *harness, ids acIDs) string {
+	t.Helper()
+	var parent string
+	if err := h.db.QueryRow("SELECT parent FROM aws_catalog_resources WHERE service='appconfig' AND id=?", ids.profile).Scan(&parent); err != nil {
+		t.Fatal(err)
+	}
+	return parent
+}
+
+func TestAppConfigStorageFailuresAreReportedAndChangeNothing(t *testing.T) {
+	type call struct {
+		name string
+		do   func(h *harness, ids acIDs) reply
+	}
+	version := func(h *harness, ids acIDs) reply { return h.acVersion(ids, `{"limit":5}`, nil) }
+	start := func(h *harness, ids acIDs) reply { return h.acStart(ids, "1") }
+	calls := map[string][]call{
+		"aws_appconfig_versions": {
+			{"create", version}, {"get", func(h *harness, ids acIDs) reply { return h.rest("appconfig", "GET", ids.vers()+"/1", nil) }},
+			{"list", func(h *harness, ids acIDs) reply { return h.rest("appconfig", "GET", ids.vers(), nil) }},
+			{"delete", func(h *harness, ids acIDs) reply { return h.rest("appconfig", "DELETE", ids.vers()+"/1", nil) }},
+			{"validate", func(h *harness, ids acIDs) reply {
+				return h.ac("POST", ids.prof()+"/validators?configuration_version=1", nil, nil)
+			}},
+			{"start", start},
+		},
+		"aws_appconfig_counters": {{"create", version}, {"start", start}},
+		"aws_appconfig_deployments": {
+			{"start", start},
+			{"get", func(h *harness, ids acIDs) reply { return h.rest("appconfig", "GET", ids.deps()+"/1", nil) }},
+			{"list", func(h *harness, ids acIDs) reply { return h.rest("appconfig", "GET", ids.deps(), nil) }},
+			{"stop", func(h *harness, ids acIDs) reply { return h.rest("appconfig", "DELETE", ids.deps()+"/1", nil) }},
+			{"delete version", func(h *harness, ids acIDs) reply { return h.rest("appconfig", "DELETE", ids.vers()+"/1", nil) }},
+			{"delete environment", func(h *harness, ids acIDs) reply { return h.rest("appconfig", "DELETE", ids.env2(), nil) }},
+			{"delete profile", func(h *harness, ids acIDs) reply { return h.rest("appconfig", "DELETE", ids.prof(), nil) }},
+			{"delete strategy", func(h *harness, ids acIDs) reply {
+				return h.rest("appconfig", "DELETE", "/deployementstrategies/"+ids.strategy, nil)
+			}},
+			{"environment state", func(h *harness, ids acIDs) reply { return h.rest("appconfig", "GET", ids.env2(), nil) }},
+		},
+	}
+	for table, list := range calls {
+		for _, c := range list {
+			h := newHarness(t, appConfig)
+			ids := acFixture(t, h, 10, 0)
+			expect(t, h.acVersion(ids, `{"limit":5}`, nil), 201, "")
+			if table != "aws_appconfig_counters" {
+				// With a running deployment a start would stop at the conflict before it needs a number.
+				expect(t, h.acStart(ids, "1"), 201, "")
+			}
+			if _, err := h.db.Exec("DROP TABLE " + table); err != nil {
+				t.Fatal(err)
+			}
+			r := c.do(h, ids)
+			if table == "aws_appconfig_deployments" && c.name == "environment state" {
+				// The state falls back to the stored value rather than failing the read.
+				if r.status != 200 || r.body["State"] != "READY_FOR_DEPLOYMENT" {
+					t.Errorf("%s/%s: %d %s", table, c.name, r.status, r.raw)
+				}
+				continue
+			}
+			if r.status < 500 {
+				t.Errorf("%s/%s: %d %s", table, c.name, r.status, r.raw)
+			}
+		}
+	}
+}
+
+func TestAppConfigReadsAndPolicyDecisions(t *testing.T) {
+	h := newHarness(t, appConfig)
+	ids := acFixture(t, h, 10, 0)
+	expect(t, h.acVersion(ids, `{"limit":5}`, map[string]string{"Description": "five", "VersionLabel": "v5"}), 201, "")
+	got := h.ac("GET", ids.vers()+"/1", nil, nil)
+	if got.status != 200 || got.raw != `{"limit":5}` || got.header.Get("Description") != "five" || got.header.Get("Content-Type") != "application/json" {
+		t.Fatalf("get version %d %q %v", got.status, got.raw, got.header)
+	}
+	list := h.rest("appconfig", "GET", ids.vers(), nil)
+	if item := list.body["Items"].([]any)[0].(map[string]any); item["Description"] != "five" || item["VersionLabel"] != "v5" {
+		t.Fatal(list.raw)
+	}
+	body := map[string]any{"DeploymentStrategyId": ids.strategy, "ConfigurationProfileId": ids.profile, "ConfigurationVersion": "1", "Description": "release 1"}
+	if r := h.rest("appconfig", "POST", ids.deps(), body); r.status != 201 || r.body["Description"] != "release 1" {
+		t.Fatal(r.raw)
+	}
+	// A policy that only implicitly denies one resource denies the call, and an
+	// explicit denial elsewhere wins over it.
+	decide := func(table map[string]string) *Engine {
+		engine, err := New(h.db, Config{Regions: []string{"us-east-1"}, Account: "000000000000", DefaultPrincipal: "simulator-admin", Authorize: h.policy.authorize, Now: func() time.Time { return h.now },
+			AuthorizeSnapshot: func(context.Context, string) (func(string, string) string, error) {
+				return func(action, resource string) string {
+					for suffix, decision := range table {
+						if strings.HasSuffix(resource, suffix) {
+							return decision
+						}
+					}
+					return "allowed"
+				}, nil
+			}}, []*Service{appConfig})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return engine
+	}
+	h.engine = decide(map[string]string{"/environment/" + ids.env: "implicitDeny"})
+	if r := h.rest("appconfig", "GET", ids.deps()+"/1", nil); r.status != 403 || r.header.Get("X-Simulator-IAM-Decision") != "implicitDeny" {
+		t.Fatalf("implicit denial: %d %v", r.status, r.header)
+	}
+	h.engine = decide(map[string]string{"/environment/" + ids.env: "implicitDeny", "/deployment/1": "explicit-deny"})
+	if r := h.rest("appconfig", "GET", ids.deps()+"/1", nil); r.status != 403 || r.header.Get("X-Simulator-IAM-Decision") != "explicit-deny" {
+		t.Fatalf("explicit denial: %d %v", r.status, r.header)
+	}
+	// An authorizer that fails is an error, not an allow.
+	h.engine = decide(nil)
+	h.engine.cfg.AuthorizeSnapshot = nil
+	h.policy.err = errors.New("policy down")
+	expect(t, h.rest("appconfig", "GET", ids.deps(), nil), 500, "")
 }
