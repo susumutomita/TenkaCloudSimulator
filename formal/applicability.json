@@ -4168,7 +4168,7 @@
     },
     {
       "path": "test/e2e/securitylake_workflow.py",
-      "sha256": "f291696fb3ac49e7e284e827a51c9ea2c10e24165a76f7d7f752e43e1ffac16e",
+      "sha256": "f55f35c09a9eea7131a67e4d0f6cf86426b9b56378a98583137f31b02562e133",
       "disposition": "modeled",
       "reason": "#270: Implements, binds, tests, generates or presents the Amazon Security Lake data lake, log source and subscriber configuration checked by SecurityLakeSubscribers; the wire, SQLite, tags, pagination, restart and console are covered by native Go, fixture, boto3 and console tests.",
       "models": [
