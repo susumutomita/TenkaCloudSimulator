@@ -1,6 +1,8 @@
 """Run EC2 Image Builder for two teams in separate processes, databases and
-tokens, drop a client connection in the middle of CreateImage, and read an
-image back through the Scalar "Send" button of the embedded API reference.
+tokens, update a pipeline and an infrastructure configuration, evaluate a
+participant identity policy, drop a client connection in the middle of
+CreateImage, and read an image back through the Scalar "Send" button of the
+embedded API reference.
 Run by hand against dist/tenkacloud-simulator; no CI step runs it.
 """
 import os
@@ -12,7 +14,7 @@ from urllib.parse import urlsplit
 
 from botocore.exceptions import ClientError
 from playwright.sync_api import expect, sync_playwright
-from aws_catalog import Team
+from aws_catalog import Team, refused
 
 DOCUMENT = """name: demo
 schemaVersion: 1.0
@@ -111,18 +113,49 @@ def main():
                 crossed.create_image(imageRecipeArn=recipe, infrastructureConfigurationArn=infra)
                 raise AssertionError("red's token must be refused by blue")
             except ClientError as error:
-                assert error.response['ResponseMetadata']['HTTPStatusCode'] in (401, 403), error.response
+                assert error.response['ResponseMetadata']['HTTPStatusCode'] == 401, error.response
             assert builds(sdk_blue, recipe) == [blue_image]
 
-            # A client that disconnects during CreateImage leaves at most the one image of its token;
-            # the retry with the same token answers that image or creates it once.
+            # Red replaces its pipeline and infrastructure configuration; blue's stay as created.
+            update = dict(imagePipelineArn=pipeline, imageRecipeArn=recipe, infrastructureConfigurationArn=infra,
+                          description='paused by red', status='DISABLED', clientToken='red-update')
+            assert sdk_red.update_image_pipeline(**update)['imagePipelineArn'] == pipeline
+            assert sdk_red.update_image_pipeline(**update)['imagePipelineArn'] == pipeline, 'a retry answers the first result'
+            refused('IdempotentParameterMismatchException', lambda: sdk_red.update_image_pipeline(**{**update, 'status': 'ENABLED'}), 400)
+            refused('InvalidRequestException', lambda: sdk_red.update_image_pipeline(
+                imagePipelineArn=pipeline, imageRecipeArn=recipe + '9', infrastructureConfigurationArn=infra), 400)
+            red_pipeline = sdk_red.get_image_pipeline(imagePipelineArn=pipeline)['imagePipeline']
+            assert red_pipeline['status'] == 'DISABLED' and red_pipeline['description'] == 'paused by red' and red_pipeline['dateUpdated']
+            refused('InvalidRequestException', lambda: sdk_red.start_image_pipeline_execution(imagePipelineArn=pipeline), 400)
+            sdk_red.update_infrastructure_configuration(infrastructureConfigurationArn=infra, instanceProfileName='red-profile', description='red')
+            red_infra = sdk_red.get_infrastructure_configuration(infrastructureConfigurationArn=infra)['infrastructureConfiguration']
+            assert red_infra['instanceProfileName'] == 'red-profile' and red_infra['description'] == 'red'
+            blue_pipeline = sdk_blue.get_image_pipeline(imagePipelineArn=pipeline)['imagePipeline']
+            assert blue_pipeline['status'] == 'ENABLED' and 'description' not in blue_pipeline and 'dateUpdated' not in blue_pipeline
+            assert sdk_blue.get_infrastructure_configuration(infrastructureConfigurationArn=infra)['infrastructureConfiguration']['instanceProfileName'] == 'demo-profile'
+
+            # A participant identity policy is evaluated before any change: reads pass, writes it does not
+            # allow are refused (implicit deny), the explicitly denied delete is refused, and nothing changes.
+            red.control('PUT', '/_simulator/v1/iam/principals/image-reader/policy', {'Version': '2012-10-17', 'Statement': [
+                {'Effect': 'Allow', 'Action': ['imagebuilder:List*', 'imagebuilder:Get*'], 'Resource': '*'},
+                {'Effect': 'Deny', 'Action': 'imagebuilder:DeleteComponent', 'Resource': '*'}]})
+            reader = red.client('imagebuilder', token=red.control('POST', '/_simulator/v1/access', {'Principal': 'image-reader'})['AccessToken'])
+            components = sdk_red.list_components()['componentVersionList']
+            assert reader.list_components()['componentVersionList'] == components
+            refused('AccessDeniedException', lambda: reader.create_component(name='denied', semanticVersion='1.0.0', platform='Linux', data=DOCUMENT), 403)
+            refused('AccessDeniedException', lambda: reader.delete_component(componentBuildVersionArn=chain_red[0]), 403)
+            refused('AccessDeniedException', lambda: reader.update_image_pipeline(imagePipelineArn=pipeline, imageRecipeArn=recipe, infrastructureConfigurationArn=infra), 403)
+            assert sdk_red.list_components()['componentVersionList'] == components
+            assert sdk_red.get_image_pipeline(imagePipelineArn=pipeline)['imagePipeline'] == red_pipeline
+
+            # A client that disconnects during CreateImage and retries with the same token ends with exactly
+            # one new image. Whether the server had committed the dropped request when the socket closed is
+            # a race the client cannot observe, so only the state after the retry is asserted.
             before = builds(sdk_red, recipe)
             disconnect_during_create(red, sdk_red, recipe, infra, 'red-dropped')
-            after = builds(sdk_red, recipe)
-            assert len(after) - len(before) in (0, 1), (before, after)
             retried = sdk_red.create_image(imageRecipeArn=recipe, infrastructureConfigurationArn=infra, clientToken='red-dropped')['imageBuildVersionArn']
             assert builds(sdk_red, recipe) == sorted(set(before) | {retried}), (before, retried)
-            assert retried.endswith('/2') and builds(sdk_blue, recipe) == [blue_image]
+            assert retried.endswith('/2') and len(builds(sdk_red, recipe)) == len(before) + 1 and builds(sdk_blue, recipe) == [blue_image]
 
             # Both processes restart on their own databases and keep their own states.
             red.stop()
@@ -132,6 +165,10 @@ def main():
             sdk_red, sdk_blue = red.client('imagebuilder'), blue.client('imagebuilder')
             assert status(sdk_red, red_image) == 'CANCELLED'
             wait_for(sdk_blue, blue_image, 'AVAILABLE')
+            # A finished image cannot be cancelled, and the refusal leaves it AVAILABLE.
+            refused('InvalidRequestException', lambda: sdk_blue.cancel_image_creation(imageBuildVersionArn=blue_image, clientToken='late'), 400)
+            assert status(sdk_blue, blue_image) == 'AVAILABLE'
+            assert sdk_red.get_image_pipeline(imagePipelineArn=pipeline)['imagePipeline']['status'] == 'DISABLED'
             assert len(builds(sdk_red, recipe)) == 2 and builds(sdk_blue, recipe) == [blue_image]
 
             # The embedded API reference of blue reads the same stored image through Scalar "Send".
@@ -194,7 +231,7 @@ def main():
             for team in (red, blue):
                 if team.process is not None:
                     team.stop()
-    print('Image Builder two-team isolation, client disconnect with idempotent retry, restart, Scalar Send readback and cleanup passed.')
+    print('Image Builder two-team isolation, updates, participant policy, client disconnect with idempotent retry, restart, Scalar Send readback and cleanup passed.')
 
 
 if __name__ == '__main__':

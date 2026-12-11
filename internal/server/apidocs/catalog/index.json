@@ -660,7 +660,7 @@
  {
   "model": "imagebuilder",
   "official": 77,
-  "operations": 38,
+  "operations": 40,
   "protocol": "rest-json",
   "title": "EC2 Image Builder"
  },

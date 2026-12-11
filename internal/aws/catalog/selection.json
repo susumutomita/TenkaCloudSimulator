@@ -1526,6 +1526,8 @@
     "TagResource",
     "UntagResource",
     "UpdateDistributionConfiguration",
+    "UpdateImagePipeline",
+    "UpdateInfrastructureConfiguration",
     "UpdateLifecyclePolicy"
   ],
   "inspector2": [

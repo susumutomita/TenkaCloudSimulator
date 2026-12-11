@@ -448,6 +448,9 @@ func TestImageBuilderAuthorizationPrecedesDisclosure(t *testing.T) {
 		{"imagebuilder:CreateImagePipeline", base + "image-pipeline/pipe2", "CreateImagePipeline", map[string]any{"name": "pipe2", "imageRecipeArn": recipe, "infrastructureConfigurationArn": infra, "clientToken": "d"}, "imagePipeline"},
 		{"imagebuilder:GetImagePipeline", pipeline, "GetImagePipeline", map[string]any{"imagePipelineArn": pipeline}, ""},
 		{"imagebuilder:StartImagePipelineExecution", pipeline, "StartImagePipelineExecution", map[string]any{"imagePipelineArn": pipeline, "clientToken": "d"}, "image"},
+		{"imagebuilder:UpdateImagePipeline", pipeline, "UpdateImagePipeline", map[string]any{"imagePipelineArn": pipeline, "imageRecipeArn": recipe, "infrastructureConfigurationArn": infra, "clientToken": "d", "status": "DISABLED"}, "imagePipeline"},
+		{"imagebuilder:UpdateImagePipeline", base + "image-pipeline/ghost", "UpdateImagePipeline", map[string]any{"imagePipelineArn": base + "image-pipeline/ghost", "imageRecipeArn": recipe, "infrastructureConfigurationArn": infra, "clientToken": "d"}, ""},
+		{"imagebuilder:UpdateInfrastructureConfiguration", infra, "UpdateInfrastructureConfiguration", map[string]any{"infrastructureConfigurationArn": infra, "instanceProfileName": "other", "clientToken": "d"}, "infrastructureConfiguration"},
 		{"imagebuilder:ListImagePipelineImages", pipeline, "ListImagePipelineImages", map[string]any{"imagePipelineArn": pipeline}, ""},
 		{"imagebuilder:CreateImage", base + "image/base/2.1.0/2", "CreateImage", map[string]any{"imageRecipeArn": recipe, "infrastructureConfigurationArn": infra, "clientToken": "d"}, "image"},
 		{"imagebuilder:GetImage", image, "GetImage", map[string]any{"imageBuildVersionArn": image}, ""},
@@ -594,7 +597,7 @@ func TestImageBuilderImageLimit(t *testing.T) {
 
 func TestImageBuilderUnboundOperationsAnswer501(t *testing.T) {
 	h := newHarness(t, imageBuilder)
-	for _, op := range []string{"UpdateImagePipeline", "UpdateInfrastructureConfiguration", "CreateWorkflow", "CreateContainerRecipe", "ImportComponent", "RetryImage", "GetImagePolicy", "PutComponentPolicy", "ListImageScanFindings", "DistributeImage"} {
+	for _, op := range []string{"CreateWorkflow", "CreateContainerRecipe", "ImportComponent", "RetryImage", "GetImagePolicy", "PutComponentPolicy", "ListImageScanFindings", "DistributeImage"} {
 		if r := h.ib(op, map[string]any{}); r.status != 501 || r.code() != "UnknownOperationException" {
 			t.Fatalf("%s: %d %s", op, r.status, r.raw)
 		}
@@ -815,9 +818,10 @@ func TestImageBuilderTokenRetriesReturnTheFirstAnswer(t *testing.T) {
 	h := newHarness(t, imageBuilder)
 	component, recipe, infra := ibFixture(t, h)
 	cases := map[string]map[string]any{
-		"CreateComponent":     {"name": "again", "semanticVersion": "1.0.0", "platform": "Linux", "data": ibDoc, "clientToken": "same"},
-		"CreateImageRecipe":   {"name": "again", "semanticVersion": "1.0.0", "parentImage": "p", "components": []any{map[string]any{"componentArn": component}}, "clientToken": "same"},
-		"CreateImagePipeline": {"name": "again", "imageRecipeArn": recipe, "infrastructureConfigurationArn": infra, "clientToken": "same"},
+		"CreateComponent":                   {"name": "again", "semanticVersion": "1.0.0", "platform": "Linux", "data": ibDoc, "clientToken": "same"},
+		"CreateImageRecipe":                 {"name": "again", "semanticVersion": "1.0.0", "parentImage": "p", "components": []any{map[string]any{"componentArn": component}}, "clientToken": "same"},
+		"CreateImagePipeline":               {"name": "again", "imageRecipeArn": recipe, "infrastructureConfigurationArn": infra, "clientToken": "same"},
+		"UpdateInfrastructureConfiguration": {"infrastructureConfigurationArn": infra, "instanceProfileName": "profile", "clientToken": "same"},
 	}
 	for op, in := range cases {
 		first := h.ib(op, in)
@@ -997,5 +1001,146 @@ func TestImageBuilderCreateImageRefusesATokenStoredDuringAuthorization(t *testin
 	expect(t, r, 200, "")
 	if !strings.HasSuffix(str(r.body["imageBuildVersionArn"]), "/2.1.0/2") {
 		t.Fatal(r.raw)
+	}
+}
+
+// The Update operations replace the stored configuration, keep what names the
+// resource, check the resources they refer to, refuse what Create refuses and
+// change nothing when they fail.
+func TestImageBuilderUpdatesReplaceTheConfiguration(t *testing.T) {
+	h := newHarness(t, imageBuilder)
+	component, recipe, infra := ibFixture(t, h)
+	r2 := h.ib("CreateImageRecipe", map[string]any{"name": "base", "semanticVersion": "3.0.0", "parentImage": "p",
+		"components": []any{map[string]any{"componentArn": component}}, "clientToken": "r2"})
+	expect(t, r2, 200, "")
+	recipe2 := str(r2.body["imageRecipeArn"])
+	i2 := h.ib("CreateInfrastructureConfiguration", map[string]any{"name": "infra2", "instanceProfileName": "profile", "clientToken": "i2"})
+	expect(t, i2, 200, "")
+	infra2 := str(i2.body["infrastructureConfigurationArn"])
+	pl := h.ib("CreateImagePipeline", map[string]any{"name": "pipe", "description": "first", "imageRecipeArn": recipe, "infrastructureConfigurationArn": infra,
+		"clientToken": "p", "tags": map[string]any{"team": "red"}})
+	expect(t, pl, 200, "")
+	pipeline := str(pl.body["imagePipelineArn"])
+	started := h.ib("StartImagePipelineExecution", map[string]any{"imagePipelineArn": pipeline, "clientToken": "s1"})
+	expect(t, started, 200, "")
+	getPipeline := func() map[string]any {
+		g := h.ib("GetImagePipeline", map[string]any{"imagePipelineArn": pipeline})
+		expect(t, g, 200, "")
+		return g.body["imagePipeline"].(map[string]any)
+	}
+	before := getPipeline()
+
+	update := map[string]any{"imagePipelineArn": pipeline, "imageRecipeArn": recipe2, "infrastructureConfigurationArn": infra2, "status": "DISABLED", "clientToken": "u1"}
+	first := h.ib("UpdateImagePipeline", update)
+	expect(t, first, 200, "")
+	if str(first.body["imagePipelineArn"]) != pipeline || str(first.body["clientToken"]) != "u1" {
+		t.Fatal(first.raw)
+	}
+	after := getPipeline()
+	if after["imageRecipeArn"] != recipe2 || after["infrastructureConfigurationArn"] != infra2 || after["status"] != "DISABLED" {
+		t.Fatalf("the update was not stored: %v", after)
+	}
+	if _, ok := after["description"]; ok {
+		t.Fatalf("a description left out of the update must be removed: %v", after)
+	}
+	if after["name"] != before["name"] || after["arn"] != before["arn"] || after["dateCreated"] != before["dateCreated"] || after["dateUpdated"] == nil {
+		t.Fatalf("name, ARN and creation time must stay and dateUpdated be set: %v -> %v", before, after)
+	}
+	if tags := after["tags"].(map[string]any); tags["team"] != "red" {
+		t.Fatalf("tags must stay: %v", after)
+	}
+	// The disabled pipeline refuses to start; the image built before keeps its recipe.
+	expect(t, h.ib("StartImagePipelineExecution", map[string]any{"imagePipelineArn": pipeline, "clientToken": "s2"}), 400, "InvalidRequestException")
+	img := h.ib("GetImage", map[string]any{"imageBuildVersionArn": str(started.body["imageBuildVersionArn"])})
+	expect(t, img, 200, "")
+	if got := img.body["image"].(map[string]any)["imageRecipe"].(map[string]any)["arn"]; got != recipe {
+		t.Fatalf("an image built before the update must keep its recipe, got %v", got)
+	}
+
+	// A retry with the same token answers the first result and writes nothing;
+	// different parameters with that token are refused.
+	if again := h.ib("UpdateImagePipeline", update); again.raw != first.raw {
+		t.Fatalf("retry: %s vs %s", again.raw, first.raw)
+	}
+	if again := getPipeline(); again["dateUpdated"] != after["dateUpdated"] {
+		t.Fatal("a retry wrote the pipeline again")
+	}
+	changed := map[string]any{}
+	for k, v := range update {
+		changed[k] = v
+	}
+	changed["status"] = "ENABLED"
+	expect(t, h.ib("UpdateImagePipeline", changed), 400, "IdempotentParameterMismatchException")
+
+	// Refusals and missing references change nothing.
+	base := "arn:aws:imagebuilder:us-east-1:000000000000:"
+	for name, in := range map[string]map[string]any{
+		"missing pipeline":       {"imagePipelineArn": base + "image-pipeline/ghost", "imageRecipeArn": recipe, "infrastructureConfigurationArn": infra, "clientToken": "x1"},
+		"missing recipe":         {"imagePipelineArn": pipeline, "imageRecipeArn": recipe + "9", "infrastructureConfigurationArn": infra, "clientToken": "x2"},
+		"missing infrastructure": {"imagePipelineArn": pipeline, "imageRecipeArn": recipe, "infrastructureConfigurationArn": infra + "9", "clientToken": "x3"},
+		"missing distribution":   {"imagePipelineArn": pipeline, "imageRecipeArn": recipe, "infrastructureConfigurationArn": infra, "distributionConfigurationArn": base + "distribution-configuration/none", "clientToken": "x4"},
+		"schedule":               {"imagePipelineArn": pipeline, "imageRecipeArn": recipe, "infrastructureConfigurationArn": infra, "clientToken": "x5", "schedule": map[string]any{"scheduleExpression": "cron(0 0 * * ? *)"}},
+		"workflows":              {"imagePipelineArn": pipeline, "imageRecipeArn": recipe, "infrastructureConfigurationArn": infra, "clientToken": "x6", "executionRole": "role"},
+		"container recipe":       {"imagePipelineArn": pipeline, "containerRecipeArn": base + "container-recipe/c/1.0.0", "infrastructureConfigurationArn": infra, "clientToken": "x7"},
+		"no recipe":              {"imagePipelineArn": pipeline, "infrastructureConfigurationArn": infra, "clientToken": "x8"},
+	} {
+		r := h.ib("UpdateImagePipeline", in)
+		if r.status != 400 || r.code() != "InvalidRequestException" {
+			t.Fatalf("%s: want 400 InvalidRequestException, got %d %s", name, r.status, r.raw)
+		}
+		if now := getPipeline(); now["dateUpdated"] != after["dateUpdated"] || now["imageRecipeArn"] != recipe2 {
+			t.Fatalf("%s changed the pipeline: %v", name, now)
+		}
+	}
+
+	// The pipeline no longer refers to the first configuration, only to the second.
+	expect(t, h.ib("DeleteInfrastructureConfiguration", map[string]any{"infrastructureConfigurationArn": infra2}), 400, "ResourceDependencyException")
+	getInfra := func(arn string) map[string]any {
+		g := h.ib("GetInfrastructureConfiguration", map[string]any{"infrastructureConfigurationArn": arn})
+		expect(t, g, 200, "")
+		return g.body["infrastructureConfiguration"].(map[string]any)
+	}
+	expect(t, h.ib("UpdateInfrastructureConfiguration", map[string]any{"infrastructureConfigurationArn": infra, "instanceProfileName": "builder",
+		"description": "d", "instanceTypes": []any{"m5.large"}, "clientToken": "c1"}), 200, "")
+	got := getInfra(infra)
+	if got["instanceProfileName"] != "builder" || got["description"] != "d" || got["name"] != "infra" || got["dateUpdated"] == nil {
+		t.Fatalf("infrastructure update not stored: %v", got)
+	}
+	expect(t, h.ib("UpdateInfrastructureConfiguration", map[string]any{"infrastructureConfigurationArn": infra, "instanceProfileName": "builder", "clientToken": "c2"}), 200, "")
+	if got := getInfra(infra); got["description"] != nil || got["instanceTypes"] != nil {
+		t.Fatalf("members left out of the update must be removed: %v", got)
+	}
+	r := h.ib("UpdateInfrastructureConfiguration", map[string]any{"infrastructureConfigurationArn": base + "infrastructure-configuration/ghost", "instanceProfileName": "p", "clientToken": "c3"})
+	if r.status != 400 || r.code() != "InvalidRequestException" {
+		t.Fatalf("missing configuration: %d %s", r.status, r.raw)
+	}
+	expect(t, h.ib("DeleteInfrastructureConfiguration", map[string]any{"infrastructureConfigurationArn": infra}), 200, "")
+}
+
+// An update whose pipeline another request changes between the read and the
+// write is refused and stores nothing.
+func TestImageBuilderUpdateRefusesAPipelineChangedDuringTheRequest(t *testing.T) {
+	h := newHarness(t, imageBuilder)
+	_, recipe, infra := ibFixture(t, h)
+	pl := h.ib("CreateImagePipeline", map[string]any{"name": "swap", "imageRecipeArn": recipe, "infrastructureConfigurationArn": infra, "clientToken": "p"})
+	cfg := h.engine.cfg
+	cfg.Authorize = func(_ context.Context, _, action, _ string) (string, error) {
+		if action == "imagebuilder:UpdateImagePipeline" {
+			if _, err := h.db.Exec("UPDATE aws_catalog_resources SET generation=generation+1 WHERE kind='imagePipeline'"); err != nil {
+				return "", err
+			}
+		}
+		return "allowed", nil
+	}
+	engine, err := New(h.db, cfg, []*Service{imageBuilder})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.engine = engine
+	arn := str(pl.body["imagePipelineArn"])
+	expect(t, h.ib("UpdateImagePipeline", map[string]any{"imagePipelineArn": arn, "imageRecipeArn": recipe, "infrastructureConfigurationArn": infra, "status": "DISABLED", "clientToken": "u"}), 400, "ResourceInUseException")
+	g := h.ib("GetImagePipeline", map[string]any{"imagePipelineArn": arn})
+	if p := g.body["imagePipeline"].(map[string]any); p["status"] != "ENABLED" || p["dateUpdated"] != nil {
+		t.Fatal("the stale update was stored:", g.raw)
 	}
 }
