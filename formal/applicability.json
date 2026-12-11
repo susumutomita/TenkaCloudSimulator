@@ -1223,7 +1223,7 @@
     },
     {
       "path": "internal/aws/catalog/paymentcrypto_keys.go",
-      "sha256": "fdb2535cc04669366c8b5721932630bd1ab541acc7f8a9b223ba5bc7163be4f2",
+      "sha256": "7425f3d95f57ac50464764b4c8a918fa33e000f2c1446966be470896a21ef24b",
       "disposition": "modeled",
       "reason": "#264: Implements, tests or exercises the AWS Payment Cryptography key store checked by PaymentCryptographyKeys (key state derived from the deletion deadline and the clock, use only of an enabled key that is not scheduled for deletion, alias resolution, final deletion and erasure of material).",
       "models": [

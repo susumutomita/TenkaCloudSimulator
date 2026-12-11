@@ -776,12 +776,12 @@ func pcListTags(q *request) (map[string]any, error) {
 	sort.Slice(all, func(i, j int) bool { return all[i][0] < all[j][0] })
 	out := map[string]any{}
 	tags := []any{}
-	// A token that points past the last tag yields an empty page.
-	start := len(all)
-	if after < int64(len(all)) {
-		start = int(after)
-	}
-	for index := start; index < len(all); index++ {
+	for index := range all {
+		// The token counts the tags already returned; one that points past
+		// the last tag yields an empty page.
+		if int64(index) < after {
+			continue
+		}
 		if len(tags) == limit {
 			out["NextToken"] = pageToken(q.op.Name, q.region, arn, int64(index))
 			break
