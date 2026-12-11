@@ -931,3 +931,23 @@ func incidentsRegionAdded(info any) (time.Time, bool) {
 	added, err := time.Parse(time.RFC3339Nano, text)
 	return added, err == nil
 }
+
+// incidentsPassRole checks iam:PassRole on each Systems Manager Automation
+// role of a response plan's actions (the model allows at most one action).
+// The service authorization reference lists iam:PassRole (passed to
+// ssm-incidents.amazonaws.com) as a dependent action of CreateResponsePlan
+// and UpdateResponsePlan; the role is stored, never assumed. The official
+// model's roleArn pattern and the actions bound are checked before this runs.
+func (q *request) incidentsPassRole() error {
+	actions, _ := q.input["actions"].([]any)
+	for _, action := range actions {
+		entry, _ := action.(map[string]any)
+		automation, _ := entry["ssmAutomation"].(map[string]any)
+		if role, _ := automation["roleArn"].(string); role != "" {
+			if err := q.authorizeAction("iam:PassRole", role); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}

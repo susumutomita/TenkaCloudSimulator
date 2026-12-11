@@ -84,6 +84,8 @@ async function main() {
     assert.equal(typeof sent.resolvedTime, 'number');
     assert.deepEqual(outside, []);
     assert.deepEqual(errors, []);
+    // The workflow compares these values with the SDK's GetIncidentRecord.
+    console.log('SCALAR ' + JSON.stringify({status: sent.status, resolvedTime: sent.resolvedTime}));
     console.log('Console resolve and note at 1440x960, 390x844 layout and Scalar Send readback of ' + data.incidentRecordSummaries.length + ' incidents passed.');
   } finally {
     await browser.close();

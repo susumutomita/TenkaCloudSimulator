@@ -6,10 +6,11 @@ python3 -B test/e2e/ssm_incidents_workflow.py
 
 Two teams own separate processes, databases and token authorities. The script
 starts incidents from a response plan with deduplication and client tokens,
-writes timeline events and related items, refuses a participant identity
-without changing anything, drops a request mid-body, resolves an incident and
-adds a note in the Cloudscape panel at 1440x960 and 390x844, reads the same
-state back through the Scalar "Send" button and boto3, restarts the process,
+writes timeline events and related items, checks iam:PassRole and TagResource
+on response plan creation, refuses a participant identity without changing
+anything, drops a request mid-body, resolves an incident and adds a note in the
+Cloudscape panel at 1440x960 and 390x844, compares the Scalar "Send" readback
+with boto3 value for value, restarts the process,
 checks the other team sees nothing, and deletes everything with the
 replication set. Nothing is paged, engaged or run.
 """
@@ -101,6 +102,23 @@ def main():
             assert sdk.get_timeline_event(incidentRecordArn=first, eventId=early)['event']['eventData'] == 'paged nobody (edited)'
             refused('ValidationException', lambda: sdk.create_timeline_event(incidentRecordArn=first, eventTime='2026-12-01T10:00:00Z', eventType='Deploy', eventData='x'), 400)
 
+            # The Automation role of a response plan needs iam:PassRole; a denied create stores nothing.
+            role = 'arn:aws:iam::' + ACCOUNT + ':role/incident-runbook'
+            team.control('PUT', '/_simulator/v1/iam/principals/plan-author/policy', {'Version': '2012-10-17', 'Statement': [
+                {'Effect': 'Allow', 'Action': ['ssm-incidents:CreateResponsePlan', 'ssm-incidents:ListResponsePlans'], 'Resource': '*'}]})
+            author = team.client('ssm-incidents', token=team.control('POST', '/_simulator/v1/access', {'Principal': 'plan-author'})['AccessToken'])
+            runbook = {'name': 'runbook', 'incidentTemplate': {'title': 'Runbook', 'impact': 3},
+                       'actions': [{'ssmAutomation': {'roleArn': role, 'documentName': 'AWS-RestartEC2Instance'}}]}
+            refused('AccessDeniedException', lambda: author.create_response_plan(**runbook), 403)
+            refused('AccessDeniedException', lambda: author.create_response_plan(name='tagged', incidentTemplate={'title': 'T', 'impact': 3}, tags={'k': 'v'}), 403)
+            assert len(author.list_response_plans()['responsePlanSummaries']) == 2
+            team.control('PUT', '/_simulator/v1/iam/principals/plan-author/policy', {'Version': '2012-10-17', 'Statement': [
+                {'Effect': 'Allow', 'Action': ['ssm-incidents:CreateResponsePlan', 'ssm-incidents:DeleteResponsePlan'], 'Resource': '*'},
+                {'Effect': 'Allow', 'Action': 'iam:PassRole', 'Resource': role}]})
+            created = author.create_response_plan(**runbook)['arn']
+            assert sdk.get_response_plan(arn=created)['actions'][0]['ssmAutomation']['roleArn'] == role
+            author.delete_response_plan(arn=created)
+
             # A participant identity: allowed reads, explicit deny and a missing allow change nothing.
             team.control('PUT', '/_simulator/v1/iam/principals/incident-reader/policy', {'Version': '2012-10-17', 'Statement': [
                 {'Effect': 'Allow', 'Action': ['ssm-incidents:Get*', 'ssm-incidents:List*', 'ssm-incidents:UpdateIncidentRecord'], 'Resource': '*'},
@@ -129,6 +147,10 @@ def main():
             print(result.stdout.strip())
             resolved = sdk.get_incident_record(arn=first)['incidentRecord']
             assert resolved['status'] == 'RESOLVED' and resolved['resolvedTime'] >= resolved['creationTime']
+            # Scalar Send and the SDK read the same stored value: epoch seconds with milliseconds.
+            [scalar] = [json.loads(line[7:]) for line in result.stdout.splitlines() if line.startswith('SCALAR ')]
+            assert scalar['status'] == resolved['status'], scalar
+            assert scalar['resolvedTime'] == resolved['resolvedTime'].timestamp(), (scalar, resolved['resolvedTime'])
             notes = [e for e in sdk.list_timeline_events(incidentRecordArn=first)['eventSummaries'] if e['eventType'] == 'Note']
             texts = {sdk.get_timeline_event(incidentRecordArn=first, eventId=e['eventId'])['event']['eventData'] for e in notes}
             assert texts == {'paged nobody (edited)', 'Mitigated from the console'}, texts
