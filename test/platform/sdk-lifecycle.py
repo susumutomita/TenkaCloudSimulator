@@ -1,4 +1,4 @@
-"""Verify local CloudFormation application and network SDK contracts in the PR gate."""
+"""Verify local CloudFormation application and network SDK contracts in a full CI run."""
 import json
 from pathlib import Path
 import sys
@@ -12,8 +12,9 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "test/e2e"))
 from check import running
 from cloudformation_ssm_parameters import client
-# unittest.main discovers these four tests alongside StackLifecycle. The existing
-# required platform-audit PR job invokes this runner; failures share its exit code.
+# unittest.main discovers these four tests alongside StackLifecycle. The
+# platform-audit job of a full hosted run (a release tag or a manual run) invokes
+# this runner; failures share its exit code. A pull request does not run it.
 from ec2_network_contract import NetworkContract
 # Native CreateVpc/DeleteVpc SDK lifecycle and CFN/native ownership separation.
 from ec2_native_vpc import NativeVpc
