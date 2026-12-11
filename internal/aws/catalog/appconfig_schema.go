@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"math/bits"
 	"regexp"
 	"slices"
 	"sort"
@@ -583,19 +584,25 @@ func (s *acSchema) check(value any, at string, run *acRun, depth int) {
 				run.add("required: "+name, at, fmt.Sprintf("required property %s is missing", name), value)
 			}
 		}
-		names := make([]string, 0, len(object))
-		for name := range object {
-			names = append(names, name)
-		}
-		sort.Strings(names)
-		for _, name := range names {
-			child := at + "/" + strings.NewReplacer("~", "~0", "/", "~1").Replace(name)
-			if sub, declared := s.properties[name]; declared {
-				sub.check(object[name], child, run, depth+1)
-			} else if s.additionalFalse {
-				run.add("additionalProperties: false", child, fmt.Sprintf("property %s is not allowed", name), object[name])
-			} else if s.additional != nil {
-				s.additional.check(object[name], child, run, depth+1)
+		if len(s.properties) > 0 || s.additionalFalse || s.additional != nil {
+			// Sorting costs n log n, so each key is charged the bit length of the count.
+			if !run.spend(len(object) * bits.Len(uint(len(object)))) {
+				return
+			}
+			names := make([]string, 0, len(object))
+			for name := range object {
+				names = append(names, name)
+			}
+			sort.Strings(names)
+			for _, name := range names {
+				child := at + "/" + acPointer.Replace(name)
+				if sub, declared := s.properties[name]; declared {
+					sub.check(object[name], child, run, depth+1)
+				} else if s.additionalFalse {
+					run.add("additionalProperties: false", child, fmt.Sprintf("property %s is not allowed", name), object[name])
+				} else if s.additional != nil {
+					s.additional.check(object[name], child, run, depth+1)
+				}
 			}
 		}
 	}
@@ -665,6 +672,8 @@ func acEqual(a, b any) bool {
 	}
 	return a == b
 }
+
+var acPointer = strings.NewReplacer("~", "~0", "/", "~1")
 
 // acNodes counts the values of a parsed JSON value.
 func acNodes(value any) int {
