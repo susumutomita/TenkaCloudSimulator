@@ -18,14 +18,14 @@
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "c0507d5902070c929144ea030bffdf1ddbc3327a93b2c2cacf22b7eec4a14f8f",
+      "sha256": "12540fddba41a1b627f537359f8d1d6864e26af7955a8ad7b8ef0749a24eb5d1",
       "disposition": "documentation",
       "reason": "Amazon Keyspaces (#126): Regenerated service table: the Keyspaces row lists UntagResource and the rewritten bounds.",
       "models": []
     },
     {
       "path": "docs/aws-keyspaces.md",
-      "sha256": "a2585d418572235aa53b7684dd14ebdfdbb5e123e5a9c97e40d293d0bd66117a",
+      "sha256": "223f304a442dc20552cfbc9e4a17822afe3b9ee66da4cb6566bc5ccbe6b6bc5b",
       "disposition": "documentation",
       "reason": "Amazon Keyspaces (#126): New operations page: decisions taken from the pinned model and the official documentation, the simulator's choices where AWS documents none, and the limits (no CQL data plane).",
       "models": []
@@ -964,9 +964,9 @@
     },
     {
       "path": "internal/aws/catalog/keyspaces.go",
-      "sha256": "24cc92fda7514f9de65fb6b290cb880fd6d993c4b559ec7d0a7e2bce3d87cff5",
+      "sha256": "c56bc12acbb24f14b60821c919b8163104a4dcfda21714b49552ca39a278bb77",
       "disposition": "modeled",
-      "reason": "Amazon Keyspaces (#126): Native Keyspaces handlers: type reference resolution, use counts and quotas in the write transaction, DeleteType refusal while in use, UpdateTable with addColumns, key and value untagging, paged tag listing and the documented IAM checks. KeyspacesTypeUse checks the reference, quota and failed-write rules; the rest is covered by native tests and the SDK fixtures.",
+      "reason": "Amazon Keyspaces (#126): Native Keyspaces handlers: type reference resolution, use counts and quotas in the write transaction, DeleteType refusal while in use, UpdateTable with addColumns, key and value untagging, paged tag listing and the documented IAM checks. KeyspacesTypeUse checks the reference, quota and failed-write rules; the rest is covered by native tests and the SDK fixtures. A word in a CQL type is a collection keyword only where \"<\" follows it, so UDTs named list, set, map, tuple or frozen are resolved; nesting depth is memoised per type; a legacy type that names itself can be deleted; GetTable reports the documented defaults without storing them.",
       "models": [
         {
           "id": "KeyspacesTypeUse",
@@ -987,9 +987,9 @@
     },
     {
       "path": "internal/aws/catalog/keyspaces_test.go",
-      "sha256": "b2333b2c69f5c9f637f08d52851d92bb3eea701cdcc40dae225c6d3b001fb681",
+      "sha256": "e78c58d18452d486d307c3f75901266d4216f9e6eb0ae9a8f13660e5674a1d5e",
       "disposition": "modeled",
-      "reason": "Amazon Keyspaces (#126): Native tests of the Keyspaces handlers: wire shapes, refusals without side effects, quotas, IAM allow and both denials, restart, Region isolation, rows of the previous release, concurrency and storage faults.",
+      "reason": "Amazon Keyspaces (#126): Native tests of the Keyspaces handlers: wire shapes, refusals without side effects, quotas, IAM allow and both denials, restart, Region isolation, rows of the previous release, concurrency and storage faults. Adds tests for collection-keyword type names, dense nesting graphs, legacy type cycles, control characters in names and GetTable defaults.",
       "models": [
         {
           "id": "KeyspacesTypeUse",
@@ -1884,9 +1884,9 @@
     },
     {
       "path": "internal/aws/catalog/services_health.go",
-      "sha256": "f0d6f059865d7b4c44b5a457d84c404356e640fbe26e2b8aafec548a3c863aa2",
+      "sha256": "a2b76f9e6a9580b479186b5fb442b1e804c4386af81669e1b50add9cb48c966b",
       "disposition": "modeled",
-      "reason": "Amazon Keyspaces (#126): The Keyspaces specification (operations, documented quotas, IAM resources, bounds) and its input checks; no other service in the file changes. Other models declare this shared file in their scope and are bound here; the Keyspaces change does not alter the behaviour they check.",
+      "reason": "Amazon Keyspaces (#126): The Keyspaces specification (operations, documented quotas, IAM resources, bounds) and its input checks; no other service in the file changes. Other models declare this shared file in their scope and are bound here; the Keyspaces change does not alter the behaviour they check. Column and field names with control characters are refused; Bounds describe collection-keyword type names, GetTable defaults and legacy type cycles.",
       "models": [
         {
           "id": "CatalogResourceLifecycle",
@@ -2210,14 +2210,14 @@
     },
     {
       "path": "internal/server/apidocs/catalog/keyspaces.json",
-      "sha256": "0f83fb80687276f0a69e7d001b280dbd3c353a475b70951b63916ca6d29cf903",
+      "sha256": "8e0af7253549d19f1e13b8a19afe2f5fc02b9170269effb6e6b2c37c60acdb00",
       "disposition": "presentation",
       "reason": "Amazon Keyspaces (#126): Regenerated Keyspaces reference: UntagResource, the rewritten bounds, and HTTP 400 instead of 403 for AccessDeniedException as the wire answers.",
       "models": []
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "826d0e40ac3e4bad3764ba0789fe728dd3a8f595bab125a03b515be5db5e4429",
+      "sha256": "cad1b9adf6432e2e8b5852165c4b9b500be6ca842658d589de4b1fc1304044a8",
       "disposition": "modeled",
       "reason": "Amazon Keyspaces (#126): Rebuilt console bundle with the Keyspaces panel. Other models declare this shared file in their scope and are bound here; the Keyspaces change does not alter the behaviour they check.",
       "models": [
@@ -3546,7 +3546,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "abf342da4830b1a33e9d2ac3ff1d95c17c1282fca85715c589e0ef805e7a89a1",
+      "sha256": "f16fc35f643f1e5d01a998543584c2af16b2a2a5ba1762de6ad3daf6675cae99",
       "disposition": "modeled",
       "reason": "Amazon Keyspaces (#126): Rebuilt console bundle digests for the Keyspaces panel. Other models declare this shared file in their scope and are bound here; the Keyspaces change does not alter the behaviour they check.",
       "models": [
@@ -4086,7 +4086,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "8f14a3948edec99045f224961d57197f0d712142b1b5f21dac6663f22786a871",
+      "sha256": "58dfd44f546dc5949eb8561febebd14b93f5026c893e7e0d2b3df7223f849dfc",
       "disposition": "modeled",
       "reason": "Amazon Keyspaces (#126): Rebuilt console bundle inputs for the Keyspaces panel. Other models declare this shared file in their scope and are bound here; the Keyspaces change does not alter the behaviour they check.",
       "models": [
@@ -5252,21 +5252,21 @@
     },
     {
       "path": "tools/console/src/keyspaces-schema.jsx",
-      "sha256": "fb0138a5851512e17b495e7c9eb5113a070987d786a478a54d7e09316ebe8553",
+      "sha256": "691726b8b637930c9600083052c90b72d06e60e83b4a0f1df7c0f256ae0b250e",
       "disposition": "presentation",
       "reason": "Amazon Keyspaces (#126): New Keyspaces console panel: keyspaces, tables and types of the selected keyspace, columns and fields, create keyspace and add column through the native API.",
       "models": []
     },
     {
       "path": "tools/console/src/keyspaces-schema.mjs",
-      "sha256": "6a199a2c2247f6a183a212cf43e710923d058ffe20333f4bf68818f094125718",
+      "sha256": "f151af28f95efd545e3d23d4f356ec32fb4a15a49fce163f1c2dc951f8a58599",
       "disposition": "presentation",
       "reason": "Amazon Keyspaces (#126): Pure helpers of the Keyspaces panel: paging over nextToken, column roles, and a loader that aborts and drops the previous selection's request.",
       "models": []
     },
     {
       "path": "tools/console/test/keyspaces-schema.test.mjs",
-      "sha256": "e4aed34da89d81e506d1e162e3afb10bee1bf2816e105f7f495568fde5fd8d20",
+      "sha256": "012465ac7af21d5772600cba133d4d8418cd090cba90688219543ef1329afaf8",
       "disposition": "presentation",
       "reason": "Amazon Keyspaces (#126): Unit tests of the Keyspaces panel helpers, including a late response of the previous selection.",
       "models": []
