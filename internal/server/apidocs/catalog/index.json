@@ -310,7 +310,7 @@
  {
   "model": "codeguruprofiler",
   "official": 23,
-  "operations": 8,
+  "operations": 12,
   "protocol": "rest-json",
   "title": "Amazon CodeGuru Profiler"
  },

@@ -719,11 +719,15 @@
     "UntagResource"
   ],
   "codeguruprofiler": [
+    "ConfigureAgent",
     "CreateProfilingGroup",
     "DeleteProfilingGroup",
     "DescribeProfilingGroup",
+    "GetProfile",
+    "ListProfileTimes",
     "ListProfilingGroups",
     "ListTagsForResource",
+    "PostAgentProfile",
     "TagResource",
     "UntagResource",
     "UpdateProfilingGroup"
