@@ -213,6 +213,21 @@ func (b *binding) openAPI() map[string]any {
 			if official.Output != "" {
 				operation["responses"].(map[string]any)["200"] = map[string]any{"description": "Projected official output shape.", "content": b.outputContent(official.Output, schemas)}
 			}
+			// AWS FIS answers its modeled quota and conflict errors with their
+			// own HTTP statuses (402, 409); document each status the wire uses.
+			if b.spec.Model == "fis" {
+				responses := operation["responses"].(map[string]any)
+				for _, code := range official.Errors {
+					shape := m.Shapes[code]
+					if shape == nil || shape.Error == nil || shape.Error.HTTPStatus == 0 {
+						continue
+					}
+					status := strconv.Itoa(shape.Error.HTTPStatus)
+					if _, ok := responses[status]; !ok {
+						responses[status] = map[string]any{"description": code + "."}
+					}
+				}
+			}
 			entry[strings.ToLower(official.HTTP.Method)] = operation
 		}
 	}

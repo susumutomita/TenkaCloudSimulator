@@ -5,8 +5,10 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -973,4 +975,160 @@ func TestFISDurationParsesWholeHoursMinutesAndSeconds(t *testing.T) {
 			t.Errorf("%q was accepted", text)
 		}
 	}
+}
+
+// The service authorization reference lists iam:PassRole and fis:TagResource
+// as dependent actions of CreateExperimentTemplate, iam:PassRole of
+// UpdateExperimentTemplate and fis:TagResource of StartExperiment.
+func TestFISDependentActionsOfTheServiceAuthorizationReference(t *testing.T) {
+	l := newFISLab(t)
+	body := func() map[string]any {
+		b := fisTemplateBody(nil, map[string]any{"w": fisWaitAction("PT1M")})
+		b["tags"] = map[string]any{"team": "red"}
+		return b
+	}
+	stored := func() int {
+		return l.count("SELECT count(*) FROM aws_catalog_resources WHERE service='fis' AND kind='experimentTemplate'")
+	}
+	for _, denied := range []string{"iam:PassRole", "iam:PassRole " + fisRole, "fis:TagResource"} {
+		l.policy.deny[denied] = true
+		r := l.rest("fis", "POST", "/experimentTemplates", body())
+		expect(t, r, 403, "AccessDeniedException")
+		if r.header.Get("X-Simulator-IAM-Decision") != "explicit-deny" || stored() != 0 {
+			t.Fatalf("%s: decision %q, %d templates", denied, r.header.Get("X-Simulator-IAM-Decision"), stored())
+		}
+		delete(l.policy.deny, denied)
+	}
+	// Without tags no TagResource is needed; with an allowed role the create succeeds.
+	l.policy.deny["fis:TagResource"] = true
+	untagged := body()
+	delete(untagged, "tags")
+	l.policy.calls = nil
+	r := l.rest("fis", "POST", "/experimentTemplates", untagged)
+	expect(t, r, 200, "")
+	if !slices.Contains(l.policy.calls, "simulator-admin iam:PassRole "+fisRole) {
+		t.Fatalf("create calls %v", l.policy.calls)
+	}
+	delete(l.policy.deny, "fis:TagResource")
+	l.policy.calls = nil
+	r = l.rest("fis", "POST", "/experimentTemplates", body())
+	expect(t, r, 200, "")
+	template := str(r.body["experimentTemplate"].(map[string]any)["id"])
+	templateARN := "arn:aws:fis:us-east-1:000000000000:experiment-template/" + template
+	if !slices.Contains(l.policy.calls, "simulator-admin fis:TagResource "+templateARN) {
+		t.Fatalf("tagged create calls %v", l.policy.calls)
+	}
+
+	// UpdateExperimentTemplate passes the role it names, and only then.
+	other := "arn:aws:iam::000000000000:role/other"
+	l.policy.deny["iam:PassRole "+other] = true
+	expect(t, l.rest("fis", "PATCH", "/experimentTemplates/"+template, map[string]any{"roleArn": other}), 403, "AccessDeniedException")
+	if got := l.rest("fis", "GET", "/experimentTemplates/"+template, nil).body["experimentTemplate"].(map[string]any)["roleArn"]; got != fisRole {
+		t.Fatalf("a denied update changed the role to %v", got)
+	}
+	expect(t, l.rest("fis", "PATCH", "/experimentTemplates/"+template, map[string]any{"description": "no role named"}), 200, "")
+	delete(l.policy.deny, "iam:PassRole "+other)
+	l.policy.calls = nil
+	expect(t, l.rest("fis", "PATCH", "/experimentTemplates/"+template, map[string]any{"roleArn": other}), 200, "")
+	if !slices.Contains(l.policy.calls, "simulator-admin iam:PassRole "+other) {
+		t.Fatalf("update calls %v", l.policy.calls)
+	}
+
+	// StartExperiment with tags needs fis:TagResource on the experiment.
+	for _, denied := range []string{"fis:TagResource"} {
+		l.policy.deny[denied] = true
+		expect(t, l.startIn("us-east-1", template, map[string]any{"tags": map[string]any{"k": "v"}}), 403, "AccessDeniedException")
+		if l.experiments() != 0 {
+			t.Fatal("a start denied tagging stored an experiment")
+		}
+		expect(t, l.startIn("us-east-1", template, nil), 200, "")
+		delete(l.policy.deny, denied)
+	}
+	l.policy.calls = nil
+	started := l.startIn("us-east-1", template, map[string]any{"tags": map[string]any{"k": "v"}})
+	expect(t, started, 200, "")
+	arn := str(started.body["experiment"].(map[string]any)["arn"])
+	if !slices.Contains(l.policy.calls, "simulator-admin fis:TagResource "+arn) || slices.Contains(l.policy.calls, "simulator-admin iam:PassRole "+fisRole) {
+		t.Fatalf("start calls %v", l.policy.calls)
+	}
+}
+
+// One page of ListExperiments and one StartExperiment read only the rows they
+// need: decoding is limited to the page, so a damaged experiment outside the
+// page does not fail it, and the index row follows the experiment's end time.
+func TestFISListExperimentsDecodesOnlyThePageAndTheIndexFollowsTheExperiment(t *testing.T) {
+	l := newFISLab(t)
+	template := l.template(nil, map[string]any{"wait": fisWaitAction("PT1M")})
+	ids := []string{}
+	for range 4 {
+		ids = append(ids, str(l.start(template)["id"]))
+	}
+	// Damage the last experiment: the first page of two never reads it.
+	inject(t, l.db, "UPDATE aws_catalog_resources SET document=json_set(document,'$.outcome','paused') WHERE id='"+ids[3]+"'")
+	r := l.rest("fis", "GET", "/experiments?maxResults=2", nil)
+	expect(t, r, 200, "")
+	if listed := r.body["experiments"].([]any); len(listed) != 2 || listed[0].(map[string]any)["id"] != ids[0] || str(r.body["nextToken"]) == "" {
+		t.Fatalf("first page %v", r.body)
+	}
+	r = l.rest("fis", "GET", "/experiments?maxResults=1&nextToken="+str(r.body["nextToken"]), nil)
+	expect(t, r, 200, "")
+	if listed := r.body["experiments"].([]any); len(listed) != 1 || listed[0].(map[string]any)["id"] != ids[2] {
+		t.Fatalf("second page %v", r.body)
+	}
+	if r := l.rest("fis", "GET", "/experiments?maxResults=1&nextToken="+str(r.body["nextToken"]), nil); r.status != 500 {
+		t.Fatalf("the page holding the damaged row answered %d", r.status)
+	}
+	var ends int64
+	if err := l.db.QueryRow("SELECT ends FROM aws_fis_experiments WHERE id=?", ids[0]).Scan(&ends); err != nil || ends != l.now.Add(time.Minute).UnixMilli() {
+		t.Fatalf("index end %d, %v", ends, err)
+	}
+	expect(t, l.rest("fis", "DELETE", "/experiments/"+ids[0], nil), 200, "")
+	if err := l.db.QueryRow("SELECT ends FROM aws_fis_experiments WHERE id=?", ids[0]).Scan(&ends); err != nil || ends != l.now.UnixMilli() {
+		t.Fatalf("index end after stop %d, %v", ends, err)
+	}
+	// A stopped experiment no longer counts towards the active quota.
+	// Three run; two more reach the quota of five.
+	expect(t, l.startIn("us-east-1", template, nil), 200, "")
+	expect(t, l.startIn("us-east-1", template, nil), 200, "")
+	expect(t, l.startIn("us-east-1", template, nil), 402, "ServiceQuotaExceededException")
+}
+
+func TestFISStartExperimentRefusesNULInTheClientTokenAndTags(t *testing.T) {
+	l := newFISLab(t)
+	template := l.template(nil, map[string]any{"wait": fisWaitAction("PT1M")})
+	for _, body := range []map[string]any{
+		{"clientToken": "a\x00b", "experimentTemplateId": template},
+		{"clientToken": "nul-key", "experimentTemplateId": template, "tags": map[string]any{"k\x00": "v"}},
+		{"clientToken": "nul-value", "experimentTemplateId": template, "tags": map[string]any{"k": "a\x00b"}},
+	} {
+		expect(t, l.rest("fis", "POST", "/experiments", body), 400, "ValidationException")
+	}
+	if l.experiments() != 0 || l.count("SELECT count(*) FROM aws_catalog_idempotency WHERE service='fis' AND operation='StartExperiment'") != 0 {
+		t.Fatal("a refused start stored state")
+	}
+	// Other control characters match the model's patterns and are kept.
+	r := l.rest("fis", "POST", "/experiments", map[string]any{"clientToken": "a\x01b", "experimentTemplateId": template, "tags": map[string]any{"k": "a\x01b"}})
+	expect(t, r, 200, "")
+	if tags := r.body["experiment"].(map[string]any)["tags"].(map[string]any); tags["k"] != "a\x01b" {
+		t.Fatalf("tags %v", tags)
+	}
+}
+
+func TestFISServedReferenceListsTheModeledErrorStatuses(t *testing.T) {
+	l := newFISLab(t)
+	spec := l.binding("fis").openAPI()
+	responses := spec["paths"].(map[string]any)["/experiments"].(map[string]any)["post"].(map[string]any)["responses"].(map[string]any)
+	for _, status := range []string{"200", "400", "402", "403", "404", "409"} {
+		if _, ok := responses[status]; !ok {
+			t.Fatalf("POST /experiments documents %v, missing %s", slices.Sorted(maps.Keys(responses)), status)
+		}
+	}
+	// The wire answers the documented statuses.
+	template := l.template(nil, map[string]any{"wait": fisWaitAction("PT1M")})
+	expect(t, l.rest("fis", "POST", "/experiments", map[string]any{"clientToken": "dup", "experimentTemplateId": template}), 200, "")
+	for range 4 {
+		expect(t, l.startIn("us-east-1", template, nil), 200, "")
+	}
+	expect(t, l.startIn("us-east-1", template, nil), 402, "ServiceQuotaExceededException")
+	expect(t, l.rest("fis", "POST", "/experiments", map[string]any{"clientToken": "dup", "experimentTemplateId": template, "tags": map[string]any{"x": "y"}}), 409, "ConflictException")
 }

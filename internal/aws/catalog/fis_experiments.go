@@ -17,7 +17,11 @@ import (
 // comes from which official page. An experiment is one catalog row of kind
 // "experiment"; its state is never advanced by a background job but derived
 // on every read from the schedule stored at StartExperiment and the engine
-// clock. The only fault is aws:kinesis:stream-provisioned-throughput-exception
+// clock. aws_fis_experiments indexes each experiment row by Region, template
+// and end time, so the quota count, the retention sweep and one page of
+// ListExperiments read only the rows they need instead of decoding every
+// experiment of the Region. Releases before StartExperiment existed stored no
+// experiment rows, so the index needs no backfill. The only fault is aws:kinesis:stream-provisioned-throughput-exception
 // on local Kinesis data streams: its windows live in aws_fis_faults, which
 // the Kinesis data plane reads inside its own transaction.
 
@@ -27,9 +31,14 @@ CREATE TABLE IF NOT EXISTS aws_fis_faults(
  starts INTEGER NOT NULL, ends INTEGER NOT NULL CHECK(ends>starts),
  PRIMARY KEY(experiment, action, stream)) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS aws_fis_fault_stream ON aws_fis_faults(stream, starts, ends);
+CREATE TABLE IF NOT EXISTS aws_fis_experiments(
+ seq INTEGER PRIMARY KEY, region TEXT NOT NULL, id TEXT NOT NULL, template TEXT NOT NULL, ends INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS aws_fis_experiment_ends ON aws_fis_experiments(region, ends);
+CREATE INDEX IF NOT EXISTS aws_fis_experiment_template ON aws_fis_experiments(region, template, seq);
 CREATE TRIGGER IF NOT EXISTS aws_fis_delete_experiment AFTER DELETE ON aws_catalog_resources
  WHEN OLD.service='fis' AND OLD.kind='experiment' BEGIN
  DELETE FROM aws_fis_faults WHERE experiment=OLD.seq;
+ DELETE FROM aws_fis_experiments WHERE seq=OLD.seq;
 END;`
 
 const (
@@ -123,6 +132,21 @@ func (q *request) fisAuthorizeActions() error {
 		}
 	}
 	return nil
+}
+
+// fisPassRole checks iam:PassRole on the experiment role that a template
+// write names: the service authorization reference lists it as a dependent
+// action of CreateExperimentTemplate and UpdateExperimentTemplate. An update
+// that does not name a role passes none.
+func (q *request) fisPassRole() error {
+	if q.op.Name != "CreateExperimentTemplate" && q.op.Name != "UpdateExperimentTemplate" {
+		return nil
+	}
+	role, _ := q.input["roleArn"].(string)
+	if role == "" {
+		return nil
+	}
+	return q.authorizeAction("iam:PassRole", role)
 }
 
 var fisDurationPattern = regexp.MustCompile(`^PT(?:([0-9]{1,5})H)?(?:([0-9]{1,5})M)?(?:([0-9]{1,5})S)?$`)
@@ -532,6 +556,18 @@ func fisStartExperiment(q *request) (map[string]any, error) {
 			mode = text
 		}
 	}
+	// The model's patterns accept U+0000 in a client token and in tags; the
+	// simulator refuses it before anything is authorized or stored.
+	if strings.ContainsRune(token, 0) {
+		return nil, fisInvalid("The client token must not contain U+0000.")
+	}
+	if tags, _ := q.input["tags"].(map[string]any); tags != nil {
+		for key, value := range tags {
+			if text, _ := value.(string); strings.ContainsRune(key, 0) || strings.ContainsRune(text, 0) {
+				return nil, fisInvalid("Tag keys and values must not contain U+0000.")
+			}
+		}
+	}
 	request := fingerprint(q.input, "clientToken")
 	if err := q.authorize(fmt.Sprintf("arn:aws:fis:%s:%s:experiment-template/%s", q.region, q.e.cfg.Account, templateID)); err != nil {
 		return nil, err
@@ -552,6 +588,14 @@ func fisStartExperiment(q *request) (map[string]any, error) {
 	}
 	if err := q.authorize(arn); err != nil {
 		return nil, err
+	}
+	// The service authorization reference lists fis:TagResource as a
+	// dependent action of StartExperiment: a start that tags its experiment
+	// must also be allowed to tag it.
+	if tags, _ := q.input["tags"].(map[string]any); len(tags) > 0 {
+		if err := q.authorizeAction("fis:TagResource", arn); err != nil {
+			return nil, err
+		}
 	}
 	now := q.now()
 	var out map[string]any
@@ -593,13 +637,13 @@ func fisStartExperiment(q *request) (map[string]any, error) {
 			return err
 		}
 		// Experiments AWS would have removed stop using the metadata budget.
-		if _, err = tx.Exec(`DELETE FROM aws_catalog_resources WHERE service='fis' AND kind='experiment' AND region=? AND CAST(json_extract(document,'$.ends') AS INTEGER)<=?`, q.region, now.UnixMilli()-fisRetention.Milliseconds()); err != nil {
+		if _, err = tx.Exec(`DELETE FROM aws_catalog_resources WHERE service='fis' AND region=? AND kind='experiment' AND parent='' AND id IN (SELECT id FROM aws_fis_experiments WHERE region=? AND ends<=?)`, q.region, q.region, now.UnixMilli()-fisRetention.Milliseconds()); err != nil {
 			return err
 		}
 		// Only a scheduled experiment ends after the clock: failed, previewed and
 		// stopped ones ended when they were stored.
 		var active int
-		if err = tx.QueryRow(`SELECT count(*) FROM aws_catalog_resources WHERE service='fis' AND kind='experiment' AND region=? AND CAST(json_extract(document,'$.ends') AS INTEGER)>?`, q.region, now.UnixMilli()).Scan(&active); err != nil {
+		if err = tx.QueryRow(`SELECT count(*) FROM aws_fis_experiments WHERE region=? AND ends>?`, q.region, now.UnixMilli()).Scan(&active); err != nil {
 			return err
 		}
 		if active >= fisActiveExperiments {
@@ -650,6 +694,9 @@ func fisStartExperiment(q *request) (map[string]any, error) {
 			return err
 		}
 		if err = insertRow(tx, r); err != nil {
+			return err
+		}
+		if err = exactlyOne(tx.Exec("INSERT INTO aws_fis_experiments VALUES(?,?,?,?,?)", r.Seq, q.region, id, template.ID, st.Ends)); err != nil {
 			return err
 		}
 		if st.Outcome == "run" {
@@ -722,6 +769,9 @@ func fisStopExperiment(q *request) (map[string]any, error) {
 		if err = updateRow(tx, r); err != nil {
 			return err
 		}
+		if err = exactlyOne(tx.Exec("UPDATE aws_fis_experiments SET ends=? WHERE seq=?", st.Ends, r.Seq)); err != nil {
+			return err
+		}
 		// The fault ends with the experiment: windows that have not begun are
 		// removed and the open ones end now.
 		if _, err = tx.Exec("DELETE FROM aws_fis_faults WHERE experiment=? AND starts>=?", r.Seq, st.Stopped); err != nil {
@@ -760,36 +810,72 @@ func (q *request) fisPageOf(items []any, scope string) ([]any, string, error) {
 	return items[after:end], next, nil
 }
 
+// fisListExperiments reads one page: the index selects the page's
+// experiments by Region, template filter, retention and creation order, and
+// only those rows are decoded. The token carries the sequence of the last
+// experiment returned.
 func fisListExperiments(q *request) (map[string]any, error) {
 	if err := q.authorize("*"); err != nil {
 		return nil, err
 	}
 	now := q.now()
-	rows, err := list(q.e.store.db, "fis", q.region, "experiment", "")
+	filter, filtered := q.input["experimentTemplateId"].(string)
+	limit := int64(fisPage)
+	if n, ok := q.input["maxResults"].(int64); ok {
+		limit = n
+	}
+	var after int64
+	if token, ok := q.input["nextToken"].(string); ok {
+		if after, ok = pageAfter(token, q.op.Name, q.region, filter); !ok {
+			return nil, fisInvalid("The nextToken is not valid for this request.")
+		}
+	}
+	query := "SELECT id FROM aws_fis_experiments WHERE region=? AND ends>? AND seq>?"
+	args := []any{q.region, q.region, now.UnixMilli() - fisRetention.Milliseconds(), after}
+	if filtered {
+		query += " AND template=?"
+		args = append(args, filter)
+	}
+	args = append(args, limit+1)
+	rows, err := fisQueryRows(q.e.store.db, "SELECT "+columns+" FROM aws_catalog_resources WHERE service='fis' AND region=? AND kind='experiment' AND parent='' AND id IN ("+query+" ORDER BY seq LIMIT ?) ORDER BY seq", args...)
 	if err != nil {
 		return nil, err
 	}
-	filter, filtered := q.input["experimentTemplateId"].(string)
+	next := ""
+	if int64(len(rows)) > limit {
+		rows = rows[:limit]
+		next = pageToken(q.op.Name, q.region, filter, rows[limit-1].Seq)
+	}
 	items := []any{}
 	for _, r := range rows {
 		st, err := fisLoad(r)
 		if err != nil {
 			return nil, err
 		}
-		if st.expired(now) || filtered && st.Experiment["experimentTemplateId"] != filter {
-			continue
-		}
 		items = append(items, st.view(r, q.e.cfg.Account, now))
 	}
-	page, next, err := q.fisPageOf(items, filter)
-	if err != nil {
-		return nil, err
-	}
-	out := map[string]any{"experiments": page}
+	out := map[string]any{"experiments": items}
 	if next != "" {
 		out["nextToken"] = next
 	}
 	return q.fisProject(out)
+}
+
+func fisQueryRows(db querier, query string, args ...any) ([]row, error) {
+	result, err := db.Query(query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer result.Close()
+	out := []row{}
+	for result.Next() {
+		r, err := scanRow(result)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, result.Err()
 }
 
 func fisListResolvedTargets(q *request) (map[string]any, error) {
