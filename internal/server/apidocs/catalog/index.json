@@ -317,7 +317,7 @@
  {
   "model": "codepipeline",
   "official": 44,
-  "operations": 7,
+  "operations": 15,
   "protocol": "json",
   "title": "AWS CodePipeline"
  },

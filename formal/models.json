@@ -55098,6 +55098,166 @@
           "expect_invariant": "PassRoleRequired"
         }
       ]
+    },
+    {
+      "id": "CodePipelineExecutions",
+      "model": "formal/CodePipelineExecutions.tla",
+      "config": "formal/CodePipelineExecutions.cfg",
+      "bounds": "One pipeline in SUPERSEDED or QUEUED mode with a source stage, one manual approval stage and a deploy stage; three executions, one update of the declaration, stop with and without abandon, approve and reject, a failing source, and a clock of four ticks with an approval timeout of two.",
+      "properties": [
+        "TypeOK",
+        "StageLock",
+        "OneInbound",
+        "QueueOrder",
+        "NoIdleStage",
+        "DeployNeedsApproval",
+        "FullPeriod",
+        "TerminalFrame"
+      ],
+      "limits": "The finite model checks the stage lock, superseding and queue order, that a free stage never leaves an execution waiting, that only an approved execution that was neither stopped nor cancelled deploys, that every approval gets its own full timeout, and that finished executions never change. It abstracts the HTTP wire, SQLite, IAM, the role policy, S3 objects, run orders, the limit of 50 queued executions, pagination and history retention, which native tests and the boto3 flows exercise. It is not a proof of the Go code.",
+      "source_scope": [
+        "internal/aws/catalog/codepipeline.go",
+        "internal/aws/catalog/codepipeline_exec.go",
+        "internal/aws/catalog/codepipeline_run.go",
+        "internal/aws/catalog/codepipeline_test.go",
+        "internal/aws/catalog/codepipeline_flow_test.go",
+        "internal/aws/catalog/codepipeline_boundaries_test.go",
+        "internal/aws/codepipeline_objects.go",
+        "internal/aws/codepipeline_objects_test.go",
+        "internal/aws/catalog/models/codepipeline.json",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/services_compute.go",
+        "internal/aws/catalog/services_compute_test.go",
+        "internal/aws/catalog/engine.go",
+        "internal/server/server.go",
+        "test/e2e/catalog_fixtures/codepipeline.json",
+        "test/e2e/codepipeline_release.py",
+        "formal/CodePipelineExecutions.tla",
+        "formal/CodePipelineExecutions.cfg"
+      ],
+      "mutants": [
+        {
+          "id": "UnknownStatus",
+          "edits": [
+            {
+              "old": "IF sourceOK THEN \"waiting\" ELSE \"Failed\"",
+              "new": "IF sourceOK THEN \"waiting\" ELSE \"Broken\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        },
+        {
+          "id": "EnterLockedStage",
+          "edits": [
+            {
+              "old": "IF ~Locked(Super(s)) /\\ Waiting(Super(s)) # {}",
+              "new": "IF TRUE /\\ Waiting(Super(s)) # {}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StageLock"
+        },
+        {
+          "id": "KeepOlderWaiting",
+          "edits": [
+            {
+              "old": "Super(s) == IF mode=\"SUPERSEDED\" /\\ Waiting(s) # {}",
+              "new": "Super(s) == IF FALSE /\\ Waiting(s) # {}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OneInbound"
+        },
+        {
+          "id": "QueueNewestFirst",
+          "edits": [
+            {
+              "old": "THEN {Min(Waiting(Super(s)))} ELSE {}",
+              "new": "THEN {Max(Waiting(Super(s)))} ELSE {}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "QueueOrder"
+        },
+        {
+          "id": "LeaveStageIdleAfterStop",
+          "edits": [
+            {
+              "old": "/\\ Commit([st EXCEPT ![e]=IF st[e]=\"waiting\" \\/ abandon THEN \"Stopped\" ELSE st[e]],clock)",
+              "new": "/\\ st'=[st EXCEPT ![e]=IF st[e]=\"waiting\" \\/ abandon THEN \"Stopped\" ELSE st[e]] /\\ UNCHANGED <<entered,enteredAt,deadline,final>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoIdleStage"
+        },
+        {
+          "id": "DeployAfterStop",
+          "edits": [
+            {
+              "old": "EndOf(e,normal) == IF ending[e]=\"stop\" THEN \"Stopped\"",
+              "new": "EndOf(e,normal) == IF FALSE THEN \"Stopped\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeployNeedsApproval"
+        },
+        {
+          "id": "DeployAfterUpdate",
+          "edits": [
+            {
+              "old": "ELSE IF ending[e]=\"cancel\" THEN \"Cancelled\" ELSE normal",
+              "new": "ELSE IF FALSE THEN \"Cancelled\" ELSE normal",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeployNeedsApproval"
+        },
+        {
+          "id": "DeployRejected",
+          "edits": [
+            {
+              "old": "LET result == EndOf(e,IF approve THEN \"Succeeded\" ELSE \"Failed\")",
+              "new": "LET result == EndOf(e,IF TRUE THEN \"Succeeded\" ELSE \"Failed\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeployNeedsApproval"
+        },
+        {
+          "id": "KeepExpiredApproval",
+          "edits": [
+            {
+              "old": "/\\ Commit([e \\in E |-> IF st[e]=\"gate\" /\\ deadline[e] <= clock+1 THEN EndOf(e,\"Failed\") ELSE st[e]],clock+1)",
+              "new": "/\\ Commit(st,clock+1)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FullPeriod"
+        },
+        {
+          "id": "ReuseFirstDeadline",
+          "edits": [
+            {
+              "old": "/\\ deadline'=[e \\in E |-> IF e \\in Enters(s) THEN now+D ELSE deadline[e]]",
+              "new": "/\\ deadline'=[e \\in E |-> IF e \\in Enters(s) THEN D ELSE deadline[e]]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FullPeriod"
+        },
+        {
+          "id": "CancelFinishedExecution",
+          "edits": [
+            {
+              "old": "/\\ Commit([e \\in E |-> IF st[e]=\"waiting\" THEN \"Cancelled\" ELSE st[e]],clock)",
+              "new": "/\\ Commit([e \\in E |-> IF st[e] \\notin {\"gate\",\"none\"} THEN \"Cancelled\" ELSE st[e]],clock)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TerminalFrame"
+        }
+      ]
     }
   ]
 }

@@ -74,8 +74,6 @@ func TestComputeCheckHooksApplyDocumentedRules(t *testing.T) {
 			actions := stage(p, 1)["actions"].([]any)
 			stage(p, 1)["actions"] = append(actions, actions[0])
 		}), "InvalidActionDeclarationException"},
-		{"pipeline version", codePipelineVersion, map[string]any{"version": int64(2)}, "PipelineVersionNotFoundException"},
-		{"pipeline first version", codePipelineVersion, map[string]any{"version": int64(1)}, ""},
 		{"git suffix", codeCommitName, map[string]any{"repositoryName": "app.git"}, "InvalidRepositoryNameException"},
 		{"repository name", codeCommitName, map[string]any{"repositoryName": "app"}, ""},
 	}
