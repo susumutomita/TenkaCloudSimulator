@@ -1,0 +1,40 @@
+{
+ "client": "redshift-data",
+ "not_exercised": {"CancelStatement": "Every statement completes when it is submitted, so no statement is ever running and AWS documents that only a running query can be canceled; the fixture checks the ValidationException instead."},
+ "steps": [
+  {"op": "list_statements", "args": {"Status": "ALL"}, "expect": {"Statements#count": 0}},
+  {"client": "redshift", "op": "create_cluster", "args": {"ClusterIdentifier": "data-wh", "NodeType": "ra3.xlplus", "MasterUsername": "dbadmin"}, "expect": {"Cluster.ClusterStatus": "creating"}},
+  {"client": "redshift", "op": "describe_clusters", "args": {"ClusterIdentifier": "data-wh"}, "until": {"Clusters[0].ClusterStatus": "available"}},
+  {"op": "execute_statement", "args": {"ClusterIdentifier": "data-wh", "Database": "dev", "DbUser": "dbadmin", "Sql": "SELECT 1", "StatementName": "fixture-one"}, "save": {"sid": "Id"}, "expect": {"ClusterIdentifier": "data-wh", "Database": "dev", "DbUser": "dbadmin"}},
+  {"op": "describe_statement", "args": {"Id": "${sid}"}, "expect": {"Status": "FINISHED", "HasResultSet": true, "ResultRows": 1, "QueryString": "SELECT 1", "ResultFormat": "JSON"}},
+  {"op": "get_statement_result", "args": {"Id": "${sid}"}, "expect": {"TotalNumRows": 1, "Records": [[{"longValue": 1}]], "ColumnMetadata[0].name": "?column?", "ColumnMetadata[0].typeName": "int4", "ColumnMetadata[0].precision": 10, "ColumnMetadata[0].nullable": 1}},
+  {"op": "execute_statement", "args": {"ClusterIdentifier": "data-wh", "Database": "dev", "DbUser": "dbadmin", "Sql": "select 7 as answer, -2147483648 as low"}, "save": {"sid2": "Id"}},
+  {"op": "get_statement_result", "args": {"Id": "${sid2}"}, "expect": {"Records": [[{"longValue": 7}, {"longValue": -2147483648}]], "ColumnMetadata[0].label": "answer", "ColumnMetadata[1].name": "low"}},
+  {"op": "execute_statement", "args": {"ClusterIdentifier": "data-wh", "Database": "sales", "DbUser": "dbadmin", "Sql": "SELECT 1"}, "save": {"failed": "Id"}},
+  {"op": "describe_statement", "args": {"Id": "${failed}"}, "expect": {"Status": "FAILED", "HasResultSet": false, "ResultRows": -1, "Error": "database \"sales\" does not exist"}},
+  {"op": "get_statement_result", "args": {"Id": "${failed}"}, "error": "ValidationException", "status": 400},
+  {"op": "cancel_statement", "args": {"Id": "${sid}"}, "error": "ValidationException", "status": 400},
+  {"op": "list_statements", "args": {}, "expect": {"Statements#count": 2, "Statements[1].StatementName": "fixture-one"}},
+  {"op": "list_statements", "args": {"Status": "ALL", "MaxResults": 2}, "save": {"page": "NextToken"}, "expect": {"Statements#count": 2, "Statements[0].Id": "${failed}"}},
+  {"op": "list_statements", "args": {"Status": "ALL", "MaxResults": 2, "NextToken": "${page}"}, "expect": {"Statements#count": 1, "Statements[0].Id": "${sid}"}},
+  {"op": "list_statements", "args": {"StatementName": "fixture"}, "expect": {"Statements#count": 1}},
+  {"op": "execute_statement", "args": {"ClusterIdentifier": "data-wh", "Database": "dev", "DbUser": "dbadmin", "Sql": "SELECT * FROM users"}, "error": "ValidationException", "status": 400},
+  {"op": "execute_statement", "args": {"WorkgroupName": "analytics", "Database": "dev", "Sql": "SELECT 1"}, "error": "ValidationException", "status": 400},
+  {"op": "execute_statement", "args": {"ClusterIdentifier": "missing-wh", "Database": "dev", "DbUser": "dbadmin", "Sql": "SELECT 1"}, "error": "ResourceNotFoundException", "status": 400},
+  {"op": "describe_statement", "args": {"Id": "00000000-0000-0000-0000-000000000000"}, "error": "ResourceNotFoundException", "status": 400},
+  {"op": "batch_execute_statement", "args": {"ClusterIdentifier": "data-wh", "Database": "dev", "DbUser": "dbadmin", "Sqls": ["SELECT 1"]}, "error": "UnknownOperationException", "status": 501}
+ ],
+ "isolation": [
+  {"op": "describe_statement", "args": {"Id": "00000000-0000-0000-0000-000000000000"}, "error": "ResourceNotFoundException", "status": 400},
+  {"op": "list_statements", "args": {"Status": "ALL"}, "expect": {"Statements#count": 0}}
+ ],
+ "after_restart": [
+  {"op": "describe_statement", "args": {"Id": "${sid}"}, "expect": {"Status": "FINISHED", "ResultRows": 1}},
+  {"op": "get_statement_result", "args": {"Id": "${sid2}"}, "expect": {"Records": [[{"longValue": 7}, {"longValue": -2147483648}]]}},
+  {"op": "list_statements", "args": {"Status": "ALL"}, "expect": {"Statements#count": 3}}
+ ],
+ "cleanup": [
+  {"client": "redshift", "op": "delete_cluster", "args": {"ClusterIdentifier": "data-wh", "SkipFinalClusterSnapshot": true}, "expect": {"Cluster.ClusterStatus": "deleting"}},
+  {"op": "execute_statement", "args": {"ClusterIdentifier": "data-wh", "Database": "dev", "DbUser": "dbadmin", "Sql": "SELECT 1"}, "error": "ResourceNotFoundException", "status": 400}
+ ]
+}

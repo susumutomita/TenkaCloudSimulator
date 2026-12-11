@@ -38839,6 +38839,87 @@
       ],
       "format": "esm"
     },
+    "src/redshift-data.mjs": {
+      "bytes": 3833,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/redshift-data.jsx": {
+      "bytes": 8483,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/box/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/box"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/form-field/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/form-field"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/input/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/input"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/key-value-pairs/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/key-value-pairs"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/textarea/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/textarea"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/redshift-data.mjs",
+          "kind": "import-statement",
+          "original": "./redshift-data.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/resource-explorer-search.mjs": {
       "bytes": 2906,
       "imports": [],
@@ -42892,7 +42973,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 94610,
+      "bytes": 94919,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -43033,6 +43114,11 @@
           "path": "src/datapipeline.jsx",
           "kind": "import-statement",
           "original": "./datapipeline.jsx"
+        },
+        {
+          "path": "src/redshift-data.jsx",
+          "kind": "import-statement",
+          "original": "./redshift-data.jsx"
         },
         {
           "path": "src/resource-explorer-search.jsx",
@@ -48564,7 +48650,7 @@
           "bytesInOutput": 3265
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 63732
+          "bytesInOutput": 63888
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10337
@@ -48692,6 +48778,12 @@
         "src/datapipeline.mjs": {
           "bytesInOutput": 1888
         },
+        "src/redshift-data.jsx": {
+          "bytesInOutput": 6408
+        },
+        "src/redshift-data.mjs": {
+          "bytesInOutput": 1764
+        },
         "src/resource-explorer-search.jsx": {
           "bytesInOutput": 3615
         },
@@ -48801,10 +48893,10 @@
           "bytesInOutput": 1180
         },
         "src/polly-lexicons.jsx": {
-          "bytesInOutput": 4633
+          "bytesInOutput": 4636
         },
         "src/polly-lexicons.mjs": {
-          "bytesInOutput": 829
+          "bytesInOutput": 833
         },
         "src/guardduty-findings.jsx": {
           "bytesInOutput": 9498
@@ -48813,10 +48905,10 @@
           "bytesInOutput": 251
         },
         "node_modules/@cloudscape-design/components/segmented-control/internal.js": {
-          "bytesInOutput": 846
+          "bytesInOutput": 847
         },
         "node_modules/@cloudscape-design/components/segmented-control/internal-segmented-control.js": {
-          "bytesInOutput": 1218
+          "bytesInOutput": 1219
         },
         "node_modules/@cloudscape-design/components/segmented-control/segment.js": {
           "bytesInOutput": 1213
@@ -49134,7 +49226,7 @@
           "bytesInOutput": 10099
         }
       },
-      "bytes": 3912289
+      "bytes": 3920626
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

@@ -57045,6 +57045,167 @@
           "expect_invariant": "RegionIsolation"
         }
       ]
+    },
+    {
+      "id": "RedshiftDataStatements",
+      "model": "formal/RedshiftDataStatements.tla",
+      "config": "formal/RedshiftDataStatements.cfg",
+      "bounds": "One cluster in one of two Regions that can be deleted, provisioning after one step, a client-token lifetime of one step and a retention of two steps on a four-value clock, at most two statements run by one owner, two callers reading by Id in both Regions, independent authorization, SQL support and database-match outcomes, two literal values and two client-token choices.",
+      "properties": [
+        "TypeOK",
+        "AvailableOnly",
+        "AuthorizedOnly",
+        "SupportedOnly",
+        "RefusedFrame",
+        "ResultFaithful",
+        "OwnerScopedRead",
+        "TokenOnce"
+      ],
+      "limits": "The finite model checks that a statement is stored only for an authorized request with supported SQL on an available cluster of the caller's Region, that a refused, replayed or cancel request changes no statement, that a finished statement holds exactly the value its query names and a failed one none, that reads disclose only the caller's own statement in its Region within retention, and that a client token yields one statement per lifetime. It abstracts the SQL grammar, the HTTP wire, SQLite, real time and the console, which the Go tests, the SDK fixtures and the console unit tests exercise.",
+      "source_scope": [
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/models/redshift-data.json",
+        "internal/aws/catalog/redshift_data.go",
+        "internal/aws/catalog/redshift_data_test.go",
+        "internal/aws/catalog/securityir.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/services.go",
+        "internal/aws/catalog/services_data2.go",
+        "internal/server/web/app.js",
+        "test/e2e/catalog_fixtures/redshift-data.json",
+        "test/e2e/catalog_fixtures/redshift.json",
+        "test/e2e/redshift_data_statements.py",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json",
+        "tools/console/src/catalog.jsx",
+        "tools/console/src/redshift-data.jsx",
+        "tools/console/src/redshift-data.mjs",
+        "tools/console/test/redshift-data.test.mjs"
+      ],
+      "mutants": [
+        {
+          "id": "RunOnUnavailableCluster",
+          "edits": [
+            {
+              "old": "ok == allow /\\ valid /\\ available",
+              "new": "ok == allow /\\ valid /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AvailableOnly"
+        },
+        {
+          "id": "IgnoreDeny",
+          "edits": [
+            {
+              "old": "ok == allow /\\ valid /\\ available",
+              "new": "ok == TRUE /\\ valid /\\ available",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AuthorizedOnly"
+        },
+        {
+          "id": "StoreUnsupportedSQL",
+          "edits": [
+            {
+              "old": "ok == allow /\\ valid /\\ available",
+              "new": "ok == allow /\\ TRUE /\\ available",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SupportedOnly"
+        },
+        {
+          "id": "RefusalDropsStatements",
+          "edits": [
+            {
+              "old": "THEN /\\ lastOp' = Op(\"refused\") /\\ UNCHANGED <<stmts, nextId>>",
+              "new": "THEN /\\ lastOp' = Op(\"refused\") /\\ stmts' = {} /\\ UNCHANGED nextId",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "CancelAborts",
+          "edits": [
+            {
+              "old": "/\\ stmts' = stmts",
+              "new": "/\\ stmts' = {[s EXCEPT !.status = \"ABORTED\"] : s \\in stmts}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "ConstantResult",
+          "edits": [
+            {
+              "old": "result |-> IF dbOk THEN v ELSE 0]",
+              "new": "result |-> IF dbOk THEN 1 ELSE 0]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ResultFaithful"
+        },
+        {
+          "id": "FinishOnUnknownDatabase",
+          "edits": [
+            {
+              "old": "status |-> IF dbOk THEN \"FINISHED\" ELSE \"FAILED\"",
+              "new": "status |-> \"FINISHED\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ResultFaithful"
+        },
+        {
+          "id": "ReadOtherCallersStatement",
+          "edits": [
+            {
+              "old": "s.id = id /\\ s.owner = o /\\ s.region = g /\\ Live(s)",
+              "new": "s.id = id /\\ TRUE /\\ s.region = g /\\ Live(s)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OwnerScopedRead"
+        },
+        {
+          "id": "ReadAcrossRegions",
+          "edits": [
+            {
+              "old": "s.id = id /\\ s.owner = o /\\ s.region = g /\\ Live(s)",
+              "new": "s.id = id /\\ s.owner = o /\\ TRUE /\\ Live(s)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OwnerScopedRead"
+        },
+        {
+          "id": "ReadExpiredStatement",
+          "edits": [
+            {
+              "old": "s.id = id /\\ s.owner = o /\\ s.region = g /\\ Live(s)",
+              "new": "s.id = id /\\ s.owner = o /\\ s.region = g /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OwnerScopedRead"
+        },
+        {
+          "id": "ReplayRunsAgain",
+          "edits": [
+            {
+              "old": "ELSE IF Replayed(o, g, tok)",
+              "new": "ELSE IF FALSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TokenOnce"
+        }
+      ]
     }
   ]
 }

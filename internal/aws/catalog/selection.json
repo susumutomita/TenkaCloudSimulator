@@ -2481,6 +2481,13 @@
     "ModifyCluster",
     "ModifyClusterSubnetGroup"
   ],
+  "redshift-data": [
+    "CancelStatement",
+    "DescribeStatement",
+    "ExecuteStatement",
+    "GetStatementResult",
+    "ListStatements"
+  ],
   "rekognition": [
     "CreateCollection",
     "CreateProject",

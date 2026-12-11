@@ -123,6 +123,7 @@ type Engine struct {
 	cePageKey        [32]byte
 	waPageKey        [32]byte
 	bkPageKey        [32]byte
+	rsdPageKey       [32]byte
 	spCatalog        *SavingsPlansCatalog
 	spDigest         string
 	lwCatalog        *LaunchWizardCatalog
@@ -306,6 +307,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == "backup" {
 			if err := e.initBackup(); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == rsdModel {
+			if err := e.initRedshiftData(); err != nil {
 				return nil, err
 			}
 		}

@@ -10438,3 +10438,51 @@ REQUIRED_SOURCE_SCOPES['ComprehendMedicalJobs'] = {
     'test/e2e/catalog_fixtures/comprehendmedical.json',
     'test/e2e/comprehendmedical_jobs.py',
 }
+
+
+# Redshift Data API statements: availability, authorization, refusal frame, results, ownership and client tokens.
+BASE_MODELS.add('RedshiftDataStatements')
+BASE_INVARIANTS['RedshiftDataStatements'] = {
+    'TypeOK',
+    'AvailableOnly',
+    'AuthorizedOnly',
+    'SupportedOnly',
+    'RefusedFrame',
+    'ResultFaithful',
+    'OwnerScopedRead',
+    'TokenOnce',
+}
+REQUIRED_MUTANTS['RedshiftDataStatements'] = {
+    'RunOnUnavailableCluster',
+    'IgnoreDeny',
+    'StoreUnsupportedSQL',
+    'RefusalDropsStatements',
+    'CancelAborts',
+    'ConstantResult',
+    'FinishOnUnknownDatabase',
+    'ReadOtherCallersStatement',
+    'ReadAcrossRegions',
+    'ReadExpiredStatement',
+    'ReplayRunsAgain',
+}
+REQUIRED_SOURCE_SCOPES['RedshiftDataStatements'] = {
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/models/redshift-data.json',
+    'internal/aws/catalog/redshift_data.go',
+    'internal/aws/catalog/redshift_data_test.go',
+    'internal/aws/catalog/securityir.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/services.go',
+    'internal/aws/catalog/services_data2.go',
+    'internal/server/web/app.js',
+    'test/e2e/catalog_fixtures/redshift-data.json',
+    'test/e2e/catalog_fixtures/redshift.json',
+    'test/e2e/redshift_data_statements.py',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'tools/console/src/catalog.jsx',
+    'tools/console/src/redshift-data.jsx',
+    'tools/console/src/redshift-data.mjs',
+    'tools/console/test/redshift-data.test.mjs',
+}
