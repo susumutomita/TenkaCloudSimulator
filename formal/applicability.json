@@ -25,7 +25,7 @@
     },
     {
       "path": "docs/aws-neptune.md",
-      "sha256": "569106ea0b904f915cc2402bd451382b2fa0b6f8ae2e1cbc6acdffec0207f187",
+      "sha256": "d35031a55940367ea070bdda72a573be8f679ea360e0e38d17597042965c0916",
       "disposition": "documentation",
       "reason": "Documents the Neptune Analytics contract: sources read, operations and IAM actions, defaults, quotas, lifecycle, snapshots, the openCypher subset, limits and what stays HTTP 501 (#128).",
       "models": []
@@ -1258,7 +1258,7 @@
     },
     {
       "path": "internal/aws/catalog/neptunegraph_cypher.go",
-      "sha256": "1a1d646f32da035fc1f198ca4c1895f0d10401369215b151d92274e7382d6e13",
+      "sha256": "237f570d49e86a276f2eb3b8c6da8be7df0b2a120943bacf44791537368d2109",
       "disposition": "modeled",
       "reason": "The openCypher subset lexer, parser and variable checks; everything outside the subset is refused before the graph is read.",
       "models": [
@@ -1281,7 +1281,7 @@
     },
     {
       "path": "internal/aws/catalog/neptunegraph_cypher_test.go",
-      "sha256": "110623381f27af26482faaaf968c0f7b72e7d214ee3d3ed39235ab56a72a7f18",
+      "sha256": "547a6f180f28a7da9b3e1ebe94fed76a396a780c25620a320609780b06c8b5e9",
       "disposition": "modeled",
       "reason": "Unit tests of the parser refusals, evaluation semantics, parameters, limits, timeouts and stored-data checks.",
       "models": [
@@ -1304,7 +1304,7 @@
     },
     {
       "path": "internal/aws/catalog/neptunegraph_eval.go",
-      "sha256": "e26957102d105352fff48efcdd64e8cf8d5a13658b5f34b0d8f489b2a21ae21c",
+      "sha256": "ccf792e621738938c599ca797e37ea92a26f1972c96b635e19401753023bced7",
       "disposition": "modeled",
       "reason": "Evaluates the subset over stored graph data: matching, CREATE, SET, DELETE, pruning, ordering, results and the graph summary, with the storage and row limits.",
       "models": [
@@ -1350,7 +1350,7 @@
     },
     {
       "path": "internal/aws/catalog/neptunegraph_test.go",
-      "sha256": "af0dccee4981c3f2eb55feededc92b6ad55e8373f18131509212172a434d0a92",
+      "sha256": "8efd1c85fcd98ea756268c87ae0b46707e6fcdc153c95cff483a32bf0059c7bf",
       "disposition": "modeled",
       "reason": "Wire tests of the graph lifecycle, the openCypher subset, refusals that change nothing and storage limits.",
       "models": [
