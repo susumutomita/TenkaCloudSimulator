@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestAppConfigSchemaSubset(t *testing.T) {
@@ -169,4 +170,68 @@ func TestAppConfigSchemaWorkIsBounded(t *testing.T) {
 	if v := n.validate(instance); len(v) == 0 {
 		t.Fatal("exhaustion passed through not")
 	}
+}
+
+// Each charge to the step cap is pinned by an input that is expensive only
+// through that loop, so removing the charge makes the validation run on.
+func TestAppConfigEachChargeIsPinned(t *testing.T) {
+	bounded := func(violations []acViolation) bool {
+		for _, v := range violations {
+			if v.Constraint == "bound" {
+				return true
+			}
+		}
+		return false
+	}
+	copies := func(n int, member string) string {
+		return `{"allOf":[` + strings.TrimSuffix(strings.Repeat(member+",", n), ",") + `]}`
+	}
+	run := func(name, schema string, instance any, within time.Duration) {
+		t.Helper()
+		s, err := acCompileSchema(schema)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		start := time.Now()
+		violations := s.validate(instance)
+		if !bounded(violations) {
+			t.Errorf("%s: the validation was not stopped by the step cap", name)
+		}
+		if elapsed := time.Since(start); elapsed > within {
+			t.Errorf("%s took %s", name, elapsed)
+		}
+	}
+	// A pattern is charged by text length times its compiled program.
+	run("pattern", copies(20, `{"pattern":"(a{0,200}){0,1}b{0,200}c{0,200}$"}`), strings.Repeat("a", 200000), time.Second)
+	if _, err := acCompileSchema(copies(20, `{"pattern":"(a{0,999}){0,1}b{0,999}c{0,999}$"}`)); err == nil {
+		t.Error("the 3,000-instruction pattern was accepted")
+	}
+	if _, err := acCompileSchema(`{"pattern":"(((a{1,50}){1,50}){1,50}){1,50}"}`); err == nil {
+		t.Error("an oversized pattern program was accepted")
+	}
+	// uniqueItems is charged per node it canonicalizes, not only per element.
+	wide := make([]any, 60000)
+	for i := range wide {
+		wide[i] = json.Number("1")
+	}
+	run("canonical", copies(30, `{"uniqueItems":true}`), []any{wide, wide}, 3*time.Second)
+	// An enum is charged by the size of its candidates; 500 references reuse one enum.
+	var enum strings.Builder
+	enum.WriteString(`{"definitions":{"e":{"enum":[`)
+	for i := 0; i < 5000; i++ {
+		if i > 0 {
+			enum.WriteString(",")
+		}
+		fmt.Fprint(&enum, i)
+	}
+	enum.WriteString(`]}},"allOf":[`)
+	enum.WriteString(strings.TrimSuffix(strings.Repeat(`{"$ref":"#/definitions/e"},`, 500), ","))
+	enum.WriteString(`]}`)
+	run("enum", enum.String(), "x", 3*time.Second)
+	// Sorting the keys of a large object is charged n log n.
+	object := map[string]any{}
+	for i := 0; i < 5000; i++ {
+		object[fmt.Sprint("k", i)] = json.Number("1")
+	}
+	run("sort", copies(100, `{"properties":{"a":{}}}`), object, 3*time.Second)
 }

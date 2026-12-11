@@ -7,6 +7,7 @@ import (
 	"math"
 	"math/bits"
 	"regexp"
+	"regexp/syntax"
 	"slices"
 	"sort"
 	"strconv"
@@ -27,6 +28,10 @@ const (
 	acValuePreviewLength = 200
 	// acValidationSteps bounds the work of one validation, whatever the schema.
 	acValidationSteps = 1_000_000
+	// acMaxPatternProgram bounds the compiled size of one pattern; acRegexpUnit
+	// converts instruction visits into steps.
+	acMaxPatternProgram = 2000
+	acRegexpUnit        = 8
 )
 
 // acAnnotations never constrain an instance.
@@ -47,6 +52,7 @@ type acSchema struct {
 	minLength, maxLength       *int
 	pattern                    *regexp.Regexp
 	patternText                string
+	patternCost                int
 	minItems, maxItems         *int
 	uniqueItems                bool
 	minProperties              *int
@@ -266,6 +272,9 @@ func (c *acCompiler) compile(raw any, at string, depth int) (*acSchema, error) {
 			if s.pattern, err = regexp.Compile(text); err != nil {
 				return nil, fmt.Errorf("pattern at %s is not a supported RE2 expression", at)
 			}
+			if s.patternCost, err = acPatternCost(text); err != nil || s.patternCost > acMaxPatternProgram {
+				return nil, fmt.Errorf("pattern at %s compiles to more than %d RE2 instructions", at, acMaxPatternProgram)
+			}
 			s.patternText = text
 		case "uniqueItems":
 			flag, ok := value.(bool)
@@ -322,6 +331,19 @@ func sortedKeys(m map[string]*acSchema) []string {
 	}
 	sort.Strings(keys)
 	return keys
+}
+
+// acPatternCost is the number of instructions of the compiled RE2 program.
+func acPatternCost(text string) (int, error) {
+	parsed, err := syntax.Parse(text, syntax.Perl)
+	if err != nil {
+		return 0, err
+	}
+	program, err := syntax.Compile(parsed.Simplify())
+	if err != nil {
+		return 0, err
+	}
+	return len(program.Inst), nil
 }
 
 func acTypes(value any, at string) ([]string, error) {
@@ -525,7 +547,8 @@ func (s *acSchema) check(value any, at string, run *acRun, depth int) {
 		}
 	}
 	if text, ok := value.(string); ok {
-		if !run.spend(len(text)/16 + 1) {
+		// Matching is linear in the text times the compiled program, so both are charged.
+		if !run.spend(len(text)/16+1) || s.pattern != nil && !run.spend(len(text)*s.patternCost/acRegexpUnit+1) {
 			return
 		}
 		length := utf8.RuneCountInString(text)
