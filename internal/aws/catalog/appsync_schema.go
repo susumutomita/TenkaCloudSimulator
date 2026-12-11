@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
+	"sort"
 	"strings"
 )
 
@@ -296,3 +298,91 @@ func appSyncReplaceDataSource(document, supplied map[string]any) error {
 
 var appSyncDataSourceFields = []string{"description", "type", "serviceRoleArn", "dynamodbConfig", "lambdaConfig", "elasticsearchConfig",
 	"openSearchServiceConfig", "httpConfig", "relationalDatabaseConfig", "eventBridgeConfig", "metricsConfig"}
+
+// appSyncPassedRoles names, per operation, the members that pass an IAM role
+// to AppSync. The service authorization reference lists iam:PassRole as a
+// dependent action of exactly these four operations.
+var appSyncPassedRoles = map[string][]string{
+	"CreateGraphqlApi": {"logConfig.cloudWatchLogsRoleArn", "mergedApiExecutionRoleArn"},
+	"UpdateGraphqlApi": {"logConfig.cloudWatchLogsRoleArn", "mergedApiExecutionRoleArn"},
+	"CreateDataSource": {"serviceRoleArn"},
+	"UpdateDataSource": {"serviceRoleArn"},
+}
+
+// appSyncStoring lists the native operations that store request text.
+var appSyncStoring = map[string]bool{"CreateResolver": true, "UpdateResolver": true}
+
+// appSyncPreflight runs before an AppSync operation touches the store and
+// outside any transaction. It refuses U+0000 in every text member that a
+// writing operation stores, and checks iam:PassRole on each role the request
+// passes.
+func (q *request) appSyncPreflight() error {
+	if k := q.op.Kind; k == Create || k == Update || k == Tag || appSyncStoring[q.op.Name] {
+		if path := appSyncNUL("", q.input); path != "" {
+			return appSyncBad("%s must not contain the character U+0000.", path)
+		}
+	}
+	if tags, ok := q.input["tags"].(map[string]any); ok {
+		for key := range tags {
+			if !appSyncTagKey(key) {
+				return appSyncBad("Tag key %q must be 1 to 128 of the characters the TagKey pattern allows and must not start with aws:.", key)
+			}
+		}
+	}
+	for _, member := range appSyncPassedRoles[q.op.Name] {
+		if role := dataText(lookupPath(q.input, member)); role != "" {
+			if err := q.authorizeAction("iam:PassRole", role); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// appSyncNUL returns the path of the first map key or string that contains
+// U+0000, or "" when there is none. Blobs ([]byte) are not text.
+func appSyncNUL(path string, value any) string {
+	join := func(key string) string {
+		if path == "" {
+			return key
+		}
+		return path + "." + key
+	}
+	switch v := value.(type) {
+	case string:
+		if strings.ContainsRune(v, 0) {
+			return path
+		}
+	case map[string]any:
+		keys := make([]string, 0, len(v))
+		for key := range v {
+			keys = append(keys, key)
+		}
+		sort.Strings(keys)
+		for _, key := range keys {
+			if strings.ContainsRune(key, 0) {
+				return join("key")
+			}
+			if found := appSyncNUL(join(key), v[key]); found != "" {
+				return found
+			}
+		}
+	case []any:
+		for i, item := range v {
+			if found := appSyncNUL(fmt.Sprintf("%s[%d]", path, i), item); found != "" {
+				return found
+			}
+		}
+	}
+	return ""
+}
+
+// appSyncTagKeyChars is the character class of the model's TagKey pattern
+// ^(?!aws:)[ a-zA-Z+-=._:/]+$. The engine drops that pattern because RE2
+// cannot compile the lookahead, so the whole rule is applied here. "+-=" is a
+// range, as in the model.
+var appSyncTagKeyChars = regexp.MustCompile(`^[ a-zA-Z+-=._:/]{1,128}$`)
+
+func appSyncTagKey(key string) bool {
+	return appSyncTagKeyChars.MatchString(key) && !strings.HasPrefix(key, "aws:")
+}

@@ -18,14 +18,14 @@
   },
   {
    "path": "docs/aws-appsync.md",
-   "sha256": "87359f2c1701598a7e77ff50f55e8e62b6168624f0cfe13f008d043302e63050",
+   "sha256": "41b264c197ac96968ceca21661ad4d25c21068e1f86663f9be74c9c9ff1c9da4",
    "disposition": "documentation",
    "reason": "#148: Documents the AWS AppSync schema, data source and resolver contract, its official sources, limits and refused operations.",
    "models": []
   },
   {
    "path": "docs/aws-catalog-services.md",
-   "sha256": "8df9c8faf3f77b4d3cfd4f3ce36b49ab80eafc540f93109d3a9d647c6ba4e6c9",
+   "sha256": "e55ff8eac8a3420fe2fbf385f2d9f7cf714eff3ca3ffd3d85e53e0a7cd4efb98",
    "disposition": "documentation",
    "reason": "#148: Regenerated service table for the AWS AppSync bounds and operations.",
    "models": []
@@ -92,7 +92,7 @@
   },
   {
    "path": "internal/aws/catalog/appsync_resolver.go",
-   "sha256": "79aec3ecc4c7b4810d5f2e63dbf60fe279d784ae8d7b3643d1255b7e71a72d28",
+   "sha256": "67acf817b3deeb99b9869b2aa44147ea8699765f9b621172a9a18839772445fc",
    "disposition": "modeled",
    "reason": "#148: Native CreateResolver, GetResolver, ListResolvers, UpdateResolver and DeleteResolver handlers.",
    "models": [
@@ -115,7 +115,7 @@
   },
   {
    "path": "internal/aws/catalog/appsync_schema.go",
-   "sha256": "e85a341446992721b42194848264923b8894b19fd1a13cf6b9d58d9364664429",
+   "sha256": "d67a825c31d2bf0e55f4fc59fb7a0d93dcbebcb9927fae94ba8795fceda9ae31",
    "disposition": "modeled",
    "reason": "#148: Native schema handlers, the schema and resolver tables, and the data source rules that follow resolvers.",
    "models": [
@@ -161,7 +161,7 @@
   },
   {
    "path": "internal/aws/catalog/appsync_test.go",
-   "sha256": "807692e37ac5a1a473c6c279046ece273e8b4c1739df46d076b57a77559a84d1",
+   "sha256": "a2964124f3eb3b51a3e31fd58ca87c2bf65025014ba4bf90bfc4670f4417cfae",
    "disposition": "modeled",
    "reason": "#148: Go tests of the AWS AppSync schema and resolver workflow, refusals, authorization, restart, Regions, concurrency and storage faults.",
    "models": [
@@ -1867,8 +1867,62 @@
    ]
   },
   {
+   "path": "internal/aws/catalog/semantics.go",
+   "sha256": "13ee594b04b5f9bff471bdd131f0a0045a26d3503cd8f73e0bf65847f5305ce7",
+   "disposition": "modeled",
+   "reason": "#148: Runs the AWS AppSync preflight (iam:PassRole on passed roles, U+0000 and TagKey refusals) before an AppSync operation touches the store; no other service changes.",
+   "models": [
+    {
+     "id": "CatalogResourceLifecycle",
+     "properties": [
+      "TypeOK",
+      "AuthorizationFirst",
+      "ReplayNoDuplicate",
+      "FailureFrame",
+      "PeerFrame",
+      "QuotaBound",
+      "UniqueNames",
+      "FreshIDs",
+      "StaleWriteRejected",
+      "GenerationAdvances",
+      "ChildGuard",
+      "TokenBinding",
+      "TokenOnce"
+     ],
+     "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
+    },
+    {
+     "id": "CloudMapHTTPRegistry",
+     "properties": [
+      "TypeOK",
+      "InvisibleStage",
+      "PeerIdentity",
+      "RegisteredState",
+      "AtomicReceipt",
+      "DiscoveryRevision",
+      "ScopedDiscovery",
+      "ParentDeletion",
+      "DelayedHealth"
+     ],
+     "limits": "Models service membership, namespace/service grants, cancellation, delayed custom health, revision and atomic operation records. SDK serialization, SQL execution, real-time scheduling, IAM parsing, UI and DNS are outside the abstraction."
+    },
+    {
+     "id": "ARCSafetyRules",
+     "properties": [
+      "TypeOK",
+      "RefusedFrame",
+      "AtomicApply",
+      "AssertionGuard",
+      "GateGuard",
+      "WaitGuard"
+     ],
+     "limits": "Finite single-request abstraction of the safety rule decision, not Go or SQLite refinement. It models an ATLEAST-1 assertion rule, a gate read before the request, the shared wait period and override; it does not model AND, OR, Inverted, thresholds above 1, multi-entry batches (including the gate-before-request rule across entries), IAM, pagination, quotas, tags, the wire, crash recovery or concurrent requests. Native Go, SDK and storage-fault tests provide separate implementation evidence."
+    }
+   ]
+  },
+  {
    "path": "internal/aws/catalog/services_network.go",
-   "sha256": "9f73d98a653e623fb22832d0373633869615e2db44850884afdb5eafe7e970d8",
+   "sha256": "ad12fdbc6f77ba06096a212959a8bbe67870ae62caad8265fb8f67a1307805f1",
    "disposition": "modeled",
    "reason": "#148: Binds the AWS AppSync schema, resolver and UpdateDataSource operations, id-only API lookup, the documented API quota and the Bounds; no other service changes.",
    "models": [
@@ -1937,7 +1991,7 @@
   },
   {
    "path": "internal/server/apidocs/catalog/appsync.json",
-   "sha256": "e55d2f2a4da14ac429604ad68e311b422b70fa935713065b1011e848ad4c4793",
+   "sha256": "581bef2fd097053baab06fff0e598fc0a3ad81d3d172ec63bccc0cb5cb05fb77",
    "disposition": "presentation",
    "reason": "#148: Generated local Scalar reference for the AWS AppSync schema, resolver and UpdateDataSource operations.",
    "models": []
@@ -3532,7 +3586,7 @@
   },
   {
    "path": "test/e2e/appsync_resolver.py",
-   "sha256": "c844fcef3ac72a807871366e23a5f5135026a8be5b5943d1a09941705a5e2548",
+   "sha256": "9ebe1ed47b4c058e6dfc158cd579f7869688f386aa2e3b4259651135fa15cef3",
    "disposition": "modeled",
    "reason": "#148: boto3 script that drives the AWS AppSync schema and resolver workflow across restarts (run by hand).",
    "models": [

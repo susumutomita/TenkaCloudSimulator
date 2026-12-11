@@ -189,10 +189,8 @@ func appSyncGetResolver(q *request) (map[string]any, error) {
 
 func appSyncListResolvers(q *request) (map[string]any, error) {
 	limit := 25
-	if n, ok := q.input["maxResults"].(int64); ok {
-		if n < 1 {
-			return nil, appSyncBad("maxResults must be at least 1.")
-		}
+	// The model's minimum is 0; the simulator reads 0 as the default page size.
+	if n, ok := q.input["maxResults"].(int64); ok && n > 0 {
 		limit = int(n)
 	}
 	if err := q.authorize("*"); err != nil {

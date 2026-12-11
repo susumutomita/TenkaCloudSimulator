@@ -8,6 +8,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http/httptest"
+	"net/url"
+	"slices"
+	"sort"
 	"strings"
 	"sync"
 	"testing"
@@ -578,7 +581,10 @@ func TestAppSyncResolverPaginationAndLimit(t *testing.T) {
 	if all := l.call("GET", base+"/types/Query/resolvers", nil); len(all.body["resolvers"].([]any)) != 7 || all.body["nextToken"] != nil {
 		t.Fatal(all.raw)
 	}
-	expect(t, l.call("GET", base+"/types/Query/resolvers?maxResults=0", nil), 400, "BadRequestException")
+	// The model's minimum is 0; 0 reads as the default page size.
+	if zero := l.call("GET", base+"/types/Query/resolvers?maxResults=0", nil); zero.status != 200 || len(zero.body["resolvers"].([]any)) != 7 || zero.body["nextToken"] != nil {
+		t.Fatal(zero.raw)
+	}
 	expect(t, l.call("GET", base+"/types/Query/resolvers?maxResults=26", nil), 400, "BadRequestException")
 	expect(t, l.call("GET", base+"/types/Query/resolvers?nextToken=garbage", nil), 400, "BadRequestException")
 	// The simulator's bound of 200 resolvers per API counts stored rows inside the write.
@@ -596,6 +602,9 @@ func TestAppSyncResolverPaginationAndLimit(t *testing.T) {
 	inject(t, l.db, fmt.Sprintf(`INSERT INTO aws_appsync_resolvers(api,type_name,field_name,data_source,document) VALUES('%s','Filler','last','none','{"kind":"UNIT","dataSourceName":"none"}')`, api))
 	full := l.call("POST", base+"/types/Query/resolvers", appSyncVTL(map[string]any{"fieldName": "a"}))
 	expect(t, full, 400, "BadRequestException")
+	if zero := l.call("GET", base+"/types/Filler/resolvers?maxResults=0", nil); zero.status != 200 || len(zero.body["resolvers"].([]any)) != 25 || zero.body["nextToken"] == nil {
+		t.Fatalf("maxResults 0 is not the default page of 25: %d %.200s", zero.status, zero.raw)
+	}
 	if !strings.Contains(full.raw, "The simulator stores at most 200 resolvers per GraphQL API.") {
 		t.Fatal(full.raw)
 	}
@@ -989,4 +998,188 @@ func TestAppSyncRegionHoldsTheDocumentedFiftyGraphqlAPIs(t *testing.T) {
 	over := l.call("POST", "/v1/apis", map[string]any{"name": "one-more", "authenticationType": "API_KEY"})
 	expect(t, over, 429, "LimitExceededException")
 	expect(t, l.in("ap-northeast-1", "POST", "/v1/apis", map[string]any{"name": "elsewhere", "authenticationType": "API_KEY"}), 200, "")
+}
+
+// TestAppSyncPassedRolesNeedIAMPassRole checks the dependent iam:PassRole of
+// the service authorization reference on each role member, for an allowed,
+// an explicitly denied and an implicitly denied caller.
+func TestAppSyncPassedRolesNeedIAMPassRole(t *testing.T) {
+	l := newAppSyncLab(t)
+	id := l.shop()
+	base := "/v1/apis/" + id
+	role := "arn:aws:iam::000000000000:role/appsync-pass"
+	cases := []struct {
+		name, method, path string
+		input              map[string]any
+		roles              []string
+	}{
+		{"CreateDataSource", "POST", base + "/datasources", map[string]any{"name": "fn", "type": "NONE", "serviceRoleArn": role}, []string{role}},
+		{"UpdateDataSource", "POST", base + "/datasources/none", map[string]any{"type": "NONE", "serviceRoleArn": role + "2"}, []string{role + "2"}},
+		{"CreateGraphqlApi", "POST", "/v1/apis", map[string]any{"name": "merged", "authenticationType": "AWS_IAM", "apiType": "MERGED",
+			"mergedApiExecutionRoleArn": role + "m", "logConfig": map[string]any{"fieldLogLevel": "ALL", "cloudWatchLogsRoleArn": role + "l"}}, []string{role + "l", role + "m"}},
+		{"UpdateGraphqlApi", "POST", base, map[string]any{"name": "shop", "authenticationType": "API_KEY",
+			"logConfig": map[string]any{"fieldLogLevel": "ERROR", "cloudWatchLogsRoleArn": role + "u"}}, []string{role + "u"}},
+	}
+	passes := func() []string {
+		var out []string
+		for _, call := range l.policy.calls {
+			if strings.Contains(call, " iam:PassRole ") {
+				out = append(out, strings.TrimPrefix(call, "simulator-admin iam:PassRole "))
+			}
+		}
+		return out
+	}
+	allow := l.engine.cfg.Authorize
+	for _, c := range cases {
+		for _, denied := range c.roles {
+			// An explicit deny of iam:PassRole on one role refuses the call and stores nothing.
+			before := appSyncDump(t, l.db)
+			l.policy.deny = map[string]bool{"iam:PassRole " + denied: true}
+			r := l.call(c.method, c.path, c.input)
+			expect(t, r, 403, "AccessDeniedException")
+			if r.header.Get("X-Simulator-IAM-Decision") != "explicit-deny" || appSyncDump(t, l.db) != before {
+				t.Fatalf("%s with PassRole denied on %s: %v %s", c.name, denied, r.header, r.raw)
+			}
+			// A caller whose policies do not grant iam:PassRole is refused too.
+			l.engine.cfg.Authorize = func(ctx context.Context, principal, action, resource string) (string, error) {
+				if action == "iam:PassRole" && resource == denied {
+					return "implicitDeny", nil
+				}
+				return allow(ctx, principal, action, resource)
+			}
+			r = l.call(c.method, c.path, c.input)
+			expect(t, r, 403, "AccessDeniedException")
+			if r.header.Get("X-Simulator-IAM-Decision") != "implicitDeny" || appSyncDump(t, l.db) != before {
+				t.Fatalf("%s with PassRole not granted on %s: %v %s", c.name, denied, r.header, r.raw)
+			}
+			l.engine.cfg.Authorize = allow
+		}
+		l.policy.deny = map[string]bool{}
+		l.policy.calls = nil
+		r := l.call(c.method, c.path, c.input)
+		expect(t, r, 200, "")
+		got := passes()
+		sort.Strings(got)
+		if strings.Join(got, ",") != strings.Join(c.roles, ",") {
+			t.Fatalf("%s passed roles %v, want %v", c.name, got, c.roles)
+		}
+	}
+	// A request that passes no role asks for no iam:PassRole.
+	l.policy.calls = nil
+	expect(t, l.call("POST", base+"/datasources/none", map[string]any{"type": "NONE"}), 200, "")
+	expect(t, l.call("POST", base+"/datasources", map[string]any{"name": "plain", "type": "NONE"}), 200, "")
+	if got := passes(); len(got) != 0 {
+		t.Fatalf("no role, but PassRole on %v", got)
+	}
+}
+
+// TestAppSyncCreateGraphqlApiTagsNeedTagResource checks the dependent
+// appsync:TagResource of CreateGraphqlApi when tags are supplied.
+func TestAppSyncCreateGraphqlApiTagsNeedTagResource(t *testing.T) {
+	l := newAppSyncLab(t)
+	tagged := map[string]any{"name": "tagged", "authenticationType": "API_KEY", "tags": map[string]any{"team": "a"}}
+	before := appSyncDump(t, l.db)
+	l.policy.deny = map[string]bool{"appsync:TagResource": true}
+	r := l.call("POST", "/v1/apis", tagged)
+	expect(t, r, 403, "AccessDeniedException")
+	if r.header.Get("X-Simulator-IAM-Decision") != "explicit-deny" || appSyncDump(t, l.db) != before {
+		t.Fatalf("denied TagResource: %v %s", r.header, r.raw)
+	}
+	// Without tags the deny does not apply and TagResource is not asked for.
+	l.policy.calls = nil
+	expect(t, l.call("POST", "/v1/apis", map[string]any{"name": "plain", "authenticationType": "API_KEY"}), 200, "")
+	for _, call := range l.policy.calls {
+		if strings.Contains(call, "TagResource") {
+			t.Fatalf("untagged create asked for %s", call)
+		}
+	}
+	l.policy.deny = map[string]bool{}
+	l.policy.calls = nil
+	r = l.call("POST", "/v1/apis", tagged)
+	expect(t, r, 200, "")
+	arn := r.body["graphqlApi"].(map[string]any)["arn"].(string)
+	if !slices.Contains(l.policy.calls, "simulator-admin appsync:TagResource "+arn) {
+		t.Fatalf("tagged create authorized %v", l.policy.calls)
+	}
+}
+
+// TestAppSyncStoredTextRefusesNUL refuses U+0000 in every stored text member
+// with BadRequestException and changes nothing.
+func TestAppSyncStoredTextRefusesNUL(t *testing.T) {
+	l := newAppSyncLab(t)
+	id := l.shop()
+	base := "/v1/apis/" + id
+	cases := []struct {
+		name, method, path string
+		input              map[string]any
+		member             string
+	}{
+		{"resolver sync config", "POST", base + "/types/Query/resolvers", appSyncVTL(map[string]any{"syncConfig": map[string]any{"conflictHandler": "LAMBDA",
+			"lambdaConflictHandlerConfig": map[string]any{"lambdaConflictHandlerArn": "a\x00"}}}), "syncConfig.lambdaConflictHandlerConfig.lambdaConflictHandlerArn"},
+		{"API name", "POST", "/v1/apis", map[string]any{"name": "a\x00", "authenticationType": "API_KEY"}, "name"},
+		{"API tag key", "POST", "/v1/apis", map[string]any{"name": "t", "authenticationType": "API_KEY", "tags": map[string]any{"k\x00": "v"}}, "tags.key"},
+		{"API update", "POST", base, map[string]any{"name": "shop", "authenticationType": "API_KEY", "ownerContact": "x\x00"}, "ownerContact"},
+		{"data source description", "POST", base + "/datasources", map[string]any{"name": "d", "type": "NONE", "description": "\x00"}, "description"},
+		{"data source update", "POST", base + "/datasources/none", map[string]any{"type": "HTTP", "httpConfig": map[string]any{"endpoint": "https://a\x00"}}, "httpConfig.endpoint"},
+		{"list element", "POST", "/v1/apis", map[string]any{"name": "l", "authenticationType": "API_KEY",
+			"additionalAuthenticationProviders": []any{map[string]any{"authenticationType": "OPENID_CONNECT", "openIDConnectConfig": map[string]any{"issuer": "i\x00"}}}}, "additionalAuthenticationProviders[0].openIDConnectConfig.issuer"},
+	}
+	before := appSyncDump(t, l.db)
+	for _, c := range cases {
+		r := l.call(c.method, c.path, c.input)
+		expect(t, r, 400, "BadRequestException")
+		if !strings.Contains(r.raw, c.member+" must not contain the character U+0000.") {
+			t.Fatalf("%s: %s", c.name, r.raw)
+		}
+	}
+	var arn string
+	if err := l.db.QueryRow("SELECT arn FROM aws_catalog_resources WHERE id=?", id).Scan(&arn); err != nil {
+		t.Fatal(err)
+	}
+	r := l.call("POST", "/v1/tags/"+url.PathEscape(arn), map[string]any{"tags": map[string]any{"k": "\x00"}})
+	expect(t, r, 400, "BadRequestException")
+	if appSyncDump(t, l.db) != before {
+		t.Fatal("a refused NUL changed stored state")
+	}
+}
+
+// TestAppSyncTagKeysFollowTheModelPattern applies the full TagKey pattern
+// ^(?!aws:)[ a-zA-Z+-=._:/]+$ on create and TagResource, while a key stored
+// by an earlier release can still be removed.
+func TestAppSyncTagKeysFollowTheModelPattern(t *testing.T) {
+	l := newAppSyncLab(t)
+	id := l.api("tags")
+	var arn string
+	if err := l.db.QueryRow("SELECT arn FROM aws_catalog_resources WHERE id=?", id).Scan(&arn); err != nil {
+		t.Fatal(err)
+	}
+	tagPath := "/v1/tags/" + url.PathEscape(arn)
+	before := appSyncDump(t, l.db)
+	for _, key := range []string{"aws:x", "k@x", "a#b", "\u00e9"} {
+		for _, r := range []reply{
+			l.call("POST", "/v1/apis", map[string]any{"name": "t", "authenticationType": "API_KEY", "tags": map[string]any{key: "v"}}),
+			l.call("POST", tagPath, map[string]any{"tags": map[string]any{key: "v"}}),
+			l.call("POST", "/v2/apis", map[string]any{"name": "e", "tags": map[string]any{key: "v"}}),
+		} {
+			expect(t, r, 400, "BadRequestException")
+			if !strings.Contains(r.raw, "must not start with aws:") {
+				t.Fatalf("%q: %s", key, r.raw)
+			}
+		}
+	}
+	if appSyncDump(t, l.db) != before {
+		t.Fatal("a refused tag key changed stored state")
+	}
+	// Every character of the class, including the + to = range, and "aws" without the colon.
+	for _, key := range []string{"has space", "a+b,c-d.e/f0:9;<=", "AWS:x", "awsx", "_.", strings.Repeat("k", 128)} {
+		expect(t, l.call("POST", tagPath, map[string]any{"tags": map[string]any{key: "v"}}), 200, "")
+	}
+	expect(t, l.call("POST", "/v1/apis", map[string]any{"name": "t", "authenticationType": "API_KEY", "tags": map[string]any{"has space": "v"}}), 200, "")
+	expect(t, l.call("POST", "/v2/apis", map[string]any{"name": "e", "tags": map[string]any{"k:x": "v"}}), 200, "")
+	// A key an earlier release stored stays removable.
+	inject(t, l.db, `UPDATE aws_catalog_resources SET tags='{"aws:old":"1"}' WHERE arn='`+arn+`'`)
+	expect(t, l.call("DELETE", tagPath+"?tagKeys=aws%3Aold", nil), 200, "")
+	if r := l.call("GET", tagPath, nil); len(r.body["tags"].(map[string]any)) != 0 {
+		t.Fatal(r.raw)
+	}
 }

@@ -70,6 +70,26 @@ def main():
                     pipelineConfig={'functions': []})
             refused('BadRequestException', 400, sdk.update_data_source, apiId=api, name='fn', type='NONE')
             refused('BadRequestException', 400, sdk.delete_data_source, apiId=api, name='none')
+            # iam:PassRole is a dependent action of UpdateDataSource: a participant allowed only
+            # appsync:UpdateDataSource cannot pass a role, an explicit deny on the role wins.
+            learner, role = 'appsync-learner', 'arn:aws:iam::000000000000:role/appsync-source'
+            update = {'Effect': 'Allow', 'Action': 'appsync:UpdateDataSource', 'Resource': '*'}
+
+            def grant(*statements):
+                team.control('PUT', f'/_simulator/v1/iam/principals/{learner}/policy', {'Version': '2012-10-17', 'Statement': list(statements)})
+            grant(update)
+            limited = team.client('appsync', token=team.control('POST', '/_simulator/v1/access', {'Principal': learner})['AccessToken'])
+            refused('AccessDeniedException', 403, limited.update_data_source, apiId=api, name='none', type='NONE', serviceRoleArn=role)
+            assert 'serviceRoleArn' not in sdk.get_data_source(apiId=api, name='none')['dataSource']
+            grant(update, {'Effect': 'Allow', 'Action': 'iam:PassRole', 'Resource': role},
+                  {'Effect': 'Deny', 'Action': 'iam:PassRole', 'Resource': role})
+            refused('AccessDeniedException', 403, limited.update_data_source, apiId=api, name='none', type='NONE', serviceRoleArn=role)
+            grant(update, {'Effect': 'Allow', 'Action': 'iam:PassRole', 'Resource': role})
+            assert limited.update_data_source(apiId=api, name='none', type='NONE', serviceRoleArn=role)['dataSource']['serviceRoleArn'] == role
+            limited.update_data_source(apiId=api, name='none', type='NONE')
+            refused('BadRequestException', 400, sdk.create_graphql_api, name='t', authenticationType='AWS_IAM', tags={'aws:x': '1'})
+            refused('BadRequestException', 400, sdk.update_resolver, apiId=api, typeName='Query', fieldName='orders', dataSourceName='fn',
+                    syncConfig={'conflictHandler': 'LAMBDA', 'lambdaConflictHandlerConfig': {'lambdaConflictHandlerArn': 'a\x00'}})
             refused('UnknownOperationException', 501, sdk.evaluate_mapping_template, template=REQUEST, context='{}')
             refused('UnknownOperationException', 501, sdk.create_function, apiId=api, name='f', dataSourceName='none')
             assert sdk.start_schema_creation(apiId=api, definition=b'type Query { order: String }')['status'] == 'FAILED'
