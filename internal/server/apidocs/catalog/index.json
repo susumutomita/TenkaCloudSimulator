@@ -882,6 +882,13 @@
   "title": "Amazon Managed Workflows for Apache Airflow"
  },
  {
+  "model": "neptune-graph",
+  "official": 34,
+  "operations": 18,
+  "protocol": "rest-json",
+  "title": "Amazon Neptune Analytics"
+ },
+ {
   "model": "network-firewall",
   "official": 79,
   "operations": 18,

@@ -69,12 +69,13 @@ func (d *decoder) decode(shapeName string, raw any, at string, depth int) (any, 
 	}
 	switch shape.Type {
 	case "structure":
+		// A document is any JSON value: an object, a list or a scalar.
+		if shape.Document {
+			return d.document(raw, at, depth)
+		}
 		object, ok := raw.(map[string]any)
 		if !ok {
 			return nil, invalid("Expected an object for %s.", at)
-		}
-		if shape.Document {
-			return d.document(raw, at, depth)
 		}
 		out := make(map[string]any, len(object))
 		for wire, value := range object {
