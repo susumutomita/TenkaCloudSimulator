@@ -504,6 +504,31 @@ func TestDevOpsGuruResourceCollectionStacksAndTags(t *testing.T) {
 	}
 }
 
+// A resource collection is CloudFormation stacks or tags: a request that names
+// valid stacks and a valid tag filter at once is refused for each action and
+// stores neither, rather than applying only the stacks.
+func TestDevOpsGuruResourceCollectionRefusesStacksAndTagsTogether(t *testing.T) {
+	h := dgHarness(t)
+	both := map[string]any{"CloudFormation": map[string]any{"StackNames": []string{"orders"}},
+		"Tags": []any{map[string]any{"AppBoundaryKey": "devops-guru-app", "TagValues": []string{"a"}}}}
+	for _, action := range []string{"ADD", "REMOVE"} {
+		r := h.dgUpdate("us-east-1", action, both)
+		expect(t, r, 400, "ValidationException")
+		if !strings.Contains(r.raw, "not both") {
+			t.Fatalf("%s: %s", action, r.raw)
+		}
+		for _, table := range []string{"aws_devopsguru_stacks", "aws_devopsguru_tag_key", "aws_devopsguru_tag_values"} {
+			if dgCount(t, h, table) != 0 {
+				t.Fatalf("%s of stacks and tags stored rows in %s", action, table)
+			}
+		}
+	}
+	// Each half alone is accepted.
+	expect(t, h.dgUpdate("us-east-1", "ADD", dgStacks("orders")), 200, "")
+	expect(t, h.dgUpdate("us-east-1", "REMOVE", dgStacks("orders")), 200, "")
+	expect(t, h.dgUpdate("us-east-1", "ADD", dgTags("devops-guru-app", "a")), 200, "")
+}
+
 func TestDevOpsGuruResourceCollectionQuotaAndPaging(t *testing.T) {
 	h := dgHarness(t)
 	for batch := 0; batch < 10; batch++ {
