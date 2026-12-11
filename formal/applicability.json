@@ -30,10 +30,10 @@
             "NoSkip",
             "TokenBound",
             "DeniedLearnsNothing",
-            "HeldVersionOnly",
-            "CheckedResource"
+            "DetailNeedsAllow",
+            "HeldVersionOnly"
           ],
-          "limits": "The finite model checks that pages return no record twice and, once a list ends, every record once; that a page token continues only for the file content it was issued for; that a denied metadata read gets the same answer whether or not the report exists; that metadata is returned only for the held version; and which report version is named in the authorized ARN. It abstracts the HTTP wire, the file validation, the customer agreement list (which shares the paging code), the account setting and the console, which native tests, the SDK fixture and the console unit test exercise, and it does not prove the Go implementation."
+          "limits": "The finite model checks that pages return no record twice and, once a list ends, every record once; that a page token continues only for the file content it was issued for; that under the same pair of policy decisions a caller who does not get the metadata is answered alike for a held report and for one that is not held; that metadata is returned only when the ARN of the held version is allowed; and that it is returned only for the held version. The two decisions are inputs: the model does not evaluate policy statements or resource patterns against ARNs, so it cannot show which statement matches which ARN; the native test with pattern policies does that. It abstracts the HTTP wire, the file validation, the customer agreement list (which shares the paging code), the account setting and the console, which native tests, the SDK fixture and the console unit test exercise, and it does not prove the Go implementation."
         }
       ]
     },
@@ -347,37 +347,37 @@
             "NoSkip",
             "TokenBound",
             "DeniedLearnsNothing",
-            "HeldVersionOnly",
-            "CheckedResource"
+            "DetailNeedsAllow",
+            "HeldVersionOnly"
           ],
-          "limits": "The finite model checks that pages return no record twice and, once a list ends, every record once; that a page token continues only for the file content it was issued for; that a denied metadata read gets the same answer whether or not the report exists; that metadata is returned only for the held version; and which report version is named in the authorized ARN. It abstracts the HTTP wire, the file validation, the customer agreement list (which shares the paging code), the account setting and the console, which native tests, the SDK fixture and the console unit test exercise, and it does not prove the Go implementation."
+          "limits": "The finite model checks that pages return no record twice and, once a list ends, every record once; that a page token continues only for the file content it was issued for; that under the same pair of policy decisions a caller who does not get the metadata is answered alike for a held report and for one that is not held; that metadata is returned only when the ARN of the held version is allowed; and that it is returned only for the held version. The two decisions are inputs: the model does not evaluate policy statements or resource patterns against ARNs, so it cannot show which statement matches which ARN; the native test with pattern policies does that. It abstracts the HTTP wire, the file validation, the customer agreement list (which shares the paging code), the account setting and the console, which native tests, the SDK fixture and the console unit test exercise, and it does not prove the Go implementation."
         }
       ]
     },
     {
       "path": "docs/aws-artifact.md",
-      "sha256": "6d62e6f64313d30cdea88362e275c92ed3b6f35e4f7f9be31891a76de822e73f",
+      "sha256": "8641978077143176c2ff383cc634662ba46f33fefb1a8073bcb8b6d901d0ace7",
       "disposition": "documentation",
       "reason": "New page: the P0 decisions, the operator file format, behaviour, limits and what stays unimplemented for AWS Artifact.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "bdd6bec6d0d97c5348fa495104f63cdaf4057738a97299c3f2aafe463fff8d0e",
+      "sha256": "2d4f5e92e5e6edf759112e123de19f630bb77749a67250fc15caace4442c74f0",
       "disposition": "documentation",
       "reason": "Generated service table, regenerated for the AWS Artifact operations and Bounds.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "5853a8e79cafd6493313d5b4e6694611a4f50d305002a0faceeccd6be4a6f7e6",
+      "sha256": "1b9f82a22dea462c3a417b836c912e2c8d8e247a7179b181cc2e8c18d541be9b",
       "disposition": "documentation",
       "reason": "Adds one Japanese paragraph on the AWS Artifact operator file and the refused document operations.",
       "models": []
     },
     {
       "path": "formal/ArtifactDocumentCatalog.cfg",
-      "sha256": "9ca48f6c1ded31545e4fd341ba026945aa1fef849586027166ae506357a16ded",
+      "sha256": "1f987376b3b1e05288b60f8b8e3ccb85397bb5f298ec614085ec37bcc2991390",
       "disposition": "modeled",
       "reason": "AWS Artifact reports, report metadata and customer agreements served from the operator-supplied file (#252): the invariants TLC checks for the finite model. ArtifactDocumentCatalog checks paging without repeats or gaps, token binding to the file, authorization before disclosure and the held version; the wire, file validation and console are covered by native, SDK and console tests, not by the model.",
       "models": [
@@ -389,16 +389,16 @@
             "NoSkip",
             "TokenBound",
             "DeniedLearnsNothing",
-            "HeldVersionOnly",
-            "CheckedResource"
+            "DetailNeedsAllow",
+            "HeldVersionOnly"
           ],
-          "limits": "The finite model checks that pages return no record twice and, once a list ends, every record once; that a page token continues only for the file content it was issued for; that a denied metadata read gets the same answer whether or not the report exists; that metadata is returned only for the held version; and which report version is named in the authorized ARN. It abstracts the HTTP wire, the file validation, the customer agreement list (which shares the paging code), the account setting and the console, which native tests, the SDK fixture and the console unit test exercise, and it does not prove the Go implementation."
+          "limits": "The finite model checks that pages return no record twice and, once a list ends, every record once; that a page token continues only for the file content it was issued for; that under the same pair of policy decisions a caller who does not get the metadata is answered alike for a held report and for one that is not held; that metadata is returned only when the ARN of the held version is allowed; and that it is returned only for the held version. The two decisions are inputs: the model does not evaluate policy statements or resource patterns against ARNs, so it cannot show which statement matches which ARN; the native test with pattern policies does that. It abstracts the HTTP wire, the file validation, the customer agreement list (which shares the paging code), the account setting and the console, which native tests, the SDK fixture and the console unit test exercise, and it does not prove the Go implementation."
         }
       ]
     },
     {
       "path": "formal/ArtifactDocumentCatalog.tla",
-      "sha256": "27cd7407eb25676012e39212abf79a7c14fa4820fa50051dd6acdf837443c7d8",
+      "sha256": "8cf3901b7d73e210f7a0523ce962a36267537be06abffcc21287ef77a9f2c7cb",
       "disposition": "modeled",
       "reason": "AWS Artifact reports, report metadata and customer agreements served from the operator-supplied file (#252): the finite model of paging, token binding and authorization before disclosure. ArtifactDocumentCatalog checks paging without repeats or gaps, token binding to the file, authorization before disclosure and the held version; the wire, file validation and console are covered by native, SDK and console tests, not by the model.",
       "models": [
@@ -410,23 +410,23 @@
             "NoSkip",
             "TokenBound",
             "DeniedLearnsNothing",
-            "HeldVersionOnly",
-            "CheckedResource"
+            "DetailNeedsAllow",
+            "HeldVersionOnly"
           ],
-          "limits": "The finite model checks that pages return no record twice and, once a list ends, every record once; that a page token continues only for the file content it was issued for; that a denied metadata read gets the same answer whether or not the report exists; that metadata is returned only for the held version; and which report version is named in the authorized ARN. It abstracts the HTTP wire, the file validation, the customer agreement list (which shares the paging code), the account setting and the console, which native tests, the SDK fixture and the console unit test exercise, and it does not prove the Go implementation."
+          "limits": "The finite model checks that pages return no record twice and, once a list ends, every record once; that a page token continues only for the file content it was issued for; that under the same pair of policy decisions a caller who does not get the metadata is answered alike for a held report and for one that is not held; that metadata is returned only when the ARN of the held version is allowed; and that it is returned only for the held version. The two decisions are inputs: the model does not evaluate policy statements or resource patterns against ARNs, so it cannot show which statement matches which ARN; the native test with pattern policies does that. It abstracts the HTTP wire, the file validation, the customer agreement list (which shares the paging code), the account setting and the console, which native tests, the SDK fixture and the console unit test exercise, and it does not prove the Go implementation."
         }
       ]
     },
     {
       "path": "formal/models.json",
-      "sha256": "94d225aa4df9e3c1fdd2b5c79446419f38682360334c88616effc1c40b244ca1",
+      "sha256": "7c2c5eb0382d741ae6f95fa07267048379692fc3b98f34a5bb3a701e11054602",
       "disposition": "formal-infrastructure",
       "reason": "Registers ArtifactDocumentCatalog with its properties, limits, source scope and ten mutants; no existing model changes.",
       "models": []
     },
     {
       "path": "internal/aws/catalog/artifact_documents.go",
-      "sha256": "2e3679a93a27488b7b138dbb78ca337633f4cbc0893196ae4eeaf24dfb0084ec",
+      "sha256": "119fd962b059937dd8802b2c4f9c7407721bf636090d15ef657282abb2b330f6",
       "disposition": "modeled",
       "reason": "AWS Artifact reports, report metadata and customer agreements served from the operator-supplied file (#252): file validation against the official shapes, the three native read handlers, paging tokens and the report ARN that is authorized. ArtifactDocumentCatalog checks paging without repeats or gaps, token binding to the file, authorization before disclosure and the held version; the wire, file validation and console are covered by native, SDK and console tests, not by the model.",
       "models": [
@@ -438,16 +438,16 @@
             "NoSkip",
             "TokenBound",
             "DeniedLearnsNothing",
-            "HeldVersionOnly",
-            "CheckedResource"
+            "DetailNeedsAllow",
+            "HeldVersionOnly"
           ],
-          "limits": "The finite model checks that pages return no record twice and, once a list ends, every record once; that a page token continues only for the file content it was issued for; that a denied metadata read gets the same answer whether or not the report exists; that metadata is returned only for the held version; and which report version is named in the authorized ARN. It abstracts the HTTP wire, the file validation, the customer agreement list (which shares the paging code), the account setting and the console, which native tests, the SDK fixture and the console unit test exercise, and it does not prove the Go implementation."
+          "limits": "The finite model checks that pages return no record twice and, once a list ends, every record once; that a page token continues only for the file content it was issued for; that under the same pair of policy decisions a caller who does not get the metadata is answered alike for a held report and for one that is not held; that metadata is returned only when the ARN of the held version is allowed; and that it is returned only for the held version. The two decisions are inputs: the model does not evaluate policy statements or resource patterns against ARNs, so it cannot show which statement matches which ARN; the native test with pattern policies does that. It abstracts the HTTP wire, the file validation, the customer agreement list (which shares the paging code), the account setting and the console, which native tests, the SDK fixture and the console unit test exercise, and it does not prove the Go implementation."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/artifact_documents_test.go",
-      "sha256": "6f04df17bb6d4330d24f6389260e4969c59e92e3c3b26b03499c57c7b138b168",
+      "sha256": "28240b8389b7c0dcbee7b3541e06ed011d20f2a52058f7b89032c0bb5d064d3a",
       "disposition": "modeled",
       "reason": "AWS Artifact reports, report metadata and customer agreements served from the operator-supplied file (#252): wire shapes, paging and token refusals, IAM allow, explicit and implicit deny, file refusals, restart and the unimplemented operations. ArtifactDocumentCatalog checks paging without repeats or gaps, token binding to the file, authorization before disclosure and the held version; the wire, file validation and console are covered by native, SDK and console tests, not by the model.",
       "models": [
@@ -459,10 +459,10 @@
             "NoSkip",
             "TokenBound",
             "DeniedLearnsNothing",
-            "HeldVersionOnly",
-            "CheckedResource"
+            "DetailNeedsAllow",
+            "HeldVersionOnly"
           ],
-          "limits": "The finite model checks that pages return no record twice and, once a list ends, every record once; that a page token continues only for the file content it was issued for; that a denied metadata read gets the same answer whether or not the report exists; that metadata is returned only for the held version; and which report version is named in the authorized ARN. It abstracts the HTTP wire, the file validation, the customer agreement list (which shares the paging code), the account setting and the console, which native tests, the SDK fixture and the console unit test exercise, and it does not prove the Go implementation."
+          "limits": "The finite model checks that pages return no record twice and, once a list ends, every record once; that a page token continues only for the file content it was issued for; that under the same pair of policy decisions a caller who does not get the metadata is answered alike for a held report and for one that is not held; that metadata is returned only when the ARN of the held version is allowed; and that it is returned only for the held version. The two decisions are inputs: the model does not evaluate policy statements or resource patterns against ARNs, so it cannot show which statement matches which ARN; the native test with pattern policies does that. It abstracts the HTTP wire, the file validation, the customer agreement list (which shares the paging code), the account setting and the console, which native tests, the SDK fixture and the console unit test exercise, and it does not prove the Go implementation."
         }
       ]
     },
@@ -1373,10 +1373,10 @@
             "NoSkip",
             "TokenBound",
             "DeniedLearnsNothing",
-            "HeldVersionOnly",
-            "CheckedResource"
+            "DetailNeedsAllow",
+            "HeldVersionOnly"
           ],
-          "limits": "The finite model checks that pages return no record twice and, once a list ends, every record once; that a page token continues only for the file content it was issued for; that a denied metadata read gets the same answer whether or not the report exists; that metadata is returned only for the held version; and which report version is named in the authorized ARN. It abstracts the HTTP wire, the file validation, the customer agreement list (which shares the paging code), the account setting and the console, which native tests, the SDK fixture and the console unit test exercise, and it does not prove the Go implementation."
+          "limits": "The finite model checks that pages return no record twice and, once a list ends, every record once; that a page token continues only for the file content it was issued for; that under the same pair of policy decisions a caller who does not get the metadata is answered alike for a held report and for one that is not held; that metadata is returned only when the ARN of the held version is allowed; and that it is returned only for the held version. The two decisions are inputs: the model does not evaluate policy statements or resource patterns against ARNs, so it cannot show which statement matches which ARN; the native test with pattern policies does that. It abstracts the HTTP wire, the file validation, the customer agreement list (which shares the paging code), the account setting and the console, which native tests, the SDK fixture and the console unit test exercise, and it does not prove the Go implementation."
         }
       ]
     },
@@ -1413,10 +1413,10 @@
             "NoSkip",
             "TokenBound",
             "DeniedLearnsNothing",
-            "HeldVersionOnly",
-            "CheckedResource"
+            "DetailNeedsAllow",
+            "HeldVersionOnly"
           ],
-          "limits": "The finite model checks that pages return no record twice and, once a list ends, every record once; that a page token continues only for the file content it was issued for; that a denied metadata read gets the same answer whether or not the report exists; that metadata is returned only for the held version; and which report version is named in the authorized ARN. It abstracts the HTTP wire, the file validation, the customer agreement list (which shares the paging code), the account setting and the console, which native tests, the SDK fixture and the console unit test exercise, and it does not prove the Go implementation."
+          "limits": "The finite model checks that pages return no record twice and, once a list ends, every record once; that a page token continues only for the file content it was issued for; that under the same pair of policy decisions a caller who does not get the metadata is answered alike for a held report and for one that is not held; that metadata is returned only when the ARN of the held version is allowed; and that it is returned only for the held version. The two decisions are inputs: the model does not evaluate policy statements or resource patterns against ARNs, so it cannot show which statement matches which ARN; the native test with pattern policies does that. It abstracts the HTTP wire, the file validation, the customer agreement list (which shares the paging code), the account setting and the console, which native tests, the SDK fixture and the console unit test exercise, and it does not prove the Go implementation."
         }
       ]
     },
@@ -2137,16 +2137,16 @@
             "NoSkip",
             "TokenBound",
             "DeniedLearnsNothing",
-            "HeldVersionOnly",
-            "CheckedResource"
+            "DetailNeedsAllow",
+            "HeldVersionOnly"
           ],
-          "limits": "The finite model checks that pages return no record twice and, once a list ends, every record once; that a page token continues only for the file content it was issued for; that a denied metadata read gets the same answer whether or not the report exists; that metadata is returned only for the held version; and which report version is named in the authorized ARN. It abstracts the HTTP wire, the file validation, the customer agreement list (which shares the paging code), the account setting and the console, which native tests, the SDK fixture and the console unit test exercise, and it does not prove the Go implementation."
+          "limits": "The finite model checks that pages return no record twice and, once a list ends, every record once; that a page token continues only for the file content it was issued for; that under the same pair of policy decisions a caller who does not get the metadata is answered alike for a held report and for one that is not held; that metadata is returned only when the ARN of the held version is allowed; and that it is returned only for the held version. The two decisions are inputs: the model does not evaluate policy statements or resource patterns against ARNs, so it cannot show which statement matches which ARN; the native test with pattern policies does that. It abstracts the HTTP wire, the file validation, the customer agreement list (which shares the paging code), the account setting and the console, which native tests, the SDK fixture and the console unit test exercise, and it does not prove the Go implementation."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/services_ops2.go",
-      "sha256": "7f39a730bec6d7dc4889d7a163575318705e037f21a55702aee8811494394313",
+      "sha256": "466158bf19bdcb5ad6a3a49b110c4dd90d74bbe0cf600f39d2232d1b7307ea5a",
       "disposition": "modeled",
       "reason": "AWS Artifact reports, report metadata and customer agreements served from the operator-supplied file (#252): binds ListReports, GetReportMetadata and ListCustomerAgreements and rewrites the AWS Artifact Bounds; no other service changes. ArtifactDocumentCatalog checks paging without repeats or gaps, token binding to the file, authorization before disclosure and the held version; the wire, file validation and console are covered by native, SDK and console tests, not by the model.",
       "models": [
@@ -2192,10 +2192,10 @@
             "NoSkip",
             "TokenBound",
             "DeniedLearnsNothing",
-            "HeldVersionOnly",
-            "CheckedResource"
+            "DetailNeedsAllow",
+            "HeldVersionOnly"
           ],
-          "limits": "The finite model checks that pages return no record twice and, once a list ends, every record once; that a page token continues only for the file content it was issued for; that a denied metadata read gets the same answer whether or not the report exists; that metadata is returned only for the held version; and which report version is named in the authorized ARN. It abstracts the HTTP wire, the file validation, the customer agreement list (which shares the paging code), the account setting and the console, which native tests, the SDK fixture and the console unit test exercise, and it does not prove the Go implementation."
+          "limits": "The finite model checks that pages return no record twice and, once a list ends, every record once; that a page token continues only for the file content it was issued for; that under the same pair of policy decisions a caller who does not get the metadata is answered alike for a held report and for one that is not held; that metadata is returned only when the ARN of the held version is allowed; and that it is returned only for the held version. The two decisions are inputs: the model does not evaluate policy statements or resource patterns against ARNs, so it cannot show which statement matches which ARN; the native test with pattern policies does that. It abstracts the HTTP wire, the file validation, the customer agreement list (which shares the paging code), the account setting and the console, which native tests, the SDK fixture and the console unit test exercise, and it does not prove the Go implementation."
         }
       ]
     },
@@ -2213,16 +2213,16 @@
             "NoSkip",
             "TokenBound",
             "DeniedLearnsNothing",
-            "HeldVersionOnly",
-            "CheckedResource"
+            "DetailNeedsAllow",
+            "HeldVersionOnly"
           ],
-          "limits": "The finite model checks that pages return no record twice and, once a list ends, every record once; that a page token continues only for the file content it was issued for; that a denied metadata read gets the same answer whether or not the report exists; that metadata is returned only for the held version; and which report version is named in the authorized ARN. It abstracts the HTTP wire, the file validation, the customer agreement list (which shares the paging code), the account setting and the console, which native tests, the SDK fixture and the console unit test exercise, and it does not prove the Go implementation."
+          "limits": "The finite model checks that pages return no record twice and, once a list ends, every record once; that a page token continues only for the file content it was issued for; that under the same pair of policy decisions a caller who does not get the metadata is answered alike for a held report and for one that is not held; that metadata is returned only when the ARN of the held version is allowed; and that it is returned only for the held version. The two decisions are inputs: the model does not evaluate policy statements or resource patterns against ARNs, so it cannot show which statement matches which ARN; the native test with pattern policies does that. It abstracts the HTTP wire, the file validation, the customer agreement list (which shares the paging code), the account setting and the console, which native tests, the SDK fixture and the console unit test exercise, and it does not prove the Go implementation."
         }
       ]
     },
     {
       "path": "internal/server/apidocs/catalog/artifact.json",
-      "sha256": "152199c306f7987a356dd1f735d3181c9b3b69898f44dbfe32f9f30c1298890d",
+      "sha256": "54bb8b3da07e925fd3954be364128c11e3398a5fe294b659697a58c6253b5b4e",
       "disposition": "presentation",
       "reason": "Generated API reference of AWS Artifact, regenerated for the three new operations and the Bounds.",
       "models": []
@@ -2702,10 +2702,10 @@
             "NoSkip",
             "TokenBound",
             "DeniedLearnsNothing",
-            "HeldVersionOnly",
-            "CheckedResource"
+            "DetailNeedsAllow",
+            "HeldVersionOnly"
           ],
-          "limits": "The finite model checks that pages return no record twice and, once a list ends, every record once; that a page token continues only for the file content it was issued for; that a denied metadata read gets the same answer whether or not the report exists; that metadata is returned only for the held version; and which report version is named in the authorized ARN. It abstracts the HTTP wire, the file validation, the customer agreement list (which shares the paging code), the account setting and the console, which native tests, the SDK fixture and the console unit test exercise, and it does not prove the Go implementation."
+          "limits": "The finite model checks that pages return no record twice and, once a list ends, every record once; that a page token continues only for the file content it was issued for; that under the same pair of policy decisions a caller who does not get the metadata is answered alike for a held report and for one that is not held; that metadata is returned only when the ARN of the held version is allowed; and that it is returned only for the held version. The two decisions are inputs: the model does not evaluate policy statements or resource patterns against ARNs, so it cannot show which statement matches which ARN; the native test with pattern policies does that. It abstracts the HTTP wire, the file validation, the customer agreement list (which shares the paging code), the account setting and the console, which native tests, the SDK fixture and the console unit test exercise, and it does not prove the Go implementation."
         }
       ]
     },
@@ -4089,10 +4089,10 @@
             "NoSkip",
             "TokenBound",
             "DeniedLearnsNothing",
-            "HeldVersionOnly",
-            "CheckedResource"
+            "DetailNeedsAllow",
+            "HeldVersionOnly"
           ],
-          "limits": "The finite model checks that pages return no record twice and, once a list ends, every record once; that a page token continues only for the file content it was issued for; that a denied metadata read gets the same answer whether or not the report exists; that metadata is returned only for the held version; and which report version is named in the authorized ARN. It abstracts the HTTP wire, the file validation, the customer agreement list (which shares the paging code), the account setting and the console, which native tests, the SDK fixture and the console unit test exercise, and it does not prove the Go implementation."
+          "limits": "The finite model checks that pages return no record twice and, once a list ends, every record once; that a page token continues only for the file content it was issued for; that under the same pair of policy decisions a caller who does not get the metadata is answered alike for a held report and for one that is not held; that metadata is returned only when the ARN of the held version is allowed; and that it is returned only for the held version. The two decisions are inputs: the model does not evaluate policy statements or resource patterns against ARNs, so it cannot show which statement matches which ARN; the native test with pattern policies does that. It abstracts the HTTP wire, the file validation, the customer agreement list (which shares the paging code), the account setting and the console, which native tests, the SDK fixture and the console unit test exercise, and it does not prove the Go implementation."
         }
       ]
     },
@@ -5400,16 +5400,16 @@
             "NoSkip",
             "TokenBound",
             "DeniedLearnsNothing",
-            "HeldVersionOnly",
-            "CheckedResource"
+            "DetailNeedsAllow",
+            "HeldVersionOnly"
           ],
-          "limits": "The finite model checks that pages return no record twice and, once a list ends, every record once; that a page token continues only for the file content it was issued for; that a denied metadata read gets the same answer whether or not the report exists; that metadata is returned only for the held version; and which report version is named in the authorized ARN. It abstracts the HTTP wire, the file validation, the customer agreement list (which shares the paging code), the account setting and the console, which native tests, the SDK fixture and the console unit test exercise, and it does not prove the Go implementation."
+          "limits": "The finite model checks that pages return no record twice and, once a list ends, every record once; that a page token continues only for the file content it was issued for; that under the same pair of policy decisions a caller who does not get the metadata is answered alike for a held report and for one that is not held; that metadata is returned only when the ARN of the held version is allowed; and that it is returned only for the held version. The two decisions are inputs: the model does not evaluate policy statements or resource patterns against ARNs, so it cannot show which statement matches which ARN; the native test with pattern policies does that. It abstracts the HTTP wire, the file validation, the customer agreement list (which shares the paging code), the account setting and the console, which native tests, the SDK fixture and the console unit test exercise, and it does not prove the Go implementation."
         }
       ]
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "5e45415679ef495de4a7d1ab1ba8cc0a22965122abd96f72aeb3134a999504ff",
+      "sha256": "f2e857c2a0b24c0a10081a5872241638fbfd80b17656529a2bb4d10564b98ba9",
       "disposition": "formal-infrastructure",
       "reason": "Inventories the ArtifactDocumentCatalog invariants, mutants and source scope; no existing model changes.",
       "models": []
@@ -5435,10 +5435,10 @@
             "NoSkip",
             "TokenBound",
             "DeniedLearnsNothing",
-            "HeldVersionOnly",
-            "CheckedResource"
+            "DetailNeedsAllow",
+            "HeldVersionOnly"
           ],
-          "limits": "The finite model checks that pages return no record twice and, once a list ends, every record once; that a page token continues only for the file content it was issued for; that a denied metadata read gets the same answer whether or not the report exists; that metadata is returned only for the held version; and which report version is named in the authorized ARN. It abstracts the HTTP wire, the file validation, the customer agreement list (which shares the paging code), the account setting and the console, which native tests, the SDK fixture and the console unit test exercise, and it does not prove the Go implementation."
+          "limits": "The finite model checks that pages return no record twice and, once a list ends, every record once; that a page token continues only for the file content it was issued for; that under the same pair of policy decisions a caller who does not get the metadata is answered alike for a held report and for one that is not held; that metadata is returned only when the ARN of the held version is allowed; and that it is returned only for the held version. The two decisions are inputs: the model does not evaluate policy statements or resource patterns against ARNs, so it cannot show which statement matches which ARN; the native test with pattern policies does that. It abstracts the HTTP wire, the file validation, the customer agreement list (which shares the paging code), the account setting and the console, which native tests, the SDK fixture and the console unit test exercise, and it does not prove the Go implementation."
         }
       ]
     },
@@ -5604,10 +5604,10 @@
             "NoSkip",
             "TokenBound",
             "DeniedLearnsNothing",
-            "HeldVersionOnly",
-            "CheckedResource"
+            "DetailNeedsAllow",
+            "HeldVersionOnly"
           ],
-          "limits": "The finite model checks that pages return no record twice and, once a list ends, every record once; that a page token continues only for the file content it was issued for; that a denied metadata read gets the same answer whether or not the report exists; that metadata is returned only for the held version; and which report version is named in the authorized ARN. It abstracts the HTTP wire, the file validation, the customer agreement list (which shares the paging code), the account setting and the console, which native tests, the SDK fixture and the console unit test exercise, and it does not prove the Go implementation."
+          "limits": "The finite model checks that pages return no record twice and, once a list ends, every record once; that a page token continues only for the file content it was issued for; that under the same pair of policy decisions a caller who does not get the metadata is answered alike for a held report and for one that is not held; that metadata is returned only when the ARN of the held version is allowed; and that it is returned only for the held version. The two decisions are inputs: the model does not evaluate policy statements or resource patterns against ARNs, so it cannot show which statement matches which ARN; the native test with pattern policies does that. It abstracts the HTTP wire, the file validation, the customer agreement list (which shares the paging code), the account setting and the console, which native tests, the SDK fixture and the console unit test exercise, and it does not prove the Go implementation."
         }
       ]
     },
@@ -5625,10 +5625,10 @@
             "NoSkip",
             "TokenBound",
             "DeniedLearnsNothing",
-            "HeldVersionOnly",
-            "CheckedResource"
+            "DetailNeedsAllow",
+            "HeldVersionOnly"
           ],
-          "limits": "The finite model checks that pages return no record twice and, once a list ends, every record once; that a page token continues only for the file content it was issued for; that a denied metadata read gets the same answer whether or not the report exists; that metadata is returned only for the held version; and which report version is named in the authorized ARN. It abstracts the HTTP wire, the file validation, the customer agreement list (which shares the paging code), the account setting and the console, which native tests, the SDK fixture and the console unit test exercise, and it does not prove the Go implementation."
+          "limits": "The finite model checks that pages return no record twice and, once a list ends, every record once; that a page token continues only for the file content it was issued for; that under the same pair of policy decisions a caller who does not get the metadata is answered alike for a held report and for one that is not held; that metadata is returned only when the ARN of the held version is allowed; and that it is returned only for the held version. The two decisions are inputs: the model does not evaluate policy statements or resource patterns against ARNs, so it cannot show which statement matches which ARN; the native test with pattern policies does that. It abstracts the HTTP wire, the file validation, the customer agreement list (which shares the paging code), the account setting and the console, which native tests, the SDK fixture and the console unit test exercise, and it does not prove the Go implementation."
         }
       ]
     },
@@ -6207,10 +6207,10 @@
             "NoSkip",
             "TokenBound",
             "DeniedLearnsNothing",
-            "HeldVersionOnly",
-            "CheckedResource"
+            "DetailNeedsAllow",
+            "HeldVersionOnly"
           ],
-          "limits": "The finite model checks that pages return no record twice and, once a list ends, every record once; that a page token continues only for the file content it was issued for; that a denied metadata read gets the same answer whether or not the report exists; that metadata is returned only for the held version; and which report version is named in the authorized ARN. It abstracts the HTTP wire, the file validation, the customer agreement list (which shares the paging code), the account setting and the console, which native tests, the SDK fixture and the console unit test exercise, and it does not prove the Go implementation."
+          "limits": "The finite model checks that pages return no record twice and, once a list ends, every record once; that a page token continues only for the file content it was issued for; that under the same pair of policy decisions a caller who does not get the metadata is answered alike for a held report and for one that is not held; that metadata is returned only when the ARN of the held version is allowed; and that it is returned only for the held version. The two decisions are inputs: the model does not evaluate policy statements or resource patterns against ARNs, so it cannot show which statement matches which ARN; the native test with pattern policies does that. It abstracts the HTTP wire, the file validation, the customer agreement list (which shares the paging code), the account setting and the console, which native tests, the SDK fixture and the console unit test exercise, and it does not prove the Go implementation."
         }
       ]
     },
@@ -6789,10 +6789,10 @@
             "NoSkip",
             "TokenBound",
             "DeniedLearnsNothing",
-            "HeldVersionOnly",
-            "CheckedResource"
+            "DetailNeedsAllow",
+            "HeldVersionOnly"
           ],
-          "limits": "The finite model checks that pages return no record twice and, once a list ends, every record once; that a page token continues only for the file content it was issued for; that a denied metadata read gets the same answer whether or not the report exists; that metadata is returned only for the held version; and which report version is named in the authorized ARN. It abstracts the HTTP wire, the file validation, the customer agreement list (which shares the paging code), the account setting and the console, which native tests, the SDK fixture and the console unit test exercise, and it does not prove the Go implementation."
+          "limits": "The finite model checks that pages return no record twice and, once a list ends, every record once; that a page token continues only for the file content it was issued for; that under the same pair of policy decisions a caller who does not get the metadata is answered alike for a held report and for one that is not held; that metadata is returned only when the ARN of the held version is allowed; and that it is returned only for the held version. The two decisions are inputs: the model does not evaluate policy statements or resource patterns against ARNs, so it cannot show which statement matches which ARN; the native test with pattern policies does that. It abstracts the HTTP wire, the file validation, the customer agreement list (which shares the paging code), the account setting and the console, which native tests, the SDK fixture and the console unit test exercise, and it does not prove the Go implementation."
         }
       ]
     },
@@ -6810,10 +6810,10 @@
             "NoSkip",
             "TokenBound",
             "DeniedLearnsNothing",
-            "HeldVersionOnly",
-            "CheckedResource"
+            "DetailNeedsAllow",
+            "HeldVersionOnly"
           ],
-          "limits": "The finite model checks that pages return no record twice and, once a list ends, every record once; that a page token continues only for the file content it was issued for; that a denied metadata read gets the same answer whether or not the report exists; that metadata is returned only for the held version; and which report version is named in the authorized ARN. It abstracts the HTTP wire, the file validation, the customer agreement list (which shares the paging code), the account setting and the console, which native tests, the SDK fixture and the console unit test exercise, and it does not prove the Go implementation."
+          "limits": "The finite model checks that pages return no record twice and, once a list ends, every record once; that a page token continues only for the file content it was issued for; that under the same pair of policy decisions a caller who does not get the metadata is answered alike for a held report and for one that is not held; that metadata is returned only when the ARN of the held version is allowed; and that it is returned only for the held version. The two decisions are inputs: the model does not evaluate policy statements or resource patterns against ARNs, so it cannot show which statement matches which ARN; the native test with pattern policies does that. It abstracts the HTTP wire, the file validation, the customer agreement list (which shares the paging code), the account setting and the console, which native tests, the SDK fixture and the console unit test exercise, and it does not prove the Go implementation."
         }
       ]
     },
@@ -6831,10 +6831,10 @@
             "NoSkip",
             "TokenBound",
             "DeniedLearnsNothing",
-            "HeldVersionOnly",
-            "CheckedResource"
+            "DetailNeedsAllow",
+            "HeldVersionOnly"
           ],
-          "limits": "The finite model checks that pages return no record twice and, once a list ends, every record once; that a page token continues only for the file content it was issued for; that a denied metadata read gets the same answer whether or not the report exists; that metadata is returned only for the held version; and which report version is named in the authorized ARN. It abstracts the HTTP wire, the file validation, the customer agreement list (which shares the paging code), the account setting and the console, which native tests, the SDK fixture and the console unit test exercise, and it does not prove the Go implementation."
+          "limits": "The finite model checks that pages return no record twice and, once a list ends, every record once; that a page token continues only for the file content it was issued for; that under the same pair of policy decisions a caller who does not get the metadata is answered alike for a held report and for one that is not held; that metadata is returned only when the ARN of the held version is allowed; and that it is returned only for the held version. The two decisions are inputs: the model does not evaluate policy statements or resource patterns against ARNs, so it cannot show which statement matches which ARN; the native test with pattern policies does that. It abstracts the HTTP wire, the file validation, the customer agreement list (which shares the paging code), the account setting and the console, which native tests, the SDK fixture and the console unit test exercise, and it does not prove the Go implementation."
         }
       ]
     },
@@ -7499,10 +7499,10 @@
             "NoSkip",
             "TokenBound",
             "DeniedLearnsNothing",
-            "HeldVersionOnly",
-            "CheckedResource"
+            "DetailNeedsAllow",
+            "HeldVersionOnly"
           ],
-          "limits": "The finite model checks that pages return no record twice and, once a list ends, every record once; that a page token continues only for the file content it was issued for; that a denied metadata read gets the same answer whether or not the report exists; that metadata is returned only for the held version; and which report version is named in the authorized ARN. It abstracts the HTTP wire, the file validation, the customer agreement list (which shares the paging code), the account setting and the console, which native tests, the SDK fixture and the console unit test exercise, and it does not prove the Go implementation."
+          "limits": "The finite model checks that pages return no record twice and, once a list ends, every record once; that a page token continues only for the file content it was issued for; that under the same pair of policy decisions a caller who does not get the metadata is answered alike for a held report and for one that is not held; that metadata is returned only when the ARN of the held version is allowed; and that it is returned only for the held version. The two decisions are inputs: the model does not evaluate policy statements or resource patterns against ARNs, so it cannot show which statement matches which ARN; the native test with pattern policies does that. It abstracts the HTTP wire, the file validation, the customer agreement list (which shares the paging code), the account setting and the console, which native tests, the SDK fixture and the console unit test exercise, and it does not prove the Go implementation."
         }
       ]
     },
@@ -7520,10 +7520,10 @@
             "NoSkip",
             "TokenBound",
             "DeniedLearnsNothing",
-            "HeldVersionOnly",
-            "CheckedResource"
+            "DetailNeedsAllow",
+            "HeldVersionOnly"
           ],
-          "limits": "The finite model checks that pages return no record twice and, once a list ends, every record once; that a page token continues only for the file content it was issued for; that a denied metadata read gets the same answer whether or not the report exists; that metadata is returned only for the held version; and which report version is named in the authorized ARN. It abstracts the HTTP wire, the file validation, the customer agreement list (which shares the paging code), the account setting and the console, which native tests, the SDK fixture and the console unit test exercise, and it does not prove the Go implementation."
+          "limits": "The finite model checks that pages return no record twice and, once a list ends, every record once; that a page token continues only for the file content it was issued for; that under the same pair of policy decisions a caller who does not get the metadata is answered alike for a held report and for one that is not held; that metadata is returned only when the ARN of the held version is allowed; and that it is returned only for the held version. The two decisions are inputs: the model does not evaluate policy statements or resource patterns against ARNs, so it cannot show which statement matches which ARN; the native test with pattern policies does that. It abstracts the HTTP wire, the file validation, the customer agreement list (which shares the paging code), the account setting and the console, which native tests, the SDK fixture and the console unit test exercise, and it does not prove the Go implementation."
         }
       ]
     }
