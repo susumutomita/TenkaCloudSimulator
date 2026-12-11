@@ -120,7 +120,7 @@ var codePipeline = &Service{
 		"An S3 source action copies the current version of the object from a versioned bucket of the Region into the artifact bucket; an S3 deploy action copies that stored artifact to BucketName and ObjectKey. Both act as the pipeline role: it must exist in the local IAM store, trust codepipeline.amazonaws.com, and its policy must allow s3:GetBucketVersioning, s3:GetObject and s3:GetObjectVersion on the source, s3:PutObject and s3:GetObject on the artifact, and s3:PutObject on the destination. A missing permission, bucket, object or versioning setting fails the action and the execution; errorDetails codes are simulator choices from the FailureType values.",
 		"Actions of one runOrder run together and the next runOrder starts when all succeeded. A stage holds one execution at a time; in SUPERSEDED mode the newest waiting execution replaces older waiting ones, in QUEUED mode they enter in start order and the 51st unfinished execution is refused with ConcurrentPipelineExecutionsLimitExceededException. A manual approval waits for PutApprovalResult and fails when its timeout (timeoutInMinutes, 7 days by default) has passed on the engine clock, evaluated by the next request for that pipeline. StopPipelineExecution waits for open approvals or, with abandon, marks them Abandoned. UpdatePipeline cancels waiting executions at once and an execution inside a stage after its open approvals complete.",
 		"GetPipelineState, GetPipelineExecution, ListPipelineExecutions and ListActionExecutions read the same rows. Finished executions leave the history 12 months after their start time; the simulator also keeps at most 1,000 finished executions per pipeline. currentRevision, entityUrl, revisionUrl, revisionSummary and externalExecutionId are never returned, and the latestInPipelineExecution filter is refused with ValidationException.",
-		"Tag keys and values follow the documented rule: letters, numbers, spaces and + - = . _ : / @, not beginning with aws:, not ending with a space, and each key once in a request; a violation is InvalidTagsException. Action configuration text, the stop reason and the approval summary must not contain control characters, and an S3 object key is printable UTF-8 of at most 1,024 bytes as in the local S3 store (InvalidActionDeclarationException on a declaration, ValidationException elsewhere). Stage transitions, retries, rollbacks, condition overrides, jobs, webhooks, custom action types, action and rule type listings, rule executions, deploy targets and PutActionRevision return UnknownOperationException with HTTP 501.",
+		"Tag keys and values follow the documented rule: letters, numbers, spaces and + - = . _ : / @, not beginning with aws:, not ending with a space, and each key once in a request; a violation is InvalidTagsException. Action configuration keys, the stop reason and the approval summary must not contain characters below U+0020 or the noncharacters U+FFFE and U+FFFF, action configuration values none of them except tab, line feed and carriage return, and an S3 object key is printable UTF-8 of at most 1,024 bytes as in the local S3 store (InvalidActionDeclarationException on a declaration, ValidationException elsewhere). Stage transitions, retries, rollbacks, condition overrides, jobs, webhooks, custom action types, action and rule type listings, rule executions, deploy targets and PutActionRevision return UnknownOperationException with HTTP 501.",
 	},
 }
 
@@ -173,8 +173,8 @@ func codePipelineDeclaration(input map[string]any) error {
 			}
 			for key, value := range cpObject(action["configuration"]) {
 				text := cpText(value)
-				if !cpPrintable(key) || !cpPrintable(text) {
-					return Failure("InvalidActionDeclarationException", "Action configuration keys and values must not contain control characters.")
+				if !cpPrintable(key) || !cpConfigValue(text) {
+					return Failure("InvalidActionDeclarationException", "Action configuration keys must not contain characters below U+0020, U+FFFE or U+FFFF, and values none of them but tab, line feed and carriage return.")
 				}
 				if typeID["provider"] == "S3" && (key == "S3ObjectKey" || key == "ObjectKey") && !cpObjectKey(text) {
 					return Failure("InvalidActionDeclarationException", "An S3 object key is printable UTF-8 of at most 1024 bytes.")
@@ -192,6 +192,19 @@ func codePipelineDeclaration(input map[string]any) error {
 func cpPrintable(text string) bool {
 	for _, r := range text {
 		if r < 32 || r == 0xfffe || r == 0xffff {
+			return false
+		}
+	}
+	return true
+}
+
+// cpConfigValue is the cpPrintable rule with tab, line feed and carriage
+// return allowed: the model gives ActionConfigurationValue no pattern, and a
+// value such as CloudFormation ParameterOverrides can be multi-line JSON. An
+// S3 object key member keeps the stricter cpObjectKey rule.
+func cpConfigValue(text string) bool {
+	for _, r := range text {
+		if r < 32 && r != '\t' && r != '\n' && r != '\r' || r == 0xfffe || r == 0xffff {
 			return false
 		}
 	}

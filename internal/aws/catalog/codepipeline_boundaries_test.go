@@ -946,15 +946,23 @@ func TestCodePipelineRefusesObjectKeysAndTextTheLocalStoresCannotHold(t *testing
 	}
 	before := e.tables()
 	for name, declaration := range map[string]map[string]any{
-		"deploy key of 1,025 bytes":      withKeys("bad", "app.zip", longest+"b", nil),
-		"deploy key of 3,000 bytes":      withKeys("bad", "app.zip", strings.Repeat("\u3042", 1000), nil),
-		"deploy key with NUL":            withKeys("bad", "app.zip", "a\x00b", nil),
-		"deploy key with a line break":   withKeys("bad", "app.zip", "x\ny\x01", nil),
-		"deploy key with a noncharacter": withKeys("bad", "app.zip", "a\uffffb", nil),
-		"source key of 1,025 bytes":      withKeys("bad", longest+"b", "live/app.zip", nil),
-		"source key with a tab":          withKeys("bad", "a\tb", "live/app.zip", nil),
+		"deploy key of 1,025 bytes":         withKeys("bad", "app.zip", longest+"b", nil),
+		"deploy key of 3,000 bytes":         withKeys("bad", "app.zip", strings.Repeat("\u3042", 1000), nil),
+		"deploy key with NUL":               withKeys("bad", "app.zip", "a\x00b", nil),
+		"deploy key with a line break":      withKeys("bad", "app.zip", "x\ny\x01", nil),
+		"deploy key with a line feed":       withKeys("bad", "app.zip", "x\ny", nil),
+		"source key with a carriage return": withKeys("bad", "a\rb", "live/app.zip", nil),
+		"deploy key with a noncharacter":    withKeys("bad", "app.zip", "a\uffffb", nil),
+		"source key of 1,025 bytes":         withKeys("bad", longest+"b", "live/app.zip", nil),
+		"source key with a tab":             withKeys("bad", "a\tb", "live/app.zip", nil),
 		"configuration value with NUL": withKeys("bad", "app.zip", "live/app.zip", func(p map[string]any) {
 			p["stages"].([]any)[1].(map[string]any)["actions"].([]any)[0].(map[string]any)["configuration"] = map[string]any{"CustomData": "look\x00here"}
+		}),
+		"configuration value with a vertical tab": withKeys("bad", "app.zip", "live/app.zip", func(p map[string]any) {
+			p["stages"].([]any)[1].(map[string]any)["actions"].([]any)[0].(map[string]any)["configuration"] = map[string]any{"CustomData": "a\vb"}
+		}),
+		"configuration key with a line feed": withKeys("bad", "app.zip", "live/app.zip", func(p map[string]any) {
+			p["stages"].([]any)[1].(map[string]any)["actions"].([]any)[0].(map[string]any)["configuration"] = map[string]any{"Custom\nData": "x"}
 		}),
 		"configuration key with a control character": withKeys("bad", "app.zip", "live/app.zip", func(p map[string]any) {
 			p["stages"].([]any)[1].(map[string]any)["actions"].([]any)[0].(map[string]any)["configuration"] = map[string]any{"Custom\x07Data": "x"}
@@ -970,6 +978,17 @@ func TestCodePipelineRefusesObjectKeysAndTextTheLocalStoresCannotHold(t *testing
 	// character the S3 store accepts.
 	e.ok(e.cp("CreatePipeline", map[string]any{"pipeline": withKeys("del", "app.zip", "a\x7fb", nil)}))
 	e.ok(e.cp("DeletePipeline", map[string]any{"name": "del"}))
+	// Other configuration values can span lines, such as the JSON of
+	// CloudFormation ParameterOverrides, and are returned as sent.
+	overrides := "{\r\n\t\"Stage\": \"prod\",\n\t\"Size\": \"1\"\n}"
+	e.ok(e.cp("CreatePipeline", map[string]any{"pipeline": withKeys("lines", "app.zip", "live/app.zip", func(p map[string]any) {
+		p["stages"].([]any)[1].(map[string]any)["actions"].([]any)[0].(map[string]any)["configuration"] = map[string]any{"ParameterOverrides": overrides}
+	})}))
+	stored := e.ok(e.cp("GetPipeline", map[string]any{"name": "lines"}))["pipeline"].(map[string]any)["stages"].([]any)[1].(map[string]any)["actions"].([]any)[0].(map[string]any)["configuration"].(map[string]any)
+	if stored["ParameterOverrides"] != overrides {
+		t.Fatalf("multi-line configuration value stored as %q", stored["ParameterOverrides"])
+	}
+	e.ok(e.cp("DeletePipeline", map[string]any{"name": "lines"}))
 	if e.tables() != before {
 		t.Fatal("a refused declaration changed state")
 	}
