@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {accessPointInput, accessPointRows, collectPages, efsRequest, errorText, fileSystemInput, fileSystemRows, latestGuard,
-  mountTargetInput, mountTargetRows, parseBody, stateType} from '../src/efs-file-systems.mjs';
+  loadDetailLists, mountTargetInput, mountTargetRows, parseBody, stateType} from '../src/efs-file-systems.mjs';
 
 test('an empty or 204 body parses to an empty object', () => {
   assert.deepEqual(parseBody(''), {});
@@ -120,4 +120,69 @@ test('a detail load for an earlier selection is aborted and its late result drop
 test('a guard that keeps every result would show the stale detail', async () => {
   const naive = {begin: key => ({key, controller: new AbortController()}), current: () => true};
   assert.deepEqual(await detailLoads(naive), ['details of fs-b', 'details of fs-a']);
+});
+
+// A sink that records every update of one detail list in order.
+function recorder() {
+  const log = [];
+  return {log, sink: {loading: value => log.push(['loading', value]), rows: value => log.push(['rows', value]), error: value => log.push(['error', value])}};
+}
+
+const pointPage = {AccessPoints: [{AccessPointId: 'fsap-1', RootDirectory: {Path: '/data'}}]};
+const targetPage = {MountTargets: [{MountTargetId: 'fsmt-1', SubnetId: 'subnet-1'}]};
+
+test('a failed access point list keeps its own error and the mount targets still load', async () => {
+  const points = recorder();
+  const targets = recorder();
+  const call = async (method, route) => {
+    if (route === '/access-points') throw Error('AccessDeniedException: no');
+    return targetPage;
+  };
+  await loadDetailLists(call, 'fs-1', undefined, () => true, {points: points.sink, targets: targets.sink});
+  assert.deepEqual(points.log, [['error', null], ['loading', true], ['error', 'AccessDeniedException: no'], ['loading', false]]);
+  assert.deepEqual(targets.log, [['error', null], ['loading', true], ['rows', mountTargetRows([targetPage])], ['loading', false]]);
+});
+
+test('a failed mount target list keeps its own error and the access points still load', async () => {
+  const points = recorder();
+  const targets = recorder();
+  const call = async (method, route) => {
+    if (route === '/mount-targets') throw Error('FileSystemNotFound: gone');
+    return pointPage;
+  };
+  await loadDetailLists(call, 'fs-1', undefined, () => true, {points: points.sink, targets: targets.sink});
+  assert.deepEqual(points.log, [['error', null], ['loading', true], ['rows', accessPointRows([pointPage])], ['loading', false]]);
+  assert.deepEqual(targets.log, [['error', null], ['loading', true], ['error', 'FileSystemNotFound: gone'], ['loading', false]]);
+});
+
+test('the mount targets load without waiting for the access points', async () => {
+  const points = recorder();
+  const targets = recorder();
+  let release;
+  const routes = [];
+  const call = (method, route, extra) => {
+    routes.push(route + ' ' + extra.query.FileSystemId);
+    if (route === '/access-points') return new Promise(resolve => {release = () => resolve(pointPage);});
+    return Promise.resolve(targetPage);
+  };
+  const done = loadDetailLists(call, 'fs-1', undefined, () => true, {points: points.sink, targets: targets.sink});
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.deepEqual(routes.sort(), ['/access-points fs-1', '/mount-targets fs-1']);
+  assert.deepEqual(targets.log.at(-1), ['loading', false]);
+  assert.deepEqual(points.log, [['error', null], ['loading', true]]);
+  release();
+  await done;
+  assert.deepEqual(points.log.at(-2), ['rows', accessPointRows([pointPage])]);
+});
+
+test('a superseded detail load reports nothing after it starts', async () => {
+  const points = recorder();
+  const targets = recorder();
+  const call = async (method, route) => {
+    if (route === '/access-points') throw Error('late failure');
+    return targetPage;
+  };
+  await loadDetailLists(call, 'fs-1', undefined, () => false, {points: points.sink, targets: targets.sink});
+  assert.deepEqual(points.log, [['error', null], ['loading', true]]);
+  assert.deepEqual(targets.log, [['error', null], ['loading', true]]);
 });

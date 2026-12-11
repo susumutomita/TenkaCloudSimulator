@@ -69,6 +69,28 @@ export function mountTargetRows(pages) {
   }));
 }
 
+/**
+ * Load the access points and the mount targets of one file system side by side. Each list reports
+ * its own loading state, rows and error through its sink ({loading, rows, error}), so a failure of
+ * one list neither stops nor hides the other. isCurrent drops the results of a superseded load.
+ */
+export function loadDetailLists(call, id, signal, isCurrent, sinks) {
+  const one = async (read, sink) => {
+    sink.error(null); sink.loading(true);
+    try {
+      const rows = await read();
+      if (isCurrent()) sink.rows(rows);
+    } catch (error) {
+      if (isCurrent()) sink.error(error.message);
+    } finally {
+      if (isCurrent()) sink.loading(false);
+    }
+  };
+  return Promise.all([
+    one(async () => accessPointRows((await collectPages(token => call('GET', '/access-points', {query: {FileSystemId: id, NextToken: token}}, signal), 'NextToken')).pages), sinks.points),
+    one(async () => mountTargetRows((await collectPages(marker => call('GET', '/mount-targets', {query: {FileSystemId: id, Marker: marker}}, signal), 'NextMarker')).pages), sinks.targets)]);
+}
+
 export function stateType(state) {
   if (state === 'available') return 'success';
   if (state === 'error') return 'error';

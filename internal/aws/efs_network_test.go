@@ -80,3 +80,23 @@ func TestEFSNetworkResolvesNativeSubnetsAndSecurityGroups(t *testing.T) {
 		t.Fatalf("canceled request: %v", err)
 	}
 }
+
+// A storage failure, here a row whose document no longer matches its
+// revision column, is returned as itself and never as a missing subnet or
+// security group.
+func TestEFSNetworkReturnsStorageFailures(t *testing.T) {
+	db := efsNetworkDB(t)
+	if _, err := db.Exec(`UPDATE aws_ec2_network_resources SET revision=revision+1 WHERE id IN ('subnet-aaaa1111','sg-bbbb1111')`); err != nil {
+		t.Fatal(err)
+	}
+	for _, req := range []catalog.EFSNetworkRequest{
+		{Region: pcsFixtureRegion, SubnetID: "subnet-aaaa1111"},
+		{Region: pcsFixtureRegion, VPCID: "vpc-bbbb2222", SecurityGroupIDs: []string{"sg-bbbb1111"}},
+	} {
+		_, err := efsNetworkCall(t, db, req)
+		var problem *catalog.EFSNetworkProblem
+		if err == nil || errors.As(err, &problem) || err.Error() != "network state identity invariant failed" {
+			t.Errorf("%+v: %v", req, err)
+		}
+	}
+}

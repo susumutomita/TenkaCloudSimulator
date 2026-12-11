@@ -380,7 +380,8 @@ func TestEFSThroughputChangesWaitTwentyFourHoursOnTheEngineClock(t *testing.T) {
 	expect(t, efsDo(h, "PUT", path, map[string]any{"ProvisionedThroughputInMibps": 150.0}), 429, "TooManyRequests")
 	h.now = h.now.Add(time.Millisecond)
 	expect(t, efsDo(h, "PUT", path, map[string]any{"ProvisionedThroughputInMibps": 150.0}), 202, "")
-	// The decrease starts a second period.
+	// The decrease starts a second period, which a mode change also waits
+	// for: the simulator keeps one clock for both kinds of change.
 	h.now = h.now.Add(23 * time.Hour)
 	expect(t, efsDo(h, "PUT", path, map[string]any{"ThroughputMode": "bursting"}), 429, "TooManyRequests")
 	h.now = h.now.Add(time.Hour)

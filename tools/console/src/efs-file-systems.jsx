@@ -12,11 +12,11 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
 import Table from '@cloudscape-design/components/table';
 import {useLocale} from './i18n.jsx';
-import {accessPointInput, accessPointRows, collectPages, efsRequest, errorText, fileSystemInput, fileSystemRows, latestGuard,
-  mountTargetInput, mountTargetRows, newToken, parseBody, stateType} from './efs-file-systems.mjs';
+import {accessPointInput, collectPages, efsRequest, errorText, fileSystemInput, fileSystemRows, latestGuard,
+  loadDetailLists, mountTargetInput, newToken, parseBody, stateType} from './efs-file-systems.mjs';
 
-// The file systems, access points and mount targets of one Region. Each list keeps its own error;
-// a detail load for an earlier selection is aborted and its result dropped.
+// The file systems, access points and mount targets of one Region. Each list loads on its own and
+// keeps its own error; a detail load for an earlier selection is aborted and its result dropped.
 export default function EFSFileSystems({region, request, onPending}) {
   const {t} = useLocale();
   const [rows, setRows] = useState([]);
@@ -25,8 +25,10 @@ export default function EFSFileSystems({region, request, onPending}) {
   const [chosen, setChosen] = useState([]);
   const [points, setPoints] = useState([]);
   const [targets, setTargets] = useState([]);
-  const [detailError, setDetailError] = useState(null);
-  const [detailLoading, setDetailLoading] = useState(false);
+  const [pointError, setPointError] = useState(null);
+  const [targetError, setTargetError] = useState(null);
+  const [pointsLoading, setPointsLoading] = useState(false);
+  const [targetsLoading, setTargetsLoading] = useState(false);
   const [writeFeedback, setWriteFeedback] = useState(null);
   const [writing, setWriting] = useState(false);
   const [confirm, setConfirm] = useState(null);
@@ -67,28 +69,19 @@ export default function EFSFileSystems({region, request, onPending}) {
       if (lists.current.current(load)) setListError(error.message);
     }
   };
-  const loadDetail = async id => {
+  const loadDetail = id => {
     const load = details.current.begin(id);
-    setDetailError(null); setDetailLoading(true);
-    try {
-      const signal = load.controller.signal;
-      const pointPages = await collectPages(token => call('GET', '/access-points', {query: {FileSystemId: id, NextToken: token}}, signal), 'NextToken');
-      const targetPages = await collectPages(marker => call('GET', '/mount-targets', {query: {FileSystemId: id, Marker: marker}}, signal), 'NextMarker');
-      if (!details.current.current(load)) return;
-      setPoints(accessPointRows(pointPages.pages));
-      setTargets(mountTargetRows(targetPages.pages));
-    } catch (error) {
-      if (details.current.current(load)) setDetailError(error.message);
-    } finally {
-      if (details.current.current(load)) setDetailLoading(false);
-    }
+    return loadDetailLists(call, id, load.controller.signal, () => details.current.current(load), {
+      points: {loading: setPointsLoading, rows: setPoints, error: setPointError},
+      targets: {loading: setTargetsLoading, rows: setTargets, error: setTargetError}});
   };
+  const clearDetailState = () => {setPointError(null); setTargetError(null); setPointsLoading(false); setTargetsLoading(false);};
   useEffect(() => {loadList();}, [region]);
   const fileSystem = chosen[0];
   const select = items => {
-    setChosen(items); setPoints([]); setTargets([]); setPickedPoint([]); setPickedTarget([]); setDetailError(null);
+    setChosen(items); setPoints([]); setTargets([]); setPickedPoint([]); setPickedTarget([]); setPointError(null); setTargetError(null);
     if (items[0]) loadDetail(items[0].id);
-    else {details.current.clear(); setDetailLoading(false);}
+    else {details.current.clear(); clearDetailState();}
   };
   // A write runs alone, names the selection it was started for and reloads that selection's
   // details only if it is still selected when the write ends.
@@ -123,7 +116,7 @@ export default function EFSFileSystems({region, request, onPending}) {
   }, t('Mount target created', 'マウントターゲットを作成しました'));
   const remove = target => run(async signal => {
     await call('DELETE', target.route, {}, signal);
-    if (target.kind === 'fileSystem') {setChosen([]); setPoints([]); setTargets([]); details.current.clear();}
+    if (target.kind === 'fileSystem') {setChosen([]); setPoints([]); setTargets([]); details.current.clear(); clearDetailState();}
     if (target.kind === 'accessPoint') setPickedPoint([]);
     if (target.kind === 'mountTarget') setPickedTarget([]);
   }, t('Deleted', '削除しました'));
@@ -152,8 +145,8 @@ export default function EFSFileSystems({region, request, onPending}) {
           {id: 'mount', header: t('Mount targets', 'マウントターゲット'), cell: item => item.mountTargets, minWidth: 120},
           {id: 'zone', header: t('One Zone', '1 ゾーン'), cell: item => item.zone || '-', minWidth: 120}]}/>
       {fileSystem && <SpaceBetween size="m">
-        {detailError && <Alert type="error" header={t('Details could not be loaded', '詳細を読み込めませんでした')}>{detailError}</Alert>}
-        <Table items={points} loading={detailLoading} selectionType="single" selectedItems={pickedPoint} trackBy="id" isItemDisabled={() => writing}
+        {pointError && <Alert type="error" header={t('Access points could not be listed', 'アクセスポイントを一覧できませんでした')}>{pointError}</Alert>}
+        <Table items={points} loading={pointsLoading} selectionType="single" selectedItems={pickedPoint} trackBy="id" isItemDisabled={() => writing}
           onSelectionChange={({detail}) => setPickedPoint(detail.selectedItems)}
           header={<Header variant="h3" counter={'(' + points.length + ')'} actions={<Button disabled={writing || !pickedPoint[0]}
             onClick={() => setConfirm({kind: 'accessPoint', id: pickedPoint[0].id, route: '/access-points/' + pickedPoint[0].id})}>{t('Delete', '削除')}</Button>}>{t('Access points of ', 'アクセスポイント: ') + fileSystem.id}</Header>}
@@ -169,7 +162,8 @@ export default function EFSFileSystems({region, request, onPending}) {
           <FormField label={t('GID', 'GID')}><Input value={gid} disabled={writing} onChange={({detail}) => setGid(detail.value)}/></FormField>
           <Box margin={{top: 'l'}}><Button disabled={writing} onClick={() => createAccessPoint(fileSystem.id)}>{t('Create access point', 'アクセスポイントを作成')}</Button></Box>
         </SpaceBetween>
-        <Table items={targets} loading={detailLoading} selectionType="single" selectedItems={pickedTarget} trackBy="id" isItemDisabled={() => writing}
+        {targetError && <Alert type="error" header={t('Mount targets could not be listed', 'マウントターゲットを一覧できませんでした')}>{targetError}</Alert>}
+        <Table items={targets} loading={targetsLoading} selectionType="single" selectedItems={pickedTarget} trackBy="id" isItemDisabled={() => writing}
           onSelectionChange={({detail}) => setPickedTarget(detail.selectedItems)}
           header={<Header variant="h3" counter={'(' + targets.length + ')'} actions={<Button disabled={writing || !pickedTarget[0]}
             onClick={() => setConfirm({kind: 'mountTarget', id: pickedTarget[0].id, route: '/mount-targets/' + pickedTarget[0].id})}>{t('Delete', '削除')}</Button>}>{t('Mount targets of ', 'マウントターゲット: ') + fileSystem.id}</Header>}
