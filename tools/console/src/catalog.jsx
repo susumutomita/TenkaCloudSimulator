@@ -16,6 +16,7 @@ import BackupRecovery from './backup-recovery.jsx';
 import ControlTower from './control-tower.jsx';
 import HealthEvents from './health-events.jsx';
 import TrustedAdvisor from './trusted-advisor.jsx';
+import ComputeOptimizer from './compute-optimizer.jsx';
 import ManagedBlockchainFabric from './managedblockchain-fabric.jsx';
 import {fabricOperations} from './managedblockchain-fabric.mjs';
 import SimpleWorkflow from './swf-workflows.jsx';
@@ -989,6 +990,8 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
     <TrustedAdvisor key="trustedadvisor" request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> :
     service.model==='socialmessaging' && socialOperations.every(op=>service.operations.includes(op)) ?
     <SocialMessaging key={region} region={region} request={request}/> :
+    service.model==='compute-optimizer' && ['GetEnrollmentStatus','UpdateEnrollmentStatus','GetEC2InstanceRecommendations'].every(op=>service.operations.includes(op)) ?
+    <ComputeOptimizer key={region} region={region} request={request}/> :
     service.model==='swf' && swfOperations.every(op=>service.operations.includes(op)) ?
     <SimpleWorkflow key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> :
     lwPanel(service) ?

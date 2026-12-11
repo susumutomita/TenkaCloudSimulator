@@ -119,6 +119,7 @@ export const AWS_NAVIGATION_COVERAGE = Object.freeze([
   // https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/Investigations-GetStarted-Group.html
   product('cloudwatch', 'Amazon CloudWatch', 'management', route('cloudwatch'), route('logs'),
     model('aiops', 'ListInvestigationGroups')),
+  product('compute-optimizer', 'AWS Compute Optimizer', 'management', model('compute-optimizer', 'GetEC2InstanceRecommendations', 'catalog-panel')),
   product('config', 'AWS Config', 'management', model('config', 'ListStoredQueries')),
   // https://docs.aws.amazon.com/controltower/latest/userguide/what-is-control-tower.html
   product('controltower', 'AWS Control Tower', 'management', model('controltower', 'ListEnabledControls', 'catalog-panel'),

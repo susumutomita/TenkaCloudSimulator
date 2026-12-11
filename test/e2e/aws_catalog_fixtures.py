@@ -158,7 +158,8 @@ def main(selected=None):
     controls = [f for f in fixtures if f.stem in ('controltower', 'controlcatalog')]
     health = [f for f in fixtures if f.stem == 'health']
     advisor = [f for f in fixtures if f.stem == 'trustedadvisor']
-    own = [f for f in fixtures if f not in borrowed and f not in metered and f not in savings and f not in wizard and f not in controls and f not in health and f not in advisor]
+    optimizer = [f for f in fixtures if f.stem == 'compute-optimizer']
+    own = [f for f in fixtures if f not in borrowed and f not in metered and f not in savings and f not in wizard and f not in controls and f not in health and f not in advisor and f not in optimizer]
     if metered:
         from cost_explorer import FLAGS
         for fixture in metered:
@@ -186,6 +187,10 @@ def main(selected=None):
         from trusted_advisor import data_flags
         with data_flags() as flags:
             run_group(advisor, flags)
+    if optimizer:
+        from compute_optimizer import recommendations_flags
+        with recommendations_flags() as flags:
+            run_group(optimizer, flags)
     bedrock = [p for p in own if p.stem == 'bedrock']
     for group in ([p for p in own if p not in bedrock], borrowed):
         if group:

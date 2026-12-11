@@ -61,6 +61,8 @@ type Config struct {
 	HealthEvents *HealthEventsCatalog
 	// TrustedAdvisor holds the operator-supplied synthetic checks, recommendations and resources. nil means none.
 	TrustedAdvisor *TrustedAdvisorData
+	// ComputeOptimizer holds the operator-supplied synthetic recommendations. nil means none.
+	ComputeOptimizer *ComputeOptimizerFixture
 	// DeliverCURReport writes the native S3 usage report in the definition transaction.
 	DeliverCURReport    func(context.Context, *sql.Tx, CURDelivery) error
 	BudgetActionTargets func(context.Context, *sql.Tx, string, string, string) (BudgetTargetIdentity, error)
@@ -337,6 +339,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == "trustedadvisor" {
 			if err := e.initTrustedAdvisor(); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == coModel {
+			if err := e.initComputeOptimizer(); err != nil {
 				return nil, err
 			}
 		}
@@ -1189,6 +1196,10 @@ func (b *binding) status(code, kind string) int {
 	}
 	if code == "AccessDeniedException" && accessDeniedIsBadRequest(b.spec.Model) {
 		return http.StatusBadRequest
+	}
+	// The Compute Optimizer API reference documents OptInRequiredException as HTTP 403.
+	if b.spec.Model == coModel && code == "OptInRequiredException" {
+		return http.StatusForbidden
 	}
 	// The Cloud Control API documents this named exception as HTTP 500.
 	if b.spec.Model == "cloudcontrol" && code == "ConcurrentModificationException" {

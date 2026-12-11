@@ -44,6 +44,8 @@ AWS Health は、イベント・イベントタイプ・影響を受けるエン
 
 AWS Trusted Advisor のチェック、推奨事項、リソースの検出結果は AWS が実アカウントから作るデータで、公式 API に作成操作がないため、本体は何も持たない。オペレーターが `--trustedadvisor-data-file` で渡す合成データの JSON だけを起動時に厳密に検証して読み込み（不正なファイルは起動を止める）、シミュレーターはどのリソースも検査せず、チェックも実行しない。保存するのは呼び出し側が書く状態、すなわち優先推奨事項のライフサイクル（ユーザーガイドのコンソール操作に沿った遷移だけを許す）と標準推奨事項のリソース除外だけで、チームごとの SQLite に保存して再起動後も保つ。状態は API リファレンスの記述どおりグローバルで、エンドポイントのある 6 リージョンで共有し、他のリージョンの署名は拒否する。組織向けの 5 操作は HTTP 501 のままとする。[仕様](../aws-trusted-advisor.md)
 
+AWS Compute Optimizer は、リージョンごとの登録状態（オプトイン）だけをチームごとの SQLite に保存する。推奨事項は AWS が CloudWatch メトリクスを分析した結果であり、公式 API には利用率データを投入する操作も推奨事項を作成する操作もないため、本体は分析を行わず、ローカルの EC2 や CloudWatch の状態も読まない。オペレーターが `--compute-optimizer-recommendations-file` で渡す合成データの JSON（出所の記載が必須）だけを起動時に厳密に検証して読み込み、件数・出所・SHA-256 を起動時に出力する。公式モデル 28 操作のうち `GetEnrollmentStatus`、`UpdateEnrollmentStatus`、`GetEC2InstanceRecommendations` の 3 操作を提供し、残りは HTTP 501 を返す。推奨事項はリージョンがオプトイン済みのときだけ返し、利用率は各メトリクスのサンプルの最大値（Maximum）として返す。認可は `compute-optimizer:<操作名>` をリソース `*` で評価し、登録状態の確認より前に行う。詳細は [docs/aws-compute-optimizer.md](../aws-compute-optimizer.md)。
+
 Amazon Managed Blockchain は、Hyperledger Fabric のネットワーク、最初のメンバー、ピアノードのコントロールプレーンだけをチームごとの SQLite に保存する。台帳・ピア・認証局は動作しないためトランザクションは存在せず、台帳照会を担う別サービスは実装しない。メンバー追加、提案、投票、招待は（同一アカウントでの自己招待・自己投票も可能だが）今回の範囲外として 501 を返し、最後のメンバーの削除がネットワークの削除を兼ねる。[仕様と制限](../aws-managed-blockchain.md)
 
 Amazon Simple Workflow Service は、ドメイン、ワークフロー／アクティビティタイプ、実行、履歴イベント、決定タスクとアクティビティタスクをチームごとの SQLite にリージョン別に保存する。デシジョン（ScheduleActivityTask、RecordMarker、実行の完了・失敗・キャンセル）のみ実行し、それ以外の決定は全体を ValidationException で拒否する。バックグラウンドワーカーは持たず、タイムアウトと保持期間は次に読み書きされた時点の注入時計で確定する。ポーリングは接続を保持せず即座に空の結果を返す。[操作と制限](../aws-swf.md)

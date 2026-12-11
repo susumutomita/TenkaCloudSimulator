@@ -251,6 +251,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	catalogConfig.ControlCatalog = options.ControlCatalog
 	catalogConfig.HealthEvents = options.HealthEvents
 	catalogConfig.TrustedAdvisor = options.TrustedAdvisor
+	catalogConfig.ComputeOptimizer = options.ComputeOptimizer
 	if options.RDSPrivatePostgresTopology {
 		catalogConfig.ValidateRDSPrivatePostgres = aws.ValidateRDSPrivatePostgresTopology
 	}
