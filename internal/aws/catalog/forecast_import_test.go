@@ -3,6 +3,7 @@ package catalog
 import (
 	"context"
 	"database/sql"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -356,7 +357,9 @@ func TestForecastImportJobsListFilterPageTagAndDelete(t *testing.T) {
 	expect(t, h.fc("ListDatasetImportJobs", map[string]any{"Filters": filter("Status", "DONE", "IS")}), 400, "InvalidInputException")
 	expect(t, h.fc("ListDatasetImportJobs", map[string]any{"Filters": filter("Name", "x", "IS")}), 400, "InvalidInputException")
 	expect(t, h.fc("ListDatasetImportJobs", map[string]any{"NextToken": "bogus"}), 400, "InvalidNextTokenException")
-	expect(t, h.fc("ListDatasetImportJobs", map[string]any{"NextToken": "Zm9yZWNhc3QtaW1wb3J0OjA"}), 400, "InvalidNextTokenException")
+	// A token in the issued format but with sequence 0 was never issued.
+	zero := base64.RawURLEncoding.EncodeToString([]byte("forecast-import:" + fmt.Sprint(0)))
+	expect(t, h.fc("ListDatasetImportJobs", map[string]any{"NextToken": zero}), 400, "InvalidNextTokenException")
 	// Tags of an import job travel with it and the generic tag operations reach it.
 	job0 := "arn:aws:forecast:us-east-1:000000000000:dataset-import-job/sales/job0"
 	if tags := tagsOf(t, h.fc("ListTagsForResource", map[string]any{"ResourceArn": job0}), "Tags", "Key"); tags["n"] != "0" {
