@@ -55098,6 +55098,243 @@
           "expect_invariant": "PassRoleRequired"
         }
       ]
+    },
+    {
+      "id": "SMSLocalSink",
+      "model": "formal/SMSLocalSink.tla",
+      "config": "formal/SMSLocalSink.cfg",
+      "bounds": "One Region, two sender IDs of two countries, one pool, three destination simulator numbers and one other number, a sink bound of one message, the feedback record of the first message, a three-step clock with a one-step feedback hour, and for every write an allow, explicit deny, implicit deny or storage fault.",
+      "properties": [
+        "TypeOK",
+        "RefusedWriteFrame",
+        "MembersAreSenders",
+        "PoolNeverEmpty",
+        "NoMembersWithoutPool",
+        "SinkOnlySimulatorNumbers",
+        "DocumentedOutcome",
+        "SenderOfDestinationCountry",
+        "SinkBound",
+        "FeedbackOnlyWhenRequested",
+        "FeedbackFailsAtTheHour",
+        "FeedbackPendingBeforeTheHour",
+        "ExplicitFeedbackKept"
+      ],
+      "limits": "The finite model checks that refused, denied and failed writes change nothing, that pool members are existing sender IDs and a pool is never empty, that the sink holds only documented simulator destinations with their documented outcome and a sender ID of the destination's country within its bound, and that a feedback record fails exactly at the hour unless a status was put. It abstracts the HTTP wire, SQLite, client tokens, tags, pagination, quotas other than the sink bound, Region isolation and the console, which are exercised by native tests and SDK clients. It is not a proof of the Go code.",
+      "source_scope": [
+        "internal/aws/catalog/sms_voice.go",
+        "internal/aws/catalog/sms_voice_send.go",
+        "internal/aws/catalog/sms_voice_test.go",
+        "internal/aws/catalog/services_integration.go",
+        "internal/aws/catalog/services_integration_test.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/securityir.go",
+        "internal/aws/catalog/openapi_test.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/pinpoint-sms-voice-v2.json",
+        "internal/server/sms_sink.go",
+        "internal/server/sms_sink_test.go",
+        "internal/server/server.go",
+        "test/e2e/catalog_fixtures/pinpoint-sms-voice-v2.json",
+        "test/e2e/sms_messaging.py",
+        "tools/console/src/sms-messaging.jsx",
+        "tools/console/src/sms-messaging.mjs",
+        "tools/console/test/sms-messaging.test.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json",
+        "formal/SMSLocalSink.tla",
+        "formal/SMSLocalSink.cfg"
+      ],
+      "mutants": [
+        {
+          "id": "AcceptExplicitDeny",
+          "edits": [
+            {
+              "old": "LET ok == g=\"allow\" /\\ guard",
+              "new": "LET ok == g \\in {\"allow\",\"deny\"} /\\ guard",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedWriteFrame"
+        },
+        {
+          "id": "AcceptImplicitDeny",
+          "edits": [
+            {
+              "old": "LET ok == g=\"allow\" /\\ guard",
+              "new": "LET ok == g \\in {\"allow\",\"implicit\"} /\\ guard",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedWriteFrame"
+        },
+        {
+          "id": "CommitAfterStorageFault",
+          "edits": [
+            {
+              "old": "LET ok == g=\"allow\" /\\ guard",
+              "new": "LET ok == g \\in {\"allow\",\"fault\"} /\\ guard",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedWriteFrame"
+        },
+        {
+          "id": "ApplyRefusedRequest",
+          "edits": [
+            {
+              "old": "LET ok == g=\"allow\" /\\ guard",
+              "new": "LET ok == g=\"allow\" /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedWriteFrame"
+        },
+        {
+          "id": "ReleasePoolMember",
+          "edits": [
+            {
+              "old": "s \\in senders /\\ s \\notin members, senders \\ {s}",
+              "new": "s \\in senders /\\ TRUE, senders \\ {s}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "MembersAreSenders"
+        },
+        {
+          "id": "DisassociateLastIdentity",
+          "edits": [
+            {
+              "old": "Cardinality(members) > 1",
+              "new": "Cardinality(members) > 0",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PoolNeverEmpty"
+        },
+        {
+          "id": "DeletePoolKeepsMembers",
+          "edits": [
+            {
+              "old": "senders,FALSE,{},sink",
+              "new": "senders,FALSE,members,sink",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoMembersWithoutPool"
+        },
+        {
+          "id": "AcceptRealNumber",
+          "edits": [
+            {
+              "old": "guard /\\ Dest[dst].sim /\\",
+              "new": "guard /\\ TRUE /\\",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SinkOnlySimulatorNumbers"
+        },
+        {
+          "id": "StoreSuccessForFailureNumber",
+          "edits": [
+            {
+              "old": "ok |-> Dest[dst].ok]",
+              "new": "ok |-> TRUE]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DocumentedOutcome"
+        },
+        {
+          "id": "SendAcrossCountries",
+          "edits": [
+            {
+              "old": "s \\in senders /\\ Country[s]=Dest[dst].c, s,dst",
+              "new": "s \\in senders /\\ TRUE, s,dst",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SenderOfDestinationCountry"
+        },
+        {
+          "id": "PoolPicksAnyMember",
+          "edits": [
+            {
+              "old": "{s \\in members : Country[s]=Dest[dst].c}",
+              "new": "{s \\in members : TRUE}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SenderOfDestinationCountry"
+        },
+        {
+          "id": "UnboundedSink",
+          "edits": [
+            {
+              "old": "Cardinality(sink) < MaxMessages,",
+              "new": "Cardinality(sink) < MaxMessages + 1,",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SinkBound"
+        },
+        {
+          "id": "FeedbackWithoutRequest",
+          "edits": [
+            {
+              "old": "sink # {} /\\ fb # \"none\"",
+              "new": "sink # {} /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FeedbackOnlyWhenRequested"
+        },
+        {
+          "id": "NeverFailFeedback",
+          "edits": [
+            {
+              "old": "ELSE IF clock >= fbAt + Hour THEN \"FAILED\"",
+              "new": "ELSE IF FALSE THEN \"FAILED\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FeedbackFailsAtTheHour"
+        },
+        {
+          "id": "FailFeedbackEarly",
+          "edits": [
+            {
+              "old": "ELSE IF clock >= fbAt + Hour THEN \"FAILED\"",
+              "new": "ELSE IF clock >= fbAt THEN \"FAILED\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FeedbackPendingBeforeTheHour"
+        },
+        {
+          "id": "OverwriteExplicitFeedback",
+          "edits": [
+            {
+              "old": "ELSE IF fb # \"unset\" THEN fb",
+              "new": "ELSE IF fb # \"unset\" THEN \"FAILED\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExplicitFeedbackKept"
+        },
+        {
+          "id": "ClockLeavesItsBound",
+          "edits": [
+            {
+              "old": "clock < MaxClock /\\ clock'=clock+1",
+              "new": "clock < MaxClock + 1 /\\ clock'=clock+1",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        }
+      ]
     }
   ]
 }

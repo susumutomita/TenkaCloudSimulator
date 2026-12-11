@@ -390,27 +390,41 @@ var smsVoice = &Service{
 	Resources: []*Resource{
 		{Kind: "configurationSet", Shape: "ConfigurationSetInformation", ID: "name",
 			ARN:       "arn:{partition}:sms-voice:{region}:{account}:configuration-set/{name}",
-			ARNMember: "ConfigurationSetArn", NameMember: "ConfigurationSetName", Unique: true, Limit: 25,
+			ARNMember: "ConfigurationSetArn", NameMember: "ConfigurationSetName", Unique: true, Limit: 25, TagOnCreate: "TagResource",
 			Generate: map[string]any{"CreatedTimestamp": "$now", "EventDestinations": []any{}, "DefaultMessageFeedbackEnabled": false}},
 		{Kind: "optOutList", Shape: "OptOutListInformation", ID: "name",
 			ARN:       "arn:{partition}:sms-voice:{region}:{account}:opt-out-list/{name}",
-			ARNMember: "OptOutListArn", NameMember: "OptOutListName", Unique: true, Limit: 25,
+			ARNMember: "OptOutListArn", NameMember: "OptOutListName", Unique: true, Limit: 25, TagOnCreate: "TagResource",
 			Generate: map[string]any{"CreatedTimestamp": "$now"}},
 	},
 	Ops: []Op{
-		{Name: "CreateConfigurationSet", Kind: Create, Resource: "configurationSet"},
+		{Name: "CreateConfigurationSet", Kind: Create, Resource: "configurationSet", Check: smsTagRule},
 		{Name: "DescribeConfigurationSets", Kind: List, Resource: "configurationSet", Names: "ConfigurationSetNames"},
 		{Name: "DeleteConfigurationSet", Kind: Delete, Resource: "configurationSet", Lookup: "ConfigurationSetName"},
 		{Name: "CreateOptOutList", Kind: Create, Resource: "optOutList", Check: smsOptOutListName},
 		{Name: "DescribeOptOutLists", Kind: List, Resource: "optOutList", Names: "OptOutListNames"},
 		{Name: "DeleteOptOutList", Kind: Delete, Resource: "optOutList", Lookup: "OptOutListName"},
-		{Name: "TagResource", Kind: Tag, Lookup: "ResourceArn"},
+		{Name: "TagResource", Kind: Tag, Lookup: "ResourceArn", Check: smsTagRule},
 		{Name: "UntagResource", Kind: Untag, Lookup: "ResourceArn"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "ResourceArn"},
+		{Name: "RequestSenderId", Kind: Native, Handle: smsRequestSenderID, Check: smsRequestSenderCheck},
+		{Name: "DescribeSenderIds", Kind: Native, Handle: smsDescribeSenderIDs, Check: smsDescribeCheck},
+		{Name: "ReleaseSenderId", Kind: Native, Handle: smsReleaseSenderID},
+		{Name: "CreatePool", Kind: Native, Handle: smsCreatePool, Check: smsCreatePoolCheck},
+		{Name: "DescribePools", Kind: Native, Handle: smsDescribePools, Check: smsDescribeCheck},
+		{Name: "DeletePool", Kind: Native, Handle: smsDeletePool},
+		{Name: "AssociateOriginationIdentity", Kind: Native, Handle: smsAssociate},
+		{Name: "DisassociateOriginationIdentity", Kind: Native, Handle: smsDisassociate},
+		{Name: "ListPoolOriginationIdentities", Kind: Native, Handle: smsListPoolIdentities, Check: smsListPoolIdentitiesCheck},
+		{Name: "SendTextMessage", Kind: Native, Handle: smsSendTextMessage, Check: smsSendCheck},
+		{Name: "PutMessageFeedback", Kind: Native, Handle: smsPutMessageFeedback},
 	},
 	Bounds: []string{
-		"Configuration sets and opt-out lists are configuration metadata: no text, voice or media message is sent, no phone number, sender ID, pool or registration is requested, and SendTextMessage and the other sending APIs return UnknownOperationException with HTTP 501.",
-		"Event destinations, default sender settings, opted-out numbers, protect configurations and spend limits are not implemented. The account's Default opt-out list is not pre-created and its name is reserved. Describe filters and the Owner member are refused.",
+		"Sender IDs, pools of sender IDs, configuration sets and opt-out lists are stored locally. No phone number, registration, verified destination number, keyword, protect configuration, event destination, opted-out number, spend limit or resource policy exists; RequestPhoneNumber, UpdatePool, UpdateSenderId, SendVoiceMessage, SendMediaMessage and every other unbound operation return UnknownOperationException with HTTP 501.",
+		"RequestSenderId accepts the 22 countries that have a documented destination simulator phone number and plain sender ID support (AT, CH, CZ, DE, DK, EE, FI, FR, HK, IL, IT, JE, LU, MX, NL, NO, PK, PL, PT, RO, SE, SG). It answers ValidationException with Reason SENDER_ID_NOT_SUPPORTED for BE, BR, CA, CL, HU, TW and US, SENDER_ID_REQUIRES_REGISTRATION for AU, ES, GB and IN, and ValidationException without a Reason for every other country. A sender ID needs a letter, cannot start or end with a hyphen, and is alphanumeric only for France. A Singapore sender ID is recorded as sent, although AWS changes an unregistered one to LIKELY-SCAM. MonthlyLeasingPrice is always \"0.00\" and Registered is always false; MessageTypes is stored as sent, and AWS's default for an omitted list is not documented. DeletionProtectionEnabled true is refused for sender IDs and pools because the update operations are not implemented.",
+		"A pool is created ACTIVE from one existing sender ID that supports the pool's MessageType (otherwise ConflictException MESSAGE_TYPE_MISMATCH) and reports OptOutListName Default, TwoWayEnabled, SelfManagedOptOutsEnabled and SharedRoutesEnabled false. A phone number identity answers ResourceNotFoundException. ReleaseSenderId of a pool member answers ConflictException SENDER_ID_ASSOCIATED_TO_POOL; disassociating the last identity of a pool answers ConflictException; DeletePool removes the pool and its associations and reports DELETING. Documented quotas per Region: 200 sender IDs, 25 pools, 100 origination identities per pool, each refused with ServiceQuotaExceededException. Describe filters and Owner are refused; a page holds MaxResults or the simulator's 100 items.",
+		"SendTextMessage sends nothing outside the simulator. DestinationPhoneNumber must be one of the 66 destination simulator phone numbers of the AWS user guide (the random-outcome United States number is refused), OriginationIdentity is required and names a sender ID of the destination's country or a pool, whose first associated sender ID of that country is used (none: ConflictException NO_ORIGINATION_IDENTITIES_FOUND). The message is stored in the Region's local sink with the documented outcome of its number, SUCCESS or FAILURE; no TEXT_* event is produced and no opt-out, sandbox, price, throughput or message-type check is made. Keyword, MaxPrice, TimeToLive, Context, DestinationCountryParameters, ProtectConfigurationId and DryRun true are refused with ValidationException. A named configuration set must exist and is recorded.",
+		"A message sent with MessageFeedbackEnabled true has a feedback record: PENDING until PutMessageFeedback sets RECEIVED or FAILED, and FAILED once one hour has passed without a status, evaluated when it is read. PutMessageFeedback answers ResourceNotFoundException for an unknown message and for one sent without feedback, and accepts a later status at any time. The sink holds at most 100 messages per Region (the simulator's bound; a further send answers ServiceQuotaExceededException) until the team operator deletes them at /_simulator/v1/sms/sink/<region>/messages, the only place records are read: the service has no operation that returns a message. AccessDeniedException is HTTP 400, as the API reference states. RequestSenderId, CreatePool, CreateConfigurationSet and CreateOptOutList with Tags also check sms-voice:TagResource on the new resource, as the service authorization reference lists. Tag keys starting with aws: in any letter case and NUL in tag keys or values are refused with ValidationException FIELD_VALIDATION_FAILED on those operations and TagResource; UntagResource still removes such keys. Client tokens replay the original result for 24 hours and answer ConflictException for a different request.",
 	},
 }
 
@@ -420,7 +434,7 @@ func smsOptOutListName(input map[string]any) error {
 	if input["OptOutListName"] == "Default" {
 		return Failure("ValidationException", "The Default opt-out list is reserved and not modeled by the simulator.")
 	}
-	return nil
+	return smsTagRule(input)
 }
 
 var sesV2 = &Service{

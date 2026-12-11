@@ -127,7 +127,7 @@ func TestIntegrationServicesRefuseUnsupportedConfiguration(t *testing.T) {
 
 	expect(t, h.json1("pinpoint-sms-voice-v2", "CreateOptOutList", map[string]any{"OptOutListName": "Default"}), 400, "ValidationException")
 	expect(t, h.json1("pinpoint-sms-voice-v2", "CreateOptOutList", map[string]any{"OptOutListName": "marketing"}), 200, "")
-	expect(t, h.json1("pinpoint-sms-voice-v2", "SendTextMessage", map[string]any{"DestinationPhoneNumber": "+15555550100"}), 501, "UnknownOperationException")
+	expect(t, h.json1("pinpoint-sms-voice-v2", "SendVoiceMessage", map[string]any{"DestinationPhoneNumber": "+15555550100"}), 501, "UnknownOperationException")
 
 	expect(t, h.rest("sesv2", "POST", "/v2/email/contact-lists", map[string]any{"ContactListName": "one"}), 200, "")
 	expect(t, h.rest("sesv2", "POST", "/v2/email/contact-lists", map[string]any{"ContactListName": "two"}), 400, "LimitExceededException")
