@@ -627,6 +627,37 @@ func TestOpenSearchSearchBoundsItsTermsAndClauses(t *testing.T) {
 	}
 }
 
+// One search returns at most 1 MiB of stored sources (a simulator bound,
+// checked from the stored lengths before any source is read), so a large
+// size cannot make one request read every document of a full index.
+func TestOpenSearchSearchReturnsAtMost1MiBOfSources(t *testing.T) {
+	h := newHarness(t, openSearch)
+	ep := h.osMovies()
+	value := strings.Repeat("x", 60000)
+	for i := 0; i < 18; i++ {
+		if r := h.osPut(ep, "films", fmt.Sprintf("d%02d", i), `{"genre":"`+value+`"}`); r.status != 201 {
+			t.Fatalf("put %d %s", r.status, r.raw)
+		}
+	}
+	// 17 sources of 60,012 bytes fit; 18 do not, whatever the query.
+	if total, ids := osHits(t, h.osSearch(ep, "films", `{"size":17}`)); total != "18" || len(ids) != 17 {
+		t.Fatalf("17 hits: %s %d", total, len(ids))
+	}
+	if total, ids := osHits(t, h.osSearch(ep, "films", `{"from":1,"size":9999}`)); total != "18" || len(ids) != 17 {
+		t.Fatalf("from 1: %s %d", total, len(ids))
+	}
+	for _, query := range []string{`{"size":18}`, `{"size":10000}`, `{"query":{"bool":{"filter":{"term":{"genre":"` + value + `"}}}},"size":100}`} {
+		r := h.osSearch(ep, "films", query)
+		if r.status != 400 || osType(r) != "illegal_argument_exception" || !strings.Contains(r.raw, "at most 1048576 bytes of _source") {
+			t.Fatalf("%.60s: %d %.300s", query, r.status, r.raw)
+		}
+	}
+	// A size that counts only (size 0) and a short page are not limited.
+	if total, ids := osHits(t, h.osSearch(ep, "films", `{"size":0}`)); total != "18" || len(ids) != 0 {
+		t.Fatalf("size 0: %s %d", total, len(ids))
+	}
+}
+
 // A document stores at most 1024 distinct terms (a simulator bound), counted
 // over its fields after analysis: repeated words count once.
 func TestOpenSearchDocumentsHoldAtMost1024DistinctTerms(t *testing.T) {
@@ -861,7 +892,7 @@ func TestOpenSearchIndexHoldsAtMost1024Documents(t *testing.T) {
 	ep := h.osMovies()
 	h.osIndex("movies", "other")
 	for i := 0; i < openSearchMaxDocuments; i++ {
-		inject(t, h.db, fmt.Sprintf(`INSERT INTO aws_opensearch_documents(ix,id,source,version) SELECT ix, 'd%04d', '{}', 1 FROM aws_opensearch_indexes WHERE name='films'`, i))
+		inject(t, h.db, fmt.Sprintf(`INSERT INTO aws_opensearch_documents(ix,id,source,version,bytes) SELECT ix, 'd%04d', '{}', 1, 2 FROM aws_opensearch_indexes WHERE name='films'`, i))
 	}
 	before := osRows(t, h.db)
 	r := h.osPut(ep, "films", "one-more", `{}`)

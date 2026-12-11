@@ -286,7 +286,7 @@ func (e *Engine) openSearchIndex(w http.ResponseWriter, r *http.Request, target 
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		version = 1
-		if err := tx.QueryRowContext(r.Context(), `INSERT INTO aws_opensearch_documents(ix,id,source,version) VALUES(?,?,?,1) RETURNING doc`, mapping.ix, id, string(raw)).Scan(&doc); err != nil {
+		if err := tx.QueryRowContext(r.Context(), `INSERT INTO aws_opensearch_documents(ix,id,source,version,bytes) VALUES(?,?,?,1,?) RETURNING doc`, mapping.ix, id, string(raw), len(raw)).Scan(&doc); err != nil {
 			return err
 		}
 	case err != nil:
@@ -300,7 +300,7 @@ func (e *Engine) openSearchIndex(w http.ResponseWriter, r *http.Request, target 
 			return err
 		}
 		version++
-		if _, err := tx.ExecContext(r.Context(), `UPDATE aws_opensearch_documents SET source=?, version=? WHERE doc=?`, string(raw), version, doc); err != nil {
+		if _, err := tx.ExecContext(r.Context(), `UPDATE aws_opensearch_documents SET source=?, version=?, bytes=? WHERE doc=?`, string(raw), version, len(raw), doc); err != nil {
 			return err
 		}
 	}
@@ -351,6 +351,10 @@ func (e *Engine) openSearchGet(w http.ResponseWriter, r *http.Request, target op
 	if !json.Valid([]byte(source)) {
 		return errors.New("invalid stored OpenSearch document")
 	}
+	// Release the single store connection before the response is written.
+	// The read is complete, so a failed rollback of this read-only
+	// transaction changes nothing the response says, as with the deferred one.
+	_ = tx.Rollback()
 	openSearchWrite(w, http.StatusOK, map[string]any{"_index": index, "_id": id, "_version": version, "found": true, "_source": json.RawMessage(source)})
 	return nil
 }
@@ -673,20 +677,21 @@ func (e *Engine) openSearchSearch(w http.ResponseWriter, r *http.Request, target
 		args = append(args, more...)
 	}
 	// One query evaluates the filters once and returns the keys of every
-	// matching document (at most openSearchMaxDocuments) in _id order; only
-	// the sources of the requested page are read afterwards.
-	rows, err := tx.QueryContext(r.Context(), `SELECT d.doc`+where+` ORDER BY d.id`, args...)
+	// matching document (at most openSearchMaxDocuments) in _id order with
+	// the length of its source; only the sources of the requested page are
+	// read afterwards, and at most openSearchMaxPageBytes of them.
+	rows, err := tx.QueryContext(r.Context(), `SELECT d.doc, d.bytes`+where+` ORDER BY d.id`, args...)
 	if err != nil {
 		return err
 	}
-	var matched []int64
+	var matched, lengths []int64
 	for rows.Next() {
-		var doc int64
-		if err := rows.Scan(&doc); err != nil {
+		var doc, length int64
+		if err := rows.Scan(&doc, &length); err != nil {
 			rows.Close()
 			return err
 		}
-		matched = append(matched, doc)
+		matched, lengths = append(matched, doc), append(lengths, length)
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
@@ -694,6 +699,13 @@ func (e *Engine) openSearchSearch(w http.ResponseWriter, r *http.Request, target
 	}
 	total := int64(len(matched))
 	hits := []any{}
+	var page int64
+	for i := from; i < total && i < from+size; i++ {
+		page += lengths[i]
+	}
+	if page > openSearchMaxPageBytes {
+		return openSearchRefuse(http.StatusBadRequest, "illegal_argument_exception", "The requested page holds %d bytes of _source; a search returns at most %d bytes of _source in the simulator. Ask for a smaller size and page with from.", page, openSearchMaxPageBytes)
+	}
 	for i := from; i < total && i < from+size; i++ {
 		var id, text string
 		if err := tx.QueryRowContext(r.Context(), `SELECT id, source FROM aws_opensearch_documents WHERE doc=?`, matched[i]).Scan(&id, &text); err != nil {
@@ -708,6 +720,11 @@ func (e *Engine) openSearchSearch(w http.ResponseWriter, r *http.Request, target
 	if len(hits) > 0 {
 		maxScore = score
 	}
+	// Release the single store connection before the page is encoded and
+	// written to a client that may read it slowly. The read is complete, so a
+	// failed rollback of this read-only transaction changes nothing the
+	// response says, as with the deferred one.
+	_ = tx.Rollback()
 	openSearchWrite(w, http.StatusOK, map[string]any{"timed_out": false, "hits": map[string]any{
 		"total": map[string]any{"value": total, "relation": "eq"}, "max_score": maxScore, "hits": hits}})
 	return nil

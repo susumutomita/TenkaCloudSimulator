@@ -21,6 +21,9 @@ import (
 // that names the earlier creation cannot reach it.
 //
 // Every index gets a key ix that is never used again (AUTOINCREMENT).
+// The source of a document is its last column, so reading the length or
+// version of every matching document never walks the overflow pages of the
+// sources.
 // Documents and their indexed terms (the whole value of a keyword field, the
 // words of a text field) are keyed by ix, so a search reads the terms and only
 // the page it returns. Removing an index row records its ix in
@@ -31,7 +34,7 @@ const openSearchSchema = `CREATE TABLE IF NOT EXISTS aws_opensearch_indexes(
 	ix INTEGER PRIMARY KEY AUTOINCREMENT, region TEXT NOT NULL, domain_seq INTEGER NOT NULL, name TEXT NOT NULL, mappings TEXT NOT NULL,
 	UNIQUE(region, domain_seq, name));
 CREATE TABLE IF NOT EXISTS aws_opensearch_documents(
-	doc INTEGER PRIMARY KEY, ix INTEGER NOT NULL, id TEXT NOT NULL, source TEXT NOT NULL, version INTEGER NOT NULL,
+	doc INTEGER PRIMARY KEY, ix INTEGER NOT NULL, id TEXT NOT NULL, version INTEGER NOT NULL, bytes INTEGER NOT NULL, source TEXT NOT NULL,
 	UNIQUE(ix, id));
 CREATE TABLE IF NOT EXISTS aws_opensearch_terms(
 	ix INTEGER NOT NULL, field TEXT NOT NULL, token TEXT NOT NULL, doc INTEGER NOT NULL,
@@ -173,7 +176,11 @@ const (
 	openSearchMaxClauses       = 1024
 	openSearchMaxQueryTerms    = 16
 	openSearchMaxDocumentTerms = 1024
-	openSearchPathPrefix       = "/_opensearch/"
+	// openSearchMaxPageBytes bounds the stored sources one search returns, so
+	// one response never reads more than this from the store (a simulator
+	// limit; OpenSearch has none).
+	openSearchMaxPageBytes = 1 << 20
+	openSearchPathPrefix   = "/_opensearch/"
 )
 
 // openSearchVersions are the OpenSearch engine versions the developer guide
