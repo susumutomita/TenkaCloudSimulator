@@ -422,8 +422,25 @@ type scArtifactInput struct {
 	bucket, key            string
 }
 
+// scPlainText refuses control characters other than tab, line feed and
+// carriage return in the named text members, where text enters the store.
+func scPlainText(input map[string]any, members ...string) error {
+	for _, member := range members {
+		text, _ := input[member].(string)
+		for _, r := range text {
+			if (r < 0x20 && r != '\t' && r != '\n' && r != '\r') || r == 0x7f {
+				return Failure("InvalidParametersException", member+" contains a control character.")
+			}
+		}
+	}
+	return nil
+}
+
 func (q *request) scArtifactInput(params map[string]any) (scArtifactInput, error) {
 	var in scArtifactInput
+	if err := scPlainText(params, "Name", "Description"); err != nil {
+		return in, err
+	}
 	if kind, sent := params["Type"]; sent && kind != "CLOUD_FORMATION_TEMPLATE" {
 		return in, Failure("InvalidParametersException", "Only provisioning artifacts of Type CLOUD_FORMATION_TEMPLATE are supported.")
 	}
@@ -522,6 +539,9 @@ func (q *request) scReplay(tx *sql.Tx, fp string) (string, string, bool, error) 
 }
 
 func (q *request) scCreateProduct() (map[string]any, error) {
+	if err := scPlainText(q.input, "Name", "Owner", "Description", "Distributor", "SupportDescription", "SupportEmail", "SupportUrl"); err != nil {
+		return nil, err
+	}
 	if kind := scString(q.input, "ProductType"); kind != "CLOUD_FORMATION_TEMPLATE" {
 		return nil, Failure("InvalidParametersException", "Only products of ProductType CLOUD_FORMATION_TEMPLATE are supported.")
 	}
@@ -673,6 +693,9 @@ func (q *request) scDescribeProduct() (map[string]any, error) {
 }
 
 func (q *request) scUpdateProduct() (map[string]any, error) {
+	if err := scPlainText(q.input, "Name", "Owner", "Description", "Distributor", "SupportDescription", "SupportEmail", "SupportUrl"); err != nil {
+		return nil, err
+	}
 	if _, sent := q.input["SourceConnection"]; sent {
 		return nil, Failure("InvalidParametersException", "SourceConnection is not supported: no external repository is reachable.")
 	}
@@ -982,6 +1005,9 @@ func (q *request) scListArtifacts() (map[string]any, error) {
 
 func (q *request) scUpdateArtifact() (map[string]any, error) {
 	product, id := scString(q.input, "ProductId"), scString(q.input, "ProvisioningArtifactId")
+	if err := scPlainText(q.input, "Name", "Description"); err != nil {
+		return nil, err
+	}
 	if name := scString(q.input, "Name"); scArtifactSpace.MatchString(name) {
 		return nil, Failure("InvalidParametersException", "Provisioning artifact names contain no spaces.")
 	}

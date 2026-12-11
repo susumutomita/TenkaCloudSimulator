@@ -246,11 +246,54 @@ func TestServiceCatalogRecordRetentionBound(t *testing.T) {
 	}
 	scWant(t, h.sc("DescribeRecord", map[string]any{"Id": "rec-old0000"}), 400, "ResourceNotFoundException")
 	h.scOK("DescribeRecord", map[string]any{"Id": "rec-old0001"})
-	// Records of live provisioned products are never pruned.
+	// Older records of a live provisioned product are removed like any other;
+	// the records it names as its last ones are kept.
 	inject(t, h.db, "UPDATE aws_sc_records SET pp_id=(SELECT id FROM aws_sc_provisioned) WHERE id LIKE 'rec-old%'")
-	scWant(t, h.scProvisionAs("alice", product, artifact, "web2"), 400, "InvalidParametersException")
-	if h.scCount("aws_sc_records") != scRecordsPerRegion || h.scCount("aws_sc_provisioned") != 1 {
-		t.Fatal("a refused provisioning changed state")
+	last := scText(t, h.scOK("DescribeProvisionedProduct", map[string]any{"Name": "web"}), "ProvisionedProductDetail", "LastRecordId")
+	if r := h.scProvisionAs("alice", product, artifact, "web2"); r.status != 200 {
+		t.Fatal(r.raw)
+	}
+	if n := h.scCount("aws_sc_records"); n != scRecordsPerRegion {
+		t.Fatalf("records %d", n)
+	}
+	h.scOK("DescribeRecord", map[string]any{"Id": last})
+}
+
+// Review finding: a caller allowed only servicecatalog:TerminateProvisionedProduct
+// whose stack deletion is refused adds a FAILED record per attempt. Repeating
+// that past the record bound must not lock the Region: the old attempts are
+// removed, and everyone can still provision and terminate.
+func TestServiceCatalogRepeatedFailedTerminationsCannotLockTheRegion(t *testing.T) {
+	h, fake := newSCHarness(t)
+	portfolio, product, artifact := h.scSetup("alice")
+	h.scOK("AssociatePrincipalWithPortfolio", map[string]any{"PortfolioId": portfolio, "PrincipalARN": "arn:aws:iam::000000000000:role/bob", "PrincipalType": "IAM"})
+	if r := h.scProvisionAs("alice", product, artifact, "web"); r.status != 200 {
+		t.Fatal(r.raw)
+	}
+	fake.deleteErr = &StackFailure{Code: "AccessDenied", Message: "Identity policy does not allow cloudformation:DeleteStack."}
+	for i := 0; i < scRecordsPerRegion+5; i++ {
+		r := h.scAs("us-east-1", "mallory", "TerminateProvisionedProduct", map[string]any{"ProvisionedProductName": "web", "TerminateToken": fmt.Sprintf("t%d", i)})
+		if r.status != 200 || scText(t, r.body, "RecordDetail", "Status") != "FAILED" {
+			t.Fatalf("attempt %d: %d %s", i, r.status, r.raw)
+		}
+	}
+	if n := h.scCount("aws_sc_records"); n != scRecordsPerRegion {
+		t.Fatalf("records %d", n)
+	}
+	fake.deleteErr = nil
+	// Another principal provisions; the administrator terminates both, and after a restart too.
+	if r := h.scProvisionAs("bob", product, artifact, "other"); r.status != 200 || scText(t, r.body, "RecordDetail", "Status") != "SUCCEEDED" {
+		t.Fatalf("provision after the bound: %d %s", r.status, r.raw)
+	}
+	engine, err := New(h.db, h.engine.cfg, []*Service{serviceCatalog})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.engine = engine
+	for _, name := range []string{"web", "other"} {
+		if r := h.scOK("TerminateProvisionedProduct", map[string]any{"ProvisionedProductName": name, "TerminateToken": "end"}); scText(t, r, "RecordDetail", "Status") != "SUCCEEDED" {
+			t.Fatalf("terminate %s after the bound: %v", name, r)
+		}
 	}
 }
 

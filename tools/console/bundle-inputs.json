@@ -37538,12 +37538,12 @@
       "format": "esm"
     },
     "src/service-catalog.mjs": {
-      "bytes": 4870,
+      "bytes": 5243,
       "imports": [],
       "format": "esm"
     },
     "src/service-catalog.jsx": {
-      "bytes": 10870,
+      "bytes": 10997,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -46555,10 +46555,10 @@
           "bytesInOutput": 1376
         },
         "src/service-catalog.jsx": {
-          "bytesInOutput": 8250
+          "bytesInOutput": 8313
         },
         "src/service-catalog.mjs": {
-          "bytesInOutput": 2719
+          "bytesInOutput": 2866
         },
         "src/savings-plans.jsx": {
           "bytesInOutput": 7372
@@ -46948,7 +46948,7 @@
           "bytesInOutput": 10103
         }
       },
-      "bytes": 3668854
+      "bytes": 3669064
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

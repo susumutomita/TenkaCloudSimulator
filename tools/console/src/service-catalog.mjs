@@ -94,3 +94,10 @@ export function recordSummary(detail) {
   const errors = (detail?.RecordErrors || []).map(e => (e.Code ? e.Code + ': ' : '') + (e.Description || ''));
   return {id: detail?.RecordId || '', status: detail?.Status || '', type: detail?.RecordType || '', errors};
 }
+
+// Runs every loader, each independent of the others, and returns the
+// messages of those that failed: one denied list does not leave the others empty.
+export async function loadAll(loaders) {
+  const results = await Promise.allSettled(loaders.map(load => load()));
+  return results.filter(r => r.status === 'rejected').map(r => r.reason?.message || String(r.reason));
+}

@@ -92,8 +92,8 @@ LaunchRequiresAccess == (pp # "none" /\ lastOp="provision") => access
 AvailableHasStack == pp="available" => stack="exists" /\ record="succeeded"
 \* A failed stack request leaves no stack behind.
 FailedProvisionNoStack == (lastOp="provision" /\ record="failed") => stack="none"
-\* A reservation left by a stopped process reads as ERROR and can be terminated.
-InterruptedReadsAsError == (pp="under" /\ ~busy) => Eff="error"
+\* A reservation left by a stopped process reads as ERROR and can always be terminated.
+InterruptedCanTerminate == (pp="under" /\ ~busy) => ENABLED (\E d, i, r \in BOOLEAN : Terminate(d, i, r))
 \* A successful termination that neither retains nor ignores removes the stack.
 TerminationRemovesStack == (lastOp="terminate" /\ record="succeeded" /\ ~retain /\ ~ignore) => ~leaked /\ pp="none"
 \* A failed termination keeps the provisioned product, in ERROR, with its stack.

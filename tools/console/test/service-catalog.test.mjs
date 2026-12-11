@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {afterPage, call, firstPager, grantBody, hasNext, move, pageInput, parameters, parseBody, productRow, provisionBody, provisionedRow, recordSummary, terminateBody, TOKEN, when} from '../src/service-catalog.mjs';
+import {afterPage, call, loadAll, firstPager, grantBody, hasNext, move, pageInput, parameters, parseBody, productRow, provisionBody, provisionedRow, recordSummary, terminateBody, TOKEN, when} from '../src/service-catalog.mjs';
 
 test('call sends the JSON 1.1 target and region, and handles empty and error bodies', async () => {
   const seen = [];
@@ -73,4 +73,14 @@ test('rows read epoch-second timestamps and tolerate missing members', () => {
   assert.deepEqual(provisionedRow({Id: 'pp-1', Name: 'web', Status: 'ERROR', StatusMessage: 'denied'}).message, 'denied');
   assert.deepEqual(recordSummary({RecordId: 'rec-1', Status: 'FAILED', RecordErrors: [{Code: 'AccessDenied', Description: 'no'}]}).errors, ['AccessDenied: no']);
   assert.deepEqual(recordSummary(undefined).errors, []);
+});
+
+test('loadAll runs every list and reports each failure without skipping the rest', async () => {
+  const loaded = [];
+  const failed = await loadAll([
+    async () => { throw Error('AccessDeniedException: SearchProductsAsAdmin'); },
+    async () => { loaded.push('provisioned'); }]);
+  assert.deepEqual(failed, ['AccessDeniedException: SearchProductsAsAdmin']);
+  assert.deepEqual(loaded, ['provisioned']);
+  assert.deepEqual(await loadAll([async () => {}, async () => {}]), []);
 });

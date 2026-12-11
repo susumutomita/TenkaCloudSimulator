@@ -3,7 +3,7 @@ package catalog
 import (
 	"database/sql"
 	"errors"
-	"path"
+	"regexp"
 	"strings"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
@@ -254,14 +254,31 @@ func (q *request) scCallerMatches(arn, kind string) bool {
 		prefix := "arn:aws:iam::" + q.e.cfg.Account + ":"
 		return arn == prefix+"user/"+name || arn == prefix+"role/"+name
 	case "IAM_PATTERN":
-		resource := strings.TrimPrefix(arn, "arn:aws:iam:::")
-		for _, candidate := range []string{"user/" + name, "role/" + name} {
-			if ok, err := path.Match(resource, candidate); err == nil && ok {
-				return true
-			}
-		}
+		pattern := scPrincipalPattern(strings.TrimPrefix(arn, "arn:aws:iam:::"))
+		return pattern.MatchString("user/"+name) || pattern.MatchString("role/"+name)
 	}
 	return false
+}
+
+// scPrincipalPattern compiles the resource part of an IAM_PATTERN principal
+// as AssociatePrincipalWithPortfolio documents it: "*" matches any run of
+// characters and "?" matches zero or one character; every other character,
+// brackets included, matches itself.
+func scPrincipalPattern(resource string) *regexp.Regexp {
+	var expression strings.Builder
+	expression.WriteString("^")
+	for _, r := range resource {
+		switch r {
+		case '*':
+			expression.WriteString(".*")
+		case '?':
+			expression.WriteString(".?")
+		default:
+			expression.WriteString(regexp.QuoteMeta(string(r)))
+		}
+	}
+	expression.WriteString("$")
+	return regexp.MustCompile(expression.String())
 }
 
 // scPaths lists the caller's launch paths to a product in association order.

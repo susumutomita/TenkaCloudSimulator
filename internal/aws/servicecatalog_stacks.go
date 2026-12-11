@@ -18,16 +18,15 @@ import (
 func ServiceCatalogStacks(stacks *StackStore) *catalog.ServiceCatalogStacks {
 	return &catalog.ServiceCatalogStacks{
 		Validate: func(body string) error {
-			_, err := validateStackTemplate(body)
-			return err
+			if _, err := validateStackTemplate(body); err != nil {
+				return err
+			}
+			return scRefuseInstance(body)
 		},
 		Create: func(ctx context.Context, region, name, body string, parameters, tags map[string]string, decide func(string, string) string) (string, error) {
-			if template, err := parseStackTemplate(body); err == nil {
-				for _, resource := range object(template["Resources"]) {
-					if stringValue(object(resource)["Type"]) == "AWS::EC2::Instance" {
-						return "", &catalog.StackFailure{Code: "ValidationError", Message: "Service Catalog provisioning does not support AWS::EC2::Instance resources in the simulator."}
-					}
-				}
+			// A version stored with DisableTemplateValidation reaches here unchecked.
+			if err := scRefuseInstance(body); err != nil {
+				return "", err
 			}
 			authorizeAction := scAuthorizer(decide)
 			authorize := func(resource string) error { return authorizeAction("cloudformation:CreateStack", resource) }
@@ -70,6 +69,23 @@ func ServiceCatalogStacks(stacks *StackStore) *catalog.ServiceCatalogStacks {
 			return scStackFailure(err)
 		},
 	}
+}
+
+// scRefuseInstance refuses a template that declares AWS::EC2::Instance: a
+// local instance completes after the request, so a provisioned product could
+// not report its outcome. A template that does not parse is left to the
+// compiler, which reports its own error.
+func scRefuseInstance(body string) error {
+	template, err := parseStackTemplate(body)
+	if err != nil {
+		return nil
+	}
+	for _, resource := range object(template["Resources"]) {
+		if stringValue(object(resource)["Type"]) == "AWS::EC2::Instance" {
+			return &catalog.StackFailure{Code: "ValidationError", Message: "Service Catalog provisioning does not support AWS::EC2::Instance resources in the simulator."}
+		}
+	}
+	return nil
 }
 
 func scAuthorizer(decide func(string, string) string) func(string, string) error {

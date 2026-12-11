@@ -263,3 +263,63 @@ func TestServiceCatalogEveryNativeOperationAuthorizesBeforeActing(t *testing.T) 
 	}
 	scWant(t, h.sc("DescribeProvisioningArtifact", map[string]any{"ProductId": product}), 400, "InvalidParametersException")
 }
+
+// Review findings: the delete guard counts principals as well as products,
+// the template limit is exactly 51,200 bytes, IAM_PATTERN follows the
+// documented wildcards, and control characters never enter stored text.
+func TestServiceCatalogReviewedEdges(t *testing.T) {
+	h, fake := newSCHarness(t)
+	portfolio, product, artifact := h.scSetup("alice")
+	h.scOK("DisassociateProductFromPortfolio", map[string]any{"PortfolioId": portfolio, "ProductId": product})
+	scWant(t, h.sc("DeletePortfolio", map[string]any{"Id": portfolio}), 400, "ResourceInUseException")
+
+	fake.objects["us-east-1/templates/limit.json"] = `{"Resources":{}}` + strings.Repeat(" ", scTemplateBytes-len(`{"Resources":{}}`))
+	fake.objects["us-east-1/templates/over.json"] = fake.objects["us-east-1/templates/limit.json"] + " "
+	at := func(key, token string) map[string]any {
+		return map[string]any{"ProductId": product, "IdempotencyToken": token, "Parameters": map[string]any{"Info": map[string]any{"LoadTemplateFromURL": "https://templates.s3.amazonaws.com/" + key}}}
+	}
+	h.scOK("CreateProvisioningArtifact", at("limit.json", "l1"))
+	scWant(t, h.sc("CreateProvisioningArtifact", at("over.json", "l2")), 400, "InvalidParametersException")
+
+	h.scOK("AssociateProductWithPortfolio", map[string]any{"PortfolioId": portfolio, "ProductId": product})
+	grants := func(pattern, principal string) bool {
+		h.scOK("AssociatePrincipalWithPortfolio", map[string]any{"PortfolioId": portfolio, "PrincipalARN": "arn:aws:iam:::" + pattern, "PrincipalType": "IAM_PATTERN"})
+		defer h.scOK("DisassociatePrincipalFromPortfolio", map[string]any{"PortfolioId": portfolio, "PrincipalARN": "arn:aws:iam:::" + pattern, "PrincipalType": "IAM_PATTERN"})
+		paths := scAt(t, h.scAs("us-east-1", principal, "ListLaunchPaths", map[string]any{"ProductId": product}).body, "LaunchPathSummaries").([]any)
+		return len(paths) == 1
+	}
+	for _, c := range []struct {
+		pattern, principal string
+		want               bool
+	}{
+		{"user/carol?", "carol", true},    // ? matches zero characters
+		{"user/carol?", "carolx", true},   // or one
+		{"user/carol?", "carolxy", false}, // but not two
+		{"role/ca*l", "carol", true},
+		{"role/c*", "c", true},
+		{"user/[c]arol", "carol", false}, // brackets are literal
+		{"user/c.rol", "carol", false},   // so is a dot
+		{"user/carol", "carolx", false},
+	} {
+		if got := grants(c.pattern, c.principal); got != c.want {
+			t.Errorf("%s for %s: granted=%v", c.pattern, c.principal, got)
+		}
+	}
+
+	for _, bad := range []map[string]any{{"Name": "a\x00b"}, {"Owner": "o\x1b"}, {"Description": "d\x7f"}} {
+		in := scProductInput("ok", "cc")
+		for k, v := range bad {
+			in[k] = v
+		}
+		scWant(t, h.sc("CreateProduct", in), 400, "InvalidParametersException")
+		update := map[string]any{"Id": product}
+		for k, v := range bad {
+			update[k] = v
+		}
+		scWant(t, h.sc("UpdateProduct", update), 400, "InvalidParametersException")
+	}
+	scWant(t, h.sc("UpdateProvisioningArtifact", map[string]any{"ProductId": product, "ProvisioningArtifactId": artifact, "Description": "x\x00"}), 400, "InvalidParametersException")
+	scWant(t, h.sc("CreateProvisioningArtifact", map[string]any{"ProductId": product, "IdempotencyToken": "cc2", "Parameters": map[string]any{"Description": "x\x01", "Info": map[string]any{"LoadTemplateFromURL": scTemplateURL}}}), 400, "InvalidParametersException")
+	// Tabs and line breaks stay allowed in descriptions.
+	h.scOK("UpdateProduct", map[string]any{"Id": product, "Description": "line one\n\tline two"})
+}

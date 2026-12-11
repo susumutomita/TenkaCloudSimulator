@@ -10,7 +10,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
 import Textarea from '@cloudscape-design/components/textarea';
 import {useLocale} from './i18n.jsx';
-import {afterPage, call, firstPager, grantBody, hasNext, move, pageInput, productRow, provisionBody, provisionedRow, recordSummary, terminateBody} from './service-catalog.mjs';
+import {afterPage, call, loadAll, firstPager, grantBody, hasNext, move, pageInput, productRow, provisionBody, provisionedRow, recordSummary, terminateBody} from './service-catalog.mjs';
 
 // Products (SearchProductsAsAdmin), versions (ListProvisioningArtifacts) and
 // provisioned products (ScanProvisionedProducts at Account level) read from
@@ -50,7 +50,10 @@ export default function ServiceCatalog({region, request}) {
   const loadProvisioned = (pager, signal) => call(request, region, 'ScanProvisionedProducts', pageInput(pager, {PageSize: 20, AccessLevelFilter: {Key: 'Account', Value: 'self'}}), signal).then(out => {
     setProvisioned((out.ProvisionedProducts || []).map(provisionedRow)); setPPPager(afterPage(pager, out.NextPageToken)); setChosen([]);
   });
-  useEffect(() => { run(async signal => { await loadProducts(firstPager(), signal); await loadProvisioned(firstPager(), signal); }); }, [region]);
+  useEffect(() => { run(async signal => {
+    const failed = await loadAll([() => loadProducts(firstPager(), signal), () => loadProvisioned(firstPager(), signal)]);
+    if (failed.length) setFeedback({type: 'error', message: failed.join(' ')});
+  }); }, [region]);
 
   const pickProduct = product => run(async signal => {
     const out = await call(request, region, 'ListProvisioningArtifacts', {ProductId: product}, signal);

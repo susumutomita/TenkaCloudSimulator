@@ -54040,7 +54040,7 @@
         "LaunchRequiresAccess",
         "AvailableHasStack",
         "FailedProvisionNoStack",
-        "InterruptedReadsAsError",
+        "InterruptedCanTerminate",
         "TerminationRemovesStack",
         "FailedTerminationKeepsProduct",
         "PortfolioDeleteGuard"
@@ -54161,7 +54161,7 @@
               "count": 1
             }
           ],
-          "expect_invariant": "InterruptedReadsAsError"
+          "expect_invariant": "InterruptedCanTerminate"
         },
         {
           "id": "KeepStackOnTermination",

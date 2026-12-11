@@ -140,9 +140,12 @@ func (q *request) scRecordDetail(r scRecord) map[string]any {
 		"PathId": r.Path, "RecordErrors": errorsOut, "RecordTags": scTagList(r.Tags)}
 }
 
-// scMakeRoom keeps at most 1,000 records per Region: the oldest records of
-// terminated provisioned products are removed first; records of live ones
-// are never removed, and a request that would exceed the bound is refused.
+// scMakeRoom keeps at most 1,000 records per Region. When the bound is
+// reached, the oldest records that no live provisioned product names as its
+// last, last provisioning or last successful record are removed, whether the
+// product was terminated or the record is an older attempt on a live one.
+// At most 100 live provisioned products name at most 300 records, so room
+// always exists: no caller can fill the Region and block other requests.
 func (q *request) scMakeRoom(tx *sql.Tx) error {
 	var n int
 	if err := tx.QueryRowContext(q.ctx, "SELECT count(*) FROM aws_sc_records WHERE region=?", q.region).Scan(&n); err != nil {
@@ -151,17 +154,10 @@ func (q *request) scMakeRoom(tx *sql.Tx) error {
 	if n < scRecordsPerRegion {
 		return nil
 	}
-	if _, err := tx.ExecContext(q.ctx, `DELETE FROM aws_sc_records WHERE seq IN (SELECT seq FROM aws_sc_records r WHERE region=?
-		AND NOT EXISTS(SELECT 1 FROM aws_sc_provisioned p WHERE p.region=r.region AND p.id=r.pp_id) ORDER BY seq LIMIT ?)`, q.region, n-scRecordsPerRegion+1); err != nil {
-		return err
-	}
-	if err := tx.QueryRowContext(q.ctx, "SELECT count(*) FROM aws_sc_records WHERE region=?", q.region).Scan(&n); err != nil {
-		return err
-	}
-	if n >= scRecordsPerRegion {
-		return Failure("InvalidParametersException", "The Region holds 1,000 records of live provisioned products; terminate some first.")
-	}
-	return nil
+	_, err := tx.ExecContext(q.ctx, `DELETE FROM aws_sc_records WHERE seq IN (SELECT seq FROM aws_sc_records r WHERE region=?
+		AND NOT EXISTS(SELECT 1 FROM aws_sc_provisioned p WHERE p.region=r.region AND r.id IN (p.last_record,p.last_provisioning_record,p.last_success_record))
+		ORDER BY seq LIMIT ?)`, q.region, n-scRecordsPerRegion+1)
+	return err
 }
 
 func (q *request) scInsertRecord(tx *sql.Tx, r scRecord) error {

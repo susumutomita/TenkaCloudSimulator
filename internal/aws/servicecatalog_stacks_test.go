@@ -77,6 +77,7 @@ func TestServiceCatalogProvisionsAndTerminatesLocalStacksWithCallerPolicy(t *tes
 		"bob":   {Version: "2012-10-17", Statement: core.Statements{allow("servicecatalog:*")}},
 		"carol": {Version: "2012-10-17", Statement: core.Statements{allow("*"), {Effect: "Deny", Action: core.StringList{"s3:CreateBucket"}, Resource: core.StringList{"*"}}}},
 		"dave":  {Version: "2012-10-17", Statement: core.Statements{allow("servicecatalog:*", "cloudformation:*", "s3:CreateBucket")}},
+		"erin":  {Version: "2012-10-17", Statement: core.Statements{allow("servicecatalog:*", "s3:*")}},
 	}
 	for name, policy := range policies {
 		if err := identities.Set(name, policy); err != nil {
@@ -101,9 +102,14 @@ func TestServiceCatalogProvisionsAndTerminatesLocalStacksWithCallerPolicy(t *tes
 	admin := core.Administrator
 	product := func(key, token string) (string, string) {
 		out := team.ok(admin, "CreateProduct", map[string]any{"Name": key, "Owner": "IT", "ProductType": "CLOUD_FORMATION_TEMPLATE", "IdempotencyToken": token,
-			"ProvisioningArtifactParameters": map[string]any{"Name": "v1", "DisableTemplateValidation": key == "instance.json",
+			"ProvisioningArtifactParameters": map[string]any{"Name": "v1", "DisableTemplateValidation": key == "instance.json" || key == "broken.json",
 				"Info": map[string]any{"LoadTemplateFromURL": "https://templates.s3.amazonaws.com/" + key}}})
 		return scField(out, "ProductViewDetail", "ProductViewSummary", "ProductId").(string), scField(out, "ProvisioningArtifactDetail", "Id").(string)
+	}
+	// An AWS::EC2::Instance template is refused when the version is created.
+	if status, out := team.call(admin, "CreateProduct", map[string]any{"Name": "vm", "Owner": "IT", "ProductType": "CLOUD_FORMATION_TEMPLATE", "IdempotencyToken": "vm",
+		"ProvisioningArtifactParameters": map[string]any{"Info": map[string]any{"LoadTemplateFromURL": "https://templates.s3.amazonaws.com/instance.json"}}}); status != 400 || !strings.Contains(out["message"].(string), "AWS::EC2::Instance") {
+		t.Fatalf("instance template at creation %d %v", status, out)
 	}
 	// The local CloudFormation validator refuses a malformed template at creation.
 	if status, out := team.call(admin, "CreateProduct", map[string]any{"Name": "b", "Owner": "IT", "ProductType": "CLOUD_FORMATION_TEMPLATE", "IdempotencyToken": "b",
@@ -133,6 +139,19 @@ func TestServiceCatalogProvisionsAndTerminatesLocalStacksWithCallerPolicy(t *tes
 	ppID := record["ProvisionedProductId"].(string)
 	if found, err := stackRecords(store.Database(), "us-east-1", "SC-000000000000-"+ppID); err != nil || len(found) != 1 {
 		t.Fatalf("stack %v %v", found, err)
+	}
+	// erin may create the bucket but not the stack: nothing is created.
+	if r := provision("erin", "erin", "sc-erin-bucket"); r["Status"] != "FAILED" || !strings.Contains(scField(r["RecordErrors"].([]any)[0], "Description").(string), "cloudformation:CreateStack") {
+		t.Fatalf("erin %v", r)
+	}
+	if _, err := store.Bucket("sc-erin-bucket"); err == nil {
+		t.Fatal("a bucket was created without cloudformation:CreateStack")
+	}
+	// A version stored without validation fails at provisioning with the compiler's error.
+	brokenProduct, brokenVersion := product("broken.json", "t5")
+	team.ok(admin, "AssociateProductWithPortfolio", map[string]any{"PortfolioId": portfolio, "ProductId": brokenProduct})
+	if r := team.ok("alice", "ProvisionProduct", map[string]any{"ProductId": brokenProduct, "ProvisioningArtifactId": brokenVersion, "ProvisionedProductName": "broken", "ProvisionToken": "broken"})["RecordDetail"].(map[string]any); r["Status"] != "FAILED" || scField(r["RecordErrors"].([]any)[0], "Code") != "ValidationError" {
+		t.Fatalf("unvalidated broken template %v", r)
 	}
 	// bob lacks cloudformation:CreateStack (implicit deny); carol has an explicit deny on s3:CreateBucket.
 	for principal, bucket := range map[string]string{"bob": "sc-bob-bucket", "carol": "sc-carol-bucket"} {

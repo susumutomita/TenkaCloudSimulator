@@ -9521,7 +9521,7 @@ BASE_INVARIANTS['ServiceCatalogProvisioning'] = {
     'LaunchRequiresAccess',
     'AvailableHasStack',
     'FailedProvisionNoStack',
-    'InterruptedReadsAsError',
+    'InterruptedCanTerminate',
     'TerminationRemovesStack',
     'FailedTerminationKeepsProduct',
     'PortfolioDeleteGuard',
