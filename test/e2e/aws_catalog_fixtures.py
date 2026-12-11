@@ -154,7 +154,11 @@ def main(selected=None):
     borrowed = [f for f in fixtures if 'model' in json.loads(f.read_text())]
     metered = [f for f in fixtures if f.stem in ('ce', 'billingconductor')]
     savings = [f for f in fixtures if f.stem == 'savingsplans']
-    own = [f for f in fixtures if f not in borrowed and f not in metered and f not in savings]
+    wizard = [f for f in fixtures if f.stem == 'launch-wizard']
+    controls = [f for f in fixtures if f.stem in ('controltower', 'controlcatalog')]
+    health = [f for f in fixtures if f.stem == 'health']
+    advisor = [f for f in fixtures if f.stem == 'trustedadvisor']
+    own = [f for f in fixtures if f not in borrowed and f not in metered and f not in savings and f not in wizard and f not in controls and f not in health and f not in advisor]
     if metered:
         from cost_explorer import FLAGS
         for fixture in metered:
@@ -163,6 +167,25 @@ def main(selected=None):
         from savings_plans import offerings_flags
         with offerings_flags() as flags:
             run_group(savings, flags)
+    if wizard:
+        from launch_wizard import workloads_flags
+        with workloads_flags() as flags:
+            run_group(wizard, flags)
+    if controls:
+        # Operator-supplied synthetic controls; Control Tower creates its own
+        # organization, so it runs apart from the Organizations fixture.
+        from control_tower import controls_flags
+        with controls_flags() as flags:
+            run_group(controls, flags)
+    if health:
+        from health_events import events_flags
+        with events_flags() as flags:
+            run_group(health, flags)
+    if advisor:
+        # The operator-supplied synthetic data file; team B starts without it.
+        from trusted_advisor import data_flags
+        with data_flags() as flags:
+            run_group(advisor, flags)
     bedrock = [p for p in own if p.stem == 'bedrock']
     for group in ([p for p in own if p not in bedrock], borrowed):
         if group:
@@ -190,7 +213,7 @@ def run_group(fixtures, owner_flags=()):
                 model = fixture.get('model', path.stem)
                 assert model in services, f'{path.stem} fixture has no catalog service {model}'
                 saved, called = {}, set()
-                if model in ("timestream-write", "timestream-query"):
+                if model in ("timestream-write", "timestream-query", "backup"):
                     saved["sample_millis"] = str(time.time_ns() // 1_000_000)
                 first = fixture['steps'][0]
                 # Query services answer AccessDenied; JSON and REST services

@@ -1,0 +1,22 @@
+{
+ "client": "health",
+ "steps": [
+  {"op": "describe_events", "args": {}, "expect": {"events#count": 2, "events[0].arn": "arn:aws:health:us-east-1::event/EC2/AWS_EC2_OPERATIONAL_ISSUE/AWS_EC2_OPERATIONAL_ISSUE_FIXTURE", "events[0].statusCode": "open", "events[0].eventScopeCode": "PUBLIC", "events[1].statusCode": "upcoming", "events[1].region": "ap-northeast-1"}},
+  {"op": "describe_events", "args": {"filter": {"eventStatusCodes": ["upcoming"]}}, "expect": {"events#count": 1, "events[0].eventTypeCode": "AWS_RDS_MAINTENANCE_SCHEDULED"}},
+  {"op": "describe_events", "args": {"maxResults": 10, "nextToken": "0000000000000000000000000000000a"}, "error": "InvalidPaginationToken", "status": 400},
+  {"op": "describe_event_details", "args": {"eventArns": ["arn:aws:health:us-east-1::event/EC2/AWS_EC2_OPERATIONAL_ISSUE/AWS_EC2_OPERATIONAL_ISSUE_FIXTURE", "arn:aws:health:us-east-1::event/EC2/AWS_EC2_OPERATIONAL_ISSUE/AWS_EC2_OPERATIONAL_ISSUE_FOREIGN"]}, "expect": {"successfulSet#count": 1, "successfulSet[0].eventDescription.latestDescription": "Synthetic fixture issue", "successfulSet[0].eventMetadata.fixture": "yes", "failedSet#count": 1, "failedSet[0].errorName": "ResourceNotFoundException"}},
+  {"op": "describe_event_details", "args": {"eventArns": ["arn:aws:health:us-east-1::event/EC2/AWS_EC2_OPERATIONAL_ISSUE/AWS_EC2_OPERATIONAL_ISSUE_FIXTURE"], "locale": "fr"}, "error": "UnsupportedLocale", "status": 400},
+  {"op": "describe_affected_entities", "args": {"filter": {"eventArns": ["arn:aws:health:us-east-1::event/EC2/AWS_EC2_OPERATIONAL_ISSUE/AWS_EC2_OPERATIONAL_ISSUE_FIXTURE"]}}, "expect": {"entities#count": 1, "entities[0].entityValue": "i-0fixture00000001", "entities[0].awsAccountId": "000000000000", "entities[0].statusCode": "IMPAIRED"}, "save": {"entity": "entities[0].entityArn"}},
+  {"op": "describe_entity_aggregates", "args": {"eventArns": ["arn:aws:health:ap-northeast-1::event/RDS/AWS_RDS_MAINTENANCE_SCHEDULED/AWS_RDS_MAINTENANCE_SCHEDULED_FIXTURE"]}, "expect": {"entityAggregates#count": 1, "entityAggregates[0].count": 1, "entityAggregates[0].statuses.PENDING": 1}},
+  {"op": "describe_event_aggregates", "args": {"aggregateField": "eventTypeCategory"}, "expect": {"eventAggregates#count": 2, "eventAggregates[0].aggregateValue": "issue", "eventAggregates[0].count": 1}},
+  {"op": "describe_event_types", "args": {"filter": {"services": ["RDS"]}}, "expect": {"eventTypes#count": 1, "eventTypes[0].category": "scheduledChange"}}
+ ],
+ "isolation": [
+  {"op": "describe_events", "args": {}, "expect": {"events#count": 0}},
+  {"op": "describe_event_types", "args": {}, "expect": {"eventTypes#count": 0}}
+ ],
+ "after_restart": [
+  {"op": "describe_events", "args": {}, "expect": {"events#count": 2}},
+  {"op": "describe_events", "args": {"filter": {"entityArns": ["${entity}"]}}, "expect": {"events#count": 1, "events[0].service": "EC2"}}
+ ]
+}

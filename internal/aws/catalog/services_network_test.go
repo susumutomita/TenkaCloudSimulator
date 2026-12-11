@@ -160,16 +160,17 @@ func TestCloudMapNamespaceOperations(t *testing.T) {
 // Global services keep region-less ARNs in one partition-wide scope.
 func TestGlobalNetworkServicesShareOneScope(t *testing.T) {
 	h := networkHarness(t)
-	created := h.json1("globalaccelerator", "CreateAccelerator", map[string]any{"Name": "a", "Enabled": false, "IdempotencyToken": "t-1"})
+	h.engine.cfg.Regions = append(h.engine.cfg.Regions, gaRegion)
+	created := gaIn(h, gaRegion, "CreateAccelerator", map[string]any{"Name": "a", "Enabled": false, "IdempotencyToken": "t-1"})
 	expect(t, created, 200, "")
 	arn := str(created.body["Accelerator"].(map[string]any)["AcceleratorArn"])
 	if !strings.HasPrefix(arn, "arn:aws:globalaccelerator::000000000000:accelerator/") {
 		t.Fatalf("accelerator ARN %s", arn)
 	}
-	data := []byte(`{"AcceleratorArn":"` + arn + `"}`)
-	req := newJSONRequest(h, "globalaccelerator", "DescribeAccelerator", data, "ap-northeast-1")
-	expect(t, h.do(req), 200, "")
-	expect(t, h.json1("globalaccelerator", "DescribeCustomRoutingAccelerator", map[string]any{"AcceleratorArn": arn}), 400, "AcceleratorNotFoundException")
+	// Global Accelerator serves its whole API from us-west-2 only.
+	expect(t, gaIn(h, "ap-northeast-1", "DescribeAccelerator", map[string]any{"AcceleratorArn": arn}), 400, "InvalidArgumentException")
+	expect(t, gaIn(h, gaRegion, "DescribeAccelerator", map[string]any{"AcceleratorArn": arn}), 200, "")
+	expect(t, gaIn(h, gaRegion, "DescribeCustomRoutingAccelerator", map[string]any{"AcceleratorArn": arn}), 400, "AcceleratorNotFoundException")
 	cluster := h.rest("route53-recovery-control-config", "POST", "/cluster", map[string]any{"ClusterName": "c"})
 	expect(t, cluster, 200, "")
 	if clusterArn := str(cluster.body["Cluster"].(map[string]any)["ClusterArn"]); !strings.HasPrefix(clusterArn, "arn:aws:route53-recovery-control::000000000000:cluster/") {
