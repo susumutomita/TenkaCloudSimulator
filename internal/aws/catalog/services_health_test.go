@@ -787,7 +787,8 @@ func TestGrafanaCheckHooksApplyDocumentedRules(t *testing.T) {
 	}{
 		{"valid", create(nil), true},
 		{"version", create(func(m map[string]any) { m["grafanaVersion"] = "10.4" }), true},
-		{"patch version", create(func(m map[string]any) { m["grafanaVersion"] = "9.4.7" }), true},
+		{"patch version", create(func(m map[string]any) { m["grafanaVersion"] = "9.4.7" }), false},
+		{"discontinued version", create(func(m map[string]any) { m["grafanaVersion"] = "8.4" }), false},
 		{"bad version", create(func(m map[string]any) { m["grafanaVersion"] = "latest" }), false},
 		{"service managed", create(func(m map[string]any) { m["permissionType"] = "SERVICE_MANAGED" }), false},
 		{"no role", create(func(m map[string]any) { delete(m, "workspaceRoleArn") }), false},
@@ -863,7 +864,7 @@ func TestGrafanaWorkspaceLifecycle(t *testing.T) {
 	expect(t, created, 202, "")
 	ws := created.body["workspace"].(map[string]any)
 	id := str(ws["id"])
-	if len(id) != 12 || !strings.HasPrefix(id, "g-") || ws["status"] != "ACTIVE" || ws["grafanaVersion"] != "10.4" || ws["name"] != "ops" || ws["description"] != "dashboards" ||
+	if len(id) != 12 || !strings.HasPrefix(id, "g-") || ws["status"] != "ACTIVE" || ws["grafanaVersion"] != "12.4" || ws["name"] != "ops" || ws["description"] != "dashboards" ||
 		ws["created"] == nil || ws["tags"].(map[string]any)["team"] != "a" || ws["workspaceRoleArn"] != role {
 		t.Fatalf("created %v", ws)
 	}
@@ -881,7 +882,7 @@ func TestGrafanaWorkspaceLifecycle(t *testing.T) {
 	}
 	body["workspaceName"] = "changed"
 	expect(t, h.rest("grafana", "POST", "/workspaces", body), 409, "ConflictException")
-	expect(t, h.rest("grafana", "POST", "/workspaces", map[string]any{"accountAccessType": "CURRENT_ACCOUNT", "authenticationProviders": []any{"AWS_SSO"}, "permissionType": "CUSTOMER_MANAGED", "workspaceRoleArn": role, "configuration": "{}"}), 400, "ValidationException")
+	expect(t, h.rest("grafana", "POST", "/workspaces", map[string]any{"accountAccessType": "CURRENT_ACCOUNT", "authenticationProviders": []any{"AWS_SSO"}, "permissionType": "CUSTOMER_MANAGED", "workspaceRoleArn": role, "configuration": "[]"}), 400, "ValidationException")
 	expect(t, h.rest("grafana", "POST", "/workspaces", map[string]any{"accountAccessType": "CURRENT_ACCOUNT", "authenticationProviders": []any{"AWS_SSO"}, "permissionType": "SERVICE_MANAGED"}), 400, "ValidationException")
 	expect(t, h.rest("grafana", "POST", "/workspaces", map[string]any{"accountAccessType": "CURRENT_ACCOUNT", "authenticationProviders": []any{"AWS_SSO"}, "permissionType": "CUSTOMER_MANAGED", "workspaceRoleArn": role, "workspaceName": "bad name"}), 400, "ValidationException")
 	expect(t, h.rest("grafana", "POST", "/workspaces", map[string]any{"accountAccessType": "CURRENT_ACCOUNT", "permissionType": "CUSTOMER_MANAGED", "workspaceRoleArn": role}), 400, "ValidationException")
@@ -948,15 +949,14 @@ func TestGrafanaWorkspaceLifecycle(t *testing.T) {
 func TestGrafanaLimitsAndUnboundOperations(t *testing.T) {
 	h := healthHarness(t)
 	role := "arn:aws:iam::000000000000:role/grafana"
-	for i := 0; i < 10; i++ {
+	for i := 0; i < 5; i++ {
 		expect(t, h.rest("grafana", "POST", "/workspaces", map[string]any{"accountAccessType": "CURRENT_ACCOUNT", "authenticationProviders": []any{"AWS_SSO"}, "permissionType": "CUSTOMER_MANAGED", "workspaceRoleArn": role}), 202, "")
 	}
 	expect(t, h.rest("grafana", "POST", "/workspaces", map[string]any{"accountAccessType": "CURRENT_ACCOUNT", "authenticationProviders": []any{"AWS_SSO"}, "permissionType": "CUSTOMER_MANAGED", "workspaceRoleArn": role}), 402, "ServiceQuotaExceededException")
 	id := "g-0123456789"
 	for _, call := range []struct{ method, path string }{
 		{"POST", "/workspaces/" + id + "/apikeys"}, {"POST", "/workspaces/" + id + "/serviceaccounts"}, {"POST", "/workspaces/" + id + "/serviceaccounts/1/tokens"},
-		{"GET", "/workspaces/" + id + "/authentication"}, {"GET", "/workspaces/" + id + "/configuration"}, {"PATCH", "/workspaces/" + id + "/permissions"},
-		{"GET", "/versions"}, {"POST", "/workspaces/" + id + "/licenses/ENTERPRISE"},
+		{"GET", "/workspaces/" + id + "/authentication"}, {"POST", "/workspaces/" + id + "/licenses/ENTERPRISE"},
 	} {
 		if r := h.rest("grafana", call.method, call.path, map[string]any{}); r.status != 501 || r.code() != "UnknownOperationException" {
 			t.Fatalf("%s %s: %d %s", call.method, call.path, r.status, r.raw)

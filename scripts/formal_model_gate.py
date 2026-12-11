@@ -9834,3 +9834,38 @@ REQUIRED_SOURCE_SCOPES['DataPipelineCopyRun'] = {
     'tools/console/src/datapipeline.mjs',
     'tools/console/test/datapipeline.test.mjs',
 }
+BASE_MODELS.add('GrafanaWorkspacePermissions')
+BASE_INVARIANTS['GrafanaWorkspacePermissions'] = {
+    'TypeOK',
+    'FailedWriteFrame',
+    'OneRoleKept',
+    'InstructionAllOrNothing',
+    'EntryLimit',
+    'RevokeHeldOnly',
+    'UpgradeOnly',
+    'DeleteClearsPermissions',
+}
+REQUIRED_MUTANTS['GrafanaWorkspacePermissions'] = {
+    'CreateUnlistedVersion',
+    'CommitDeniedAdd',
+    'CommitAfterStorageFailure',
+    'ReplaceHeldRole',
+    'ApplyPartOfInstruction',
+    'ExceedEntryLimit',
+    'RevokeAnotherRole',
+    'AllowDowngrade',
+    'DeleteKeepsPermissions',
+    'AddWithoutWorkspace',
+}
+REQUIRED_SOURCE_SCOPES['GrafanaWorkspacePermissions'] = {
+    'internal/aws/catalog/grafana_workspace.go',
+    'internal/aws/catalog/grafana_workspace_test.go',
+    'internal/aws/catalog/services_health.go',
+    'internal/aws/catalog/services_health_test.go',
+    'internal/aws/catalog/models/grafana.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/engine.go',
+    'test/e2e/catalog_fixtures/grafana.json',
+    'test/e2e/grafana_workspace.py',
+}

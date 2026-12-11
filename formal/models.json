@@ -55098,6 +55098,147 @@
           "expect_invariant": "PassRoleRequired"
         }
       ]
+    },
+    {
+      "id": "GrafanaWorkspacePermissions",
+      "model": "formal/GrafanaWorkspacePermissions.tla",
+      "config": "formal/GrafanaWorkspacePermissions.cfg",
+      "bounds": "One workspace slot that is created and deleted repeatedly, three user or group IDs, two roles, a limit of two entries, three Grafana versions, and create, delete, configure, add and revoke steps, each with an authorization and a storage outcome and, for add and revoke, every nonempty set of IDs in one instruction.",
+      "properties": [
+        "TypeOK",
+        "FailedWriteFrame",
+        "OneRoleKept",
+        "InstructionAllOrNothing",
+        "EntryLimit",
+        "RevokeHeldOnly",
+        "UpgradeOnly",
+        "DeleteClearsPermissions"
+      ],
+      "limits": "The finite model checks that a denied or failed write changes nothing, that an add never replaces a role already held, that an instruction applies to all of its IDs or to none, the entry limit, that a revoke removes only the named role, that the version never decreases, and that a deleted or absent workspace has no permissions. It models one Region and one workspace, an instruction as a set of IDs (no repeated ID), versions as three ordered numbers and the limit as two; it abstracts the HTTP wire, SQLite, IAM policy evaluation, pagination, the configuration JSON rules, rows of the earlier release and the console, which native tests, the SDK script and console unit tests exercise. It is not a proof of the Go code.",
+      "source_scope": [
+        "internal/aws/catalog/grafana_workspace.go",
+        "internal/aws/catalog/grafana_workspace_test.go",
+        "internal/aws/catalog/services_health.go",
+        "internal/aws/catalog/services_health_test.go",
+        "internal/aws/catalog/models/grafana.json",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/engine.go",
+        "test/e2e/catalog_fixtures/grafana.json",
+        "test/e2e/grafana_workspace.py"
+      ],
+      "mutants": [
+        {
+          "id": "CreateUnlistedVersion",
+          "edits": [
+            {
+              "old": "version'=IF createOk THEN v ELSE version",
+              "new": "version'=IF createOk THEN v+3 ELSE version",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        },
+        {
+          "id": "CommitDeniedAdd",
+          "edits": [
+            {
+              "old": "addAdmitted == allowed /\\ durable /\\ live",
+              "new": "addAdmitted == durable /\\ live",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "CommitAfterStorageFailure",
+          "edits": [
+            {
+              "old": "revokeAdmitted == allowed /\\ durable /\\ live",
+              "new": "revokeAdmitted == allowed /\\ live",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "ReplaceHeldRole",
+          "edits": [
+            {
+              "old": "fits == \\A u \\in s : perms[u] \\in {None, r}",
+              "new": "fits == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OneRoleKept"
+        },
+        {
+          "id": "ApplyPartOfInstruction",
+          "edits": [
+            {
+              "old": "perms'=IF addOk THEN [u \\in Users |-> IF u \\in s THEN r ELSE perms[u]] ELSE perms",
+              "new": "perms'=IF addAdmitted /\\ room THEN [u \\in Users |-> IF u \\in s /\\ perms[u]=None THEN r ELSE perms[u]] ELSE perms",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "InstructionAllOrNothing"
+        },
+        {
+          "id": "ExceedEntryLimit",
+          "edits": [
+            {
+              "old": "room == Cardinality(Held(perms) \\cup s) <= Limit",
+              "new": "room == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "EntryLimit"
+        },
+        {
+          "id": "RevokeAnotherRole",
+          "edits": [
+            {
+              "old": "holds == \\A u \\in s : perms[u] = r",
+              "new": "holds == \\A u \\in s : perms[u] # None",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RevokeHeldOnly"
+        },
+        {
+          "id": "AllowDowngrade",
+          "edits": [
+            {
+              "old": "configureOk == allowed /\\ durable /\\ live /\\ v >= version",
+              "new": "configureOk == allowed /\\ durable /\\ live",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UpgradeOnly"
+        },
+        {
+          "id": "DeleteKeepsPermissions",
+          "edits": [
+            {
+              "old": "perms'=IF deleteOk THEN Empty ELSE perms",
+              "new": "perms'=perms",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeleteClearsPermissions"
+        },
+        {
+          "id": "AddWithoutWorkspace",
+          "edits": [
+            {
+              "old": "addAdmitted == allowed /\\ durable /\\ live",
+              "new": "addAdmitted == allowed /\\ durable",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeleteClearsPermissions"
+        }
+      ]
     }
   ]
 }

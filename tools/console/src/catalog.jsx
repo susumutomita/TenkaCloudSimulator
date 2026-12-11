@@ -65,6 +65,8 @@ import {serverlessRepoApplication} from './serverlessrepo-versions.mjs';
 import {codeArtifactRepository} from './codeartifact-packages.mjs';
 import VerifiedPermissionsCheck from './verified-permissions.jsx';
 import MwaaCapacity from './mwaa-environment.jsx';
+import GrafanaWorkspace from './grafana-workspace.jsx';
+import {grafanaWorkspace} from './grafana-workspace.mjs';
 import {mwaaEnvironment} from './mwaa-environment.mjs';
 import SecurityIRCaseActions from './security-ir-cases.jsx';
 import {caseOperations} from './security-ir-cases.mjs';
@@ -829,6 +831,8 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
       repository={codeArtifactRepository(service,resource,detail,region)} region={region} request={request} t={t}/>}
     {!loading&&page==='detail'&&serverlessRepoApplication(service,resource,detail,region)&&<ServerlessRepoVersions key={region+'|'+detail.applicationId}
       application={serverlessRepoApplication(service,resource,detail,region)} region={region} request={request} t={t}/>}
+    {!loading&&page==='detail'&&grafanaWorkspace(service,resource,detail)&&<GrafanaWorkspace key={region+'|'+detail.id}
+      id={detail.id} region={region} request={request} t={t} busy={busy} write={lockCustomReview}/>}
     {!loading&&page==='detail'&&mwaaEnvironment(service,resource,detail,region)&&<MwaaCapacity key={region+'|'+detail.Arn}
       environment={mwaaEnvironment(service,resource,detail,region)} current={detail} region={region} request={request} t={t} busy={busy}
       write={()=>{if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);
