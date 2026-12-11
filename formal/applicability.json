@@ -32,7 +32,7 @@
     },
     {
       "path": "formal/EntityResolutionMatching.cfg",
-      "sha256": "f81ba0c2668548d7b76566ba9a7164f732d8e7b6ee75166332d23c91fcf301e8",
+      "sha256": "6a2f77e1bf7d57d8915a2a23e8765e968d15bca344e632ca44a1a02fb9eb8b33",
       "disposition": "modeled",
       "reason": "Entity Resolution (#69): the invariants of the extended model, frames first.",
       "models": [
@@ -43,21 +43,22 @@
             "RefusalFrame",
             "ResubmitFrame",
             "SameKeySameGroup",
-            "ConnectedOnly",
+            "IsolatedStaysAlone",
             "GroupIsEarliest",
             "RecordCap",
             "NoDanglingSchema",
-            "DeleteClears"
+            "DeleteClears",
+            "PeerFrame"
           ],
-          "limits": "The finite model checks that records sharing a matching key share a group and that a group holds only records connected by shared keys, after submissions, jobs that change a record's attributes, and deletions that split groups; that a group's ID belongs to a record no later than any member, and that a split never gives two groups one ID; that refused submissions, failed jobs and refused deletions leave records unchanged; that a resubmission changes nothing; the record cap; schema mapping protection while a workflow names it; and record removal with the workflow. It abstracts the HTTP wire, CSV parsing, the S3 store, the role checks, normalization, IAM evaluation, Regions, SQLite and the console, which the native tests, the SDK script and the console tests exercise. It is not a proof of the Go implementation."
+          "limits": "The finite model checks that records sharing a matching key share a group and that a group holds only records connected by shared keys, after submissions, jobs that change a record's attributes, and deletions that split groups; that a group's ID belongs to a record no later than any member, and that a split never gives two groups one ID; that refused submissions, failed jobs and refused deletions leave records unchanged; that a resubmission changes nothing; the record cap; schema mapping protection while a workflow names it; record removal with the workflow, and that a step leaves a peer Region's records untouched (a frame property only: no action reads or writes a peer Region, so isolation itself is covered by the Go tests). It abstracts the HTTP wire, CSV parsing, the S3 store, the role checks, normalization, IAM evaluation, Regions, SQLite and the console, which the native tests, the SDK script and the console tests exercise. It is not a proof of the Go implementation."
         }
       ]
     },
     {
       "path": "formal/EntityResolutionMatching.tla",
-      "sha256": "66c32b18563ad70e8279e71f938fe9009210a7448ee6edf5b6d5e207bf20296b",
+      "sha256": "e933ace5de064eb2301480f04fd55888eca9e00eab6762595ddc07265adfef8c",
       "disposition": "modeled",
-      "reason": "Entity Resolution (#69): adds matching jobs that read or re-read a record and regroup every record, unique ID deletion that regroups the rest, and the ConnectedOnly invariant; removes the vacuous peer frame.",
+      "reason": "Entity Resolution (#69): adds matching jobs that read or re-read a record and regroup every record, unique ID deletion that regroups the rest, and states IsolatedStaysAlone for every group: a record shares its group only with records connected to it.",
       "models": [
         {
           "id": "EntityResolutionMatching",
@@ -66,21 +67,22 @@
             "RefusalFrame",
             "ResubmitFrame",
             "SameKeySameGroup",
-            "ConnectedOnly",
+            "IsolatedStaysAlone",
             "GroupIsEarliest",
             "RecordCap",
             "NoDanglingSchema",
-            "DeleteClears"
+            "DeleteClears",
+            "PeerFrame"
           ],
-          "limits": "The finite model checks that records sharing a matching key share a group and that a group holds only records connected by shared keys, after submissions, jobs that change a record's attributes, and deletions that split groups; that a group's ID belongs to a record no later than any member, and that a split never gives two groups one ID; that refused submissions, failed jobs and refused deletions leave records unchanged; that a resubmission changes nothing; the record cap; schema mapping protection while a workflow names it; and record removal with the workflow. It abstracts the HTTP wire, CSV parsing, the S3 store, the role checks, normalization, IAM evaluation, Regions, SQLite and the console, which the native tests, the SDK script and the console tests exercise. It is not a proof of the Go implementation."
+          "limits": "The finite model checks that records sharing a matching key share a group and that a group holds only records connected by shared keys, after submissions, jobs that change a record's attributes, and deletions that split groups; that a group's ID belongs to a record no later than any member, and that a split never gives two groups one ID; that refused submissions, failed jobs and refused deletions leave records unchanged; that a resubmission changes nothing; the record cap; schema mapping protection while a workflow names it; record removal with the workflow, and that a step leaves a peer Region's records untouched (a frame property only: no action reads or writes a peer Region, so isolation itself is covered by the Go tests). It abstracts the HTTP wire, CSV parsing, the S3 store, the role checks, normalization, IAM evaluation, Regions, SQLite and the console, which the native tests, the SDK script and the console tests exercise. It is not a proof of the Go implementation."
         }
       ]
     },
     {
       "path": "formal/models.json",
-      "sha256": "7aae323fe461425dd9d1b7152887ec3c5877ae7e30b4c88aa697335fa8ddc183",
+      "sha256": "54c015e730fd38f1030bb683ed43c4fe07d8ded5cbfa90595d92da4be095801b",
       "disposition": "formal-infrastructure",
-      "reason": "Entity Resolution (#69): the EntityResolutionMatching entry gains the job and deletion properties, mutants and source scope; no other entry changes.",
+      "reason": "Entity Resolution (#69): the EntityResolutionMatching entry gains the job and deletion mutants and source scope and keeps every registered property; no other entry changes.",
       "models": []
     },
     {
@@ -818,13 +820,14 @@
             "RefusalFrame",
             "ResubmitFrame",
             "SameKeySameGroup",
-            "ConnectedOnly",
+            "IsolatedStaysAlone",
             "GroupIsEarliest",
             "RecordCap",
             "NoDanglingSchema",
-            "DeleteClears"
+            "DeleteClears",
+            "PeerFrame"
           ],
-          "limits": "The finite model checks that records sharing a matching key share a group and that a group holds only records connected by shared keys, after submissions, jobs that change a record's attributes, and deletions that split groups; that a group's ID belongs to a record no later than any member, and that a split never gives two groups one ID; that refused submissions, failed jobs and refused deletions leave records unchanged; that a resubmission changes nothing; the record cap; schema mapping protection while a workflow names it; and record removal with the workflow. It abstracts the HTTP wire, CSV parsing, the S3 store, the role checks, normalization, IAM evaluation, Regions, SQLite and the console, which the native tests, the SDK script and the console tests exercise. It is not a proof of the Go implementation."
+          "limits": "The finite model checks that records sharing a matching key share a group and that a group holds only records connected by shared keys, after submissions, jobs that change a record's attributes, and deletions that split groups; that a group's ID belongs to a record no later than any member, and that a split never gives two groups one ID; that refused submissions, failed jobs and refused deletions leave records unchanged; that a resubmission changes nothing; the record cap; schema mapping protection while a workflow names it; record removal with the workflow, and that a step leaves a peer Region's records untouched (a frame property only: no action reads or writes a peer Region, so isolation itself is covered by the Go tests). It abstracts the HTTP wire, CSV parsing, the S3 store, the role checks, normalization, IAM evaluation, Regions, SQLite and the console, which the native tests, the SDK script and the console tests exercise. It is not a proof of the Go implementation."
         },
         {
           "id": "AppFabricResources",
@@ -1177,13 +1180,14 @@
             "RefusalFrame",
             "ResubmitFrame",
             "SameKeySameGroup",
-            "ConnectedOnly",
+            "IsolatedStaysAlone",
             "GroupIsEarliest",
             "RecordCap",
             "NoDanglingSchema",
-            "DeleteClears"
+            "DeleteClears",
+            "PeerFrame"
           ],
-          "limits": "The finite model checks that records sharing a matching key share a group and that a group holds only records connected by shared keys, after submissions, jobs that change a record's attributes, and deletions that split groups; that a group's ID belongs to a record no later than any member, and that a split never gives two groups one ID; that refused submissions, failed jobs and refused deletions leave records unchanged; that a resubmission changes nothing; the record cap; schema mapping protection while a workflow names it; and record removal with the workflow. It abstracts the HTTP wire, CSV parsing, the S3 store, the role checks, normalization, IAM evaluation, Regions, SQLite and the console, which the native tests, the SDK script and the console tests exercise. It is not a proof of the Go implementation."
+          "limits": "The finite model checks that records sharing a matching key share a group and that a group holds only records connected by shared keys, after submissions, jobs that change a record's attributes, and deletions that split groups; that a group's ID belongs to a record no later than any member, and that a split never gives two groups one ID; that refused submissions, failed jobs and refused deletions leave records unchanged; that a resubmission changes nothing; the record cap; schema mapping protection while a workflow names it; record removal with the workflow, and that a step leaves a peer Region's records untouched (a frame property only: no action reads or writes a peer Region, so isolation itself is covered by the Go tests). It abstracts the HTTP wire, CSV parsing, the S3 store, the role checks, normalization, IAM evaluation, Regions, SQLite and the console, which the native tests, the SDK script and the console tests exercise. It is not a proof of the Go implementation."
         }
       ]
     },
@@ -1200,13 +1204,14 @@
             "RefusalFrame",
             "ResubmitFrame",
             "SameKeySameGroup",
-            "ConnectedOnly",
+            "IsolatedStaysAlone",
             "GroupIsEarliest",
             "RecordCap",
             "NoDanglingSchema",
-            "DeleteClears"
+            "DeleteClears",
+            "PeerFrame"
           ],
-          "limits": "The finite model checks that records sharing a matching key share a group and that a group holds only records connected by shared keys, after submissions, jobs that change a record's attributes, and deletions that split groups; that a group's ID belongs to a record no later than any member, and that a split never gives two groups one ID; that refused submissions, failed jobs and refused deletions leave records unchanged; that a resubmission changes nothing; the record cap; schema mapping protection while a workflow names it; and record removal with the workflow. It abstracts the HTTP wire, CSV parsing, the S3 store, the role checks, normalization, IAM evaluation, Regions, SQLite and the console, which the native tests, the SDK script and the console tests exercise. It is not a proof of the Go implementation."
+          "limits": "The finite model checks that records sharing a matching key share a group and that a group holds only records connected by shared keys, after submissions, jobs that change a record's attributes, and deletions that split groups; that a group's ID belongs to a record no later than any member, and that a split never gives two groups one ID; that refused submissions, failed jobs and refused deletions leave records unchanged; that a resubmission changes nothing; the record cap; schema mapping protection while a workflow names it; record removal with the workflow, and that a step leaves a peer Region's records untouched (a frame property only: no action reads or writes a peer Region, so isolation itself is covered by the Go tests). It abstracts the HTTP wire, CSV parsing, the S3 store, the role checks, normalization, IAM evaluation, Regions, SQLite and the console, which the native tests, the SDK script and the console tests exercise. It is not a proof of the Go implementation."
         }
       ]
     },
@@ -1223,13 +1228,14 @@
             "RefusalFrame",
             "ResubmitFrame",
             "SameKeySameGroup",
-            "ConnectedOnly",
+            "IsolatedStaysAlone",
             "GroupIsEarliest",
             "RecordCap",
             "NoDanglingSchema",
-            "DeleteClears"
+            "DeleteClears",
+            "PeerFrame"
           ],
-          "limits": "The finite model checks that records sharing a matching key share a group and that a group holds only records connected by shared keys, after submissions, jobs that change a record's attributes, and deletions that split groups; that a group's ID belongs to a record no later than any member, and that a split never gives two groups one ID; that refused submissions, failed jobs and refused deletions leave records unchanged; that a resubmission changes nothing; the record cap; schema mapping protection while a workflow names it; and record removal with the workflow. It abstracts the HTTP wire, CSV parsing, the S3 store, the role checks, normalization, IAM evaluation, Regions, SQLite and the console, which the native tests, the SDK script and the console tests exercise. It is not a proof of the Go implementation."
+          "limits": "The finite model checks that records sharing a matching key share a group and that a group holds only records connected by shared keys, after submissions, jobs that change a record's attributes, and deletions that split groups; that a group's ID belongs to a record no later than any member, and that a split never gives two groups one ID; that refused submissions, failed jobs and refused deletions leave records unchanged; that a resubmission changes nothing; the record cap; schema mapping protection while a workflow names it; record removal with the workflow, and that a step leaves a peer Region's records untouched (a frame property only: no action reads or writes a peer Region, so isolation itself is covered by the Go tests). It abstracts the HTTP wire, CSV parsing, the S3 store, the role checks, normalization, IAM evaluation, Regions, SQLite and the console, which the native tests, the SDK script and the console tests exercise. It is not a proof of the Go implementation."
         }
       ]
     },
@@ -1265,13 +1271,14 @@
             "RefusalFrame",
             "ResubmitFrame",
             "SameKeySameGroup",
-            "ConnectedOnly",
+            "IsolatedStaysAlone",
             "GroupIsEarliest",
             "RecordCap",
             "NoDanglingSchema",
-            "DeleteClears"
+            "DeleteClears",
+            "PeerFrame"
           ],
-          "limits": "The finite model checks that records sharing a matching key share a group and that a group holds only records connected by shared keys, after submissions, jobs that change a record's attributes, and deletions that split groups; that a group's ID belongs to a record no later than any member, and that a split never gives two groups one ID; that refused submissions, failed jobs and refused deletions leave records unchanged; that a resubmission changes nothing; the record cap; schema mapping protection while a workflow names it; and record removal with the workflow. It abstracts the HTTP wire, CSV parsing, the S3 store, the role checks, normalization, IAM evaluation, Regions, SQLite and the console, which the native tests, the SDK script and the console tests exercise. It is not a proof of the Go implementation."
+          "limits": "The finite model checks that records sharing a matching key share a group and that a group holds only records connected by shared keys, after submissions, jobs that change a record's attributes, and deletions that split groups; that a group's ID belongs to a record no later than any member, and that a split never gives two groups one ID; that refused submissions, failed jobs and refused deletions leave records unchanged; that a resubmission changes nothing; the record cap; schema mapping protection while a workflow names it; record removal with the workflow, and that a step leaves a peer Region's records untouched (a frame property only: no action reads or writes a peer Region, so isolation itself is covered by the Go tests). It abstracts the HTTP wire, CSV parsing, the S3 store, the role checks, normalization, IAM evaluation, Regions, SQLite and the console, which the native tests, the SDK script and the console tests exercise. It is not a proof of the Go implementation."
         }
       ]
     },
@@ -1834,13 +1841,14 @@
             "RefusalFrame",
             "ResubmitFrame",
             "SameKeySameGroup",
-            "ConnectedOnly",
+            "IsolatedStaysAlone",
             "GroupIsEarliest",
             "RecordCap",
             "NoDanglingSchema",
-            "DeleteClears"
+            "DeleteClears",
+            "PeerFrame"
           ],
-          "limits": "The finite model checks that records sharing a matching key share a group and that a group holds only records connected by shared keys, after submissions, jobs that change a record's attributes, and deletions that split groups; that a group's ID belongs to a record no later than any member, and that a split never gives two groups one ID; that refused submissions, failed jobs and refused deletions leave records unchanged; that a resubmission changes nothing; the record cap; schema mapping protection while a workflow names it; and record removal with the workflow. It abstracts the HTTP wire, CSV parsing, the S3 store, the role checks, normalization, IAM evaluation, Regions, SQLite and the console, which the native tests, the SDK script and the console tests exercise. It is not a proof of the Go implementation."
+          "limits": "The finite model checks that records sharing a matching key share a group and that a group holds only records connected by shared keys, after submissions, jobs that change a record's attributes, and deletions that split groups; that a group's ID belongs to a record no later than any member, and that a split never gives two groups one ID; that refused submissions, failed jobs and refused deletions leave records unchanged; that a resubmission changes nothing; the record cap; schema mapping protection while a workflow names it; record removal with the workflow, and that a step leaves a peer Region's records untouched (a frame property only: no action reads or writes a peer Region, so isolation itself is covered by the Go tests). It abstracts the HTTP wire, CSV parsing, the S3 store, the role checks, normalization, IAM evaluation, Regions, SQLite and the console, which the native tests, the SDK script and the console tests exercise. It is not a proof of the Go implementation."
         },
         {
           "id": "AppFabricResources",
@@ -2210,13 +2218,14 @@
             "RefusalFrame",
             "ResubmitFrame",
             "SameKeySameGroup",
-            "ConnectedOnly",
+            "IsolatedStaysAlone",
             "GroupIsEarliest",
             "RecordCap",
             "NoDanglingSchema",
-            "DeleteClears"
+            "DeleteClears",
+            "PeerFrame"
           ],
-          "limits": "The finite model checks that records sharing a matching key share a group and that a group holds only records connected by shared keys, after submissions, jobs that change a record's attributes, and deletions that split groups; that a group's ID belongs to a record no later than any member, and that a split never gives two groups one ID; that refused submissions, failed jobs and refused deletions leave records unchanged; that a resubmission changes nothing; the record cap; schema mapping protection while a workflow names it; and record removal with the workflow. It abstracts the HTTP wire, CSV parsing, the S3 store, the role checks, normalization, IAM evaluation, Regions, SQLite and the console, which the native tests, the SDK script and the console tests exercise. It is not a proof of the Go implementation."
+          "limits": "The finite model checks that records sharing a matching key share a group and that a group holds only records connected by shared keys, after submissions, jobs that change a record's attributes, and deletions that split groups; that a group's ID belongs to a record no later than any member, and that a split never gives two groups one ID; that refused submissions, failed jobs and refused deletions leave records unchanged; that a resubmission changes nothing; the record cap; schema mapping protection while a workflow names it; record removal with the workflow, and that a step leaves a peer Region's records untouched (a frame property only: no action reads or writes a peer Region, so isolation itself is covered by the Go tests). It abstracts the HTTP wire, CSV parsing, the S3 store, the role checks, normalization, IAM evaluation, Regions, SQLite and the console, which the native tests, the SDK script and the console tests exercise. It is not a proof of the Go implementation."
         },
         {
           "id": "DataExchangeAssets",
@@ -2262,13 +2271,14 @@
             "RefusalFrame",
             "ResubmitFrame",
             "SameKeySameGroup",
-            "ConnectedOnly",
+            "IsolatedStaysAlone",
             "GroupIsEarliest",
             "RecordCap",
             "NoDanglingSchema",
-            "DeleteClears"
+            "DeleteClears",
+            "PeerFrame"
           ],
-          "limits": "The finite model checks that records sharing a matching key share a group and that a group holds only records connected by shared keys, after submissions, jobs that change a record's attributes, and deletions that split groups; that a group's ID belongs to a record no later than any member, and that a split never gives two groups one ID; that refused submissions, failed jobs and refused deletions leave records unchanged; that a resubmission changes nothing; the record cap; schema mapping protection while a workflow names it; and record removal with the workflow. It abstracts the HTTP wire, CSV parsing, the S3 store, the role checks, normalization, IAM evaluation, Regions, SQLite and the console, which the native tests, the SDK script and the console tests exercise. It is not a proof of the Go implementation."
+          "limits": "The finite model checks that records sharing a matching key share a group and that a group holds only records connected by shared keys, after submissions, jobs that change a record's attributes, and deletions that split groups; that a group's ID belongs to a record no later than any member, and that a split never gives two groups one ID; that refused submissions, failed jobs and refused deletions leave records unchanged; that a resubmission changes nothing; the record cap; schema mapping protection while a workflow names it; record removal with the workflow, and that a step leaves a peer Region's records untouched (a frame property only: no action reads or writes a peer Region, so isolation itself is covered by the Go tests). It abstracts the HTTP wire, CSV parsing, the S3 store, the role checks, normalization, IAM evaluation, Regions, SQLite and the console, which the native tests, the SDK script and the console tests exercise. It is not a proof of the Go implementation."
         }
       ]
     },
@@ -2285,13 +2295,14 @@
             "RefusalFrame",
             "ResubmitFrame",
             "SameKeySameGroup",
-            "ConnectedOnly",
+            "IsolatedStaysAlone",
             "GroupIsEarliest",
             "RecordCap",
             "NoDanglingSchema",
-            "DeleteClears"
+            "DeleteClears",
+            "PeerFrame"
           ],
-          "limits": "The finite model checks that records sharing a matching key share a group and that a group holds only records connected by shared keys, after submissions, jobs that change a record's attributes, and deletions that split groups; that a group's ID belongs to a record no later than any member, and that a split never gives two groups one ID; that refused submissions, failed jobs and refused deletions leave records unchanged; that a resubmission changes nothing; the record cap; schema mapping protection while a workflow names it; and record removal with the workflow. It abstracts the HTTP wire, CSV parsing, the S3 store, the role checks, normalization, IAM evaluation, Regions, SQLite and the console, which the native tests, the SDK script and the console tests exercise. It is not a proof of the Go implementation."
+          "limits": "The finite model checks that records sharing a matching key share a group and that a group holds only records connected by shared keys, after submissions, jobs that change a record's attributes, and deletions that split groups; that a group's ID belongs to a record no later than any member, and that a split never gives two groups one ID; that refused submissions, failed jobs and refused deletions leave records unchanged; that a resubmission changes nothing; the record cap; schema mapping protection while a workflow names it; record removal with the workflow, and that a step leaves a peer Region's records untouched (a frame property only: no action reads or writes a peer Region, so isolation itself is covered by the Go tests). It abstracts the HTTP wire, CSV parsing, the S3 store, the role checks, normalization, IAM evaluation, Regions, SQLite and the console, which the native tests, the SDK script and the console tests exercise. It is not a proof of the Go implementation."
         }
       ]
     },
@@ -3887,13 +3898,14 @@
             "RefusalFrame",
             "ResubmitFrame",
             "SameKeySameGroup",
-            "ConnectedOnly",
+            "IsolatedStaysAlone",
             "GroupIsEarliest",
             "RecordCap",
             "NoDanglingSchema",
-            "DeleteClears"
+            "DeleteClears",
+            "PeerFrame"
           ],
-          "limits": "The finite model checks that records sharing a matching key share a group and that a group holds only records connected by shared keys, after submissions, jobs that change a record's attributes, and deletions that split groups; that a group's ID belongs to a record no later than any member, and that a split never gives two groups one ID; that refused submissions, failed jobs and refused deletions leave records unchanged; that a resubmission changes nothing; the record cap; schema mapping protection while a workflow names it; and record removal with the workflow. It abstracts the HTTP wire, CSV parsing, the S3 store, the role checks, normalization, IAM evaluation, Regions, SQLite and the console, which the native tests, the SDK script and the console tests exercise. It is not a proof of the Go implementation."
+          "limits": "The finite model checks that records sharing a matching key share a group and that a group holds only records connected by shared keys, after submissions, jobs that change a record's attributes, and deletions that split groups; that a group's ID belongs to a record no later than any member, and that a split never gives two groups one ID; that refused submissions, failed jobs and refused deletions leave records unchanged; that a resubmission changes nothing; the record cap; schema mapping protection while a workflow names it; record removal with the workflow, and that a step leaves a peer Region's records untouched (a frame property only: no action reads or writes a peer Region, so isolation itself is covered by the Go tests). It abstracts the HTTP wire, CSV parsing, the S3 store, the role checks, normalization, IAM evaluation, Regions, SQLite and the console, which the native tests, the SDK script and the console tests exercise. It is not a proof of the Go implementation."
         },
         {
           "id": "DataExchangeAssets",
@@ -5194,13 +5206,14 @@
             "RefusalFrame",
             "ResubmitFrame",
             "SameKeySameGroup",
-            "ConnectedOnly",
+            "IsolatedStaysAlone",
             "GroupIsEarliest",
             "RecordCap",
             "NoDanglingSchema",
-            "DeleteClears"
+            "DeleteClears",
+            "PeerFrame"
           ],
-          "limits": "The finite model checks that records sharing a matching key share a group and that a group holds only records connected by shared keys, after submissions, jobs that change a record's attributes, and deletions that split groups; that a group's ID belongs to a record no later than any member, and that a split never gives two groups one ID; that refused submissions, failed jobs and refused deletions leave records unchanged; that a resubmission changes nothing; the record cap; schema mapping protection while a workflow names it; and record removal with the workflow. It abstracts the HTTP wire, CSV parsing, the S3 store, the role checks, normalization, IAM evaluation, Regions, SQLite and the console, which the native tests, the SDK script and the console tests exercise. It is not a proof of the Go implementation."
+          "limits": "The finite model checks that records sharing a matching key share a group and that a group holds only records connected by shared keys, after submissions, jobs that change a record's attributes, and deletions that split groups; that a group's ID belongs to a record no later than any member, and that a split never gives two groups one ID; that refused submissions, failed jobs and refused deletions leave records unchanged; that a resubmission changes nothing; the record cap; schema mapping protection while a workflow names it; record removal with the workflow, and that a step leaves a peer Region's records untouched (a frame property only: no action reads or writes a peer Region, so isolation itself is covered by the Go tests). It abstracts the HTTP wire, CSV parsing, the S3 store, the role checks, normalization, IAM evaluation, Regions, SQLite and the console, which the native tests, the SDK script and the console tests exercise. It is not a proof of the Go implementation."
         },
         {
           "id": "AppFabricResources",
@@ -5473,7 +5486,7 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "8524cafd09fc9bbacd409b4dba5971fa14339e7a1332bc848e40c2587ff94f69",
+      "sha256": "f5c740da96ce6aeba3c9775d5a885c06ce6a9660057740c3e8a405b26b179f18",
       "disposition": "formal-infrastructure",
       "reason": "Entity Resolution (#69): the EntityResolutionMatching invariants, mutants and source scope follow the registry; no other model changes.",
       "models": []
@@ -5491,13 +5504,14 @@
             "RefusalFrame",
             "ResubmitFrame",
             "SameKeySameGroup",
-            "ConnectedOnly",
+            "IsolatedStaysAlone",
             "GroupIsEarliest",
             "RecordCap",
             "NoDanglingSchema",
-            "DeleteClears"
+            "DeleteClears",
+            "PeerFrame"
           ],
-          "limits": "The finite model checks that records sharing a matching key share a group and that a group holds only records connected by shared keys, after submissions, jobs that change a record's attributes, and deletions that split groups; that a group's ID belongs to a record no later than any member, and that a split never gives two groups one ID; that refused submissions, failed jobs and refused deletions leave records unchanged; that a resubmission changes nothing; the record cap; schema mapping protection while a workflow names it; and record removal with the workflow. It abstracts the HTTP wire, CSV parsing, the S3 store, the role checks, normalization, IAM evaluation, Regions, SQLite and the console, which the native tests, the SDK script and the console tests exercise. It is not a proof of the Go implementation."
+          "limits": "The finite model checks that records sharing a matching key share a group and that a group holds only records connected by shared keys, after submissions, jobs that change a record's attributes, and deletions that split groups; that a group's ID belongs to a record no later than any member, and that a split never gives two groups one ID; that refused submissions, failed jobs and refused deletions leave records unchanged; that a resubmission changes nothing; the record cap; schema mapping protection while a workflow names it; record removal with the workflow, and that a step leaves a peer Region's records untouched (a frame property only: no action reads or writes a peer Region, so isolation itself is covered by the Go tests). It abstracts the HTTP wire, CSV parsing, the S3 store, the role checks, normalization, IAM evaluation, Regions, SQLite and the console, which the native tests, the SDK script and the console tests exercise. It is not a proof of the Go implementation."
         }
       ]
     },
@@ -5514,13 +5528,14 @@
             "RefusalFrame",
             "ResubmitFrame",
             "SameKeySameGroup",
-            "ConnectedOnly",
+            "IsolatedStaysAlone",
             "GroupIsEarliest",
             "RecordCap",
             "NoDanglingSchema",
-            "DeleteClears"
+            "DeleteClears",
+            "PeerFrame"
           ],
-          "limits": "The finite model checks that records sharing a matching key share a group and that a group holds only records connected by shared keys, after submissions, jobs that change a record's attributes, and deletions that split groups; that a group's ID belongs to a record no later than any member, and that a split never gives two groups one ID; that refused submissions, failed jobs and refused deletions leave records unchanged; that a resubmission changes nothing; the record cap; schema mapping protection while a workflow names it; and record removal with the workflow. It abstracts the HTTP wire, CSV parsing, the S3 store, the role checks, normalization, IAM evaluation, Regions, SQLite and the console, which the native tests, the SDK script and the console tests exercise. It is not a proof of the Go implementation."
+          "limits": "The finite model checks that records sharing a matching key share a group and that a group holds only records connected by shared keys, after submissions, jobs that change a record's attributes, and deletions that split groups; that a group's ID belongs to a record no later than any member, and that a split never gives two groups one ID; that refused submissions, failed jobs and refused deletions leave records unchanged; that a resubmission changes nothing; the record cap; schema mapping protection while a workflow names it; record removal with the workflow, and that a step leaves a peer Region's records untouched (a frame property only: no action reads or writes a peer Region, so isolation itself is covered by the Go tests). It abstracts the HTTP wire, CSV parsing, the S3 store, the role checks, normalization, IAM evaluation, Regions, SQLite and the console, which the native tests, the SDK script and the console tests exercise. It is not a proof of the Go implementation."
         }
       ]
     },
@@ -5969,13 +5984,14 @@
             "RefusalFrame",
             "ResubmitFrame",
             "SameKeySameGroup",
-            "ConnectedOnly",
+            "IsolatedStaysAlone",
             "GroupIsEarliest",
             "RecordCap",
             "NoDanglingSchema",
-            "DeleteClears"
+            "DeleteClears",
+            "PeerFrame"
           ],
-          "limits": "The finite model checks that records sharing a matching key share a group and that a group holds only records connected by shared keys, after submissions, jobs that change a record's attributes, and deletions that split groups; that a group's ID belongs to a record no later than any member, and that a split never gives two groups one ID; that refused submissions, failed jobs and refused deletions leave records unchanged; that a resubmission changes nothing; the record cap; schema mapping protection while a workflow names it; and record removal with the workflow. It abstracts the HTTP wire, CSV parsing, the S3 store, the role checks, normalization, IAM evaluation, Regions, SQLite and the console, which the native tests, the SDK script and the console tests exercise. It is not a proof of the Go implementation."
+          "limits": "The finite model checks that records sharing a matching key share a group and that a group holds only records connected by shared keys, after submissions, jobs that change a record's attributes, and deletions that split groups; that a group's ID belongs to a record no later than any member, and that a split never gives two groups one ID; that refused submissions, failed jobs and refused deletions leave records unchanged; that a resubmission changes nothing; the record cap; schema mapping protection while a workflow names it; record removal with the workflow, and that a step leaves a peer Region's records untouched (a frame property only: no action reads or writes a peer Region, so isolation itself is covered by the Go tests). It abstracts the HTTP wire, CSV parsing, the S3 store, the role checks, normalization, IAM evaluation, Regions, SQLite and the console, which the native tests, the SDK script and the console tests exercise. It is not a proof of the Go implementation."
         },
         {
           "id": "AppFabricResources",
@@ -6691,13 +6707,14 @@
             "RefusalFrame",
             "ResubmitFrame",
             "SameKeySameGroup",
-            "ConnectedOnly",
+            "IsolatedStaysAlone",
             "GroupIsEarliest",
             "RecordCap",
             "NoDanglingSchema",
-            "DeleteClears"
+            "DeleteClears",
+            "PeerFrame"
           ],
-          "limits": "The finite model checks that records sharing a matching key share a group and that a group holds only records connected by shared keys, after submissions, jobs that change a record's attributes, and deletions that split groups; that a group's ID belongs to a record no later than any member, and that a split never gives two groups one ID; that refused submissions, failed jobs and refused deletions leave records unchanged; that a resubmission changes nothing; the record cap; schema mapping protection while a workflow names it; and record removal with the workflow. It abstracts the HTTP wire, CSV parsing, the S3 store, the role checks, normalization, IAM evaluation, Regions, SQLite and the console, which the native tests, the SDK script and the console tests exercise. It is not a proof of the Go implementation."
+          "limits": "The finite model checks that records sharing a matching key share a group and that a group holds only records connected by shared keys, after submissions, jobs that change a record's attributes, and deletions that split groups; that a group's ID belongs to a record no later than any member, and that a split never gives two groups one ID; that refused submissions, failed jobs and refused deletions leave records unchanged; that a resubmission changes nothing; the record cap; schema mapping protection while a workflow names it; record removal with the workflow, and that a step leaves a peer Region's records untouched (a frame property only: no action reads or writes a peer Region, so isolation itself is covered by the Go tests). It abstracts the HTTP wire, CSV parsing, the S3 store, the role checks, normalization, IAM evaluation, Regions, SQLite and the console, which the native tests, the SDK script and the console tests exercise. It is not a proof of the Go implementation."
         },
         {
           "id": "AppFabricResources",
@@ -6981,13 +6998,14 @@
             "RefusalFrame",
             "ResubmitFrame",
             "SameKeySameGroup",
-            "ConnectedOnly",
+            "IsolatedStaysAlone",
             "GroupIsEarliest",
             "RecordCap",
             "NoDanglingSchema",
-            "DeleteClears"
+            "DeleteClears",
+            "PeerFrame"
           ],
-          "limits": "The finite model checks that records sharing a matching key share a group and that a group holds only records connected by shared keys, after submissions, jobs that change a record's attributes, and deletions that split groups; that a group's ID belongs to a record no later than any member, and that a split never gives two groups one ID; that refused submissions, failed jobs and refused deletions leave records unchanged; that a resubmission changes nothing; the record cap; schema mapping protection while a workflow names it; and record removal with the workflow. It abstracts the HTTP wire, CSV parsing, the S3 store, the role checks, normalization, IAM evaluation, Regions, SQLite and the console, which the native tests, the SDK script and the console tests exercise. It is not a proof of the Go implementation."
+          "limits": "The finite model checks that records sharing a matching key share a group and that a group holds only records connected by shared keys, after submissions, jobs that change a record's attributes, and deletions that split groups; that a group's ID belongs to a record no later than any member, and that a split never gives two groups one ID; that refused submissions, failed jobs and refused deletions leave records unchanged; that a resubmission changes nothing; the record cap; schema mapping protection while a workflow names it; record removal with the workflow, and that a step leaves a peer Region's records untouched (a frame property only: no action reads or writes a peer Region, so isolation itself is covered by the Go tests). It abstracts the HTTP wire, CSV parsing, the S3 store, the role checks, normalization, IAM evaluation, Regions, SQLite and the console, which the native tests, the SDK script and the console tests exercise. It is not a proof of the Go implementation."
         }
       ]
     },
@@ -7004,13 +7022,14 @@
             "RefusalFrame",
             "ResubmitFrame",
             "SameKeySameGroup",
-            "ConnectedOnly",
+            "IsolatedStaysAlone",
             "GroupIsEarliest",
             "RecordCap",
             "NoDanglingSchema",
-            "DeleteClears"
+            "DeleteClears",
+            "PeerFrame"
           ],
-          "limits": "The finite model checks that records sharing a matching key share a group and that a group holds only records connected by shared keys, after submissions, jobs that change a record's attributes, and deletions that split groups; that a group's ID belongs to a record no later than any member, and that a split never gives two groups one ID; that refused submissions, failed jobs and refused deletions leave records unchanged; that a resubmission changes nothing; the record cap; schema mapping protection while a workflow names it; and record removal with the workflow. It abstracts the HTTP wire, CSV parsing, the S3 store, the role checks, normalization, IAM evaluation, Regions, SQLite and the console, which the native tests, the SDK script and the console tests exercise. It is not a proof of the Go implementation."
+          "limits": "The finite model checks that records sharing a matching key share a group and that a group holds only records connected by shared keys, after submissions, jobs that change a record's attributes, and deletions that split groups; that a group's ID belongs to a record no later than any member, and that a split never gives two groups one ID; that refused submissions, failed jobs and refused deletions leave records unchanged; that a resubmission changes nothing; the record cap; schema mapping protection while a workflow names it; record removal with the workflow, and that a step leaves a peer Region's records untouched (a frame property only: no action reads or writes a peer Region, so isolation itself is covered by the Go tests). It abstracts the HTTP wire, CSV parsing, the S3 store, the role checks, normalization, IAM evaluation, Regions, SQLite and the console, which the native tests, the SDK script and the console tests exercise. It is not a proof of the Go implementation."
         }
       ]
     },
@@ -7027,13 +7046,14 @@
             "RefusalFrame",
             "ResubmitFrame",
             "SameKeySameGroup",
-            "ConnectedOnly",
+            "IsolatedStaysAlone",
             "GroupIsEarliest",
             "RecordCap",
             "NoDanglingSchema",
-            "DeleteClears"
+            "DeleteClears",
+            "PeerFrame"
           ],
-          "limits": "The finite model checks that records sharing a matching key share a group and that a group holds only records connected by shared keys, after submissions, jobs that change a record's attributes, and deletions that split groups; that a group's ID belongs to a record no later than any member, and that a split never gives two groups one ID; that refused submissions, failed jobs and refused deletions leave records unchanged; that a resubmission changes nothing; the record cap; schema mapping protection while a workflow names it; and record removal with the workflow. It abstracts the HTTP wire, CSV parsing, the S3 store, the role checks, normalization, IAM evaluation, Regions, SQLite and the console, which the native tests, the SDK script and the console tests exercise. It is not a proof of the Go implementation."
+          "limits": "The finite model checks that records sharing a matching key share a group and that a group holds only records connected by shared keys, after submissions, jobs that change a record's attributes, and deletions that split groups; that a group's ID belongs to a record no later than any member, and that a split never gives two groups one ID; that refused submissions, failed jobs and refused deletions leave records unchanged; that a resubmission changes nothing; the record cap; schema mapping protection while a workflow names it; record removal with the workflow, and that a step leaves a peer Region's records untouched (a frame property only: no action reads or writes a peer Region, so isolation itself is covered by the Go tests). It abstracts the HTTP wire, CSV parsing, the S3 store, the role checks, normalization, IAM evaluation, Regions, SQLite and the console, which the native tests, the SDK script and the console tests exercise. It is not a proof of the Go implementation."
         }
       ]
     }
