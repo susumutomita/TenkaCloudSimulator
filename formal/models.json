@@ -55098,6 +55098,199 @@
           "expect_invariant": "PassRoleRequired"
         }
       ]
+    },
+    {
+      "id": "AppSyncResolverPath",
+      "model": "formal/AppSyncResolverPath.tla",
+      "config": "formal/AppSyncResolverPath.cfg",
+      "bounds": "Two GraphQL APIs, each with one schema slot (none, with the field, without the field), one data source (absent, AWS_LAMBDA or NONE) and one resolver slot on the field (none, VTL with templates, VTL without templates, code); an invalid schema document; an allow, deny or implicit decision and a storage outcome on every request.",
+      "properties": [
+        "TypeOK",
+        "ResolverOnSchemaField",
+        "ResolverHasDataSource",
+        "TemplatesWhereRequired",
+        "StatusMatchesSchema",
+        "NoStateWithoutAPI",
+        "FailedSchemaKeepsDefinition",
+        "FailedWriteFrame",
+        "ApiIsolation"
+      ],
+      "limits": "The finite model checks that a resolver exists only on a field of the accepted schema of a live API and only with a data source, that a resolver without VTL templates stays on a Lambda data source, that a failed schema attempt keeps the accepted definition, that the status agrees with the stored definition, that deleting an API removes its schema, data source and resolver, that a denied or failed request changes nothing, and that a request changes only the API it names. It abstracts the HTTP wire, SQLite, the GraphQL schema language parser, pagination, Regions, the resolver bound and the console, which are exercised by native tests, the SDK fixture and the e2e script. The model has no GraphQL execution because the simulator has none. Bounded model checking is not an implementation proof.",
+      "source_scope": [
+        "internal/aws/catalog/appsync_sdl.go",
+        "internal/aws/catalog/appsync_schema.go",
+        "internal/aws/catalog/appsync_resolver.go",
+        "internal/aws/catalog/appsync_test.go",
+        "internal/aws/catalog/services_network.go",
+        "internal/aws/catalog/models/appsync.json",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/engine.go",
+        "test/e2e/catalog_fixtures/appsync.json",
+        "test/e2e/appsync_resolver.py",
+        "tools/console/src/appsync-resolvers.jsx",
+        "tools/console/src/appsync-resolvers.mjs",
+        "tools/console/src/catalog.jsx",
+        "tools/console/test/appsync-resolvers.test.mjs",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "AcceptInvalidDocument",
+          "edits": [
+            {
+              "old": "failed == doc=\"invalid\" \\/",
+              "new": "failed == FALSE \\/",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        },
+        {
+          "id": "DropFieldUnderResolver",
+          "edits": [
+            {
+              "old": "(doc=\"withoutF\" /\\ cur.res # \"none\")",
+              "new": "(doc=\"withoutF\" /\\ FALSE)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ResolverOnSchemaField"
+        },
+        {
+          "id": "ResolverWithoutSchemaField",
+          "edits": [
+            {
+              "old": "st[a].alive /\\ st[a].schema=\"withF\" /\\ st[a].src # \"absent\"",
+              "new": "st[a].alive /\\ TRUE /\\ st[a].src # \"absent\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ResolverOnSchemaField"
+        },
+        {
+          "id": "ResolverWithoutDataSource",
+          "edits": [
+            {
+              "old": "st[a].schema=\"withF\" /\\ st[a].src # \"absent\" /\\ ~(form",
+              "new": "st[a].schema=\"withF\" /\\ TRUE /\\ ~(form",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ResolverHasDataSource"
+        },
+        {
+          "id": "DeleteDataSourceInUse",
+          "edits": [
+            {
+              "old": "st[a].src # \"absent\" /\\ st[a].res = \"none\"",
+              "new": "st[a].src # \"absent\" /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ResolverHasDataSource"
+        },
+        {
+          "id": "RetypeUnderBareResolver",
+          "edits": [
+            {
+              "old": "~(st[a].res=\"vtlBare\" /\\ type # \"LAMBDA\")",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TemplatesWhereRequired"
+        },
+        {
+          "id": "BareResolverOnOtherSource",
+          "edits": [
+            {
+              "old": "~(form=\"vtlBare\" /\\ st[a].src # \"LAMBDA\")",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TemplatesWhereRequired"
+        },
+        {
+          "id": "SuccessWithoutDefinition",
+          "edits": [
+            {
+              "old": "[cur EXCEPT !.schema=doc, !.status=\"SUCCESS\"]",
+              "new": "[cur EXCEPT !.status=\"SUCCESS\"]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StatusMatchesSchema"
+        },
+        {
+          "id": "KeepRowsOfDeletedApi",
+          "edits": [
+            {
+              "old": "[st EXCEPT ![a] = Blank]",
+              "new": "[st EXCEPT ![a].alive = FALSE]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoStateWithoutAPI"
+        },
+        {
+          "id": "FailedAttemptDropsDefinition",
+          "edits": [
+            {
+              "old": "[cur EXCEPT !.status=\"FAILED\"]",
+              "new": "[cur EXCEPT !.status=\"FAILED\", !.schema=\"none\"]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedSchemaKeepsDefinition"
+        },
+        {
+          "id": "IgnoreExplicitDeny",
+          "edits": [
+            {
+              "old": "ok == d=\"allow\" /\\ s /\\ guard",
+              "new": "ok == d#\"implicit\" /\\ s /\\ guard",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "AcceptImplicitDeny",
+          "edits": [
+            {
+              "old": "ok == d=\"allow\" /\\ s /\\ guard",
+              "new": "ok == d#\"deny\" /\\ s /\\ guard",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "CommitAfterStorageFailure",
+          "edits": [
+            {
+              "old": "ok == d=\"allow\" /\\ s /\\ guard",
+              "new": "ok == d=\"allow\" /\\ TRUE /\\ guard",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "DeleteEveryApi",
+          "edits": [
+            {
+              "old": "[st EXCEPT ![a] = Blank]",
+              "new": "[b \\in APIs |-> Blank]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ApiIsolation"
+        }
+      ]
     }
   ]
 }

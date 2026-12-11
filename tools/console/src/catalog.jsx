@@ -69,6 +69,8 @@ import {mwaaEnvironment} from './mwaa-environment.mjs';
 import SecurityIRCaseActions from './security-ir-cases.jsx';
 import {caseOperations} from './security-ir-cases.mjs';
 import GlacierJobs from './glacier-jobs.jsx';
+import AppSyncResolvers from './appsync-resolvers.jsx';
+import {appSyncAPI} from './appsync-resolvers.mjs';
 import SignerJobs from './signer-jobs.jsx';
 import {signerProfile} from './signer-jobs.mjs';
 import {glacierVault} from './glacier-jobs.mjs';
@@ -842,6 +844,10 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
     {!loading&&page==='detail'&&signerProfile(service,resource,detail,region)&&<SignerJobs key={region+'|'+detail.arn+'|'+detail.profileVersion}
       profile={signerProfile(service,resource,detail,region)} region={region} request={request} busy={busy} t={t}
       onProfile={latest=>setDetail(current=>current?.arn===latest.arn?{...current,status:latest.status}:current)}
+      write={()=>{if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);
+        return ()=>{endCatalogWrite(owner);if(alive.current)setBusy(false)}}}/>}
+    {!loading&&page==='detail'&&appSyncAPI(service,resource,detail,region)&&<AppSyncResolvers key={region+'|'+detail.arn}
+      id={detail.apiId} arn={detail.arn} region={region} request={request} busy={busy} t={t}
       write={()=>{if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);
         return ()=>{endCatalogWrite(owner);if(alive.current)setBusy(false)}}}/>}
     {!loading&&page==='detail'&&glacierVault(service,resource,detail,region)&&<GlacierJobs key={region+'|'+detail.VaultARN+'|'+detail.CreationDate}

@@ -300,6 +300,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == "appsync" {
+			if _, err := db.Exec(appSyncSchema); err != nil {
+				return nil, err
+			}
+		}
 		if spec.Model == "shield" {
 			if _, err := db.Exec(shieldSchema); err != nil {
 				return nil, err
@@ -441,6 +446,9 @@ func bind(spec *Service) (*binding, error) {
 	model, err := loadModel(spec.Model)
 	if err == nil && spec.Model == "managedblockchain" {
 		relaxManagedBlockchainARNPattern(model)
+	}
+	if err == nil && spec.Model == "appsync" {
+		relaxAppSyncTemplatePattern(model)
 	}
 	if err != nil {
 		return nil, err
