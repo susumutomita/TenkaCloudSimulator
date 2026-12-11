@@ -51,7 +51,16 @@ const (
 	subnetB  = "subnet-0000000b"
 	subnetC  = "subnet-0000000c"
 	subnetV2 = "subnet-000000d2"
+	subnetV6 = "subnet-000000e6"
 )
+
+func efsManyTags(n int) []any {
+	tags := make([]any, 0, n)
+	for i := range n {
+		tags = append(tags, map[string]any{"Key": fmt.Sprint("t", i), "Value": "v"})
+	}
+	return tags
+}
 
 func efsHarness(t *testing.T) (*harness, *efsNet) {
 	t.Helper()
@@ -63,6 +72,7 @@ func efsHarness(t *testing.T) (*harness, *efsNet) {
 			"us-east-1/" + subnetB:  {VPCID: "vpc-1", AvailabilityZone: "us-east-1b", CIDR: "10.0.2.0/24"},
 			"us-east-1/" + subnetC:  {VPCID: "vpc-1", AvailabilityZone: "us-east-1c", CIDR: "10.0.3.0/28"},
 			"us-east-1/" + subnetV2: {VPCID: "vpc-2", AvailabilityZone: "us-east-1b", CIDR: "10.9.0.0/24"},
+			"us-east-1/" + subnetV6: {VPCID: "vpc-1", AvailabilityZone: "us-east-1c", CIDR: "fd00::/64"},
 		},
 		groups: map[string]string{"us-east-1/sg-00000001": "vpc-1", "us-east-1/sg-00000002": "vpc-1", "us-east-1/sg-00000003": "vpc-1", "us-east-1/sg-00000004": "vpc-1",
 			"us-east-1/sg-00000005": "vpc-1", "us-east-1/sg-00000006": "vpc-1", "us-east-1/sg-00000009": "vpc-2"},
@@ -267,7 +277,7 @@ func TestEFSCreationTokensAndClientTokensAreUniquePerRegion(t *testing.T) {
 
 func TestEFSRefusalsLeaveStateUnchanged(t *testing.T) {
 	h, _ := efsHarness(t)
-	fs := efsCreateFS(t, h, "base", nil)
+	fs := efsCreateFS(t, h, "base", map[string]any{"Tags": []any{map[string]any{"Key": "own", "Value": "1"}}})
 	id := str(fs["FileSystemId"])
 	before := efsRows(t, h)
 	long := strings.Repeat("d", 20)
@@ -311,7 +321,7 @@ func TestEFSRefusalsLeaveStateUnchanged(t *testing.T) {
 		{"empty security groups", "POST", "/2015-02-01/mount-targets", map[string]any{"FileSystemId": id, "SubnetId": subnetA, "SecurityGroups": []any{}}, 400, "BadRequest"},
 		{"six security groups", "POST", "/2015-02-01/mount-targets", map[string]any{"FileSystemId": id, "SubnetId": subnetA, "SecurityGroups": []any{"sg-00000001", "sg-00000002", "sg-00000003", "sg-00000004", "sg-00000005", "sg-00000006"}}, 400, "SecurityGroupLimitExceeded"},
 		{"repeated security group", "POST", "/2015-02-01/mount-targets", map[string]any{"FileSystemId": id, "SubnetId": subnetA, "SecurityGroups": []any{"sg-00000001", "sg-00000001"}}, 400, "BadRequest"},
-		{"not a security group ID", "POST", "/2015-02-01/mount-targets", map[string]any{"FileSystemId": id, "SubnetId": subnetA, "SecurityGroups": []any{"default"}}, 400, "BadRequest"},
+		{"not a security group ID", "POST", "/2015-02-01/mount-targets", map[string]any{"FileSystemId": id, "SubnetId": subnetA, "SecurityGroups": []any{"default-group"}}, 400, "BadRequest"},
 		{"ipv6", "POST", "/2015-02-01/mount-targets", map[string]any{"FileSystemId": id, "SubnetId": subnetA, "SecurityGroups": []any{"sg-00000001"}, "IpAddressType": "DUAL_STACK"}, 400, "BadRequest"},
 		{"ipv6 address", "POST", "/2015-02-01/mount-targets", map[string]any{"FileSystemId": id, "SubnetId": subnetA, "SecurityGroups": []any{"sg-00000001"}, "Ipv6Address": "fd00::1"}, 400, "BadRequest"},
 		{"address outside CIDR", "POST", "/2015-02-01/mount-targets", map[string]any{"FileSystemId": id, "SubnetId": subnetA, "SecurityGroups": []any{"sg-00000001"}, "IpAddress": "10.0.2.9"}, 400, "BadRequest"},
@@ -321,9 +331,18 @@ func TestEFSRefusalsLeaveStateUnchanged(t *testing.T) {
 		{"bad marker", "GET", "/2015-02-01/file-systems?Marker=" + long, nil, 400, "BadRequest"},
 		{"bad access point token", "GET", "/2015-02-01/access-points?NextToken=" + long, nil, 400, "BadRequest"},
 		{"short IDs", "PUT", "/2015-02-01/account-preferences", map[string]any{"ResourceIdType": "SHORT_ID"}, 400, "BadRequest"},
+		{"51 tags", "POST", "/2015-02-01/file-systems", map[string]any{"CreationToken": "x", "Tags": efsManyTags(51)}, 400, "BadRequest"},
+		{"update above throughput limit", "PUT", "/2015-02-01/file-systems/" + id, map[string]any{"ThroughputMode": "provisioned", "ProvisionedThroughputInMibps": 3500.0}, 400, "ThroughputLimitExceeded"},
+		{"control character client token", "POST", "/2015-02-01/access-points", map[string]any{"ClientToken": "a\x01", "FileSystemId": id}, 400, "BadRequest"},
+		{"access point tag key", "POST", "/2015-02-01/access-points", map[string]any{"ClientToken": "a", "FileSystemId": id, "Tags": []any{map[string]any{"Key": "aws:x", "Value": "v"}}}, 400, "BadRequest"},
+		{"tag resource key", "POST", "/2015-02-01/resource-tags/" + id, map[string]any{"Tags": []any{map[string]any{"Key": "k*", "Value": "v"}}}, 400, "BadRequest"},
+		{"too many tags after merge", "POST", "/2015-02-01/resource-tags/" + id, map[string]any{"Tags": efsManyTags(50)}, 400, "BadRequest"},
+		{"bad tag token", "GET", "/2015-02-01/resource-tags/" + id + "?NextToken=" + long, nil, 400, "BadRequest"},
+		{"bad mount target marker", "GET", "/2015-02-01/mount-targets?FileSystemId=" + id + "&Marker=" + long, nil, 400, "BadRequest"},
+		{"subnet without IPv4 block", "POST", "/2015-02-01/mount-targets", map[string]any{"FileSystemId": id, "SubnetId": subnetV6, "SecurityGroups": []any{"sg-00000001"}}, 500, ""},
 	} {
 		r := efsDo(h, c.method, c.path, c.input)
-		if r.status != c.status || r.code() != c.code {
+		if r.status != c.status || c.code != "" && r.code() != c.code {
 			t.Errorf("%s: want %d %s, got %d %s", c.name, c.status, c.code, r.status, r.raw)
 			continue
 		}
@@ -386,6 +405,9 @@ func TestEFSMountTargetPlacementRules(t *testing.T) {
 	conflict := efsCreateMT(h, id, subnetA, nil)
 	expect(t, conflict, 409, "MountTargetConflict")
 	efsErrorBody(t, conflict, "MountTargetConflict")
+	if !strings.Contains(str(conflict.body["Message"]), "already has mount target") {
+		t.Fatalf("same-zone refusal is not the placement rule: %s", conflict.raw)
+	}
 	expect(t, efsCreateMT(h, id, subnetV2, map[string]any{"SecurityGroups": []any{"sg-00000009"}}), 409, "MountTargetConflict")
 	b := efsCreateMT(h, id, subnetB, map[string]any{"IpAddress": "10.0.2.200"})
 	expect(t, b, 200, "")
@@ -612,6 +634,11 @@ func TestEFSRegionsAreIsolatedAndForeignARNsAreNotFound(t *testing.T) {
 	expect(t, tokyo("GET", "/2015-02-01/file-systems?FileSystemId="+url.QueryEscape(arn), nil), 404, "FileSystemNotFound")
 	expect(t, tokyo("DELETE", "/2015-02-01/access-points/"+apID, nil), 404, "AccessPointNotFound")
 	expect(t, tokyo("GET", "/2015-02-01/mount-targets?FileSystemId="+id, nil), 404, "FileSystemNotFound")
+	// A row with the same ID in another Region is never reached through an ARN
+	// of this Region, nor this Region's row through the other Region's ARN.
+	inject(t, h.db, `INSERT INTO aws_catalog_resources(service,region,kind,parent,id,name,arn,document,tags,seq,generation)
+		SELECT service,'ap-northeast-1',kind,parent,id,name,replace(arn,'us-east-1','ap-northeast-1'),replace(document,'us-east-1','ap-northeast-1'),tags,seq+5000,1
+		FROM aws_catalog_resources WHERE id='`+id+`'`)
 	before := efsRows(t, h)
 	tokyoARN := strings.Replace(arn, "us-east-1", "ap-northeast-1", 1)
 	otherAccount := strings.Replace(arn, efsAccount, "111111111111", 1)
@@ -670,7 +697,7 @@ func TestEFSRowsOfThePreviousReleaseKeepWorking(t *testing.T) {
 		'{"Name":"n","bad key#":"v"}',900,1)`,
 		`INSERT INTO aws_catalog_idempotency VALUES('efs','us-east-1','CreateFileSystem','legacy-token','151d340a201dbb0a3b6ea94cec1578b378e69c902f0fd059865f065940564196','`+arn+`',1793966400)`,
 		`INSERT INTO aws_catalog_resources(service,region,kind,parent,id,name,arn,document,tags,seq,generation) VALUES('efs','us-east-1','fileSystem','','fs-0000000000000aaaa','fs-0000000000000aaaa','arn:aws:elasticfilesystem:us-east-1:000000000000:file-system/fs-0000000000000aaaa',
-		'{"CreationTime":"2026-11-06T12:00:00Z","Encrypted":false,"FileSystemArn":"arn:aws:elasticfilesystem:us-east-1:000000000000:file-system/fs-0000000000000aaaa","FileSystemId":"fs-0000000000000aaaa","FileSystemProtection":{"ReplicationOverwriteProtection":"ENABLED"},"LifeCycleState":"available","NumberOfMountTargets":0,"OwnerId":"000000000000","PerformanceMode":"generalPurpose","SizeInBytes":{"Value":0,"ValueInArchive":0,"ValueInIA":0,"ValueInStandard":0},"ThroughputMode":"bursting"}',
+		'{"CreationTime":"2026-11-06T12:00:00Z","Encrypted":false,"FileSystemArn":"arn:aws:elasticfilesystem:us-east-1:000000000000:file-system/fs-0000000000000aaaa","FileSystemId":"fs-0000000000000aaaa","LifeCycleState":"available","NumberOfMountTargets":0,"OwnerId":"000000000000","PerformanceMode":"generalPurpose","SizeInBytes":{"Value":0,"ValueInArchive":0,"ValueInIA":0,"ValueInStandard":0},"ThroughputMode":"bursting"}',
 		'{}',901,1)`,
 	)
 	list := efsDo(h, "GET", "/2015-02-01/file-systems", nil)
@@ -688,6 +715,9 @@ func TestEFSRowsOfThePreviousReleaseKeepWorking(t *testing.T) {
 		t.Fatalf("legacy token filter %v", l)
 	}
 	expect(t, efsDo(h, "DELETE", "/2015-02-01/resource-tags/fs-cdb840e71a0790fe7?tagKeys="+url.QueryEscape("bad key#"), nil), 200, "")
+	if r := efsDo(h, "PUT", "/2015-02-01/file-systems/fs-0000000000000aaaa/protection", map[string]any{}); r.status != 200 || r.body["ReplicationOverwriteProtection"] != "ENABLED" {
+		t.Fatalf("legacy protection default %s", r.raw)
+	}
 	expect(t, efsCreateMT(h, "fs-cdb840e71a0790fe7", subnetA, nil), 200, "")
 	updated := efsDo(h, "PUT", "/2015-02-01/file-systems/fs-cdb840e71a0790fe7", map[string]any{"ProvisionedThroughputInMibps": 20.0})
 	if updated.status != 202 || updated.body["CreationToken"] != "legacy-token" || updated.body["NumberOfMountTargets"] != json.Number("1") {
@@ -706,23 +736,27 @@ func TestEFSRowsOfThePreviousReleaseKeepWorking(t *testing.T) {
 func TestEFSDamagedRowsFailWithoutChange(t *testing.T) {
 	h, _ := efsHarness(t)
 	id := str(efsCreateFS(t, h, "dmg", nil)["FileSystemId"])
-	ap := str(efsDo(h, "POST", "/2015-02-01/access-points", map[string]any{"ClientToken": "c", "FileSystemId": id}).body["AccessPointId"])
-	mt := str(efsCreateMT(h, id, subnetA, nil).body["MountTargetId"])
+	dated := str(efsCreateFS(t, h, "dated", nil)["FileSystemId"])
+	healthy := str(efsCreateFS(t, h, "healthy", nil)["FileSystemId"])
+	ap := str(efsDo(h, "POST", "/2015-02-01/access-points", map[string]any{"ClientToken": "c", "FileSystemId": healthy}).body["AccessPointId"])
+	mt := str(efsCreateMT(h, healthy, subnetA, nil).body["MountTargetId"])
 	inject(t, h.db, `UPDATE aws_catalog_resources SET document=json_set(document,'$.ThroughputMode','turbo') WHERE id='`+id+`'`,
+		`UPDATE aws_catalog_resources SET document=json_set(document,'$.CreationTime','yesterday') WHERE id='`+dated+`'`,
 		`UPDATE aws_catalog_resources SET document=json_set(document,'$.FileSystemId','fs-ffffffffffffffff0') WHERE id='`+ap+`'`,
 		`UPDATE aws_efs_mount_targets SET groups='[]' WHERE id='`+mt+`'`)
 	before := efsRows(t, h)
 	for _, c := range []struct{ method, path string }{
 		{"GET", "/2015-02-01/file-systems"},
 		{"PUT", "/2015-02-01/file-systems/" + id},
-		{"GET", "/2015-02-01/access-points?FileSystemId=" + id},
-		{"GET", "/2015-02-01/mount-targets?FileSystemId=" + id},
+		{"GET", "/2015-02-01/file-systems?FileSystemId=" + dated},
+		{"GET", "/2015-02-01/access-points?FileSystemId=" + healthy},
+		{"GET", "/2015-02-01/mount-targets?FileSystemId=" + healthy},
 		{"GET", "/2015-02-01/mount-targets/" + mt + "/security-groups"},
 		{"POST", "/2015-02-01/mount-targets"},
 	} {
 		var input any = map[string]any{}
 		if c.path == "/2015-02-01/mount-targets" {
-			input = map[string]any{"FileSystemId": id, "SubnetId": subnetB, "SecurityGroups": []any{"sg-00000001"}}
+			input = map[string]any{"FileSystemId": healthy, "SubnetId": subnetB, "SecurityGroups": []any{"sg-00000001"}}
 		}
 		if c.method == "GET" {
 			input = nil
@@ -821,4 +855,24 @@ func TestEFSUnboundOperationsAnswer501(t *testing.T) {
 	} {
 		expect(t, efsDo(h, c.method, c.path, map[string]any{}), 501, "UnknownOperationException")
 	}
+}
+
+func TestEFSDocumentedQuotasAreCountedInTheWriteTransaction(t *testing.T) {
+	h, _ := efsHarness(t)
+	id := str(efsCreateFS(t, h, "quota", nil)["FileSystemId"])
+	inject(t, h.db, `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<10000)
+		INSERT INTO aws_catalog_resources(service,region,kind,parent,id,name,arn,document,tags,seq,generation)
+		SELECT 'efs','us-east-1','accessPoint','`+id+`',printf('fsap-%017x',i),printf('fsap-%017x',i),printf('arn:aws:elasticfilesystem:us-east-1:000000000000:access-point/fsap-%017x',i),'{}','{}',100000+i,1 FROM n`)
+	full := efsDo(h, "POST", "/2015-02-01/access-points", map[string]any{"ClientToken": "one-more", "FileSystemId": id})
+	expect(t, full, 403, "AccessPointLimitExceeded")
+	efsErrorBody(t, full, "AccessPointLimitExceeded")
+	inject(t, h.db, `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<998)
+		INSERT INTO aws_catalog_resources(service,region,kind,parent,id,name,arn,document,tags,seq,generation)
+		SELECT 'efs','us-east-1','fileSystem','',printf('fs-%017x',i),printf('fs-%017x',i),printf('arn:aws:elasticfilesystem:us-east-1:000000000000:file-system/fs-%017x',i),'{}','{}',200000+i,1 FROM n`)
+	expect(t, efsDo(h, "POST", "/2015-02-01/file-systems", map[string]any{"CreationToken": "last"}), 201, "")
+	over := efsDo(h, "POST", "/2015-02-01/file-systems", map[string]any{"CreationToken": "one-more"})
+	expect(t, over, 403, "FileSystemLimitExceeded")
+	efsErrorBody(t, over, "FileSystemLimitExceeded")
+	// The quota is per Region.
+	expect(t, efsCall(h, "ap-northeast-1", "POST", "/2015-02-01/file-systems", map[string]any{"CreationToken": "one-more"}), 201, "")
 }

@@ -65,7 +65,7 @@ func TestEFSNetworkResolvesNativeSubnetsAndSecurityGroups(t *testing.T) {
 	} {
 		_, err := efsNetworkCall(t, db, c.req)
 		var problem *catalog.EFSNetworkProblem
-		if !errors.As(err, &problem) || problem.Code != c.code {
+		if !errors.As(err, &problem) || problem.Code != c.code || problem.Error() != problem.Message || problem.Message == "" {
 			t.Errorf("%s: %v", c.name, err)
 		}
 	}

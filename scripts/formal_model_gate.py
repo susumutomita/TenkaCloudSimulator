@@ -9862,6 +9862,7 @@ REQUIRED_MUTANTS['EFSMountTargets'] = {
     'RefusedWriteClearsTargets',
 }
 REQUIRED_SOURCE_SCOPES['EFSMountTargets'] = {
+    'internal/aws/catalog/efs_faults_test.go',
     'formal/EFSMountTargets.cfg',
     'formal/EFSMountTargets.tla',
     'internal/aws/catalog/efs.go',

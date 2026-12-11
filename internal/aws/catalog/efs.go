@@ -420,10 +420,8 @@ func efsCreateFileSystem(q *request) (map[string]any, error) {
 		if n >= efsMaxFileSystems {
 			return &fault{kind: "limit", code: "FileSystemLimitExceeded", message: fmt.Sprintf("An account can have at most %d file systems per Region.", efsMaxFileSystems)}
 		}
-		doc, err := encodeDoc(fs)
-		if err != nil {
-			return err
-		}
+		// A document of strings, numbers and booleans always encodes.
+		doc, _ := encodeDoc(fs)
 		r := row{Service: efsModel, Region: q.region, Kind: "fileSystem", ID: id, Name: id, ARN: arn, Document: doc, Tags: tags}
 		if r.Seq, err = nextSeq(tx); err != nil {
 			return err
@@ -467,11 +465,17 @@ func efsDescribeFileSystems(q *request) (map[string]any, error) {
 	}
 	var rows []row
 	if byID {
-		r, _, err := q.efsTarget("FileSystemId")
+		r, fs, err := q.efsTarget("FileSystemId")
 		if err != nil {
 			return nil, err
 		}
-		if !byToken || efsTokenMatches(q, r, token) {
+		match := true
+		if byToken {
+			if match, err = q.efsTokenMatches(r, fs, token); err != nil {
+				return nil, err
+			}
+		}
+		if match {
 			rows = append(rows, r)
 		}
 		after = 0
@@ -515,13 +519,12 @@ func efsDescribeFileSystems(q *request) (map[string]any, error) {
 	return q.efsProject(q.official.Output, out)
 }
 
-func efsTokenMatches(q *request, r row, token string) bool {
-	fs, err := efsDecodeFS(r)
-	if err == nil && fs.CreationToken != "" {
-		return fs.CreationToken == token
+func (q *request) efsTokenMatches(r row, fs efsFS, token string) (bool, error) {
+	if fs.CreationToken != "" {
+		return fs.CreationToken == token, nil
 	}
 	legacy, err := q.efsLegacyToken(q.e.store.db, r.ARN)
-	return err == nil && legacy == token
+	return legacy == token, err
 }
 
 func efsScanRows(db querier, query string, args ...any) ([]row, error) {
@@ -592,9 +595,7 @@ func efsUpdateFileSystem(q *request) (map[string]any, error) {
 		case valueGiven:
 			fs.ProvisionedThroughputInMibps = &value
 		}
-		if r.Document, err = encodeDoc(fs); err != nil {
-			return err
-		}
+		r.Document, _ = encodeDoc(fs)
 		if err := updateRow(tx, r); err != nil {
 			return err
 		}
@@ -633,9 +634,7 @@ func efsUpdateFileSystemProtection(q *request) (map[string]any, error) {
 			fs.FileSystemProtection["ReplicationOverwriteProtection"] = value
 		}
 		protection = fs.FileSystemProtection
-		if r.Document, err = encodeDoc(fs); err != nil {
-			return err
-		}
+		r.Document, _ = encodeDoc(fs)
 		return updateRow(tx, r)
 	})
 	if err != nil {

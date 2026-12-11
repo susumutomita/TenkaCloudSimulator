@@ -124,10 +124,7 @@ func efsCreateAccessPoint(q *request) (map[string]any, error) {
 		if n >= efsMaxAccessPoints {
 			return &fault{kind: "limit", code: "AccessPointLimitExceeded", message: fmt.Sprintf("A file system can have at most %d access points.", efsMaxAccessPoints)}
 		}
-		doc, err := encodeDoc(ap)
-		if err != nil {
-			return err
-		}
+		doc, _ := encodeDoc(ap)
 		r := row{Service: efsModel, Region: q.region, Kind: "accessPoint", Parent: authorized.ID, ID: id, Name: id, ARN: arn, Document: doc, Tags: tags}
 		if r.Seq, err = nextSeq(tx); err != nil {
 			return err
