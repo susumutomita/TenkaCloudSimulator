@@ -32,6 +32,7 @@ const (
 var latticeTypes = map[string]string{
 	"serviceNetwork": "servicenetwork", "service": "service", "listener": "listener", "targetGroup": "targetgroup",
 	latticeServiceAssociation: "servicenetworkserviceassociation", latticeVpcAssociation: "servicenetworkvpcassociation",
+	"resourceConfiguration": "resourceconfiguration",
 }
 
 var latticeIDs = map[string]string{latticeServiceAssociation: "alnum:17:snsa-", latticeVpcAssociation: "alnum:17:snva-"}
@@ -80,6 +81,19 @@ func (q *request) latticeFault(err error) error {
 		kind = ""
 	case q.op.Kind == Create:
 		identifier, _ = q.input["name"].(string)
+	case q.op.Kind == Native:
+		// A native failure without members of its own (the catalog budget, for
+		// example) names the resource the request addressed.
+		kind = latticeAssociationKind(q.op.Name)
+		for _, member := range []string{"serviceNetworkServiceAssociationIdentifier", "serviceNetworkVpcAssociationIdentifier", "resourceIdentifier", "serviceNetworkIdentifier"} {
+			if value, ok := q.input[member].(string); ok {
+				identifier = value
+				break
+			}
+		}
+		if strings.HasSuffix(q.op.Name, "AuthPolicy") {
+			kind, _ = q.latticePolicyTarget(identifier)
+		}
 	}
 	resourceType := latticeTypes[kind]
 	if kind == "" {

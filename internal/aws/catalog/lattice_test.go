@@ -605,7 +605,11 @@ func TestLatticeAuthPolicyLifecycleOverHTTP(t *testing.T) {
 			if method == "PUT" {
 				input = map[string]any{"policy": latticeAllowed}
 			}
-			latticeMembers(t, h.lattice(method, "/authpolicy/"+url.PathEscape(identifier), input), 404, "ResourceNotFoundException", map[string]string{"resourceId": identifier})
+			kind := map[byte]string{'v': "service", 'n': "servicenetwork"}[identifier[1]]
+			if kind == "" {
+				kind = "resourceconfiguration"
+			}
+			latticeMembers(t, h.lattice(method, "/authpolicy/"+url.PathEscape(identifier), input), 404, "ResourceNotFoundException", map[string]string{"resourceId": identifier, "resourceType": kind})
 		}
 	}
 	// Deleting the service network deletes its policy with it.
@@ -1089,4 +1093,21 @@ func TestLatticeTrafficReportsUnreadableStateAsAFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	failed("state could not be read")
+}
+
+// The catalog metadata budget refuses a native write with the exception the
+// operation models and its required members, and stores nothing.
+func TestLatticeBudgetRefusalCarriesTheRequiredMembers(t *testing.T) {
+	h := newHarness(t, vpcLattice)
+	f := h.latticeBase("web")
+	other := h.latticeOK("POST", "/servicenetworks", map[string]any{"name": "other"})["id"].(string)
+	inject(t, h.db, fmt.Sprintf("INSERT INTO aws_catalog_resources(service,region,kind,parent,id,name,arn,document,tags,seq,generation) VALUES('other','us-east-1','filler','','f','f','arn:filler',json_object('pad', printf('%%.*c', %d, 'x')),'{}',5000,1)", maxStoredBytes))
+	latticeMembers(t, h.lattice("POST", "/servicenetworkserviceassociations", map[string]any{"serviceNetworkIdentifier": other, "serviceIdentifier": f.service, "clientToken": "t"}), 402, "ServiceQuotaExceededException",
+		map[string]string{"resourceId": other, "resourceType": "servicenetworkserviceassociation", "serviceCode": "vpc-lattice"})
+	// PutAuthPolicy models no quota exception: the refusal is its ValidationException.
+	latticeMembers(t, h.lattice("PUT", "/authpolicy/"+f.service, map[string]any{"policy": latticeAllowed}), 400, "ValidationException", map[string]string{"reason": "other"})
+	latticeMembers(t, h.lattice("GET", "/authpolicy/"+f.service, nil), 404, "ResourceNotFoundException", map[string]string{"resourceType": "authpolicy"})
+	if h.latticeRows(latticeServiceAssociation)+h.rows("SELECT count(*) FROM aws_catalog_idempotency") != 0 {
+		t.Fatal("a write refused by the budget was stored")
+	}
 }
