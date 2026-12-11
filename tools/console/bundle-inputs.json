@@ -11664,7 +11664,7 @@
       "format": "esm"
     },
     "src/request-failure.mjs": {
-      "bytes": 885,
+      "bytes": 1010,
       "imports": [],
       "format": "esm"
     },
@@ -41052,7 +41052,7 @@
       "format": "esm"
     },
     "src/evs-environments.mjs": {
-      "bytes": 5758,
+      "bytes": 6005,
       "imports": [],
       "format": "esm"
     },
@@ -47205,7 +47205,7 @@
           "bytesInOutput": 6798
         },
         "src/request-failure.mjs": {
-          "bytesInOutput": 311
+          "bytesInOutput": 359
         },
         "src/amplify-apps.jsx": {
           "bytesInOutput": 5058
@@ -49239,7 +49239,7 @@
           "bytesInOutput": 4179
         },
         "src/evs-environments.mjs": {
-          "bytesInOutput": 2593
+          "bytesInOutput": 2675
         },
         "src/wellarchitected-review.jsx": {
           "bytesInOutput": 12274
@@ -49524,7 +49524,7 @@
           "bytesInOutput": 10099
         }
       },
-      "bytes": 3949933
+      "bytes": 3950063
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

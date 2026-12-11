@@ -38,6 +38,7 @@ export async function evsCall(request, region, operation, input, signal) {
   if (!response.ok || body.unreadable) {
     const failure = Error(errorMessage(response.status, body));
     if (!body.unreadable && body.__type) failure.code = String(body.__type).split('#').pop();
+    if (!body.unreadable && typeof body.reason === 'string') failure.reason = body.reason;
     throw failure;
   }
   return body;
@@ -99,16 +100,18 @@ export function detailLoader(request) {
 }
 
 // The documented ValidationException for a list on an environment that is
-// still initializing; the panel shows it as a notice instead of an empty host
-// list. Any other failure (access denied, a missing environment, a server or
-// transport error) is thrown so the panel reports it as an error. The shared
-// console request sets code from X-Amzn-ErrorType; evsCall from the body.
+// still initializing (reason other, the simulator's state refusal); the panel
+// shows it as a notice instead of an empty host list. Any other failure (an
+// input refusal such as a malformed ID, access denied, a missing environment,
+// a server or transport error) is thrown so the panel reports it as an error.
+// The shared console request sets code from X-Amzn-ErrorType and reason from
+// the body; evsCall sets both from the body.
 export async function hostsAnswer(request, region, id, signal) {
   try {
     const output = await evsCall(request, region, 'ListEnvironmentHosts', {environmentId: id}, signal);
     return {hosts: output.environmentHosts || []};
   } catch (error) {
-    if (error.code === 'ValidationException') return {refused: error.message};
+    if (error.code === 'ValidationException' && error.reason === 'other') return {refused: error.message};
     throw error;
   }
 }

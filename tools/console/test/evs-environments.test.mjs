@@ -117,7 +117,7 @@ test('clearing the selection aborts a pending load and drops its answer', async 
 });
 
 test('the host list shows the documented refusal for an environment that is still initializing', async () => {
-  const refused = fake({ListEnvironmentHosts: () => ({status: 400, body: {__type: 'ValidationException', message: 'Environment env-a is still initializing.'}})});
+  const refused = fake({ListEnvironmentHosts: () => ({status: 400, body: {__type: 'ValidationException', reason: 'other', message: 'Environment env-a is still initializing.'}})});
   assert.deepEqual(await hostsAnswer(refused.request, 'us-east-1', 'env-a'), {refused: 'ValidationException: Environment env-a is still initializing.'});
   const listed = fake({ListEnvironmentHosts: () => ({body: {environmentHosts: [{hostName: 'esx1'}]}})});
   assert.deepEqual(await hostsAnswer(listed.request, 'us-east-1', 'env-a'), {hosts: [{hostName: 'esx1'}]});
@@ -139,10 +139,26 @@ test('only the documented ValidationException is a notice; every other host-list
   const offline = async () => {throw new TypeError('Failed to fetch');};
   await assert.rejects(hostsAnswer(offline, 'us-east-1', 'env-a'), /Failed to fetch/);
   // The shared console request throws with code taken from X-Amzn-ErrorType.
-  const shared = async () => {throw Object.assign(new Error('400: Environment env-a is still initializing.'), {code: 'ValidationException'});};
+  const shared = async () => {throw Object.assign(new Error('400: Environment env-a is still initializing.'), {code: 'ValidationException', reason: 'other'});};
   assert.deepEqual(await hostsAnswer(shared, 'us-east-1', 'env-a'), {refused: '400: Environment env-a is still initializing.'});
   const sharedDenied = async () => {throw Object.assign(new Error('403: denied'), {code: 'AccessDeniedException'});};
   await assert.rejects(hostsAnswer(sharedDenied, 'us-east-1', 'env-a'), /403: denied/);
+});
+
+test('a ValidationException that refuses the input is an error, not the initializing notice', async () => {
+  // A malformed environment ID is refused by the input decoder with reason fieldValidationFailed.
+  const malformed = fake({ListEnvironmentHosts: () => ({status: 400, body: {__type: 'ValidationException', reason: 'fieldValidationFailed', message: 'environmentId does not match the pattern.'}})});
+  await assert.rejects(hostsAnswer(malformed.request, 'us-east-1', 'bad id'), {code: 'ValidationException', reason: 'fieldValidationFailed', message: /does not match the pattern/});
+  const noReason = fake({ListEnvironmentHosts: () => ({status: 400, body: {__type: 'ValidationException', message: 'Something else.'}})});
+  await assert.rejects(hostsAnswer(noReason.request, 'us-east-1', 'env-a'), /Something else/);
+  const shared = async () => {throw Object.assign(new Error('400: environmentId does not match the pattern.'), {code: 'ValidationException', reason: 'fieldValidationFailed'});};
+  await assert.rejects(hostsAnswer(shared, 'us-east-1', 'bad id'), /does not match the pattern/);
+  // The shared console request keeps the reason of the JSON body, so the notice still appears through it.
+  const {requestFailure} = await import('../src/request-failure.mjs');
+  const initializing = async () => {throw requestFailure({status: 400, errorType: 'ValidationException', text: JSON.stringify({message: 'Environment env-a is still initializing.', reason: 'other'})});};
+  assert.deepEqual(await hostsAnswer(initializing, 'us-east-1', 'env-a'), {refused: '400: Environment env-a is still initializing.'});
+  const refusedInput = async () => {throw requestFailure({status: 400, errorType: 'ValidationException', text: JSON.stringify({message: 'bad', reason: 'fieldValidationFailed'})});};
+  await assert.rejects(hostsAnswer(refusedInput, 'us-east-1', 'bad id'), /400: bad/);
 });
 
 test('detail rows keep a fixed order, leave out absent members and render epoch seconds', () => {

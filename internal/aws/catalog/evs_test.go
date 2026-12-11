@@ -301,6 +301,9 @@ func TestEVSCreateRefusesDocumentedViolationsWithoutSideEffects(t *testing.T) {
 		if name == "host of other env" && !strings.Contains(r.raw, "already used by environment") {
 			t.Fatalf("a used host name is refused by its own rule: %s", r.raw)
 		}
+		if (name == "name taken" || name == "host of other env") && r.body["reason"] != "fieldValidationFailed" {
+			t.Fatalf("%s: uniqueness is an input rule, reason fieldValidationFailed as documented: %s", name, r.raw)
+		}
 		if name == "duplicate host" && !strings.Contains(r.raw, "more than once") {
 			t.Fatalf("a repeated host name is refused by its own rule: %s", r.raw)
 		}
