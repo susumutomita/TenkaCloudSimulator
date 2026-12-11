@@ -18,14 +18,14 @@
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "1ffb26100f0f59ec708bb353ba12e210816ab5ead29d03b63e50ba17cac80f65",
+      "sha256": "2aefe80319d80d4ff1da76ada7c1ee29ee7259498b641291d732cbb2aeca3ab4",
       "disposition": "documentation",
       "reason": "Regenerated catalog service table with the Storage Gateway operations and bounds.",
       "models": []
     },
     {
       "path": "docs/aws-storagegateway.md",
-      "sha256": "6ccbe87b0f9cd879489773b6b2a9a78cba6ac427e929b1ad651cadd08827c699",
+      "sha256": "752afc9e5e5795045eff5c93135855e4adbc04c06cef6c6530d1ca3d24dff497",
       "disposition": "documentation",
       "reason": "Documents the Storage Gateway local appliance, operations, limits, errors, authorization and what is not delivered for #279.",
       "models": []
@@ -87,7 +87,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "4a46d44b1b153a82123755fedabe34f32dc0b802a1478e6fde4fcd64f61c037c",
+      "sha256": "1abaf65e3fa1f991cbf4206c953c3f4c485b6dd723777364814de22ac67af8dc",
       "disposition": "formal-infrastructure",
       "reason": "Registers the StorageGatewayAppliance model, its properties, limits, source scope and mutants.",
       "models": []
@@ -2223,7 +2223,7 @@
     },
     {
       "path": "internal/aws/catalog/services_data.go",
-      "sha256": "8b7f4c7eb159c9d56a859b1aa98ee19e5c2af3c347de6637d3d88e9b7a6f06d2",
+      "sha256": "73670d42fdab76e18997fe34d72f6c571db13dbca317232bfef814321223da42",
       "disposition": "modeled",
       "reason": "#279: Storage Gateway local appliance: activation keys, gateways, disks, tapes, cached volumes, NFS file shares, their tests, console, fixture and SDK workflow.",
       "models": [
@@ -2401,7 +2401,7 @@
     },
     {
       "path": "internal/aws/catalog/storagegateway_media.go",
-      "sha256": "7c621ab642c67749e83435fe70168ad2b1a319defb31c43def81332d6766ed57",
+      "sha256": "e87289a9f2b69aabba2eb98c68b6bb29715de72943759201232d29e63189e697",
       "disposition": "modeled",
       "reason": "#279: Storage Gateway local appliance: activation keys, gateways, disks, tapes, cached volumes, NFS file shares, their tests, console, fixture and SDK workflow.",
       "models": [
@@ -2426,6 +2426,30 @@
     {
       "path": "internal/aws/catalog/storagegateway_media_test.go",
       "sha256": "564f786b7f6184a5edba43a198e6f13341a18687322c74acd0b9e6e39a0dee7c",
+      "disposition": "modeled",
+      "reason": "#279: Storage Gateway local appliance: activation keys, gateways, disks, tapes, cached volumes, NFS file shares, their tests, console, fixture and SDK workflow.",
+      "models": [
+        {
+          "id": "StorageGatewayAppliance",
+          "properties": [
+            "TypeOK",
+            "KeySingleUse",
+            "KeyFreshAndRegional",
+            "TapesNeedCachedVTL",
+            "TapeRegion",
+            "BarcodeOnce",
+            "NoOrphanTapes",
+            "ShutdownTakesNoWrite",
+            "FileGatewayNeverShutDown",
+            "DeniedChangesNothing"
+          ],
+          "limits": "The finite model checks single-use, unexpired, same-Region activation keys, the cache, gateway-type and Region preconditions of tapes, barcode non-reuse, removal of tapes with their gateway, the shutdown and file-gateway rules and that a denied call changes nothing. It abstracts the HTTP wire, SQLite, client tokens, pagination, volumes, file shares and the console, which the Go tests and the SDK script exercise; it is bounded model checking, not an implementation proof."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/storagegateway_review_test.go",
+      "sha256": "9e4d41186cf72870cc431da4a377042a964fc5dfb0eb95b9574c7efe319c996a",
       "disposition": "modeled",
       "reason": "#279: Storage Gateway local appliance: activation keys, gateways, disks, tapes, cached volumes, NFS file shares, their tests, console, fixture and SDK workflow.",
       "models": [
@@ -2734,7 +2758,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/storagegateway.json",
-      "sha256": "f27892ea8dec4b4ba66be5f22e909d368daa36bce736440e554dc7d512cb6c64",
+      "sha256": "0e8de3363390992e44a6947e7efd4308b2c9a710f9dd477106b42a31b1825df4",
       "disposition": "presentation",
       "reason": "Generated local Scalar reference for the Storage Gateway bound operations.",
       "models": []
@@ -5715,7 +5739,7 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "cd3aa1e3fca2bc0946e5dbc7da2cba3a4e2bc2e786f258b592a6b593b748918e",
+      "sha256": "fecd15f8c7c8233fd25722c39d4b879ca23d2010f0bbfc34ae43a0afcf6f022f",
       "disposition": "formal-infrastructure",
       "reason": "Registers StorageGatewayAppliance invariants, required mutants and source scope in the gate.",
       "models": []
