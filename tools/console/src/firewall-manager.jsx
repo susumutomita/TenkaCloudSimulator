@@ -34,11 +34,14 @@ export default function FirewallManager({region, account, request, onSaving}) {
   useEffect(() => () => selector.stop(), [selector]);
   useEffect(() => {
     const controller = new AbortController();
+    // A failed read clears the selection too, so no detail read before it
+    // stays under a list that could not be read.
+    const forget = () => { selected.current = ''; selector.select(''); };
     setAdmin(undefined); setAdminError(''); setPolicies(null); setListError('');
     loadAdministrator(request, region, controller.signal).then(async found => {
       if (controller.signal.aborted) return;
       setAdmin(found);
-      if (!found) { selected.current = ''; selector.select(''); return; }
+      if (!found) { forget(); return; }
       try {
         const listed = await fmsAll(request, region, 'ListPolicies', 'PolicyList', {}, controller.signal);
         if (controller.signal.aborted) return;
@@ -46,8 +49,8 @@ export default function FirewallManager({region, account, request, onSaving}) {
         setPolicies({rows, truncated: listed.truncated});
         if (!rows.some(row => row.id === selected.current)) selected.current = '';
         selector.select(selected.current);
-      } catch (cause) { if (!controller.signal.aborted) setListError(cause.message); }
-    }, cause => { if (!controller.signal.aborted) setAdminError(cause.message); });
+      } catch (cause) { if (!controller.signal.aborted) { forget(); setListError(cause.message); } }
+    }, cause => { if (!controller.signal.aborted) { forget(); setAdminError(cause.message); } });
     return () => controller.abort();
   }, [request, region, selector, revision]);
 

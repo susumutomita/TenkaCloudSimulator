@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {createRequire} from 'node:module';
 import {test} from 'node:test';
+import {fileURLToPath} from 'node:url';
 import {createSelector, fmsAll, fmsCall, fmsPageLimit, fmsRequest, loadAdministrator, loadPolicyDetail, newPolicy, policyRows, writablePolicy} from '../src/firewall-manager.mjs';
 
 const account = '000000000000';
@@ -164,4 +167,128 @@ test('a write uses only the loaded policy of exactly the selected ID', () => {
   assert.equal(writablePolicy({id: 'b', detail: null}), null);
   assert.equal(writablePolicy({id: '', detail: {policy: {PolicyId: ''}}}), null);
   assert.deepEqual(writablePolicy({id: 'b', detail: {policy: {PolicyId: 'b', PolicyUpdateToken: '1:x'}}}), {PolicyId: 'b', PolicyUpdateToken: '1:x'});
+});
+
+// The panel is compiled from its JSX and driven through a small hooks stub that
+// keeps state between renders, runs an effect again when its dependencies
+// change and turns elements into plain trees, so clicks run the panel's own
+// handlers. Every request is held until the test answers or fails it. It is
+// not a browser test.
+async function panel() {
+  const pending = [];
+  const request = (path, init) => new Promise((resolve, reject) => {
+    pending.push({operation: init.headers['X-Amz-Target'].split('.')[1], input: JSON.parse(init.body),
+      answer(body) { resolve({text: async () => JSON.stringify(body)}); }, fail(error) { reject(error); }});
+    init.signal?.addEventListener('abort', () => reject(Object.assign(Error('aborted'), {name: 'AbortError'})));
+  });
+  const {transformSync} = createRequire(import.meta.url)('esbuild');
+  const source = readFileSync(fileURLToPath(new URL('../src/firewall-manager.jsx', import.meta.url)), 'utf8');
+  const code = transformSync(source, {loader: 'jsx', format: 'cjs', target: 'es2022'}).code;
+  const helpers = await import('../src/firewall-manager.mjs');
+  const slots = [], queued = [];
+  let slot = 0;
+  const same = (a, b) => a && b && a.length === b.length && a.every((value, at) => Object.is(value, b[at]));
+  const react = {
+    createElement: (type, props, ...children) => ({type, props: {...props, children: children.flat()}}),
+    Fragment: 'fragment',
+    useState(initial) {
+      const at = slot++;
+      if (!(at in slots)) slots[at] = initial;
+      return [slots[at], next => { slots[at] = typeof next === 'function' ? next(slots[at]) : next; }];
+    },
+    useRef(initial) {
+      const at = slot++;
+      if (!(at in slots)) slots[at] = {current: initial};
+      return slots[at];
+    },
+    useMemo(make, deps) {
+      const at = slot++;
+      if (!(at in slots) || !same(slots[at].deps, deps)) slots[at] = {deps, value: make()};
+      return slots[at].value;
+    },
+    useEffect(effect, deps) {
+      const at = slot++;
+      if (at in slots && same(slots[at].deps, deps)) return;
+      const previous = slots[at];
+      slots[at] = {deps, cleanup: null};
+      queued.push(() => { previous?.cleanup?.(); slots[at].cleanup = effect() || null; });
+    },
+  };
+  const module = {exports: {}};
+  Function('require', 'module', 'exports', code)(name => {
+    if (name === 'react') return react;
+    if (name === './firewall-manager.mjs') return helpers;
+    if (name === './i18n.jsx') return {useLocale: () => ({t: english => english})};
+    assert.match(name, /^@cloudscape-design\/components\/[a-z-]+$/);
+    return {__esModule: true, default: name.split('/').pop()};
+  }, module, module.exports);
+  const render = () => { slot = 0; const tree = module.exports.default({region: 'us-east-1', account, request}); queued.splice(0).forEach(run => run()); return tree; };
+  const find = (node, match, out = []) => {
+    if (Array.isArray(node)) node.forEach(item => find(item, match, out));
+    else if (node && typeof node === 'object') {
+      if (match(node)) out.push(node);
+      for (const key of ['children', 'header', 'empty', 'actions']) find(node.props?.[key], match, out);
+    }
+    return out;
+  };
+  const label = node => node.props.children.filter(item => typeof item === 'string').join('');
+  const settle = async () => { for (let i = 0; i < 10; i++) { await new Promise(resolve => setTimeout(resolve, 0)); render(); } };
+  const take = operation => {
+    const at = pending.findIndex(entry => entry.operation === operation);
+    assert.notEqual(at, -1, 'no pending ' + operation);
+    return pending.splice(at, 1)[0];
+  };
+  await settle();
+  return {
+    pending,
+    async answer(operation, body) { take(operation).answer(body); await settle(); },
+    async fail(operation, error) { take(operation).fail(error); await settle(); },
+    async select(id) { find(render(), node => node.type === 'table' && node.props.selectionType)[0].props.onSelectionChange({detail: {selectedItems: [{id}]}}); await settle(); },
+    async refresh() { find(render(), node => node.type === 'button' && label(node) === 'Refresh')[0].props.onClick(); await settle(); },
+    selectedPolicy() {
+      const item = find(render(), node => node.type === 'key-value-pairs').flatMap(node => node.props.items).find(entry => entry.label === 'Selected policy');
+      return item ? item.value : null;
+    },
+    buttons: () => find(render(), node => node.type === 'button').map(label),
+    alerts: () => find(render(), node => node.type === 'alert').map(node => node.props.header || ''),
+  };
+}
+
+const summary = {PolicyId: 'p1', PolicyName: 'edge', SecurityServiceType: 'SHIELD_ADVANCED', ResourceType: 'AWS::CloudFront::Distribution', RemediationEnabled: false};
+
+async function panelShowingPolicy() {
+  const ui = await panel();
+  await ui.answer('GetAdminAccount', {AdminAccount: account, RoleStatus: 'READY'});
+  await ui.answer('ListPolicies', {PolicyList: [summary]});
+  await ui.select('p1');
+  await ui.answer('GetPolicy', {Policy: stored});
+  await ui.answer('ListComplianceStatus', {PolicyComplianceStatusList: []});
+  assert.equal(ui.selectedPolicy(), 'edge');
+  assert.ok(ui.buttons().includes('Delete policy'));
+  return ui;
+}
+
+test('a refresh whose policy list fails clears the detail of the policy selected before it', async () => {
+  const ui = await panelShowingPolicy();
+  await ui.refresh();
+  await ui.answer('GetAdminAccount', {AdminAccount: account, RoleStatus: 'READY'});
+  await ui.fail('ListPolicies', refusal('InternalErrorException'));
+  assert.deepEqual(ui.alerts(), ['The policies could not be listed']);
+  assert.equal(ui.selectedPolicy(), null);
+  assert.ok(!ui.buttons().includes('Delete policy'));
+  // The next successful list does not bring the old selection back.
+  await ui.refresh();
+  await ui.answer('GetAdminAccount', {AdminAccount: account, RoleStatus: 'READY'});
+  await ui.answer('ListPolicies', {PolicyList: [summary]});
+  assert.equal(ui.selectedPolicy(), null);
+  assert.deepEqual(ui.pending, []);
+});
+
+test('a refresh whose administrator read fails clears the detail of the policy selected before it', async () => {
+  const ui = await panelShowingPolicy();
+  await ui.refresh();
+  await ui.fail('GetAdminAccount', refusal('AccessDeniedException'));
+  assert.deepEqual(ui.alerts(), ['The administrator could not be read']);
+  assert.equal(ui.selectedPolicy(), null);
+  assert.ok(!ui.buttons().includes('Delete policy'));
 });

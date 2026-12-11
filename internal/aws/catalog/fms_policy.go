@@ -50,6 +50,11 @@ func fmsShieldData(text string) error {
 	if err := decoder.Decode(new(any)); err != io.EOF {
 		return fmsInput("ManagedServiceData must be one JSON object.")
 	}
+	// encoding/json keeps the last of two equal names, so a repeated member
+	// would be judged by its last value and stored with both.
+	if fmsRepeatsAMember(json.NewDecoder(strings.NewReader(text))) {
+		return fmsInput("ManagedServiceData must name each member once.")
+	}
 	if data["type"] != "SHIELD_ADVANCED" {
 		return fmsInput("ManagedServiceData type must be SHIELD_ADVANCED, the same as SecurityServicePolicyData Type.")
 	}
@@ -73,6 +78,35 @@ func fmsShieldData(text string) error {
 		}
 	}
 	return nil
+}
+
+// fmsRepeatsAMember walks one JSON value, already known to be valid, and
+// reports whether an object at any depth names a member twice.
+func fmsRepeatsAMember(decoder *json.Decoder) bool {
+	token, err := decoder.Token()
+	if err != nil {
+		return false
+	}
+	delim, ok := token.(json.Delim)
+	if !ok {
+		return false
+	}
+	seen := map[string]bool{}
+	for decoder.More() {
+		if delim == '{' {
+			key, _ := decoder.Token()
+			name, _ := key.(string)
+			if seen[name] {
+				return true
+			}
+			seen[name] = true
+		}
+		if fmsRepeatsAMember(decoder) {
+			return true
+		}
+	}
+	_, _ = decoder.Token()
+	return false
 }
 
 func fmsAutomaticResponse(value any) error {

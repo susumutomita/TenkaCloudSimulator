@@ -66,3 +66,40 @@ func TestLocalFirewallManagerResourcesListsStoredResourcesOfTheTypeAndRegion(t *
 		t.Error("a finished transaction must report its error")
 	}
 }
+
+// A damaged row (a NULL key that SQLite admits in a non-INTEGER primary key)
+// is reported as an error, not skipped or listed as an empty ARN.
+func TestLocalFirewallManagerResourcesReportsADamagedRow(t *testing.T) {
+	store, err := core.New(filepath.Join(t.TempDir(), "fms.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	db := store.Database()
+	if _, err := db.Exec(cfDistributionSchema); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := NewELBStore(db); err != nil {
+		t.Fatal(err)
+	}
+	for _, statement := range []string{
+		"INSERT INTO aws_cloudfront_distributions VALUES('DAAAAAAAAAAAAAAAAAAAAAAAA','c1','r','b','t','us-east-1','{}')",
+		"INSERT INTO aws_cloudfront_distributions VALUES(NULL,'c2','r','b','t','us-east-1','{}')",
+		"INSERT INTO aws_elb_load_balancers VALUES(NULL,'us-east-1','web','{}')",
+	} {
+		if _, err := db.Exec(statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tx, err := db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	for _, kind := range []string{"AWS::CloudFront::Distribution", "AWS::ElasticLoadBalancingV2::LoadBalancer"} {
+		got, err := LocalFirewallManagerResources(context.Background(), tx, kind, "us-east-1")
+		if err == nil || got != nil {
+			t.Errorf("%s: a NULL key must be reported, got %v, %v", kind, got, err)
+		}
+	}
+}
