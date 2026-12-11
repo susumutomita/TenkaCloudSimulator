@@ -53302,13 +53302,14 @@
         "RefusalFrame",
         "ResubmitFrame",
         "SameKeySameGroup",
-        "ConnectedOnly",
+        "IsolatedStaysAlone",
         "GroupIsEarliest",
         "RecordCap",
         "NoDanglingSchema",
-        "DeleteClears"
+        "DeleteClears",
+        "PeerFrame"
       ],
-      "limits": "The finite model checks that records sharing a matching key share a group and that a group holds only records connected by shared keys, after submissions, jobs that change a record's attributes, and deletions that split groups; that a group's ID belongs to a record no later than any member, and that a split never gives two groups one ID; that refused submissions, failed jobs and refused deletions leave records unchanged; that a resubmission changes nothing; the record cap; schema mapping protection while a workflow names it; and record removal with the workflow. It abstracts the HTTP wire, CSV parsing, the S3 store, the role checks, normalization, IAM evaluation, Regions, SQLite and the console, which the native tests, the SDK script and the console tests exercise. It is not a proof of the Go implementation.",
+      "limits": "The finite model checks that records sharing a matching key share a group and that a group holds only records connected by shared keys, after submissions, jobs that change a record's attributes, and deletions that split groups; that a group's ID belongs to a record no later than any member, and that a split never gives two groups one ID; that refused submissions, failed jobs and refused deletions leave records unchanged; that a resubmission changes nothing; the record cap; schema mapping protection while a workflow names it; record removal with the workflow, and that a step leaves a peer Region's records untouched (a frame property only: no action reads or writes a peer Region, so isolation itself is covered by the Go tests). It abstracts the HTTP wire, CSV parsing, the S3 store, the role checks, normalization, IAM evaluation, Regions, SQLite and the console, which the native tests, the SDK script and the console tests exercise. It is not a proof of the Go implementation.",
       "source_scope": [
         "internal/aws/catalog/entityresolution.go",
         "internal/aws/catalog/entityresolution_test.go",
@@ -53365,7 +53366,7 @@
               "count": 1
             }
           ],
-          "expect_invariant": "ConnectedOnly"
+          "expect_invariant": "IsolatedStaysAlone"
         },
         {
           "id": "LatestFounderWins",
@@ -53383,7 +53384,7 @@
           "edits": [
             {
               "old": "ELSE Refuse(\"refused\")",
-              "new": "ELSE /\\ op'=\"refused\" /\\ stored'=stored \\cup {i} /\\ UNCHANGED <<attr,grp,born,clock,schema,wf>>",
+              "new": "ELSE /\\ op'=\"refused\" /\\ stored'=stored \\cup {i} /\\ UNCHANGED <<attr,grp,born,clock,schema,wf,peer>>",
               "count": 1
             }
           ],
@@ -53394,7 +53395,7 @@
           "edits": [
             {
               "old": "ELSE Refuse(\"jobFailed\")",
-              "new": "ELSE /\\ op'=\"jobFailed\" /\\ attr'=at /\\ UNCHANGED <<stored,grp,born,clock,schema,wf>>",
+              "new": "ELSE /\\ op'=\"jobFailed\" /\\ attr'=at /\\ UNCHANGED <<stored,grp,born,clock,schema,wf,peer>>",
               "count": 1
             }
           ],
@@ -53405,7 +53406,7 @@
           "edits": [
             {
               "old": "ELSE Refuse(\"deleteRefused\")",
-              "new": "ELSE /\\ op'=\"deleteRefused\" /\\ stored'=stored \\ {i} /\\ UNCHANGED <<attr,grp,born,clock,schema,wf>>",
+              "new": "ELSE /\\ op'=\"deleteRefused\" /\\ stored'=stored \\ {i} /\\ UNCHANGED <<attr,grp,born,clock,schema,wf,peer>>",
               "count": 1
             }
           ],
@@ -53416,7 +53417,7 @@
           "edits": [
             {
               "old": "THEN Refuse(\"resubmit\")",
-              "new": "THEN /\\ op'=\"resubmit\" /\\ attr'=[attr EXCEPT ![i]=[e |-> e, p |-> p]] /\\ UNCHANGED <<stored,grp,born,clock,schema,wf>>",
+              "new": "THEN /\\ op'=\"resubmit\" /\\ attr'=[attr EXCEPT ![i]=[e |-> e, p |-> p]] /\\ UNCHANGED <<stored,grp,born,clock,schema,wf,peer>>",
               "count": 1
             }
           ],
@@ -53464,7 +53465,7 @@
               "count": 1
             }
           ],
-          "expect_invariant": "ConnectedOnly"
+          "expect_invariant": "IsolatedStaysAlone"
         },
         {
           "id": "SplitReusesTakenID",
@@ -53475,7 +53476,7 @@
               "count": 1
             }
           ],
-          "expect_invariant": "ConnectedOnly"
+          "expect_invariant": "IsolatedStaysAlone"
         },
         {
           "id": "DeleteSchemaInUse",
@@ -53498,6 +53499,17 @@
             }
           ],
           "expect_invariant": "DeleteClears"
+        },
+        {
+          "id": "WriteToPeerRegion",
+          "edits": [
+            {
+              "old": "          /\\ grp'=Regroup(st,at,bn,grp)\n          /\\ UNCHANGED <<schema,wf,peer>>",
+              "new": "          /\\ grp'=Regroup(st,at,bn,grp)\n          /\\ UNCHANGED <<schema,wf>> /\\ peer'={i}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PeerFrame"
         }
       ]
     },

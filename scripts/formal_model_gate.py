@@ -9335,11 +9335,12 @@ BASE_INVARIANTS['EntityResolutionMatching'] = {
     'RefusalFrame',
     'ResubmitFrame',
     'SameKeySameGroup',
-    'ConnectedOnly',
+    'IsolatedStaysAlone',
     'GroupIsEarliest',
     'RecordCap',
     'NoDanglingSchema',
     'DeleteClears',
+    'PeerFrame',
 }
 REQUIRED_MUTANTS['EntityResolutionMatching'] = {
     'DeleteSchemaInUse',
@@ -9357,6 +9358,7 @@ REQUIRED_MUTANTS['EntityResolutionMatching'] = {
     'ResubmitOverwritesAttributes',
     'SplitReusesTakenID',
     'StoreRefusedRecord',
+    'WriteToPeerRegion',
 }
 REQUIRED_SOURCE_SCOPES['EntityResolutionMatching'] = {
     'internal/aws/catalog/entityresolution.go',
