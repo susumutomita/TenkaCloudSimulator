@@ -291,6 +291,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == pcModel || spec.Model == pcDataModel {
+			if err := initPaymentCryptography(db); err != nil {
+				return nil, err
+			}
+		}
 		if spec.Model == "glue" {
 			if _, err := db.Exec(glueJobRunSchema); err != nil {
 				return nil, err
@@ -1257,7 +1262,7 @@ func (b *binding) status(code, kind string) int {
 // its denial status from status too, so the two cannot differ.
 func accessDeniedIsBadRequest(model string) bool {
 	switch model {
-	case "service-quotas", "organizations", "lightsail", "license-manager", arcClusterModel, gaModel:
+	case "service-quotas", "organizations", "lightsail", pcModel, "license-manager", arcClusterModel, gaModel:
 		return true
 	}
 	return false

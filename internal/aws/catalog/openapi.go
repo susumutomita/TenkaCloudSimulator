@@ -118,6 +118,11 @@ func (b *binding) openAPI() map[string]any {
 		if b.spec.Model == coModel {
 			responses["403"] = map[string]any{"description": "AccessDeniedException from local identity policy evaluation, or OptInRequiredException when the Region is not opted in."}
 		}
+		if b.spec.Model == pcModel {
+			delete(responses, "403")
+			responses["400"] = map[string]any{"description": "Modeled Payment Cryptography exception in __type: AccessDeniedException, ValidationException, ResourceNotFoundException, ConflictException or ServiceQuotaExceededException."}
+			responses["500"] = map[string]any{"description": "InternalServerException when the local key store cannot complete the operation."}
+		}
 		if b.spec.Model == "service-quotas" {
 			responses["400"] = map[string]any{"description": "Modeled Service Quotas exception in __type, including AccessDeniedException, IllegalArgumentException, NoSuchResourceException, InvalidPaginationTokenException, ResourceAlreadyExistsException and QuotaExceededException."}
 			responses["500"] = map[string]any{"description": "ServiceException when the local quota operation cannot complete."}
