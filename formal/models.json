@@ -52375,16 +52375,19 @@
       "id": "OutpostsSiteInventory",
       "model": "formal/OutpostsSiteInventory.tla",
       "config": "formal/OutpostsSiteInventory.cfg",
-      "bounds": "Two isolated Regions, each with one site and at most one Outpost, three operations on one Region (create Outpost, delete site, update operating address), three IAM outcomes, a validation and a storage outcome, read and reopen, and a list of three resources paged one or two at a time.",
+      "bounds": "Two isolated Regions, each with one site and at most one Outpost, three operations on one Region (create Outpost, delete site, update operating address), three IAM outcomes, a validation and a storage outcome, read and reopen, and a list of three resources paged one or two at a time. An inventory read (ListAssets or ListAssetInstances) in either Region under the three IAM outcomes.",
       "properties": [
         "TypeOK",
         "OutpostNeedsSite",
         "FailedWriteFrame",
         "ReadMatchesStored",
         "PagesCoverOnce",
-        "RegionFrame"
+        "RegionFrame",
+        "InventoryAfterAuthorization",
+        "InventoryMatchesOutpost",
+        "InventoryHoldsStoredAssets"
       ],
-      "limits": "The finite model checks that an Outpost never outlives its site, that a refused call changes nothing, that an operation in one Region leaves the other Region's state unchanged, that a read reports the stored operating city and that a paged list visits each resource once. It abstracts the HTTP wire, SQLite, the address patterns, the console, the absence of a life cycle status and rows written by earlier versions, which native tests and SDK clients exercise.",
+      "limits": "The finite model checks that an Outpost never outlives its site, that a refused call changes nothing, that an operation in one Region leaves the other Region's state unchanged, that a read reports the stored operating city that a paged list visits each resource once, and that an inventory read answers only after authorization, reports NotFound exactly when the Region holds no such Outpost and lists only the assets stored for it, which no action creates. It abstracts the HTTP wire, SQLite, the address patterns, the console, the absence of a life cycle status and rows written by earlier versions, which native tests and SDK clients exercise.",
       "source_scope": [
         "internal/aws/catalog/outposts_sites.go",
         "internal/aws/catalog/outposts_sites_test.go",
@@ -52409,7 +52412,12 @@
         "internal/aws/catalog/query_test.go",
         "internal/aws/catalog/securityir.go",
         "tools/console/tests/outposts-list.test.mjs",
-        "tools/console/tests/fixtures/catalog-descriptors.json"
+        "tools/console/tests/fixtures/catalog-descriptors.json",
+        "tools/console/src/outposts-assets.jsx",
+        "tools/console/src/outposts-assets.mjs",
+        "tools/console/test/outposts-assets.test.mjs",
+        "test/e2e/outposts_inventory_console.py",
+        "internal/aws/catalog/openapi.go"
       ],
       "mutants": [
         {
@@ -52521,6 +52529,50 @@
             }
           ],
           "expect_invariant": "RegionFrame"
+        },
+        {
+          "id": "InventoryBeforeAuthorization",
+          "edits": [
+            {
+              "old": "answer'=IF a#\"allow\" THEN \"denied\" ELSE",
+              "new": "answer'=IF st[r].outpost=\"none\" THEN \"notfound\" ELSE IF a#\"allow\" THEN \"denied\" ELSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "InventoryAfterAuthorization"
+        },
+        {
+          "id": "InventoryImplicitDenyAllowed",
+          "edits": [
+            {
+              "old": "answer'=IF a#\"allow\" THEN",
+              "new": "answer'=IF a=\"deny\" THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "InventoryAfterAuthorization"
+        },
+        {
+          "id": "InventoryFromOtherRegion",
+          "edits": [
+            {
+              "old": "ELSE IF st[r].outpost=\"bound\" THEN \"listed\"",
+              "new": "ELSE IF st[CHOOSE x \\in Regions : x # r].outpost=\"bound\" THEN \"listed\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "InventoryMatchesOutpost"
+        },
+        {
+          "id": "InventoryFabricatesAsset",
+          "edits": [
+            {
+              "old": "THEN st[r].assets ELSE 0",
+              "new": "THEN st[r].assets + 1 ELSE 0",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "InventoryHoldsStoredAssets"
         }
       ]
     },

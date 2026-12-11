@@ -236,3 +236,23 @@ func outpostsMatches(r row, filters map[string]string, input map[string]any) boo
 	}
 	return true
 }
+
+// outpostsInventoryMembers names the list member of each inventory read.
+var outpostsInventoryMembers = map[string]string{"ListAssets": "Assets", "ListAssetInstances": "AssetInstances"}
+
+// outpostsInventory answers ListAssets and ListAssetInstances for a stored
+// Outpost of the Region. The simulator installs no hardware and runs no
+// instance on an Outpost (no other service places a workload there), so the
+// inventory of every stored Outpost is computed as empty. The Outpost is
+// looked up and authorized first, so a missing Outpost is NotFoundException
+// and a denied caller learns nothing. A list that never issues a NextToken
+// accepts none.
+func outpostsInventory(q *request) (map[string]any, error) {
+	if _, _, err := q.lookup(); err != nil {
+		return nil, err
+	}
+	if _, ok := q.input["NextToken"]; ok {
+		return nil, &fault{kind: "token", message: "Invalid pagination token for this request."}
+	}
+	return map[string]any{outpostsInventoryMembers[q.op.Name]: []any{}}, nil
+}
