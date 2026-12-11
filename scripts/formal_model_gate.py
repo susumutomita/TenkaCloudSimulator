@@ -10438,3 +10438,54 @@ REQUIRED_SOURCE_SCOPES['ComprehendMedicalJobs'] = {
     'test/e2e/catalog_fixtures/comprehendmedical.json',
     'test/e2e/comprehendmedical_jobs.py',
 }
+
+# Amazon Comprehend document classifiers and classification jobs: authorization, PassRole, model storage, Region and output.
+BASE_MODELS.add('ComprehendClassification')
+BASE_INVARIANTS['ComprehendClassification'] = {
+    'TypeOK',
+    'TrainedHasModel',
+    'CreateNeedsPassRole',
+    'InUseChangesNothing',
+    'DeniedStartFrame',
+    'RefusedStartFrame',
+    'CompletedWritesOneObject',
+    'FailedJobWritesNothing',
+    'JobsUseTrainedOwnRegion',
+    'JobCap',
+    'JobsAuthorized',
+}
+REQUIRED_MUTANTS['ComprehendClassification'] = {
+    'CreateWithoutPassRole',
+    'ReadTrainingDataBeforeAuthorization',
+    'RetrainOnNameInUse',
+    'StoreModelForFailedTraining',
+    'KeepModelOnDelete',
+    'LookupBeforeAuthorization',
+    'UseAnotherRegionClassifier',
+    'RunUntrainedClassifier',
+    'IgnoreJobCap',
+    'ReadInputOfRefusedJob',
+    'WriteOutputOnFailure',
+    'SkipOutputOnSuccess',
+    'StartWithoutPermission',
+}
+REQUIRED_SOURCE_SCOPES['ComprehendClassification'] = {
+    'internal/aws/catalog/comprehend_classifier.go',
+    'internal/aws/catalog/comprehend_jobs.go',
+    'internal/aws/catalog/comprehend_test.go',
+    'internal/aws/catalog/services_ml.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/comprehend.json',
+    'internal/aws/comprehend_s3.go',
+    'internal/aws/comprehend_s3_test.go',
+    'internal/server/server.go',
+    'test/e2e/catalog_fixtures/comprehend.json',
+    'test/e2e/comprehend_classification.py',
+    'test/e2e/aws_catalog_fixtures.py',
+    'tools/console/src/comprehend-classification.jsx',
+    'tools/console/src/comprehend-classification.mjs',
+    'tools/console/test/comprehend-classification.test.mjs',
+    'formal/ComprehendClassification.tla',
+    'formal/ComprehendClassification.cfg',
+}

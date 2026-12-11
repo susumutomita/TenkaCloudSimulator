@@ -247,6 +247,9 @@ def run_group(fixtures, owner_flags=()):
                 if model == 'acm':
                     from acm_certificates import fixture_values
                     saved.update(fixture_values())
+                if model == 'comprehend':
+                    from comprehend_classification import fixture_values
+                    saved.update(fixture_values(a))
                 if model == 'managedblockchain':
                     # Generated per run so no literal password sits in the fixture.
                     saved['admin_password'] = 'Aa1' + secrets.token_hex(6)

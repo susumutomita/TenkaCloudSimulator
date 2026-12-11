@@ -738,10 +738,18 @@
     "UntagResource"
   ],
   "comprehend": [
+    "CreateDocumentClassifier",
     "CreateFlywheel",
+    "DeleteDocumentClassifier",
     "DeleteFlywheel",
+    "DescribeDocumentClassificationJob",
+    "DescribeDocumentClassifier",
     "DescribeFlywheel",
+    "ListDocumentClassificationJobs",
+    "ListDocumentClassifierSummaries",
+    "ListDocumentClassifiers",
     "ListTagsForResource",
+    "StartDocumentClassificationJob",
     "TagResource",
     "UntagResource",
     "UpdateFlywheel"
