@@ -53,6 +53,8 @@ type Config struct {
 	CostExplorerMicrosPerByteDay int64
 	// SavingsPlans holds the operator-supplied synthetic offerings and rates. nil means none.
 	SavingsPlans *SavingsPlansCatalog
+	// DevOpsGuru holds the operator-supplied synthetic insights. nil means none.
+	DevOpsGuru *DevOpsGuruInsights
 	// LaunchWizard holds the operator-supplied local workload definitions. nil means none.
 	LaunchWizard *LaunchWizardCatalog
 	// ControlCatalog holds the operator-supplied synthetic Control Catalog controls. nil means none.
@@ -446,6 +448,18 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 	if seen["datapipeline"] {
 		if _, err := db.Exec(dataPipelineSchema); err != nil {
 			return nil, err
+		}
+	}
+	if seen[devopsGuruModel] {
+		if _, err := db.Exec(dgSchema); err != nil {
+			return nil, err
+		}
+		if cfg.DevOpsGuru != nil {
+			for _, region := range cfg.DevOpsGuru.Regions() {
+				if !slices.Contains(cfg.Regions, region) {
+					return nil, fmt.Errorf("DevOps Guru insights file names Region %s, which the simulator does not serve", region)
+				}
+			}
 		}
 	}
 	if seen["dsql"] {

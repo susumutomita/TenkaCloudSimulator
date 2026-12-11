@@ -20,6 +20,8 @@ type ProviderConfig struct {
 
 	// SavingsPlans is the validated operator-supplied synthetic offerings file; nil means none.
 	SavingsPlans *catalog.SavingsPlansCatalog
+	// DevOpsGuru is the validated operator-supplied synthetic insights file; nil means none.
+	DevOpsGuru *catalog.DevOpsGuruInsights
 
 	// LaunchWizard is the validated operator-supplied workload definitions file; nil means none.
 	LaunchWizard *catalog.LaunchWizardCatalog

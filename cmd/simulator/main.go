@@ -65,6 +65,7 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	unsafe := flags.Bool("unsafe-no-auth", false, "Development-only: disable access tokens on numeric loopback")
 	showToken := flags.Bool("show-token", false, "Display the operator token only on an interactive terminal with CI unset")
 	billingRate := flags.Int64("ce-s3-microusd-per-byte-day", 0, "Synthetic micro-USD per observed local S3 byte per UTC day (1-1000000; 0 disables Cost Explorer observations)")
+	devOpsGuruFile := flags.String("devopsguru-insights-file", "", "Operator-supplied JSON file of synthetic Amazon DevOps Guru insights, recommendations and events (not DevOps Guru analysis); without it the simulator has no insights")
 	healthEventsFile := flags.String("health-events-file", "", "Operator-supplied JSON file of synthetic AWS Health events, event types and affected entities (not AWS events); without it the simulator has no events")
 	trustedAdvisorFile := flags.String("trustedadvisor-data-file", "", "Operator-supplied JSON file of synthetic Trusted Advisor checks, recommendations and resources (not AWS findings); without it the simulator has none")
 	savingsPlansFile := flags.String("savingsplans-offerings-file", "", "Operator-supplied JSON file of synthetic Savings Plans offerings and rates (not AWS prices); without it the simulator has no offerings")
@@ -114,6 +115,12 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	}
 	if bedrockRuntime != nil {
 		defer bedrockRuntime.Close()
+	}
+	var devOpsGuru *catalog.DevOpsGuruInsights
+	if *devOpsGuruFile != "" {
+		if devOpsGuru, err = catalog.LoadDevOpsGuruInsights(*devOpsGuruFile); err != nil {
+			return err
+		}
 	}
 	var healthEvents *catalog.HealthEventsCatalog
 	if *healthEventsFile != "" {
@@ -179,7 +186,7 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 			return err
 		}
 	}
-	options := server.ProviderConfig{OrganizationsMembers: orgMembers, CostExplorerMicrosPerByteDay: *billingRate, SavingsPlans: savingsPlans, TrustedAdvisor: trustedAdvisor, HealthEvents: healthEvents, LaunchWizard: launchWizard, ControlCatalog: controlCatalog, FirehoseS3Delivery: *firehoseDelivery, CloudStorage: cloudConfig, SakuraDisks: sakuraScope, SakuraServerConsole: sakuraOptions.serverConsole,
+	options := server.ProviderConfig{OrganizationsMembers: orgMembers, CostExplorerMicrosPerByteDay: *billingRate, SavingsPlans: savingsPlans, DevOpsGuru: devOpsGuru, TrustedAdvisor: trustedAdvisor, HealthEvents: healthEvents, LaunchWizard: launchWizard, ControlCatalog: controlCatalog, FirehoseS3Delivery: *firehoseDelivery, CloudStorage: cloudConfig, SakuraDisks: sakuraScope, SakuraServerConsole: sakuraOptions.serverConsole,
 		BedrockRuntime: bedrockRuntime, RDSPrivatePostgresTopology: *rdsTopology,
 		CognitoLocalFederationConfig: *cognitoConfig}
 	options, err = configureOwnedPostgres(options, *rdsOwned, *statePath, ip, *unsafe, *remote)

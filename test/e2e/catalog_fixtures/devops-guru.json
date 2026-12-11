@@ -1,0 +1,36 @@
+{
+ "client": "devops-guru",
+ "steps": [
+  {"op": "get_resource_collection", "args": {"ResourceCollectionType": "AWS_CLOUD_FORMATION"}, "expect": {"ResourceCollection.CloudFormation.StackNames#count": 0}},
+  {"op": "update_resource_collection", "args": {"Action": "ADD", "ResourceCollection": {"CloudFormation": {"StackNames": ["orders", "billing"]}}}},
+  {"op": "update_resource_collection", "args": {"Action": "ADD", "ResourceCollection": {"Tags": [{"AppBoundaryKey": "devops-guru-app", "TagValues": ["x"]}]}}, "error": "ValidationException", "status": 400},
+  {"op": "update_resource_collection", "args": {"Action": "REMOVE", "ResourceCollection": {"CloudFormation": {"StackNames": ["billing"]}}}},
+  {"op": "get_resource_collection", "args": {"ResourceCollectionType": "AWS_CLOUD_FORMATION"}, "expect": {"ResourceCollection.CloudFormation.StackNames": ["orders"]}},
+  {"op": "list_insights", "args": {"StatusFilter": {"Any": {"Type": "REACTIVE", "StartTimeRange": {"FromTime": "2020-01-01T00:00:00Z"}}}}, "expect": {"ReactiveInsights#count": 2, "ReactiveInsights[0].Id": "reactive-ongoing", "ReactiveInsights[1].Status": "CLOSED"}},
+  {"op": "list_insights", "args": {"StatusFilter": {"Ongoing": {"Type": "PROACTIVE"}}}, "expect": {"ProactiveInsights#count": 1, "ProactiveInsights[0].Id": "proactive-capacity"}},
+  {"op": "search_insights", "args": {"Type": "REACTIVE", "StartTimeRange": {"FromTime": "2020-01-01T00:00:00Z"}, "Filters": {"Statuses": ["CLOSED"]}}, "expect": {"ReactiveInsights#count": 1, "ReactiveInsights[0].Id": "reactive-closed"}},
+  {"op": "describe_insight", "args": {"Id": "reactive-ongoing"}, "expect": {"ReactiveInsight.Status": "ONGOING", "ReactiveInsight.Description": "Synthetic fixture insight."}},
+  {"op": "describe_insight", "args": {"Id": "reactive-tokyo"}, "error": "ResourceNotFoundException", "status": 404},
+  {"op": "list_recommendations", "args": {"InsightId": "reactive-ongoing"}, "expect": {"Recommendations#count": 1, "Recommendations[0].Name": "Raise concurrency"}},
+  {"op": "list_events", "args": {"Filters": {"InsightId": "reactive-ongoing"}}, "expect": {"Events#count": 1, "Events[0].Id": "event-1"}},
+  {"op": "put_feedback", "args": {"InsightFeedback": {"Id": "reactive-ongoing", "Feedback": "RECOMMENDATION_USEFUL"}}},
+  {"op": "describe_feedback", "args": {}, "expect": {"InsightFeedback.Id": "reactive-ongoing", "InsightFeedback.Feedback": "RECOMMENDATION_USEFUL"}},
+  {"op": "delete_insight", "args": {"Id": "reactive-closed"}},
+  {"op": "describe_insight", "args": {"Id": "reactive-closed"}, "error": "ResourceNotFoundException", "status": 404}
+ ],
+ "isolation": [
+  {"op": "list_insights", "args": {"StatusFilter": {"Ongoing": {"Type": "REACTIVE"}}}, "expect": {"ReactiveInsights#count": 0}},
+  {"op": "describe_insight", "args": {"Id": "reactive-ongoing"}, "error": "ResourceNotFoundException", "status": 404},
+  {"op": "get_resource_collection", "args": {"ResourceCollectionType": "AWS_CLOUD_FORMATION"}, "expect": {"ResourceCollection.CloudFormation.StackNames#count": 0}},
+  {"op": "update_resource_collection", "args": {"Action": "ADD", "ResourceCollection": {"CloudFormation": {"StackNames": ["orders"]}}}, "error": "ValidationException", "status": 400}
+ ],
+ "after_restart": [
+  {"op": "describe_insight", "args": {"Id": "reactive-closed"}, "error": "ResourceNotFoundException", "status": 404},
+  {"op": "describe_feedback", "args": {"InsightId": "reactive-ongoing"}, "expect": {"InsightFeedback.Feedback": "RECOMMENDATION_USEFUL"}},
+  {"op": "get_resource_collection", "args": {"ResourceCollectionType": "AWS_CLOUD_FORMATION"}, "expect": {"ResourceCollection.CloudFormation.StackNames": ["orders"]}}
+ ],
+ "cleanup": [
+  {"op": "update_resource_collection", "args": {"Action": "REMOVE", "ResourceCollection": {"CloudFormation": {"StackNames": ["orders"]}}}},
+  {"op": "get_resource_collection", "args": {"ResourceCollectionType": "AWS_CLOUD_FORMATION"}, "expect": {"ResourceCollection.CloudFormation.StackNames#count": 0}}
+ ]
+}

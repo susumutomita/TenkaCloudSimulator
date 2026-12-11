@@ -1,0 +1,1670 @@
+{
+ "components": {
+  "schemas": {
+   "CloudFormationCollection": {
+    "additionalProperties": false,
+    "properties": {
+     "StackNames": {
+      "items": {
+       "maxLength": 128,
+       "minLength": 1,
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "CloudFormationCollectionFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "StackNames": {
+      "items": {
+       "maxLength": 128,
+       "minLength": 1,
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "EndTimeRange": {
+    "additionalProperties": false,
+    "properties": {
+     "FromTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "ToTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     }
+    },
+    "type": "object"
+   },
+   "Event": {
+    "additionalProperties": false,
+    "properties": {
+     "DataSource": {
+      "enum": [
+       "AWS_CLOUD_TRAIL",
+       "AWS_CODE_DEPLOY"
+      ],
+      "type": "string"
+     },
+     "EventClass": {
+      "enum": [
+       "INFRASTRUCTURE",
+       "DEPLOYMENT",
+       "SECURITY_CHANGE",
+       "CONFIG_CHANGE",
+       "SCHEMA_CHANGE"
+      ],
+      "type": "string"
+     },
+     "EventSource": {
+      "maxLength": 50,
+      "minLength": 10,
+      "type": "string"
+     },
+     "Id": {
+      "type": "string"
+     },
+     "Name": {
+      "maxLength": 50,
+      "minLength": 0,
+      "type": "string"
+     },
+     "ResourceCollection": {
+      "$ref": "#/components/schemas/ResourceCollection"
+     },
+     "Resources": {
+      "items": {
+       "$ref": "#/components/schemas/EventResource"
+      },
+      "type": "array"
+     },
+     "Time": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     }
+    },
+    "type": "object"
+   },
+   "EventResource": {
+    "additionalProperties": false,
+    "properties": {
+     "Arn": {
+      "maxLength": 2048,
+      "minLength": 36,
+      "type": "string"
+     },
+     "Name": {
+      "maxLength": 2048,
+      "minLength": 0,
+      "type": "string"
+     },
+     "Type": {
+      "maxLength": 2048,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "EventTimeRange": {
+    "additionalProperties": false,
+    "properties": {
+     "FromTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "ToTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     }
+    },
+    "required": [
+     "FromTime",
+     "ToTime"
+    ],
+    "type": "object"
+   },
+   "InsightFeedback": {
+    "additionalProperties": false,
+    "properties": {
+     "Feedback": {
+      "enum": [
+       "VALID_COLLECTION",
+       "RECOMMENDATION_USEFUL",
+       "ALERT_TOO_SENSITIVE",
+       "DATA_NOISY_ANOMALY",
+       "DATA_INCORRECT"
+      ],
+      "type": "string"
+     },
+     "Id": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "InsightTimeRange": {
+    "additionalProperties": false,
+    "properties": {
+     "EndTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "StartTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     }
+    },
+    "required": [
+     "StartTime"
+    ],
+    "type": "object"
+   },
+   "ListEventsFilters": {
+    "additionalProperties": false,
+    "properties": {
+     "DataSource": {
+      "enum": [
+       "AWS_CLOUD_TRAIL",
+       "AWS_CODE_DEPLOY"
+      ],
+      "type": "string"
+     },
+     "EventClass": {
+      "enum": [
+       "INFRASTRUCTURE",
+       "DEPLOYMENT",
+       "SECURITY_CHANGE",
+       "CONFIG_CHANGE",
+       "SCHEMA_CHANGE"
+      ],
+      "type": "string"
+     },
+     "EventSource": {
+      "maxLength": 50,
+      "minLength": 10,
+      "type": "string"
+     },
+     "EventTimeRange": {
+      "$ref": "#/components/schemas/EventTimeRange"
+     },
+     "InsightId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ResourceCollection": {
+      "$ref": "#/components/schemas/ResourceCollection"
+     }
+    },
+    "type": "object"
+   },
+   "ListInsightsAnyStatusFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "StartTimeRange": {
+      "$ref": "#/components/schemas/StartTimeRange"
+     },
+     "Type": {
+      "enum": [
+       "REACTIVE",
+       "PROACTIVE"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "Type",
+     "StartTimeRange"
+    ],
+    "type": "object"
+   },
+   "ListInsightsClosedStatusFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "EndTimeRange": {
+      "$ref": "#/components/schemas/EndTimeRange"
+     },
+     "Type": {
+      "enum": [
+       "REACTIVE",
+       "PROACTIVE"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "Type",
+     "EndTimeRange"
+    ],
+    "type": "object"
+   },
+   "ListInsightsOngoingStatusFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "Type": {
+      "enum": [
+       "REACTIVE",
+       "PROACTIVE"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "Type"
+    ],
+    "type": "object"
+   },
+   "ListInsightsStatusFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "Any": {
+      "$ref": "#/components/schemas/ListInsightsAnyStatusFilter"
+     },
+     "Closed": {
+      "$ref": "#/components/schemas/ListInsightsClosedStatusFilter"
+     },
+     "Ongoing": {
+      "$ref": "#/components/schemas/ListInsightsOngoingStatusFilter"
+     }
+    },
+    "type": "object"
+   },
+   "PredictionTimeRange": {
+    "additionalProperties": false,
+    "properties": {
+     "EndTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "StartTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     }
+    },
+    "required": [
+     "StartTime"
+    ],
+    "type": "object"
+   },
+   "ProactiveInsight": {
+    "additionalProperties": false,
+    "properties": {
+     "Description": {
+      "type": "string"
+     },
+     "Id": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "InsightTimeRange": {
+      "$ref": "#/components/schemas/InsightTimeRange"
+     },
+     "Name": {
+      "maxLength": 530,
+      "minLength": 1,
+      "type": "string"
+     },
+     "PredictionTimeRange": {
+      "$ref": "#/components/schemas/PredictionTimeRange"
+     },
+     "ResourceCollection": {
+      "$ref": "#/components/schemas/ResourceCollection"
+     },
+     "Severity": {
+      "enum": [
+       "LOW",
+       "MEDIUM",
+       "HIGH"
+      ],
+      "type": "string"
+     },
+     "SsmOpsItemId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Status": {
+      "enum": [
+       "ONGOING",
+       "CLOSED"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ProactiveInsightSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "AssociatedResourceArns": {
+      "items": {
+       "maxLength": 2048,
+       "minLength": 20,
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "Id": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "InsightTimeRange": {
+      "$ref": "#/components/schemas/InsightTimeRange"
+     },
+     "Name": {
+      "maxLength": 530,
+      "minLength": 1,
+      "type": "string"
+     },
+     "PredictionTimeRange": {
+      "$ref": "#/components/schemas/PredictionTimeRange"
+     },
+     "ResourceCollection": {
+      "$ref": "#/components/schemas/ResourceCollection"
+     },
+     "ServiceCollection": {
+      "$ref": "#/components/schemas/ServiceCollection"
+     },
+     "Severity": {
+      "enum": [
+       "LOW",
+       "MEDIUM",
+       "HIGH"
+      ],
+      "type": "string"
+     },
+     "Status": {
+      "enum": [
+       "ONGOING",
+       "CLOSED"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ReactiveInsight": {
+    "additionalProperties": false,
+    "properties": {
+     "Description": {
+      "type": "string"
+     },
+     "Id": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "InsightTimeRange": {
+      "$ref": "#/components/schemas/InsightTimeRange"
+     },
+     "Name": {
+      "maxLength": 530,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ResourceCollection": {
+      "$ref": "#/components/schemas/ResourceCollection"
+     },
+     "Severity": {
+      "enum": [
+       "LOW",
+       "MEDIUM",
+       "HIGH"
+      ],
+      "type": "string"
+     },
+     "SsmOpsItemId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Status": {
+      "enum": [
+       "ONGOING",
+       "CLOSED"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ReactiveInsightSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "AssociatedResourceArns": {
+      "items": {
+       "maxLength": 2048,
+       "minLength": 20,
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "Id": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "InsightTimeRange": {
+      "$ref": "#/components/schemas/InsightTimeRange"
+     },
+     "Name": {
+      "maxLength": 530,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ResourceCollection": {
+      "$ref": "#/components/schemas/ResourceCollection"
+     },
+     "ServiceCollection": {
+      "$ref": "#/components/schemas/ServiceCollection"
+     },
+     "Severity": {
+      "enum": [
+       "LOW",
+       "MEDIUM",
+       "HIGH"
+      ],
+      "type": "string"
+     },
+     "Status": {
+      "enum": [
+       "ONGOING",
+       "CLOSED"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "Recommendation": {
+    "additionalProperties": false,
+    "properties": {
+     "Category": {
+      "type": "string"
+     },
+     "Description": {
+      "type": "string"
+     },
+     "Link": {
+      "type": "string"
+     },
+     "Name": {
+      "type": "string"
+     },
+     "Reason": {
+      "type": "string"
+     },
+     "RelatedAnomalies": {
+      "items": {
+       "$ref": "#/components/schemas/RecommendationRelatedAnomaly"
+      },
+      "type": "array"
+     },
+     "RelatedEvents": {
+      "items": {
+       "$ref": "#/components/schemas/RecommendationRelatedEvent"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "RecommendationRelatedAnomaly": {
+    "additionalProperties": false,
+    "properties": {
+     "AnomalyId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Resources": {
+      "items": {
+       "$ref": "#/components/schemas/RecommendationRelatedAnomalyResource"
+      },
+      "type": "array"
+     },
+     "SourceDetails": {
+      "items": {
+       "$ref": "#/components/schemas/RecommendationRelatedAnomalySourceDetail"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "RecommendationRelatedAnomalyResource": {
+    "additionalProperties": false,
+    "properties": {
+     "Name": {
+      "type": "string"
+     },
+     "Type": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "RecommendationRelatedAnomalySourceDetail": {
+    "additionalProperties": false,
+    "properties": {
+     "CloudWatchMetrics": {
+      "items": {
+       "$ref": "#/components/schemas/RecommendationRelatedCloudWatchMetricsSourceDetail"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "RecommendationRelatedCloudWatchMetricsSourceDetail": {
+    "additionalProperties": false,
+    "properties": {
+     "MetricName": {
+      "type": "string"
+     },
+     "Namespace": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "RecommendationRelatedEvent": {
+    "additionalProperties": false,
+    "properties": {
+     "Name": {
+      "type": "string"
+     },
+     "Resources": {
+      "items": {
+       "$ref": "#/components/schemas/RecommendationRelatedEventResource"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "RecommendationRelatedEventResource": {
+    "additionalProperties": false,
+    "properties": {
+     "Name": {
+      "type": "string"
+     },
+     "Type": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ResourceCollection": {
+    "additionalProperties": false,
+    "properties": {
+     "CloudFormation": {
+      "$ref": "#/components/schemas/CloudFormationCollection"
+     },
+     "Tags": {
+      "items": {
+       "$ref": "#/components/schemas/TagCollection"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "ResourceCollectionFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "CloudFormation": {
+      "$ref": "#/components/schemas/CloudFormationCollectionFilter"
+     },
+     "Tags": {
+      "items": {
+       "$ref": "#/components/schemas/TagCollectionFilter"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "SearchInsightsFilters": {
+    "additionalProperties": false,
+    "properties": {
+     "ResourceCollection": {
+      "$ref": "#/components/schemas/ResourceCollection"
+     },
+     "ServiceCollection": {
+      "$ref": "#/components/schemas/ServiceCollection"
+     },
+     "Severities": {
+      "items": {
+       "enum": [
+        "LOW",
+        "MEDIUM",
+        "HIGH"
+       ],
+       "type": "string"
+      },
+      "maxItems": 3,
+      "minItems": 0,
+      "type": "array"
+     },
+     "Statuses": {
+      "items": {
+       "enum": [
+        "ONGOING",
+        "CLOSED"
+       ],
+       "type": "string"
+      },
+      "maxItems": 2,
+      "minItems": 0,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "ServiceCollection": {
+    "additionalProperties": false,
+    "properties": {
+     "ServiceNames": {
+      "items": {
+       "enum": [
+        "API_GATEWAY",
+        "APPLICATION_ELB",
+        "AUTO_SCALING_GROUP",
+        "CLOUD_FRONT",
+        "DYNAMO_DB",
+        "EC2",
+        "ECS",
+        "EKS",
+        "ELASTIC_BEANSTALK",
+        "ELASTI_CACHE",
+        "ELB",
+        "ES",
+        "KINESIS",
+        "LAMBDA",
+        "NAT_GATEWAY",
+        "NETWORK_ELB",
+        "RDS",
+        "REDSHIFT",
+        "ROUTE_53",
+        "S3",
+        "SAGE_MAKER",
+        "SNS",
+        "SQS",
+        "STEP_FUNCTIONS",
+        "SWF"
+       ],
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "StartTimeRange": {
+    "additionalProperties": false,
+    "properties": {
+     "FromTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "ToTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     }
+    },
+    "type": "object"
+   },
+   "TagCollection": {
+    "additionalProperties": false,
+    "properties": {
+     "AppBoundaryKey": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "TagValues": {
+      "items": {
+       "maxLength": 256,
+       "minLength": 0,
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "AppBoundaryKey",
+     "TagValues"
+    ],
+    "type": "object"
+   },
+   "TagCollectionFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "AppBoundaryKey": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "TagValues": {
+      "items": {
+       "maxLength": 256,
+       "minLength": 0,
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "AppBoundaryKey",
+     "TagValues"
+    ],
+    "type": "object"
+   },
+   "UpdateCloudFormationCollectionFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "StackNames": {
+      "items": {
+       "maxLength": 128,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 100,
+      "minItems": 0,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "UpdateResourceCollectionFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "CloudFormation": {
+      "$ref": "#/components/schemas/UpdateCloudFormationCollectionFilter"
+     },
+     "Tags": {
+      "items": {
+       "$ref": "#/components/schemas/UpdateTagCollectionFilter"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "UpdateTagCollectionFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "AppBoundaryKey": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "TagValues": {
+      "items": {
+       "maxLength": 256,
+       "minLength": 0,
+       "type": "string"
+      },
+      "maxItems": 100,
+      "minItems": 0,
+      "type": "array"
+     }
+    },
+    "required": [
+     "AppBoundaryKey",
+     "TagValues"
+    ],
+    "type": "object"
+   }
+  }
+ },
+ "info": {
+  "description": "Bounded simulator subset of the official Amazon DevOps Guru API (2020-12-01). Every other official operation returns HTTP 501 UnknownOperationException. Insights, their recommendations and their events are the output of AWS machine-learning analysis that no operation lets a caller author, and the simulator performs no analysis of metrics, logs, CloudTrail or CodeDeploy: they come only from a JSON file the operator names with --devopsguru-insights-file, and every insight, recommendation and event in it is operator-supplied synthetic data. The file is validated whole at start-up against the official shapes (a bad file or a Region the simulator does not serve stops the start), is read once and cannot change while the process runs. Without the file every insight listing is empty and every insight ID answers ResourceNotFoundException. Anomalies, log anomalies, monitored resources, account and resource-collection health, cost estimation, notification channels, service integration, event-source configuration and every organization operation are not implemented and answer HTTP 501 UnknownOperationException. Insight state is evaluated on every read against the engine clock, with no background process: an insight exists from its InsightTimeRange.StartTime, is ONGOING until its EndTime and CLOSED from then on; EndTime is reported only once the insight is closed. An event is listed from its Time. Insights are not filtered by the stored resource collection: the operator file states what the analysis found. Insight IDs are unique in the file and events are unique per Region; an insight belongs to the Region its entry names and is not visible in any other Region. End of support: the DevOps Guru end-of-support page says DevOps Guru stopped accepting new customers on October 29, 2026 and that current customers can use it until September 30, 2027. A process started with the operator file models an existing customer. Without the file, UpdateResourceCollection with Action ADD is refused with ValidationException once the engine clock reaches 2026-10-29T00:00:00Z, unless a resource collection is already stored in any Region. From 2027-10-01T00:00:00Z every DevOps Guru operation answers ValidationException. The page names no time zone and no error code, so UTC midnight and ValidationException are the simulator's choices. UpdateResourceCollection keeps one collection per Region: CloudFormation stack names (at most 1,000, the documented quota; 100 per request, the model's limit) or one tag key with its values, never both, as the user guide offers stacks or tags as separate choices and allows one tag key; a request naming both, a second key or the other kind answers ValidationException. AppBoundaryKey must begin with devops-guru- in any letter case, as the model documentation states, and is otherwise case-sensitive. ADD with a key and no values stores the key alone; REMOVE removes the named values, or the key with all its values when no value is named; removing a stack, key or value that is not stored answers ValidationException. At most 1,000 tag values are stored per Region (a simulator limit). StackNames and TagValues of * are stored as written; their meaning is not documented and they select nothing. The IAM role the API reference says the operation creates is not created. GetResourceCollection returns AWS_CLOUD_FORMATION stack names or AWS_TAGS values in insertion order, 500 per page (no page size is documented); AWS_SERVICE answers ValidationException because the reference does not say what it returns. A page token is a UUID bound to the operation, Region and filters; it stops being valid if the item it follows is removed or deleted. ListInsights takes exactly one of Ongoing, Closed or Any. SearchInsights combines its filters with AND, as the API reference states; the values of one filter match with OR, an empty filter list matches everything, ResourceCollection matches an insight that shares a stack name, or the tag key and a value, and ServiceCollection one that shares a service name (the simulator's interpretation). Time ranges are inclusive and FromTime must not be after ToTime. Insights are ordered by StartTime, newest first, then by Id; MaxResults defaults to 100 (the simulator's choice). ListEvents combines its filters with AND, InsightId must name an existing insight, orders events by Time, newest first, and MaxResults defaults to 200 (the simulator's choice). ListRecommendations answers every recommendation of the insight in one page (the model allows at most 10) and accepts Locale only as EN_US, because the operator file holds one text. DeleteInsight removes an insight of any status together with its recommendations, events and feedback; the API reference states no condition. A deleted insight ID is kept per Region so it stays deleted after a restart. PutFeedback requires InsightFeedback with Id and Feedback (the simulator's choice; there is nothing to store otherwise) and replaces earlier feedback of the same insight. DescribeFeedback with InsightId answers that insight's feedback or no member; without InsightId it answers the most recent feedback in the account and Region, as the API reference describes. ConflictException is never returned because the reference does not say what conflicts. IAM actions are checked on * for every operation, as the service authorization reference lists them, before anything is read. The condition key devops-guru:ServiceNames is not evaluated. AccountId must be the simulator account. ResourceNotFoundException carries ResourceId and ResourceType Insight.",
+  "title": "Amazon DevOps Guru (simulator catalog)",
+  "version": "2020-12-01"
+ },
+ "openapi": "3.1.0",
+ "paths": {
+  "/events": {
+   "post": {
+    "operationId": "devops-guruListEvents",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "devops-guru"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "AccountId": {
+          "maxLength": 12,
+          "minLength": 12,
+          "type": "string"
+         },
+         "Filters": {
+          "$ref": "#/components/schemas/ListEventsFilters"
+         },
+         "MaxResults": {
+          "maximum": 200,
+          "minimum": 1,
+          "type": "integer"
+         },
+         "NextToken": {
+          "maxLength": 36,
+          "minLength": 36,
+          "type": "string"
+         }
+        },
+        "required": [
+         "Filters"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "Events": {
+           "items": {
+            "$ref": "#/components/schemas/Event"
+           },
+           "type": "array"
+          },
+          "NextToken": {
+           "maxLength": 36,
+           "minLength": 36,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListEvents",
+    "tags": [
+     "Amazon DevOps Guru"
+    ]
+   }
+  },
+  "/feedback": {
+   "post": {
+    "operationId": "devops-guruDescribeFeedback",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "devops-guru"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "InsightId": {
+          "maxLength": 100,
+          "minLength": 1,
+          "type": "string"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "InsightFeedback": {
+           "$ref": "#/components/schemas/InsightFeedback"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DescribeFeedback",
+    "tags": [
+     "Amazon DevOps Guru"
+    ]
+   },
+   "put": {
+    "operationId": "devops-guruPutFeedback",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "devops-guru"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "InsightFeedback": {
+          "$ref": "#/components/schemas/InsightFeedback"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {},
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "PutFeedback",
+    "tags": [
+     "Amazon DevOps Guru"
+    ]
+   }
+  },
+  "/insights": {
+   "post": {
+    "operationId": "devops-guruListInsights",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "devops-guru"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "MaxResults": {
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+         },
+         "NextToken": {
+          "maxLength": 36,
+          "minLength": 36,
+          "type": "string"
+         },
+         "StatusFilter": {
+          "$ref": "#/components/schemas/ListInsightsStatusFilter"
+         }
+        },
+        "required": [
+         "StatusFilter"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "NextToken": {
+           "maxLength": 36,
+           "minLength": 36,
+           "type": "string"
+          },
+          "ProactiveInsights": {
+           "items": {
+            "$ref": "#/components/schemas/ProactiveInsightSummary"
+           },
+           "type": "array"
+          },
+          "ReactiveInsights": {
+           "items": {
+            "$ref": "#/components/schemas/ReactiveInsightSummary"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListInsights",
+    "tags": [
+     "Amazon DevOps Guru"
+    ]
+   }
+  },
+  "/insights/search": {
+   "post": {
+    "operationId": "devops-guruSearchInsights",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "devops-guru"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "Filters": {
+          "$ref": "#/components/schemas/SearchInsightsFilters"
+         },
+         "MaxResults": {
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+         },
+         "NextToken": {
+          "maxLength": 36,
+          "minLength": 36,
+          "type": "string"
+         },
+         "StartTimeRange": {
+          "$ref": "#/components/schemas/StartTimeRange"
+         },
+         "Type": {
+          "enum": [
+           "REACTIVE",
+           "PROACTIVE"
+          ],
+          "type": "string"
+         }
+        },
+        "required": [
+         "StartTimeRange",
+         "Type"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "NextToken": {
+           "maxLength": 36,
+           "minLength": 36,
+           "type": "string"
+          },
+          "ProactiveInsights": {
+           "items": {
+            "$ref": "#/components/schemas/ProactiveInsightSummary"
+           },
+           "type": "array"
+          },
+          "ReactiveInsights": {
+           "items": {
+            "$ref": "#/components/schemas/ReactiveInsightSummary"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "SearchInsights",
+    "tags": [
+     "Amazon DevOps Guru"
+    ]
+   }
+  },
+  "/insights/{Id}": {
+   "delete": {
+    "operationId": "devops-guruDeleteInsight",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "devops-guru"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "Id",
+      "required": true,
+      "schema": {
+       "maxLength": 100,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {},
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DeleteInsight",
+    "tags": [
+     "Amazon DevOps Guru"
+    ]
+   },
+   "get": {
+    "operationId": "devops-guruDescribeInsight",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "devops-guru"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "AccountId",
+      "schema": {
+       "maxLength": 12,
+       "minLength": 12,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "Id",
+      "required": true,
+      "schema": {
+       "maxLength": 100,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ProactiveInsight": {
+           "$ref": "#/components/schemas/ProactiveInsight"
+          },
+          "ReactiveInsight": {
+           "$ref": "#/components/schemas/ReactiveInsight"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DescribeInsight",
+    "tags": [
+     "Amazon DevOps Guru"
+    ]
+   }
+  },
+  "/recommendations": {
+   "post": {
+    "operationId": "devops-guruListRecommendations",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "devops-guru"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "AccountId": {
+          "maxLength": 12,
+          "minLength": 12,
+          "type": "string"
+         },
+         "InsightId": {
+          "maxLength": 100,
+          "minLength": 1,
+          "type": "string"
+         },
+         "Locale": {
+          "enum": [
+           "DE_DE",
+           "EN_US",
+           "EN_GB",
+           "ES_ES",
+           "FR_FR",
+           "IT_IT",
+           "JA_JP",
+           "KO_KR",
+           "PT_BR",
+           "ZH_CN",
+           "ZH_TW"
+          ],
+          "type": "string"
+         },
+         "NextToken": {
+          "maxLength": 36,
+          "minLength": 36,
+          "type": "string"
+         }
+        },
+        "required": [
+         "InsightId"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "NextToken": {
+           "maxLength": 36,
+           "minLength": 36,
+           "type": "string"
+          },
+          "Recommendations": {
+           "items": {
+            "$ref": "#/components/schemas/Recommendation"
+           },
+           "maxItems": 10,
+           "minItems": 0,
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListRecommendations",
+    "tags": [
+     "Amazon DevOps Guru"
+    ]
+   }
+  },
+  "/resource-collections": {
+   "put": {
+    "operationId": "devops-guruUpdateResourceCollection",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "devops-guru"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "Action": {
+          "enum": [
+           "ADD",
+           "REMOVE"
+          ],
+          "type": "string"
+         },
+         "ResourceCollection": {
+          "$ref": "#/components/schemas/UpdateResourceCollectionFilter"
+         }
+        },
+        "required": [
+         "Action",
+         "ResourceCollection"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {},
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "UpdateResourceCollection",
+    "tags": [
+     "Amazon DevOps Guru"
+    ]
+   }
+  },
+  "/resource-collections/{ResourceCollectionType}": {
+   "get": {
+    "operationId": "devops-guruGetResourceCollection",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "devops-guru"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "NextToken",
+      "schema": {
+       "maxLength": 36,
+       "minLength": 36,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "ResourceCollectionType",
+      "required": true,
+      "schema": {
+       "enum": [
+        "AWS_CLOUD_FORMATION",
+        "AWS_SERVICE",
+        "AWS_TAGS"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "NextToken": {
+           "maxLength": 36,
+           "minLength": 36,
+           "type": "string"
+          },
+          "ResourceCollection": {
+           "$ref": "#/components/schemas/ResourceCollectionFilter"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetResourceCollection",
+    "tags": [
+     "Amazon DevOps Guru"
+    ]
+   }
+  }
+ },
+ "servers": [
+  {
+   "description": "This simulator only",
+   "url": "/"
+  }
+ ],
+ "tags": [
+  {
+   "description": "Bounded simulator subset of the official Amazon DevOps Guru API (2020-12-01). Every other official operation returns HTTP 501 UnknownOperationException. Insights, their recommendations and their events are the output of AWS machine-learning analysis that no operation lets a caller author, and the simulator performs no analysis of metrics, logs, CloudTrail or CodeDeploy: they come only from a JSON file the operator names with --devopsguru-insights-file, and every insight, recommendation and event in it is operator-supplied synthetic data. The file is validated whole at start-up against the official shapes (a bad file or a Region the simulator does not serve stops the start), is read once and cannot change while the process runs. Without the file every insight listing is empty and every insight ID answers ResourceNotFoundException. Anomalies, log anomalies, monitored resources, account and resource-collection health, cost estimation, notification channels, service integration, event-source configuration and every organization operation are not implemented and answer HTTP 501 UnknownOperationException. Insight state is evaluated on every read against the engine clock, with no background process: an insight exists from its InsightTimeRange.StartTime, is ONGOING until its EndTime and CLOSED from then on; EndTime is reported only once the insight is closed. An event is listed from its Time. Insights are not filtered by the stored resource collection: the operator file states what the analysis found. Insight IDs are unique in the file and events are unique per Region; an insight belongs to the Region its entry names and is not visible in any other Region. End of support: the DevOps Guru end-of-support page says DevOps Guru stopped accepting new customers on October 29, 2026 and that current customers can use it until September 30, 2027. A process started with the operator file models an existing customer. Without the file, UpdateResourceCollection with Action ADD is refused with ValidationException once the engine clock reaches 2026-10-29T00:00:00Z, unless a resource collection is already stored in any Region. From 2027-10-01T00:00:00Z every DevOps Guru operation answers ValidationException. The page names no time zone and no error code, so UTC midnight and ValidationException are the simulator's choices. UpdateResourceCollection keeps one collection per Region: CloudFormation stack names (at most 1,000, the documented quota; 100 per request, the model's limit) or one tag key with its values, never both, as the user guide offers stacks or tags as separate choices and allows one tag key; a request naming both, a second key or the other kind answers ValidationException. AppBoundaryKey must begin with devops-guru- in any letter case, as the model documentation states, and is otherwise case-sensitive. ADD with a key and no values stores the key alone; REMOVE removes the named values, or the key with all its values when no value is named; removing a stack, key or value that is not stored answers ValidationException. At most 1,000 tag values are stored per Region (a simulator limit). StackNames and TagValues of * are stored as written; their meaning is not documented and they select nothing. The IAM role the API reference says the operation creates is not created. GetResourceCollection returns AWS_CLOUD_FORMATION stack names or AWS_TAGS values in insertion order, 500 per page (no page size is documented); AWS_SERVICE answers ValidationException because the reference does not say what it returns. A page token is a UUID bound to the operation, Region and filters; it stops being valid if the item it follows is removed or deleted. ListInsights takes exactly one of Ongoing, Closed or Any. SearchInsights combines its filters with AND, as the API reference states; the values of one filter match with OR, an empty filter list matches everything, ResourceCollection matches an insight that shares a stack name, or the tag key and a value, and ServiceCollection one that shares a service name (the simulator's interpretation). Time ranges are inclusive and FromTime must not be after ToTime. Insights are ordered by StartTime, newest first, then by Id; MaxResults defaults to 100 (the simulator's choice). ListEvents combines its filters with AND, InsightId must name an existing insight, orders events by Time, newest first, and MaxResults defaults to 200 (the simulator's choice). ListRecommendations answers every recommendation of the insight in one page (the model allows at most 10) and accepts Locale only as EN_US, because the operator file holds one text. DeleteInsight removes an insight of any status together with its recommendations, events and feedback; the API reference states no condition. A deleted insight ID is kept per Region so it stays deleted after a restart. PutFeedback requires InsightFeedback with Id and Feedback (the simulator's choice; there is nothing to store otherwise) and replaces earlier feedback of the same insight. DescribeFeedback with InsightId answers that insight's feedback or no member; without InsightId it answers the most recent feedback in the account and Region, as the API reference describes. ConflictException is never returned because the reference does not say what conflicts. IAM actions are checked on * for every operation, as the service authorization reference lists them, before anything is read. The condition key devops-guru:ServiceNames is not evaluated. AccountId must be the simulator account. ResourceNotFoundException carries ResourceId and ResourceType Insight.",
+   "name": "Amazon DevOps Guru"
+  }
+ ],
+ "x-simulator-source": {
+  "package": "botocore",
+  "version": "1.41.6",
+  "file": "botocore/data/devops-guru/2020-12-01/service-2.json",
+  "sha256": "3df7694a9b8b633e2a0c6458d48a9f98762a92f658f878b4f5cf3e79ee2dd71e",
+  "license": "Apache-2.0"
+ }
+}
