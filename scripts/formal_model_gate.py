@@ -11521,3 +11521,45 @@ REQUIRED_SOURCE_SCOPES['TransferServerPrincipals'] = {
     'formal/TransferServerPrincipals.tla',
     'formal/TransferServerPrincipals.cfg',
 }
+
+BASE_MODELS.add('KeyspacesTypeUse')
+BASE_INVARIANTS['KeyspacesTypeUse'] = {
+    'TypeOK',
+    'NoDanglingReference',
+    'FreedOnDelete',
+    'NestingBound',
+    'ChildBound',
+    'ParentBound',
+    'TypesPerTableBound',
+    'TablesPerTypeBound',
+    'FailedWriteFrame',
+}
+REQUIRED_MUTANTS['KeyspacesTypeUse'] = {
+    'DeleteTypeUsedByTable',
+    'DeleteTypeUsedByType',
+    'TableNamesUnknownType',
+    'TypeNamesUnknownType',
+    'KeepReferencesOfDeletedTable',
+    'NestTypesTooDeep',
+    'TooManyChildTypes',
+    'TooManyParentTypes',
+    'TooManyTypesPerTable',
+    'CountOnlyAddedColumns',
+    'TooManyTablesPerType',
+    'IgnoreDeny',
+    'CommitAfterStorageFailure',
+    'StoreTableOfFailedCreate',
+    'ShrinkTableMapOnKeyspaceDelete',
+}
+REQUIRED_SOURCE_SCOPES['KeyspacesTypeUse'] = {
+    'internal/aws/catalog/keyspaces.go',
+    'internal/aws/catalog/keyspaces_test.go',
+    'internal/aws/catalog/services_health.go',
+    'internal/aws/catalog/services_health_test.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/openapi.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/keyspaces.json',
+    'test/e2e/catalog_fixtures/keyspaces.json',
+    'test/e2e/keyspaces_schema.py',
+}

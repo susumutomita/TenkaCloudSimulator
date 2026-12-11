@@ -1837,6 +1837,7 @@
     "ListTagsForResource",
     "ListTypes",
     "TagResource",
+    "UntagResource",
     "UpdateTable"
   ],
   "kinesis": [

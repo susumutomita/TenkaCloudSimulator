@@ -126,6 +126,9 @@ func (b *binding) openAPI() map[string]any {
 		if b.spec.Model == fraudService {
 			responses["400"] = map[string]any{"description": "Modeled Fraud Detector exception in __type: AccessDeniedException, ValidationException, ResourceNotFoundException or ConflictException."}
 		}
+		if b.spec.Model == "keyspaces" {
+			responses["400"] = map[string]any{"description": "Modeled Amazon Keyspaces exception in __type: ValidationException, AccessDeniedException, ResourceNotFoundException, ConflictException or ServiceQuotaExceededException."}
+		}
 		if b.spec.Model == "service-quotas" {
 			responses["400"] = map[string]any{"description": "Modeled Service Quotas exception in __type, including AccessDeniedException, IllegalArgumentException, NoSuchResourceException, InvalidPaginationTokenException, ResourceAlreadyExistsException and QuotaExceededException."}
 			responses["500"] = map[string]any{"description": "ServiceException when the local quota operation cannot complete."}
