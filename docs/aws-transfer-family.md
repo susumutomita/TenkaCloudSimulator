@@ -70,11 +70,11 @@ Documented defaults that are not reported because no source states them: `HomeDi
 | --- | --- | --- |
 | Service-managed users per server | 10,000 | Quotas page. |
 | SSH keys per service-managed user | 50 | Quotas page. The model's `SshPublicKeys` output list says at most 5; the simulator follows the quotas page. |
-| Logical directory mappings per user or access | 1,000 | Simulator limit. The quotas page allows 2,000 per service-managed user (the model allows 50,000 for an access), but the simulator's 4,096-node request bound cannot carry that many: a request with more than 1,000 mappings is refused by this limit, before the node bound. |
+| Logical directory mappings per user or access | 1,000 | Simulator limit. The quotas page allows 2,000 per service-managed user (the model allows 50,000 for an access), but the simulator's 4,096-node request bound cannot carry that many. This limit answers a request with 1,001 up to 1,022 typed or 1,363 untyped mappings (counted with only the required members of CreateUser besides); a larger request, such as the 2,000 the quotas page allows, or one that also carries tags, reaches the node bound first, which answers the same InvalidRequestException with its own message. |
 | Accesses per server | 100 | Quotas page ("Maximum number of AD Groups for access"). |
 | Default page size of ListUsers and ListAccesses | 100 | Simulator choice; the reference states none. |
 | Stored size of one user or access | 64 KiB | Simulator limit, answered with InvalidRequestException. The documented 2,100,000-byte mapping document does not fit; long mapping paths fill it before 1,000 mappings, and about 42 RSA-4096 keys fill it before the 50-key quota. |
-| Decoded request nodes | 4,096 | Simulator limit of the engine for every service, answered with InvalidRequestException. 1,000 typed mappings fit, but the same request with many tags or secondary group IDs as well can exceed it. |
+| Decoded request nodes | 4,096 | Simulator limit of the engine for every service, answered with InvalidRequestException. 1,000 typed mappings fit, also with the 16 secondary group IDs the model allows; the same request with 30 tags as well exceeds it. |
 | Request body | 256 KiB | Simulator limit. |
 
 A request over one of the three documented quotas or the mapping limit is refused with InvalidRequestException. The error AWS returns was not verified. Each quota is counted inside the write transaction. The quotas are adjustable in AWS; the simulator has no quota increase.

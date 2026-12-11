@@ -24,9 +24,11 @@ const (
 	transferMaxKeys     = 50
 	transferMaxAccesses = 100
 	// The quotas page allows 2,000 logical directory mappings per user, but
-	// the engine's 4,096-node request bound refuses about 1,022 typed
-	// mappings. The simulator therefore applies its own lower limit to users
-	// and accesses, small enough that a request over it reaches this check.
+	// the engine's 4,096-node request bound refuses 1,023 typed or 1,364
+	// untyped mappings in an otherwise minimal request. The simulator
+	// therefore applies its own lower limit to users and accesses. Only a
+	// request between the two reaches this check; a larger one, or one with
+	// many tags as well, is refused by the node bound first.
 	transferMaxMappings = 1000
 	// The API reference states no default page size; 100 is the simulator's.
 	transferDefaultPage = 100

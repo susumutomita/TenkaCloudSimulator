@@ -948,6 +948,58 @@ func TestTransferMappingLimitIsAppliedByItsOwnCheckForUsersAndAccesses(t *testin
 	}
 }
 
+// A request larger than the mapping limit can carry is refused by the
+// engine's node bound first, with the same code and its own message, as
+// docs/aws-transfer-family.md states; secondary group IDs alone do not reach it.
+func TestTransferNodeBoundRefusesLargerMappingRequestsFirst(t *testing.T) {
+	h := newHarness(t, transferFamily)
+	server := h.tfServer(map[string]any{})
+	user := func(mappings []any, extra map[string]any) map[string]any {
+		input := map[string]any{"ServerId": server, "UserName": "carol", "Role": transferRole, "HomeDirectoryType": "LOGICAL", "HomeDirectoryMappings": mappings}
+		for k, v := range extra {
+			input[k] = v
+		}
+		return input
+	}
+	tags := make([]any, 30)
+	for i := range tags {
+		tags[i] = map[string]any{"Key": fmt.Sprintf("k%d", i), "Value": "v"}
+	}
+	before := h.tfDump()
+	for _, c := range []struct {
+		name  string
+		input map[string]any
+	}{
+		{"1,023 typed mappings", user(transferMappings(1023, true), nil)},
+		{"1,364 untyped mappings", user(transferMappings(1364, false), nil)},
+		{"2,000 mappings, the quota", user(transferMappings(2000, true), nil)},
+		{"1,001 typed mappings and 30 tags", user(transferMappings(1001, true), map[string]any{"Tags": tags})},
+		{"1,000 typed mappings and 30 tags", user(transferMappings(1000, true), map[string]any{"Tags": tags})},
+	} {
+		got := h.tf("CreateUser", c.input)
+		expect(t, got, 400, "InvalidRequestException")
+		if message := str(got.body["Message"]); !strings.Contains(message, "Request structure exceeds the simulator's bounded nesting or size") {
+			t.Fatalf("%s was not refused by the node bound: %s", c.name, got.raw)
+		}
+		if h.tfDump() != before {
+			t.Fatalf("%s changed state", c.name)
+		}
+	}
+	// 1,022 typed and 1,363 untyped mappings still reach the mapping limit.
+	for _, mappings := range [][]any{transferMappings(1022, true), transferMappings(1363, false)} {
+		got := h.tf("CreateUser", user(mappings, nil))
+		expect(t, got, 400, "InvalidRequestException")
+		if message := str(got.body["Message"]); !strings.Contains(message, fmt.Sprintf("at most %d logical directory mappings", transferMaxMappings)) {
+			t.Fatalf("%d mappings were not refused by the mapping limit: %s", len(mappings), got.raw)
+		}
+	}
+	gids := make([]any, 16)
+	for i := range gids {
+		gids[i] = i + 1
+	}
+	expect(t, h.tf("CreateUser", user(transferMappings(1000, true), map[string]any{"PosixProfile": map[string]any{"Uid": 1, "Gid": 1, "SecondaryGids": gids}})), 200, "")
+}
+
 func TestTransferDescribeUserReturnsAnEmptyTagListForAnUntaggedUser(t *testing.T) {
 	h := newHarness(t, transferFamily)
 	server := h.tfServer(map[string]any{})
