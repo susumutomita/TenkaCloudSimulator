@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"slices"
 )
@@ -326,7 +327,8 @@ func dmsDescribeTableStatistics(q *request) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	items, marker, err := q.dmsTableStatistics(r.Tables, 20, 500)
+	epoch, _ := r.Doc["ReplicationTaskStartDate"].(string)
+	items, marker, err := q.dmsTableStatistics(r.Tables, 20, 500, epoch)
 	if err != nil {
 		return nil, err
 	}
@@ -346,6 +348,16 @@ func dmsCompute(input map[string]any) (map[string]any, error) {
 	}
 	if err := dmsRefuse(compute, "AvailabilityZone", "DnsNameServers", "KmsKeyId", "PreferredMaintenanceWindow", "ReplicationSubnetGroupId", "VpcSecurityGroupIds"); err != nil {
 		return nil, err
+	}
+	for _, member := range []string{"MaxCapacityUnits", "MinCapacityUnits"} {
+		// A stored configuration decodes its numbers as json.Number.
+		if n, isNumber := compute[member].(json.Number); isNumber {
+			value, err := n.Int64()
+			if err != nil {
+				return nil, invalid("ComputeConfig.%s must be an integer.", member)
+			}
+			compute[member] = value
+		}
 	}
 	maxDCU, ok := compute["MaxCapacityUnits"].(int64)
 	if !ok || !dmsDCUs[maxDCU] {
@@ -506,8 +518,8 @@ func dmsModifyConfig(q *request) (map[string]any, error) {
 	if err := dmsConfigInput(in, false); err != nil {
 		return nil, err
 	}
-	compute, err := dmsCompute(in)
-	if err != nil {
+	supplied, _ := in["ComputeConfig"].(map[string]any)
+	if err := dmsRefuse(supplied, "AvailabilityZone", "DnsNameServers", "KmsKeyId", "PreferredMaintenanceWindow", "ReplicationSubnetGroupId", "VpcSecurityGroupIds"); err != nil {
 		return nil, err
 	}
 	return q.dmsConfigChange("ReplicationConfig", dmsConfigView, func(tx *sql.Tx, r *dmsRow) error {
@@ -544,7 +556,21 @@ func dmsModifyConfig(q *request) (map[string]any, error) {
 				r.Doc[k] = v
 			}
 		}
-		if compute != nil {
+		if supplied != nil {
+			// Every ComputeConfig member is optional on Modify: the supplied
+			// members replace the stored ones and the result is validated.
+			merged := map[string]any{}
+			stored, _ := r.Doc["ComputeConfig"].(map[string]any)
+			for k, v := range stored {
+				merged[k] = v
+			}
+			for k, v := range supplied {
+				merged[k] = v
+			}
+			compute, err := dmsCompute(map[string]any{"ComputeConfig": merged})
+			if err != nil {
+				return err
+			}
 			r.Doc["ComputeConfig"] = compute
 		}
 		r.Doc["ReplicationConfigUpdateTime"] = dmsTime(q.now())
@@ -629,7 +655,8 @@ func dmsDescribeReplicationTableStatistics(q *request) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	items, marker, err := q.dmsTableStatistics(r.Tables, 1, 500)
+	epoch, _ := r.Replication["ReplicationUpdateTime"].(string)
+	items, marker, err := q.dmsTableStatistics(r.Tables, 1, 500, epoch)
 	if err != nil {
 		return nil, err
 	}

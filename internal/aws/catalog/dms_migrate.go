@@ -441,7 +441,7 @@ func dmsRows(def dmsTableDef, settings map[string]any, bucket string, objects []
 		}
 		reader := csv.NewReader(bytes.NewReader(object.Data))
 		reader.Comma = comma
-		reader.FieldsPerRecord = len(def.Columns)
+		reader.FieldsPerRecord = -1 // a skipped header row may have any number of fields
 		line := 0
 		for {
 			record, err := reader.Read()
@@ -454,6 +454,9 @@ func dmsRows(def dmsTableDef, settings map[string]any, bucket string, objects []
 			line++
 			if line == 1 && skip {
 				continue
+			}
+			if len(record) != len(def.Columns) {
+				return nil, &dmsDataError{fmt.Sprintf("%s record %d has %d fields; the table defines %d columns.", where, line, len(record), len(def.Columns))}
 			}
 			row := make([]*string, len(record))
 			for i, value := range record {
@@ -643,12 +646,12 @@ func dmsStats(tables []dmsTable) map[string]any {
 }
 
 // dmsTableStatistics pages a checkpoint as TableStatistics.
-func (q *request) dmsTableStatistics(tables []dmsTable, min, max int) ([]any, string, error) {
+func (q *request) dmsTableStatistics(tables []dmsTable, min, max int, epoch string) ([]any, string, error) {
 	filters, err := dmsFilters(q.input, "schema-name", "table-name", "table-state")
 	if err != nil {
 		return nil, "", err
 	}
-	after, limit, scope, err := q.dmsPage(min, max, 100)
+	after, limit, scope, err := q.dmsPage(min, max, 100, epoch)
 	if err != nil {
 		return nil, "", err
 	}

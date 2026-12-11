@@ -30,7 +30,9 @@ function DmsList({t, region, request, operation, member, toRow, title, columns, 
       if (controller.signal.aborted || !current()) return;
       const rows = page.items.map(toRow);
       setItems(rows); setNext(page.marker);
-      if (onSelect && chosen.current) onSelect(rows.find(row => row.id === chosen.current) ?? null);
+      // Keep a selection that is on another page; refresh it when this page holds it.
+      const fresh = onSelect && chosen.current ? rows.find(row => row.id === chosen.current) : undefined;
+      if (fresh) onSelect(fresh);
     }).catch(cause => { if (!controller.signal.aborted && current()) setError(cause.message); })
       .finally(() => { if (!controller.signal.aborted && current()) setLoading(false); });
     return () => controller.abort();

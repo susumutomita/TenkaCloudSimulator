@@ -262,3 +262,15 @@ test('Next twice walks the task pages with the returned markers', async () => {
   assert.deepEqual(ui.rows('Replication tasks'), ['c', 'd']);
   assert.deepEqual(api.sent.filter(call => call.key.startsWith('DescribeReplicationTasks')).map(call => call.input.Marker), [undefined, '2', '4', '2']);
 });
+
+test('paging the task list keeps the selected task and its statistics', async () => {
+  const api = migrations({page: 1});
+  api.ran.add('a');
+  const ui = await panel(api.request);
+  assert.deepEqual(ui.rows('Replication tasks'), ['a']);
+  await ui.select('Replication tasks', 'a');
+  assert.deepEqual(ui.statistics(), ['a']);
+  await ui.click('Next', 2);
+  assert.deepEqual(ui.rows('Replication tasks'), ['b']);
+  assert.deepEqual(ui.statistics(), ['a']);
+});

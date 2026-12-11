@@ -254,17 +254,22 @@ func dmsModifyEndpoint(q *request) (map[string]any, error) {
 	if engine, ok := q.input["EngineName"].(string); ok && engine != "s3" {
 		return nil, invalid("EngineName %q is not supported: the local Database Migration Service connects only to Amazon S3 (s3) endpoints.", engine)
 	}
+	// A top-level member and its S3Settings twin must agree, as on
+	// CreateEndpoint, so iam:PassRole is checked on the role that is stored.
+	supplied, _ := q.input["S3Settings"].(map[string]any)
+	for _, member := range []string{"ServiceAccessRoleArn", "ExternalTableDefinition"} {
+		top, hasTop := q.input[member].(string)
+		inner, hasInner := supplied[member].(string)
+		if hasTop && hasInner && top != inner {
+			return nil, invalid("%s and S3Settings.%s differ.", member, member)
+		}
+	}
 	if err := q.authorize(arn); err != nil {
 		return nil, err
 	}
-	role := ""
-	if v, ok := q.input["ServiceAccessRoleArn"].(string); ok {
+	role, _ := q.input["ServiceAccessRoleArn"].(string)
+	if v, ok := supplied["ServiceAccessRoleArn"].(string); ok {
 		role = v
-	}
-	if s, ok := q.input["S3Settings"].(map[string]any); ok {
-		if v, ok := s["ServiceAccessRoleArn"].(string); ok {
-			role = v
-		}
 	}
 	if role != "" {
 		if !dmsRoleARN.MatchString(role) {
@@ -295,16 +300,14 @@ func dmsModifyEndpoint(q *request) (map[string]any, error) {
 				settings[k] = v
 			}
 		}
-		if supplied, ok := q.input["S3Settings"].(map[string]any); ok {
-			for k, v := range supplied {
-				settings[k] = v
+		// A supplied top-level member replaces the stored S3Settings twin.
+		for _, member := range []string{"ServiceAccessRoleArn", "ExternalTableDefinition"} {
+			if _, ok := q.input[member]; ok {
+				delete(settings, member)
 			}
 		}
-		if _, ok := q.input["ServiceAccessRoleArn"]; ok {
-			delete(settings, "ServiceAccessRoleArn")
-		}
-		if _, ok := q.input["ExternalTableDefinition"]; ok {
-			delete(settings, "ExternalTableDefinition")
+		for k, v := range supplied {
+			settings[k] = v
 		}
 		if err := q.dmsEndpointDocument(doc, settings); err != nil {
 			return err

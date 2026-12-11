@@ -303,7 +303,7 @@ func dmsMatch(filters map[string][]string, name, value string) bool {
 
 // dmsPage parses Marker and MaxRecords. min and max bound MaxRecords as the
 // operation documents; def is the documented default.
-func (q *request) dmsPage(min, max, def int) (after int64, limit int, scope string, err error) {
+func (q *request) dmsPage(min, max, def int, epoch ...string) (after int64, limit int, scope string, err error) {
 	limit = def
 	if n, ok := q.input["MaxRecords"].(int64); ok {
 		if n < int64(min) || n > int64(max) {
@@ -312,6 +312,10 @@ func (q *request) dmsPage(min, max, def int) (after int64, limit int, scope stri
 		limit = int(n)
 	}
 	scope = q.region + ":" + fingerprint(q.input, "Marker", "MaxRecords")[:16]
+	for _, e := range epoch {
+		// Bind the marker to the checkpoint it pages, so a later run invalidates it.
+		scope += ":" + fingerprint(map[string]any{"epoch": e})[:16]
+	}
 	if marker, ok := q.input["Marker"].(string); ok {
 		raw, decodeErr := base64.RawURLEncoding.DecodeString(marker)
 		parts := strings.Split(string(raw), "|")

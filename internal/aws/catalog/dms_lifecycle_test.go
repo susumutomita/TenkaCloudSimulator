@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 func TestDMSModifyEndpointMergesOrReplacesSettings(t *testing.T) {
@@ -366,4 +367,76 @@ func TestDMSStatisticsAndDescribeInputsAreValidated(t *testing.T) {
 	delete(d.decisions, "dms:DescribeReplications")
 	expect(t, d.call("DescribeReplications", map[string]any{}), 500, "InternalFailure")
 	expect(t, d.call("DescribeReplicationTableStatistics", map[string]any{"ReplicationConfigArn": arn}), 500, "InternalFailure")
+}
+
+func TestDMSModifyEndpointChecksPassRoleOnTheRoleItStores(t *testing.T) {
+	d := newDMSHarness(t)
+	_, source, target := d.fixture()
+	admin := "arn:aws:iam::000000000000:role/admin-s3"
+	d.decisions["iam:PassRole "+admin] = "explicit-deny"
+	// The two members disagree: refused before authorization, nothing changes.
+	expect(t, d.call("ModifyEndpoint", map[string]any{"EndpointArn": target, "ServiceAccessRoleArn": admin,
+		"S3Settings": map[string]any{"ServiceAccessRoleArn": dmsRole}}), 400, "ValidationException")
+	expect(t, d.call("ModifyEndpoint", map[string]any{"EndpointArn": source, "ExternalTableDefinition": dmsDefinition(),
+		"S3Settings": map[string]any{"ExternalTableDefinition": strings.Replace(dmsDefinition(), "dept", "other", 1)}}), 400, "ValidationException")
+	expect(t, d.call("ModifyEndpoint", map[string]any{"EndpointArn": target, "ServiceAccessRoleArn": admin}), 403, "AccessDeniedException")
+	expect(t, d.call("ModifyEndpoint", map[string]any{"EndpointArn": target, "S3Settings": map[string]any{"ServiceAccessRoleArn": admin}}), 403, "AccessDeniedException")
+	got := d.ok("DescribeEndpoints", map[string]any{"Filters": []any{map[string]any{"Name": "endpoint-arn", "Values": []any{target}}}})["Endpoints"].([]any)[0].(map[string]any)
+	if got["ServiceAccessRoleArn"] != dmsRole || got["S3Settings"].(map[string]any)["ServiceAccessRoleArn"] != dmsRole {
+		t.Fatalf("a refused modify changed the role: %v", got)
+	}
+	// Equal members are accepted and stored once.
+	other := dmsRole + "-two"
+	changed := d.ok("ModifyEndpoint", map[string]any{"EndpointArn": target, "ServiceAccessRoleArn": other, "S3Settings": map[string]any{"ServiceAccessRoleArn": other}})["Endpoint"].(map[string]any)
+	if changed["ServiceAccessRoleArn"] != other || changed["S3Settings"].(map[string]any)["ServiceAccessRoleArn"] != other {
+		t.Fatalf("modified %v", changed)
+	}
+}
+
+func TestDMSModifyReplicationConfigMergesComputeConfig(t *testing.T) {
+	d := newDMSHarness(t)
+	_, source, target := d.fixture()
+	arn := str(d.ok("CreateReplicationConfig", map[string]any{"ReplicationConfigIdentifier": "c", "SourceEndpointArn": source, "TargetEndpointArn": target,
+		"ComputeConfig": map[string]any{"MaxCapacityUnits": 8, "MinCapacityUnits": 4}, "ReplicationType": "full-load", "TableMappings": dmsAllTables})["ReplicationConfig"].(map[string]any)["ReplicationConfigArn"])
+	compute := func(input map[string]any) map[string]any {
+		return d.ok("ModifyReplicationConfig", map[string]any{"ReplicationConfigArn": arn, "ComputeConfig": input})["ReplicationConfig"].(map[string]any)["ComputeConfig"].(map[string]any)
+	}
+	if got := compute(map[string]any{"MultiAZ": true}); fmt.Sprintf("%v %v %v", got["MaxCapacityUnits"], got["MinCapacityUnits"], got["MultiAZ"]) != "8 4 true" {
+		t.Fatalf("MultiAZ only %v", got)
+	}
+	if got := compute(map[string]any{"MaxCapacityUnits": 16}); fmt.Sprintf("%v %v %v", got["MaxCapacityUnits"], got["MinCapacityUnits"], got["MultiAZ"]) != "16 4 true" {
+		t.Fatalf("MaxCapacityUnits only %v", got)
+	}
+	expect(t, d.call("ModifyReplicationConfig", map[string]any{"ReplicationConfigArn": arn, "ComputeConfig": map[string]any{"MaxCapacityUnits": 2}}), 400, "ValidationException")
+	expect(t, d.call("ModifyReplicationConfig", map[string]any{"ReplicationConfigArn": arn, "ComputeConfig": map[string]any{"KmsKeyId": "k"}}), 400, "ValidationException")
+	inject(t, d.db, "UPDATE aws_dms_configs SET doc=json_set(doc,'$.ComputeConfig.MinCapacityUnits',json('1.5')) WHERE arn='"+arn+"'")
+	expect(t, d.call("ModifyReplicationConfig", map[string]any{"ReplicationConfigArn": arn, "ComputeConfig": map[string]any{"MultiAZ": false}}), 400, "ValidationException")
+}
+
+func TestDMSStatisticsMarkerBelongsToOneRun(t *testing.T) {
+	d := newDMSHarness(t)
+	instance, source, target := d.fixture()
+	task := d.task(instance, source, target)
+	d.seed()
+	d.ok("StartReplicationTask", map[string]any{"ReplicationTaskArn": task, "StartReplicationTaskType": "start-replication"})
+	var tables []dmsTable
+	for i := 0; i < 25; i++ {
+		tables = append(tables, dmsTable{Schema: "s", Table: fmt.Sprintf("t%02d", i), State: dmsCompleted})
+	}
+	inject(t, d.db, "UPDATE aws_dms_tasks SET tables='"+dmsEncode(tables)+"' WHERE arn='"+task+"'")
+	first := d.ok("DescribeTableStatistics", map[string]any{"ReplicationTaskArn": task, "MaxRecords": 20})
+	d.now = d.now.Add(time.Minute)
+	d.ok("StartReplicationTask", map[string]any{"ReplicationTaskArn": task, "StartReplicationTaskType": "reload-target"})
+	expect(t, d.call("DescribeTableStatistics", map[string]any{"ReplicationTaskArn": task, "MaxRecords": 20, "Marker": first["Marker"]}), 400, "ValidationException")
+}
+
+func TestDMSSkippedHeaderMayHaveAnyFieldCount(t *testing.T) {
+	def := dmsTableDef{Columns: []dmsColumn{{Name: "id", Type: "INT4"}, {Name: "v", Type: "STRING", Length: 5}}}
+	rows, err := dmsRows(def, map[string]any{"CsvDelimiter": ",", "IgnoreHeaderRows": int64(1)}, "b", []DMSObject{{Key: "k", Data: []byte("id,v,extra\n1,a\n")}})
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("rows %v %v", rows, err)
+	}
+	if _, err := dmsRows(def, map[string]any{"CsvDelimiter": ",", "IgnoreHeaderRows": int64(1)}, "b", []DMSObject{{Key: "k", Data: []byte("id,v\n1,a,b\n")}}); err == nil {
+		t.Fatal("a data record with an extra field was accepted")
+	}
 }
