@@ -40107,12 +40107,12 @@
       "format": "esm"
     },
     "src/entity-resolution.mjs": {
-      "bytes": 2576,
+      "bytes": 4554,
       "imports": [],
       "format": "esm"
     },
     "src/entity-resolution.jsx": {
-      "bytes": 6882,
+      "bytes": 11990,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -48564,7 +48564,7 @@
           "bytesInOutput": 3265
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 63732
+          "bytesInOutput": 63734
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10337
@@ -48795,16 +48795,16 @@
           "bytesInOutput": 2268
         },
         "src/entity-resolution.jsx": {
-          "bytesInOutput": 5123
+          "bytesInOutput": 8878
         },
         "src/entity-resolution.mjs": {
-          "bytesInOutput": 1180
+          "bytesInOutput": 2035
         },
         "src/polly-lexicons.jsx": {
-          "bytesInOutput": 4633
+          "bytesInOutput": 4636
         },
         "src/polly-lexicons.mjs": {
-          "bytesInOutput": 829
+          "bytesInOutput": 833
         },
         "src/guardduty-findings.jsx": {
           "bytesInOutput": 9498
@@ -48813,10 +48813,10 @@
           "bytesInOutput": 251
         },
         "node_modules/@cloudscape-design/components/segmented-control/internal.js": {
-          "bytesInOutput": 846
+          "bytesInOutput": 847
         },
         "node_modules/@cloudscape-design/components/segmented-control/internal-segmented-control.js": {
-          "bytesInOutput": 1218
+          "bytesInOutput": 1219
         },
         "node_modules/@cloudscape-design/components/segmented-control/segment.js": {
           "bytesInOutput": 1213
@@ -49134,7 +49134,7 @@
           "bytesInOutput": 10099
         }
       },
-      "bytes": 3912289
+      "bytes": 3916910
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

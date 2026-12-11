@@ -527,7 +527,7 @@
  {
   "model": "entityresolution",
   "official": 38,
-  "operations": 14,
+  "operations": 19,
   "protocol": "rest-json",
   "title": "AWS Entity Resolution"
  },
