@@ -397,8 +397,12 @@ func (q *request) gitPut(g gitStore, r row) (map[string]any, error) {
 var ErrCodeCommitRefCapacity = errors.New("The local pending notification capacity is exhausted. Try again after deliveries drain.")
 
 func (q *request) recordRef(g gitStore, r row, branch, previous, commit string) error {
+	change := CodeCommitRefChange{Region: r.Region, RepositoryARN: r.ARN, RepositoryID: r.ID, Branch: branch, OldCommit: previous, Commit: commit}
+	if err := q.e.notifCodeCommit(q.ctx, g.tx, q.now(), change); err != nil {
+		return err
+	}
 	if q.e.cfg.RecordCodeCommitRef == nil {
 		return nil
 	}
-	return q.e.cfg.RecordCodeCommitRef(q.ctx, g.tx, CodeCommitRefChange{Region: r.Region, RepositoryARN: r.ARN, RepositoryID: r.ID, Branch: branch, OldCommit: previous, Commit: commit})
+	return q.e.cfg.RecordCodeCommitRef(q.ctx, g.tx, change)
 }

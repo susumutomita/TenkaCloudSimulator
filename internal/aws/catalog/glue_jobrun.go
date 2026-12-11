@@ -167,7 +167,9 @@ func gluePlan(job map[string]any) (*glueTransform, error) {
 	if len(nodes) != 3 {
 		return nil, glueRefuse("A runnable job has exactly three CodeGenConfigurationNodes: S3CsvSource, ApplyMapping and S3DirectTarget.")
 	}
-	byKind := map[string]map[string]any{}
+	// ids holds each node's key in CodeGenConfigurationNodes, its node ID,
+	// which is what an entry of another node's Inputs names.
+	byKind, ids := map[string]map[string]any{}, map[string]string{}
 	for id, raw := range nodes {
 		wrapper, ok := glueObject(raw)
 		if !ok || len(wrapper) != 1 {
@@ -181,19 +183,18 @@ func gluePlan(job map[string]any) (*glueTransform, error) {
 			if byKind[kind] != nil {
 				return nil, glueRefuse("Node member %s appears twice.", kind)
 			}
-			byKind[kind] = node
+			byKind[kind], ids[kind] = node, id
 		}
 	}
 	source, mapping, target := byKind["S3CsvSource"], byKind["ApplyMapping"], byKind["S3DirectTarget"]
-	if source == nil || mapping == nil || target == nil {
-		return nil, glueRefuse("A runnable job has one S3CsvSource, one ApplyMapping and one S3DirectTarget.")
-	}
 	t := &glueTransform{separator: ','}
 	if err := glueOnly("S3CsvSource", source, "Name", "Paths", "Separator", "QuoteChar", "WithHeader"); err != nil {
 		return nil, err
 	}
-	if sourceName := glueText(source, "Name"); sourceName == "" || glueText(mapping, "Name") == "" || glueText(target, "Name") == "" || sourceName == glueText(mapping, "Name") || sourceName == glueText(target, "Name") || glueText(mapping, "Name") == glueText(target, "Name") {
-		return nil, glueRefuse("The three nodes need distinct non-empty names.")
+	// Name is a label: the model requires it, and nothing refers to it, so
+	// two nodes may share one.
+	if glueText(source, "Name") == "" || glueText(mapping, "Name") == "" || glueText(target, "Name") == "" {
+		return nil, glueRefuse("Each of the three nodes needs a non-empty Name.")
 	}
 	path, err := glueSingle("S3CsvSource", source, "Paths")
 	if err != nil {
@@ -218,8 +219,8 @@ func gluePlan(job map[string]any) (*glueTransform, error) {
 	if err := glueOnly("ApplyMapping", mapping, "Name", "Inputs", "Mapping"); err != nil {
 		return nil, err
 	}
-	if input, err := glueSingle("ApplyMapping", mapping, "Inputs"); err != nil || input != glueText(source, "Name") {
-		return nil, glueRefuse("ApplyMapping.Inputs must name the S3CsvSource node.")
+	if input, err := glueSingle("ApplyMapping", mapping, "Inputs"); err != nil || input != ids["S3CsvSource"] {
+		return nil, glueRefuse("ApplyMapping.Inputs must hold the node ID of the S3CsvSource node, which is its key in CodeGenConfigurationNodes, not its Name.")
 	}
 	seen := map[string]bool{}
 	targets := map[string]bool{}
@@ -259,8 +260,8 @@ func gluePlan(job map[string]any) (*glueTransform, error) {
 	if err := glueOnly("S3DirectTarget", target, "Name", "Inputs", "Path", "Format"); err != nil {
 		return nil, err
 	}
-	if input, err := glueSingle("S3DirectTarget", target, "Inputs"); err != nil || input != glueText(mapping, "Name") {
-		return nil, glueRefuse("S3DirectTarget.Inputs must name the ApplyMapping node.")
+	if input, err := glueSingle("S3DirectTarget", target, "Inputs"); err != nil || input != ids["ApplyMapping"] {
+		return nil, glueRefuse("S3DirectTarget.Inputs must hold the node ID of the ApplyMapping node, which is its key in CodeGenConfigurationNodes, not its Name.")
 	}
 	if target["Format"] != "csv" {
 		return nil, glueRefuse("S3DirectTarget.Format must be csv.")
@@ -611,9 +612,6 @@ func glueGetJobRuns(q *request) (map[string]any, error) {
 	}
 	limit := glueRunDefaultPage
 	if n, ok := q.input["MaxResults"].(int64); ok {
-		if n < 1 || n > 200 {
-			return nil, invalid("MaxResults must be between 1 and 200.")
-		}
 		limit = int(n)
 	}
 	job, err := q.glueJobRow(q.readStore(), name)

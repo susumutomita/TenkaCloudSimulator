@@ -24,7 +24,7 @@ func TestGlueJobRunRefusesDefinitionsItCannotRun(t *testing.T) {
 		"notification":    func(j map[string]any) { j["NotificationProperty"] = map[string]any{"NotifyDelayAfter": 1} },
 		"no nodes":        func(j map[string]any) { delete(j, "CodeGenConfigurationNodes") },
 		"fourth node": func(j map[string]any) {
-			j["CodeGenConfigurationNodes"].(map[string]any)["n4"] = map[string]any{"DropFields": map[string]any{"Name": "D", "Inputs": []any{"Map"}, "Paths": []any{[]any{"id"}}}}
+			j["CodeGenConfigurationNodes"].(map[string]any)["n4"] = map[string]any{"DropFields": map[string]any{"Name": "D", "Inputs": []any{"node-2"}, "Paths": []any{[]any{"id"}}}}
 		},
 		"json source": func(j map[string]any) {
 			n := j["CodeGenConfigurationNodes"].(map[string]any)
@@ -47,16 +47,21 @@ func TestGlueJobRunRefusesDefinitionsItCannotRun(t *testing.T) {
 		"two paths": func(j map[string]any) {
 			glueNode(j, "node-1", "S3CsvSource")["Paths"] = []any{"s3://in/a.csv", "s3://in/b.csv"}
 		},
-		"prefix path":         func(j map[string]any) { glueNode(j, "node-1", "S3CsvSource")["Paths"] = []any{"s3://in/dir/"} },
-		"bucket only":         func(j map[string]any) { glueNode(j, "node-1", "S3CsvSource")["Paths"] = []any{"s3://in"} },
-		"wildcard path":       func(j map[string]any) { glueNode(j, "node-1", "S3CsvSource")["Paths"] = []any{"s3://in/*.csv"} },
-		"not s3":              func(j map[string]any) { glueNode(j, "node-1", "S3CsvSource")["Paths"] = []any{"https://in/a.csv"} },
-		"double slash":        func(j map[string]any) { glueNode(j, "node-1", "S3CsvSource")["Paths"] = []any{"s3://in/a//b.csv"} },
-		"duplicate names":     func(j map[string]any) { glueNode(j, "node-2", "ApplyMapping")["Name"] = "Source" },
-		"empty name":          func(j map[string]any) { glueNode(j, "node-3", "S3DirectTarget")["Name"] = "" },
-		"mapping wrong input": func(j map[string]any) { glueNode(j, "node-2", "ApplyMapping")["Inputs"] = []any{"Target"} },
-		"target wrong input":  func(j map[string]any) { glueNode(j, "node-3", "S3DirectTarget")["Inputs"] = []any{"Source"} },
-		"empty mapping":       func(j map[string]any) { glueNode(j, "node-2", "ApplyMapping")["Mapping"] = []any{} },
+		"prefix path":          func(j map[string]any) { glueNode(j, "node-1", "S3CsvSource")["Paths"] = []any{"s3://in/dir/"} },
+		"bucket only":          func(j map[string]any) { glueNode(j, "node-1", "S3CsvSource")["Paths"] = []any{"s3://in"} },
+		"wildcard path":        func(j map[string]any) { glueNode(j, "node-1", "S3CsvSource")["Paths"] = []any{"s3://in/*.csv"} },
+		"not s3":               func(j map[string]any) { glueNode(j, "node-1", "S3CsvSource")["Paths"] = []any{"https://in/a.csv"} },
+		"double slash":         func(j map[string]any) { glueNode(j, "node-1", "S3CsvSource")["Paths"] = []any{"s3://in/a//b.csv"} },
+		"empty name":           func(j map[string]any) { glueNode(j, "node-3", "S3DirectTarget")["Name"] = "" },
+		"empty source name":    func(j map[string]any) { glueNode(j, "node-1", "S3CsvSource")["Name"] = "" },
+		"mapping wrong input":  func(j map[string]any) { glueNode(j, "node-2", "ApplyMapping")["Inputs"] = []any{"node-3"} },
+		"target wrong input":   func(j map[string]any) { glueNode(j, "node-3", "S3DirectTarget")["Inputs"] = []any{"node-1"} },
+		"mapping reads itself": func(j map[string]any) { glueNode(j, "node-2", "ApplyMapping")["Inputs"] = []any{"node-2"} },
+		// Inputs holds a node ID. The Name of the upstream node is not one.
+		"mapping input is a display name": func(j map[string]any) { glueNode(j, "node-2", "ApplyMapping")["Inputs"] = []any{"Source"} },
+		"target input is a display name":  func(j map[string]any) { glueNode(j, "node-3", "S3DirectTarget")["Inputs"] = []any{"Map"} },
+		"unknown node id":                 func(j map[string]any) { glueNode(j, "node-3", "S3DirectTarget")["Inputs"] = []any{"node-9"} },
+		"empty mapping":                   func(j map[string]any) { glueNode(j, "node-2", "ApplyMapping")["Mapping"] = []any{} },
 		"all dropped": func(j map[string]any) {
 			glueNode(j, "node-2", "ApplyMapping")["Mapping"] = []any{map[string]any{"FromPath": []any{"id"}, "Dropped": true}}
 		},
@@ -117,6 +122,49 @@ func TestGlueJobRunRefusesDefinitionsItCannotRun(t *testing.T) {
 				t.Fatalf("message %s", r.raw)
 			}
 		})
+	}
+}
+
+// The visual-job API links nodes by their keys in CodeGenConfigurationNodes.
+// Names are labels: they may contain spaces, repeat, or equal another node's
+// key without changing which node an entry of Inputs means.
+func TestGlueJobRunLinksNodesByNodeIDWhateverTheirNames(t *testing.T) {
+	for name, names := range map[string][3]string{
+		"labels with spaces":             {"S3 bucket", "Change Schema", "Amazon S3"},
+		"one label three times":          {"Amazon S3", "Amazon S3", "Amazon S3"},
+		"labels that are other node IDs": {"node-2", "node-3", "node-1"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			g := newGlueRunHarness(t)
+			g.s3.objects["in/fruit.csv"] = []byte(glueCSV)
+			g.job(glueMutate(glueVisualJob("glue-role"), func(j map[string]any) {
+				glueNode(j, "node-1", "S3CsvSource")["Name"] = names[0]
+				glueNode(j, "node-2", "ApplyMapping")["Name"] = names[1]
+				glueNode(j, "node-3", "S3DirectTarget")["Name"] = names[2]
+			}))
+			id := g.startOK("visual")
+			if run := g.run("visual", id); run["JobRunState"] != "SUCCEEDED" {
+				t.Fatalf("run %v", run)
+			}
+			if got := string(g.s3.objects["out/fruit/run-"+id+"-part-r-00000"]); got != "fruit_id,label,quantity\n1,apple,3\n2,pear,2147483647\n3,fig,\n" {
+				t.Fatalf("output %q", got)
+			}
+		})
+	}
+	// Other keys than node-1 to node-3 work the same way.
+	g := newGlueRunHarness(t)
+	g.s3.objects["in/fruit.csv"] = []byte(glueCSV)
+	g.job(glueMutate(glueVisualJob("glue-role"), func(j map[string]any) {
+		nodes := j["CodeGenConfigurationNodes"].(map[string]any)
+		nodes["read_1"], nodes["Map-2"], nodes["write_3"] = nodes["node-1"], nodes["node-2"], nodes["node-3"]
+		delete(nodes, "node-1")
+		delete(nodes, "node-2")
+		delete(nodes, "node-3")
+		glueNode(j, "Map-2", "ApplyMapping")["Inputs"] = []any{"read_1"}
+		glueNode(j, "write_3", "S3DirectTarget")["Inputs"] = []any{"Map-2"}
+	}))
+	if run := g.run("visual", g.startOK("visual")); run["JobRunState"] != "SUCCEEDED" {
+		t.Fatalf("run %v", run)
 	}
 }
 
@@ -540,9 +588,9 @@ func TestGlueJobRunStoredRowsFromEarlierVersionsAreHandledNotTrusted(t *testing.
 		"nodes are text":         `{"Name":"damaged","JobMode":"VISUAL","Command":{"Name":"glueetl"},"CodeGenConfigurationNodes":"x"}`,
 		"node is text":           `{"Name":"damaged","JobMode":"VISUAL","Command":{"Name":"glueetl"},"CodeGenConfigurationNodes":{"a":"x","b":"x","c":"x"}}`,
 		"member is text":         `{"Name":"damaged","JobMode":"VISUAL","Command":{"Name":"glueetl"},"CodeGenConfigurationNodes":{"a":{"S3CsvSource":"x"},"b":{"ApplyMapping":"x"},"c":{"S3DirectTarget":"x"}}}`,
-		"separator damaged":      `{"Name":"damaged","JobMode":"VISUAL","Command":{"Name":"glueetl"},"CodeGenConfigurationNodes":{"a":{"S3CsvSource":{"Name":"A","Paths":["s3://i/k.csv"],"QuoteChar":"quote","Separator":"colon","WithHeader":true}},"b":{"ApplyMapping":{"Name":"B","Inputs":["A"],"Mapping":[{"FromPath":["id"],"FromType":"int","ToKey":"id","ToType":"int"}]}},"c":{"S3DirectTarget":{"Name":"C","Inputs":["B"],"Path":"s3://o/p","Format":"csv"}}}}`,
-		"unknown member damaged": `{"Name":"damaged","JobMode":"VISUAL","Command":{"Name":"glueetl"},"CodeGenConfigurationNodes":{"a":{"S3CsvSource":{"Name":"A","Paths":["s3://i/k.csv"],"QuoteChar":"quote","WithHeader":true}},"b":{"ApplyMapping":{"Name":"B","Inputs":["A"],"Extra":1,"Mapping":[{"FromPath":["id"],"FromType":"int","ToKey":"id","ToType":"int"}]}},"c":{"S3DirectTarget":{"Name":"C","Inputs":["B"],"Path":"s3://o/p","Format":"csv"}}}}`,
-		"paths are numbers":      `{"Name":"damaged","JobMode":"VISUAL","Command":{"Name":"glueetl"},"CodeGenConfigurationNodes":{"a":{"S3CsvSource":{"Name":"A","Paths":[1],"QuoteChar":"quote","WithHeader":true}},"b":{"ApplyMapping":{"Name":"B","Inputs":["A"],"Mapping":[1]}},"c":{"S3DirectTarget":{"Name":"C","Inputs":["B"],"Path":"s3://o/p","Format":"csv"}}}}`,
+		"separator damaged":      `{"Name":"damaged","JobMode":"VISUAL","Command":{"Name":"glueetl"},"CodeGenConfigurationNodes":{"a":{"S3CsvSource":{"Name":"A","Paths":["s3://i/k.csv"],"QuoteChar":"quote","Separator":"colon","WithHeader":true}},"b":{"ApplyMapping":{"Name":"B","Inputs":["a"],"Mapping":[{"FromPath":["id"],"FromType":"int","ToKey":"id","ToType":"int"}]}},"c":{"S3DirectTarget":{"Name":"C","Inputs":["b"],"Path":"s3://o/p","Format":"csv"}}}}`,
+		"unknown member damaged": `{"Name":"damaged","JobMode":"VISUAL","Command":{"Name":"glueetl"},"CodeGenConfigurationNodes":{"a":{"S3CsvSource":{"Name":"A","Paths":["s3://i/k.csv"],"QuoteChar":"quote","WithHeader":true}},"b":{"ApplyMapping":{"Name":"B","Inputs":["a"],"Extra":1,"Mapping":[{"FromPath":["id"],"FromType":"int","ToKey":"id","ToType":"int"}]}},"c":{"S3DirectTarget":{"Name":"C","Inputs":["b"],"Path":"s3://o/p","Format":"csv"}}}}`,
+		"paths are numbers":      `{"Name":"damaged","JobMode":"VISUAL","Command":{"Name":"glueetl"},"CodeGenConfigurationNodes":{"a":{"S3CsvSource":{"Name":"A","Paths":[1],"QuoteChar":"quote","WithHeader":true}},"b":{"ApplyMapping":{"Name":"B","Inputs":["a"],"Mapping":[1]}},"c":{"S3DirectTarget":{"Name":"C","Inputs":["b"],"Path":"s3://o/p","Format":"csv"}}}}`,
 	}
 	for name, document := range damaged {
 		inject(t, g.db, "DELETE FROM aws_catalog_resources WHERE name='damaged'")
@@ -788,7 +836,7 @@ func TestGlueJobRunStoreFaultFailsTheStartAndRecordsNothing(t *testing.T) {
 func TestGlueJobRunRefusesAStoredMappingEntryThatIsNotAnObject(t *testing.T) {
 	g := newGlueRunHarness(t)
 	g.s3.objects["in/fruit.csv"] = []byte(glueCSV)
-	document := `{"Name":"damaged","JobMode":"VISUAL","Role":"glue-role","Command":{"Name":"glueetl"},"CodeGenConfigurationNodes":{"a":{"S3CsvSource":{"Name":"A","Paths":["s3://in/fruit.csv"],"QuoteChar":"quote","WithHeader":true}},"b":{"ApplyMapping":{"Name":"B","Inputs":["A"],"Mapping":["id"]}},"c":{"S3DirectTarget":{"Name":"C","Inputs":["B"],"Path":"s3://out/p","Format":"csv"}}}}`
+	document := `{"Name":"damaged","JobMode":"VISUAL","Role":"glue-role","Command":{"Name":"glueetl"},"CodeGenConfigurationNodes":{"a":{"S3CsvSource":{"Name":"A","Paths":["s3://in/fruit.csv"],"QuoteChar":"quote","WithHeader":true}},"b":{"ApplyMapping":{"Name":"B","Inputs":["a"],"Mapping":["id"]}},"c":{"S3DirectTarget":{"Name":"C","Inputs":["b"],"Path":"s3://out/p","Format":"csv"}}}}`
 	inject(t, g.db, fmt.Sprintf("INSERT INTO aws_catalog_resources VALUES('glue','us-east-1','job','','damaged','damaged','arn:aws:glue:us-east-1:000000000000:job/damaged',%s,'{}',777,1)", sqlQuote(document)))
 	r := g.start(map[string]any{"JobName": "damaged"})
 	expect(t, r, 400, "InvalidInputException")
