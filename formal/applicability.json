@@ -6,37 +6,43 @@
       "path": ".github/workflows/ci.yml",
       "sha256": "46a42df9f09082a8de6d2c800793f00b9f8c34cf5ced08fd33d0aaaca3c20d95",
       "disposition": "formal-infrastructure",
-      "reason": "Appends the CodePipeline executions panel unit test to the existing step \"Check native catalog service panels\"; nothing else changes."
+      "reason": "Appends the CodePipeline executions panel unit test to the existing step \"Check native catalog service panels\"; nothing else changes.",
+      "models": []
     },
     {
       "path": "README.md",
       "sha256": "730458870f6e2df761a253bca1696526f63c5b09439b4e2436c61ca9226c3ee9",
       "disposition": "documentation",
-      "reason": "One line for AWS CodePipeline with a link to its page."
+      "reason": "One line for AWS CodePipeline with a link to its page.",
+      "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
       "sha256": "3e9047543a8cd85ea84d52020a46d10c4fabe8c905854a3d942a05ed5e9922df",
       "disposition": "documentation",
-      "reason": "Regenerated service table: CodePipeline operations and Bounds."
+      "reason": "Regenerated service table: CodePipeline operations and Bounds.",
+      "models": []
     },
     {
       "path": "docs/aws-catalog.md",
       "sha256": "83458d0ebac184bed972d5c6457c1f041017ce3bbb0b1226e107c13e87412023",
       "disposition": "documentation",
-      "reason": "The CodePipeline console paragraph now names the execution sections."
+      "reason": "The CodePipeline console paragraph now names the execution sections.",
+      "models": []
     },
     {
       "path": "docs/aws-codepipeline.md",
       "sha256": "be3e617e65e1182f111678e4c6bf2ab618bee393096df35ab8385291110ab850",
       "disposition": "documentation",
-      "reason": "New page: operations, IAM actions, declaration rules, runnable subset, actions and artifacts, execution flow, errors, limits and unverified points."
+      "reason": "New page: operations, IAM actions, declaration rules, runnable subset, actions and artifacts, execution flow, errors, limits and unverified points.",
+      "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
       "sha256": "5061726de23c9251e0268cd4982ad419171115f5161282fd32c02ee37e38926a",
       "disposition": "documentation",
-      "reason": "One paragraph on the CodePipeline execution engine and its limits."
+      "reason": "One paragraph on the CodePipeline execution engine and its limits.",
+      "models": []
     },
     {
       "path": "formal/CodePipelineExecutions.cfg",
@@ -86,7 +92,8 @@
       "path": "formal/models.json",
       "sha256": "e70dea7d9dba85f9c80a65dfd282af1d89f16292d3dcf9d12d5afb97f1cc4253",
       "disposition": "formal-infrastructure",
-      "reason": "Registers CodePipelineExecutions with its properties, limits, source scope and eleven mutants; no other entry changes."
+      "reason": "Registers CodePipelineExecutions with its properties, limits, source scope and eleven mutants; no other entry changes.",
+      "models": []
     },
     {
       "path": "internal/aws/catalog/codepipeline.go",
@@ -2006,7 +2013,8 @@
       "path": "internal/server/apidocs/catalog/codepipeline.json",
       "sha256": "c83bd022ef7f21976fd65581510f19cb90c332a04283a66a3e5c243fd5b15fd3",
       "disposition": "presentation",
-      "reason": "Regenerated API reference for the bound CodePipeline operations."
+      "reason": "Regenerated API reference for the bound CodePipeline operations.",
+      "models": []
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
@@ -4915,13 +4923,15 @@
       "path": "scripts/formal_model_gate.py",
       "sha256": "abde27c82ae9b0038d8d018f4e4ca0672aa65acee318cf6b166b3855d522fc3a",
       "disposition": "formal-infrastructure",
-      "reason": "Appends the CodePipelineExecutions base model, invariants, mutants and source scope."
+      "reason": "Appends the CodePipelineExecutions base model, invariants, mutants and source scope.",
+      "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
       "sha256": "d37eee924870f6a733047547a37f67fafb80f1a15beca1555742f0282863461a",
       "disposition": "formal-infrastructure",
-      "reason": "Adds CodePipelineExecutions to the expected registry ids."
+      "reason": "Adds CodePipelineExecutions to the expected registry ids.",
+      "models": []
     },
     {
       "path": "test/e2e/catalog_fixtures/codepipeline.json",
@@ -6677,25 +6687,29 @@
       "path": "tools/console/src/codepipeline-executions.jsx",
       "sha256": "b4257b8cc8794315ddb03c8338d893dae4536fab9ccef093dcc2d229b6fe5c0a",
       "disposition": "presentation",
-      "reason": "The CodePipeline executions console panel over the native API."
+      "reason": "The CodePipeline executions console panel over the native API.",
+      "models": []
     },
     {
       "path": "tools/console/src/codepipeline-executions.mjs",
       "sha256": "8d22ba84f668276591537c8d6afbafa71cd67d6d2bc41797ce4ca9bac72c0e56",
       "disposition": "presentation",
-      "reason": "Request, paging and per-section state helpers of the CodePipeline executions panel."
+      "reason": "Request, paging and per-section state helpers of the CodePipeline executions panel.",
+      "models": []
     },
     {
       "path": "tools/console/src/codepipeline-stages.jsx",
       "sha256": "8ad0ce19b87b71743836c7af8c996db884a71c49db520a6f440219a9e9535902",
       "disposition": "presentation",
-      "reason": "The saved-stages description now points to the execution state shown below it."
+      "reason": "The saved-stages description now points to the execution state shown below it.",
+      "models": []
     },
     {
       "path": "tools/console/test/codepipeline-executions.test.mjs",
       "sha256": "4a3973dbd9fe4099e1caf79ced9f2233cd7132900105ce7e2f949e857bed599a",
       "disposition": "presentation",
-      "reason": "Unit test of the CodePipeline executions panel helpers."
+      "reason": "Unit test of the CodePipeline executions panel helpers.",
+      "models": []
     }
   ]
 }
