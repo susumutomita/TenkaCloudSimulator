@@ -127,8 +127,8 @@ func smsRequestSenderCheck(input map[string]any) error {
 	return smsTagRule(input)
 }
 
-// smsTagRule refuses tag keys with the aws: prefix, which the AWS page
-// "Best practices for tagging AWS resources" reserves for AWS use, and NUL
+// smsTagRule refuses tag keys with the aws: prefix, which the Tag Editor page
+// "Best practices and strategies" reserves for AWS use, and NUL
 // characters in keys and values. The model patterns (.+ and .*) allow both.
 // UntagResource does not apply it, so a key stored earlier stays removable.
 func smsTagRule(input map[string]any) error {
@@ -280,6 +280,12 @@ func smsCopy(document map[string]any) map[string]any {
 	}
 	return out
 }
+
+// smsAnyResource authorizes CreateConfigurationSet and CreateOptOutList
+// against "*": the service authorization reference lists no resource type for
+// them, so AWS matches only a statement whose Resource is "*". The TagResource
+// check of a tagged create still names the new resource.
+func smsAnyResource(*request, string) string { return "*" }
 
 func smsRequestSenderID(q *request) (map[string]any, error) {
 	tags, err := smsTags(q)

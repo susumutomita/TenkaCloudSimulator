@@ -858,6 +858,12 @@ func TestSMSVoiceAuthorizesExactlyTheReferencedResources(t *testing.T) {
 	}{
 		{"RequestSenderId", map[string]any{"SenderId": "New", "IsoCountryCode": "AT", "Tags": []any{map[string]any{"Key": "k", "Value": "v"}}}, []string{"*", "sms-voice:TagResource " + smsBase + "sender-id/New/AT"}},
 		{"RequestSenderId", map[string]any{"SenderId": "Plain", "IsoCountryCode": "AT"}, []string{"*"}},
+		// The reference lists no resource type for these two creates, so AWS
+		// matches only "*"; TagResource still names the new resource.
+		{"CreateConfigurationSet", map[string]any{"ConfigurationSetName": "audit", "Tags": []any{map[string]any{"Key": "k", "Value": "v"}}}, []string{"*", "sms-voice:TagResource " + smsBase + "configuration-set/audit"}},
+		{"CreateConfigurationSet", map[string]any{"ConfigurationSetName": "plain"}, []string{"*"}},
+		{"CreateOptOutList", map[string]any{"OptOutListName": "stops", "Tags": []any{map[string]any{"Key": "k", "Value": "v"}}}, []string{"*", "sms-voice:TagResource " + smsBase + "opt-out-list/stops"}},
+		{"CreateOptOutList", map[string]any{"OptOutListName": "plain"}, []string{"*"}},
 		{"DescribeSenderIds", map[string]any{}, []string{smsBase + "sender-id/*"}},
 		{"DescribeSenderIds", map[string]any{"SenderIds": []any{map[string]any{"SenderId": "Shop", "IsoCountryCode": "AT"}, map[string]any{"SenderId": extra, "IsoCountryCode": "AT"}}}, []string{sender, extra}},
 		{"CreatePool", map[string]any{"OriginationIdentity": "Extra", "IsoCountryCode": "AT", "MessageType": "TRANSACTIONAL", "Tags": []any{map[string]any{"Key": "k", "Value": "v"}}}, []string{extra, "sms-voice:TagResource {PoolArn}"}},
@@ -925,6 +931,8 @@ func TestSMSVoiceDenialsPrecedeDisclosureAndChangeNothing(t *testing.T) {
 				deny     string
 			}{
 				{"request", "RequestSenderId", map[string]any{"SenderId": "New", "IsoCountryCode": "AT"}, "*"},
+				{"create configuration set", "CreateConfigurationSet", map[string]any{"ConfigurationSetName": "denied"}, "*"},
+				{"create opt-out list", "CreateOptOutList", map[string]any{"OptOutListName": "denied"}, "*"},
 				{"describe all senders", "DescribeSenderIds", map[string]any{}, smsBase + "sender-id/*"},
 				{"describe a sender", "DescribeSenderIds", map[string]any{"SenderIds": []any{map[string]any{"SenderId": "Shop", "IsoCountryCode": "AT"}}}, sender},
 				{"describe a missing sender", "DescribeSenderIds", map[string]any{"SenderIds": []any{map[string]any{"SenderId": "Nobody", "IsoCountryCode": "AT"}}}, smsBase + "sender-id/Nobody/AT"},
@@ -1276,8 +1284,8 @@ func TestSMSVoiceTaggedCreatesNeedTagResource(t *testing.T) {
 	}
 }
 
-// AWS reserves the aws: tag key prefix ("Best practices for tagging AWS
-// resources"). The model patterns accept it and NUL, so the simulator refuses
+// AWS reserves the aws: tag key prefix (Tag Editor, "Best practices and
+// strategies"). The model patterns accept it and NUL, so the simulator refuses
 // both where tags are written; a key stored by an earlier release stays removable.
 func TestSMSVoiceTagRulesRefuseReservedKeysAndNUL(t *testing.T) {
 	h := newHarness(t, smsVoice)

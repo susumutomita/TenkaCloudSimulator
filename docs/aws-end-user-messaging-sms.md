@@ -98,7 +98,7 @@ The request-rate quotas of the page are not enforced. A `NextToken` is bound to 
 
 Tag keys and values follow the model (key 1 to 128 characters, value 0 to 256). In addition, `RequestSenderId`, `CreatePool`, `CreateConfigurationSet`, `CreateOptOutList` and `TagResource` refuse with `ValidationException` `FIELD_VALIDATION_FAILED`:
 
-- a key that starts with `aws:` in any letter case. The AWS page "Best practices for tagging AWS resources" says "System created tags that begin with aws: are reserved for AWS use" and "You can't edit or delete a tag that begins with the aws: prefix"; the letter case rule is the simulator's reading.
+- a key that starts with `aws:` in any letter case. The Tag Editor page "Best practices and strategies" says "System created tags that begin with aws: are reserved for AWS use" and "You can't edit or delete a tag that begins with the aws: prefix"; the letter case rule is the simulator's reading.
 - a NUL character in a key or a value. The model patterns (`.+`, `.*`) accept it; refusing it is the simulator's choice.
 
 `UntagResource` does not apply these rules, so a key stored by an earlier release can still be removed.
@@ -115,10 +115,10 @@ Actions and resources follow the [service authorization reference](https://servi
 | DescribeSenderIds, DescribePools | Each named ARN, or `arn:aws:sms-voice:<region>:<account>:sender-id/*` or `pool/*` for all |
 | ReleaseSenderId | The sender ID, `sender-id/<SenderId>/<IsoCountryCode>` |
 | CreatePool | The origination identity (the reference lists PhoneNumber and SenderId, not the pool); with `Tags`, also `sms-voice:TagResource` on the new `pool/<PoolId>` |
-| CreateConfigurationSet, CreateOptOutList | The new resource; with `Tags`, also `sms-voice:TagResource` on it |
+| CreateConfigurationSet, CreateOptOutList | `*` (the reference lists no resource type for them); with `Tags`, also `sms-voice:TagResource` on the new `configuration-set/<name>` or `opt-out-list/<name>` |
 | DeletePool, ListPoolOriginationIdentities | The pool, `pool/<PoolId>` |
 | AssociateOriginationIdentity, DisassociateOriginationIdentity | The pool and the sender ID |
-| SendTextMessage | The origination identity as named (sender ID, pool, or `phone-number/<OriginationIdentity>` for any other form, which then answers `ResourceNotFoundException`), and the configuration set when named |
+| SendTextMessage | The origination identity: a sender ID or pool by name or ARN, any other ARN as given, and any other value as `phone-number/<OriginationIdentity>`; the last two then answer `ResourceNotFoundException`, since the simulator stores no phone numbers. AWS checks a phone number named in E.164 form under its `phone-number/<PhoneNumberId>` ARN, which the simulator cannot know, so a policy written for that ARN does not match here. The configuration set too when named |
 | PutMessageFeedback | `message/<MessageId>` |
 
 Authorization comes before any lookup, so a denied caller cannot learn whether a resource exists, and a refused call changes nothing.

@@ -398,10 +398,10 @@ var smsVoice = &Service{
 			Generate: map[string]any{"CreatedTimestamp": "$now"}},
 	},
 	Ops: []Op{
-		{Name: "CreateConfigurationSet", Kind: Create, Resource: "configurationSet", Check: smsTagRule},
+		{Name: "CreateConfigurationSet", Kind: Create, Resource: "configurationSet", Check: smsTagRule, AuthorizeResource: smsAnyResource},
 		{Name: "DescribeConfigurationSets", Kind: List, Resource: "configurationSet", Names: "ConfigurationSetNames"},
 		{Name: "DeleteConfigurationSet", Kind: Delete, Resource: "configurationSet", Lookup: "ConfigurationSetName"},
-		{Name: "CreateOptOutList", Kind: Create, Resource: "optOutList", Check: smsOptOutListName},
+		{Name: "CreateOptOutList", Kind: Create, Resource: "optOutList", Check: smsOptOutListName, AuthorizeResource: smsAnyResource},
 		{Name: "DescribeOptOutLists", Kind: List, Resource: "optOutList", Names: "OptOutListNames"},
 		{Name: "DeleteOptOutList", Kind: Delete, Resource: "optOutList", Lookup: "OptOutListName"},
 		{Name: "TagResource", Kind: Tag, Lookup: "ResourceArn", Check: smsTagRule},
