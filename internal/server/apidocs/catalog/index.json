@@ -303,7 +303,7 @@
  {
   "model": "codedeploy",
   "official": 47,
-  "operations": 11,
+  "operations": 20,
   "protocol": "json",
   "title": "AWS CodeDeploy"
  },

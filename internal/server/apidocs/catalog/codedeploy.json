@@ -1,6 +1,45 @@
 {
  "components": {
   "schemas": {
+   "Alarm": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "AlarmConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "alarms": {
+      "items": {
+       "$ref": "#/components/schemas/Alarm"
+      },
+      "type": "array"
+     },
+     "enabled": {
+      "type": "boolean"
+     },
+     "ignorePollAlarmFailure": {
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "AppSpecContent": {
+    "additionalProperties": false,
+    "properties": {
+     "content": {
+      "type": "string"
+     },
+     "sha256": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "ApplicationInfo": {
     "additionalProperties": false,
     "properties": {
@@ -32,6 +71,99 @@
      },
      "linkedToGitHub": {
       "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "AutoRollbackConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "enabled": {
+      "type": "boolean"
+     },
+     "events": {
+      "items": {
+       "enum": [
+        "DEPLOYMENT_FAILURE",
+        "DEPLOYMENT_STOP_ON_ALARM",
+        "DEPLOYMENT_STOP_ON_REQUEST"
+       ],
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "AutoScalingGroup": {
+    "additionalProperties": false,
+    "properties": {
+     "hook": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "terminationHook": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "BatchGetDeploymentsInput": {
+    "additionalProperties": false,
+    "properties": {
+     "deploymentIds": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "deploymentIds"
+    ],
+    "type": "object"
+   },
+   "BatchGetDeploymentsOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "deploymentsInfo": {
+      "items": {
+       "$ref": "#/components/schemas/DeploymentInfo"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "BlueGreenDeploymentConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "deploymentReadyOption": {
+      "$ref": "#/components/schemas/DeploymentReadyOption"
+     },
+     "greenFleetProvisioningOption": {
+      "$ref": "#/components/schemas/GreenFleetProvisioningOption"
+     },
+     "terminateBlueInstancesOnDeploymentSuccess": {
+      "$ref": "#/components/schemas/BlueInstanceTerminationOption"
+     }
+    },
+    "type": "object"
+   },
+   "BlueInstanceTerminationOption": {
+    "additionalProperties": false,
+    "properties": {
+     "action": {
+      "enum": [
+       "TERMINATE",
+       "KEEP_ALIVE"
+      ],
+      "type": "string"
+     },
+     "terminationWaitTimeInMinutes": {
+      "type": "integer"
      }
     },
     "type": "object"
@@ -113,6 +245,173 @@
     },
     "type": "object"
    },
+   "CreateDeploymentGroupInput": {
+    "additionalProperties": false,
+    "properties": {
+     "alarmConfiguration": {
+      "$ref": "#/components/schemas/AlarmConfiguration"
+     },
+     "applicationName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "autoRollbackConfiguration": {
+      "$ref": "#/components/schemas/AutoRollbackConfiguration"
+     },
+     "autoScalingGroups": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "blueGreenDeploymentConfiguration": {
+      "$ref": "#/components/schemas/BlueGreenDeploymentConfiguration"
+     },
+     "deploymentConfigName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "deploymentGroupName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "deploymentStyle": {
+      "$ref": "#/components/schemas/DeploymentStyle"
+     },
+     "ec2TagFilters": {
+      "items": {
+       "$ref": "#/components/schemas/EC2TagFilter"
+      },
+      "type": "array"
+     },
+     "ec2TagSet": {
+      "$ref": "#/components/schemas/EC2TagSet"
+     },
+     "ecsServices": {
+      "items": {
+       "$ref": "#/components/schemas/ECSService"
+      },
+      "type": "array"
+     },
+     "loadBalancerInfo": {
+      "$ref": "#/components/schemas/LoadBalancerInfo"
+     },
+     "onPremisesInstanceTagFilters": {
+      "items": {
+       "$ref": "#/components/schemas/TagFilter"
+      },
+      "type": "array"
+     },
+     "onPremisesTagSet": {
+      "$ref": "#/components/schemas/OnPremisesTagSet"
+     },
+     "outdatedInstancesStrategy": {
+      "enum": [
+       "UPDATE",
+       "IGNORE"
+      ],
+      "type": "string"
+     },
+     "serviceRoleArn": {
+      "type": "string"
+     },
+     "tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "type": "array"
+     },
+     "terminationHookEnabled": {
+      "type": "boolean"
+     },
+     "triggerConfigurations": {
+      "items": {
+       "$ref": "#/components/schemas/TriggerConfig"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "applicationName",
+     "deploymentGroupName",
+     "serviceRoleArn"
+    ],
+    "type": "object"
+   },
+   "CreateDeploymentGroupOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "deploymentGroupId": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "CreateDeploymentInput": {
+    "additionalProperties": false,
+    "properties": {
+     "applicationName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "autoRollbackConfiguration": {
+      "$ref": "#/components/schemas/AutoRollbackConfiguration"
+     },
+     "deploymentConfigName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "deploymentGroupName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "description": {
+      "type": "string"
+     },
+     "fileExistsBehavior": {
+      "enum": [
+       "DISALLOW",
+       "OVERWRITE",
+       "RETAIN"
+      ],
+      "type": "string"
+     },
+     "ignoreApplicationStopFailures": {
+      "type": "boolean"
+     },
+     "overrideAlarmConfiguration": {
+      "$ref": "#/components/schemas/AlarmConfiguration"
+     },
+     "revision": {
+      "$ref": "#/components/schemas/RevisionLocation"
+     },
+     "targetInstances": {
+      "$ref": "#/components/schemas/TargetInstances"
+     },
+     "updateOutdatedInstancesOnly": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "applicationName"
+    ],
+    "type": "object"
+   },
+   "CreateDeploymentOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "deploymentId": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "DeleteApplicationInput": {
     "additionalProperties": false,
     "properties": {
@@ -139,6 +438,38 @@
     "required": [
      "deploymentConfigName"
     ],
+    "type": "object"
+   },
+   "DeleteDeploymentGroupInput": {
+    "additionalProperties": false,
+    "properties": {
+     "applicationName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "deploymentGroupName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "applicationName",
+     "deploymentGroupName"
+    ],
+    "type": "object"
+   },
+   "DeleteDeploymentGroupOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "hooksNotCleanedUp": {
+      "items": {
+       "$ref": "#/components/schemas/AutoScalingGroup"
+      },
+      "type": "array"
+     }
+    },
     "type": "object"
    },
    "DeploymentConfigInfo": {
@@ -175,6 +506,422 @@
      },
      "zonalConfig": {
       "$ref": "#/components/schemas/ZonalConfig"
+     }
+    },
+    "type": "object"
+   },
+   "DeploymentGroupInfo": {
+    "additionalProperties": false,
+    "properties": {
+     "alarmConfiguration": {
+      "$ref": "#/components/schemas/AlarmConfiguration"
+     },
+     "applicationName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "autoRollbackConfiguration": {
+      "$ref": "#/components/schemas/AutoRollbackConfiguration"
+     },
+     "autoScalingGroups": {
+      "items": {
+       "$ref": "#/components/schemas/AutoScalingGroup"
+      },
+      "type": "array"
+     },
+     "blueGreenDeploymentConfiguration": {
+      "$ref": "#/components/schemas/BlueGreenDeploymentConfiguration"
+     },
+     "computePlatform": {
+      "enum": [
+       "Server",
+       "Lambda",
+       "ECS"
+      ],
+      "type": "string"
+     },
+     "deploymentConfigName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "deploymentGroupId": {
+      "type": "string"
+     },
+     "deploymentGroupName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "deploymentStyle": {
+      "$ref": "#/components/schemas/DeploymentStyle"
+     },
+     "ec2TagFilters": {
+      "items": {
+       "$ref": "#/components/schemas/EC2TagFilter"
+      },
+      "type": "array"
+     },
+     "ec2TagSet": {
+      "$ref": "#/components/schemas/EC2TagSet"
+     },
+     "ecsServices": {
+      "items": {
+       "$ref": "#/components/schemas/ECSService"
+      },
+      "type": "array"
+     },
+     "lastAttemptedDeployment": {
+      "$ref": "#/components/schemas/LastDeploymentInfo"
+     },
+     "lastSuccessfulDeployment": {
+      "$ref": "#/components/schemas/LastDeploymentInfo"
+     },
+     "loadBalancerInfo": {
+      "$ref": "#/components/schemas/LoadBalancerInfo"
+     },
+     "onPremisesInstanceTagFilters": {
+      "items": {
+       "$ref": "#/components/schemas/TagFilter"
+      },
+      "type": "array"
+     },
+     "onPremisesTagSet": {
+      "$ref": "#/components/schemas/OnPremisesTagSet"
+     },
+     "outdatedInstancesStrategy": {
+      "enum": [
+       "UPDATE",
+       "IGNORE"
+      ],
+      "type": "string"
+     },
+     "serviceRoleArn": {
+      "type": "string"
+     },
+     "targetRevision": {
+      "$ref": "#/components/schemas/RevisionLocation"
+     },
+     "terminationHookEnabled": {
+      "type": "boolean"
+     },
+     "triggerConfigurations": {
+      "items": {
+       "$ref": "#/components/schemas/TriggerConfig"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "DeploymentInfo": {
+    "additionalProperties": false,
+    "properties": {
+     "additionalDeploymentStatusInfo": {
+      "type": "string"
+     },
+     "applicationName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "autoRollbackConfiguration": {
+      "$ref": "#/components/schemas/AutoRollbackConfiguration"
+     },
+     "blueGreenDeploymentConfiguration": {
+      "$ref": "#/components/schemas/BlueGreenDeploymentConfiguration"
+     },
+     "completeTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "computePlatform": {
+      "enum": [
+       "Server",
+       "Lambda",
+       "ECS"
+      ],
+      "type": "string"
+     },
+     "createTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "creator": {
+      "enum": [
+       "user",
+       "autoscaling",
+       "codeDeployRollback",
+       "CodeDeploy",
+       "CodeDeployAutoUpdate",
+       "CloudFormation",
+       "CloudFormationRollback",
+       "autoscalingTermination"
+      ],
+      "type": "string"
+     },
+     "deploymentConfigName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "deploymentGroupName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "deploymentId": {
+      "type": "string"
+     },
+     "deploymentOverview": {
+      "$ref": "#/components/schemas/DeploymentOverview"
+     },
+     "deploymentStatusMessages": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "deploymentStyle": {
+      "$ref": "#/components/schemas/DeploymentStyle"
+     },
+     "description": {
+      "type": "string"
+     },
+     "errorInformation": {
+      "$ref": "#/components/schemas/ErrorInformation"
+     },
+     "externalId": {
+      "type": "string"
+     },
+     "fileExistsBehavior": {
+      "enum": [
+       "DISALLOW",
+       "OVERWRITE",
+       "RETAIN"
+      ],
+      "type": "string"
+     },
+     "ignoreApplicationStopFailures": {
+      "type": "boolean"
+     },
+     "instanceTerminationWaitTimeStarted": {
+      "type": "boolean"
+     },
+     "loadBalancerInfo": {
+      "$ref": "#/components/schemas/LoadBalancerInfo"
+     },
+     "overrideAlarmConfiguration": {
+      "$ref": "#/components/schemas/AlarmConfiguration"
+     },
+     "previousRevision": {
+      "$ref": "#/components/schemas/RevisionLocation"
+     },
+     "relatedDeployments": {
+      "$ref": "#/components/schemas/RelatedDeployments"
+     },
+     "revision": {
+      "$ref": "#/components/schemas/RevisionLocation"
+     },
+     "rollbackInfo": {
+      "$ref": "#/components/schemas/RollbackInfo"
+     },
+     "startTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "status": {
+      "enum": [
+       "Created",
+       "Queued",
+       "InProgress",
+       "Baking",
+       "Succeeded",
+       "Failed",
+       "Stopped",
+       "Ready"
+      ],
+      "type": "string"
+     },
+     "targetInstances": {
+      "$ref": "#/components/schemas/TargetInstances"
+     },
+     "updateOutdatedInstancesOnly": {
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "DeploymentOverview": {
+    "additionalProperties": false,
+    "properties": {
+     "Failed": {
+      "type": "integer"
+     },
+     "InProgress": {
+      "type": "integer"
+     },
+     "Pending": {
+      "type": "integer"
+     },
+     "Ready": {
+      "type": "integer"
+     },
+     "Skipped": {
+      "type": "integer"
+     },
+     "Succeeded": {
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "DeploymentReadyOption": {
+    "additionalProperties": false,
+    "properties": {
+     "actionOnTimeout": {
+      "enum": [
+       "CONTINUE_DEPLOYMENT",
+       "STOP_DEPLOYMENT"
+      ],
+      "type": "string"
+     },
+     "waitTimeInMinutes": {
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "DeploymentStyle": {
+    "additionalProperties": false,
+    "properties": {
+     "deploymentOption": {
+      "enum": [
+       "WITH_TRAFFIC_CONTROL",
+       "WITHOUT_TRAFFIC_CONTROL"
+      ],
+      "type": "string"
+     },
+     "deploymentType": {
+      "enum": [
+       "IN_PLACE",
+       "BLUE_GREEN"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "EC2TagFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "Key": {
+      "type": "string"
+     },
+     "Type": {
+      "enum": [
+       "KEY_ONLY",
+       "VALUE_ONLY",
+       "KEY_AND_VALUE"
+      ],
+      "type": "string"
+     },
+     "Value": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "EC2TagSet": {
+    "additionalProperties": false,
+    "properties": {
+     "ec2TagSetList": {
+      "items": {
+       "items": {
+        "$ref": "#/components/schemas/EC2TagFilter"
+       },
+       "type": "array"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "ECSService": {
+    "additionalProperties": false,
+    "properties": {
+     "clusterName": {
+      "type": "string"
+     },
+     "serviceName": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ELBInfo": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ErrorInformation": {
+    "additionalProperties": false,
+    "properties": {
+     "code": {
+      "enum": [
+       "AGENT_ISSUE",
+       "ALARM_ACTIVE",
+       "APPLICATION_MISSING",
+       "AUTOSCALING_VALIDATION_ERROR",
+       "AUTO_SCALING_CONFIGURATION",
+       "AUTO_SCALING_IAM_ROLE_PERMISSIONS",
+       "CODEDEPLOY_RESOURCE_CANNOT_BE_FOUND",
+       "CUSTOMER_APPLICATION_UNHEALTHY",
+       "DEPLOYMENT_GROUP_MISSING",
+       "ECS_UPDATE_ERROR",
+       "ELASTIC_LOAD_BALANCING_INVALID",
+       "ELB_INVALID_INSTANCE",
+       "HEALTH_CONSTRAINTS",
+       "HEALTH_CONSTRAINTS_INVALID",
+       "HOOK_EXECUTION_FAILURE",
+       "IAM_ROLE_MISSING",
+       "IAM_ROLE_PERMISSIONS",
+       "INTERNAL_ERROR",
+       "INVALID_ECS_SERVICE",
+       "INVALID_LAMBDA_CONFIGURATION",
+       "INVALID_LAMBDA_FUNCTION",
+       "INVALID_REVISION",
+       "MANUAL_STOP",
+       "MISSING_BLUE_GREEN_DEPLOYMENT_CONFIGURATION",
+       "MISSING_ELB_INFORMATION",
+       "MISSING_GITHUB_TOKEN",
+       "NO_EC2_SUBSCRIPTION",
+       "NO_INSTANCES",
+       "OVER_MAX_INSTANCES",
+       "RESOURCE_LIMIT_EXCEEDED",
+       "REVISION_MISSING",
+       "THROTTLED",
+       "TIMEOUT",
+       "CLOUDFORMATION_STACK_FAILURE"
+      ],
+      "type": "string"
+     },
+     "message": {
+      "type": "string"
      }
     },
     "type": "object"
@@ -221,6 +968,117 @@
     "properties": {
      "deploymentConfigInfo": {
       "$ref": "#/components/schemas/DeploymentConfigInfo"
+     }
+    },
+    "type": "object"
+   },
+   "GetDeploymentGroupInput": {
+    "additionalProperties": false,
+    "properties": {
+     "applicationName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "deploymentGroupName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "applicationName",
+     "deploymentGroupName"
+    ],
+    "type": "object"
+   },
+   "GetDeploymentGroupOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "deploymentGroupInfo": {
+      "$ref": "#/components/schemas/DeploymentGroupInfo"
+     }
+    },
+    "type": "object"
+   },
+   "GetDeploymentInput": {
+    "additionalProperties": false,
+    "properties": {
+     "deploymentId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "deploymentId"
+    ],
+    "type": "object"
+   },
+   "GetDeploymentOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "deploymentInfo": {
+      "$ref": "#/components/schemas/DeploymentInfo"
+     }
+    },
+    "type": "object"
+   },
+   "GitHubLocation": {
+    "additionalProperties": false,
+    "properties": {
+     "commitId": {
+      "type": "string"
+     },
+     "repository": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "GreenFleetProvisioningOption": {
+    "additionalProperties": false,
+    "properties": {
+     "action": {
+      "enum": [
+       "DISCOVER_EXISTING",
+       "COPY_AUTO_SCALING_GROUP"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "LastDeploymentInfo": {
+    "additionalProperties": false,
+    "properties": {
+     "createTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "deploymentId": {
+      "type": "string"
+     },
+     "endTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "status": {
+      "enum": [
+       "Created",
+       "Queued",
+       "InProgress",
+       "Baking",
+       "Succeeded",
+       "Failed",
+       "Stopped",
+       "Ready"
+      ],
+      "type": "string"
      }
     },
     "type": "object"
@@ -277,6 +1135,101 @@
     },
     "type": "object"
    },
+   "ListDeploymentGroupsInput": {
+    "additionalProperties": false,
+    "properties": {
+     "applicationName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "nextToken": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "applicationName"
+    ],
+    "type": "object"
+   },
+   "ListDeploymentGroupsOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "applicationName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "deploymentGroups": {
+      "items": {
+       "maxLength": 100,
+       "minLength": 1,
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "nextToken": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListDeploymentsInput": {
+    "additionalProperties": false,
+    "properties": {
+     "applicationName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "createTimeRange": {
+      "$ref": "#/components/schemas/TimeRange"
+     },
+     "deploymentGroupName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "externalId": {
+      "type": "string"
+     },
+     "includeOnlyStatuses": {
+      "items": {
+       "enum": [
+        "Created",
+        "Queued",
+        "InProgress",
+        "Baking",
+        "Succeeded",
+        "Failed",
+        "Stopped",
+        "Ready"
+       ],
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "nextToken": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListDeploymentsOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "deployments": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "nextToken": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "ListTagsForResourceInput": {
     "additionalProperties": false,
     "properties": {
@@ -303,6 +1256,30 @@
      "Tags": {
       "items": {
        "$ref": "#/components/schemas/Tag"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "LoadBalancerInfo": {
+    "additionalProperties": false,
+    "properties": {
+     "elbInfoList": {
+      "items": {
+       "$ref": "#/components/schemas/ELBInfo"
+      },
+      "type": "array"
+     },
+     "targetGroupInfoList": {
+      "items": {
+       "$ref": "#/components/schemas/TargetGroupInfo"
+      },
+      "type": "array"
+     },
+     "targetGroupPairInfoList": {
+      "items": {
+       "$ref": "#/components/schemas/TargetGroupPairInfo"
       },
       "type": "array"
      }
@@ -341,10 +1318,173 @@
     },
     "type": "object"
    },
+   "OnPremisesTagSet": {
+    "additionalProperties": false,
+    "properties": {
+     "onPremisesTagSetList": {
+      "items": {
+       "items": {
+        "$ref": "#/components/schemas/TagFilter"
+       },
+       "type": "array"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "RawString": {
+    "additionalProperties": false,
+    "properties": {
+     "content": {
+      "type": "string"
+     },
+     "sha256": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "RelatedDeployments": {
+    "additionalProperties": false,
+    "properties": {
+     "autoUpdateOutdatedInstancesDeploymentIds": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "autoUpdateOutdatedInstancesRootDeploymentId": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "RevisionLocation": {
+    "additionalProperties": false,
+    "properties": {
+     "appSpecContent": {
+      "$ref": "#/components/schemas/AppSpecContent"
+     },
+     "gitHubLocation": {
+      "$ref": "#/components/schemas/GitHubLocation"
+     },
+     "revisionType": {
+      "enum": [
+       "S3",
+       "GitHub",
+       "String",
+       "AppSpecContent"
+      ],
+      "type": "string"
+     },
+     "s3Location": {
+      "$ref": "#/components/schemas/S3Location"
+     },
+     "string": {
+      "$ref": "#/components/schemas/RawString"
+     }
+    },
+    "type": "object"
+   },
+   "RollbackInfo": {
+    "additionalProperties": false,
+    "properties": {
+     "rollbackDeploymentId": {
+      "type": "string"
+     },
+     "rollbackMessage": {
+      "type": "string"
+     },
+     "rollbackTriggeringDeploymentId": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "S3Location": {
+    "additionalProperties": false,
+    "properties": {
+     "bucket": {
+      "type": "string"
+     },
+     "bundleType": {
+      "enum": [
+       "tar",
+       "tgz",
+       "zip",
+       "YAML",
+       "JSON"
+      ],
+      "type": "string"
+     },
+     "eTag": {
+      "type": "string"
+     },
+     "key": {
+      "type": "string"
+     },
+     "version": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "StopDeploymentInput": {
+    "additionalProperties": false,
+    "properties": {
+     "autoRollbackEnabled": {
+      "type": "boolean"
+     },
+     "deploymentId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "deploymentId"
+    ],
+    "type": "object"
+   },
+   "StopDeploymentOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "status": {
+      "enum": [
+       "Pending",
+       "Succeeded"
+      ],
+      "type": "string"
+     },
+     "statusMessage": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "Tag": {
     "additionalProperties": false,
     "properties": {
      "Key": {
+      "type": "string"
+     },
+     "Value": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "TagFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "Key": {
+      "type": "string"
+     },
+     "Type": {
+      "enum": [
+       "KEY_ONLY",
+       "VALUE_ONLY",
+       "KEY_AND_VALUE"
+      ],
       "type": "string"
      },
      "Value": {
@@ -379,6 +1519,54 @@
     "properties": {},
     "type": "object"
    },
+   "TargetGroupInfo": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "TargetGroupPairInfo": {
+    "additionalProperties": false,
+    "properties": {
+     "prodTrafficRoute": {
+      "$ref": "#/components/schemas/TrafficRoute"
+     },
+     "targetGroups": {
+      "items": {
+       "$ref": "#/components/schemas/TargetGroupInfo"
+      },
+      "type": "array"
+     },
+     "testTrafficRoute": {
+      "$ref": "#/components/schemas/TrafficRoute"
+     }
+    },
+    "type": "object"
+   },
+   "TargetInstances": {
+    "additionalProperties": false,
+    "properties": {
+     "autoScalingGroups": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "ec2TagSet": {
+      "$ref": "#/components/schemas/EC2TagSet"
+     },
+     "tagFilters": {
+      "items": {
+       "$ref": "#/components/schemas/EC2TagFilter"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
    "TimeBasedCanary": {
     "additionalProperties": false,
     "properties": {
@@ -403,6 +1591,38 @@
     },
     "type": "object"
    },
+   "TimeRange": {
+    "additionalProperties": false,
+    "properties": {
+     "end": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "start": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     }
+    },
+    "type": "object"
+   },
+   "TrafficRoute": {
+    "additionalProperties": false,
+    "properties": {
+     "listenerArns": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
    "TrafficRoutingConfig": {
     "additionalProperties": false,
     "properties": {
@@ -418,6 +1638,36 @@
        "TimeBasedLinear",
        "AllAtOnce"
       ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "TriggerConfig": {
+    "additionalProperties": false,
+    "properties": {
+     "triggerEvents": {
+      "items": {
+       "enum": [
+        "DeploymentStart",
+        "DeploymentSuccess",
+        "DeploymentFailure",
+        "DeploymentStop",
+        "DeploymentRollback",
+        "DeploymentReady",
+        "InstanceStart",
+        "InstanceSuccess",
+        "InstanceFailure",
+        "InstanceReady"
+       ],
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "triggerName": {
+      "type": "string"
+     },
+     "triggerTargetArn": {
       "type": "string"
      }
     },
@@ -467,7 +1717,7 @@
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official AWS CodeDeploy API (2014-10-06). Every other official operation returns HTTP 501 UnknownOperationException. Applications and custom deployment configurations are configuration metadata: no deployment, revision, instance, hook or GitHub link exists. CreateDeployment, deployment groups and on-premises instance APIs return UnknownOperationException with HTTP 501; applications cannot be renamed. Predefined CodeDeployDefault configurations are not modeled: they are neither listed nor readable, and the prefix is refused. Server configurations require minimumHealthyHosts and refuse traffic routing.",
+  "description": "Bounded simulator subset of the official AWS CodeDeploy API (2014-10-06). Every other official operation returns HTTP 501 UnknownOperationException. Applications, custom deployment configurations, deployment groups and deployments of the EC2/On-Premises (Server) compute platform are stored records. Nothing is deployed: the simulator matches no Amazon EC2 or on-premises instance to a deployment group, runs no CodeDeploy agent or lifecycle hook, reads no revision from Amazon S3 and assumes no service role. Lambda and ECS applications can be created, but CreateDeploymentGroup refuses them with InvalidInputException, so they have no deployment groups or deployments. CreateDeployment, GetDeployment, BatchGetDeployments, ListDeployments and StopDeployment are native. A deployment is Created for 2 seconds of the engine clock and InProgress until 10 seconds after its creation (the simulator's timing; AWS documents none), then Failed with errorInformation code NO_INSTANCES, the documented code for a deployment that finds no instances; the message is the simulator's. The status is evaluated when it is read, with no background task. Succeeded, Queued, Baking and Ready never occur, deploymentOverview is all zeros, creator is always user, and no deployment target or instance operation exists. StopDeployment takes effect at once and answers status Succeeded with no statusMessage; the deployment is Stopped with no errorInformation, and a deployment that is already Failed or Stopped answers DeploymentAlreadyCompletedException. Rollback state is deterministic and never creates a deployment. A deployment asks for a rollback when it fails and its automatic rollback configuration (the request's autoRollbackConfiguration, otherwise the deployment group's at creation) is enabled with DEPLOYMENT_FAILURE, or when it is stopped with autoRollbackEnabled true, or stopped without autoRollbackEnabled while the configuration is enabled with DEPLOYMENT_STOP_ON_REQUEST; autoRollbackEnabled false overrides the configuration (the simulator's reading of the member). Because no deployment ever succeeds, there is no last known good revision: rollbackInfo then holds only a rollbackMessage written by the simulator saying that the deployment cannot be rolled back, with no rollbackDeploymentId. DEPLOYMENT_STOP_ON_ALARM is stored and never fires. CreateDeployment needs deploymentGroupName (DeploymentGroupNameRequiredException) and a revision (RevisionRequiredException) of revisionType S3 with an s3Location and no other location; GitHub, String and AppSpecContent revisions fail with InvalidRevisionException. The bucket (1 to 63 characters) and key (1 to 1,024 characters) are required and version and eTag hold at most 1,024 characters (simulator bounds, counted in Unicode characters; the bucket is not checked against the Amazon S3 naming rules), and the object is never read or checked against the native S3 service. description is limited to 4,096 bytes (DescriptionTooLongException; a simulator bound). targetInstances (InvalidTargetInstancesException) and overrideAlarmConfiguration (InvalidAlarmConfigException) are refused, so the codedeploy:UpdateDeploymentGroup check that AWS makes for overrideAlarmConfiguration never applies. ignoreApplicationStopFailures, updateOutdatedInstancesOnly and fileExistsBehavior are stored and returned (false, false and the documented default DISALLOW when omitted) and have no effect. A deployment group runs one deployment at a time and a Region 1,300 (the documented quotas; DeploymentLimitExceededException, whose message is the simulator's). Deployment IDs are d- and nine uppercase base-36 digits of a counter, not random; another form fails with InvalidDeploymentIdException. Deployments are kept until their deployment group or application is deleted; there is no other retention bound, so creating deployments grows the database. CreateDeploymentGroup, GetDeploymentGroup, ListDeploymentGroups and DeleteDeploymentGroup are native; UpdateDeploymentGroup is not implemented, so a group cannot be changed or renamed. serviceRoleArn must have the form arn:aws:iam::\u003caccount\u003e:role/\u003cname\u003e (InvalidRoleException) and is not looked up in the native IAM service. deploymentConfigName defaults to CodeDeployDefault.OneAtATime, as documented, and must be CodeDeployDefault.AllAtOnce, CodeDeployDefault.HalfAtATime, CodeDeployDefault.OneAtATime or a stored Server configuration of the Region (DeploymentConfigDoesNotExistException; InvalidDeploymentConfigNameException for a stored Lambda or ECS configuration and for any other CodeDeployDefault name, including the predefined Lambda and ECS ones, which the simulator does not know). ec2TagFilters, onPremisesInstanceTagFilters, ec2TagSet, onPremisesTagSet, autoRollbackConfiguration, outdatedInstancesStrategy, terminationHookEnabled false and a deploymentStyle of IN_PLACE and WITHOUT_TRAFFIC_CONTROL are stored and returned and never applied; a member that was not sent is not reported. Refused: autoScalingGroups (InvalidAutoScalingGroupException), triggerConfigurations (InvalidTriggerConfigException), alarmConfiguration (InvalidAlarmConfigException), blueGreenDeploymentConfiguration (InvalidBlueGreenDeploymentConfigurationException), loadBalancerInfo (InvalidLoadBalancerInfoException), ecsServices (InvalidECSServiceException), terminationHookEnabled true (InvalidInputException) and a BLUE_GREEN or WITH_TRAFFIC_CONTROL deploymentStyle (InvalidDeploymentStyleException). Tag filters and tag sets in one call, more than 3 tag groups (the limit stated by TagSetListLimitExceededException in the API reference) and an enabled autoRollbackConfiguration without events fail with the modeled exceptions; each filter list holds at most 10 filters (the quota page's \"Tags in a deployment group\"; applying it per list and its error codes InvalidEC2TagException, InvalidTagException and InvalidInputException are the simulator's choice), and the Key, Value and Type of a filter are not checked against each other. A deployment group name, and the name of an application that gets deployment groups, cannot contain a forward slash, an asterisk or a question mark (InvalidDeploymentGroupNameException, InvalidApplicationNameException; a simulator rule that keeps the ARN application/group unambiguous and keeps a name from acting as a wildcard in a policy match; the API reference states no character set for these names, and other characters are accepted as AWS's rule is unverified). Every deployment group and deployment operation that takes these names applies the rule before authorization; the application operations do not. GetDeploymentGroup reports lastAttemptedDeployment and never lastSuccessfulDeployment or targetRevision. DeleteDeploymentGroup removes the group's deployments, answers an empty hooksNotCleanedUp and succeeds for a missing group or application, because the operation models no not-found error (not verified against AWS). DeleteApplication removes the application's deployment groups and deployments, as the user guide documents. DeleteDeploymentConfig fails with DeploymentConfigInUseException while a deployment group of the Region names the configuration. ListDeploymentGroups and ListDeployments return up to 100 items per page (a simulator choice; the API has no limit member) with a nextToken bound to the operation, Region and filters (InvalidNextTokenException otherwise). ListDeployments returns newest first (a simulator choice), needs applicationName and deploymentGroupName together or neither, filters by includeOnlyStatuses at the engine clock and by createTimeRange with inclusive bounds in milliseconds (InvalidTimeRangeException when start is after end), and returns nothing for any externalId because no deployment is linked to an external resource. BatchGetDeployments takes 1 to 25 IDs (DeploymentIdRequiredException, BatchLimitExceededException) and omits IDs that do not exist. Authorization follows the service authorization reference: CreateDeploymentGroup on the deployment group ARN, iam:PassRole on serviceRoleArn (the iam:PassedToService condition is not evaluated) and codedeploy:TagResource when tags are sent; CreateApplication with tags also needs codedeploy:TagResource; CreateDeployment on the deployment group ARN, codedeploy:GetDeploymentConfig on the deployment configuration ARN and both codedeploy:GetApplicationRevision and codedeploy:RegisterApplicationRevision on the application ARN (AWS needs one or the other; the simulator keeps no revision registry and asks for both); GetDeployment and BatchGetDeployments on the deployment group ARN of each deployment, and on arn:aws:codedeploy:\u003cregion\u003e:\u003caccount\u003e:deploymentgroup:* for an ID that does not exist, so a caller limited to some groups gets AccessDeniedException for an unknown ID and BatchGetDeployments fails as a whole when one ID is refused; ListDeploymentGroups on the application ARN; ListDeployments on the deployment group ARN, or on * without a group; StopDeployment on * (the service authorization reference lists no resource type for it, while the user guide's permissions reference lists the deployment group ARN; the simulator follows the former). The reference also lists CreateCloudFormationDeployment for StopDeployment; the simulator has no CloudFormation deployments and does not check it. AccessDeniedException is HTTP 403, as the API reference's \"Common Error Types\" page states. A missing required member that the official input shape declares, and a value outside a modeled enum (for example an unknown status in includeOnlyStatuses, where AWS models InvalidDeploymentStatusException), fail with ValidationException or the operation's InvalidInputException before the handler runs, not with the more specific exception the operation models. The limits of 1,000 applications per Region, 1,000 deployment groups per application and 50 custom deployment configurations per Region are the documented default quotas. Predefined CodeDeployDefault configurations are not modeled as resources: they are neither listed nor readable, the prefix is refused by the configuration operations, and only the three Server names are accepted by reference. Custom Server configurations require minimumHealthyHosts and refuse traffic routing; applications cannot be renamed. Tags on deployment groups are limited to distinct keys of 1 to 128 characters and values of at most 256 characters (the documented sizes, counted in Unicode characters) at creation, 50 per resource (a simulator limit). Tag keys that begin with aws: are stored by CreateDeploymentGroup, CreateApplication and TagResource; whether CodeDeploy refuses them, and with which error, is unverified. UpdateApplication, UpdateDeploymentGroup, BatchGetApplications, BatchGetDeploymentGroups, ContinueDeployment, application revision, deployment target and instance, on-premises instance, lifecycle hook status, GitHub token and DeleteResourcesByExternalId operations return UnknownOperationException with HTTP 501.",
   "title": "AWS CodeDeploy (simulator catalog)",
   "version": "2014-10-06"
  },
@@ -484,15 +1734,24 @@
       "required": true,
       "schema": {
        "enum": [
+        "CodeDeploy_20141006.BatchGetDeployments",
         "CodeDeploy_20141006.CreateApplication",
+        "CodeDeploy_20141006.CreateDeployment",
         "CodeDeploy_20141006.CreateDeploymentConfig",
+        "CodeDeploy_20141006.CreateDeploymentGroup",
         "CodeDeploy_20141006.DeleteApplication",
         "CodeDeploy_20141006.DeleteDeploymentConfig",
+        "CodeDeploy_20141006.DeleteDeploymentGroup",
         "CodeDeploy_20141006.GetApplication",
+        "CodeDeploy_20141006.GetDeployment",
         "CodeDeploy_20141006.GetDeploymentConfig",
+        "CodeDeploy_20141006.GetDeploymentGroup",
         "CodeDeploy_20141006.ListApplications",
         "CodeDeploy_20141006.ListDeploymentConfigs",
+        "CodeDeploy_20141006.ListDeploymentGroups",
+        "CodeDeploy_20141006.ListDeployments",
         "CodeDeploy_20141006.ListTagsForResource",
+        "CodeDeploy_20141006.StopDeployment",
         "CodeDeploy_20141006.TagResource",
         "CodeDeploy_20141006.UntagResource"
        ],
@@ -504,12 +1763,24 @@
      "content": {
       "application/x-amz-json-1.1": {
        "examples": {
+        "BatchGetDeployments": {
+         "summary": "X-Amz-Target: CodeDeploy_20141006.BatchGetDeployments",
+         "value": {}
+        },
         "CreateApplication": {
          "summary": "X-Amz-Target: CodeDeploy_20141006.CreateApplication",
          "value": {}
         },
+        "CreateDeployment": {
+         "summary": "X-Amz-Target: CodeDeploy_20141006.CreateDeployment",
+         "value": {}
+        },
         "CreateDeploymentConfig": {
          "summary": "X-Amz-Target: CodeDeploy_20141006.CreateDeploymentConfig",
+         "value": {}
+        },
+        "CreateDeploymentGroup": {
+         "summary": "X-Amz-Target: CodeDeploy_20141006.CreateDeploymentGroup",
          "value": {}
         },
         "DeleteApplication": {
@@ -520,12 +1791,24 @@
          "summary": "X-Amz-Target: CodeDeploy_20141006.DeleteDeploymentConfig",
          "value": {}
         },
+        "DeleteDeploymentGroup": {
+         "summary": "X-Amz-Target: CodeDeploy_20141006.DeleteDeploymentGroup",
+         "value": {}
+        },
         "GetApplication": {
          "summary": "X-Amz-Target: CodeDeploy_20141006.GetApplication",
          "value": {}
         },
+        "GetDeployment": {
+         "summary": "X-Amz-Target: CodeDeploy_20141006.GetDeployment",
+         "value": {}
+        },
         "GetDeploymentConfig": {
          "summary": "X-Amz-Target: CodeDeploy_20141006.GetDeploymentConfig",
+         "value": {}
+        },
+        "GetDeploymentGroup": {
+         "summary": "X-Amz-Target: CodeDeploy_20141006.GetDeploymentGroup",
          "value": {}
         },
         "ListApplications": {
@@ -536,8 +1819,20 @@
          "summary": "X-Amz-Target: CodeDeploy_20141006.ListDeploymentConfigs",
          "value": {}
         },
+        "ListDeploymentGroups": {
+         "summary": "X-Amz-Target: CodeDeploy_20141006.ListDeploymentGroups",
+         "value": {}
+        },
+        "ListDeployments": {
+         "summary": "X-Amz-Target: CodeDeploy_20141006.ListDeployments",
+         "value": {}
+        },
         "ListTagsForResource": {
          "summary": "X-Amz-Target: CodeDeploy_20141006.ListTagsForResource",
+         "value": {}
+        },
+        "StopDeployment": {
+         "summary": "X-Amz-Target: CodeDeploy_20141006.StopDeployment",
          "value": {}
         },
         "TagResource": {
@@ -592,7 +1887,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official AWS CodeDeploy API (2014-10-06). Every other official operation returns HTTP 501 UnknownOperationException. Applications and custom deployment configurations are configuration metadata: no deployment, revision, instance, hook or GitHub link exists. CreateDeployment, deployment groups and on-premises instance APIs return UnknownOperationException with HTTP 501; applications cannot be renamed. Predefined CodeDeployDefault configurations are not modeled: they are neither listed nor readable, and the prefix is refused. Server configurations require minimumHealthyHosts and refuse traffic routing.",
+   "description": "Bounded simulator subset of the official AWS CodeDeploy API (2014-10-06). Every other official operation returns HTTP 501 UnknownOperationException. Applications, custom deployment configurations, deployment groups and deployments of the EC2/On-Premises (Server) compute platform are stored records. Nothing is deployed: the simulator matches no Amazon EC2 or on-premises instance to a deployment group, runs no CodeDeploy agent or lifecycle hook, reads no revision from Amazon S3 and assumes no service role. Lambda and ECS applications can be created, but CreateDeploymentGroup refuses them with InvalidInputException, so they have no deployment groups or deployments. CreateDeployment, GetDeployment, BatchGetDeployments, ListDeployments and StopDeployment are native. A deployment is Created for 2 seconds of the engine clock and InProgress until 10 seconds after its creation (the simulator's timing; AWS documents none), then Failed with errorInformation code NO_INSTANCES, the documented code for a deployment that finds no instances; the message is the simulator's. The status is evaluated when it is read, with no background task. Succeeded, Queued, Baking and Ready never occur, deploymentOverview is all zeros, creator is always user, and no deployment target or instance operation exists. StopDeployment takes effect at once and answers status Succeeded with no statusMessage; the deployment is Stopped with no errorInformation, and a deployment that is already Failed or Stopped answers DeploymentAlreadyCompletedException. Rollback state is deterministic and never creates a deployment. A deployment asks for a rollback when it fails and its automatic rollback configuration (the request's autoRollbackConfiguration, otherwise the deployment group's at creation) is enabled with DEPLOYMENT_FAILURE, or when it is stopped with autoRollbackEnabled true, or stopped without autoRollbackEnabled while the configuration is enabled with DEPLOYMENT_STOP_ON_REQUEST; autoRollbackEnabled false overrides the configuration (the simulator's reading of the member). Because no deployment ever succeeds, there is no last known good revision: rollbackInfo then holds only a rollbackMessage written by the simulator saying that the deployment cannot be rolled back, with no rollbackDeploymentId. DEPLOYMENT_STOP_ON_ALARM is stored and never fires. CreateDeployment needs deploymentGroupName (DeploymentGroupNameRequiredException) and a revision (RevisionRequiredException) of revisionType S3 with an s3Location and no other location; GitHub, String and AppSpecContent revisions fail with InvalidRevisionException. The bucket (1 to 63 characters) and key (1 to 1,024 characters) are required and version and eTag hold at most 1,024 characters (simulator bounds, counted in Unicode characters; the bucket is not checked against the Amazon S3 naming rules), and the object is never read or checked against the native S3 service. description is limited to 4,096 bytes (DescriptionTooLongException; a simulator bound). targetInstances (InvalidTargetInstancesException) and overrideAlarmConfiguration (InvalidAlarmConfigException) are refused, so the codedeploy:UpdateDeploymentGroup check that AWS makes for overrideAlarmConfiguration never applies. ignoreApplicationStopFailures, updateOutdatedInstancesOnly and fileExistsBehavior are stored and returned (false, false and the documented default DISALLOW when omitted) and have no effect. A deployment group runs one deployment at a time and a Region 1,300 (the documented quotas; DeploymentLimitExceededException, whose message is the simulator's). Deployment IDs are d- and nine uppercase base-36 digits of a counter, not random; another form fails with InvalidDeploymentIdException. Deployments are kept until their deployment group or application is deleted; there is no other retention bound, so creating deployments grows the database. CreateDeploymentGroup, GetDeploymentGroup, ListDeploymentGroups and DeleteDeploymentGroup are native; UpdateDeploymentGroup is not implemented, so a group cannot be changed or renamed. serviceRoleArn must have the form arn:aws:iam::\u003caccount\u003e:role/\u003cname\u003e (InvalidRoleException) and is not looked up in the native IAM service. deploymentConfigName defaults to CodeDeployDefault.OneAtATime, as documented, and must be CodeDeployDefault.AllAtOnce, CodeDeployDefault.HalfAtATime, CodeDeployDefault.OneAtATime or a stored Server configuration of the Region (DeploymentConfigDoesNotExistException; InvalidDeploymentConfigNameException for a stored Lambda or ECS configuration and for any other CodeDeployDefault name, including the predefined Lambda and ECS ones, which the simulator does not know). ec2TagFilters, onPremisesInstanceTagFilters, ec2TagSet, onPremisesTagSet, autoRollbackConfiguration, outdatedInstancesStrategy, terminationHookEnabled false and a deploymentStyle of IN_PLACE and WITHOUT_TRAFFIC_CONTROL are stored and returned and never applied; a member that was not sent is not reported. Refused: autoScalingGroups (InvalidAutoScalingGroupException), triggerConfigurations (InvalidTriggerConfigException), alarmConfiguration (InvalidAlarmConfigException), blueGreenDeploymentConfiguration (InvalidBlueGreenDeploymentConfigurationException), loadBalancerInfo (InvalidLoadBalancerInfoException), ecsServices (InvalidECSServiceException), terminationHookEnabled true (InvalidInputException) and a BLUE_GREEN or WITH_TRAFFIC_CONTROL deploymentStyle (InvalidDeploymentStyleException). Tag filters and tag sets in one call, more than 3 tag groups (the limit stated by TagSetListLimitExceededException in the API reference) and an enabled autoRollbackConfiguration without events fail with the modeled exceptions; each filter list holds at most 10 filters (the quota page's \"Tags in a deployment group\"; applying it per list and its error codes InvalidEC2TagException, InvalidTagException and InvalidInputException are the simulator's choice), and the Key, Value and Type of a filter are not checked against each other. A deployment group name, and the name of an application that gets deployment groups, cannot contain a forward slash, an asterisk or a question mark (InvalidDeploymentGroupNameException, InvalidApplicationNameException; a simulator rule that keeps the ARN application/group unambiguous and keeps a name from acting as a wildcard in a policy match; the API reference states no character set for these names, and other characters are accepted as AWS's rule is unverified). Every deployment group and deployment operation that takes these names applies the rule before authorization; the application operations do not. GetDeploymentGroup reports lastAttemptedDeployment and never lastSuccessfulDeployment or targetRevision. DeleteDeploymentGroup removes the group's deployments, answers an empty hooksNotCleanedUp and succeeds for a missing group or application, because the operation models no not-found error (not verified against AWS). DeleteApplication removes the application's deployment groups and deployments, as the user guide documents. DeleteDeploymentConfig fails with DeploymentConfigInUseException while a deployment group of the Region names the configuration. ListDeploymentGroups and ListDeployments return up to 100 items per page (a simulator choice; the API has no limit member) with a nextToken bound to the operation, Region and filters (InvalidNextTokenException otherwise). ListDeployments returns newest first (a simulator choice), needs applicationName and deploymentGroupName together or neither, filters by includeOnlyStatuses at the engine clock and by createTimeRange with inclusive bounds in milliseconds (InvalidTimeRangeException when start is after end), and returns nothing for any externalId because no deployment is linked to an external resource. BatchGetDeployments takes 1 to 25 IDs (DeploymentIdRequiredException, BatchLimitExceededException) and omits IDs that do not exist. Authorization follows the service authorization reference: CreateDeploymentGroup on the deployment group ARN, iam:PassRole on serviceRoleArn (the iam:PassedToService condition is not evaluated) and codedeploy:TagResource when tags are sent; CreateApplication with tags also needs codedeploy:TagResource; CreateDeployment on the deployment group ARN, codedeploy:GetDeploymentConfig on the deployment configuration ARN and both codedeploy:GetApplicationRevision and codedeploy:RegisterApplicationRevision on the application ARN (AWS needs one or the other; the simulator keeps no revision registry and asks for both); GetDeployment and BatchGetDeployments on the deployment group ARN of each deployment, and on arn:aws:codedeploy:\u003cregion\u003e:\u003caccount\u003e:deploymentgroup:* for an ID that does not exist, so a caller limited to some groups gets AccessDeniedException for an unknown ID and BatchGetDeployments fails as a whole when one ID is refused; ListDeploymentGroups on the application ARN; ListDeployments on the deployment group ARN, or on * without a group; StopDeployment on * (the service authorization reference lists no resource type for it, while the user guide's permissions reference lists the deployment group ARN; the simulator follows the former). The reference also lists CreateCloudFormationDeployment for StopDeployment; the simulator has no CloudFormation deployments and does not check it. AccessDeniedException is HTTP 403, as the API reference's \"Common Error Types\" page states. A missing required member that the official input shape declares, and a value outside a modeled enum (for example an unknown status in includeOnlyStatuses, where AWS models InvalidDeploymentStatusException), fail with ValidationException or the operation's InvalidInputException before the handler runs, not with the more specific exception the operation models. The limits of 1,000 applications per Region, 1,000 deployment groups per application and 50 custom deployment configurations per Region are the documented default quotas. Predefined CodeDeployDefault configurations are not modeled as resources: they are neither listed nor readable, the prefix is refused by the configuration operations, and only the three Server names are accepted by reference. Custom Server configurations require minimumHealthyHosts and refuse traffic routing; applications cannot be renamed. Tags on deployment groups are limited to distinct keys of 1 to 128 characters and values of at most 256 characters (the documented sizes, counted in Unicode characters) at creation, 50 per resource (a simulator limit). Tag keys that begin with aws: are stored by CreateDeploymentGroup, CreateApplication and TagResource; whether CodeDeploy refuses them, and with which error, is unverified. UpdateApplication, UpdateDeploymentGroup, BatchGetApplications, BatchGetDeploymentGroups, ContinueDeployment, application revision, deployment target and instance, on-premises instance, lifecycle hook status, GitHub token and DeleteResourcesByExternalId operations return UnknownOperationException with HTTP 501.",
    "name": "AWS CodeDeploy"
   }
  ],

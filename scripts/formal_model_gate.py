@@ -9834,3 +9834,37 @@ REQUIRED_SOURCE_SCOPES['DataPipelineCopyRun'] = {
     'tools/console/src/datapipeline.mjs',
     'tools/console/test/datapipeline.test.mjs',
 }
+
+BASE_MODELS.add('CodeDeployDeployments')
+BASE_INVARIANTS['CodeDeployDeployments'] = {
+    'TypeOK',
+    'RefusedCallFrame',
+    'OneActivePerGroup',
+    'NoOrphanDeployment',
+    'CompletionIsFinal',
+    'StopRequestRecorded',
+}
+REQUIRED_MUTANTS['CodeDeployDeployments'] = {
+    'CreateDeploymentIgnoresDeny',
+    'StopIgnoresDeny',
+    'DeleteGroupIgnoresDeny',
+    'SecondActiveDeploymentInGroup',
+    'DeploymentInMissingGroup',
+    'DeleteGroupKeepsDeployments',
+    'StopCompletedDeployment',
+    'StopLosesRollbackRequest',
+    'SucceededStatus',
+}
+REQUIRED_SOURCE_SCOPES['CodeDeployDeployments'] = {
+    'internal/aws/catalog/codedeploy_groups.go',
+    'internal/aws/catalog/codedeploy_deployments.go',
+    'internal/aws/catalog/codedeploy_test.go',
+    'internal/aws/catalog/services_compute.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/codedeploy.json',
+    'test/e2e/catalog_fixtures/codedeploy.json',
+    'test/e2e/codedeploy_deployments.py',
+    'formal/CodeDeployDeployments.tla',
+    'formal/CodeDeployDeployments.cfg',
+}
