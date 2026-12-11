@@ -968,7 +968,7 @@
  {
   "model": "pinpoint-sms-voice-v2",
   "official": 91,
-  "operations": 9,
+  "operations": 20,
   "protocol": "json",
   "title": "AWS End User Messaging SMS"
  },

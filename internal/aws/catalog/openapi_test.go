@@ -103,7 +103,7 @@ func TestServedReferenceDocumentsTheAccessDeniedStatusTheEngineSends(t *testing.
 		}
 	}
 	slices.Sort(overridden)
-	if want := []string{"lightsail", "organizations", arcClusterModel, "service-quotas"}; !slices.Equal(overridden, want) {
+	if want := []string{"lightsail", "organizations", smsModel, arcClusterModel, "service-quotas"}; !slices.Equal(overridden, want) {
 		t.Fatalf("overridden models %v, want %v", overridden, want)
 	}
 }

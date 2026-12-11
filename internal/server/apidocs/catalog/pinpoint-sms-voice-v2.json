@@ -1,6 +1,60 @@
 {
  "components": {
   "schemas": {
+   "AssociateOriginationIdentityRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "ClientToken": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "IsoCountryCode": {
+      "maxLength": 2,
+      "minLength": 2,
+      "type": "string"
+     },
+     "OriginationIdentity": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "PoolId": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "PoolId",
+     "OriginationIdentity",
+     "IsoCountryCode"
+    ],
+    "type": "object"
+   },
+   "AssociateOriginationIdentityResult": {
+    "additionalProperties": false,
+    "properties": {
+     "IsoCountryCode": {
+      "maxLength": 2,
+      "minLength": 2,
+      "type": "string"
+     },
+     "OriginationIdentity": {
+      "type": "string"
+     },
+     "OriginationIdentityArn": {
+      "type": "string"
+     },
+     "PoolArn": {
+      "type": "string"
+     },
+     "PoolId": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "CloudWatchLogsDestination": {
     "additionalProperties": false,
     "properties": {
@@ -217,6 +271,119 @@
     },
     "type": "object"
    },
+   "CreatePoolRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "ClientToken": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "DeletionProtectionEnabled": {
+      "type": "boolean"
+     },
+     "IsoCountryCode": {
+      "maxLength": 2,
+      "minLength": 2,
+      "type": "string"
+     },
+     "MessageType": {
+      "enum": [
+       "TRANSACTIONAL",
+       "PROMOTIONAL"
+      ],
+      "type": "string"
+     },
+     "OriginationIdentity": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "maxItems": 200,
+      "minItems": 0,
+      "type": "array"
+     }
+    },
+    "required": [
+     "OriginationIdentity",
+     "IsoCountryCode",
+     "MessageType"
+    ],
+    "type": "object"
+   },
+   "CreatePoolResult": {
+    "additionalProperties": false,
+    "properties": {
+     "CreatedTimestamp": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "DeletionProtectionEnabled": {
+      "type": "boolean"
+     },
+     "MessageType": {
+      "enum": [
+       "TRANSACTIONAL",
+       "PROMOTIONAL"
+      ],
+      "type": "string"
+     },
+     "OptOutListName": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "PoolArn": {
+      "type": "string"
+     },
+     "PoolId": {
+      "type": "string"
+     },
+     "SelfManagedOptOutsEnabled": {
+      "type": "boolean"
+     },
+     "SharedRoutesEnabled": {
+      "type": "boolean"
+     },
+     "Status": {
+      "enum": [
+       "CREATING",
+       "ACTIVE",
+       "DELETING"
+      ],
+      "type": "string"
+     },
+     "Tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "maxItems": 200,
+      "minItems": 0,
+      "type": "array"
+     },
+     "TwoWayChannelArn": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     },
+     "TwoWayChannelRole": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     },
+     "TwoWayEnabled": {
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
    "DeleteConfigurationSetRequest": {
     "additionalProperties": false,
     "properties": {
@@ -304,6 +471,78 @@
       "maxLength": 64,
       "minLength": 1,
       "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "DeletePoolRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "PoolId": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "PoolId"
+    ],
+    "type": "object"
+   },
+   "DeletePoolResult": {
+    "additionalProperties": false,
+    "properties": {
+     "CreatedTimestamp": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "MessageType": {
+      "enum": [
+       "TRANSACTIONAL",
+       "PROMOTIONAL"
+      ],
+      "type": "string"
+     },
+     "OptOutListName": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "PoolArn": {
+      "type": "string"
+     },
+     "PoolId": {
+      "type": "string"
+     },
+     "SelfManagedOptOutsEnabled": {
+      "type": "boolean"
+     },
+     "SharedRoutesEnabled": {
+      "type": "boolean"
+     },
+     "Status": {
+      "enum": [
+       "CREATING",
+       "ACTIVE",
+       "DELETING"
+      ],
+      "type": "string"
+     },
+     "TwoWayChannelArn": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     },
+     "TwoWayChannelRole": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     },
+     "TwoWayEnabled": {
+      "type": "boolean"
      }
     },
     "type": "object"
@@ -409,6 +648,174 @@
     },
     "type": "object"
    },
+   "DescribePoolsRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "Filters": {
+      "items": {
+       "$ref": "#/components/schemas/PoolFilter"
+      },
+      "maxItems": 20,
+      "minItems": 0,
+      "type": "array"
+     },
+     "MaxResults": {
+      "maximum": 100,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "NextToken": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Owner": {
+      "enum": [
+       "SELF",
+       "SHARED"
+      ],
+      "type": "string"
+     },
+     "PoolIds": {
+      "items": {
+       "maxLength": 256,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 5,
+      "minItems": 0,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "DescribePoolsResult": {
+    "additionalProperties": false,
+    "properties": {
+     "NextToken": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Pools": {
+      "items": {
+       "$ref": "#/components/schemas/PoolInformation"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "DescribeSenderIdsRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "Filters": {
+      "items": {
+       "$ref": "#/components/schemas/SenderIdFilter"
+      },
+      "maxItems": 20,
+      "minItems": 0,
+      "type": "array"
+     },
+     "MaxResults": {
+      "maximum": 100,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "NextToken": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Owner": {
+      "enum": [
+       "SELF",
+       "SHARED"
+      ],
+      "type": "string"
+     },
+     "SenderIds": {
+      "items": {
+       "$ref": "#/components/schemas/SenderIdAndCountry"
+      },
+      "maxItems": 5,
+      "minItems": 0,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "DescribeSenderIdsResult": {
+    "additionalProperties": false,
+    "properties": {
+     "NextToken": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "SenderIds": {
+      "items": {
+       "$ref": "#/components/schemas/SenderIdInformation"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "DisassociateOriginationIdentityRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "ClientToken": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "IsoCountryCode": {
+      "maxLength": 2,
+      "minLength": 2,
+      "type": "string"
+     },
+     "OriginationIdentity": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "PoolId": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "PoolId",
+     "OriginationIdentity",
+     "IsoCountryCode"
+    ],
+    "type": "object"
+   },
+   "DisassociateOriginationIdentityResult": {
+    "additionalProperties": false,
+    "properties": {
+     "IsoCountryCode": {
+      "maxLength": 2,
+      "minLength": 2,
+      "type": "string"
+     },
+     "OriginationIdentity": {
+      "type": "string"
+     },
+     "OriginationIdentityArn": {
+      "type": "string"
+     },
+     "PoolArn": {
+      "type": "string"
+     },
+     "PoolId": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "EventDestination": {
     "additionalProperties": false,
     "properties": {
@@ -510,6 +917,61 @@
     ],
     "type": "object"
    },
+   "ListPoolOriginationIdentitiesRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "Filters": {
+      "items": {
+       "$ref": "#/components/schemas/PoolOriginationIdentitiesFilter"
+      },
+      "maxItems": 20,
+      "minItems": 0,
+      "type": "array"
+     },
+     "MaxResults": {
+      "maximum": 100,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "NextToken": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "PoolId": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "PoolId"
+    ],
+    "type": "object"
+   },
+   "ListPoolOriginationIdentitiesResult": {
+    "additionalProperties": false,
+    "properties": {
+     "NextToken": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "OriginationIdentities": {
+      "items": {
+       "$ref": "#/components/schemas/OriginationIdentityMetadata"
+      },
+      "type": "array"
+     },
+     "PoolArn": {
+      "type": "string"
+     },
+     "PoolId": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "ListTagsForResourceRequest": {
     "additionalProperties": false,
     "properties": {
@@ -566,6 +1028,590 @@
      "OptOutListArn",
      "OptOutListName",
      "CreatedTimestamp"
+    ],
+    "type": "object"
+   },
+   "OriginationIdentityMetadata": {
+    "additionalProperties": false,
+    "properties": {
+     "IsoCountryCode": {
+      "maxLength": 2,
+      "minLength": 2,
+      "type": "string"
+     },
+     "NumberCapabilities": {
+      "items": {
+       "enum": [
+        "SMS",
+        "VOICE",
+        "MMS"
+       ],
+       "type": "string"
+      },
+      "maxItems": 3,
+      "minItems": 1,
+      "type": "array"
+     },
+     "OriginationIdentity": {
+      "type": "string"
+     },
+     "OriginationIdentityArn": {
+      "type": "string"
+     },
+     "PhoneNumber": {
+      "maxLength": 20,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "OriginationIdentityArn",
+     "OriginationIdentity",
+     "IsoCountryCode",
+     "NumberCapabilities"
+    ],
+    "type": "object"
+   },
+   "PoolFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "Name": {
+      "enum": [
+       "status",
+       "message-type",
+       "two-way-enabled",
+       "self-managed-opt-outs-enabled",
+       "opt-out-list-name",
+       "shared-routes-enabled",
+       "deletion-protection-enabled",
+       "two-way-channel-arn"
+      ],
+      "type": "string"
+     },
+     "Values": {
+      "items": {
+       "maxLength": 128,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 20,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "required": [
+     "Name",
+     "Values"
+    ],
+    "type": "object"
+   },
+   "PoolInformation": {
+    "additionalProperties": false,
+    "properties": {
+     "CreatedTimestamp": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "DeletionProtectionEnabled": {
+      "type": "boolean"
+     },
+     "MessageType": {
+      "enum": [
+       "TRANSACTIONAL",
+       "PROMOTIONAL"
+      ],
+      "type": "string"
+     },
+     "OptOutListName": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "PoolArn": {
+      "type": "string"
+     },
+     "PoolId": {
+      "type": "string"
+     },
+     "SelfManagedOptOutsEnabled": {
+      "type": "boolean"
+     },
+     "SharedRoutesEnabled": {
+      "type": "boolean"
+     },
+     "Status": {
+      "enum": [
+       "CREATING",
+       "ACTIVE",
+       "DELETING"
+      ],
+      "type": "string"
+     },
+     "TwoWayChannelArn": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     },
+     "TwoWayChannelRole": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     },
+     "TwoWayEnabled": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "PoolArn",
+     "PoolId",
+     "Status",
+     "MessageType",
+     "TwoWayEnabled",
+     "SelfManagedOptOutsEnabled",
+     "OptOutListName",
+     "SharedRoutesEnabled",
+     "DeletionProtectionEnabled",
+     "CreatedTimestamp"
+    ],
+    "type": "object"
+   },
+   "PoolOriginationIdentitiesFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "Name": {
+      "enum": [
+       "iso-country-code",
+       "number-capability"
+      ],
+      "type": "string"
+     },
+     "Values": {
+      "items": {
+       "maxLength": 128,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 20,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "required": [
+     "Name",
+     "Values"
+    ],
+    "type": "object"
+   },
+   "PutMessageFeedbackRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "MessageFeedbackStatus": {
+      "enum": [
+       "RECEIVED",
+       "FAILED"
+      ],
+      "type": "string"
+     },
+     "MessageId": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "MessageId",
+     "MessageFeedbackStatus"
+    ],
+    "type": "object"
+   },
+   "PutMessageFeedbackResult": {
+    "additionalProperties": false,
+    "properties": {
+     "MessageFeedbackStatus": {
+      "enum": [
+       "RECEIVED",
+       "FAILED"
+      ],
+      "type": "string"
+     },
+     "MessageId": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "MessageId",
+     "MessageFeedbackStatus"
+    ],
+    "type": "object"
+   },
+   "ReleaseSenderIdRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "IsoCountryCode": {
+      "maxLength": 2,
+      "minLength": 2,
+      "type": "string"
+     },
+     "SenderId": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "SenderId",
+     "IsoCountryCode"
+    ],
+    "type": "object"
+   },
+   "ReleaseSenderIdResult": {
+    "additionalProperties": false,
+    "properties": {
+     "IsoCountryCode": {
+      "maxLength": 2,
+      "minLength": 2,
+      "type": "string"
+     },
+     "MessageTypes": {
+      "items": {
+       "enum": [
+        "TRANSACTIONAL",
+        "PROMOTIONAL"
+       ],
+       "type": "string"
+      },
+      "maxItems": 2,
+      "minItems": 0,
+      "type": "array"
+     },
+     "MonthlyLeasingPrice": {
+      "type": "string"
+     },
+     "Registered": {
+      "type": "boolean"
+     },
+     "RegistrationId": {
+      "type": "string"
+     },
+     "SenderId": {
+      "maxLength": 11,
+      "minLength": 1,
+      "type": "string"
+     },
+     "SenderIdArn": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "SenderIdArn",
+     "SenderId",
+     "IsoCountryCode",
+     "MessageTypes",
+     "MonthlyLeasingPrice",
+     "Registered"
+    ],
+    "type": "object"
+   },
+   "RequestSenderIdRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "ClientToken": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "DeletionProtectionEnabled": {
+      "type": "boolean"
+     },
+     "IsoCountryCode": {
+      "maxLength": 2,
+      "minLength": 2,
+      "type": "string"
+     },
+     "MessageTypes": {
+      "items": {
+       "enum": [
+        "TRANSACTIONAL",
+        "PROMOTIONAL"
+       ],
+       "type": "string"
+      },
+      "maxItems": 2,
+      "minItems": 0,
+      "type": "array"
+     },
+     "SenderId": {
+      "maxLength": 11,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "maxItems": 200,
+      "minItems": 0,
+      "type": "array"
+     }
+    },
+    "required": [
+     "SenderId",
+     "IsoCountryCode"
+    ],
+    "type": "object"
+   },
+   "RequestSenderIdResult": {
+    "additionalProperties": false,
+    "properties": {
+     "DeletionProtectionEnabled": {
+      "type": "boolean"
+     },
+     "IsoCountryCode": {
+      "maxLength": 2,
+      "minLength": 2,
+      "type": "string"
+     },
+     "MessageTypes": {
+      "items": {
+       "enum": [
+        "TRANSACTIONAL",
+        "PROMOTIONAL"
+       ],
+       "type": "string"
+      },
+      "maxItems": 2,
+      "minItems": 0,
+      "type": "array"
+     },
+     "MonthlyLeasingPrice": {
+      "type": "string"
+     },
+     "Registered": {
+      "type": "boolean"
+     },
+     "SenderId": {
+      "maxLength": 11,
+      "minLength": 1,
+      "type": "string"
+     },
+     "SenderIdArn": {
+      "type": "string"
+     },
+     "Tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "maxItems": 200,
+      "minItems": 0,
+      "type": "array"
+     }
+    },
+    "required": [
+     "SenderIdArn",
+     "SenderId",
+     "IsoCountryCode",
+     "MessageTypes",
+     "MonthlyLeasingPrice",
+     "DeletionProtectionEnabled",
+     "Registered"
+    ],
+    "type": "object"
+   },
+   "SendTextMessageRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "ConfigurationSetName": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Context": {
+      "additionalProperties": {
+       "maxLength": 800,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxProperties": 5,
+      "minProperties": 0,
+      "type": "object"
+     },
+     "DestinationCountryParameters": {
+      "additionalProperties": {
+       "maxLength": 64,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxProperties": 10,
+      "minProperties": 0,
+      "type": "object"
+     },
+     "DestinationPhoneNumber": {
+      "maxLength": 20,
+      "minLength": 1,
+      "type": "string"
+     },
+     "DryRun": {
+      "type": "boolean"
+     },
+     "Keyword": {
+      "maxLength": 30,
+      "minLength": 1,
+      "type": "string"
+     },
+     "MaxPrice": {
+      "maxLength": 8,
+      "minLength": 2,
+      "type": "string"
+     },
+     "MessageBody": {
+      "maxLength": 1600,
+      "minLength": 1,
+      "type": "string"
+     },
+     "MessageFeedbackEnabled": {
+      "type": "boolean"
+     },
+     "MessageType": {
+      "enum": [
+       "TRANSACTIONAL",
+       "PROMOTIONAL"
+      ],
+      "type": "string"
+     },
+     "OriginationIdentity": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ProtectConfigurationId": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "TimeToLive": {
+      "maximum": 259200,
+      "minimum": 5,
+      "type": "integer"
+     }
+    },
+    "required": [
+     "DestinationPhoneNumber"
+    ],
+    "type": "object"
+   },
+   "SendTextMessageResult": {
+    "additionalProperties": false,
+    "properties": {
+     "MessageId": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "SenderIdAndCountry": {
+    "additionalProperties": false,
+    "properties": {
+     "IsoCountryCode": {
+      "maxLength": 2,
+      "minLength": 2,
+      "type": "string"
+     },
+     "SenderId": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "SenderId",
+     "IsoCountryCode"
+    ],
+    "type": "object"
+   },
+   "SenderIdFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "Name": {
+      "enum": [
+       "sender-id",
+       "iso-country-code",
+       "message-type",
+       "deletion-protection-enabled",
+       "registered"
+      ],
+      "type": "string"
+     },
+     "Values": {
+      "items": {
+       "maxLength": 128,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 20,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "required": [
+     "Name",
+     "Values"
+    ],
+    "type": "object"
+   },
+   "SenderIdInformation": {
+    "additionalProperties": false,
+    "properties": {
+     "DeletionProtectionEnabled": {
+      "type": "boolean"
+     },
+     "IsoCountryCode": {
+      "maxLength": 2,
+      "minLength": 2,
+      "type": "string"
+     },
+     "MessageTypes": {
+      "items": {
+       "enum": [
+        "TRANSACTIONAL",
+        "PROMOTIONAL"
+       ],
+       "type": "string"
+      },
+      "maxItems": 2,
+      "minItems": 0,
+      "type": "array"
+     },
+     "MonthlyLeasingPrice": {
+      "type": "string"
+     },
+     "Registered": {
+      "type": "boolean"
+     },
+     "RegistrationId": {
+      "type": "string"
+     },
+     "SenderId": {
+      "maxLength": 11,
+      "minLength": 1,
+      "type": "string"
+     },
+     "SenderIdArn": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "SenderIdArn",
+     "SenderId",
+     "IsoCountryCode",
+     "MessageTypes",
+     "MonthlyLeasingPrice",
+     "DeletionProtectionEnabled",
+     "Registered"
     ],
     "type": "object"
    },
@@ -664,7 +1710,7 @@
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official Amazon Pinpoint SMS Voice V2 API (2022-03-31). Every other official operation returns HTTP 501 UnknownOperationException. Configuration sets and opt-out lists are configuration metadata: no text, voice or media message is sent, no phone number, sender ID, pool or registration is requested, and SendTextMessage and the other sending APIs return UnknownOperationException with HTTP 501. Event destinations, default sender settings, opted-out numbers, protect configurations and spend limits are not implemented. The account's Default opt-out list is not pre-created and its name is reserved. Describe filters and the Owner member are refused.",
+  "description": "Bounded simulator subset of the official Amazon Pinpoint SMS Voice V2 API (2022-03-31). Every other official operation returns HTTP 501 UnknownOperationException. Sender IDs, pools of sender IDs, configuration sets and opt-out lists are stored locally. No phone number, registration, verified destination number, keyword, protect configuration, event destination, opted-out number, spend limit or resource policy exists; RequestPhoneNumber, UpdatePool, UpdateSenderId, SendVoiceMessage, SendMediaMessage and every other unbound operation return UnknownOperationException with HTTP 501. RequestSenderId accepts the 22 countries that have a documented destination simulator phone number and plain sender ID support (AT, CH, CZ, DE, DK, EE, FI, FR, HK, IL, IT, JE, LU, MX, NL, NO, PK, PL, PT, RO, SE, SG). It answers ValidationException with Reason SENDER_ID_NOT_SUPPORTED for BE, BR, CA, CL, HU, TW and US, SENDER_ID_REQUIRES_REGISTRATION for AU, ES, GB and IN, and ValidationException without a Reason for every other country. A sender ID needs a letter, cannot start or end with a hyphen, and is alphanumeric only for France. MonthlyLeasingPrice is always \"0.00\" and Registered is always false; MessageTypes is stored as sent, and AWS's default for an omitted list is not documented. DeletionProtectionEnabled true is refused for sender IDs and pools because the update operations are not implemented. A pool is created ACTIVE from one existing sender ID that supports the pool's MessageType (otherwise ConflictException MESSAGE_TYPE_MISMATCH) and reports OptOutListName Default, TwoWayEnabled, SelfManagedOptOutsEnabled and SharedRoutesEnabled false. A phone number identity answers ResourceNotFoundException. ReleaseSenderId of a pool member answers ConflictException SENDER_ID_ASSOCIATED_TO_POOL; disassociating the last identity of a pool answers ConflictException; DeletePool removes the pool and its associations and reports DELETING. Documented quotas per Region: 200 sender IDs, 25 pools, 100 origination identities per pool, each refused with ServiceQuotaExceededException. Describe filters and Owner are refused; a page holds MaxResults or the simulator's 100 items. SendTextMessage sends nothing outside the simulator. DestinationPhoneNumber must be one of the 66 destination simulator phone numbers of the AWS user guide (the random-outcome United States number is refused), OriginationIdentity is required and names a sender ID of the destination's country or a pool, whose first associated sender ID of that country is used (none: ConflictException NO_ORIGINATION_IDENTITIES_FOUND). The message is stored in the Region's local sink with the documented outcome of its number, SUCCESS or FAILURE; no TEXT_* event is produced and no opt-out, sandbox, price, throughput or message-type check is made. Keyword, MaxPrice, TimeToLive, Context, DestinationCountryParameters, ProtectConfigurationId and DryRun true are refused with ValidationException. A named configuration set must exist and is recorded. A message sent with MessageFeedbackEnabled true has a feedback record: PENDING until PutMessageFeedback sets RECEIVED or FAILED, and FAILED once one hour has passed without a status, evaluated when it is read. PutMessageFeedback answers ResourceNotFoundException for an unknown message and for one sent without feedback, and accepts a later status at any time. The sink holds at most 100 messages per Region (the simulator's bound; a further send answers ServiceQuotaExceededException) until the team operator deletes them at /_simulator/v1/sms/sink/\u003cregion\u003e/messages, the only place records are read: the service has no operation that returns a message. AccessDeniedException is HTTP 400, as the API reference states. Client tokens replay the original result for 24 hours and answer ConflictException for a different request.",
   "title": "AWS End User Messaging SMS (simulator catalog)",
   "version": "2022-03-31"
  },
@@ -681,13 +1727,24 @@
       "required": true,
       "schema": {
        "enum": [
+        "PinpointSMSVoiceV2.AssociateOriginationIdentity",
         "PinpointSMSVoiceV2.CreateConfigurationSet",
         "PinpointSMSVoiceV2.CreateOptOutList",
+        "PinpointSMSVoiceV2.CreatePool",
         "PinpointSMSVoiceV2.DeleteConfigurationSet",
         "PinpointSMSVoiceV2.DeleteOptOutList",
+        "PinpointSMSVoiceV2.DeletePool",
         "PinpointSMSVoiceV2.DescribeConfigurationSets",
         "PinpointSMSVoiceV2.DescribeOptOutLists",
+        "PinpointSMSVoiceV2.DescribePools",
+        "PinpointSMSVoiceV2.DescribeSenderIds",
+        "PinpointSMSVoiceV2.DisassociateOriginationIdentity",
+        "PinpointSMSVoiceV2.ListPoolOriginationIdentities",
         "PinpointSMSVoiceV2.ListTagsForResource",
+        "PinpointSMSVoiceV2.PutMessageFeedback",
+        "PinpointSMSVoiceV2.ReleaseSenderId",
+        "PinpointSMSVoiceV2.RequestSenderId",
+        "PinpointSMSVoiceV2.SendTextMessage",
         "PinpointSMSVoiceV2.TagResource",
         "PinpointSMSVoiceV2.UntagResource"
        ],
@@ -699,12 +1756,20 @@
      "content": {
       "application/x-amz-json-1.0": {
        "examples": {
+        "AssociateOriginationIdentity": {
+         "summary": "X-Amz-Target: PinpointSMSVoiceV2.AssociateOriginationIdentity",
+         "value": {}
+        },
         "CreateConfigurationSet": {
          "summary": "X-Amz-Target: PinpointSMSVoiceV2.CreateConfigurationSet",
          "value": {}
         },
         "CreateOptOutList": {
          "summary": "X-Amz-Target: PinpointSMSVoiceV2.CreateOptOutList",
+         "value": {}
+        },
+        "CreatePool": {
+         "summary": "X-Amz-Target: PinpointSMSVoiceV2.CreatePool",
          "value": {}
         },
         "DeleteConfigurationSet": {
@@ -715,6 +1780,10 @@
          "summary": "X-Amz-Target: PinpointSMSVoiceV2.DeleteOptOutList",
          "value": {}
         },
+        "DeletePool": {
+         "summary": "X-Amz-Target: PinpointSMSVoiceV2.DeletePool",
+         "value": {}
+        },
         "DescribeConfigurationSets": {
          "summary": "X-Amz-Target: PinpointSMSVoiceV2.DescribeConfigurationSets",
          "value": {}
@@ -723,8 +1792,40 @@
          "summary": "X-Amz-Target: PinpointSMSVoiceV2.DescribeOptOutLists",
          "value": {}
         },
+        "DescribePools": {
+         "summary": "X-Amz-Target: PinpointSMSVoiceV2.DescribePools",
+         "value": {}
+        },
+        "DescribeSenderIds": {
+         "summary": "X-Amz-Target: PinpointSMSVoiceV2.DescribeSenderIds",
+         "value": {}
+        },
+        "DisassociateOriginationIdentity": {
+         "summary": "X-Amz-Target: PinpointSMSVoiceV2.DisassociateOriginationIdentity",
+         "value": {}
+        },
+        "ListPoolOriginationIdentities": {
+         "summary": "X-Amz-Target: PinpointSMSVoiceV2.ListPoolOriginationIdentities",
+         "value": {}
+        },
         "ListTagsForResource": {
          "summary": "X-Amz-Target: PinpointSMSVoiceV2.ListTagsForResource",
+         "value": {}
+        },
+        "PutMessageFeedback": {
+         "summary": "X-Amz-Target: PinpointSMSVoiceV2.PutMessageFeedback",
+         "value": {}
+        },
+        "ReleaseSenderId": {
+         "summary": "X-Amz-Target: PinpointSMSVoiceV2.ReleaseSenderId",
+         "value": {}
+        },
+        "RequestSenderId": {
+         "summary": "X-Amz-Target: PinpointSMSVoiceV2.RequestSenderId",
+         "value": {}
+        },
+        "SendTextMessage": {
+         "summary": "X-Amz-Target: PinpointSMSVoiceV2.SendTextMessage",
          "value": {}
         },
         "TagResource": {
@@ -755,10 +1856,7 @@
       "description": "Projected official output shape."
      },
      "400": {
-      "description": "Modeled exception in __type."
-     },
-     "403": {
-      "description": "AccessDeniedException from local identity policy evaluation."
+      "description": "Modeled exception in __type, including AccessDeniedException from local identity policy evaluation."
      },
      "501": {
       "description": "Official operation not implemented by the simulator."
@@ -779,7 +1877,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official Amazon Pinpoint SMS Voice V2 API (2022-03-31). Every other official operation returns HTTP 501 UnknownOperationException. Configuration sets and opt-out lists are configuration metadata: no text, voice or media message is sent, no phone number, sender ID, pool or registration is requested, and SendTextMessage and the other sending APIs return UnknownOperationException with HTTP 501. Event destinations, default sender settings, opted-out numbers, protect configurations and spend limits are not implemented. The account's Default opt-out list is not pre-created and its name is reserved. Describe filters and the Owner member are refused.",
+   "description": "Bounded simulator subset of the official Amazon Pinpoint SMS Voice V2 API (2022-03-31). Every other official operation returns HTTP 501 UnknownOperationException. Sender IDs, pools of sender IDs, configuration sets and opt-out lists are stored locally. No phone number, registration, verified destination number, keyword, protect configuration, event destination, opted-out number, spend limit or resource policy exists; RequestPhoneNumber, UpdatePool, UpdateSenderId, SendVoiceMessage, SendMediaMessage and every other unbound operation return UnknownOperationException with HTTP 501. RequestSenderId accepts the 22 countries that have a documented destination simulator phone number and plain sender ID support (AT, CH, CZ, DE, DK, EE, FI, FR, HK, IL, IT, JE, LU, MX, NL, NO, PK, PL, PT, RO, SE, SG). It answers ValidationException with Reason SENDER_ID_NOT_SUPPORTED for BE, BR, CA, CL, HU, TW and US, SENDER_ID_REQUIRES_REGISTRATION for AU, ES, GB and IN, and ValidationException without a Reason for every other country. A sender ID needs a letter, cannot start or end with a hyphen, and is alphanumeric only for France. MonthlyLeasingPrice is always \"0.00\" and Registered is always false; MessageTypes is stored as sent, and AWS's default for an omitted list is not documented. DeletionProtectionEnabled true is refused for sender IDs and pools because the update operations are not implemented. A pool is created ACTIVE from one existing sender ID that supports the pool's MessageType (otherwise ConflictException MESSAGE_TYPE_MISMATCH) and reports OptOutListName Default, TwoWayEnabled, SelfManagedOptOutsEnabled and SharedRoutesEnabled false. A phone number identity answers ResourceNotFoundException. ReleaseSenderId of a pool member answers ConflictException SENDER_ID_ASSOCIATED_TO_POOL; disassociating the last identity of a pool answers ConflictException; DeletePool removes the pool and its associations and reports DELETING. Documented quotas per Region: 200 sender IDs, 25 pools, 100 origination identities per pool, each refused with ServiceQuotaExceededException. Describe filters and Owner are refused; a page holds MaxResults or the simulator's 100 items. SendTextMessage sends nothing outside the simulator. DestinationPhoneNumber must be one of the 66 destination simulator phone numbers of the AWS user guide (the random-outcome United States number is refused), OriginationIdentity is required and names a sender ID of the destination's country or a pool, whose first associated sender ID of that country is used (none: ConflictException NO_ORIGINATION_IDENTITIES_FOUND). The message is stored in the Region's local sink with the documented outcome of its number, SUCCESS or FAILURE; no TEXT_* event is produced and no opt-out, sandbox, price, throughput or message-type check is made. Keyword, MaxPrice, TimeToLive, Context, DestinationCountryParameters, ProtectConfigurationId and DryRun true are refused with ValidationException. A named configuration set must exist and is recorded. A message sent with MessageFeedbackEnabled true has a feedback record: PENDING until PutMessageFeedback sets RECEIVED or FAILED, and FAILED once one hour has passed without a status, evaluated when it is read. PutMessageFeedback answers ResourceNotFoundException for an unknown message and for one sent without feedback, and accepts a later status at any time. The sink holds at most 100 messages per Region (the simulator's bound; a further send answers ServiceQuotaExceededException) until the team operator deletes them at /_simulator/v1/sms/sink/\u003cregion\u003e/messages, the only place records are read: the service has no operation that returns a message. AccessDeniedException is HTTP 400, as the API reference states. Client tokens replay the original result for 24 hours and answer ConflictException for a different request.",
    "name": "AWS End User Messaging SMS"
   }
  ],
