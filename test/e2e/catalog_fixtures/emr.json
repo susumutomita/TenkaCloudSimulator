@@ -1,5 +1,6 @@
 {
  "client": "emr",
+ "not_exercised": {"AddJobFlowSteps": "A successful call needs native IAM roles, an instance profile and S3 objects; test/e2e/emr_cluster_steps.py drives it, and this fixture checks the refusal.", "CancelSteps": "A successful call needs native IAM roles, an instance profile and S3 objects; test/e2e/emr_cluster_steps.py drives it, and this fixture checks the refusal.", "DescribeCluster": "A successful call needs native IAM roles, an instance profile and S3 objects; test/e2e/emr_cluster_steps.py drives it, and this fixture checks the refusal.", "DescribeStep": "A successful call needs native IAM roles, an instance profile and S3 objects; test/e2e/emr_cluster_steps.py drives it, and this fixture checks the refusal.", "ListSteps": "A successful call needs native IAM roles, an instance profile and S3 objects; test/e2e/emr_cluster_steps.py drives it, and this fixture checks the refusal.", "RunJobFlow": "A successful call needs native IAM roles, an instance profile and S3 objects; test/e2e/emr_cluster_steps.py drives it, and this fixture checks the refusal.", "TerminateJobFlows": "A successful call needs native IAM roles, an instance profile and S3 objects; test/e2e/emr_cluster_steps.py drives it, and this fixture checks the refusal."},
  "steps": [
   {"op": "create_security_configuration", "args": {"Name": "fixture-plain", "SecurityConfiguration": "{\"EncryptionConfiguration\":{\"EnableInTransitEncryption\":false,\"EnableAtRestEncryption\":false}}"}, "expect": {"Name": "fixture-plain"}},
   {"op": "describe_security_configuration", "args": {"Name": "fixture-plain"}, "expect": {"Name": "fixture-plain"}},
@@ -8,7 +9,15 @@
   {"op": "put_block_public_access_configuration", "args": {"BlockPublicAccessConfiguration": {"BlockPublicSecurityGroupRules": true, "PermittedPublicSecurityGroupRuleRanges": [{"MinRange": 22, "MaxRange": 22}, {"MinRange": 443}]}}},
   {"op": "get_block_public_access_configuration", "args": {}, "expect": {"BlockPublicAccessConfiguration.PermittedPublicSecurityGroupRuleRanges#count": 2}},
   {"op": "create_security_configuration", "args": {"Name": "fixture-bad", "SecurityConfiguration": "not json"}, "error": "InvalidRequestException"},
-  {"op": "describe_security_configuration", "args": {"Name": "fixture-missing"}, "error": "InvalidRequestException"}
+  {"op": "describe_security_configuration", "args": {"Name": "fixture-missing"}, "error": "InvalidRequestException"},
+  {"op": "list_clusters", "args": {}, "expect": {"Clusters#count": 0}},
+  {"op": "describe_cluster", "args": {"ClusterId": "j-ABCDEFGHIJKLM"}, "error": "InvalidRequestException"},
+  {"op": "run_job_flow", "args": {"Name": "fixture", "ReleaseLabel": "emr-7.0.0", "ServiceRole": "fixture-role", "JobFlowRole": "fixture-profile", "Instances": {"InstanceGroups": [{"InstanceRole": "MASTER", "InstanceType": "m5.xlarge", "InstanceCount": 1}]}}, "error": "ValidationException"},
+  {"op": "add_job_flow_steps", "args": {"JobFlowId": "j-ABCDEFGHIJKLM", "Steps": [{"Name": "x", "ActionOnFailure": "CONTINUE", "HadoopJarStep": {"Jar": "command-runner.jar", "Args": ["s3-dist-cp", "--src=s3://fixturein/a/", "--dest=s3://fixtureout/a/"]}}]}, "error": "ValidationException"},
+  {"op": "list_steps", "args": {"ClusterId": "j-ABCDEFGHIJKLM"}, "error": "InvalidRequestException"},
+  {"op": "describe_step", "args": {"ClusterId": "j-ABCDEFGHIJKLM", "StepId": "s-ABCDEFGHIJKLM"}, "error": "InvalidRequestException"},
+  {"op": "cancel_steps", "args": {"ClusterId": "j-ABCDEFGHIJKLM", "StepIds": ["s-ABCDEFGHIJKLM"]}, "error": "InvalidRequestException"},
+  {"op": "terminate_job_flows", "args": {"JobFlowIds": ["j-ABCDEFGHIJKLM"]}, "error": "ValidationException"}
  ],
  "isolation": [
   {"op": "list_security_configurations", "args": {}, "expect": {"SecurityConfigurations#count": 0}}
