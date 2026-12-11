@@ -197,7 +197,13 @@ func (d *decoder) document(raw any, at string, depth int) (any, error) {
 		}
 		return out, nil
 	case json.Number:
-		// Kept as its exact text: a document number is not limited to float64.
+		// Kept as its exact text: a document number is not limited to float64
+		// precision, and 1.50 is returned as 1.50. A number beyond the range of
+		// a double is refused, so a client that reads numbers as doubles can
+		// read every stored document back.
+		if f, _ := value.Float64(); math.IsInf(f, 0) {
+			return nil, invalid("Document %s holds a number outside the range of a double.", at)
+		}
 		return value, nil
 	default:
 		return value, nil
