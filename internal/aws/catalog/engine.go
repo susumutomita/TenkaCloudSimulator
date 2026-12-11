@@ -266,6 +266,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec != nil && spec.Model == smsModel {
+			if _, err := db.Exec(smsVoiceSchema); err != nil {
+				return nil, err
+			}
+		}
 		if spec.Model == "ce" && cfg.CostExplorerMicrosPerByteDay > 0 {
 			if err := e.initCostExplorer(); err != nil {
 				return nil, err
@@ -1343,7 +1348,7 @@ func (b *binding) status(code, kind string) int {
 // its denial status from status too, so the two cannot differ.
 func accessDeniedIsBadRequest(model string) bool {
 	switch model {
-	case "service-quotas", "organizations", "lightsail", pcModel, "license-manager", arcClusterModel, gaModel, fraudService:
+	case "service-quotas", "organizations", "lightsail", pcModel, "license-manager", arcClusterModel, smsModel, gaModel, fraudService:
 		return true
 	}
 	return false
