@@ -18,14 +18,14 @@
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "72a020863b76235d92aac22bbf1ab1b8f4f8b6f4aade52cf23fd77c3aa93d93d",
+      "sha256": "58265e3d74bc8e4b9727761c68f26c541b12484b9dd9b7c3351c5cd3aa1e4087",
       "disposition": "documentation",
       "reason": "Amazon Detective (#258): Regenerated service table for the new Amazon Detective operations and Bounds.",
       "models": []
     },
     {
       "path": "docs/aws-detective.md",
-      "sha256": "8a28d2d9dde49816bff71d122b57e02852b5c426dbacff34c9008433fc1c753c",
+      "sha256": "276830807845d50fc36e7a4d5adf3fc135b9d6c4dc3561ddf869ac2894a35a57",
       "disposition": "documentation",
       "reason": "Amazon Detective (#258): New page: operations, member verification, limits, authorization, errors and what is refused.",
       "models": []
@@ -39,7 +39,7 @@
     },
     {
       "path": "formal/DetectiveMembership.cfg",
-      "sha256": "3e2d3e57753fee723a699fc9fe840dc904d8db3a865816fa2f8679ab0f212096",
+      "sha256": "9b7bbb2bc58e17c00b6d0968ae8fd93c6af58a42f6bad0506689fc83a68c80c5",
       "disposition": "modeled",
       "reason": "Amazon Detective (#258): Invariants of the new DetectiveMembership model.",
       "models": [
@@ -51,18 +51,19 @@
             "QuotaHeld",
             "InvitedIsInLedger",
             "AdministratorIsNoMember",
-            "RefusedFrame",
+            "DeniedFrame",
+            "StorageFailureFrame",
             "RegionFrame",
             "RepeatedCreateFrame",
             "KeptMember"
           ],
-          "limits": "The finite model checks that members exist only under a behavior graph, the member quota, verification against the ledger at invitation time, exclusion of the administrator account, that a refused request and a request signed for another Region change nothing, and that a repeated CreateGraph or invitation keeps stored members. It abstracts the HTTP wire, SQLite, pagination, tags and the console, which are exercised by native tests and SDK clients, and it uses a quota of one in place of 1,200. It is not a proof of the Go code."
+          "limits": "The finite model checks that members exist only under a behavior graph, the member quota, verification against the ledger at invitation time, exclusion of the administrator account, that a denied request, a request whose storage fails and a request signed for another Region change nothing, and that a repeated CreateGraph or invitation keeps stored members. It abstracts the HTTP wire, SQLite, pagination, tags and the console, which are exercised by native tests and SDK clients, and it uses a quota of one in place of 1,200. It is not a proof of the Go code."
         }
       ]
     },
     {
       "path": "formal/DetectiveMembership.tla",
-      "sha256": "22c6cc60040645a01c617288d7bbd4f505c1ec0357b1d13ea56930059f02b564",
+      "sha256": "91fe0558858d35652bcdf92b057621c3156604fa9a266d1764d833bc333a0b23",
       "disposition": "modeled",
       "reason": "Amazon Detective (#258): New finite model of behavior graph and member state.",
       "models": [
@@ -74,25 +75,26 @@
             "QuotaHeld",
             "InvitedIsInLedger",
             "AdministratorIsNoMember",
-            "RefusedFrame",
+            "DeniedFrame",
+            "StorageFailureFrame",
             "RegionFrame",
             "RepeatedCreateFrame",
             "KeptMember"
           ],
-          "limits": "The finite model checks that members exist only under a behavior graph, the member quota, verification against the ledger at invitation time, exclusion of the administrator account, that a refused request and a request signed for another Region change nothing, and that a repeated CreateGraph or invitation keeps stored members. It abstracts the HTTP wire, SQLite, pagination, tags and the console, which are exercised by native tests and SDK clients, and it uses a quota of one in place of 1,200. It is not a proof of the Go code."
+          "limits": "The finite model checks that members exist only under a behavior graph, the member quota, verification against the ledger at invitation time, exclusion of the administrator account, that a denied request, a request whose storage fails and a request signed for another Region change nothing, and that a repeated CreateGraph or invitation keeps stored members. It abstracts the HTTP wire, SQLite, pagination, tags and the console, which are exercised by native tests and SDK clients, and it uses a quota of one in place of 1,200. It is not a proof of the Go code."
         }
       ]
     },
     {
       "path": "formal/models.json",
-      "sha256": "ba84d8c194aea92ce5922aebbdc1ffaa17b1c4f8470101a7c9f17522d88cbb57",
+      "sha256": "0d1990b751032a06790f053d437302e1fb114864cb796256b1ee8968b10c1ce7",
       "disposition": "formal-infrastructure",
-      "reason": "Amazon Detective (#258): Registers DetectiveMembership with its properties, limits, scope and eleven mutants; no other entry changes.",
+      "reason": "Amazon Detective (#258): Registers DetectiveMembership with its properties, limits, scope and seventeen mutants; no other entry changes.",
       "models": []
     },
     {
       "path": "internal/aws/catalog/detective_members.go",
-      "sha256": "d8a29de4523948d02e9ec443db1884c5ae83fac68f59b3b26b4052757964e1f6",
+      "sha256": "656b525f2f3050bc7e2cf0bc03b9fdb268240ee0fb6deaa12d08eb498c3336d3",
       "disposition": "modeled",
       "reason": "Amazon Detective (#258): Native CreateGraph, CreateMembers, GetMembers, ListMembers and DeleteMembers with the member table; the membership, quota, verification, refusal and Region rules are checked by DetectiveMembership, the wire, pagination and tags by native tests.",
       "models": [
@@ -104,18 +106,19 @@
             "QuotaHeld",
             "InvitedIsInLedger",
             "AdministratorIsNoMember",
-            "RefusedFrame",
+            "DeniedFrame",
+            "StorageFailureFrame",
             "RegionFrame",
             "RepeatedCreateFrame",
             "KeptMember"
           ],
-          "limits": "The finite model checks that members exist only under a behavior graph, the member quota, verification against the ledger at invitation time, exclusion of the administrator account, that a refused request and a request signed for another Region change nothing, and that a repeated CreateGraph or invitation keeps stored members. It abstracts the HTTP wire, SQLite, pagination, tags and the console, which are exercised by native tests and SDK clients, and it uses a quota of one in place of 1,200. It is not a proof of the Go code."
+          "limits": "The finite model checks that members exist only under a behavior graph, the member quota, verification against the ledger at invitation time, exclusion of the administrator account, that a denied request, a request whose storage fails and a request signed for another Region change nothing, and that a repeated CreateGraph or invitation keeps stored members. It abstracts the HTTP wire, SQLite, pagination, tags and the console, which are exercised by native tests and SDK clients, and it uses a quota of one in place of 1,200. It is not a proof of the Go code."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/detective_members_test.go",
-      "sha256": "15d89e425c8e13d272846dcfea393ce0d2c73605c13574752b658fa676294886",
+      "sha256": "f728482aa7e75125514ef513e3b2952d73c54086f097a75b9e941eef91023356",
       "disposition": "modeled",
       "reason": "Amazon Detective (#258): Native tests of the Detective handlers: wire shapes, refusals, quota, restart, Regions, IAM, pagination, concurrency, storage faults and rows of the previous release.",
       "models": [
@@ -127,12 +130,13 @@
             "QuotaHeld",
             "InvitedIsInLedger",
             "AdministratorIsNoMember",
-            "RefusedFrame",
+            "DeniedFrame",
+            "StorageFailureFrame",
             "RegionFrame",
             "RepeatedCreateFrame",
             "KeptMember"
           ],
-          "limits": "The finite model checks that members exist only under a behavior graph, the member quota, verification against the ledger at invitation time, exclusion of the administrator account, that a refused request and a request signed for another Region change nothing, and that a repeated CreateGraph or invitation keeps stored members. It abstracts the HTTP wire, SQLite, pagination, tags and the console, which are exercised by native tests and SDK clients, and it uses a quota of one in place of 1,200. It is not a proof of the Go code."
+          "limits": "The finite model checks that members exist only under a behavior graph, the member quota, verification against the ledger at invitation time, exclusion of the administrator account, that a denied request, a request whose storage fails and a request signed for another Region change nothing, and that a repeated CreateGraph or invitation keeps stored members. It abstracts the HTTP wire, SQLite, pagination, tags and the console, which are exercised by native tests and SDK clients, and it uses a quota of one in place of 1,200. It is not a proof of the Go code."
         }
       ]
     },
@@ -999,12 +1003,13 @@
             "QuotaHeld",
             "InvitedIsInLedger",
             "AdministratorIsNoMember",
-            "RefusedFrame",
+            "DeniedFrame",
+            "StorageFailureFrame",
             "RegionFrame",
             "RepeatedCreateFrame",
             "KeptMember"
           ],
-          "limits": "The finite model checks that members exist only under a behavior graph, the member quota, verification against the ledger at invitation time, exclusion of the administrator account, that a refused request and a request signed for another Region change nothing, and that a repeated CreateGraph or invitation keeps stored members. It abstracts the HTTP wire, SQLite, pagination, tags and the console, which are exercised by native tests and SDK clients, and it uses a quota of one in place of 1,200. It is not a proof of the Go code."
+          "limits": "The finite model checks that members exist only under a behavior graph, the member quota, verification against the ledger at invitation time, exclusion of the administrator account, that a denied request, a request whose storage fails and a request signed for another Region change nothing, and that a repeated CreateGraph or invitation keeps stored members. It abstracts the HTTP wire, SQLite, pagination, tags and the console, which are exercised by native tests and SDK clients, and it uses a quota of one in place of 1,200. It is not a proof of the Go code."
         }
       ]
     },
@@ -1041,12 +1046,13 @@
             "QuotaHeld",
             "InvitedIsInLedger",
             "AdministratorIsNoMember",
-            "RefusedFrame",
+            "DeniedFrame",
+            "StorageFailureFrame",
             "RegionFrame",
             "RepeatedCreateFrame",
             "KeptMember"
           ],
-          "limits": "The finite model checks that members exist only under a behavior graph, the member quota, verification against the ledger at invitation time, exclusion of the administrator account, that a refused request and a request signed for another Region change nothing, and that a repeated CreateGraph or invitation keeps stored members. It abstracts the HTTP wire, SQLite, pagination, tags and the console, which are exercised by native tests and SDK clients, and it uses a quota of one in place of 1,200. It is not a proof of the Go code."
+          "limits": "The finite model checks that members exist only under a behavior graph, the member quota, verification against the ledger at invitation time, exclusion of the administrator account, that a denied request, a request whose storage fails and a request signed for another Region change nothing, and that a repeated CreateGraph or invitation keeps stored members. It abstracts the HTTP wire, SQLite, pagination, tags and the console, which are exercised by native tests and SDK clients, and it uses a quota of one in place of 1,200. It is not a proof of the Go code."
         }
       ]
     },
@@ -1737,18 +1743,19 @@
             "QuotaHeld",
             "InvitedIsInLedger",
             "AdministratorIsNoMember",
-            "RefusedFrame",
+            "DeniedFrame",
+            "StorageFailureFrame",
             "RegionFrame",
             "RepeatedCreateFrame",
             "KeptMember"
           ],
-          "limits": "The finite model checks that members exist only under a behavior graph, the member quota, verification against the ledger at invitation time, exclusion of the administrator account, that a refused request and a request signed for another Region change nothing, and that a repeated CreateGraph or invitation keeps stored members. It abstracts the HTTP wire, SQLite, pagination, tags and the console, which are exercised by native tests and SDK clients, and it uses a quota of one in place of 1,200. It is not a proof of the Go code."
+          "limits": "The finite model checks that members exist only under a behavior graph, the member quota, verification against the ledger at invitation time, exclusion of the administrator account, that a denied request, a request whose storage fails and a request signed for another Region change nothing, and that a repeated CreateGraph or invitation keeps stored members. It abstracts the HTTP wire, SQLite, pagination, tags and the console, which are exercised by native tests and SDK clients, and it uses a quota of one in place of 1,200. It is not a proof of the Go code."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/services_security.go",
-      "sha256": "3cf1e522876d06707fb4a33cecaa6704cbbac0a706ad09d6d1caaec5445374d5",
+      "sha256": "f6bc7efb8b19e44d7d2bb82bc42be438f68292a1a686781e51d10f46be779d69",
       "disposition": "modeled",
       "reason": "Amazon Detective (#258): Binds the Detective member operations and the idempotent CreateGraph and rewrites the Detective Bounds; the other specifications in the file are unchanged.",
       "models": [
@@ -1859,12 +1866,13 @@
             "QuotaHeld",
             "InvitedIsInLedger",
             "AdministratorIsNoMember",
-            "RefusedFrame",
+            "DeniedFrame",
+            "StorageFailureFrame",
             "RegionFrame",
             "RepeatedCreateFrame",
             "KeptMember"
           ],
-          "limits": "The finite model checks that members exist only under a behavior graph, the member quota, verification against the ledger at invitation time, exclusion of the administrator account, that a refused request and a request signed for another Region change nothing, and that a repeated CreateGraph or invitation keeps stored members. It abstracts the HTTP wire, SQLite, pagination, tags and the console, which are exercised by native tests and SDK clients, and it uses a quota of one in place of 1,200. It is not a proof of the Go code."
+          "limits": "The finite model checks that members exist only under a behavior graph, the member quota, verification against the ledger at invitation time, exclusion of the administrator account, that a denied request, a request whose storage fails and a request signed for another Region change nothing, and that a repeated CreateGraph or invitation keeps stored members. It abstracts the HTTP wire, SQLite, pagination, tags and the console, which are exercised by native tests and SDK clients, and it uses a quota of one in place of 1,200. It is not a proof of the Go code."
         }
       ]
     },
@@ -1911,18 +1919,19 @@
             "QuotaHeld",
             "InvitedIsInLedger",
             "AdministratorIsNoMember",
-            "RefusedFrame",
+            "DeniedFrame",
+            "StorageFailureFrame",
             "RegionFrame",
             "RepeatedCreateFrame",
             "KeptMember"
           ],
-          "limits": "The finite model checks that members exist only under a behavior graph, the member quota, verification against the ledger at invitation time, exclusion of the administrator account, that a refused request and a request signed for another Region change nothing, and that a repeated CreateGraph or invitation keeps stored members. It abstracts the HTTP wire, SQLite, pagination, tags and the console, which are exercised by native tests and SDK clients, and it uses a quota of one in place of 1,200. It is not a proof of the Go code."
+          "limits": "The finite model checks that members exist only under a behavior graph, the member quota, verification against the ledger at invitation time, exclusion of the administrator account, that a denied request, a request whose storage fails and a request signed for another Region change nothing, and that a repeated CreateGraph or invitation keeps stored members. It abstracts the HTTP wire, SQLite, pagination, tags and the console, which are exercised by native tests and SDK clients, and it uses a quota of one in place of 1,200. It is not a proof of the Go code."
         }
       ]
     },
     {
       "path": "internal/server/apidocs/catalog/detective.json",
-      "sha256": "4dd43e1d13f17ec2a99adc1f294c1e28e83ae064d4ce83d82908e49947d14187",
+      "sha256": "94a733652e1d469284acbab47b9849a195a5a26354ff37aa2151b3bdb873cdb0",
       "disposition": "presentation",
       "reason": "Amazon Detective (#258): Regenerated local API reference for the bound Detective operations.",
       "models": []
@@ -2190,7 +2199,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "f2f7bcc5f8c4ed4be3d4888122e4018e0e65a4c4c44f0227571ea2673d2b267f",
+      "sha256": "bdc51f940a1474403a2ae1d74de6c2b5d06916c211b6b8404360a128231f7dcb",
       "disposition": "modeled",
       "reason": "Amazon Detective (#258): Rebuilt console bundle with the Detective member panel.",
       "models": [
@@ -3459,7 +3468,7 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "261bd53bba1e8179e7e87bddcd355b3b935f1c96135a1b3aa744839d61538a05",
+      "sha256": "747d1a924d22734ae871d554a39a95f6ace628e35c0f109cc510ebd38dfa51c9",
       "disposition": "formal-infrastructure",
       "reason": "Amazon Detective (#258): Appends the DetectiveMembership base invariants, required mutants and source scope; nothing else changes.",
       "models": []
@@ -3485,12 +3494,13 @@
             "QuotaHeld",
             "InvitedIsInLedger",
             "AdministratorIsNoMember",
-            "RefusedFrame",
+            "DeniedFrame",
+            "StorageFailureFrame",
             "RegionFrame",
             "RepeatedCreateFrame",
             "KeptMember"
           ],
-          "limits": "The finite model checks that members exist only under a behavior graph, the member quota, verification against the ledger at invitation time, exclusion of the administrator account, that a refused request and a request signed for another Region change nothing, and that a repeated CreateGraph or invitation keeps stored members. It abstracts the HTTP wire, SQLite, pagination, tags and the console, which are exercised by native tests and SDK clients, and it uses a quota of one in place of 1,200. It is not a proof of the Go code."
+          "limits": "The finite model checks that members exist only under a behavior graph, the member quota, verification against the ledger at invitation time, exclusion of the administrator account, that a denied request, a request whose storage fails and a request signed for another Region change nothing, and that a repeated CreateGraph or invitation keeps stored members. It abstracts the HTTP wire, SQLite, pagination, tags and the console, which are exercised by native tests and SDK clients, and it uses a quota of one in place of 1,200. It is not a proof of the Go code."
         }
       ]
     },
@@ -3508,18 +3518,19 @@
             "QuotaHeld",
             "InvitedIsInLedger",
             "AdministratorIsNoMember",
-            "RefusedFrame",
+            "DeniedFrame",
+            "StorageFailureFrame",
             "RegionFrame",
             "RepeatedCreateFrame",
             "KeptMember"
           ],
-          "limits": "The finite model checks that members exist only under a behavior graph, the member quota, verification against the ledger at invitation time, exclusion of the administrator account, that a refused request and a request signed for another Region change nothing, and that a repeated CreateGraph or invitation keeps stored members. It abstracts the HTTP wire, SQLite, pagination, tags and the console, which are exercised by native tests and SDK clients, and it uses a quota of one in place of 1,200. It is not a proof of the Go code."
+          "limits": "The finite model checks that members exist only under a behavior graph, the member quota, verification against the ledger at invitation time, exclusion of the administrator account, that a denied request, a request whose storage fails and a request signed for another Region change nothing, and that a repeated CreateGraph or invitation keeps stored members. It abstracts the HTTP wire, SQLite, pagination, tags and the console, which are exercised by native tests and SDK clients, and it uses a quota of one in place of 1,200. It is not a proof of the Go code."
         }
       ]
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "134bc49019e6f69bf8647ac7835c67a539e01ec4ca8fc0dcd4aa5fe38478f5c2",
+      "sha256": "e7dbc34a0a496ac8b9907001115164bd42fe07e7d9bf539a8380fefc64019747",
       "disposition": "modeled",
       "reason": "Amazon Detective (#258): Regenerated bundle digests for the Detective member panel.",
       "models": [
@@ -4059,7 +4070,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "d58349d97cd433bb906615be2b05176ee94cecb92323659c5d82b8fe77942e50",
+      "sha256": "0437a93895c3b68179df3e3b3f8a0866f9e5eeb8988dd6a7009ce6d0ac409304",
       "disposition": "modeled",
       "reason": "Amazon Detective (#258): Regenerated bundle inputs for the Detective member panel.",
       "models": [
@@ -5232,14 +5243,14 @@
     },
     {
       "path": "tools/console/src/detective-members.mjs",
-      "sha256": "72126c33216002e9e401cecae6a5c8dbbad0a2ffae1e0c0dba0be6c219863101",
+      "sha256": "a34459afdd419d2cc4e60963f0bacdb981d6c0835a598373836d5c11b7e5cb45",
       "disposition": "presentation",
       "reason": "Amazon Detective (#258): Request store and pure helpers of the Detective member panel.",
       "models": []
     },
     {
       "path": "tools/console/test/detective-members.test.mjs",
-      "sha256": "29c9d4f83dd0fd5a50f87315893693176c52472b477c15e1547ef4e8ce1bdff2",
+      "sha256": "b8b462d70b99bee682e332f0aa226a45068ce3e804360daec0d53ae81621d7dd",
       "disposition": "presentation",
       "reason": "Amazon Detective (#258): Unit tests of the Detective member panel store: paging, stale answers and separate error states.",
       "models": []
