@@ -11,6 +11,8 @@ import LicenseAssociations from './license-associations.jsx';
 import ArtifactDocuments from './artifact-documents.jsx';
 import B2BIJobs from './b2bi-jobs.jsx';
 import DataSyncTransfers from './datasync-transfers.jsx';
+import MacieJobs from './macie-jobs.jsx';
+import {maciePanel} from './macie-jobs.mjs';
 import SavingsPlans from './savings-plans.jsx';
 import ManagedPrometheus from './amp-workspace.jsx';
 import BackupRecovery from './backup-recovery.jsx';
@@ -968,6 +970,7 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
    {service.model==='managedblockchain' && fabricOperations.every(op=>service.operations.includes(op)) && <ManagedBlockchainFabric key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='dlm' && <DlmSchedules key={region} region={region} request={request}/>}
    {service.model==='autoscaling' && autoScalingGroupOperations.every(op=>service.operations.includes(op)) && <AutoScalingGroups key={region} region={region} request={request}/>}
+   {maciePanel(service) && <MacieJobs key={region} region={region} request={request} t={t}/>}
    {service.model==='glue' && ['StartJobRun','GetJobRun','GetJobRuns'].every(op=>service.operations.includes(op)) && <GlueJobRuns key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='license-manager' && ['UpdateLicenseSpecificationsForResource','ListAssociationsForLicenseConfiguration','ListUsageForLicenseConfiguration','ListLicenseSpecificationsForResource'].every(op=>service.operations.includes(op)) &&
     <LicenseAssociations key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}

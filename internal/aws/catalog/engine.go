@@ -30,6 +30,10 @@ type Config struct {
 	// transformer job inside the job's transaction.
 	B2BI B2BIObjects
 
+	// Macie reads the native S3 store for Amazon Macie classification jobs
+	// and the bucket inventory.
+	Macie MacieObjects
+
 	Organizations func(context.Context, string, string, string, map[string]any) (map[string]any, string, error)
 
 	CloudControl func(context.Context, string, string, string, map[string]any) (map[string]any, string, error)
@@ -121,11 +125,14 @@ type binding struct {
 
 // Engine serves every reviewed catalog service from one provider database.
 type Engine struct {
-	cfg       Config
-	store     *store
-	bindings  []*binding
-	byTarget  map[string]*binding
-	bySigning map[string][]*binding
+	// macieAnalyzed, when set by a test, runs between the analysis of a Macie
+	// classification job and the transaction that stores it.
+	macieAnalyzed func()
+	cfg           Config
+	store         *store
+	bindings      []*binding
+	byTarget      map[string]*binding
+	bySigning     map[string][]*binding
 	// byQuery maps the signing name of each Query protocol service.
 	byQuery          map[string]*binding
 	quotaHistoryKey  [32]byte
@@ -338,6 +345,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == "resiliencehub" {
 			if _, err := db.Exec(rhSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == "macie2" {
+			if _, err := db.Exec(macieSchema); err != nil {
 				return nil, err
 			}
 		}
