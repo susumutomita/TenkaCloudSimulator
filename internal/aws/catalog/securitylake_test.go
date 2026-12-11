@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http/httptest"
 	"net/url"
@@ -443,7 +444,7 @@ func TestSecurityLakeAuthorizationFollowsTheServiceReference(t *testing.T) {
 		{"CreateDataLake tagged", "POST", "/v1/datalake", tagged(slLakeInput(slEast)),
 			[]string{"securitylake:CreateDataLake " + slLakeEast, "iam:PassRole " + slRole, "securitylake:TagResource " + slLakeEast}},
 		{"UpdateDataLake", "PUT", "/v1/datalake", map[string]any{"configurations": []any{map[string]any{"region": slEast, "replicationConfiguration": map[string]any{"roleArn": slRepRole}}}, "metaStoreManagerRoleArn": slRole},
-			[]string{"securitylake:UpdateDataLake " + slLakeEast, "iam:PassRole " + slRepRole}},
+			[]string{"securitylake:UpdateDataLake " + slLakeEast, "iam:PassRole " + slRole, "iam:PassRole " + slRepRole}},
 		{"DeleteDataLake", "POST", "/v1/datalake/delete", map[string]any{"regions": []any{slEast}}, []string{"securitylake:DeleteDataLake " + slLakeEast}},
 		{"ListDataLakes", "GET", "/v1/datalakes", nil, []string{"securitylake:ListDataLakes *"}},
 		{"CreateAwsLogSource", "POST", "/v1/datalake/logsources/aws", map[string]any{"sources": []any{map[string]any{"sourceName": "S3_DATA", "regions": []any{slEast}}}}, []string{"securitylake:CreateAwsLogSource " + slLakeEast}},
@@ -815,5 +816,124 @@ func TestSecurityLakeOperationsAreAtomicUnderStorageFaults(t *testing.T) {
 			}
 		}
 		t.Run(name, func(t *testing.T) { sweepFaultsMode(t, faultAtomic, setup) })
+	}
+}
+
+func TestSecurityLakeTagsFollowTheUserGuide(t *testing.T) {
+	h := slHarness(t)
+	h.slLake(slEast)
+	sub := h.slSubscriber("reader")
+	subPath := "/v1/tags/" + url.PathEscape("arn:aws:securitylake:us-east-1:000000000000:subscriber/"+sub)
+	lakePath := "/v1/tags/" + url.PathEscape(slLakeEast)
+	tag := func(key, value string) []any { return []any{map[string]any{"key": key, "value": value}} }
+	withTags := func(in map[string]any, tags []any) map[string]any {
+		in["tags"] = tags
+		return in
+	}
+	// The aws: prefix is reserved in keys and values, and only letters,
+	// numbers, spaces and _ . : / = + - @ are allowed.
+	for _, tags := range [][]any{tag("aws:x", "v"), tag("AWS:x", "v"), tag("k", "aws:v"), tag("a*b", "v"), tag("k", "v#"), tag("k", "v!")} {
+		before := slDump(t, h)
+		expect(t, h.sl("PUT", "/v1/datalake", withTags(slLakeInput(slEast), tags)), 400, "BadRequestException")
+		expect(t, h.sl("POST", "/v1/datalake", withTags(slLakeInput(slEast), tags)), 400, "BadRequestException")
+		expect(t, h.sl("POST", "/v1/subscribers", withTags(slSubscriberInput("tagged"), tags)), 400, "BadRequestException")
+		expect(t, h.sl("POST", lakePath, map[string]any{"tags": tags}), 400, "BadRequestException")
+		expect(t, h.sl("POST", subPath, map[string]any{"tags": tags}), 400, "BadRequestException")
+		if after := slDump(t, h); after != before {
+			t.Fatalf("refused tags %v changed state", tags)
+		}
+	}
+	expect(t, h.sl("POST", subPath, map[string]any{"tags": tag("Team Säkerhet_1.2:/=+-@", "a ws:ok 東京")}), 200, "")
+	r := h.sl("GET", subPath, nil)
+	expect(t, r, 200, "")
+	if got := r.body["tags"]; !reflect.DeepEqual(got, tag("Team Säkerhet_1.2:/=+-@", "a ws:ok 東京")) {
+		t.Fatalf("tags = %v", got)
+	}
+}
+
+func TestSecurityLakeCreateSubscriberChecksTagResource(t *testing.T) {
+	h := slHarness(t)
+	h.slLake(slEast)
+	tagged := slSubscriberInput("tagged")
+	tagged["tags"] = []any{map[string]any{"key": "k", "value": "v"}}
+	var calls []string
+	h.engine.cfg.Authorize = func(_ context.Context, _, action, resource string) (string, error) {
+		calls = append(calls, action+" "+resource)
+		if action == "securitylake:TagResource" {
+			return "explicit-deny", nil
+		}
+		return "allowed", nil
+	}
+	before := slDump(t, h)
+	expect(t, h.sl("POST", "/v1/subscribers", tagged), 403, "AccessDeniedException")
+	if after := slDump(t, h); after != before {
+		t.Fatal("a subscriber refused TagResource changed state")
+	}
+	if len(calls) != 2 || calls[0] != "securitylake:CreateSubscriber *" ||
+		!strings.HasPrefix(calls[1], "securitylake:TagResource arn:aws:securitylake:us-east-1:000000000000:subscriber/") {
+		t.Fatalf("checks = %v", calls)
+	}
+	// Without tags no TagResource check happens and the create succeeds.
+	calls = nil
+	expect(t, h.sl("POST", "/v1/subscribers", slSubscriberInput("plain")), 200, "")
+	if !reflect.DeepEqual(calls, []string{"securitylake:CreateSubscriber *"}) {
+		t.Fatalf("checks = %v", calls)
+	}
+}
+
+func TestSecurityLakeRefusesUnservedRegionsAndTooManySources(t *testing.T) {
+	h := slHarness(t)
+	h.slLake(slEast)
+	sub := h.slSubscriber("reader")
+	before := slDump(t, h)
+	expect(t, h.slAwsSource("ROUTE53", "", "ap-south-2"), 400, "BadRequestException")
+	var sources []any
+	for i := range slSubscriberSourceQuota + 1 {
+		sources = append(sources, slCustom(fmt.Sprintf("app%d", i)))
+	}
+	expect(t, h.sl("PUT", "/v1/subscribers/"+sub, map[string]any{"sources": sources}), 400, "BadRequestException")
+	if after := slDump(t, h); after != before {
+		t.Fatal("a refused call changed state")
+	}
+}
+
+// The internal failure paths below cannot be reached over the wire; they are
+// exercised directly so a regression in them is still seen.
+func TestSecurityLakeInternalFailures(t *testing.T) {
+	h := slHarness(t)
+	if err := slCheckText(map[string]any{"bad\x01key": "v"}); err == nil {
+		t.Fatal("a control character in a map key was accepted")
+	}
+	var b *binding
+	for _, candidate := range h.engine.bindings {
+		if candidate.spec.Model == "securitylake" {
+			b = candidate
+		}
+	}
+	official := b.model.Operations["GetSubscriber"]
+	ctx, cancel := context.WithCancel(context.Background())
+	q := &request{e: h.engine, b: b, official: official, ctx: ctx}
+	// The request ends while the write runs: nothing is committed.
+	err := q.slTx(func(tx *sql.Tx) error {
+		if _, err := tx.Exec("INSERT INTO aws_securitylake_lakes(region,document,tags,created,updated) VALUES('x','{}','{}','','')"); err != nil {
+			return err
+		}
+		cancel()
+		return nil
+	})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("slTx after cancel = %v", err)
+	}
+	var count int
+	if err := h.db.QueryRow("SELECT count(*) FROM aws_securitylake_lakes").Scan(&count); err != nil || count != 0 {
+		t.Fatalf("lakes = %d, %v", count, err)
+	}
+	// An ended request starts no transaction.
+	if err := q.slTx(func(*sql.Tx) error { t.Fatal("change ran"); return nil }); err == nil {
+		t.Fatal("slTx on an ended request succeeded")
+	}
+	q.ctx = context.Background()
+	if _, err := q.slOutput(map[string]any{"subscriber": make(chan int)}); err == nil {
+		t.Fatal("an unencodable output was accepted")
 	}
 }

@@ -84,7 +84,7 @@ func (q *request) slWriteLakes() (map[string]any, error) {
 		}
 	}
 	roles := []string{}
-	if role := slString(q.input["metaStoreManagerRoleArn"]); create && role != "" {
+	if role := slString(q.input["metaStoreManagerRoleArn"]); role != "" {
 		roles = append(roles, role)
 	}
 	for _, config := range configs {

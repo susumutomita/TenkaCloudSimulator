@@ -5,11 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
 	"time"
-	"unicode/utf8"
 )
 
 // Amazon Security Lake keeps its data lake configuration, log sources and
@@ -88,12 +88,10 @@ func slBad(format string, args ...any) error {
 
 // slCheckText refuses control characters in every string of the input. SQLite
 // stops some text functions at U+0000, and no documented member needs them.
+// The JSON decoder already replaced any invalid UTF-8.
 func slCheckText(value any) error {
 	switch v := value.(type) {
 	case string:
-		if !utf8.ValidString(v) {
-			return slBad("Text members must be valid UTF-8.")
-		}
 		for _, r := range v {
 			if r < 0x20 || r == 0x7f {
 				return slBad("Text members must not contain control characters.")
@@ -136,16 +134,29 @@ func slObject(v any) map[string]any {
 	return object
 }
 
-// slTagMap reads the official tag list, refusing a key given twice.
+// slTagText holds the characters the Security Lake User Guide allows in tag
+// keys and values: letters, numbers, spaces and _ . : / = + - @.
+var slTagText = regexp.MustCompile(`^[\p{L}\p{Z}\p{N}_.:/=+\-@]*$`)
+
+// slTagMap reads the official tag list, refusing a key given twice, the
+// reserved aws: prefix and characters the User Guide does not allow.
 func slTagMap(v any) (map[string]string, error) {
 	tags := map[string]string{}
 	for _, item := range slList(v) {
 		tag := slObject(item)
-		key := slString(tag["key"])
+		key, value := slString(tag["key"]), slString(tag["value"])
+		for _, text := range []string{key, value} {
+			if strings.HasPrefix(strings.ToLower(text), "aws:") {
+				return nil, slBad("The aws: prefix is reserved for use by AWS and cannot start a tag key or value.")
+			}
+			if !slTagText.MatchString(text) {
+				return nil, slBad("Tag keys and values may contain only letters, numbers, spaces and _ . : / = + - @.")
+			}
+		}
 		if _, repeated := tags[key]; repeated {
 			return nil, slBad("The tag key %q is given more than once.", key)
 		}
-		tags[key] = slString(tag["value"])
+		tags[key] = value
 	}
 	return tags, nil
 }
