@@ -420,9 +420,8 @@ func TestCodeGuruProfilerGroups(t *testing.T) {
 		t.Fatalf("tags %v", tags)
 	}
 
-	// Agents, profiles, findings, notifications and permissions are unbound.
-	for _, c := range [][2]string{{"POST", "/profilingGroups/svc/agentProfile"}, {"POST", "/profilingGroups/svc/configureAgent"}, {"GET", "/profilingGroups/svc/profile"},
-		{"GET", "/internal/profilingGroups/svc/recommendations"}, {"POST", "/profilingGroups/svc/notificationConfiguration"}, {"GET", "/profilingGroups/svc/policy"},
+	// Findings, notifications and permissions are unbound.
+	for _, c := range [][2]string{{"GET", "/internal/profilingGroups/svc/recommendations"}, {"POST", "/profilingGroups/svc/notificationConfiguration"}, {"GET", "/profilingGroups/svc/policy"},
 		{"PUT", "/profilingGroups/svc/policy/agentPermission"}} {
 		expect(t, h.rest("codeguruprofiler", c[0], c[1], map[string]any{}), 501, "UnknownOperationException")
 	}

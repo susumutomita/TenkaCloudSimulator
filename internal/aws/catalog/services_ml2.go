@@ -304,14 +304,15 @@ func personalizeDataset(input map[string]any) error {
 	return nil
 }
 
-// codeGuruProfiler serves profiling groups. No agent configuration, profile
-// or finding is produced.
+// codeGuruProfiler serves profiling groups and the agent data path: agents
+// read their configuration, post JSON profiles, and callers list and read the
+// UTC-aligned aggregated profiles built from them. No finding is produced.
 var codeGuruProfiler = &Service{
 	Model: "codeguruprofiler", Title: "Amazon CodeGuru Profiler", IAMPrefix: "codeguru-profiler", Issues: []int{165},
 	Resources: []*Resource{
 		{Kind: "profilingGroup", Shape: "ProfilingGroupDescription", ID: "name",
 			ARN:       "arn:{partition}:codeguru-profiler:{region}:{account}:profilingGroup/{name}",
-			ARNMember: "arn", NameMember: "name", Unique: true, Limit: 100,
+			ARNMember: "arn", NameMember: "name", Unique: true, Limit: 500,
 			Aliases:  map[string]string{"profilingGroupName": "name"},
 			Generate: map[string]any{"computePlatform": "Default", "createdAt": "$now", "updatedAt": "$now"}},
 	},
@@ -322,15 +323,24 @@ var codeGuruProfiler = &Service{
 		{Name: "UpdateProfilingGroup", Kind: Update, Resource: "profilingGroup", Lookup: "profilingGroupName",
 			Fields: []string{"agentOrchestrationConfig"}, Touch: []string{"updatedAt"}},
 		{Name: "DeleteProfilingGroup", Kind: Delete, Resource: "profilingGroup", Lookup: "profilingGroupName"},
+		{Name: "ConfigureAgent", Kind: Native, Handle: cgpConfigureAgent},
+		{Name: "PostAgentProfile", Kind: Native, Handle: cgpPostAgentProfile},
+		{Name: "ListProfileTimes", Kind: Native, Handle: cgpListProfileTimes},
+		{Name: "GetProfile", Kind: Native, Handle: cgpGetProfile},
 		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn"},
 		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn"},
 	},
 	Bounds: []string{
-		"Profiling groups are stored configuration records: no agent ever connects, so ConfigureAgent, PostAgentProfile, GetProfile, ListProfileTimes, BatchGetFrameMetricData, GetRecommendations, ListFindingsReports, GetFindingsReportAccountSummary and SubmitFeedback return UnknownOperationException with HTTP 501, and a group never reports a profilingStatus. The agent orchestration setting is stored without any agent reading it.",
-		"Notification channels (AddNotificationChannels, GetNotificationConfiguration, RemoveNotificationChannel) and resource-based permissions (PutPermission, GetPolicy, RemovePermission) are not implemented: they are stored beside the group with revision tokens the engine does not model, so those operations return UnknownOperationException with HTTP 501.",
-		"ListProfilingGroups returns both profilingGroupNames and profilingGroups in every response, whatever includeDescription says, where AWS returns only the one that matches it. The compute platform defaults to Default, the agent orchestration setting is absent unless supplied, and the local limit is 100 profiling groups per Region.",
-		"Tags apply to profiling groups by ARN (arn:aws:codeguru-profiler:region:account:profilingGroup/name). CodeGuru Reviewer and CodeGuru Security are separate services and are not served.",
+		"ConfigureAgent answers shouldProfile from the group's agentOrchestrationConfig.profilingEnabled (true when it was never set) and periodInSeconds 300, a simulator choice; it returns no agentParameters. It records profilingStatus.latestAgentOrchestratedAt. fleetInstanceId and metadata are validated against the official model and not stored, because no served operation reads them.",
+		"PostAgentProfile reads the JSON agent profile format of the AWS CodeGuru Profiler Python agent (start, end, callgraph, agentMetadata, debugInfo; call-graph nodes with counts, file, line and children). It refuses Content-Type application/x-amzn-ion, gzip bodies, unknown members, control characters and non-integer counts with ValidationException. agentMetadata and debugInfo are accepted and not aggregated. The profile is merged into one stored aggregate for the UTC-aligned five-minute bucket of the time it is received (not the start and end it reports), and profilingStatus.latestAgentProfileReportedAt is recorded; latestAggregatedProfile is never reported. A profileToken seen in the last 24 hours with the same body is accepted without storing the profile again, and with a different body is refused with ValidationException.",
+		"Simulator limits, not AWS quotas: a posted profile has at most 5,000 call-graph nodes and 1,000 levels and fits the 256 KiB catalog request bound; one five-minute aggregate has at most 20,000 nodes; stored aggregates use at most 64 MiB per team; a group keeps at most 10,000 profile tokens from the last 24 hours. Each refusal is a ValidationException that stores nothing.",
+		"Hourly and daily aggregates are computed from the stored five-minute aggregates on read. The retention documented in the GetProfile API reference (5 minutes: 15 days, 1 hour: 60 days, 1 day: 3 years) is evaluated against the engine clock on every read; five-minute aggregates older than the daily retention are deleted on the group's next PostAgentProfile.",
+		"ListProfileTimes lists, for the requested period, the start of every retained aggregate that starts at or after startTime and before endTime, in TimestampDescending order unless orderBy is TimestampAscending. Without maxResults every match is returned; with it, an opaque nextToken bound to the request and caller pages through the rest.",
+		"GetProfile needs Accept: application/json and returns the aggregate as JSON with start, end (epoch milliseconds of the first and last aggregate used) and callgraph, in the format the agent posts; this output format is the simulator's, and Amazon Ion is refused with ValidationException. The range comes from 1 or 2 of startTime, endTime and period (period alone ends now; an ISO 8601 duration of weeks, days, hours, minutes and seconds) and is at most 7 days. Each five-minute aggregate is added once, through the finest period whose aggregate is still retained and lies wholly inside the range; counts are summed per type, file and line come from the first profile that reported the frame, and frames deeper than maxDepth are dropped with their counts. A range with no retained aggregate returns an empty callgraph with the requested start and end, a simulator choice.",
+		"Recommendations, anomalies and findings are not computed: GetRecommendations, ListFindingsReports, GetFindingsReportAccountSummary, BatchGetFrameMetricData and SubmitFeedback return UnknownOperationException with HTTP 501. Notification channels (AddNotificationChannels, GetNotificationConfiguration, RemoveNotificationChannel) and resource-based permissions (PutPermission, GetPolicy, RemovePermission) are not implemented and return UnknownOperationException with HTTP 501.",
+		"ListProfilingGroups returns both profilingGroupNames and profilingGroups in every response, whatever includeDescription says, where AWS returns only the one that matches it. The compute platform defaults to Default and the agent orchestration setting is absent unless supplied. A Region holds at most 500 profiling groups, the default quota on the CodeGuru Profiler endpoints and quotas page; the 501st CreateProfilingGroup is refused with ServiceQuotaExceededException. Deleting a group deletes its aggregates and profile tokens.",
+		"Tags apply to profiling groups by ARN (arn:aws:codeguru-profiler:region:account:profilingGroup/name). CodeGuru Reviewer (no new repository associations since November 7, 2025) and CodeGuru Security (discontinued on November 20, 2025) are not served.",
 	},
 }
 

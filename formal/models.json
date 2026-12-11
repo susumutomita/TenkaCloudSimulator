@@ -55098,6 +55098,136 @@
           "expect_invariant": "PassRoleRequired"
         }
       ]
+    },
+    {
+      "id": "CodeGuruProfilerAggregates",
+      "model": "formal/CodeGuruProfilerAggregates.tla",
+      "config": "formal/CodeGuruProfilerAggregates.cfg",
+      "bounds": "Two Regions with one profiling group name, two five-minute buckets with at most two profiles each, one profile token with expiry, three authorization decisions, valid and invalid posts, group delete and recreate, and a five-step clock across both buckets' retention.",
+      "properties": [
+        "TypeOK",
+        "RefusedPostFrame",
+        "TokenOnce",
+        "DeleteCascade",
+        "PeerFrame",
+        "RetainedRead",
+        "DeniedRead"
+      ],
+      "limits": "The finite model checks that refused posts change nothing, that a profile token stores a profile at most once while it is held, that deleting a group removes its aggregates and token, that a post in one Region leaves the other unchanged, and that reads sum only retained aggregates and disclose nothing when denied. It abstracts call-graph merging, the three aggregation periods, the HTTP wire, SQLite and the console, which are exercised by the Go tests in internal/aws/catalog/codeguruprofiler_profiles_test.go and the boto3 script test/e2e/codeguruprofiler_agent.py.",
+      "source_scope": [
+        "internal/aws/catalog/codeguruprofiler_profiles.go",
+        "internal/aws/catalog/codeguruprofiler_profiles_test.go",
+        "internal/aws/catalog/services_ml2.go",
+        "internal/aws/catalog/services_ml2_test.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/codeguruprofiler.json",
+        "test/e2e/catalog_fixtures/codeguruprofiler.json",
+        "test/e2e/codeguruprofiler_agent.py",
+        "formal/CodeGuruProfilerAggregates.tla",
+        "formal/CodeGuruProfilerAggregates.cfg"
+      ],
+      "mutants": [
+        {
+          "id": "ClockPastBound",
+          "edits": [
+            {
+              "old": "Tick == /\\ now < 4",
+              "new": "Tick == /\\ now < 5",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        },
+        {
+          "id": "IgnoreDeny",
+          "edits": [
+            {
+              "old": "LET ok == decision = \"allow\"",
+              "new": "LET ok == decision # \"deny\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedPostFrame"
+        },
+        {
+          "id": "CommitInvalidPost",
+          "edits": [
+            {
+              "old": "LET ok == decision = \"allow\" /\\ valid",
+              "new": "LET ok == decision = \"allow\" /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedPostFrame"
+        },
+        {
+          "id": "PostWithoutGroup",
+          "edits": [
+            {
+              "old": "LET ok == decision = \"allow\" /\\ valid /\\ exists[r]",
+              "new": "LET ok == decision = \"allow\" /\\ valid /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedPostFrame"
+        },
+        {
+          "id": "IgnoreProfileToken",
+          "edits": [
+            {
+              "old": "dup == withToken /\\ tok[r]",
+              "new": "dup == FALSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TokenOnce"
+        },
+        {
+          "id": "KeepAggregatesOnDelete",
+          "edits": [
+            {
+              "old": "/\\ agg' = [agg EXCEPT ![r] = Zero]",
+              "new": "/\\ agg' = agg",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeleteCascade"
+        },
+        {
+          "id": "WriteToPeerRegion",
+          "edits": [
+            {
+              "old": "IF write THEN [agg EXCEPT ![r][b] = @ + 1] ELSE agg",
+              "new": "IF write THEN [s \\in Regions |-> IF s = r \\/ (exists[s] /\\ agg[s][b] < Max) THEN [agg[s] EXCEPT ![b] = @ + 1] ELSE agg[s]] ELSE agg",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PeerFrame"
+        },
+        {
+          "id": "ReadExpiredAggregates",
+          "edits": [
+            {
+              "old": "(IF now < 2 THEN agg[r][0] ELSE 0)",
+              "new": "agg[r][0]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RetainedRead"
+        },
+        {
+          "id": "LeakDeniedRead",
+          "edits": [
+            {
+              "old": "ELSE Max * 3\n",
+              "new": "ELSE agg[r][0] + agg[r][1]\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedRead"
+        }
+      ]
     }
   ]
 }
