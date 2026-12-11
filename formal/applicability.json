@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "base_sha": "422b988b89cdead8e0c1ba1e90b615486a0ace0f",
+  "base_sha": "93cc32aa1797fdad240f7648053fab5a9efe9f81",
   "changes": [
     {
       "path": "docs/aws-imagebuilder.md",
@@ -11,14 +11,14 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "20946eff5f6eba7da59a36d67bfc8514dc8e804a304a4260d88dfc77d83f9c01",
+      "sha256": "fc46b58c2bc3fe014c8685c58469ee61f0cb5194d9476974f31085a4dc24756c",
       "disposition": "formal-infrastructure",
       "reason": "#106: Adds test/e2e/imagebuilder_teams.py to the ImageBuilderLifecycle source scope; the model, properties, limits and mutants are unchanged.",
       "models": []
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "ce342285d755fd185194d9c95161a6e42cac58c5032f1b4c6c31f9b93e22fb02",
+      "sha256": "aaa2970e3a7b73325a5a846df713835d8336ad8a8d1929b1c2921173e55efa5d",
       "disposition": "formal-infrastructure",
       "reason": "#106: Adds test/e2e/imagebuilder_teams.py to the required ImageBuilderLifecycle source scope, matching the registry.",
       "models": []
