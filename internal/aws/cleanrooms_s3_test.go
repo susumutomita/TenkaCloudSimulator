@@ -258,3 +258,65 @@ func TestCleanRoomsBridgeRefusalsCarryDocumentedCodes(t *testing.T) {
 		t.Fatalf("an unknown operation is a fault, not a query failure: %v", err)
 	}
 }
+
+// The result is written with the membership's result role: a role without
+// s3:PutObject on the result key fails the query and writes nothing, even
+// though the caller itself may write there.
+func TestCleanRoomsBridgeResultRoleNeedsPutObject(t *testing.T) {
+	st := newCRStack(t)
+	st.put = true
+	st.role("reader", crReaderTrust, crReaderPolicy)
+	st.role("writer", crReaderTrust, `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"s3:PutObject","Resource":"arn:aws:s3:::versions-test/elsewhere/*"}]}`)
+	membership := st.setup("arn:aws:iam::000000000000:role/writer")
+	pq := st.query(membership)
+	failure, _ := pq["error"].(map[string]any)
+	if pq["status"] != "FAILED" || failure["code"] != "RESOURCE_ACCESS_DENIED" || !strings.Contains(failure["message"].(string), "role writer may not write") {
+		t.Fatalf("query %v", pq)
+	}
+	if _, err := st.s3.Get("versions-test", "results/"+pq["id"].(string)+"/result.csv", ""); err == nil {
+		t.Fatal("a result role without s3:PutObject wrote the result")
+	}
+}
+
+// A fault of the store is returned as it is, never as a query failure, so the
+// protected query request fails and records nothing.
+func TestCleanRoomsBridgeReportsStorageFaultsAsFaults(t *testing.T) {
+	role := "arn:aws:iam::000000000000:role/reader"
+	for name, tc := range map[string]struct {
+		table string
+		req   catalog.CleanRoomsS3Request
+	}{
+		"role read":    {"aws_iam_roles", catalog.CleanRoomsS3Request{Op: "table", Region: "us-east-1", Role: role, GlueTable: "arn:aws:glue:us-east-1:000000000000:table/sales/orders"}},
+		"policy read":  {"identity_policies", catalog.CleanRoomsS3Request{Op: "table", Region: "us-east-1", Role: role, GlueTable: "arn:aws:glue:us-east-1:000000000000:table/sales/orders"}},
+		"bucket read":  {"buckets", catalog.CleanRoomsS3Request{Op: "list", Region: "us-east-1", Role: role, Bucket: "versions-test", Key: "orders/", Max: 10}},
+		"object list":  {"objects", catalog.CleanRoomsS3Request{Op: "list", Region: "us-east-1", Role: role, Bucket: "versions-test", Key: "orders/", Max: 10}},
+		"object read":  {"objects", catalog.CleanRoomsS3Request{Op: "get", Region: "us-east-1", Role: role, Bucket: "versions-test", Key: "orders/a", Max: 10}},
+		"object write": {"objects", catalog.CleanRoomsS3Request{Op: "put", Region: "us-east-1", Bucket: "versions-test", Key: "out/result.csv", Data: []byte("r")}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			state, _ := s3TestState(t)
+			iam, err := NewIAMRoleStore(state.Database())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := iam.Create(t.Context(), "reader", crReaderTrust, "", 3600); err != nil {
+				t.Fatal(err)
+			}
+			if err := iam.PutPolicy(t.Context(), "reader", "access", crReaderPolicy); err != nil {
+				t.Fatal(err)
+			}
+			tx, err := state.Database().BeginTx(t.Context(), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer tx.Rollback()
+			if _, err := tx.Exec("ALTER TABLE " + tc.table + " RENAME TO " + tc.table + "_gone"); err != nil {
+				t.Fatal(err)
+			}
+			_, err = LocalCleanRoomsS3(t.Context(), tx, tc.req)
+			if err == nil || errors.As(err, new(*catalog.CleanRoomsS3Error)) {
+				t.Fatalf("a storage fault was reported as %v", err)
+			}
+		})
+	}
+}

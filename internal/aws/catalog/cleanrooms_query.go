@@ -55,7 +55,7 @@ func crStartQuery(q *request) (map[string]any, error) {
 	if strings.TrimSpace(text) == "" {
 		return nil, crInvalid("sqlParameters.queryString is required.")
 	}
-	requested, err := crResultConfiguration("resultConfiguration", q.input["resultConfiguration"], false)
+	requested, err := crResultConfiguration("resultConfiguration", q.input["resultConfiguration"])
 	if err != nil {
 		return nil, err
 	}
@@ -234,10 +234,8 @@ func (q *request) crRun(tx *sql.Tx, plan crPlan, resultRole string) error {
 		return crMalformed("No configured table association named %s exists in this membership.", plan.query.Table)
 	}
 	a := plan.association
+	// A configured table cannot be deleted while an association names it.
 	table, err := findBy(tx, crService, q.region, "configuredTable", "", crString(a.Document["configuredTableId"]), "id")
-	if errors.Is(err, sql.ErrNoRows) {
-		return crFail("RESOURCE_NOT_FOUND", "The configured table of association %s no longer exists.", a.Name)
-	}
 	if err != nil {
 		return err
 	}
@@ -279,12 +277,6 @@ func (q *request) crRun(tx *sql.Tx, plan crPlan, resultRole string) error {
 	src, err := crGlueSource(glueRow.Document)
 	if err != nil {
 		return err
-	}
-	allowed := crStrings(table.Document["allowedColumns"])
-	for _, column := range rule.columns() {
-		if !slices.Contains(allowed, column) {
-			return crFail("INVALID_RESOURCE", "Column %s of the analysis rule is no longer an allowed column.", column)
-		}
 	}
 	if plan.writeDenied != "" {
 		return crFail("RESOURCE_ACCESS_DENIED", "%s", plan.writeDenied)

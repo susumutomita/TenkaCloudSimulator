@@ -150,9 +150,9 @@ func (h *crHarness) ok(method, path string, input any) map[string]any {
 
 func crObj(v any) map[string]any { m, _ := v.(map[string]any); return m }
 
-// glueTable creates the Glue database and text table the configured table
-// references, with data under s3://data-bucket/orders/.
-func (h *crHarness) glueTable(columns ...string) {
+// crGlueOrders stores the Glue table sales.orders that configured tables in
+// these tests reference, with data under s3://data-bucket/orders/.
+func crGlueOrders(h *harness, columns ...string) {
 	h.t.Helper()
 	expect(h.t, h.json1("glue", "CreateDatabase", map[string]any{"DatabaseInput": map[string]any{"Name": "sales"}}), 200, "")
 	var cols []any
@@ -165,6 +165,8 @@ func (h *crHarness) glueTable(columns ...string) {
 		"StorageDescriptor": map[string]any{"Location": "s3://data-bucket/orders/", "Columns": cols,
 			"InputFormat": crTextInput, "SerdeInfo": map[string]any{"SerializationLibrary": crLazySimpleSerDe, "Parameters": map[string]any{"field.delim": ","}}}}}), 200, "")
 }
+
+func (h *crHarness) glueTable(columns ...string) { crGlueOrders(h.harness, columns...) }
 
 const crOrders = "customer,region,amount\nc1,east,10\nc2,east,20\nc3,east,30\nc1,west,5\nc4,west,7\nc5,north,1\n"
 

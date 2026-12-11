@@ -16,6 +16,9 @@ func cleanRoomsTable(input map[string]any) error {
 			return Failure("ValidationException", "Snowflake table references name a secret and are not supported.")
 		}
 	}
+	if err := crTagKeys(input); err != nil {
+		return err
+	}
 	if columns, ok := input["allowedColumns"].([]any); ok && len(columns) > crAllowedColumns {
 		return Failure("ServiceQuotaExceededException", "A configured table allows at most 100 columns.")
 	}
@@ -67,9 +70,35 @@ func crUpdateConfiguredTable(q *request) (map[string]any, error) {
 	return q.executeKind()
 }
 
-// crTableColumnsInUse refuses an update that removes a column the table's
-// analysis rule still uses.
+// crGlueTableExists checks the Glue table a configured table references in
+// the local Glue Data Catalog of its Region (or of the reference's region).
+// Athena references are stored without being resolved.
+func crGlueTableExists(tx querier, r row) error {
+	glueRef, _ := lookupPath(r.Document, "tableReference.glue").(map[string]any)
+	if glueRef == nil {
+		return nil
+	}
+	region := r.Region
+	if v, ok := glueRef["region"].(string); ok {
+		region = v
+	}
+	database, _ := glueRef["databaseName"].(string)
+	name, _ := glueRef["tableName"].(string)
+	_, err := findBy(tx, "glue", region, "table", database, name, "name")
+	if errors.Is(err, sql.ErrNoRows) {
+		return crMissing("The Glue table %s.%s does not exist in %s.", database, name, region)
+	}
+	return err
+}
+
+// crTableColumnsInUse refuses an update that changes the reference to a
+// missing Glue table or removes a column the table's analysis rule still uses.
 func crTableColumnsInUse(tx querier, previous, next row) error {
+	if crJSON(previous.Document["tableReference"]) != crJSON(next.Document["tableReference"]) {
+		if err := crGlueTableExists(tx, next); err != nil {
+			return err
+		}
+	}
 	rule, err := crLoadRule(tx, previous.ARN)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
@@ -297,9 +326,6 @@ func crCreateAssociation(q *request) (map[string]any, error) {
 	membershipID, _ := q.input["membershipIdentifier"].(string)
 	tableID, _ := q.input["configuredTableIdentifier"].(string)
 	name, _ := q.input["name"].(string)
-	if name == "" {
-		return nil, crInvalid("name must not be empty.")
-	}
 	if v, ok := q.input["description"].(string); ok {
 		if err := crText("description", v, true, false); err != nil {
 			return nil, err

@@ -1,8 +1,13 @@
 {
  "client": "cleanrooms",
  "steps": [
-  {"op": "create_configured_table", "args": {"name": "fixture-orders", "description": "fixture orders", "analysisMethod": "DIRECT_QUERY", "tableReference": {"glue": {"databaseName": "fixture_cr_missing", "tableName": "orders"}}, "allowedColumns": ["customer", "region", "amount"], "tags": {"team": "a"}}, "save": {"table": "configuredTable.id", "tableArn": "configuredTable.arn"}, "expect": {"configuredTable.analysisRuleTypes#count": 0}},
+  {"op": "create_database", "client": "glue", "args": {"DatabaseInput": {"Name": "fixture_cr"}}},
+  {"op": "create_table", "client": "glue", "args": {"DatabaseName": "fixture_cr", "TableInput": {"Name": "orders", "StorageDescriptor": {"Location": "s3://fixture-cr-absent/orders/", "Columns": [{"Name": "customer", "Type": "string"}, {"Name": "region", "Type": "string"}, {"Name": "amount", "Type": "bigint"}], "SerdeInfo": {"SerializationLibrary": "org.apache.hadoop.hive.serde2.lazy.LazySimpleSerDe"}}}}},
+  {"op": "create_configured_table", "args": {"name": "fixture-missing", "analysisMethod": "DIRECT_QUERY", "tableReference": {"glue": {"databaseName": "fixture_cr_missing", "tableName": "orders"}}, "allowedColumns": ["customer"]}, "error": "ResourceNotFoundException", "status": 404},
+  {"op": "create_configured_table", "args": {"name": "fixture-orders", "description": "fixture orders", "analysisMethod": "DIRECT_QUERY", "tableReference": {"glue": {"databaseName": "fixture_cr", "tableName": "orders"}}, "allowedColumns": ["customer", "region", "amount"], "tags": {"team": "a"}}, "save": {"table": "configuredTable.id", "tableArn": "configuredTable.arn"}, "expect": {"configuredTable.analysisRuleTypes#count": 0}},
   {"op": "get_configured_table", "args": {"configuredTableIdentifier": "${table}"}, "expect": {"configuredTable.name": "fixture-orders", "configuredTable.tableReference.glue.tableName": "orders"}},
+  {"op": "delete_table", "client": "glue", "args": {"DatabaseName": "fixture_cr", "Name": "orders"}},
+  {"op": "delete_database", "client": "glue", "args": {"Name": "fixture_cr"}},
   {"op": "list_configured_tables", "args": {}, "expect": {"configuredTableSummaries#count": 1, "configuredTableSummaries[0].id": "${table}"}},
   {"op": "update_configured_table", "args": {"configuredTableIdentifier": "${table}", "description": "fixture changed"}, "expect": {"configuredTable.description": "fixture changed", "configuredTable.allowedColumns#count": 3}},
   {"op": "create_configured_table_analysis_rule", "args": {"configuredTableIdentifier": "${table}", "analysisRuleType": "AGGREGATION", "analysisRulePolicy": {"v1": {"aggregation": {"aggregateColumns": [{"columnNames": ["amount"], "function": "SUM"}], "joinColumns": [], "dimensionColumns": ["region"], "scalarFunctions": [], "outputConstraints": [{"columnName": "customer", "minimum": 2, "type": "COUNT_DISTINCT"}]}}}}, "expect": {"analysisRule.type": "AGGREGATION"}},
@@ -28,6 +33,7 @@
   {"op": "tag_resource", "args": {"resourceArn": "${membershipArn}", "tags": {"k": "v"}}},
   {"op": "untag_resource", "args": {"resourceArn": "${membershipArn}", "tagKeys": ["k"]}},
   {"op": "list_tags_for_resource", "args": {"resourceArn": "${membershipArn}"}, "expect": {"tags": {"team": "a"}}},
+  {"op": "tag_resource", "args": {"resourceArn": "${membershipArn}", "tags": {"AWS:reserved": "v"}}, "error": "ValidationException", "status": 400},
   {"op": "create_collaboration", "args": {"name": "fixture-old-engine", "description": "deprecated engine", "members": [], "creatorMemberAbilities": ["CAN_QUERY"], "creatorDisplayName": "Creator", "queryLogStatus": "DISABLED", "analyticsEngine": "CLEAN_ROOMS_SQL"}, "error": "ValidationException"},
   {"op": "update_protected_query", "args": {"membershipIdentifier": "${membership}", "protectedQueryIdentifier": "${query}", "targetStatus": "CANCELLED"}, "error": "UnknownOperationException", "status": 501},
   {"op": "get_configured_table", "args": {"configuredTableIdentifier": "00000000-0000-4000-8000-000000000000"}, "error": "ResourceNotFoundException", "status": 404}

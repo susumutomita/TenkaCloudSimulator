@@ -10492,4 +10492,6 @@ REQUIRED_SOURCE_SCOPES['CleanRoomsProtectedQuery'] = {
     'test/e2e/cleanrooms_query.py',
     'formal/CleanRoomsProtectedQuery.tla',
     'formal/CleanRoomsProtectedQuery.cfg',
+    'internal/aws/catalog/cleanrooms_review_test.go',
+    'internal/aws/catalog/cleanrooms_methods_contract_test.go',
 }

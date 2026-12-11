@@ -66,6 +66,7 @@ func TestCleanRoomsJoinAndRuleCreationAreAtomicUnderStorageFaults(t *testing.T) 
 		t.Run(step, func(t *testing.T) {
 			sweepFaultsMode(t, faultAtomic, func(t *testing.T, db *sql.DB) func(context.Context) error {
 				h := newCRHarnessOn(t, db)
+				h.glueTable("customer:string", "region:string", "amount:bigint")
 				c := str(crObj(h.ok("POST", "/collaborations", crCollaborationBody())["collaboration"])["id"])
 				table := str(crObj(h.ok("POST", "/configuredTables", map[string]any{"name": "orders", "analysisMethod": "DIRECT_QUERY",
 					"tableReference": map[string]any{"glue": map[string]any{"databaseName": "sales", "tableName": "orders"}},

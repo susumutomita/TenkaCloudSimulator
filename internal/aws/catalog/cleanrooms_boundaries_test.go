@@ -177,6 +177,7 @@ func TestCleanRoomsResultConfigurationIsValidated(t *testing.T) {
 
 func TestCleanRoomsAnalysisRuleIsValidatedAndUnique(t *testing.T) {
 	h := newCRHarness(t)
+	h.glueTable("customer:string", "region:string", "amount:bigint")
 	table := str(crObj(h.ok("POST", "/configuredTables", map[string]any{"name": "orders", "analysisMethod": "DIRECT_QUERY",
 		"tableReference": map[string]any{"glue": map[string]any{"databaseName": "sales", "tableName": "orders"}},
 		"allowedColumns": []any{"customer", "region", "amount"}})["configuredTable"])["id"])

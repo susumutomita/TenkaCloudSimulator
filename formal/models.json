@@ -57084,7 +57084,9 @@
         "test/e2e/catalog_fixtures/cleanrooms.json",
         "test/e2e/cleanrooms_query.py",
         "formal/CleanRoomsProtectedQuery.tla",
-        "formal/CleanRoomsProtectedQuery.cfg"
+        "formal/CleanRoomsProtectedQuery.cfg",
+        "internal/aws/catalog/cleanrooms_review_test.go",
+        "internal/aws/catalog/cleanrooms_methods_contract_test.go"
       ],
       "mutants": [
         {

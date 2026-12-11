@@ -143,7 +143,8 @@ func TestAppFlowRequiresMatchingNestedS3EndpointProperties(t *testing.T) {
 }
 
 func TestCleanRoomsConfiguredTablesAreStoredRecords(t *testing.T) {
-	h := newHarness(t, cleanRooms)
+	h := newHarness(t, glue, cleanRooms)
+	crGlueOrders(h, "order_id:string", "region:string")
 	table := map[string]any{"name": "orders", "description": "orders table", "analysisMethod": "DIRECT_QUERY",
 		"tableReference": map[string]any{"glue": map[string]any{"databaseName": "sales", "tableName": "orders"}},
 		"allowedColumns": []any{"order_id", "region"}, "tags": map[string]any{"team": "a"}}
@@ -185,7 +186,8 @@ func TestCleanRoomsConfiguredTablesAreStoredRecords(t *testing.T) {
 }
 
 func TestCleanRoomsCollaborationInvitesMembersAndStartsInvited(t *testing.T) {
-	h := newHarness(t, cleanRooms)
+	h := newHarness(t, glue, cleanRooms)
+	crGlueOrders(h, "order_id:string", "region:string")
 	body := func(name string) map[string]any {
 		return map[string]any{"name": name, "description": "joint analysis", "members": []any{}, "creatorMemberAbilities": []any{"CAN_QUERY"},
 			"creatorDisplayName": "Creator", "queryLogStatus": "DISABLED", "autoApprovedChangeRequestTypes": []any{"ADD_MEMBER"}, "tags": map[string]any{"team": "a"}}

@@ -50,6 +50,8 @@ const (
 	crAssociations     = 100
 	crAllowedColumns   = 100
 	crRuleBytes        = 100 << 10
+	// The TagMap maximum of the official model.
+	crTagLimit = 200
 	// Simulator choices: the model leaves the default page size to the service.
 	crDefaultPage = 50
 	// Simulator choice: stored protected queries per membership.
@@ -145,8 +147,11 @@ func (q *request) crTagsOnCreate(arn string) (map[string]string, error) {
 	for k, v := range raw {
 		tags[k], _ = v.(string)
 	}
-	if len(tags) > maxTagsPerResource {
-		return nil, &fault{kind: "tags", code: "ValidationException", message: fmt.Sprintf("At most %d tags are supported per resource.", maxTagsPerResource)}
+	if len(tags) > crTagLimit {
+		return nil, &fault{kind: "tags", code: "ValidationException", message: fmt.Sprintf("At most %d tags are supported per resource.", crTagLimit)}
+	}
+	if err := crTagKeys(q.input); err != nil {
+		return nil, err
 	}
 	if len(tags) > 0 {
 		if err := q.authorizeAction(crService+":TagResource", arn); err != nil {
@@ -519,7 +524,7 @@ func crListMembers(q *request) (map[string]any, error) {
 
 // crResultConfiguration validates a protected query result configuration:
 // only an S3 output in CSV is written.
-func crResultConfiguration(member string, raw any, membership bool) (map[string]any, error) {
+func crResultConfiguration(member string, raw any) (map[string]any, error) {
 	config, ok := raw.(map[string]any)
 	if !ok {
 		return nil, nil
@@ -541,11 +546,6 @@ func crResultConfiguration(member string, raw any, membership bool) (map[string]
 	if err := crBucket(bucket); err != nil {
 		return nil, err
 	}
-	if !membership {
-		if _, ok := config["roleArn"]; ok {
-			return nil, crInvalid("%s has no roleArn.", member)
-		}
-	}
 	return config, nil
 }
 
@@ -566,7 +566,7 @@ func crCreateMembership(q *request) (map[string]any, error) {
 	if _, ok := q.input["defaultJobResultConfiguration"]; ok {
 		return nil, crInvalid("defaultJobResultConfiguration is not supported: protected jobs are not simulated.")
 	}
-	result, err := crResultConfiguration("defaultResultConfiguration", q.input["defaultResultConfiguration"], true)
+	result, err := crResultConfiguration("defaultResultConfiguration", q.input["defaultResultConfiguration"])
 	if err != nil {
 		return nil, err
 	}
@@ -721,7 +721,7 @@ func crUpdateMembership(q *request) (map[string]any, error) {
 	if _, ok := q.input["defaultJobResultConfiguration"]; ok {
 		return nil, crInvalid("defaultJobResultConfiguration is not supported: protected jobs are not simulated.")
 	}
-	result, err := crResultConfiguration("defaultResultConfiguration", q.input["defaultResultConfiguration"], true)
+	result, err := crResultConfiguration("defaultResultConfiguration", q.input["defaultResultConfiguration"])
 	if err != nil {
 		return nil, err
 	}
@@ -795,6 +795,18 @@ func crDeleteMembership(q *request) (map[string]any, error) {
 		return nil, err
 	}
 	return map[string]any{}, nil
+}
+
+// crTagKeys refuses tag keys with the aws: prefix, in any letter case, which
+// AWS reserves for its own tags.
+func crTagKeys(input map[string]any) error {
+	tags, _ := input["tags"].(map[string]any)
+	for key := range tags {
+		if strings.HasPrefix(strings.ToLower(key), "aws:") {
+			return crInvalid("Tag key %q uses the reserved prefix aws:.", key)
+		}
+	}
+	return nil
 }
 
 // crCollaborationCheck validates the members of CreateCollaboration and
