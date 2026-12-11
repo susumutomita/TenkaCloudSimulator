@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {addColumnInput, collectPages, nextFeedback, columnRows, formatTime, parseBody, selectionLoader, targetFor, validName, writableTable} from '../src/keyspaces-schema.mjs';
+import {addColumnInput, collectPages, nextFeedback, columnRows, formatTime, parseBody, reloadAfterColumn, selectionLoader, targetFor, validName, writableTable} from '../src/keyspaces-schema.mjs';
 
 test('the signed JSON target names the KeyspacesService operation', () => {
   assert.equal(targetFor('ListKeyspaces'), 'KeyspacesService.ListKeyspaces');
@@ -127,4 +127,11 @@ test('a later success in one form leaves the earlier failure of another form on 
   assert.deepEqual(nextFeedback(both, 'keyspace', null), failed);
   assert.deepEqual(nextFeedback(both, 'column', {type: 'success', message: 'Column added'}).column.type, 'success');
   assert.deepEqual(failed, {column: {type: 'error', message: 'The user-defined type nothing does not exist'}});
+});
+
+test('adding a column reloads the table and the selected type of the same keyspace only', () => {
+  const input = {keyspaceName: 'shop', tableName: 'orders', addColumns: [{name: 'c', type: 'frozen<address>'}]};
+  assert.deepEqual(reloadAfterColumn(input, 'shop', 'address'), ['shop/orders', 'shop/address']);
+  assert.deepEqual(reloadAfterColumn(input, 'shop', ''), ['shop/orders']);
+  assert.deepEqual(reloadAfterColumn(input, 'other', 'address'), ['shop/orders']);
 });

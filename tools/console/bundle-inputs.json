@@ -38998,12 +38998,12 @@
       "format": "esm"
     },
     "src/keyspaces-schema.mjs": {
-      "bytes": 4135,
+      "bytes": 4538,
       "imports": [],
       "format": "esm"
     },
     "src/keyspaces-schema.jsx": {
-      "bytes": 10807,
+      "bytes": 10899,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -46999,10 +46999,10 @@
           "bytesInOutput": 1588
         },
         "src/keyspaces-schema.jsx": {
-          "bytesInOutput": 8191
+          "bytesInOutput": 8205
         },
         "src/keyspaces-schema.mjs": {
-          "bytesInOutput": 1637
+          "bytesInOutput": 1757
         },
         "src/sagemaker-studio.jsx": {
           "bytesInOutput": 3908
@@ -47296,7 +47296,7 @@
           "bytesInOutput": 10104
         }
       },
-      "bytes": 3707269
+      "bytes": 3707403
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

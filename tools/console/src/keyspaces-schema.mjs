@@ -99,3 +99,11 @@ export function nextFeedback(current, form, outcome) {
   else delete next[form];
   return next;
 }
+
+// The details to load again after a column was added: the table, and the
+// selected type of the same keyspace, whose "used by tables" may have changed.
+export function reloadAfterColumn(input, keyspaceName, typeName) {
+  const keys = [input.keyspaceName + '/' + input.tableName];
+  if (typeName && keyspaceName === input.keyspaceName) keys.push(input.keyspaceName + '/' + typeName);
+  return keys;
+}

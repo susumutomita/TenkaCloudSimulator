@@ -1348,3 +1348,160 @@ func TestKeyspacesServedReferenceMatchesTheWire(t *testing.T) {
 		t.Fatalf("AccessDeniedException status %d", got)
 	}
 }
+
+// A UDT may be called by a collection keyword; the name is resolved wherever
+// it is not followed by "<", so it is checked, reported and protected.
+func TestKeyspacesTypesNamedLikeCollectionsResolve(t *testing.T) {
+	l := newKsLab(t)
+	l.ok("CreateKeyspace", map[string]any{"keyspaceName": "shop"})
+	before := l.state()
+	for _, word := range []string{"list", "set", "map", "tuple", "frozen"} {
+		expect(t, l.table("shop", "t", ksColumn("c", word)), 400, "ValidationException")
+		expect(t, l.table("shop", "t", ksColumn("c", "frozen<"+word+">")), 400, "ValidationException")
+		expect(t, l.table("shop", "t", ksColumn("c", "list<frozen < "+word+" >>")), 400, "ValidationException")
+		expect(t, l.udt("shop", "u", ksColumn("f", "frozen<"+word+">")), 400, "ValidationException")
+	}
+	if l.state() != before {
+		t.Fatal("a reference to a missing type was stored")
+	}
+	for _, word := range []string{"list", "set", "map", "tuple", "frozen"} {
+		expect(t, l.udt("shop", word, ksColumn("f", "int")), 200, "")
+	}
+	expect(t, l.table("shop", "t", ksColumn("a", "map"), ksColumn("b", "frozen<list>"), ksColumn("c", "map<text, frozen<set>>")), 200, "")
+	expect(t, l.udt("shop", "u", ksColumn("f", "frozen<tuple>")), 200, "")
+	expect(t, l.call("UpdateTable", map[string]any{"keyspaceName": "shop", "tableName": "t", "addColumns": []any{ksColumn("d", "frozen<frozen>")}}), 200, "")
+	for name, want := range map[string][2][]string{
+		"map": {{"t"}, {}}, "list": {{"t"}, {}}, "set": {{"t"}, {}}, "tuple": {{}, {"u"}}, "frozen": {{"t"}, {}},
+	} {
+		got := l.ok("GetType", map[string]any{"keyspaceName": "shop", "typeName": name})
+		if tables, parents := ksNames(got["directReferringTables"]), ksNames(got["directParentTypes"]); !slices.Equal(tables, want[0]) || !slices.Equal(parents, want[1]) {
+			t.Fatalf("%s is used by tables %v and types %v", name, tables, parents)
+		}
+		expect(t, l.call("DeleteType", map[string]any{"keyspaceName": "shop", "typeName": name}), 400, "ConflictException")
+	}
+	l.ok("DeleteTable", map[string]any{"keyspaceName": "shop", "tableName": "t"})
+	l.ok("DeleteType", map[string]any{"keyspaceName": "shop", "typeName": "u"})
+	for _, word := range []string{"list", "set", "map", "tuple", "frozen"} {
+		l.ok("DeleteType", map[string]any{"keyspaceName": "shop", "typeName": word})
+	}
+}
+
+// Eight levels of ten types, each naming the ten below, stay inside every
+// documented quota; each creation visits every type once, so the ninth level
+// is refused with the quota error at once instead of walking every path.
+func TestKeyspacesNestingDepthIsComputedOncePerType(t *testing.T) {
+	l := newKsLab(t)
+	l.ok("CreateKeyspace", map[string]any{"keyspaceName": "shop"})
+	below := []map[string]any{}
+	for level := 1; level <= 8; level++ {
+		fields := below
+		if level == 1 {
+			fields = []map[string]any{ksColumn("f", "int")}
+		}
+		next := []map[string]any{}
+		for i := range 10 {
+			name := fmt.Sprintf("l%dt%d", level, i)
+			start := time.Now()
+			expect(t, l.udt("shop", name, fields...), 200, "")
+			if elapsed := time.Since(start); elapsed > 3*time.Second {
+				t.Fatalf("creating %s took %s", name, elapsed)
+			}
+			next = append(next, ksColumn("f"+name, "frozen<"+name+">"))
+		}
+		below = next
+	}
+	start := time.Now()
+	expect(t, l.udt("shop", "level9", below...), 400, "ServiceQuotaExceededException")
+	if elapsed := time.Since(start); elapsed > 3*time.Second {
+		t.Fatalf("the refused ninth level took %s", elapsed)
+	}
+	start = time.Now()
+	expect(t, l.table("shop", "wide", below...), 200, "")
+	if elapsed := time.Since(start); elapsed > 3*time.Second {
+		t.Fatalf("the table took %s", elapsed)
+	}
+}
+
+// Types stored by the previous release may name themselves or each other.
+// Each creation over them finishes, a cycle counts as over the nesting quota,
+// and a type that only names itself can still be deleted.
+func TestKeyspacesLegacyTypeCycles(t *testing.T) {
+	l := newKsLab(t)
+	l.ok("CreateKeyspace", map[string]any{"keyspaceName": "old"})
+	ks := "arn:aws:cassandra:us-east-1:000000000000:/keyspace/old/"
+	insert := "INSERT INTO aws_catalog_resources(service,region,kind,parent,id,name,arn,document,tags,seq,generation) VALUES('keyspaces','us-east-1','type','old',"
+	udt := func(name, field string, seq int) string {
+		return fmt.Sprintf(`%s'%s','%s','%stype/%s','{"fieldDefinitions":[{"name":"f","type":"%s"}],"keyspaceName":"old","typeName":"%s","status":"ACTIVE"}','{}',%d,1)`, insert, name, name, ks, name, field, name, seq)
+	}
+	statements := []string{udt("me", "frozen<me>", 10), udt("a", "frozen<b>", 11), udt("b", "frozen<a>", 12)}
+	for i := range 19 {
+		statements = append(statements, udt(fmt.Sprintf("x%d", i), "int", 13+i))
+	}
+	inject(t, l.db, append(statements, `UPDATE aws_catalog_sequence SET next=40 WHERE id=1`)...)
+	l.restart()
+	start := time.Now()
+	expect(t, l.udt("old", "over", ksColumn("f", "frozen<a>")), 400, "ServiceQuotaExceededException")
+	expect(t, l.udt("old", "selfish", ksColumn("f", "frozen<me>")), 400, "ServiceQuotaExceededException")
+	expect(t, l.udt("old", "fine", ksColumn("f", "frozen<x0>")), 200, "")
+	if elapsed := time.Since(start); elapsed > 3*time.Second {
+		t.Fatalf("creations over a cycle took %s", elapsed)
+	}
+	got := l.ok("GetType", map[string]any{"keyspaceName": "old", "typeName": "me"})
+	if !slices.Equal(ksNames(got["directParentTypes"]), []string{"me"}) {
+		t.Fatalf("me %v", got)
+	}
+	l.ok("DeleteType", map[string]any{"keyspaceName": "old", "typeName": "me"})
+	expect(t, l.call("DeleteType", map[string]any{"keyspaceName": "old", "typeName": "a"}), 400, "ConflictException")
+	l.ok("DeleteKeyspace", map[string]any{"keyspaceName": "old"})
+}
+
+// Column and field names are refused when empty or carrying a control
+// character, before anything is stored.
+func TestKeyspacesColumnAndFieldNamesRefuseControlCharacters(t *testing.T) {
+	l := newKsLab(t)
+	l.shop()
+	before := l.state()
+	for _, name := range []string{"", "a\x00b", "tab\there", "line\n"} {
+		expect(t, l.table("shop", "t", ksColumn(name, "int")), 400, "ValidationException")
+		expect(t, l.call("UpdateTable", map[string]any{"keyspaceName": "shop", "tableName": "orders", "addColumns": []any{ksColumn(name, "int")}}), 400, "ValidationException")
+		if name != "" {
+			expect(t, l.udt("shop", "u", ksColumn(name, "int")), 400, "ValidationException")
+		}
+	}
+	if l.state() != before {
+		t.Fatal("a refused name was stored")
+	}
+	expect(t, l.table("shop", "t", ksColumn("Ünïcode name", "int")), 200, "")
+	expect(t, l.udt("shop", "u", ksColumn("Ünïcode field", "int")), 200, "")
+}
+
+// GetTable reports the members of the get-table example in "Create a table in
+// Amazon Keyspaces" for a table created without them, and keeps what was set.
+func TestKeyspacesGetTableReportsDocumentedDefaults(t *testing.T) {
+	l := newKsLab(t)
+	l.shop()
+	got := l.ok("GetTable", map[string]any{"keyspaceName": "shop", "tableName": "orders"})
+	capacity := got["capacitySpecification"].(map[string]any)
+	if capacity["lastUpdateToPayPerRequestTimestamp"] != got["creationTimestamp"] || got["creationTimestamp"] != json.Number("1793966400.123") {
+		t.Fatalf("capacity %v created %v", capacity, got["creationTimestamp"])
+	}
+	if got["defaultTimeToLive"] != json.Number("0") || got["comment"].(map[string]any)["message"] != "" {
+		t.Fatalf("defaults %v", got)
+	}
+	if static, ok := got["schemaDefinition"].(map[string]any)["staticColumns"].([]any); !ok || len(static) != 0 {
+		t.Fatalf("static columns %v", got["schemaDefinition"])
+	}
+	stored := l.state()
+	if strings.Contains(stored, "lastUpdateToPayPerRequestTimestamp") || strings.Contains(stored, "comment") {
+		t.Fatalf("defaults were stored: %s", stored)
+	}
+	l.ok("CreateTable", map[string]any{"keyspaceName": "shop", "tableName": "set", "schemaDefinition": ksSchema(), "comment": map[string]any{"message": "hi"}, "defaultTimeToLive": 60,
+		"capacitySpecification": map[string]any{"throughputMode": "PROVISIONED", "readCapacityUnits": 1, "writeCapacityUnits": 1}})
+	got = l.ok("GetTable", map[string]any{"keyspaceName": "shop", "tableName": "set"})
+	if got["defaultTimeToLive"] != json.Number("60") || got["comment"].(map[string]any)["message"] != "hi" {
+		t.Fatalf("set members %v", got)
+	}
+	if _, ok := got["capacitySpecification"].(map[string]any)["lastUpdateToPayPerRequestTimestamp"]; ok {
+		t.Fatalf("a provisioned table reports a change to on-demand: %v", got)
+	}
+}

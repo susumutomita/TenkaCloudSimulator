@@ -9,7 +9,7 @@ import Input from '@cloudscape-design/components/input';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
 import {useLocale} from './i18n.jsx';
-import {addColumnInput, collectPages, nextFeedback, columnRows, formatTime, parseBody, selectionLoader, targetFor, validName, writableTable} from './keyspaces-schema.mjs';
+import {addColumnInput, collectPages, nextFeedback, columnRows, formatTime, parseBody, reloadAfterColumn, selectionLoader, targetFor, validName, writableTable} from './keyspaces-schema.mjs';
 
 const idle = {key:'', loading:false, data:null, error:''};
 
@@ -102,7 +102,7 @@ export default function KeyspacesSchema({region,request,onPending}) {
           <FormField label={t('New column name','新しい列名')}><Input value={column.name} disabled={busy} onChange={({detail})=>setColumn(c=>({...c,name:detail.value}))}/></FormField>
           <FormField label={t('CQL type','CQL 型')}><Input value={column.type} disabled={busy} onChange={({detail})=>setColumn(c=>({...c,type:detail.value}))}/></FormField>
           <Button disabled={busy||!addition} onClick={()=>run('column',t('Column added','列を追加しました'),async()=>{
-            await call('UpdateTable',addition);setColumn({name:'',type:''});await loadTable(addition.keyspaceName+'/'+addition.tableName);})}>{t('Add column','列を追加')}</Button>
+            await call('UpdateTable',addition);setColumn({name:'',type:''});const [tableKey,typeKey]=reloadAfterColumn(addition,keyspace,type);await Promise.all([loadTable(tableKey),typeKey&&loadType(typeKey)]);})}>{t('Add column','列を追加')}</Button>
         </SpaceBetween>}
         {feedback.column&&<Alert type={feedback.column.type}>{feedback.column.message}</Alert>}
         {failure(types)}{truncated(types)}

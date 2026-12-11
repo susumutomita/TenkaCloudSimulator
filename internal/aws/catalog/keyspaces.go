@@ -88,12 +88,30 @@ func (q *request) keyspacesTableARN(keyspace, table string) string {
 }
 
 // keyspacesTypeRefs returns the user-defined types a stored CQL type names.
+// A word is a collection keyword only where it opens a parameter list with
+// "<"; any other word that is not a scalar type names a user-defined type,
+// so a type called list, set, map, tuple or frozen is resolved like any other.
 func keyspacesTypeRefs(text any) []string {
 	refs := []string{}
-	for _, word := range strings.FieldsFunc(strings.ToLower(dataText(text)), func(c rune) bool { return c == '<' || c == '>' || c == ',' || c == ' ' }) {
-		if !slices.Contains(keyspacesScalars, word) && !slices.Contains(keyspacesCollections, word) && !slices.Contains(refs, word) {
-			refs = append(refs, word)
+	value := strings.ToLower(dataText(text))
+	start := -1
+	for i := 0; i <= len(value); i++ {
+		if i < len(value) && value[i] != '<' && value[i] != '>' && value[i] != ',' && value[i] != ' ' {
+			if start < 0 {
+				start = i
+			}
+			continue
 		}
+		if start < 0 {
+			continue
+		}
+		word := value[start:i]
+		start = -1
+		next := strings.TrimLeft(value[i:], " ")
+		if strings.HasPrefix(next, "<") || slices.Contains(keyspacesScalars, word) || slices.Contains(refs, word) {
+			continue
+		}
+		refs = append(refs, word)
 	}
 	return refs
 }
@@ -164,10 +182,16 @@ func keyspacesTableUses(tx querier, region, keyspace, table string, refs []strin
 	if err != nil {
 		return err
 	}
+	named := make([][]string, 0, len(tables))
+	for _, other := range tables {
+		if other.Name != table {
+			named = append(named, keyspacesTableRefs(other))
+		}
+	}
 	for _, ref := range refs {
 		users := 0
-		for _, other := range tables {
-			if other.Name != table && slices.Contains(keyspacesTableRefs(other), ref) {
+		for _, uses := range named {
+			if slices.Contains(uses, ref) {
 				users++
 			}
 		}
@@ -190,22 +214,37 @@ func keyspacesNewTable(tx querier, r row) error {
 	return keyspacesTableUses(tx, r.Region, r.Parent, r.Name, keyspacesTableRefs(r))
 }
 
-// keyspacesDepth is the number of user-defined types on the longest chain of
-// nested types that starts at the given references.
-func keyspacesDepth(types map[string]row, refs []string, seen int) int {
-	if seen > len(types) {
-		// Rows stored by hand could form a cycle; a type can only name types
-		// that existed before it, so no request builds one. Such a chain has
-		// no depth and counts as over the limit.
-		return keyspacesTypeNesting
-	}
-	deepest := 0
-	for _, ref := range refs {
-		if child, ok := types[ref]; ok {
-			deepest = max(deepest, 1+keyspacesDepth(types, keyspacesFieldRefs(child), seen+1))
+// keyspacesDepths returns, for every type of a keyspace, the number of
+// user-defined types on the longest chain of nested types that starts at it.
+// Each type is visited once, so the cost grows with the number of references,
+// not with the number of paths. A type on a cycle, which only rows stored by
+// an earlier release can form, counts as over the nesting limit.
+func keyspacesDepths(fields map[string][]string) map[string]int {
+	depths := map[string]int{}
+	visiting := map[string]bool{}
+	var depth func(name string) int
+	depth = func(name string) int {
+		if d, ok := depths[name]; ok {
+			return d
 		}
+		if visiting[name] {
+			return keyspacesTypeNesting
+		}
+		visiting[name] = true
+		deepest := 0
+		for _, ref := range fields[name] {
+			if _, ok := fields[ref]; ok {
+				deepest = max(deepest, depth(ref))
+			}
+		}
+		delete(visiting, name)
+		depths[name] = min(1+deepest, keyspacesTypeNesting+1)
+		return depths[name]
 	}
-	return deepest
+	for name := range fields {
+		depth(name)
+	}
+	return depths
 }
 
 // keyspacesNewType runs in the transaction that inserts a user-defined type.
@@ -225,13 +264,20 @@ func keyspacesNewType(tx querier, r row) error {
 	if len(refs) > keyspacesTypeChildren {
 		return keyspacesQuota("A user-defined type can have at most %d direct child types.", keyspacesTypeChildren)
 	}
-	if 1+keyspacesDepth(types, refs, 0) > keyspacesTypeNesting {
-		return keyspacesQuota("User-defined types can be nested at most %d levels deep.", keyspacesTypeNesting)
+	fields := map[string][]string{}
+	for name, other := range types {
+		fields[name] = keyspacesFieldRefs(other)
+	}
+	depths := keyspacesDepths(fields)
+	for _, ref := range refs {
+		if 1+depths[ref] > keyspacesTypeNesting {
+			return keyspacesQuota("User-defined types can be nested at most %d levels deep.", keyspacesTypeNesting)
+		}
 	}
 	for _, ref := range refs {
 		parents := 0
-		for _, other := range types {
-			if slices.Contains(keyspacesFieldRefs(other), ref) {
+		for _, named := range fields {
+			if slices.Contains(named, ref) {
 				parents++
 			}
 		}
@@ -272,6 +318,9 @@ func keyspacesTypeInUse(_ *request, tx querier, r row) error {
 	if err != nil {
 		return err
 	}
+	// A type that names itself, which only an earlier release could store,
+	// does not keep itself from being deleted.
+	parents = slices.DeleteFunc(parents, func(name any) bool { return name == r.Name })
 	if len(tables)+len(parents) > 0 {
 		return &fault{kind: "conflict", code: "ConflictException", message: fmt.Sprintf("The user-defined type %s is used by %d tables and %d types of the keyspace.", r.Name, len(tables), len(parents))}
 	}
@@ -305,7 +354,32 @@ func keyspacesGetTable(q *request) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	keyspacesTableDefaults(r.Document)
 	return q.output(r, nil), nil
+}
+
+// keyspacesTableDefaults fills the members that the get-table example of
+// "Create a table in Amazon Keyspaces" reports for a table created without
+// them: an empty comment, a default time to live of 0, no static columns and,
+// for a table that was always on-demand, its creation time as the last change
+// to PAY_PER_REQUEST. Nothing is stored; rows of every release are read alike.
+func keyspacesTableDefaults(document map[string]any) {
+	if _, ok := document["comment"]; !ok {
+		document["comment"] = map[string]any{"message": ""}
+	}
+	if _, ok := document["defaultTimeToLive"]; !ok {
+		document["defaultTimeToLive"] = int64(0)
+	}
+	if schema, ok := document["schemaDefinition"].(map[string]any); ok {
+		if _, ok := schema["staticColumns"]; !ok {
+			schema["staticColumns"] = []any{}
+		}
+	}
+	capacity, _ := document["capacitySpecification"].(map[string]any)
+	created, ok := document["creationTimestamp"]
+	if _, set := capacity["lastUpdateToPayPerRequestTimestamp"]; capacity != nil && ok && !set && capacity["throughputMode"] == "PAY_PER_REQUEST" {
+		capacity["lastUpdateToPayPerRequestTimestamp"] = created
+	}
 }
 
 // keyspacesGetType reads a type and the tables and types that use it in one

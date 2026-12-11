@@ -14,7 +14,7 @@ Sources: the pinned model, the [API reference](https://docs.aws.amazon.com/keysp
 | [GetKeyspace](https://docs.aws.amazon.com/keyspaces/latest/APIReference/API_GetKeyspace.html), [ListKeyspaces](https://docs.aws.amazon.com/keyspaces/latest/APIReference/API_ListKeyspaces.html) | Name, ARN and replication strategy. `nextToken` and `maxResults` page in creation order. | `cassandra:Select` on `.../keyspace/system_schema_mcs/table/keyspaces` |
 | [DeleteKeyspace](https://docs.aws.amazon.com/keyspaces/latest/APIReference/API_DeleteKeyspace.html) | Deletes the keyspace with its tables and UDTs. | `cassandra:Drop` on the keyspace ARN |
 | [CreateTable](https://docs.aws.amazon.com/keyspaces/latest/APIReference/API_CreateTable.html) | Stores the schema, comment, capacity mode, encryption, point-in-time recovery, TTL and client-side timestamp settings. ACTIVE at once. | `cassandra:Create` on the table ARN; `cassandra:TagResource` on it when `tags` are sent |
-| [GetTable](https://docs.aws.amazon.com/keyspaces/latest/APIReference/API_GetTable.html) | The stored table. | `cassandra:Select` on `.../system_schema_mcs/table/tables` and on the table ARN |
+| [GetTable](https://docs.aws.amazon.com/keyspaces/latest/APIReference/API_GetTable.html) | The stored table. A member the table was created without is reported as in the `get-table` example of "Create a table in Amazon Keyspaces": `comment` `{"message": ""}`, `defaultTimeToLive` 0, `staticColumns` `[]`, and for a table that was always `PAY_PER_REQUEST` its creation time as `lastUpdateToPayPerRequestTimestamp`. These defaults are not stored. | `cassandra:Select` on `.../system_schema_mcs/table/tables` and on the table ARN |
 | [ListTables](https://docs.aws.amazon.com/keyspaces/latest/APIReference/API_ListTables.html) | Tables of one keyspace, paged. | `cassandra:Select` on `.../system_schema_mcs/table/tables` |
 | [UpdateTable](https://docs.aws.amazon.com/keyspaces/latest/APIReference/API_UpdateTable.html) | Changes one setting, or adds columns with `addColumns`. | `cassandra:Alter` on the table ARN |
 | [DeleteTable](https://docs.aws.amazon.com/keyspaces/latest/APIReference/API_DeleteTable.html) | Removes the table at once. | `cassandra:Drop` on the table ARN |
@@ -46,12 +46,13 @@ These are the simulator's choices, not AWS behaviour that was verified:
 
 | Case | Simulator |
 | --- | --- |
-| A table column or UDT field names a UDT that does not exist in the keyspace | `ValidationException` |
+| A table column or UDT field names a UDT that does not exist in the keyspace | `ValidationException`. A word is a collection keyword only where `<` follows it, so a UDT called `list`, `set`, `map`, `tuple` or `frozen` is named by `map` or `frozen<list>` and is resolved, reported by `GetType` and protected from `DeleteType` like any other UDT. |
 | `DeleteType` on a type that a table or UDT uses (the API reference says only that it cannot be deleted) | `ConflictException` |
 | `UntagResource` with a pair that is not a tag of the resource | `ValidationException`, nothing removed |
 | A 51st tag | `ValidationException` |
 | A tag operation on an ARN that is not a keyspace or table | `ValidationException` |
 | `UpdateTable` without any setting | Accepted, nothing changes |
+| A column name that is empty or contains a control character, or a UDT field name with a control character | `ValidationException`, nothing stored |
 | A UDT directly inside an unfrozen collection, or unfrozen in a UDT field | `ValidationException`. A UDT as the whole type of a table column is accepted, the form of the `ALTER TABLE ... ADD` example in "Tables" (CQL language reference). |
 | `maxNestingDepth` of `GetType` | Not reported: the documentation does not define how it is counted |
 
@@ -63,7 +64,8 @@ These are the simulator's choices, not AWS behaviour that was verified:
 - Refused with `ValidationException`: `MULTI_REGION` keyspaces, `replicaSpecifications`, `cdcSpecification`, `autoScalingSpecification`.
 - The system keyspaces (`system`, `system_schema`, `system_schema_mcs`, `system_multiregion_info`) cannot be created, listed or queried.
 - Keyspace and table names are unique by exact spelling; the simulator does not fold their case.
-- A database written by an earlier version of the simulator loads unchanged. Such a table or UDT may name a UDT that was never created: it is served as stored, and `UpdateTable` with `addColumns` on that table reports the missing type until it exists. Tags that an earlier version stored on a UDT are no longer reachable, because a UDT has no ARN. Earlier versions limited each keyspace to 50 tables and 50 UDTs and a Region to 50 keyspaces; the documented quotas above replace those.
+- Column names are not checked against the CQL identifier rules and have no length limit, because the model and the quotas page state none; only empty names and control characters are refused.
+- A database written by an earlier version of the simulator loads unchanged. Such a table or UDT may name a UDT that was never created: it is served as stored, and `UpdateTable` with `addColumns` on that table reports the missing type until it exists. Tags that an earlier version stored on a UDT are no longer reachable, because a UDT has no ARN. Earlier versions limited each keyspace to 50 tables and 50 UDTs and a Region to 50 keyspaces; the documented quotas above replace those. Earlier versions did not resolve references, so they could store a UDT that names itself, or UDTs that name each other. A UDT that names only itself can still be deleted. UDTs that name each other are each used by the other, so `DeleteType` refuses both with `ConflictException`, and only `DeleteKeyspace` removes them. A new UDT that names a UDT on such a cycle fails with `ServiceQuotaExceededException`, because a cycle counts as deeper than 8 levels. Nesting depth is computed once per UDT, so these checks stay fast on dense graphs of types.
 
 ## Console and verification
 
