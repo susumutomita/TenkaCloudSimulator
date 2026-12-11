@@ -311,6 +311,19 @@ func TestSocialMessagingRefusalsChangeNothing(t *testing.T) {
 	smWant(t, h.sm("DELETE", "/v1/whatsapp/waba/disassociate?id=waba-", nil), 400, "ValidationException")
 	// A tag key that only contains aws: later in the key is an ordinary key.
 	smWant(t, h.sm("POST", "/v1/tags/tag-resource", map[string]any{"resourceArn": wabaARN, "tags": []any{map[string]any{"key": "team:aws:a"}}}), 200, "")
+	// Only the aws: prefix is reserved: a key that starts with aws but not
+	// with aws: is ordinary. A space before aws: or before the colon is not
+	// the reserved prefix either (no AWS source either way; documented as
+	// unverified).
+	for _, key := range []string{"aws", "awsx", "aws-foo", "x:aws:y", " aws:z", "aws :z"} {
+		smWant(t, h.sm("POST", "/v1/tags/tag-resource", map[string]any{"resourceArn": wabaARN, "tags": []any{map[string]any{"key": key, "value": "v"}}}), 200, "")
+	}
+	r := h.sm("GET", smTagsGet(wabaARN), nil)
+	for _, key := range []string{"aws", "awsx", "aws-foo", "x:aws:y", " aws:z", "aws :z"} {
+		if !strings.Contains(r.raw, `"key":"`+key+`"`) {
+			t.Fatalf("tag %q was not stored: %s", key, r.raw)
+		}
+	}
 }
 
 func TestSocialMessagingSignupTokensAreSingleUseAndExpire(t *testing.T) {
