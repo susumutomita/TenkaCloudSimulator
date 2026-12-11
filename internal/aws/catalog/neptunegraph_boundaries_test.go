@@ -415,3 +415,79 @@ func TestNeptuneGraphRestoreKeepsSettingsAndQuotas(t *testing.T) {
 		t.Fatalf("snapshot outlives its graph %v", got.body)
 	}
 }
+
+func TestNeptuneGraphListsAuthorizeTheWildcardResourceTheReferenceNames(t *testing.T) {
+	h := newNG(t)
+	id := h.availableGraph("listed")
+	expect(t, h.call("POST", "/snapshots", map[string]any{"graphIdentifier": id, "snapshotName": "listed"}), 201, "")
+	// A policy that allows the list actions only on graph/* and graph-snapshot/* of this Region and account.
+	allowed := map[string]string{
+		"neptune-graph:ListGraphs":         "arn:aws:neptune-graph:us-east-1:000000000000:graph/*",
+		"neptune-graph:ListGraphSnapshots": "arn:aws:neptune-graph:us-east-1:000000000000:graph-snapshot/*",
+	}
+	var calls []string
+	h.engine.cfg.Authorize = func(_ context.Context, _, action, resource string) (string, error) {
+		calls = append(calls, action+" "+resource)
+		if allowed[action] == resource {
+			return "allowed", nil
+		}
+		return "implicitDeny", nil
+	}
+	if r := h.call("GET", "/graphs", nil); r.status != 200 || len(r.body["graphs"].([]any)) != 1 {
+		t.Fatalf("ListGraphs allowed on graph/*: %d %v (checks %v)", r.status, r.body, calls)
+	}
+	if r := h.call("GET", "/snapshots", nil); r.status != 200 || len(r.body["graphSnapshots"].([]any)) != 1 {
+		t.Fatalf("ListGraphSnapshots allowed on graph-snapshot/*: %d %v (checks %v)", r.status, r.body, calls)
+	}
+	want := "neptune-graph:ListGraphs " + allowed["neptune-graph:ListGraphs"] + "|neptune-graph:ListGraphSnapshots " + allowed["neptune-graph:ListGraphSnapshots"]
+	if got := strings.Join(calls, "|"); got != want {
+		t.Fatalf("list checks %s, want %s", got, want)
+	}
+	// The same actions allowed only on another kind of resource are an implicit deny.
+	allowed = map[string]string{"neptune-graph:ListGraphs": "arn:aws:neptune-graph:us-east-1:000000000000:graph-snapshot/*", "neptune-graph:ListGraphSnapshots": "arn:aws:neptune-graph:us-east-1:000000000000:graph/*"}
+	expect(t, h.call("GET", "/graphs", nil), 403, "AccessDeniedException")
+	expect(t, h.call("GET", "/snapshots", nil), 403, "AccessDeniedException")
+}
+
+func TestNeptuneGraphSnapshotRefusalsAndSnapshotTags(t *testing.T) {
+	h := newNG(t)
+	id := h.availableGraph("source")
+	count := func(table string) int {
+		var n int
+		if err := h.db.QueryRow("SELECT count(*) FROM " + table).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	// Invalid tags on CreateGraphSnapshot and RestoreGraphFromSnapshot are refused before anything is stored.
+	for _, tags := range []map[string]any{{"aws:z": "1"}, {"bad key": "1"}, {"k": "nul\x00"}} {
+		expect(t, h.call("POST", "/snapshots", map[string]any{"graphIdentifier": id, "snapshotName": "tagged", "tags": tags}), 400, "ValidationException")
+	}
+	if count("aws_ng_snapshots") != 0 {
+		t.Fatal("a refused snapshot was stored")
+	}
+	created := h.call("POST", "/snapshots", map[string]any{"graphIdentifier": id, "snapshotName": "kept", "tags": map[string]any{"a": "1"}})
+	expect(t, created, 201, "")
+	sid := str(created.body["id"])
+	// A snapshot still being created cannot be deleted, and a missing one is not found.
+	expect(t, h.call("DELETE", "/snapshots/"+sid, nil), 409, "ConflictException")
+	expect(t, h.call("DELETE", "/snapshots/gs-0000000000", nil), 404, "ResourceNotFoundException")
+	h.settle()
+	for _, tags := range []map[string]any{{"aws:z": "1"}, {"bad key": "1"}} {
+		expect(t, h.call("POST", "/snapshots/"+sid+"/restore", map[string]any{"graphName": "copy", "tags": tags}), 400, "ValidationException")
+	}
+	if count("aws_ng_graphs") != 1 {
+		t.Fatal("a refused restore stored a graph")
+	}
+	// Tag operations work on a graph snapshot ARN as on a graph ARN.
+	arn := "arn:aws:neptune-graph:us-east-1:000000000000:graph-snapshot/" + sid
+	expect(t, h.call("POST", ngTagPath(arn), map[string]any{"tags": map[string]any{"b": "2"}}), 200, "")
+	expect(t, h.call("DELETE", ngTagPath(arn)+"?tagKeys=a", nil), 200, "")
+	list := h.call("GET", ngTagPath(arn), nil)
+	expect(t, list, 200, "")
+	if tags := list.body["tags"].(map[string]any); len(tags) != 1 || tags["b"] != "2" {
+		t.Fatalf("snapshot tags %v", list.body)
+	}
+	expect(t, h.call("POST", ngTagPath(arn), map[string]any{"tags": map[string]any{"aws:z": "1"}}), 400, "ValidationException")
+	expect(t, h.call("GET", ngTagPath("arn:aws:neptune-graph:us-east-1:000000000000:graph-snapshot/gs-0000000000"), nil), 404, "ResourceNotFoundException")
+}

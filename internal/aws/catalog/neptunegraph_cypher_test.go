@@ -368,3 +368,57 @@ func TestCypherPatternFiltersAndOrdering(t *testing.T) {
 		}
 	}
 }
+
+// Each malformed query stops at a different parser step; the refusal carries
+// its reason and nothing is evaluated.
+func TestCypherParserRefusesMalformedQueriesAtEachStep(t *testing.T) {
+	for text, reason := range map[string]string{
+		"CREATE (n {s: '\\u00":                        "MALFORMED_QUERY",       // \u escape cut short by the end of the query
+		"MATCH (n) SET 1 = 2":                         "MALFORMED_QUERY",       // SET without a variable
+		"MATCH (n) SET n.( = 2":                       "MALFORMED_QUERY",       // SET without a property name
+		"MATCH (n) SET n.a 2":                         "MALFORMED_QUERY",       // SET without =
+		"MATCH (n) SET n.a = )":                       "MALFORMED_QUERY",       // SET without a value
+		"MATCH (n) DELETE 1":                          "MALFORMED_QUERY",       // DELETE without a variable
+		"MATCH (n)<-[r]- >(m) RETURN n":               "MALFORMED_QUERY",       // a relationship pointing both ways
+		"MATCH (n)-[r]->m RETURN n":                   "MALFORMED_QUERY",       // a path ending without a node
+		"MATCH n RETURN n":                            "MALFORMED_QUERY",       // a path starting without a node
+		"MATCH (RETURN) RETURN 1":                     "MALFORMED_QUERY",       // a keyword as a node variable
+		"MATCH (n:) RETURN n":                         "MALFORMED_QUERY",       // a label without a name
+		"MATCH (n)-[RETURN]->(m) RETURN n":            "MALFORMED_QUERY",       // a keyword as a relationship variable
+		"MATCH (n)-[:1]->(m) RETURN n":                "MALFORMED_QUERY",       // a relationship type without a name
+		"CREATE (n {1: 2})":                           "MALFORMED_QUERY",       // a property map key that is not a name
+		"MATCH (n) WHERE n.a = 1 OR RETURN n":         "MALFORMED_QUERY",       // OR without a right side
+		"MATCH (n) WHERE n.a = 1 AND RETURN n":        "MALFORMED_QUERY",       // AND without a right side
+		"MATCH (n) WHERE NOT RETURN n":                "MALFORMED_QUERY",       // NOT without an operand
+		"MATCH (n) WHERE (RETURN) RETURN n":           "MALFORMED_QUERY",       // parentheses without a condition
+		"MATCH (n) WHERE ) RETURN n":                  "MALFORMED_QUERY",       // a condition without a left operand
+		"MATCH (n) WHERE n.a = ) RETURN n":            "MALFORMED_QUERY",       // a comparison without a right operand
+		"MATCH (n) WHERE n.) = 1 RETURN n":            "MALFORMED_QUERY",       // a property access without a name
+		"MATCH (n) RETURN count n":                    "MALFORMED_QUERY",       // count without (
+		"MATCH (n) RETURN count())":                   "MALFORMED_QUERY",       // count without an argument
+		"MATCH (n) RETURN n ORDER BY )":               "MALFORMED_QUERY",       // ORDER BY without a column
+		"MATCH (a)-[r]->(b), (r) RETURN a":            "MALFORMED_QUERY",       // a relationship variable reused as a node
+		"MATCH (a)-[r]->(b) CREATE (r)":               "MALFORMED_QUERY",       // a relationship variable created as a node
+		"MATCH (a)-[r]->(b) CREATE (a)-[:T]->(r)":     "MALFORMED_QUERY",       // the same, at the end of a created path
+		"MATCH (n) CREATE (n)-[n:T]->(:A) RETURN n":   "MALFORMED_QUERY",       // a node variable reused as a created relationship
+		"CREATE (a:X)-[r:T]->(b:Y), (c:Z)-[r:T]->(a)": "MALFORMED_QUERY",       // a created relationship variable reused
+		"MATCH (n) RETURN n ORDER BY n.a":             "UNSUPPORTED_OPERATION", // ORDER BY on a column that is not returned
+		"MATCH (n) RETURN n LIMIT -1":                 "UNSUPPORTED_OPERATION", // LIMIT below zero
+		"MATCH (n)-[r:T|U]->(m) RETURN n":             "UNSUPPORTED_OPERATION", // | is not a token of the subset
+		"MATCH (n)-[r:T:U]->(m) RETURN n":             "UNSUPPORTED_OPERATION",
+		"MATCH (n)-[*]->(m) RETURN n":                 "UNSUPPORTED_OPERATION",
+		"MATCH (n) WHERE size(n) = 1 RETURN n":        "UNSUPPORTED_OPERATION",
+		"MATCH (n) RETURN count(1)":                   "UNSUPPORTED_OPERATION",
+	} {
+		_, err := ngRun(t, &ngGraphData{}, text, nil)
+		if got := ngReason(err); got != reason {
+			t.Errorf("%q: reason %q (%v), want %s", text, got, err, reason)
+		}
+	}
+	// An empty property map is valid and stores nothing for the node.
+	data := &ngGraphData{}
+	rows, err := ngRun(t, data, "CREATE (n:A {}) RETURN n", nil)
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("empty map: %v %v", rows, err)
+	}
+}

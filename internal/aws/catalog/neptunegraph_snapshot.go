@@ -131,7 +131,7 @@ func (q *request) ngGetSnapshot() (map[string]any, error) {
 }
 
 func (q *request) ngListSnapshots() (map[string]any, error) {
-	if err := q.ngAuthorizeAll("ListGraphSnapshots", "*"); err != nil {
+	if err := q.ngAuthorizeAll("ListGraphSnapshots", q.ngARN("graph-snapshot", "*")); err != nil {
 		return nil, err
 	}
 	graphID, _ := q.input["graphIdentifier"].(string)

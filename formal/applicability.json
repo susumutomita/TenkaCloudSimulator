@@ -18,14 +18,14 @@
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "96b477ff6c770da8d5895d700a9918adb0fba16e3bdcf4aedd0186f592c4267d",
+      "sha256": "aa0301b6ff848ddbbac27cb80d901abe611a14583b415cd59664a45e9b44b78a",
       "disposition": "documentation",
       "reason": "Regenerated service table row for the new neptune-graph specification and its bounds.",
       "models": []
     },
     {
       "path": "docs/aws-neptune.md",
-      "sha256": "d35031a55940367ea070bdda72a573be8f679ea360e0e38d17597042965c0916",
+      "sha256": "7b062a43b2a15a1eebc5ce68fa6885c8fec7180e74ee9df433af8003e24f938a",
       "disposition": "documentation",
       "reason": "Documents the Neptune Analytics contract: sources read, operations and IAM actions, defaults, quotas, lifecycle, snapshots, the openCypher subset, limits and what stays HTTP 501 (#128).",
       "models": []
@@ -1212,7 +1212,7 @@
     },
     {
       "path": "internal/aws/catalog/neptunegraph.go",
-      "sha256": "617396c637598fc284fd790a39a8957a753515b59a9cc22629263e8842fcf113",
+      "sha256": "18cee33d7d979d872d7d7cf1d84c44f1f8db320c666c23a78f9043a95b8c8cc7",
       "disposition": "modeled",
       "reason": "Graph operations, the clock-evaluated lifecycle, quotas, deletion protection, ExecuteQuery and GetGraphSummary with authorization before any read and writes in one transaction.",
       "models": [
@@ -1235,7 +1235,7 @@
     },
     {
       "path": "internal/aws/catalog/neptunegraph_boundaries_test.go",
-      "sha256": "5b481d6448c95f0398587f0294df6933f933b7e984d2cd1bf83a86f93613472a",
+      "sha256": "735919a9fd26603a447a503b0c65d12eafdff59c80cae9b9ce18a36437eee616",
       "disposition": "modeled",
       "reason": "Wire tests of snapshots and restore, validation, quotas and pagination, authorization before disclosure and change, tags, restart and Region isolation, HTTP 501, concurrency and damaged rows.",
       "models": [
@@ -1281,7 +1281,7 @@
     },
     {
       "path": "internal/aws/catalog/neptunegraph_cypher_test.go",
-      "sha256": "547a6f180f28a7da9b3e1ebe94fed76a396a780c25620a320609780b06c8b5e9",
+      "sha256": "7744fc4b6fb57d0a583fbb00da0d1435ab5dca208f6ef7a41ed4f0b8242e7dcd",
       "disposition": "modeled",
       "reason": "Unit tests of the parser refusals, evaluation semantics, parameters, limits, timeouts and stored-data checks.",
       "models": [
@@ -1327,7 +1327,7 @@
     },
     {
       "path": "internal/aws/catalog/neptunegraph_snapshot.go",
-      "sha256": "28b93d50c73a87895b14e944660fa94a34b4e9ee45b5485c00ba93ac1a56b5b5",
+      "sha256": "892163e4f0c2a27164ed1cbcd6de85fb7da7fc0fb4e1801a580085d643f03fc7",
       "disposition": "modeled",
       "reason": "Snapshot, restore and tag operations: point-in-time copies, quota counted inside the transaction, ARNs of other Regions or accounts not found.",
       "models": [
@@ -2658,7 +2658,7 @@
     },
     {
       "path": "internal/aws/catalog/services_neptunegraph.go",
-      "sha256": "d0e9cf7975267f8ed7f17ede11f764ae445a6ea11ca59e1b762277f719cf5523",
+      "sha256": "951afacdcc7b17451d8573796a23f587bd67801865216cc8ab49edb23b992f58",
       "disposition": "modeled",
       "reason": "The neptune-graph specification: eighteen native operations and the Bounds that state what is and is not served.",
       "models": [

@@ -393,7 +393,7 @@ func (q *request) ngPage(scope, query string, args []any, build func(*sql.Rows) 
 }
 
 func (q *request) ngListGraphs() (map[string]any, error) {
-	if err := q.ngAuthorizeAll("ListGraphs", "*"); err != nil {
+	if err := q.ngAuthorizeAll("ListGraphs", q.ngARN("graph", "*")); err != nil {
 		return nil, err
 	}
 	items, token, err := q.ngPage("", "SELECT "+ngGraphColumns+" FROM aws_ng_graphs WHERE region=? AND seq>? ORDER BY seq LIMIT ?", []any{q.region},

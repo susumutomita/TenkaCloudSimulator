@@ -8,9 +8,9 @@ Sources read for this contract: the official `neptune-graph` model of the pinned
 
 | Area | Operations | IAM action and resource |
 | --- | --- | --- |
-| Graphs | CreateGraph, GetGraph, ListGraphs, UpdateGraph, DeleteGraph, StartGraph, StopGraph, ResetGraph | the operation's own action on the graph ARN (`arn:aws:neptune-graph:<region>:<account>:graph/<id>`); ListGraphs on `*`; CreateGraph with tags also `TagResource` on the new graph |
-| Snapshots | CreateGraphSnapshot, GetGraphSnapshot, ListGraphSnapshots, DeleteGraphSnapshot, RestoreGraphFromSnapshot | CreateGraphSnapshot on the graph and the new snapshot (`graph-snapshot/<id>`); RestoreGraphFromSnapshot on the snapshot and the new graph; with tags also `TagResource` on the new resource; ListGraphSnapshots on `*` |
-| Data | ExecuteQuery, GetGraphSummary | `ReadDataViaQuery` for MATCH, `WriteDataViaQuery` for CREATE or SET, `DeleteDataViaQuery` for DELETE, as the "IAM role mappings" page lists; `GetGraphSummary` |
+| Graphs | CreateGraph, GetGraph, ListGraphs, UpdateGraph, DeleteGraph, StartGraph, StopGraph, ResetGraph | the operation's own action on the graph ARN (`arn:aws:neptune-graph:<region>:<account>:graph/<id>`); ListGraphs on `arn:aws:neptune-graph:<region>:<account>:graph/*`; CreateGraph with tags also `TagResource` on the new graph |
+| Snapshots | CreateGraphSnapshot, GetGraphSnapshot, ListGraphSnapshots, DeleteGraphSnapshot, RestoreGraphFromSnapshot | CreateGraphSnapshot on the graph and the new snapshot (`graph-snapshot/<id>`); RestoreGraphFromSnapshot on the snapshot and the new graph; with tags also `TagResource` on the new resource; ListGraphSnapshots on `arn:aws:neptune-graph:<region>:<account>:graph-snapshot/*` |
+| Data | ExecuteQuery, GetGraphSummary | `ReadDataViaQuery` for MATCH, `WriteDataViaQuery` for CREATE or SET, `DeleteDataViaQuery` for DELETE; the "IAM role mappings" page names only these three actions, so this mapping from clauses to actions (MATCH with DELETE needs both Read and Delete) is the simulator's reading; `GetGraphSummary` |
 | Tags | TagResource, UntagResource, ListTagsForResource | the operation's own action on the graph or snapshot ARN |
 
 Every action is evaluated before anything is read, so a denied caller gets `AccessDeniedException` (HTTP 403) whether or not the graph or snapshot exists, and a refused call changes nothing. Condition keys such as `neptune-graph:PublicConnectivity` and `aws:RequestTag` are not evaluated.
@@ -56,7 +56,7 @@ CreateGraphSnapshot copies the graph's data at the moment of the request; later 
 
 ## openCypher subset
 
-ExecuteQuery accepts `language` `OPEN_CYPHER` and runs one query synchronously over the stored data while the graph is AVAILABLE or SNAPSHOTTING. In any other state it is refused with `ValidationException` reason `BAD_REQUEST`; this is the simulator's choice, because AWS does not document the answer. A graph identifier that does not exist is refused with `ValidationException`, because ExecuteQuery models no `ResourceNotFoundException`; GetGraphSummary answers `ResourceNotFoundException`.
+ExecuteQuery accepts `language` `OPEN_CYPHER` and runs one query synchronously over the stored data while the graph is AVAILABLE or SNAPSHOTTING. In any other state it is refused with `ValidationException` reason `BAD_REQUEST`; this is the simulator's choice, because AWS does not document the answer. A graph identifier that does not exist is refused with `ValidationException`, because the pinned ExecuteQuery model declares no `ResourceNotFoundException`; GetGraphSummary answers `ResourceNotFoundException`. This differs from the user guide's openCypher "Exceptions" page, which lists a query-side `ResourceNotFoundException` (HTTP 404, "Requested resource is not available"); the simulator follows the API model so that SDK clients get only modeled errors.
 
 ```
 query   := [MATCH pattern {, pattern} [WHERE condition]]
