@@ -38743,13 +38743,18 @@
       ],
       "format": "esm"
     },
+    "src/idle-selection.mjs": {
+      "bytes": 1083,
+      "imports": [],
+      "format": "esm"
+    },
     "src/datapipeline.mjs": {
       "bytes": 4161,
       "imports": [],
       "format": "esm"
     },
     "src/datapipeline.jsx": {
-      "bytes": 10476,
+      "bytes": 10581,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -38820,6 +38825,11 @@
           "path": "src/i18n.jsx",
           "kind": "import-statement",
           "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/idle-selection.mjs",
+          "kind": "import-statement",
+          "original": "./idle-selection.mjs"
         },
         {
           "path": "src/datapipeline.mjs",
@@ -38906,7 +38916,7 @@
       "format": "esm"
     },
     "src/mq-brokers.jsx": {
-      "bytes": 6126,
+      "bytes": 6231,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -38962,6 +38972,11 @@
           "path": "src/i18n.jsx",
           "kind": "import-statement",
           "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/idle-selection.mjs",
+          "kind": "import-statement",
+          "original": "./idle-selection.mjs"
         },
         {
           "path": "src/mq-brokers.mjs",
@@ -48669,7 +48684,10 @@
           "bytesInOutput": 2877
         },
         "src/datapipeline.jsx": {
-          "bytesInOutput": 7487
+          "bytesInOutput": 7513
+        },
+        "src/idle-selection.mjs": {
+          "bytesInOutput": 65
         },
         "src/datapipeline.mjs": {
           "bytesInOutput": 1888
@@ -48681,7 +48699,7 @@
           "bytesInOutput": 1357
         },
         "src/mq-brokers.jsx": {
-          "bytesInOutput": 4533
+          "bytesInOutput": 4559
         },
         "src/mq-brokers.mjs": {
           "bytesInOutput": 998
@@ -48792,10 +48810,10 @@
           "bytesInOutput": 9498
         },
         "node_modules/@cloudscape-design/components/segmented-control/index.js": {
-          "bytesInOutput": 250
+          "bytesInOutput": 251
         },
         "node_modules/@cloudscape-design/components/segmented-control/internal.js": {
-          "bytesInOutput": 845
+          "bytesInOutput": 846
         },
         "node_modules/@cloudscape-design/components/segmented-control/internal-segmented-control.js": {
           "bytesInOutput": 1218
@@ -49116,7 +49134,7 @@
           "bytesInOutput": 10099
         }
       },
-      "bytes": 3912170
+      "bytes": 3912289
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
