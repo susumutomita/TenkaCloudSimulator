@@ -1267,15 +1267,20 @@
   "forecast": [
     "CreateDataset",
     "CreateDatasetGroup",
+    "CreateDatasetImportJob",
     "DeleteDataset",
     "DeleteDatasetGroup",
+    "DeleteDatasetImportJob",
     "DescribeDataset",
     "DescribeDatasetGroup",
+    "DescribeDatasetImportJob",
     "ListDatasetGroups",
+    "ListDatasetImportJobs",
     "ListDatasets",
     "ListTagsForResource",
     "TagResource",
-    "UntagResource"
+    "UntagResource",
+    "UpdateDatasetGroup"
   ],
   "frauddetector": [
     "CreateList",

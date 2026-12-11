@@ -562,7 +562,7 @@
  {
   "model": "forecast",
   "official": 63,
-  "operations": 11,
+  "operations": 16,
   "protocol": "json",
   "title": "Amazon Forecast"
  },
