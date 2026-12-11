@@ -212,12 +212,15 @@ func grafanaListVersions(q *request) (map[string]any, error) {
 	}
 	out := map[string]any{"grafanaVersions": []any{}}
 	listed := []any{}
-	for i := int(min(after, int64(len(versions)))); i < len(versions); i++ {
+	for i, version := range versions {
+		if int64(i) < after {
+			continue
+		}
 		if len(listed) == limit {
 			out["nextToken"] = pageToken(q.op.Name, q.region, scope, int64(i))
 			break
 		}
-		listed = append(listed, versions[i])
+		listed = append(listed, version)
 	}
 	out["grafanaVersions"] = listed
 	return out, nil

@@ -1005,7 +1005,7 @@
     },
     {
       "path": "internal/aws/catalog/grafana_workspace.go",
-      "sha256": "9d432fa7a041343ceaf8f07972e702e677a38cbe2f75996c4201c9932cf9f28c",
+      "sha256": "d2d27b88c92540c75c83b8038991034218b5d2dd1247f95742b72b725738541b",
       "disposition": "modeled",
       "reason": "#201: Implements, tests or generates the Amazon Managed Grafana workspace, permission and version workflow checked by GrafanaWorkspacePermissions (a refused write changes nothing, one role per ID, whole instructions, entry limit, upgrade only, permissions leave with the workspace); the wire, SQLite, IAM, pagination and console are covered by native, fixture, SDK and console tests.",
       "models": [
