@@ -62,6 +62,8 @@ Amazon MQ は、ブローカーの設定とライフサイクルだけをチー�
 
 Amazon Lightsail は、ブロックストレージのディスクと静的 IP だけをチームごとの SQLite に保存する。作成・参照・一覧・削除とディスクのタグを扱い、変更は即座に完了して `Succeeded` の操作レコードを返す。インスタンス、アタッチ、ポート、スナップショットなど他の操作は HTTP 501 を返し、ワークロードは実行されないため Issue #104 は一部のみを満たす。静的 IP は文書用ブロック 203.0.113.0/24 から払い出し、ルーティングされない。リージョンごとに分離され、起動時に行は書き込まない。[仕様と制限](../aws-lightsail.md)
 
+Amazon Lex V2 は、モデル構築 API（lexv2-models）とランタイム API（lexv2-runtime、どちらも署名名 lex）を提供する。インテント、カスタムスロットタイプ、スロットは DRAFT のロケールに保存し、ビルドはその定義のスナップショットを取る（3 秒間 Building の後 Built または Failed）。番号付きバージョンは最後に成功したビルドを複製し、エイリアスは既存のバージョンを指す。RecognizeText はエイリアスが指すバージョンの定義に対して固定の規則で会話を進める。サンプル発話との単語単位の一致でインテントを選び、必須スロットをプロンプトで聞き取り、maxRetries を使い切ると AMAZON.FallbackIntent に移り、すべての必須スロットがそろうと ReadyForFulfillment で終える。機械学習モデル、音声、Lambda 関数は存在せず、Fulfilled を報告することはない。セッションは idleSessionTTLInSeconds で読み取り時に失効する。[仕様と制限](../aws-lex.md)
+
 Amazon MWAA は、環境を設定メタデータとしてチームごとの SQLite に保存する。公式の値集合（API リファレンスの Airflow バージョン）・スケジューラ数・クォータ（1 リージョン 10 環境、ワーカー 25、Webserver 5。xlarge と 2xlarge の別枠 5 は未実施）を作成と更新で検証し、Apache Airflow は実行しないため環境は常に CREATING のままで、DAG 実行は存在しない。CreateCliToken、CreateWebLoginToken、InvokeRestApi、PublishMetrics は 501 とする。[仕様と未検証事項](../aws-mwaa.md)
 
 AWS AppFabric は、アプリバンドル、アプリ認可、インジェスチョン、インジェスチョン送信先を設定情報としてリージョンごとの SQLite に保存する。認証情報は検証後に破棄し、接続・収集の開始・ユーザーアクセス確認は 501 で拒否する。子リソースは所有する親の下だけで参照でき、削除は依存先を先に削除した場合に限る。[保存と制限の仕様](../aws-appfabric.md)

@@ -35,6 +35,6 @@
       ["simpledb", "/simpledb"]
     ]
   },
-  "retired": [],
+  "retired": ["model:lexv2-models"],
   "tracked": []
 }

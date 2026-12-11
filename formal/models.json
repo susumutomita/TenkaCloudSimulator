@@ -57045,6 +57045,180 @@
           "expect_invariant": "RegionIsolation"
         }
       ]
+    },
+    {
+      "id": "LexDialogLifecycle",
+      "model": "formal/LexDialogLifecycle.tla",
+      "config": "formal/LexDialogLifecycle.cfg",
+      "bounds": "One locale build that succeeds or fails, at most two versions, one alias, one session with two required slots in priority order, MaxRetries 1, a session TTL of 2 and a transition of 1 time unit, a clock from 0 to 4, and an allow or deny on every attempt.",
+      "properties": [
+        "TypeOK",
+        "DeniedFrame",
+        "AliasTarget",
+        "NeverFulfilled",
+        "ElicitNext",
+        "CloseComplete",
+        "RetryBound",
+        "GuardedChange"
+      ],
+      "limits": "The finite model checks that only allowed attempts whose documented guard held change state (a version copies only a finished successful build, no build starts while one is running, the runtime needs an alias with a version, an expired session cannot be deleted), that an alias never names a missing version and its version cannot be deleted under it, and the dialog rules: the elicited slot is the next required slot without a value, an intent closes only with every required slot, a prompt is repeated at most MaxRetries times before the fallback intent, and no intent is ever reported Fulfilled. It abstracts utterance matching, slot types, values, messages, locales, quotas, IAM resources, the REST wire, SQLite and the console; the Go tests in internal/aws/catalog/lex_test.go, the boto3 fixtures and the console test exercise those. A finite model is not a proof of the implementation.",
+      "source_scope": [
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/lex_models.go",
+        "internal/aws/catalog/lex_runtime.go",
+        "internal/aws/catalog/lex_test.go",
+        "internal/aws/catalog/models/lexv2-models.json",
+        "internal/aws/catalog/models/lexv2-runtime.json",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/services.go",
+        "internal/aws/catalog/services_ml.go",
+        "internal/server/web/app.js",
+        "test/e2e/aws_catalog_fixtures.py",
+        "test/e2e/catalog_fixtures/lexv2-models.json",
+        "test/e2e/catalog_fixtures/lexv2-runtime.json",
+        "test/e2e/lex_conversation.py",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json",
+        "tools/console/src/catalog.jsx",
+        "tools/console/src/lex-conversation.jsx",
+        "tools/console/src/lex-conversation.mjs",
+        "tools/console/test/lex-conversation.test.mjs"
+      ],
+      "mutants": [
+        {
+          "id": "ClockEscapesBound",
+          "edits": [
+            {
+              "old": "now < MaxTime /\\ now' = now + 1",
+              "new": "now <= MaxTime /\\ now' = now + 1",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        },
+        {
+          "id": "IgnoreDenial",
+          "edits": [
+            {
+              "old": "LET ok == ~denied /\\ admit IN",
+              "new": "LET ok == admit IN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedFrame"
+        },
+        {
+          "id": "AliasToMissingVersion",
+          "edits": [
+            {
+              "old": "Attempt(\"alias\", v <= versions,",
+              "new": "Attempt(\"alias\", TRUE,",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AliasTarget"
+        },
+        {
+          "id": "DeleteVersionInUse",
+          "edits": [
+            {
+              "old": "Attempt(\"deleteVersion\", versions > 0 /\\ alias # versions,",
+              "new": "Attempt(\"deleteVersion\", versions > 0,",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AliasTarget"
+        },
+        {
+          "id": "ReportFulfilled",
+          "edits": [
+            {
+              "old": "!.attempts = 0, !.state = \"ReadyForFulfillment\"]\n  ELSE [s EXCEPT !.action = \"ElicitSlot\"",
+              "new": "!.attempts = 0, !.state = \"Fulfilled\"]\n  ELSE [s EXCEPT !.action = \"ElicitSlot\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NeverFulfilled"
+        },
+        {
+          "id": "ElicitOutOfOrder",
+          "edits": [
+            {
+              "old": "LET k == IF \"s1\" \\notin s.filled THEN \"s1\" ELSE IF \"s2\" \\notin s.filled THEN \"s2\" ELSE \"none\" IN",
+              "new": "LET k == IF \"s2\" \\notin s.filled THEN \"s2\" ELSE IF \"s1\" \\notin s.filled THEN \"s1\" ELSE \"none\" IN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ElicitNext"
+        },
+        {
+          "id": "CloseEarly",
+          "edits": [
+            {
+              "old": "  IF k = \"none\" THEN [s EXCEPT !.action = \"Close\"",
+              "new": "  IF k = \"none\" \\/ k = \"s2\" THEN [s EXCEPT !.action = \"Close\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CloseComplete"
+        },
+        {
+          "id": "NoFallbackAfterRetries",
+          "edits": [
+            {
+              "old": "ELSE IF s.attempts >= MaxRetries THEN FallbackSession(s)",
+              "new": "ELSE IF FALSE THEN FallbackSession(s)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RetryBound"
+        },
+        {
+          "id": "VersionFromUnbuiltLocale",
+          "edits": [
+            {
+              "old": "Attempt(\"version\", \"Built\" = BuildStatus /\\ versions < 2,",
+              "new": "Attempt(\"version\", BuildStatus # \"Building\" /\\ versions < 2,",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "GuardedChange"
+        },
+        {
+          "id": "BuildWhileBuilding",
+          "edits": [
+            {
+              "old": "Attempt(\"build\", BuildStatus # \"Building\",",
+              "new": "Attempt(\"build\", TRUE,",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "GuardedChange"
+        },
+        {
+          "id": "RecognizeWithoutAlias",
+          "edits": [
+            {
+              "old": "Attempt(\"recognize\", alias # 0,",
+              "new": "Attempt(\"recognize\", TRUE,",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "GuardedChange"
+        },
+        {
+          "id": "DeleteExpiredSession",
+          "edits": [
+            {
+              "old": "Attempt(\"deleteSession\", Live,",
+              "new": "Attempt(\"deleteSession\", session.live,",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "GuardedChange"
+        }
+      ]
     }
   ]
 }

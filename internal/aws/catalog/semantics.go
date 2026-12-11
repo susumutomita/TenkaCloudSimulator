@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"regexp"
 	"slices"
@@ -48,6 +49,8 @@ type request struct {
 	useErr error
 	// ancestorRow is the row an operation's Ancestor member resolved to.
 	ancestorRow *row
+	// lexErr records a Lex locale whose build state could not be read.
+	lexErr error
 }
 
 func (q *request) execute() (map[string]any, error) {
@@ -115,6 +118,9 @@ func (q *request) execute() (map[string]any, error) {
 	}
 	if q.b.spec.Model == "serverlessrepo" && q.op.Handle == nil && (q.op.Name == "CreateApplication" || q.op.Name == "GetApplication" || q.op.Name == "UpdateApplication") {
 		return q.sarApplication()
+	}
+	if q.b.spec.Model == "lexv2-models" {
+		return q.lexExecute()
 	}
 	if q.op.Handle != nil {
 		return q.op.Handle(q)
@@ -1681,6 +1687,9 @@ func (q *request) remove() (map[string]any, error) {
 				}
 			}
 		}
+		if err := lexDeleting(tx, r); err != nil {
+			return err
+		}
 		if r.Service == "elasticbeanstalk" {
 			if err := q.beanstalkDeleting(tx, r); err != nil {
 				return err
@@ -2010,6 +2019,9 @@ func (q *request) responseDocument(res *Resource, r row, shapeName string) map[s
 	if res.ProjectResponse != nil {
 		res.ProjectResponse(doc)
 	}
+	if q.b.spec.Model == "lexv2-models" && res.Kind == "botLocale" {
+		q.lexLocaleView(r, doc)
+	}
 	if q.b.spec.Model == erModel && res.Kind == "schemaMapping" {
 		doc["hasWorkflows"] = q.erHasWorkflows(r)
 	}
@@ -2059,6 +2071,12 @@ func (q *request) output(r row, parent *row) map[string]any {
 			document[k] = v
 		}
 		document["hasWorkflows"] = q.erHasWorkflows(r)
+		r.Document = document
+	}
+	if q.b.spec.Model == "lexv2-models" && r.Kind == "botLocale" {
+		// The locale operations answer with the locale description itself.
+		document := maps.Clone(r.Document)
+		q.lexLocaleView(r, document)
 		r.Document = document
 	}
 	if q.b.spec.Model == "license-manager" && r.Kind == "licenseConfiguration" && q.official.Output == "GetLicenseConfigurationResponse" {
