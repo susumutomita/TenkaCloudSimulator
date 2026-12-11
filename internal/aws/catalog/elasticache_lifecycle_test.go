@@ -884,6 +884,26 @@ func TestElastiCacheTagRestrictionsOfTheUserGuide(t *testing.T) {
 		h.unchanged(func() queryReply {
 			return h.cache("CreateCacheCluster", append([]string{"CacheClusterId", "c2", "Engine", "valkey"}, pairs...)...)
 		}, 400, "InvalidParameterValue")
+		// Every other create that takes tags applies the same restrictions.
+		for op, input := range map[string][]string{
+			"CreateReplicationGroup":    {"ReplicationGroupId", "g2", "ReplicationGroupDescription", "d", "Engine", "redis"},
+			"CreateCacheParameterGroup": {"CacheParameterGroupName", "p2", "CacheParameterGroupFamily", "valkey8", "Description", "d"},
+			"CreateCacheSubnetGroup":    append([]string{"CacheSubnetGroupName", "n2", "CacheSubnetGroupDescription", "d"}, subnetPairs("SubnetIds", "subnet-0a1b2c3d")...),
+			"CreateUser":                {"UserId", "u2", "UserName", "u2", "Engine", "redis", "AccessString", "on", "AuthenticationMode.Type", "iam"},
+			"CreateServerlessCache":     {"ServerlessCacheName", "s2", "Engine", "valkey"},
+		} {
+			h.unchanged(func() queryReply { return h.cache(op, append(append([]string{}, input...), pairs...)...) }, 400, "InvalidParameterValue")
+		}
+	}
+	// Without the refused tags, each of those creates is accepted.
+	for op, input := range map[string][]string{
+		"CreateReplicationGroup":    {"ReplicationGroupId", "g2", "ReplicationGroupDescription", "d", "Engine", "redis"},
+		"CreateCacheParameterGroup": {"CacheParameterGroupName", "p2", "CacheParameterGroupFamily", "valkey8", "Description", "d"},
+		"CreateCacheSubnetGroup":    append([]string{"CacheSubnetGroupName", "n2", "CacheSubnetGroupDescription", "d"}, subnetPairs("SubnetIds", "subnet-0a1b2c3d")...),
+		"CreateUser":                {"UserId", "u2", "UserName", "u2", "Engine", "redis", "AccessString", "on", "AuthenticationMode.Type", "iam"},
+		"CreateServerlessCache":     {"ServerlessCacheName", "s2", "Engine", "valkey"},
+	} {
+		h.cache(op, append(input, "Tags.Tag.1.Key", strings.Repeat("\u3042", 128), "Tags.Tag.1.Value", "v")...).result(t, op)
 	}
 	// The limits count characters, not bytes, and the longest values are accepted.
 	h.cache("AddTagsToResource", "ResourceName", arn, "Tags.Tag.1.Key", strings.Repeat("あ", 128), "Tags.Tag.1.Value", strings.Repeat("あ", 256)).result(t, "AddTagsToResource")
