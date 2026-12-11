@@ -137,38 +137,77 @@ func fraudNamed(kind, shape, path string) *Resource {
 		Generate: map[string]any{"createdTime": "$now", "lastUpdatedTime": "$now"}}
 }
 
-// fraudDetector serves entity types, labels, outcomes, variables and list
-// metadata. Resources that other resources reference by name (event types
-// and detectors), everything that is trained and everything that evaluates
-// an event stay unbound.
+// fraudQuota sets the documented per-Region quota of a resource kind.
+func fraudQuota(res *Resource, limit int) *Resource {
+	res.Limit = limit
+	return res
+}
+
+// fraudDetector serves entity types, labels, outcomes, variables, list
+// metadata, event types, detectors, rules, detector versions and model
+// metadata, and evaluates rules locally. Everything that is trained or that
+// stores events stays unbound.
 var fraudDetector = &Service{
 	Model: "frauddetector", Title: "Amazon Fraud Detector", IAMPrefix: "frauddetector", Issues: []int{170},
 	Resources: []*Resource{
 		fraudNamed("entityType", "EntityType", "entity-type"),
 		fraudNamed("label", "Label", "label"),
-		fraudNamed("outcome", "Outcome", "outcome"),
+		fraudQuota(fraudNamed("outcome", "Outcome", "outcome"), 5000),
 		{Kind: "variable", Shape: "Variable", ID: "name", ARN: "arn:{partition}:frauddetector:{region}:{account}:variable/{name}",
-			ARNMember: "arn", NameMember: "name", Unique: true, Limit: 100,
+			ARNMember: "arn", NameMember: "name", Unique: true, Limit: 5000,
 			Generate: map[string]any{"createdTime": "$now", "lastUpdatedTime": "$now"}},
 		{Kind: "list", Shape: "AllowDenyList", ID: "name", ARN: "arn:{partition}:frauddetector:{region}:{account}:list/{name}",
 			ARNMember: "arn", NameMember: "name", Unique: true, Limit: 100,
 			Generate: map[string]any{"createdTime": "$now", "updatedTime": "$now"}},
+		// Event types and detectors are written by native handlers; the generic
+		// list and delete operations serve the rows those handlers store.
+		{Kind: fraudEventTypeKind, Shape: "EventType", ID: "name", ARN: "arn:{partition}:frauddetector:{region}:{account}:event-type/{name}",
+			ARNMember: "arn", NameMember: "name", Unique: true},
+		{Kind: fraudDetectorKind, Shape: "Detector", ID: "name", ARN: "arn:{partition}:frauddetector:{region}:{account}:detector/{name}",
+			ARNMember: "arn", NameMember: "detectorId", Unique: true},
 	},
 	Ops: []Op{
 		{Name: "PutEntityType", Kind: Put, Resource: "entityType", Lookup: "name", Touch: []string{"lastUpdatedTime"}},
 		{Name: "GetEntityTypes", Kind: List, Resource: "entityType", Names: "name"},
-		{Name: "DeleteEntityType", Kind: Delete, Resource: "entityType", Lookup: "name"},
+		{Name: "DeleteEntityType", Kind: Delete, Resource: "entityType", Lookup: "name", By: "id",
+			CheckInUse: fraudNamedInUse(fraudEventTypeKind, "event type", "entityTypes", "entity type")},
 		{Name: "PutLabel", Kind: Put, Resource: "label", Lookup: "name", Touch: []string{"lastUpdatedTime"}},
 		{Name: "GetLabels", Kind: List, Resource: "label", Names: "name"},
-		{Name: "DeleteLabel", Kind: Delete, Resource: "label", Lookup: "name"},
+		{Name: "DeleteLabel", Kind: Delete, Resource: "label", Lookup: "name", By: "id",
+			CheckInUse: fraudNamedInUse(fraudEventTypeKind, "event type", "labels", "label")},
 		{Name: "PutOutcome", Kind: Put, Resource: "outcome", Lookup: "name", Touch: []string{"lastUpdatedTime"}},
 		{Name: "GetOutcomes", Kind: List, Resource: "outcome", Names: "name"},
-		{Name: "DeleteOutcome", Kind: Delete, Resource: "outcome", Lookup: "name"},
+		{Name: "DeleteOutcome", Kind: Delete, Resource: "outcome", Lookup: "name", By: "id",
+			CheckInUse: fraudNamedInUse(fraudRuleKind, "rule version", "outcomes", "outcome")},
 		{Name: "CreateVariable", Kind: Create, Resource: "variable", Check: fraudVariable},
 		{Name: "UpdateVariable", Kind: Update, Resource: "variable", Lookup: "name", Fields: []string{"defaultValue", "description", "variableType"},
-			Touch: []string{"lastUpdatedTime"}, Check: fraudVariable},
+			Touch: []string{"lastUpdatedTime"}, Check: fraudVariable, Merged: fraudMergedVariable},
 		{Name: "GetVariables", Kind: List, Resource: "variable", Names: "name"},
-		{Name: "DeleteVariable", Kind: Delete, Resource: "variable", Lookup: "name"},
+		{Name: "DeleteVariable", Kind: Delete, Resource: "variable", Lookup: "name", By: "id",
+			CheckInUse: fraudNamedInUse(fraudEventTypeKind, "event type", "eventVariables", "variable")},
+		{Name: "PutEventType", Kind: Native, Handle: fraudPutEventType, Check: fraudEventTypeInput},
+		{Name: "GetEventTypes", Kind: List, Resource: fraudEventTypeKind, Names: "name"},
+		{Name: "DeleteEventType", Kind: Delete, Resource: fraudEventTypeKind, Lookup: "name", By: "id", CheckInUse: fraudEventTypeUsed},
+		{Name: "PutDetector", Kind: Native, Handle: fraudPutDetector},
+		{Name: "GetDetectors", Kind: List, Resource: fraudDetectorKind, Names: "detectorId"},
+		{Name: "DescribeDetector", Kind: Native, Handle: fraudDescribeDetector},
+		{Name: "DeleteDetector", Kind: Delete, Resource: fraudDetectorKind, Lookup: "detectorId", By: "id", CheckInUse: fraudDetectorUsed},
+		{Name: "CreateRule", Kind: Native, Handle: fraudCreateRule, Check: fraudRuleInput},
+		{Name: "GetRules", Kind: Native, Handle: fraudGetRules, Check: fraudGetRulesInput},
+		{Name: "UpdateRuleMetadata", Kind: Native, Handle: fraudUpdateRuleMetadata},
+		{Name: "UpdateRuleVersion", Kind: Native, Handle: fraudUpdateRuleVersion, Check: fraudRuleInput},
+		{Name: "DeleteRule", Kind: Native, Handle: fraudDeleteRule},
+		{Name: "CreateDetectorVersion", Kind: Native, Handle: fraudCreateDetectorVersion, Check: fraudVersionInput},
+		{Name: "GetDetectorVersion", Kind: Native, Handle: fraudGetDetectorVersion},
+		{Name: "UpdateDetectorVersion", Kind: Native, Handle: fraudUpdateDetectorVersion, Check: fraudVersionInput},
+		{Name: "UpdateDetectorVersionMetadata", Kind: Native, Handle: fraudUpdateDetectorVersionMetadata},
+		{Name: "UpdateDetectorVersionStatus", Kind: Native, Handle: fraudUpdateDetectorVersionStatus, Check: fraudStatusInput},
+		{Name: "DeleteDetectorVersion", Kind: Native, Handle: fraudDeleteDetectorVersion},
+		{Name: "CreateModel", Kind: Native, Handle: fraudCreateModel, Check: fraudModelInput},
+		{Name: "GetModels", Kind: Native, Handle: fraudGetModels, Check: fraudModelInput},
+		{Name: "UpdateModel", Kind: Native, Handle: fraudUpdateModel},
+		{Name: "DeleteModel", Kind: Native, Handle: fraudDeleteModel},
+		{Name: "GetEventPrediction", Kind: Native, Handle: fraudGetEventPrediction, Check: fraudPredictionInput},
 		{Name: "CreateList", Kind: Create, Resource: "list", Check: fraudList},
 		{Name: "UpdateList", Kind: Update, Resource: "list", Lookup: "name", Fields: []string{"description"}, Touch: []string{"updatedTime"}, Check: fraudList},
 		{Name: "GetListsMetadata", Kind: List, Resource: "list", Names: "name"},
@@ -178,12 +217,21 @@ var fraudDetector = &Service{
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceARN"},
 	},
 	Bounds: []string{
-		"Entity types, labels, outcomes, variables and list metadata are stored configuration records: nothing is trained, no event is received, scored or stored, and no rule or detector version is evaluated. Models, model versions, external models, batch import and prediction jobs, GetEventPrediction, SendEvent, GetEvent and every other data-plane operation return UnknownOperationException with HTTP 501.",
-		"Event types, detectors, rules, detector versions and the KMS encryption key are not implemented. An event type and a detector reference variables, labels, entity types and event types by name, not by ARN, so the stored model can neither check that they exist nor refuse the deletion of one that is in use (ConflictException in AWS); because none of them can reference a record, deleting an entity type, label, outcome, variable or list never fails with ConflictException.",
-		"Entity types, labels and outcomes are written with PutEntityType, PutLabel and PutOutcome, which create the record or replace its description and add tags, and are read with the matching Get operation, which returns one record by name or all of them. Names are 1 to 64 lowercase letters, digits, underscores or hyphens as the official shapes state; a Get with an unknown name fails with ResourceNotFoundException, and a Delete of a missing record fails with ValidationException because the delete operations model no not-found fault. Resource counts per Region (100 of each kind) are local limits.",
-		"Variables must use the EVENT data source because model output variables are created by models, which do not exist here; the data type is checked against the documented enumeration and the default value is stored as a string without checking it against the data type. The variable type must be one of the documented values. UpdateVariable changes the default value, description and variable type; a variable is never reported as used by an event type.",
-		"Lists are stored as metadata only: CreateList and UpdateList accept no elements (an empty list is ignored, so UpdateList with REPLACE and no elements clears nothing because nothing is stored), GetListElements is not implemented and a list is never used in a rule. A list variable type is assigned only by CreateList, because UpdateList cannot compare it with the stored one and is limited to the description.",
-		"Tags apply to the five resource kinds by ARN (arn:aws:frauddetector:region:account:entity-type/name, label/name, outcome/name, variable/name and list/name). ListTagsForResource returns all tags without pagination, and tags given to a Put of an existing record are added to its tags.",
+		"Amazon Fraud Detector stopped accepting new customers on November 7, 2025 (\"Amazon Fraud Detector availability change\" in the user guide); the simulator behaves like the account of an existing customer. AWS lists endpoints in us-east-1, us-east-2, us-west-2, ap-southeast-1, ap-southeast-2 and eu-west-1; the simulator serves the service in each of its own Regions, including ap-northeast-1 where AWS has no endpoint, and keeps every Region's resources apart.",
+		"Entity types, labels, outcomes, variables, list metadata, event types, detectors, rule versions, detector versions and models are stored records, and GetEventPrediction evaluates the rules of one detector version locally. Nothing is trained and no event is stored: model versions, external (SageMaker) models, SendEvent, GetEvent, DeleteEvent, UpdateEventLabel, event statistics, batch import and prediction jobs, GetEventPredictionMetadata, ListEventPredictions, BatchCreateVariable, BatchGetVariable, GetListElements and the KMS encryption key are not bound and return UnknownOperationException with HTTP 501.",
+		"PutEventType creates an event type or replaces the members it sends; its variables, labels and entity types must exist, eventVariables and entityTypes need at least one entry, and a name may appear once per list (the simulator refuses a repeated name). The user guide states that variables and labels cannot be removed from an event type, so a PutEventType that leaves one out fails with ValidationException. eventIngestion must be sent as DISABLED, because AWS stores the events of GetEventPrediction unless ingestion is disabled and the simulator stores none; eventOrchestration.eventBridgeEnabled must be false or absent, because nothing is sent to EventBridge. ingestedEventStatistics is never returned. A Region holds at most 100 event types (documented quota). DeleteEventType fails with ConflictException while a detector or a model uses the event type.",
+		"PutDetector creates a detector for an existing event type or replaces its description and adds tags; the simulator refuses to move an existing detector to another event type (ValidationException; the AWS behavior was not verified). A Region holds at most 100 detectors (documented quota). DeleteDetector fails with ConflictException while the detector has detector versions or rule versions. DescribeDetector lists the versions of a detector in creation order; AWS documents no default page size for it, and the simulator returns up to 1000 summaries per page, the smallest maxResults the model accepts.",
+		"CreateRule stores version 1 of a rule and UpdateRuleVersion stores the version after the rule's newest one (at most 99999, the five digits of the version member), each with its own tags; a description that is not sent is not copied from the earlier version. The detector and every outcome must exist, language is DETECTORPL, and the expression must be shorter than 4,000 characters (user guide, \"Rules\") and valid for the variables of the detector's event type. A Region holds at most 5,000 rules (documented quota \"Rules per account\"; the simulator counts rules, not rule versions). UpdateRuleMetadata replaces the description of one rule version. DeleteRule fails with ConflictException while an ACTIVE or INACTIVE detector version uses the rule version; a DRAFT version does not hold it and can then be neither activated nor evaluated. GetRules returns one rule version, the versions of one rule or every rule version of a detector, 100 per page by default.",
+		"Rule expressions follow the \"Rule language reference\" page and nothing else: $variable, numbers, double-quoted strings, null, the comparisons == != > >= < <=, in and not in with a bracketed list of numbers or strings, + - * / %, !, and, or, parentheses, # comments, regex_match(pattern, string) as a match of the whole string with Go's RE2 syntax, uppercase, lowercase, getcurrentdatetime, isbefore, isafter and getepochmilliseconds. Lists (@name) are refused because the simulator stores no list entries; single-quoted strings, true/false literals, if-else and any other function are refused with ValidationException when the rule is written. Choices the reference does not settle are the simulator's own: > >= < <= compare numbers only; / always yields a Float; a Boolean is compared with the strings \"True\" and \"False\" as in the reference's examples; a DateTime is compared with a string literal in the form 2019-11-30T13:01:01Z; getcurrentdatetime() is the engine clock; getepochmilliseconds returns milliseconds as its description says (the page's example value is not in milliseconds); an Integer overflow, a division by zero, a Float that is not finite or a null operand of anything but == and != fails the prediction with ValidationException.",
+		"CreateDetectorVersion stores a DRAFT version with the next number (at most 99999) of at least one existing rule version of the same detector, one version per rule; ruleExecutionMode defaults to FIRST_MATCHED. modelVersions and externalModelEndpoints must be empty or absent, because no model version or external model can exist. A detector holds at most 100 DRAFT versions (documented quota); a refused quota answers ValidationException because the operations model no limit exception. UpdateDetectorVersion changes only a DRAFT version, sets ruleExecutionMode to FIRST_MATCHED when it is not sent and keeps a description that is not sent. UpdateDetectorVersionMetadata changes the description in any status. UpdateDetectorVersionStatus performs the documented changes DRAFT to ACTIVE, ACTIVE to INACTIVE and INACTIVE to ACTIVE and refuses every other one with ValidationException; activation requires every rule version to exist. AWS documents that only one detector version can be ACTIVE at a time; the simulator moves the previously ACTIVE version to INACTIVE in the same transaction, which was not verified against AWS. DeleteDetectorVersion fails with ConflictException for an ACTIVE version.",
+		"GetEventPrediction evaluates the named detector version in any status, or the ACTIVE version when none is named (ResourceNotFoundException when there is none), and returns ruleResults with empty modelScores and externalModelOutputs. FIRST_MATCHED returns the first rule, in the version's order, whose expression is true; ALL_MATCHED returns every such rule in that order. eventTypeName must be the detector's event type, each entity type must belong to it, eventTimestamp must have the form 2020-07-13T23:18:21Z with optional fractional seconds, every sent variable must belong to the event type and match its data type (INTEGER as a 64-bit whole number, FLOAT as a finite decimal, BOOLEAN as true or false in any letter case, DATETIME like eventTimestamp); these checks and the timestamp form are the simulator's reading of the API reference. A variable that is not sent takes its default value; a DATETIME variable with an empty default is null. eventId, entity IDs and eventTimestamp are validated and not stored, externalModelEndpointDataBlobs must be empty, and no MODEL_SCORE variable exists. The request body is limited to 256 KiB, the documented size of a prediction request.",
+		"CreateModel, GetModels, UpdateModel and DeleteModel keep model metadata (ID, type, description, event type); a model is identified by its type and ID, the event type must exist, and a Region holds at most 50 models (documented quota). The requirements a model type places on the event type are not checked, no model can be trained (CreateModelVersion is not bound), and no model score variable is created.",
+		"Entity types, labels and outcomes are written with PutEntityType, PutLabel and PutOutcome, which create the record or replace its description and add tags, and are read with the matching Get operation, which returns one record by name or all of them. Names are 1 to 64 lowercase letters, digits, underscores or hyphens as the official shapes state. A Region holds at most 100 entity types, 100 labels, 5,000 outcomes and 5,000 variables (documented quotas). DeleteEntityType, DeleteLabel and DeleteVariable fail with ConflictException while an event type names the record, and DeleteOutcome while a rule version names it.",
+		"Variables must use the EVENT data source because model output variables are created by models, which do not exist here; the variable type must be one of the documented values and is not compared with the data type. The default value must match the data type as the user guide requires (an empty default is accepted for STRING and DATETIME). A variable stored by an earlier release with a default that does not match is listed unchanged; UpdateVariable refuses to change it until a matching defaultValue is sent, and a prediction that needs the default fails with ValidationException. UpdateVariable changes the default value, description and variable type.",
+		"Lists are stored as metadata only: CreateList and UpdateList accept no elements (an empty list is ignored, so UpdateList with REPLACE and no elements clears nothing because nothing is stored), GetListElements is not implemented and a list cannot be used in a rule. A list variable type is assigned only by CreateList, because UpdateList cannot compare it with the stored one and is limited to the description. A Region holds at most 100 lists (documented quota).",
+		"A Get of an unknown name fails with ResourceNotFoundException. Operations that model no not-found fault (the Delete operations other than DeleteDetectorVersion, UpdateDetectorVersionMetadata, CreateRule, PutDetector, CreateModel) answer ValidationException for a missing resource. Every modeled client error, AccessDeniedException included, is HTTP 400 as the Errors section of each operation in the API reference states.",
+		"Authorization checks the operation's own action on the resource types the service authorization reference lists: for example PutDetector on the detector and its event type, CreateRule, CreateDetectorVersion and UpdateDetectorVersion on the detector, CreateModel on the model and its event type, and GetEventPrediction on the detector, the event type and the detector version. A list is authorized on the type's ARN with a * path. The reference documents only the prefix of each ARN; the paths rule/detectorId/ruleId/version, detector-version/detectorId/version and model/modelType/modelId are the simulator's and were not verified against AWS.",
+		"Tags apply to every stored kind by ARN (entity-type, label, outcome, variable, list, event-type, detector, rule, detector-version and model). ListTagsForResource returns all tags without pagination, tags given to a Put of an existing record are added to its tags, and a resource holds at most 50 tags, a simulator limit below the 200 of the official tag list.",
 	},
 }
 
@@ -193,6 +241,9 @@ func fraudVariable(input map[string]any) error {
 	}
 	if kind, ok := input["variableType"].(string); ok && !slices.Contains(fraudVariableTypes, kind) {
 		return Failure("ValidationException", "variableType must be one of "+strings.Join(fraudVariableTypes, ", ")+".")
+	}
+	if _, creating := input["dataType"]; creating {
+		return fraudVariableDefault(input["dataType"], input["defaultValue"])
 	}
 	return nil
 }
