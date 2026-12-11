@@ -1,0 +1,814 @@
+{
+ "components": {
+  "schemas": {
+   "ActiveContext": {
+    "additionalProperties": false,
+    "properties": {
+     "contextAttributes": {
+      "additionalProperties": {
+       "maxLength": 1024,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxProperties": 10,
+      "minProperties": 0,
+      "type": "object"
+     },
+     "name": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "timeToLive": {
+      "$ref": "#/components/schemas/ActiveContextTimeToLive"
+     }
+    },
+    "required": [
+     "name",
+     "timeToLive",
+     "contextAttributes"
+    ],
+    "type": "object"
+   },
+   "ActiveContextTimeToLive": {
+    "additionalProperties": false,
+    "properties": {
+     "timeToLiveInSeconds": {
+      "maximum": 86400,
+      "minimum": 5,
+      "type": "integer"
+     },
+     "turnsToLive": {
+      "maximum": 20,
+      "minimum": 1,
+      "type": "integer"
+     }
+    },
+    "required": [
+     "timeToLiveInSeconds",
+     "turnsToLive"
+    ],
+    "type": "object"
+   },
+   "Button": {
+    "additionalProperties": false,
+    "properties": {
+     "text": {
+      "maxLength": 50,
+      "minLength": 1,
+      "type": "string"
+     },
+     "value": {
+      "maxLength": 50,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "text",
+     "value"
+    ],
+    "type": "object"
+   },
+   "ConfidenceScore": {
+    "additionalProperties": false,
+    "properties": {
+     "score": {
+      "type": "number"
+     }
+    },
+    "type": "object"
+   },
+   "DialogAction": {
+    "additionalProperties": false,
+    "properties": {
+     "slotElicitationStyle": {
+      "enum": [
+       "Default",
+       "SpellByLetter",
+       "SpellByWord"
+      ],
+      "type": "string"
+     },
+     "slotToElicit": {
+      "minLength": 1,
+      "type": "string"
+     },
+     "subSlotToElicit": {
+      "$ref": "#/components/schemas/ElicitSubSlot"
+     },
+     "type": {
+      "enum": [
+       "Close",
+       "ConfirmIntent",
+       "Delegate",
+       "ElicitIntent",
+       "ElicitSlot",
+       "None"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "type"
+    ],
+    "type": "object"
+   },
+   "ElicitSubSlot": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "minLength": 1,
+      "type": "string"
+     },
+     "subSlotToElicit": {
+      "$ref": "#/components/schemas/ElicitSubSlot"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "type": "object"
+   },
+   "ImageResponseCard": {
+    "additionalProperties": false,
+    "properties": {
+     "buttons": {
+      "items": {
+       "$ref": "#/components/schemas/Button"
+      },
+      "maxItems": 5,
+      "minItems": 0,
+      "type": "array"
+     },
+     "imageUrl": {
+      "maxLength": 250,
+      "minLength": 1,
+      "type": "string"
+     },
+     "subtitle": {
+      "maxLength": 250,
+      "minLength": 1,
+      "type": "string"
+     },
+     "title": {
+      "maxLength": 250,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "title"
+    ],
+    "type": "object"
+   },
+   "Intent": {
+    "additionalProperties": false,
+    "properties": {
+     "confirmationState": {
+      "enum": [
+       "Confirmed",
+       "Denied",
+       "None"
+      ],
+      "type": "string"
+     },
+     "name": {
+      "minLength": 1,
+      "type": "string"
+     },
+     "slots": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/Slot"
+      },
+      "type": "object"
+     },
+     "state": {
+      "enum": [
+       "Failed",
+       "Fulfilled",
+       "InProgress",
+       "ReadyForFulfillment",
+       "Waiting",
+       "FulfillmentInProgress"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "type": "object"
+   },
+   "Interpretation": {
+    "additionalProperties": false,
+    "properties": {
+     "intent": {
+      "$ref": "#/components/schemas/Intent"
+     },
+     "interpretationSource": {
+      "enum": [
+       "Bedrock",
+       "Lex"
+      ],
+      "type": "string"
+     },
+     "nluConfidence": {
+      "$ref": "#/components/schemas/ConfidenceScore"
+     },
+     "sentimentResponse": {
+      "$ref": "#/components/schemas/SentimentResponse"
+     }
+    },
+    "type": "object"
+   },
+   "Message": {
+    "additionalProperties": false,
+    "properties": {
+     "content": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "contentType": {
+      "enum": [
+       "CustomPayload",
+       "ImageResponseCard",
+       "PlainText",
+       "SSML"
+      ],
+      "type": "string"
+     },
+     "imageResponseCard": {
+      "$ref": "#/components/schemas/ImageResponseCard"
+     }
+    },
+    "required": [
+     "contentType"
+    ],
+    "type": "object"
+   },
+   "RecognizedBotMember": {
+    "additionalProperties": false,
+    "properties": {
+     "botId": {
+      "maxLength": 10,
+      "minLength": 10,
+      "type": "string"
+     },
+     "botName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "botId"
+    ],
+    "type": "object"
+   },
+   "RuntimeHintDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "runtimeHintValues": {
+      "items": {
+       "$ref": "#/components/schemas/RuntimeHintValue"
+      },
+      "maxItems": 100,
+      "minItems": 1,
+      "type": "array"
+     },
+     "subSlotHints": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/RuntimeHintDetails"
+      },
+      "type": "object"
+     }
+    },
+    "type": "object"
+   },
+   "RuntimeHintValue": {
+    "additionalProperties": false,
+    "properties": {
+     "phrase": {
+      "maxLength": 140,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "phrase"
+    ],
+    "type": "object"
+   },
+   "RuntimeHints": {
+    "additionalProperties": false,
+    "properties": {
+     "slotHints": {
+      "additionalProperties": {
+       "additionalProperties": {
+        "$ref": "#/components/schemas/RuntimeHintDetails"
+       },
+       "type": "object"
+      },
+      "type": "object"
+     }
+    },
+    "type": "object"
+   },
+   "SentimentResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "sentiment": {
+      "enum": [
+       "MIXED",
+       "NEGATIVE",
+       "NEUTRAL",
+       "POSITIVE"
+      ],
+      "type": "string"
+     },
+     "sentimentScore": {
+      "$ref": "#/components/schemas/SentimentScore"
+     }
+    },
+    "type": "object"
+   },
+   "SentimentScore": {
+    "additionalProperties": false,
+    "properties": {
+     "mixed": {
+      "type": "number"
+     },
+     "negative": {
+      "type": "number"
+     },
+     "neutral": {
+      "type": "number"
+     },
+     "positive": {
+      "type": "number"
+     }
+    },
+    "type": "object"
+   },
+   "SessionState": {
+    "additionalProperties": false,
+    "properties": {
+     "activeContexts": {
+      "items": {
+       "$ref": "#/components/schemas/ActiveContext"
+      },
+      "maxItems": 20,
+      "minItems": 0,
+      "type": "array"
+     },
+     "dialogAction": {
+      "$ref": "#/components/schemas/DialogAction"
+     },
+     "intent": {
+      "$ref": "#/components/schemas/Intent"
+     },
+     "originatingRequestId": {
+      "minLength": 1,
+      "type": "string"
+     },
+     "runtimeHints": {
+      "$ref": "#/components/schemas/RuntimeHints"
+     },
+     "sessionAttributes": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "type": "object"
+     }
+    },
+    "type": "object"
+   },
+   "Slot": {
+    "additionalProperties": false,
+    "properties": {
+     "shape": {
+      "enum": [
+       "Scalar",
+       "List",
+       "Composite"
+      ],
+      "type": "string"
+     },
+     "subSlots": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/Slot"
+      },
+      "type": "object"
+     },
+     "value": {
+      "$ref": "#/components/schemas/Value"
+     },
+     "values": {
+      "items": {
+       "$ref": "#/components/schemas/Slot"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "Value": {
+    "additionalProperties": false,
+    "properties": {
+     "interpretedValue": {
+      "minLength": 1,
+      "type": "string"
+     },
+     "originalValue": {
+      "minLength": 1,
+      "type": "string"
+     },
+     "resolvedValues": {
+      "items": {
+       "minLength": 1,
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "interpretedValue"
+    ],
+    "type": "object"
+   }
+  }
+ },
+ "info": {
+  "description": "Bounded simulator subset of the official Amazon Lex Runtime V2 API (2020-08-07). Every other official operation returns HTTP 501 UnknownOperationException. RecognizeText runs a fixed, documented dialog over the definition of the bot version an alias points to; no machine learning model exists. An input selects the first intent (in name order) one of whose sample utterances it matches word for word, ignoring letter case, spaces and the punctuation . , ! ? ; : around words, where each {Slot} in an utterance takes one or more words that resolve to a value of the slot's type; otherwise AMAZON.FallbackIntent. Slot values resolve only by exact match (ignoring case) to a custom slot type value or synonym, or to a number written in digits for AMAZON.Number; nothing is similar, inferred or converted from words. While a slot is elicited, the whole input must resolve to its value; otherwise the same prompt is sent again until its maxRetries is used up, and then the dialog moves to AMAZON.FallbackIntent. Required slots are elicited in slotPriorities order, then in creation order, with the slot's one plain-text prompt (dialog action ElicitSlot, intent state InProgress). When every required slot has a value the intent is ReadyForFulfillment with dialog action Close: no Lambda function runs, so no intent is ever Fulfilled and no closing response is sent. AMAZON.FallbackIntent is also ReadyForFulfillment with Close and no message. Interpretations hold the chosen intent only, without nluConfidence or sentiment. Slots without a value are left out of the intent's slots map (AWS lists them with null), and confirmationState is always None. Sessions are kept per bot, alias, locale and session ID and expire idleSessionTTLInSeconds (of the bot when its version was created) after their last use, evaluated on read; an expired session is gone for GetSession and DeleteSession and a RecognizeText starts it again. Expired sessions of a bot are removed by its next RecognizeText, and every session is removed with its alias or bot. GetSession returns the last state and messages. RecognizeText accepts sessionState.sessionAttributes, which it stores and returns, and requestAttributes, which it returns (keys starting with x-amz-lex: are refused); any other sessionState member is refused, so a caller cannot set the dialog. The alias must exist in the Region, name a numbered version and enable the locale in botAliasLocaleSettings, or the request fails with ResourceNotFoundException (HTTP 404); the API reference text also mentions BadRequestException, which its Errors section does not list. TestBotAlias (TSTALIASID) and the DRAFT version cannot be used. Requests are authorized as lex:RecognizeText, lex:GetSession and lex:DeleteSession on arn:aws:lex:region:account:bot-alias/botId/botAliasId before anything is read. PutSession, RecognizeUtterance and StartConversation need speech or caller-set dialogs and return UnknownOperationException with HTTP 501.",
+  "title": "Amazon Lex Runtime V2 (simulator catalog)",
+  "version": "2020-08-07"
+ },
+ "openapi": "3.1.0",
+ "paths": {
+  "/bots/{botId}/botAliases/{botAliasId}/botLocales/{localeId}/sessions/{sessionId}": {
+   "delete": {
+    "operationId": "lexv2-runtimeDeleteSession",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "lex"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "botAliasId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "botId",
+      "required": true,
+      "schema": {
+       "maxLength": 10,
+       "minLength": 10,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "localeId",
+      "required": true,
+      "schema": {
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "sessionId",
+      "required": true,
+      "schema": {
+       "maxLength": 100,
+       "minLength": 2,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "botAliasId": {
+           "type": "string"
+          },
+          "botId": {
+           "maxLength": 10,
+           "minLength": 10,
+           "type": "string"
+          },
+          "localeId": {
+           "minLength": 1,
+           "type": "string"
+          },
+          "sessionId": {
+           "maxLength": 100,
+           "minLength": 2,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DeleteSession",
+    "tags": [
+     "Amazon Lex Runtime V2"
+    ]
+   },
+   "get": {
+    "operationId": "lexv2-runtimeGetSession",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "lex"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "botAliasId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "botId",
+      "required": true,
+      "schema": {
+       "maxLength": 10,
+       "minLength": 10,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "localeId",
+      "required": true,
+      "schema": {
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "sessionId",
+      "required": true,
+      "schema": {
+       "maxLength": 100,
+       "minLength": 2,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "interpretations": {
+           "items": {
+            "$ref": "#/components/schemas/Interpretation"
+           },
+           "maxItems": 5,
+           "type": "array"
+          },
+          "messages": {
+           "items": {
+            "$ref": "#/components/schemas/Message"
+           },
+           "maxItems": 10,
+           "type": "array"
+          },
+          "sessionId": {
+           "minLength": 1,
+           "type": "string"
+          },
+          "sessionState": {
+           "$ref": "#/components/schemas/SessionState"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetSession",
+    "tags": [
+     "Amazon Lex Runtime V2"
+    ]
+   }
+  },
+  "/bots/{botId}/botAliases/{botAliasId}/botLocales/{localeId}/sessions/{sessionId}/text": {
+   "post": {
+    "operationId": "lexv2-runtimeRecognizeText",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "lex"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "botAliasId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "botId",
+      "required": true,
+      "schema": {
+       "maxLength": 10,
+       "minLength": 10,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "localeId",
+      "required": true,
+      "schema": {
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "sessionId",
+      "required": true,
+      "schema": {
+       "maxLength": 100,
+       "minLength": 2,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "requestAttributes": {
+          "additionalProperties": {
+           "type": "string"
+          },
+          "type": "object"
+         },
+         "sessionState": {
+          "$ref": "#/components/schemas/SessionState"
+         },
+         "text": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "type": "string"
+         }
+        },
+        "required": [
+         "text"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "interpretations": {
+           "items": {
+            "$ref": "#/components/schemas/Interpretation"
+           },
+           "maxItems": 5,
+           "type": "array"
+          },
+          "messages": {
+           "items": {
+            "$ref": "#/components/schemas/Message"
+           },
+           "maxItems": 10,
+           "type": "array"
+          },
+          "recognizedBotMember": {
+           "$ref": "#/components/schemas/RecognizedBotMember"
+          },
+          "requestAttributes": {
+           "additionalProperties": {
+            "type": "string"
+           },
+           "type": "object"
+          },
+          "sessionId": {
+           "maxLength": 100,
+           "minLength": 2,
+           "type": "string"
+          },
+          "sessionState": {
+           "$ref": "#/components/schemas/SessionState"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "RecognizeText",
+    "tags": [
+     "Amazon Lex Runtime V2"
+    ]
+   }
+  }
+ },
+ "servers": [
+  {
+   "description": "This simulator only",
+   "url": "/"
+  }
+ ],
+ "tags": [
+  {
+   "description": "Bounded simulator subset of the official Amazon Lex Runtime V2 API (2020-08-07). Every other official operation returns HTTP 501 UnknownOperationException. RecognizeText runs a fixed, documented dialog over the definition of the bot version an alias points to; no machine learning model exists. An input selects the first intent (in name order) one of whose sample utterances it matches word for word, ignoring letter case, spaces and the punctuation . , ! ? ; : around words, where each {Slot} in an utterance takes one or more words that resolve to a value of the slot's type; otherwise AMAZON.FallbackIntent. Slot values resolve only by exact match (ignoring case) to a custom slot type value or synonym, or to a number written in digits for AMAZON.Number; nothing is similar, inferred or converted from words. While a slot is elicited, the whole input must resolve to its value; otherwise the same prompt is sent again until its maxRetries is used up, and then the dialog moves to AMAZON.FallbackIntent. Required slots are elicited in slotPriorities order, then in creation order, with the slot's one plain-text prompt (dialog action ElicitSlot, intent state InProgress). When every required slot has a value the intent is ReadyForFulfillment with dialog action Close: no Lambda function runs, so no intent is ever Fulfilled and no closing response is sent. AMAZON.FallbackIntent is also ReadyForFulfillment with Close and no message. Interpretations hold the chosen intent only, without nluConfidence or sentiment. Slots without a value are left out of the intent's slots map (AWS lists them with null), and confirmationState is always None. Sessions are kept per bot, alias, locale and session ID and expire idleSessionTTLInSeconds (of the bot when its version was created) after their last use, evaluated on read; an expired session is gone for GetSession and DeleteSession and a RecognizeText starts it again. Expired sessions of a bot are removed by its next RecognizeText, and every session is removed with its alias or bot. GetSession returns the last state and messages. RecognizeText accepts sessionState.sessionAttributes, which it stores and returns, and requestAttributes, which it returns (keys starting with x-amz-lex: are refused); any other sessionState member is refused, so a caller cannot set the dialog. The alias must exist in the Region, name a numbered version and enable the locale in botAliasLocaleSettings, or the request fails with ResourceNotFoundException (HTTP 404); the API reference text also mentions BadRequestException, which its Errors section does not list. TestBotAlias (TSTALIASID) and the DRAFT version cannot be used. Requests are authorized as lex:RecognizeText, lex:GetSession and lex:DeleteSession on arn:aws:lex:region:account:bot-alias/botId/botAliasId before anything is read. PutSession, RecognizeUtterance and StartConversation need speech or caller-set dialogs and return UnknownOperationException with HTTP 501.",
+   "name": "Amazon Lex Runtime V2"
+  }
+ ],
+ "x-simulator-source": {
+  "package": "botocore",
+  "version": "1.41.6",
+  "file": "botocore/data/lexv2-runtime/2020-08-07/service-2.json",
+  "sha256": "783f2dd026af84e55470a47c95d0e461e19c69828fcf1753303cce5a2315a3d6",
+  "license": "Apache-2.0"
+ }
+}

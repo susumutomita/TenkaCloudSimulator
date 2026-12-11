@@ -786,9 +786,16 @@
  {
   "model": "lexv2-models",
   "official": 102,
-  "operations": 13,
+  "operations": 38,
   "protocol": "rest-json",
   "title": "Amazon Lex Model Building V2"
+ },
+ {
+  "model": "lexv2-runtime",
+  "official": 6,
+  "operations": 3,
+  "protocol": "rest-json",
+  "title": "Amazon Lex Runtime V2"
  },
  {
   "model": "license-manager",

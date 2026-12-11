@@ -1,6 +1,102 @@
 {
  "components": {
   "schemas": {
+   "AdvancedRecognitionSetting": {
+    "additionalProperties": false,
+    "properties": {
+     "audioRecognitionStrategy": {
+      "enum": [
+       "UseSlotValuesAsCustomVocabulary"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "AllowedInputTypes": {
+    "additionalProperties": false,
+    "properties": {
+     "allowAudioInput": {
+      "type": "boolean"
+     },
+     "allowDTMFInput": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "allowAudioInput",
+     "allowDTMFInput"
+    ],
+    "type": "object"
+   },
+   "AudioAndDTMFInputSpecification": {
+    "additionalProperties": false,
+    "properties": {
+     "audioSpecification": {
+      "$ref": "#/components/schemas/AudioSpecification"
+     },
+     "dtmfSpecification": {
+      "$ref": "#/components/schemas/DTMFSpecification"
+     },
+     "startTimeoutMs": {
+      "minimum": 1,
+      "type": "integer"
+     }
+    },
+    "required": [
+     "startTimeoutMs"
+    ],
+    "type": "object"
+   },
+   "AudioLogDestination": {
+    "additionalProperties": false,
+    "properties": {
+     "s3Bucket": {
+      "$ref": "#/components/schemas/S3BucketLogDestination"
+     }
+    },
+    "required": [
+     "s3Bucket"
+    ],
+    "type": "object"
+   },
+   "AudioLogSetting": {
+    "additionalProperties": false,
+    "properties": {
+     "destination": {
+      "$ref": "#/components/schemas/AudioLogDestination"
+     },
+     "enabled": {
+      "type": "boolean"
+     },
+     "selectiveLoggingEnabled": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "enabled",
+     "destination"
+    ],
+    "type": "object"
+   },
+   "AudioSpecification": {
+    "additionalProperties": false,
+    "properties": {
+     "endTimeoutMs": {
+      "minimum": 1,
+      "type": "integer"
+     },
+     "maxLengthMs": {
+      "minimum": 1,
+      "type": "integer"
+     }
+    },
+    "required": [
+     "maxLengthMs",
+     "endTimeoutMs"
+    ],
+    "type": "object"
+   },
    "BedrockGuardrailConfiguration": {
     "additionalProperties": false,
     "properties": {
@@ -17,6 +113,35 @@
      "identifier",
      "version"
     ],
+    "type": "object"
+   },
+   "BedrockKnowledgeStoreConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "bedrockKnowledgeBaseArn": {
+      "maxLength": 200,
+      "minLength": 1,
+      "type": "string"
+     },
+     "exactResponse": {
+      "type": "boolean"
+     },
+     "exactResponseFields": {
+      "$ref": "#/components/schemas/BedrockKnowledgeStoreExactResponseFields"
+     }
+    },
+    "required": [
+     "bedrockKnowledgeBaseArn"
+    ],
+    "type": "object"
+   },
+   "BedrockKnowledgeStoreExactResponseFields": {
+    "additionalProperties": false,
+    "properties": {
+     "answerField": {
+      "type": "string"
+     }
+    },
     "type": "object"
    },
    "BedrockModelSpecification": {
@@ -44,6 +169,95 @@
     "required": [
      "modelArn"
     ],
+    "type": "object"
+   },
+   "BotAliasHistoryEvent": {
+    "additionalProperties": false,
+    "properties": {
+     "botVersion": {
+      "maxLength": 5,
+      "minLength": 1,
+      "type": "string"
+     },
+     "endDate": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "startDate": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     }
+    },
+    "type": "object"
+   },
+   "BotAliasLocaleSettings": {
+    "additionalProperties": false,
+    "properties": {
+     "codeHookSpecification": {
+      "$ref": "#/components/schemas/CodeHookSpecification"
+     },
+     "enabled": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "enabled"
+    ],
+    "type": "object"
+   },
+   "BotAliasSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "botAliasId": {
+      "maxLength": 10,
+      "minLength": 10,
+      "type": "string"
+     },
+     "botAliasName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "botAliasStatus": {
+      "enum": [
+       "Creating",
+       "Available",
+       "Deleting",
+       "Failed"
+      ],
+      "type": "string"
+     },
+     "botVersion": {
+      "maxLength": 5,
+      "minLength": 1,
+      "type": "string"
+     },
+     "creationDateTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "description": {
+      "maxLength": 2000,
+      "minLength": 0,
+      "type": "string"
+     },
+     "lastUpdatedDateTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     }
+    },
     "type": "object"
    },
    "BotFilter": {
@@ -318,6 +532,84 @@
     },
     "type": "object"
    },
+   "BotVersionLocaleDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "sourceBotVersion": {
+      "maxLength": 5,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "sourceBotVersion"
+    ],
+    "type": "object"
+   },
+   "BotVersionSortBy": {
+    "additionalProperties": false,
+    "properties": {
+     "attribute": {
+      "enum": [
+       "BotVersion"
+      ],
+      "type": "string"
+     },
+     "order": {
+      "enum": [
+       "Ascending",
+       "Descending"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "attribute",
+     "order"
+    ],
+    "type": "object"
+   },
+   "BotVersionSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "botName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "botStatus": {
+      "enum": [
+       "Creating",
+       "Available",
+       "Inactive",
+       "Deleting",
+       "Failed",
+       "Versioning",
+       "Importing",
+       "Updating"
+      ],
+      "type": "string"
+     },
+     "botVersion": {
+      "maxLength": 5,
+      "minLength": 1,
+      "type": "string"
+     },
+     "creationDateTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "description": {
+      "maxLength": 2000,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "BuildtimeSettings": {
     "additionalProperties": false,
     "properties": {
@@ -330,6 +622,198 @@
     },
     "type": "object"
    },
+   "Button": {
+    "additionalProperties": false,
+    "properties": {
+     "text": {
+      "maxLength": 50,
+      "minLength": 1,
+      "type": "string"
+     },
+     "value": {
+      "maxLength": 50,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "text",
+     "value"
+    ],
+    "type": "object"
+   },
+   "CloudWatchLogGroupLogDestination": {
+    "additionalProperties": false,
+    "properties": {
+     "cloudWatchLogGroupArn": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "logPrefix": {
+      "maxLength": 1024,
+      "type": "string"
+     }
+    },
+    "required": [
+     "cloudWatchLogGroupArn",
+     "logPrefix"
+    ],
+    "type": "object"
+   },
+   "CodeHookSpecification": {
+    "additionalProperties": false,
+    "properties": {
+     "lambdaCodeHook": {
+      "$ref": "#/components/schemas/LambdaCodeHook"
+     }
+    },
+    "required": [
+     "lambdaCodeHook"
+    ],
+    "type": "object"
+   },
+   "CompositeSlotTypeSetting": {
+    "additionalProperties": false,
+    "properties": {
+     "subSlots": {
+      "items": {
+       "$ref": "#/components/schemas/SubSlotTypeComposition"
+      },
+      "maxItems": 6,
+      "minItems": 0,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "Condition": {
+    "additionalProperties": false,
+    "properties": {
+     "expressionString": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "expressionString"
+    ],
+    "type": "object"
+   },
+   "ConditionalBranch": {
+    "additionalProperties": false,
+    "properties": {
+     "condition": {
+      "$ref": "#/components/schemas/Condition"
+     },
+     "name": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "nextStep": {
+      "$ref": "#/components/schemas/DialogState"
+     },
+     "response": {
+      "$ref": "#/components/schemas/ResponseSpecification"
+     }
+    },
+    "required": [
+     "name",
+     "condition",
+     "nextStep"
+    ],
+    "type": "object"
+   },
+   "ConditionalSpecification": {
+    "additionalProperties": false,
+    "properties": {
+     "active": {
+      "type": "boolean"
+     },
+     "conditionalBranches": {
+      "items": {
+       "$ref": "#/components/schemas/ConditionalBranch"
+      },
+      "maxItems": 4,
+      "minItems": 1,
+      "type": "array"
+     },
+     "defaultBranch": {
+      "$ref": "#/components/schemas/DefaultConditionalBranch"
+     }
+    },
+    "required": [
+     "active",
+     "conditionalBranches",
+     "defaultBranch"
+    ],
+    "type": "object"
+   },
+   "ConversationLogSettings": {
+    "additionalProperties": false,
+    "properties": {
+     "audioLogSettings": {
+      "items": {
+       "$ref": "#/components/schemas/AudioLogSetting"
+      },
+      "maxItems": 1,
+      "minItems": 1,
+      "type": "array"
+     },
+     "textLogSettings": {
+      "items": {
+       "$ref": "#/components/schemas/TextLogSetting"
+      },
+      "maxItems": 1,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "CustomPayload": {
+    "additionalProperties": false,
+    "properties": {
+     "value": {
+      "maxLength": 1000,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "value"
+    ],
+    "type": "object"
+   },
+   "DTMFSpecification": {
+    "additionalProperties": false,
+    "properties": {
+     "deletionCharacter": {
+      "type": "string"
+     },
+     "endCharacter": {
+      "type": "string"
+     },
+     "endTimeoutMs": {
+      "minimum": 1,
+      "type": "integer"
+     },
+     "maxLength": {
+      "maximum": 1024,
+      "minimum": 1,
+      "type": "integer"
+     }
+    },
+    "required": [
+     "maxLength",
+     "endTimeoutMs",
+     "deletionCharacter",
+     "endCharacter"
+    ],
+    "type": "object"
+   },
    "DataPrivacy": {
     "additionalProperties": false,
     "properties": {
@@ -340,6 +824,21 @@
     "required": [
      "childDirected"
     ],
+    "type": "object"
+   },
+   "DataSourceConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "bedrockKnowledgeStoreConfiguration": {
+      "$ref": "#/components/schemas/BedrockKnowledgeStoreConfiguration"
+     },
+     "kendraConfiguration": {
+      "$ref": "#/components/schemas/QnAKendraConfiguration"
+     },
+     "opensearchConfiguration": {
+      "$ref": "#/components/schemas/OpensearchConfiguration"
+     }
+    },
     "type": "object"
    },
    "DeepgramSpeechModelConfig": {
@@ -361,6 +860,18 @@
     ],
     "type": "object"
    },
+   "DefaultConditionalBranch": {
+    "additionalProperties": false,
+    "properties": {
+     "nextStep": {
+      "$ref": "#/components/schemas/DialogState"
+     },
+     "response": {
+      "$ref": "#/components/schemas/ResponseSpecification"
+     }
+    },
+    "type": "object"
+   },
    "DescriptiveBotBuilderSpecification": {
     "additionalProperties": false,
     "properties": {
@@ -376,6 +887,109 @@
     ],
     "type": "object"
    },
+   "DialogAction": {
+    "additionalProperties": false,
+    "properties": {
+     "slotToElicit": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "suppressNextMessage": {
+      "type": "boolean"
+     },
+     "type": {
+      "enum": [
+       "ElicitIntent",
+       "StartIntent",
+       "ElicitSlot",
+       "EvaluateConditional",
+       "InvokeDialogCodeHook",
+       "ConfirmIntent",
+       "FulfillIntent",
+       "CloseIntent",
+       "EndConversation"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "type"
+    ],
+    "type": "object"
+   },
+   "DialogCodeHookInvocationSetting": {
+    "additionalProperties": false,
+    "properties": {
+     "active": {
+      "type": "boolean"
+     },
+     "enableCodeHookInvocation": {
+      "type": "boolean"
+     },
+     "invocationLabel": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "postCodeHookSpecification": {
+      "$ref": "#/components/schemas/PostDialogCodeHookInvocationSpecification"
+     }
+    },
+    "required": [
+     "enableCodeHookInvocation",
+     "active",
+     "postCodeHookSpecification"
+    ],
+    "type": "object"
+   },
+   "DialogCodeHookSettings": {
+    "additionalProperties": false,
+    "properties": {
+     "enabled": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "enabled"
+    ],
+    "type": "object"
+   },
+   "DialogState": {
+    "additionalProperties": false,
+    "properties": {
+     "dialogAction": {
+      "$ref": "#/components/schemas/DialogAction"
+     },
+     "intent": {
+      "$ref": "#/components/schemas/IntentOverride"
+     },
+     "sessionAttributes": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "type": "object"
+     }
+    },
+    "type": "object"
+   },
+   "ElicitationCodeHookInvocationSetting": {
+    "additionalProperties": false,
+    "properties": {
+     "enableCodeHookInvocation": {
+      "type": "boolean"
+     },
+     "invocationLabel": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "enableCodeHookInvocation"
+    ],
+    "type": "object"
+   },
    "ErrorLogSettings": {
     "additionalProperties": false,
     "properties": {
@@ -385,6 +999,127 @@
     },
     "required": [
      "enabled"
+    ],
+    "type": "object"
+   },
+   "ExactResponseFields": {
+    "additionalProperties": false,
+    "properties": {
+     "answerField": {
+      "type": "string"
+     },
+     "questionField": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "questionField",
+     "answerField"
+    ],
+    "type": "object"
+   },
+   "ExternalSourceSetting": {
+    "additionalProperties": false,
+    "properties": {
+     "grammarSlotTypeSetting": {
+      "$ref": "#/components/schemas/GrammarSlotTypeSetting"
+     }
+    },
+    "type": "object"
+   },
+   "FulfillmentCodeHookSettings": {
+    "additionalProperties": false,
+    "properties": {
+     "active": {
+      "type": "boolean"
+     },
+     "enabled": {
+      "type": "boolean"
+     },
+     "fulfillmentUpdatesSpecification": {
+      "$ref": "#/components/schemas/FulfillmentUpdatesSpecification"
+     },
+     "postFulfillmentStatusSpecification": {
+      "$ref": "#/components/schemas/PostFulfillmentStatusSpecification"
+     }
+    },
+    "required": [
+     "enabled"
+    ],
+    "type": "object"
+   },
+   "FulfillmentStartResponseSpecification": {
+    "additionalProperties": false,
+    "properties": {
+     "allowInterrupt": {
+      "type": "boolean"
+     },
+     "delayInSeconds": {
+      "maximum": 900,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "messageGroups": {
+      "items": {
+       "$ref": "#/components/schemas/MessageGroup"
+      },
+      "maxItems": 5,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "required": [
+     "delayInSeconds",
+     "messageGroups"
+    ],
+    "type": "object"
+   },
+   "FulfillmentUpdateResponseSpecification": {
+    "additionalProperties": false,
+    "properties": {
+     "allowInterrupt": {
+      "type": "boolean"
+     },
+     "frequencyInSeconds": {
+      "maximum": 900,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "messageGroups": {
+      "items": {
+       "$ref": "#/components/schemas/MessageGroup"
+      },
+      "maxItems": 5,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "required": [
+     "frequencyInSeconds",
+     "messageGroups"
+    ],
+    "type": "object"
+   },
+   "FulfillmentUpdatesSpecification": {
+    "additionalProperties": false,
+    "properties": {
+     "active": {
+      "type": "boolean"
+     },
+     "startResponse": {
+      "$ref": "#/components/schemas/FulfillmentStartResponseSpecification"
+     },
+     "timeoutInSeconds": {
+      "maximum": 900,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "updateResponse": {
+      "$ref": "#/components/schemas/FulfillmentUpdateResponseSpecification"
+     }
+    },
+    "required": [
+     "active"
     ],
     "type": "object"
    },
@@ -398,6 +1133,170 @@
       "$ref": "#/components/schemas/RuntimeSettings"
      }
     },
+    "type": "object"
+   },
+   "GrammarSlotTypeSetting": {
+    "additionalProperties": false,
+    "properties": {
+     "source": {
+      "$ref": "#/components/schemas/GrammarSlotTypeSource"
+     }
+    },
+    "type": "object"
+   },
+   "GrammarSlotTypeSource": {
+    "additionalProperties": false,
+    "properties": {
+     "kmsKeyArn": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     },
+     "s3BucketName": {
+      "maxLength": 63,
+      "minLength": 3,
+      "type": "string"
+     },
+     "s3ObjectKey": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "s3BucketName",
+     "s3ObjectKey"
+    ],
+    "type": "object"
+   },
+   "ImageResponseCard": {
+    "additionalProperties": false,
+    "properties": {
+     "buttons": {
+      "items": {
+       "$ref": "#/components/schemas/Button"
+      },
+      "maxItems": 5,
+      "minItems": 0,
+      "type": "array"
+     },
+     "imageUrl": {
+      "maxLength": 250,
+      "minLength": 1,
+      "type": "string"
+     },
+     "subtitle": {
+      "maxLength": 250,
+      "minLength": 1,
+      "type": "string"
+     },
+     "title": {
+      "maxLength": 250,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "title"
+    ],
+    "type": "object"
+   },
+   "InitialResponseSetting": {
+    "additionalProperties": false,
+    "properties": {
+     "codeHook": {
+      "$ref": "#/components/schemas/DialogCodeHookInvocationSetting"
+     },
+     "conditional": {
+      "$ref": "#/components/schemas/ConditionalSpecification"
+     },
+     "initialResponse": {
+      "$ref": "#/components/schemas/ResponseSpecification"
+     },
+     "nextStep": {
+      "$ref": "#/components/schemas/DialogState"
+     }
+    },
+    "type": "object"
+   },
+   "InputContext": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "type": "object"
+   },
+   "IntentClosingSetting": {
+    "additionalProperties": false,
+    "properties": {
+     "active": {
+      "type": "boolean"
+     },
+     "closingResponse": {
+      "$ref": "#/components/schemas/ResponseSpecification"
+     },
+     "conditional": {
+      "$ref": "#/components/schemas/ConditionalSpecification"
+     },
+     "nextStep": {
+      "$ref": "#/components/schemas/DialogState"
+     }
+    },
+    "type": "object"
+   },
+   "IntentConfirmationSetting": {
+    "additionalProperties": false,
+    "properties": {
+     "active": {
+      "type": "boolean"
+     },
+     "codeHook": {
+      "$ref": "#/components/schemas/DialogCodeHookInvocationSetting"
+     },
+     "confirmationConditional": {
+      "$ref": "#/components/schemas/ConditionalSpecification"
+     },
+     "confirmationNextStep": {
+      "$ref": "#/components/schemas/DialogState"
+     },
+     "confirmationResponse": {
+      "$ref": "#/components/schemas/ResponseSpecification"
+     },
+     "declinationConditional": {
+      "$ref": "#/components/schemas/ConditionalSpecification"
+     },
+     "declinationNextStep": {
+      "$ref": "#/components/schemas/DialogState"
+     },
+     "declinationResponse": {
+      "$ref": "#/components/schemas/ResponseSpecification"
+     },
+     "elicitationCodeHook": {
+      "$ref": "#/components/schemas/ElicitationCodeHookInvocationSetting"
+     },
+     "failureConditional": {
+      "$ref": "#/components/schemas/ConditionalSpecification"
+     },
+     "failureNextStep": {
+      "$ref": "#/components/schemas/DialogState"
+     },
+     "failureResponse": {
+      "$ref": "#/components/schemas/ResponseSpecification"
+     },
+     "promptSpecification": {
+      "$ref": "#/components/schemas/PromptSpecification"
+     }
+    },
+    "required": [
+     "promptSpecification"
+    ],
     "type": "object"
    },
    "IntentDisambiguationSettings": {
@@ -422,6 +1321,222 @@
     ],
     "type": "object"
    },
+   "IntentFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "enum": [
+       "IntentName"
+      ],
+      "type": "string"
+     },
+     "operator": {
+      "enum": [
+       "CO",
+       "EQ"
+      ],
+      "type": "string"
+     },
+     "values": {
+      "items": {
+       "maxLength": 100,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 1,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "required": [
+     "name",
+     "values",
+     "operator"
+    ],
+    "type": "object"
+   },
+   "IntentOverride": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "slots": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/SlotValueOverride"
+      },
+      "type": "object"
+     }
+    },
+    "type": "object"
+   },
+   "IntentSortBy": {
+    "additionalProperties": false,
+    "properties": {
+     "attribute": {
+      "enum": [
+       "IntentName",
+       "LastUpdatedDateTime"
+      ],
+      "type": "string"
+     },
+     "order": {
+      "enum": [
+       "Ascending",
+       "Descending"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "attribute",
+     "order"
+    ],
+    "type": "object"
+   },
+   "IntentSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "description": {
+      "maxLength": 2000,
+      "minLength": 0,
+      "type": "string"
+     },
+     "inputContexts": {
+      "items": {
+       "$ref": "#/components/schemas/InputContext"
+      },
+      "maxItems": 5,
+      "minItems": 0,
+      "type": "array"
+     },
+     "intentDisplayName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "intentId": {
+      "maxLength": 10,
+      "minLength": 10,
+      "type": "string"
+     },
+     "intentName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "lastUpdatedDateTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "outputContexts": {
+      "items": {
+       "$ref": "#/components/schemas/OutputContext"
+      },
+      "maxItems": 10,
+      "minItems": 0,
+      "type": "array"
+     },
+     "parentIntentSignature": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "KendraConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "kendraIndex": {
+      "maxLength": 2048,
+      "minLength": 32,
+      "type": "string"
+     },
+     "queryFilterString": {
+      "maxLength": 5000,
+      "minLength": 1,
+      "type": "string"
+     },
+     "queryFilterStringEnabled": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "kendraIndex"
+    ],
+    "type": "object"
+   },
+   "LambdaCodeHook": {
+    "additionalProperties": false,
+    "properties": {
+     "codeHookInterfaceVersion": {
+      "maxLength": 5,
+      "minLength": 1,
+      "type": "string"
+     },
+     "lambdaARN": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     }
+    },
+    "required": [
+     "lambdaARN",
+     "codeHookInterfaceVersion"
+    ],
+    "type": "object"
+   },
+   "Message": {
+    "additionalProperties": false,
+    "properties": {
+     "customPayload": {
+      "$ref": "#/components/schemas/CustomPayload"
+     },
+     "imageResponseCard": {
+      "$ref": "#/components/schemas/ImageResponseCard"
+     },
+     "plainTextMessage": {
+      "$ref": "#/components/schemas/PlainTextMessage"
+     },
+     "ssmlMessage": {
+      "$ref": "#/components/schemas/SSMLMessage"
+     }
+    },
+    "type": "object"
+   },
+   "MessageGroup": {
+    "additionalProperties": false,
+    "properties": {
+     "message": {
+      "$ref": "#/components/schemas/Message"
+     },
+     "variations": {
+      "items": {
+       "$ref": "#/components/schemas/Message"
+      },
+      "maxItems": 2,
+      "minItems": 0,
+      "type": "array"
+     }
+    },
+    "required": [
+     "message"
+    ],
+    "type": "object"
+   },
+   "MultipleValuesSetting": {
+    "additionalProperties": false,
+    "properties": {
+     "allowMultipleValues": {
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
    "NluImprovementSpecification": {
     "additionalProperties": false,
     "properties": {
@@ -444,6 +1559,318 @@
     ],
     "type": "object"
    },
+   "ObfuscationSetting": {
+    "additionalProperties": false,
+    "properties": {
+     "obfuscationSettingType": {
+      "enum": [
+       "None",
+       "DefaultObfuscation"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "obfuscationSettingType"
+    ],
+    "type": "object"
+   },
+   "OpensearchConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "domainEndpoint": {
+      "type": "string"
+     },
+     "exactResponse": {
+      "type": "boolean"
+     },
+     "exactResponseFields": {
+      "$ref": "#/components/schemas/ExactResponseFields"
+     },
+     "includeFields": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 5,
+      "minItems": 1,
+      "type": "array"
+     },
+     "indexName": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "domainEndpoint",
+     "indexName"
+    ],
+    "type": "object"
+   },
+   "OutputContext": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "timeToLiveInSeconds": {
+      "maximum": 86400,
+      "minimum": 5,
+      "type": "integer"
+     },
+     "turnsToLive": {
+      "maximum": 20,
+      "minimum": 1,
+      "type": "integer"
+     }
+    },
+    "required": [
+     "name",
+     "timeToLiveInSeconds",
+     "turnsToLive"
+    ],
+    "type": "object"
+   },
+   "ParentBotNetwork": {
+    "additionalProperties": false,
+    "properties": {
+     "botId": {
+      "maxLength": 10,
+      "minLength": 10,
+      "type": "string"
+     },
+     "botVersion": {
+      "maxLength": 5,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "botId",
+     "botVersion"
+    ],
+    "type": "object"
+   },
+   "PlainTextMessage": {
+    "additionalProperties": false,
+    "properties": {
+     "value": {
+      "maxLength": 1000,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "value"
+    ],
+    "type": "object"
+   },
+   "PostDialogCodeHookInvocationSpecification": {
+    "additionalProperties": false,
+    "properties": {
+     "failureConditional": {
+      "$ref": "#/components/schemas/ConditionalSpecification"
+     },
+     "failureNextStep": {
+      "$ref": "#/components/schemas/DialogState"
+     },
+     "failureResponse": {
+      "$ref": "#/components/schemas/ResponseSpecification"
+     },
+     "successConditional": {
+      "$ref": "#/components/schemas/ConditionalSpecification"
+     },
+     "successNextStep": {
+      "$ref": "#/components/schemas/DialogState"
+     },
+     "successResponse": {
+      "$ref": "#/components/schemas/ResponseSpecification"
+     },
+     "timeoutConditional": {
+      "$ref": "#/components/schemas/ConditionalSpecification"
+     },
+     "timeoutNextStep": {
+      "$ref": "#/components/schemas/DialogState"
+     },
+     "timeoutResponse": {
+      "$ref": "#/components/schemas/ResponseSpecification"
+     }
+    },
+    "type": "object"
+   },
+   "PostFulfillmentStatusSpecification": {
+    "additionalProperties": false,
+    "properties": {
+     "failureConditional": {
+      "$ref": "#/components/schemas/ConditionalSpecification"
+     },
+     "failureNextStep": {
+      "$ref": "#/components/schemas/DialogState"
+     },
+     "failureResponse": {
+      "$ref": "#/components/schemas/ResponseSpecification"
+     },
+     "successConditional": {
+      "$ref": "#/components/schemas/ConditionalSpecification"
+     },
+     "successNextStep": {
+      "$ref": "#/components/schemas/DialogState"
+     },
+     "successResponse": {
+      "$ref": "#/components/schemas/ResponseSpecification"
+     },
+     "timeoutConditional": {
+      "$ref": "#/components/schemas/ConditionalSpecification"
+     },
+     "timeoutNextStep": {
+      "$ref": "#/components/schemas/DialogState"
+     },
+     "timeoutResponse": {
+      "$ref": "#/components/schemas/ResponseSpecification"
+     }
+    },
+    "type": "object"
+   },
+   "PromptAttemptSpecification": {
+    "additionalProperties": false,
+    "properties": {
+     "allowInterrupt": {
+      "type": "boolean"
+     },
+     "allowedInputTypes": {
+      "$ref": "#/components/schemas/AllowedInputTypes"
+     },
+     "audioAndDTMFInputSpecification": {
+      "$ref": "#/components/schemas/AudioAndDTMFInputSpecification"
+     },
+     "textInputSpecification": {
+      "$ref": "#/components/schemas/TextInputSpecification"
+     }
+    },
+    "required": [
+     "allowedInputTypes"
+    ],
+    "type": "object"
+   },
+   "PromptSpecification": {
+    "additionalProperties": false,
+    "properties": {
+     "allowInterrupt": {
+      "type": "boolean"
+     },
+     "maxRetries": {
+      "maximum": 5,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "messageGroups": {
+      "items": {
+       "$ref": "#/components/schemas/MessageGroup"
+      },
+      "maxItems": 5,
+      "minItems": 1,
+      "type": "array"
+     },
+     "messageSelectionStrategy": {
+      "enum": [
+       "Random",
+       "Ordered"
+      ],
+      "type": "string"
+     },
+     "promptAttemptsSpecification": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/PromptAttemptSpecification"
+      },
+      "type": "object"
+     }
+    },
+    "required": [
+     "messageGroups",
+     "maxRetries"
+    ],
+    "type": "object"
+   },
+   "QInConnectAssistantConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "assistantArn": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "assistantArn"
+    ],
+    "type": "object"
+   },
+   "QInConnectIntentConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "qInConnectAssistantConfiguration": {
+      "$ref": "#/components/schemas/QInConnectAssistantConfiguration"
+     }
+    },
+    "type": "object"
+   },
+   "QnAIntentConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "bedrockModelConfiguration": {
+      "$ref": "#/components/schemas/BedrockModelSpecification"
+     },
+     "dataSourceConfiguration": {
+      "$ref": "#/components/schemas/DataSourceConfiguration"
+     }
+    },
+    "type": "object"
+   },
+   "QnAKendraConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "exactResponse": {
+      "type": "boolean"
+     },
+     "kendraIndex": {
+      "maxLength": 2048,
+      "minLength": 32,
+      "type": "string"
+     },
+     "queryFilterString": {
+      "maxLength": 5000,
+      "minLength": 1,
+      "type": "string"
+     },
+     "queryFilterStringEnabled": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "kendraIndex"
+    ],
+    "type": "object"
+   },
+   "ResponseSpecification": {
+    "additionalProperties": false,
+    "properties": {
+     "allowInterrupt": {
+      "type": "boolean"
+     },
+     "messageGroups": {
+      "items": {
+       "$ref": "#/components/schemas/MessageGroup"
+      },
+      "maxItems": 5,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "required": [
+     "messageGroups"
+    ],
+    "type": "object"
+   },
    "RuntimeSettings": {
     "additionalProperties": false,
     "properties": {
@@ -454,6 +1881,56 @@
       "$ref": "#/components/schemas/SlotResolutionImprovementSpecification"
      }
     },
+    "type": "object"
+   },
+   "S3BucketLogDestination": {
+    "additionalProperties": false,
+    "properties": {
+     "kmsKeyArn": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     },
+     "logPrefix": {
+      "maxLength": 1024,
+      "type": "string"
+     },
+     "s3BucketArn": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "s3BucketArn",
+     "logPrefix"
+    ],
+    "type": "object"
+   },
+   "SSMLMessage": {
+    "additionalProperties": false,
+    "properties": {
+     "value": {
+      "maxLength": 1000,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "value"
+    ],
+    "type": "object"
+   },
+   "SampleUtterance": {
+    "additionalProperties": false,
+    "properties": {
+     "utterance": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "utterance"
+    ],
     "type": "object"
    },
    "SampleUtteranceGenerationSpecification": {
@@ -471,6 +1948,147 @@
     ],
     "type": "object"
    },
+   "SampleValue": {
+    "additionalProperties": false,
+    "properties": {
+     "value": {
+      "maxLength": 140,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "value"
+    ],
+    "type": "object"
+   },
+   "SentimentAnalysisSettings": {
+    "additionalProperties": false,
+    "properties": {
+     "detectSentiment": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "detectSentiment"
+    ],
+    "type": "object"
+   },
+   "SlotCaptureSetting": {
+    "additionalProperties": false,
+    "properties": {
+     "captureConditional": {
+      "$ref": "#/components/schemas/ConditionalSpecification"
+     },
+     "captureNextStep": {
+      "$ref": "#/components/schemas/DialogState"
+     },
+     "captureResponse": {
+      "$ref": "#/components/schemas/ResponseSpecification"
+     },
+     "codeHook": {
+      "$ref": "#/components/schemas/DialogCodeHookInvocationSetting"
+     },
+     "elicitationCodeHook": {
+      "$ref": "#/components/schemas/ElicitationCodeHookInvocationSetting"
+     },
+     "failureConditional": {
+      "$ref": "#/components/schemas/ConditionalSpecification"
+     },
+     "failureNextStep": {
+      "$ref": "#/components/schemas/DialogState"
+     },
+     "failureResponse": {
+      "$ref": "#/components/schemas/ResponseSpecification"
+     }
+    },
+    "type": "object"
+   },
+   "SlotDefaultValue": {
+    "additionalProperties": false,
+    "properties": {
+     "defaultValue": {
+      "maxLength": 202,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "defaultValue"
+    ],
+    "type": "object"
+   },
+   "SlotDefaultValueSpecification": {
+    "additionalProperties": false,
+    "properties": {
+     "defaultValueList": {
+      "items": {
+       "$ref": "#/components/schemas/SlotDefaultValue"
+      },
+      "maxItems": 10,
+      "minItems": 0,
+      "type": "array"
+     }
+    },
+    "required": [
+     "defaultValueList"
+    ],
+    "type": "object"
+   },
+   "SlotFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "enum": [
+       "SlotName"
+      ],
+      "type": "string"
+     },
+     "operator": {
+      "enum": [
+       "CO",
+       "EQ"
+      ],
+      "type": "string"
+     },
+     "values": {
+      "items": {
+       "maxLength": 100,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 1,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "required": [
+     "name",
+     "values",
+     "operator"
+    ],
+    "type": "object"
+   },
+   "SlotPriority": {
+    "additionalProperties": false,
+    "properties": {
+     "priority": {
+      "maximum": 100,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "slotId": {
+      "maxLength": 10,
+      "minLength": 10,
+      "type": "string"
+     }
+    },
+    "required": [
+     "priority",
+     "slotId"
+    ],
+    "type": "object"
+   },
    "SlotResolutionImprovementSpecification": {
     "additionalProperties": false,
     "properties": {
@@ -483,6 +2101,329 @@
     },
     "required": [
      "enabled"
+    ],
+    "type": "object"
+   },
+   "SlotResolutionSetting": {
+    "additionalProperties": false,
+    "properties": {
+     "slotResolutionStrategy": {
+      "enum": [
+       "EnhancedFallback",
+       "Default"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "slotResolutionStrategy"
+    ],
+    "type": "object"
+   },
+   "SlotSortBy": {
+    "additionalProperties": false,
+    "properties": {
+     "attribute": {
+      "enum": [
+       "SlotName",
+       "LastUpdatedDateTime"
+      ],
+      "type": "string"
+     },
+     "order": {
+      "enum": [
+       "Ascending",
+       "Descending"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "attribute",
+     "order"
+    ],
+    "type": "object"
+   },
+   "SlotSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "description": {
+      "maxLength": 2000,
+      "minLength": 0,
+      "type": "string"
+     },
+     "lastUpdatedDateTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "slotConstraint": {
+      "enum": [
+       "Required",
+       "Optional"
+      ],
+      "type": "string"
+     },
+     "slotId": {
+      "maxLength": 10,
+      "minLength": 10,
+      "type": "string"
+     },
+     "slotName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "slotTypeId": {
+      "maxLength": 25,
+      "minLength": 1,
+      "type": "string"
+     },
+     "valueElicitationPromptSpecification": {
+      "$ref": "#/components/schemas/PromptSpecification"
+     }
+    },
+    "type": "object"
+   },
+   "SlotTypeFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "enum": [
+       "SlotTypeName",
+       "ExternalSourceType"
+      ],
+      "type": "string"
+     },
+     "operator": {
+      "enum": [
+       "CO",
+       "EQ"
+      ],
+      "type": "string"
+     },
+     "values": {
+      "items": {
+       "maxLength": 100,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 1,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "required": [
+     "name",
+     "values",
+     "operator"
+    ],
+    "type": "object"
+   },
+   "SlotTypeSortBy": {
+    "additionalProperties": false,
+    "properties": {
+     "attribute": {
+      "enum": [
+       "SlotTypeName",
+       "LastUpdatedDateTime"
+      ],
+      "type": "string"
+     },
+     "order": {
+      "enum": [
+       "Ascending",
+       "Descending"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "attribute",
+     "order"
+    ],
+    "type": "object"
+   },
+   "SlotTypeSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "description": {
+      "maxLength": 2000,
+      "minLength": 0,
+      "type": "string"
+     },
+     "lastUpdatedDateTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "parentSlotTypeSignature": {
+      "type": "string"
+     },
+     "slotTypeCategory": {
+      "enum": [
+       "Custom",
+       "Extended",
+       "ExternalGrammar",
+       "Composite"
+      ],
+      "type": "string"
+     },
+     "slotTypeId": {
+      "maxLength": 10,
+      "minLength": 10,
+      "type": "string"
+     },
+     "slotTypeName": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "SlotTypeValue": {
+    "additionalProperties": false,
+    "properties": {
+     "sampleValue": {
+      "$ref": "#/components/schemas/SampleValue"
+     },
+     "synonyms": {
+      "items": {
+       "$ref": "#/components/schemas/SampleValue"
+      },
+      "maxItems": 10000,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "SlotValue": {
+    "additionalProperties": false,
+    "properties": {
+     "interpretedValue": {
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "SlotValueElicitationSetting": {
+    "additionalProperties": false,
+    "properties": {
+     "defaultValueSpecification": {
+      "$ref": "#/components/schemas/SlotDefaultValueSpecification"
+     },
+     "promptSpecification": {
+      "$ref": "#/components/schemas/PromptSpecification"
+     },
+     "sampleUtterances": {
+      "items": {
+       "$ref": "#/components/schemas/SampleUtterance"
+      },
+      "type": "array"
+     },
+     "slotCaptureSetting": {
+      "$ref": "#/components/schemas/SlotCaptureSetting"
+     },
+     "slotConstraint": {
+      "enum": [
+       "Required",
+       "Optional"
+      ],
+      "type": "string"
+     },
+     "slotResolutionSetting": {
+      "$ref": "#/components/schemas/SlotResolutionSetting"
+     },
+     "waitAndContinueSpecification": {
+      "$ref": "#/components/schemas/WaitAndContinueSpecification"
+     }
+    },
+    "required": [
+     "slotConstraint"
+    ],
+    "type": "object"
+   },
+   "SlotValueOverride": {
+    "additionalProperties": false,
+    "properties": {
+     "shape": {
+      "enum": [
+       "Scalar",
+       "List"
+      ],
+      "type": "string"
+     },
+     "value": {
+      "$ref": "#/components/schemas/SlotValue"
+     },
+     "values": {
+      "items": {
+       "$ref": "#/components/schemas/SlotValueOverride"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "SlotValueRegexFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "pattern": {
+      "maxLength": 300,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "pattern"
+    ],
+    "type": "object"
+   },
+   "SlotValueSelectionSetting": {
+    "additionalProperties": false,
+    "properties": {
+     "advancedRecognitionSetting": {
+      "$ref": "#/components/schemas/AdvancedRecognitionSetting"
+     },
+     "regexFilter": {
+      "$ref": "#/components/schemas/SlotValueRegexFilter"
+     },
+     "resolutionStrategy": {
+      "enum": [
+       "OriginalValue",
+       "TopResolution",
+       "Concatenation"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "resolutionStrategy"
+    ],
+    "type": "object"
+   },
+   "Specifications": {
+    "additionalProperties": false,
+    "properties": {
+     "slotTypeId": {
+      "maxLength": 25,
+      "minLength": 1,
+      "type": "string"
+     },
+     "valueElicitationSetting": {
+      "$ref": "#/components/schemas/SubSlotValueElicitationSetting"
+     }
+    },
+    "required": [
+     "slotTypeId",
+     "valueElicitationSetting"
     ],
     "type": "object"
    },
@@ -527,6 +2468,145 @@
     },
     "type": "object"
    },
+   "StillWaitingResponseSpecification": {
+    "additionalProperties": false,
+    "properties": {
+     "allowInterrupt": {
+      "type": "boolean"
+     },
+     "frequencyInSeconds": {
+      "maximum": 300,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "messageGroups": {
+      "items": {
+       "$ref": "#/components/schemas/MessageGroup"
+      },
+      "maxItems": 5,
+      "minItems": 1,
+      "type": "array"
+     },
+     "timeoutInSeconds": {
+      "maximum": 900,
+      "minimum": 1,
+      "type": "integer"
+     }
+    },
+    "required": [
+     "messageGroups",
+     "frequencyInSeconds",
+     "timeoutInSeconds"
+    ],
+    "type": "object"
+   },
+   "SubSlotSetting": {
+    "additionalProperties": false,
+    "properties": {
+     "expression": {
+      "maxLength": 640,
+      "minLength": 0,
+      "type": "string"
+     },
+     "slotSpecifications": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/Specifications"
+      },
+      "maxProperties": 6,
+      "minProperties": 0,
+      "type": "object"
+     }
+    },
+    "type": "object"
+   },
+   "SubSlotTypeComposition": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "slotTypeId": {
+      "maxLength": 25,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "slotTypeId"
+    ],
+    "type": "object"
+   },
+   "SubSlotValueElicitationSetting": {
+    "additionalProperties": false,
+    "properties": {
+     "defaultValueSpecification": {
+      "$ref": "#/components/schemas/SlotDefaultValueSpecification"
+     },
+     "promptSpecification": {
+      "$ref": "#/components/schemas/PromptSpecification"
+     },
+     "sampleUtterances": {
+      "items": {
+       "$ref": "#/components/schemas/SampleUtterance"
+      },
+      "type": "array"
+     },
+     "waitAndContinueSpecification": {
+      "$ref": "#/components/schemas/WaitAndContinueSpecification"
+     }
+    },
+    "required": [
+     "promptSpecification"
+    ],
+    "type": "object"
+   },
+   "TextInputSpecification": {
+    "additionalProperties": false,
+    "properties": {
+     "startTimeoutMs": {
+      "minimum": 1,
+      "type": "integer"
+     }
+    },
+    "required": [
+     "startTimeoutMs"
+    ],
+    "type": "object"
+   },
+   "TextLogDestination": {
+    "additionalProperties": false,
+    "properties": {
+     "cloudWatch": {
+      "$ref": "#/components/schemas/CloudWatchLogGroupLogDestination"
+     }
+    },
+    "required": [
+     "cloudWatch"
+    ],
+    "type": "object"
+   },
+   "TextLogSetting": {
+    "additionalProperties": false,
+    "properties": {
+     "destination": {
+      "$ref": "#/components/schemas/TextLogDestination"
+     },
+     "enabled": {
+      "type": "boolean"
+     },
+     "selectiveLoggingEnabled": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "enabled",
+     "destination"
+    ],
+    "type": "object"
+   },
    "UnifiedSpeechSettings": {
     "additionalProperties": false,
     "properties": {
@@ -559,11 +2639,33 @@
      "voiceId"
     ],
     "type": "object"
+   },
+   "WaitAndContinueSpecification": {
+    "additionalProperties": false,
+    "properties": {
+     "active": {
+      "type": "boolean"
+     },
+     "continueResponse": {
+      "$ref": "#/components/schemas/ResponseSpecification"
+     },
+     "stillWaitingResponse": {
+      "$ref": "#/components/schemas/StillWaitingResponseSpecification"
+     },
+     "waitingResponse": {
+      "$ref": "#/components/schemas/ResponseSpecification"
+     }
+    },
+    "required": [
+     "waitingResponse",
+     "continueResponse"
+    ],
+    "type": "object"
    }
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official Amazon Lex Model Building V2 API (2020-08-07). Every other official operation returns HTTP 501 UnknownOperationException. Bots are stored Available DRAFT configuration with botTags: no conversation is ever recognized or fulfilled, the role and error log settings are not used, and no TestBotAlias is created, so testBotAliasTags is refused (the CreateBot response repeats botTags in testBotAliasTags). Bot networks (botType BotNetwork and botMembers) are refused. UpdateBot replaces the bot settings, clearing an omitted description and error log settings; a renamed bot keeps its original name reserved for uniqueness. Deleting a bot also deletes its locales; ListBots refuses sortBy and filters. Bot locales exist only in the DRAFT version and stay NotBuilt; DescribeBotLocale and ListBotLocales report another version as missing. localeId must have the language_REGION form and is not checked against the locales Amazon Lex supports; localeName, intent and slot type counts are not reported. Locale operations are authorized on arn:aws:lex:region:account:bot/botId/DRAFT/localeId. Building, versions, aliases, intents, slots, slot types, custom vocabularies, imports, exports, recommendations, test sets, analytics, resource policies and replicas return UnknownOperationException with HTTP 501.",
+  "description": "Bounded simulator subset of the official Amazon Lex Model Building V2 API (2020-08-07). Every other official operation returns HTTP 501 UnknownOperationException. Bots are stored Available configuration with botTags: the role and error log settings are not used, and no TestBotAlias is created, so testBotAliasTags is refused (the CreateBot response repeats botTags in testBotAliasTags). Bot networks (botType BotNetwork and botMembers) are refused. CreateBot and UpdateBot check iam:PassRole on roleArn, and CreateBot checks lex:TagResource on the new bot when it carries botTags; the lex:DescribeBotAlias and lex:DescribeBotVersion actions the authorization reference also lists for CreateBot concern the TestBotAlias and DRAFT version AWS creates, which the simulator does not, and are not checked. UpdateBot replaces the bot settings, clearing an omitted description and error log settings; a renamed bot keeps its original name reserved for uniqueness. Deleting a bot also deletes its locales, aliases, intents, slot types, slots, builds, versions and sessions; ListBots refuses sortBy and filters. Bot locales are read and changed in the DRAFT version only; DescribeBotLocale and ListBotLocales report another version as missing. localeId must have the language_REGION form and is not checked against the locales Amazon Lex supports; localeName, intent and slot type counts are not reported. Locale, intent, slot type, slot, build and version operations are authorized on the bot ARN arn:aws:lex:region:account:bot/botId. Intents, custom slot types and slots exist in the DRAFT version of a locale and are created, read, listed (sortBy, filters with EQ or CO, maxResults 1 to 1000 with a default page of 100, which is a simulator choice, and nextToken), replaced by Update and deleted; their numbered-version copies are read only by the runtime (Describe and List of another version answer ResourceNotFoundException). Every locale also lists AMAZON.FallbackIntent with the simulator's identifier FALLBCKINT; it cannot be changed or deleted. The simulator keeps only what its dialog uses and refuses the rest with ValidationException: code hooks enabled, confirmation settings, contexts, Kendra, initial responses, QnA and Q in Connect settings, built-in parent intents and slot types other than AMAZON.Number, composite, external and Concatenation slot types, obfuscation, sub-slots, multiple values, and any prompt or response other than one message group with one plain-text message and no variations. A required slot needs a prompt. Missing bots, locales, intents, slots and slot types and slot types still used by a slot answer PreconditionFailedException (HTTP 412); a duplicate name in the locale (or, for slots, the intent) ConflictException; names are compared case-sensitively. Deleting an intent deletes its slots; deleting a slot removes it from slotPriorities. Quotas from the Amazon Lex V2 Quotas page: 1,000 intents, 4,000 slots and 250 custom slot types per locale for en_US, en_GB and en_AU and 250, 2,000 and 100 for other locales (the fallback intent counts as one), 100 slots and 1,500 sample utterances of at most 500 characters per intent, 10,000 values and synonyms per slot type and 50,000 per locale, 500 characters per value (ServiceQuotaExceededException, HTTP 402). BuildBotLocale snapshots the DRAFT definition of a locale: the locale is Building for 3 seconds (a simulator choice), then Built, or Failed when a sample utterance names a slot its intent does not have; a build while Building is ConflictException. Changes made after a build do not change the locale's status. CreateBotVersion copies, for each locale of botVersionLocaleSpecification, the last successful build of the DRAFT locale or the locale of an existing numbered version (PreconditionFailedException otherwise) together with the bot's settings; versions are numbered from 1 by one, never reuse a number, are Creating for 3 seconds and then Available, and at most 100 exist per bot (the Quotas page). ListBotVersions lists numbered versions only. DeleteBotVersion refuses a version an alias names unless skipResourceInUseCheck is true (PreconditionFailedException, a simulator choice of code). Bot aliases are created, read, listed, replaced by Update and deleted. botVersion must name an existing numbered version that holds every locale of botAliasLocaleSettings (PreconditionFailedException); locale settings take only enabled; conversation logs and sentiment detection are refused. Aliases are Available at once; CreateBotAlias checks lex:TagResource on the new alias when it carries tags. At most 100 aliases exist per bot, a simulator choice (the Quotas page lists none). Custom vocabularies, imports, exports, replicas, resource policies, recommendations, resource generation, test sets, analytics, built-in intent and slot type lists and every other official operation return UnknownOperationException with HTTP 501.",
   "title": "Amazon Lex Model Building V2 (simulator catalog)",
   "version": "2020-08-07"
  },
@@ -1261,6 +3363,1119 @@
     ]
    }
   },
+  "/bots/{botId}/botaliases/": {
+   "post": {
+    "operationId": "lexv2-modelsListBotAliases",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "lex"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "botId",
+      "required": true,
+      "schema": {
+       "maxLength": 10,
+       "minLength": 10,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "maxResults": {
+          "maximum": 1000,
+          "minimum": 1,
+          "type": "integer"
+         },
+         "nextToken": {
+          "type": "string"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "botAliasSummaries": {
+           "items": {
+            "$ref": "#/components/schemas/BotAliasSummary"
+           },
+           "type": "array"
+          },
+          "botId": {
+           "maxLength": 10,
+           "minLength": 10,
+           "type": "string"
+          },
+          "nextToken": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListBotAliases",
+    "tags": [
+     "Amazon Lex Model Building V2"
+    ]
+   },
+   "put": {
+    "operationId": "lexv2-modelsCreateBotAlias",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "lex"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "botId",
+      "required": true,
+      "schema": {
+       "maxLength": 10,
+       "minLength": 10,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "botAliasLocaleSettings": {
+          "additionalProperties": {
+           "$ref": "#/components/schemas/BotAliasLocaleSettings"
+          },
+          "minProperties": 1,
+          "type": "object"
+         },
+         "botAliasName": {
+          "maxLength": 100,
+          "minLength": 1,
+          "type": "string"
+         },
+         "botVersion": {
+          "maxLength": 5,
+          "minLength": 1,
+          "type": "string"
+         },
+         "conversationLogSettings": {
+          "$ref": "#/components/schemas/ConversationLogSettings"
+         },
+         "description": {
+          "maxLength": 2000,
+          "minLength": 0,
+          "type": "string"
+         },
+         "sentimentAnalysisSettings": {
+          "$ref": "#/components/schemas/SentimentAnalysisSettings"
+         },
+         "tags": {
+          "additionalProperties": {
+           "maxLength": 256,
+           "minLength": 0,
+           "type": "string"
+          },
+          "maxProperties": 200,
+          "minProperties": 0,
+          "type": "object"
+         }
+        },
+        "required": [
+         "botAliasName"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "botAliasId": {
+           "maxLength": 10,
+           "minLength": 10,
+           "type": "string"
+          },
+          "botAliasLocaleSettings": {
+           "additionalProperties": {
+            "$ref": "#/components/schemas/BotAliasLocaleSettings"
+           },
+           "minProperties": 1,
+           "type": "object"
+          },
+          "botAliasName": {
+           "maxLength": 100,
+           "minLength": 1,
+           "type": "string"
+          },
+          "botAliasStatus": {
+           "enum": [
+            "Creating",
+            "Available",
+            "Deleting",
+            "Failed"
+           ],
+           "type": "string"
+          },
+          "botId": {
+           "maxLength": 10,
+           "minLength": 10,
+           "type": "string"
+          },
+          "botVersion": {
+           "maxLength": 5,
+           "minLength": 1,
+           "type": "string"
+          },
+          "conversationLogSettings": {
+           "$ref": "#/components/schemas/ConversationLogSettings"
+          },
+          "creationDateTime": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "description": {
+           "maxLength": 2000,
+           "minLength": 0,
+           "type": "string"
+          },
+          "sentimentAnalysisSettings": {
+           "$ref": "#/components/schemas/SentimentAnalysisSettings"
+          },
+          "tags": {
+           "additionalProperties": {
+            "maxLength": 256,
+            "minLength": 0,
+            "type": "string"
+           },
+           "maxProperties": 200,
+           "minProperties": 0,
+           "type": "object"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "CreateBotAlias",
+    "tags": [
+     "Amazon Lex Model Building V2"
+    ]
+   }
+  },
+  "/bots/{botId}/botaliases/{botAliasId}/": {
+   "delete": {
+    "operationId": "lexv2-modelsDeleteBotAlias",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "lex"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "botAliasId",
+      "required": true,
+      "schema": {
+       "maxLength": 10,
+       "minLength": 10,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "botId",
+      "required": true,
+      "schema": {
+       "maxLength": 10,
+       "minLength": 10,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "skipResourceInUseCheck",
+      "schema": {
+       "type": "boolean"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "botAliasId": {
+           "maxLength": 10,
+           "minLength": 10,
+           "type": "string"
+          },
+          "botAliasStatus": {
+           "enum": [
+            "Creating",
+            "Available",
+            "Deleting",
+            "Failed"
+           ],
+           "type": "string"
+          },
+          "botId": {
+           "maxLength": 10,
+           "minLength": 10,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DeleteBotAlias",
+    "tags": [
+     "Amazon Lex Model Building V2"
+    ]
+   },
+   "get": {
+    "operationId": "lexv2-modelsDescribeBotAlias",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "lex"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "botAliasId",
+      "required": true,
+      "schema": {
+       "maxLength": 10,
+       "minLength": 10,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "botId",
+      "required": true,
+      "schema": {
+       "maxLength": 10,
+       "minLength": 10,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "botAliasHistoryEvents": {
+           "items": {
+            "$ref": "#/components/schemas/BotAliasHistoryEvent"
+           },
+           "type": "array"
+          },
+          "botAliasId": {
+           "maxLength": 10,
+           "minLength": 10,
+           "type": "string"
+          },
+          "botAliasLocaleSettings": {
+           "additionalProperties": {
+            "$ref": "#/components/schemas/BotAliasLocaleSettings"
+           },
+           "minProperties": 1,
+           "type": "object"
+          },
+          "botAliasName": {
+           "maxLength": 100,
+           "minLength": 1,
+           "type": "string"
+          },
+          "botAliasStatus": {
+           "enum": [
+            "Creating",
+            "Available",
+            "Deleting",
+            "Failed"
+           ],
+           "type": "string"
+          },
+          "botId": {
+           "maxLength": 10,
+           "minLength": 10,
+           "type": "string"
+          },
+          "botVersion": {
+           "maxLength": 5,
+           "minLength": 1,
+           "type": "string"
+          },
+          "conversationLogSettings": {
+           "$ref": "#/components/schemas/ConversationLogSettings"
+          },
+          "creationDateTime": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "description": {
+           "maxLength": 2000,
+           "minLength": 0,
+           "type": "string"
+          },
+          "lastUpdatedDateTime": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "parentBotNetworks": {
+           "items": {
+            "$ref": "#/components/schemas/ParentBotNetwork"
+           },
+           "maxItems": 30,
+           "minItems": 0,
+           "type": "array"
+          },
+          "sentimentAnalysisSettings": {
+           "$ref": "#/components/schemas/SentimentAnalysisSettings"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DescribeBotAlias",
+    "tags": [
+     "Amazon Lex Model Building V2"
+    ]
+   },
+   "put": {
+    "operationId": "lexv2-modelsUpdateBotAlias",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "lex"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "botAliasId",
+      "required": true,
+      "schema": {
+       "maxLength": 10,
+       "minLength": 10,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "botId",
+      "required": true,
+      "schema": {
+       "maxLength": 10,
+       "minLength": 10,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "botAliasLocaleSettings": {
+          "additionalProperties": {
+           "$ref": "#/components/schemas/BotAliasLocaleSettings"
+          },
+          "minProperties": 1,
+          "type": "object"
+         },
+         "botAliasName": {
+          "maxLength": 100,
+          "minLength": 1,
+          "type": "string"
+         },
+         "botVersion": {
+          "maxLength": 5,
+          "minLength": 1,
+          "type": "string"
+         },
+         "conversationLogSettings": {
+          "$ref": "#/components/schemas/ConversationLogSettings"
+         },
+         "description": {
+          "maxLength": 2000,
+          "minLength": 0,
+          "type": "string"
+         },
+         "sentimentAnalysisSettings": {
+          "$ref": "#/components/schemas/SentimentAnalysisSettings"
+         }
+        },
+        "required": [
+         "botAliasName"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "botAliasId": {
+           "maxLength": 10,
+           "minLength": 10,
+           "type": "string"
+          },
+          "botAliasLocaleSettings": {
+           "additionalProperties": {
+            "$ref": "#/components/schemas/BotAliasLocaleSettings"
+           },
+           "minProperties": 1,
+           "type": "object"
+          },
+          "botAliasName": {
+           "maxLength": 100,
+           "minLength": 1,
+           "type": "string"
+          },
+          "botAliasStatus": {
+           "enum": [
+            "Creating",
+            "Available",
+            "Deleting",
+            "Failed"
+           ],
+           "type": "string"
+          },
+          "botId": {
+           "maxLength": 10,
+           "minLength": 10,
+           "type": "string"
+          },
+          "botVersion": {
+           "maxLength": 5,
+           "minLength": 1,
+           "type": "string"
+          },
+          "conversationLogSettings": {
+           "$ref": "#/components/schemas/ConversationLogSettings"
+          },
+          "creationDateTime": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "description": {
+           "maxLength": 2000,
+           "minLength": 0,
+           "type": "string"
+          },
+          "lastUpdatedDateTime": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "sentimentAnalysisSettings": {
+           "$ref": "#/components/schemas/SentimentAnalysisSettings"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "UpdateBotAlias",
+    "tags": [
+     "Amazon Lex Model Building V2"
+    ]
+   }
+  },
+  "/bots/{botId}/botversions/": {
+   "post": {
+    "operationId": "lexv2-modelsListBotVersions",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "lex"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "botId",
+      "required": true,
+      "schema": {
+       "maxLength": 10,
+       "minLength": 10,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "maxResults": {
+          "maximum": 1000,
+          "minimum": 1,
+          "type": "integer"
+         },
+         "nextToken": {
+          "type": "string"
+         },
+         "sortBy": {
+          "$ref": "#/components/schemas/BotVersionSortBy"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "botId": {
+           "maxLength": 10,
+           "minLength": 10,
+           "type": "string"
+          },
+          "botVersionSummaries": {
+           "items": {
+            "$ref": "#/components/schemas/BotVersionSummary"
+           },
+           "type": "array"
+          },
+          "nextToken": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListBotVersions",
+    "tags": [
+     "Amazon Lex Model Building V2"
+    ]
+   },
+   "put": {
+    "operationId": "lexv2-modelsCreateBotVersion",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "lex"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "botId",
+      "required": true,
+      "schema": {
+       "maxLength": 10,
+       "minLength": 10,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "botVersionLocaleSpecification": {
+          "additionalProperties": {
+           "$ref": "#/components/schemas/BotVersionLocaleDetails"
+          },
+          "minProperties": 1,
+          "type": "object"
+         },
+         "description": {
+          "maxLength": 2000,
+          "minLength": 0,
+          "type": "string"
+         }
+        },
+        "required": [
+         "botVersionLocaleSpecification"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "botId": {
+           "maxLength": 10,
+           "minLength": 10,
+           "type": "string"
+          },
+          "botStatus": {
+           "enum": [
+            "Creating",
+            "Available",
+            "Inactive",
+            "Deleting",
+            "Failed",
+            "Versioning",
+            "Importing",
+            "Updating"
+           ],
+           "type": "string"
+          },
+          "botVersion": {
+           "maxLength": 5,
+           "minLength": 1,
+           "type": "string"
+          },
+          "botVersionLocaleSpecification": {
+           "additionalProperties": {
+            "$ref": "#/components/schemas/BotVersionLocaleDetails"
+           },
+           "minProperties": 1,
+           "type": "object"
+          },
+          "creationDateTime": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "description": {
+           "maxLength": 2000,
+           "minLength": 0,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "CreateBotVersion",
+    "tags": [
+     "Amazon Lex Model Building V2"
+    ]
+   }
+  },
+  "/bots/{botId}/botversions/{botVersion}/": {
+   "delete": {
+    "operationId": "lexv2-modelsDeleteBotVersion",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "lex"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "botId",
+      "required": true,
+      "schema": {
+       "maxLength": 10,
+       "minLength": 10,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "botVersion",
+      "required": true,
+      "schema": {
+       "maxLength": 5,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "skipResourceInUseCheck",
+      "schema": {
+       "type": "boolean"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "botId": {
+           "maxLength": 10,
+           "minLength": 10,
+           "type": "string"
+          },
+          "botStatus": {
+           "enum": [
+            "Creating",
+            "Available",
+            "Inactive",
+            "Deleting",
+            "Failed",
+            "Versioning",
+            "Importing",
+            "Updating"
+           ],
+           "type": "string"
+          },
+          "botVersion": {
+           "maxLength": 5,
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DeleteBotVersion",
+    "tags": [
+     "Amazon Lex Model Building V2"
+    ]
+   },
+   "get": {
+    "operationId": "lexv2-modelsDescribeBotVersion",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "lex"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "botId",
+      "required": true,
+      "schema": {
+       "maxLength": 10,
+       "minLength": 10,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "botVersion",
+      "required": true,
+      "schema": {
+       "maxLength": 5,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "botId": {
+           "maxLength": 10,
+           "minLength": 10,
+           "type": "string"
+          },
+          "botMembers": {
+           "items": {
+            "$ref": "#/components/schemas/BotMember"
+           },
+           "maxItems": 10,
+           "minItems": 0,
+           "type": "array"
+          },
+          "botName": {
+           "maxLength": 100,
+           "minLength": 1,
+           "type": "string"
+          },
+          "botStatus": {
+           "enum": [
+            "Creating",
+            "Available",
+            "Inactive",
+            "Deleting",
+            "Failed",
+            "Versioning",
+            "Importing",
+            "Updating"
+           ],
+           "type": "string"
+          },
+          "botType": {
+           "enum": [
+            "Bot",
+            "BotNetwork"
+           ],
+           "type": "string"
+          },
+          "botVersion": {
+           "maxLength": 5,
+           "minLength": 1,
+           "type": "string"
+          },
+          "creationDateTime": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "dataPrivacy": {
+           "$ref": "#/components/schemas/DataPrivacy"
+          },
+          "description": {
+           "maxLength": 2000,
+           "minLength": 0,
+           "type": "string"
+          },
+          "failureReasons": {
+           "items": {
+            "type": "string"
+           },
+           "type": "array"
+          },
+          "idleSessionTTLInSeconds": {
+           "maximum": 86400,
+           "minimum": 60,
+           "type": "integer"
+          },
+          "parentBotNetworks": {
+           "items": {
+            "$ref": "#/components/schemas/ParentBotNetwork"
+           },
+           "maxItems": 30,
+           "minItems": 0,
+           "type": "array"
+          },
+          "roleArn": {
+           "maxLength": 2048,
+           "minLength": 32,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DescribeBotVersion",
+    "tags": [
+     "Amazon Lex Model Building V2"
+    ]
+   }
+  },
   "/bots/{botId}/botversions/{botVersion}/botlocales/": {
    "post": {
     "operationId": "lexv2-modelsListBotLocales",
@@ -1832,6 +5047,112 @@
      "Amazon Lex Model Building V2"
     ]
    },
+   "post": {
+    "operationId": "lexv2-modelsBuildBotLocale",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "lex"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "botId",
+      "required": true,
+      "schema": {
+       "maxLength": 10,
+       "minLength": 10,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "botVersion",
+      "required": true,
+      "schema": {
+       "maxLength": 5,
+       "minLength": 5,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "localeId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "botId": {
+           "maxLength": 10,
+           "minLength": 10,
+           "type": "string"
+          },
+          "botLocaleStatus": {
+           "enum": [
+            "Creating",
+            "Building",
+            "Built",
+            "ReadyExpressTesting",
+            "Failed",
+            "Deleting",
+            "NotBuilt",
+            "Importing",
+            "Processing"
+           ],
+           "type": "string"
+          },
+          "botVersion": {
+           "maxLength": 5,
+           "minLength": 5,
+           "type": "string"
+          },
+          "lastBuildSubmittedDateTime": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "localeId": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "BuildBotLocale",
+    "tags": [
+     "Amazon Lex Model Building V2"
+    ]
+   },
    "put": {
     "operationId": "lexv2-modelsUpdateBotLocale",
     "parameters": [
@@ -2030,6 +5351,2370 @@
      }
     },
     "summary": "UpdateBotLocale",
+    "tags": [
+     "Amazon Lex Model Building V2"
+    ]
+   }
+  },
+  "/bots/{botId}/botversions/{botVersion}/botlocales/{localeId}/intents/": {
+   "post": {
+    "operationId": "lexv2-modelsListIntents",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "lex"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "botId",
+      "required": true,
+      "schema": {
+       "maxLength": 10,
+       "minLength": 10,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "botVersion",
+      "required": true,
+      "schema": {
+       "maxLength": 5,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "localeId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "filters": {
+          "items": {
+           "$ref": "#/components/schemas/IntentFilter"
+          },
+          "maxItems": 1,
+          "minItems": 1,
+          "type": "array"
+         },
+         "maxResults": {
+          "maximum": 1000,
+          "minimum": 1,
+          "type": "integer"
+         },
+         "nextToken": {
+          "type": "string"
+         },
+         "sortBy": {
+          "$ref": "#/components/schemas/IntentSortBy"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "botId": {
+           "maxLength": 10,
+           "minLength": 10,
+           "type": "string"
+          },
+          "botVersion": {
+           "maxLength": 5,
+           "minLength": 1,
+           "type": "string"
+          },
+          "intentSummaries": {
+           "items": {
+            "$ref": "#/components/schemas/IntentSummary"
+           },
+           "type": "array"
+          },
+          "localeId": {
+           "type": "string"
+          },
+          "nextToken": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListIntents",
+    "tags": [
+     "Amazon Lex Model Building V2"
+    ]
+   },
+   "put": {
+    "operationId": "lexv2-modelsCreateIntent",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "lex"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "botId",
+      "required": true,
+      "schema": {
+       "maxLength": 10,
+       "minLength": 10,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "botVersion",
+      "required": true,
+      "schema": {
+       "maxLength": 5,
+       "minLength": 5,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "localeId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "description": {
+          "maxLength": 2000,
+          "minLength": 0,
+          "type": "string"
+         },
+         "dialogCodeHook": {
+          "$ref": "#/components/schemas/DialogCodeHookSettings"
+         },
+         "fulfillmentCodeHook": {
+          "$ref": "#/components/schemas/FulfillmentCodeHookSettings"
+         },
+         "initialResponseSetting": {
+          "$ref": "#/components/schemas/InitialResponseSetting"
+         },
+         "inputContexts": {
+          "items": {
+           "$ref": "#/components/schemas/InputContext"
+          },
+          "maxItems": 5,
+          "minItems": 0,
+          "type": "array"
+         },
+         "intentClosingSetting": {
+          "$ref": "#/components/schemas/IntentClosingSetting"
+         },
+         "intentConfirmationSetting": {
+          "$ref": "#/components/schemas/IntentConfirmationSetting"
+         },
+         "intentDisplayName": {
+          "maxLength": 100,
+          "minLength": 1,
+          "type": "string"
+         },
+         "intentName": {
+          "maxLength": 100,
+          "minLength": 1,
+          "type": "string"
+         },
+         "kendraConfiguration": {
+          "$ref": "#/components/schemas/KendraConfiguration"
+         },
+         "outputContexts": {
+          "items": {
+           "$ref": "#/components/schemas/OutputContext"
+          },
+          "maxItems": 10,
+          "minItems": 0,
+          "type": "array"
+         },
+         "parentIntentSignature": {
+          "type": "string"
+         },
+         "qInConnectIntentConfiguration": {
+          "$ref": "#/components/schemas/QInConnectIntentConfiguration"
+         },
+         "qnAIntentConfiguration": {
+          "$ref": "#/components/schemas/QnAIntentConfiguration"
+         },
+         "sampleUtterances": {
+          "items": {
+           "$ref": "#/components/schemas/SampleUtterance"
+          },
+          "type": "array"
+         }
+        },
+        "required": [
+         "intentName"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "botId": {
+           "maxLength": 10,
+           "minLength": 10,
+           "type": "string"
+          },
+          "botVersion": {
+           "maxLength": 5,
+           "minLength": 5,
+           "type": "string"
+          },
+          "creationDateTime": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "description": {
+           "maxLength": 2000,
+           "minLength": 0,
+           "type": "string"
+          },
+          "dialogCodeHook": {
+           "$ref": "#/components/schemas/DialogCodeHookSettings"
+          },
+          "fulfillmentCodeHook": {
+           "$ref": "#/components/schemas/FulfillmentCodeHookSettings"
+          },
+          "initialResponseSetting": {
+           "$ref": "#/components/schemas/InitialResponseSetting"
+          },
+          "inputContexts": {
+           "items": {
+            "$ref": "#/components/schemas/InputContext"
+           },
+           "maxItems": 5,
+           "minItems": 0,
+           "type": "array"
+          },
+          "intentClosingSetting": {
+           "$ref": "#/components/schemas/IntentClosingSetting"
+          },
+          "intentConfirmationSetting": {
+           "$ref": "#/components/schemas/IntentConfirmationSetting"
+          },
+          "intentDisplayName": {
+           "maxLength": 100,
+           "minLength": 1,
+           "type": "string"
+          },
+          "intentId": {
+           "maxLength": 10,
+           "minLength": 10,
+           "type": "string"
+          },
+          "intentName": {
+           "maxLength": 100,
+           "minLength": 1,
+           "type": "string"
+          },
+          "kendraConfiguration": {
+           "$ref": "#/components/schemas/KendraConfiguration"
+          },
+          "localeId": {
+           "type": "string"
+          },
+          "outputContexts": {
+           "items": {
+            "$ref": "#/components/schemas/OutputContext"
+           },
+           "maxItems": 10,
+           "minItems": 0,
+           "type": "array"
+          },
+          "parentIntentSignature": {
+           "type": "string"
+          },
+          "qInConnectIntentConfiguration": {
+           "$ref": "#/components/schemas/QInConnectIntentConfiguration"
+          },
+          "qnAIntentConfiguration": {
+           "$ref": "#/components/schemas/QnAIntentConfiguration"
+          },
+          "sampleUtterances": {
+           "items": {
+            "$ref": "#/components/schemas/SampleUtterance"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "CreateIntent",
+    "tags": [
+     "Amazon Lex Model Building V2"
+    ]
+   }
+  },
+  "/bots/{botId}/botversions/{botVersion}/botlocales/{localeId}/intents/{intentId}/": {
+   "delete": {
+    "operationId": "lexv2-modelsDeleteIntent",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "lex"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "botId",
+      "required": true,
+      "schema": {
+       "maxLength": 10,
+       "minLength": 10,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "botVersion",
+      "required": true,
+      "schema": {
+       "maxLength": 5,
+       "minLength": 5,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "intentId",
+      "required": true,
+      "schema": {
+       "maxLength": 10,
+       "minLength": 10,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "localeId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DeleteIntent",
+    "tags": [
+     "Amazon Lex Model Building V2"
+    ]
+   },
+   "get": {
+    "operationId": "lexv2-modelsDescribeIntent",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "lex"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "botId",
+      "required": true,
+      "schema": {
+       "maxLength": 10,
+       "minLength": 10,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "botVersion",
+      "required": true,
+      "schema": {
+       "maxLength": 5,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "intentId",
+      "required": true,
+      "schema": {
+       "maxLength": 10,
+       "minLength": 10,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "localeId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "botId": {
+           "maxLength": 10,
+           "minLength": 10,
+           "type": "string"
+          },
+          "botVersion": {
+           "maxLength": 5,
+           "minLength": 5,
+           "type": "string"
+          },
+          "creationDateTime": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "description": {
+           "maxLength": 2000,
+           "minLength": 0,
+           "type": "string"
+          },
+          "dialogCodeHook": {
+           "$ref": "#/components/schemas/DialogCodeHookSettings"
+          },
+          "fulfillmentCodeHook": {
+           "$ref": "#/components/schemas/FulfillmentCodeHookSettings"
+          },
+          "initialResponseSetting": {
+           "$ref": "#/components/schemas/InitialResponseSetting"
+          },
+          "inputContexts": {
+           "items": {
+            "$ref": "#/components/schemas/InputContext"
+           },
+           "maxItems": 5,
+           "minItems": 0,
+           "type": "array"
+          },
+          "intentClosingSetting": {
+           "$ref": "#/components/schemas/IntentClosingSetting"
+          },
+          "intentConfirmationSetting": {
+           "$ref": "#/components/schemas/IntentConfirmationSetting"
+          },
+          "intentDisplayName": {
+           "maxLength": 100,
+           "minLength": 1,
+           "type": "string"
+          },
+          "intentId": {
+           "maxLength": 10,
+           "minLength": 10,
+           "type": "string"
+          },
+          "intentName": {
+           "maxLength": 100,
+           "minLength": 1,
+           "type": "string"
+          },
+          "kendraConfiguration": {
+           "$ref": "#/components/schemas/KendraConfiguration"
+          },
+          "lastUpdatedDateTime": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "localeId": {
+           "type": "string"
+          },
+          "outputContexts": {
+           "items": {
+            "$ref": "#/components/schemas/OutputContext"
+           },
+           "maxItems": 10,
+           "minItems": 0,
+           "type": "array"
+          },
+          "parentIntentSignature": {
+           "type": "string"
+          },
+          "qInConnectIntentConfiguration": {
+           "$ref": "#/components/schemas/QInConnectIntentConfiguration"
+          },
+          "qnAIntentConfiguration": {
+           "$ref": "#/components/schemas/QnAIntentConfiguration"
+          },
+          "sampleUtterances": {
+           "items": {
+            "$ref": "#/components/schemas/SampleUtterance"
+           },
+           "type": "array"
+          },
+          "slotPriorities": {
+           "items": {
+            "$ref": "#/components/schemas/SlotPriority"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DescribeIntent",
+    "tags": [
+     "Amazon Lex Model Building V2"
+    ]
+   },
+   "put": {
+    "operationId": "lexv2-modelsUpdateIntent",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "lex"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "botId",
+      "required": true,
+      "schema": {
+       "maxLength": 10,
+       "minLength": 10,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "botVersion",
+      "required": true,
+      "schema": {
+       "maxLength": 5,
+       "minLength": 5,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "intentId",
+      "required": true,
+      "schema": {
+       "maxLength": 10,
+       "minLength": 10,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "localeId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "description": {
+          "maxLength": 2000,
+          "minLength": 0,
+          "type": "string"
+         },
+         "dialogCodeHook": {
+          "$ref": "#/components/schemas/DialogCodeHookSettings"
+         },
+         "fulfillmentCodeHook": {
+          "$ref": "#/components/schemas/FulfillmentCodeHookSettings"
+         },
+         "initialResponseSetting": {
+          "$ref": "#/components/schemas/InitialResponseSetting"
+         },
+         "inputContexts": {
+          "items": {
+           "$ref": "#/components/schemas/InputContext"
+          },
+          "maxItems": 5,
+          "minItems": 0,
+          "type": "array"
+         },
+         "intentClosingSetting": {
+          "$ref": "#/components/schemas/IntentClosingSetting"
+         },
+         "intentConfirmationSetting": {
+          "$ref": "#/components/schemas/IntentConfirmationSetting"
+         },
+         "intentDisplayName": {
+          "maxLength": 100,
+          "minLength": 1,
+          "type": "string"
+         },
+         "intentName": {
+          "maxLength": 100,
+          "minLength": 1,
+          "type": "string"
+         },
+         "kendraConfiguration": {
+          "$ref": "#/components/schemas/KendraConfiguration"
+         },
+         "outputContexts": {
+          "items": {
+           "$ref": "#/components/schemas/OutputContext"
+          },
+          "maxItems": 10,
+          "minItems": 0,
+          "type": "array"
+         },
+         "parentIntentSignature": {
+          "type": "string"
+         },
+         "qInConnectIntentConfiguration": {
+          "$ref": "#/components/schemas/QInConnectIntentConfiguration"
+         },
+         "qnAIntentConfiguration": {
+          "$ref": "#/components/schemas/QnAIntentConfiguration"
+         },
+         "sampleUtterances": {
+          "items": {
+           "$ref": "#/components/schemas/SampleUtterance"
+          },
+          "type": "array"
+         },
+         "slotPriorities": {
+          "items": {
+           "$ref": "#/components/schemas/SlotPriority"
+          },
+          "type": "array"
+         }
+        },
+        "required": [
+         "intentName"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "botId": {
+           "maxLength": 10,
+           "minLength": 10,
+           "type": "string"
+          },
+          "botVersion": {
+           "maxLength": 5,
+           "minLength": 5,
+           "type": "string"
+          },
+          "creationDateTime": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "description": {
+           "maxLength": 2000,
+           "minLength": 0,
+           "type": "string"
+          },
+          "dialogCodeHook": {
+           "$ref": "#/components/schemas/DialogCodeHookSettings"
+          },
+          "fulfillmentCodeHook": {
+           "$ref": "#/components/schemas/FulfillmentCodeHookSettings"
+          },
+          "initialResponseSetting": {
+           "$ref": "#/components/schemas/InitialResponseSetting"
+          },
+          "inputContexts": {
+           "items": {
+            "$ref": "#/components/schemas/InputContext"
+           },
+           "maxItems": 5,
+           "minItems": 0,
+           "type": "array"
+          },
+          "intentClosingSetting": {
+           "$ref": "#/components/schemas/IntentClosingSetting"
+          },
+          "intentConfirmationSetting": {
+           "$ref": "#/components/schemas/IntentConfirmationSetting"
+          },
+          "intentDisplayName": {
+           "maxLength": 100,
+           "minLength": 1,
+           "type": "string"
+          },
+          "intentId": {
+           "maxLength": 10,
+           "minLength": 10,
+           "type": "string"
+          },
+          "intentName": {
+           "maxLength": 100,
+           "minLength": 1,
+           "type": "string"
+          },
+          "kendraConfiguration": {
+           "$ref": "#/components/schemas/KendraConfiguration"
+          },
+          "lastUpdatedDateTime": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "localeId": {
+           "type": "string"
+          },
+          "outputContexts": {
+           "items": {
+            "$ref": "#/components/schemas/OutputContext"
+           },
+           "maxItems": 10,
+           "minItems": 0,
+           "type": "array"
+          },
+          "parentIntentSignature": {
+           "type": "string"
+          },
+          "qInConnectIntentConfiguration": {
+           "$ref": "#/components/schemas/QInConnectIntentConfiguration"
+          },
+          "qnAIntentConfiguration": {
+           "$ref": "#/components/schemas/QnAIntentConfiguration"
+          },
+          "sampleUtterances": {
+           "items": {
+            "$ref": "#/components/schemas/SampleUtterance"
+           },
+           "type": "array"
+          },
+          "slotPriorities": {
+           "items": {
+            "$ref": "#/components/schemas/SlotPriority"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "UpdateIntent",
+    "tags": [
+     "Amazon Lex Model Building V2"
+    ]
+   }
+  },
+  "/bots/{botId}/botversions/{botVersion}/botlocales/{localeId}/intents/{intentId}/slots/": {
+   "post": {
+    "operationId": "lexv2-modelsListSlots",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "lex"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "botId",
+      "required": true,
+      "schema": {
+       "maxLength": 10,
+       "minLength": 10,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "botVersion",
+      "required": true,
+      "schema": {
+       "maxLength": 5,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "intentId",
+      "required": true,
+      "schema": {
+       "maxLength": 10,
+       "minLength": 10,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "localeId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "filters": {
+          "items": {
+           "$ref": "#/components/schemas/SlotFilter"
+          },
+          "maxItems": 1,
+          "minItems": 1,
+          "type": "array"
+         },
+         "maxResults": {
+          "maximum": 1000,
+          "minimum": 1,
+          "type": "integer"
+         },
+         "nextToken": {
+          "type": "string"
+         },
+         "sortBy": {
+          "$ref": "#/components/schemas/SlotSortBy"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "botId": {
+           "maxLength": 10,
+           "minLength": 10,
+           "type": "string"
+          },
+          "botVersion": {
+           "maxLength": 5,
+           "minLength": 1,
+           "type": "string"
+          },
+          "intentId": {
+           "maxLength": 10,
+           "minLength": 10,
+           "type": "string"
+          },
+          "localeId": {
+           "type": "string"
+          },
+          "nextToken": {
+           "type": "string"
+          },
+          "slotSummaries": {
+           "items": {
+            "$ref": "#/components/schemas/SlotSummary"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListSlots",
+    "tags": [
+     "Amazon Lex Model Building V2"
+    ]
+   },
+   "put": {
+    "operationId": "lexv2-modelsCreateSlot",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "lex"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "botId",
+      "required": true,
+      "schema": {
+       "maxLength": 10,
+       "minLength": 10,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "botVersion",
+      "required": true,
+      "schema": {
+       "maxLength": 5,
+       "minLength": 5,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "intentId",
+      "required": true,
+      "schema": {
+       "maxLength": 10,
+       "minLength": 10,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "localeId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "description": {
+          "maxLength": 2000,
+          "minLength": 0,
+          "type": "string"
+         },
+         "multipleValuesSetting": {
+          "$ref": "#/components/schemas/MultipleValuesSetting"
+         },
+         "obfuscationSetting": {
+          "$ref": "#/components/schemas/ObfuscationSetting"
+         },
+         "slotName": {
+          "maxLength": 100,
+          "minLength": 1,
+          "type": "string"
+         },
+         "slotTypeId": {
+          "maxLength": 25,
+          "minLength": 1,
+          "type": "string"
+         },
+         "subSlotSetting": {
+          "$ref": "#/components/schemas/SubSlotSetting"
+         },
+         "valueElicitationSetting": {
+          "$ref": "#/components/schemas/SlotValueElicitationSetting"
+         }
+        },
+        "required": [
+         "slotName",
+         "valueElicitationSetting"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "botId": {
+           "maxLength": 10,
+           "minLength": 10,
+           "type": "string"
+          },
+          "botVersion": {
+           "maxLength": 5,
+           "minLength": 5,
+           "type": "string"
+          },
+          "creationDateTime": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "description": {
+           "maxLength": 2000,
+           "minLength": 0,
+           "type": "string"
+          },
+          "intentId": {
+           "maxLength": 10,
+           "minLength": 10,
+           "type": "string"
+          },
+          "localeId": {
+           "type": "string"
+          },
+          "multipleValuesSetting": {
+           "$ref": "#/components/schemas/MultipleValuesSetting"
+          },
+          "obfuscationSetting": {
+           "$ref": "#/components/schemas/ObfuscationSetting"
+          },
+          "slotId": {
+           "maxLength": 10,
+           "minLength": 10,
+           "type": "string"
+          },
+          "slotName": {
+           "maxLength": 100,
+           "minLength": 1,
+           "type": "string"
+          },
+          "slotTypeId": {
+           "maxLength": 25,
+           "minLength": 1,
+           "type": "string"
+          },
+          "subSlotSetting": {
+           "$ref": "#/components/schemas/SubSlotSetting"
+          },
+          "valueElicitationSetting": {
+           "$ref": "#/components/schemas/SlotValueElicitationSetting"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "CreateSlot",
+    "tags": [
+     "Amazon Lex Model Building V2"
+    ]
+   }
+  },
+  "/bots/{botId}/botversions/{botVersion}/botlocales/{localeId}/intents/{intentId}/slots/{slotId}/": {
+   "delete": {
+    "operationId": "lexv2-modelsDeleteSlot",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "lex"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "botId",
+      "required": true,
+      "schema": {
+       "maxLength": 10,
+       "minLength": 10,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "botVersion",
+      "required": true,
+      "schema": {
+       "maxLength": 5,
+       "minLength": 5,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "intentId",
+      "required": true,
+      "schema": {
+       "maxLength": 10,
+       "minLength": 10,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "localeId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "slotId",
+      "required": true,
+      "schema": {
+       "maxLength": 10,
+       "minLength": 10,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DeleteSlot",
+    "tags": [
+     "Amazon Lex Model Building V2"
+    ]
+   },
+   "get": {
+    "operationId": "lexv2-modelsDescribeSlot",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "lex"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "botId",
+      "required": true,
+      "schema": {
+       "maxLength": 10,
+       "minLength": 10,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "botVersion",
+      "required": true,
+      "schema": {
+       "maxLength": 5,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "intentId",
+      "required": true,
+      "schema": {
+       "maxLength": 10,
+       "minLength": 10,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "localeId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "slotId",
+      "required": true,
+      "schema": {
+       "maxLength": 10,
+       "minLength": 10,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "botId": {
+           "maxLength": 10,
+           "minLength": 10,
+           "type": "string"
+          },
+          "botVersion": {
+           "maxLength": 5,
+           "minLength": 1,
+           "type": "string"
+          },
+          "creationDateTime": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "description": {
+           "maxLength": 2000,
+           "minLength": 0,
+           "type": "string"
+          },
+          "intentId": {
+           "maxLength": 10,
+           "minLength": 10,
+           "type": "string"
+          },
+          "lastUpdatedDateTime": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "localeId": {
+           "type": "string"
+          },
+          "multipleValuesSetting": {
+           "$ref": "#/components/schemas/MultipleValuesSetting"
+          },
+          "obfuscationSetting": {
+           "$ref": "#/components/schemas/ObfuscationSetting"
+          },
+          "slotId": {
+           "maxLength": 10,
+           "minLength": 10,
+           "type": "string"
+          },
+          "slotName": {
+           "maxLength": 100,
+           "minLength": 1,
+           "type": "string"
+          },
+          "slotTypeId": {
+           "maxLength": 25,
+           "minLength": 1,
+           "type": "string"
+          },
+          "subSlotSetting": {
+           "$ref": "#/components/schemas/SubSlotSetting"
+          },
+          "valueElicitationSetting": {
+           "$ref": "#/components/schemas/SlotValueElicitationSetting"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DescribeSlot",
+    "tags": [
+     "Amazon Lex Model Building V2"
+    ]
+   },
+   "put": {
+    "operationId": "lexv2-modelsUpdateSlot",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "lex"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "botId",
+      "required": true,
+      "schema": {
+       "maxLength": 10,
+       "minLength": 10,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "botVersion",
+      "required": true,
+      "schema": {
+       "maxLength": 5,
+       "minLength": 5,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "intentId",
+      "required": true,
+      "schema": {
+       "maxLength": 10,
+       "minLength": 10,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "localeId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "slotId",
+      "required": true,
+      "schema": {
+       "maxLength": 10,
+       "minLength": 10,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "description": {
+          "maxLength": 2000,
+          "minLength": 0,
+          "type": "string"
+         },
+         "multipleValuesSetting": {
+          "$ref": "#/components/schemas/MultipleValuesSetting"
+         },
+         "obfuscationSetting": {
+          "$ref": "#/components/schemas/ObfuscationSetting"
+         },
+         "slotName": {
+          "maxLength": 100,
+          "minLength": 1,
+          "type": "string"
+         },
+         "slotTypeId": {
+          "maxLength": 25,
+          "minLength": 1,
+          "type": "string"
+         },
+         "subSlotSetting": {
+          "$ref": "#/components/schemas/SubSlotSetting"
+         },
+         "valueElicitationSetting": {
+          "$ref": "#/components/schemas/SlotValueElicitationSetting"
+         }
+        },
+        "required": [
+         "slotName",
+         "valueElicitationSetting"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "botId": {
+           "maxLength": 10,
+           "minLength": 10,
+           "type": "string"
+          },
+          "botVersion": {
+           "maxLength": 5,
+           "minLength": 5,
+           "type": "string"
+          },
+          "creationDateTime": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "description": {
+           "maxLength": 2000,
+           "minLength": 0,
+           "type": "string"
+          },
+          "intentId": {
+           "maxLength": 10,
+           "minLength": 10,
+           "type": "string"
+          },
+          "lastUpdatedDateTime": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "localeId": {
+           "type": "string"
+          },
+          "multipleValuesSetting": {
+           "$ref": "#/components/schemas/MultipleValuesSetting"
+          },
+          "obfuscationSetting": {
+           "$ref": "#/components/schemas/ObfuscationSetting"
+          },
+          "slotId": {
+           "maxLength": 10,
+           "minLength": 10,
+           "type": "string"
+          },
+          "slotName": {
+           "maxLength": 100,
+           "minLength": 1,
+           "type": "string"
+          },
+          "slotTypeId": {
+           "maxLength": 25,
+           "minLength": 1,
+           "type": "string"
+          },
+          "subSlotSetting": {
+           "$ref": "#/components/schemas/SubSlotSetting"
+          },
+          "valueElicitationSetting": {
+           "$ref": "#/components/schemas/SlotValueElicitationSetting"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "UpdateSlot",
+    "tags": [
+     "Amazon Lex Model Building V2"
+    ]
+   }
+  },
+  "/bots/{botId}/botversions/{botVersion}/botlocales/{localeId}/slottypes/": {
+   "post": {
+    "operationId": "lexv2-modelsListSlotTypes",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "lex"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "botId",
+      "required": true,
+      "schema": {
+       "maxLength": 10,
+       "minLength": 10,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "botVersion",
+      "required": true,
+      "schema": {
+       "maxLength": 5,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "localeId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "filters": {
+          "items": {
+           "$ref": "#/components/schemas/SlotTypeFilter"
+          },
+          "maxItems": 1,
+          "minItems": 1,
+          "type": "array"
+         },
+         "maxResults": {
+          "maximum": 1000,
+          "minimum": 1,
+          "type": "integer"
+         },
+         "nextToken": {
+          "type": "string"
+         },
+         "sortBy": {
+          "$ref": "#/components/schemas/SlotTypeSortBy"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "botId": {
+           "maxLength": 10,
+           "minLength": 10,
+           "type": "string"
+          },
+          "botVersion": {
+           "maxLength": 5,
+           "minLength": 1,
+           "type": "string"
+          },
+          "localeId": {
+           "type": "string"
+          },
+          "nextToken": {
+           "type": "string"
+          },
+          "slotTypeSummaries": {
+           "items": {
+            "$ref": "#/components/schemas/SlotTypeSummary"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListSlotTypes",
+    "tags": [
+     "Amazon Lex Model Building V2"
+    ]
+   },
+   "put": {
+    "operationId": "lexv2-modelsCreateSlotType",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "lex"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "botId",
+      "required": true,
+      "schema": {
+       "maxLength": 10,
+       "minLength": 10,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "botVersion",
+      "required": true,
+      "schema": {
+       "maxLength": 5,
+       "minLength": 5,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "localeId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "compositeSlotTypeSetting": {
+          "$ref": "#/components/schemas/CompositeSlotTypeSetting"
+         },
+         "description": {
+          "maxLength": 2000,
+          "minLength": 0,
+          "type": "string"
+         },
+         "externalSourceSetting": {
+          "$ref": "#/components/schemas/ExternalSourceSetting"
+         },
+         "parentSlotTypeSignature": {
+          "type": "string"
+         },
+         "slotTypeName": {
+          "maxLength": 100,
+          "minLength": 1,
+          "type": "string"
+         },
+         "slotTypeValues": {
+          "items": {
+           "$ref": "#/components/schemas/SlotTypeValue"
+          },
+          "maxItems": 10000,
+          "minItems": 1,
+          "type": "array"
+         },
+         "valueSelectionSetting": {
+          "$ref": "#/components/schemas/SlotValueSelectionSetting"
+         }
+        },
+        "required": [
+         "slotTypeName"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "botId": {
+           "maxLength": 10,
+           "minLength": 10,
+           "type": "string"
+          },
+          "botVersion": {
+           "maxLength": 5,
+           "minLength": 5,
+           "type": "string"
+          },
+          "compositeSlotTypeSetting": {
+           "$ref": "#/components/schemas/CompositeSlotTypeSetting"
+          },
+          "creationDateTime": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "description": {
+           "maxLength": 2000,
+           "minLength": 0,
+           "type": "string"
+          },
+          "externalSourceSetting": {
+           "$ref": "#/components/schemas/ExternalSourceSetting"
+          },
+          "localeId": {
+           "type": "string"
+          },
+          "parentSlotTypeSignature": {
+           "type": "string"
+          },
+          "slotTypeId": {
+           "maxLength": 10,
+           "minLength": 10,
+           "type": "string"
+          },
+          "slotTypeName": {
+           "maxLength": 100,
+           "minLength": 1,
+           "type": "string"
+          },
+          "slotTypeValues": {
+           "items": {
+            "$ref": "#/components/schemas/SlotTypeValue"
+           },
+           "maxItems": 10000,
+           "minItems": 1,
+           "type": "array"
+          },
+          "valueSelectionSetting": {
+           "$ref": "#/components/schemas/SlotValueSelectionSetting"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "CreateSlotType",
+    "tags": [
+     "Amazon Lex Model Building V2"
+    ]
+   }
+  },
+  "/bots/{botId}/botversions/{botVersion}/botlocales/{localeId}/slottypes/{slotTypeId}/": {
+   "delete": {
+    "operationId": "lexv2-modelsDeleteSlotType",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "lex"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "botId",
+      "required": true,
+      "schema": {
+       "maxLength": 10,
+       "minLength": 10,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "botVersion",
+      "required": true,
+      "schema": {
+       "maxLength": 5,
+       "minLength": 5,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "localeId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "skipResourceInUseCheck",
+      "schema": {
+       "type": "boolean"
+      }
+     },
+     {
+      "in": "path",
+      "name": "slotTypeId",
+      "required": true,
+      "schema": {
+       "maxLength": 10,
+       "minLength": 10,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DeleteSlotType",
+    "tags": [
+     "Amazon Lex Model Building V2"
+    ]
+   },
+   "get": {
+    "operationId": "lexv2-modelsDescribeSlotType",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "lex"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "botId",
+      "required": true,
+      "schema": {
+       "maxLength": 10,
+       "minLength": 10,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "botVersion",
+      "required": true,
+      "schema": {
+       "maxLength": 5,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "localeId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "slotTypeId",
+      "required": true,
+      "schema": {
+       "maxLength": 10,
+       "minLength": 10,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "botId": {
+           "maxLength": 10,
+           "minLength": 10,
+           "type": "string"
+          },
+          "botVersion": {
+           "maxLength": 5,
+           "minLength": 1,
+           "type": "string"
+          },
+          "compositeSlotTypeSetting": {
+           "$ref": "#/components/schemas/CompositeSlotTypeSetting"
+          },
+          "creationDateTime": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "description": {
+           "maxLength": 2000,
+           "minLength": 0,
+           "type": "string"
+          },
+          "externalSourceSetting": {
+           "$ref": "#/components/schemas/ExternalSourceSetting"
+          },
+          "lastUpdatedDateTime": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "localeId": {
+           "type": "string"
+          },
+          "parentSlotTypeSignature": {
+           "type": "string"
+          },
+          "slotTypeId": {
+           "maxLength": 10,
+           "minLength": 10,
+           "type": "string"
+          },
+          "slotTypeName": {
+           "maxLength": 100,
+           "minLength": 1,
+           "type": "string"
+          },
+          "slotTypeValues": {
+           "items": {
+            "$ref": "#/components/schemas/SlotTypeValue"
+           },
+           "maxItems": 10000,
+           "minItems": 1,
+           "type": "array"
+          },
+          "valueSelectionSetting": {
+           "$ref": "#/components/schemas/SlotValueSelectionSetting"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DescribeSlotType",
+    "tags": [
+     "Amazon Lex Model Building V2"
+    ]
+   },
+   "put": {
+    "operationId": "lexv2-modelsUpdateSlotType",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "lex"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "botId",
+      "required": true,
+      "schema": {
+       "maxLength": 10,
+       "minLength": 10,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "botVersion",
+      "required": true,
+      "schema": {
+       "maxLength": 5,
+       "minLength": 5,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "localeId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "slotTypeId",
+      "required": true,
+      "schema": {
+       "maxLength": 10,
+       "minLength": 10,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "compositeSlotTypeSetting": {
+          "$ref": "#/components/schemas/CompositeSlotTypeSetting"
+         },
+         "description": {
+          "maxLength": 2000,
+          "minLength": 0,
+          "type": "string"
+         },
+         "externalSourceSetting": {
+          "$ref": "#/components/schemas/ExternalSourceSetting"
+         },
+         "parentSlotTypeSignature": {
+          "type": "string"
+         },
+         "slotTypeName": {
+          "maxLength": 100,
+          "minLength": 1,
+          "type": "string"
+         },
+         "slotTypeValues": {
+          "items": {
+           "$ref": "#/components/schemas/SlotTypeValue"
+          },
+          "maxItems": 10000,
+          "minItems": 1,
+          "type": "array"
+         },
+         "valueSelectionSetting": {
+          "$ref": "#/components/schemas/SlotValueSelectionSetting"
+         }
+        },
+        "required": [
+         "slotTypeName"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "botId": {
+           "maxLength": 10,
+           "minLength": 10,
+           "type": "string"
+          },
+          "botVersion": {
+           "maxLength": 5,
+           "minLength": 5,
+           "type": "string"
+          },
+          "compositeSlotTypeSetting": {
+           "$ref": "#/components/schemas/CompositeSlotTypeSetting"
+          },
+          "creationDateTime": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "description": {
+           "maxLength": 2000,
+           "minLength": 0,
+           "type": "string"
+          },
+          "externalSourceSetting": {
+           "$ref": "#/components/schemas/ExternalSourceSetting"
+          },
+          "lastUpdatedDateTime": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "localeId": {
+           "type": "string"
+          },
+          "parentSlotTypeSignature": {
+           "type": "string"
+          },
+          "slotTypeId": {
+           "maxLength": 10,
+           "minLength": 10,
+           "type": "string"
+          },
+          "slotTypeName": {
+           "maxLength": 100,
+           "minLength": 1,
+           "type": "string"
+          },
+          "slotTypeValues": {
+           "items": {
+            "$ref": "#/components/schemas/SlotTypeValue"
+           },
+           "maxItems": 10000,
+           "minItems": 1,
+           "type": "array"
+          },
+          "valueSelectionSetting": {
+           "$ref": "#/components/schemas/SlotValueSelectionSetting"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "UpdateSlotType",
     "tags": [
      "Amazon Lex Model Building V2"
     ]
@@ -2254,7 +7939,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official Amazon Lex Model Building V2 API (2020-08-07). Every other official operation returns HTTP 501 UnknownOperationException. Bots are stored Available DRAFT configuration with botTags: no conversation is ever recognized or fulfilled, the role and error log settings are not used, and no TestBotAlias is created, so testBotAliasTags is refused (the CreateBot response repeats botTags in testBotAliasTags). Bot networks (botType BotNetwork and botMembers) are refused. UpdateBot replaces the bot settings, clearing an omitted description and error log settings; a renamed bot keeps its original name reserved for uniqueness. Deleting a bot also deletes its locales; ListBots refuses sortBy and filters. Bot locales exist only in the DRAFT version and stay NotBuilt; DescribeBotLocale and ListBotLocales report another version as missing. localeId must have the language_REGION form and is not checked against the locales Amazon Lex supports; localeName, intent and slot type counts are not reported. Locale operations are authorized on arn:aws:lex:region:account:bot/botId/DRAFT/localeId. Building, versions, aliases, intents, slots, slot types, custom vocabularies, imports, exports, recommendations, test sets, analytics, resource policies and replicas return UnknownOperationException with HTTP 501.",
+   "description": "Bounded simulator subset of the official Amazon Lex Model Building V2 API (2020-08-07). Every other official operation returns HTTP 501 UnknownOperationException. Bots are stored Available configuration with botTags: the role and error log settings are not used, and no TestBotAlias is created, so testBotAliasTags is refused (the CreateBot response repeats botTags in testBotAliasTags). Bot networks (botType BotNetwork and botMembers) are refused. CreateBot and UpdateBot check iam:PassRole on roleArn, and CreateBot checks lex:TagResource on the new bot when it carries botTags; the lex:DescribeBotAlias and lex:DescribeBotVersion actions the authorization reference also lists for CreateBot concern the TestBotAlias and DRAFT version AWS creates, which the simulator does not, and are not checked. UpdateBot replaces the bot settings, clearing an omitted description and error log settings; a renamed bot keeps its original name reserved for uniqueness. Deleting a bot also deletes its locales, aliases, intents, slot types, slots, builds, versions and sessions; ListBots refuses sortBy and filters. Bot locales are read and changed in the DRAFT version only; DescribeBotLocale and ListBotLocales report another version as missing. localeId must have the language_REGION form and is not checked against the locales Amazon Lex supports; localeName, intent and slot type counts are not reported. Locale, intent, slot type, slot, build and version operations are authorized on the bot ARN arn:aws:lex:region:account:bot/botId. Intents, custom slot types and slots exist in the DRAFT version of a locale and are created, read, listed (sortBy, filters with EQ or CO, maxResults 1 to 1000 with a default page of 100, which is a simulator choice, and nextToken), replaced by Update and deleted; their numbered-version copies are read only by the runtime (Describe and List of another version answer ResourceNotFoundException). Every locale also lists AMAZON.FallbackIntent with the simulator's identifier FALLBCKINT; it cannot be changed or deleted. The simulator keeps only what its dialog uses and refuses the rest with ValidationException: code hooks enabled, confirmation settings, contexts, Kendra, initial responses, QnA and Q in Connect settings, built-in parent intents and slot types other than AMAZON.Number, composite, external and Concatenation slot types, obfuscation, sub-slots, multiple values, and any prompt or response other than one message group with one plain-text message and no variations. A required slot needs a prompt. Missing bots, locales, intents, slots and slot types and slot types still used by a slot answer PreconditionFailedException (HTTP 412); a duplicate name in the locale (or, for slots, the intent) ConflictException; names are compared case-sensitively. Deleting an intent deletes its slots; deleting a slot removes it from slotPriorities. Quotas from the Amazon Lex V2 Quotas page: 1,000 intents, 4,000 slots and 250 custom slot types per locale for en_US, en_GB and en_AU and 250, 2,000 and 100 for other locales (the fallback intent counts as one), 100 slots and 1,500 sample utterances of at most 500 characters per intent, 10,000 values and synonyms per slot type and 50,000 per locale, 500 characters per value (ServiceQuotaExceededException, HTTP 402). BuildBotLocale snapshots the DRAFT definition of a locale: the locale is Building for 3 seconds (a simulator choice), then Built, or Failed when a sample utterance names a slot its intent does not have; a build while Building is ConflictException. Changes made after a build do not change the locale's status. CreateBotVersion copies, for each locale of botVersionLocaleSpecification, the last successful build of the DRAFT locale or the locale of an existing numbered version (PreconditionFailedException otherwise) together with the bot's settings; versions are numbered from 1 by one, never reuse a number, are Creating for 3 seconds and then Available, and at most 100 exist per bot (the Quotas page). ListBotVersions lists numbered versions only. DeleteBotVersion refuses a version an alias names unless skipResourceInUseCheck is true (PreconditionFailedException, a simulator choice of code). Bot aliases are created, read, listed, replaced by Update and deleted. botVersion must name an existing numbered version that holds every locale of botAliasLocaleSettings (PreconditionFailedException); locale settings take only enabled; conversation logs and sentiment detection are refused. Aliases are Available at once; CreateBotAlias checks lex:TagResource on the new alias when it carries tags. At most 100 aliases exist per bot, a simulator choice (the Quotas page lists none). Custom vocabularies, imports, exports, replicas, resource policies, recommendations, resource generation, test sets, analytics, built-in intent and slot type lists and every other official operation return UnknownOperationException with HTTP 501.",
    "name": "Amazon Lex Model Building V2"
   }
  ],

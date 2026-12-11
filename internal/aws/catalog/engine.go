@@ -239,6 +239,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == "lexv2-models" || spec.Model == "lexv2-runtime" {
+			if _, err := db.Exec(lexSchema); err != nil {
+				return nil, err
+			}
+		}
 		if spec.Model == "cloud9" {
 			if _, err := db.Exec(cloud9MembershipSchema); err != nil {
 				return nil, err

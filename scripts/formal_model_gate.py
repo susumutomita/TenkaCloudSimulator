@@ -10438,3 +10438,52 @@ REQUIRED_SOURCE_SCOPES['ComprehendMedicalJobs'] = {
     'test/e2e/catalog_fixtures/comprehendmedical.json',
     'test/e2e/comprehendmedical_jobs.py',
 }
+
+BASE_MODELS.add('LexDialogLifecycle')
+BASE_INVARIANTS['LexDialogLifecycle'] = {
+    'TypeOK',
+    'DeniedFrame',
+    'AliasTarget',
+    'NeverFulfilled',
+    'ElicitNext',
+    'CloseComplete',
+    'RetryBound',
+    'GuardedChange',
+}
+REQUIRED_MUTANTS['LexDialogLifecycle'] = {
+    'ClockEscapesBound',
+    'IgnoreDenial',
+    'AliasToMissingVersion',
+    'DeleteVersionInUse',
+    'ReportFulfilled',
+    'ElicitOutOfOrder',
+    'CloseEarly',
+    'NoFallbackAfterRetries',
+    'VersionFromUnbuiltLocale',
+    'BuildWhileBuilding',
+    'RecognizeWithoutAlias',
+    'DeleteExpiredSession',
+}
+REQUIRED_SOURCE_SCOPES['LexDialogLifecycle'] = {
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/lex_models.go',
+    'internal/aws/catalog/lex_runtime.go',
+    'internal/aws/catalog/lex_test.go',
+    'internal/aws/catalog/models/lexv2-models.json',
+    'internal/aws/catalog/models/lexv2-runtime.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/services.go',
+    'internal/aws/catalog/services_ml.go',
+    'internal/server/web/app.js',
+    'test/e2e/aws_catalog_fixtures.py',
+    'test/e2e/catalog_fixtures/lexv2-models.json',
+    'test/e2e/catalog_fixtures/lexv2-runtime.json',
+    'test/e2e/lex_conversation.py',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'tools/console/src/catalog.jsx',
+    'tools/console/src/lex-conversation.jsx',
+    'tools/console/src/lex-conversation.mjs',
+    'tools/console/test/lex-conversation.test.mjs',
+}
