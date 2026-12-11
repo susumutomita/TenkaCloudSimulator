@@ -737,7 +737,7 @@
  {
   "model": "kendra",
   "official": 66,
-  "operations": 13,
+  "operations": 18,
   "protocol": "json",
   "title": "Amazon Kendra"
  },

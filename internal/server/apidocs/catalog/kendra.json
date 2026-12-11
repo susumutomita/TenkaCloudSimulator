@@ -26,6 +26,40 @@
     ],
     "type": "object"
    },
+   "AdditionalResultAttribute": {
+    "additionalProperties": false,
+    "properties": {
+     "Key": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Value": {
+      "$ref": "#/components/schemas/AdditionalResultAttributeValue"
+     },
+     "ValueType": {
+      "enum": [
+       "TEXT_WITH_HIGHLIGHTS_VALUE"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "Key",
+     "ValueType",
+     "Value"
+    ],
+    "type": "object"
+   },
+   "AdditionalResultAttributeValue": {
+    "additionalProperties": false,
+    "properties": {
+     "TextWithHighlightsValue": {
+      "$ref": "#/components/schemas/TextWithHighlights"
+     }
+    },
+    "type": "object"
+   },
    "AlfrescoConfiguration": {
     "additionalProperties": false,
     "properties": {
@@ -122,6 +156,48 @@
     ],
     "type": "object"
    },
+   "AttributeFilter": {
+    "additionalProperties": false,
+    "properties": {
+     "AndAllFilters": {
+      "items": {
+       "$ref": "#/components/schemas/AttributeFilter"
+      },
+      "type": "array"
+     },
+     "ContainsAll": {
+      "$ref": "#/components/schemas/DocumentAttribute"
+     },
+     "ContainsAny": {
+      "$ref": "#/components/schemas/DocumentAttribute"
+     },
+     "EqualsTo": {
+      "$ref": "#/components/schemas/DocumentAttribute"
+     },
+     "GreaterThan": {
+      "$ref": "#/components/schemas/DocumentAttribute"
+     },
+     "GreaterThanOrEquals": {
+      "$ref": "#/components/schemas/DocumentAttribute"
+     },
+     "LessThan": {
+      "$ref": "#/components/schemas/DocumentAttribute"
+     },
+     "LessThanOrEquals": {
+      "$ref": "#/components/schemas/DocumentAttribute"
+     },
+     "NotFilter": {
+      "$ref": "#/components/schemas/AttributeFilter"
+     },
+     "OrAllFilters": {
+      "items": {
+       "$ref": "#/components/schemas/AttributeFilter"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
    "AuthenticationConfiguration": {
     "additionalProperties": false,
     "properties": {
@@ -160,6 +236,214 @@
      "Port",
      "Credentials"
     ],
+    "type": "object"
+   },
+   "BatchDeleteDocumentRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "DataSourceSyncJobMetricTarget": {
+      "$ref": "#/components/schemas/DataSourceSyncJobMetricTarget"
+     },
+     "DocumentIdList": {
+      "items": {
+       "maxLength": 2048,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "type": "array"
+     },
+     "IndexId": {
+      "maxLength": 36,
+      "minLength": 36,
+      "type": "string"
+     }
+    },
+    "required": [
+     "IndexId",
+     "DocumentIdList"
+    ],
+    "type": "object"
+   },
+   "BatchDeleteDocumentResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "FailedDocuments": {
+      "items": {
+       "$ref": "#/components/schemas/BatchDeleteDocumentResponseFailedDocument"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "BatchDeleteDocumentResponseFailedDocument": {
+    "additionalProperties": false,
+    "properties": {
+     "DataSourceId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ErrorCode": {
+      "enum": [
+       "InternalError",
+       "InvalidRequest"
+      ],
+      "type": "string"
+     },
+     "ErrorMessage": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Id": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "BatchGetDocumentStatusRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "DocumentInfoList": {
+      "items": {
+       "$ref": "#/components/schemas/DocumentInfo"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "type": "array"
+     },
+     "IndexId": {
+      "maxLength": 36,
+      "minLength": 36,
+      "type": "string"
+     }
+    },
+    "required": [
+     "IndexId",
+     "DocumentInfoList"
+    ],
+    "type": "object"
+   },
+   "BatchGetDocumentStatusResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "DocumentStatusList": {
+      "items": {
+       "$ref": "#/components/schemas/Status"
+      },
+      "type": "array"
+     },
+     "Errors": {
+      "items": {
+       "$ref": "#/components/schemas/BatchGetDocumentStatusResponseError"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "BatchGetDocumentStatusResponseError": {
+    "additionalProperties": false,
+    "properties": {
+     "DataSourceId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "DocumentId": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ErrorCode": {
+      "enum": [
+       "InternalError",
+       "InvalidRequest"
+      ],
+      "type": "string"
+     },
+     "ErrorMessage": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "BatchPutDocumentRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "CustomDocumentEnrichmentConfiguration": {
+      "$ref": "#/components/schemas/CustomDocumentEnrichmentConfiguration"
+     },
+     "Documents": {
+      "items": {
+       "$ref": "#/components/schemas/Document"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "type": "array"
+     },
+     "IndexId": {
+      "maxLength": 36,
+      "minLength": 36,
+      "type": "string"
+     },
+     "RoleArn": {
+      "maxLength": 1284,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "required": [
+     "IndexId",
+     "Documents"
+    ],
+    "type": "object"
+   },
+   "BatchPutDocumentResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "FailedDocuments": {
+      "items": {
+       "$ref": "#/components/schemas/BatchPutDocumentResponseFailedDocument"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "BatchPutDocumentResponseFailedDocument": {
+    "additionalProperties": false,
+    "properties": {
+     "DataSourceId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ErrorCode": {
+      "enum": [
+       "InternalError",
+       "InvalidRequest"
+      ],
+      "type": "string"
+     },
+     "ErrorMessage": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Id": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
     "type": "object"
    },
    "BoxConfiguration": {
@@ -264,6 +548,59 @@
     "required": [
      "StorageCapacityUnits",
      "QueryCapacityUnits"
+    ],
+    "type": "object"
+   },
+   "CollapseConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "DocumentAttributeKey": {
+      "maxLength": 200,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Expand": {
+      "type": "boolean"
+     },
+     "ExpandConfiguration": {
+      "$ref": "#/components/schemas/ExpandConfiguration"
+     },
+     "MissingAttributeKeyStrategy": {
+      "enum": [
+       "IGNORE",
+       "COLLAPSE",
+       "EXPAND"
+      ],
+      "type": "string"
+     },
+     "SortingConfigurations": {
+      "items": {
+       "$ref": "#/components/schemas/SortingConfiguration"
+      },
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "required": [
+     "DocumentAttributeKey"
+    ],
+    "type": "object"
+   },
+   "CollapsedResultDetail": {
+    "additionalProperties": false,
+    "properties": {
+     "DocumentAttribute": {
+      "$ref": "#/components/schemas/DocumentAttribute"
+     },
+     "ExpandedResults": {
+      "items": {
+       "$ref": "#/components/schemas/ExpandedResultItem"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "DocumentAttribute"
     ],
     "type": "object"
    },
@@ -625,6 +962,28 @@
     ],
     "type": "object"
    },
+   "Correction": {
+    "additionalProperties": false,
+    "properties": {
+     "BeginOffset": {
+      "type": "integer"
+     },
+     "CorrectedTerm": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "EndOffset": {
+      "type": "integer"
+     },
+     "Term": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "CreateDataSourceRequest": {
     "additionalProperties": false,
     "properties": {
@@ -886,6 +1245,26 @@
     },
     "type": "object"
    },
+   "DataSourceGroup": {
+    "additionalProperties": false,
+    "properties": {
+     "DataSourceId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "GroupId": {
+      "maxLength": 200,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "GroupId",
+     "DataSourceId"
+    ],
+    "type": "object"
+   },
    "DataSourceSummary": {
     "additionalProperties": false,
     "properties": {
@@ -953,6 +1332,25 @@
       ]
      }
     },
+    "type": "object"
+   },
+   "DataSourceSyncJobMetricTarget": {
+    "additionalProperties": false,
+    "properties": {
+     "DataSourceId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "DataSourceSyncJobId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "DataSourceId"
+    ],
     "type": "object"
    },
    "DataSourceToIndexFieldMapping": {
@@ -1312,6 +1710,90 @@
     },
     "type": "object"
    },
+   "Document": {
+    "additionalProperties": false,
+    "properties": {
+     "AccessControlConfigurationId": {
+      "maxLength": 36,
+      "minLength": 1,
+      "type": "string"
+     },
+     "AccessControlList": {
+      "items": {
+       "$ref": "#/components/schemas/Principal"
+      },
+      "type": "array"
+     },
+     "Attributes": {
+      "items": {
+       "$ref": "#/components/schemas/DocumentAttribute"
+      },
+      "type": "array"
+     },
+     "Blob": {
+      "contentEncoding": "base64",
+      "type": "string"
+     },
+     "ContentType": {
+      "enum": [
+       "PDF",
+       "HTML",
+       "MS_WORD",
+       "PLAIN_TEXT",
+       "PPT",
+       "RTF",
+       "XML",
+       "XSLT",
+       "MS_EXCEL",
+       "CSV",
+       "JSON",
+       "MD"
+      ],
+      "type": "string"
+     },
+     "HierarchicalAccessControlList": {
+      "items": {
+       "$ref": "#/components/schemas/HierarchicalPrincipal"
+      },
+      "maxItems": 30,
+      "minItems": 1,
+      "type": "array"
+     },
+     "Id": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "S3Path": {
+      "$ref": "#/components/schemas/S3Path"
+     },
+     "Title": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "Id"
+    ],
+    "type": "object"
+   },
+   "DocumentAttribute": {
+    "additionalProperties": false,
+    "properties": {
+     "Key": {
+      "maxLength": 200,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Value": {
+      "$ref": "#/components/schemas/DocumentAttributeValue"
+     }
+    },
+    "required": [
+     "Key",
+     "Value"
+    ],
+    "type": "object"
+   },
    "DocumentAttributeCondition": {
     "additionalProperties": false,
     "properties": {
@@ -1392,6 +1874,44 @@
     },
     "type": "object"
    },
+   "DocumentAttributeValueCountPair": {
+    "additionalProperties": false,
+    "properties": {
+     "Count": {
+      "type": "integer"
+     },
+     "DocumentAttributeValue": {
+      "$ref": "#/components/schemas/DocumentAttributeValue"
+     },
+     "FacetResults": {
+      "items": {
+       "$ref": "#/components/schemas/FacetResult"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "DocumentInfo": {
+    "additionalProperties": false,
+    "properties": {
+     "Attributes": {
+      "items": {
+       "$ref": "#/components/schemas/DocumentAttribute"
+      },
+      "type": "array"
+     },
+     "DocumentId": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "DocumentId"
+    ],
+    "type": "object"
+   },
    "DocumentMetadataConfiguration": {
     "additionalProperties": false,
     "properties": {
@@ -1422,12 +1942,123 @@
     ],
     "type": "object"
    },
+   "DocumentRelevanceConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "Name": {
+      "maxLength": 30,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Relevance": {
+      "$ref": "#/components/schemas/Relevance"
+     }
+    },
+    "required": [
+     "Name",
+     "Relevance"
+    ],
+    "type": "object"
+   },
    "DocumentsMetadataConfiguration": {
     "additionalProperties": false,
     "properties": {
      "S3Prefix": {
       "maxLength": 1024,
       "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ExpandConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "MaxExpandedResultsPerItem": {
+      "type": "integer"
+     },
+     "MaxResultItemsToExpand": {
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "ExpandedResultItem": {
+    "additionalProperties": false,
+    "properties": {
+     "DocumentAttributes": {
+      "items": {
+       "$ref": "#/components/schemas/DocumentAttribute"
+      },
+      "type": "array"
+     },
+     "DocumentExcerpt": {
+      "$ref": "#/components/schemas/TextWithHighlights"
+     },
+     "DocumentId": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "DocumentTitle": {
+      "$ref": "#/components/schemas/TextWithHighlights"
+     },
+     "DocumentURI": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Id": {
+      "maxLength": 73,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "Facet": {
+    "additionalProperties": false,
+    "properties": {
+     "DocumentAttributeKey": {
+      "maxLength": 200,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Facets": {
+      "items": {
+       "$ref": "#/components/schemas/Facet"
+      },
+      "type": "array"
+     },
+     "MaxResults": {
+      "maximum": 5000,
+      "minimum": 0,
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "FacetResult": {
+    "additionalProperties": false,
+    "properties": {
+     "DocumentAttributeKey": {
+      "maxLength": 200,
+      "minLength": 1,
+      "type": "string"
+     },
+     "DocumentAttributeValueCountPairs": {
+      "items": {
+       "$ref": "#/components/schemas/DocumentAttributeValueCountPair"
+      },
+      "type": "array"
+     },
+     "DocumentAttributeValueType": {
+      "enum": [
+       "STRING_VALUE",
+       "STRING_LIST_VALUE",
+       "LONG_VALUE",
+       "DATE_VALUE"
+      ],
       "type": "string"
      }
     },
@@ -1444,6 +2075,58 @@
     "required": [
      "IndexedQuestionAnswersCount"
     ],
+    "type": "object"
+   },
+   "FeaturedResultsItem": {
+    "additionalProperties": false,
+    "properties": {
+     "AdditionalAttributes": {
+      "items": {
+       "$ref": "#/components/schemas/AdditionalResultAttribute"
+      },
+      "type": "array"
+     },
+     "DocumentAttributes": {
+      "items": {
+       "$ref": "#/components/schemas/DocumentAttribute"
+      },
+      "type": "array"
+     },
+     "DocumentExcerpt": {
+      "$ref": "#/components/schemas/TextWithHighlights"
+     },
+     "DocumentId": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "DocumentTitle": {
+      "$ref": "#/components/schemas/TextWithHighlights"
+     },
+     "DocumentURI": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "FeedbackToken": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Id": {
+      "maxLength": 73,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Type": {
+      "enum": [
+       "DOCUMENT",
+       "QUESTION_ANSWER",
+       "ANSWER"
+      ],
+      "type": "string"
+     }
+    },
     "type": "object"
    },
    "FsxConfiguration": {
@@ -1756,6 +2439,47 @@
     },
     "required": [
      "SecretArn"
+    ],
+    "type": "object"
+   },
+   "HierarchicalPrincipal": {
+    "additionalProperties": false,
+    "properties": {
+     "PrincipalList": {
+      "items": {
+       "$ref": "#/components/schemas/Principal"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "PrincipalList"
+    ],
+    "type": "object"
+   },
+   "Highlight": {
+    "additionalProperties": false,
+    "properties": {
+     "BeginOffset": {
+      "type": "integer"
+     },
+     "EndOffset": {
+      "type": "integer"
+     },
+     "TopAnswer": {
+      "type": "boolean"
+     },
+     "Type": {
+      "enum": [
+       "STANDARD",
+       "THESAURUS_SYNONYM"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "BeginOffset",
+     "EndOffset"
     ],
     "type": "object"
    },
@@ -2256,6 +2980,41 @@
     },
     "type": "object"
    },
+   "Principal": {
+    "additionalProperties": false,
+    "properties": {
+     "Access": {
+      "enum": [
+       "ALLOW",
+       "DENY"
+      ],
+      "type": "string"
+     },
+     "DataSourceId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Name": {
+      "maxLength": 200,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Type": {
+      "enum": [
+       "USER",
+       "GROUP"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "Name",
+     "Type",
+     "Access"
+    ],
+    "type": "object"
+   },
    "ProxyConfiguration": {
     "additionalProperties": false,
     "properties": {
@@ -2279,6 +3038,202 @@
      "Host",
      "Port"
     ],
+    "type": "object"
+   },
+   "QueryRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "AttributeFilter": {
+      "$ref": "#/components/schemas/AttributeFilter"
+     },
+     "CollapseConfiguration": {
+      "$ref": "#/components/schemas/CollapseConfiguration"
+     },
+     "DocumentRelevanceOverrideConfigurations": {
+      "items": {
+       "$ref": "#/components/schemas/DocumentRelevanceConfiguration"
+      },
+      "maxItems": 500,
+      "minItems": 0,
+      "type": "array"
+     },
+     "Facets": {
+      "items": {
+       "$ref": "#/components/schemas/Facet"
+      },
+      "type": "array"
+     },
+     "IndexId": {
+      "maxLength": 36,
+      "minLength": 36,
+      "type": "string"
+     },
+     "PageNumber": {
+      "type": "integer"
+     },
+     "PageSize": {
+      "type": "integer"
+     },
+     "QueryResultTypeFilter": {
+      "enum": [
+       "DOCUMENT",
+       "QUESTION_ANSWER",
+       "ANSWER"
+      ],
+      "type": "string"
+     },
+     "QueryText": {
+      "type": "string"
+     },
+     "RequestedDocumentAttributes": {
+      "items": {
+       "maxLength": 200,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 100,
+      "minItems": 1,
+      "type": "array"
+     },
+     "SortingConfiguration": {
+      "$ref": "#/components/schemas/SortingConfiguration"
+     },
+     "SortingConfigurations": {
+      "items": {
+       "$ref": "#/components/schemas/SortingConfiguration"
+      },
+      "minItems": 1,
+      "type": "array"
+     },
+     "SpellCorrectionConfiguration": {
+      "$ref": "#/components/schemas/SpellCorrectionConfiguration"
+     },
+     "UserContext": {
+      "$ref": "#/components/schemas/UserContext"
+     },
+     "VisitorId": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "IndexId"
+    ],
+    "type": "object"
+   },
+   "QueryResult": {
+    "additionalProperties": false,
+    "properties": {
+     "FacetResults": {
+      "items": {
+       "$ref": "#/components/schemas/FacetResult"
+      },
+      "type": "array"
+     },
+     "FeaturedResultsItems": {
+      "items": {
+       "$ref": "#/components/schemas/FeaturedResultsItem"
+      },
+      "type": "array"
+     },
+     "QueryId": {
+      "maxLength": 36,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ResultItems": {
+      "items": {
+       "$ref": "#/components/schemas/QueryResultItem"
+      },
+      "type": "array"
+     },
+     "SpellCorrectedQueries": {
+      "items": {
+       "$ref": "#/components/schemas/SpellCorrectedQuery"
+      },
+      "type": "array"
+     },
+     "TotalNumberOfResults": {
+      "type": "integer"
+     },
+     "Warnings": {
+      "items": {
+       "$ref": "#/components/schemas/Warning"
+      },
+      "maxItems": 1,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "QueryResultItem": {
+    "additionalProperties": false,
+    "properties": {
+     "AdditionalAttributes": {
+      "items": {
+       "$ref": "#/components/schemas/AdditionalResultAttribute"
+      },
+      "type": "array"
+     },
+     "CollapsedResultDetail": {
+      "$ref": "#/components/schemas/CollapsedResultDetail"
+     },
+     "DocumentAttributes": {
+      "items": {
+       "$ref": "#/components/schemas/DocumentAttribute"
+      },
+      "type": "array"
+     },
+     "DocumentExcerpt": {
+      "$ref": "#/components/schemas/TextWithHighlights"
+     },
+     "DocumentId": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "DocumentTitle": {
+      "$ref": "#/components/schemas/TextWithHighlights"
+     },
+     "DocumentURI": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "FeedbackToken": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Format": {
+      "enum": [
+       "TABLE",
+       "TEXT"
+      ],
+      "type": "string"
+     },
+     "Id": {
+      "maxLength": 73,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ScoreAttributes": {
+      "$ref": "#/components/schemas/ScoreAttributes"
+     },
+     "TableExcerpt": {
+      "$ref": "#/components/schemas/TableExcerpt"
+     },
+     "Type": {
+      "enum": [
+       "DOCUMENT",
+       "QUESTION_ANSWER",
+       "ANSWER"
+      ],
+      "type": "string"
+     }
+    },
     "type": "object"
    },
    "QuipConfiguration": {
@@ -2395,6 +3350,107 @@
        "type": "integer"
       },
       "type": "object"
+     }
+    },
+    "type": "object"
+   },
+   "RetrieveRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "AttributeFilter": {
+      "$ref": "#/components/schemas/AttributeFilter"
+     },
+     "DocumentRelevanceOverrideConfigurations": {
+      "items": {
+       "$ref": "#/components/schemas/DocumentRelevanceConfiguration"
+      },
+      "maxItems": 500,
+      "minItems": 0,
+      "type": "array"
+     },
+     "IndexId": {
+      "maxLength": 36,
+      "minLength": 36,
+      "type": "string"
+     },
+     "PageNumber": {
+      "type": "integer"
+     },
+     "PageSize": {
+      "type": "integer"
+     },
+     "QueryText": {
+      "type": "string"
+     },
+     "RequestedDocumentAttributes": {
+      "items": {
+       "maxLength": 200,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 100,
+      "minItems": 1,
+      "type": "array"
+     },
+     "UserContext": {
+      "$ref": "#/components/schemas/UserContext"
+     }
+    },
+    "required": [
+     "IndexId",
+     "QueryText"
+    ],
+    "type": "object"
+   },
+   "RetrieveResult": {
+    "additionalProperties": false,
+    "properties": {
+     "QueryId": {
+      "maxLength": 36,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ResultItems": {
+      "items": {
+       "$ref": "#/components/schemas/RetrieveResultItem"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "RetrieveResultItem": {
+    "additionalProperties": false,
+    "properties": {
+     "Content": {
+      "type": "string"
+     },
+     "DocumentAttributes": {
+      "items": {
+       "$ref": "#/components/schemas/DocumentAttribute"
+      },
+      "type": "array"
+     },
+     "DocumentId": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "DocumentTitle": {
+      "type": "string"
+     },
+     "DocumentURI": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Id": {
+      "maxLength": 73,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ScoreAttributes": {
+      "$ref": "#/components/schemas/ScoreAttributes"
      }
     },
     "type": "object"
@@ -2748,6 +3804,22 @@
      "Name",
      "DocumentDataFieldName"
     ],
+    "type": "object"
+   },
+   "ScoreAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "ScoreConfidence": {
+      "enum": [
+       "VERY_HIGH",
+       "HIGH",
+       "MEDIUM",
+       "LOW",
+       "NOT_AVAILABLE"
+      ],
+      "type": "string"
+     }
+    },
     "type": "object"
    },
    "Search": {
@@ -3166,6 +4238,57 @@
     ],
     "type": "object"
    },
+   "SortingConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "DocumentAttributeKey": {
+      "maxLength": 200,
+      "minLength": 1,
+      "type": "string"
+     },
+     "SortOrder": {
+      "enum": [
+       "DESC",
+       "ASC"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "DocumentAttributeKey",
+     "SortOrder"
+    ],
+    "type": "object"
+   },
+   "SpellCorrectedQuery": {
+    "additionalProperties": false,
+    "properties": {
+     "Corrections": {
+      "items": {
+       "$ref": "#/components/schemas/Correction"
+      },
+      "type": "array"
+     },
+     "SuggestedQueryText": {
+      "maxLength": 1000,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "SpellCorrectionConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "IncludeQuerySpellCheckSuggestions": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "IncludeQuerySpellCheckSuggestions"
+    ],
+    "type": "object"
+   },
    "SqlConfiguration": {
     "additionalProperties": false,
     "properties": {
@@ -3175,6 +4298,85 @@
        "NONE"
       ],
       "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "Status": {
+    "additionalProperties": false,
+    "properties": {
+     "DocumentId": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "DocumentStatus": {
+      "enum": [
+       "NOT_FOUND",
+       "PROCESSING",
+       "INDEXED",
+       "UPDATED",
+       "FAILED",
+       "UPDATE_FAILED"
+      ],
+      "type": "string"
+     },
+     "FailureCode": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "FailureReason": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "TableCell": {
+    "additionalProperties": false,
+    "properties": {
+     "Header": {
+      "type": "boolean"
+     },
+     "Highlighted": {
+      "type": "boolean"
+     },
+     "TopAnswer": {
+      "type": "boolean"
+     },
+     "Value": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "TableExcerpt": {
+    "additionalProperties": false,
+    "properties": {
+     "Rows": {
+      "items": {
+       "$ref": "#/components/schemas/TableRow"
+      },
+      "type": "array"
+     },
+     "TotalNumberOfRows": {
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "TableRow": {
+    "additionalProperties": false,
+    "properties": {
+     "Cells": {
+      "items": {
+       "$ref": "#/components/schemas/TableCell"
+      },
+      "type": "array"
      }
     },
     "type": "object"
@@ -3255,6 +4457,23 @@
      "IndexedTextDocumentsCount",
      "IndexedTextBytes"
     ],
+    "type": "object"
+   },
+   "TextWithHighlights": {
+    "additionalProperties": false,
+    "properties": {
+     "Highlights": {
+      "items": {
+       "$ref": "#/components/schemas/Highlight"
+      },
+      "type": "array"
+     },
+     "Text": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
     "type": "object"
    },
    "UntagResourceRequest": {
@@ -3408,6 +4627,40 @@
     },
     "type": "object"
    },
+   "UserContext": {
+    "additionalProperties": false,
+    "properties": {
+     "DataSourceGroups": {
+      "items": {
+       "$ref": "#/components/schemas/DataSourceGroup"
+      },
+      "maxItems": 2048,
+      "minItems": 1,
+      "type": "array"
+     },
+     "Groups": {
+      "items": {
+       "maxLength": 200,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 2048,
+      "minItems": 1,
+      "type": "array"
+     },
+     "Token": {
+      "maxLength": 100000,
+      "minLength": 1,
+      "type": "string"
+     },
+     "UserId": {
+      "maxLength": 200,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "UserGroupResolutionConfiguration": {
     "additionalProperties": false,
     "properties": {
@@ -3432,6 +4685,23 @@
      },
      "JwtTokenTypeConfiguration": {
       "$ref": "#/components/schemas/JwtTokenTypeConfiguration"
+     }
+    },
+    "type": "object"
+   },
+   "Warning": {
+    "additionalProperties": false,
+    "properties": {
+     "Code": {
+      "enum": [
+       "QUERY_LANGUAGE_INVALID_SYNTAX"
+      ],
+      "type": "string"
+     },
+     "Message": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
      }
     },
     "type": "object"
@@ -3545,7 +4815,7 @@
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official AWSKendraFrontendService API (2019-02-03). Every other official operation returns HTTP 501 UnknownOperationException. Indexes are stored ACTIVE configuration with no capacity units and zero indexed documents and FAQs: nothing is provisioned, indexed, searched or billed, and the role, KMS key, token configurations and IAM Identity Center settings are stored without being used. Index metadata field configurations are not reported and DocumentMetadataConfigurationUpdates and CapacityUnits updates are refused. Data sources are stored ACTIVE connector configuration: no repository, website, database or SaaS application is crawled, the schedule never runs and no enrichment Lambda function is invoked. CUSTOM data sources take no Configuration, RoleArn or Schedule; every other type needs Configuration and RoleArn. Deleting an index also deletes its data sources. Query, Retrieve, document and FAQ ingestion, data source sync jobs, thesauri, query suggestions, featured results, access control configurations, principal mappings, experiences and feedback return UnknownOperationException with HTTP 501.",
+  "description": "Bounded simulator subset of the official AWSKendraFrontendService API (2019-02-03). Every other official operation returns HTTP 501 UnknownOperationException. Indexes are stored configuration that is ACTIVE as soon as CreateIndex returns (AWS creates an index asynchronously; the simulator has no CREATING phase): no capacity is provisioned or billed, and the role, KMS key, token configurations and IAM Identity Center settings are stored without being used. DescribeIndex reports IndexStatistics.TextDocumentStatistics from the documents the index holds (count and UTF-8 bytes of their text); FAQ statistics stay 0. Index metadata field configurations are not reported and DocumentMetadataConfigurationUpdates and CapacityUnits updates are refused. Data sources are stored ACTIVE connector configuration: no repository, website, database or SaaS application is crawled, the schedule never runs and no enrichment Lambda function is invoked. CUSTOM data sources take no Configuration, RoleArn or Schedule; every other type needs Configuration and RoleArn. Deleting an index also deletes its data sources and its documents. BatchPutDocument stores inline documents in the index synchronously: each needs ContentType PLAIN_TEXT and a Blob of UTF-8 text with at least one letter or digit and no control characters other than tab, line feed and carriage return; Title and Id may not contain control characters either. A document with an existing Id replaces it. S3Path, Attributes, AccessControlList, HierarchicalAccessControlList, AccessControlConfigurationId, the request RoleArn and CustomDocumentEnrichmentConfiguration are refused with ValidationException, as are a repeated Id and any other content type; a refused batch stores nothing and FailedDocuments is always empty. The 256 KiB catalog request limit applies before the documented 5 MB per document. Simulator limits: an index holds at most 10000 documents and 16 MiB of text (ServiceQuotaExceededException), counted inside the write. BatchDeleteDocument removes the listed documents at once (an ID that is not stored is not reported) and refuses DataSourceSyncJobMetricTarget. BatchGetDocumentStatus reports INDEXED for a stored document and NOT_FOUND otherwise; it never reports PROCESSING, UPDATED, FAILED or UPDATE_FAILED, and refuses Attributes. Query and Retrieve need QueryText (at most 1000 characters, the documented quota) and use its first 30 words, lower-cased runs of letters and digits; no stop words are removed. Documents are ranked by the simulator's lexical BM25 score (k1 1.2, b 0.75), not by Kendra's semantic ranking, and ties keep ingestion order; only documents containing a query word match. Query returns DOCUMENT results of Format TEXT with the title and an excerpt of up to 100 words starting ten words before the first match, each at most 2048 characters, with STANDARD highlights whose offsets count Unicode code points; Retrieve returns passages of up to 200 consecutive words of one document and ranks the passages. ScoreConfidence is NOT_AVAILABLE, no FeedbackToken or DocumentURI is returned, and Query returns no ANSWER items; QueryResultTypeFilter QUESTION_ANSWER returns no results because no FAQ can be created and ANSWER is refused. PageNumber (default 1) and PageSize (default 10, at most 100 used) page the 100 best results, and TotalNumberOfResults counts them. AttributeFilter, Facets, RequestedDocumentAttributes, DocumentRelevanceOverrideConfigurations, SortingConfiguration(s), UserContext, VisitorId, SpellCorrectionConfiguration and CollapseConfiguration are refused with ValidationException. An index that is not ACTIVE answers ConflictException. IAM actions follow the service authorization reference: each document, query and index operation checks its own action on the index ARN before anything is read, CreateIndex, UpdateIndex, CreateDataSource and UpdateDataSource also check iam:PassRole on the RoleArn they carry (iam:PassedToService is not evaluated), and CreateIndex and CreateDataSource with tags also check TagResource on the new resource. AccessDeniedException is HTTP 400, as the Kendra API reference documents, and every other modeled client error is HTTP 400 too. AWS put Kendra into maintenance mode on 2026-06-30 and closed it to new customers on 2026-07-30; the simulator serves the API as documented for existing customers. FAQs, data source sync jobs, thesauri, query suggestions, featured results, access control configurations, principal mappings, experiences, feedback and the other unbound operations return UnknownOperationException with HTTP 501.",
   "title": "Amazon Kendra (simulator catalog)",
   "version": "2019-02-03"
  },
@@ -3562,6 +4832,9 @@
       "required": true,
       "schema": {
        "enum": [
+        "AWSKendraFrontendService.BatchDeleteDocument",
+        "AWSKendraFrontendService.BatchGetDocumentStatus",
+        "AWSKendraFrontendService.BatchPutDocument",
         "AWSKendraFrontendService.CreateDataSource",
         "AWSKendraFrontendService.CreateIndex",
         "AWSKendraFrontendService.DeleteDataSource",
@@ -3571,6 +4844,8 @@
         "AWSKendraFrontendService.ListDataSources",
         "AWSKendraFrontendService.ListIndices",
         "AWSKendraFrontendService.ListTagsForResource",
+        "AWSKendraFrontendService.Query",
+        "AWSKendraFrontendService.Retrieve",
         "AWSKendraFrontendService.TagResource",
         "AWSKendraFrontendService.UntagResource",
         "AWSKendraFrontendService.UpdateDataSource",
@@ -3584,6 +4859,18 @@
      "content": {
       "application/x-amz-json-1.1": {
        "examples": {
+        "BatchDeleteDocument": {
+         "summary": "X-Amz-Target: AWSKendraFrontendService.BatchDeleteDocument",
+         "value": {}
+        },
+        "BatchGetDocumentStatus": {
+         "summary": "X-Amz-Target: AWSKendraFrontendService.BatchGetDocumentStatus",
+         "value": {}
+        },
+        "BatchPutDocument": {
+         "summary": "X-Amz-Target: AWSKendraFrontendService.BatchPutDocument",
+         "value": {}
+        },
         "CreateDataSource": {
          "summary": "X-Amz-Target: AWSKendraFrontendService.CreateDataSource",
          "value": {}
@@ -3618,6 +4905,14 @@
         },
         "ListTagsForResource": {
          "summary": "X-Amz-Target: AWSKendraFrontendService.ListTagsForResource",
+         "value": {}
+        },
+        "Query": {
+         "summary": "X-Amz-Target: AWSKendraFrontendService.Query",
+         "value": {}
+        },
+        "Retrieve": {
+         "summary": "X-Amz-Target: AWSKendraFrontendService.Retrieve",
          "value": {}
         },
         "TagResource": {
@@ -3656,10 +4951,7 @@
       "description": "Projected official output shape."
      },
      "400": {
-      "description": "Modeled exception in __type."
-     },
-     "403": {
-      "description": "AccessDeniedException from local identity policy evaluation."
+      "description": "Modeled exception in __type, including AccessDeniedException from local identity policy evaluation."
      },
      "501": {
       "description": "Official operation not implemented by the simulator."
@@ -3680,7 +4972,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official AWSKendraFrontendService API (2019-02-03). Every other official operation returns HTTP 501 UnknownOperationException. Indexes are stored ACTIVE configuration with no capacity units and zero indexed documents and FAQs: nothing is provisioned, indexed, searched or billed, and the role, KMS key, token configurations and IAM Identity Center settings are stored without being used. Index metadata field configurations are not reported and DocumentMetadataConfigurationUpdates and CapacityUnits updates are refused. Data sources are stored ACTIVE connector configuration: no repository, website, database or SaaS application is crawled, the schedule never runs and no enrichment Lambda function is invoked. CUSTOM data sources take no Configuration, RoleArn or Schedule; every other type needs Configuration and RoleArn. Deleting an index also deletes its data sources. Query, Retrieve, document and FAQ ingestion, data source sync jobs, thesauri, query suggestions, featured results, access control configurations, principal mappings, experiences and feedback return UnknownOperationException with HTTP 501.",
+   "description": "Bounded simulator subset of the official AWSKendraFrontendService API (2019-02-03). Every other official operation returns HTTP 501 UnknownOperationException. Indexes are stored configuration that is ACTIVE as soon as CreateIndex returns (AWS creates an index asynchronously; the simulator has no CREATING phase): no capacity is provisioned or billed, and the role, KMS key, token configurations and IAM Identity Center settings are stored without being used. DescribeIndex reports IndexStatistics.TextDocumentStatistics from the documents the index holds (count and UTF-8 bytes of their text); FAQ statistics stay 0. Index metadata field configurations are not reported and DocumentMetadataConfigurationUpdates and CapacityUnits updates are refused. Data sources are stored ACTIVE connector configuration: no repository, website, database or SaaS application is crawled, the schedule never runs and no enrichment Lambda function is invoked. CUSTOM data sources take no Configuration, RoleArn or Schedule; every other type needs Configuration and RoleArn. Deleting an index also deletes its data sources and its documents. BatchPutDocument stores inline documents in the index synchronously: each needs ContentType PLAIN_TEXT and a Blob of UTF-8 text with at least one letter or digit and no control characters other than tab, line feed and carriage return; Title and Id may not contain control characters either. A document with an existing Id replaces it. S3Path, Attributes, AccessControlList, HierarchicalAccessControlList, AccessControlConfigurationId, the request RoleArn and CustomDocumentEnrichmentConfiguration are refused with ValidationException, as are a repeated Id and any other content type; a refused batch stores nothing and FailedDocuments is always empty. The 256 KiB catalog request limit applies before the documented 5 MB per document. Simulator limits: an index holds at most 10000 documents and 16 MiB of text (ServiceQuotaExceededException), counted inside the write. BatchDeleteDocument removes the listed documents at once (an ID that is not stored is not reported) and refuses DataSourceSyncJobMetricTarget. BatchGetDocumentStatus reports INDEXED for a stored document and NOT_FOUND otherwise; it never reports PROCESSING, UPDATED, FAILED or UPDATE_FAILED, and refuses Attributes. Query and Retrieve need QueryText (at most 1000 characters, the documented quota) and use its first 30 words, lower-cased runs of letters and digits; no stop words are removed. Documents are ranked by the simulator's lexical BM25 score (k1 1.2, b 0.75), not by Kendra's semantic ranking, and ties keep ingestion order; only documents containing a query word match. Query returns DOCUMENT results of Format TEXT with the title and an excerpt of up to 100 words starting ten words before the first match, each at most 2048 characters, with STANDARD highlights whose offsets count Unicode code points; Retrieve returns passages of up to 200 consecutive words of one document and ranks the passages. ScoreConfidence is NOT_AVAILABLE, no FeedbackToken or DocumentURI is returned, and Query returns no ANSWER items; QueryResultTypeFilter QUESTION_ANSWER returns no results because no FAQ can be created and ANSWER is refused. PageNumber (default 1) and PageSize (default 10, at most 100 used) page the 100 best results, and TotalNumberOfResults counts them. AttributeFilter, Facets, RequestedDocumentAttributes, DocumentRelevanceOverrideConfigurations, SortingConfiguration(s), UserContext, VisitorId, SpellCorrectionConfiguration and CollapseConfiguration are refused with ValidationException. An index that is not ACTIVE answers ConflictException. IAM actions follow the service authorization reference: each document, query and index operation checks its own action on the index ARN before anything is read, CreateIndex, UpdateIndex, CreateDataSource and UpdateDataSource also check iam:PassRole on the RoleArn they carry (iam:PassedToService is not evaluated), and CreateIndex and CreateDataSource with tags also check TagResource on the new resource. AccessDeniedException is HTTP 400, as the Kendra API reference documents, and every other modeled client error is HTTP 400 too. AWS put Kendra into maintenance mode on 2026-06-30 and closed it to new customers on 2026-07-30; the simulator serves the API as documented for existing customers. FAQs, data source sync jobs, thesauri, query suggestions, featured results, access control configurations, principal mappings, experiences, feedback and the other unbound operations return UnknownOperationException with HTTP 501.",
    "name": "Amazon Kendra"
   }
  ],

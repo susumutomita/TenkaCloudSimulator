@@ -73,6 +73,7 @@ import {codePipelineIdentity,codePipelineStages,codePipelineStagesAvailable} fro
 import CloudMapInstances from './cloud-map-instances.jsx';
 import BeanstalkEnvironments from './beanstalk-environments.jsx';
 import Cloud9Memberships from './cloud9-memberships.jsx';
+import KendraDocuments from './kendra-documents.jsx';
 import RePostAccess from './repostspace-access.jsx';
 import {accessOperations as rePostAccessOperations} from './repostspace-access.mjs';
 import AppFabricDestinations from './appfabric-destinations.jsx';
@@ -96,6 +97,7 @@ import {acmCertificateOperations,acmListInput} from './acm-certificate.mjs';
 import {privateCAOperations} from './private-ca.mjs';
 import MigrationHub from './migration-hub.jsx';
 import {membershipOperations} from './cloud9-memberships.mjs';
+import {kendraDocumentOperations} from './kendra-documents.mjs';
 import {environmentOperations as beanstalkOperations} from './beanstalk-environments.mjs';
 import {contentOperations} from './codecommit-content.mjs';
 import Organizations from './organizations.jsx';
@@ -839,6 +841,10 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
       <ConductorGroupReport key={region+'-'+detail.Arn} arn={detail.Arn} queries={service.queries} call={call} t={t}/>}
     {!loading&&service.model==='cloud9'&&resource.kind==='environment'&&detail?.id&&membershipOperations.every(op=>service.operations.includes(op))&&
       <Cloud9Memberships key={region+'-'+detail.id} environmentId={detail.id} request={request} region={region} t={t} busy={busy}
+        write={()=>{if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);
+          return ()=>{endCatalogWrite(owner);if(alive.current)setBusy(false)}}}/>}
+    {!loading&&service.model==='kendra'&&resource.kind==='index'&&detail?.Id&&kendraDocumentOperations.every(op=>service.operations.includes(op))&&
+      <KendraDocuments key={region+'-'+detail.Id} indexId={detail.Id} request={request} region={region} t={t} busy={busy}
         write={()=>{if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);
           return ()=>{endCatalogWrite(owner);if(alive.current)setBusy(false)}}}/>}
     {!loading&&page==='detail'&&service.model==='repostspace'&&resource.kind==='space'&&detail?.spaceId&&rePostAccessOperations.every(operation=>service.operations.includes(operation))&&
