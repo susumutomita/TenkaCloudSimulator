@@ -2102,9 +2102,13 @@
   ],
   "opensearch": [
     "CreateDomain",
+    "CreateIndex",
     "DeleteDomain",
+    "DeleteIndex",
     "DescribeDomain",
-    "ListDomainNames"
+    "GetIndex",
+    "ListDomainNames",
+    "UpdateIndex"
   ],
   "organizations": [
     "AttachPolicy",

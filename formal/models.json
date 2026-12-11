@@ -55098,6 +55098,167 @@
           "expect_invariant": "PassRoleRequired"
         }
       ]
+    },
+    {
+      "id": "OpenSearchDocumentStore",
+      "model": "formal/OpenSearchDocumentStore.tla",
+      "config": "formal/OpenSearchDocumentStore.cfg",
+      "bounds": "One domain name in each of two Regions with at most two creations each, one index per domain, two document ids, an allow or deny decision on every request, a mapped or unmapped document, and endpoint requests that name any creation.",
+      "properties": [
+        "TypeOK",
+        "IndexNeedsDomain",
+        "DocsNeedIndex",
+        "EndpointNeverReused",
+        "DeniedChangesNothing",
+        "StaleEndpointServesNothing",
+        "StrictMapping",
+        "RegionFrame",
+        "SearchShowsStored"
+      ],
+      "limits": "The finite model checks that an index exists only in a live domain and documents only in an index, that a recreated domain gets a new endpoint, that a denied request, a request to the endpoint of another creation and a document with an unmapped field change nothing, that a request leaves the other Region as it was, and that a search shows the stored documents of its own index. It abstracts the HTTP wire, SQLite transactions and triggers, the mapping contents, field types, text analysis, query matching, paging, limits, IAM policy evaluation and the console, which are exercised by native tests and the e2e script. Bounded model checking is not an implementation proof.",
+      "source_scope": [
+        "internal/aws/catalog/opensearch.go",
+        "internal/aws/catalog/opensearch_domain.go",
+        "internal/aws/catalog/opensearch_test.go",
+        "internal/aws/catalog/services_analytics.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/models/opensearch.json",
+        "internal/aws/catalog/selection.json",
+        "test/e2e/catalog_fixtures/opensearch.json",
+        "test/e2e/opensearch_documents.py",
+        "tools/console/src/opensearch.jsx",
+        "tools/console/src/opensearch.mjs",
+        "tools/console/src/catalog.jsx",
+        "tools/console/test/opensearch.test.mjs",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json",
+        "formal/OpenSearchDocumentStore.tla",
+        "formal/OpenSearchDocumentStore.cfg"
+      ],
+      "mutants": [
+        {
+          "id": "DeleteDomainKeepsIndex",
+          "edits": [
+            {
+              "old": "/\\ idx'=IF ok THEN [idx EXCEPT ![r]=FALSE] ELSE idx\n     /\\ docs'=IF ok THEN [docs EXCEPT ![r]={}] ELSE docs\n     /\\ Record(\"deleteDomain\"",
+              "new": "/\\ idx'=idx\n     /\\ docs'=IF ok THEN [docs EXCEPT ![r]={}] ELSE docs\n     /\\ Record(\"deleteDomain\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "IndexNeedsDomain"
+        },
+        {
+          "id": "DeleteIndexKeepsDocuments",
+          "edits": [
+            {
+              "old": "/\\ docs'=IF ok THEN [docs EXCEPT ![r]={}] ELSE docs\n     /\\ Record(\"deleteIndex\"",
+              "new": "/\\ docs'=docs\n     /\\ Record(\"deleteIndex\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DocsNeedIndex"
+        },
+        {
+          "id": "CreateIndexWithoutDomain",
+          "edits": [
+            {
+              "old": "LET ok == allow /\\ dom[r]#0 /\\ ~idx[r]",
+              "new": "LET ok == allow /\\ ~idx[r]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "IndexNeedsDomain"
+        },
+        {
+          "id": "ReuseEndpointOnRecreation",
+          "edits": [
+            {
+              "old": "dom'=IF ok THEN [dom EXCEPT ![r]=cnt[r]+1] ELSE dom",
+              "new": "dom'=IF ok THEN [dom EXCEPT ![r]=1] ELSE dom",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "EndpointNeverReused"
+        },
+        {
+          "id": "PutIgnoresDenial",
+          "edits": [
+            {
+              "old": "LET ok == allow /\\ Served(r,ep) /\\ mapped",
+              "new": "LET ok == Served(r,ep) /\\ mapped",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedChangesNothing"
+        },
+        {
+          "id": "SearchIgnoresDenial",
+          "edits": [
+            {
+              "old": "LET ok == allow /\\ Served(r,ep)\n  IN /\\ shown'",
+              "new": "LET ok == Served(r,ep)\n  IN /\\ shown'",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedChangesNothing"
+        },
+        {
+          "id": "DeleteDomainIgnoresDenial",
+          "edits": [
+            {
+              "old": "LET ok == allow /\\ dom[r]#0\n",
+              "new": "LET ok == dom[r]#0\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedChangesNothing"
+        },
+        {
+          "id": "ServeAnyCreation",
+          "edits": [
+            {
+              "old": "Served(r,ep) == ep#0 /\\ ep=dom[r] /\\ idx[r]",
+              "new": "Served(r,ep) == ep#0 /\\ dom[r]#0 /\\ idx[r]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StaleEndpointServesNothing"
+        },
+        {
+          "id": "StoreUnmappedField",
+          "edits": [
+            {
+              "old": "LET ok == allow /\\ Served(r,ep) /\\ mapped",
+              "new": "LET ok == allow /\\ Served(r,ep)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StrictMapping"
+        },
+        {
+          "id": "DeleteDomainInEveryRegion",
+          "edits": [
+            {
+              "old": "/\\ docs'=IF ok THEN [docs EXCEPT ![r]={}] ELSE docs\n     /\\ Record(\"deleteDomain\"",
+              "new": "/\\ docs'=IF ok THEN [x \\in R |-> {}] ELSE docs\n     /\\ Record(\"deleteDomain\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionFrame"
+        },
+        {
+          "id": "SearchAcrossRegions",
+          "edits": [
+            {
+              "old": "shown'=IF ok THEN docs[r] ELSE {}",
+              "new": "shown'=IF ok THEN docs[1] \\cup docs[2] ELSE {}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SearchShowsStored"
+        }
+      ]
     }
   ]
 }

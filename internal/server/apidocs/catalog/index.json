@@ -919,7 +919,7 @@
  {
   "model": "opensearch",
   "official": 82,
-  "operations": 4,
+  "operations": 8,
   "protocol": "rest-json",
   "title": "Amazon OpenSearch Service"
  },

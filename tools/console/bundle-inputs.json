@@ -38216,6 +38216,82 @@
       ],
       "format": "esm"
     },
+    "src/opensearch.mjs": {
+      "bytes": 3130,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/opensearch.jsx": {
+      "bytes": 10690,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/box/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/box"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/checkbox/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/checkbox"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/form-field/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/form-field"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/input/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/input"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/opensearch.mjs",
+          "kind": "import-statement",
+          "original": "./opensearch.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/dataexchange-assets.mjs": {
       "bytes": 5450,
       "imports": [],
@@ -41528,7 +41604,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 89662,
+      "bytes": 89935,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -41629,6 +41705,11 @@
           "path": "src/cloudsearch-domain.jsx",
           "kind": "import-statement",
           "original": "./cloudsearch-domain.jsx"
+        },
+        {
+          "path": "src/opensearch.jsx",
+          "kind": "import-statement",
+          "original": "./opensearch.jsx"
         },
         {
           "path": "src/dataexchange-assets.jsx",
@@ -47115,7 +47196,7 @@
           "bytesInOutput": 3265
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 60484
+          "bytesInOutput": 60676
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10339
@@ -47194,6 +47275,12 @@
         },
         "src/cloudsearch-domain.mjs": {
           "bytesInOutput": 1981
+        },
+        "src/opensearch.jsx": {
+          "bytesInOutput": 7968
+        },
+        "src/opensearch.mjs": {
+          "bytesInOutput": 1493
         },
         "src/dataexchange-assets.jsx": {
           "bytesInOutput": 7862
@@ -47505,16 +47592,16 @@
           "bytesInOutput": 0
         },
         "src/gcp-dns.jsx": {
-          "bytesInOutput": 11520
+          "bytesInOutput": 11522
         },
         "src/gcp-dns-srv.mjs": {
-          "bytesInOutput": 1718
+          "bytesInOutput": 1722
         },
         "src/gcp-dns-requests.mjs": {
-          "bytesInOutput": 2343
+          "bytesInOutput": 2346
         },
         "src/gcp-dns-srv-form.jsx": {
-          "bytesInOutput": 5693
+          "bytesInOutput": 5695
         },
         "src/gcp-dns-srv.css": {
           "bytesInOutput": 0
@@ -47577,7 +47664,7 @@
           "bytesInOutput": 10104
         }
       },
-      "bytes": 3732191
+      "bytes": 3741855
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

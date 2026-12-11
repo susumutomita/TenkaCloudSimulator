@@ -92,6 +92,152 @@
    }
   },
   {
+   "op": "create_index",
+   "args": {
+    "DomainName": "fixture-search",
+    "IndexName": "fixture-films",
+    "IndexSchema": {
+     "mappings": {
+      "properties": {
+       "title": {
+        "type": "text"
+       },
+       "genre": {
+        "type": "keyword"
+       }
+      }
+     }
+    }
+   },
+   "expect": {
+    "Status": "CREATED"
+   }
+  },
+  {
+   "op": "create_index",
+   "args": {
+    "DomainName": "fixture-search",
+    "IndexName": "fixture-films",
+    "IndexSchema": {
+     "mappings": {
+      "properties": {
+       "title": {
+        "type": "text"
+       },
+       "genre": {
+        "type": "keyword"
+       }
+      }
+     }
+    }
+   },
+   "error": "ResourceAlreadyExistsException",
+   "status": 409
+  },
+  {
+   "op": "create_index",
+   "args": {
+    "DomainName": "fixture-search",
+    "IndexName": "fixture-semantic",
+    "IndexSchema": {
+     "mappings": {
+      "properties": {
+       "title": {
+        "type": "text",
+        "semantic_enrichment": {
+         "status": "ENABLED",
+         "language_options": "english"
+        }
+       }
+      }
+     }
+    }
+   },
+   "error": "ValidationException"
+  },
+  {
+   "op": "create_index",
+   "args": {
+    "DomainName": "fixture-search",
+    "IndexName": "fixture-settings",
+    "IndexSchema": {
+     "settings": {
+      "number_of_shards": 1
+     }
+    }
+   },
+   "error": "ValidationException"
+  },
+  {
+   "op": "update_index",
+   "args": {
+    "DomainName": "fixture-search",
+    "IndexName": "fixture-films",
+    "IndexSchema": {
+     "mappings": {
+      "properties": {
+       "plot": {
+        "type": "text"
+       }
+      }
+     }
+    }
+   },
+   "expect": {
+    "Status": "UPDATED"
+   }
+  },
+  {
+   "op": "get_index",
+   "args": {
+    "DomainName": "fixture-search",
+    "IndexName": "fixture-films"
+   },
+   "expect": {
+    "IndexSchema.mappings.properties.title.type": "text",
+    "IndexSchema.mappings.properties.genre.type": "keyword",
+    "IndexSchema.mappings.properties.plot.type": "text"
+   }
+  },
+  {
+   "op": "get_index",
+   "args": {
+    "DomainName": "fixture-search",
+    "IndexName": "fixture-missing"
+   },
+   "error": "ResourceNotFoundException",
+   "status": 409
+  },
+  {
+   "op": "create_index",
+   "args": {
+    "DomainName": "fixture-search",
+    "IndexName": "fixture-gone",
+    "IndexSchema": {}
+   },
+   "expect": {
+    "Status": "CREATED"
+   }
+  },
+  {
+   "op": "delete_index",
+   "args": {
+    "DomainName": "fixture-search",
+    "IndexName": "fixture-gone"
+   },
+   "expect": {
+    "Status": "DELETED"
+   }
+  },
+  {
+   "op": "create_domain",
+   "args": {
+    "DomainName": "fixture-invented",
+    "EngineVersion": "OpenSearch_9.9"
+   },
+   "error": "ValidationException"
+  },
+  {
    "op": "update_domain_config",
    "args": {
     "DomainName": "fixture-search",
@@ -115,6 +261,14 @@
    "expect": {
     "DomainNames#count": 0
    }
+  },
+  {
+   "op": "get_index",
+   "args": {
+    "DomainName": "fixture-search",
+    "IndexName": "fixture-films"
+   },
+   "error": "ResourceNotFoundException"
   }
  ],
  "after_restart": [
@@ -127,9 +281,29 @@
     "DomainStatus.ARN": "${domain}",
     "DomainStatus.EBSOptions.VolumeSize": 10
    }
+  },
+  {
+   "op": "get_index",
+   "args": {
+    "DomainName": "fixture-search",
+    "IndexName": "fixture-films"
+   },
+   "expect": {
+    "IndexSchema.mappings.properties.plot.type": "text"
+   }
   }
  ],
  "cleanup": [
+  {
+   "op": "delete_index",
+   "args": {
+    "DomainName": "fixture-search",
+    "IndexName": "fixture-films"
+   },
+   "expect": {
+    "Status": "DELETED"
+   }
+  },
   {
    "op": "delete_domain",
    "args": {
