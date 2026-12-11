@@ -51492,8 +51492,7 @@
         "tools/console/src/catalog.jsx",
         "internal/server/web/app.js",
         "tools/console/bundle-digests.json",
-        "tools/console/bundle-inputs.json",
-        "test/e2e/acm_certificate_console.py"
+        "tools/console/bundle-inputs.json"
       ],
       "mutants": [
         {
