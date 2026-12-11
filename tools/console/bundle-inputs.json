@@ -38743,6 +38743,92 @@
       ],
       "format": "esm"
     },
+    "src/iot-jobs.mjs": {
+      "bytes": 4818,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/iot-jobs.jsx": {
+      "bytes": 10380,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/box/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/box"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/checkbox/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/checkbox"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/form-field/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/form-field"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/input/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/input"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/key-value-pairs/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/key-value-pairs"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/textarea/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/textarea"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/iot-jobs.mjs",
+          "kind": "import-statement",
+          "original": "./iot-jobs.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/idle-selection.mjs": {
       "bytes": 1083,
       "imports": [],
@@ -42892,7 +42978,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 94610,
+      "bytes": 94928,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -43023,6 +43109,16 @@
           "path": "src/emr-clusters.jsx",
           "kind": "import-statement",
           "original": "./emr-clusters.jsx"
+        },
+        {
+          "path": "src/iot-jobs.jsx",
+          "kind": "import-statement",
+          "original": "./iot-jobs.jsx"
+        },
+        {
+          "path": "src/iot-jobs.mjs",
+          "kind": "import-statement",
+          "original": "./iot-jobs.mjs"
         },
         {
           "path": "src/emr-clusters.mjs",
@@ -48564,7 +48660,7 @@
           "bytesInOutput": 3265
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 63732
+          "bytesInOutput": 63899
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10337
@@ -48683,6 +48779,12 @@
         "src/emr-clusters.mjs": {
           "bytesInOutput": 2877
         },
+        "src/iot-jobs.jsx": {
+          "bytesInOutput": 8228
+        },
+        "src/iot-jobs.mjs": {
+          "bytesInOutput": 2361
+        },
         "src/datapipeline.jsx": {
           "bytesInOutput": 7513
         },
@@ -48795,16 +48897,16 @@
           "bytesInOutput": 2268
         },
         "src/entity-resolution.jsx": {
-          "bytesInOutput": 5123
+          "bytesInOutput": 5124
         },
         "src/entity-resolution.mjs": {
           "bytesInOutput": 1180
         },
         "src/polly-lexicons.jsx": {
-          "bytesInOutput": 4633
+          "bytesInOutput": 4636
         },
         "src/polly-lexicons.mjs": {
-          "bytesInOutput": 829
+          "bytesInOutput": 833
         },
         "src/guardduty-findings.jsx": {
           "bytesInOutput": 9498
@@ -48813,10 +48915,10 @@
           "bytesInOutput": 251
         },
         "node_modules/@cloudscape-design/components/segmented-control/internal.js": {
-          "bytesInOutput": 846
+          "bytesInOutput": 847
         },
         "node_modules/@cloudscape-design/components/segmented-control/internal-segmented-control.js": {
-          "bytesInOutput": 1218
+          "bytesInOutput": 1219
         },
         "node_modules/@cloudscape-design/components/segmented-control/segment.js": {
           "bytesInOutput": 1213
@@ -49134,7 +49236,7 @@
           "bytesInOutput": 10099
         }
       },
-      "bytes": 3912289
+      "bytes": 3923055
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
