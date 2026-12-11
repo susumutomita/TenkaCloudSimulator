@@ -17,7 +17,7 @@ The simulator serves CodeGuru Profiler profiling groups and the agent data path.
 | CreateProfilingGroup, DescribeProfilingGroup, ListProfilingGroups, UpdateProfilingGroup, DeleteProfilingGroup, TagResource, UntagResource, ListTagsForResource | `codeguru-profiler:<Operation>`; the group ARN, or `*` for Create and List | Stored records. The 501st group in a Region is refused with ServiceQuotaExceededException (HTTP 402). Deleting a group also deletes its aggregates and profile tokens. |
 | [ConfigureAgent](https://docs.aws.amazon.com/codeguru/latest/profiler-api/API_ConfigureAgent.html) | `codeguru-profiler:ConfigureAgent` on the group ARN | Returns `shouldProfile` from the group's `agentOrchestrationConfig.profilingEnabled`, or true when that setting was never stored. `periodInSeconds` is 300, which is the simulator's choice. The response has no `agentParameters`. The call records `profilingStatus.latestAgentOrchestratedAt`. `fleetInstanceId` and `metadata` are validated against the model but not stored. |
 | [PostAgentProfile](https://docs.aws.amazon.com/codeguru/latest/profiler-api/API_PostAgentProfile.html) | `codeguru-profiler:PostAgentProfile` on the group ARN | Merges one JSON profile into the group's five-minute aggregate (see below) and records `profilingStatus.latestAgentProfileReportedAt`. Returns HTTP 204. |
-| [ListProfileTimes](https://docs.aws.amazon.com/codeguru/latest/profiler-api/API_ListProfileTimes.html) | `codeguru-profiler:ListProfileTimes` on the group ARN | Lists the start of every retained aggregate of the requested period (`PT5M`, `PT1H` or `P1D`) that starts at or after `startTime` and before `endTime`. The default order is `TimestampDescending`. `maxResults` pages the list with an opaque `nextToken` bound to the request and the caller. Without `maxResults`, every match is returned. |
+| [ListProfileTimes](https://docs.aws.amazon.com/codeguru/latest/profiler-api/API_ListProfileTimes.html) | `codeguru-profiler:ListProfileTimes` on the group ARN | Lists the start of every retained aggregate of the requested period (`PT5M`, `PT1H` or `P1D`) that starts at or after `startTime` and before `endTime`. The default order is `TimestampDescending`. `maxResults` pages the list with an opaque `nextToken` bound to the request and the caller. The token names the last time returned, and the next page continues after it, so an aggregate created between pages neither repeats nor shifts a row. Without `maxResults`, every match is returned. |
 | [GetProfile](https://docs.aws.amazon.com/codeguru/latest/profiler-api/API_GetProfile.html) | `codeguru-profiler:GetProfile` on the group ARN | Returns the aggregate of a time range as JSON (see below). |
 
 IAM actions and resource types follow the [service authorization reference](https://servicereference.us-east-1.amazonaws.com/v1/codeguru-profiler/codeguru-profiler.json). It lists no dependent action for these operations. Each operation is authorized on `arn:aws:codeguru-profiler:<region>:000000000000:profilingGroup/<name>` before the group is read. A denied caller therefore gets AccessDeniedException (HTTP 403) whether or not the group exists, and nothing changes.
@@ -27,6 +27,8 @@ The following operations return `UnknownOperationException` with HTTP 501:
 - Analysis operations: GetRecommendations, ListFindingsReports, GetFindingsReportAccountSummary, BatchGetFrameMetricData and SubmitFeedback.
 - Notification operations: AddNotificationChannels, GetNotificationConfiguration and RemoveNotificationChannel.
 - Resource-policy operations: PutPermission, GetPolicy and RemovePermission.
+
+The two agent timestamps of `profilingStatus` are stored beside the group, not in its record. Agent traffic therefore never makes UpdateProfilingGroup, DeleteProfilingGroup or the tag operations fail with a conflict. DescribeProfilingGroup, ListProfilingGroups and UpdateProfilingGroup report them. CreateProfilingGroup never does, including when it replays a client token.
 
 ## Agent profiles
 
@@ -92,7 +94,7 @@ Open **AWS service catalog** and select **Amazon CodeGuru Profiler**. The **Aggr
 
 - It lists the Region's profiling groups through ListProfilingGroups, following `nextToken`.
 - It shows the group's latest agent configuration and latest profile time.
-- It lists the profile times of the last seven days for the chosen period, 20 per page, with Previous and Next buttons.
+- It lists the profile times of the last seven days for the chosen period, 20 per page, with Previous and Next buttons. The seven-day window is fixed when the group or period is chosen, so every page is requested with the window that issued its token.
 - It reads the selected aggregate with GetProfile and shows its 50 hottest frames by inclusive sample count.
 
 The profiling group table below the panel creates, edits, tags and deletes groups.

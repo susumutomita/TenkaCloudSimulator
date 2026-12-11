@@ -146,6 +146,7 @@ func cgpState(t *testing.T, db *sql.DB) string {
 		"SELECT group_arn||' '||start_ms||' '||callgraph||' '||nodes||' '||profiles FROM aws_codeguru_aggregates ORDER BY 1",
 		"SELECT group_arn||' '||token||' '||digest||' '||created_ms FROM aws_codeguru_profile_tokens ORDER BY 1",
 		"SELECT arn||' '||document||' '||generation FROM aws_catalog_resources ORDER BY 1",
+		"SELECT group_arn||' '||COALESCE(orchestrated,'-')||' '||COALESCE(reported,'-') FROM aws_codeguru_agent_status ORDER BY 1",
 	} {
 		rows, err := db.Query(query)
 		if err != nil {
@@ -795,4 +796,118 @@ func TestCodeGuruProfilerGroupQuotaIsTheDocumentedDefault(t *testing.T) {
 	}
 	expect(t, h.cgpCall("us-east-1", "POST", "/profilingGroups?clientToken=last", nil, []byte(`{"profilingGroupName":"g500"}`)), 402, "ServiceQuotaExceededException")
 	h.cgpGroup("ap-northeast-1", "g500")
+}
+
+func TestCodeGuruProfilerProfileTimePagesContinueAfterTheLastTimeWhenNewAggregatesAppear(t *testing.T) {
+	h := newCGP(t)
+	h.cgpGroup("us-east-1", "svc")
+	for range 3 {
+		expect(t, h.cgpPost("us-east-1", "svc", "", cgpProfile(map[string]int{"a": 1})), 204, "")
+		h.now = h.now.Add(5 * time.Minute)
+	}
+	// Descending, the default order: 12:10, 12:05, 12:00.
+	window := "period=PT5M&maxResults=1&" + cgpWindow(cgpClock.Add(-time.Hour), cgpClock.Add(2*time.Hour))
+	first := h.cgpTimes("us-east-1", "svc", window)
+	if got := cgpStarts(t, first); len(got) != 1 || got[0] != "11-06T12:10" {
+		t.Fatalf("first page %v", got)
+	}
+	// A new aggregate at 12:15 appears between the pages; the next page must not repeat 12:10.
+	expect(t, h.cgpPost("us-east-1", "svc", "", cgpProfile(map[string]int{"a": 1})), 204, "")
+	second := h.cgpTimes("us-east-1", "svc", window+"&nextToken="+first.body["nextToken"].(string))
+	if got := cgpStarts(t, second); len(got) != 1 || got[0] != "11-06T12:05" {
+		t.Fatalf("second page %v", got)
+	}
+	third := h.cgpTimes("us-east-1", "svc", window+"&nextToken="+second.body["nextToken"].(string))
+	if got := cgpStarts(t, third); len(got) != 1 || got[0] != "11-06T12:00" || third.body["nextToken"] != nil {
+		t.Fatalf("third page %v %s", got, third.raw)
+	}
+	// Ascending continues after the last time too, without maxResults on the later page returning the rest.
+	ascending := "period=PT5M&orderBy=TimestampAscending&" + cgpWindow(cgpClock.Add(-time.Hour), cgpClock.Add(2*time.Hour))
+	page := h.cgpTimes("us-east-1", "svc", ascending+"&maxResults=2")
+	if got := cgpStarts(t, page); strings.Join(got, ",") != "11-06T12:00,11-06T12:05" {
+		t.Fatalf("ascending %v", got)
+	}
+	rest := h.cgpTimes("us-east-1", "svc", ascending+"&maxResults=2&nextToken="+page.body["nextToken"].(string))
+	if got := cgpStarts(t, rest); strings.Join(got, ",") != "11-06T12:10,11-06T12:15" || rest.body["nextToken"] != nil {
+		t.Fatalf("ascending rest %v %s", got, rest.raw)
+	}
+}
+
+func TestCodeGuruProfilerAgentTrafficNeverRewritesTheGroupRow(t *testing.T) {
+	h := newCGP(t)
+	h.cgpGroup("us-east-1", "svc")
+	var generation int
+	read := func() int {
+		if err := h.db.QueryRow("SELECT generation FROM aws_catalog_resources WHERE name='svc'").Scan(&generation); err != nil {
+			t.Fatal(err)
+		}
+		return generation
+	}
+	before := read()
+	expect(t, h.cgpCall("us-east-1", "POST", "/profilingGroups/svc/configureAgent", nil, nil), 200, "")
+	expect(t, h.cgpPost("us-east-1", "svc", "", cgpProfile(map[string]int{"a": 1})), 204, "")
+	if read() != before {
+		t.Fatal("agent traffic changed the group row's generation")
+	}
+	// Update returns the agent status; Create replays never show one.
+	update, _ := json.Marshal(map[string]any{"agentOrchestrationConfig": map[string]any{"profilingEnabled": true}})
+	updated := h.cgpCall("us-east-1", "PUT", "/profilingGroups/svc", nil, update)
+	expect(t, updated, 200, "")
+	if status, _ := updated.body["profilingStatus"].(map[string]any); status["latestAgentProfileReportedAt"] != "2026-11-06T12:01:02.345Z" {
+		t.Fatalf("updated %s", updated.raw)
+	}
+	created := h.cgpCall("us-east-1", "POST", "/profilingGroups?clientToken=fresh", nil, []byte(`{"profilingGroupName":"fresh"}`))
+	if created.body["profilingStatus"] != nil {
+		t.Fatalf("created %s", created.raw)
+	}
+
+	// Agents post and configure while the group is tagged, updated and finally deleted.
+	arn := url.PathEscape("arn:aws:codeguru-profiler:us-east-1:000000000000:profilingGroup/svc")
+	stop := make(chan struct{})
+	var agents sync.WaitGroup
+	failures := make(chan string, 64)
+	for i := range 4 {
+		agents.Add(1)
+		go func() {
+			defer agents.Done()
+			data, _ := json.Marshal(cgpProfile(map[string]int{"a": 1}))
+			for n := 0; ; n++ {
+				select {
+				case <-stop:
+					return
+				default:
+				}
+				path, code, body := "/profilingGroups/svc/agentProfile", http.StatusNoContent, data
+				if (i+n)%2 == 1 {
+					path, code, body = "/profilingGroups/svc/configureAgent", http.StatusOK, nil
+				}
+				req := httptest.NewRequest("POST", path, bytes.NewReader(body))
+				req.Header.Set("Content-Type", "application/json")
+				sign(req, "codeguru-profiler", "us-east-1")
+				recorder := httptest.NewRecorder()
+				h.engine.ServeHTTP(recorder, req)
+				if recorder.Code != code && recorder.Code != http.StatusNotFound {
+					select {
+					case failures <- fmt.Sprint(path, " ", recorder.Code, " ", recorder.Body.String()):
+					default:
+					}
+				}
+			}
+		}()
+	}
+	for i := range 20 {
+		expect(t, h.cgpCall("us-east-1", "POST", "/tags/"+arn, nil, []byte(fmt.Sprintf(`{"tags":{"k%d":"v"}}`, i))), 204, "")
+		expect(t, h.cgpCall("us-east-1", "PUT", "/profilingGroups/svc", nil, update), 200, "")
+	}
+	expect(t, h.cgpCall("us-east-1", "DELETE", "/profilingGroups/svc", nil, nil), 204, "")
+	close(stop)
+	agents.Wait()
+	close(failures)
+	for failure := range failures {
+		t.Fatal(failure)
+	}
+	var left int
+	if err := h.db.QueryRow("SELECT (SELECT count(*) FROM aws_codeguru_agent_status)+(SELECT count(*) FROM aws_codeguru_aggregates)").Scan(&left); err != nil || left != 0 {
+		t.Fatalf("rows left after delete %d %v", left, err)
+	}
 }

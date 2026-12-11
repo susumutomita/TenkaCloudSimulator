@@ -10,10 +10,7 @@ import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
 import {useLocale} from './i18n.jsx';
-import {collectPages, errorText, frameRows, groupNames, groupPath, groupsPath, latestOnly, parseBody, periods, profilePath, serviceRequest, storePageToken, timeText, timesPath} from './codeguru-profiler.mjs';
-
-const pageSize = 20;
-const span = 7 * 24 * 3600 * 1000;
+import {canNext, canPrevious, collectPages, errorText, frameRows, groupNames, groupPath, groupsPath, latestOnly, openListing, parseBody, periods, profilePath, readListingPage, serviceRequest, timeText} from './codeguru-profiler.mjs';
 
 // Aggregated profiles of the profiling groups in one Region. Agents post profiles through
 // PostAgentProfile; this panel lists the aggregates with ListProfileTimes and reads one with GetProfile.
@@ -26,8 +23,7 @@ export default function CodeGuruProfiles({region, request}) {
   const [status, setStatus] = useState(null);
   const [period, setPeriod] = useState('PT1H');
   const [times, setTimes] = useState([]);
-  const [tokens, setTokens] = useState([undefined]);
-  const [page, setPage] = useState(0);
+  const [listing, setListing] = useState(null);
   const [timesError, setTimesError] = useState('');
   const [chosen, setChosen] = useState([]);
   const [frames, setFrames] = useState([]);
@@ -65,17 +61,16 @@ export default function CodeGuruProfiles({region, request}) {
     setGroupsNote(truncated ? t('More profiling groups exist than are shown.', '表示しきれない数のプロファイリンググループがあります。') : '');
   }, setGroupsError);
 
-  const loadTimes = (name, chosenPeriod, index, pageTokens) => load('times', async (signal, live) => {
-    const to = new Date(Date.now() + 3600 * 1000);
-    const described = await call(groupPath(name), signal);
+  // Every page of a listing is read with the window the listing was opened with.
+  const loadTimes = (current, index) => load('times', async (signal, live) => {
+    const described = await call(groupPath(current.name), signal);
     if (!live()) return;
     setStatus(described.profilingStatus || {});
-    const body = await call(timesPath(name, chosenPeriod, new Date(to.getTime() - span), to, pageSize, pageTokens[index]), signal);
+    const page = await readListingPage(call, current, index, signal);
     if (!live()) return;
     setTimesError('');
-    setTimes((body.profileTimes || []).map(item => ({start: item.start})));
-    setTokens(storePageToken(pageTokens, index, body.nextToken));
-    setPage(index);
+    setTimes(page.items);
+    setListing(page.listing);
   }, message => {setTimesError(message); setTimes([]);});
 
   const loadProfile = (name, chosenPeriod, start) => load('profile', async (signal, live) => {
@@ -91,9 +86,11 @@ export default function CodeGuruProfiles({region, request}) {
   const choose = (name, chosenPeriod) => {
     loaders.current.times.stop(); loaders.current.profile.stop();
     setLoading(value => ({...value, times: false, profile: false}));
-    setGroup(name); setPeriod(chosenPeriod); setStatus(null); setTimes([]); setTokens([undefined]); setPage(0);
+    setGroup(name); setPeriod(chosenPeriod); setStatus(null); setTimes([]);
     setChosen([]); setFrames([]); setTimesError(''); setProfileError('');
-    if (name) loadTimes(name, chosenPeriod, 0, [undefined]);
+    const opened = name ? openListing(name, chosenPeriod, Date.now()) : null;
+    setListing(opened);
+    if (opened) loadTimes(opened, 0);
   };
   const pick = items => {
     loaders.current.profile.stop();
@@ -101,10 +98,12 @@ export default function CodeGuruProfiles({region, request}) {
     setLoading(value => ({...value, profile: false}));
     if (items[0]) loadProfile(group, period, items[0].start);
   };
+  // Next and Previous keep the listing's window; only the page index changes.
   const turn = index => {
+    if (!listing) return;
     loaders.current.profile.stop();
     setChosen([]); setFrames([]); setProfileError('');
-    loadTimes(group, period, index, tokens);
+    loadTimes(listing, index);
   };
 
   const groupOptions = groups.map(name => ({value: name, label: name}));
@@ -133,8 +132,8 @@ export default function CodeGuruProfiles({region, request}) {
         onSelectionChange={({detail}) => pick(detail.selectedItems)}
         header={<Header variant="h3" description={t('Aggregates of the last 7 days, newest first.', '過去 7 日間の集約、新しい順')}
           actions={<SpaceBetween direction="horizontal" size="xs">
-            <Button disabled={loading.times || page === 0} onClick={() => turn(page - 1)}>{t('Previous', '前へ')}</Button>
-            <Button disabled={loading.times || !tokens[page + 1]} onClick={() => turn(page + 1)}>{t('Next', '次へ')}</Button>
+            <Button disabled={loading.times || !canPrevious(listing)} onClick={() => turn(listing.index - 1)}>{t('Previous', '前へ')}</Button>
+            <Button disabled={loading.times || !canNext(listing)} onClick={() => turn(listing.index + 1)}>{t('Next', '次へ')}</Button>
           </SpaceBetween>}>{t('Profile times', 'プロファイル時刻')}</Header>}
         empty={<Box textAlign="center">{t('No aggregated profiles in this period', 'この期間の集約プロファイルはありません')}</Box>}
         columnDefinitions={[{id: 'start', header: t('Start (UTC)', '開始 (UTC)'), cell: item => timeText(item.start), minWidth: 200}]}/>}

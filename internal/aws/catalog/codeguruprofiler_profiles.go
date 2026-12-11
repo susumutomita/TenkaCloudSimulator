@@ -35,6 +35,9 @@ CREATE TABLE IF NOT EXISTS aws_codeguru_profile_tokens(
  group_arn TEXT NOT NULL REFERENCES aws_catalog_resources(arn) ON DELETE CASCADE,
  token TEXT NOT NULL, digest TEXT NOT NULL, created_ms INTEGER NOT NULL,
  PRIMARY KEY(group_arn, token));
+CREATE TABLE IF NOT EXISTS aws_codeguru_agent_status(
+ group_arn TEXT PRIMARY KEY REFERENCES aws_catalog_resources(arn) ON DELETE CASCADE,
+ orchestrated TEXT, reported TEXT);
 CREATE TABLE IF NOT EXISTS aws_codeguru_page_key(id INTEGER PRIMARY KEY CHECK(id=1), key BLOB NOT NULL CHECK(length(key)=32));
 INSERT OR IGNORE INTO aws_codeguru_page_key VALUES(1, randomblob(32));
 `
@@ -311,16 +314,38 @@ func (q *request) cgpGroup(tx *sql.Tx, arn string) (row, error) {
 	return r, err
 }
 
-// cgpStatus records one profilingStatus timestamp on the stored group.
-func (q *request) cgpStatus(tx *sql.Tx, group row, member string) error {
-	status, _ := group.Document["profilingStatus"].(map[string]any)
-	next := map[string]any{}
-	for key, value := range status {
-		next[key] = value
+// cgpStatus records one agent timestamp beside the group. Agent traffic never
+// rewrites the group row, so it does not race generic updates, tags or deletes.
+func (q *request) cgpStatus(tx *sql.Tx, arn, column string) error {
+	_, err := tx.ExecContext(q.ctx, "INSERT INTO aws_codeguru_agent_status(group_arn,"+column+") VALUES(?,?) ON CONFLICT(group_arn) DO UPDATE SET "+column+"=excluded."+column, arn, q.now().Format(time.RFC3339Nano))
+	return err
+}
+
+// cgpDecorate replaces profilingStatus in a profiling group document read by
+// DescribeProfilingGroup, ListProfilingGroups or UpdateProfilingGroup with the
+// stored agent timestamps. Those outputs are rendered after any transaction.
+func (q *request) cgpDecorate(arn string, doc map[string]any) {
+	delete(doc, "profilingStatus")
+	if q.op.Kind != Read && q.op.Kind != List && q.op.Kind != Update {
+		return
 	}
-	next[member] = q.now().Format(time.RFC3339Nano)
-	group.Document["profilingStatus"] = next
-	return updateRow(tx, group)
+	var orchestrated, reported sql.NullString
+	err := q.e.store.db.QueryRowContext(q.ctx, "SELECT orchestrated,reported FROM aws_codeguru_agent_status WHERE group_arn=?", arn).Scan(&orchestrated, &reported)
+	if errors.Is(err, sql.ErrNoRows) {
+		return
+	}
+	if err != nil {
+		q.useErr = err
+		return
+	}
+	status := map[string]any{}
+	if orchestrated.Valid {
+		status["latestAgentOrchestratedAt"] = orchestrated.String
+	}
+	if reported.Valid {
+		status["latestAgentProfileReportedAt"] = reported.String
+	}
+	doc["profilingStatus"] = status
 }
 
 func cgpConfigureAgent(q *request) (map[string]any, error) {
@@ -340,7 +365,7 @@ func cgpConfigureAgent(q *request) (map[string]any, error) {
 				enabled = value
 			}
 		}
-		return q.cgpStatus(tx, group, "latestAgentOrchestratedAt")
+		return q.cgpStatus(tx, arn, "orchestrated")
 	})
 	if err != nil {
 		return nil, err
@@ -367,7 +392,7 @@ func cgpPostAgentProfile(q *request) (map[string]any, error) {
 	now := q.now()
 	bucket := now.Truncate(cgpFiveMinutes).UnixMilli()
 	return map[string]any{}, q.commit(func(tx *sql.Tx) error {
-		group, err := q.cgpGroup(tx, arn)
+		_, err := q.cgpGroup(tx, arn)
 		if err != nil {
 			return err
 		}
@@ -430,7 +455,7 @@ func cgpPostAgentProfile(q *request) (map[string]any, error) {
 		if used > cgpStoredBytes {
 			return invalid("The simulator's 64 MiB budget for stored CodeGuru Profiler aggregates is exhausted.")
 		}
-		return q.cgpStatus(tx, group, "latestAgentProfileReportedAt")
+		return q.cgpStatus(tx, arn, "reported")
 	})
 }
 
@@ -614,9 +639,11 @@ func cgpGetProfile(q *request) (map[string]any, error) {
 	return out, nil
 }
 
-func (q *request) cgpCursor(key []byte, offset int64) string {
+// cgpCursor names the start of the last profile time a page returned, so a
+// later page continues after it even when new aggregates appear meanwhile.
+func (q *request) cgpCursor(key []byte, last time.Time) string {
 	var position [8]byte
-	binary.BigEndian.PutUint64(position[:], uint64(offset))
+	binary.BigEndian.PutUint64(position[:], uint64(last.UnixMilli()))
 	mac := hmac.New(sha256.New, key)
 	mac.Write([]byte(q.region + "\x00" + q.principal + "\x00" + fingerprint(q.input, "maxResults", "nextToken")))
 	mac.Write(position[:])
@@ -660,31 +687,35 @@ func cgpListProfileTimes(q *request) (map[string]any, error) {
 			starts = append(starts, start)
 		}
 	}
-	if cgpString(q.input["orderBy"]) != "TimestampAscending" {
+	descending := cgpString(q.input["orderBy"]) != "TimestampAscending"
+	if descending {
 		slices.Reverse(starts)
 	}
-	offset := int64(0)
 	if token, ok := q.input["nextToken"].(string); ok {
 		raw, err := base64.RawURLEncoding.DecodeString(token)
 		if err != nil || len(raw) != 24 {
 			return nil, invalid("Invalid nextToken.")
 		}
-		offset = int64(binary.BigEndian.Uint64(raw[:8]))
-		if offset <= 0 || offset >= int64(len(starts)) || !hmac.Equal([]byte(token), []byte(q.cgpCursor(key, offset))) {
+		last := time.UnixMilli(int64(binary.BigEndian.Uint64(raw[:8]))).UTC()
+		if !hmac.Equal([]byte(token), []byte(q.cgpCursor(key, last))) {
 			return nil, invalid("Invalid nextToken.")
 		}
+		// Keep only the times after the last one returned, in the requested order.
+		starts = slices.DeleteFunc(starts, func(start time.Time) bool {
+			return descending && !start.Before(last) || !descending && !start.After(last)
+		})
 	}
-	end := int64(len(starts))
-	if n, ok := Number(q.input["maxResults"]); ok && offset+int64(n) < end {
-		end = offset + int64(n)
+	end := len(starts)
+	if n, ok := Number(q.input["maxResults"]); ok && int(n) < end {
+		end = int(n)
 	}
 	items := []any{}
-	for _, start := range starts[offset:end] {
+	for _, start := range starts[:end] {
 		items = append(items, map[string]any{"start": start.Format(time.RFC3339Nano)})
 	}
 	out := map[string]any{"profileTimes": items}
-	if end < int64(len(starts)) {
-		out["nextToken"] = q.cgpCursor(key, end)
+	if end < len(starts) {
+		out["nextToken"] = q.cgpCursor(key, starts[end-1])
 	}
 	return q.cgpOutput(out)
 }

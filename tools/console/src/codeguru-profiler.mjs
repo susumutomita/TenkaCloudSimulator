@@ -77,6 +77,34 @@ export function storePageToken(tokens, index, nextToken) {
   return out;
 }
 
+export const timesPageSize = 20;
+export const timesSpan = 7 * 24 * 3600 * 1000;
+
+/**
+ * The profile-time listing of one group and period. Its window is fixed when the group or period is
+ * chosen: every later page, Previous included, is requested with the same startTime and endTime,
+ * because the service binds a page token to the request that issued it.
+ */
+export function openListing(name, period, nowMs) {
+  const to = new Date(nowMs + 3600 * 1000);
+  return {name, period, from: new Date(to.getTime() - timesSpan), to, tokens: [undefined], index: 0};
+}
+
+/** Read page index of a listing; returns the listing with the page's token stored and the rows. */
+export async function readListingPage(call, listing, index, signal) {
+  const body = await call(timesPath(listing.name, listing.period, listing.from, listing.to, timesPageSize, listing.tokens[index]), signal);
+  return {listing: {...listing, tokens: storePageToken(listing.tokens, index, body.nextToken), index},
+    items: (body.profileTimes || []).map(item => ({start: item.start}))};
+}
+
+export function canPrevious(listing) {
+  return Boolean(listing) && listing.index > 0;
+}
+
+export function canNext(listing) {
+  return Boolean(listing) && Boolean(listing.tokens[listing.index + 1]);
+}
+
 /** The ISO 8601 wire timestamp of a profile time; the service sends ISO 8601 text. */
 export function timeText(value) {
   if (value === undefined || value === null || value === '') return '-';

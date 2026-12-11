@@ -39205,12 +39205,12 @@
       "format": "esm"
     },
     "src/codeguru-profiler.mjs": {
-      "bytes": 4982,
+      "bytes": 6234,
       "imports": [],
       "format": "esm"
     },
     "src/codeguru-profiler.jsx": {
-      "bytes": 10161,
+      "bytes": 10096,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -48804,10 +48804,10 @@
           "bytesInOutput": 1910
         },
         "src/codeguru-profiler.jsx": {
-          "bytesInOutput": 7087
+          "bytesInOutput": 6918
         },
         "src/codeguru-profiler.mjs": {
-          "bytesInOutput": 2042
+          "bytesInOutput": 2496
         },
         "src/apprunner-services.jsx": {
           "bytesInOutput": 6632
@@ -49221,7 +49221,7 @@
           "bytesInOutput": 10099
         }
       },
-      "bytes": 3921641
+      "bytes": 3921926
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

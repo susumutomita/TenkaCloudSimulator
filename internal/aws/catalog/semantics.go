@@ -2030,6 +2030,9 @@ func (q *request) responseDocument(res *Resource, r row, shapeName string) map[s
 	if q.b.spec.Model == "license-manager" && res.Kind == "licenseConfiguration" {
 		q.lmDecorate(r.ARN, doc)
 	}
+	if q.b.spec.Model == "codeguruprofiler" && res.Kind == "profilingGroup" {
+		q.cgpDecorate(r.ARN, doc)
+	}
 	// ApplicationTag identifies an application group. The supported plain and
 	// query groups expose their ordinary tags through the tag operations.
 	if q.b.spec.Model == "resource-groups" && shapeName == "Group" {
