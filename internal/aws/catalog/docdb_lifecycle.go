@@ -143,13 +143,16 @@ func docdbInstanceStatus(db querier, instance row, now time.Time) (string, error
 }
 
 // docdbView writes the evaluated status and the cluster members into a
-// response document of a tracked DocumentDB record.
+// response document of a tracked DocumentDB record. Only a Describe reads
+// other rows: a write answers after its commit, so its response reports the
+// record's own status, which its guards fixed, and lists no members.
 func (q *request) docdbView(res *Resource, r row, doc map[string]any) {
 	if !docdbTracked(r.Document) || q.op.Kind == Delete && q.op.Resource == res.Kind {
 		return
 	}
 	db := q.e.store.db
 	now := q.now()
+	describe := q.op.Kind == List
 	switch res.Kind {
 	case "dbCluster":
 		status, err := docdbStatus(r.Document, now)
@@ -158,6 +161,9 @@ func (q *request) docdbView(res *Resource, r row, doc map[string]any) {
 			return
 		}
 		doc["Status"] = status
+		if !describe {
+			return
+		}
 		members, err := docdbMembers(db, r.Region, r.Name)
 		if err != nil {
 			q.docdbErr = err
@@ -173,7 +179,10 @@ func (q *request) docdbView(res *Resource, r row, doc map[string]any) {
 		}
 		doc["DBClusterMembers"] = listed
 	case "dbInstance":
-		status, err := docdbInstanceStatus(db, r, now)
+		status, err := docdbStatus(r.Document, now)
+		if describe {
+			status, err = docdbInstanceStatus(db, r, now)
+		}
 		if err != nil {
 			q.docdbErr = err
 			return
@@ -547,6 +556,13 @@ func docdbDeleteCluster(q *request) (map[string]any, error) {
 	if err := q.authorize(arn); err != nil {
 		return nil, err
 	}
+	// The cluster is read once its own action is allowed. The transaction
+	// deletes it only if it is still this row: a cluster recreated under the
+	// same identifier meanwhile is not the one this request saw.
+	found, ok, err := q.docdbCluster(q.e.store.db, q.region, name)
+	if err != nil {
+		return nil, err
+	}
 	final, snapshots := q.input["FinalDBSnapshotIdentifier"].(string)
 	if snapshots {
 		target := q.docdbARN("dbClusterSnapshot", final)
@@ -558,10 +574,6 @@ func docdbDeleteCluster(q *request) (map[string]any, error) {
 				return nil, err
 			}
 		}
-	}
-	found, ok, err := q.docdbCluster(q.e.store.db, q.region, name)
-	if err != nil {
-		return nil, err
 	}
 	if !ok || !docdbTracked(found.Document) {
 		if snapshots {

@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"net/http/httptest"
 	"net/url"
@@ -423,10 +424,17 @@ func TestDocDBDamagedLifecycleIsReportedNotGuessed(t *testing.T) {
 	} {
 		inject(t, h.db, damage)
 		for _, r := range []queryReply{h.docdb("DescribeDBClusters"), h.docdb("DescribeDBInstances", "DBInstanceIdentifier", "docs-1"),
-			h.docdb("StopDBCluster", "DBClusterIdentifier", "docs"), h.docdb("ModifyDBInstance", "DBInstanceIdentifier", "docs-1", "PromotionTier", "1")} {
+			h.docdb("StopDBCluster", "DBClusterIdentifier", "docs"), h.docdb("ModifyDBInstance", "DBInstanceIdentifier", "docs-1", "PromotionTier", "1"),
+			h.docdb("ModifyDBCluster", "DBClusterIdentifier", "docs", "BackupRetentionPeriod", "2"),
+			h.docdb("CreateDBInstance", "DBInstanceIdentifier", "docs-2", "DBInstanceClass", "db.r6g.large", "Engine", "docdb", "DBClusterIdentifier", "docs")} {
 			expectFault(t, r, 500, "InternalFailure")
 		}
 		inject(t, h.db, `UPDATE aws_catalog_resources SET document=json_set(document,'$.SimulatorDocDBState','creating','$.SimulatorDocDBSince','2026-11-06T12:00:00Z') WHERE name='docs'`)
+	}
+	inject(t, h.db, `UPDATE aws_catalog_resources SET document=json_set(document,'$.SimulatorDocDBState','lost') WHERE name='docs-1'`)
+	expectFault(t, h.docdb("DescribeDBInstances", "DBInstanceIdentifier", "docs-1"), 500, "InternalFailure")
+	if h.rows("SELECT count(*) FROM aws_catalog_resources WHERE name='docs-2'") != 0 {
+		t.Fatal("an instance was added to a damaged cluster")
 	}
 	inject(t, h.db, `UPDATE aws_catalog_resources SET document=json_remove(document,'$.SimulatorDocDBSince') WHERE name='s1'`)
 	expectFault(t, h.docdb("DescribeDBClusterSnapshots"), 500, "InternalFailure")
@@ -475,4 +483,120 @@ func TestDocDBUnboundOperationsStayUnimplemented(t *testing.T) {
 		"CreateGlobalCluster", "CreateEventSubscription", "DescribePendingMaintenanceActions", "DescribeCertificates"} {
 		expectFault(t, h.docdb(action, "DBClusterIdentifier", "x"), 501, "UnknownOperationException")
 	}
+}
+
+func TestDocDBInstancesOfALegacyOrDeletedClusterKeepTheirOwnStatus(t *testing.T) {
+	h := newDocDBHarness(t)
+	// A docdb cluster as the previous release stored it: no lifecycle.
+	inject(t, h.db, `INSERT INTO aws_catalog_resources(service,region,kind,parent,id,name,arn,document,tags,seq,generation) VALUES('rds','us-east-1','dbCluster','','legacy','legacy','arn:aws:rds:us-east-1:000000000000:cluster:legacy','{"ClusterCreateTime":"2026-11-01T00:00:00Z","DBClusterArn":"arn:aws:rds:us-east-1:000000000000:cluster:legacy","DBClusterIdentifier":"legacy","Engine":"docdb","Status":"creating"}','{}',900,1)`)
+	h.docdb("CreateDBInstance", "DBInstanceIdentifier", "new-1", "DBInstanceClass", "db.r6g.large", "Engine", "docdb", "DBClusterIdentifier", "legacy").result(t, "CreateDBInstance")
+	h.now = h.now.Add(docdbTransition())
+	if h.instanceStatus("new-1") != "available" {
+		t.Fatal("an instance of a legacy cluster did not follow its own lifecycle")
+	}
+	// The legacy cluster keeps the earlier delete rules, which do not track instances.
+	h.docdb("DeleteDBCluster", "DBClusterIdentifier", "legacy", "SkipFinalSnapshot", "true").result(t, "DeleteDBCluster")
+	if h.instanceStatus("new-1") != "available" {
+		t.Fatal("an instance whose cluster is gone lost its status")
+	}
+	h.docdb("DeleteDBInstance", "DBInstanceIdentifier", "new-1").result(t, "DeleteDBInstance")
+}
+
+func TestDocDBSnapshotTagLimit(t *testing.T) {
+	h := newDocDBHarness(t)
+	h.docdbReady("docs")
+	pairs := []string{"DBClusterSnapshotIdentifier", "tagged", "DBClusterIdentifier", "docs"}
+	for i := 1; i <= maxTagsPerResource+1; i++ {
+		pairs = append(pairs, fmt.Sprintf("Tags.Tag.%d.Key", i), fmt.Sprintf("k%d", i), fmt.Sprintf("Tags.Tag.%d.Value", i), "v")
+	}
+	expectRefusal(t, h.docdb("CreateDBClusterSnapshot", pairs...), 400, "InvalidParameterValue", "at most 50 tags")
+	h.docdb("CreateDBClusterSnapshot", pairs[:len(pairs)-4]...).result(t, "CreateDBClusterSnapshot")
+}
+
+func TestDocDBDeleteRefusesAClusterRecreatedAfterItWasRead(t *testing.T) {
+	h := newDocDBHarness(t)
+	h.docdbReady("docs")
+	authorize := h.engine.cfg.Authorize
+	swapped := false
+	h.engine.cfg.Authorize = func(ctx context.Context, principal, action, resource string) (string, error) {
+		if action == "rds:CreateDBClusterSnapshot" && !swapped {
+			swapped = true
+			// Another request deletes the cluster and creates one under the same identifier.
+			inject(t, h.db, `UPDATE aws_catalog_resources SET seq=seq+1000 WHERE name='docs' AND kind='dbCluster'`)
+		}
+		return authorize(ctx, principal, action, resource)
+	}
+	expectFault(t, h.docdb("DeleteDBCluster", "DBClusterIdentifier", "docs", "FinalDBSnapshotIdentifier", "final"), 404, "DBClusterNotFoundFault")
+	if h.rows("SELECT count(*) FROM aws_catalog_resources WHERE name IN ('docs','final')") != 1 {
+		t.Fatal("the recreated cluster was deleted or a snapshot was stored")
+	}
+}
+
+func TestDocDBWritesAreAtomicUnderStorageFaults(t *testing.T) {
+	start := time.Date(2026, 11, 6, 12, 0, 0, 345_000_000, time.UTC)
+	for _, c := range []struct {
+		name   string
+		action string
+		pairs  []string
+	}{
+		{"snapshot", "CreateDBClusterSnapshot", []string{"DBClusterSnapshotIdentifier", "s1", "DBClusterIdentifier", "docs", "Tags.Tag.1.Key", "k", "Tags.Tag.1.Value", "v"}},
+		{"stop", "StopDBCluster", []string{"DBClusterIdentifier", "docs"}},
+		{"instance", "CreateDBInstance", []string{"DBInstanceIdentifier", "docs-2", "DBInstanceClass", "db.r6g.large", "Engine", "docdb", "DBClusterIdentifier", "docs"}},
+		{"modify", "ModifyDBCluster", []string{"DBClusterIdentifier", "docs", "BackupRetentionPeriod", "4"}},
+		{"describe", "DescribeDBClusters", nil},
+		{"other engine", "CreateDBInstance", []string{"DBInstanceIdentifier", "aurora-1", "DBInstanceClass", "db.r6g.large", "Engine", "aurora-mysql", "DBClusterIdentifier", "elsewhere"}},
+		{"describe instance", "DescribeDBInstances", []string{"DBInstanceIdentifier", "docs-1"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			setup := func(t *testing.T, db *sql.DB) func(context.Context) error {
+				h := &harness{t: t, db: db, policy: &policy{deny: map[string]bool{}}, now: start}
+				engine, err := New(db, Config{Regions: []string{"us-east-1"}, Account: "000000000000", DefaultPrincipal: "simulator-admin",
+					Authorize: h.policy.authorize, Now: func() time.Time { return h.now }}, []*Service{rds})
+				if err != nil {
+					t.Fatal(err)
+				}
+				h.engine = engine
+				h.docdbReady("docs", "docs-1")
+				return func(ctx context.Context) error {
+					form := url.Values{"Action": {c.action}, "Version": {"2014-10-31"}}
+					for i := 0; i+1 < len(c.pairs); i += 2 {
+						form.Add(c.pairs[i], c.pairs[i+1])
+					}
+					req := httptest.NewRequest("POST", "/", strings.NewReader(form.Encode())).WithContext(ctx)
+					req.Header.Set("Content-Type", "application/x-www-form-urlencoded; charset=utf-8")
+					sign(req, "rds", "us-east-1")
+					recorder := httptest.NewRecorder()
+					engine.ServeHTTP(recorder, req)
+					if recorder.Code != 200 {
+						return fmt.Errorf("status %d: %s", recorder.Code, recorder.Body.String())
+					}
+					return nil
+				}
+			}
+			sweepFaultsMode(t, faultAtomic, setup)
+		})
+	}
+	t.Run("delete with final snapshot", func(t *testing.T) {
+		sweepFaultsMode(t, faultAtomic, func(t *testing.T, db *sql.DB) func(context.Context) error {
+			h := &harness{t: t, db: db, policy: &policy{deny: map[string]bool{}}, now: start}
+			engine, err := New(db, Config{Regions: []string{"us-east-1"}, Account: "000000000000", DefaultPrincipal: "simulator-admin",
+				Authorize: h.policy.authorize, Now: func() time.Time { return h.now }}, []*Service{rds})
+			if err != nil {
+				t.Fatal(err)
+			}
+			h.engine = engine
+			h.docdbReady("docs")
+			return func(ctx context.Context) error {
+				req := httptest.NewRequest("POST", "/", strings.NewReader("Action=DeleteDBCluster&Version=2014-10-31&DBClusterIdentifier=docs&FinalDBSnapshotIdentifier=fin")).WithContext(ctx)
+				req.Header.Set("Content-Type", "application/x-www-form-urlencoded; charset=utf-8")
+				sign(req, "rds", "us-east-1")
+				recorder := httptest.NewRecorder()
+				engine.ServeHTTP(recorder, req)
+				if recorder.Code != 200 {
+					return fmt.Errorf("status %d: %s", recorder.Code, recorder.Body.String())
+				}
+				return nil
+			}
+		})
+	})
 }
