@@ -131,11 +131,13 @@ func TestAuditManagerInactiveIsIrreversibleAndReadOnly(t *testing.T) {
 	h.refused(before, h.am("PUT", "/assessments/"+assessment, map[string]any{"scope": map[string]any{}, "assessmentName": "renamed"}), 400, "ValidationException")
 	h.refused(before, h.importText(assessment, "Access", control, "after"), 400, "ValidationException")
 	expect(t, h.am("PUT", "/assessments/"+assessment+"/status", map[string]any{"status": "INACTIVE"}), 200, "")
-	// Evidence stays readable and a report can still be generated.
+	// Evidence stays readable, the report selection can change and a report
+	// can still be generated.
 	h.ok("PUT", "/assessments/"+assessment+"/associateToAssessmentReport", map[string]any{"evidenceFolderId": folder})
 	if report := h.ok("POST", "/assessments/"+assessment+"/reports", map[string]any{"name": "closing"}); amPath(report, "assessmentReport", "status") != "COMPLETE" {
 		t.Fatalf("report %v", report)
 	}
+	h.ok("PUT", "/assessments/"+assessment+"/disassociateFromAssessmentReport", map[string]any{"evidenceFolderId": folder})
 	if listed := h.ok("GET", "/assessments?status=INACTIVE", nil); len(amList(listed["assessmentMetadata"])) != 1 {
 		t.Fatalf("list %v", listed)
 	}

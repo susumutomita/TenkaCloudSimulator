@@ -177,9 +177,10 @@ func TestAuditManagerControlAndSettingsResources(t *testing.T) {
 	}
 }
 
-// The service authorization reference authorizes CreateControl,
-// CreateAssessmentFramework and CreateAssessment with TagResource as well:
-// it is checked only when the request carries tags.
+// The simulator authorizes CreateControl, CreateAssessmentFramework and
+// CreateAssessment with TagResource as well (the service authorization
+// reference names no dependent action for them): it is checked only when the
+// request carries tags.
 func TestAuditManagerTagsOnCreateNeedTagResource(t *testing.T) {
 	h := newAuditHarness(t)
 	control := h.control("MFA")

@@ -394,6 +394,52 @@ func TestAuditManagerRowsOfThePreviousReleaseStillWork(t *testing.T) {
 }
 
 // Every statement of a multi-row write can fail; a failed request leaves every table as it was.
+// TestAuditManagerReportStorageFailures sweeps the report operations that the
+// sweep above does not reach: the savepoint of a report the store refuses,
+// the record deletion and the record listing.
+func TestAuditManagerReportStorageFailures(t *testing.T) {
+	for name, c := range map[string]struct {
+		mode   faultMode
+		refuse bool
+		call   func(h *amHarness, assessment, report string) reply
+	}{
+		"CreateAssessmentReport refused by the store": {faultAtomic, true, func(h *amHarness, assessment, _ string) reply {
+			return h.am("POST", "/assessments/"+assessment+"/reports", map[string]any{"name": "again"})
+		}},
+		"DeleteAssessmentReport": {faultAtomic, false, func(h *amHarness, assessment, report string) reply {
+			return h.am("DELETE", "/assessments/"+assessment+"/reports/"+report, nil)
+		}},
+		"ListAssessmentReports": {faultReported, false, func(h *amHarness, _, _ string) reply { return h.am("GET", "/assessmentReports", nil) }},
+	} {
+		t.Run(name, func(t *testing.T) {
+			sweepFaultsMode(t, c.mode, func(t *testing.T, db *sql.DB) func(context.Context) error {
+				if _, err := newStore(db); err != nil {
+					t.Fatal(err)
+				}
+				h := newAuditHarnessOn(t, db)
+				inject(t, db, "INSERT INTO am_test_buckets VALUES('reports','us-east-1')")
+				control := h.control("MFA")
+				assessment := h.assessment("Q4", h.framework("Baseline", map[string][]string{"Access": {control}}))
+				expect(t, h.importText(assessment, "Access", control, "x"), 200, "")
+				folder := str(amPath(h.ok("GET", "/assessments/"+assessment+"/evidenceFolders", nil), "evidenceFolders", 0, "id"))
+				h.ok("PUT", "/assessments/"+assessment+"/associateToAssessmentReport", map[string]any{"evidenceFolderId": folder})
+				report := str(amPath(h.ok("POST", "/assessments/"+assessment+"/reports", map[string]any{"name": "r"}), "assessmentReport", "id"))
+				h.refuseAfterWrite = c.refuse
+				return func(context.Context) error {
+					r := c.call(h, assessment, report)
+					if r.status != 200 {
+						return errors.New(r.raw)
+					}
+					if c.refuse && amPath(r.body, "assessmentReport", "status") != "FAILED" {
+						t.Fatalf("a refused report was not FAILED: %s", r.raw)
+					}
+					return nil
+				}
+			})
+		})
+	}
+}
+
 func TestAuditManagerStorageFailuresAreAtomic(t *testing.T) {
 	type call struct {
 		method, path string
