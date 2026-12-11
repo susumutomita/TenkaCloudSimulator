@@ -101,6 +101,8 @@ import Cloud9Memberships from './cloud9-memberships.jsx';
 import RePostAccess from './repostspace-access.jsx';
 import {accessOperations as rePostAccessOperations} from './repostspace-access.mjs';
 import AppFabricDestinations from './appfabric-destinations.jsx';
+import TransferPrincipals from './transfer-principals.jsx';
+import {transferServer} from './transfer-principals.mjs';
 import {appFabricIngestion} from './appfabric-destinations.mjs';
 import LatticeAccess from './vpc-lattice.jsx';
 import {latticeTarget} from './vpc-lattice.mjs';
@@ -883,6 +885,8 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
       <RePostAccess key={region+'-'+detail.spaceId} spaceId={detail.spaceId} request={request} region={region} t={t} busy={busy} write={lockCustomReview}/>}
     {!loading&&page==='detail'&&latticeTarget(service,resource,detail,region)&&<LatticeAccess key={region+'|'+detail.arn}
       target={latticeTarget(service,resource,detail,region)} region={region} request={request} t={t}/>}
+    {!loading&&page==='detail'&&transferServer(service,resource,detail,region)&&<TransferPrincipals key={region+'|'+detail.ServerId}
+      server={transferServer(service,resource,detail,region)} region={region} request={request} t={t}/>}
     {!loading&&page==='detail'&&appFabricIngestion(service,resource,detail,region)&&<AppFabricDestinations key={region+'|'+detail.arn}
       ingestion={appFabricIngestion(service,resource,detail,region)} region={region} request={request} t={t}/>}
     {!loading&&page==='detail'&&fraudDetector(service,resource,detail,region)&&<FraudDetectorLogic key={region+'|'+detail.arn}

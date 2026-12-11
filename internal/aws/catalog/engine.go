@@ -1127,6 +1127,11 @@ func (b *binding) denial(op *Op) (string, int) {
 			status = shape.Error.HTTPStatus
 		}
 	}
+	// The Transfer Family API reference gives HTTP 400 to AccessDeniedException on
+	// the operations that model it; the others use the common error type, 403.
+	if b.transferDeniedAsBadRequest(name) {
+		code, status = "AccessDeniedException", http.StatusBadRequest
+	}
 	if b.usesModeledForbidden(name) {
 		code, status = "ForbiddenException", http.StatusForbidden
 	}
@@ -1140,6 +1145,11 @@ func (b *binding) denial(op *Op) (string, int) {
 // gives the named operation's modeled client exceptions HTTP 400.
 func (b *binding) liveAnalyticsBadRequest(name string) bool {
 	return b.spec.Model == "timestream-query" || b.spec.Model == "timestream-write" && (name == "WriteRecords" || name == "DescribeEndpoints")
+}
+
+func (b *binding) transferDeniedAsBadRequest(name string) bool {
+	official := b.model.Operations[name]
+	return b.spec.Model == "transfer" && official != nil && slices.Contains(official.Errors, "AccessDeniedException")
 }
 
 // fail maps a typed failure onto the operation's modeled exception. A nil
