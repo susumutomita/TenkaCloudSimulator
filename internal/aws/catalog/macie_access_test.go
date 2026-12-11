@@ -201,12 +201,13 @@ func TestMacieIdentifiersOfThePreviousReleaseStillLoadAndAreCheckedWhenUsed(t *t
 	previous("11111111-1111-4111-8111-111111111111", "old capture", `(EMP)-\d`)
 	previous("22222222-2222-4222-8222-222222222222", "old lookahead", `EMP(?=-)`)
 	previous("33333333-3333-4333-8333-333333333333", "old plain", `TEST-\d`)
+	previous("44444444-4444-4444-8444-444444444444", "old large", `[a-z]{0,600}X`)
 	restarted := macieLabOn(t, l.db, l.now)
 	for _, id := range []string{"11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222", "33333333-3333-4333-8333-333333333333"} {
 		expect(t, restarted.call("GET", "/custom-data-identifiers/"+id, nil), 200, "")
 	}
 	before := restarted.macieState()
-	for id, fragment := range map[string]string{"11111111-1111-4111-8111-111111111111": "capturing group", "22222222-2222-4222-8222-222222222222": "RE2"} {
+	for id, fragment := range map[string]string{"11111111-1111-4111-8111-111111111111": "capturing group", "22222222-2222-4222-8222-222222222222": "RE2", "44444444-4444-4444-8444-444444444444": "more than 1000"} {
 		r := restarted.call("POST", "/jobs", macieJobInput("old-"+id, []string{"33333333-3333-4333-8333-333333333333", id}, "b"))
 		if r.status != 400 || r.code() != "ValidationException" || !strings.Contains(r.raw, id+" cannot be used by a job") || !strings.Contains(r.raw, fragment) {
 			t.Fatalf("%s: %d %s", id, r.status, r.raw)

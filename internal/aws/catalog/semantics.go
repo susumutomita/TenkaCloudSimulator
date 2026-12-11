@@ -1147,6 +1147,16 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 	}
 	token, _ := q.input[tokenMember].(string)
 	request := fingerprint(q.input, tokenMember)
+	var macieJobPlan *maciePlan
+	if r.Service == "macie2" && r.Kind == "classificationJob" {
+		// The analysis runs before, and outside, the write transaction.
+		if macieJobPlan, err = q.macieAnalyze(&r, token); err != nil {
+			return nil, err
+		}
+		if q.e.macieAnalyzed != nil {
+			q.e.macieAnalyzed()
+		}
+	}
 	tx, err := q.beginMutation()
 	if err != nil {
 		return nil, err
@@ -1206,7 +1216,7 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 	}
 	q.curDocument(r)
 	if r.Service == "macie2" && r.Kind == "classificationJob" {
-		if err := q.macieRunJob(tx, &r); err != nil {
+		if err := q.macieCommitJob(tx, &r, macieJobPlan); err != nil {
 			return nil, err
 		}
 	}

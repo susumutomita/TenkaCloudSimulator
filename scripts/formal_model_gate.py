@@ -9847,6 +9847,7 @@ BASE_INVARIANTS['MacieClassificationJob'] = {
     'PruneOnlyExpired',
 }
 REQUIRED_MUTANTS['MacieClassificationJob'] = {
+    'CommitStaleAnalysis',
     'AdvanceClockPastItsBound',
     'StoreFindingsWithoutTheirJob',
     'AnalyzeUnclassifiableObject',
@@ -9863,6 +9864,7 @@ REQUIRED_MUTANTS['MacieClassificationJob'] = {
     'KeepExpiredFindings',
 }
 REQUIRED_SOURCE_SCOPES['MacieClassificationJob'] = {
+    'internal/aws/catalog/macie_cost_test.go',
     'internal/aws/catalog/macie_jobs.go',
     'internal/aws/catalog/macie_findings.go',
     'internal/aws/catalog/macie_match.go',

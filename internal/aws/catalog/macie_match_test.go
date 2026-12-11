@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -71,14 +72,19 @@ func TestMacieRegexRefusesWhatMacieOrRE2DoNotSupport(t *testing.T) {
 		`[`:              "RE2",
 		`\d{1,1001}`:     "RE2",
 		`(?:a{1000}){3}`: "RE2",
+		// A program over 1,000 instructions is refused: this one has 1,003.
+		`a{1000}`: "1000",
+		// The review's expression: thirty-nine bounded repeats of a thousand.
+		strings.Repeat(`[a-z]{0,1000}`, 39) + `X`: "more than 1000",
+		`(?:[a-z]{0,100}){5}X`:                    "more than 1000",
 	} {
-		_, err := macieRegex(expression)
+		_, _, err := macieRegex(expression)
 		if err == nil || !strings.Contains(err.Error(), fragment) {
 			t.Errorf("%s: %v, want a refusal naming %s", expression, err, fragment)
 		}
 	}
-	for _, expression := range []string{`(?:ab)+`, `(?i)x`, `[A-Z]{2}-\d{4,}`, `\bword\b`} {
-		if _, err := macieRegex(expression); err != nil {
+	for _, expression := range []string{`(?:ab)+`, `(?i)x`, `[A-Z]{2}-\d{4,}`, `\bword\b`, `a{997}`, `\d{100,}`} {
+		if _, _, err := macieRegex(expression); err != nil {
 			t.Errorf("%s: %v", expression, err)
 		}
 	}
@@ -104,7 +110,7 @@ func TestMacieSeverityFollowsTheHighestReachedThreshold(t *testing.T) {
 	}
 	// A stored threshold of zero cannot make a finding out of no occurrence.
 	zero := macieTestCriteria(t, map[string]any{"regex": "a", "severityLevels": []any{level(int64(0), "HIGH")}})
-	if result, _ := macieClassify("bbb", []*macieCriteria{zero}); result != nil {
+	if result, _, _ := macieClassify(context.Background(), "bbb", []*macieCriteria{zero}); result != nil {
 		t.Error("a finding without an occurrence")
 	}
 }
@@ -116,7 +122,7 @@ func TestMacieClassifyLocatesAtMostFifteenOccurrencesPerFinding(t *testing.T) {
 	letters.name = "letters"
 	absent := macieTestCriteria(t, map[string]any{"regex": `#`})
 	text := strings.Repeat("1", 14) + "\n" + "ab\ncd"
-	result, severity := macieClassify(text, []*macieCriteria{digits, absent, letters})
+	result, severity, _ := macieClassify(context.Background(), text, []*macieCriteria{digits, absent, letters})
 	if severity != 3 || result["additionalOccurrences"] != true || at(result, "customDataIdentifiers.totalCount") != int64(18) {
 		t.Fatalf("%v severity %d", result, severity)
 	}
@@ -129,11 +135,11 @@ func TestMacieClassifyLocatesAtMostFifteenOccurrencesPerFinding(t *testing.T) {
 		t.Fatalf("locations %d and %v", len(first), second)
 	}
 	// An identifier with occurrences but no location left reports its count without occurrences.
-	result, _ = macieClassify(strings.Repeat("1", 15)+"a", []*macieCriteria{digits, letters})
+	result, _, _ = macieClassify(context.Background(), strings.Repeat("1", 15)+"a", []*macieCriteria{digits, letters})
 	if _, has := at(result, "customDataIdentifiers.detections.1").(map[string]any)["occurrences"]; has || result["additionalOccurrences"] != true {
 		t.Fatalf("sixteenth location %v", result)
 	}
-	if result, _ := macieClassify(strings.Repeat("1", 15), []*macieCriteria{digits}); result["additionalOccurrences"] != false || len(at(result, "customDataIdentifiers.detections.0.occurrences.lineRanges").([]any)) != 15 {
+	if result, _, _ := macieClassify(context.Background(), strings.Repeat("1", 15), []*macieCriteria{digits}); result["additionalOccurrences"] != false || len(at(result, "customDataIdentifiers.detections.0.occurrences.lineRanges").([]any)) != 15 {
 		t.Fatalf("fifteen locations %v", result)
 	}
 }
@@ -161,12 +167,13 @@ func TestMacieClassifiableObjectsAreUnstructuredTextByExtension(t *testing.T) {
 	for key, want := range map[string]bool{
 		"a.txt": true, "dir/b.html": true, "c.htm": true, "d.xml": true, "e.yaml": true, "f.yml": true, "dir.txt/g.yml": true,
 		"h.csv": false, "i.json": false, "j.jsonl": false, "k.tsv": false, "l.pdf": false, "m": false, "txt": false, "n.TXT": false, "dir.txt/o": false, "p.txt.gz": false,
+		"dir.txt/": false, ".txt": false, "dir/.yml": false, "a.b.txt/": false, "": false,
 	} {
 		if macieClassifiable(key) != want {
 			t.Errorf("%s classifiable = %v", key, !want)
 		}
 	}
-	if macieExtension("a/b.tar.gz") != "gz" || macieExtension("a.b/c") != "" || macieExtension(".hidden") != "hidden" {
+	if macieExtension("a/b.tar.gz") != "gz" || macieExtension("a.b/c") != "" || macieExtension(".hidden") != "" || macieExtension("x.hidden.txt") != "txt" || macieExtension("a.") != "" {
 		t.Error("extension")
 	}
 }

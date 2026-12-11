@@ -105,11 +105,14 @@ type binding struct {
 
 // Engine serves every reviewed catalog service from one provider database.
 type Engine struct {
-	cfg       Config
-	store     *store
-	bindings  []*binding
-	byTarget  map[string]*binding
-	bySigning map[string][]*binding
+	// macieAnalyzed, when set by a test, runs between the analysis of a Macie
+	// classification job and the transaction that stores it.
+	macieAnalyzed func()
+	cfg           Config
+	store         *store
+	bindings      []*binding
+	byTarget      map[string]*binding
+	bySigning     map[string][]*binding
 	// byQuery maps the signing name of each Query protocol service.
 	byQuery          map[string]*binding
 	quotaHistoryKey  [32]byte

@@ -1,9 +1,10 @@
 package catalog
 
 import (
+	"context"
 	"encoding/json"
-	"path"
 	"regexp"
+	"regexp/syntax"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -23,9 +24,16 @@ const macieLocations = 15
 // column and record rules to those four, which this simulator does not have.
 var macieTextExtensions = map[string]bool{"htm": true, "html": true, "txt": true, "xml": true, "yaml": true, "yml": true}
 
-// macieExtension is the file name extension of a key without its dot, or "".
+// macieExtension is the file name extension of a key without its dot: what
+// follows the last dot of the last path segment. A key that ends in a slash
+// and a name that is nothing but an extension, such as .txt, have none.
 func macieExtension(key string) string {
-	return strings.TrimPrefix(path.Ext(path.Base(key)), ".")
+	name := key[strings.LastIndexByte(key, '/')+1:]
+	dot := strings.LastIndexByte(name, '.')
+	if dot <= 0 {
+		return ""
+	}
+	return name[dot+1:]
 }
 
 func macieClassifiable(key string) bool { return macieTextExtensions[macieExtension(key)] }
@@ -34,15 +42,30 @@ func macieClassifiable(key string) bool { return macieTextExtensions[macieExtens
 // engine. The user guide lists backreferences, capturing groups and
 // look-around among the constructs Macie does not support; RE2 has no
 // backreferences or look-around, and capturing groups are refused here.
-func macieRegex(expression string) (*regexp.Regexp, error) {
+func macieRegex(expression string) (*regexp.Regexp, int, error) {
 	compiled, err := regexp.Compile(expression)
 	if err != nil {
-		return nil, invalid("The regex is not supported by the simulator's RE2 engine: %s.", err)
+		return nil, 0, invalid("The regex is not supported by the simulator's RE2 engine: %s.", err)
 	}
 	if compiled.NumSubexp() > 0 {
-		return nil, invalid("The regex has a capturing group, which Macie does not support; use a non-capturing group (?:...).")
+		return nil, 0, invalid("The regex has a capturing group, which Macie does not support; use a non-capturing group (?:...).")
 	}
-	return compiled, nil
+	// The matching time of an expression grows with its compiled size. Macie
+	// limits bounded repeats for the same reason; its exact limits are not
+	// published, so the simulator bounds the compiled program instead.
+	instructions := macieInstructions(expression)
+	if instructions > macieProgram {
+		return nil, 0, invalid("The regex is too large for the simulator: it compiles to %d instructions, more than %d. Use smaller bounded repeats.", instructions, macieProgram)
+	}
+	return compiled, instructions, nil
+}
+
+// macieInstructions is the size of the program Go compiles for an expression
+// that regexp.Compile accepted.
+func macieInstructions(expression string) int {
+	tree, _ := syntax.Parse(expression, syntax.Perl)
+	program, _ := syntax.Compile(tree.Simplify())
+	return len(program.Inst)
 }
 
 type macieLevel struct {
@@ -54,6 +77,7 @@ type macieLevel struct {
 type macieCriteria struct {
 	id, arn, name string
 	expression    *regexp.Regexp
+	instructions  int
 	keywords      []string // lower case
 	ignore        []string
 	distance      int
@@ -66,11 +90,11 @@ var macieSeverities = map[int64]string{1: "Low", 2: "Medium", 3: "High"}
 // macieCriteriaFrom reads detection criteria from a request or a stored
 // custom data identifier. A missing distance is the documented default of 50.
 func macieCriteriaFrom(document map[string]any) (*macieCriteria, error) {
-	expression, err := macieRegex(gitString(document["regex"]))
+	expression, instructions, err := macieRegex(gitString(document["regex"]))
 	if err != nil {
 		return nil, err
 	}
-	c := &macieCriteria{expression: expression, distance: 50}
+	c := &macieCriteria{expression: expression, instructions: instructions, distance: 50}
 	if distance, ok := Number(document["maximumMatchDistance"]); ok {
 		c.distance = int(distance)
 	}
@@ -218,10 +242,14 @@ type macieDetection struct {
 // with its severity score, or nil when no identifier reaches its lowest
 // occurrences threshold. The finding reports at most 15 locations in all,
 // taken in the order the job lists its identifiers.
-func macieClassify(text string, identifiers []*macieCriteria) (map[string]any, int64) {
+func macieClassify(ctx context.Context, text string, identifiers []*macieCriteria) (map[string]any, int64, error) {
 	var detections []macieDetection
 	var severity int64
 	for _, identifier := range identifiers {
+		// A cancelled request stops before the next expression runs.
+		if err := ctx.Err(); err != nil {
+			return nil, 0, err
+		}
 		matches := identifier.occurrences(text)
 		if score := identifier.severity(len(matches)); score > 0 && len(matches) > 0 {
 			detections = append(detections, macieDetection{identifier, matches})
@@ -229,7 +257,7 @@ func macieClassify(text string, identifiers []*macieCriteria) (map[string]any, i
 		}
 	}
 	if len(detections) == 0 {
-		return nil, 0
+		return nil, 0, nil
 	}
 	var total, located int64
 	items := make([]any, 0, len(detections))
@@ -254,7 +282,7 @@ func macieClassify(text string, identifiers []*macieCriteria) (map[string]any, i
 		"customDataIdentifiers": map[string]any{"detections": items, "totalCount": total},
 		"sizeClassified":        int64(len(text)),
 		"status":                map[string]any{"code": "COMPLETE"},
-	}, severity
+	}, severity, nil
 }
 
 // macieTest answers TestCustomDataIdentifier with the same matcher the jobs use.

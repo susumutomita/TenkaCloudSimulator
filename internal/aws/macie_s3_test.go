@@ -121,3 +121,24 @@ func TestMacieObjectsReportDamagedTimesInsteadOfInventingThem(t *testing.T) {
 		t.Fatal("damaged bucket time was accepted")
 	}
 }
+
+func TestMacieObjectsReportStorageFailures(t *testing.T) {
+	db, store := s3TestState(t)
+	if _, err := store.Put("versions-test", "a.txt", "text/plain", []byte("a"), "", ""); err != nil {
+		t.Fatal(err)
+	}
+	source := LocalMacieObjects()
+	tx, err := db.Database().BeginTx(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	cancelled, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := source.Buckets(cancelled, tx, "us-east-1"); err == nil {
+		t.Fatal("a failed bucket query returned buckets")
+	}
+	if _, err := source.Objects(cancelled, tx, "us-east-1", "versions-test"); err == nil || errors.Is(err, sql.ErrNoRows) {
+		t.Fatalf("a failed object query reads as a missing bucket: %v", err)
+	}
+}

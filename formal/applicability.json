@@ -18,14 +18,14 @@
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "85598e497a5febe2d31adbb5d99c4bf9871dbf460480fb8a39e643cf0c084bcc",
+      "sha256": "d025a30a5468f1a2231da7286aaa36a12cc76c0c54510457b0acaeba934c9d76",
       "disposition": "documentation",
       "reason": "Regenerated service table: the Amazon Macie row lists the new operations and bounds.",
       "models": []
     },
     {
       "path": "docs/aws-macie.md",
-      "sha256": "7125cf430ce4442464818b3c40d0b2230689a36f32a29108e2bf1b6ee842a48e",
+      "sha256": "a9dedfed3253d7e32b7a9867ad658ceb1fc7a2b5485a39ee7defe1eff4affbfe",
       "disposition": "documentation",
       "reason": "New page: Amazon Macie operations, IAM actions, job rules, detection, findings, limits and evidence.",
       "models": []
@@ -55,13 +55,13 @@
             "RetentionOnRead",
             "PruneOnlyExpired"
           ],
-          "limits": "The finite model checks that a job and its findings commit together or not at all, that findings report only classifiable objects that reach the threshold, client-token replay, completion at creation, retention measured on read and pruning of expired findings only. It abstracts the regular expression matcher, keywords, severity, several identifiers and buckets, Regions, the HTTP wire, SQLite and the console; it is not a proof of the Go code."
+          "limits": "The finite model checks that a job and its findings commit together or not at all, that an analysis whose objects or identifiers changed before the commit stores nothing, that findings report only classifiable objects that reach the threshold, client-token replay, completion at creation, retention measured on read and pruning of expired findings only. It abstracts the regular expression matcher, keywords, severity, several identifiers and buckets, Regions, the HTTP wire, SQLite and the console; it is not a proof of the Go code."
         }
       ]
     },
     {
       "path": "formal/MacieClassificationJob.tla",
-      "sha256": "c3d1432578917017d377ed6f6b712b1b52102ca7bc1254d9da9a78a98ab643cf",
+      "sha256": "5cf62c9a8ac94ef385ab1b1c8445824829fe54b9caa33a92513da2db78c6da47",
       "disposition": "modeled",
       "reason": "Implements, tests or specifies the Amazon Macie classification job checked by MacieClassificationJob: a job and its findings commit together or not at all, findings report only classifiable objects that reach the threshold, a client token runs once, a job is COMPLETE at creation, and retention is measured on read.",
       "models": [
@@ -77,20 +77,20 @@
             "RetentionOnRead",
             "PruneOnlyExpired"
           ],
-          "limits": "The finite model checks that a job and its findings commit together or not at all, that findings report only classifiable objects that reach the threshold, client-token replay, completion at creation, retention measured on read and pruning of expired findings only. It abstracts the regular expression matcher, keywords, severity, several identifiers and buckets, Regions, the HTTP wire, SQLite and the console; it is not a proof of the Go code."
+          "limits": "The finite model checks that a job and its findings commit together or not at all, that an analysis whose objects or identifiers changed before the commit stores nothing, that findings report only classifiable objects that reach the threshold, client-token replay, completion at creation, retention measured on read and pruning of expired findings only. It abstracts the regular expression matcher, keywords, severity, several identifiers and buckets, Regions, the HTTP wire, SQLite and the console; it is not a proof of the Go code."
         }
       ]
     },
     {
       "path": "formal/models.json",
-      "sha256": "ce2e46c8af0bedc4d12ff228e711366a73deda059f6077b06bdeb6e898bfa95b",
+      "sha256": "d34c06e7b2170aee2d7faeed137ae3efc006178671b392bb2da3a4bf3ff46c10",
       "disposition": "formal-infrastructure",
       "reason": "Registers the MacieClassificationJob model with its properties, limits, source scope and mutants.",
       "models": []
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "d6e87ce3bbdfdf49358722f3ec5a22544ab1668f6d51e0e0f307feb2222d0a3c",
+      "sha256": "4a9843f83949347b0a538b75ae1b8098fafd004ec83d77f85ca462678a172233",
       "disposition": "modeled",
       "reason": "Adds the Macie object source to the engine configuration and creates the findings table when the Macie service is bound; no other service changes. The bound models list this shared file in their scope; the transitions of the models of other services are unchanged.",
       "models": [
@@ -999,13 +999,13 @@
             "RetentionOnRead",
             "PruneOnlyExpired"
           ],
-          "limits": "The finite model checks that a job and its findings commit together or not at all, that findings report only classifiable objects that reach the threshold, client-token replay, completion at creation, retention measured on read and pruning of expired findings only. It abstracts the regular expression matcher, keywords, severity, several identifiers and buckets, Regions, the HTTP wire, SQLite and the console; it is not a proof of the Go code."
+          "limits": "The finite model checks that a job and its findings commit together or not at all, that an analysis whose objects or identifiers changed before the commit stores nothing, that findings report only classifiable objects that reach the threshold, client-token replay, completion at creation, retention measured on read and pruning of expired findings only. It abstracts the regular expression matcher, keywords, severity, several identifiers and buckets, Regions, the HTTP wire, SQLite and the console; it is not a proof of the Go code."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/macie_access_test.go",
-      "sha256": "d7ee640862e1c11dcc1e0011e5cc3c5487a2f49954f9c84e4fd1d8f853439ac2",
+      "sha256": "f99c2964a3470edd660fb58c450edc971f5d4ffd83ff8246aaf411c43384d2a5",
       "disposition": "modeled",
       "reason": "Implements, tests or specifies the Amazon Macie classification job checked by MacieClassificationJob: a job and its findings commit together or not at all, findings report only classifiable objects that reach the threshold, a client token runs once, a job is COMPLETE at creation, and retention is measured on read.",
       "models": [
@@ -1021,13 +1021,13 @@
             "RetentionOnRead",
             "PruneOnlyExpired"
           ],
-          "limits": "The finite model checks that a job and its findings commit together or not at all, that findings report only classifiable objects that reach the threshold, client-token replay, completion at creation, retention measured on read and pruning of expired findings only. It abstracts the regular expression matcher, keywords, severity, several identifiers and buckets, Regions, the HTTP wire, SQLite and the console; it is not a proof of the Go code."
+          "limits": "The finite model checks that a job and its findings commit together or not at all, that an analysis whose objects or identifiers changed before the commit stores nothing, that findings report only classifiable objects that reach the threshold, client-token replay, completion at creation, retention measured on read and pruning of expired findings only. It abstracts the regular expression matcher, keywords, severity, several identifiers and buckets, Regions, the HTTP wire, SQLite and the console; it is not a proof of the Go code."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/macie_boundaries_test.go",
-      "sha256": "d71bad5711b075db53aa84f33950fdaeeb456ca51b156ae7a657d74b30fcf95e",
+      "sha256": "ac8524c425215e31f5656d6d95a45de238fb3407ac526010dfc04c23d78c26bb",
       "disposition": "modeled",
       "reason": "Implements, tests or specifies the Amazon Macie classification job checked by MacieClassificationJob: a job and its findings commit together or not at all, findings report only classifiable objects that reach the threshold, a client token runs once, a job is COMPLETE at creation, and retention is measured on read.",
       "models": [
@@ -1043,7 +1043,29 @@
             "RetentionOnRead",
             "PruneOnlyExpired"
           ],
-          "limits": "The finite model checks that a job and its findings commit together or not at all, that findings report only classifiable objects that reach the threshold, client-token replay, completion at creation, retention measured on read and pruning of expired findings only. It abstracts the regular expression matcher, keywords, severity, several identifiers and buckets, Regions, the HTTP wire, SQLite and the console; it is not a proof of the Go code."
+          "limits": "The finite model checks that a job and its findings commit together or not at all, that an analysis whose objects or identifiers changed before the commit stores nothing, that findings report only classifiable objects that reach the threshold, client-token replay, completion at creation, retention measured on read and pruning of expired findings only. It abstracts the regular expression matcher, keywords, severity, several identifiers and buckets, Regions, the HTTP wire, SQLite and the console; it is not a proof of the Go code."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/macie_cost_test.go",
+      "sha256": "6ac84e285bea8ee5ccc87747c98d669240be69a1eca7c46a026622b2c4586cc9",
+      "disposition": "modeled",
+      "reason": "Implements, tests or specifies the Amazon Macie classification job checked by MacieClassificationJob: a job and its findings commit together or not at all, findings report only classifiable objects that reach the threshold, a client token runs once, a job is COMPLETE at creation, and retention is measured on read.",
+      "models": [
+        {
+          "id": "MacieClassificationJob",
+          "properties": [
+            "TypeOK",
+            "FindingsHaveJobs",
+            "OnlyDetected",
+            "RefusedWriteFrame",
+            "CompleteAtCreation",
+            "TokenRunsOnce",
+            "RetentionOnRead",
+            "PruneOnlyExpired"
+          ],
+          "limits": "The finite model checks that a job and its findings commit together or not at all, that an analysis whose objects or identifiers changed before the commit stores nothing, that findings report only classifiable objects that reach the threshold, client-token replay, completion at creation, retention measured on read and pruning of expired findings only. It abstracts the regular expression matcher, keywords, severity, several identifiers and buckets, Regions, the HTTP wire, SQLite and the console; it is not a proof of the Go code."
         }
       ]
     },
@@ -1065,13 +1087,13 @@
             "RetentionOnRead",
             "PruneOnlyExpired"
           ],
-          "limits": "The finite model checks that a job and its findings commit together or not at all, that findings report only classifiable objects that reach the threshold, client-token replay, completion at creation, retention measured on read and pruning of expired findings only. It abstracts the regular expression matcher, keywords, severity, several identifiers and buckets, Regions, the HTTP wire, SQLite and the console; it is not a proof of the Go code."
+          "limits": "The finite model checks that a job and its findings commit together or not at all, that an analysis whose objects or identifiers changed before the commit stores nothing, that findings report only classifiable objects that reach the threshold, client-token replay, completion at creation, retention measured on read and pruning of expired findings only. It abstracts the regular expression matcher, keywords, severity, several identifiers and buckets, Regions, the HTTP wire, SQLite and the console; it is not a proof of the Go code."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/macie_jobs.go",
-      "sha256": "8a96e6bbcc278e6958e7ab42ae03c410585972eb7f425f014a9cf36b5d327b9b",
+      "sha256": "265186f2cf4983bc1bc5c1f6be9acec82ce8598332229537b1ac724208e5b2c7",
       "disposition": "modeled",
       "reason": "Implements, tests or specifies the Amazon Macie classification job checked by MacieClassificationJob: a job and its findings commit together or not at all, findings report only classifiable objects that reach the threshold, a client token runs once, a job is COMPLETE at creation, and retention is measured on read.",
       "models": [
@@ -1087,7 +1109,7 @@
             "RetentionOnRead",
             "PruneOnlyExpired"
           ],
-          "limits": "The finite model checks that a job and its findings commit together or not at all, that findings report only classifiable objects that reach the threshold, client-token replay, completion at creation, retention measured on read and pruning of expired findings only. It abstracts the regular expression matcher, keywords, severity, several identifiers and buckets, Regions, the HTTP wire, SQLite and the console; it is not a proof of the Go code."
+          "limits": "The finite model checks that a job and its findings commit together or not at all, that an analysis whose objects or identifiers changed before the commit stores nothing, that findings report only classifiable objects that reach the threshold, client-token replay, completion at creation, retention measured on read and pruning of expired findings only. It abstracts the regular expression matcher, keywords, severity, several identifiers and buckets, Regions, the HTTP wire, SQLite and the console; it is not a proof of the Go code."
         }
       ]
     },
@@ -1109,7 +1131,7 @@
             "RetentionOnRead",
             "PruneOnlyExpired"
           ],
-          "limits": "The finite model checks that a job and its findings commit together or not at all, that findings report only classifiable objects that reach the threshold, client-token replay, completion at creation, retention measured on read and pruning of expired findings only. It abstracts the regular expression matcher, keywords, severity, several identifiers and buckets, Regions, the HTTP wire, SQLite and the console; it is not a proof of the Go code."
+          "limits": "The finite model checks that a job and its findings commit together or not at all, that an analysis whose objects or identifiers changed before the commit stores nothing, that findings report only classifiable objects that reach the threshold, client-token replay, completion at creation, retention measured on read and pruning of expired findings only. It abstracts the regular expression matcher, keywords, severity, several identifiers and buckets, Regions, the HTTP wire, SQLite and the console; it is not a proof of the Go code."
         }
       ]
     },
@@ -1131,7 +1153,7 @@
             "RetentionOnRead",
             "PruneOnlyExpired"
           ],
-          "limits": "The finite model checks that a job and its findings commit together or not at all, that findings report only classifiable objects that reach the threshold, client-token replay, completion at creation, retention measured on read and pruning of expired findings only. It abstracts the regular expression matcher, keywords, severity, several identifiers and buckets, Regions, the HTTP wire, SQLite and the console; it is not a proof of the Go code."
+          "limits": "The finite model checks that a job and its findings commit together or not at all, that an analysis whose objects or identifiers changed before the commit stores nothing, that findings report only classifiable objects that reach the threshold, client-token replay, completion at creation, retention measured on read and pruning of expired findings only. It abstracts the regular expression matcher, keywords, severity, several identifiers and buckets, Regions, the HTTP wire, SQLite and the console; it is not a proof of the Go code."
         }
       ]
     },
@@ -1153,13 +1175,13 @@
             "RetentionOnRead",
             "PruneOnlyExpired"
           ],
-          "limits": "The finite model checks that a job and its findings commit together or not at all, that findings report only classifiable objects that reach the threshold, client-token replay, completion at creation, retention measured on read and pruning of expired findings only. It abstracts the regular expression matcher, keywords, severity, several identifiers and buckets, Regions, the HTTP wire, SQLite and the console; it is not a proof of the Go code."
+          "limits": "The finite model checks that a job and its findings commit together or not at all, that an analysis whose objects or identifiers changed before the commit stores nothing, that findings report only classifiable objects that reach the threshold, client-token replay, completion at creation, retention measured on read and pruning of expired findings only. It abstracts the regular expression matcher, keywords, severity, several identifiers and buckets, Regions, the HTTP wire, SQLite and the console; it is not a proof of the Go code."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/macie_match.go",
-      "sha256": "9bc6d9a2333d88f36c489bd739cf155a957713004b0d00136d078403f677fb39",
+      "sha256": "e9b8e56ee64968c31a638a2cc7f8146a264882b22fbfd6f410e40feffb6f33ff",
       "disposition": "modeled",
       "reason": "Implements, tests or specifies the Amazon Macie classification job checked by MacieClassificationJob: a job and its findings commit together or not at all, findings report only classifiable objects that reach the threshold, a client token runs once, a job is COMPLETE at creation, and retention is measured on read.",
       "models": [
@@ -1175,13 +1197,13 @@
             "RetentionOnRead",
             "PruneOnlyExpired"
           ],
-          "limits": "The finite model checks that a job and its findings commit together or not at all, that findings report only classifiable objects that reach the threshold, client-token replay, completion at creation, retention measured on read and pruning of expired findings only. It abstracts the regular expression matcher, keywords, severity, several identifiers and buckets, Regions, the HTTP wire, SQLite and the console; it is not a proof of the Go code."
+          "limits": "The finite model checks that a job and its findings commit together or not at all, that an analysis whose objects or identifiers changed before the commit stores nothing, that findings report only classifiable objects that reach the threshold, client-token replay, completion at creation, retention measured on read and pruning of expired findings only. It abstracts the regular expression matcher, keywords, severity, several identifiers and buckets, Regions, the HTTP wire, SQLite and the console; it is not a proof of the Go code."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/macie_match_test.go",
-      "sha256": "b738d466a462a6684b75ac4b300bc94a65b54c32adbac72b9873b0d0e1c5db8e",
+      "sha256": "b1a50d75a6e69258c555d2a227612c33cfca39577e1840b9ed52289671f55060",
       "disposition": "modeled",
       "reason": "Implements, tests or specifies the Amazon Macie classification job checked by MacieClassificationJob: a job and its findings commit together or not at all, findings report only classifiable objects that reach the threshold, a client token runs once, a job is COMPLETE at creation, and retention is measured on read.",
       "models": [
@@ -1197,7 +1219,7 @@
             "RetentionOnRead",
             "PruneOnlyExpired"
           ],
-          "limits": "The finite model checks that a job and its findings commit together or not at all, that findings report only classifiable objects that reach the threshold, client-token replay, completion at creation, retention measured on read and pruning of expired findings only. It abstracts the regular expression matcher, keywords, severity, several identifiers and buckets, Regions, the HTTP wire, SQLite and the console; it is not a proof of the Go code."
+          "limits": "The finite model checks that a job and its findings commit together or not at all, that an analysis whose objects or identifiers changed before the commit stores nothing, that findings report only classifiable objects that reach the threshold, client-token replay, completion at creation, retention measured on read and pruning of expired findings only. It abstracts the regular expression matcher, keywords, severity, several identifiers and buckets, Regions, the HTTP wire, SQLite and the console; it is not a proof of the Go code."
         }
       ]
     },
@@ -1238,7 +1260,7 @@
             "RetentionOnRead",
             "PruneOnlyExpired"
           ],
-          "limits": "The finite model checks that a job and its findings commit together or not at all, that findings report only classifiable objects that reach the threshold, client-token replay, completion at creation, retention measured on read and pruning of expired findings only. It abstracts the regular expression matcher, keywords, severity, several identifiers and buckets, Regions, the HTTP wire, SQLite and the console; it is not a proof of the Go code."
+          "limits": "The finite model checks that a job and its findings commit together or not at all, that an analysis whose objects or identifiers changed before the commit stores nothing, that findings report only classifiable objects that reach the threshold, client-token replay, completion at creation, retention measured on read and pruning of expired findings only. It abstracts the regular expression matcher, keywords, severity, several identifiers and buckets, Regions, the HTTP wire, SQLite and the console; it is not a proof of the Go code."
         }
       ]
     },
@@ -1963,13 +1985,13 @@
             "RetentionOnRead",
             "PruneOnlyExpired"
           ],
-          "limits": "The finite model checks that a job and its findings commit together or not at all, that findings report only classifiable objects that reach the threshold, client-token replay, completion at creation, retention measured on read and pruning of expired findings only. It abstracts the regular expression matcher, keywords, severity, several identifiers and buckets, Regions, the HTTP wire, SQLite and the console; it is not a proof of the Go code."
+          "limits": "The finite model checks that a job and its findings commit together or not at all, that an analysis whose objects or identifiers changed before the commit stores nothing, that findings report only classifiable objects that reach the threshold, client-token replay, completion at creation, retention measured on read and pruning of expired findings only. It abstracts the regular expression matcher, keywords, severity, several identifiers and buckets, Regions, the HTTP wire, SQLite and the console; it is not a proof of the Go code."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/semantics.go",
-      "sha256": "7cc2bc6019665ecb4e8e5885e5e26119af53d4c2d8953d180c024e3ee8941ef6",
+      "sha256": "4578d218cfb83ad104e78055fc2fd895ecb32ff053dec0787a431e34a8b63964",
       "disposition": "modeled",
       "reason": "Runs a new Macie classification job inside the generic create transaction before the job row is inserted; no other service changes. The bound models list this shared file in their scope; the transitions of the models of other services are unchanged.",
       "models": [
@@ -2746,13 +2768,13 @@
             "RetentionOnRead",
             "PruneOnlyExpired"
           ],
-          "limits": "The finite model checks that a job and its findings commit together or not at all, that findings report only classifiable objects that reach the threshold, client-token replay, completion at creation, retention measured on read and pruning of expired findings only. It abstracts the regular expression matcher, keywords, severity, several identifiers and buckets, Regions, the HTTP wire, SQLite and the console; it is not a proof of the Go code."
+          "limits": "The finite model checks that a job and its findings commit together or not at all, that an analysis whose objects or identifiers changed before the commit stores nothing, that findings report only classifiable objects that reach the threshold, client-token replay, completion at creation, retention measured on read and pruning of expired findings only. It abstracts the regular expression matcher, keywords, severity, several identifiers and buckets, Regions, the HTTP wire, SQLite and the console; it is not a proof of the Go code."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/services_security2.go",
-      "sha256": "5e3575080945cbb4aba43a3ef7884e81d080bf7d0bad126334d922f14fa56c64",
+      "sha256": "a4ca62c752454801f3a3078c7ea9ebf266c3f03be3f7d41a731c84780c3b945a",
       "disposition": "modeled",
       "reason": "Binds the Macie classification job, bucket, finding and test operations, compiles custom data identifier expressions and states the bounds. The bound models list this shared file in their scope; the transitions of the models of other services are unchanged.",
       "models": [
@@ -2801,7 +2823,7 @@
             "RetentionOnRead",
             "PruneOnlyExpired"
           ],
-          "limits": "The finite model checks that a job and its findings commit together or not at all, that findings report only classifiable objects that reach the threshold, client-token replay, completion at creation, retention measured on read and pruning of expired findings only. It abstracts the regular expression matcher, keywords, severity, several identifiers and buckets, Regions, the HTTP wire, SQLite and the console; it is not a proof of the Go code."
+          "limits": "The finite model checks that a job and its findings commit together or not at all, that an analysis whose objects or identifiers changed before the commit stores nothing, that findings report only classifiable objects that reach the threshold, client-token replay, completion at creation, retention measured on read and pruning of expired findings only. It abstracts the regular expression matcher, keywords, severity, several identifiers and buckets, Regions, the HTTP wire, SQLite and the console; it is not a proof of the Go code."
         }
       ]
     },
@@ -2823,13 +2845,13 @@
             "RetentionOnRead",
             "PruneOnlyExpired"
           ],
-          "limits": "The finite model checks that a job and its findings commit together or not at all, that findings report only classifiable objects that reach the threshold, client-token replay, completion at creation, retention measured on read and pruning of expired findings only. It abstracts the regular expression matcher, keywords, severity, several identifiers and buckets, Regions, the HTTP wire, SQLite and the console; it is not a proof of the Go code."
+          "limits": "The finite model checks that a job and its findings commit together or not at all, that an analysis whose objects or identifiers changed before the commit stores nothing, that findings report only classifiable objects that reach the threshold, client-token replay, completion at creation, retention measured on read and pruning of expired findings only. It abstracts the regular expression matcher, keywords, severity, several identifiers and buckets, Regions, the HTTP wire, SQLite and the console; it is not a proof of the Go code."
         }
       ]
     },
     {
       "path": "internal/aws/macie_s3_test.go",
-      "sha256": "54ab054be873a5cda364bd71ad53e9392be2a90a9c5781274ec31fc9e574ea67",
+      "sha256": "333e12bae666916adcdd28a11db564bb80ef50af20f3da9ccee475bb064d41ea",
       "disposition": "modeled",
       "reason": "Implements, tests or specifies the Amazon Macie classification job checked by MacieClassificationJob: a job and its findings commit together or not at all, findings report only classifiable objects that reach the threshold, a client token runs once, a job is COMPLETE at creation, and retention is measured on read.",
       "models": [
@@ -2845,7 +2867,7 @@
             "RetentionOnRead",
             "PruneOnlyExpired"
           ],
-          "limits": "The finite model checks that a job and its findings commit together or not at all, that findings report only classifiable objects that reach the threshold, client-token replay, completion at creation, retention measured on read and pruning of expired findings only. It abstracts the regular expression matcher, keywords, severity, several identifiers and buckets, Regions, the HTTP wire, SQLite and the console; it is not a proof of the Go code."
+          "limits": "The finite model checks that a job and its findings commit together or not at all, that an analysis whose objects or identifiers changed before the commit stores nothing, that findings report only classifiable objects that reach the threshold, client-token replay, completion at creation, retention measured on read and pruning of expired findings only. It abstracts the regular expression matcher, keywords, severity, several identifiers and buckets, Regions, the HTTP wire, SQLite and the console; it is not a proof of the Go code."
         }
       ]
     },
@@ -3112,7 +3134,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/macie2.json",
-      "sha256": "3e78074a7eed18f80cd1b0095763669959561e49723ef5ef474c638d115c8c3d",
+      "sha256": "a7500c32545b4fa00936e22b9f2f24058e4ebf4f64ae29e84fbfe87c49b7777a",
       "disposition": "presentation",
       "reason": "Generated local API reference or console asset for Amazon Macie.",
       "models": []
@@ -3135,7 +3157,7 @@
             "RetentionOnRead",
             "PruneOnlyExpired"
           ],
-          "limits": "The finite model checks that a job and its findings commit together or not at all, that findings report only classifiable objects that reach the threshold, client-token replay, completion at creation, retention measured on read and pruning of expired findings only. It abstracts the regular expression matcher, keywords, severity, several identifiers and buckets, Regions, the HTTP wire, SQLite and the console; it is not a proof of the Go code."
+          "limits": "The finite model checks that a job and its findings commit together or not at all, that an analysis whose objects or identifiers changed before the commit stores nothing, that findings report only classifiable objects that reach the threshold, client-token replay, completion at creation, retention measured on read and pruning of expired findings only. It abstracts the regular expression matcher, keywords, severity, several identifiers and buckets, Regions, the HTTP wire, SQLite and the console; it is not a proof of the Go code."
         }
       ]
     },
@@ -4523,7 +4545,7 @@
             "RetentionOnRead",
             "PruneOnlyExpired"
           ],
-          "limits": "The finite model checks that a job and its findings commit together or not at all, that findings report only classifiable objects that reach the threshold, client-token replay, completion at creation, retention measured on read and pruning of expired findings only. It abstracts the regular expression matcher, keywords, severity, several identifiers and buckets, Regions, the HTTP wire, SQLite and the console; it is not a proof of the Go code."
+          "limits": "The finite model checks that a job and its findings commit together or not at all, that an analysis whose objects or identifiers changed before the commit stores nothing, that findings report only classifiable objects that reach the threshold, client-token replay, completion at creation, retention measured on read and pruning of expired findings only. It abstracts the regular expression matcher, keywords, severity, several identifiers and buckets, Regions, the HTTP wire, SQLite and the console; it is not a proof of the Go code."
         }
       ]
     },
@@ -5834,7 +5856,7 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "ddffbc715ed3c9347d9a93d3593c175e5575d84adb8e003a7c4d299ed9d85466",
+      "sha256": "3b5b9b343429302e699f1fccecb386f2297ac3228d65eee24547bb9e3aa62010",
       "disposition": "formal-infrastructure",
       "reason": "Registers the MacieClassificationJob invariants, mutants and source scope in the gate.",
       "models": []
@@ -5864,7 +5886,7 @@
             "RetentionOnRead",
             "PruneOnlyExpired"
           ],
-          "limits": "The finite model checks that a job and its findings commit together or not at all, that findings report only classifiable objects that reach the threshold, client-token replay, completion at creation, retention measured on read and pruning of expired findings only. It abstracts the regular expression matcher, keywords, severity, several identifiers and buckets, Regions, the HTTP wire, SQLite and the console; it is not a proof of the Go code."
+          "limits": "The finite model checks that a job and its findings commit together or not at all, that an analysis whose objects or identifiers changed before the commit stores nothing, that findings report only classifiable objects that reach the threshold, client-token replay, completion at creation, retention measured on read and pruning of expired findings only. It abstracts the regular expression matcher, keywords, severity, several identifiers and buckets, Regions, the HTTP wire, SQLite and the console; it is not a proof of the Go code."
         }
       ]
     },
@@ -5886,7 +5908,7 @@
             "RetentionOnRead",
             "PruneOnlyExpired"
           ],
-          "limits": "The finite model checks that a job and its findings commit together or not at all, that findings report only classifiable objects that reach the threshold, client-token replay, completion at creation, retention measured on read and pruning of expired findings only. It abstracts the regular expression matcher, keywords, severity, several identifiers and buckets, Regions, the HTTP wire, SQLite and the console; it is not a proof of the Go code."
+          "limits": "The finite model checks that a job and its findings commit together or not at all, that an analysis whose objects or identifiers changed before the commit stores nothing, that findings report only classifiable objects that reach the threshold, client-token replay, completion at creation, retention measured on read and pruning of expired findings only. It abstracts the regular expression matcher, keywords, severity, several identifiers and buckets, Regions, the HTTP wire, SQLite and the console; it is not a proof of the Go code."
         }
       ]
     },

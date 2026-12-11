@@ -18,16 +18,17 @@ Init == /\ jobs={} /\ findings={} /\ tokens=[t \in Tokens |-> 0] /\ clock=0
         /\ phase="idle" /\ prior=[jobs |-> {}, findings |-> {}, tokens |-> [t \in Tokens |-> 0]]
         /\ permit=FALSE /\ made=0 /\ shown={}
 
-\* CreateClassificationJob: authorization, validation and storage decide
+\* CreateClassificationJob: authorization, validation, storage and whether the
+\* analyzed objects and identifiers are still current at commit (fresh) decide
 \* together whether the job and all of its findings commit, or nothing does.
-Create(token,threshold,allowed,valid,durable) ==
+Create(token,threshold,allowed,valid,durable,fresh) ==
   LET replay == tokens[token] # 0
-      ok == allowed /\ valid /\ durable
+      ok == allowed /\ valid /\ durable /\ fresh
       id == Cardinality(jobs)+1
       kept == Live(clock)
       new == {[job |-> id, object |-> o, born |-> clock] : o \in Eligible(threshold)}
   IN /\ phase="idle" /\ phase'="created" /\ prior'=State
-     /\ permit'=(allowed /\ valid /\ durable /\ ~replay) /\ made'=IF ok /\ ~replay THEN id ELSE 0
+     /\ permit'=(allowed /\ valid /\ durable /\ fresh /\ ~replay) /\ made'=IF ok /\ ~replay THEN id ELSE 0
      /\ IF allowed /\ replay THEN UNCHANGED <<jobs,findings,tokens>>
         ELSE IF ok THEN /\ jobs'=jobs \cup {[id |-> id, threshold |-> threshold, status |-> "COMPLETE"]}
                         /\ findings'=kept \cup new
@@ -41,7 +42,7 @@ Tick == /\ phase="idle" /\ clock < MaxClock /\ clock'=clock+1
 \* ListFindings and GetFindings measure retention on the read.
 Read == /\ phase="idle" /\ phase'="read" /\ shown'=Live(clock)
         /\ UNCHANGED <<jobs,findings,tokens,clock,prior,permit,made>>
-Next == (\E t \in Tokens, h \in Thresholds, a,v,d \in BOOLEAN : Create(t,h,a,v,d))
+Next == (\E t \in Tokens, h \in Thresholds, a,v,d,f \in BOOLEAN : Create(t,h,a,v,d,f))
         \/ Settle \/ Tick \/ Read \/ UNCHANGED vars
 
 TypeOK == /\ phase \in {"idle","created","read"} /\ clock \in 0..MaxClock /\ permit \in BOOLEAN

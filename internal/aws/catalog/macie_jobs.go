@@ -6,10 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -64,16 +66,28 @@ const (
 	macieJobIdentifiers = 30
 
 	// Simulator limits, not AWS quotas.
-	macieJobLimit      = 1000    // classification jobs kept per Region; Macie has no operation that deletes a job
-	macieJobObjects    = 1000    // objects in the buckets of one job
-	macieObjectBytes   = 1 << 20 // a larger object is not analyzed
-	macieJobBytes      = 4 << 20 // bytes one job analyzes
-	macieFindingLimit  = 10000   // retained findings per Region
-	macieDefaultPage   = 50      // DescribeBuckets documents 50; the other lists state no default
+	macieJobLimit    = 1000    // classification jobs kept per Region; Macie has no operation that deletes a job
+	macieJobObjects  = 1000    // objects in the buckets of one job
+	macieObjectBytes = 1 << 20 // a larger object is not analyzed
+	macieJobBytes    = 4 << 20 // bytes one job analyzes
+	// macieJobCost bounds bytes analyzed times the regex weight of the job's
+	// identifiers. Go's matcher needs at most about 10 ns for each byte and
+	// compiled instruction, so the bound keeps a job to a few seconds.
+	macieJobCost       = 512 << 20
+	macieMatchWeight   = 50    // weight of one identifier beside its instructions: matches, keywords, lines
+	macieProgram       = 1000  // compiled instructions of one regex
+	macieFindingLimit  = 10000 // retained findings per Region
+	macieDefaultPage   = 50    // DescribeBuckets documents 50; the other lists state no default
 	macieFindingType   = "SensitiveData:S3Object/CustomIdentifier"
 	macieNoSource      = "This provider has no local S3 source for Amazon Macie."
 	macieOnlyThisScope = "is not supported by the simulator"
 )
+
+var macieTagText = regexp.MustCompile(`^[\p{L}\p{Z}\p{N}_.:/=+\-@]*$`)
+
+func macieReserved(text string) bool {
+	return len(text) >= 4 && strings.EqualFold(text[:4], "aws:")
+}
 
 // macieJob refuses, from the request alone, every job setting the simulator
 // would otherwise ignore.
@@ -104,11 +118,22 @@ func macieJob(input map[string]any) error {
 	if utf8.RuneCountInString(gitString(input["description"])) > 200 {
 		return refuse("A job description can contain at most 200 characters.")
 	}
-	// The model documents the tag lengths without constraining the shape.
+	if strings.ContainsFunc(gitString(input["name"])+gitString(input["description"]), unicode.IsControl) {
+		return refuse("A job name and description cannot contain control characters.")
+	}
+	// The model documents the tag lengths without constraining the shape; the
+	// characters and the reserved aws: prefix are the AWS tagging rules.
 	tags, _ := input["tags"].(map[string]any)
 	for key, value := range tags {
-		if n := utf8.RuneCountInString(key); n < 1 || n > 128 || utf8.RuneCountInString(gitString(value)) > 256 {
+		text := gitString(value)
+		if n := utf8.RuneCountInString(key); n < 1 || n > 128 || utf8.RuneCountInString(text) > 256 {
 			return refuse("A tag key contains 1-128 characters and a tag value at most 256.")
+		}
+		if !macieTagText.MatchString(key) || !macieTagText.MatchString(text) {
+			return refuse("Tag keys and values can contain only letters, numbers, spaces and the characters _ . : / = + - @.")
+		}
+		if macieReserved(key) || macieReserved(text) {
+			return refuse("Tag keys and values cannot begin with aws:, which is reserved.")
 		}
 	}
 	identifiers, _ := input["customDataIdentifierIds"].([]any)
@@ -162,42 +187,72 @@ type macieTarget struct {
 	object MacieObject
 }
 
-// macieRunJob runs a new one-time job in the transaction that stores it. Any
-// refusal or failure leaves no job and no finding.
-func (q *request) macieRunJob(tx *sql.Tx, r *row) error {
+type macieFound struct {
+	target   macieTarget
+	result   map[string]any
+	severity int64
+}
+
+// maciePlan is a job analyzed outside the write transaction: what was read,
+// so the commit can tell whether it is still current, and what was found.
+type maciePlan struct {
+	identifiers []row
+	listings    map[string][]MacieObject
+	findings    []macieFound
+}
+
+// macieAnalyze reads the job's identifiers and objects in one read
+// transaction, releases the store and only then matches, so no other request
+// waits for a regular expression. It returns nil for a client token that is
+// already stored: the create transaction replays that job without analysis.
+func (q *request) macieAnalyze(r *row, token string) (*maciePlan, error) {
 	source := q.e.cfg.Macie
 	if source.Buckets == nil || source.Objects == nil || source.Read == nil {
-		return invalid(macieNoSource)
+		return nil, invalid(macieNoSource)
 	}
 	definition, _ := r.Document["s3JobDefinition"].(map[string]any)
 	definitions, _ := definition["bucketDefinitions"].([]any)
 	for _, item := range definitions {
 		entry, _ := item.(map[string]any)
 		if entry["accountId"] != q.e.cfg.Account {
-			return invalid("bucketDefinitions can name only buckets of account %s: the simulator has no member accounts.", q.e.cfg.Account)
+			return nil, invalid("bucketDefinitions can name only buckets of account %s: the simulator has no member accounts.", q.e.cfg.Account)
 		}
 	}
+	tx, err := q.e.store.db.BeginTx(q.ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	var replay int
+	if err := tx.QueryRowContext(q.ctx, "SELECT count(*) FROM aws_catalog_idempotency WHERE service=? AND region=? AND operation=? AND token=? AND created>?",
+		r.Service, r.Region, q.op.Name, token, q.now().Unix()-idempotencyLifetime).Scan(&replay); err != nil || replay > 0 {
+		return nil, err
+	}
+	plan := &maciePlan{listings: map[string][]MacieObject{}}
 	ids, _ := r.Document["customDataIdentifierIds"].([]any)
 	var identifiers []*macieCriteria
+	var weight int64
 	for _, id := range ids {
 		stored, err := findBy(tx, r.Service, q.region, "customDataIdentifier", "", gitString(id), "id")
 		if errors.Is(err, sql.ErrNoRows) {
-			return &fault{kind: "notfound", message: fmt.Sprintf("The custom data identifier %s does not exist in this Region.", gitString(id))}
+			return nil, &fault{kind: "notfound", message: fmt.Sprintf("The custom data identifier %s does not exist in this Region.", gitString(id))}
 		}
 		if err != nil {
-			return err
+			return nil, err
 		}
 		criteria, err := macieCriteriaFrom(stored.Document)
 		if err != nil {
-			return invalid("The custom data identifier %s cannot be used by a job. %s", stored.ID, err)
+			return nil, invalid("The custom data identifier %s cannot be used by a job. %s", stored.ID, err)
 		}
 		criteria.id, criteria.arn, criteria.name = stored.ID, stored.ARN, stored.Name
 		identifiers = append(identifiers, criteria)
+		plan.identifiers = append(plan.identifiers, stored)
+		weight += int64(criteria.instructions) + macieMatchWeight
 	}
 	created := map[string]time.Time{}
 	buckets, err := source.Buckets(q.ctx, tx, q.region)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	for _, bucket := range buckets {
 		created[bucket.Name] = bucket.Created
@@ -207,22 +262,87 @@ func (q *request) macieRunJob(tx *sql.Tx, r *row) error {
 	for _, name := range macieJobBucketNames(r.Document) {
 		objects, err := source.Objects(q.ctx, tx, q.region, name)
 		if errors.Is(err, sql.ErrNoRows) {
-			return invalid("The bucket %s does not exist in this Region.", name)
+			return nil, invalid("The bucket %s does not exist in this Region.", name)
 		}
 		if err != nil {
-			return err
+			return nil, err
 		}
+		plan.listings[name] = objects
 		if listed += int64(len(objects)); listed > macieJobObjects {
-			return invalid("The buckets of a job can hold at most %d objects in the simulator.", macieJobObjects)
+			return nil, invalid("The buckets of a job can hold at most %d objects in the simulator.", macieJobObjects)
 		}
 		for _, object := range objects {
 			if !macieClassifiable(object.Key) || object.Size > macieObjectBytes {
 				continue
 			}
 			if bytes += object.Size; bytes > macieJobBytes {
-				return invalid("A job can analyze at most %d bytes in the simulator.", macieJobBytes)
+				return nil, invalid("A job can analyze at most %d bytes in the simulator.", macieJobBytes)
 			}
 			targets = append(targets, macieTarget{MacieBucket{name, created[name]}, object})
+		}
+	}
+	// The matching time grows with the bytes analyzed times the size of the
+	// compiled expressions, so that product is what the simulator bounds.
+	if cost := bytes * weight; cost > macieJobCost {
+		return nil, invalid("The job is too large for the simulator: %d bytes to analyze times a regex weight of %d (compiled instructions plus %d for each identifier) is %d, more than %d. Use fewer or smaller objects, fewer identifiers or simpler expressions.",
+			bytes, weight, macieMatchWeight, cost, macieJobCost)
+	}
+	contents := make([][]byte, len(targets))
+	for i, target := range targets {
+		if contents[i], err = source.Read(q.ctx, tx, q.region, target.bucket.Name, target.object.Key, macieObjectBytes); err != nil {
+			return nil, err
+		}
+	}
+	// Nothing below needs the store.
+	_ = tx.Rollback()
+	for i, target := range targets {
+		if !utf8.Valid(contents[i]) {
+			continue
+		}
+		result, severity, err := macieClassify(q.ctx, strings.TrimPrefix(string(contents[i]), "\ufeff"), identifiers)
+		if err != nil {
+			return nil, err
+		}
+		if result != nil {
+			result["sizeClassified"] = target.object.Size
+			plan.findings = append(plan.findings, macieFound{target, result, severity})
+		}
+	}
+	return plan, nil
+}
+
+func macieChanged() error {
+	return &fault{kind: "conflict", message: "The buckets, objects or custom data identifiers of the job changed while it was analyzed, or its client token expired; send the request again."}
+}
+
+// macieCommitJob stores an analyzed job in the transaction that creates it,
+// after checking that what was analyzed is still what the store holds. Any
+// refusal or failure leaves no job and no finding.
+func (q *request) macieCommitJob(tx *sql.Tx, r *row, plan *maciePlan) error {
+	if plan == nil {
+		return macieChanged()
+	}
+	for _, analyzed := range plan.identifiers {
+		current, err := findBy(tx, r.Service, q.region, "customDataIdentifier", "", analyzed.ID, "id")
+		if errors.Is(err, sql.ErrNoRows) || err == nil && (current.ARN != analyzed.ARN || current.Generation != analyzed.Generation) {
+			return macieChanged()
+		}
+		if err != nil {
+			return err
+		}
+	}
+	for name, analyzed := range plan.listings {
+		current, err := q.e.cfg.Macie.Objects(q.ctx, tx, q.region, name)
+		if errors.Is(err, sql.ErrNoRows) {
+			return macieChanged()
+		}
+		if err != nil {
+			return err
+		}
+		if !slices.EqualFunc(current, analyzed, func(a, b MacieObject) bool {
+			return a.Key == b.Key && a.ETag == b.ETag && a.Size == b.Size && a.Modified.Equal(b.Modified)
+		}) {
+			return macieChanged()
 		}
 	}
 	now := q.now()
@@ -233,25 +353,11 @@ func (q *request) macieRunJob(tx *sql.Tx, r *row) error {
 	if err := tx.QueryRowContext(q.ctx, "SELECT count(*) FROM aws_macie_findings WHERE region=?", q.region).Scan(&retained); err != nil {
 		return err
 	}
-	for _, target := range targets {
-		if err := q.ctx.Err(); err != nil {
-			return err
-		}
-		data, err := source.Read(q.ctx, tx, q.region, target.bucket.Name, target.object.Key, macieObjectBytes)
-		if err != nil {
-			return err
-		}
-		if !utf8.Valid(data) {
-			continue
-		}
-		result, severity := macieClassify(string(data), identifiers)
-		if result == nil {
-			continue
-		}
-		if retained++; retained > macieFindingLimit {
-			return &fault{kind: "limit", message: fmt.Sprintf("The job would exceed the simulator limit of %d retained findings in this Region.", macieFindingLimit)}
-		}
-		if err := q.macieStoreFinding(tx, r, target, result, severity, now); err != nil {
+	if retained+len(plan.findings) > macieFindingLimit {
+		return &fault{kind: "limit", message: fmt.Sprintf("The job would exceed the simulator limit of %d retained findings in this Region.", macieFindingLimit)}
+	}
+	for _, found := range plan.findings {
+		if err := q.macieStoreFinding(tx, r, found.target, found.result, found.severity, now); err != nil {
 			return err
 		}
 	}

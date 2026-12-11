@@ -55103,7 +55103,7 @@
       "id": "MacieClassificationJob",
       "model": "formal/MacieClassificationJob.tla",
       "config": "formal/MacieClassificationJob.cfg",
-      "bounds": "One Region with one bucket of three objects (two classifiable with two and one occurrences, one unclassifiable), two client tokens, occurrence thresholds one and two, an authorization, validation and storage outcome per request, a four-step clock with a two-step retention, and reads.",
+      "bounds": "One Region with one bucket of three objects (two classifiable with two and one occurrences, one unclassifiable), two client tokens, occurrence thresholds one and two, an authorization, validation and storage outcome per request, whether the analyzed state is still current at commit, a four-step clock with a two-step retention, and reads.",
       "properties": [
         "TypeOK",
         "FindingsHaveJobs",
@@ -55114,7 +55114,7 @@
         "RetentionOnRead",
         "PruneOnlyExpired"
       ],
-      "limits": "The finite model checks that a job and its findings commit together or not at all, that findings report only classifiable objects that reach the threshold, client-token replay, completion at creation, retention measured on read and pruning of expired findings only. It abstracts the regular expression matcher, keywords, severity, several identifiers and buckets, Regions, the HTTP wire, SQLite and the console; it is not a proof of the Go code.",
+      "limits": "The finite model checks that a job and its findings commit together or not at all, that an analysis whose objects or identifiers changed before the commit stores nothing, that findings report only classifiable objects that reach the threshold, client-token replay, completion at creation, retention measured on read and pruning of expired findings only. It abstracts the regular expression matcher, keywords, severity, several identifiers and buckets, Regions, the HTTP wire, SQLite and the console; it is not a proof of the Go code.",
       "source_scope": [
         "internal/aws/catalog/macie_jobs.go",
         "internal/aws/catalog/macie_findings.go",
@@ -55137,7 +55137,8 @@
         "test/e2e/catalog_fixtures/macie2.json",
         "test/e2e/macie_classification.py",
         "formal/MacieClassificationJob.tla",
-        "formal/MacieClassificationJob.cfg"
+        "formal/MacieClassificationJob.cfg",
+        "internal/aws/catalog/macie_cost_test.go"
       ],
       "mutants": [
         {
@@ -55188,8 +55189,8 @@
           "id": "CommitDeniedJob",
           "edits": [
             {
-              "old": "ok == allowed /\\ valid /\\ durable",
-              "new": "ok == TRUE /\\ valid /\\ durable",
+              "old": "ok == allowed /\\ valid /\\ durable /\\ fresh",
+              "new": "ok == TRUE /\\ valid /\\ durable /\\ fresh",
               "count": 1
             }
           ],
@@ -55199,8 +55200,8 @@
           "id": "CommitInvalidJob",
           "edits": [
             {
-              "old": "ok == allowed /\\ valid /\\ durable",
-              "new": "ok == allowed /\\ TRUE /\\ durable",
+              "old": "ok == allowed /\\ valid /\\ durable /\\ fresh",
+              "new": "ok == allowed /\\ TRUE /\\ durable /\\ fresh",
               "count": 1
             }
           ],
@@ -55210,8 +55211,19 @@
           "id": "CommitAfterStorageFailure",
           "edits": [
             {
-              "old": "ok == allowed /\\ valid /\\ durable",
-              "new": "ok == allowed /\\ valid /\\ TRUE",
+              "old": "ok == allowed /\\ valid /\\ durable /\\ fresh",
+              "new": "ok == allowed /\\ valid /\\ TRUE /\\ fresh",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedWriteFrame"
+        },
+        {
+          "id": "CommitStaleAnalysis",
+          "edits": [
+            {
+              "old": "ok == allowed /\\ valid /\\ durable /\\ fresh",
+              "new": "ok == allowed /\\ valid /\\ durable /\\ TRUE",
               "count": 1
             }
           ],
