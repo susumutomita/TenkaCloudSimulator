@@ -57045,6 +57045,190 @@
           "expect_invariant": "RegionIsolation"
         }
       ]
+    },
+    {
+      "id": "IoTJobExecutions",
+      "model": "formal/IoTJobExecutions.tla",
+      "config": "formal/IoTJobExecutions.cfg",
+      "bounds": "Two things that can each be deleted and created again once, two static thing groups with a limit of one group per thing, one SNAPSHOT job targeted at a thing and/or a group's members, execution versions up to three, independent authorization outcomes for membership, job creation and device updates, cancel and delete with and without force, and the device statuses IN_PROGRESS and SUCCEEDED standing for the terminal device statuses.",
+      "properties": [
+        "TypeOK",
+        "RefusedFrame",
+        "AuthorizedOnly",
+        "MembersLive",
+        "TargetedOnly",
+        "GroupLimit",
+        "DeviceMovesOnly",
+        "TerminalStable",
+        "ForceToCancelInProgress",
+        "VersionStep"
+      ],
+      "limits": "The finite model checks that a refused or denied membership, job creation or device update changes nothing, that memberships name only live things and a thing belongs to at most the group limit, that a SNAPSHOT job creates executions only for the things it resolved as targets when it was created, that a device changes only the execution of its thing's current incarnation and only along the documented device moves, that a terminal execution keeps its status until it is deleted, that an IN_PROGRESS execution is canceled only with force (by CancelJob or CancelJobExecution), and that every execution change increments its version by one. It abstracts job documents, targets per job, the Region, statusDetails, timestamps, pagination, the HTTP wire, SQLite and the console, and it models authorization only on membership, job creation and device actions; the Go tests, the SDK fixtures, the boto3 script and the console unit tests exercise those.",
+      "source_scope": [
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/iot_jobs.go",
+        "internal/aws/catalog/iot_jobs_test.go",
+        "internal/aws/catalog/models/iot-jobs-data.json",
+        "internal/aws/catalog/models/iot.json",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/services.go",
+        "internal/aws/catalog/services_edge.go",
+        "internal/server/web/app.js",
+        "test/e2e/catalog_fixtures/iot-jobs-data.json",
+        "test/e2e/catalog_fixtures/iot.json",
+        "test/e2e/iot_device_jobs.py",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json",
+        "tools/console/src/catalog.jsx",
+        "tools/console/src/iot-jobs.jsx",
+        "tools/console/src/iot-jobs.mjs",
+        "tools/console/test/iot-jobs.test.mjs"
+      ],
+      "mutants": [
+        {
+          "id": "IgnoreMemberDeny",
+          "edits": [
+            {
+              "old": "IF ~allow \\/ ~live[t] THEN Refuse(\"add\")",
+              "new": "IF ~live[t] THEN Refuse(\"add\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AuthorizedOnly"
+        },
+        {
+          "id": "IgnoreCreateDeny",
+          "edits": [
+            {
+              "old": "IF ~allow \\/ job # \"NONE\"",
+              "new": "IF job # \"NONE\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AuthorizedOnly"
+        },
+        {
+          "id": "IgnoreDeviceDeny",
+          "edits": [
+            {
+              "old": "IF ~allow \\/ ~live[t] \\/ exec[t].st",
+              "new": "IF ~live[t] \\/ exec[t].st",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AuthorizedOnly"
+        },
+        {
+          "id": "RefusalWritesMembers",
+          "edits": [
+            {
+              "old": "/\\ UNCHANGED <<live, gen, members, job, exec, targeted>>",
+              "new": "/\\ members' = {} /\\ UNCHANGED <<live, gen, job, exec, targeted>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "KeepMembersOfDeletedThing",
+          "edits": [
+            {
+              "old": "/\\ members' = {m \\in members : m[2] # t}",
+              "new": "/\\ members' = members",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "MembersLive"
+        },
+        {
+          "id": "ExecutionForUntargetedThing",
+          "edits": [
+            {
+              "old": "IF (t \\in direct /\\ live[t]) \\/",
+              "new": "IF live[t] \\/",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TargetedOnly"
+        },
+        {
+          "id": "NoGroupLimit",
+          "edits": [
+            {
+              "old": " \\/ Cardinality({m \\in members : m[2] = t}) >= MaxGroups",
+              "new": "",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "GroupLimit"
+        },
+        {
+          "id": "UndocumentedDeviceMove",
+          "edits": [
+            {
+              "old": " \\/ <<exec[t].st, to>> \\notin DeviceMoves",
+              "new": "",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeviceMovesOnly"
+        },
+        {
+          "id": "StaleIncarnationUpdate",
+          "edits": [
+            {
+              "old": " \\/ exec[t].inc # gen[t]",
+              "new": "",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeviceMovesOnly"
+        },
+        {
+          "id": "CancelTerminalExecution",
+          "edits": [
+            {
+              "old": "IF ~allow \\/ ~Pending(t) \\/ (exec[t].st = \"IN_PROGRESS\" /\\ ~force)",
+              "new": "IF ~allow \\/ exec[t].st = \"NONE\" \\/ (exec[t].st = \"IN_PROGRESS\" /\\ ~force)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TerminalStable"
+        },
+        {
+          "id": "CancelInProgressWithoutForce",
+          "edits": [
+            {
+              "old": " \\/ (exec[t].st = \"IN_PROGRESS\" /\\ ~force)",
+              "new": "",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ForceToCancelInProgress"
+        },
+        {
+          "id": "JobCancelIgnoresForce",
+          "edits": [
+            {
+              "old": "(exec[t].st = \"QUEUED\" \\/ force)",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ForceToCancelInProgress"
+        },
+        {
+          "id": "NoVersionBump",
+          "edits": [
+            {
+              "old": "ver |-> @.ver + 1]]",
+              "new": "ver |-> @.ver]]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "VersionStep"
+        }
+      ]
     }
   ]
 }

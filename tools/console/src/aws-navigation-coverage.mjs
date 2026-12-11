@@ -23,6 +23,7 @@ export const AWS_REVIEWED_NAVIGATION_CATEGORIES = Object.freeze({
   'developer-tools': 'Developer Tools',
   'end-user-computing': 'End User Computing',
   frontend: 'Frontend Web and Mobile',
+  iot: 'Internet of Things (IoT)',
   'machine-learning': 'Machine Learning',
   management: 'Management and Governance',
   migration: 'Migration and Transfer',
@@ -57,6 +58,8 @@ export const AWS_NAVIGATION_COVERAGE = Object.freeze([
   product('kinesis', 'Amazon Kinesis Data Streams', 'analytics', route('kinesis', kinesisStreamsRead), model('kinesis', 'ListStreams')),
   product('opensearch', 'Amazon OpenSearch Service', 'analytics', model('opensearch', 'ListDomainNames')),
   product('redshift', 'Amazon Redshift', 'analytics', model('redshift', 'DescribeClusters')),
+  // https://docs.aws.amazon.com/iot/latest/developerguide/jobs-http-device-api.html
+  product('iot-device-management', 'AWS IoT Device Management', 'iot', model('iot-jobs-data', 'GetPendingJobExecutions')),
 
   product('eventbridge', 'Amazon EventBridge', 'integration', model('events', 'ListEventBuses')),
   product('sns', 'Amazon SNS', 'integration', route('sns')),

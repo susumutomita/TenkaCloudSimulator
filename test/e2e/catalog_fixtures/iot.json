@@ -313,6 +313,234 @@
     "thingName": "missing"
    },
    "error": "ResourceNotFoundException"
+  },
+  {
+   "op": "add_thing_to_thing_group",
+   "args": {
+    "thingGroupName": "line-1",
+    "thingName": "sensor-1"
+   }
+  },
+  {
+   "op": "list_things_in_thing_group",
+   "args": {
+    "thingGroupName": "line-1"
+   },
+   "expect": {
+    "things": [
+     "sensor-1"
+    ]
+   }
+  },
+  {
+   "op": "list_thing_groups_for_thing",
+   "args": {
+    "thingName": "sensor-1"
+   },
+   "expect": {
+    "thingGroups[0].groupName": "line-1",
+    "thingGroups#count": 1
+   }
+  },
+  {
+   "op": "create_job",
+   "args": {
+    "jobId": "fw-1",
+    "targets": [
+     "arn:aws:iot:us-east-1:000000000000:thinggroup/line-1"
+    ],
+    "document": "{\"version\":\"2.0\"}",
+    "description": "Firmware 2.0"
+   },
+   "expect": {
+    "jobArn": "arn:aws:iot:us-east-1:000000000000:job/fw-1",
+    "jobId": "fw-1"
+   }
+  },
+  {
+   "op": "describe_job",
+   "args": {
+    "jobId": "fw-1"
+   },
+   "expect": {
+    "job.status": "IN_PROGRESS",
+    "job.targetSelection": "SNAPSHOT",
+    "job.jobProcessDetails.numberOfQueuedThings": 1
+   }
+  },
+  {
+   "op": "get_job_document",
+   "args": {
+    "jobId": "fw-1"
+   },
+   "expect": {
+    "document": "{\"version\":\"2.0\"}"
+   }
+  },
+  {
+   "op": "update_job",
+   "args": {
+    "jobId": "fw-1",
+    "description": "Firmware 2.0.1"
+   }
+  },
+  {
+   "op": "list_jobs",
+   "args": {
+    "thingGroupName": "line-1"
+   },
+   "expect": {
+    "jobs#count": 1,
+    "jobs[0].jobId": "fw-1"
+   }
+  },
+  {
+   "op": "list_job_executions_for_job",
+   "args": {
+    "jobId": "fw-1"
+   },
+   "expect": {
+    "executionSummaries#count": 1,
+    "executionSummaries[0].thingArn": "arn:aws:iot:us-east-1:000000000000:thing/sensor-1",
+    "executionSummaries[0].jobExecutionSummary.status": "QUEUED"
+   }
+  },
+  {
+   "op": "list_job_executions_for_thing",
+   "args": {
+    "thingName": "sensor-1"
+   },
+   "expect": {
+    "executionSummaries[0].jobId": "fw-1"
+   }
+  },
+  {
+   "op": "describe_job_execution",
+   "args": {
+    "jobId": "fw-1",
+    "thingName": "sensor-1"
+   },
+   "expect": {
+    "execution.status": "QUEUED",
+    "execution.versionNumber": 1,
+    "execution.executionNumber": 1
+   }
+  },
+  {
+   "op": "create_job",
+   "args": {
+    "jobId": "fw-2",
+    "targets": [
+     "arn:aws:iot:us-east-1:000000000000:thing/sensor-1"
+    ],
+    "document": "{}"
+   }
+  },
+  {
+   "op": "cancel_job_execution",
+   "args": {
+    "jobId": "fw-2",
+    "thingName": "sensor-1",
+    "expectedVersion": 1
+   }
+  },
+  {
+   "op": "describe_job",
+   "args": {
+    "jobId": "fw-2"
+   },
+   "expect": {
+    "job.status": "COMPLETED",
+    "job.jobProcessDetails.numberOfCanceledThings": 1
+   }
+  },
+  {
+   "op": "delete_job_execution",
+   "args": {
+    "jobId": "fw-2",
+    "thingName": "sensor-1",
+    "executionNumber": 1
+   }
+  },
+  {
+   "op": "delete_job",
+   "args": {
+    "jobId": "fw-2"
+   }
+  },
+  {
+   "op": "create_job",
+   "args": {
+    "jobId": "fw-3",
+    "targets": [
+     "arn:aws:iot:us-east-1:000000000000:thing/sensor-1"
+    ],
+    "document": "{}"
+   }
+  },
+  {
+   "op": "delete_job",
+   "args": {
+    "jobId": "fw-3"
+   },
+   "error": "InvalidStateTransitionException",
+   "status": 409
+  },
+  {
+   "op": "cancel_job",
+   "args": {
+    "jobId": "fw-3",
+    "reasonCode": "OPERATOR_STOP",
+    "comment": "Replaced"
+   },
+   "expect": {
+    "jobId": "fw-3"
+   }
+  },
+  {
+   "op": "describe_job",
+   "args": {
+    "jobId": "fw-3"
+   },
+   "expect": {
+    "job.status": "CANCELED",
+    "job.forceCanceled": false,
+    "job.reasonCode": "OPERATOR_STOP"
+   }
+  },
+  {
+   "op": "create_job",
+   "args": {
+    "jobId": "fw-4",
+    "targets": [
+     "arn:aws:iot:us-east-1:000000000000:thing/sensor-1"
+    ],
+    "document": "{}",
+    "targetSelection": "CONTINUOUS"
+   },
+   "error": "InvalidRequestException",
+   "status": 400
+  },
+  {
+   "op": "create_job",
+   "args": {
+    "jobId": "fw-4",
+    "targets": [
+     "arn:aws:iot:us-east-1:000000000000:thing/missing"
+    ],
+    "document": "{}"
+   },
+   "error": "ResourceNotFoundException",
+   "status": 404
+  },
+  {
+   "op": "create_dynamic_thing_group",
+   "args": {
+    "thingGroupName": "dyn",
+    "queryString": "attributes.room:102"
+   },
+   "error": "UnknownOperationException",
+   "status": 501
   }
  ],
  "isolation": [
@@ -328,6 +556,13 @@
    "args": {},
    "expect": {
     "policies#count": 0
+   }
+  },
+  {
+   "op": "list_jobs",
+   "args": {},
+   "expect": {
+    "jobs#count": 0
    }
   }
  ],
@@ -349,9 +584,75 @@
    "expect": {
     "securityProfileDescription": "Message rate"
    }
+  },
+  {
+   "op": "describe_job",
+   "args": {
+    "jobId": "fw-1"
+   },
+   "expect": {
+    "job.description": "Firmware 2.0.1",
+    "job.status": "IN_PROGRESS"
+   }
+  },
+  {
+   "op": "list_things_in_thing_group",
+   "args": {
+    "thingGroupName": "line-1"
+   },
+   "expect": {
+    "things": [
+     "sensor-1"
+    ]
+   }
+  },
+  {
+   "op": "describe_job",
+   "args": {
+    "jobId": "fw-3"
+   },
+   "expect": {
+    "job.status": "CANCELED"
+   }
   }
  ],
  "cleanup": [
+  {
+   "op": "remove_thing_from_thing_group",
+   "args": {
+    "thingGroupName": "line-1",
+    "thingName": "sensor-1"
+   }
+  },
+  {
+   "op": "list_thing_groups_for_thing",
+   "args": {
+    "thingName": "sensor-1"
+   },
+   "expect": {
+    "thingGroups#count": 0
+   }
+  },
+  {
+   "op": "delete_job",
+   "args": {
+    "jobId": "fw-1",
+    "force": true
+   }
+  },
+  {
+   "op": "delete_job",
+   "args": {
+    "jobId": "fw-3"
+   }
+  },
+  {
+   "op": "list_jobs",
+   "args": {},
+   "expect": {
+    "jobs#count": 0
+   }
+  },
   {
    "op": "delete_thing",
    "args": {

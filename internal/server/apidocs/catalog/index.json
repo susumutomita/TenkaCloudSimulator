@@ -674,9 +674,16 @@
  {
   "model": "iot",
   "official": 272,
-  "operations": 27,
+  "operations": 43,
   "protocol": "rest-json",
   "title": "AWS IoT"
+ },
+ {
+  "model": "iot-jobs-data",
+  "official": 5,
+  "operations": 4,
+  "protocol": "rest-json",
+  "title": "AWS IoT Jobs data plane"
  },
  {
   "model": "iotfleetwise",

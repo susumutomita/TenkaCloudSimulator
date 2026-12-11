@@ -1,0 +1,180 @@
+{
+ "client": "iot-jobs-data",
+ "steps": [
+  {
+   "client": "iot",
+   "op": "create_thing",
+   "args": {
+    "thingName": "device-7"
+   }
+  },
+  {
+   "client": "iot",
+   "op": "create_job",
+   "args": {
+    "jobId": "device-job",
+    "targets": [
+     "arn:aws:iot:us-east-1:000000000000:thing/device-7"
+    ],
+    "document": "{\"action\":\"reboot\"}"
+   }
+  },
+  {
+   "op": "get_pending_job_executions",
+   "args": {
+    "thingName": "device-7"
+   },
+   "expect": {
+    "queuedJobs#count": 1,
+    "queuedJobs[0].jobId": "device-job",
+    "inProgressJobs#count": 0
+   }
+  },
+  {
+   "op": "describe_job_execution",
+   "args": {
+    "jobId": "$next",
+    "thingName": "device-7"
+   },
+   "expect": {
+    "execution.status": "QUEUED",
+    "execution.jobDocument": "{\"action\":\"reboot\"}"
+   }
+  },
+  {
+   "op": "start_next_pending_job_execution",
+   "args": {
+    "thingName": "device-7",
+    "statusDetails": {
+     "step": "download"
+    }
+   },
+   "expect": {
+    "execution.jobId": "device-job",
+    "execution.status": "IN_PROGRESS",
+    "execution.versionNumber": 2,
+    "execution.statusDetails.step": "download"
+   }
+  },
+  {
+   "op": "update_job_execution",
+   "args": {
+    "jobId": "device-job",
+    "thingName": "device-7",
+    "status": "SUCCEEDED",
+    "expectedVersion": 2,
+    "includeJobExecutionState": true
+   },
+   "expect": {
+    "executionState.status": "SUCCEEDED",
+    "executionState.versionNumber": 3
+   }
+  },
+  {
+   "op": "update_job_execution",
+   "args": {
+    "jobId": "device-job",
+    "thingName": "device-7",
+    "status": "IN_PROGRESS"
+   },
+   "error": "InvalidStateTransitionException",
+   "status": 409
+  },
+  {
+   "op": "update_job_execution",
+   "args": {
+    "jobId": "device-job",
+    "thingName": "device-7",
+    "status": "CANCELED"
+   },
+   "error": "InvalidRequestException",
+   "status": 400
+  },
+  {
+   "op": "get_pending_job_executions",
+   "args": {
+    "thingName": "device-7"
+   },
+   "expect": {
+    "queuedJobs#count": 0,
+    "inProgressJobs#count": 0
+   }
+  },
+  {
+   "client": "iot",
+   "op": "describe_job",
+   "args": {
+    "jobId": "device-job"
+   },
+   "expect": {
+    "job.status": "COMPLETED",
+    "job.jobProcessDetails.numberOfSucceededThings": 1
+   }
+  },
+  {
+   "op": "start_next_pending_job_execution",
+   "args": {
+    "thingName": "device-7",
+    "stepTimeoutInMinutes": 5
+   },
+   "error": "InvalidRequestException",
+   "status": 400
+  },
+  {
+   "op": "get_pending_job_executions",
+   "args": {
+    "thingName": "missing"
+   },
+   "error": "ResourceNotFoundException",
+   "status": 404
+  }
+ ],
+ "isolation": [
+  {
+   "op": "get_pending_job_executions",
+   "args": {
+    "thingName": "device-7"
+   },
+   "error": "ResourceNotFoundException",
+   "status": 404
+  }
+ ],
+ "after_restart": [
+  {
+   "op": "describe_job_execution",
+   "args": {
+    "jobId": "device-job",
+    "thingName": "device-7",
+    "includeJobDocument": false
+   },
+   "expect": {
+    "execution.status": "SUCCEEDED",
+    "execution.versionNumber": 3
+   }
+  }
+ ],
+ "cleanup": [
+  {
+   "client": "iot",
+   "op": "delete_job",
+   "args": {
+    "jobId": "device-job"
+   }
+  },
+  {
+   "client": "iot",
+   "op": "delete_thing",
+   "args": {
+    "thingName": "device-7"
+   }
+  },
+  {
+   "op": "get_pending_job_executions",
+   "args": {
+    "thingName": "device-7"
+   },
+   "error": "ResourceNotFoundException",
+   "status": 404
+  }
+ ]
+}
