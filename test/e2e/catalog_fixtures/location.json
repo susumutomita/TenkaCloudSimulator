@@ -26,6 +26,24 @@
   {"op": "describe_geofence_collection", "args": {"CollectionName": "fixture-fences"}, "expect": {"GeofenceCount": 0}},
   {"op": "list_geofence_collections", "args": {}, "expect": {"Entries#count": 1}},
   {"op": "update_geofence_collection", "args": {"CollectionName": "fixture-fences", "Description": "fences"}},
+  {"op": "put_geofence", "args": {"CollectionName": "fixture-fences", "GeofenceId": "depot", "Geometry": {"Polygon": [[[139.0, 35.0], [140.0, 35.0], [140.0, 36.0], [139.0, 36.0], [139.0, 35.0]]]}, "GeofenceProperties": {"kind": "depot"}}, "expect": {"GeofenceId": "depot"}},
+  {"op": "put_geofence", "args": {"CollectionName": "fixture-fences", "GeofenceId": "clockwise", "Geometry": {"Polygon": [[[139.0, 35.0], [139.0, 36.0], [140.0, 36.0], [140.0, 35.0], [139.0, 35.0]]]}}, "error": "ValidationException"},
+  {"op": "get_geofence", "args": {"CollectionName": "fixture-fences", "GeofenceId": "depot"}, "expect": {"Status": "ACTIVE", "GeofenceProperties": {"kind": "depot"}}},
+  {"op": "list_geofences", "args": {"CollectionName": "fixture-fences"}, "expect": {"Entries#count": 1}},
+  {"op": "describe_geofence_collection", "args": {"CollectionName": "fixture-fences"}, "expect": {"GeofenceCount": 1}},
+  {"op": "associate_tracker_consumer", "args": {"TrackerName": "fixture-tracker", "ConsumerArn": "arn:aws:geo:us-east-1:000000000000:geofence-collection/fixture-fences"}},
+  {"op": "list_tracker_consumers", "args": {"TrackerName": "fixture-tracker"}, "expect": {"ConsumerArns#count": 1}},
+  {"op": "batch_update_device_position", "args": {"TrackerName": "fixture-tracker", "Updates": [{"DeviceId": "car-1", "SampleTime": "2026-01-01T00:00:00Z", "Position": [139.5, 35.5]}]}, "expect": {"Errors#count": 0}},
+  {"op": "get_device_position", "args": {"TrackerName": "fixture-tracker", "DeviceId": "car-1"}, "expect": {"DeviceId": "car-1", "Position": [139.5, 35.5]}},
+  {"op": "batch_get_device_position", "args": {"TrackerName": "fixture-tracker", "DeviceIds": ["car-1", "ghost"]}, "expect": {"DevicePositions#count": 1, "Errors#count": 1}},
+  {"op": "list_device_positions", "args": {"TrackerName": "fixture-tracker"}, "expect": {"Entries#count": 1}},
+  {"op": "batch_evaluate_geofences", "args": {"CollectionName": "fixture-fences", "DevicePositionUpdates": [{"DeviceId": "bike", "SampleTime": "2026-01-01T00:00:00Z", "Position": [200.0, 35.5]}]}, "expect": {"Errors#count": 1}},
+  {"op": "get_device_position", "args": {"TrackerName": "fixture-tracker", "DeviceId": "ghost"}, "error": "ResourceNotFoundException", "status": 404},
+  {"op": "get_device_position_history", "args": {"TrackerName": "fixture-tracker", "DeviceId": "car-1", "StartTimeInclusive": "2025-12-31T00:00:00Z", "EndTimeExclusive": "2026-01-02T00:00:00Z"}, "expect": {"DevicePositions#count": 1}},
+  {"op": "batch_put_geofence", "args": {"CollectionName": "fixture-fences", "Entries": [{"GeofenceId": "gate", "Geometry": {"Circle": {"Center": [139.5, 35.5], "Radius": 100.0}}}]}, "expect": {"Successes#count": 1, "Errors#count": 0}},
+  {"op": "batch_delete_geofence", "args": {"CollectionName": "fixture-fences", "GeofenceIds": ["gate", "ghost"]}, "expect": {"Errors#count": 1}},
+  {"op": "disassociate_tracker_consumer", "args": {"TrackerName": "fixture-tracker", "ConsumerArn": "arn:aws:geo:us-east-1:000000000000:geofence-collection/fixture-fences"}},
+  {"op": "associate_tracker_consumer", "args": {"TrackerName": "fixture-tracker", "ConsumerArn": "arn:aws:geo:us-east-1:000000000000:geofence-collection/fixture-fences"}},
   {"op": "tag_resource", "args": {"ResourceArn": "${map}", "Tags": {"k": "v"}}},
   {"op": "untag_resource", "args": {"ResourceArn": "${map}", "TagKeys": ["k"]}},
   {"op": "list_tags_for_resource", "args": {"ResourceArn": "${map}"}, "expect": {"Tags": {"team": "a"}}},
@@ -34,17 +52,21 @@
  ],
  "isolation": [
   {"op": "list_maps", "args": {}, "expect": {"Entries#count": 0}},
-  {"op": "list_trackers", "args": {}, "expect": {"Entries#count": 0}}
+  {"op": "list_trackers", "args": {}, "expect": {"Entries#count": 0}},
+  {"op": "list_geofence_collections", "args": {}, "expect": {"Entries#count": 0}}
  ],
  "after_restart": [
   {"op": "describe_map", "args": {"MapName": "fixture-map"}, "expect": {"Description": "updated"}},
   {"op": "describe_tracker", "args": {"TrackerName": "fixture-tracker"}, "expect": {"EventBridgeEnabled": true}},
-  {"op": "describe_place_index", "args": {"IndexName": "fixture-index"}, "expect": {"DataSourceConfiguration.IntendedUse": "SingleUse"}}
+  {"op": "describe_place_index", "args": {"IndexName": "fixture-index"}, "expect": {"DataSourceConfiguration.IntendedUse": "SingleUse"}},
+  {"op": "get_geofence", "args": {"CollectionName": "fixture-fences", "GeofenceId": "depot"}, "expect": {"GeofenceProperties": {"kind": "depot"}}},
+  {"op": "get_device_position", "args": {"TrackerName": "fixture-tracker", "DeviceId": "car-1"}, "expect": {"Position": [139.5, 35.5]}}
  ],
  "cleanup": [
   {"op": "delete_map", "args": {"MapName": "fixture-map"}},
   {"op": "delete_place_index", "args": {"IndexName": "fixture-index"}},
   {"op": "delete_route_calculator", "args": {"CalculatorName": "fixture-routes"}},
+  {"op": "batch_delete_device_position_history", "args": {"TrackerName": "fixture-tracker", "DeviceIds": ["car-1"]}, "expect": {"Errors#count": 0}},
   {"op": "delete_tracker", "args": {"TrackerName": "fixture-tracker"}},
   {"op": "delete_geofence_collection", "args": {"CollectionName": "fixture-fences"}},
   {"op": "list_maps", "args": {}, "expect": {"Entries#count": 0}}
