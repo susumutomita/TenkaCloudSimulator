@@ -40,6 +40,8 @@ AWS Outposts は、サイトと Outpost を SQLite の保存レコードとし�
 
 Amazon MQ は、ブローカーの設定とライフサイクルだけをチームごとの SQLite に保存する。設定のリビジョン、ブローカー、ActiveMQ ユーザーを扱い、ブローカーの状態は保存せず読み取り時のエンジン時計から評価する。ブローカーのエンドポイント、Web コンソール URL、メッセージ転送は提供せず、パスワードは検証後に破棄する。メッセージ配送は未実装で、LDAP、CloudWatch ログ、データレプリケーションは拒否する。[仕様](../aws-mq.md)
 
+Amazon MemoryDB は、クラスター、ACL、ユーザー、サブネットグループ、パラメータグループをチームごとの SQLite に保存する。クラスターと ACL の状態は保存せず、読み取り時のエンジン時計から creating、updating、modifying を経て available または active と評価する。アカウントの default ユーザーと変更できない open-access ACL はコードから提供し、保存しない。ノード数の上限、エンジンのアップグレード経路、TLS を無効にしたクラスターは open-access ACL を使う規則は公式文書に従う。シャード、ノード、エンドポイント、Redis OSS や Valkey のデータプレーンは提供せず、スナップショット、マルチリージョンクラスター、KMS、SNS 通知は拒否する。[仕様](../aws-memorydb.md)
+
 Amazon Lightsail は、ブロックストレージのディスクと静的 IP だけをチームごとの SQLite に保存する。作成・参照・一覧・削除とディスクのタグを扱い、変更は即座に完了して `Succeeded` の操作レコードを返す。インスタンス、アタッチ、ポート、スナップショットなど他の操作は HTTP 501 を返し、ワークロードは実行されないため Issue #104 は一部のみを満たす。静的 IP は文書用ブロック 203.0.113.0/24 から払い出し、ルーティングされない。リージョンごとに分離され、起動時に行は書き込まない。[仕様と制限](../aws-lightsail.md)
 
 Amazon MWAA は、環境を設定メタデータとしてチームごとの SQLite に保存する。公式の値集合（API リファレンスの Airflow バージョン）・スケジューラ数・クォータ（1 リージョン 10 環境、ワーカー 25、Webserver 5。xlarge と 2xlarge の別枠 5 は未実施）を作成と更新で検証し、Apache Airflow は実行しないため環境は常に CREATING のままで、DAG 実行は存在しない。CreateCliToken、CreateWebLoginToken、InvokeRestApi、PublishMetrics は 501 とする。[仕様と未検証事項](../aws-mwaa.md)

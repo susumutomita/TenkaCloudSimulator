@@ -849,7 +849,7 @@
  {
   "model": "memorydb",
   "official": 45,
-  "operations": 14,
+  "operations": 22,
   "protocol": "json",
   "title": "Amazon MemoryDB"
  },
