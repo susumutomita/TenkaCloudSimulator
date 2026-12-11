@@ -57045,6 +57045,238 @@
           "expect_invariant": "RegionIsolation"
         }
       ]
+    },
+    {
+      "id": "DocDBClusterLifecycle",
+      "model": "formal/DocDBClusterLifecycle.tla",
+      "config": "formal/DocDBClusterLifecycle.cfg",
+      "bounds": "One tracked docdb cluster in one Region and a peer Region, at most two instances, two snapshot names with a quota of one, a transition of 1 and a stop span of 2 time units, a clock from 0 to 6, and an allow, explicit or implicit deny on every attempt.",
+      "properties": [
+        "TypeOK",
+        "DeniedFrame",
+        "GuardedChange",
+        "SnapshotQuota",
+        "InstanceCap",
+        "AutoStart",
+        "StopHolds",
+        "SnapshotsOutlive",
+        "FinalWithDelete",
+        "PeerIsolation"
+      ],
+      "limits": "The finite model checks that only allowed attempts whose documented guard held change state (stop needs an available cluster with an instance, start a stopped cluster, delete an available cluster without instances, snapshots an available cluster, nothing changes instances of a stopping, stopped or starting cluster, only available snapshots are deleted), the snapshot quota and instance cap, the clock-evaluated stop span and automatic start, that snapshots outlive their cluster and that a final snapshot commits with its delete, and that a request for the peer Region changes nothing. It abstracts the RDS Query wire, SQLite, the instance status of a creating instance, tags, identifiers, the console and records stored by earlier releases; the Go tests in internal/aws/catalog/docdb_lifecycle_test.go and the boto3 fixtures exercise those. A finite model is not a proof of the implementation.",
+      "source_scope": [
+        "internal/aws/catalog/docdb_lifecycle.go",
+        "internal/aws/catalog/docdb_lifecycle_test.go",
+        "internal/aws/catalog/models/rds.json",
+        "internal/aws/catalog/rds_instance_groups_test.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/services_data.go",
+        "internal/aws/catalog/services_records_test.go",
+        "internal/server/web/app.js",
+        "test/e2e/catalog_fixtures/docdb.json",
+        "test/e2e/catalog_fixtures/rds.json",
+        "test/e2e/docdb_lifecycle.py",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json",
+        "tools/console/src/catalog.jsx",
+        "tools/console/src/docdb-lifecycle.jsx",
+        "tools/console/src/docdb-lifecycle.mjs",
+        "tools/console/test/docdb-lifecycle.test.mjs"
+      ],
+      "mutants": [
+        {
+          "id": "ClockEscapesBound",
+          "edits": [
+            {
+              "old": "now < MaxTime /\\ now' = now + 1",
+              "new": "now <= MaxTime /\\ now' = now + 1",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        },
+        {
+          "id": "IgnoreDenial",
+          "edits": [
+            {
+              "old": "LET ok == ~denied /\\ admit IN",
+              "new": "LET ok == admit IN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedFrame"
+        },
+        {
+          "id": "StopWithoutAvailableInstance",
+          "edits": [
+            {
+              "old": "Attempt(\"stop\", members > 0 /\\ ClusterStatus = \"available\"",
+              "new": "Attempt(\"stop\", ClusterStatus = \"available\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "GuardedChange"
+        },
+        {
+          "id": "StartWhenNotStopped",
+          "edits": [
+            {
+              "old": "Attempt(\"start\", \"stopped\" = ClusterStatus",
+              "new": "Attempt(\"start\", exists",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "GuardedChange"
+        },
+        {
+          "id": "DeleteWithInstances",
+          "edits": [
+            {
+              "old": "Attempt(\"delete\", members = 0 /\\ \"available\" = ClusterStatus",
+              "new": "Attempt(\"delete\", \"available\" = ClusterStatus",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "GuardedChange"
+        },
+        {
+          "id": "SnapshotStoppedCluster",
+          "edits": [
+            {
+              "old": "snaps[n] = NoSnap /\\ \"available\" = ClusterStatus, SnapGuard(n)",
+              "new": "snaps[n] = NoSnap /\\ exists, SnapGuard(n)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "GuardedChange"
+        },
+        {
+          "id": "AddToStoppedCluster",
+          "edits": [
+            {
+              "old": "Attempt(\"add\", members < Cap /\\ exists /\\ ClusterStatus \\notin StopPhases",
+              "new": "Attempt(\"add\", members < Cap /\\ exists",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "GuardedChange"
+        },
+        {
+          "id": "RemoveFromStoppedCluster",
+          "edits": [
+            {
+              "old": "Attempt(\"remove\", ClusterStatus \\notin StopPhases /\\ members > 0",
+              "new": "Attempt(\"remove\", members > 0",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "GuardedChange"
+        },
+        {
+          "id": "DeleteCreatingSnapshot",
+          "edits": [
+            {
+              "old": "Attempt(\"deleteSnapshot\", now - snaps[n] >= T /\\ snaps[n] # NoSnap",
+              "new": "Attempt(\"deleteSnapshot\", snaps[n] # NoSnap",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "GuardedChange"
+        },
+        {
+          "id": "IgnoreSnapshotQuota",
+          "edits": [
+            {
+              "old": "Attempt(\"snapshot\", Cardinality(Live) < Limit /\\ snaps[n] = NoSnap",
+              "new": "Attempt(\"snapshot\", snaps[n] = NoSnap",
+              "count": 1
+            },
+            {
+              "old": "SnapGuard(n) == ClusterStatus = \"available\" /\\ snaps[n] = NoSnap /\\ Cardinality(Live) < Limit",
+              "new": "SnapGuard(n) == ClusterStatus = \"available\" /\\ snaps[n] = NoSnap",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SnapshotQuota"
+        },
+        {
+          "id": "IgnoreInstanceCap",
+          "edits": [
+            {
+              "old": "Attempt(\"add\", members < Cap /\\ exists",
+              "new": "Attempt(\"add\", members <= Cap /\\ exists",
+              "count": 1
+            },
+            {
+              "old": "AddGuard == exists /\\ ClusterStatus \\notin StopPhases /\\ members < Cap",
+              "new": "AddGuard == exists /\\ ClusterStatus \\notin StopPhases /\\ members <= Cap",
+              "count": 1
+            },
+            {
+              "old": "members \\in 0..Cap /\\ snaps",
+              "new": "members \\in 0..Cap + 1 /\\ snaps",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "InstanceCap"
+        },
+        {
+          "id": "NeverAutoStart",
+          "edits": [
+            {
+              "old": "ELSE IF e < T + Auto THEN \"stopped\"",
+              "new": "ELSE IF TRUE THEN \"stopped\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AutoStart"
+        },
+        {
+          "id": "AutoStartEarly",
+          "edits": [
+            {
+              "old": "ELSE IF e < T + Auto THEN \"stopped\"",
+              "new": "ELSE IF e < T THEN \"stopped\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StopHolds"
+        },
+        {
+          "id": "CascadeSnapshotsOnDelete",
+          "edits": [
+            {
+              "old": "/\\ exists' = FALSE /\\ UNCHANGED <<st, since, members, snaps, peer>>",
+              "new": "/\\ exists' = FALSE /\\ snaps' = [m \\in Names |-> NoSnap] /\\ UNCHANGED <<st, since, members, peer>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SnapshotsOutlive"
+        },
+        {
+          "id": "DropFinalSnapshot",
+          "edits": [
+            {
+              "old": "/\\ exists' = FALSE /\\ snaps' = [snaps EXCEPT ![n] = now] /\\ UNCHANGED <<st, since, members, peer>>",
+              "new": "/\\ exists' = FALSE /\\ UNCHANGED <<st, since, members, snaps, peer>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FinalWithDelete"
+        },
+        {
+          "id": "ReachPeerRegion",
+          "edits": [
+            {
+              "old": "Attempt(\"peerStop\", peer, peer,",
+              "new": "Attempt(\"peerStop\", TRUE, TRUE,",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PeerIsolation"
+        }
+      ]
     }
   ]
 }
