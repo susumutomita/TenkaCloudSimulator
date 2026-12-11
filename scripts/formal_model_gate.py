@@ -9874,6 +9874,56 @@ REQUIRED_SOURCE_SCOPES['DataPipelineCopyRun'] = {
     'tools/console/test/datapipeline.test.mjs',
 }
 
+
+# AWS Config: recording passes, REQUIRED_TAGS evaluation, refusals and the history bound.
+BASE_MODELS.add('ConfigRecording')
+BASE_INVARIANTS['ConfigRecording'] = {
+    'TypeOK',
+    'StoppedRecorderWritesNothing',
+    'RefusedRequestChangesNothing',
+    'PassRecordsCurrentState',
+    'EvaluationFollowsRecordedState',
+    'HistoryIsOrdered',
+    'HistoryIsBounded',
+}
+REQUIRED_MUTANTS['ConfigRecording'] = {
+    'RecordWhileStopped',
+    'IgnoreDeny',
+    'CommitAfterStorageFailure',
+    'IgnoreTagChange',
+    'TreatReplacementAsSameResource',
+    'MissDeletion',
+    'EvaluateUnrecordedState',
+    'KeepResultOfDeletedRule',
+    'KeepResultOfDeletedResource',
+    'RecordUpdateAfterDeletion',
+    'NoHistoryBound',
+    'EvictCurrentItem',
+}
+REQUIRED_SOURCE_SCOPES['ConfigRecording'] = {
+    'internal/aws/catalog/config_recorder.go',
+    'internal/aws/catalog/config_recording.go',
+    'internal/aws/catalog/config_rules.go',
+    'internal/aws/catalog/config_recorder_test.go',
+    'internal/aws/catalog/config_rules_test.go',
+    'internal/aws/catalog/services_management.go',
+    'internal/aws/catalog/services_management_test.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/config.json',
+    'test/e2e/catalog_fixtures/config.json',
+    'test/e2e/config_recording.py',
+    'tools/console/src/config-recording.jsx',
+    'tools/console/src/config-recording.mjs',
+    'tools/console/test/config-recording.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'formal/ConfigRecording.tla',
+    'formal/ConfigRecording.cfg',
+}
+
 BASE_MODELS.add('ResourceShareInvitations')
 BASE_INVARIANTS['ResourceShareInvitations'] = {
     'TypeOK',
