@@ -34,11 +34,12 @@ var (
 )
 
 type localSAMLSetupOptions struct {
-	tokenFile   string
-	fixtureDir  string
-	callback    string
-	logoutURL   string
-	interactive bool
+	tokenFile       string
+	fixtureDir      string
+	callback        string
+	logoutURL       string
+	interactive     bool
+	parallelSignIns bool
 }
 
 func parseLocalSAMLSetup(args []string, output io.Writer) (localSAMLSetupOptions, error) {
@@ -50,10 +51,12 @@ func parseLocalSAMLSetup(args []string, output io.Writer) (localSAMLSetupOptions
 	flags.StringVar(&cfg.fixtureDir, "fixture-dir", "", "new private directory under an existing private parent")
 	flags.StringVar(&cfg.callback, "callback-url", "", "exact existing local HTTPS application callback")
 	flags.BoolVar(&cfg.interactive, "interactive", false, "rotate the one-time code for each fresh sign-in in an eight-hour local development run")
+	flags.BoolVar(&cfg.parallelSignIns, "parallel-sign-ins", false, "allow up to eight independent interactive sign-ins with signed logout")
 	flags.StringVar(&cfg.logoutURL, "logout-url", "", "optional exact local HTTPS sign-out return on the same app")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
-			fmt.Fprintln(output, "Usage: tenkacloud-simulator local-saml-setup --token-file ABSOLUTE_FILE --fixture-dir NEW_ABSOLUTE_DIRECTORY --callback-url https://127.0.0.1:PORT/PATH [--logout-url https://127.0.0.1:PORT/PATH [--interactive]]")
+			fmt.Fprintln(output, "Usage: tenkacloud-simulator local-saml-setup --token-file ABSOLUTE_FILE --fixture-dir NEW_ABSOLUTE_DIRECTORY --callback-url https://127.0.0.1:PORT/PATH [--logout-url https://127.0.0.1:PORT/PATH [--interactive [--parallel-sign-ins]]]")
+			fmt.Fprintln(output, "Interactive forms link to read-only Entra SAML settings. --parallel-sign-ins allows a fresh sign-in before the last session expires.")
 			fmt.Fprintln(output, "--interactive requires signed logout. Open a fresh sign-in form before reading the private login-code file. Stop with Ctrl+C (eight-hour limit).")
 			fmt.Fprintln(output, "Use local-ca.pem and login-code inside your selected fixture directory. The run's files are removed when it stops.")
 			return cfg, err
@@ -79,6 +82,9 @@ func parseLocalSAMLSetup(args []string, output io.Writer) (localSAMLSetupOptions
 		if segment == "" || segment == "." || segment == ".." {
 			return cfg, errors.New("local SAML setup callback path is not canonical")
 		}
+	}
+	if cfg.parallelSignIns && !cfg.interactive {
+		return cfg, errors.New("parallel sign-ins require interactive setup")
 	}
 	if cfg.interactive && cfg.logoutURL == "" {
 		return cfg, errors.New("interactive local SAML setup requires an exact sign-out URL")
@@ -427,7 +433,10 @@ func runLocalSAMLSetupWithListener(parent context.Context, args []string, output
 	idpCfg := entraidp.Config{Origin: entra.origin(), ServiceProvider: entraidp.ServiceProvider{
 		EntityID: sp.EntityID, ACS: sp.ACS, LogoutACS: sp.LogoutACS, SigningCertificateDER: sp.SigningCertificateDER}}
 	if cfg.interactive {
-		idp, err = entraidp.NewInteractive(idpCfg, localSAMLCodePublisher(workspace))
+		idp, err = entraidp.NewInteractiveWithOptions(idpCfg, localSAMLCodePublisher(workspace), entraidp.InteractiveOptions{
+			ApplicationOrigin: "https://" + callback.Host,
+			ParallelSignIns:   cfg.parallelSignIns,
+		})
 	} else {
 		idp, code, err = entraidp.New(idpCfg)
 	}

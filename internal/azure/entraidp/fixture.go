@@ -83,6 +83,7 @@ type Fixture struct {
 	idp       *saml.IdentityProvider
 	metadata  []byte
 	expires   time.Time
+	view      *interactiveView // immutable, contains public configuration only
 
 	mu              sync.Mutex
 	closed, used    bool
@@ -264,6 +265,14 @@ func (f *Fixture) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		refused(w, http.StatusGone)
 		return
 	}
+	if f.view != nil && "https://"+r.Host+r.URL.Path == f.view.SettingsURL {
+		if r.Method != http.MethodGet || r.ContentLength != 0 || len(r.TransferEncoding) != 0 || r.URL.RawQuery != "" {
+			refused(w, http.StatusBadRequest)
+			return
+		}
+		f.interactivePage(w, "settings", "", http.StatusOK)
+		return
+	}
 	switch "https://" + r.Host + r.URL.Path {
 	case f.public.MetadataURL:
 		if r.Method != http.MethodGet || r.ContentLength != 0 || r.URL.RawQuery != "" || len(r.TransferEncoding) != 0 {
@@ -299,7 +308,7 @@ func (f *Fixture) begin(w http.ResponseWriter, r *http.Request) {
 	}
 	req, err := f.signedRequest(r)
 	if err != nil {
-		refused(w, http.StatusBadRequest)
+		f.signInRefused(w)
 		return
 	}
 	browser, flow := randomOpaque(), randomOpaque()
@@ -329,10 +338,14 @@ func (f *Fixture) begin(w http.ResponseWriter, r *http.Request) {
 	}
 	f.mu.Unlock()
 	if !ok {
-		refused(w, http.StatusBadRequest)
+		f.signInRefused(w)
 		return
 	}
 	http.SetCookie(w, f.cookieFor(browser, int(AuthnRequestLifetime.Seconds())))
+	if f.view != nil {
+		f.interactivePage(w, "login", flow, http.StatusOK)
+		return
+	}
 	renderForm(w, loginPage, struct{ Action, Flow string }{f.public.SSOURL, flow}, f.origin, "")
 }
 
@@ -351,7 +364,7 @@ func (f *Fixture) finish(w http.ResponseWriter, r *http.Request) {
 	flow, code := r.PostForm.Get("flow"), r.PostForm.Get("code")
 	cookies := r.CookiesNamed(f.cookie)
 	if len(cookies) != 1 || !canonicalOpaque(flow) || !canonicalOpaque(cookies[0].Value) {
-		refused(w, http.StatusBadRequest)
+		f.signInRefused(w)
 		return
 	}
 	f.mu.Lock()
@@ -361,14 +374,14 @@ func (f *Fixture) finish(w http.ResponseWriter, r *http.Request) {
 	if !known || !f.current(now) || !f.logoutPinCurrent(now) || f.used || !now.Before(item.expires) ||
 		subtle.ConstantTimeCompare(browser[:], item.browser[:]) != 1 || f.attempts >= maxCodeAttempts {
 		f.mu.Unlock()
-		refused(w, http.StatusBadRequest)
+		f.signInRefused(w)
 		return
 	}
 	f.attempts++
 	digest := sha256.Sum256([]byte(code))
 	if !canonicalOpaque(code) || subtle.ConstantTimeCompare(digest[:], f.bootstrapDigest[:]) != 1 {
 		f.mu.Unlock()
-		refused(w, http.StatusBadRequest)
+		f.signInRefused(w)
 		return
 	}
 	// Consume before signing, including on internal errors. A concurrent

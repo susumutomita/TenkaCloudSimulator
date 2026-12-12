@@ -14,9 +14,14 @@ import (
 
 func interactiveTestFixture(t *testing.T, publish func(string) error) (*Fixture, *saml.ServiceProvider) {
 	t.Helper()
+	return interactiveOptionsFixture(t, publish, InteractiveOptions{})
+}
+
+func interactiveOptionsFixture(t *testing.T, publish func(string) error, options InteractiveOptions) (*Fixture, *saml.ServiceProvider) {
+	t.Helper()
 	key, cert := temporarySP(t)
 	cfg := Config{Origin: origin, ServiceProvider: ServiceProvider{EntityID: entity, ACS: acs, LogoutACS: logoutACS, SigningCertificateDER: cert.Raw}}
-	f, err := NewInteractive(cfg, publish)
+	f, err := NewInteractiveWithOptions(cfg, publish, options)
 	if err != nil {
 		t.Fatal(err)
 	}

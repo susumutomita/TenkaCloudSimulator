@@ -128,11 +128,32 @@ stable until Ctrl+C or the eight-hour limit.
 3. Start SSO again in the same browser. Read the newly replaced file after
    the form opens. The previous code cannot be used for this login.
 
-Only one sign-in can be active at a time. A new request replaces an abandoned
+By default only one sign-in can be active at a time. A new request replaces an abandoned
 form. If the browser closes without signing out, the local session expires
 within five minutes. Sign-in requests, assertions, authorization codes and
 tokens keep their existing lifetimes. A new run creates a new directory and
 requires registration again. Use a fresh run if a code cannot be published.
+
+### Inspect the active Entra registration
+
+On an interactive sign-in page, use **Entra の SAML 設定を確認**. The read-only
+page is also available at the exact IdP origin and tenant in `entraMetadataUrl`,
+with the path `/{tenant}/saml2/settings`. It shows the enrolled SP entity ID,
+ACS and logout reply URL, IdP issuer and endpoints, claim names, public signing
+certificate SHA-256 fingerprint and expiry. The metadata link downloads the
+same XML used for registration. This view does not verify whether the SP
+has completed its own registration. It exposes no sign-in codes, user
+attributes, session identifiers or operator authority.
+
+If a browser is closed before sign-out, you may want another independent
+login immediately. Add `--parallel-sign-ins` to the interactive command to
+allow up to eight live sessions for the same synthetic identity. Each has
+its own signed logout index and expires within five minutes. Complete one
+sign-in form before opening another. Only the newest unsubmitted form works.
+Tabs in one browser profile may share the SP's most recent cookie. Use
+separate temporary browser profiles if you need independent SP sign-outs.
+Reloading a signed link never issues a fresh code. Use the retry page to
+return to the registered application and start a new sign-in.
 
 ## Also test SAML single logout
 

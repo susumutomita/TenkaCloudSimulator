@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Entra {{if eq .Page "settings"}}SAML 設定{{else}}サインイン{{end}} · {{.Application}} · TenkaCloud Simulator</title>
+<style nonce="{{.Nonce}}">
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","Hiragino Sans",sans-serif;color:#162640;background:#f5f8fd}
+a{color:#005aa3;text-decoration-thickness:1px;text-underline-offset:3px;overflow-wrap:anywhere}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;background:#10294a;color:#fff;padding:13px max(5vw,20px);font-size:14px}
+.brand,.identity{display:flex;align-items:center;gap:13px;font-weight:600}
+.mark{display:inline-block;width:22px;height:22px;transform:rotate(45deg);background:linear-gradient(135deg,#45e2e3 0 50%,#2980fe 50%);border-radius:4px;position:relative;flex:none}
+.mark:after{content:"";position:absolute;inset:30%;background:#10294a}
+.badge{padding:3px 9px;background:#183f67;color:#c3f7fa;border:1px solid #35618a;border-radius:5px;white-space:nowrap;font-size:12px}
+main{max-width:1120px;margin:0 auto;padding:42px clamp(16px,4vw,44px) 60px}
+h1,h2,p{margin:0 0 14px}h1{font-size:clamp(23px,4vw,30px);letter-spacing:-.025em;line-height:1.32}h2{font-size:18px}
+p{color:#465b74}small,.note{font-size:13px;color:#495f78}
+code{font:13px/1.55 ui-monospace,Menlo,monospace;overflow-wrap:anywhere}
+.backdrop{min-height:calc(100vh - 58px);display:grid;place-items:center;background:radial-gradient(ellipse at 5% 94%,#d0f1f1,transparent 53%),radial-gradient(ellipse at 96% 4%,#d6dffb,transparent 58%),#edf4fc}
+.dialog{padding:0;width:min(100%,474px);background:#fff;box-shadow:0 16px 55px #13325522,0 1px 4px #13325510;border-radius:12px;overflow:hidden;border:1px solid #d6e0ee}
+.inside{padding:clamp(22px,5vw,40px)}
+.identity{color:#1258aa;margin:0 0 22px}.identity .mark:after{background:#fff}
+.meta{padding:14px 0;border-top:1px solid #e1e8f0;display:grid;gap:3px;margin:20px 0 10px}
+label{display:block;font-weight:600;font-size:14px;margin:6px 0}
+input{width:100%;border:1px solid #8495a8;border-radius:5px;padding:12px;font-size:16px}
+button,.button{display:block;text-align:center;border:0;background:#0863c7;color:#fff;padding:12px 16px;cursor:pointer;font:inherit;font-weight:600;border-radius:5px;margin-top:22px;width:100%;text-decoration:none}
+button:hover,.button:hover{background:#004f9e}
+:focus-visible{outline:3px solid #0073c2;outline-offset:4px}
+.help{padding:16px 24px;background:#f5f9ff;text-align:center;border-top:1px solid #dfe8f3}
+.crumb{display:flex;gap:12px;align-items:center;color:#436188;font-size:14px;margin-bottom:18px;flex-wrap:wrap}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;margin:25px 0}
+section{border:1px solid #d8e1ee;background:white;border-radius:10px;padding:22px;min-width:0;box-shadow:0 3px 6px #1e318204}
+section h2{border-bottom:1px solid #e2e9f4;padding-bottom:12px}
+dl{margin:0}dt{font-weight:600;color:#3b5470;font-size:13px;margin-top:14px}dd{margin:3px 0 0;overflow-wrap:anywhere}
+.grid section:first-child{border-top:3px solid #116bc7}.grid section:nth-child(2){border-top:3px solid #00857d}
+@media(max-width:760px){.grid{grid-template-columns:1fr}.brand{font-size:12px}.badge{font-size:11px}section{padding:17px}.backdrop{padding:18px}}
+</style>
+</head>
+<body>
+<header><span class="brand"><i class="mark" aria-hidden="true"></i>TenkaCloud Simulator</span><span class="badge">ローカルテスト専用</span></header>
+{{if eq .Page "settings"}}
+<main>
+<div class="crumb">合成 Entra <span aria-hidden="true">›</span> エンタープライズ アプリケーション <span aria-hidden="true">›</span> シングル サインオン</div>
+<h1>SAML によるシングル サインオン</h1>
+<p>このテナントに登録された接続設定です。読み取り専用で、実際の Microsoft Entra には接続しません。</p>
+<div>テナント ID　<code data-setting="tenant">{{.TenantID}}</code></div>
+{{if .Application}}<div>アプリの起点　<code data-setting="application">{{.Application}}</code></div>{{end}}
+<div class="grid">
+<section><h2>基本的な SAML 構成</h2>
+<dl>
+<dt>識別子（SP エンティティ ID）</dt><dd><code data-setting="entity">{{.EntityID}}</code></dd>
+<dt>応答 URL（ACS）</dt><dd><code data-setting="acs">{{.ACS}}</code></dd>
+<dt>ログアウト応答 URL</dt><dd><code data-setting="logout-acs">{{.LogoutACS}}</code></dd>
+<dt>バインディング</dt><dd>HTTP-Redirect で要求、HTTP-POST で応答</dd>
+</dl></section>
+<section><h2>合成 Entra の接続先</h2>
+<dl>
+<dt>ログイン URL</dt><dd><code data-setting="sso">{{.SSO}}</code></dd>
+<dt>Entra 識別子（IdP Issuer）</dt><dd><code data-setting="issuer">{{.Issuer}}</code></dd>
+<dt>ログアウト URL</dt><dd><code data-setting="logout">{{.Logout}}</code></dd>
+<dt>フェデレーション メタデータ</dt><dd><a href="{{.Metadata}}" download="entra-metadata.xml">メタデータ XML をダウンロード</a></dd>
+</dl></section>
+<section><h2>属性とクレーム</h2>
+<dl>
+<dt>名前識別子（NameID）</dt><dd>合成ユーザーのオブジェクト ID（persistent）</dd>
+<dt>メールアドレス</dt><dd><code data-setting="email">{{.EmailClaim}}</code></dd>
+<dt>オブジェクト ID</dt><dd><code>{{.ObjectClaim}}</code></dd>
+<dt>テナント ID</dt><dd><code>{{.TenantClaim}}</code></dd>
+</dl></section>
+<section><h2>SAML 署名証明書</h2>
+<dl>
+<dt>署名アルゴリズム</dt><dd>RSA-SHA256</dd>
+<dt>IdP 証明書のフィンガープリント（SHA-256）</dt><dd><code data-setting="fingerprint">{{.Fingerprint}}</code></dd>
+<dt>証明書の有効期限（UTC）</dt><dd><code>{{.CertificateUntil}}</code></dd>
+<dt>テスト環境の終了予定（UTC）</dt><dd><code>{{.RunUntil}}</code></dd>
+</dl></section>
+</div>
+<p class="note">サインインはアプリから開始してください。ログイン URL を直接開いても認証は開始できません。</p>
+</main>
+{{else}}
+<div class="backdrop"><main class="dialog"><div class="inside">
+<div class="identity"><i class="mark" aria-hidden="true"></i>合成 Entra ID</div>
+{{if eq .Page "login"}}
+<h1>サインイン</h1>
+<p>このテスト用アカウントでアプリに進みます。実際のメールアドレスやパスワードは入力しないでください。</p>
+<div class="meta"><small>テナント ID</small><code>{{.TenantID}}</code>{{if .Application}}<small>接続先のアプリ</small><code>{{.Application}}</code>{{end}}</div>
+<form method="post" action="{{.SSO}}" autocomplete="off">
+<input type="hidden" name="flow" value="{{.Flow}}">
+<label for="code">テスト用の使い捨てコード</label>
+<input id="code" name="code" aria-label="One-time synthetic login code" type="password" maxlength="43" minlength="43" pattern="[A-Za-z0-9_\-]{43}" autocomplete="off" required>
+<small>認証要求の有効期限は最長 2 分です。</small>
+<button type="submit" aria-label="Sign in synthetic identity">サインイン</button>
+</form>
+{{else}}
+<h1>サインインをやり直してください</h1>
+<p>この SAML 要求は使用できません。期限が切れた場合やページを再読み込みした場合は、アプリから新しい認証を開始してください。</p>
+<p class="note">複数のフォームを開いた場合は最新のものを使ってください。{{if not .Parallel}}すでにサインインしている場合は、先にサインアウトしてください。{{else}}ログイン数が上限に達した場合は、サインアウトするか最長 5 分待ってください。{{end}}</p>
+{{if .Application}}<a class="button" href="{{.Application}}/">アプリに戻る</a>{{end}}
+{{end}}
+</div><div class="help"><a target="_blank" rel="noopener noreferrer" href="{{.SettingsURL}}">Entra の SAML 設定を確認</a></div>
+</main></div>
+{{end}}
+</body>
+</html>

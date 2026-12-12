@@ -17,10 +17,16 @@ func TestLocalSAMLInteractiveIsExplicitAndRequiresLogout(t *testing.T) {
 		t.Fatal("interactive run without logout")
 	}
 	args = append(args, "--logout-url", "https://127.0.0.1:18443/signed-out")
+	if _, err := parseLocalSAMLSetup(append(args, "--parallel-sign-ins"), io.Discard); err == nil {
+		t.Fatal("parallel sign-ins enabled outside interactive mode")
+	}
+	if cfg, err := parseLocalSAMLSetup(append(args, "--interactive", "--parallel-sign-ins"), io.Discard); err != nil || !cfg.interactive || !cfg.parallelSignIns {
+		t.Fatal("explicit parallel sign-ins unavailable")
+	}
 	if cfg, err := parseLocalSAMLSetup(args, io.Discard); err != nil || cfg.interactive {
 		t.Fatal("changed default setup mode")
 	}
-	if cfg, err := parseLocalSAMLSetup(append(args, "--interactive"), io.Discard); err != nil || !cfg.interactive {
+	if cfg, err := parseLocalSAMLSetup(append(args, "--interactive"), io.Discard); err != nil || !cfg.interactive || cfg.parallelSignIns {
 		t.Fatal("could not select interactive setup")
 	}
 	now := time.Now()

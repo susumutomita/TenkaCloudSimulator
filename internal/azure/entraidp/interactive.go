@@ -10,29 +10,66 @@ import (
 // sign-out sessions retain their normal, much shorter validity periods.
 const InteractiveLifetime = 8 * time.Hour
 
+const maxInteractiveSessions = 8
+
+// InteractiveOptions is supplied by the trusted launcher. The application
+// origin is only used for a link back to the registered application's home.
+type InteractiveOptions struct {
+	ApplicationOrigin string
+	ParallelSignIns   bool
+}
+
 type interactiveLogin struct {
 	publish  func(string) error
 	requests map[string]time.Time
+	sessions map[string]*logoutSession
 }
 
 // NewInteractive keeps one local directory and one enrolled SP for repeated
 // sign-ins. The launcher publishes each fresh code privately before the form
 // is served. The callback runs under the fixture lock and must not re-enter it.
 func NewInteractive(config Config, publish func(string) error) (*Fixture, error) {
+	return NewInteractiveWithOptions(config, publish, InteractiveOptions{})
+}
+
+// NewInteractiveWithOptions keeps the ordinary single-session behavior
+// unless the launcher explicitly enables independent signed sign-ins.
+func NewInteractiveWithOptions(config Config, publish func(string) error, options InteractiveOptions) (*Fixture, error) {
 	if config.ServiceProvider.LogoutACS == "" || publish == nil {
 		return nil, errors.New("interactive sign-in requires an enrolled logout endpoint and a private code publisher")
 	}
-	f, _, err := newFixture(config, &interactiveLogin{publish: publish, requests: make(map[string]time.Time)})
-	return f, err
+	if options.ApplicationOrigin != "" {
+		if _, err := exactLoopbackURL(options.ApplicationOrigin, false); err != nil || options.ApplicationOrigin == config.Origin {
+			return nil, errors.New("interactive application requires a separate local HTTPS origin")
+		}
+	}
+	mode := &interactiveLogin{publish: publish, requests: make(map[string]time.Time)}
+	if options.ParallelSignIns {
+		mode.sessions = make(map[string]*logoutSession)
+	}
+	f, _, err := newFixture(config, mode)
+	if err != nil {
+		return nil, err
+	}
+	f.view = f.newInteractiveView(config.ServiceProvider, options)
+	return f, nil
 }
 
 // beginInteractive is called under f.mu after validating the signed request.
-// A new form retires an abandoned one. A live session must first sign out.
+// A new form retires an abandoned one. Issued sessions stay independent.
 func (f *Fixture) beginInteractive(id string, expires, now time.Time) bool {
 	if f.attempts >= maxCodeAttempts || f.logoutSession != nil && now.Before(f.logoutSession.until) {
 		return false
 	}
 	mode := f.interactive
+	for index, session := range mode.sessions {
+		if !now.Before(session.until) {
+			delete(mode.sessions, index)
+		}
+	}
+	if len(mode.sessions) >= maxInteractiveSessions {
+		return false
+	}
 	for request, until := range mode.requests {
 		if !now.Before(until) {
 			delete(mode.requests, request)
