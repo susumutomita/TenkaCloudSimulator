@@ -61,6 +61,34 @@ func TestInteractiveSettingsMatchOnlyTheEnrolledPair(t *testing.T) {
 	assertRefused(t, ordinary, incoming(t, http.MethodGet, ordinary.Public().SSOURL+"/settings", nil), http.StatusNotFound)
 }
 
+func TestInteractiveSettingsLinkOnlyToEnrolledResources(t *testing.T) {
+	for _, app := range []string{"", localTestApplication} {
+		f, _ := interactiveOptionsFixture(t, func(string) error {
+			t.Fatal("viewing settings must not start a sign-in")
+			return nil
+		}, InteractiveOptions{ApplicationOrigin: app})
+		p := f.Public()
+		w := serve(f, incoming(t, http.MethodGet, p.SSOURL+"/settings", nil))
+		body := w.Body.String()
+		if w.Code != http.StatusOK || !strings.Contains(body, `href="`+p.MetadataURL+`"`) || !strings.Contains(body, `download="entra-metadata.xml"`) {
+			t.Fatal("missing metadata download for this tenant")
+		}
+		for _, section := range []string{"basic", "claims", "cert", "idp"} {
+			if !strings.Contains(body, `href="#`+section+`"`) || !strings.Contains(body, `id="`+section+`"`) {
+				t.Fatalf("missing settings navigation to %s", section)
+			}
+		}
+		if app == "" {
+			if strings.Contains(body, `href="#test"`) || strings.Contains(body, `target="_blank"`) {
+				t.Fatal("cannot launch an application without a configured origin")
+			}
+		} else if !strings.Contains(body, `href="#test"`) || !strings.Contains(body, `id="test"`) ||
+			!strings.Contains(body, `href="`+app+`/"`) || !strings.Contains(body, `rel="noopener noreferrer"`) {
+			t.Fatal("missing link to the configured application")
+		}
+	}
+}
+
 func TestInteractiveRejectsNonApplicationOrigins(t *testing.T) {
 	for _, value := range []string{"https://example.invalid", localTestApplication + "/home", origin, "https://localhost:18000", localTestApplication + "?next=other"} {
 		if f, err := NewInteractiveWithOptions(Config{Origin: origin, ServiceProvider: ServiceProvider{LogoutACS: logoutACS}}, func(string) error { return nil }, InteractiveOptions{ApplicationOrigin: value}); f != nil || err == nil || !strings.Contains(err.Error(), "application") {
