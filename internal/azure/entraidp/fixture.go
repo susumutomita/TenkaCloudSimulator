@@ -89,6 +89,7 @@ type Fixture struct {
 	attempts        int
 	bootstrapDigest [sha256.Size]byte
 	pending         map[string]pending
+	interactive     *interactiveLogin
 	logoutSession   *logoutSession
 	logoutPinFrom   time.Time
 	logoutPinUntil  time.Time
@@ -98,6 +99,10 @@ type Fixture struct {
 // trusted caller exactly once. The caller must deliver it via a private
 // per-run file/channel; it must never be placed in argv, URLs, or logs.
 func New(config Config) (*Fixture, string, error) {
+	return newFixture(config, nil)
+}
+
+func newFixture(config Config, interactive *interactiveLogin) (*Fixture, string, error) {
 	origin, err := exactLoopbackURL(config.Origin, false)
 	if err != nil {
 		return nil, "", err
@@ -120,9 +125,15 @@ func New(config Config) (*Fixture, string, error) {
 		return nil, "", err
 	}
 	now := time.Now().UTC()
-	code := randomOpaque()
+	lifetime := runLifetime
+	var code string
+	if interactive != nil {
+		lifetime = InteractiveLifetime
+	} else {
+		code = randomOpaque()
+	}
 	f := &Fixture{origin: config.Origin, acs: config.ServiceProvider.ACS, acsOrigin: "https://" + acs.Host, logoutACS: config.ServiceProvider.LogoutACS,
-		expires: now.Add(runLifetime), cookie: "__Host-tcsim-entra-" + dir.TenantID,
+		expires: now.Add(lifetime), interactive: interactive, cookie: "__Host-tcsim-entra-" + dir.TenantID,
 		pending: make(map[string]pending), bootstrapDigest: sha256.Sum256([]byte(code))}
 	f.public = Publication{Directory: dir, SSOURL: f.origin + "/" + dir.TenantID + "/saml2",
 		MetadataURL: f.origin + "/" + dir.TenantID + "/federationmetadata/2007-06/federationmetadata.xml"}
@@ -151,6 +162,7 @@ func (f *Fixture) Close() {
 	f.closed = true
 	f.bootstrapDigest = [sha256.Size]byte{}
 	clear(f.pending)
+	f.interactive = nil
 	f.logoutSession = nil
 }
 
@@ -299,10 +311,17 @@ func (f *Fixture) begin(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	expires := earlier(req.Request.IssueInstant.Add(AuthnRequestLifetime), f.expires)
-	ok := f.current(now) && f.logoutPinCurrent(now) && now.Before(expires) && !f.used && len(f.pending) < maxPending
+	ok := f.current(now) && f.logoutPinCurrent(now) && now.Before(expires) && len(f.pending) < maxPending
 	for _, known := range f.pending {
 		if known.request.Request.ID == req.Request.ID {
 			ok = false
+		}
+	}
+	if ok {
+		if f.interactive != nil {
+			ok = f.beginInteractive(req.Request.ID, expires, now)
+		} else {
+			ok = !f.used
 		}
 	}
 	if ok {
@@ -355,6 +374,7 @@ func (f *Fixture) finish(w http.ResponseWriter, r *http.Request) {
 	// Consume before signing, including on internal errors. A concurrent
 	// request cannot sign a second assertion using the same credential.
 	f.used = true
+	f.attempts = 0
 	f.bootstrapDigest = [sha256.Size]byte{}
 	clear(f.pending)
 	p, err := f.response(item.request, now)

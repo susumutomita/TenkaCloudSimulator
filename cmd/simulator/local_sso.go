@@ -152,6 +152,10 @@ func localSSOCertSerial() (*big.Int, error) {
 }
 
 func localSSOTLS(n int, now time.Time) ([]byte, *x509.CertPool, []tls.Certificate, error) {
+	return localSSOTLSFor(n, now, 15*time.Minute)
+}
+
+func localSSOTLSFor(n int, now time.Time, lifetime time.Duration) ([]byte, *x509.CertPool, []tls.Certificate, error) {
 	makeKey := func() (*ecdsa.PrivateKey, error) { return ecdsa.GenerateKey(elliptic.P256(), rand.Reader) }
 	key, e := makeKey()
 	if e != nil {
@@ -162,7 +166,7 @@ func localSSOTLS(n int, now time.Time) ([]byte, *x509.CertPool, []tls.Certificat
 		return nil, nil, nil, e
 	}
 	ca := &x509.Certificate{SerialNumber: serial, Subject: pkix.Name{CommonName: "TenkaCloudSimulator ephemeral local SSO"},
-		NotBefore: now.Add(-time.Minute), NotAfter: now.Add(15 * time.Minute), IsCA: true, BasicConstraintsValid: true,
+		NotBefore: now.Add(-time.Minute), NotAfter: now.Add(lifetime), IsCA: true, BasicConstraintsValid: true,
 		MaxPathLenZero: true, KeyUsage: x509.KeyUsageCertSign}
 	caDER, e := x509.CreateCertificate(rand.Reader, ca, ca, &key.PublicKey, key)
 	if e != nil {

@@ -94,10 +94,10 @@ Start sign-in from your app. Enter the value of the private `login-code`
 file only on that run's Entra sign-in form. The fixture represents one
 synthetic user and accepts its code once; it grants no management access.
 Keep the code and operator token out of URLs, logs, screenshots, and chat.
-The Entra sign-in request expires within two minutes. If the code has already
-been used, start a new run rather than reusing its files.
+The Entra sign-in request expires within two minutes. In the default mode,
+start a new run once the code has been used.
 
-The launcher stops after ten minutes, or you can stop it with **Ctrl+C**.
+The default launcher stops after ten minutes, or you can stop it with **Ctrl+C**.
 The signed management and hosted endpoints share one process-memory SQLite
 database. No database file is created or opened, and this state cannot be
 resumed. Normal shutdown closes the listeners and discards the in-memory
@@ -113,6 +113,26 @@ This profile is for disposable local testing only. It does not connect to
 AWS or Microsoft, replace a production identity provider, or imply browser
 or host compatibility. The [protocol acceptance test](../cmd/simulator/local_saml_setup_resave_acceptance_test.go)
 uses a strict HTTPS test client and a synthetic protected app, not a browser.
+
+## Repeat a manual sign-in
+
+Start `local-saml-setup` with both `--interactive` and the exact
+`--logout-url` described below. Enroll the IdP once with signed logout
+enabled. The private test directory, signing keys and app client are
+stable until Ctrl+C or the eight-hour limit.
+
+1. Open the application's SSO entry point. The private `login-code` file
+   appears when the IdP accepts a fresh signed request. Enter its contents
+   in the matching local form within two minutes.
+2. Check the protected page, then complete the application's normal sign-out.
+3. Start SSO again in the same browser. Read the newly replaced file after
+   the form opens. The previous code cannot be used for this login.
+
+Only one sign-in can be active at a time. A new request replaces an abandoned
+form. If the browser closes without signing out, the local session expires
+within five minutes. Sign-in requests, assertions, authorization codes and
+tokens keep their existing lifetimes. A new run creates a new directory and
+requires registration again. Use a fresh run if a code cannot be published.
 
 ## Also test SAML single logout
 
