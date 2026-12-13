@@ -2974,7 +2974,7 @@
     },
     {
       "path": "internal/aws/catalog/serverlessrepo_sharing.go",
-      "sha256": "bf6fee8b7556cc9b9614f05125d114f0415f80a79108f2601a0db571184e1707",
+      "sha256": "d159fc038976b68c936939b32283a7890f1e7e582d2b0ee5635be274e429ffc0",
       "disposition": "modeled",
       "reason": "#110: Native ListApplicationDependencies and UnshareApplication, the version table migration and the reshare refusal checked by ServerlessRepoVersions.",
       "models": [
