@@ -58753,6 +58753,167 @@
           "expect_invariant": "DeleteClearsPermissions"
         }
       ]
+    },
+    {
+      "id": "AppStreamProvisioning",
+      "model": "formal/AppStreamProvisioning.tla",
+      "config": "formal/AppStreamProvisioning.cfg",
+      "bounds": "Two Regions with at most one fleet, one stack and one user-pool user each; allowed or denied requests, iam:PassRole allowed or denied, with or without an image, with or without SUPPRESS; fleet-stack association and disassociation, user-stack assignment and removal, and creates and deletes of every resource.",
+      "properties": [
+        "TypeOK",
+        "NoStreaming",
+        "FleetStackHasBoth",
+        "UserStackHasBoth",
+        "RefusedChangesNothing",
+        "RegionIsolation"
+      ],
+      "limits": "The finite model checks that no fleet leaves STOPPED and no streaming session exists, that fleet-stack and user-stack associations name live resources (deletes of associated fleets and stacks are refused, user assignments go with their stack or user), that denied, image-based, role-unauthorized or email-sending requests change nothing, and Region isolation. It abstracts the JSON wire, the Elastic fleet field rules, quotas, tags, pagination, SQLite and the console, which internal/aws/catalog/appstream_fleet_test.go, internal/aws/catalog/appstream_users_test.go and the boto3 script test/e2e/appstream_fleets.py exercise.",
+      "source_scope": [
+        "internal/aws/catalog/appstream_fleet.go",
+        "internal/aws/catalog/appstream_users.go",
+        "internal/aws/catalog/appstream_fleet_test.go",
+        "internal/aws/catalog/appstream_users_test.go",
+        "internal/aws/catalog/services_edge.go",
+        "internal/aws/catalog/models/appstream.json",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/engine.go",
+        "test/e2e/catalog_fixtures/appstream.json",
+        "test/e2e/appstream_fleets.py"
+      ],
+      "mutants": [
+        {
+          "id": "StartFleetServed",
+          "edits": [
+            {
+              "old": "    /\\ FALSE\n    /\\ fleet' = [fleet EXCEPT ![r] = \"RUNNING\"]",
+              "new": "    /\\ fleet[r] = \"STOPPED\"\n    /\\ fleet' = [fleet EXCEPT ![r] = \"RUNNING\"]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoStreaming"
+        },
+        {
+          "id": "DeleteAssociatedFleet",
+          "edits": [
+            {
+              "old": "LET ok == allowed /\\ fleet[r] # \"none\" /\\ ~fleetStack[r] IN",
+              "new": "LET ok == allowed /\\ fleet[r] # \"none\" /\\ TRUE IN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FleetStackHasBoth"
+        },
+        {
+          "id": "DeleteAssociatedStack",
+          "edits": [
+            {
+              "old": "LET ok == allowed /\\ stack[r] /\\ ~fleetStack[r] IN",
+              "new": "LET ok == allowed /\\ stack[r] /\\ TRUE IN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FleetStackHasBoth"
+        },
+        {
+          "id": "KeepAssignmentsOfDeletedStack",
+          "edits": [
+            {
+              "old": "    /\\ userStack' = IF ok THEN [userStack EXCEPT ![r] = FALSE] ELSE userStack\n    /\\ Keep(<<fleet, user, fleetStack, sessions>>)",
+              "new": "    /\\ userStack' = userStack\n    /\\ Keep(<<fleet, user, fleetStack, sessions>>)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UserStackHasBoth"
+        },
+        {
+          "id": "KeepAssignmentsOfDeletedUser",
+          "edits": [
+            {
+              "old": "    /\\ userStack' = IF ok THEN [userStack EXCEPT ![r] = FALSE] ELSE userStack\n    /\\ Keep(<<fleet, stack, fleetStack, sessions>>)",
+              "new": "    /\\ userStack' = userStack\n    /\\ Keep(<<fleet, stack, fleetStack, sessions>>)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UserStackHasBoth"
+        },
+        {
+          "id": "AssignMissingUser",
+          "edits": [
+            {
+              "old": "LET ok == allowed /\\ stack[r] /\\ user[r] IN",
+              "new": "LET ok == allowed /\\ stack[r] /\\ TRUE IN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UserStackHasBoth"
+        },
+        {
+          "id": "CreateFleetWithoutPassRole",
+          "edits": [
+            {
+              "old": "LET ok == allowed /\\ passRole /\\ ~image /\\ fleet[r] = \"none\" IN",
+              "new": "LET ok == allowed /\\ TRUE /\\ ~image /\\ fleet[r] = \"none\" IN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedChangesNothing"
+        },
+        {
+          "id": "CreateFleetWithImage",
+          "edits": [
+            {
+              "old": "LET ok == allowed /\\ passRole /\\ ~image /\\ fleet[r] = \"none\" IN",
+              "new": "LET ok == allowed /\\ passRole /\\ TRUE /\\ fleet[r] = \"none\" IN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedChangesNothing"
+        },
+        {
+          "id": "AssociateWithoutAuthorization",
+          "edits": [
+            {
+              "old": "LET ok == allowed /\\ fleet[r] # \"none\" /\\ stack[r] IN",
+              "new": "LET ok == TRUE /\\ fleet[r] # \"none\" /\\ stack[r] IN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedChangesNothing"
+        },
+        {
+          "id": "CreateUserSendingEmail",
+          "edits": [
+            {
+              "old": "LET ok == allowed /\\ suppress /\\ ~user[r] IN",
+              "new": "LET ok == allowed /\\ TRUE /\\ ~user[r] IN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedChangesNothing"
+        },
+        {
+          "id": "AssignWithoutAuthorization",
+          "edits": [
+            {
+              "old": "LET ok == allowed /\\ stack[r] /\\ user[r] IN",
+              "new": "LET ok == TRUE /\\ stack[r] /\\ user[r] IN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedChangesNothing"
+        },
+        {
+          "id": "CreateStackInOtherRegion",
+          "edits": [
+            {
+              "old": "stack' = IF ok THEN [stack EXCEPT ![r] = TRUE] ELSE stack",
+              "new": "stack' = IF ok THEN [stack EXCEPT ![CHOOSE x \\in Regions : x # r] = TRUE] ELSE stack",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionIsolation"
+        }
+      ]
     }
   ]
 }

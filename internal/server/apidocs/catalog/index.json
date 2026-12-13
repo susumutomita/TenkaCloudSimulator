@@ -86,7 +86,7 @@
  {
   "model": "appstream",
   "official": 88,
-  "operations": 14,
+  "operations": 31,
   "protocol": "json",
   "title": "Amazon WorkSpaces Applications"
  },

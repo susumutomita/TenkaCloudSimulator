@@ -35,6 +35,8 @@ AWS Resource Explorer searches the resources stored in your simulator at request
 
 AWS re:Post Private stores spaces, channels, administrators and space and channel roles, and refuses SendInvites because it would send email. [Access records](docs/aws-repostspace.md)
 
+Amazon WorkSpaces Applications stores Elastic fleets, stacks and their associations, and a user pool with stack assignments; fleets stay STOPPED, no streaming session, streaming URL or email is created, and image-based fleets are refused because the simulator has no images. [Fleets, users and limits](docs/aws-workspaces-applications.md)
+
 ## Start and sign in
 
 From the repository root, with **Go 1.26.3 or newer, GNU make and a POSIX shell** installed:
