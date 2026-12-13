@@ -5229,7 +5229,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "388c3744157287bd36a72c50e88a9f44c247b6ad2db8ecb207e174a9f4d69b77",
+      "sha256": "d49632aac8933abfc91db0a47e50b0f35133778ac26beb42070638bef3e8d3e7",
       "disposition": "modeled",
       "reason": "#90: Shared file touched only to register the Amazon Chime SDK models or panel; bound to the models whose scope contains it.",
       "models": [
