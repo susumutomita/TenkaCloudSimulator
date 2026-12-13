@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "base_sha": "8233643038cfe77f43cd6cfdcc6bd9ea90b51a82",
+  "base_sha": "842c285ea1636dbb002e9f1f53f8410bd5214eca",
   "changes": [
     {
       "path": "README.md",
@@ -25,7 +25,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "c02c36f77b126dcd081ce6ce47d149c59ab2bd5ee697715528269076cd3173ca",
+      "sha256": "4d02f9e239c5090d101b7d6e118571cea29816db1b3e91d9ecc07f844f14901a",
       "disposition": "formal-infrastructure",
       "reason": "Adds test/e2e/dataexchange_scalar.py and test/console/dataexchange_assets_browser.cjs to the DataExchangeAssets source_scope; no model, property, mutant or limit changes.",
       "models": []
@@ -211,7 +211,7 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "8fb16dfc1d42baffe09b6a0b8128aebb40960e48168dee708040913bde573a4d",
+      "sha256": "55a37bc09d7ccc93b2975f3ebcfc340c8dde36e379660b7a74f3c3efedccafae",
       "disposition": "formal-infrastructure",
       "reason": "Adds test/e2e/dataexchange_scalar.py and test/console/dataexchange_assets_browser.cjs to REQUIRED_SOURCE_SCOPES for DataExchangeAssets, equal to the registry scope; nothing else changes.",
       "models": []
