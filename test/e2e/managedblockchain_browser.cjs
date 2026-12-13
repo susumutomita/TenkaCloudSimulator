@@ -8,6 +8,8 @@ const path = require('node:path');
 
 async function main() {
   const [endpoint, token, network, proposal, shots] = process.argv.slice(2);
+  // Identifiers are matched as plain text, never compiled into a pattern.
+  if (!/^n-[A-Z0-9]{26}$/.test(network) || !/^p-[A-Z0-9]{26}$/.test(proposal)) throw new Error('unexpected network or proposal ID');
   const origin = new URL(endpoint).host;
   const browser = await chromium.launch({executablePath: process.env.CHROMIUM_EXECUTABLE || undefined});
   const result = {outside: [], errors: []};
@@ -51,15 +53,15 @@ async function main() {
     await page.getByRole('button', {name: /^Catalog service/}).click();
     await page.getByRole('option', {name: /^Amazon Managed Blockchain/}).first().click();
     // The networks table comes first; the invitations panel names the network too.
-    await page.getByRole('row', {name: new RegExp(network)}).first().getByRole('radio').check();
+    await page.getByRole('row').filter({hasText: network}).first().getByRole('radio').check();
     await page.getByText('Members and nodes of ' + network).waitFor();
     await page.getByRole('cell', {name: proposal, exact: true}).waitFor();
     result.console = {
       members: await page.getByText(/\(m-[A-Z0-9]+\) AVAILABLE/).count(),
-      proposalRow: await page.getByRole('row', {name: new RegExp(proposal)}).innerText(),
+      proposalRow: await page.getByRole('row').filter({hasText: proposal}).innerText(),
       invitations: await page.getByRole('row', {name: /in-[A-Z0-9]+/}).count(),
     };
-    await page.getByRole('row', {name: new RegExp(proposal)}).getByRole('radio').check();
+    await page.getByRole('row').filter({hasText: proposal}).getByRole('radio').check();
     await page.getByText(/^YES \d+ \/ NO \d+/).waitFor();
     result.console.counts = await page.getByText(/^YES \d+ \/ NO \d+/).innerText();
     await page.screenshot({path: path.join(shots, 'managedblockchain-1440.png'), fullPage: true});

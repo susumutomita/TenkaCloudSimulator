@@ -4342,7 +4342,7 @@
     },
     {
       "path": "test/e2e/managedblockchain_browser.cjs",
-      "sha256": "f66b5c593092e8ed7684235b0ea097033ef2aae6f5a6eccf3a4b3436b69fe039",
+      "sha256": "aca92f0864ab745ce70a50815ced6e0a4df6f1ae47dd19693e437958672921dd",
       "disposition": "modeled",
       "reason": "#85: Implements, tests, presents or models the Managed Blockchain members, proposals, votes and invitations checked by ManagedBlockchainProposals and the network and node rules checked by ManagedBlockchainFabric; the wire, SQLite, tags, pagination, authorization and console are covered by native, fixture, e2e and console tests.",
       "models": [
