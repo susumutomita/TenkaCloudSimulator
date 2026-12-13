@@ -1122,6 +1122,9 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 			return nil, err
 		}
 	}
+	if err := q.auroraAuthorizeCreate(r); err != nil {
+		return nil, err
+	}
 	if res.TagOnCreate != "" && len(r.Tags) > 0 {
 		if err := q.authorizeAction(q.b.spec.IAMPrefix+":"+res.TagOnCreate, r.ARN); err != nil {
 			return nil, err
@@ -1192,6 +1195,9 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 		}
 	}
 	if err := q.checkRDSPrivatePostgresTopology(tx, r); err != nil {
+		return nil, err
+	}
+	if err := q.auroraCreating(tx, r); err != nil {
 		return nil, err
 	}
 	if videoTime != 0 {
@@ -1473,6 +1479,9 @@ func (q *request) update() (map[string]any, error) {
 			return err
 		}
 		if err := q.checkRDSPrivatePostgresTopology(tx, r); err != nil {
+			return err
+		}
+		if err := q.auroraUpdating(tx, r); err != nil {
 			return err
 		}
 		if r.Seq == 0 {
@@ -2009,6 +2018,9 @@ func (q *request) responseDocument(res *Resource, r row, shapeName string) map[s
 	}
 	if res.ProjectResponse != nil {
 		res.ProjectResponse(doc)
+	}
+	if q.b.spec.Model == "rds" {
+		q.auroraView(res, r, doc)
 	}
 	if q.b.spec.Model == erModel && res.Kind == "schemaMapping" {
 		doc["hasWorkflows"] = q.erHasWorkflows(r)
