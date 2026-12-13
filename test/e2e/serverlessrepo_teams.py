@@ -91,7 +91,7 @@ def sharing(team, arn):
     statements = [{'StatementId': 'org', 'Principals': ['*'], 'PrincipalOrgIDs': [org], 'Actions': ['Deploy', 'UnshareApplication']},
                   {'StatementId': 'account', 'Principals': ['111111111111'], 'Actions': ['GetApplication']}]
     sdk.put_application_policy(ApplicationId=arn, Statements=statements)
-    refused('BadRequestException', lambda: sdk.unshare_application(ApplicationId=arn, OrganizationId='o-otherorg001'), 400)
+    refused('ForbiddenException', lambda: sdk.unshare_application(ApplicationId=arn, OrganizationId='o-otherorg001'), 403)
     assert policy(sdk, arn) == statements
     return sdk, org, statements
 
@@ -237,7 +237,7 @@ def main():
             refused('BadRequestException', lambda: sdk.put_application_policy(ApplicationId=arn, Statements=statements), 400)
             assert policy(sdk, arn) == remaining
             # Team B has no organization: its account manages none, and its policy is untouched.
-            refused('BadRequestException', lambda: b.unshare_application(ApplicationId=arn, OrganizationId=org), 400)
+            refused('ForbiddenException', lambda: b.unshare_application(ApplicationId=arn, OrganizationId=org), 403)
             assert policy(b, arn) is None
 
             # The CloudFormation hand-off stays refused.

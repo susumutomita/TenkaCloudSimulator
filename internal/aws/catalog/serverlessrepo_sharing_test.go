@@ -324,7 +324,7 @@ func TestServerlessRepositoryUnshareRemovesTheOrganizationAndForbidsResharing(t 
 	expect(t, h.rest("serverlessrepo", "PUT", sarPath("/policy"), policy), 200, "")
 	// An organization the team's account does not manage is refused.
 	r := sarUnshareCall(h, other)
-	expect(t, r, 400, "BadRequestException")
+	expect(t, r, 403, "ForbiddenException")
 	if !strings.Contains(r.raw, "management account") || len(sarPolicy(t, h)) != 3 {
 		t.Fatalf("refusal %s", r.raw)
 	}
@@ -372,20 +372,20 @@ func TestServerlessRepositoryUnshareIsLimitedToTheManagementAccount(t *testing.T
 	const named = "o-abcdefghij"
 	expect(t, h.rest("serverlessrepo", "PUT", sarPath("/policy"), sarOrgPolicy(named)), 200, "")
 	// The team's account belongs to no organization yet.
-	expect(t, sarUnshareCall(h, named), 400, "BadRequestException")
+	expect(t, sarUnshareCall(h, named), 403, "ForbiddenException")
 	out, code, err := org.Invoke(t.Context(), "management", "us-east-1", "CreateOrganization", nil)
 	if err != nil {
 		t.Fatalf("CreateOrganization: %s %v", code, err)
 	}
 	id := out["Organization"].(map[string]any)["Id"].(string)
 	// It manages its own organization, not the one the policy names.
-	expect(t, sarUnshareCall(h, named), 400, "BadRequestException")
+	expect(t, sarUnshareCall(h, named), 403, "ForbiddenException")
 	expect(t, h.rest("serverlessrepo", "PUT", sarPath("/policy"), sarOrgPolicy(named, id)), 200, "")
 	// After the organization is deleted the account manages none.
 	if _, code, err := org.Invoke(t.Context(), "management", "us-east-1", "DeleteOrganization", nil); err != nil {
 		t.Fatalf("DeleteOrganization: %s %v", code, err)
 	}
-	expect(t, sarUnshareCall(h, id), 400, "BadRequestException")
+	expect(t, sarUnshareCall(h, id), 403, "ForbiddenException")
 	if got := sarPolicy(t, h); !reflect.DeepEqual(got, sarOrgPolicy(named, id)["statements"]) {
 		t.Fatalf("policy changed %v", got)
 	}
@@ -408,7 +408,7 @@ func TestServerlessRepositoryUnshareValidatesBeforeAuthorization(t *testing.T) {
 	// The longest documented ID passes validation and then needs its management account.
 	sarOrganization(t, h)
 	r := sarUnshareCall(h, "o-"+strings.Repeat("a", 32))
-	expect(t, r, 400, "BadRequestException")
+	expect(t, r, 403, "ForbiddenException")
 	if !strings.Contains(r.raw, "management account") {
 		t.Fatalf("refusal %s", r.raw)
 	}
@@ -634,7 +634,7 @@ func TestServerlessRepositoryUnshareRefusesAMemberAccount(t *testing.T) {
 	}
 	expect(t, h.rest("serverlessrepo", "PUT", sarPath("/policy"), sarOrgPolicy(org)), 200, "")
 	r := sarUnshareCall(h, org)
-	expect(t, r, 400, "BadRequestException")
+	expect(t, r, 403, "ForbiddenException")
 	if !strings.Contains(r.raw, "management account") || len(sarPolicy(t, h)) != 1 || sarCount(t, h.db, "SELECT count(*) FROM aws_sar_unshared") != 0 {
 		t.Fatalf("a member account unshared: %s", r.raw)
 	}

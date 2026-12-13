@@ -442,3 +442,78 @@ func TestServerlessRepositoryApplicationsFromTheEarlierReleaseStillLoad(t *testi
 	}
 	expect(t, h.rest("serverlessrepo", "PUT", "/applications/"+id+"/versions/1.0.0", map[string]any{"templateBody": `{"Resources":{"A":{"Type":"AWS::SNS::Topic"}}}`}), 201, "")
 }
+
+func TestServerlessRepositoryTemplateRefusalsStoreNothing(t *testing.T) {
+	h := sarHarness(t)
+	count := func() (n int) {
+		if err := h.db.QueryRow("SELECT count(*) FROM aws_sar_versions").Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	before := count()
+	resource := `"Resources":{"A":{"Type":"X"}}`
+	var many strings.Builder
+	for i := range sarMaxParameters + 1 {
+		fmt.Fprintf(&many, `"P%d":{"Type":"String"},`, i)
+	}
+	deep := strings.Repeat(`{"a":`, sarMaxDepth+1) + "1" + strings.Repeat("}", sarMaxDepth+1)
+	cases := map[string]string{
+		"not a document":       "[1, 2",
+		"logical id":           `{"Resources":{"A-1":{"Type":"X"}}}`,
+		"resource list":        `{"Resources":{"A":["Type","X"]}}`,
+		"non-text key":         "Resources:\n  A: {Type: X}\n1: x\n",
+		"too deep":             `{"Metadata":` + deep + `,` + resource + `}`,
+		"parameters list":      `{"Parameters":["P"],` + resource + `}`,
+		"too many parameters":  `{"Parameters":{` + strings.TrimSuffix(many.String(), ",") + `},` + resource + `}`,
+		"parameter name":       `{"Parameters":{"P-1":{"Type":"String"}},` + resource + `}`,
+		"parameter list":       `{"Parameters":{"P":["String"]},` + resource + `}`,
+		"long description":     `{"Parameters":{"P":{"Type":"String","Description":"` + strings.Repeat("d", 4001) + `"}},` + resource + `}`,
+		"noecho":               `{"Parameters":{"P":{"Type":"String","NoEcho":"maybe"}},` + resource + `}`,
+		"allowed values text":  `{"Parameters":{"P":{"Type":"String","AllowedValues":"a"}},` + resource + `}`,
+		"allowed values items": `{"Parameters":{"P":{"Type":"String","AllowedValues":[{"a":1}]}},` + resource + `}`,
+		"intrinsic default":    "Parameters:\n  P: {Type: String, Default: !Ref X}\nResources:\n  A: {Type: X}\n",
+	}
+	for name, template := range cases {
+		r := h.rest("serverlessrepo", "PUT", sarPath("/versions/4.0.0"), map[string]any{"templateBody": template})
+		if r.status != 400 || r.code() != "BadRequestException" {
+			t.Fatalf("%s: %d %s", name, r.status, r.raw)
+		}
+	}
+	if count() != before {
+		t.Fatal("a refused template stored a version")
+	}
+}
+
+func TestServerlessRepositoryReferencesFollowRefAndSubForms(t *testing.T) {
+	h := sarHarness(t)
+	template := `Parameters:
+  Tagged: {Type: String, NoEcho: "True"}
+  Listed: {Type: String}
+  Mapped: {Type: String}
+Resources:
+  ByTag:
+    Type: X
+    Properties: {Name: !Ref Tagged}
+  BySubList:
+    Type: X
+    Properties: {Name: !Sub ["${Listed}-x", {}]}
+  BySubMap:
+    Type: X
+    Properties: {Name: {"Fn::Sub": "${Mapped.Attr}"}, Other: {"Fn::Sub": ["${Listed}", {}]}}
+`
+	r := h.rest("serverlessrepo", "PUT", sarPath("/versions/4.0.0"), map[string]any{"templateBody": template})
+	expect(t, r, 201, "")
+	got := map[string]string{}
+	for _, item := range r.body["parameterDefinitions"].([]any) {
+		p := item.(map[string]any)
+		got[str(p["name"])] = fmt.Sprint(p["referencedByResources"])
+		if p["name"] == "Tagged" && p["noEcho"] != true {
+			t.Fatalf("NoEcho %v", p)
+		}
+	}
+	want := map[string]string{"Tagged": "[ByTag]", "Listed": "[BySubList BySubMap]", "Mapped": "[BySubMap]"}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("references %v", got)
+	}
+}

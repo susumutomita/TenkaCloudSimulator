@@ -120,9 +120,6 @@ func sarDependencies(types map[string]string, resources map[string]*yaml.Node) (
 // sarListDependencies lists the nested applications recorded for one version,
 // the most recently created one unless SemanticVersion names another.
 func sarListDependencies(q *request) (map[string]any, error) {
-	if err := q.rejectUnconsumed(map[string]bool{"MaxItems": true, "NextToken": true, "SemanticVersion": true}); err != nil {
-		return nil, err
-	}
 	r, _, err := q.lookup()
 	if err != nil {
 		return nil, err
@@ -201,9 +198,6 @@ func sarUnshareCheck(input map[string]any) error {
 // team's own account when the team's Organizations ledger manages the named
 // organization.
 func sarUnshare(q *request) (map[string]any, error) {
-	if err := q.rejectUnconsumed(map[string]bool{"OrganizationId": true}); err != nil {
-		return nil, err
-	}
 	r, _, err := q.lookup()
 	if err != nil {
 		return nil, err
@@ -222,7 +216,8 @@ func sarUnshare(q *request) (map[string]any, error) {
 			return err
 		}
 		if err != nil || !member.Active || !member.Management || member.OrganizationID != org {
-			return invalid("UnshareApplication can be called only from the management account of organization %s.", org)
+			// The pinned model lists ForbiddenException (HTTP 403) for this operation.
+			return &fault{kind: "denied", code: "ForbiddenException", message: "UnshareApplication can be called only from the management account of organization " + org + "."}
 		}
 		policy, err := findARN(tx, q.b.spec.Model, r.ARN+"/policy")
 		if errors.Is(err, sql.ErrNoRows) {
