@@ -37,6 +37,10 @@ must be rebuilt.
 This package does not start a listener or change the ordinary simulator
 runtime on import.
 
+For the opt-in interactive sign-in and read-only tenant settings, see
+[manual sign-in and SAML settings](local-saml-setup.md#repeat-a-manual-sign-in).
+The one-use limits below describe the default fixture.
+
 To try the integrated one-command sample (including the Cognito SP and
 sample application), see [local SSO startup](local-sso.md).
 

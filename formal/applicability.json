@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "base_sha": "842c285ea1636dbb002e9f1f53f8410bd5214eca",
+  "base_sha": "a8ceed8b8cb6fd11d147b6843ee006b1db4d1bd2",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
@@ -11,7 +11,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "ebf6db3b8eb4fb60642b80a5ba441a5e343720243cf530b7ebae47887e23aa57",
+      "sha256": "2ceee0f0a8c7f97b816ffc461362658d837cdbe3b42292df846d5f0d69b4bfe6",
       "disposition": "documentation",
       "reason": "#145: One bullet for the WorkSpaces Thin Client environments contract.",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "9a464f3db53926e2e9fdceda650d32ec4115a781ee448e7fadf16e2541e8cd74",
+      "sha256": "9e0bcb9c5a6b52cb53592e4c5666022d4ed69f33103b29d8b6dfea81773d4677",
       "disposition": "documentation",
       "reason": "#145: One Japanese paragraph for the WorkSpaces Thin Client environments contract.",
       "models": []
@@ -79,7 +79,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "e093e9b67e6fcb1167ff1f9d2b4186e3132e03b6cb69a36fe1206cfcbc0cbf93",
+      "sha256": "4ba50e60f2a0fd41bd362a6d9cbfdc27086b9623a1d0b738fe57ccb40bcb1064",
       "disposition": "formal-infrastructure",
       "reason": "#145: Registers the ThinClientEnvironments model, its properties, mutants and source scope in the registry and the gate.",
       "models": []
@@ -3622,14 +3622,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "79c88e0606884e56d066010bb5522661b69bd3cf38dfba8dd9b83b7d0d767882",
+      "sha256": "bc5a0052a5c3c271dcecb619b88bac3b44077bb2a2cca95a514272dd966b32e1",
       "disposition": "formal-infrastructure",
       "reason": "#145: Registers the ThinClientEnvironments model, its properties, mutants and source scope in the registry and the gate.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "695a285d78e44fd9ec18aecb61734f4f9f2e928c65d995fb0c06dbbf35170990",
+      "sha256": "a839635c435de46e9680722acf716398ab9e5c8a75d3fc304172ee1bc348d609",
       "disposition": "formal-infrastructure",
       "reason": "#145: Registers the ThinClientEnvironments model, its properties, mutants and source scope in the registry and the gate.",
       "models": []
