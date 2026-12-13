@@ -839,3 +839,58 @@ func TestFleetWiseVehiclesNeedEveryModelSignalDecoded(t *testing.T) {
 		t.Fatalf("gap message %s", r.raw)
 	}
 }
+
+// The dependent actions of the service authorization reference refuse a
+// create both when no statement allows them (implicit deny) and when one
+// denies them (explicit deny); either way nothing is stored, and the decision
+// names the cause.
+func TestFleetWiseDependentActionsRefuseOnImplicitAndExplicitDeny(t *testing.T) {
+	for _, decision := range []string{"implicitDeny", "explicitDeny"} {
+		h := fwHarness(t)
+		catalog, model, decoder := h.fwVehicleSetup()
+		expect(t, h.fw("CreateVehicle", map[string]any{"vehicleName": "car-1", "modelManifestArn": model, "decoderManifestArn": decoder}), 200, "")
+		refuse := ""
+		engine, err := New(h.db, Config{Regions: []string{"us-east-1"}, Account: "000000000000", DefaultPrincipal: "simulator-admin",
+			Authorize: func(_ context.Context, _, action, _ string) (string, error) {
+				if action == refuse {
+					return decision, nil
+				}
+				return "allowed", nil
+			}, Now: func() time.Time { return h.now }}, []*Service{iotFleetWise, iotCore})
+		if err != nil {
+			t.Fatal(err)
+		}
+		h.engine = engine
+		tags := []any{map[string]any{"Key": "team", "Value": "a"}}
+		cases := []struct {
+			action string
+			create func() reply
+			read   func() reply
+			remove func() reply
+		}{
+			{"iam:PassRole", func() reply { return h.fw("CreateCampaign", fwCampaignInput("c", fwPrefix+"vehicle/car-1")) },
+				func() reply { return h.fw("GetCampaign", map[string]any{"name": "c"}) }, func() reply { return h.fw("DeleteCampaign", map[string]any{"name": "c"}) }},
+			{"iotfleetwise:TagResource", func() reply {
+				return h.fw("CreateCampaign", fwCampaignInput("c", fwPrefix+"vehicle/car-1", "tags", tags))
+			},
+				func() reply { return h.fw("GetCampaign", map[string]any{"name": "c"}) }, func() reply { return h.fw("DeleteCampaign", map[string]any{"name": "c"}) }},
+			{"iotfleetwise:TagResource", func() reply {
+				return h.fw("CreateFleet", map[string]any{"fleetId": "f1", "signalCatalogArn": catalog, "tags": tags})
+			}, func() reply { return h.fw("GetFleet", map[string]any{"fleetId": "f1"}) },
+				func() reply { return h.fw("DeleteFleet", map[string]any{"fleetId": "f1"}) }},
+		}
+		for _, c := range cases {
+			refuse = c.action
+			got := c.create()
+			fwCode(t, got, 400, "AccessDeniedException")
+			if got.header.Get("X-Simulator-IAM-Decision") != decision {
+				t.Fatalf("%s %s: decision %q", decision, c.action, got.header.Get("X-Simulator-IAM-Decision"))
+			}
+			fwCode(t, c.read(), 400, "ResourceNotFoundException")
+			// Allowed, the same request succeeds.
+			refuse = ""
+			expect(t, c.create(), 200, "")
+			expect(t, c.remove(), 200, "")
+		}
+	}
+}
