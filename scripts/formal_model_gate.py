@@ -10438,3 +10438,37 @@ REQUIRED_SOURCE_SCOPES['ComprehendMedicalJobs'] = {
     'test/e2e/catalog_fixtures/comprehendmedical.json',
     'test/e2e/comprehendmedical_jobs.py',
 }
+
+BASE_MODELS.add('TwinMakerEntityGraph')
+BASE_INVARIANTS['TwinMakerEntityGraph'] = {
+    'TypeOK',
+    'RefusedWriteFrame',
+    'ComponentsValid',
+    'ParentsValid',
+    'PeerFrame',
+    'DeniedRead',
+}
+REQUIRED_MUTANTS['TwinMakerEntityGraph'] = {
+    'ParentOutsideDomain',
+    'IgnoreDeny',
+    'SkipRevalidation',
+    'DeleteUsedType',
+    'AcceptAbstractComponent',
+    'AcceptMissingParent',
+    'AllowParentCycle',
+    'OrphanOnPlainDelete',
+    'WriteToPeerRegion',
+    'LeakDeniedRead',
+}
+REQUIRED_SOURCE_SCOPES['TwinMakerEntityGraph'] = {
+    'internal/aws/catalog/iottwinmaker_model.go',
+    'internal/aws/catalog/iottwinmaker_entity.go',
+    'internal/aws/catalog/iottwinmaker_test.go',
+    'internal/aws/catalog/services_edge.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/iottwinmaker.json',
+    'test/e2e/catalog_fixtures/iottwinmaker.json',
+    'test/e2e/iottwinmaker_entities.py',
+    'formal/TwinMakerEntityGraph.tla',
+    'formal/TwinMakerEntityGraph.cfg',
+}
