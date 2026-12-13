@@ -67,6 +67,7 @@ export const AWS_NAVIGATION_COVERAGE = Object.freeze([
 
   product('connect', 'Amazon Connect', 'business-applications', model('connect', 'ListInstances')),
   product('ses', 'Amazon SES', 'business-applications', model('sesv2', 'ListEmailIdentities')),
+  product('end-user-messaging-social', 'AWS End User Messaging Social', 'business-applications', model('socialmessaging', 'ListLinkedWhatsAppBusinessAccounts', 'catalog-panel')),
 
   product('budgets', 'AWS Budgets', 'cloud-financial-management', model('budgets', 'DescribeBudgets')),
   product('cost-explorer', 'AWS Cost Explorer', 'cloud-financial-management', model('ce', 'GetCostAndUsage', 'catalog-panel')),
@@ -118,6 +119,7 @@ export const AWS_NAVIGATION_COVERAGE = Object.freeze([
   // https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/Investigations-GetStarted-Group.html
   product('cloudwatch', 'Amazon CloudWatch', 'management', route('cloudwatch'), route('logs'),
     model('aiops', 'ListInvestigationGroups')),
+  product('compute-optimizer', 'AWS Compute Optimizer', 'management', model('compute-optimizer', 'GetEC2InstanceRecommendations', 'catalog-panel')),
   product('config', 'AWS Config', 'management', model('config', 'ListStoredQueries')),
   // https://docs.aws.amazon.com/controltower/latest/userguide/what-is-control-tower.html
   product('controltower', 'AWS Control Tower', 'management', model('controltower', 'ListEnabledControls', 'catalog-panel'),
@@ -143,6 +145,9 @@ export const AWS_NAVIGATION_COVERAGE = Object.freeze([
   // https://docs.aws.amazon.com/application-discovery/latest/userguide/view-servers.html
   product('migration-hub', 'AWS Migration Hub', 'migration', model('mgh', 'ListProgressUpdateStreams', 'catalog-panel'),
     model('discovery', 'DescribeImportTasks', 'catalog-panel')),
+  // The AWS documentation home page lists Amazon EVS under Migration and Transfer
+  // (https://docs.aws.amazon.com/evs/?icmpid=docs_homepage_migration).
+  product('evs', 'Amazon Elastic VMware Service', 'migration', model('evs', 'ListEnvironments', 'catalog-panel')),
 
   product('apigateway', 'Amazon API Gateway', 'networking', route('apigateway')),
   product('cloudfront', 'Amazon CloudFront', 'networking', route('cloudfront')),
@@ -161,6 +166,7 @@ export const AWS_NAVIGATION_COVERAGE = Object.freeze([
   product('ram', 'AWS Resource Access Manager', 'security', model('ram', 'GetResourceShares')),
   product('secretsmanager', 'AWS Secrets Manager', 'security', route('secretsmanager')),
   product('waf', 'AWS WAF', 'security', route('wafv2')),
+  product('payment-cryptography-data', 'AWS Payment Cryptography Data', 'security', model('payment-cryptography-data', 'EncryptData', 'catalog-panel')),
 
   product('lambda', 'AWS Lambda', 'serverless', route('lambda')),
 

@@ -138,8 +138,10 @@
     "CreateFlow",
     "DeleteFlow",
     "DescribeFlow",
+    "DescribeFlowExecutionRecords",
     "ListFlows",
     "ListTagsForResource",
+    "StartFlow",
     "TagResource",
     "UntagResource",
     "UpdateFlow"
@@ -257,6 +259,9 @@
   ],
   "artifact": [
     "GetAccountSettings",
+    "GetReportMetadata",
+    "ListCustomerAgreements",
+    "ListReports",
     "PutAccountSettings"
   ],
   "athena": [
@@ -287,9 +292,18 @@
     "UpdateSettings"
   ],
   "autoscaling": [
+    "CreateAutoScalingGroup",
     "CreateLaunchConfiguration",
+    "DeleteAutoScalingGroup",
     "DeleteLaunchConfiguration",
-    "DescribeLaunchConfigurations"
+    "DeletePolicy",
+    "DescribeAutoScalingGroups",
+    "DescribeLaunchConfigurations",
+    "DescribePolicies",
+    "ExecutePolicy",
+    "PutScalingPolicy",
+    "SetDesiredCapacity",
+    "UpdateAutoScalingGroup"
   ],
   "b2bi": [
     "CreateCapability",
@@ -768,6 +782,11 @@
     "StopRxNormInferenceJob",
     "StopSNOMEDCTInferenceJob"
   ],
+  "compute-optimizer": [
+    "GetEC2InstanceRecommendations",
+    "GetEnrollmentStatus",
+    "UpdateEnrollmentStatus"
+  ],
   "config": [
     "DeleteRetentionConfiguration",
     "DeleteStoredQuery",
@@ -939,8 +958,12 @@
   ],
   "detective": [
     "CreateGraph",
+    "CreateMembers",
     "DeleteGraph",
+    "DeleteMembers",
+    "GetMembers",
     "ListGraphs",
+    "ListMembers",
     "ListTagsForResource",
     "TagResource",
     "UntagResource"
@@ -1227,6 +1250,18 @@
     "UpdateConnection",
     "UpdateEventBus"
   ],
+  "evs": [
+    "CreateEnvironment",
+    "CreateEnvironmentHost",
+    "DeleteEnvironment",
+    "GetEnvironment",
+    "ListEnvironmentHosts",
+    "ListEnvironmentVlans",
+    "ListEnvironments",
+    "ListTagsForResource",
+    "TagResource",
+    "UntagResource"
+  ],
   "firehose": [
     "CreateDeliveryStream",
     "DeleteDeliveryStream",
@@ -1248,17 +1283,26 @@
     "UpdateExperimentTemplate"
   ],
   "fms": [
+    "AssociateAdminAccount",
     "DeleteAppsList",
+    "DeletePolicy",
     "DeleteProtocolsList",
     "DeleteResourceSet",
+    "DisassociateAdminAccount",
+    "GetAdminAccount",
     "GetAppsList",
+    "GetComplianceDetail",
+    "GetPolicy",
     "GetProtocolsList",
     "GetResourceSet",
     "ListAppsLists",
+    "ListComplianceStatus",
+    "ListPolicies",
     "ListProtocolsLists",
     "ListResourceSets",
     "ListTagsForResource",
     "PutAppsList",
+    "PutPolicy",
     "PutProtocolsList",
     "PutResourceSet",
     "TagResource",
@@ -1420,11 +1464,16 @@
     "CreateWorkspace",
     "DeleteWorkspace",
     "DescribeWorkspace",
+    "DescribeWorkspaceConfiguration",
+    "ListPermissions",
     "ListTagsForResource",
+    "ListVersions",
     "ListWorkspaces",
     "TagResource",
     "UntagResource",
-    "UpdateWorkspace"
+    "UpdatePermissions",
+    "UpdateWorkspace",
+    "UpdateWorkspaceConfiguration"
   ],
   "greengrassv2": [
     "AssociateServiceRoleToAccount",
@@ -2314,10 +2363,28 @@
   ],
   "payment-cryptography": [
     "CreateAlias",
+    "CreateKey",
     "DeleteAlias",
+    "DeleteKey",
     "GetAlias",
+    "GetKey",
     "ListAliases",
+    "ListKeys",
+    "ListTagsForResource",
+    "RestoreKey",
+    "StartKeyUsage",
+    "StopKeyUsage",
+    "TagResource",
+    "UntagResource",
     "UpdateAlias"
+  ],
+  "payment-cryptography-data": [
+    "DecryptData",
+    "EncryptData",
+    "GenerateCardValidationData",
+    "GenerateMac",
+    "VerifyCardValidationData",
+    "VerifyMac"
   ],
   "pcs": [
     "CreateCluster",
@@ -2526,10 +2593,14 @@
     "DeleteApp",
     "DeleteResiliencyPolicy",
     "DescribeApp",
+    "DescribeAppVersionTemplate",
     "DescribeResiliencyPolicy",
+    "ListAppVersions",
     "ListApps",
     "ListResiliencyPolicies",
     "ListTagsForResource",
+    "PublishAppVersion",
+    "PutDraftAppVersionTemplate",
     "TagResource",
     "UntagResource",
     "UpdateApp",
@@ -2819,6 +2890,17 @@
     "RevokeSignature",
     "RevokeSigningProfile",
     "SignPayload",
+    "TagResource",
+    "UntagResource"
+  ],
+  "socialmessaging": [
+    "AssociateWhatsAppBusinessAccount",
+    "DisassociateWhatsAppBusinessAccount",
+    "GetLinkedWhatsAppBusinessAccount",
+    "GetLinkedWhatsAppBusinessAccountPhoneNumber",
+    "ListLinkedWhatsAppBusinessAccounts",
+    "ListTagsForResource",
+    "PutWhatsAppBusinessAccountEventDestinations",
     "TagResource",
     "UntagResource"
   ],
