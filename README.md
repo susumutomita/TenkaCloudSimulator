@@ -25,6 +25,8 @@ A CloudFormation instance must use a subnet and security groups declared by that
 
 AWS Serverless Application Repository can publish, read and list application versions from a SAM template and report the derived parameters and capabilities; it deploys nothing and does not hand templates to CloudFormation. [Versions and limits](docs/aws-serverlessrepo.md)
 
+AWS IoT Greengrass V2 stores private component versions from JSON or YAML recipes and deployments to local AWS IoT things and thing groups, with revisions, cancel and delete; no device runs them, and the V1 API, which AWS retired on October 7, 2026, is not served. [Greengrass workflow](docs/aws-iot-greengrass.md)
+
 AWS Well-Architected Tool can import a custom lens, publish it, review a workload, and compare the current answers with recorded milestones. [Custom lens workflow](docs/wellarchitected-custom-lenses.md)
 
 Amazon GuardDuty generates sample findings of seven documented types, archives new findings that match suppression rules, queries them with finding criteria, and stores member accounts; nothing is detected from real data sources. [Findings and members](docs/aws-guardduty.md)

@@ -1428,8 +1428,27 @@
   ],
   "greengrassv2": [
     "AssociateServiceRoleToAccount",
+    "CancelDeployment",
+    "CreateComponentVersion",
+    "CreateDeployment",
+    "DeleteComponent",
+    "DeleteCoreDevice",
+    "DeleteDeployment",
+    "DescribeComponent",
     "DisassociateServiceRoleFromAccount",
-    "GetServiceRoleForAccount"
+    "GetComponent",
+    "GetConnectivityInfo",
+    "GetCoreDevice",
+    "GetDeployment",
+    "GetServiceRoleForAccount",
+    "ListComponentVersions",
+    "ListComponents",
+    "ListCoreDevices",
+    "ListDeployments",
+    "ListTagsForResource",
+    "TagResource",
+    "UntagResource",
+    "UpdateConnectivityInfo"
   ],
   "groundstation": [
     "CreateConfig",
