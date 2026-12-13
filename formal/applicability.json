@@ -1,46 +1,48 @@
 {
   "version": 1,
-  "base_sha": "8233643038cfe77f43cd6cfdcc6bd9ea90b51a82",
+  "base_sha": "842c285ea1636dbb002e9f1f53f8410bd5214eca",
   "changes": [
     {
-      "path": "docs/aws-cloudsearch.md",
-      "sha256": "ebd76b56f938d11b01e8e9f9820266af61ce3ba890729af22b86e3069354324f",
+      "path": "docs/aws-glue.md",
+      "sha256": "52f08dc5a7d705b42275568ae3920132db45ac4ea6baeffec0aadd113f143110",
       "disposition": "documentation",
-      "reason": "#63: Documents the CloudSearch two-team run script, what it checks and that the API reference covers only the configuration API.",
+      "reason": "#70: Documents the Glue two-team run script and records the operation pages, error statuses, Regions, quotas and dependencies read for P0.",
       "models": []
     },
     {
       "path": "formal/models.json",
-      "sha256": "46073f77d9d29d40d59ef9ef13c2a3c615da700cbedd7fa24dbdfc6f149319c9",
+      "sha256": "650321938761fd7afc3a58c987cbee3d3397a24a2f746d12c042962264fef8b2",
       "disposition": "formal-infrastructure",
-      "reason": "#63: Adds test/e2e/cloudsearch_teams.py to the source_scope of CloudSearchIndex; no property, limit, mutant or other model changes.",
+      "reason": "#70: Adds test/e2e/glue_teams.py to the source_scope of GlueVisualJobRun; no property, limit, mutant or other model changes.",
       "models": []
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "d6854b64886b8254676296c9116462b45304ef2e194ffa87f9895cbe1d4ad182",
+      "sha256": "2cf245f3735cfdbba744563d5e0a06129aff19bb3ad09342189738374602fc88",
       "disposition": "formal-infrastructure",
-      "reason": "#63: Adds test/e2e/cloudsearch_teams.py to the required source scope of CloudSearchIndex; no invariant, mutant or other model changes.",
+      "reason": "#70: Adds test/e2e/glue_teams.py to REQUIRED_SOURCE_SCOPES of GlueVisualJobRun, matching the registry.",
       "models": []
     },
     {
-      "path": "test/e2e/cloudsearch_teams.py",
-      "sha256": "aa8bec1d098a69c4791ec4baf8e27f9aaa996cb9295f56329e8b4354c2c98ebc",
+      "path": "test/e2e/glue_teams.py",
+      "sha256": "ce02fc9b25cfbfaf6d4fbd51a3a910cc9c36c02c9803871e5f25ba077d41eb3e",
       "disposition": "modeled",
-      "reason": "#63: Runs the Amazon CloudSearch index, upload, search and delete workflow checked by CloudSearchIndex for two teams in separate processes with two domains each, with refused and interrupted batches, identity allow and deny, a restart, Scalar Send and the console; run by hand.",
+      "reason": "#70: Runs the visual Glue job for two teams with a participant denial, a dropped StartJobRun, a restart, the console and a Scalar Send readback against the built binary; the model abstracts the denied, refused, failed and successful start frames this run exercises.",
       "models": [
         {
-          "id": "CloudSearchIndex",
+          "id": "GlueVisualJobRun",
           "properties": [
             "TypeOK",
-            "DeployOnlyByIndex",
-            "RefusedUploadChangesNothing",
-            "AdmittedUpload",
-            "SearchSeesDeployedOnly",
-            "StaleEndpointRefused",
-            "RecreatedDomainEmpty"
+            "DeniedStartFrame",
+            "DeniedNoLookup",
+            "RefusedStartFrame",
+            "SuccessWritesOneObject",
+            "FailedRunWritesNothing",
+            "RunsFollowJob",
+            "HistoryCap",
+            "CreateNeedsPassRole"
           ],
-          "limits": "The finite model checks that only IndexDocuments deploys a configuration, that a refused upload or delete changes no document, that an admitted upload names a deployed field of the current domain creation for an allowed caller, that search sees deployed fields only and refuses stale or denied endpoints, and that a recreated domain starts empty. It abstracts the HTTP wire, field limits, ordering, paging, Regions and SQLite, which native tests and the boto3 script exercise."
+          "limits": "The finite model checks that a denied StartJobRun looks nothing up, reads nothing and writes nothing, that a refused start changes nothing, that a run which fails writes no output and one that succeeds writes exactly one, that runs follow their job incarnation, that the per-job run cap holds, and that a CreateJob refused for iam:PassRole stores no job. It does not check Region scoping or the 365-day retention, which only the Go tests cover, and it abstracts CSV parsing, the mapping, IAM policy evaluation, S3 and SQLite; bounded model checking is not a proof of the implementation."
         }
       ]
     }
