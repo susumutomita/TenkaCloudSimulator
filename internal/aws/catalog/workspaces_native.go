@@ -313,7 +313,7 @@ func wspStrings(value any) []string {
 // wspRead runs a read in one transaction, so records joined from two tables
 // are seen consistently.
 func (q *request) wspRead(read func(*sql.Tx) error) error {
-	tx, err := q.e.store.db.BeginTx(q.ctx, nil)
+	tx, err := q.e.store.db.BeginTx(q.ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return err
 	}

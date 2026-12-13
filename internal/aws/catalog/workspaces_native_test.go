@@ -969,3 +969,16 @@ func TestWorkSpacesCreateIsAtomicUnderStorageFaults(t *testing.T) {
 	t.Run("all writes survive failure", func(t *testing.T) { sweepFaultsMode(t, faultAtomic, setup) })
 	t.Run("explicit retry", func(t *testing.T) { sweepFaultsMode(t, faultRecover, setup) })
 }
+
+func TestWorkSpacesForeignNextTokensAreRefused(t *testing.T) {
+	w := newWSPHarness(t)
+	for _, op := range []string{"DescribeWorkspaceBundles", "DescribeWorkspaceDirectories", "DescribeWorkspaces"} {
+		for _, token := range []string{"elsewhere", "wsp1.ws-xyz", "wsp1.WSB-000000000"} {
+			r := w.call(op, map[string]any{"NextToken": token})
+			expect(t, r, 400, "InvalidParameterValuesException")
+			if r.body["message"] != "The NextToken was not returned by this operation." {
+				t.Fatalf("%s %s: %s", op, token, r.raw)
+			}
+		}
+	}
+}
