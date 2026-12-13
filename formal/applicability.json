@@ -18,14 +18,14 @@
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "53ac7b66afb4b4a197a6f468350ed40bafbece15cabd01ff6751049a177be62a",
+      "sha256": "6c3ca2d4af5245cedb49c5739597dd55e2e2d72a28b562d486ea52328ee5b0e8",
       "disposition": "documentation",
       "reason": "#160: Regenerated service table with the new IoT Wireless operations and bounds.",
       "models": []
     },
     {
       "path": "docs/aws-iot-wireless.md",
-      "sha256": "99f505091bd969e6bbf96947267f30a8c7e8ab482ecf84711b96a967607de961",
+      "sha256": "1a0b553e3b1a73b235a8a17d152f7e7335b769abf7663f2b4bc0ff340b1f9e93",
       "disposition": "documentation",
       "reason": "#160: Documents operations, refusals, limits, authorization and the hand-run e2e script.",
       "models": []
@@ -1183,7 +1183,7 @@
     },
     {
       "path": "internal/aws/catalog/iotwireless.go",
-      "sha256": "0799ab3db67acc222f6d4ac39528aeb8b7c8657cb1e3e590327f5ca8f4ddf797",
+      "sha256": "f00ae117e9ffdd3ebe3694d7fd94914f7b432def3ed5771c5017e41f53e80cd1",
       "disposition": "modeled",
       "reason": "#160: IoT Wireless gateways, devices, destination in-use refusal and the routed test uplink; part of the declared scope of IoTWirelessUplinkRouting.",
       "models": [
@@ -1204,7 +1204,7 @@
     },
     {
       "path": "internal/aws/catalog/iotwireless_test.go",
-      "sha256": "bb8f4bf60207fe77260399dcbd72df47127eda39d0fedb89961f5a1f8b4be0c5",
+      "sha256": "a2dbf3716bb011ed98bb014a3206f2daaba8ae790d4a71e7bbe1cfe06fe471cf",
       "disposition": "modeled",
       "reason": "#160: IoT Wireless gateways, devices, destination in-use refusal and the routed test uplink; part of the declared scope of IoTWirelessUplinkRouting.",
       "models": [
@@ -1260,6 +1260,156 @@
             "PeerIsolation"
           ],
           "limits": "The finite model checks that live devices name live destinations (deletes in use are refused), that a stored uplink belongs to a live device, that a test records the destination the device names, that refused and unauthorized requests change nothing, and that one Region's requests leave the peer Region's uplink unchanged. It abstracts profiles, gateways, EUI uniqueness, tags, pagination, client tokens, time, the HTTP wire and SQLite, which are exercised by native Go tests and the boto3 flows. It does not model any radio, network server, AWS IoT rule or MQTT delivery because none exists."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/openapi.go",
+      "sha256": "c2b10c6543268c89ad37cca40f90084e1c4a30f2251e5765072d2d854b096e7c",
+      "disposition": "modeled",
+      "reason": "#160: Requires the X-Simulator-Service routing header in the served IoT Wireless reference; part of the declared scope of CatalogResourceLifecycle, Cloud9Memberships, BedrockFoundationCatalog, CloudMapHTTPRegistry, OrganizationsMembership, OrganizationsSCP, KinesisStreamRecords, WellArchitectedMilestones, GlobalAcceleratorListeners, AWSLicenseManagerAssociations.",
+      "models": [
+        {
+          "id": "CatalogResourceLifecycle",
+          "properties": [
+            "TypeOK",
+            "AuthorizationFirst",
+            "ReplayNoDuplicate",
+            "FailureFrame",
+            "PeerFrame",
+            "QuotaBound",
+            "UniqueNames",
+            "FreshIDs",
+            "StaleWriteRejected",
+            "GenerationAdvances",
+            "ChildGuard",
+            "TokenBinding",
+            "TokenOnce"
+          ],
+          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
+        },
+        {
+          "id": "Cloud9Memberships",
+          "properties": [
+            "TypeOK",
+            "Admission",
+            "RefusalFrame",
+            "OwnerIdentity",
+            "DurableIdentity",
+            "Cleanup",
+            "LiveOperations"
+          ],
+          "limits": "Finite abstraction of stored identities, admission, actor decision and atomic commits. Excludes SigV4, IAM policy parsing, wall-clock expiry, SQL, pagination, transport and browser behavior."
+        },
+        {
+          "id": "BedrockFoundationCatalog",
+          "properties": [
+            "AuthorityFirst",
+            "ActionResource",
+            "LocalInventory",
+            "IdentityFields",
+            "ReadOutcome",
+            "NoGeneration"
+          ],
+          "limits": "Checks the admitted identity projection, authorization target, rejection and absence of inference. It abstracts Go decoding, URL/ARN spelling, SQLite guardrails, IAM policy evaluation, process restart, SDK and browser rendering."
+        },
+        {
+          "id": "CloudMapHTTPRegistry",
+          "properties": [
+            "TypeOK",
+            "InvisibleStage",
+            "PeerIdentity",
+            "RegisteredState",
+            "AtomicReceipt",
+            "DiscoveryRevision",
+            "ScopedDiscovery",
+            "ParentDeletion",
+            "DelayedHealth"
+          ],
+          "limits": "Models service membership, namespace/service grants, cancellation, delayed custom health, revision and atomic operation records. SDK serialization, SQL execution, real-time scheduling, IAM parsing, UI and DNS are outside the abstraction."
+        },
+        {
+          "id": "OrganizationsMembership",
+          "properties": [
+            "TypeOK",
+            "RefusalAtomic",
+            "OtherTeamPreserved",
+            "ActualDirectory",
+            "CreationReceipt",
+            "NativeGeneration",
+            "OneCorrectParent",
+            "MembershipHistory",
+            "NoOrphanAttachments"
+          ],
+          "limits": "Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks."
+        },
+        {
+          "id": "OrganizationsSCP",
+          "properties": [
+            "TypeOK",
+            "MemberDecision",
+            "ManagementDecision",
+            "UnknownPrincipalDenied"
+          ],
+          "limits": "The model abstracts per-level policy sets to their combined per-action outcomes. It does not parse JSON, authenticate a principal or enforce other AWS services. Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks."
+        },
+        {
+          "id": "KinesisStreamRecords",
+          "properties": [
+            "TypeOK",
+            "BatchAgreement",
+            "IteratorAgreement",
+            "RestartKeepsPosition",
+            "RetentionAgreement",
+            "ScopedRecordView"
+          ],
+          "limits": "Models per-entry result ordering, typed authorization and transactional commit, correct record bytes, shard-specific iteration, stream deletion/recreation, stable authority on reopen, expiry and retention non-resurrection, and retirement of a mounted read result. MD5 ranges, HMAC, deadlines, numeric timestamps, SQLite storage and faults, SDK and wire schemas, browser settlement, IAM policy evaluation and actual physical quotas are checked separately. The finite write trial covers the prefix admitted at a count limit. A later small entry can still fit a byte budget after a larger entry is refused."
+        },
+        {
+          "id": "WellArchitectedMilestones",
+          "properties": [
+            "TypeOK",
+            "DeniedAtomic",
+            "PeerFrame",
+            "NoForeignRead",
+            "PublishedBeforeAttach",
+            "LiveSelection",
+            "FirstSnapshot",
+            "DistinctMilestones",
+            "CleanReassociation",
+            "Cleanup",
+            "PositiveOperations"
+          ],
+          "limits": "The model represents the successful operation sequence and refused local commits. SQLite constraints, actual IAM, risk expression parsing, concurrent interleavings within a team, paging, exact wire shapes, quotas, and restart require native or external client tests."
+        },
+        {
+          "id": "GlobalAcceleratorListeners",
+          "properties": [
+            "TypeOK",
+            "ListenerParent",
+            "GroupParent",
+            "OneGroupPerRegion",
+            "UniquePorts",
+            "EndpointQuota",
+            "OverridesOutsideListeners",
+            "FailedWriteFrame"
+          ],
+          "limits": "The finite model checks parent existence for listeners and endpoint groups, one endpoint group per listener and Region, port uniqueness per accelerator, the endpoint quota, endpoint ports of port overrides outside listener ports, and that a refused request changes nothing. It does not model the ListenerPort of a port override: the rule that it is a port of the group's listener, and the refusal of a listener update that would drop it, are checked by the Go tests only. It abstracts port ranges to single ports, the listener quota, health check settings, weights, traffic dials, idempotency tokens, paging, the HTTP wire and SQLite, which the native Go tests and the boto3 script exercise. No health check or route selection exists to model."
+        },
+        {
+          "id": "AWSLicenseManagerAssociations",
+          "properties": [
+            "TypeOK",
+            "FailedUpdateFrame",
+            "NoOrphanAssociation",
+            "SameRegion",
+            "CountableInstances",
+            "PerResourceQuota",
+            "HardLimitAdmission",
+            "DisabledServesNoInstance",
+            "DurableRestart"
+          ],
+          "limits": "The finite model checks all-or-nothing association updates, authorization and storage failures, the enforced license count at admission, Region isolation, countable instance associations, the per-resource quota, deactivation and deletion guards and restart durability. It abstracts the HTTP wire, SQLite, paging, the console and the real quotas (10 per resource, 25 configurations per Region), which native Go tests, the console unit test and the boto3 scripts exercise."
         }
       ]
     },
@@ -2170,7 +2320,7 @@
     },
     {
       "path": "internal/aws/catalog/services_edge.go",
-      "sha256": "6faf36166187058e0ae2f4cbf65b15d135b571767b25e57f73b51635a078c431",
+      "sha256": "90584130d33f7e5bd59f84284d8289dad0e60e2496834bb46706be3f53825bed",
       "disposition": "modeled",
       "reason": "#160: IoT Wireless gateways, devices, destination in-use refusal and the routed test uplink; part of the declared scope of CatalogResourceLifecycle, IoTWirelessUplinkRouting.",
       "models": [
@@ -2471,7 +2621,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/iotwireless.json",
-      "sha256": "46664afbf423824aa8c70f84892599b64fffafa3ef587dcd22880687d8da7670",
+      "sha256": "50b8329445b1713c7a90c9942241be73a972b169c92f53461c22ed4a80402742",
       "disposition": "presentation",
       "reason": "#160: Regenerated IoT Wireless API reference from the bound official operations.",
       "models": []
@@ -3978,7 +4128,7 @@
     },
     {
       "path": "test/e2e/iotwireless_uplink.py",
-      "sha256": "78a8434b656e38e5803cf32bc6ce2fa8591bbecfeeeb1a847f1d27b054e9b6dc",
+      "sha256": "fb320d3eedf36693a5fa58282ab8f21e8167e983b43cf405257bdcee513ca306",
       "disposition": "modeled",
       "reason": "#160: Drives the IoT Wireless workflow checked by IoTWirelessUplinkRouting with boto3 and the console against the built binary, including a restart; run by hand.",
       "models": [
