@@ -5477,7 +5477,10 @@ REQUIRED_MUTANTS['LocalSAMLManagedSetup'] = {
 }
 REQUIRED_SOURCE_SCOPES['LocalSAMLManagedSetup'] = {
     'cmd/simulator/local_saml_setup.go',
+    'cmd/simulator/local_saml_interactive.go',
     'cmd/simulator/main.go',
+    'internal/azure/entraidp/interactive.html',
+    'internal/azure/entraidp/interactive_view.go',
 }
 
 BASE_MODELS.add('LocalSAMLSignout')
@@ -5507,6 +5510,7 @@ REQUIRED_SOURCE_SCOPES['LocalSAMLSignout'] = {
     'internal/aws/cognitoidp/hosted_state.go',
     'internal/aws/cognitoidp/pools.go',
     'internal/azure/entraidp/fixture.go',
+    'internal/azure/entraidp/interactive.go',
     'internal/azure/entraidp/logout.go',
     'internal/azure/entraidp/saml.go',
     'internal/server/cognito_hosted.go',
@@ -5575,6 +5579,7 @@ REQUIRED_SOURCE_SCOPES['LocalSSOSyntheticLifecycle'] = {
     'internal/aws/cognitoidp/hosted_state.go',
     'internal/azure/entraidp/directory.go',
     'internal/azure/entraidp/fixture.go',
+    'internal/azure/entraidp/interactive.go',
     'internal/azure/entraidp/saml.go',
     'internal/server/cognito_hosted.go',
     'internal/server/server.go',
@@ -8576,6 +8581,7 @@ REQUIRED_SOURCE_SCOPES['ARCSafetyRules'] = {
     'internal/aws/catalog/selection.json',
     'internal/aws/catalog/models/route53-recovery-cluster.json',
     'internal/aws/catalog/models/route53-recovery-control-config.json',
+    'test/e2e/arc_console_runs.py',
     'test/e2e/arc_failover.py',
     'test/e2e/catalog_fixtures/route53-recovery-cluster.json',
     'test/e2e/catalog_fixtures/route53-recovery-control-config.json',
@@ -9321,6 +9327,7 @@ REQUIRED_SOURCE_SCOPES['CloudSearchIndex'] = {
     'internal/aws/catalog/semantics.go',
     'test/e2e/catalog_fixtures/cloudsearch.json',
     'test/e2e/cloudsearch_documents.py',
+    'test/e2e/cloudsearch_teams.py',
     'tools/console/src/cloudsearch-domain.jsx',
     'tools/console/src/cloudsearch-domain.mjs',
     'tools/console/src/catalog.jsx',

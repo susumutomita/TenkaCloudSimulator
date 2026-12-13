@@ -235,9 +235,14 @@ func (f *Fixture) response(req *saml.IdpAuthnRequest, now time.Time) (saml.IdpAu
 	// hand-built signed XML or implicit redirect destination.
 	form, err := req.PostBinding()
 	if err == nil && f.logoutACS != "" && now.Before(sessionUntil) {
-		// finish holds f.mu. Store only the exact issued identity and the
-		// one synthetic session, never the browser request or assertion.
-		f.logoutSession = &logoutSession{*req.Assertion.Subject.NameID, req.Assertion.AuthnStatements[0].SessionIndex, sessionUntil}
+		// finish holds f.mu. Retain only the identity and index needed
+		// for a signed logout, never the browser request or assertion.
+		session := &logoutSession{*req.Assertion.Subject.NameID, req.Assertion.AuthnStatements[0].SessionIndex, sessionUntil}
+		if f.interactive != nil && f.interactive.sessions != nil {
+			f.interactive.sessions[session.index] = session
+		} else {
+			f.logoutSession = session
+		}
 	}
 	return form, err
 }
