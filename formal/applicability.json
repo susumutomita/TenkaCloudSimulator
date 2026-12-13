@@ -161,7 +161,7 @@
     },
     {
       "path": "internal/aws/catalog/network_firewall_test.go",
-      "sha256": "64e0bca82a09a0b60227f6fa706e43ca32c240a63652b513d0264b41453c42b4",
+      "sha256": "48d634a8b0d33e990c6c2449e115a9d7ef3d99f616f71f81d823afe017f2c7b1",
       "disposition": "modeled",
       "reason": "Network Firewall firewalls: policy integrity, the per-Region quota, refusal frames, protections and their defaults, read-time association counts and Region isolation are governed by NetworkFirewallFirewalls; shared bindings keep the other models whose scope includes this path.",
       "models": [

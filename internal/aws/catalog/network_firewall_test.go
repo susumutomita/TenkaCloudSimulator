@@ -412,11 +412,14 @@ func TestNetworkFirewallStateSurvivesRestart(t *testing.T) {
 // existed) still loads, reports no association and can be used.
 func TestNetworkFirewallPreviousReleasePolicyRow(t *testing.T) {
 	h := newNFHarness(t)
+	// Identifiers are generated at run time, in the form the previous release wrote.
+	id, _ := newID("uuid", "")
+	token, _ := newID("uuid", "")
 	document := `{"Arn":"arn:aws:network-firewall:us-east-1:000000000000:firewall-policy/legacy","FirewallPolicy":{"StatelessDefaultActions":["aws:forward_to_sfe"],"StatelessFragmentDefaultActions":["aws:drop"]},` +
-		`"FirewallPolicyArn":"arn:aws:network-firewall:us-east-1:000000000000:firewall-policy/legacy","FirewallPolicyId":"6d6f0a2c-1b2c-4d5e-8f90-0a1b2c3d4e5f","FirewallPolicyName":"legacy",` +
-		`"FirewallPolicyStatus":"ACTIVE","LastModifiedTime":"2026-11-01T00:00:00Z","Name":"legacy","NumberOfAssociations":0,"UpdateToken":"7d6f0a2c-1b2c-4d5e-8f90-0a1b2c3d4e5f"}`
+		`"FirewallPolicyArn":"arn:aws:network-firewall:us-east-1:000000000000:firewall-policy/legacy","FirewallPolicyId":"` + id + `","FirewallPolicyName":"legacy",` +
+		`"FirewallPolicyStatus":"ACTIVE","LastModifiedTime":"2026-11-01T00:00:00Z","Name":"legacy","NumberOfAssociations":0,"UpdateToken":"` + token + `"}`
 	inject(t, h.db, `INSERT INTO aws_catalog_resources(service,region,kind,parent,id,name,arn,document,tags,seq,generation)
-		VALUES('network-firewall','us-east-1','firewallPolicy','','6d6f0a2c-1b2c-4d5e-8f90-0a1b2c3d4e5f','legacy',
+		VALUES('network-firewall','us-east-1','firewallPolicy','','`+id+`','legacy',
 		'arn:aws:network-firewall:us-east-1:000000000000:firewall-policy/legacy','`+document+`','{}',
 		(SELECT next FROM aws_catalog_sequence WHERE id=1),1)`)
 	inject(t, h.db, `UPDATE aws_catalog_sequence SET next=next+1 WHERE id=1`)
@@ -427,7 +430,7 @@ func TestNetworkFirewallPreviousReleasePolicyRow(t *testing.T) {
 	if fmt.Sprint(r.body["FirewallPolicyResponse"].(map[string]any)["NumberOfAssociations"]) != "1" {
 		t.Fatalf("legacy %v", r.body)
 	}
-	updated := h.nf("UpdateFirewallPolicy", map[string]any{"FirewallPolicyArn": legacy, "UpdateToken": "7d6f0a2c-1b2c-4d5e-8f90-0a1b2c3d4e5f", "FirewallPolicy": nfPolicyBody(nil)})
+	updated := h.nf("UpdateFirewallPolicy", map[string]any{"FirewallPolicyArn": legacy, "UpdateToken": token, "FirewallPolicy": nfPolicyBody(nil)})
 	expect(t, updated, 200, "")
 	if fmt.Sprint(updated.body["FirewallPolicyResponse"].(map[string]any)["NumberOfAssociations"]) != "1" {
 		t.Fatalf("update reports %v", updated.body)
