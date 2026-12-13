@@ -680,17 +680,23 @@ func TestWSIWritesAreAtomicUnderStorageFaults(t *testing.T) {
 		{"CreateWorkspaceInstance", func(string, string) map[string]any {
 			return map[string]any{"ManagedInstance": map[string]any{}, "ClientToken": "t", "Tags": []any{map[string]any{"Key": "a", "Value": "b"}}}
 		}, true},
-		{"CreateVolume", func(string, string) map[string]any { return map[string]any{"AvailabilityZone": "us-east-1a", "ClientToken": "t"} }, true},
+		{"CreateVolume", func(string, string) map[string]any {
+			return map[string]any{"AvailabilityZone": "us-east-1a", "ClientToken": "t"}
+		}, true},
 		{"AssociateVolume", func(id, volume string) map[string]any {
 			return map[string]any{"WorkspaceInstanceId": id, "VolumeId": volume, "Device": "xvdg"}
 		}, true},
-		{"DisassociateVolume", func(id, volume string) map[string]any { return map[string]any{"WorkspaceInstanceId": id, "VolumeId": "attached"} }, true},
+		{"DisassociateVolume", func(id, volume string) map[string]any {
+			return map[string]any{"WorkspaceInstanceId": id, "VolumeId": "attached"}
+		}, true},
 		{"DeleteWorkspaceInstance", func(id, _ string) map[string]any { return map[string]any{"WorkspaceInstanceId": id} }, true},
 		{"DeleteVolume", func(_, volume string) map[string]any { return map[string]any{"VolumeId": volume} }, true},
 		{"TagResource", func(id, _ string) map[string]any {
 			return map[string]any{"WorkspaceInstanceId": id, "Tags": []any{map[string]any{"Key": "c", "Value": "d"}}}
 		}, true},
-		{"UntagResource", func(id, _ string) map[string]any { return map[string]any{"WorkspaceInstanceId": id, "TagKeys": []any{"a"}} }, true},
+		{"UntagResource", func(id, _ string) map[string]any {
+			return map[string]any{"WorkspaceInstanceId": id, "TagKeys": []any{"a"}}
+		}, true},
 		{"GetWorkspaceInstance", func(id, _ string) map[string]any { return map[string]any{"WorkspaceInstanceId": id} }, false},
 		{"ListWorkspaceInstances", func(string, string) map[string]any { return map[string]any{} }, false},
 		{"ListTagsForResource", func(id, _ string) map[string]any { return map[string]any{"WorkspaceInstanceId": id} }, false},

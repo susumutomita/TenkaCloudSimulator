@@ -2903,7 +2903,7 @@
     },
     {
       "path": "internal/aws/catalog/workspaces_instances_test.go",
-      "sha256": "1b1310f1488f480816c07e1bbf56471a236fbdddeac26d8acbc3f54d692b2135",
+      "sha256": "718815cd50d3475ce57eaf060c885f72c73cb9ed65aab7ceec678a768ed9a264",
       "disposition": "modeled",
       "reason": "#144: implements, binds, tests, generates or presents the Amazon WorkSpaces Instances control plane checked by WorkspacesInstancesLifecycle (provisioning states that only move forward, the Region quotas, volume association with ALLOCATED instances on free devices, delete detaching volumes, refused requests changing nothing).",
       "models": [
