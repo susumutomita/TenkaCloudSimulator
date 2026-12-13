@@ -2119,6 +2119,13 @@
       ]
     },
     {
+      "path": "internal/aws/catalog/sqlfault_test.go",
+      "sha256": "f864a83077e76dff7853567e1f0fb384ff6618c46ab7d2cc787eb0e0be258311",
+      "disposition": "test-support",
+      "reason": "Tests the native WorkSpaces behaviour and the served reference status (#142).",
+      "models": []
+    },
+    {
       "path": "internal/aws/catalog/workspaces_bundle.go",
       "sha256": "83c631b77b58da2b888879d2f0d1b691cf7302443900032bfe96e44509d56e90",
       "disposition": "modeled",
@@ -2180,7 +2187,7 @@
     },
     {
       "path": "internal/aws/catalog/workspaces_native.go",
-      "sha256": "e465cad8880a04170dfc856bd33e506cbc326dd09624f5382f7822e94e6e15a6",
+      "sha256": "486272d99eb32ab4b89d19694c592b71c84e1855e1945b97dd01f566d3c57327",
       "disposition": "modeled",
       "reason": "The WorkSpaces change touches state or readback governed by the listed models (#142).",
       "models": [
@@ -2200,7 +2207,7 @@
     },
     {
       "path": "internal/aws/catalog/workspaces_native_test.go",
-      "sha256": "e51cff27974a80d098225253dacb2a09b0a00e6997a16f6b8eb8dbe3b3c33870",
+      "sha256": "0012f469168faa509c156283306dcd6a21049813bd8405890538201cdb49a272",
       "disposition": "modeled",
       "reason": "The WorkSpaces change touches state or readback governed by the listed models (#142).",
       "models": [
