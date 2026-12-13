@@ -437,6 +437,23 @@ func TestCodePipelineReplaySurvivesAnUnrunnableUpdate(t *testing.T) {
 	}
 }
 
+func TestCodePipelineReplayExpiresWithThePendingApproval(t *testing.T) {
+	e := newCPEnv(t)
+	e.create(cpDeclaration("replay", nil))
+	start := map[string]any{"name": "replay", "clientRequestToken": "original"}
+	e.ok(e.cp("StartPipelineExecution", start))
+	next := cpDeclaration("replay", nil)
+	next["pipelineType"], next["executionMode"] = "V2", "PARALLEL"
+	e.ok(e.cp("UpdatePipeline", map[string]any{"pipeline": next}))
+	// No intervening read advances the expired approval. This request
+	// must not replay a newly finished execution after its history ends.
+	e.h.now = e.h.now.AddDate(0, cpHistoryMonths, 0)
+	e.refused(e.cp("StartPipelineExecution", start), 400, "ValidationException")
+	if got := e.ok(e.cp("ListPipelineExecutions", map[string]any{"pipelineName": "replay"}))["pipelineExecutionSummaries"].([]any); len(got) != 0 {
+		t.Fatalf("retained expired execution %v", got)
+	}
+}
+
 func TestCodePipelineHistoryEndsTwelveMonthsAfterTheStartTime(t *testing.T) {
 	e := newCPEnv(t)
 	e.create(cpDeclaration("h", nil))

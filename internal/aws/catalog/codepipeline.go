@@ -443,7 +443,7 @@ func cpUpdate(q *request) (map[string]any, error) {
 			return err
 		}
 		stored = next
-		return nil
+		return q.cpPruneHistory(tx, arn)
 	})
 	if err != nil {
 		return nil, err

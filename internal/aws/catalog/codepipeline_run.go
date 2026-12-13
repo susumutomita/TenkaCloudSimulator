@@ -226,19 +226,23 @@ func (q *request) cpHistoryCutoff() int64 {
 	return q.now().AddDate(0, -cpHistoryMonths, 0).UnixMilli()
 }
 
-// cpAdvance brings one pipeline to rest at the engine clock: it drops expired
-// history, fails approvals whose timeout has passed, and then moves every
-// execution as far as its stages and their locks allow. It runs inside the
-// transaction of the request that observes or changes the pipeline.
-func (q *request) cpAdvance(tx *sql.Tx, r row) error {
-	now := q.now().UnixMilli()
-	if _, err := tx.ExecContext(q.ctx, "DELETE FROM aws_codepipeline_executions WHERE pipeline=? AND place='done' AND start_ms<=?", r.ARN, q.cpHistoryCutoff()); err != nil {
+// cpPruneHistory runs after all transitions for the request. An approval
+// that expires now can already be outside the history retention period.
+func (q *request) cpPruneHistory(tx *sql.Tx, arn string) error {
+	if _, err := tx.ExecContext(q.ctx, "DELETE FROM aws_codepipeline_executions WHERE pipeline=? AND place='done' AND start_ms<=?", arn, q.cpHistoryCutoff()); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(q.ctx, `DELETE FROM aws_codepipeline_executions WHERE pipeline=? AND place='done' AND seq NOT IN
- (SELECT seq FROM aws_codepipeline_executions WHERE pipeline=? AND place='done' ORDER BY seq DESC LIMIT ?)`, r.ARN, r.ARN, cpKeptExecutions); err != nil {
+ (SELECT seq FROM aws_codepipeline_executions WHERE pipeline=? AND place='done' ORDER BY seq DESC LIMIT ?)`, arn, arn, cpKeptExecutions); err != nil {
 		return err
 	}
+	return nil
+}
+
+// cpAdvance fails expired approvals, moves the executions to rest under
+// their stage locks and trims history in the same transaction.
+func (q *request) cpAdvance(tx *sql.Tx, r row) error {
+	now := q.now().UnixMilli()
 	if err := q.cpExpire(tx, r.ARN, now); err != nil {
 		return err
 	}
@@ -300,7 +304,7 @@ func (q *request) cpAdvance(tx *sql.Tx, r row) error {
 			changed = true
 		}
 		if !changed {
-			return nil
+			return q.cpPruneHistory(tx, r.ARN)
 		}
 	}
 }

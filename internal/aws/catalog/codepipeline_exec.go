@@ -115,7 +115,10 @@ func cpStop(q *request) (map[string]any, error) {
 		}
 		now := q.now().UnixMilli()
 		if e.place == "waiting" {
-			return exactlyOne(tx.ExecContext(q.ctx, "UPDATE aws_codepipeline_executions SET status='Stopped',place='done',ending='stop',stop_reason=?,update_ms=? WHERE seq=?", reason, now, e.seq))
+			if err := exactlyOne(tx.ExecContext(q.ctx, "UPDATE aws_codepipeline_executions SET status='Stopped',place='done',ending='stop',stop_reason=?,update_ms=? WHERE seq=?", reason, now, e.seq)); err != nil {
+				return err
+			}
+			return q.cpPruneHistory(tx, r.ARN)
 		}
 		if abandon {
 			if _, err := tx.ExecContext(q.ctx, "UPDATE aws_codepipeline_actions SET status='Abandoned',update_ms=? WHERE execution=? AND status='InProgress'", now, e.seq); err != nil {

@@ -2134,7 +2134,7 @@
     },
     {
       "path": "internal/aws/catalog/codepipeline.go",
-      "sha256": "e44559acd11c952d4ea79c6bd62a9b4725c40a91575c6cd694937972d24593b3",
+      "sha256": "be7be4e525bb9772e507e91f373aa953b9938b76c731fc754898cdc9d3ba40ce",
       "disposition": "modeled",
       "reason": "AWS CodePipeline pipeline versions, executions, approvals and real S3 artifacts (#139); the stage lock, superseding and queue order, stop, cancel and approval timeouts are checked by CodePipelineExecutions, the rest by native tests and the boto3 flows. Integration: action configuration values are checked with cpConfigValue, which allows tab, line feed and carriage return; keys, S3 object keys, reasons and summaries keep the stricter rule, and the bounds state both.",
       "models": [
@@ -2178,7 +2178,7 @@
     },
     {
       "path": "internal/aws/catalog/codepipeline_exec.go",
-      "sha256": "aec50c38bc4fa61c7b2f2ef95877cef86da6b4d5c5a130273071db942152d7ca",
+      "sha256": "c0527c583539d54b1cfd35a80f6327c9eec8c59482ae8615f5134b6e73000704",
       "disposition": "modeled",
       "reason": "AWS CodePipeline pipeline versions, executions, approvals and real S3 artifacts (#139); the stage lock, superseding and queue order, stop, cancel and approval timeouts are checked by CodePipelineExecutions, the rest by native tests and the boto3 flows.",
       "models": [
@@ -2200,7 +2200,7 @@
     },
     {
       "path": "internal/aws/catalog/codepipeline_flow_test.go",
-      "sha256": "9d4905d2d71bccb77116d9d3ae86c8b8b37ad5ad71c6e090cc9e501523436a82",
+      "sha256": "51bdaeb6b1d24caeacd06f734d707ea3353bb81893945b5ae959ee09bf6cfae7",
       "disposition": "modeled",
       "reason": "AWS CodePipeline pipeline versions, executions, approvals and real S3 artifacts (#139); the stage lock, superseding and queue order, stop, cancel and approval timeouts are checked by CodePipelineExecutions, the rest by native tests and the boto3 flows.",
       "models": [
@@ -2222,7 +2222,7 @@
     },
     {
       "path": "internal/aws/catalog/codepipeline_run.go",
-      "sha256": "e536a6f88f1beaf00114e2de5973a8c2613b00b7d0e6cf869c5af9a2cf4f7876",
+      "sha256": "d2b776955db51a792221ce745ca20e18c41e45d7b475afcc72020dca3654c64e",
       "disposition": "modeled",
       "reason": "AWS CodePipeline pipeline versions, executions, approvals and real S3 artifacts (#139); the stage lock, superseding and queue order, stop, cancel and approval timeouts are checked by CodePipelineExecutions, the rest by native tests and the boto3 flows.",
       "models": [
