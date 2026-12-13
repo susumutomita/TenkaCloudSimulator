@@ -158,7 +158,7 @@ func checkSecurityIRCaseCreate(tx querier, r row) error {
 // fill are left out.
 func (b *binding) errorMembers(code string, f *fault) map[string]any {
 	shape := b.model.Shapes[code]
-	if b.spec.Model != "security-ir" && b.spec.Model != "outposts" && b.spec.Model != erModel && b.spec.Model != "dataexchange" && b.spec.Model != "notifications" || shape == nil {
+	if b.spec.Model != "security-ir" && b.spec.Model != "outposts" && b.spec.Model != erModel && b.spec.Model != "dataexchange" && b.spec.Model != "notifications" && b.spec.Model != "qbusiness" || shape == nil {
 		return nil
 	}
 	out := map[string]any{}
@@ -166,6 +166,13 @@ func (b *binding) errorMembers(code string, f *fault) map[string]any {
 		if _, ok := shape.Members[name]; ok {
 			out[name] = value
 		}
+	}
+	if b.spec.Model == "qbusiness" {
+		// Amazon Q Business marks reason required on ValidationException.
+		if _, ok := shape.Members["reason"]; ok && out["reason"] == nil {
+			out["reason"] = "FIELD_VALIDATION_FAILED"
+		}
+		return out
 	}
 	if b.spec.Model != "security-ir" {
 		return out

@@ -175,7 +175,7 @@ func TestQBusinessLifecycleOfEveryResource(t *testing.T) {
 		t.Fatalf("replay %v", replay.body)
 	}
 	got := call("GET", "/applications/"+appID, nil)
-	if got.body["status"] != "CREATING" || got.body["identityType"] != "ANONYMOUS" || got.body["description"] != "d" {
+	if got.body["status"] != "ACTIVE" || got.body["identityType"] != "ANONYMOUS" || got.body["description"] != "d" {
 		t.Fatalf("get %v", got.body)
 	}
 	expect(t, call("PUT", "/applications/"+appID, map[string]any{"displayName": "app2", "autoSubscriptionConfiguration": map[string]any{"autoSubscribe": "DISABLED"}}), 200, "")
@@ -189,7 +189,7 @@ func TestQBusinessLifecycleOfEveryResource(t *testing.T) {
 	expect(t, index, 200, "")
 	indexID := str(index.body["indexId"])
 	gotIndex := call("GET", "/applications/"+appID+"/indices/"+indexID, nil)
-	if gotIndex.body["type"] != "ENTERPRISE" || gotIndex.body["status"] != "CREATING" || gotIndex.body["indexArn"] != appARN+"/index/"+indexID || gotIndex.body["indexStatistics"] != nil {
+	if gotIndex.body["type"] != "ENTERPRISE" || gotIndex.body["status"] != "ACTIVE" || gotIndex.body["indexArn"] != appARN+"/index/"+indexID {
 		t.Fatalf("index %v", gotIndex.body)
 	}
 	expect(t, call("PUT", "/applications/"+appID+"/indices/"+indexID, map[string]any{"displayName": "idx2", "description": "x"}), 200, "")
@@ -218,7 +218,7 @@ func TestQBusinessLifecycleOfEveryResource(t *testing.T) {
 	expect(t, call("DELETE", "/v1/tags/"+bizEscapeARN(appARN)+"?tagKeys=k", nil), 200, "")
 	expect(t, call("GET", "/v1/tags/"+bizEscapeARN(appARN+"x"), nil), 404, "ResourceNotFoundException")
 
-	for _, path := range []string{"/applications/" + appID + "/chatresponseconfigurations", "/applications/" + appID + "/chatcontrols", "/applications/" + appID + "/dataaccessors", "/applications/" + appID + "/plugins", "/applications/" + appID + "/indices/" + indexID + "/datasources"} {
+	for _, path := range []string{"/applications/" + appID + "/chatresponseconfigurations", "/applications/" + appID + "/chatcontrols", "/applications/" + appID + "/dataaccessors", "/applications/" + appID + "/plugins", "/applications/" + appID + "/indices/" + indexID + "/datasources", "/applications/" + appID + "/conversations"} {
 		expect(t, call("GET", path, nil), 501, "UnknownOperationException")
 	}
 	expect(t, call("DELETE", "/applications/"+appID+"/retrievers/"+retrieverID, nil), 200, "")

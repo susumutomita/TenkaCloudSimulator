@@ -10440,3 +10440,53 @@ REQUIRED_SOURCE_SCOPES['ComprehendMedicalJobs'] = {
     'test/e2e/catalog_fixtures/comprehendmedical.json',
     'test/e2e/comprehendmedical_jobs.py',
 }
+
+
+# Amazon Q Business native indexes: whole-batch ingestion, limit, cascade, Region isolation and source-backed search.
+BASE_MODELS.add('QBusinessDocumentIndex')
+BASE_INVARIANTS['QBusinessDocumentIndex'] = {
+    'TypeOK',
+    'RegionIsolation',
+    'WithinLimit',
+    'CascadeDelete',
+    'RefusedBatchFrame',
+    'WholeBatch',
+    'RemovedBatch',
+    'SourceBacked',
+}
+REQUIRED_MUTANTS['QBusinessDocumentIndex'] = {
+    'StoreUntypedText',
+    'PutWritesEveryRegion',
+    'PutPastLimit',
+    'PutIntoDroppedIndex',
+    'DropKeepsDocuments',
+    'PutIgnoresDeny',
+    'PutStoresInvalidBatch',
+    'DeleteIgnoresDeny',
+    'PartialBatch',
+    'DeleteKeepsDocument',
+    'SearchOtherRegion',
+    'SearchDropsDocument',
+}
+REQUIRED_SOURCE_SCOPES['QBusinessDocumentIndex'] = {
+    'internal/aws/catalog/qbusiness_documents.go',
+    'internal/aws/catalog/qbusiness_search.go',
+    'internal/aws/catalog/qbusiness_test.go',
+    'internal/aws/catalog/services_business.go',
+    'internal/aws/catalog/services_business_test.go',
+    'internal/aws/catalog/securityir.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/qbusiness.json',
+    'test/e2e/catalog_fixtures/qbusiness.json',
+    'test/e2e/qbusiness_retrieval.py',
+    'formal/QBusinessDocumentIndex.tla',
+    'formal/QBusinessDocumentIndex.cfg',
+    'tools/console/src/qbusiness-documents.jsx',
+    'tools/console/src/qbusiness-documents.mjs',
+    'tools/console/test/qbusiness-documents.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}
