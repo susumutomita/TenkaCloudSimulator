@@ -63,6 +63,7 @@ type Store struct {
 	// Trusted construction only, before management is served. The ordinary
 	// federation configuration opt-in does not mount a sign-out runtime.
 	nativeFederationSignout atomic.Bool
+	localEntraName          atomic.Pointer[string]
 }
 
 type pool struct {
