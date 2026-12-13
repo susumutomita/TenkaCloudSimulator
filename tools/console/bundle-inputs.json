@@ -37339,6 +37339,82 @@
       ],
       "format": "esm"
     },
+    "src/push-messaging.mjs": {
+      "bytes": 9174,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/push-messaging.jsx": {
+      "bytes": 10468,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/form-field/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/form-field"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/input/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/input"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/select/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/select"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/textarea/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/textarea"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/toggle/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/toggle"
+        },
+        {
+          "path": "src/push-messaging.mjs",
+          "kind": "import-statement",
+          "original": "./push-messaging.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/ses-template-preview.mjs": {
       "bytes": 4887,
       "imports": [],
@@ -42892,7 +42968,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 94620,
+      "bytes": 94815,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -42923,6 +42999,16 @@
           "path": "src/ses-mail.jsx",
           "kind": "import-statement",
           "original": "./ses-mail.jsx"
+        },
+        {
+          "path": "src/push-messaging.jsx",
+          "kind": "import-statement",
+          "original": "./push-messaging.jsx"
+        },
+        {
+          "path": "src/push-messaging.mjs",
+          "kind": "import-statement",
+          "original": "./push-messaging.mjs"
         },
         {
           "path": "src/ses-template-preview.jsx",
@@ -48564,7 +48650,7 @@
           "bytesInOutput": 3265
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 63736
+          "bytesInOutput": 63808
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10337
@@ -48574,6 +48660,12 @@
         },
         "src/ses-mail.mjs": {
           "bytesInOutput": 2201
+        },
+        "src/push-messaging.jsx": {
+          "bytesInOutput": 8792
+        },
+        "src/push-messaging.mjs": {
+          "bytesInOutput": 5378
         },
         "src/ses-template-preview.jsx": {
           "bytesInOutput": 3811
@@ -48789,22 +48881,22 @@
           "bytesInOutput": 845
         },
         "src/imagebuilder-builds.jsx": {
-          "bytesInOutput": 4948
+          "bytesInOutput": 4949
         },
         "src/imagebuilder-builds.mjs": {
           "bytesInOutput": 2268
         },
         "src/entity-resolution.jsx": {
-          "bytesInOutput": 5123
+          "bytesInOutput": 5130
         },
         "src/entity-resolution.mjs": {
-          "bytesInOutput": 1180
+          "bytesInOutput": 1181
         },
         "src/polly-lexicons.jsx": {
-          "bytesInOutput": 4633
+          "bytesInOutput": 4636
         },
         "src/polly-lexicons.mjs": {
-          "bytesInOutput": 829
+          "bytesInOutput": 833
         },
         "src/guardduty-findings.jsx": {
           "bytesInOutput": 9498
@@ -48813,10 +48905,10 @@
           "bytesInOutput": 251
         },
         "node_modules/@cloudscape-design/components/segmented-control/internal.js": {
-          "bytesInOutput": 846
+          "bytesInOutput": 847
         },
         "node_modules/@cloudscape-design/components/segmented-control/internal-segmented-control.js": {
-          "bytesInOutput": 1218
+          "bytesInOutput": 1219
         },
         "node_modules/@cloudscape-design/components/segmented-control/segment.js": {
           "bytesInOutput": 1213
@@ -49134,7 +49226,7 @@
           "bytesInOutput": 10099
         }
       },
-      "bytes": 3912293
+      "bytes": 3926553
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

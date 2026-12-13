@@ -10440,3 +10440,40 @@ REQUIRED_SOURCE_SCOPES['ComprehendMedicalJobs'] = {
     'test/e2e/catalog_fixtures/comprehendmedical.json',
     'test/e2e/comprehendmedical_jobs.py',
 }
+
+
+# End User Messaging Push: delivery status, retention, refusals, Region isolation and project cascade.
+BASE_MODELS.add('PushLocalSink')
+BASE_INVARIANTS['PushLocalSink'] = {
+    'TypeOK',
+    'SuccessOnlyWhenEnabled',
+    'RecordsBounded',
+    'RefusedChangesNothing',
+    'RegionIsolation',
+    'NoOrphans',
+}
+REQUIRED_MUTANTS['PushLocalSink'] = {
+    'SucceedWithoutEnabledChannel',
+    'KeepEveryRecord',
+    'SendWithoutAuthorization',
+    'SendInvalidRequest',
+    'SendToMissingProject',
+    'UpdateChannelWithoutAuthorization',
+    'DeleteChannelWithoutAuthorization',
+    'SendIntoOtherRegion',
+    'KeepRecordsOfDeletedProject',
+    'KeepChannelOfDeletedProject',
+}
+REQUIRED_SOURCE_SCOPES['PushLocalSink'] = {
+    'internal/aws/catalog/pinpoint_push.go',
+    'internal/aws/catalog/pinpoint_push_test.go',
+    'internal/aws/catalog/services_integration.go',
+    'internal/aws/catalog/models/pinpoint.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/engine.go',
+    'internal/server/push_sink.go',
+    'internal/server/push_sink_test.go',
+    'internal/server/server.go',
+    'test/e2e/catalog_fixtures/pinpoint.json',
+    'test/e2e/push_messaging.py',
+}

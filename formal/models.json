@@ -57047,6 +57047,146 @@
           "expect_invariant": "RegionIsolation"
         }
       ]
+    },
+    {
+      "id": "PushLocalSink",
+      "model": "formal/PushLocalSink.tla",
+      "config": "formal/PushLocalSink.cfg",
+      "bounds": "Two Regions with at most one project each, one push channel per project (none, disabled or enabled), single-address sends with allowed or denied and valid or invalid requests, channel update and delete, project create and delete, and at most two retained delivery records per project.",
+      "properties": [
+        "TypeOK",
+        "SuccessOnlyWhenEnabled",
+        "RecordsBounded",
+        "RefusedChangesNothing",
+        "RegionIsolation",
+        "NoOrphans"
+      ],
+      "limits": "The finite model checks delivery status against the channel state at send time, the retention bound of local delivery records, that denied, invalid or missing-project requests change nothing, Region isolation and the removal of channels and records with their project. It abstracts the HTTP wire, credential completeness, payload rendering, pagination, SQLite and the console, which the Go tests in internal/aws/catalog/pinpoint_push_test.go and internal/server/push_sink_test.go and the boto3 script test/e2e/push_messaging.py exercise.",
+      "source_scope": [
+        "internal/aws/catalog/pinpoint_push.go",
+        "internal/aws/catalog/pinpoint_push_test.go",
+        "internal/aws/catalog/services_integration.go",
+        "internal/aws/catalog/models/pinpoint.json",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/engine.go",
+        "internal/server/push_sink.go",
+        "internal/server/push_sink_test.go",
+        "internal/server/server.go",
+        "test/e2e/catalog_fixtures/pinpoint.json",
+        "test/e2e/push_messaging.py"
+      ],
+      "mutants": [
+        {
+          "id": "SucceedWithoutEnabledChannel",
+          "edits": [
+            {
+              "old": "status |-> IF channel[r] = \"enabled\" THEN \"SUCCESSFUL\" ELSE \"PERMANENT_FAILURE\"",
+              "new": "status |-> \"SUCCESSFUL\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SuccessOnlyWhenEnabled"
+        },
+        {
+          "id": "KeepEveryRecord",
+          "edits": [
+            {
+              "old": "records' = [records EXCEPT ![r] = Keep(Append(@, rec))]",
+              "new": "records' = [records EXCEPT ![r] = Append(@, rec)]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RecordsBounded"
+        },
+        {
+          "id": "SendWithoutAuthorization",
+          "edits": [
+            {
+              "old": "LET ok == allowed /\\ valid /\\ exists[r]",
+              "new": "LET ok == TRUE /\\ valid /\\ exists[r]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedChangesNothing"
+        },
+        {
+          "id": "SendInvalidRequest",
+          "edits": [
+            {
+              "old": "LET ok == allowed /\\ valid /\\ exists[r]",
+              "new": "LET ok == allowed /\\ TRUE /\\ exists[r]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedChangesNothing"
+        },
+        {
+          "id": "SendToMissingProject",
+          "edits": [
+            {
+              "old": "LET ok == allowed /\\ valid /\\ exists[r]",
+              "new": "LET ok == allowed /\\ valid /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedChangesNothing"
+        },
+        {
+          "id": "UpdateChannelWithoutAuthorization",
+          "edits": [
+            {
+              "old": "LET ok == allowed /\\ exists[r] IN",
+              "new": "LET ok == TRUE /\\ exists[r] IN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedChangesNothing"
+        },
+        {
+          "id": "DeleteChannelWithoutAuthorization",
+          "edits": [
+            {
+              "old": "LET ok == allowed /\\ exists[r] /\\ channel[r] # \"none\" IN",
+              "new": "LET ok == TRUE /\\ exists[r] /\\ channel[r] # \"none\" IN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedChangesNothing"
+        },
+        {
+          "id": "SendIntoOtherRegion",
+          "edits": [
+            {
+              "old": "records' = [records EXCEPT ![r] = Keep(Append(@, rec))]",
+              "new": "records' = [records EXCEPT ![CHOOSE x \\in Regions : x # r] = Keep(Append(@, rec))]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionIsolation"
+        },
+        {
+          "id": "KeepRecordsOfDeletedProject",
+          "edits": [
+            {
+              "old": "/\\ records' = [records EXCEPT ![r] = <<>>]",
+              "new": "/\\ records' = records",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoOrphans"
+        },
+        {
+          "id": "KeepChannelOfDeletedProject",
+          "edits": [
+            {
+              "old": "                /\\ channel' = [channel EXCEPT ![r] = \"none\"]",
+              "new": "                /\\ channel' = channel",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoOrphans"
+        }
+      ]
     }
   ]
 }

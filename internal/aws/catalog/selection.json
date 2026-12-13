@@ -2355,8 +2355,16 @@
   ],
   "pinpoint": [
     "CreateApp",
+    "DeleteApnsChannel",
     "DeleteApp",
-    "GetApp"
+    "DeleteGcmChannel",
+    "GetApnsChannel",
+    "GetApp",
+    "GetApps",
+    "GetGcmChannel",
+    "SendMessages",
+    "UpdateApnsChannel",
+    "UpdateGcmChannel"
   ],
   "pinpoint-sms-voice-v2": [
     "CreateConfigurationSet",

@@ -28,6 +28,8 @@ AWS License Manager は、ライセンス設定と EC2 インスタンス・AMI 
 
 AWS App Runner のサービスは、チームごとの SQLite に設定と操作履歴を保存する。操作は固定の 3 秒間 IN_PROGRESS となり、ステータスは最新の操作とエンジンクロックから読み取り時に導出する（バックグラウンド処理なし）。イメージの取得・ビルド・実行は行わず、ソースコードリポジトリは拒否する。[状態モデルと制限](../aws-apprunner.md)
 
+AWS End User Messaging Push（Amazon Pinpoint の API）は、プロジェクトと GCM（FCM）・APNs チャネルをチームごとの SQLite にリージョン別に保存する。チャネルの認証情報は項目がそろっているかだけを確認して保存せず、Apple や Google には接続しない。SendMessages は端末アドレスごとに、チャネルが有効ならローカル受信先への配信（SUCCESSFUL）、そうでなければ PERMANENT_FAILURE を記録し、記録はチームのオペレーターだけが読める。AWS が 2026 年 10 月 30 日の Amazon Pinpoint 終了で提供をやめたエンドポイントとエンドポイント ID 宛ての送信は拒否する。[操作と制限](../aws-end-user-messaging-push.md)
+
 Amazon CloudSearch は、ドメインのテキスト索引フィールド（最大 8 個）とその配備済みコピー、文書（最大 1,024 件）をチームごとの SQLite に保存する。索引設定は IndexDocuments で配備されるまで保留され、文書の追加と検索は配備済みフィールドだけを対象とする。DocService と SearchService は、接続を受け付けた数値ループバックのソケットとリージョン・ドメイン・作成世代・用途を含むローカルパスで返し、削除・再作成されたドメインや別リージョン、用途違いのエンドポイントは拒否する。文書操作は `cloudsearch:document`、検索は `cloudsearch:search` を、ドメインの検索より前に評価する。text 以外のフィールド、構造化検索などの検索構文、XML バッチ、Suggest は 501 または明示エラーとする。[仕様](../aws-cloudsearch.md)
 
 AWS Entity Resolution は、スキーママッピングとルールベースのマッチングワークフローをチームごとの SQLite に保存する。`GenerateMatchId` は送信された 1 件のレコードを、同じワークフローが保持済みのレコードとマッチングキーの完全一致で照合し、グループ化と併合の結果とレコードをワークフローと共に保存する。Glue テーブルと S3 は存在しないため、マッチングジョブ、`GetMatchId`、ID マッピング、ML・プロバイダーのワークフローは 501 または検証エラーで拒否する。[仕様と制限](../aws-entityresolution.md)
