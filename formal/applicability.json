@@ -18,14 +18,14 @@
   },
   {
    "path": "docs/aws-catalog-services.md",
-   "sha256": "13e5ad385c672f56bf313a2cc00f9098d6e856bd238800f1650f8cb0304d1428",
+   "sha256": "079a081242332fc5698ad5199e002cec1112f77390e09827bc90429b8845bc51",
    "disposition": "documentation",
    "reason": "#90: Regenerated catalog service table with the new meetings and messaging models and the updated identity and voice bounds.",
    "models": []
   },
   {
    "path": "docs/aws-chime-sdk.md",
-   "sha256": "79cc9f4fccd01f25ea0da21580a9580cf0d9a32fce7a39f69088d59c7277ad57",
+   "sha256": "f0e767ce0ca97b931920001657b27a7eff5502181cc59c0366fdb6cdee357122",
    "disposition": "documentation",
    "reason": "#90: Documents the served operations, media transport limits, validation, quotas, authorization, simulator choices and evidence.",
    "models": []
@@ -39,7 +39,7 @@
   },
   {
    "path": "formal/ChimeSDKSessions.cfg",
-   "sha256": "017e3f50aaffde450f08ea5f60e5b55846adb336cd68c653d5ba97d1bdef1af2",
+   "sha256": "91576b069d349916406ec05340e2dbabe9c504103b47897ac8275ffdcf91aa64",
    "disposition": "modeled",
    "reason": "#90: Amazon Chime SDK meetings, app instance users, channels and memberships, or their registration, wire reference, console or evidence; checked by ChimeSDKSessions for the attendee limit, cascade removal, the restricted-channel rule and refused-request framing.",
    "models": [
@@ -50,16 +50,17 @@
       "AttendeeLimit",
       "NoOrphanAttendees",
       "NoOrphanMemberships",
+      "ModeratorIsLive",
       "RestrictedInvites",
       "RefusedRequestFrame"
      ],
-     "limits": "The finite model checks the attendee limit, cascade removal of attendees and memberships, the restricted-channel invitation rule and that a refused request writes nothing. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination, Regions, privacy visibility and the console, which the Go tests in chime_meetings_test.go and chime_messaging_test.go and the boto3 script exercise. It is a bounded model, not a proof of the implementation."
+     "limits": "The finite model checks the attendee limit, cascade removal of attendees and memberships, that the moderator role ends with its user, the restricted-channel invitation rule and that a refused request writes nothing. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination, Regions, privacy visibility and the console, which the Go tests in chime_meetings_test.go and chime_messaging_test.go and the boto3 script exercise. It is a bounded model, not a proof of the implementation."
     }
    ]
   },
   {
    "path": "formal/ChimeSDKSessions.tla",
-   "sha256": "a0fb07e17424592d881193cc6fb5fa44b9b03a2681bda034def2a565b8515cba",
+   "sha256": "a2a462c850fd4ae63fa6e4f10b7af38493d3c63f5363fd7d0fc34847ac08a40e",
    "disposition": "modeled",
    "reason": "#90: Amazon Chime SDK meetings, app instance users, channels and memberships, or their registration, wire reference, console or evidence; checked by ChimeSDKSessions for the attendee limit, cascade removal, the restricted-channel rule and refused-request framing.",
    "models": [
@@ -70,23 +71,24 @@
       "AttendeeLimit",
       "NoOrphanAttendees",
       "NoOrphanMemberships",
+      "ModeratorIsLive",
       "RestrictedInvites",
       "RefusedRequestFrame"
      ],
-     "limits": "The finite model checks the attendee limit, cascade removal of attendees and memberships, the restricted-channel invitation rule and that a refused request writes nothing. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination, Regions, privacy visibility and the console, which the Go tests in chime_meetings_test.go and chime_messaging_test.go and the boto3 script exercise. It is a bounded model, not a proof of the implementation."
+     "limits": "The finite model checks the attendee limit, cascade removal of attendees and memberships, that the moderator role ends with its user, the restricted-channel invitation rule and that a refused request writes nothing. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination, Regions, privacy visibility and the console, which the Go tests in chime_meetings_test.go and chime_messaging_test.go and the boto3 script exercise. It is a bounded model, not a proof of the implementation."
     }
    ]
   },
   {
    "path": "formal/models.json",
-   "sha256": "d8412046092f5826e5d54efe5babbf2ee53954b298a9b8d0ee22d2730294d772",
+   "sha256": "d28a87a3a140b4207e1933556accbf66d865bbd4b47aa6f406a50ef020723590",
    "disposition": "formal-infrastructure",
    "reason": "#90: Registers ChimeSDKSessions with its properties, limits, source scope and mutants; no other model changes.",
    "models": []
   },
   {
    "path": "internal/aws/catalog/chime_meetings.go",
-   "sha256": "c10377a4f56e6fc7ed8b7df010f817f4393567f462688c7d0cc6cd937ac56c2b",
+   "sha256": "1caa01168977d9cb47ad9e5ebf3ae6c9a5fc52c467c16a7b8811c6dd3ed25666",
    "disposition": "modeled",
    "reason": "#90: Amazon Chime SDK meetings, app instance users, channels and memberships, or their registration, wire reference, console or evidence; checked by ChimeSDKSessions for the attendee limit, cascade removal, the restricted-channel rule and refused-request framing.",
    "models": [
@@ -97,16 +99,17 @@
       "AttendeeLimit",
       "NoOrphanAttendees",
       "NoOrphanMemberships",
+      "ModeratorIsLive",
       "RestrictedInvites",
       "RefusedRequestFrame"
      ],
-     "limits": "The finite model checks the attendee limit, cascade removal of attendees and memberships, the restricted-channel invitation rule and that a refused request writes nothing. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination, Regions, privacy visibility and the console, which the Go tests in chime_meetings_test.go and chime_messaging_test.go and the boto3 script exercise. It is a bounded model, not a proof of the implementation."
+     "limits": "The finite model checks the attendee limit, cascade removal of attendees and memberships, that the moderator role ends with its user, the restricted-channel invitation rule and that a refused request writes nothing. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination, Regions, privacy visibility and the console, which the Go tests in chime_meetings_test.go and chime_messaging_test.go and the boto3 script exercise. It is a bounded model, not a proof of the implementation."
     }
    ]
   },
   {
    "path": "internal/aws/catalog/chime_meetings_test.go",
-   "sha256": "398ccce2f0cb574393781971d41bd48339e6baa522622eb4d323f9f007d09150",
+   "sha256": "0b4e7ddf631c4eac3858b7f746f787d2f1acb1a629c3e8a606a12370b27ec1fd",
    "disposition": "modeled",
    "reason": "#90: Amazon Chime SDK meetings, app instance users, channels and memberships, or their registration, wire reference, console or evidence; checked by ChimeSDKSessions for the attendee limit, cascade removal, the restricted-channel rule and refused-request framing.",
    "models": [
@@ -117,16 +120,17 @@
       "AttendeeLimit",
       "NoOrphanAttendees",
       "NoOrphanMemberships",
+      "ModeratorIsLive",
       "RestrictedInvites",
       "RefusedRequestFrame"
      ],
-     "limits": "The finite model checks the attendee limit, cascade removal of attendees and memberships, the restricted-channel invitation rule and that a refused request writes nothing. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination, Regions, privacy visibility and the console, which the Go tests in chime_meetings_test.go and chime_messaging_test.go and the boto3 script exercise. It is a bounded model, not a proof of the implementation."
+     "limits": "The finite model checks the attendee limit, cascade removal of attendees and memberships, that the moderator role ends with its user, the restricted-channel invitation rule and that a refused request writes nothing. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination, Regions, privacy visibility and the console, which the Go tests in chime_meetings_test.go and chime_messaging_test.go and the boto3 script exercise. It is a bounded model, not a proof of the implementation."
     }
    ]
   },
   {
    "path": "internal/aws/catalog/chime_messaging.go",
-   "sha256": "eb04e1185c60923fccff73f8f5a639a267d4dfa0d8a6c29c246324d16f9106df",
+   "sha256": "0248003d72d0fc8f198c3d296d62ca382906e6ad709f46684affbffb627d9d5d",
    "disposition": "modeled",
    "reason": "#90: Amazon Chime SDK meetings, app instance users, channels and memberships, or their registration, wire reference, console or evidence; checked by ChimeSDKSessions for the attendee limit, cascade removal, the restricted-channel rule and refused-request framing.",
    "models": [
@@ -137,16 +141,17 @@
       "AttendeeLimit",
       "NoOrphanAttendees",
       "NoOrphanMemberships",
+      "ModeratorIsLive",
       "RestrictedInvites",
       "RefusedRequestFrame"
      ],
-     "limits": "The finite model checks the attendee limit, cascade removal of attendees and memberships, the restricted-channel invitation rule and that a refused request writes nothing. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination, Regions, privacy visibility and the console, which the Go tests in chime_meetings_test.go and chime_messaging_test.go and the boto3 script exercise. It is a bounded model, not a proof of the implementation."
+     "limits": "The finite model checks the attendee limit, cascade removal of attendees and memberships, that the moderator role ends with its user, the restricted-channel invitation rule and that a refused request writes nothing. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination, Regions, privacy visibility and the console, which the Go tests in chime_meetings_test.go and chime_messaging_test.go and the boto3 script exercise. It is a bounded model, not a proof of the implementation."
     }
    ]
   },
   {
    "path": "internal/aws/catalog/chime_messaging_test.go",
-   "sha256": "add6a6c2652d8d20c18ddfc7e96a817fb21b8ed9ba0330e98a218a998da8b27a",
+   "sha256": "53c90427382b34743cc1c610a730cef85994371ad57bd12d3ad7360e9b26b117",
    "disposition": "modeled",
    "reason": "#90: Amazon Chime SDK meetings, app instance users, channels and memberships, or their registration, wire reference, console or evidence; checked by ChimeSDKSessions for the attendee limit, cascade removal, the restricted-channel rule and refused-request framing.",
    "models": [
@@ -157,10 +162,11 @@
       "AttendeeLimit",
       "NoOrphanAttendees",
       "NoOrphanMemberships",
+      "ModeratorIsLive",
       "RestrictedInvites",
       "RefusedRequestFrame"
      ],
-     "limits": "The finite model checks the attendee limit, cascade removal of attendees and memberships, the restricted-channel invitation rule and that a refused request writes nothing. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination, Regions, privacy visibility and the console, which the Go tests in chime_meetings_test.go and chime_messaging_test.go and the boto3 script exercise. It is a bounded model, not a proof of the implementation."
+     "limits": "The finite model checks the attendee limit, cascade removal of attendees and memberships, that the moderator role ends with its user, the restricted-channel invitation rule and that a refused request writes nothing. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination, Regions, privacy visibility and the console, which the Go tests in chime_meetings_test.go and chime_messaging_test.go and the boto3 script exercise. It is a bounded model, not a proof of the implementation."
     }
    ]
   },
@@ -1251,10 +1257,11 @@
       "AttendeeLimit",
       "NoOrphanAttendees",
       "NoOrphanMemberships",
+      "ModeratorIsLive",
       "RestrictedInvites",
       "RefusedRequestFrame"
      ],
-     "limits": "The finite model checks the attendee limit, cascade removal of attendees and memberships, the restricted-channel invitation rule and that a refused request writes nothing. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination, Regions, privacy visibility and the console, which the Go tests in chime_meetings_test.go and chime_messaging_test.go and the boto3 script exercise. It is a bounded model, not a proof of the implementation."
+     "limits": "The finite model checks the attendee limit, cascade removal of attendees and memberships, that the moderator role ends with its user, the restricted-channel invitation rule and that a refused request writes nothing. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination, Regions, privacy visibility and the console, which the Go tests in chime_meetings_test.go and chime_messaging_test.go and the boto3 script exercise. It is a bounded model, not a proof of the implementation."
     }
    ]
   },
@@ -1290,10 +1297,11 @@
       "AttendeeLimit",
       "NoOrphanAttendees",
       "NoOrphanMemberships",
+      "ModeratorIsLive",
       "RestrictedInvites",
       "RefusedRequestFrame"
      ],
-     "limits": "The finite model checks the attendee limit, cascade removal of attendees and memberships, the restricted-channel invitation rule and that a refused request writes nothing. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination, Regions, privacy visibility and the console, which the Go tests in chime_meetings_test.go and chime_messaging_test.go and the boto3 script exercise. It is a bounded model, not a proof of the implementation."
+     "limits": "The finite model checks the attendee limit, cascade removal of attendees and memberships, that the moderator role ends with its user, the restricted-channel invitation rule and that a refused request writes nothing. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination, Regions, privacy visibility and the console, which the Go tests in chime_meetings_test.go and chime_messaging_test.go and the boto3 script exercise. It is a bounded model, not a proof of the implementation."
     }
    ]
   },
@@ -1310,10 +1318,11 @@
       "AttendeeLimit",
       "NoOrphanAttendees",
       "NoOrphanMemberships",
+      "ModeratorIsLive",
       "RestrictedInvites",
       "RefusedRequestFrame"
      ],
-     "limits": "The finite model checks the attendee limit, cascade removal of attendees and memberships, the restricted-channel invitation rule and that a refused request writes nothing. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination, Regions, privacy visibility and the console, which the Go tests in chime_meetings_test.go and chime_messaging_test.go and the boto3 script exercise. It is a bounded model, not a proof of the implementation."
+     "limits": "The finite model checks the attendee limit, cascade removal of attendees and memberships, that the moderator role ends with its user, the restricted-channel invitation rule and that a refused request writes nothing. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination, Regions, privacy visibility and the console, which the Go tests in chime_meetings_test.go and chime_messaging_test.go and the boto3 script exercise. It is a bounded model, not a proof of the implementation."
     }
    ]
   },
@@ -1330,10 +1339,11 @@
       "AttendeeLimit",
       "NoOrphanAttendees",
       "NoOrphanMemberships",
+      "ModeratorIsLive",
       "RestrictedInvites",
       "RefusedRequestFrame"
      ],
-     "limits": "The finite model checks the attendee limit, cascade removal of attendees and memberships, the restricted-channel invitation rule and that a refused request writes nothing. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination, Regions, privacy visibility and the console, which the Go tests in chime_meetings_test.go and chime_messaging_test.go and the boto3 script exercise. It is a bounded model, not a proof of the implementation."
+     "limits": "The finite model checks the attendee limit, cascade removal of attendees and memberships, that the moderator role ends with its user, the restricted-channel invitation rule and that a refused request writes nothing. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination, Regions, privacy visibility and the console, which the Go tests in chime_meetings_test.go and chime_messaging_test.go and the boto3 script exercise. It is a bounded model, not a proof of the implementation."
     }
    ]
   },
@@ -2234,10 +2244,11 @@
       "AttendeeLimit",
       "NoOrphanAttendees",
       "NoOrphanMemberships",
+      "ModeratorIsLive",
       "RestrictedInvites",
       "RefusedRequestFrame"
      ],
-     "limits": "The finite model checks the attendee limit, cascade removal of attendees and memberships, the restricted-channel invitation rule and that a refused request writes nothing. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination, Regions, privacy visibility and the console, which the Go tests in chime_meetings_test.go and chime_messaging_test.go and the boto3 script exercise. It is a bounded model, not a proof of the implementation."
+     "limits": "The finite model checks the attendee limit, cascade removal of attendees and memberships, that the moderator role ends with its user, the restricted-channel invitation rule and that a refused request writes nothing. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination, Regions, privacy visibility and the console, which the Go tests in chime_meetings_test.go and chime_messaging_test.go and the boto3 script exercise. It is a bounded model, not a proof of the implementation."
     }
    ]
   },
@@ -2530,16 +2541,17 @@
       "AttendeeLimit",
       "NoOrphanAttendees",
       "NoOrphanMemberships",
+      "ModeratorIsLive",
       "RestrictedInvites",
       "RefusedRequestFrame"
      ],
-     "limits": "The finite model checks the attendee limit, cascade removal of attendees and memberships, the restricted-channel invitation rule and that a refused request writes nothing. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination, Regions, privacy visibility and the console, which the Go tests in chime_meetings_test.go and chime_messaging_test.go and the boto3 script exercise. It is a bounded model, not a proof of the implementation."
+     "limits": "The finite model checks the attendee limit, cascade removal of attendees and memberships, that the moderator role ends with its user, the restricted-channel invitation rule and that a refused request writes nothing. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination, Regions, privacy visibility and the console, which the Go tests in chime_meetings_test.go and chime_messaging_test.go and the boto3 script exercise. It is a bounded model, not a proof of the implementation."
     }
    ]
   },
   {
    "path": "internal/aws/catalog/services_business.go",
-   "sha256": "c09db0e3a7bbdd5c37e2d21d38f1cede1f3fc2c5345e7fff73d129da9e64ac25",
+   "sha256": "9d66c410e515efa20858cad4400f4e192386c2b69032bb7df04d2e08cc95fc9e",
    "disposition": "modeled",
    "reason": "#90: Amazon Chime SDK meetings, app instance users, channels and memberships, or their registration, wire reference, console or evidence; checked by ChimeSDKSessions for the attendee limit, cascade removal, the restricted-channel rule and refused-request framing.",
    "models": [
@@ -2602,10 +2614,11 @@
       "AttendeeLimit",
       "NoOrphanAttendees",
       "NoOrphanMemberships",
+      "ModeratorIsLive",
       "RestrictedInvites",
       "RefusedRequestFrame"
      ],
-     "limits": "The finite model checks the attendee limit, cascade removal of attendees and memberships, the restricted-channel invitation rule and that a refused request writes nothing. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination, Regions, privacy visibility and the console, which the Go tests in chime_meetings_test.go and chime_messaging_test.go and the boto3 script exercise. It is a bounded model, not a proof of the implementation."
+     "limits": "The finite model checks the attendee limit, cascade removal of attendees and memberships, that the moderator role ends with its user, the restricted-channel invitation rule and that a refused request writes nothing. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination, Regions, privacy visibility and the console, which the Go tests in chime_meetings_test.go and chime_messaging_test.go and the boto3 script exercise. It is a bounded model, not a proof of the implementation."
     }
    ]
   },
@@ -2644,10 +2657,11 @@
       "AttendeeLimit",
       "NoOrphanAttendees",
       "NoOrphanMemberships",
+      "ModeratorIsLive",
       "RestrictedInvites",
       "RefusedRequestFrame"
      ],
-     "limits": "The finite model checks the attendee limit, cascade removal of attendees and memberships, the restricted-channel invitation rule and that a refused request writes nothing. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination, Regions, privacy visibility and the console, which the Go tests in chime_meetings_test.go and chime_messaging_test.go and the boto3 script exercise. It is a bounded model, not a proof of the implementation."
+     "limits": "The finite model checks the attendee limit, cascade removal of attendees and memberships, that the moderator role ends with its user, the restricted-channel invitation rule and that a refused request writes nothing. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination, Regions, privacy visibility and the console, which the Go tests in chime_meetings_test.go and chime_messaging_test.go and the boto3 script exercise. It is a bounded model, not a proof of the implementation."
     }
    ]
   },
@@ -2660,14 +2674,14 @@
   },
   {
    "path": "internal/server/apidocs/catalog/chime-sdk-meetings.json",
-   "sha256": "90e8e5b7e74b62d7b62f57b91c8cbb3a176df00a2bba77497bcdf358084550e3",
+   "sha256": "177118938d25bddd9e3e56393005755054a71dab312f2c9a47173d4b3fcdaacf",
    "disposition": "presentation",
    "reason": "#90: Regenerated served API reference for the Amazon Chime SDK model from its spec, bounds and official shapes.",
    "models": []
   },
   {
    "path": "internal/server/apidocs/catalog/chime-sdk-messaging.json",
-   "sha256": "d23076388a0e13cb9455e0602ca6fd36922e14c0eaab7ec0c947e8eb1d9d2708",
+   "sha256": "79d078fbe3796a7fc40c9420a0a17d98a6ed450a46d3cfc1222cd027dd309c81",
    "disposition": "presentation",
    "reason": "#90: Regenerated served API reference for the Amazon Chime SDK model from its spec, bounds and official shapes.",
    "models": []
@@ -2942,7 +2956,7 @@
   },
   {
    "path": "internal/server/web/app.js",
-   "sha256": "a2ebfc37b932cb9f6fc475a04d3bc3141d34b8b5e389d36f472de83578241385",
+   "sha256": "bcc293b02016ba220ae252752016813709b2242464043477850b8e52ecb180ed",
    "disposition": "modeled",
    "reason": "#90: Shared file touched only to register the Amazon Chime SDK models or panel; bound to the models whose scope contains it.",
    "models": [
@@ -4394,7 +4408,7 @@
   },
   {
    "path": "scripts/formal_model_gate.py",
-   "sha256": "2d5f112c5b5ae95aab083b72cd34985c614f09958b3f1de3cdd4b83809ee4464",
+   "sha256": "b8983baddb9d009b069ca2d4c9e0dfd95c44503facedac8e23fe38fc1bfad7ce",
    "disposition": "formal-infrastructure",
    "reason": "#90: Appends the ChimeSDKSessions base invariants, required mutants and source scope; no other model changes.",
    "models": []
@@ -4419,10 +4433,11 @@
       "AttendeeLimit",
       "NoOrphanAttendees",
       "NoOrphanMemberships",
+      "ModeratorIsLive",
       "RestrictedInvites",
       "RefusedRequestFrame"
      ],
-     "limits": "The finite model checks the attendee limit, cascade removal of attendees and memberships, the restricted-channel invitation rule and that a refused request writes nothing. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination, Regions, privacy visibility and the console, which the Go tests in chime_meetings_test.go and chime_messaging_test.go and the boto3 script exercise. It is a bounded model, not a proof of the implementation."
+     "limits": "The finite model checks the attendee limit, cascade removal of attendees and memberships, that the moderator role ends with its user, the restricted-channel invitation rule and that a refused request writes nothing. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination, Regions, privacy visibility and the console, which the Go tests in chime_meetings_test.go and chime_messaging_test.go and the boto3 script exercise. It is a bounded model, not a proof of the implementation."
     }
    ]
   },
@@ -4439,10 +4454,11 @@
       "AttendeeLimit",
       "NoOrphanAttendees",
       "NoOrphanMemberships",
+      "ModeratorIsLive",
       "RestrictedInvites",
       "RefusedRequestFrame"
      ],
-     "limits": "The finite model checks the attendee limit, cascade removal of attendees and memberships, the restricted-channel invitation rule and that a refused request writes nothing. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination, Regions, privacy visibility and the console, which the Go tests in chime_meetings_test.go and chime_messaging_test.go and the boto3 script exercise. It is a bounded model, not a proof of the implementation."
+     "limits": "The finite model checks the attendee limit, cascade removal of attendees and memberships, that the moderator role ends with its user, the restricted-channel invitation rule and that a refused request writes nothing. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination, Regions, privacy visibility and the console, which the Go tests in chime_meetings_test.go and chime_messaging_test.go and the boto3 script exercise. It is a bounded model, not a proof of the implementation."
     }
    ]
   },
@@ -4459,10 +4475,11 @@
       "AttendeeLimit",
       "NoOrphanAttendees",
       "NoOrphanMemberships",
+      "ModeratorIsLive",
       "RestrictedInvites",
       "RefusedRequestFrame"
      ],
-     "limits": "The finite model checks the attendee limit, cascade removal of attendees and memberships, the restricted-channel invitation rule and that a refused request writes nothing. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination, Regions, privacy visibility and the console, which the Go tests in chime_meetings_test.go and chime_messaging_test.go and the boto3 script exercise. It is a bounded model, not a proof of the implementation."
+     "limits": "The finite model checks the attendee limit, cascade removal of attendees and memberships, that the moderator role ends with its user, the restricted-channel invitation rule and that a refused request writes nothing. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination, Regions, privacy visibility and the console, which the Go tests in chime_meetings_test.go and chime_messaging_test.go and the boto3 script exercise. It is a bounded model, not a proof of the implementation."
     }
    ]
   },
@@ -4479,16 +4496,17 @@
       "AttendeeLimit",
       "NoOrphanAttendees",
       "NoOrphanMemberships",
+      "ModeratorIsLive",
       "RestrictedInvites",
       "RefusedRequestFrame"
      ],
-     "limits": "The finite model checks the attendee limit, cascade removal of attendees and memberships, the restricted-channel invitation rule and that a refused request writes nothing. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination, Regions, privacy visibility and the console, which the Go tests in chime_meetings_test.go and chime_messaging_test.go and the boto3 script exercise. It is a bounded model, not a proof of the implementation."
+     "limits": "The finite model checks the attendee limit, cascade removal of attendees and memberships, that the moderator role ends with its user, the restricted-channel invitation rule and that a refused request writes nothing. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination, Regions, privacy visibility and the console, which the Go tests in chime_meetings_test.go and chime_messaging_test.go and the boto3 script exercise. It is a bounded model, not a proof of the implementation."
     }
    ]
   },
   {
    "path": "tools/console/bundle-digests.json",
-   "sha256": "f4f1d69ca9f295b08ce9a581a00b36e279efbc9fa772118ef1610d16be7f843a",
+   "sha256": "ca0547a71492c8d1a7fb2e5a09d7a22f0257ae6f5b7b91c411108829c4eee6f7",
    "disposition": "modeled",
    "reason": "#90: Shared file touched only to register the Amazon Chime SDK models or panel; bound to the models whose scope contains it.",
    "models": [
@@ -5211,7 +5229,7 @@
   },
   {
    "path": "tools/console/bundle-inputs.json",
-   "sha256": "5884895d5da31f5060b98c2f42f422f7834883fb5d1ad981e9cdef4939096e7e",
+   "sha256": "09ebf8caf442433678cd8667a79b9bd1bb854deded17309488b95188f6622434",
    "disposition": "modeled",
    "reason": "#90: Shared file touched only to register the Amazon Chime SDK models or panel; bound to the models whose scope contains it.",
    "models": [
@@ -6791,7 +6809,7 @@
   },
   {
    "path": "tools/console/src/chime-sdk.jsx",
-   "sha256": "08743143db44eef3ee83bfe3e08f953bfdccc3a1d7778978d2a9eac07d7fee10",
+   "sha256": "507e47629aaefca8639b48bdf5c7ab91aaa01e09240313aa725e9dd895707731",
    "disposition": "modeled",
    "reason": "#90: Amazon Chime SDK meetings, app instance users, channels and memberships, or their registration, wire reference, console or evidence; checked by ChimeSDKSessions for the attendee limit, cascade removal, the restricted-channel rule and refused-request framing.",
    "models": [
@@ -6802,10 +6820,11 @@
       "AttendeeLimit",
       "NoOrphanAttendees",
       "NoOrphanMemberships",
+      "ModeratorIsLive",
       "RestrictedInvites",
       "RefusedRequestFrame"
      ],
-     "limits": "The finite model checks the attendee limit, cascade removal of attendees and memberships, the restricted-channel invitation rule and that a refused request writes nothing. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination, Regions, privacy visibility and the console, which the Go tests in chime_meetings_test.go and chime_messaging_test.go and the boto3 script exercise. It is a bounded model, not a proof of the implementation."
+     "limits": "The finite model checks the attendee limit, cascade removal of attendees and memberships, that the moderator role ends with its user, the restricted-channel invitation rule and that a refused request writes nothing. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination, Regions, privacy visibility and the console, which the Go tests in chime_meetings_test.go and chime_messaging_test.go and the boto3 script exercise. It is a bounded model, not a proof of the implementation."
     }
    ]
   },
@@ -6822,10 +6841,11 @@
       "AttendeeLimit",
       "NoOrphanAttendees",
       "NoOrphanMemberships",
+      "ModeratorIsLive",
       "RestrictedInvites",
       "RefusedRequestFrame"
      ],
-     "limits": "The finite model checks the attendee limit, cascade removal of attendees and memberships, the restricted-channel invitation rule and that a refused request writes nothing. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination, Regions, privacy visibility and the console, which the Go tests in chime_meetings_test.go and chime_messaging_test.go and the boto3 script exercise. It is a bounded model, not a proof of the implementation."
+     "limits": "The finite model checks the attendee limit, cascade removal of attendees and memberships, that the moderator role ends with its user, the restricted-channel invitation rule and that a refused request writes nothing. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination, Regions, privacy visibility and the console, which the Go tests in chime_meetings_test.go and chime_messaging_test.go and the boto3 script exercise. It is a bounded model, not a proof of the implementation."
     }
    ]
   },
@@ -6842,10 +6862,11 @@
       "AttendeeLimit",
       "NoOrphanAttendees",
       "NoOrphanMemberships",
+      "ModeratorIsLive",
       "RestrictedInvites",
       "RefusedRequestFrame"
      ],
-     "limits": "The finite model checks the attendee limit, cascade removal of attendees and memberships, the restricted-channel invitation rule and that a refused request writes nothing. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination, Regions, privacy visibility and the console, which the Go tests in chime_meetings_test.go and chime_messaging_test.go and the boto3 script exercise. It is a bounded model, not a proof of the implementation."
+     "limits": "The finite model checks the attendee limit, cascade removal of attendees and memberships, that the moderator role ends with its user, the restricted-channel invitation rule and that a refused request writes nothing. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination, Regions, privacy visibility and the console, which the Go tests in chime_meetings_test.go and chime_messaging_test.go and the boto3 script exercise. It is a bounded model, not a proof of the implementation."
     }
    ]
   }
