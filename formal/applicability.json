@@ -3484,9 +3484,276 @@
     {
       "path": "internal/server/apidocs/catalog/index.json",
       "sha256": "20236f6e6991cda9172d12205498a0923894db84ab9f28a939fbff3685211401",
-      "disposition": "presentation",
+      "disposition": "modeled",
       "reason": "Regenerated API reference index digest.",
-      "models": []
+      "models": [
+        {
+          "id": "BedrockFoundationCatalog",
+          "properties": [
+            "AuthorityFirst",
+            "ActionResource",
+            "LocalInventory",
+            "IdentityFields",
+            "ReadOutcome",
+            "NoGeneration"
+          ],
+          "limits": "Checks the admitted identity projection, authorization target, rejection and absence of inference. It abstracts Go decoding, URL/ARN spelling, SQLite guardrails, IAM policy evaluation, process restart, SDK and browser rendering."
+        },
+        {
+          "id": "BudgetUsageThreshold",
+          "properties": [
+            "Admitted",
+            "ActualSpend",
+            "StrictBoundary",
+            "DeliveryOnce",
+            "SentUntilRollover",
+            "PendingOnly",
+            "NoIAMChange",
+            "MonthReset",
+            "OnlyObservedRead",
+            "AtomicRefusal",
+            "DeleteCleanup",
+            "NewGeneration",
+            "PeerIsolated",
+            "RestartPreserves",
+            "TypeOK"
+          ],
+          "limits": "Native SDK and SQLite checks cover numeric percentage/absolute thresholds, current version measurements, dependency generations, IAM grants, concrete receipt data, wire types, restart and failures. The finite model has one threshold, one pending proposal and a two-period history."
+        },
+        {
+          "id": "MigrationHubTracking",
+          "properties": [
+            "TypeOK",
+            "RefusalFrame",
+            "PeerFrame",
+            "NoForeignRead",
+            "ActualInventory",
+            "LinksRequireInventory",
+            "History",
+            "ReportedApplication",
+            "ImportCleanup",
+            "PositiveOperations",
+            "Cleanup"
+          ],
+          "limits": "Models row visibility, source membership, historical reports and independent cleanup. CSV parsing, S3 snapshot isolation, SQLite trigger/commit behavior, timestamps, IAM names and policy evaluation, cursor encoding, team process authentication, SDK wire shapes and browser behavior require separate checks."
+        },
+        {
+          "id": "OrganizationsMembership",
+          "properties": [
+            "TypeOK",
+            "RefusalAtomic",
+            "OtherTeamPreserved",
+            "ActualDirectory",
+            "CreationReceipt",
+            "NativeGeneration",
+            "OneCorrectParent",
+            "MembershipHistory",
+            "NoOrphanAttachments"
+          ],
+          "limits": "Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks."
+        },
+        {
+          "id": "OrganizationsSCP",
+          "properties": [
+            "TypeOK",
+            "MemberDecision",
+            "ManagementDecision",
+            "UnknownPrincipalDenied"
+          ],
+          "limits": "The model abstracts per-level policy sets to their combined per-action outcomes. It does not parse JSON, authenticate a principal or enforce other AWS services. Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks."
+        },
+        {
+          "id": "XRayTraceStore",
+          "properties": [
+            "TypeOK",
+            "RefusedFrame",
+            "FullFrame",
+            "StoredDocument",
+            "RegionFrame",
+            "SegmentCap",
+            "TraceCap",
+            "NoExpiredRead",
+            "PrivateRead",
+            "RegionRead",
+            "DefaultRule",
+            "RuleCap"
+          ],
+          "limits": "The finite model checks that a denied, invalid, out-of-window or failed write changes nothing, that a full store refuses instead of evicting, replacement of a stored segment, Region isolation of writes and reads, expiry on read, the segment and trace caps and the permanent Default sampling rule. One document stands for each document of a request. It abstracts the HTTP wire, JSON validation, the byte budget, trace summaries, pagination tokens, SQLite and the console, which are exercised by native tests and SDK clients. Sampling rule authorization, updates and tags are not modeled. The sampling-rule invariants (DefaultRule, RuleCap) and the read invariants (NoExpiredRead, PrivateRead, RegionRead) restate the model's own guards and are not evidence that the Go code matches; the evidence-bearing invariants are RefusedFrame, FullFrame, StoredDocument, RegionFrame, SegmentCap and TraceCap."
+        },
+        {
+          "id": "GlacierArchiveJobs",
+          "properties": [
+            "TypeOK",
+            "RefusalFrame",
+            "OutputOnlyFromHeldJob",
+            "PopulatedVaultKept",
+            "RetrievalNeedsArchive",
+            "JobsKeepTheirCopy",
+            "IdempotentCreate",
+            "InventoryCurrent",
+            "DeletedVaultIsEmpty",
+            "PeerFrame"
+          ],
+          "limits": "The finite model checks that a refused request changes nothing, that job output is given only to a permitted caller for a completed job that is still held, the vault deletion rule and its cleanup, the inventory taken at initiation, the copy an archive job keeps, and the other Region. Validity stands for the tree hash, request members, retrieval policy and simulator limits as one outcome. It abstracts archive bytes, byte ranges, checksums, pagination, the HTTP wire, SQLite and the console, which Go tests and the SDK exercise; it does not prove that the implementation refines it."
+        },
+        {
+          "id": "PrivateCALifecycle",
+          "properties": [
+            "TypeOK",
+            "ActiveIssuer",
+            "RootSelfIssue",
+            "ProvenRequester",
+            "UniqueSerials",
+            "ActiveOwnsCertificate",
+            "RevokedStays",
+            "RevokedWereIssued",
+            "RevokeFrame",
+            "DeleteRemovesKey",
+            "DeleteOnlyInactive",
+            "LegacyNeverSigns",
+            "RefusalFrame"
+          ],
+          "limits": "The finite model checks which states may sign, how an authority becomes ACTIVE, refusal without change, the permanence of a revocation mark and removal of the key with the authority. It abstracts X.509 encoding, signatures, chain verification, validity periods, expiry, idempotency tokens, the certificate budget, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script and the console helper test exercise."
+        },
+        {
+          "id": "DSQLClusterPeering",
+          "properties": [
+            "TypeOK",
+            "ProtectedNeverDeleted",
+            "MutualActive",
+            "RefusedFrame",
+            "StaleFrame",
+            "VersionMonotonic",
+            "PolicyNeedsCluster"
+          ],
+          "limits": "The finite model checks deletion protection, mutual peering, paired deletion, unchanged state after a refused request, policy version conflicts and removal of the policy with its cluster. It abstracts single-Region clusters, encryption and KMS, tags, client tokens, the lockout check, the HTTP wire, SQLite, the length of a clock step and the console. Native tests and SDK scripts exercise the wire and storage; the console panel has a unit test for its request helpers."
+        },
+        {
+          "id": "CodeArtifactPackages",
+          "properties": [
+            "TypeOK",
+            "ServedExactlyStored",
+            "PublishFrame",
+            "DisposedHasNoAssets",
+            "DisposedStays",
+            "UnfinishedOnlyPublishes",
+            "NeverBackToUnfinished",
+            "RevisionTracksChange"
+          ],
+          "limits": "The finite model checks which statuses accept assets, that a stored asset never changes, that a disposed version keeps no asset, which statuses serve their bytes, that an Unfinished version only becomes Published and that the revision changes exactly when the set of assets does. It abstracts domains, repositories, several versions and packages, expectedStatus and revision arguments, per-version failure codes, SHA-256 and size checks, simulator limits, authorization, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script and the console helper test exercise."
+        },
+        {
+          "id": "IncidentManagerRecords",
+          "properties": [
+            "TypeOK",
+            "NeedsReplicationSet",
+            "OneOpenPerDedupe",
+            "FailedWriteFrame",
+            "AbsorbedStartChangesNothing",
+            "ResolvedStaysResolved",
+            "DeleteClearsAllData",
+            "ProtectionSurvivesDelete",
+            "EventsNeedIncident"
+          ],
+          "limits": "The finite model checks the replication set prerequisite, deduplication into an open incident, that a resolved incident is never reopened, deletion protection, deletion of all data with the replication set, the timeline bound and unchanged state after a refused request. It abstracts the HTTP wire, SQLite, client tokens, related items, tags, pagination, the engine clock and the console, which native tests, SDK scripts and the panel unit test exercise."
+        },
+        {
+          "id": "ShieldProtectionGroups",
+          "properties": [
+            "TypeOK",
+            "ProtectionsNeedSubscription",
+            "CreatedOnlyForExisting",
+            "MembersAreProtected",
+            "DeletedOnlyAfterTerm",
+            "AutoRenewOnlyInWindow",
+            "RefusedFrame",
+            "ChangedOnlyWhileActive"
+          ],
+          "limits": "The finite model checks that protections and groups are created and changed only under an active subscription, including after a term ended without renewal and before DeleteSubscription (ChangedOnlyWhileActive checks a ghost record of the subscription state under each accepted creation or change; removing them needs none), that a protection is created only for a resource found in a native store at that moment (a later deletion of the resource leaves the protection, as documented), that the computed members follow from the protections that exist (MembersAreProtected restates that definition and is not an independent check), that a subscription is deleted only after its term and AutoRenew changes only in the last 30 days, and that a refused request changes nothing. It abstracts resource types beyond two, tags, pagination, limits and quotas, response team access, proactive engagement, the HTTP wire, SQLite, the length of a term, rows stored by the earlier generic implementation and the console. Native tests and SDK scripts exercise the wire and storage; the console panel has a unit test for its request helpers."
+        },
+        {
+          "id": "ACMCertificates",
+          "properties": [
+            "TypeOK",
+            "KeyIffIssued",
+            "PrivateNeedsActiveAuthority",
+            "PublicNeverIssued",
+            "ImportChecked",
+            "GetOnlyIssued",
+            "ExportOnlyPrivate",
+            "DeleteRemovesKey",
+            "RefusalFrame"
+          ],
+          "limits": "The finite model checks which certificates hold a key, that a private certificate is signed only while its authority is ACTIVE, that a public request is never issued, that an import is accepted only when its key matches, it is valid and its key is unencrypted, that only a private certificate is exported and only encrypted, removal of the key with the certificate and refusal without change. It abstracts X.509 encoding, signatures, chains, key algorithms, passphrase characters, PBES2 encryption, validity periods, the certificate limit, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script, OpenSSL and the console helper test exercise."
+        },
+        {
+          "id": "ServerlessRepoVersions",
+          "properties": [
+            "TypeOK",
+            "FailedWriteFrame",
+            "AtomicCreate",
+            "NoDuplicates",
+            "BoundedVersions",
+            "NoOrphans",
+            "LatestIsNewest"
+          ],
+          "limits": "The finite model checks refusal frames, atomic creation of an application with its first version, version uniqueness and limit, cascade on deletion and the latest-version read. It abstracts template parsing, the derived parameter definitions and capabilities, HTTP, SQLite, pagination, Region isolation and the console, which native tests, the SDK script and the panel unit test exercise. It is bounded model checking, not a proof of the implementation."
+        },
+        {
+          "id": "EventBridgeRouting",
+          "properties": [
+            "TypeOK",
+            "TargetCap",
+            "NoOrphanTargets",
+            "QueueHoldsDelivered",
+            "RecordsCoverAttempts",
+            "FailedNeverDelivered",
+            "OnlyEnabledRoutes",
+            "OnlyMatchingRoutes"
+          ],
+          "limits": "The finite model checks that a rule with targets cannot be deleted, the per-rule target limit, that only enabled rules whose pattern matches route an event, that every message in a queue has exactly one DELIVERED record, and that every attempt is recorded exactly once as delivered or failed, and that a target whose queue is missing is recorded as failed and never as delivered. It abstracts the event-pattern matcher itself (covered by native tests of each operator), input transformation, event bus targets, authorization, the transaction, the history bound, SQLite and the console, which are exercised by native tests and SDK clients. It is bounded model checking, not a proof of the Go implementation."
+        },
+        {
+          "id": "PCSClusterLifecycle",
+          "properties": [
+            "TypeOK",
+            "OneCreating",
+            "ChildNeedsCluster",
+            "CapRespected",
+            "AdmittedIntoActive",
+            "UpdatedSettled",
+            "RefusedFrame"
+          ],
+          "limits": "The finite model checks that only one cluster stored by the current release is CREATING at a time, that groups are admitted into an ACTIVE cluster only, that the sum of maximum instance counts stays within the node limit, that UpdateCluster needs an ACTIVE cluster whose groups are all ACTIVE, that a cluster with a group is not deleted (a CREATING cluster or group can be deleted; queues are not modeled), and that a refused request changes nothing. Rows stored by an earlier release are not modeled: such a cluster reads CREATING, admits nothing and does not count against that limit, so it coexists with a new CREATING cluster (TestPCSEarlierReleaseClusterDoesNotBlockCreation). It abstracts queues, names, Slurm settings, native EC2 and IAM reference checks, tags, client tokens, IAM, the length of the creation interval, the HTTP wire, SQLite and the console. It does not model a scheduler, node or job, because none exists. Native tests and the SDK script exercise the wire and storage."
+        },
+        {
+          "id": "AppFabricResources",
+          "properties": [
+            "TypeOK",
+            "ParentsExist",
+            "DestinationsHaveIngestion",
+            "NoDanglingAuthorizationDelete",
+            "AuthorizationNeverConnected",
+            "IngestionStaysDisabled",
+            "DestinationQuota",
+            "CredentialsNotStored"
+          ],
+          "limits": "The finite model checks that children never outlive their bundle or ingestion, that deletion and tenant changes follow the dependency on ingestions, that the destination quota holds, that authorizations stay PendingConnect and ingestions stay disabled, and that a credential is not kept (the Persist decision). It abstracts the HTTP wire, IAM, Regions, idempotency tokens, pagination, SQLite and the console, which are exercised by native tests and SDK clients, and it is bounded model checking, not a proof of the implementation."
+        },
+        {
+          "id": "ResilienceHubAppVersions",
+          "properties": [
+            "TypeOK",
+            "PublishedFromDraft",
+            "PublishedBound",
+            "RefusedWriteFrame",
+            "DraftLeavesPublished",
+            "PublishCopiesDraft",
+            "NoVersionsWithoutApp"
+          ],
+          "limits": "The finite model checks that a refused write changes nothing, that a publish copies the draft and keeps it, that storing a draft leaves published versions alone, that nothing is published without a draft or beyond the limit and that a deleted application keeps no draft or version. It abstracts template parsing and quotas, version names, the byte budget, HTTP, SQLite, pagination and time filters, Region isolation, concurrency and the console, which native tests, the SDK fixture and script and the panel unit test exercise. It is bounded model checking, not a proof of the implementation."
+        }
+      ]
     },
     {
       "path": "internal/server/server.go",
