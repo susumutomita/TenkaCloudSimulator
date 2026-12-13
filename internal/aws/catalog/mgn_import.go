@@ -900,7 +900,10 @@ func mgnListImportErrors(q *request) (map[string]any, error) {
 	}
 	all, _ := r.Document["errors"].([]any)
 	all = append([]any{}, all...)
-	start := int(min(after, int64(len(all))))
+	start := len(all)
+	if after < int64(len(all)) {
+		start = int(after)
+	}
 	end := min(start+limit, len(all))
 	out := map[string]any{"items": all[start:end]}
 	if end < len(all) {
