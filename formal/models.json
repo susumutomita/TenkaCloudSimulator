@@ -57047,6 +57047,156 @@
           "expect_invariant": "RegionIsolation"
         }
       ]
+    },
+    {
+      "id": "BeanstalkConfigurationTemplates",
+      "model": "formal/BeanstalkConfigurationTemplates.tla",
+      "config": "formal/BeanstalkConfigurationTemplates.cfg",
+      "bounds": "One Region with three configuration template names and a limit of two templates, a peer Region with its own templates, one environment, two valid option sets and one invalid one, template creation from a value or a copy, template updates and deletions, environment creation from given settings or a template, configuration updates, and every authorization outcome.",
+      "properties": [
+        "TypeOK",
+        "TemplateLimit",
+        "OnlyValidTemplates",
+        "RefusedFrame",
+        "OnlyLegitimateChanges",
+        "SettingsKeptAfterCreation",
+        "RegionIsolation"
+      ],
+      "limits": "The finite model checks that a Region never holds more templates than its limit, that every stored template holds a valid option set, that refused or denied requests change nothing, that only authorized requests change state, that an environment keeps the settings it was created with (configuration updates are deployed and fail, and writes to a template never reach an environment that copied it) and that a request in one Region never changes another Region's templates. Each mutant edits an action and is caught by the invariant it targets. It abstracts the Query wire, SQLite, the option catalog's individual rules, environment property sizes, tags, the deployment clock (checked by BeanstalkEnvironmentDeployments) and the console, which native tests and SDK clients exercise; it does not prove the implementation.",
+      "source_scope": [
+        "internal/aws/catalog/beanstalk_config.go",
+        "internal/aws/catalog/beanstalk_config_test.go",
+        "internal/aws/catalog/beanstalk_environments.go",
+        "internal/aws/catalog/beanstalk_environments_test.go",
+        "internal/aws/catalog/services_compute2.go",
+        "internal/aws/catalog/services_compute2_test.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/elasticbeanstalk.json",
+        "internal/aws/catalog/semantics.go",
+        "test/e2e/catalog_fixtures/elasticbeanstalk.json",
+        "test/e2e/beanstalk_environments.py",
+        "tools/console/src/beanstalk-environments.jsx",
+        "tools/console/src/beanstalk-environments.mjs",
+        "tools/console/test/beanstalk-environments.test.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json",
+        "formal/BeanstalkConfigurationTemplates.tla",
+        "formal/BeanstalkConfigurationTemplates.cfg"
+      ],
+      "mutants": [
+        {
+          "id": "SkipTemplateLimit",
+          "edits": [
+            {
+              "old": "permit, templates[n]=Absent /\\ value \\in Values /\\ Cardinality(Live) < Max)",
+              "new": "permit, templates[n]=Absent /\\ value \\in Values)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TemplateLimit"
+        },
+        {
+          "id": "CopySkipsTemplateLimit",
+          "edits": [
+            {
+              "old": "permit, templates[n]=Absent /\\ templates[from] # Absent /\\ Cardinality(Live) < Max)",
+              "new": "permit, templates[n]=Absent /\\ templates[from] # Absent)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TemplateLimit"
+        },
+        {
+          "id": "StoreInvalidTemplate",
+          "edits": [
+            {
+              "old": "permit, templates[n] # Absent /\\ value \\in Values)",
+              "new": "permit, templates[n] # Absent)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OnlyValidTemplates"
+        },
+        {
+          "id": "RefusedRequestWrites",
+          "edits": [
+            {
+              "old": "ELSE UNCHANGED <<templates,env,settings,origin>> /\\ last'=\"refused\"",
+              "new": "ELSE UNCHANGED <<templates,env,settings>> /\\ origin'=\"direct\" /\\ last'=\"refused\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "AcceptWithoutPermission",
+          "edits": [
+            {
+              "old": "IF permit /\\ ok THEN change",
+              "new": "IF ok THEN change",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OnlyLegitimateChanges"
+        },
+        {
+          "id": "ApplyFailedConfigurationUpdate",
+          "edits": [
+            {
+              "old": "Main(/\\ env'=\"live\" /\\ UNCHANGED <<templates,settings,origin>>,",
+              "new": "Main(/\\ env'=\"live\" /\\ settings'=value /\\ UNCHANGED <<templates,origin>>,",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SettingsKeptAfterCreation"
+        },
+        {
+          "id": "TemplateDeleteResetsEnvironment",
+          "edits": [
+            {
+              "old": "Main(/\\ templates'=[templates EXCEPT ![n]=Absent] /\\ UNCHANGED <<env,settings,origin>>,",
+              "new": "Main(/\\ templates'=[templates EXCEPT ![n]=Absent] /\\ settings'=(IF env=\"live\" THEN \"b\" ELSE settings) /\\ UNCHANGED <<env,origin>>,",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SettingsKeptAfterCreation"
+        },
+        {
+          "id": "TemplateUpdateReachesEnvironment",
+          "edits": [
+            {
+              "old": "Main(/\\ templates'=[templates EXCEPT ![n]=value] /\\ UNCHANGED <<env,settings,origin>>,\n       permit, templates[n] # Absent /\\ value \\in Values)",
+              "new": "Main(/\\ templates'=[templates EXCEPT ![n]=value] /\\ settings'=(IF env=\"live\" /\\ origin=templates[n] THEN value ELSE settings) /\\ UNCHANGED <<env,origin>>,\n       permit, templates[n] # Absent /\\ value \\in Values)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SettingsKeptAfterCreation"
+        },
+        {
+          "id": "CreateIgnoresTemplate",
+          "edits": [
+            {
+              "old": "/\\ settings'=(IF source=\"direct\" THEN \"a\" ELSE templates[source])",
+              "new": "/\\ settings'=\"a\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SettingsKeptAfterCreation"
+        },
+        {
+          "id": "TouchPeerRegion",
+          "edits": [
+            {
+              "old": "/\\ lastRegion'=\"main\" /\\ peerPre'=peer /\\ UNCHANGED peer",
+              "new": "/\\ lastRegion'=\"main\" /\\ peerPre'=peer /\\ peer'=[n \\in Names |-> \"a\"]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionIsolation"
+        }
+      ]
     }
   ]
 }

@@ -14,7 +14,9 @@ Amazon Managed Service for Prometheus は、ワークスペース、ルールグ
 
 AWS User Notifications は、通知設定・イベントルール・チャネルの関連付けをチームごとの SQLite に保存する。シミュレーター内で実際に起きた CodeCommit のブランチ変更を、記録と同じトランザクションで有効なイベントルールに照合し、変更のあったリージョンにだけ通知を保存する。集約は行わないため aggregationDuration は NONE だけを受け付け、通知ハブやチャネルへの配信は行わない。[保存と認可の仕様](../aws-user-notifications.md)
 
-AWS Elastic Beanstalk は、アプリケーションとバージョンに加えて環境を、チームごとの SQLite にリージョン別に保存する。シミュレーターはインスタンスを実行しないため、環境の起動と更新は常に失敗として記録する。状態は保存した直近の操作とエンジンの時計から読み取り時に求め、バックグラウンド処理を持たない。構成テンプレート、プラットフォーム、DNS 名、設定オプションは 501 または検証エラーで拒否する。[環境のライフサイクル](../aws-elasticbeanstalk.md)
+AWS Elastic Beanstalk は、アプリケーションとバージョンに加えて環境を、チームごとの SQLite にリージョン別に保存する。シミュレーターはインスタンスを実行しないため、環境の起動と更新は常に失敗として記録する。状態は保存した直近の操作とエンジンの時計から読み取り時に求め、バックグラウンド処理を持たない。プラットフォーム、DNS 名、ValidateConfigurationSettings は 501 または検証エラーで拒否する。[環境のライフサイクル](../aws-elasticbeanstalk.md)
+
+AWS Elastic Beanstalk の構成は、プラットフォームカタログを持たないため、開発者ガイドの「General options for all environments」に記載された一般オプション（Auto Scaling の MinSize と MaxSize、デプロイポリシー、タイムアウト、ヘルスチェック無視、環境タイプ）と環境プロパティだけを扱い、それ以外の名前空間やオプションは InvalidParameterValue で拒否する。構成テンプレートはアプリケーションの子としてリージョンごとに最大 2000 件保存し、ソリューションスタック、プラットフォーム、別のテンプレート、稼働中の環境のいずれか一つから作成する。環境は作成時にテンプレートの設定のコピーを保存し、テンプレートの変更や削除の影響を受けない。設定はどこにも適用されず、UpdateEnvironment による構成変更はバージョンのデプロイと同じく失敗として記録されるため、環境の保存済み構成は作成後に変わらない。[構成](../aws-elasticbeanstalk.md#configuration)
 
 AWS Account Management は、チームごとの SQLite に単一のアカウント名と主要連絡先を保存する。代替連絡先は既存の種類別レコードを引き継ぎ、組織メンバーのアカウントを扱わない。[保存と認可の仕様](../aws-account-management.md)
 

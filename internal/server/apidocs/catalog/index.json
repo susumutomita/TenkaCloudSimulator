@@ -499,7 +499,7 @@
  {
   "model": "elasticbeanstalk",
   "official": 47,
-  "operations": 15,
+  "operations": 20,
   "protocol": "query",
   "title": "AWS Elastic Beanstalk"
  },

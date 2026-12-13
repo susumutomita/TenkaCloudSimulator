@@ -280,7 +280,7 @@ func TestBeanstalkApplicationLifecycleMatchesOfficialWire(t *testing.T) {
 
 func TestBeanstalkRefusesWhatItCannotStoreHonestly(t *testing.T) {
 	h := newHarness(t, elasticBeanstalk)
-	for _, action := range []string{"CreateConfigurationTemplate", "CreatePlatformVersion",
+	for _, action := range []string{"ValidateConfigurationSettings", "DeleteEnvironmentConfiguration", "CreatePlatformVersion",
 		"ListAvailableSolutionStacks", "UpdateTagsForResource", "CheckDNSAvailability", "DescribeAccountAttributes", "RebuildEnvironment"} {
 		expectFault(t, h.beanstalk(action), 501, "UnknownOperationException")
 	}

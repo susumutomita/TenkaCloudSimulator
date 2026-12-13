@@ -41403,12 +41403,12 @@
       "format": "esm"
     },
     "src/beanstalk-environments.mjs": {
-      "bytes": 5648,
+      "bytes": 8718,
       "imports": [],
       "format": "esm"
     },
     "src/beanstalk-environments.jsx": {
-      "bytes": 9995,
+      "bytes": 21588,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -42892,7 +42892,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 94620,
+      "bytes": 95139,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -48564,7 +48564,7 @@
           "bytesInOutput": 3265
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 63736
+          "bytesInOutput": 64049
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10337
@@ -48801,7 +48801,7 @@
           "bytesInOutput": 1180
         },
         "src/polly-lexicons.jsx": {
-          "bytesInOutput": 4633
+          "bytesInOutput": 4634
         },
         "src/polly-lexicons.mjs": {
           "bytesInOutput": 829
@@ -48813,10 +48813,10 @@
           "bytesInOutput": 251
         },
         "node_modules/@cloudscape-design/components/segmented-control/internal.js": {
-          "bytesInOutput": 846
+          "bytesInOutput": 847
         },
         "node_modules/@cloudscape-design/components/segmented-control/internal-segmented-control.js": {
-          "bytesInOutput": 1218
+          "bytesInOutput": 1219
         },
         "node_modules/@cloudscape-design/components/segmented-control/segment.js": {
           "bytesInOutput": 1213
@@ -48897,10 +48897,10 @@
           "bytesInOutput": 5093
         },
         "src/beanstalk-environments.jsx": {
-          "bytesInOutput": 7634
+          "bytesInOutput": 17231
         },
         "src/beanstalk-environments.mjs": {
-          "bytesInOutput": 2922
+          "bytesInOutput": 4503
         },
         "src/cloud9-memberships.jsx": {
           "bytesInOutput": 4236
@@ -49134,7 +49134,7 @@
           "bytesInOutput": 10099
         }
       },
-      "bytes": 3912293
+      "bytes": 3923787
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
