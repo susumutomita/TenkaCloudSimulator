@@ -2037,18 +2037,27 @@
   ],
   "mediapackage": [
     "CreateChannel",
+    "CreateOriginEndpoint",
     "DeleteChannel",
+    "DeleteOriginEndpoint",
     "DescribeChannel",
+    "DescribeOriginEndpoint",
     "ListChannels",
+    "ListOriginEndpoints",
     "ListTagsForResource",
     "TagResource",
     "UntagResource",
-    "UpdateChannel"
+    "UpdateChannel",
+    "UpdateOriginEndpoint"
   ],
   "mediapackage-vod": [
+    "CreatePackagingConfiguration",
     "CreatePackagingGroup",
+    "DeletePackagingConfiguration",
     "DeletePackagingGroup",
+    "DescribePackagingConfiguration",
     "DescribePackagingGroup",
+    "ListPackagingConfigurations",
     "ListPackagingGroups",
     "ListTagsForResource",
     "TagResource",

@@ -1006,7 +1006,7 @@ func (e *Engine) region(r *http.Request, b *binding) (string, error) {
 
 func (b *binding) usesModeledForbidden(name string) bool {
 	official := b.model.Operations[name]
-	return (b.spec.Model == "resource-groups" || b.spec.Model == "kafka" || b.spec.Model == "mq") && official != nil && slices.Contains(official.Errors, "ForbiddenException")
+	return (b.spec.Model == "resource-groups" || b.spec.Model == "kafka" || b.spec.Model == "mq" || b.spec.Model == mpModel || b.spec.Model == mpVODModel) && official != nil && slices.Contains(official.Errors, "ForbiddenException")
 }
 
 // denial is the code and status an identity policy refusal of op is answered
@@ -1095,6 +1095,11 @@ func (e *Engine) fail(w http.ResponseWriter, b *binding, op *Op, err error) {
 	}
 	if b.spec.Model == "budgets" && f.kind == "internal" && b.model.Operations[name] != nil && slices.Contains(b.model.Operations[name].Errors, "InternalErrorException") {
 		code, status = "InternalErrorException", http.StatusInternalServerError
+	}
+	// The MediaPackage API references answer a resource quota with HTTP 429:
+	// "Your account has exceeded the quota allotted for the resource".
+	if (b.spec.Model == mpModel || b.spec.Model == mpVODModel) && f.kind == "limit" && f.code == "" {
+		f.code = "TooManyRequestsException"
 	}
 	if official := b.model.Operations[name]; f.code != "" && official != nil {
 		for _, name := range official.Errors {

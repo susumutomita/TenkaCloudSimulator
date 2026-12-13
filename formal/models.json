@@ -58753,6 +58753,233 @@
           "expect_invariant": "DeleteClearsPermissions"
         }
       ]
+    },
+    {
+      "id": "MediaPackageOrigins",
+      "model": "formal/MediaPackageOrigins.tla",
+      "config": "formal/MediaPackageOrigins.cfg",
+      "bounds": "Two Regions, one channel and one packaging group ID, two origin endpoint and two packaging configuration IDs, one endpoint per channel and one configuration per group, an optional Encryption (DRM) request and an allow or deny decision on every request.",
+      "properties": [
+        "TypeOK",
+        "NoOrphanEndpoints",
+        "NoOrphanConfigurations",
+        "EndpointQuota",
+        "ConfigQuota",
+        "NoDRMStored",
+        "DeniedChangesNothing",
+        "RegionIsolation"
+      ],
+      "limits": "The finite model checks that endpoints and configurations exist only under a live channel or group, that a channel or group with children cannot be deleted, the per-channel and per-group quotas, that no Encryption (DRM) settings are stored, that a denied request changes nothing and Region isolation. It abstracts the HTTP wire, SQLite, IAM policy evaluation (including the TagResource and PassRole dependent actions), update defaults, pagination and the console, which are exercised by internal/aws/catalog/mediapackage_endpoints_test.go and test/e2e/mediapackage_origins.py.",
+      "source_scope": [
+        "internal/aws/catalog/mediapackage_endpoints.go",
+        "internal/aws/catalog/mediapackage_endpoints_test.go",
+        "internal/aws/catalog/services_media.go",
+        "internal/aws/catalog/services_media_test.go",
+        "internal/aws/catalog/models/mediapackage.json",
+        "internal/aws/catalog/models/mediapackage-vod.json",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/semantics.go",
+        "test/e2e/catalog_fixtures/mediapackage.json",
+        "test/e2e/catalog_fixtures/mediapackage-vod.json",
+        "test/e2e/mediapackage_origins.py",
+        "tools/console/src/mediapackage-origins.jsx",
+        "tools/console/src/mediapackage-origins.mjs",
+        "tools/console/test/mediapackage-origins.test.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "DeleteChannelWithEndpoints",
+          "edits": [
+            {
+              "old": "IF a /\\ EndpointsOf(r, c) = {} THEN",
+              "new": "IF a THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoOrphanEndpoints"
+        },
+        {
+          "id": "EndpointWithoutChannel",
+          "edits": [
+            {
+              "old": " /\\ c \\in channels[r]",
+              "new": "",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoOrphanEndpoints"
+        },
+        {
+          "id": "DeleteGroupWithConfigs",
+          "edits": [
+            {
+              "old": "IF a /\\ ConfigsOf(r, g) = {} THEN",
+              "new": "IF a THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoOrphanConfigurations"
+        },
+        {
+          "id": "ConfigWithoutGroup",
+          "edits": [
+            {
+              "old": " /\\ g \\in groups[r]",
+              "new": "",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoOrphanConfigurations"
+        },
+        {
+          "id": "SkipEndpointQuota",
+          "edits": [
+            {
+              "old": " /\\ Cardinality(EndpointsOf(r, c)) < EndpointMax",
+              "new": "",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "EndpointQuota"
+        },
+        {
+          "id": "SkipConfigQuota",
+          "edits": [
+            {
+              "old": " /\\ Cardinality(ConfigsOf(r, g)) < ConfigMax",
+              "new": "",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ConfigQuota"
+        },
+        {
+          "id": "StoreEndpointDRM",
+          "edits": [
+            {
+              "old": "IF a /\\ ~drm /\\ c",
+              "new": "IF a /\\ TRUE /\\ c",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoDRMStored"
+        },
+        {
+          "id": "StoreConfigDRM",
+          "edits": [
+            {
+              "old": "IF a /\\ ~drm /\\ g",
+              "new": "IF a /\\ TRUE /\\ g",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoDRMStored"
+        },
+        {
+          "id": "SkipCreateChannelAuthorization",
+          "edits": [
+            {
+              "old": "IF a THEN channels'",
+              "new": "IF TRUE THEN channels'",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedChangesNothing"
+        },
+        {
+          "id": "SkipDeleteChannelAuthorization",
+          "edits": [
+            {
+              "old": "IF a /\\ EndpointsOf",
+              "new": "IF TRUE /\\ EndpointsOf",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedChangesNothing"
+        },
+        {
+          "id": "SkipCreateEndpointAuthorization",
+          "edits": [
+            {
+              "old": "IF a /\\ ~drm /\\ c",
+              "new": "IF TRUE /\\ ~drm /\\ c",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedChangesNothing"
+        },
+        {
+          "id": "SkipDeleteEndpointAuthorization",
+          "edits": [
+            {
+              "old": "IF a THEN endpoints'",
+              "new": "IF TRUE THEN endpoints'",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedChangesNothing"
+        },
+        {
+          "id": "SkipCreateGroupAuthorization",
+          "edits": [
+            {
+              "old": "IF a THEN groups'",
+              "new": "IF TRUE THEN groups'",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedChangesNothing"
+        },
+        {
+          "id": "SkipDeleteGroupAuthorization",
+          "edits": [
+            {
+              "old": "IF a /\\ ConfigsOf",
+              "new": "IF TRUE /\\ ConfigsOf",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedChangesNothing"
+        },
+        {
+          "id": "SkipCreateConfigAuthorization",
+          "edits": [
+            {
+              "old": "IF a /\\ ~drm /\\ g",
+              "new": "IF TRUE /\\ ~drm /\\ g",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedChangesNothing"
+        },
+        {
+          "id": "SkipDeleteConfigAuthorization",
+          "edits": [
+            {
+              "old": "IF a THEN configs'",
+              "new": "IF TRUE THEN configs'",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedChangesNothing"
+        },
+        {
+          "id": "CreateChannelInEveryRegion",
+          "edits": [
+            {
+              "old": "channels' = [channels EXCEPT ![r] = @ \\cup {c}]",
+              "new": "channels' = [o \\in Regions |-> channels[o] \\cup {c}]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionIsolation"
+        }
+      ]
     }
   ]
 }
