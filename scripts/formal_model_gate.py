@@ -5477,6 +5477,7 @@ REQUIRED_MUTANTS['LocalSAMLManagedSetup'] = {
 }
 REQUIRED_SOURCE_SCOPES['LocalSAMLManagedSetup'] = {
     'cmd/simulator/local_saml_setup.go',
+    'cmd/simulator/local_saml_trigger.go',
     'cmd/simulator/local_saml_interactive.go',
     'cmd/simulator/main.go',
     'internal/azure/entraidp/interactive.html',
@@ -5577,6 +5578,7 @@ REQUIRED_SOURCE_SCOPES['LocalSSOSyntheticLifecycle'] = {
     'internal/aws/cognitoidp/hosted_profile.go',
     'internal/aws/cognitoidp/hosted_saml.go',
     'internal/aws/cognitoidp/hosted_state.go',
+    'internal/aws/cognitoidp/hosted_trigger.go',
     'internal/azure/entraidp/directory.go',
     'internal/azure/entraidp/fixture.go',
     'internal/azure/entraidp/interactive.go',
