@@ -658,3 +658,27 @@ func TestServerlessRepositoryForgedDependencyTokenIsRefused(t *testing.T) {
 		t.Fatalf("dependencies %v", got)
 	}
 }
+
+func TestServerlessRepositoryDependenciesOfAnApplicationDeletedMeanwhileAreNotFound(t *testing.T) {
+	h := sarHarness(t)
+	h.engine.cfg.Authorize = func(ctx context.Context, principal, action, resource string) (string, error) {
+		if action == "serverlessrepo:ListApplicationDependencies" {
+			// A DeleteApplication commits after the lookup found the application.
+			if _, err := h.db.Exec("DELETE FROM aws_catalog_resources WHERE arn=?", sarApp); err != nil {
+				return "", err
+			}
+		}
+		return h.policy.authorize(ctx, principal, action, resource)
+	}
+	expect(t, h.rest("serverlessrepo", "GET", sarPath("/dependencies"), nil), 404, "NotFoundException")
+}
+
+func TestServerlessRepositoryUnshareOfAnUnknownApplicationIsNotFound(t *testing.T) {
+	h := sarHarness(t)
+	_, org := sarOrganization(t, h)
+	r := h.rest("serverlessrepo", "POST", "/applications/"+compute3EscapeARN(sarApp+"x")+"/unshare", map[string]any{"organizationId": org})
+	expect(t, r, 404, "NotFoundException")
+	if sarCount(t, h.db, "SELECT count(*) FROM aws_sar_unshared") != 0 {
+		t.Fatal("an unshare of an unknown application was recorded")
+	}
+}
