@@ -1,48 +1,223 @@
 {
   "version": 1,
-  "base_sha": "8233643038cfe77f43cd6cfdcc6bd9ea90b51a82",
+  "base_sha": "842c285ea1636dbb002e9f1f53f8410bd5214eca",
   "changes": [
     {
-      "path": "docs/aws-cloudsearch.md",
-      "sha256": "ebd76b56f938d11b01e8e9f9820266af61ce3ba890729af22b86e3069354324f",
-      "disposition": "documentation",
-      "reason": "#63: Documents the CloudSearch two-team run script, what it checks and that the API reference covers only the configuration API.",
+      "path": "README.md",
+      "sha256": "191d6fafa1bea2b14fd310180e34c634fd8702b7e5848c875c2923d01e409fdf",
+      "disposition": "needs-review",
+      "reason": "",
+      "models": []
+    },
+    {
+      "path": "docs/aws-catalog-services.md",
+      "sha256": "40cacec18fbc952a5cc7aad69cf9fe086ea45320170526015e92224455edfc86",
+      "disposition": "needs-review",
+      "reason": "",
+      "models": []
+    },
+    {
+      "path": "docs/aws-elasticbeanstalk.md",
+      "sha256": "37f874e6887c079b82b3820cd4be9b3dd8f4ce47fb17ea6521c19a3ece17a941",
+      "disposition": "needs-review",
+      "reason": "",
+      "models": []
+    },
+    {
+      "path": "docs/design/0001-go-standalone.md",
+      "sha256": "880faacb25482f7ec128ba0cdea813fb1a98f57acb54588e0fb6d6e3d0ab2dc5",
+      "disposition": "needs-review",
+      "reason": "",
+      "models": []
+    },
+    {
+      "path": "formal/BeanstalkConfigurationTemplates.cfg",
+      "sha256": "7598e25a2a17762c24191d9819fbef25dc78a35dd169f14ef02b48aef0afef7e",
+      "disposition": "needs-review",
+      "reason": "",
+      "models": []
+    },
+    {
+      "path": "formal/BeanstalkConfigurationTemplates.tla",
+      "sha256": "7e98305eea670d9b918bc53b424dae88d29089acd06869f1eecbc28436311afe",
+      "disposition": "needs-review",
+      "reason": "",
       "models": []
     },
     {
       "path": "formal/models.json",
-      "sha256": "46073f77d9d29d40d59ef9ef13c2a3c615da700cbedd7fa24dbdfc6f149319c9",
-      "disposition": "formal-infrastructure",
-      "reason": "#63: Adds test/e2e/cloudsearch_teams.py to the source_scope of CloudSearchIndex; no property, limit, mutant or other model changes.",
+      "sha256": "d396def67b2f4f187797221ab1f4f6932bc365a5f938b39603893ea52642827d",
+      "disposition": "needs-review",
+      "reason": "",
+      "models": []
+    },
+    {
+      "path": "internal/aws/catalog/beanstalk_config.go",
+      "sha256": "6f9f9b86a0cec0cb593abe595fcddb1d9734e661303648493091b205214582d7",
+      "disposition": "needs-review",
+      "reason": "",
+      "models": []
+    },
+    {
+      "path": "internal/aws/catalog/beanstalk_config_test.go",
+      "sha256": "15b4b17923dfc30484fe49723ed31f3b0e09db2eac68cfdfa6e20267e526bcea",
+      "disposition": "needs-review",
+      "reason": "",
+      "models": []
+    },
+    {
+      "path": "internal/aws/catalog/beanstalk_environments.go",
+      "sha256": "0ee9821954a96d562107c7ecbf839dcb1d8a27491570b6b049dfd03b4dc81a36",
+      "disposition": "needs-review",
+      "reason": "",
+      "models": []
+    },
+    {
+      "path": "internal/aws/catalog/beanstalk_environments_test.go",
+      "sha256": "fa943380c259a074cd5dbb07317f80f4abd29f01f0ae08f7329db7d0d0c00d37",
+      "disposition": "needs-review",
+      "reason": "",
+      "models": []
+    },
+    {
+      "path": "internal/aws/catalog/models/elasticbeanstalk.json",
+      "sha256": "70e235622e57d1486b093d526dbb13682ab2a2c5501afbfad953bb547db1b238",
+      "disposition": "needs-review",
+      "reason": "",
+      "models": []
+    },
+    {
+      "path": "internal/aws/catalog/selection.json",
+      "sha256": "9c0ebcd7bf9a80931fda94ef1cde3d7dff92b2719f6aeef8aaff96258e92a7b9",
+      "disposition": "needs-review",
+      "reason": "",
+      "models": []
+    },
+    {
+      "path": "internal/aws/catalog/semantics.go",
+      "sha256": "643a02eb1dbdcc5aed418317751f47767903c43c32ec25d1aa57a97dbeff40a4",
+      "disposition": "needs-review",
+      "reason": "",
+      "models": []
+    },
+    {
+      "path": "internal/aws/catalog/services_compute2.go",
+      "sha256": "f9bedcf9866e355d1731795ea2dd1ab081ec632c646dd9ca647ee1d9a57282ca",
+      "disposition": "needs-review",
+      "reason": "",
+      "models": []
+    },
+    {
+      "path": "internal/aws/catalog/services_compute2_test.go",
+      "sha256": "76ee44431de77bb88142daf05d35fc43d340b23fa46c02ec2a2720d3a653e2fb",
+      "disposition": "needs-review",
+      "reason": "",
+      "models": []
+    },
+    {
+      "path": "internal/server/apidocs/catalog/elasticbeanstalk.json",
+      "sha256": "8c886c6c3dec08eb642657b0602bf70c54e87355fcc56e90c1117d6bba0ddc82",
+      "disposition": "needs-review",
+      "reason": "",
+      "models": []
+    },
+    {
+      "path": "internal/server/apidocs/catalog/index.json",
+      "sha256": "dc486a0f4fc4f332d98e5dd1ce5fdb3deae972e805ae687984838ada7758c61e",
+      "disposition": "needs-review",
+      "reason": "",
+      "models": []
+    },
+    {
+      "path": "internal/server/web/app.js",
+      "sha256": "879200cd391e0915dd01fa1617d3ddbe104072fac9e24ad20e069a0ba4038408",
+      "disposition": "needs-review",
+      "reason": "",
       "models": []
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "d6854b64886b8254676296c9116462b45304ef2e194ffa87f9895cbe1d4ad182",
-      "disposition": "formal-infrastructure",
-      "reason": "#63: Adds test/e2e/cloudsearch_teams.py to the required source scope of CloudSearchIndex; no invariant, mutant or other model changes.",
+      "sha256": "a9eaab37cae8d21904d0c643c702fe51cd3d53db0fa79205aa0419ea2998d5bf",
+      "disposition": "needs-review",
+      "reason": "",
       "models": []
     },
     {
-      "path": "test/e2e/cloudsearch_teams.py",
-      "sha256": "aa8bec1d098a69c4791ec4baf8e27f9aaa996cb9295f56329e8b4354c2c98ebc",
-      "disposition": "modeled",
-      "reason": "#63: Runs the Amazon CloudSearch index, upload, search and delete workflow checked by CloudSearchIndex for two teams in separate processes with two domains each, with refused and interrupted batches, identity allow and deny, a restart, Scalar Send and the console; run by hand.",
-      "models": [
-        {
-          "id": "CloudSearchIndex",
-          "properties": [
-            "TypeOK",
-            "DeployOnlyByIndex",
-            "RefusedUploadChangesNothing",
-            "AdmittedUpload",
-            "SearchSeesDeployedOnly",
-            "StaleEndpointRefused",
-            "RecreatedDomainEmpty"
-          ],
-          "limits": "The finite model checks that only IndexDocuments deploys a configuration, that a refused upload or delete changes no document, that an admitted upload names a deployed field of the current domain creation for an allowed caller, that search sees deployed fields only and refuses stale or denied endpoints, and that a recreated domain starts empty. It abstracts the HTTP wire, field limits, ordering, paging, Regions and SQLite, which native tests and the boto3 script exercise."
-        }
-      ]
+      "path": "scripts/test-formal-gate.py",
+      "sha256": "2bfd271a430fde3b5c46ba2f0b21f99805d2fefb356f2b2d88e5893b18dc878b",
+      "disposition": "needs-review",
+      "reason": "",
+      "models": []
+    },
+    {
+      "path": "test/e2e/beanstalk_config_browser.cjs",
+      "sha256": "1f0f75a44f5647b6c8fdddaf776b2a52500a6dc369e6404109f2e7ebe601fe14",
+      "disposition": "needs-review",
+      "reason": "",
+      "models": []
+    },
+    {
+      "path": "test/e2e/beanstalk_config_teams.py",
+      "sha256": "ff602c9b1a98d6ce2e16b2ebef7d23c02b11e694d36a9a047f39b14c5a4e55f7",
+      "disposition": "needs-review",
+      "reason": "",
+      "models": []
+    },
+    {
+      "path": "test/e2e/beanstalk_environments.py",
+      "sha256": "4fc64e184fcc49fe3b48f0b90dd5069bb9add17f29fd0f7096a6a99d904d955e",
+      "disposition": "needs-review",
+      "reason": "",
+      "models": []
+    },
+    {
+      "path": "test/e2e/catalog_fixtures/elasticbeanstalk.json",
+      "sha256": "d48059e7d12d1896e5b637b280596973d647ba6551bf12116420d775261a6009",
+      "disposition": "needs-review",
+      "reason": "",
+      "models": []
+    },
+    {
+      "path": "tools/console/bundle-digests.json",
+      "sha256": "7cda9bb6ca5a0623a679a01098fd3588da6fa4adfee4b13492a036a11d9a27fa",
+      "disposition": "needs-review",
+      "reason": "",
+      "models": []
+    },
+    {
+      "path": "tools/console/bundle-inputs.json",
+      "sha256": "632b24e991aa35ce7cdd0e6d2d8caa2db3c245aac90db9bc0b977ceedb0e4076",
+      "disposition": "needs-review",
+      "reason": "",
+      "models": []
+    },
+    {
+      "path": "tools/console/src/beanstalk-environments.jsx",
+      "sha256": "02366f7d102a59f15054a58d269c47f0753b2249c15778a64657f0d953990b5a",
+      "disposition": "needs-review",
+      "reason": "",
+      "models": []
+    },
+    {
+      "path": "tools/console/src/beanstalk-environments.mjs",
+      "sha256": "95c93360a48efa774913045aa963173d8506daec70ffbfd1ff0b1e6eb3407785",
+      "disposition": "needs-review",
+      "reason": "",
+      "models": []
+    },
+    {
+      "path": "tools/console/src/catalog.jsx",
+      "sha256": "8ce39153eb30603177b39a9b1b0095be4ef3c27f5ba972906447bef68ed7f516",
+      "disposition": "needs-review",
+      "reason": "",
+      "models": []
+    },
+    {
+      "path": "tools/console/test/beanstalk-environments.test.mjs",
+      "sha256": "b62757b39bac779ea977e4ed15153e1d8a558398daf712ebecbc412a92e3e107",
+      "disposition": "needs-review",
+      "reason": "",
+      "models": []
     }
   ]
 }
