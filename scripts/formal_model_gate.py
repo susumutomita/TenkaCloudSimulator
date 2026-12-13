@@ -9004,6 +9004,8 @@ BASE_INVARIANTS['ServerlessRepoVersions'] = {
     'BoundedVersions',
     'NoOrphans',
     'LatestIsNewest',
+    'UnshareRecorded',
+    'NoReshare',
 }
 REQUIRED_MUTANTS['ServerlessRepoVersions'] = {
     'CommitRefusedAdd',
@@ -9014,6 +9016,12 @@ REQUIRED_MUTANTS['ServerlessRepoVersions'] = {
     'CreateApplicationDespiteInvalidTemplate',
     'ReportOldestAsLatest',
     'StoreWhenDenied',
+    'UnshareWithoutManagement',
+    'ReshareAfterUnshare',
+    'ForgetUnshare',
+    'KeepOrganizationAfterUnshare',
+    'UnshareWhenNotShared',
+    'KeepSharingAfterDelete',
 }
 REQUIRED_SOURCE_SCOPES['ServerlessRepoVersions'] = {
     'internal/aws/catalog/serverlessrepo_versions.go',
@@ -9028,6 +9036,9 @@ REQUIRED_SOURCE_SCOPES['ServerlessRepoVersions'] = {
     'internal/server/apidocs/catalog/index.json',
     'test/e2e/catalog_fixtures/serverlessrepo.json',
     'test/e2e/serverlessrepo_versions.py',
+    'internal/aws/catalog/serverlessrepo_sharing.go',
+    'internal/aws/catalog/serverlessrepo_sharing_test.go',
+    'test/e2e/serverlessrepo_teams.py',
     'tools/console/src/serverlessrepo-versions.jsx',
     'tools/console/src/serverlessrepo-versions.mjs',
     'tools/console/src/catalog.jsx',

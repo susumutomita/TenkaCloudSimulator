@@ -17,7 +17,22 @@
   {"op": "create_application_version", "args": {"ApplicationId": "${app}", "SemanticVersion": "1.1.0", "TemplateBody": "not: [valid"}, "error": "BadRequestException", "status": 400},
   {"op": "list_application_versions", "args": {"ApplicationId": "${app}"}, "expect": {"Versions#count": 1, "Versions[0].SemanticVersion": "1.0.0"}},
   {"op": "get_application", "args": {"ApplicationId": "${app}", "SemanticVersion": "1.0.0"}, "expect": {"Version.SemanticVersion": "1.0.0", "Version.SourceCodeUrl": "https://example.invalid/fixture"}},
-  {"op": "get_application", "args": {"ApplicationId": "${app}", "SemanticVersion": "9.9.9"}, "error": "NotFoundException", "status": 404}
+  {"op": "get_application", "args": {"ApplicationId": "${app}", "SemanticVersion": "9.9.9"}, "error": "NotFoundException", "status": 404},
+  {"op": "list_application_dependencies", "args": {"ApplicationId": "${app}"}, "expect": {"Dependencies#count": 0}},
+  {"op": "create_application_version", "args": {"ApplicationId": "${app}", "SemanticVersion": "1.1.0", "TemplateBody": "{\"Resources\":{\"N\":{\"Type\":\"AWS::Serverless::Application\",\"Properties\":{\"Location\":{\"ApplicationId\":\"arn:aws:serverlessrepo:us-east-1:123456789012:applications/nested\",\"SemanticVersion\":\"2.0.0\"}}}}}"}, "expect": {"RequiredCapabilities": ["CAPABILITY_AUTO_EXPAND"]}},
+  {"op": "list_application_dependencies", "args": {"ApplicationId": "${app}"}, "expect": {"Dependencies#count": 1, "Dependencies[0].ApplicationId": "arn:aws:serverlessrepo:us-east-1:123456789012:applications/nested", "Dependencies[0].SemanticVersion": "2.0.0"}},
+  {"op": "list_application_dependencies", "args": {"ApplicationId": "${app}", "SemanticVersion": "1.0.0"}, "expect": {"Dependencies#count": 0}},
+  {"op": "create_application_version", "args": {"ApplicationId": "${app}", "SemanticVersion": "1.2.0", "TemplateBody": "{\"Resources\":{\"N\":{\"Type\":\"AWS::Serverless::Application\"}}}"}, "error": "BadRequestException", "status": 400},
+  {"op": "unshare_application", "args": {"ApplicationId": "${app}", "OrganizationId": "o-fixture0001"}, "error": "BadRequestException", "status": 400},
+  {"op": "unshare_application", "args": {"ApplicationId": "${app}", "OrganizationId": "bad"}, "error": "BadRequestException", "status": 400},
+  {"client": "organizations", "op": "create_organization", "args": {"FeatureSet": "ALL"}, "save": {"org": "Organization.Id"}},
+  {"op": "unshare_application", "args": {"ApplicationId": "${app}", "OrganizationId": "${org}"}, "error": "NotFoundException", "status": 404},
+  {"op": "put_application_policy", "args": {"ApplicationId": "${app}", "Statements": [{"Actions": ["Deploy", "UnshareApplication"], "Principals": ["*"], "PrincipalOrgIDs": ["${org}"], "StatementId": "fixture-org"}]}, "expect": {"Statements[0].PrincipalOrgIDs": ["${org}"]}},
+  {"op": "unshare_application", "args": {"ApplicationId": "${app}", "OrganizationId": "${org}"}},
+  {"op": "get_application_policy", "args": {"ApplicationId": "${app}"}, "expect": {"Statements#count": 0}},
+  {"op": "put_application_policy", "args": {"ApplicationId": "${app}", "Statements": [{"Actions": ["Deploy"], "Principals": ["*"], "PrincipalOrgIDs": ["${org}"]}]}, "error": "BadRequestException", "status": 400},
+  {"op": "put_application_policy", "args": {"ApplicationId": "${app}", "Statements": [{"Actions": ["Deploy"], "Principals": ["123456789012"], "StatementId": "fixture-share"}]}, "expect": {"Statements#count": 1}},
+  {"client": "organizations", "op": "delete_organization", "args": {}}
  ],
  "isolation": [
   {"op": "list_applications", "args": {}, "expect": {"Applications#count": 0}}
@@ -25,7 +40,8 @@
  "after_restart": [
   {"op": "get_application", "args": {"ApplicationId": "${app}"}, "expect": {"Description": "fixture application updated"}},
   {"op": "get_application_policy", "args": {"ApplicationId": "${app}"}, "expect": {"Statements[0].Actions": ["Deploy"]}},
-  {"op": "list_application_versions", "args": {"ApplicationId": "${app}"}, "expect": {"Versions#count": 1}}
+  {"op": "list_application_versions", "args": {"ApplicationId": "${app}"}, "expect": {"Versions#count": 2}},
+  {"op": "list_application_dependencies", "args": {"ApplicationId": "${app}"}, "expect": {"Dependencies#count": 1}}
  ],
  "cleanup": [
   {"op": "delete_application", "args": {"ApplicationId": "${app}"}},

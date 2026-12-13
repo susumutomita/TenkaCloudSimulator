@@ -848,7 +848,7 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
     {!loading&&page==='detail'&&codeArtifactRepository(service,resource,detail,region)&&<CodeArtifactPackages key={region+'|'+detail.arn}
       repository={codeArtifactRepository(service,resource,detail,region)} region={region} request={request} t={t}/>}
     {!loading&&page==='detail'&&serverlessRepoApplication(service,resource,detail,region)&&<ServerlessRepoVersions key={region+'|'+detail.applicationId}
-      application={serverlessRepoApplication(service,resource,detail,region)} region={region} request={request} t={t}/>}
+      application={serverlessRepoApplication(service,resource,detail,region)} operations={service.operations} region={region} request={request} t={t}/>}
     {!loading&&page==='detail'&&mwaaEnvironment(service,resource,detail,region)&&<MwaaCapacity key={region+'|'+detail.Arn}
       environment={mwaaEnvironment(service,resource,detail,region)} current={detail} region={region} request={request} t={t} busy={busy}
       write={()=>{if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);

@@ -2695,9 +2695,11 @@
     "DeleteApplication",
     "GetApplication",
     "GetApplicationPolicy",
+    "ListApplicationDependencies",
     "ListApplicationVersions",
     "ListApplications",
     "PutApplicationPolicy",
+    "UnshareApplication",
     "UpdateApplication"
   ],
   "service-quotas": [

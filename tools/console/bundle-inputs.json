@@ -41723,12 +41723,12 @@
       "format": "esm"
     },
     "src/serverlessrepo-versions.mjs": {
-      "bytes": 3424,
+      "bytes": 5291,
       "imports": [],
       "format": "esm"
     },
     "src/serverlessrepo-versions.jsx": {
-      "bytes": 2891,
+      "bytes": 5510,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -42892,7 +42892,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 94620,
+      "bytes": 94652,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -48564,7 +48564,7 @@
           "bytesInOutput": 3265
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 63736
+          "bytesInOutput": 63761
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10337
@@ -48927,10 +48927,10 @@
           "bytesInOutput": 2270
         },
         "src/serverlessrepo-versions.jsx": {
-          "bytesInOutput": 2216
+          "bytesInOutput": 4553
         },
         "src/serverlessrepo-versions.mjs": {
-          "bytesInOutput": 1809
+          "bytesInOutput": 2855
         },
         "src/verified-permissions.jsx": {
           "bytesInOutput": 2841
@@ -49134,7 +49134,7 @@
           "bytesInOutput": 10099
         }
       },
-      "bytes": 3912293
+      "bytes": 3915701
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

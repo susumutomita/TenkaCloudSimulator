@@ -73,7 +73,7 @@ func TestServerlessRepositoryVersionDerivesParametersAndCapabilities(t *testing.
 	if _, has := v["templateUrl"]; has {
 		t.Fatal("the simulator serves no template URL")
 	}
-	json := h.rest("serverlessrepo", "PUT", sarPath("/versions/2.0.0-beta.1"), map[string]any{"templateBody": `{"Resources":{"A":{"Type":"AWS::IAM::Role"},"N":{"Type":"AWS::Serverless::Application"}}}`})
+	json := h.rest("serverlessrepo", "PUT", sarPath("/versions/2.0.0-beta.1"), map[string]any{"templateBody": `{"Resources":{"A":{"Type":"AWS::IAM::Role"},"N":{"Type":"AWS::Serverless::Application","Properties":{"Location":"https://example.invalid/t.yaml"}}}}`})
 	expect(t, json, 201, "")
 	if fmt.Sprint(json.body["requiredCapabilities"]) != "[CAPABILITY_AUTO_EXPAND CAPABILITY_IAM]" || json.body["semanticVersion"] != "2.0.0-beta.1" {
 		t.Fatalf("json version %v", json.body)
@@ -409,12 +409,9 @@ func TestServerlessRepositoryVersionStorageFaults(t *testing.T) {
 
 func TestServerlessRepositoryUnboundOperationsStay501(t *testing.T) {
 	h := sarHarness(t)
-	for method, path := range map[string]string{"POST": sarPath("/changesets"), "GET": sarPath("/dependencies")} {
-		expect(t, h.rest("serverlessrepo", method, path, map[string]any{"stackName": "s"}), 501, "UnknownOperationException")
-	}
+	expect(t, h.rest("serverlessrepo", "POST", sarPath("/changesets"), map[string]any{"stackName": "s"}), 501, "UnknownOperationException")
 	expect(t, h.rest("serverlessrepo", "POST", sarPath("/templates"), map[string]any{}), 501, "UnknownOperationException")
 	expect(t, h.rest("serverlessrepo", "GET", sarPath("/templates/t"), nil), 501, "UnknownOperationException")
-	expect(t, h.rest("serverlessrepo", "POST", sarPath("/unshare"), map[string]any{"organizationId": "o-abcdefghij"}), 501, "UnknownOperationException")
 }
 
 func TestServerlessRepositoryStoredVersionRowsAreValidatedOnRead(t *testing.T) {

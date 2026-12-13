@@ -407,6 +407,8 @@ Resource Explorer の `Search` と `ListResources` は、リクエスト時に�
 
 AWS catalog は SAR のアプリケーション行に加え、SQLite の `aws_sar_versions` にアプリケーションごとのバージョンを保存する。`CreateApplication` は最初のバージョンを同じトランザクションで作成し、`CreateApplicationVersion` は SemVer と JSON/YAML の `TemplateBody` を検証してから `ParameterDefinitions` と `RequiredCapabilities` を導出して保存する（本文は保持しない）。解釈できないテンプレート、S3 URL、重複バージョン、上限超過は何も保存せず拒否する。アプリケーション削除はバージョンを連鎖削除する。シミュレーターの CloudFormation には change set もテンプレート URL もないため、`CreateCloudFormationChangeSet` / `CreateCloudFormationTemplate` / `GetCloudFormationTemplate` は 501 のままで、実在しない識別子は返さない。[範囲と制限](../aws-serverlessrepo.md)
 
+SAR のバージョンは、テンプレートの `AWS::Serverless::Application` のうち `Location` が `ApplicationId` と `SemanticVersion` だけを持つものを、作成時にネストされたアプリケーションとして `aws_sar_versions.dependencies` に保存する（論理 ID 順、重複は 1 件）。`ListApplicationDependencies` はこれを読み取り、`Location` が読めない形（組み込み関数を含む）のテンプレートはバージョン作成時に拒否する。旧リリースが保存したバージョンには記録がないため、空一覧ではなく `BadRequestException` を返す。`UnshareApplication` は、チームの Organizations 台帳でそのアカウントが対象組織の有効な管理アカウントである場合だけ、保存済みポリシーの `PrincipalOrgIDs` から組織を外し（組織がなくなった文は削除する）、`aws_sar_unshared` に記録する。記録した組織を含むポリシーはその後 `PutApplicationPolicy` で拒否する（AWS の文書のとおり再共有できない）。どちらもアプリケーションの削除で消える。CloudFormation への引き渡しは引き続き 501 である。[範囲と制限](../aws-serverlessrepo.md)
+
 ### Well-Architected workload reviews
 
 The AWS catalog binds regional custom lens ARNs and its existing workload rows in SQLite. Import validates the supplied schema and ordered risk rules, publication enables attachment, and each answer updates its workload risk counts inside the same transaction. A milestone copies the historical workload, lens definition and answers. Later edits, disassociation and lens removal preserve that copy. [Scope and API workflow](../wellarchitected-custom-lenses.md)
