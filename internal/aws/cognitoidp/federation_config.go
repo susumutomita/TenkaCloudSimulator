@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/netip"
 	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -113,7 +114,33 @@ func readFederationConfig(raw []byte, owner federationOwner) (federationConfig, 
 	return cfg, nil
 }
 
-func providerName(name string) bool { return name == "Keycloak" || name == "Entra" }
+var namedLocalEntra = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,25}-entra$`)
+
+// ValidLocalEntraProviderName identifies the Entra profile. Each name has
+// its own registration, signing pin, subject namespace and client bindings.
+func ValidLocalEntraProviderName(name string) bool {
+	return name == "Entra" || namedLocalEntra.MatchString(name)
+}
+
+func providerName(name string) bool { return name == "Keycloak" || ValidLocalEntraProviderName(name) }
+
+// ConfigureLocalEntraProvider pins one label before the disposable launcher
+// starts either listener. An SDK request cannot change this choice.
+func ConfigureLocalEntraProvider(browser HostedBrowser, name string) error {
+	b, ok := browser.(*hostedBrowser)
+	if !ok || b == nil || b.store == nil || !ValidLocalEntraProviderName(name) ||
+		!b.store.localEntraName.CompareAndSwap(nil, &name) {
+		return errInvalid
+	}
+	return nil
+}
+
+func (s *Store) acceptsFederationProvider(name string) bool {
+	if configured := s.localEntraName.Load(); configured != nil {
+		return name == *configured
+	}
+	return name == "Entra" || name == "Keycloak"
+}
 
 func (p federationProvider) validStructure() bool {
 	if !providerName(p.Name) || !printableNonSpace(p.EntityID, maxFederationURL) || !validFederationMapping(p.Mapping) ||
@@ -126,7 +153,7 @@ func (p federationProvider) validStructure() bool {
 	}
 	if p.SignoutURL != "" {
 		logout, err := localFederationURL(p.SignoutURL, false)
-		if err != nil || p.Name != "Entra" || login.Scheme != "https" || logout.Scheme != "https" ||
+		if err != nil || !ValidLocalEntraProviderName(p.Name) || login.Scheme != "https" || logout.Scheme != "https" ||
 			login.Host != logout.Host || login.Path == logout.Path {
 			return false
 		}

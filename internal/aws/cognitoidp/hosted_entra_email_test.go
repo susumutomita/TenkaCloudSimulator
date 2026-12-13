@@ -1,6 +1,7 @@
 package cognitoidp
 
 import (
+	"context"
 	"crypto/sha256"
 	"crypto/tls"
 	"encoding/base64"
@@ -12,6 +13,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -24,6 +26,11 @@ var entraEmailFormField = regexp.MustCompile(`name="(flow|SAMLResponse|RelayStat
 // Both handlers, SQLite federation state, SAML pin and JWT signing are real.
 // HTTP recorders model exact loopback request metadata; this is not a browser.
 func hostedFirstPartyEntraEmail(t *testing.T, scopes string, mapping map[string]string, wantACS int) (jwt.MapClaims, string) {
+	t.Helper()
+	return hostedEntraSignIn(t, "Entra", scopes, mapping, wantACS, nil)
+}
+
+func hostedEntraSignIn(t *testing.T, provider, scopes string, mapping map[string]string, wantACS int, trigger PreTokenTrigger) (jwt.MapClaims, string) {
 	t.Helper()
 	_, db := federationTestPool(t, filepath.Join(t.TempDir(), "entra-email.sqlite"))
 	s, err := NewStoreWithLocalFederationConfig(db.Database())
@@ -38,6 +45,15 @@ func hostedFirstPartyEntraEmail(t *testing.T, scopes string, mapping map[string]
 	handler, err := NewHostedBrowser(s, scope.Account, hostedFixtureOrigin)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if trigger != nil {
+		if err := ConfigureLocalEntraProvider(handler, provider); err != nil {
+			t.Fatal(err)
+		}
+		handler, err = WithPreTokenTrigger(handler, trigger)
+		if err != nil {
+			t.Fatal(err)
+		}
 	}
 	b := handler.(*hostedBrowser)
 	sp, err := b.ServiceProvider(t.Context(), p.ID)
@@ -90,13 +106,13 @@ func hostedFirstPartyEntraEmail(t *testing.T, scopes string, mapping map[string]
 	}
 	pub := federationPublisherFor(t, s, scope, federationAllow)
 	if _, err := pub.addProvider(t.Context(), p.ID, federationProviderInput{
-		Name: "Entra", MetadataFile: idp(http.MethodGet, public.MetadataURL, nil, nil).Body.String(), Mapping: mapping,
+		Name: provider, MetadataFile: idp(http.MethodGet, public.MetadataURL, nil, nil).Body.String(), Mapping: mapping,
 	}); err != nil {
 		t.Fatal("exact local SAML metadata and mapping refused", err)
 	}
 	client, err := pub.addClient(t.Context(), p.ID, federationClientInput{
 		Name: "first-party local test client", Callbacks: []string{hostedFixtureCallback},
-		Providers: []string{"Entra"}, Scopes: []string{"openid", "email"},
+		Providers: []string{provider}, Scopes: []string{"openid", "email"},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -107,7 +123,7 @@ func hostedFirstPartyEntraEmail(t *testing.T, scopes string, mapping map[string]
 	q := url.Values{"response_type": {"code"}, "client_id": {flow.client}, "redirect_uri": {flow.callback},
 		"scope": {scopes}, "state": {flow.state}, "nonce": {fixtureHostedNonce},
 		"code_challenge": {base64.RawURLEncoding.EncodeToString(challenge[:])}, "code_challenge_method": {"S256"},
-		"identity_provider": {"Entra"}}
+		"identity_provider": {provider}, "lang": {"ja"}}
 	base := hostedPrefix + flow.id + "/"
 	w := hostedServe(b, hostedFixtureRequest(http.MethodGet, base+hostedAuthorize+"?"+q.Encode(), nil))
 	if w.Code != http.StatusFound || len(w.Result().Cookies()) != 1 {
@@ -133,6 +149,13 @@ func hostedFirstPartyEntraEmail(t *testing.T, scopes string, mapping map[string]
 		return nil, public.Email()
 	}
 	callback, _ := assertHostedCompletion(t, flow, completion)
+	if trigger != nil {
+		wrong := flow
+		wrong.verifier = strings.Repeat("w", 43)
+		if hostedServe(b, hostedExchangeRequest(wrong, callback.Query().Get("code"), hostedOrigin(callback))).Code != http.StatusBadRequest {
+			t.Fatal("triggered sign-in accepted a mismatched verifier")
+		}
+	}
 	token := hostedServe(b, hostedExchangeRequest(flow, callback.Query().Get("code"), hostedOrigin(callback)))
 	var pair struct {
 		IDToken     string `json:"id_token"`
@@ -161,6 +184,21 @@ func hostedFirstPartyEntraEmail(t *testing.T, scopes string, mapping map[string]
 	}
 	identity := parse(pair.IDToken, jwt.WithAudience(flow.client))
 	access := parse(pair.AccessToken)
+	links, ok := identity["identities"].([]any)
+	if !ok || len(links) != 1 || access["identities"] != nil || access["custom:team"] != nil {
+		t.Fatal("the federated link and optional override belong only in the signed ID token")
+	}
+	link, ok := links[0].(map[string]any)
+	created, _ := link["dateCreated"].(string)
+	millis, err := strconv.ParseInt(created, 10, 64)
+	if !ok || err != nil || float64(millis/1000) != identity["auth_time"] ||
+		link["userId"] != public.ObjectID || link["issuer"] != public.Issuer ||
+		link["providerName"] != provider || link["providerType"] != "SAML" || link["primary"] != "true" {
+		t.Fatal("federated link did not match the enrolled IdP and its signed persistent NameID")
+	}
+	if hostedServe(b, hostedExchangeRequest(flow, callback.Query().Get("code"), hostedOrigin(callback))).Code != http.StatusBadRequest {
+		t.Fatal("authorization code was reusable")
+	}
 	sub, _ := identity["sub"].(string)
 	if !hostedCanonicalNonce(sub) || sub == public.Email() || identity["token_use"] != "id" ||
 		identity["nonce"] != fixtureHostedNonce || access["token_use"] != "access" ||
@@ -179,6 +217,29 @@ func hostedFirstPartyEntraEmail(t *testing.T, scopes string, mapping map[string]
 		t.Fatal("email was disclosed in the access token")
 	}
 	return identity, public.Email()
+}
+
+func TestHostedNamedEntraPreTokenTriggerReceivesVerifiedLink(t *testing.T) {
+	const provider = "team-entra"
+	var received PreTokenEvent
+	var calls int
+	trigger := func(_ context.Context, event PreTokenEvent) (map[string]string, error) {
+		calls++
+		received = event
+		return map[string]string{"custom:team": "training"}, nil
+	}
+	claims, email := hostedEntraSignIn(t, provider, "openid email", map[string]string{"email": entraidp.EmailClaimURI}, http.StatusOK, trigger)
+	attrs := received.Request.Attributes
+	var links []map[string]string
+	if calls != 1 || received.Version != "1" || received.Source != "TokenGeneration_HostedAuth" ||
+		received.Caller.Client != claims["aud"] || received.Region != "us-east-1" ||
+		claims["iss"] != hostedFixtureOrigin+hostedPrefix+received.Pool || attrs["sub"] != claims["sub"] ||
+		attrs["email"] != email || claims["custom:team"] != "training" ||
+		json.Unmarshal([]byte(attrs["identities"]), &links) != nil || len(links) != 1 ||
+		links[0]["providerName"] != provider || received.User != provider+"_"+links[0]["userId"] ||
+		links[0]["userId"] != claims["identities"].([]any)[0].(map[string]any)["userId"] {
+		t.Fatal("trigger did not run exactly once for the verified SAML link and successful PKCE exchange")
+	}
 }
 
 func TestHostedFirstPartyEntraEmailIsExplicitlyScopedAndNotMailboxVerification(t *testing.T) {

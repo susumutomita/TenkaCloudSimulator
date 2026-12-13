@@ -192,6 +192,44 @@ func TestCloudTrailDoesNotRecordUnresolvedOrFailedRequests(t *testing.T) {
 	}
 }
 
+func TestCloudTrailRecordsDecodedQuotaValidationErrors(t *testing.T) {
+	h := newTrailHarness(t, cloudTrail, serviceQuotas)
+	expect(t, h.json1("service-quotas", "ListServices", map[string]any{"MaxResults": "1"}), 400, "IllegalArgumentException")
+	expect(t, h.json1("service-quotas", "RequestServiceQuotaIncrease", map[string]any{
+		"ServiceCode": "b2bi", "QuotaCode": b2biProfilesQuota, "DesiredValue": "8",
+	}), 400, "IllegalArgumentException")
+	events := lookup(h, map[string]any{})
+	if got := eventNames(events); got != "RequestServiceQuotaIncrease,ListServices" {
+		t.Fatalf("recorded events %s", got)
+	}
+	for _, event := range events {
+		if !strings.Contains(str(event["CloudTrailEvent"]), `"errorCode":"IllegalArgumentException"`) {
+			t.Fatalf("wrong validation outcome: %v", event)
+		}
+	}
+}
+
+func TestCloudTrailReusesQueryRequestIDs(t *testing.T) {
+	h := newTrailHarness(t, cloudTrail, rds)
+	success := h.query("DescribeDBSubnetGroups")
+	success.result(t, "DescribeDBSubnetGroups")
+	refused := h.query("DescribeDBSubnetGroups", "DBSubnetGroupName", "missing")
+	expectQuery(t, refused, 404, "DBSubnetGroupNotFoundFault")
+	events := lookup(h, map[string]any{})
+	if got := eventNames(events); got != "DescribeDBSubnetGroups,DescribeDBSubnetGroups" {
+		t.Fatalf("recorded events %s", got)
+	}
+	for i, response := range []queryReply{refused, success} {
+		var record map[string]any
+		if err := json.Unmarshal([]byte(str(events[i]["CloudTrailEvent"])), &record); err != nil {
+			t.Fatal(err)
+		}
+		if id := response.header.Get("X-Amzn-RequestId"); id == "" || record["requestID"] != id {
+			t.Errorf("response %d RequestId %q, event requestID %v", response.status, id, record["requestID"])
+		}
+	}
+}
+
 func TestCloudTrailLookupAttributesSelectExactMatches(t *testing.T) {
 	h := newTrailHarness(t, cloudTrail, awsConfig)
 	expect(t, trailCall(h, "us-east-1", "TCSIMALICE", "CreateTrail", map[string]any{"Name": "audit", "S3BucketName": "logs"}), 200, "")
@@ -390,6 +428,10 @@ func TestCloudTrailLookupPagesAreBoundToTheirParameters(t *testing.T) {
 		if token != "" {
 			request["NextToken"] = token
 		}
+		if page == 1 {
+			// An explicit default can continue an implicit default, and vice versa.
+			request["MaxResults"] = cloudTrailPageSize
+		}
 		r := h.json1("cloudtrail", "LookupEvents", request)
 		expect(t, r, 200, "")
 		events := r.body["Events"].([]any)
@@ -422,6 +464,8 @@ func TestCloudTrailLookupPagesAreBoundToTheirParameters(t *testing.T) {
 	if id := str(second.body["Events"].([]any)[0].(map[string]any)["EventId"]); id != "id-113" {
 		t.Fatalf("second page starts at %s", id)
 	}
+	expect(t, h.json1("cloudtrail", "LookupEvents", map[string]any{"NextToken": token, "LookupAttributes": []any{attribute}, "MaxResults": 8}), 400, "InvalidNextTokenException")
+	expect(t, h.json1("cloudtrail", "LookupEvents", map[string]any{"NextToken": token, "LookupAttributes": []any{attribute}}), 400, "InvalidNextTokenException")
 	for name, request := range map[string]map[string]any{
 		"no attribute":    {"NextToken": token},
 		"other attribute": {"NextToken": token, "LookupAttributes": []any{map[string]any{"AttributeKey": "EventName", "AttributeValue": "GetTrail"}}},
@@ -433,11 +477,12 @@ func TestCloudTrailLookupPagesAreBoundToTheirParameters(t *testing.T) {
 		"negative":        {"NextToken": token[:16] + "-000000000000001" + token[32:], "LookupAttributes": []any{attribute}},
 		"signed sequence": {"NextToken": token[:32] + "+000000000000001", "LookupAttributes": []any{attribute}},
 	} {
+		request["MaxResults"] = 7
 		if r := h.json1("cloudtrail", "LookupEvents", request); r.status != 400 || r.code() != "InvalidNextTokenException" {
 			t.Errorf("%s: %d %s", name, r.status, r.raw)
 		}
 	}
-	if r := trailCall(h, "ap-northeast-1", "TCSIMEXAMPLE", "LookupEvents", map[string]any{"NextToken": token, "LookupAttributes": []any{attribute}}); r.code() != "InvalidNextTokenException" {
+	if r := trailCall(h, "ap-northeast-1", "TCSIMEXAMPLE", "LookupEvents", input); r.code() != "InvalidNextTokenException" {
 		t.Fatalf("token accepted in another Region: %s", r.raw)
 	}
 }
@@ -517,6 +562,61 @@ func TestCloudTrailPrunesOnTheFirstEventAfterARestart(t *testing.T) {
 		if rows := eventRows(t, h.db); rows != cloudTrailEventLimit+200 {
 			t.Fatalf("restart %d: %d events, want %d", restart, rows, cloudTrailEventLimit+200)
 		}
+	}
+}
+
+func TestCloudTrailRetriesPruningAfterFailedWrites(t *testing.T) {
+	h := newTrailHarness(t, cloudTrail)
+	db := newFaultDB(t)
+	engine, err := New(db.DB, h.engine.cfg, []*Service{cloudTrail})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.engine, h.db = engine, db.DB
+	const full = cloudTrailEventLimit + cloudTrailPruneInterval - 1
+	inject(t, h.db, fmt.Sprintf(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<%d)
+		INSERT INTO aws_cloudtrail_events(region,event_id,event_s,source,name,read_only,username,access_key,record)
+		SELECT 'us-east-1','bulk-'||i,%d,'cloudtrail.amazonaws.com','ListTrails','true','simulator-admin','','{}' FROM n`, full, h.now.Unix()))
+
+	// A resolved validation refusal executes no SQL outside the audit write.
+	// Even if storage fails, the client must receive the original response.
+	call := func() {
+		t.Helper()
+		expect(t, h.json1("cloudtrail", "LookupEvents", map[string]any{"MaxResults": 0}), 400, "InvalidMaxResultsException")
+	}
+	for i, stage := range []string{"begin", "insert", "expire", "bound", "commit"} {
+		db.arm(int64(i + 1))
+		call()
+		db.disarm()
+		if rows := eventRows(t, h.db); rows != full {
+			t.Fatalf("failed %s left %d events, want %d", stage, rows, full)
+		}
+	}
+	call()
+	if rows := eventRows(t, h.db); rows != cloudTrailEventLimit {
+		t.Fatalf("first successful write after rollback left %d events", rows)
+	}
+
+	// A failed ordinary insert does not consume an interval slot.
+	db.arm(1)
+	call()
+	db.disarm()
+	for i := 1; i < cloudTrailPruneInterval; i++ {
+		call()
+	}
+	if rows := eventRows(t, h.db); rows != full {
+		t.Fatalf("pruned early after a failed insert: %d events", rows)
+	}
+	// A failed periodic pruning must also be retried on the next write.
+	db.arm(5)
+	call()
+	db.disarm()
+	if rows := eventRows(t, h.db); rows != full {
+		t.Fatalf("failed periodic commit left %d events", rows)
+	}
+	call()
+	if rows := eventRows(t, h.db); rows != cloudTrailEventLimit {
+		t.Fatalf("periodic pruning was not retried: %d events", rows)
 	}
 }
 

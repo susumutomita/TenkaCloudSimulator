@@ -133,9 +133,13 @@ func (a *auditWriter) finish() {
 	if err != nil {
 		return
 	}
-	requestID, err := newID("uuid", "")
-	if err != nil {
-		return
+	// Query responses already expose their RequestId in XML and this header.
+	requestID := a.Header().Get("X-Amzn-RequestId")
+	if requestID == "" {
+		requestID, err = newID("uuid", "")
+		if err != nil {
+			return
+		}
 	}
 	region := a.region
 	if a.b.spec.Global {
@@ -181,17 +185,31 @@ func (a *auditWriter) finish() {
 	// The request may already be cancelled; the event of an executed request is still kept.
 	ctx := context.WithoutCancel(a.r.Context())
 	args := []any{region, eventID, now.Unix(), source, a.op.Name, strconv.FormatBool(readOnly), a.principal, accessKey, string(raw)}
-	if !e.cloudTrailPruneDue(region) {
+	e.storeCloudTrailEvent(ctx, region, now, args)
+}
+
+// Count only committed events. Keep the decision and write in the same order
+// so no concurrent insert can pass a pending (or failed) pruning.
+func (e *Engine) storeCloudTrailEvent(ctx context.Context, region string, now time.Time, args []any) {
+	e.cloudTrailMu.Lock()
+	defer e.cloudTrailMu.Unlock()
+	if e.cloudTrailStored == nil {
+		e.cloudTrailStored = map[string]int{}
+	}
+	if stored, counted := e.cloudTrailStored[region]; counted && stored+1 < cloudTrailPruneInterval {
 		// The usual case: one indexed insert, whatever the size of the history.
-		_, _ = e.store.db.ExecContext(ctx, cloudTrailInsert, args...)
+		if exactlyOne(e.store.db.ExecContext(ctx, cloudTrailInsert, args...)) == nil {
+			e.cloudTrailStored[region] = stored + 1
+		}
 		return
 	}
+	// Prune on the first successful write in each Region, including after a restart.
 	tx, err := e.store.db.BeginTx(ctx, nil)
 	if err != nil {
 		return
 	}
 	defer tx.Rollback()
-	if _, err = tx.ExecContext(ctx, cloudTrailInsert, args...); err != nil {
+	if err = exactlyOne(tx.ExecContext(ctx, cloudTrailInsert, args...)); err != nil {
 		return
 	}
 	// Remove what no lookup can return any more: events past the retention
@@ -202,7 +220,9 @@ func (a *auditWriter) finish() {
 	if _, err = tx.ExecContext(ctx, cloudTrailPruneBound, region, region, cloudTrailEventLimit); err != nil {
 		return
 	}
-	_ = tx.Commit()
+	if tx.Commit() == nil {
+		e.cloudTrailStored[region] = 0
+	}
 }
 
 const (
@@ -213,24 +233,6 @@ const (
 	cloudTrailPruneBound = `DELETE FROM aws_cloudtrail_events WHERE region=? AND seq<=
 		(SELECT seq FROM aws_cloudtrail_events WHERE region=? ORDER BY seq DESC LIMIT 1 OFFSET ?)`
 )
-
-// cloudTrailPruneDue counts the events stored in a Region since the last
-// pruning and reports the first event this process stores in the Region and
-// every cloudTrailPruneInterval-th one after it. The count lives in memory, so
-// pruning on the first event keeps the bound across restarts.
-func (e *Engine) cloudTrailPruneDue(region string) bool {
-	e.cloudTrailMu.Lock()
-	defer e.cloudTrailMu.Unlock()
-	if e.cloudTrailStored == nil {
-		e.cloudTrailStored = map[string]int{}
-	}
-	if stored, counted := e.cloudTrailStored[region]; counted && stored+1 < cloudTrailPruneInterval {
-		e.cloudTrailStored[region] = stored + 1
-		return false
-	}
-	e.cloudTrailStored[region] = 0
-	return true
-}
 
 // cloudTrailLookupFault gives a LookupEvents input the model refuses the
 // exception the API reference names for that member.
@@ -369,7 +371,11 @@ func cloudTrailLookupEvents(q *request) (map[string]any, error) {
 		scope += end.UTC().Format(time.RFC3339Nano)
 	}
 	category, _ := q.input["EventCategory"].(string)
-	scope += "\x00" + category
+	limit := cloudTrailPageSize
+	if n, ok := q.input["MaxResults"].(int64); ok {
+		limit = int(n)
+	}
+	scope += "\x00" + category + "\x00" + strconv.Itoa(limit)
 	if token, ok := q.input["NextToken"].(string); ok {
 		second, seq, valid := cloudTrailPageAfter(token, scope)
 		if !valid {
@@ -377,10 +383,6 @@ func cloudTrailLookupEvents(q *request) (map[string]any, error) {
 		}
 		where += " AND (event_s<? OR event_s=? AND seq<?)"
 		args = append(args, second, second, seq)
-	}
-	limit := cloudTrailPageSize
-	if n, ok := q.input["MaxResults"].(int64); ok {
-		limit = int(n)
 	}
 	events := []any{}
 	next := ""
