@@ -41457,7 +41457,7 @@
       "format": "esm"
     },
     "src/autoscaling-groups.mjs": {
-      "bytes": 10759,
+      "bytes": 10935,
       "imports": [
         {
           "path": "src/beanstalk-environments.mjs",
@@ -51648,7 +51648,7 @@
           "bytesInOutput": 2917
         },
         "src/autoscaling-groups.mjs": {
-          "bytesInOutput": 5657
+          "bytesInOutput": 5675
         },
         "src/glue-job-runs.jsx": {
           "bytesInOutput": 4281
@@ -52077,7 +52077,7 @@
           "bytesInOutput": 10094
         }
       },
-      "bytes": 4256999
+      "bytes": 4257017
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
