@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -1025,4 +1026,522 @@ func TestCloudWANDamagedLivePolicyIsAnInternalFailure(t *testing.T) {
 	if r := l.call("POST", "/global-networks/"+l.global+"/network-routes", map[string]any{"RouteTableIdentifier": map[string]any{"CoreNetworkSegmentEdge": map[string]any{"CoreNetworkId": core, "SegmentName": "prod", "EdgeLocation": "us-east-1"}}}); r.status != 500 {
 		t.Fatalf("%d %s", r.status, r.raw)
 	}
+}
+
+// Wrong JSON types and the rules of attachment policies and segment
+// actions, each refused with the path of the offending member.
+func TestCloudWANPolicyDocumentShapeRefusals(t *testing.T) {
+	l := newCWANLab(t)
+	id := l.core(cwanDocument(nil))
+	config := func(p map[string]any) map[string]any { return p["core-network-configuration"].(map[string]any) }
+	segment := func(p map[string]any, i int) map[string]any { return p["segments"].([]any)[i].(map[string]any) }
+	rule := func(p map[string]any, i int) map[string]any {
+		return p["attachment-policies"].([]any)[i].(map[string]any)
+	}
+	condition := func(p map[string]any, c map[string]any) { rule(p, 0)["conditions"] = []any{c} }
+	action := func(p map[string]any, i int) map[string]any { return p["segment-actions"].([]any)[i].(map[string]any) }
+	cases := map[string]struct {
+		mutate func(map[string]any)
+		path   string
+	}{
+		"document is an array":     {nil, "$"},
+		"configuration not object": {func(p map[string]any) { p["core-network-configuration"] = "x" }, "$.core-network-configuration"},
+		"version not a string":     {func(p map[string]any) { p["version"] = 2021 }, "$.version"},
+		"boolean not a boolean":    {func(p map[string]any) { config(p)["vpn-ecmp-support"] = "yes" }, "$.core-network-configuration.vpn-ecmp-support"},
+		"asn-ranges not an array":  {func(p map[string]any) { config(p)["asn-ranges"] = "64512-64520" }, "$.core-network-configuration.asn-ranges"},
+		"asn-range not a string":   {func(p map[string]any) { config(p)["asn-ranges"] = []any{64512} }, "$.core-network-configuration.asn-ranges[0]"},
+		"asn-ranges missing":       {func(p map[string]any) { delete(config(p), "asn-ranges") }, "$.core-network-configuration.asn-ranges"},
+		"edge-locations missing":   {func(p map[string]any) { delete(config(p), "edge-locations") }, "$.core-network-configuration.edge-locations"},
+		"edge-locations empty":     {func(p map[string]any) { config(p)["edge-locations"] = []any{} }, "$.core-network-configuration.edge-locations"},
+		"edge-locations not array": {func(p map[string]any) { config(p)["edge-locations"] = map[string]any{} }, "$.core-network-configuration.edge-locations"},
+		"edge not an object":       {func(p map[string]any) { config(p)["edge-locations"] = []any{"us-east-1"} }, "$.core-network-configuration.edge-locations[0]"},
+		"asn not an integer": {func(p map[string]any) {
+			config(p)["edge-locations"] = []any{map[string]any{"location": "us-east-1", "asn": "64512"}}
+		}, "$.core-network-configuration.edge-locations[0].asn"},
+		"duplicate asn": {func(p map[string]any) {
+			config(p)["edge-locations"] = []any{map[string]any{"location": "us-east-1", "asn": 64513}, map[string]any{"location": "ap-northeast-1", "asn": 64513}}
+		}, "$.core-network-configuration.edge-locations[1].asn"},
+		"segments not an array":     {func(p map[string]any) { p["segments"] = "prod" }, "$.segments"},
+		"segment not an object":     {func(p map[string]any) { p["segments"] = []any{"prod"} }, "$.segments[0]"},
+		"segment edges not strings": {func(p map[string]any) { segment(p, 0)["edge-locations"] = []any{1} }, "$.segments[0].edge-locations[0]"},
+		"policies not an array":     {func(p map[string]any) { p["attachment-policies"] = map[string]any{} }, "$.attachment-policies"},
+		"rule not an object":        {func(p map[string]any) { p["attachment-policies"] = []any{"r"} }, "$.attachment-policies[0]"},
+		"rule number missing":       {func(p map[string]any) { delete(rule(p, 0), "rule-number") }, "$.attachment-policies[0].rule-number"},
+		"condition-logic value":     {func(p map[string]any) { rule(p, 0)["condition-logic"] = "xor" }, "$.attachment-policies[0].condition-logic"},
+		"conditions missing":        {func(p map[string]any) { delete(rule(p, 0), "conditions") }, "$.attachment-policies[0].conditions"},
+		"conditions empty":          {func(p map[string]any) { rule(p, 0)["conditions"] = []any{} }, "$.attachment-policies[0].conditions"},
+		"condition not an object":   {func(p map[string]any) { rule(p, 0)["conditions"] = []any{"any"} }, "$.attachment-policies[0].conditions[0]"},
+		"any with operator":         {func(p map[string]any) { condition(p, map[string]any{"type": "any", "operator": "equals"}) }, "$.attachment-policies[0].conditions[0]"},
+		"tag-exists with value":     {func(p map[string]any) { condition(p, map[string]any{"type": "tag-exists", "key": "k", "value": "v"}) }, "$.attachment-policies[0].conditions[0]"},
+		"tag-exists without key":    {func(p map[string]any) { condition(p, map[string]any{"type": "tag-exists"}) }, "$.attachment-policies[0].conditions[0]"},
+		"value missing":             {func(p map[string]any) { condition(p, map[string]any{"type": "region", "operator": "equals"}) }, "$.attachment-policies[0].conditions[0].value"},
+		"tag-value without key": {func(p map[string]any) {
+			condition(p, map[string]any{"type": "tag-value", "operator": "equals", "value": "v"})
+		}, "$.attachment-policies[0].conditions[0].key"},
+		"region with key": {func(p map[string]any) {
+			condition(p, map[string]any{"type": "region", "key": "k", "operator": "equals", "value": "us-east-1"})
+		}, "$.attachment-policies[0].conditions[0].key"},
+		"condition type":            {func(p map[string]any) { condition(p, map[string]any{"type": "vpc-id"}) }, "$.attachment-policies[0].conditions[0].type"},
+		"condition type missing":    {func(p map[string]any) { condition(p, map[string]any{"operator": "equals"}) }, "$.attachment-policies[0].conditions[0].type"},
+		"rule action not an object": {func(p map[string]any) { rule(p, 0)["action"] = "prod" }, "$.attachment-policies[0].action"},
+		"association-method":        {func(p map[string]any) { rule(p, 0)["action"] = map[string]any{"association-method": "auto"} }, "$.attachment-policies[0].action.association-method"},
+		"association-method absent": {func(p map[string]any) { rule(p, 0)["action"] = map[string]any{"segment": "prod"} }, "$.attachment-policies[0].action.association-method"},
+		"constant with tag key": {func(p map[string]any) {
+			rule(p, 0)["action"] = map[string]any{"association-method": "constant", "segment": "prod", "tag-value-of-key": "env"}
+		}, "$.attachment-policies[0].action.tag-value-of-key"},
+		"constant without segment": {func(p map[string]any) { rule(p, 0)["action"] = map[string]any{"association-method": "constant"} }, "$.attachment-policies[0].action.segment"},
+		"tag with segment": {func(p map[string]any) {
+			rule(p, 1)["action"] = map[string]any{"association-method": "tag", "tag-value-of-key": "segment", "segment": "prod"}
+		}, "$.attachment-policies[1].action.segment"},
+		"tag without key":            {func(p map[string]any) { rule(p, 1)["action"] = map[string]any{"association-method": "tag"} }, "$.attachment-policies[1].action.tag-value-of-key"},
+		"require-acceptance type":    {func(p map[string]any) { rule(p, 0)["action"].(map[string]any)["require-acceptance"] = "yes" }, "$.attachment-policies[0].action.require-acceptance"},
+		"actions not an array":       {func(p map[string]any) { p["segment-actions"] = map[string]any{} }, "$.segment-actions"},
+		"action not an object":       {func(p map[string]any) { p["segment-actions"] = []any{"share"} }, "$.segment-actions[0].action"},
+		"action segment unknown":     {func(p map[string]any) { action(p, 0)["segment"] = "ghost" }, "$.segment-actions[0].segment"},
+		"action segment missing":     {func(p map[string]any) { delete(action(p, 0), "segment") }, "$.segment-actions[0].segment"},
+		"share-with text":            {func(p map[string]any) { action(p, 0)["share-with"] = "prod" }, "$.segment-actions[0].share-with"},
+		"share-with missing":         {func(p map[string]any) { delete(action(p, 0), "share-with") }, "$.segment-actions[0].share-with"},
+		"share-with number":          {func(p map[string]any) { action(p, 0)["share-with"] = 1 }, "$.segment-actions[0].share-with"},
+		"share-with unknown":         {func(p map[string]any) { action(p, 0)["share-with"] = []any{"ghost"} }, "$.segment-actions[0].share-with"},
+		"share-with except unknown":  {func(p map[string]any) { action(p, 0)["share-with"] = map[string]any{"except": []any{"ghost"}} }, "$.segment-actions[0].share-with"},
+		"share-with except extra":    {func(p map[string]any) { action(p, 0)["share-with"] = map[string]any{"except": []any{"dev"}, "only": 1} }, "$.segment-actions[0].share-with.only"},
+		"share unknown member":       {func(p map[string]any) { action(p, 0)["via"] = "prod" }, "$.segment-actions[0].via"},
+		"route cidrs missing":        {func(p map[string]any) { delete(action(p, 1), "destination-cidr-blocks") }, "$.segment-actions[1].destination-cidr-blocks"},
+		"route cidr not a string":    {func(p map[string]any) { action(p, 1)["destination-cidr-blocks"] = []any{1} }, "$.segment-actions[1].destination-cidr-blocks[0]"},
+		"route destination text":     {func(p map[string]any) { action(p, 1)["destinations"] = "drop" }, "$.segment-actions[1].destinations"},
+		"route destinations empty":   {func(p map[string]any) { action(p, 1)["destinations"] = []any{} }, "$.segment-actions[1].destinations"},
+		"route destinations missing": {func(p map[string]any) { delete(action(p, 1), "destinations") }, "$.segment-actions[1].destinations"},
+		"route destinations number":  {func(p map[string]any) { action(p, 1)["destinations"] = 7 }, "$.segment-actions[1].destinations"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			l.t = t
+			document := "[]"
+			if tc.mutate != nil {
+				document = cwanDocument(tc.mutate)
+			}
+			r := l.refused("POST", "/core-networks/"+id+"/core-network-policy", map[string]any{"PolicyDocument": document}, 400, "CoreNetworkPolicyException")
+			var paths []string
+			for _, e := range r.body["Errors"].([]any) {
+				paths = append(paths, str(e.(map[string]any)["Path"]))
+			}
+			if !slices.Contains(paths, tc.path) {
+				t.Fatalf("no error at %s: %v", tc.path, paths)
+			}
+		})
+	}
+}
+
+// changeActions lists Type/Action/Identifier of a change set.
+func (l *cwanLab) changeActions(core string, version int) []string {
+	l.t.Helper()
+	var out []string
+	for _, item := range l.ok("GET", fmt.Sprintf("/core-networks/%s/core-network-change-sets/%d", core, version), nil)["CoreNetworkChanges"].([]any) {
+		c := item.(map[string]any)
+		out = append(out, fmt.Sprintf("%s %s %s", c["Type"], c["Action"], c["Identifier"]))
+	}
+	return out
+}
+
+// Change sets list ADD, REMOVE and MODIFY entries for segments, edges and
+// static routes against the LIVE version, and ADD everything without one.
+func TestCloudWANChangeSetsDescribeEveryKindOfChange(t *testing.T) {
+	l := newCWANLab(t)
+	created := l.ok("POST", "/core-networks", map[string]any{"GlobalNetworkId": l.global, "PolicyDocument": cwanDocument(nil)})
+	core := str(created["CoreNetwork"].(map[string]any)["CoreNetworkId"])
+	if got := strings.Join(l.changeActions(core, 1), "|"); got != "CORE_NETWORK_SEGMENT ADD dev|CORE_NETWORK_SEGMENT ADD prod|CORE_NETWORK_SEGMENT ADD shared|"+
+		"CORE_NETWORK_EDGE ADD ap-northeast-1|CORE_NETWORK_EDGE ADD us-east-1|ATTACHMENT_ROUTE_STATIC ADD 192.0.2.0/24" {
+		t.Fatalf("first change set %s", got)
+	}
+	l.ok("POST", "/core-networks/"+core+"/core-network-change-sets/1/execute", nil)
+	prod := str(l.attach(core, "us-east-1", cwanVPCa, []string{"subnet-0000000000000a011"}, map[string]string{"env": "prod"})["AttachmentId"])
+	next := cwanDocument(func(p map[string]any) {
+		config := p["core-network-configuration"].(map[string]any)
+		config["edge-locations"] = []any{map[string]any{"location": "us-east-1"}, map[string]any{"location": "ap-northeast-1", "asn": 64516}, map[string]any{"location": "eu-west-1"}}
+		p["segments"] = []any{
+			map[string]any{"name": "prod", "require-attachment-acceptance": false, "edge-locations": []any{"us-east-1"}},
+			map[string]any{"name": "shared", "require-attachment-acceptance": false, "isolate-attachments": true, "edge-locations": []any{"us-east-1"}},
+			map[string]any{"name": "test"},
+		}
+		p["segment-actions"] = []any{
+			map[string]any{"action": "share", "mode": "attachment-route", "segment": "shared", "share-with": "*"},
+			map[string]any{"action": "create-route", "segment": "prod", "destination-cidr-blocks": []any{"192.0.2.0/24"}, "destinations": []any{prod}},
+			map[string]any{"action": "create-route", "segment": "prod", "destination-cidr-blocks": []any{"198.51.100.0/24"}, "destinations": "blackhole"},
+		}
+	})
+	l.ok("POST", "/core-networks/"+core+"/core-network-policy", map[string]any{"PolicyDocument": next})
+	want := []string{"CORE_NETWORK_SEGMENT REMOVE dev", "CORE_NETWORK_SEGMENT MODIFY prod", "CORE_NETWORK_SEGMENT MODIFY shared", "CORE_NETWORK_SEGMENT ADD test",
+		"CORE_NETWORK_EDGE MODIFY ap-northeast-1", "CORE_NETWORK_EDGE ADD eu-west-1",
+		"ATTACHMENT_ROUTE_STATIC MODIFY 192.0.2.0/24", "ATTACHMENT_ROUTE_STATIC ADD 198.51.100.0/24"}
+	if got := l.changeActions(core, 2); strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Fatalf("change set\n%v\nwant\n%v", got, want)
+	}
+	changes := l.ok("GET", "/core-networks/"+core+"/core-network-change-sets/2", nil)["CoreNetworkChanges"].([]any)
+	route := changes[6].(map[string]any)
+	if route["PreviousValues"].(map[string]any)["DestinationIdentifier"] != "blackhole" || route["NewValues"].(map[string]any)["DestinationIdentifier"] != prod {
+		t.Fatalf("route change %v", route)
+	}
+	removed := changes[0].(map[string]any)
+	if removed["NewValues"] != nil || removed["PreviousValues"].(map[string]any)["SegmentName"] != "dev" {
+		t.Fatalf("segment removal %v", removed)
+	}
+	l.ok("POST", "/core-networks/"+core+"/core-network-change-sets/2/execute", nil)
+	last := cwanDocument(func(p map[string]any) {
+		p["core-network-configuration"].(map[string]any)["edge-locations"] = []any{map[string]any{"location": "us-east-1"}}
+		p["segments"] = []any{map[string]any{"name": "prod", "require-attachment-acceptance": false}}
+		delete(p, "attachment-policies")
+		p["segment-actions"] = []any{}
+	})
+	l.ok("POST", "/core-networks/"+core+"/core-network-policy", map[string]any{"PolicyDocument": last})
+	// prod no longer receives the shared segment.
+	want = []string{"CORE_NETWORK_SEGMENT MODIFY prod", "CORE_NETWORK_SEGMENT REMOVE shared", "CORE_NETWORK_SEGMENT REMOVE test",
+		"CORE_NETWORK_EDGE REMOVE ap-northeast-1", "CORE_NETWORK_EDGE REMOVE eu-west-1",
+		"ATTACHMENT_ROUTE_STATIC REMOVE 192.0.2.0/24", "ATTACHMENT_ROUTE_STATIC REMOVE 198.51.100.0/24"}
+	if got := l.changeActions(core, 3); strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Fatalf("removal change set\n%v\nwant\n%v", got, want)
+	}
+}
+
+// ListCoreNetworks and ListCoreNetworkPolicyVersions follow their own
+// NextToken; a token of one list is refused by the other.
+func TestCloudWANListsPageWithNextToken(t *testing.T) {
+	l := newCWANLab(t)
+	var cores []string
+	cores = append(cores, l.core(cwanDocument(nil)))
+	for range 2 {
+		global := str(l.ok("POST", "/global-networks", map[string]any{})["GlobalNetwork"].(map[string]any)["GlobalNetworkId"])
+		cores = append(cores, str(l.ok("POST", "/core-networks", map[string]any{"GlobalNetworkId": global})["CoreNetwork"].(map[string]any)["CoreNetworkId"]))
+	}
+	for range 2 {
+		l.ok("POST", "/core-networks/"+cores[0]+"/core-network-policy", map[string]any{"PolicyDocument": cwanDocument(nil)})
+	}
+	page := func(path, member, token string) ([]string, string) {
+		query := "?maxResults=1"
+		if token != "" {
+			query += "&nextToken=" + url.QueryEscape(token)
+		}
+		body := l.ok("GET", path+query, nil)
+		var ids []string
+		for _, item := range body[member].([]any) {
+			m := item.(map[string]any)
+			ids = append(ids, fmt.Sprint(m["CoreNetworkId"], m["PolicyVersionId"]))
+		}
+		next, _ := body["NextToken"].(string)
+		return ids, next
+	}
+	for _, list := range []struct{ path, member string }{{"/core-networks", "CoreNetworks"}, {"/core-networks/" + cores[0] + "/core-network-policy-versions", "CoreNetworkPolicyVersions"}} {
+		var all []string
+		token := ""
+		for range 10 {
+			ids, next := page(list.path, list.member, token)
+			all = append(all, ids...)
+			if token = next; token == "" {
+				break
+			}
+		}
+		if len(all) != 3 || all[0] == all[1] || all[1] == all[2] {
+			t.Fatalf("%s pages %v", list.path, all)
+		}
+	}
+	_, coreToken := page("/core-networks", "CoreNetworks", "")
+	l.refused("GET", "/core-networks/"+cores[0]+"/core-network-policy-versions?nextToken="+url.QueryEscape(coreToken), nil, 400, "ValidationException")
+	_, versionToken := page("/core-networks/"+cores[0]+"/core-network-policy-versions", "CoreNetworkPolicyVersions", "")
+	l.refused("GET", "/core-networks?nextToken="+url.QueryEscape(versionToken), nil, 400, "ValidationException")
+}
+
+// The documented version and attachment quotas, lowered so the test reaches
+// them, refuse the next write and change nothing.
+func TestCloudWANVersionAndAttachmentQuotas(t *testing.T) {
+	versions, attachments := cwanMaxPolicyVersions, cwanMaxAttachments
+	t.Cleanup(func() { cwanMaxPolicyVersions, cwanMaxAttachments = versions, attachments })
+	cwanMaxPolicyVersions, cwanMaxAttachments = 2, 1
+	l := newCWANLab(t)
+	core := l.core(cwanDocument(nil))
+	l.ok("POST", "/core-networks/"+core+"/core-network-policy", map[string]any{"PolicyDocument": cwanDocument(nil)})
+	r := l.refused("POST", "/core-networks/"+core+"/core-network-policy", map[string]any{"PolicyDocument": cwanDocument(nil)}, 400, "ValidationException")
+	l.refused("POST", "/core-networks/"+core+"/core-network-policy-versions/1/restore", nil, 400, "ValidationException")
+	if !strings.Contains(r.raw, "at most 2 policy versions") {
+		t.Fatalf("version quota %s", r.raw)
+	}
+	// Deleting a version frees a place; the next number is still new.
+	l.ok("DELETE", "/core-networks/"+core+"/core-network-policy-versions/2", nil)
+	if v := l.ok("POST", "/core-networks/"+core+"/core-network-policy", map[string]any{"PolicyDocument": cwanDocument(nil)})["CoreNetworkPolicy"].(map[string]any)["PolicyVersionId"]; v != json.Number("3") {
+		t.Fatalf("version after deletion %v", v)
+	}
+	l.attach(core, "us-east-1", cwanVPCa, []string{"subnet-0000000000000a011"}, nil)
+	r = l.refused("POST", "/vpc-attachments", map[string]any{"CoreNetworkId": core, "VpcArn": cwanVPCArnOf("us-east-1", cwanVPCc),
+		"SubnetArns": []any{cwanSubnetArnOf("us-east-1", "subnet-0000000000000c011")}}, 400, "ValidationException")
+	if !strings.Contains(r.raw, "at most 1 attachments") {
+		t.Fatalf("attachment quota %s", r.raw)
+	}
+}
+
+// Input limits: control characters, tag counts and lengths, route table
+// members, edges outside the LIVE policy and decisions on settled attachments.
+func TestCloudWANInputLimitsAndSettledAttachments(t *testing.T) {
+	l := newCWANLab(t)
+	core := l.core(cwanDocument(func(p map[string]any) {
+		p["core-network-configuration"].(map[string]any)["edge-locations"] = []any{map[string]any{"location": "us-east-1"}}
+		p["segments"] = []any{map[string]any{"name": "prod", "require-attachment-acceptance": false}, map[string]any{"name": "dev"}}
+		p["segment-actions"] = []any{}
+	}))
+	coreARN := "arn:aws:networkmanager::000000000000:core-network/" + core
+	many := func(n int) []any {
+		var tags []any
+		for i := range n {
+			tags = append(tags, map[string]any{"Key": fmt.Sprintf("k%d", i), "Value": "v"})
+		}
+		return tags
+	}
+	other := str(l.ok("POST", "/global-networks", map[string]any{})["GlobalNetwork"].(map[string]any)["GlobalNetworkId"])
+	l.refused("POST", "/core-networks", map[string]any{"GlobalNetworkId": other, "Description": "a\x01b"}, 400, "ValidationException")
+	l.refused("PATCH", "/core-networks/"+core, map[string]any{"Description": "line\nbreak"}, 400, "ValidationException")
+	l.refused("POST", "/core-networks", map[string]any{"GlobalNetworkId": other, "Tags": many(maxTagsPerResource + 1)}, 400, "ValidationException")
+	l.refused("POST", "/core-networks", map[string]any{"GlobalNetworkId": other, "Tags": []any{map[string]any{"Key": "k", "Value": strings.Repeat("v", 257)}}}, 400, "ValidationException")
+	l.refused("POST", "/core-networks", map[string]any{"GlobalNetworkId": other, "Tags": []any{map[string]any{"Key": "", "Value": "v"}}}, 400, "ValidationException")
+	l.ok("POST", "/tags/"+url.PathEscape(coreARN), map[string]any{"Tags": many(maxTagsPerResource)})
+	l.refused("POST", "/tags/"+url.PathEscape(coreARN), map[string]any{"Tags": []any{map[string]any{"Key": "one-more", "Value": "v"}}}, 400, "ValidationException")
+	// Overwriting an existing key stays within the limit.
+	l.ok("POST", "/tags/"+url.PathEscape(coreARN), map[string]any{"Tags": []any{map[string]any{"Key": "k0", "Value": "w"}}})
+	// The LIVE policy has no edge in ap-northeast-1.
+	r := l.refused("POST", "/vpc-attachments", map[string]any{"CoreNetworkId": core, "VpcArn": cwanVPCArnOf("ap-northeast-1", cwanVPCb),
+		"SubnetArns": []any{cwanSubnetArnOf("ap-northeast-1", "subnet-0000000000000b011")}}, 400, "ValidationException")
+	if !strings.Contains(r.raw, "no edge location in ap-northeast-1") {
+		t.Fatalf("edge refusal %s", r.raw)
+	}
+	for _, missing := range []string{"CoreNetworkId", "SegmentName", "EdgeLocation"} {
+		edge := map[string]any{"CoreNetworkId": core, "SegmentName": "prod", "EdgeLocation": "us-east-1"}
+		delete(edge, missing)
+		l.refused("POST", "/global-networks/"+l.global+"/network-routes", map[string]any{"RouteTableIdentifier": map[string]any{"CoreNetworkSegmentEdge": edge}}, 400, "ValidationException")
+	}
+	// Only a pending attachment can be accepted or rejected.
+	available := str(l.attach(core, "us-east-1", cwanVPCa, []string{"subnet-0000000000000a011"}, map[string]string{"segment": "prod"})["AttachmentId"])
+	for _, decision := range []string{"accept", "reject"} {
+		r := l.refused("POST", "/attachments/"+available+"/"+decision, nil, 409, "ConflictException")
+		if r.body["ResourceId"] != available || r.body["ResourceType"] != "attachment" {
+			t.Fatalf("conflict members %s", r.raw)
+		}
+	}
+	missing := "attachment-00000000000000000"
+	for _, call := range []struct{ method, path string }{{"POST", "/attachments/" + missing + "/accept"}, {"POST", "/attachments/" + missing + "/reject"}, {"DELETE", "/attachments/" + missing}} {
+		l.refused(call.method, call.path, nil, 404, "ResourceNotFoundException")
+	}
+	if state := l.ok("GET", "/vpc-attachments/"+available, nil)["VpcAttachment"].(map[string]any)["Attachment"].(map[string]any)["State"]; state != "AVAILABLE" {
+		t.Fatalf("state %v", state)
+	}
+}
+
+// A client token whose resource was deleted is refused instead of creating
+// a new resource or replaying a deleted one.
+func TestCloudWANClientTokensOfDeletedResources(t *testing.T) {
+	l := newCWANLab(t)
+	core := l.core(cwanDocument(nil))
+	put := map[string]any{"PolicyDocument": cwanDocument(nil), "ClientToken": "put-once"}
+	l.ok("POST", "/core-networks/"+core+"/core-network-policy", put)
+	l.ok("DELETE", "/core-networks/"+core+"/core-network-policy-versions/2", nil)
+	l.refused("POST", "/core-networks/"+core+"/core-network-policy", put, 409, "ConflictException")
+	attach := map[string]any{"CoreNetworkId": core, "VpcArn": cwanVPCArnOf("us-east-1", cwanVPCa), "SubnetArns": []any{cwanSubnetArnOf("us-east-1", "subnet-0000000000000a011")}, "ClientToken": "attach-once"}
+	id := str(l.ok("POST", "/vpc-attachments", attach)["VpcAttachment"].(map[string]any)["Attachment"].(map[string]any)["AttachmentId"])
+	l.ok("DELETE", "/attachments/"+id, nil)
+	l.refused("POST", "/vpc-attachments", attach, 409, "ConflictException")
+	// A global network without a core network is deleted as before.
+	other := str(l.ok("POST", "/global-networks", map[string]any{})["GlobalNetwork"].(map[string]any)["GlobalNetworkId"])
+	l.ok("DELETE", "/global-networks/"+other, nil)
+}
+
+// share-with as a list of segments and as {"except": [...]} decides which
+// segments receive the routes, and a static route with the CIDR of a
+// propagated route is listed after it.
+func TestCloudWANShareWithListsAndExceptions(t *testing.T) {
+	l := newCWANLab(t)
+	document := cwanDocument(func(p map[string]any) {
+		p["segments"] = append(p["segments"].([]any), map[string]any{"name": "test", "require-attachment-acceptance": false})
+		p["segment-actions"] = []any{
+			map[string]any{"action": "share", "mode": "attachment-route", "segment": "prod", "share-with": []any{"dev"}},
+			map[string]any{"action": "share", "mode": "attachment-route", "segment": "shared", "share-with": map[string]any{"except": []any{"dev"}}},
+			map[string]any{"action": "create-route", "segment": "prod", "destination-cidr-blocks": []any{"10.1.0.0/16"}, "destinations": "blackhole"},
+		}
+	})
+	core := l.core(document)
+	l.attach(core, "us-east-1", cwanVPCa, []string{"subnet-0000000000000a011"}, map[string]string{"segment": "prod"})
+	l.attach(core, "us-east-1", cwanVPCc, []string{"subnet-0000000000000c011"}, map[string]string{"segment": "shared"})
+	dev := l.attach(core, "ap-northeast-1", cwanVPCb, []string{"subnet-0000000000000b011"}, map[string]string{"segment": "dev"})
+	l.ok("POST", "/attachments/"+str(dev["AttachmentId"])+"/accept", nil)
+	expectRoutes := func(segment, edge string, want ...string) {
+		t.Helper()
+		var got []string
+		for _, r := range l.routes(core, segment, edge, nil) {
+			got = append(got, strings.Fields(r)[0]+" "+strings.Fields(r)[1])
+		}
+		if strings.Join(got, "|") != strings.Join(want, "|") {
+			t.Fatalf("%s routes %v, want %v", segment, got, want)
+		}
+	}
+	// prod shares with dev only; shared shares with everyone except dev.
+	expectRoutes("dev", "ap-northeast-1", "10.1.0.0/16 PROPAGATED", "10.2.0.0/16 PROPAGATED")
+	expectRoutes("prod", "us-east-1", "10.1.0.0/16 PROPAGATED", "10.1.0.0/16 STATIC", "10.2.0.0/16 PROPAGATED", "10.3.0.0/16 PROPAGATED")
+	expectRoutes("test", "us-east-1", "10.3.0.0/16 PROPAGATED")
+	expectRoutes("shared", "us-east-1", "10.1.0.0/16 PROPAGATED")
+}
+
+// cwanFaultCall is one request of the storage fault matrix.
+type cwanFaultCall struct {
+	name, method, path string
+	input              map[string]any
+}
+
+// Every write and read of the Cloud WAN tables can fail in storage. A
+// failing write is rolled back with everything before it in the same
+// request, and a failing read answers an internal error instead of a
+// partial or guessed result. Triggers abort writes; a renamed column breaks
+// reads; damaged rows break decoding.
+func TestCloudWANStorageFailuresAnswerInternalErrorsAndChangeNothing(t *testing.T) {
+	l := newCWANLab(t)
+	core := l.core(cwanDocument(nil))
+	l.ok("POST", "/core-networks/"+core+"/core-network-policy", map[string]any{"PolicyDocument": cwanDocument(nil)})
+	pending := str(l.attach(core, "ap-northeast-1", cwanVPCb, []string{"subnet-0000000000000b011"}, map[string]string{"segment": "dev"})["AttachmentId"])
+	available := str(l.attach(core, "us-east-1", cwanVPCa, []string{"subnet-0000000000000a011"}, map[string]string{"env": "prod"})["AttachmentId"])
+	other := str(l.ok("POST", "/global-networks", map[string]any{})["GlobalNetwork"].(map[string]any)["GlobalNetworkId"])
+	coreARN := "arn:aws:networkmanager::000000000000:core-network/" + core
+	attachmentARN := "arn:aws:networkmanager::000000000000:attachment/" + available
+	routes := map[string]any{"RouteTableIdentifier": map[string]any{"CoreNetworkSegmentEdge": map[string]any{"CoreNetworkId": core, "SegmentName": "prod", "EdgeLocation": "us-east-1"}}}
+	attach := func(token string) map[string]any {
+		input := map[string]any{"CoreNetworkId": core, "VpcArn": cwanVPCArnOf("us-east-1", cwanVPCc), "SubnetArns": []any{cwanSubnetArnOf("us-east-1", "subnet-0000000000000c011")}}
+		if token != "" {
+			input["ClientToken"] = token
+		}
+		return input
+	}
+	call := map[string]cwanFaultCall{
+		"CreateCoreNetwork":        {"CreateCoreNetwork", "POST", "/core-networks", map[string]any{"GlobalNetworkId": other, "PolicyDocument": cwanDocument(nil)}},
+		"CreateCoreNetworkToken":   {"CreateCoreNetwork with a client token", "POST", "/core-networks", map[string]any{"GlobalNetworkId": other, "ClientToken": "fault"}},
+		"GetCoreNetwork":           {"GetCoreNetwork", "GET", "/core-networks/" + core, nil},
+		"ListCoreNetworks":         {"ListCoreNetworks", "GET", "/core-networks", nil},
+		"UpdateCoreNetwork":        {"UpdateCoreNetwork", "PATCH", "/core-networks/" + core, map[string]any{"Description": "x"}},
+		"DeleteCoreNetwork":        {"DeleteCoreNetwork", "DELETE", "/core-networks/" + core, nil},
+		"DeleteGlobalNetwork":      {"DeleteGlobalNetwork", "DELETE", "/global-networks/" + l.global, nil},
+		"PutCoreNetworkPolicy":     {"PutCoreNetworkPolicy", "POST", "/core-networks/" + core + "/core-network-policy", map[string]any{"PolicyDocument": cwanDocument(nil)}},
+		"PutCoreNetworkPolicyTok":  {"PutCoreNetworkPolicy with a client token", "POST", "/core-networks/" + core + "/core-network-policy", map[string]any{"PolicyDocument": cwanDocument(nil), "ClientToken": "fault"}},
+		"GetCoreNetworkPolicy":     {"GetCoreNetworkPolicy", "GET", "/core-networks/" + core + "/core-network-policy", nil},
+		"GetLatestPolicy":          {"GetCoreNetworkPolicy LATEST", "GET", "/core-networks/" + core + "/core-network-policy?alias=LATEST", nil},
+		"ListPolicyVersions":       {"ListCoreNetworkPolicyVersions", "GET", "/core-networks/" + core + "/core-network-policy-versions", nil},
+		"DeletePolicyVersion":      {"DeleteCoreNetworkPolicyVersion", "DELETE", "/core-networks/" + core + "/core-network-policy-versions/2", nil},
+		"RestorePolicyVersion":     {"RestoreCoreNetworkPolicyVersion", "POST", "/core-networks/" + core + "/core-network-policy-versions/1/restore", nil},
+		"GetChangeSet":             {"GetCoreNetworkChangeSet", "GET", "/core-networks/" + core + "/core-network-change-sets/2", nil},
+		"ExecuteChangeSet":         {"ExecuteCoreNetworkChangeSet", "POST", "/core-networks/" + core + "/core-network-change-sets/2/execute", nil},
+		"CreateVpcAttachment":      {"CreateVpcAttachment", "POST", "/vpc-attachments", attach("")},
+		"CreateVpcAttachmentToken": {"CreateVpcAttachment with a client token", "POST", "/vpc-attachments", attach("fault")},
+		"GetVpcAttachment":         {"GetVpcAttachment", "GET", "/vpc-attachments/" + available, nil},
+		"AcceptAttachment":         {"AcceptAttachment", "POST", "/attachments/" + pending + "/accept", nil},
+		"DeleteAttachment":         {"DeleteAttachment", "DELETE", "/attachments/" + available, nil},
+		"ListAttachments":          {"ListAttachments", "GET", "/attachments", nil},
+		"GetNetworkRoutes":         {"GetNetworkRoutes", "POST", "/global-networks/" + l.global + "/network-routes", routes},
+		"TagCore":                  {"TagResource on a core network", "POST", "/tags/" + url.PathEscape(coreARN), map[string]any{"Tags": []any{map[string]any{"Key": "k", "Value": "v"}}}},
+		"UntagAttachment":          {"UntagResource on an attachment", "DELETE", "/tags/" + url.PathEscape(attachmentARN) + "?tagKeys=env", nil},
+		"ListTagsCore":             {"ListTagsForResource on a core network", "GET", "/tags/" + url.PathEscape(coreARN), nil},
+		"ListTagsAttachment":       {"ListTagsForResource on an attachment", "GET", "/tags/" + url.PathEscape(attachmentARN), nil},
+	}
+	faults := []struct {
+		name         string
+		break_, mend []string
+		calls        []string
+	}{
+		{"core network insert", []string{`CREATE TRIGGER cwan_fault BEFORE INSERT ON aws_cwan_core_networks BEGIN SELECT RAISE(ABORT,'injected'); END`},
+			[]string{`DROP TRIGGER cwan_fault`}, []string{"CreateCoreNetwork"}},
+		{"policy version insert", []string{`CREATE TRIGGER cwan_fault BEFORE INSERT ON aws_cwan_policy_versions BEGIN SELECT RAISE(ABORT,'injected'); END`},
+			[]string{`DROP TRIGGER cwan_fault`}, []string{"CreateCoreNetwork", "PutCoreNetworkPolicy", "RestorePolicyVersion"}},
+		{"core network update", []string{`CREATE TRIGGER cwan_fault BEFORE UPDATE ON aws_cwan_core_networks BEGIN SELECT RAISE(ABORT,'injected'); END`},
+			[]string{`DROP TRIGGER cwan_fault`}, []string{"UpdateCoreNetwork", "PutCoreNetworkPolicy", "ExecuteChangeSet", "TagCore"}},
+		{"core network delete", []string{`CREATE TRIGGER cwan_fault BEFORE DELETE ON aws_cwan_policy_versions BEGIN SELECT RAISE(ABORT,'injected'); END`},
+			[]string{`DROP TRIGGER cwan_fault`}, []string{"DeletePolicyVersion"}},
+		{"policy version update", []string{`CREATE TRIGGER cwan_fault BEFORE UPDATE ON aws_cwan_policy_versions BEGIN SELECT RAISE(ABORT,'injected'); END`},
+			[]string{`DROP TRIGGER cwan_fault`}, []string{"ExecuteChangeSet"}},
+		{"attachment insert", []string{`CREATE TRIGGER cwan_fault BEFORE INSERT ON aws_cwan_attachments BEGIN SELECT RAISE(ABORT,'injected'); END`},
+			[]string{`DROP TRIGGER cwan_fault`}, []string{"CreateVpcAttachment"}},
+		{"attachment update", []string{`CREATE TRIGGER cwan_fault BEFORE UPDATE ON aws_cwan_attachments BEGIN SELECT RAISE(ABORT,'injected'); END`},
+			[]string{`DROP TRIGGER cwan_fault`}, []string{"AcceptAttachment", "UntagAttachment"}},
+		{"attachment delete", []string{`CREATE TRIGGER cwan_fault BEFORE DELETE ON aws_cwan_attachments BEGIN SELECT RAISE(ABORT,'injected'); END`},
+			[]string{`DROP TRIGGER cwan_fault`}, []string{"DeleteAttachment"}},
+		{"client token insert", []string{`CREATE TRIGGER cwan_fault BEFORE INSERT ON aws_catalog_idempotency BEGIN SELECT RAISE(ABORT,'injected'); END`},
+			[]string{`DROP TRIGGER cwan_fault`}, []string{"CreateCoreNetworkToken", "PutCoreNetworkPolicyTok", "CreateVpcAttachmentToken"}},
+		{"expired client token delete", []string{`INSERT INTO aws_catalog_idempotency VALUES('networkmanager','aws-global','CreateCoreNetwork','old','f','a',0)`,
+			`CREATE TRIGGER cwan_fault BEFORE DELETE ON aws_catalog_idempotency BEGIN SELECT RAISE(ABORT,'injected'); END`},
+			[]string{`DROP TRIGGER cwan_fault`, `DELETE FROM aws_catalog_idempotency WHERE token='old'`}, []string{"CreateCoreNetworkToken"}},
+		{"client token read", []string{`ALTER TABLE aws_catalog_idempotency RENAME COLUMN fingerprint TO broken`},
+			[]string{`ALTER TABLE aws_catalog_idempotency RENAME COLUMN broken TO fingerprint`}, []string{"CreateCoreNetworkToken", "PutCoreNetworkPolicyTok", "CreateVpcAttachmentToken"}},
+		{"core network read", []string{`ALTER TABLE aws_cwan_core_networks RENAME COLUMN tags TO broken`},
+			[]string{`ALTER TABLE aws_cwan_core_networks RENAME COLUMN broken TO tags`},
+			[]string{"GetCoreNetwork", "ListCoreNetworks", "UpdateCoreNetwork", "DeleteCoreNetwork", "PutCoreNetworkPolicy", "GetCoreNetworkPolicy", "ListPolicyVersions",
+				"DeletePolicyVersion", "RestorePolicyVersion", "GetChangeSet", "ExecuteChangeSet", "CreateVpcAttachment", "GetNetworkRoutes", "TagCore", "ListTagsCore"}},
+		{"core network count", []string{`ALTER TABLE aws_cwan_core_networks RENAME COLUMN global_network TO broken`},
+			[]string{`ALTER TABLE aws_cwan_core_networks RENAME COLUMN broken TO global_network`}, []string{"CreateCoreNetwork", "DeleteGlobalNetwork"}},
+		{"policy version read", []string{`ALTER TABLE aws_cwan_policy_versions RENAME COLUMN document TO broken`},
+			[]string{`ALTER TABLE aws_cwan_policy_versions RENAME COLUMN broken TO document`},
+			[]string{"GetCoreNetwork", "GetCoreNetworkPolicy", "GetLatestPolicy", "ListPolicyVersions", "RestorePolicyVersion", "GetChangeSet", "ExecuteChangeSet", "CreateVpcAttachment", "GetNetworkRoutes"}},
+		{"attachment read", []string{`ALTER TABLE aws_cwan_attachments RENAME COLUMN subnets TO broken`},
+			[]string{`ALTER TABLE aws_cwan_attachments RENAME COLUMN broken TO subnets`},
+			[]string{"GetVpcAttachment", "AcceptAttachment", "DeleteAttachment", "ListAttachments", "ExecuteChangeSet", "GetNetworkRoutes"}},
+		{"attachment count", []string{`ALTER TABLE aws_cwan_attachments RENAME COLUMN vpc_arn TO broken`},
+			[]string{`ALTER TABLE aws_cwan_attachments RENAME COLUMN broken TO vpc_arn`}, []string{"CreateVpcAttachment"}},
+		{"attachment count per core", []string{`ALTER TABLE aws_cwan_attachments RENAME COLUMN core TO broken`},
+			[]string{`ALTER TABLE aws_cwan_attachments RENAME COLUMN broken TO core`}, []string{"DeleteCoreNetwork", "CreateVpcAttachment"}},
+		{"EC2 network read", []string{`ALTER TABLE aws_ec2_network_resources RENAME COLUMN document TO broken`},
+			[]string{`ALTER TABLE aws_ec2_network_resources RENAME COLUMN broken TO document`}, []string{"CreateVpcAttachment", "GetNetworkRoutes"}},
+		{"damaged EC2 document", []string{`UPDATE aws_ec2_network_resources SET document='{' WHERE id IN ('` + cwanVPCa + `','` + cwanVPCc + `')`},
+			[]string{`UPDATE aws_ec2_network_resources SET document=(SELECT document FROM cwan_saved WHERE cwan_saved.id=aws_ec2_network_resources.id) WHERE id IN ('` + cwanVPCa + `','` + cwanVPCc + `')`},
+			[]string{"CreateVpcAttachment", "GetNetworkRoutes"}},
+		{"damaged core tags", []string{`UPDATE aws_cwan_core_networks SET tags='{'`}, []string{`UPDATE aws_cwan_core_networks SET tags='{}'`},
+			[]string{"GetCoreNetwork", "ListCoreNetworks", "ListTagsCore", "TagCore"}},
+		{"damaged attachment", []string{`UPDATE aws_cwan_attachments SET subnets='{' WHERE id='` + available + `'`},
+			[]string{`UPDATE aws_cwan_attachments SET subnets=(SELECT subnets FROM cwan_saved_attachments WHERE cwan_saved_attachments.id='` + available + `') WHERE id='` + available + `'`},
+			[]string{"GetVpcAttachment", "ListAttachments", "DeleteAttachment"}},
+		{"damaged attachment tags", []string{`UPDATE aws_cwan_attachments SET tags='{' WHERE id='` + available + `'`},
+			[]string{`UPDATE aws_cwan_attachments SET tags=(SELECT tags FROM cwan_saved_attachments WHERE cwan_saved_attachments.id='` + available + `') WHERE id='` + available + `'`},
+			[]string{"ListTagsAttachment", "UntagAttachment"}},
+	}
+	inject(t, l.db, `CREATE TABLE cwan_saved AS SELECT id, document FROM aws_ec2_network_resources`,
+		`CREATE TABLE cwan_saved_attachments AS SELECT id, subnets, tags FROM aws_cwan_attachments`)
+	for _, f := range faults {
+		t.Run(f.name, func(t *testing.T) {
+			l.t = t
+			inject(t, l.db, f.break_...)
+			defer inject(t, l.db, f.mend...)
+			for _, name := range f.calls {
+				c := call[name]
+				before := l.state()
+				r := l.call(c.method, c.path, c.input)
+				if r.status != 500 {
+					t.Errorf("%s: want 500, got %d %s", c.name, r.status, r.raw)
+				}
+				if strings.Contains(r.raw, "injected") || strings.Contains(r.raw, "broken") || strings.Contains(r.raw, "damaged") {
+					t.Errorf("%s: storage detail leaked: %s", c.name, r.raw)
+				}
+				if l.state() != before {
+					t.Errorf("%s: a failed request changed state", c.name)
+				}
+			}
+		})
+	}
+	l.t = t
+	// With storage mended, every request works again.
+	if got := l.ok("GET", "/core-networks/"+core, nil)["CoreNetwork"].(map[string]any)["State"]; got != "AVAILABLE" {
+		t.Fatalf("core network after the faults %v", got)
+	}
+	l.ok("GET", "/vpc-attachments/"+available, nil)
+	if got := l.routes(core, "prod", "us-east-1", map[string]any{"Types": []any{"PROPAGATED"}}); len(got) != 1 {
+		t.Fatalf("routes after the faults %v", got)
+	}
+}
+
+// The simulator keeps at most maxIdempotencyRows client tokens; a create
+// with a new token beyond that is refused, one without a token still works.
+func TestCloudWANClientTokenBudget(t *testing.T) {
+	l := newCWANLab(t)
+	core := l.core(cwanDocument(nil))
+	inject(t, l.db, fmt.Sprintf(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<%d)
+		INSERT INTO aws_catalog_idempotency SELECT 'networkmanager','aws-global','CreateCoreNetwork','filler-'||i,'f','a',%d FROM n`, maxIdempotencyRows, l.now.Unix()))
+	other := str(l.ok("POST", "/global-networks", map[string]any{})["GlobalNetwork"].(map[string]any)["GlobalNetworkId"])
+	l.refused("POST", "/core-networks", map[string]any{"GlobalNetworkId": other, "ClientToken": "one-too-many"}, 402, "ServiceQuotaExceededException")
+	l.refused("POST", "/core-networks/"+core+"/core-network-policy", map[string]any{"PolicyDocument": cwanDocument(nil), "ClientToken": "one-too-many"}, 400, "ValidationException")
+	l.ok("POST", "/core-networks", map[string]any{"GlobalNetworkId": other})
 }

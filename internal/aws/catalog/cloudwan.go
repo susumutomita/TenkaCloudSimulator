@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/netip"
 	"regexp"
 	"slices"
@@ -46,11 +47,16 @@ const (
 	cwanModel = "networkmanager"
 	// Documented quotas of the "AWS Cloud WAN Quotas" page.
 	cwanCoresPerGlobalNetwork = 1
-	cwanMaxPolicyVersions     = 10000
-	cwanMaxAttachments        = 5000
 	cwanMaxAttachmentsPerVPC  = 5
 	// The simulator's page size when MaxResults is omitted; AWS documents none.
 	cwanDefaultPage = 100
+)
+
+// Documented quotas that tests lower to reach them without creating
+// thousands of rows.
+var (
+	cwanMaxPolicyVersions = 10000
+	cwanMaxAttachments    = 5000
 )
 
 var (
@@ -832,9 +838,6 @@ type cwanRouteKey struct{ Segment, CIDR string }
 
 func cwanStaticRoutes(p *cwanPolicy) map[cwanRouteKey]string {
 	out := map[cwanRouteKey]string{}
-	if p == nil {
-		return out
-	}
 	for _, a := range p.Actions {
 		if a.Action != "create-route" {
 			continue
@@ -872,13 +875,7 @@ func cwanChanges(live, next *cwanPolicy) []map[string]any {
 			names[s.Name] = true
 		}
 	}
-	for _, name := range slices.Sorted(func(yield func(string) bool) {
-		for n := range names {
-			if !yield(n) {
-				return
-			}
-		}
-	}) {
+	for _, name := range slices.Sorted(maps.Keys(names)) {
 		before, after := live.segment(name), next.segment(name)
 		change := map[string]any{"Type": "CORE_NETWORK_SEGMENT", "Identifier": name, "IdentifierPath": "CORE_NETWORK_SEGMENT/" + name}
 		switch {
@@ -903,19 +900,9 @@ func cwanChanges(live, next *cwanPolicy) []map[string]any {
 		return out
 	}
 	oldEdges, newEdges := edges(live), edges(next)
-	locations := slices.Sorted(func(yield func(string) bool) {
-		for l := range oldEdges {
-			if !yield(l) {
-				return
-			}
-		}
-		for l := range newEdges {
-			if _, both := oldEdges[l]; !both && !yield(l) {
-				return
-			}
-		}
-	})
-	for _, location := range locations {
+	union := maps.Clone(newEdges)
+	maps.Copy(union, oldEdges)
+	for _, location := range slices.Sorted(maps.Keys(union)) {
 		before, had := oldEdges[location]
 		after, has := newEdges[location]
 		change := map[string]any{"Type": "CORE_NETWORK_EDGE", "Identifier": location, "IdentifierPath": "CORE_NETWORK_EDGE/" + location}
