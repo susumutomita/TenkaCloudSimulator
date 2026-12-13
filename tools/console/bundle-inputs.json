@@ -40096,6 +40096,82 @@
       ],
       "format": "esm"
     },
+    "src/deadline-jobs.mjs": {
+      "bytes": 6378,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/deadline-jobs.jsx": {
+      "bytes": 13628,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/form-field/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/form-field"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/input/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/input"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/select/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/select"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/textarea/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/textarea"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/deadline-jobs.mjs",
+          "kind": "import-statement",
+          "original": "./deadline-jobs.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/pcs-cluster.mjs": {
       "bytes": 5593,
       "imports": [],
@@ -43669,7 +43745,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 98299,
+      "bytes": 98762,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -43915,6 +43991,16 @@
           "path": "src/dsql-cluster.jsx",
           "kind": "import-statement",
           "original": "./dsql-cluster.jsx"
+        },
+        {
+          "path": "src/deadline-jobs.jsx",
+          "kind": "import-statement",
+          "original": "./deadline-jobs.jsx"
+        },
+        {
+          "path": "src/deadline-jobs.mjs",
+          "kind": "import-statement",
+          "original": "./deadline-jobs.mjs"
         },
         {
           "path": "src/dsql-cluster.mjs",
@@ -49421,7 +49507,7 @@
           "bytesInOutput": 3264
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 65721
+          "bytesInOutput": 65977
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10338
@@ -49580,13 +49666,13 @@
           "bytesInOutput": 998
         },
         "src/cloudsearch-domain.jsx": {
-          "bytesInOutput": 6120
+          "bytesInOutput": 6121
         },
         "src/cloudsearch-domain.mjs": {
           "bytesInOutput": 1981
         },
         "src/dataexchange-assets.jsx": {
-          "bytesInOutput": 7860
+          "bytesInOutput": 7861
         },
         "src/dataexchange-assets.mjs": {
           "bytesInOutput": 3169
@@ -49595,7 +49681,7 @@
           "bytesInOutput": 3846
         },
         "src/arc-routing.mjs": {
-          "bytesInOutput": 1912
+          "bytesInOutput": 1914
         },
         "src/apprunner-services.jsx": {
           "bytesInOutput": 6636
@@ -49650,6 +49736,12 @@
         },
         "src/dsql-cluster.mjs": {
           "bytesInOutput": 2407
+        },
+        "src/deadline-jobs.jsx": {
+          "bytesInOutput": 10128
+        },
+        "src/deadline-jobs.mjs": {
+          "bytesInOutput": 3777
         },
         "src/pcs-cluster.jsx": {
           "bytesInOutput": 6714
@@ -50057,7 +50149,7 @@
           "bytesInOutput": 10094
         }
       },
-      "bytes": 4021967
+      "bytes": 4036132
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

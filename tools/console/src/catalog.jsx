@@ -50,6 +50,8 @@ import FirewallManager from './firewall-manager.jsx';
 import EventDeliveries from './event-deliveries.jsx';
 import UserNotifications from './user-notifications.jsx';
 import DSQLCluster from './dsql-cluster.jsx';
+import DeadlineJobs from './deadline-jobs.jsx';
+import {deadlineJobOperations} from './deadline-jobs.mjs';
 import {dsqlPanelOperations} from './dsql-cluster.mjs';
 import PCSCluster from './pcs-cluster.jsx';
 import {pcsPanelOperations} from './pcs-cluster.mjs';
@@ -907,6 +909,8 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
         onCluster={latest=>setDetail(current=>current?.identifier===latest.identifier?latest:current)}
         write={()=>{if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);
           return ()=>{endCatalogWrite(owner);if(alive.current)setBusy(false)}}}/>}
+    {!loading&&page==='detail'&&service.model==='deadline'&&resource.kind==='queue'&&detail?.farmId&&detail?.queueId&&deadlineJobOperations.every(op=>service.operations.includes(op))&&
+      <DeadlineJobs key={region+'|'+detail.farmId+'|'+detail.queueId} request={request} region={region} farm={detail.farmId} queue={detail.queueId} onPending={setBusy}/>}
     {!loading&&service.model==='wellarchitected'&&resource.kind==='workload'&&detail?.WorkloadId&&service.operations.includes('GetAnswer')&&<WorkloadReview key={region+'-'+detail.WorkloadId} request={request} region={region} id={detail.WorkloadId} lock={lockCustomReview} onWorkload={latest=>setDetail(current=>current?.WorkloadId===latest.WorkloadId?latest:current)}/>}
     {!loading&&page==='detail'&&service.model==='ram'&&resource.kind==='resourceShare'&&detail?.resourceShareArn&&<RamSharing key={region+'-'+detail.resourceShareArn} request={request} region={region} arn={detail.resourceShareArn}/>}
     {!loading&&page==='detail'&&service.model==='verifiedpermissions'&&resource.kind==='policyStore'&&detail?.policyStoreId&&service.operations.includes('IsAuthorized')&&
