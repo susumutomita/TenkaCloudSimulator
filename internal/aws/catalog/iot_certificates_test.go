@@ -665,3 +665,48 @@ func TestIoTSimulatorBudgetsRefuseWithoutChange(t *testing.T) {
 		t.Fatal("an attachment beyond the budget was stored")
 	}
 }
+
+func TestIoTListsRejectForeignPaginationTokens(t *testing.T) {
+	h := newHarness(t, iotCore)
+	_, arn := h.iotRegister("us-east-1", "ACTIVE")
+	h.iotPolicy("p")
+	expect(t, h.iot("PUT", "/target-policies/p", map[string]any{"target": arn}), 200, "")
+	expect(t, h.iot("POST", "/things/t", map[string]any{}), 200, "")
+	expect(t, h.iotPrincipal("PUT", "/things/t/principals", arn), 200, "")
+	h.iotPolicy("q")
+	expect(t, h.iot("PUT", "/target-policies/q", map[string]any{"target": arn}), 200, "")
+	// A real marker from ListAttachedPolicies is foreign to the other two lists.
+	foreign := str(h.iot("POST", "/attached-policies/"+url.PathEscape(arn)+"?pageSize=1", nil).body["nextMarker"])
+	if foreign == "" {
+		t.Fatal("the first page must carry a marker")
+	}
+	expect(t, h.iot("POST", "/attached-policies/"+url.PathEscape(arn)+"?marker=bogus", nil), 400, "InvalidRequestException")
+	for _, token := range []string{"bogus", url.QueryEscape(foreign)} {
+		expect(t, h.iot("POST", "/policy-targets/p?marker="+token, nil), 400, "InvalidRequestException")
+		expect(t, h.iotPrincipal("GET", "/principals/things?nextToken="+token, arn), 400, "InvalidRequestException")
+	}
+}
+
+func TestIoTCreateKeysAndCertificateRefusedOverBudget(t *testing.T) {
+	for _, tc := range []struct {
+		name, fill string
+	}{
+		{"count", `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<10000)
+			INSERT INTO aws_iot_certificates SELECT 'us-east-1', printf('%064x', i), 'INACTIVE', 'SNI_ONLY', 'x', 0, 0, 0, 0, 'g', 1000000+i FROM n`},
+		// The PEM byte budget is per team, so another Region's bytes count too.
+		{"bytes", `INSERT INTO aws_iot_certificates VALUES('ap-northeast-1', printf('%064x', 1), 'INACTIVE', 'SNI_ONLY', CAST(zeroblob(33554000) AS TEXT), 0, 0, 0, 0, 'g', 1000001)`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newHarness(t, iotCore)
+			if _, err := h.db.Exec(tc.fill); err != nil {
+				t.Fatal(err)
+			}
+			before := h.iotCount("aws_iot_certificates")
+			refused := h.iot("POST", "/keys-and-certificate?setAsActive=true", nil)
+			expect(t, refused, 400, "InvalidRequestException")
+			if _, leaked := refused.body["keyPair"]; leaked || h.iotCount("aws_iot_certificates") != before {
+				t.Fatalf("a refused create stored a certificate or returned keys: %s", refused.raw)
+			}
+		})
+	}
+}

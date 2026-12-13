@@ -20,6 +20,13 @@ The simulator has no AWS IoT data plane and no MQTT endpoint. `iot-data` (Publis
 
 The thing, attachment and target lists return 25 entries per page when no page size is sent (a simulator choice) with tokens bound to the operation, Region and target. Simulator budgets, which are not AWS quotas: 10000 certificates per Region, 32 MiB of certificate PEM per team and 10000 thing-principal attachments per Region; beyond them the write answers `InvalidRequestException` and stores nothing. The quotas page lists no per-Region certificate count and no limit on things per certificate.
 
+## Known differences outside this change
+
+These belong to the generic catalog engine and were present before this change:
+
+- The served OpenAPI document for `iot` lists only the responses 200, 400, 403 and 404. The wire also answers 406 (`CertificateStateException`), 409 (`DeleteConflictException`, `ResourceAlreadyExistsException`) and 410 (`LimitExceededException`) as described above.
+- CreatePolicy accepts a tag key that starts with the reserved prefix `aws:` and answers 200.
+
 ## Authorization
 
 Each operation is authorized as the IAM action of its own name, on the resource the service authorization reference lists: the certificate ARN `arn:aws:iot:<region>:<account>:cert/<certificateId>` for DescribeCertificate, UpdateCertificate, DeleteCertificate, AttachPolicy, DetachPolicy, AttachThingPrincipal, DetachThingPrincipal and ListPrincipalThings; the policy ARN for ListTargetsForPolicy and DeletePolicy; the thing ARN for ListThingPrincipals; `*` for CreateKeysAndCertificate, RegisterCertificateWithoutCA, ListCertificates and ListAttachedPolicies. CreatePolicy with tags is also authorized as `iot:TagResource` on the new policy ARN, the dependent action the reference lists. Authorization comes before any read, so a denied caller cannot tell whether a certificate exists. A denial answers `AccessDeniedException` with HTTP 403, as for every AWS IoT operation of the simulator; the AWS IoT API reference pages list `UnauthorizedException` (401) instead, and the simulator does not use it. The `iot:thingArn` condition key of the attach operations is not evaluated. [Actions, resources and condition keys for AWS IoT](https://docs.aws.amazon.com/service-authorization/latest/reference/list_awsiot.html)
