@@ -1269,7 +1269,7 @@
  {
   "model": "tnb",
   "official": 33,
-  "operations": 13,
+  "operations": 25,
   "protocol": "rest-json",
   "title": "AWS Telco Network Builder"
  },

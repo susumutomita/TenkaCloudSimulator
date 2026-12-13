@@ -57045,6 +57045,168 @@
           "expect_invariant": "RegionIsolation"
         }
       ]
+    },
+    {
+      "id": "TNBPackageOnboarding",
+      "model": "formal/TNBPackageOnboarding.tla",
+      "config": "formal/TNBPackageOnboarding.cfg",
+      "bounds": "One Region with two function packages, two network packages, two VNFD IDs and three network instance slots under a quota of two; create, onboard (every VNFD and every NSD reference subset), enable, disable and delete of each package and create and delete of each instance, one request at a time from an empty Region.",
+      "properties": [
+        "TypeOK",
+        "EnabledOnboarded",
+        "UniqueVNFD",
+        "RefsResolved",
+        "FunctionUsage",
+        "NetworkUsage",
+        "InstanceTarget",
+        "InstanceQuota",
+        "DeletedClean"
+      ],
+      "limits": "Finite single-request abstraction of the package and instance state rules, not Go or SQLite refinement. It models onboarding as atomic success with refusal as no change, and does not model the CSAR, YAML or TOSCA parsing, the descriptor rules, IAM, Regions other than one, tags, pagination, the wire, storage faults, concurrent requests or crash recovery; the Go tests, the boto3 fixture and the console script provide separate implementation evidence. Instances never leave NOT_INSTANTIATED because instantiation is not served.",
+      "source_scope": [
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/models/tnb.json",
+        "internal/aws/catalog/protocol.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/services_ops.go",
+        "internal/aws/catalog/services_ops_test.go",
+        "internal/aws/catalog/tnb.go",
+        "internal/aws/catalog/tnb_test.go",
+        "internal/server/web/app.js",
+        "test/e2e/aws_catalog_fixtures.py",
+        "test/e2e/catalog_fixtures/tnb.json",
+        "test/e2e/tnb_packages.py",
+        "test/e2e/tnb_packages_console.py",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json",
+        "tools/console/src/catalog.jsx",
+        "tools/console/src/tnb-packages.jsx",
+        "tools/console/src/tnb-packages.mjs",
+        "tools/console/test/tnb-packages.test.mjs"
+      ],
+      "mutants": [
+        {
+          "id": "EnableCreatedPackage",
+          "edits": [
+            {
+              "old": "/\\ fpOn[f] # \"none\" /\\ (v=\"ENABLED\" => fpOn[f]=\"ONBOARDED\")",
+              "new": "/\\ fpOn[f] # \"none\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "EnabledOnboarded"
+        },
+        {
+          "id": "ShareVNFDAcrossPackages",
+          "edits": [
+            {
+              "old": "/\\ \\A g \\in F \\ {f} : fpOn[g]=\"ONBOARDED\" => fpD[g] # d\n",
+              "new": "",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UniqueVNFD"
+        },
+        {
+          "id": "OnboardUnresolvedNSD",
+          "edits": [
+            {
+              "old": "/\\ \\A d \\in R : \\E f \\in F : fpOn[f]=\"ONBOARDED\" /\\ fpD[f]=d\n",
+              "new": "",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefsResolved"
+        },
+        {
+          "id": "DeleteFunctionInUse",
+          "edits": [
+            {
+              "old": "DeleteFP(f) == /\\ fpOn[f] # \"none\" /\\ fpOp[f]=\"DISABLED\" /\\ fpUse[f]=\"NOT_IN_USE\"",
+              "new": "DeleteFP(f) == /\\ fpOn[f] # \"none\" /\\ fpOp[f]=\"DISABLED\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefsResolved"
+        },
+        {
+          "id": "KeepFunctionUsageAfterNetworkDelete",
+          "edits": [
+            {
+              "old": "/\\ fpUse'=[f \\in F |-> IF fpOn[f]=\"ONBOARDED\" /\\ Used(f, npOn', npRefs') THEN \"IN_USE\" ELSE \"NOT_IN_USE\"]\n               /\\ UNCHANGED <<fpOn,fpOp,fpD,npOp,npUse,inst>>",
+              "new": "/\\ UNCHANGED <<fpOn,fpOp,fpD,fpUse,npOp,npUse,inst>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FunctionUsage"
+        },
+        {
+          "id": "SkipFunctionUsageOnOnboard",
+          "edits": [
+            {
+              "old": "/\\ fpUse'=[f \\in F |-> IF fpOn[f]=\"ONBOARDED\" /\\ fpD[f] \\in R THEN \"IN_USE\" ELSE fpUse[f]]\n              /\\ UNCHANGED <<fpOn,fpOp,fpD,npOp,npUse,inst>>",
+              "new": "/\\ UNCHANGED <<fpOn,fpOp,fpD,fpUse,npOp,npUse,inst>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FunctionUsage"
+        },
+        {
+          "id": "NetworkUnusedAfterAnyInstanceDelete",
+          "edits": [
+            {
+              "old": "IF \\E j \\in I \\ {i} : inst[j]=inst[i] THEN \"IN_USE\" ELSE \"NOT_IN_USE\"",
+              "new": "\"NOT_IN_USE\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NetworkUsage"
+        },
+        {
+          "id": "DeleteNetworkWithInstances",
+          "edits": [
+            {
+              "old": "DeleteNP(n) == /\\ npOn[n] # \"none\" /\\ npOp[n]=\"DISABLED\" /\\ npUse[n]=\"NOT_IN_USE\"",
+              "new": "DeleteNP(n) == /\\ npOn[n] # \"none\" /\\ npOp[n]=\"DISABLED\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "InstanceTarget"
+        },
+        {
+          "id": "InstanceFromCreatedPackage",
+          "edits": [
+            {
+              "old": "CreateInst(i,n) == /\\ inst[i]=\"none\" /\\ npOn[n]=\"ONBOARDED\" /\\ npOp[n]=\"ENABLED\"",
+              "new": "CreateInst(i,n) == /\\ inst[i]=\"none\" /\\ npOn[n]=\"CREATED\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "InstanceTarget"
+        },
+        {
+          "id": "IgnoreInstanceQuota",
+          "edits": [
+            {
+              "old": "/\\ Cardinality(Live) < Max\n",
+              "new": "",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "InstanceQuota"
+        },
+        {
+          "id": "DeleteKeepsDescriptor",
+          "edits": [
+            {
+              "old": "/\\ fpOn'=[fpOn EXCEPT ![f]=\"none\"] /\\ fpD'=[fpD EXCEPT ![f]=\"-\"]\n               /\\ UNCHANGED <<fpOp,fpUse,npOn,npOp,npRefs,npUse,inst>>",
+              "new": "/\\ fpOn'=[fpOn EXCEPT ![f]=\"none\"]\n               /\\ UNCHANGED <<fpOp,fpD,fpUse,npOn,npOp,npRefs,npUse,inst>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeletedClean"
+        }
+      ]
     }
   ]
 }

@@ -2,32 +2,59 @@
  "client": "tnb",
  "steps": [
   {"op": "create_sol_function_package", "args": {"tags": {"team": "a"}}, "save": {"fp": "id", "fpArn": "arn"}, "expect": {"onboardingState": "CREATED", "operationalState": "DISABLED", "usageState": "NOT_IN_USE"}},
+  {"op": "update_sol_function_package", "args": {"vnfPkgId": "${fp}", "operationalState": "ENABLED"}, "error": "ValidationException", "status": 400},
+  {"op": "get_sol_function_package_descriptor", "args": {"vnfPkgId": "${fp}", "accept": "text/plain"}, "error": "ValidationException", "status": 400},
+  {"op": "put_sol_function_package_content", "args": {"vnfPkgId": "${fp}", "contentType": "application/zip", "file": "${not_a_zip}"}, "error": "ValidationException", "status": 400},
+  {"op": "validate_sol_function_package_content", "args": {"vnfPkgId": "${fp}", "contentType": "application/zip", "file": "${function_zip}"}, "expect": {"vnfdId": "${vnfd_id}", "vnfProductName": "Fixture VNF", "vnfProvider": "Operator", "vnfdVersion": "1.0.0"}},
   {"op": "get_sol_function_package", "args": {"vnfPkgId": "${fp}"}, "expect": {"arn": "${fpArn}", "onboardingState": "CREATED"}},
+  {"op": "put_sol_function_package_content", "args": {"vnfPkgId": "${fp}", "contentType": "application/zip", "file": "${function_zip}"}, "expect": {"id": "${fp}", "vnfdId": "${vnfd_id}"}},
+  {"op": "get_sol_function_package", "args": {"vnfPkgId": "${fp}"}, "expect": {"onboardingState": "ONBOARDED", "vnfdId": "${vnfd_id}"}},
+  {"op": "get_sol_function_package_descriptor", "args": {"vnfPkgId": "${fp}", "accept": "text/plain"}, "expect": {"contentType": "text/plain"}, "expect_saved_bytes": {"vnfd": "vnfd_bytes"}},
+  {"op": "get_sol_function_package_content", "args": {"vnfPkgId": "${fp}", "accept": "application/zip"}, "expect": {"contentType": "application/zip"}, "expect_saved_bytes": {"packageContent": "function_zip"}},
+  {"op": "update_sol_function_package", "args": {"vnfPkgId": "${fp}", "operationalState": "ENABLED"}, "expect": {"operationalState": "ENABLED"}},
   {"op": "list_sol_function_packages", "args": {}, "expect": {"functionPackages#count": 1}},
-  {"op": "update_sol_function_package", "args": {"vnfPkgId": "${fp}", "operationalState": "DISABLED"}, "expect": {"operationalState": "DISABLED"}},
   {"op": "create_sol_network_package", "args": {}, "save": {"np": "id"}, "expect": {"nsdOnboardingState": "CREATED"}},
-  {"op": "get_sol_network_package", "args": {"nsdInfoId": "${np}"}, "expect": {"nsdOperationalState": "DISABLED"}},
+  {"op": "validate_sol_network_package_content", "args": {"nsdInfoId": "${np}", "contentType": "application/zip", "file": "${network_zip}"}, "expect": {"nsdId": "${nsd_id}", "vnfPkgIds": ["${fp}"]}},
+  {"op": "put_sol_network_package_content", "args": {"nsdInfoId": "${np}", "contentType": "application/zip", "file": "${network_zip}"}, "expect": {"nsdId": "${nsd_id}", "nsdName": "Fixture NS"}},
+  {"op": "get_sol_network_package", "args": {"nsdInfoId": "${np}"}, "expect": {"nsdOnboardingState": "ONBOARDED", "nsdOperationalState": "DISABLED"}},
+  {"op": "get_sol_network_package_descriptor", "args": {"nsdInfoId": "${np}"}, "expect_saved_bytes": {"nsd": "nsd_bytes"}},
+  {"op": "get_sol_network_package_content", "args": {"nsdInfoId": "${np}", "accept": "application/zip"}, "expect_saved_bytes": {"nsdContent": "network_zip"}},
+  {"op": "get_sol_function_package", "args": {"vnfPkgId": "${fp}"}, "expect": {"usageState": "IN_USE"}},
+  {"op": "create_sol_network_instance", "args": {"nsdInfoId": "${np}", "nsName": "fixture"}, "error": "ValidationException", "status": 400},
+  {"op": "update_sol_network_package", "args": {"nsdInfoId": "${np}", "nsdOperationalState": "ENABLED"}, "expect": {"nsdOperationalState": "ENABLED"}},
   {"op": "list_sol_network_packages", "args": {}, "expect": {"networkPackages#count": 1}},
-  {"op": "update_sol_network_package", "args": {"nsdInfoId": "${np}", "nsdOperationalState": "DISABLED"}},
+  {"op": "create_sol_network_instance", "args": {"nsdInfoId": "${np}", "nsName": "fixture", "tags": {"team": "a"}}, "save": {"ni": "id", "niArn": "arn"}, "expect": {"nsInstanceName": "fixture", "nsdInfoId": "${np}"}},
+  {"op": "get_sol_network_instance", "args": {"nsInstanceId": "${ni}"}, "expect": {"nsState": "NOT_INSTANTIATED", "nsdInfoId": "${np}"}},
+  {"op": "list_sol_network_instances", "args": {}, "expect": {"networkInstances#count": 1}},
+  {"op": "get_sol_network_package", "args": {"nsdInfoId": "${np}"}, "expect": {"nsdUsageState": "IN_USE"}},
+  {"op": "instantiate_sol_network_instance", "args": {"nsInstanceId": "${ni}"}, "error": "UnknownOperationException", "status": 501},
   {"op": "tag_resource", "args": {"resourceArn": "${fpArn}", "tags": {"k": "v"}}},
   {"op": "untag_resource", "args": {"resourceArn": "${fpArn}", "tagKeys": ["team"]}},
   {"op": "list_tags_for_resource", "args": {"resourceArn": "${fpArn}"}, "expect": {"tags": {"k": "v"}}},
-  {"op": "update_sol_function_package", "args": {"vnfPkgId": "${fp}", "operationalState": "ENABLED"}, "error": "ValidationException", "status": 400},
-  {"op": "get_sol_function_package_descriptor", "args": {"vnfPkgId": "${fp}", "accept": "text/plain"}, "error": "UnknownOperationException", "status": 501},
+  {"op": "tag_resource", "args": {"resourceArn": "${niArn}", "tags": {"aws:x": "v"}}, "error": "ValidationException", "status": 400},
   {"op": "get_sol_function_package", "args": {"vnfPkgId": "fp-00000000000000000"}, "error": "ResourceNotFoundException", "status": 404}
  ],
  "isolation": [
   {"op": "list_sol_function_packages", "args": {}, "expect": {"functionPackages#count": 0}},
-  {"op": "list_sol_network_packages", "args": {}, "expect": {"networkPackages#count": 0}}
+  {"op": "list_sol_network_packages", "args": {}, "expect": {"networkPackages#count": 0}},
+  {"op": "list_sol_network_instances", "args": {}, "expect": {"networkInstances#count": 0}}
  ],
  "after_restart": [
-  {"op": "get_sol_function_package", "args": {"vnfPkgId": "${fp}"}, "expect": {"tags": {"k": "v"}}},
-  {"op": "get_sol_network_package", "args": {"nsdInfoId": "${np}"}, "expect": {"nsdUsageState": "NOT_IN_USE"}}
+  {"op": "get_sol_function_package", "args": {"vnfPkgId": "${fp}"}, "expect": {"tags": {"k": "v"}, "onboardingState": "ONBOARDED"}},
+  {"op": "get_sol_network_package_descriptor", "args": {"nsdInfoId": "${np}"}, "expect_saved_bytes": {"nsd": "nsd_bytes"}},
+  {"op": "get_sol_network_instance", "args": {"nsInstanceId": "${ni}"}, "expect": {"nsState": "NOT_INSTANTIATED", "tags": {"team": "a"}}}
  ],
  "cleanup": [
-  {"op": "delete_sol_function_package", "args": {"vnfPkgId": "${fp}"}},
+  {"op": "update_sol_network_package", "args": {"nsdInfoId": "${np}", "nsdOperationalState": "DISABLED"}},
+  {"op": "delete_sol_network_package", "args": {"nsdInfoId": "${np}"}, "error": "ValidationException", "status": 400},
+  {"op": "delete_sol_network_instance", "args": {"nsInstanceId": "${ni}"}},
+  {"op": "get_sol_network_package", "args": {"nsdInfoId": "${np}"}, "expect": {"nsdUsageState": "NOT_IN_USE"}},
   {"op": "delete_sol_network_package", "args": {"nsdInfoId": "${np}"}},
+  {"op": "update_sol_function_package", "args": {"vnfPkgId": "${fp}", "operationalState": "DISABLED"}},
+  {"op": "get_sol_function_package", "args": {"vnfPkgId": "${fp}"}, "expect": {"usageState": "NOT_IN_USE"}},
+  {"op": "delete_sol_function_package", "args": {"vnfPkgId": "${fp}"}},
   {"op": "list_sol_function_packages", "args": {}, "expect": {"functionPackages#count": 0}},
-  {"op": "list_sol_network_packages", "args": {}, "expect": {"networkPackages#count": 0}}
+  {"op": "list_sol_network_packages", "args": {}, "expect": {"networkPackages#count": 0}},
+  {"op": "list_sol_network_instances", "args": {}, "expect": {"networkInstances#count": 0}}
  ]
 }

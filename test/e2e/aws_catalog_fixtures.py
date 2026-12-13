@@ -144,6 +144,10 @@ def run_steps(team, fixture, steps, saved, called, token=None):
         for path, text in step.get('expect_utf8_bytes', {}).items():
             streamed = lookup(response, path)
             assert (streamed.read() if hasattr(streamed, 'read') else streamed) == text.encode('utf-8'), (step['op'], path)
+        # Binary payloads built at run time are compared with the saved bytes.
+        for path, name in step.get('expect_saved_bytes', {}).items():
+            streamed = lookup(response, path)
+            assert (streamed.read() if hasattr(streamed, 'read') else streamed) == saved[name], (step['op'], path)
 
 
 def main(selected=None):
@@ -246,6 +250,10 @@ def run_group(fixtures, owner_flags=()):
                     saved.update(fixture_values())
                 if model == 'acm':
                     from acm_certificates import fixture_values
+                    saved.update(fixture_values())
+                if model == 'tnb':
+                    # CSAR archives built per run; see tnb_packages.py.
+                    from tnb_packages import fixture_values
                     saved.update(fixture_values())
                 if model == 'managedblockchain':
                     # Generated per run so no literal password sits in the fixture.
