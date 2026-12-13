@@ -718,9 +718,64 @@ func TestAuroraSQLParserRules(t *testing.T) {
 	for _, text := range []string{"select * from t where a = 1 or", "insert into t values ()", "select * from t limit", "update t set", "create table t ()",
 		"create table t (a varchar)", "create table t (a varchar(x))", "drop t", "select * from t;;", "select * from t where a is 1", "select * from t where a = -",
 		"select * from t where a = :", "select * from t order a", "create table t (a int primary)", "create table t (a int not)", "insert t values (1)",
-		"select * t", "delete t", "update t a = 1", "select * from t where a = 1 and"} {
+		"select * t", "delete t", "update t a = 1", "select * from t where a = 1 and",
+		"create t", "create table (", "create table t (a int", "create table t a int)", "create table t (a varchar(5", "drop table if t", "drop table",
+		"insert into", "insert into t (a", "insert into t (a) (1)", "insert into t values 1", "insert into t values (1", "insert into t (select) values (1)",
+		"select from t", "select a from", "select a, from t", "select * from 'x'", "select * from t where a", "select * from t order by",
+		"update", "update t set a", "update t set a = ", "update t set a = 1 where", "update t set a = 1 where b", "delete from", "delete from t where",
+		"select * from t where and"} {
 		if _, err := parseSQL(text); err == nil {
 			t.Fatalf("%q parsed", text)
 		}
+	}
+}
+
+func TestAuroraSQLOrderingLimitsAndKeyUpdates(t *testing.T) {
+	h, _ := auroraHarness(t)
+	h.query("CreateDBCluster", "DBClusterIdentifier", "my", "Engine", "aurora-mysql", "MasterUsername", "admin", "EnableHttpEndpoint", "true").result(t, "CreateDBCluster")
+	h.query("CreateDBInstance", "DBInstanceIdentifier", "my-1", "DBClusterIdentifier", "my", "Engine", "aurora-mysql", "DBInstanceClass", "db.r6g.large").result(t, "CreateDBInstance")
+	h.now = h.now.Add(auroraTransition)
+	expect(t, h.sql("my", "CREATE TABLE t (id INT PRIMARY KEY, n INT, b BOOL)"), 200, "")
+	expect(t, h.sql("my", "INSERT INTO t (id, n, b) VALUES (1, 5, true), (2, NULL, false), (3, -1, NULL)"), 200, "")
+	if r := h.sql("my", "SELECT id FROM t ORDER BY n"); fmt.Sprint(r.body["records"]) != "[[map[longValue:2]] [map[longValue:3]] [map[longValue:1]]]" {
+		t.Fatalf("MySQL orders NULL first ascending: %s", r.raw)
+	}
+	if r := h.sql("my", "SELECT id FROM t ORDER BY n DESC"); fmt.Sprint(r.body["records"]) != "[[map[longValue:1]] [map[longValue:3]] [map[longValue:2]]]" {
+		t.Fatalf("and last descending: %s", r.raw)
+	}
+	if r := h.sql("my", "SELECT id FROM t ORDER BY b, id DESC LIMIT 2"); fmt.Sprint(r.body["records"]) != "[[map[longValue:3]] [map[longValue:2]]]" {
+		t.Fatalf("limit and boolean order: %s", r.raw)
+	}
+	if r := h.sql("my", "SELECT id FROM t LIMIT 0"); fmt.Sprint(r.body["records"]) != "[]" {
+		t.Fatalf("limit 0: %s", r.raw)
+	}
+	if r := h.sql("my", "SELECT id FROM t WHERE n IS NOT NULL AND b <> false"); fmt.Sprint(r.body["records"]) != "[[map[longValue:1]]]" {
+		t.Fatalf("is not null: %s", r.raw)
+	}
+	expect(t, h.sql("my", "UPDATE t SET id = 1 WHERE id = 2"), 400, "DatabaseErrorException")
+	expect(t, h.sql("my", "UPDATE t SET id = 4 WHERE id = 2"), 200, "")
+	if r := h.sql("my", "SELECT id FROM t ORDER BY id"); fmt.Sprint(r.body["records"]) != "[[map[longValue:1]] [map[longValue:3]] [map[longValue:4]]]" {
+		t.Fatalf("a refused key update changed nothing: %s", r.raw)
+	}
+}
+
+func TestAuroraRefusesMalformedRequestMembers(t *testing.T) {
+	h, _ := auroraHarness(t)
+	h.auroraReady("db")
+	h.query("CreateDBCluster", "DBClusterIdentifier", "plain", "Engine", "mysql").result(t, "CreateDBCluster")
+	// Instances of other engines may still name missing or non-Aurora clusters.
+	h.query("CreateDBInstance", "DBInstanceIdentifier", "m1", "Engine", "mysql", "DBInstanceClass", "db.r6g.large", "DBClusterIdentifier", "nowhere").result(t, "CreateDBInstance")
+	h.query("CreateDBInstance", "DBInstanceIdentifier", "m2", "Engine", "mysql", "DBInstanceClass", "db.r6g.large", "DBClusterIdentifier", "plain").result(t, "CreateDBInstance")
+	expectQuery(t, h.query("DescribeDBClusterSnapshots", "SnapshotType", "daily"), 400, "InvalidParameterValue")
+	expectQuery(t, h.query("DescribeDBClusterSnapshots", "MaxRecords", "19"), 400, "InvalidParameterValue")
+	pairs := []string{"DBClusterSnapshotIdentifier", "many", "DBClusterIdentifier", "db"}
+	for i := 1; i <= maxTagsPerResource+1; i++ {
+		pairs = append(pairs, fmt.Sprintf("Tags.Tag.%d.Key", i), fmt.Sprintf("k%d", i), fmt.Sprintf("Tags.Tag.%d.Value", i), "v")
+	}
+	expectQuery(t, h.query("CreateDBClusterSnapshot", pairs...), 400, "InvalidParameterValue")
+	expect(t, h.sql("db", "SELECT * FROM t WHERE a = :x", "parameters", []any{map[string]any{"name": "x", "value": map[string]any{"longValue": 1, "stringValue": "1"}}}), 400, "BadRequestException")
+	var n int
+	if err := h.db.QueryRow("SELECT count(*) FROM aws_catalog_resources WHERE kind='dbClusterSnapshot'").Scan(&n); err != nil || n != 0 {
+		t.Fatalf("refused snapshot stored: %d %v", n, err)
 	}
 }
