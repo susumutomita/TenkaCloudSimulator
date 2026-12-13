@@ -1,0 +1,38 @@
+{
+ "client": "chime-sdk-messaging",
+ "denied": "ForbiddenException",
+ "denied_status": 403,
+ "steps": [
+  {"op": "list_channels", "args": {"AppInstanceArn": "arn:aws:chime:us-east-1:000000000000:app-instance/fixture-none", "ChimeBearer": "arn:aws:chime:us-east-1:000000000000:app-instance/fixture-none/user/nobody"}, "error": "ForbiddenException", "status": 403},
+  {"client": "chime-sdk-identity", "op": "create_app_instance", "args": {"Name": "fixture-messaging", "ClientRequestToken": "fixture-msg-app"}, "save": {"app": "AppInstanceArn"}},
+  {"client": "chime-sdk-identity", "op": "create_app_instance_user", "args": {"AppInstanceArn": "${app}", "AppInstanceUserId": "mod", "Name": "Moderator", "ClientRequestToken": "fixture-msg-mod"}, "save": {"mod": "AppInstanceUserArn"}},
+  {"client": "chime-sdk-identity", "op": "create_app_instance_user", "args": {"AppInstanceArn": "${app}", "AppInstanceUserId": "member", "Name": "Member", "ClientRequestToken": "fixture-msg-member"}, "save": {"member": "AppInstanceUserArn"}},
+  {"client": "chime-sdk-identity", "op": "create_app_instance_user", "args": {"AppInstanceArn": "${app}", "AppInstanceUserId": "guest", "Name": "Guest", "ClientRequestToken": "fixture-msg-guest"}, "save": {"guest": "AppInstanceUserArn"}},
+  {"op": "create_channel", "args": {"AppInstanceArn": "${app}", "Name": "fixture-room", "Mode": "RESTRICTED", "Privacy": "PUBLIC", "ClientRequestToken": "fixture-room", "ChannelId": "room", "MemberArns": ["${member}"], "ChimeBearer": "${mod}"}, "save": {"channel": "ChannelArn"}},
+  {"op": "describe_channel", "args": {"ChannelArn": "${channel}", "ChimeBearer": "${guest}"}, "expect": {"Channel.Name": "fixture-room", "Channel.Mode": "RESTRICTED", "Channel.CreatedBy.Name": "Moderator"}},
+  {"op": "list_channels", "args": {"AppInstanceArn": "${app}", "ChimeBearer": "${guest}"}, "expect": {"Channels#count": 1, "Channels[0].ChannelArn": "${channel}"}},
+  {"op": "list_channels", "args": {"AppInstanceArn": "${app}", "Privacy": "PRIVATE", "ChimeBearer": "${mod}"}, "error": "ForbiddenException", "status": 403},
+  {"op": "create_channel_membership", "args": {"ChannelArn": "${channel}", "MemberArn": "${guest}", "Type": "DEFAULT", "ChimeBearer": "${member}"}, "error": "ForbiddenException", "status": 403},
+  {"op": "create_channel_membership", "args": {"ChannelArn": "${channel}", "MemberArn": "${guest}", "Type": "DEFAULT", "ChimeBearer": "${mod}"}, "expect": {"Member.Arn": "${guest}", "Member.Name": "Guest"}},
+  {"op": "create_channel_membership", "args": {"ChannelArn": "${channel}", "MemberArn": "${guest}", "Type": "DEFAULT", "ChimeBearer": "${mod}"}, "error": "ConflictException", "status": 409},
+  {"op": "describe_channel_membership", "args": {"ChannelArn": "${channel}", "MemberArn": "${guest}", "ChimeBearer": "${member}"}, "expect": {"ChannelMembership.InvitedBy.Arn": "${mod}", "ChannelMembership.Type": "DEFAULT"}},
+  {"op": "list_channel_memberships", "args": {"ChannelArn": "${channel}", "ChimeBearer": "${guest}"}, "expect": {"ChannelMemberships#count": 2}},
+  {"op": "delete_channel_membership", "args": {"ChannelArn": "${channel}", "MemberArn": "${guest}", "ChimeBearer": "${guest}"}},
+  {"op": "create_channel", "args": {"AppInstanceArn": "${app}", "Name": "scratch", "ClientRequestToken": "fixture-scratch", "ChimeBearer": "${member}"}, "save": {"scratch": "ChannelArn"}},
+  {"op": "delete_channel", "args": {"ChannelArn": "${scratch}", "ChimeBearer": "${mod}"}, "error": "ForbiddenException", "status": 403},
+  {"op": "delete_channel", "args": {"ChannelArn": "${scratch}", "ChimeBearer": "${member}"}},
+  {"op": "send_channel_message", "args": {"ChannelArn": "${channel}", "Content": "hi", "Type": "STANDARD", "Persistence": "PERSISTENT", "ClientRequestToken": "fixture-msg-1", "ChimeBearer": "${member}"}, "error": "UnknownOperationException", "status": 501}
+ ],
+ "isolation": [
+  {"op": "list_channels", "args": {"AppInstanceArn": "arn:aws:chime:us-east-1:000000000000:app-instance/fixture-none", "ChimeBearer": "arn:aws:chime:us-east-1:000000000000:app-instance/fixture-none/user/nobody"}, "error": "ForbiddenException", "status": 403}
+ ],
+ "after_restart": [
+  {"op": "list_channel_memberships", "args": {"ChannelArn": "${channel}", "ChimeBearer": "${mod}"}, "expect": {"ChannelMemberships#count": 1, "ChannelMemberships[0].Member.Arn": "${member}"}}
+ ],
+ "cleanup": [
+  {"op": "delete_channel", "args": {"ChannelArn": "${channel}", "ChimeBearer": "${mod}"}},
+  {"op": "describe_channel", "args": {"ChannelArn": "${channel}", "ChimeBearer": "${mod}"}, "error": "BadRequestException", "status": 400},
+  {"client": "chime-sdk-identity", "op": "delete_app_instance", "args": {"AppInstanceArn": "${app}"}},
+  {"client": "chime-sdk-identity", "op": "list_app_instance_users", "args": {"AppInstanceArn": "${app}"}, "error": "BadRequestException", "status": 400}
+ ]
+}

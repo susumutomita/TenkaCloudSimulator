@@ -5,6 +5,11 @@
   {"op": "describe_app_instance", "args": {"AppInstanceArn": "${app}"}, "expect": {"AppInstance.Name": "fixture-app", "AppInstance.Metadata": "fixture"}},
   {"op": "update_app_instance", "args": {"AppInstanceArn": "${app}", "Name": "fixture-app-2", "Metadata": "updated"}},
   {"op": "list_app_instances", "args": {}, "expect": {"AppInstances#count": 1, "AppInstances[0].Name": "fixture-app-2"}},
+  {"op": "create_app_instance_user", "args": {"AppInstanceArn": "${app}", "AppInstanceUserId": "fixture-user", "Name": "Fixture user", "Metadata": "m", "ClientRequestToken": "fixture-user-1"}, "save": {"user": "AppInstanceUserArn"}},
+  {"op": "create_app_instance_user", "args": {"AppInstanceArn": "${app}", "AppInstanceUserId": "fixture-user", "Name": "Other", "ClientRequestToken": "fixture-user-2"}, "error": "ConflictException", "status": 409},
+  {"op": "create_app_instance_user", "args": {"AppInstanceArn": "${app}", "AppInstanceUserId": "expiring", "Name": "x", "ClientRequestToken": "fixture-user-3", "ExpirationSettings": {"ExpirationDays": 1, "ExpirationCriterion": "CREATED_TIMESTAMP"}}, "error": "BadRequestException"},
+  {"op": "describe_app_instance_user", "args": {"AppInstanceUserArn": "${user}"}, "expect": {"AppInstanceUser.Name": "Fixture user", "AppInstanceUser.Metadata": "m"}},
+  {"op": "list_app_instance_users", "args": {"AppInstanceArn": "${app}"}, "expect": {"AppInstanceUsers#count": 1}},
   {"op": "create_app_instance", "args": {"Name": "fixture-tagged", "ClientRequestToken": "fixture-token-2", "Tags": [{"Key": "k", "Value": "v"}]}, "error": "BadRequestException"},
   {"op": "describe_app_instance", "args": {"AppInstanceArn": "arn:aws:chime:us-east-1:000000000000:app-instance/missing"}, "error": "BadRequestException", "status": 400}
  ],
@@ -12,10 +17,13 @@
   {"op": "list_app_instances", "args": {}, "expect": {"AppInstances#count": 0}}
  ],
  "after_restart": [
-  {"op": "describe_app_instance", "args": {"AppInstanceArn": "${app}"}, "expect": {"AppInstance.Metadata": "updated"}}
+  {"op": "describe_app_instance", "args": {"AppInstanceArn": "${app}"}, "expect": {"AppInstance.Metadata": "updated"}},
+  {"op": "describe_app_instance_user", "args": {"AppInstanceUserArn": "${user}"}, "expect": {"AppInstanceUser.Name": "Fixture user"}}
  ],
  "cleanup": [
+  {"op": "delete_app_instance_user", "args": {"AppInstanceUserArn": "${user}"}},
+  {"op": "describe_app_instance_user", "args": {"AppInstanceUserArn": "${user}"}, "error": "BadRequestException", "status": 400},
   {"op": "delete_app_instance", "args": {"AppInstanceArn": "${app}"}},
-  {"op": "list_app_instances", "args": {}, "expect": {"AppInstances#count": 0}}
+  {"op": "describe_app_instance", "args": {"AppInstanceArn": "${app}"}, "error": "BadRequestException", "status": 400}
  ]
 }

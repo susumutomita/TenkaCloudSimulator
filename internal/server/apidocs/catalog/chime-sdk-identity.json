@@ -57,6 +57,86 @@
     },
     "type": "object"
    },
+   "AppInstanceUser": {
+    "additionalProperties": false,
+    "properties": {
+     "AppInstanceUserArn": {
+      "maxLength": 1600,
+      "minLength": 5,
+      "type": "string"
+     },
+     "CreatedTimestamp": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "ExpirationSettings": {
+      "$ref": "#/components/schemas/ExpirationSettings"
+     },
+     "LastUpdatedTimestamp": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "Metadata": {
+      "maxLength": 1024,
+      "minLength": 0,
+      "type": "string"
+     },
+     "Name": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "AppInstanceUserSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "AppInstanceUserArn": {
+      "maxLength": 1600,
+      "minLength": 5,
+      "type": "string"
+     },
+     "Metadata": {
+      "maxLength": 1024,
+      "minLength": 0,
+      "type": "string"
+     },
+     "Name": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ExpirationSettings": {
+    "additionalProperties": false,
+    "properties": {
+     "ExpirationCriterion": {
+      "enum": [
+       "CREATED_TIMESTAMP"
+      ],
+      "type": "string"
+     },
+     "ExpirationDays": {
+      "maximum": 5475,
+      "minimum": 1,
+      "type": "integer"
+     }
+    },
+    "required": [
+     "ExpirationDays",
+     "ExpirationCriterion"
+    ],
+    "type": "object"
+   },
    "Tag": {
     "additionalProperties": false,
     "properties": {
@@ -80,12 +160,307 @@
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official Amazon Chime SDK Identity API (2021-04-20). Every other official operation returns HTTP 501 UnknownOperationException. App instances are stored records: no messaging identity can sign in and no channel, message or push endpoint exists. Admins, bots, users and their endpoints, retention settings and expiration settings return UnknownOperationException with HTTP 501, because each is keyed by an app instance ARN that the stored model cannot attach a child to. The tag operations are not bound here: all Amazon Chime SDK models share the same tag routes and the engine serves them from the voice model only (see the chime-sdk-voice bounds), so CreateAppInstance refuses Tags. At most 25 app instances per Region exist as a simulator limit, and the ARN form app-instance/id is inferred.",
+  "description": "Bounded simulator subset of the official Amazon Chime SDK Identity API (2021-04-20). Every other official operation returns HTTP 501 UnknownOperationException. App instances are stored records and AppInstanceUsers are records of their own table that belong to one app instance: no identity can sign in, and no push endpoint exists. An AppInstanceUser serves as the x-amz-chime-bearer of the chime-sdk-messaging channel operations. DeleteAppInstance removes its users, and through them their channel memberships, together with its channels. UpdateAppInstanceUser, admins, bots, user endpoints, retention settings and expiration settings return UnknownOperationException with HTTP 501. CreateAppInstanceUser refuses Tags and ExpirationSettings (nothing deletes a user on a schedule) and Metadata over 1024 UTF-8 bytes with BadRequestException; a user ID already taken in the app instance answers ConflictException unless the request repeats the one that created it, which returns the same ARN. A missing or other-Region app instance or user answers BadRequestException, the modeled validation error of these operations. At most 100,000 users per app instance exist (the documented quota, ResourceLimitExceededException). ListAppInstanceUsers pages by creation order with a default page of 50 (a simulator choice inside the documented 1 to 50 range). CreateAppInstanceUser is authorized on *, the other user operations on the user ARN and ListAppInstanceUsers on app-instance/id/user/*. The tag operations are not bound here: all Amazon Chime SDK models share the same tag routes and the engine serves them from the voice model only (see the chime-sdk-voice bounds), so CreateAppInstance refuses Tags. At most 25 app instances per Region exist as a simulator limit, and the ARN form app-instance/id is inferred.",
   "title": "Amazon Chime SDK Identity (simulator catalog)",
   "version": "2021-04-20"
  },
  "openapi": "3.1.0",
  "paths": {
+  "/app-instance-users": {
+   "get": {
+    "operationId": "chime-sdk-identityListAppInstanceUsers",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "chime"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "app-instance-arn",
+      "schema": {
+       "maxLength": 1600,
+       "minLength": 5,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "max-results",
+      "schema": {
+       "maximum": 50,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "next-token",
+      "schema": {
+       "maxLength": 2048,
+       "minLength": 0,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "AppInstanceArn": {
+           "maxLength": 1600,
+           "minLength": 5,
+           "type": "string"
+          },
+          "AppInstanceUsers": {
+           "items": {
+            "$ref": "#/components/schemas/AppInstanceUserSummary"
+           },
+           "type": "array"
+          },
+          "NextToken": {
+           "maxLength": 2048,
+           "minLength": 0,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListAppInstanceUsers",
+    "tags": [
+     "Amazon Chime SDK Identity"
+    ]
+   },
+   "post": {
+    "operationId": "chime-sdk-identityCreateAppInstanceUser",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "chime"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "AppInstanceArn": {
+          "maxLength": 1600,
+          "minLength": 5,
+          "type": "string"
+         },
+         "AppInstanceUserId": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+         },
+         "ClientRequestToken": {
+          "maxLength": 64,
+          "minLength": 2,
+          "type": "string"
+         },
+         "ExpirationSettings": {
+          "$ref": "#/components/schemas/ExpirationSettings"
+         },
+         "Metadata": {
+          "maxLength": 1024,
+          "minLength": 0,
+          "type": "string"
+         },
+         "Name": {
+          "maxLength": 100,
+          "minLength": 1,
+          "type": "string"
+         },
+         "Tags": {
+          "items": {
+           "$ref": "#/components/schemas/Tag"
+          },
+          "maxItems": 50,
+          "minItems": 1,
+          "type": "array"
+         }
+        },
+        "required": [
+         "AppInstanceArn",
+         "AppInstanceUserId",
+         "ClientRequestToken",
+         "Name"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "AppInstanceUserArn": {
+           "maxLength": 1600,
+           "minLength": 5,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "CreateAppInstanceUser",
+    "tags": [
+     "Amazon Chime SDK Identity"
+    ]
+   }
+  },
+  "/app-instance-users/{appInstanceUserArn}": {
+   "delete": {
+    "operationId": "chime-sdk-identityDeleteAppInstanceUser",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "chime"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "appInstanceUserArn",
+      "required": true,
+      "schema": {
+       "maxLength": 1600,
+       "minLength": 5,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DeleteAppInstanceUser",
+    "tags": [
+     "Amazon Chime SDK Identity"
+    ]
+   },
+   "get": {
+    "operationId": "chime-sdk-identityDescribeAppInstanceUser",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "chime"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "appInstanceUserArn",
+      "required": true,
+      "schema": {
+       "maxLength": 1600,
+       "minLength": 5,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "AppInstanceUser": {
+           "$ref": "#/components/schemas/AppInstanceUser"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DescribeAppInstanceUser",
+    "tags": [
+     "Amazon Chime SDK Identity"
+    ]
+   }
+  },
   "/app-instances": {
    "get": {
     "operationId": "chime-sdk-identityListAppInstances",
@@ -445,7 +820,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official Amazon Chime SDK Identity API (2021-04-20). Every other official operation returns HTTP 501 UnknownOperationException. App instances are stored records: no messaging identity can sign in and no channel, message or push endpoint exists. Admins, bots, users and their endpoints, retention settings and expiration settings return UnknownOperationException with HTTP 501, because each is keyed by an app instance ARN that the stored model cannot attach a child to. The tag operations are not bound here: all Amazon Chime SDK models share the same tag routes and the engine serves them from the voice model only (see the chime-sdk-voice bounds), so CreateAppInstance refuses Tags. At most 25 app instances per Region exist as a simulator limit, and the ARN form app-instance/id is inferred.",
+   "description": "Bounded simulator subset of the official Amazon Chime SDK Identity API (2021-04-20). Every other official operation returns HTTP 501 UnknownOperationException. App instances are stored records and AppInstanceUsers are records of their own table that belong to one app instance: no identity can sign in, and no push endpoint exists. An AppInstanceUser serves as the x-amz-chime-bearer of the chime-sdk-messaging channel operations. DeleteAppInstance removes its users, and through them their channel memberships, together with its channels. UpdateAppInstanceUser, admins, bots, user endpoints, retention settings and expiration settings return UnknownOperationException with HTTP 501. CreateAppInstanceUser refuses Tags and ExpirationSettings (nothing deletes a user on a schedule) and Metadata over 1024 UTF-8 bytes with BadRequestException; a user ID already taken in the app instance answers ConflictException unless the request repeats the one that created it, which returns the same ARN. A missing or other-Region app instance or user answers BadRequestException, the modeled validation error of these operations. At most 100,000 users per app instance exist (the documented quota, ResourceLimitExceededException). ListAppInstanceUsers pages by creation order with a default page of 50 (a simulator choice inside the documented 1 to 50 range). CreateAppInstanceUser is authorized on *, the other user operations on the user ARN and ListAppInstanceUsers on app-instance/id/user/*. The tag operations are not bound here: all Amazon Chime SDK models share the same tag routes and the engine serves them from the voice model only (see the chime-sdk-voice bounds), so CreateAppInstance refuses Tags. At most 25 app instances per Region exist as a simulator limit, and the ARN form app-instance/id is inferred.",
    "name": "Amazon Chime SDK Identity"
   }
  ],

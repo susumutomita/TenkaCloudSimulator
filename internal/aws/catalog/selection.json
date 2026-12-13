@@ -527,8 +527,12 @@
   ],
   "chime-sdk-identity": [
     "CreateAppInstance",
+    "CreateAppInstanceUser",
     "DeleteAppInstance",
+    "DeleteAppInstanceUser",
     "DescribeAppInstance",
+    "DescribeAppInstanceUser",
+    "ListAppInstanceUsers",
     "ListAppInstances",
     "UpdateAppInstance"
   ],
@@ -538,6 +542,29 @@
     "GetMediaInsightsPipelineConfiguration",
     "ListMediaInsightsPipelineConfigurations",
     "UpdateMediaInsightsPipelineConfiguration"
+  ],
+  "chime-sdk-meetings": [
+    "BatchCreateAttendee",
+    "BatchUpdateAttendeeCapabilitiesExcept",
+    "CreateAttendee",
+    "CreateMeeting",
+    "CreateMeetingWithAttendees",
+    "DeleteAttendee",
+    "DeleteMeeting",
+    "GetAttendee",
+    "GetMeeting",
+    "ListAttendees",
+    "UpdateAttendeeCapabilities"
+  ],
+  "chime-sdk-messaging": [
+    "CreateChannel",
+    "CreateChannelMembership",
+    "DeleteChannel",
+    "DeleteChannelMembership",
+    "DescribeChannel",
+    "DescribeChannelMembership",
+    "ListChannelMemberships",
+    "ListChannels"
   ],
   "chime-sdk-voice": [
     "CreateSipMediaApplication",

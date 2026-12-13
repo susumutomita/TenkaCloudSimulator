@@ -348,7 +348,7 @@ var chimeVoice = &Service{
 	Bounds: []string{
 		"Voice Connectors, Voice Connector groups and SIP media applications are stored records: no call is placed, received or routed, no SIP signaling or media exists, and no Lambda function is invoked. A Voice Connector reports no OutboundHostName. Phone numbers and orders, SIP rules (which name a claimed number or a host name), proxy sessions, the termination, origination, streaming, logging and emergency calling settings of a Voice Connector, voice profiles and domains, speaker search and voice tone tasks, and the global settings return UnknownOperationException with HTTP 501.",
 		"A Voice Connector defaults to AwsRegion us-east-1 and NetworkType IPV4_ONLY; the Voice Connector IDs named by a group (priority 1 to 99 as modeled) and the Lambda ARN of a SIP media application endpoint (exactly one, as modeled) are stored without being resolved. Counts per Region (50 Voice Connectors, 50 groups and 25 SIP media applications) are simulator limits, and the ID and ARN forms (vc/, vcg/ and sma/) are inferred.",
-		"All Amazon Chime SDK models sign as chime and share the POST /tags?operation=tag-resource, POST /tags?operation=untag-resource and GET /tags routes, which the engine cannot tell apart by model. Only this model binds the tag operations, so it applies to Voice Connectors and SIP media applications by ARN and must be registered before the other chime models; the identity and media pipelines models refuse Tags on creation, and the messaging model is not served.",
+		"All Amazon Chime SDK models sign as chime and share the POST /tags?operation=tag-resource, POST /tags?operation=untag-resource and GET /tags routes, which the engine cannot tell apart by model. Only this model binds the tag operations, so it applies to Voice Connectors and SIP media applications by ARN and must be registered before the other chime models; the identity, media pipelines, meetings and messaging models refuse Tags on creation, so a meeting, channel or app instance user carries no tag.",
 	},
 }
 
@@ -368,9 +368,14 @@ var chimeIdentity = &Service{
 		{Name: "UpdateAppInstance", Kind: Update, Resource: "appInstance", Lookup: "AppInstanceArn", Touch: []string{"LastUpdatedTimestamp"},
 			Fields: []string{"Name", "Metadata"}},
 		{Name: "DeleteAppInstance", Kind: Delete, Resource: "appInstance", Lookup: "AppInstanceArn"},
+		{Name: "CreateAppInstanceUser", Kind: Native, Handle: chimeIdentityUsers, Check: chimeUserCheck},
+		{Name: "DescribeAppInstanceUser", Kind: Native, Handle: chimeIdentityUsers},
+		{Name: "ListAppInstanceUsers", Kind: Native, Handle: chimeIdentityUsers},
+		{Name: "DeleteAppInstanceUser", Kind: Native, Handle: chimeIdentityUsers},
 	},
 	Bounds: []string{
-		"App instances are stored records: no messaging identity can sign in and no channel, message or push endpoint exists. Admins, bots, users and their endpoints, retention settings and expiration settings return UnknownOperationException with HTTP 501, because each is keyed by an app instance ARN that the stored model cannot attach a child to.",
+		"App instances are stored records and AppInstanceUsers are records of their own table that belong to one app instance: no identity can sign in, and no push endpoint exists. An AppInstanceUser serves as the x-amz-chime-bearer of the chime-sdk-messaging channel operations. DeleteAppInstance removes its users, and through them their channel memberships, together with its channels. UpdateAppInstanceUser, admins, bots, user endpoints, retention settings and expiration settings return UnknownOperationException with HTTP 501.",
+		"CreateAppInstanceUser refuses Tags and ExpirationSettings (nothing deletes a user on a schedule) and Metadata over 1024 UTF-8 bytes with BadRequestException; a user ID already taken in the app instance answers ConflictException unless the request repeats the one that created it, which returns the same ARN. A missing or other-Region app instance or user answers BadRequestException, the modeled validation error of these operations. At most 100,000 users per app instance exist (the documented quota, ResourceLimitExceededException). ListAppInstanceUsers pages by creation order with a default page of 50 (a simulator choice inside the documented 1 to 50 range). CreateAppInstanceUser is authorized on *, the other user operations on the user ARN and ListAppInstanceUsers on app-instance/id/user/*.",
 		"The tag operations are not bound here: all Amazon Chime SDK models share the same tag routes and the engine serves them from the voice model only (see the chime-sdk-voice bounds), so CreateAppInstance refuses Tags. At most 25 app instances per Region exist as a simulator limit, and the ARN form app-instance/id is inferred.",
 	},
 }
@@ -408,6 +413,53 @@ var chimeMediaPipelines = &Service{
 	Bounds: []string{
 		"Media insights pipeline configurations are stored records: no media is captured, concatenated, transcribed or analyzed, no pipeline runs, and no Kinesis Video Stream pool exists. Media pipelines of every kind, Kinesis Video Stream pools, speaker search and voice tone analysis tasks return UnknownOperationException with HTTP 501.",
 		"The elements (processors and sinks), the alert configuration and the access role ARN are stored without being evaluated or resolved. A configuration is identified by its unique name, its generated ID or its ARN (media-insights-pipeline-configuration/name, as inferred). The tag operations are not bound here: all Amazon Chime SDK models share the same tag routes and the engine serves them from the voice model only, so CreateMediaInsightsPipelineConfiguration refuses Tags. At most 25 configurations per Region exist as a simulator limit.",
+	},
+}
+
+// chimeMeetingsService serves Amazon Chime SDK meetings and attendees as
+// control-plane records. No media flows: see chime_meetings.go.
+var chimeMeetingsService = &Service{
+	Model: chimeMeetingsModel, Title: "Amazon Chime SDK Meetings", IAMPrefix: "chime", Issues: []int{90},
+	Ops: []Op{
+		{Name: "CreateMeeting", Kind: Native, Handle: chimeMeetings, Check: chimeMeetingCheck},
+		{Name: "CreateMeetingWithAttendees", Kind: Native, Handle: chimeMeetings, Check: chimeMeetingCheck},
+		{Name: "GetMeeting", Kind: Native, Handle: chimeMeetings},
+		{Name: "DeleteMeeting", Kind: Native, Handle: chimeMeetings},
+		{Name: "CreateAttendee", Kind: Native, Handle: chimeMeetings, Check: chimeAttendeeCheck},
+		{Name: "BatchCreateAttendee", Kind: Native, Handle: chimeMeetings, Check: chimeAttendeeCheck},
+		{Name: "GetAttendee", Kind: Native, Handle: chimeMeetings},
+		{Name: "ListAttendees", Kind: Native, Handle: chimeMeetings},
+		{Name: "DeleteAttendee", Kind: Native, Handle: chimeMeetings},
+		{Name: "UpdateAttendeeCapabilities", Kind: Native, Handle: chimeMeetings},
+		{Name: "BatchUpdateAttendeeCapabilitiesExcept", Kind: Native, Handle: chimeMeetings},
+	},
+	Bounds: []string{
+		"Meetings and attendees are control-plane records only: no media server, WebRTC session, audio, video, content share or transcription exists. A meeting carries no MediaPlacement, and the JoinToken each attendee receives (48 random bytes, base64url) is accepted by nothing. StartMeetingTranscription and StopMeetingTranscription return UnknownOperationException with HTTP 501. A meeting ends only through DeleteMeeting, which removes its attendees and their join tokens; the automatic end of an idle meeting was not found on an official page that could be read, and no attendee can ever connect, so the simulator ends none.",
+		"CreateMeeting and CreateMeetingWithAttendees refuse Tags (the shared Amazon Chime SDK tag routes are served by the voice model), NotificationsConfiguration (no event is delivered), PrimaryMeetingId (no replica media) and MediaPlacementNetworkType DualStack with BadRequestException. MediaRegion must be one of the 18 commercial values the CreateMeeting reference lists, and the control Region must have a meetings-chime endpoint on the endpoints page (eu-west-1 has none, so requests signed for it are refused). ExternalMeetingId and ExternalUserId follow the documented pattern and refuse the reserved aws: prefix; TenantIds follow the documented character class and may not repeat one character four times in a row.",
+		"At most 250 meetings exist per Region (the documented concurrent meeting limit) and a meeting holds at most MeetingFeatures Attendee MaxCount attendees, 250 by default or 25 when video is FHD or content is UHD, as documented; further creates answer LimitExceededException and a batch that would exceed the limit writes nothing, so Errors is always empty. ExternalUserId is the documented idempotency token, compared case-insensitively: a repeated ExternalUserId returns the existing attendee unchanged. A repeated ClientRequestToken within 24 hours returns the meeting it created when the parameters match and BadRequestException otherwise (a simulator choice).",
+		"Capabilities follow the documented corner cases: Video or Content must be None when the meeting's MaxResolution for it is None, and Content SendReceive or Receive needs Video SendReceive or Receive; a violation answers BadRequestException and changes nothing. An attendee created without Capabilities is returned without them: the documented defaults depend on cases the reference does not fully state, so none are invented. ListAttendees pages by creation order with a default page of 100 (a simulator choice inside the documented 1 to 100 range). An IAM denial answers the modeled ForbiddenException with HTTP 403; every action is evaluated on the meeting ARN arn:aws:chime:region:account:meeting/id, built from the requested ID before any read, except the creates, which the service authorization reference scopes to *.",
+	},
+}
+
+// chimeMessagingService serves Amazon Chime SDK messaging channels and
+// memberships: see chime_messaging.go. No message is stored or delivered.
+var chimeMessagingService = &Service{
+	Model: chimeMessagingModel, Title: "Amazon Chime SDK Messaging", IAMPrefix: "chime", Issues: []int{90},
+	Ops: []Op{
+		{Name: "CreateChannel", Kind: Native, Handle: chimeMessaging, Check: chimeChannelCheck},
+		{Name: "DescribeChannel", Kind: Native, Handle: chimeMessaging},
+		{Name: "ListChannels", Kind: Native, Handle: chimeMessaging},
+		{Name: "DeleteChannel", Kind: Native, Handle: chimeMessaging},
+		{Name: "CreateChannelMembership", Kind: Native, Handle: chimeMessaging, Check: chimeChannelCheck},
+		{Name: "DescribeChannelMembership", Kind: Native, Handle: chimeMessaging, Check: chimeChannelCheck},
+		{Name: "ListChannelMemberships", Kind: Native, Handle: chimeMessaging, Check: chimeChannelCheck},
+		{Name: "DeleteChannelMembership", Kind: Native, Handle: chimeMessaging, Check: chimeChannelCheck},
+	},
+	Bounds: []string{
+		"Channels and their memberships are records: no message is sent, stored or delivered, no websocket messaging session or push notification exists, and no channel flow runs. Messages, moderators, bans, channel flows, sub-channels, read markers, preferences, streaming configurations, UpdateChannel, expiration settings, SearchChannels and the per-user listings return UnknownOperationException with HTTP 501. The API answers only in us-east-1 and eu-central-1, the Regions with a messaging-chime endpoint on the endpoints page; requests signed for other Regions are refused.",
+		"Every operation needs an x-amz-chime-bearer that is an AppInstanceUser (stored by chime-sdk-identity) of the channel's app instance; bots are not served, and any other bearer answers ForbiddenException with HTTP 403 (which modeled error AWS uses for this was not found on a readable page). IAM is evaluated on the bearer ARN and, when the request names one, on the channel ARN, as the service authorization reference lists, before anything is read; an IAM denial answers ForbiddenException with HTTP 403.",
+		"CreateChannel refuses Tags, ElasticChannelConfiguration, ExpirationSettings and ModeratorArns, and every membership operation refuses SubChannelId, with BadRequestException. Mode defaults to UNRESTRICTED and Privacy to PUBLIC; MemberArns join as DEFAULT members invited by the bearer, a repeated ClientRequestToken with the same parameters within 24 hours returns the same channel, and a ChannelId already used in the app instance answers ConflictException. The bearer that creates a channel is its only moderator (a simulator choice: the rule was not found on a readable page, and moderator operations are not served). As the Mode documentation states, only moderators add members to a RESTRICTED channel and moderators or members to an UNRESTRICTED one; only moderators create HIDDEN memberships. Deleting a channel is left to its moderator, and removing a membership to the member itself or the moderator (simulator choices). Adding an existing member answers ConflictException (a simulator choice).",
+		"A PRIVATE channel, its memberships and its details are visible to its moderator and members only; ListChannels returns PUBLIC channels, and Privacy PRIVATE answers ForbiddenException because only an AppInstanceAdmin may list private channels and no admin is served. ListChannelMemberships returns DEFAULT members unless Type is HIDDEN. A channel holds at most 10,000 memberships (the documented quota, ResourceLimitExceededException); the documented 10,000,000 channels per app instance are not counted. Lists page by creation order with a default page of 50 (a simulator choice inside the documented 1 to 50 range). A missing channel answers BadRequestException where the operation models no NotFoundException, and NotFoundException where it does. DeleteChannel removes the channel and its memberships at once; DeleteAppInstanceUser removes the user's memberships, and a channel whose creator was deleted keeps CreatedBy without a name.",
 	},
 }
 
