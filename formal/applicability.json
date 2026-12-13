@@ -18,14 +18,14 @@
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "5e4242b60f2a6afad899fe89ad4b52da4b6089410fa8e8504f9bc33caee422dd",
+      "sha256": "7bff6e8468181ddff73b88273e8621d1a143284c958ceb76a230c5073d08035a",
       "disposition": "documentation",
       "reason": "#235: Regenerated catalog service table with the new MGN operations and bounds.",
       "models": []
     },
     {
       "path": "docs/aws-mgn.md",
-      "sha256": "0a95737915ee6d7ecd7b8aa6cf819064f1455f133866035ef96d587e5f7a739c",
+      "sha256": "3fd24f8fd7535a17cf6fc7ed34f51db906b5ca6c3d01c33d4062f6e029770f82",
       "disposition": "documentation",
       "reason": "#235: Documents the served operations, import rules, lifecycle, IAM, quotas, simulator choices and evidence.",
       "models": []
@@ -90,7 +90,7 @@
     },
     {
       "path": "internal/aws/catalog/mgn_import.go",
-      "sha256": "e3057cb33bb49003e6f3e7236273cca0fa73070a53cc4a84fb35e10058c4b0c8",
+      "sha256": "7b82e5507999ce93392b26d12de7a7b3fd9fa02d98841cdc8c7b9f9680ddbd5f",
       "disposition": "modeled",
       "reason": "#235: AWS Transform MGN inventory imports, source servers, configurations and associations, or their registration, wire reference, console or evidence; checked by MGNInventory for live application membership, the per-application quota, archive after disconnect, never launchable servers, unique user-provided IDs and refused rows that write nothing.",
       "models": [
@@ -112,7 +112,7 @@
     },
     {
       "path": "internal/aws/catalog/mgn_servers.go",
-      "sha256": "8c65fcc62648c605a2d698dcb551415a4e2edca1b9eac15f3831e7da0bbe3695",
+      "sha256": "bb3c3e8e6c7ef7ddb19a6ee6aa018265dd2b6bc4af586ad32a831bd81713e033",
       "disposition": "modeled",
       "reason": "#235: AWS Transform MGN inventory imports, source servers, configurations and associations, or their registration, wire reference, console or evidence; checked by MGNInventory for live application membership, the per-application quota, archive after disconnect, never launchable servers, unique user-provided IDs and refused rows that write nothing.",
       "models": [
@@ -134,7 +134,7 @@
     },
     {
       "path": "internal/aws/catalog/mgn_servers_test.go",
-      "sha256": "13ca6a46b83f34f7cf7314a72d1ca1153a1fbbd68aba8eb97b72af019ac1410c",
+      "sha256": "bbd2c1b6aa470d9c54690f75e5db5367648c21229ee7a2de699aa3c275eba46b",
       "disposition": "modeled",
       "reason": "#235: AWS Transform MGN inventory imports, source servers, configurations and associations, or their registration, wire reference, console or evidence; checked by MGNInventory for live application membership, the per-application quota, archive after disconnect, never launchable servers, unique user-provided IDs and refused rows that write nothing.",
       "models": [
@@ -2340,7 +2340,7 @@
     },
     {
       "path": "internal/aws/catalog/services_migration.go",
-      "sha256": "8aeda41fc53ef657d1bafa2cba10092fd5ece6e47ca616782739a0ad4553abd1",
+      "sha256": "87550c651f9febd340e81e0da019fa81f46cd2c76a18f99fe10968e576e24a57",
       "disposition": "modeled",
       "reason": "#235: AWS Transform MGN inventory imports, source servers, configurations and associations, or their registration, wire reference, console or evidence; checked by MGNInventory for live application membership, the per-application quota, archive after disconnect, never launchable servers, unique user-provided IDs and refused rows that write nothing.",
       "models": [
@@ -2711,14 +2711,14 @@
     },
     {
       "path": "internal/server/apidocs/catalog/mgn.json",
-      "sha256": "7830f7377cb22f409712ea54db506ec6ebf35c0172381f3c897c93941c49b42e",
+      "sha256": "8d2bce5765a530a9dfb0911fa0e56814ff769036c68b8795b1ef5be17560e3d3",
       "disposition": "presentation",
       "reason": "#235: Regenerated served API reference for MGN from its spec, bounds and official shapes, with the required routing header.",
       "models": []
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "303905b0a619a1cfd3c5db03255e5398fd4193b61c2f16f5b45f95dc3bef6769",
+      "sha256": "d7568741db57f08801f0f04ee555b68fe39bd5e85f0e770658ca3aa11900d31e",
       "disposition": "modeled",
       "reason": "#235: Shared file touched only to register the MGN operations, routing header or panel; bound to the models whose scope contains it.",
       "models": [
@@ -4295,7 +4295,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "6356b40ba0df1ba47fc1a6e7395d76a2d24935f824d516226765ef39e27bc714",
+      "sha256": "7ec564358db6170c664bab4519d737843347f6377a7ae52c5d04bd27d1d5ba8f",
       "disposition": "modeled",
       "reason": "#235: Shared file touched only to register the MGN operations, routing header or panel; bound to the models whose scope contains it.",
       "models": [
@@ -5085,7 +5085,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "af84f463d5df8f2e33e0b091bd6f4c301097015723f7f488f6f0182aa8f72a0d",
+      "sha256": "35df0d56cfe7217dc8a196ad05219bfa64626cc48f19072c0d7c0abf1491904c",
       "disposition": "modeled",
       "reason": "#235: Shared file touched only to register the MGN operations, routing header or panel; bound to the models whose scope contains it.",
       "models": [
@@ -6773,7 +6773,7 @@
     },
     {
       "path": "tools/console/src/mgn.mjs",
-      "sha256": "475230de2b8d9637e5781a848e14b1c3e2d8173db5306878814d6d4712179d3b",
+      "sha256": "28ab287a8d84eaf65c572ffaef3077308340900f73fa28dc93a416851396168b",
       "disposition": "modeled",
       "reason": "#235: AWS Transform MGN inventory imports, source servers, configurations and associations, or their registration, wire reference, console or evidence; checked by MGNInventory for live application membership, the per-application quota, archive after disconnect, never launchable servers, unique user-provided IDs and refused rows that write nothing.",
       "models": [
@@ -6795,7 +6795,7 @@
     },
     {
       "path": "tools/console/test/mgn.test.mjs",
-      "sha256": "a8b1bbc71ef2d0922ebe9b0f9ecc03443510d2c0705654df6045a31fa041e492",
+      "sha256": "fe64a127d60c7c5005c8e4944709f1f652be7201211528f0b9f4af869a921072",
       "disposition": "modeled",
       "reason": "#235: AWS Transform MGN inventory imports, source servers, configurations and associations, or their registration, wire reference, console or evidence; checked by MGNInventory for live application membership, the per-application quota, archive after disconnect, never launchable servers, unique user-provided IDs and refused rows that write nothing.",
       "models": [
