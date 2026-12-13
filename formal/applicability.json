@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "base_sha": "842c285ea1636dbb002e9f1f53f8410bd5214eca",
+  "base_sha": "a8ceed8b8cb6fd11d147b6843ee006b1db4d1bd2",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
@@ -11,7 +11,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "4687833866304686cd9ba41bf76dc8e1bdb3c64605b4d79999e02f33a0ba8588",
+      "sha256": "89e6e40bf54974837ddc4e574a7bb22b97c6a852c8b6e2ba0f04abeac0138082",
       "disposition": "documentation",
       "reason": "#151: One README line for GameLift builds, Anywhere fleets and computes, with the 501 game session boundary.",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "3bf9b88bec0f382153494f44986b7d5463e5247472e7d619e14ef8715da57825",
+      "sha256": "18cb483f7439d56686331748435a0e380d95dd9a64995a068358fddceb2dea5a",
       "disposition": "documentation",
       "reason": "#151: One Japanese paragraph describing the GameLift hosting subset and its limits.",
       "models": []
@@ -81,7 +81,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "a47fc48e57e36caa6bb77c6e8ea1de3f690d5c92a61330bbae3f75bfe0563881",
+      "sha256": "75cdb78ab61ec885ea9bb927e2294363738bf738328883a1f74e615d38727443",
       "disposition": "formal-infrastructure",
       "reason": "#151: Registers GameLiftAnywhereHosting with its properties, limits, source scope and twelve mutants; no other model changes.",
       "models": []
@@ -5461,14 +5461,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "10a9e45ddf4ab10e6bf5f71520ddf104caec9b6011c1d6753d57d974e0c22b06",
+      "sha256": "f8788726a1390c0359f7d8a987635e0b6628d950cf0f29fb592cee89b4d73219",
       "disposition": "formal-infrastructure",
       "reason": "#151: Requires the GameLiftAnywhereHosting invariants, mutants and source scope.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "1e60a8e8383894520220f14f12528f378905206c87cc18c651abb23895176eb0",
+      "sha256": "c4475af1b52707937db217f94b113fe911b5b86c073786fbe646ea3794aed247",
       "disposition": "formal-infrastructure",
       "reason": "#151: Adds GameLiftAnywhereHosting to the expected registry ids.",
       "models": []
