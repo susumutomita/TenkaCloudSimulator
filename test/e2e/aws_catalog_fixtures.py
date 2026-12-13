@@ -278,6 +278,10 @@ def run_group(fixtures, owner_flags=()):
                 if model == 'managedblockchain':
                     # Generated per run so no literal password sits in the fixture.
                     saved['admin_password'] = 'Aa1' + secrets.token_hex(6)
+                if model == 'medical-imaging':
+                    # Buckets, role and synthetic DICOM objects built per run.
+                    from healthimaging_import import fixture_values as imaging_values
+                    saved.update(imaging_values(a))
                 run_steps(a, fixture, fixture['steps'], saved, called)
                 if model == 'application-autoscaling':
                     observe_target_tracking(a, saved['table'], saved['table_id'], saved['metric_namespace'], saved['metric_name'])
