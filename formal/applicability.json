@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "base_sha": "842c285ea1636dbb002e9f1f53f8410bd5214eca",
+  "base_sha": "a8ceed8b8cb6fd11d147b6843ee006b1db4d1bd2",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
@@ -11,7 +11,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "861dd4578432f84beca740a33cdb30f5deebc2e5ccbb1cecc31bcb7792911393",
+      "sha256": "dd382fee2cfe33e2ed3863711f90b64bbe5621af8dba99ed67a70ca511788d86",
       "disposition": "documentation",
       "reason": "#86: One line on Amazon Connect flows and task contacts.",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "0fbd6c08e1927a1b7b213c9a9bbe17d8149dd52dd91a863d09b88ef9b1f9ec10",
+      "sha256": "882b777ffb14013ed97f55c96b52ff70f27de94d6c51d38cd2509a8a0700d375",
       "disposition": "documentation",
       "reason": "#86: One paragraph on Amazon Connect task contacts.",
       "models": []
@@ -83,7 +83,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "380baadab8a446b41b3ff69a271c7ee73bac7bae16a8bf82ddb69bc0b5d8f31f",
+      "sha256": "da6f3b8ddd3f18f65125e1211ca7d7652f34a4ab9076d4496a3505c66a04b459",
       "disposition": "formal-infrastructure",
       "reason": "#86: Registers ConnectTaskContacts with properties, limits, scope and mutants.",
       "models": []
@@ -5010,14 +5010,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "5c659bac5e1e95b7609ee429b7848a198ae9cb8c1eef59283bab622b9460c48d",
+      "sha256": "359373621409e99724183d1a54418b2c83fcacf0a930aa78a851b32efd2c3e83",
       "disposition": "formal-infrastructure",
       "reason": "#86: Registers the ConnectTaskContacts invariants, mutants and source scope in the gate.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "c9abcde8ece219cda65581522c3e5ece24f4a8d54266d0492e4952286ea431f2",
+      "sha256": "fb3e36a68cfec2e8e971e586e0d1b4ba25716d87b90274c5a1ce004ca4bb956b",
       "disposition": "formal-infrastructure",
       "reason": "#86: Adds ConnectTaskContacts to the expected registry ids.",
       "models": []
