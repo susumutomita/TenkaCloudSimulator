@@ -2030,7 +2030,7 @@
     },
     {
       "path": "internal/aws/catalog/codebuild_builds_test.go",
-      "sha256": "e82d59071b6d0e3c7e5bed3041eb6669b443a00f7befae22d197c82de3f9b465",
+      "sha256": "6927f9f3fc0c0d6ceb88859a41da08dd5a2654e2277c4d08fa4fea4a9ab70e85",
       "disposition": "modeled",
       "reason": "#136: Implements, tests or generates the CodeBuild build lifecycle checked by CodeBuildBuildLifecycle (project limit on clock-computed status, timeout, final statuses, stop, delete, build numbers, stop final after a backward clock step). Integration: TestCodeBuildStartRefusesControlsInTheProjectBuildspec requires StartBuild to refuse a project whose own buildspec holds a control character.",
       "models": [
