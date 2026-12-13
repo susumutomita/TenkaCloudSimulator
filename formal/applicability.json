@@ -2997,7 +2997,7 @@
     },
     {
       "path": "internal/aws/catalog/serverlessrepo_sharing_test.go",
-      "sha256": "0d59d6302e70cd05b680adba5df3a793f7f51c0ec73fcefc0c915765d933c84a",
+      "sha256": "40b75850b93285c4903ea9ee7d8140fe98f3bb3b3a635328a5ce1a0aaee8be8e",
       "disposition": "modeled",
       "reason": "#110: Tests nested applications and UnshareApplication: refusal frames, management account, no reshare, authorization, restart, earlier-release rows, faults and concurrency.",
       "models": [
