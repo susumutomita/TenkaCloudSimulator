@@ -994,14 +994,15 @@ func (q *request) cwanChangeSet() (map[string]any, error) {
 	if after > int64(len(changes)) {
 		return nil, cwanInvalid("The NextToken does not belong to this change set.")
 	}
-	start := int(after)
 	out := map[string]any{}
 	page := []any{}
-	for i := start; i < len(changes) && len(page) < limit; i++ {
-		page = append(page, changes[i])
+	for i, change := range changes {
+		if int64(i) >= after && len(page) < limit {
+			page = append(page, change)
+		}
 	}
-	if end := start + len(page); end < len(changes) {
-		out["NextToken"] = pageToken(q.op.Name, q.region, fmt.Sprintf("%s#%d", id, version), int64(end))
+	if end := after + int64(len(page)); end < int64(len(changes)) {
+		out["NextToken"] = pageToken(q.op.Name, q.region, fmt.Sprintf("%s#%d", id, version), end)
 	}
 	out["CoreNetworkChanges"] = page
 	return out, nil
