@@ -109,7 +109,9 @@ func (a *a2iHarness) start(name, flow, input string) reply {
 	return a.restIn("us-east-1", "POST", "/human-loops", map[string]any{"HumanLoopName": name, "FlowDefinitionArn": flow, "HumanLoopInput": map[string]any{"InputContent": input}})
 }
 
-func (a *a2iHarness) describe(name string) reply { return a.restIn("us-east-1", "GET", "/human-loops/"+name, nil) }
+func (a *a2iHarness) describe(name string) reply {
+	return a.restIn("us-east-1", "GET", "/human-loops/"+name, nil)
+}
 
 func (a *a2iHarness) list(query url.Values) reply {
 	return a.restIn("us-east-1", "GET", "/human-loops?"+query.Encode(), nil)
@@ -544,7 +546,9 @@ func TestA2IStorageFaultsAreReportedWithoutPartialState(t *testing.T) {
 			return a2iStatus(a.restIn("us-east-1", "DELETE", "/human-loops/loop-0", nil))
 		},
 		"describe": func(a *a2iHarness, flow string) error { return a2iStatus(a.describe("loop-1")) },
-		"list":     func(a *a2iHarness, flow string) error { return a2iStatus(a.list(url.Values{"FlowDefinitionArn": {flow}})) },
+		"list": func(a *a2iHarness, flow string) error {
+			return a2iStatus(a.list(url.Values{"FlowDefinitionArn": {flow}}))
+		},
 		"complete": func(a *a2iHarness, flow string) error {
 			_, err := a.engine.A2ICompleteHumanLoop(context.Background(), "us-east-1", "loop-1", []A2IAnswer{answer(`{}`)})
 			if errors.As(err, new(*A2IControlError)) {
