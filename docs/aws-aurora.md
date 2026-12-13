@@ -74,7 +74,7 @@ value:     integer | 'string' ('' escapes a quote) | TRUE | FALSE | NULL | :para
 | Row data per DB cluster | 8 MiB | Simulator choice |
 | Creating period of clusters, instances and snapshots | 3 seconds | Simulator choice |
 
-Simulator limits answer `DatabaseErrorException`. Data API request rates and concurrency quotas are not enforced.
+Simulator limits answer `DatabaseErrorException`. Data API request rates and concurrency quotas are not enforced. A statement reads and rewrites rows of its table inside one transaction on the team's single store connection, so it holds that connection for its duration: an INSERT took about 5 ms on an empty cluster and about 75 ms near the 8 MiB row-data limit in a review measurement. The limits above bound that cost.
 
 ## State, isolation and upgrades
 

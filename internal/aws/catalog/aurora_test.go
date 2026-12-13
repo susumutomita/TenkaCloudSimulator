@@ -779,3 +779,82 @@ func TestAuroraRefusesMalformedRequestMembers(t *testing.T) {
 		t.Fatalf("refused snapshot stored: %d %v", n, err)
 	}
 }
+
+func TestAuroraMySQLDataAPIVersionBoundary(t *testing.T) {
+	h, _ := auroraHarness(t)
+	expectQuery(t, h.query("CreateDBCluster", "DBClusterIdentifier", "old", "Engine", "aurora-mysql", "MasterUsername", "admin",
+		"EnableHttpEndpoint", "true", "EngineVersion", "8.0.mysql_aurora.3.06.1"), 400, "InvalidParameterValue")
+	created := h.query("CreateDBCluster", "DBClusterIdentifier", "low", "Engine", "aurora-mysql", "MasterUsername", "admin",
+		"EnableHttpEndpoint", "true", "EngineVersion", "8.0.mysql_aurora.3.07.0").result(t, "CreateDBCluster").get("DBCluster")
+	if nodeText(created, "HttpEndpointEnabled") != "true" || nodeText(created, "EngineVersion") != "8.0.mysql_aurora.3.07.0" {
+		t.Fatalf("3.07.0 is the lowest Data API version: %+v", created)
+	}
+	// ModifyDBCluster applies the same boundary to a stored version.
+	h.query("CreateDBCluster", "DBClusterIdentifier", "m306", "Engine", "aurora-mysql", "MasterUsername", "admin", "EngineVersion", "8.0.mysql_aurora.3.06.1").result(t, "CreateDBCluster")
+	h.query("CreateDBCluster", "DBClusterIdentifier", "m307", "Engine", "aurora-mysql", "MasterUsername", "admin", "EngineVersion", "8.0.mysql_aurora.3.07.0").result(t, "CreateDBCluster")
+	h.now = h.now.Add(auroraTransition)
+	expectQuery(t, h.query("ModifyDBCluster", "DBClusterIdentifier", "m306", "EnableHttpEndpoint", "true"), 400, "InvalidParameterValue")
+	if got := nodeText(h.query("ModifyDBCluster", "DBClusterIdentifier", "m307", "EnableHttpEndpoint", "true").result(t, "ModifyDBCluster").get("DBCluster"), "HttpEndpointEnabled"); got != "true" {
+		t.Fatalf("enable on 3.07.0: %q", got)
+	}
+	if nodeText(clusterNode(t, h, "m306"), "HttpEndpointEnabled") != "false" {
+		t.Fatal("a refused enable changed the cluster")
+	}
+}
+
+func TestAuroraModifyOfAConcurrentlyChangedRowNeverReadsTheNewRow(t *testing.T) {
+	h, _ := auroraHarness(t)
+	h.auroraReady("shop")
+	var swapped string
+	allow := h.engine.cfg.Authorize
+	h.engine.cfg.Authorize = func(ctx context.Context, principal, action, resource string) (string, error) {
+		if action == "rds:ModifyDBCluster" && swapped == "" {
+			// Another writer replaces the row after the request read it and
+			// before its transaction: its lifecycle time is unreadable, so a
+			// guard that evaluated the new row would answer HTTP 500.
+			if _, err := h.db.Exec(`UPDATE aws_catalog_resources SET document=json_set(document, '$.SimulatorAuroraSince', 'replaced'), generation=generation+1 WHERE name='shop' AND kind='dbCluster'`); err != nil {
+				return "", err
+			}
+			_ = h.db.QueryRow("SELECT document FROM aws_catalog_resources WHERE name='shop' AND kind='dbCluster'").Scan(&swapped)
+		}
+		return allow(ctx, principal, action, resource)
+	}
+	r := h.query("ModifyDBCluster", "DBClusterIdentifier", "shop", "BackupRetentionPeriod", "9")
+	if r.status != 400 || r.code() == "InternalFailure" {
+		t.Fatalf("a concurrent change must fail as a conflict, not %d %s: %s", r.status, r.code(), r.raw)
+	}
+	var after string
+	_ = h.db.QueryRow("SELECT document FROM aws_catalog_resources WHERE name='shop' AND kind='dbCluster'").Scan(&after)
+	if swapped == "" || after != swapped {
+		t.Fatal("the request overwrote the concurrently written row")
+	}
+}
+
+func TestAuroraHooksIgnoreOtherServices(t *testing.T) {
+	h, _ := auroraHarness(t)
+	q := &request{e: h.engine}
+	// A record of another service that happens to carry an Aurora engine
+	// member is not an Aurora cluster: no MasterUsername rule, no lifecycle.
+	r := row{Service: "neptune-graph", Kind: "dbCluster", Document: map[string]any{"Engine": "aurora-mysql"}}
+	if err := q.auroraCreating(nil, r); err != nil || auroraTracked(r.Document) {
+		t.Fatalf("other service: %v %v", err, r.Document)
+	}
+	if err := q.auroraUpdating(nil, row{Service: "neptune-graph", Document: map[string]any{auroraSince: "x"}}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAuroraDamagedClusterAndSnapshotRefuseWithoutChange(t *testing.T) {
+	h, _ := auroraHarness(t)
+	h.auroraReady("shop")
+	h.query("CreateDBClusterSnapshot", "DBClusterSnapshotIdentifier", "snap", "DBClusterIdentifier", "shop").result(t, "CreateDBClusterSnapshot")
+	if _, err := h.db.Exec(`UPDATE aws_catalog_resources SET document=json_set(document, '$.SimulatorAuroraSince', 'garbage') WHERE name IN ('shop', 'snap')`); err != nil {
+		t.Fatal(err)
+	}
+	expectQuery(t, h.query("CreateDBInstance", "DBInstanceIdentifier", "shop-2", "DBClusterIdentifier", "shop", "Engine", "aurora-postgresql", "DBInstanceClass", "db.r6g.large"), 500, "InternalFailure")
+	expectQuery(t, h.query("DeleteDBClusterSnapshot", "DBClusterSnapshotIdentifier", "snap"), 500, "InternalFailure")
+	var n int
+	if err := h.db.QueryRow("SELECT count(*) FROM aws_catalog_resources WHERE name IN ('shop-2') OR (name='snap' AND document LIKE '%garbage%')").Scan(&n); err != nil || n != 1 {
+		t.Fatalf("a damaged record changed or an instance joined it: %d %v", n, err)
+	}
+}
