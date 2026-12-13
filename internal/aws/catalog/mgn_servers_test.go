@@ -886,3 +886,154 @@ func TestMGNReviewRegressions(t *testing.T) {
 	other := str(l.call("CreateApplication", map[string]any{"name": "other"}).body["applicationID"])
 	expect(t, l.call("AssociateApplications", map[string]any{"waveID": wave, "applicationIDs": []any{other}}), 409, "ConflictException")
 }
+
+func TestMGNImportRestoreContainerNames(t *testing.T) {
+	l, _, app := mgnImported(t)
+	wave := str(l.call("CreateWave", map[string]any{"name": "first"}).body["waveID"])
+	expect(t, l.call("UpdateApplication", map[string]any{"applicationID": app, "name": "new-shop"}), 200, "")
+	expect(t, l.call("UpdateWave", map[string]any{"waveID": wave, "name": "second"}), 200, "")
+	l.put("restore.csv", "mgn:app:id,mgn:app:name,mgn:wave:id,mgn:wave:name\n"+
+		app+",shop,"+wave+",first\n"+app+",conflict,,\n,,"+wave+",conflict\n")
+	r := l.importFile("restore.csv")
+	expect(t, r, 202, "")
+	task := r.body["importTask"].(map[string]any)
+	errs := l.call("ListImportErrors", map[string]any{"importID": task["importID"]}).body["items"].([]any)
+	if task["status"] != "SUCCEEDED" || len(errs) != 2 {
+		t.Fatalf("restore names %v errors %v", task, errs)
+	}
+	for i, want := range []struct{ kind, id string }{{"applicationID", app}, {"waveID", wave}} {
+		data := errs[i].(map[string]any)["errorData"].(map[string]any)
+		if data[want.kind] != want.id || mgnNumber(data["rowNumber"]) != int64(i+3) {
+			t.Fatalf("lost resolved %s on conflict: %v", want.kind, data)
+		}
+	}
+	for op, name := range map[string]string{"ListApplications": "shop", "ListWaves": "first"} {
+		items := l.call(op, map[string]any{}).body["items"].([]any)
+		if len(items) != 1 || items[0].(map[string]any)["name"] != name {
+			t.Fatalf("%s after restore: %v", op, items)
+		}
+	}
+}
+
+func TestMGNImportErrorBudget(t *testing.T) {
+	l := newMGNLab(t)
+	// Repeated conflicts include the tag key in each diagnostic. JSON escapes
+	// the ampersands, making the errors larger than one catalog document.
+	key := strings.Repeat("界&", 60)
+	l.put("errors.csv", "mgn:server:user-provided-id,mgn:app:name,mgn:wave:name,mgn:server:tag:"+key+"\n"+
+		"web,shop,wave,first\n"+strings.Repeat("web,shop,wave,conflict\n", mgnImportErrors+1))
+	r := l.importFile("errors.csv")
+	expect(t, r, 202, "")
+	task := r.body["importTask"].(map[string]any)
+	servers := l.servers(map[string]any{})
+	if task["status"] != "SUCCEEDED" || len(servers) != 1 || servers[0]["tags"].(map[string]any)[key] != "first" {
+		t.Fatalf("first row lost: %v %v", task, servers)
+	}
+	list := l.call("ListImportErrors", map[string]any{"importID": task["importID"]})
+	expect(t, list, 200, "")
+	errs := list.body["items"].([]any)
+	if len(errs) != mgnImportErrors {
+		t.Fatalf("kept %d errors", len(errs))
+	}
+	for i, item := range errs {
+		data := item.(map[string]any)["errorData"].(map[string]any)
+		if mgnNumber(data["rowNumber"]) != int64(i+3) || data["sourceServerID"] != servers[0]["sourceServerID"] ||
+			data["applicationID"] != servers[0]["applicationID"] || data["waveID"] == nil || !strings.HasSuffix(str(data["rawError"]), "...") {
+			t.Fatalf("error %d: %v", i, data)
+		}
+	}
+}
+
+func TestMGNReplicationEncryptionTransitions(t *testing.T) {
+	l, id, _ := mgnImported(t)
+	key := "arn:aws:kms:us-east-1:000000000000:key/k"
+	keyOnly := map[string]any{"sourceServerID": id, "ebsEncryptionKeyArn": key}
+	expect(t, l.call("UpdateReplicationConfiguration", keyOnly), 400, "ValidationException")
+	expect(t, l.call("UpdateReplicationConfiguration", map[string]any{"sourceServerID": id, "ebsEncryption": "CUSTOM", "ebsEncryptionKeyArn": key + "1"}), 200, "")
+	expect(t, l.call("UpdateReplicationConfiguration", keyOnly), 200, "")
+	header := "mgn:server:id,mgn:replication:ebs-encryption,mgn:replication:ebs-encryption-key-arn\n"
+	for _, tc := range []struct{ row, status, mode, storedKey string }{
+		{"DEFAULT," + key, "FAILED", "CUSTOM", key},
+		{"DEFAULT,", "SUCCEEDED", "DEFAULT", ""},
+		{"," + key, "FAILED", "DEFAULT", ""},
+	} {
+		l.put("encryption.csv", header+id+","+tc.row+"\n")
+		r := l.importFile("encryption.csv")
+		expect(t, r, 202, "")
+		got := l.call("GetReplicationConfiguration", map[string]any{"sourceServerID": id})
+		if r.body["importTask"].(map[string]any)["status"] != tc.status || got.body["ebsEncryption"] != tc.mode ||
+			str(got.body["ebsEncryptionKeyArn"]) != tc.storedKey {
+			t.Fatalf("row %s: %v %v", tc.row, r.body, got.body)
+		}
+	}
+	expect(t, l.call("UpdateReplicationConfiguration", keyOnly), 400, "ValidationException")
+}
+
+func TestMGNImportUnicodeFields(t *testing.T) {
+	l := newMGNLab(t)
+	id := "É" + strings.Repeat("界", 255)
+	desc := strings.Repeat("波", 600)
+	l.put("unicode.csv", "mgn:app:name,mgn:app:description,mgn:wave:name,mgn:wave:description,mgn:server:user-provided-id,mgn:server:fqdn-for-action-framework,mgn:launch:map-tag-value\n"+
+		strings.Join([]string{"app", desc, "wave", desc, id, id, id}, ",")+"\n")
+	r := l.importFile("unicode.csv")
+	expect(t, r, 202, "")
+	if r.body["importTask"].(map[string]any)["status"] != "SUCCEEDED" {
+		t.Fatalf("valid Unicode row failed: %v", r.body)
+	}
+	server := l.serverID(id)
+	for _, op := range []string{"ListApplications", "ListWaves"} {
+		items := l.call(op, map[string]any{}).body["items"].([]any)
+		if len(items) != 1 || items[0].(map[string]any)["description"] != desc {
+			t.Fatalf("%s description did not round trip", op)
+		}
+	}
+	l.put("fold.csv", "mgn:server:user-provided-id,mgn:server:fqdn-for-action-framework\n"+strings.ToLower(id)+",updated.example\n")
+	expect(t, l.importFile("fold.csv"), 202, "")
+	got := l.servers(map[string]any{})
+	if len(got) != 1 || got[0]["sourceServerID"] != server || got[0]["fqdnForActionFramework"] != "updated.example" {
+		t.Fatalf("case-insensitive update did not reuse server: %v", got)
+	}
+	for _, tc := range []struct{ header, row string }{
+		{"mgn:app:name,mgn:app:description", "app," + desc + "波"},
+		{"mgn:wave:name,mgn:wave:description", "wave," + desc + "波"},
+		{"mgn:server:user-provided-id", id + "界"},
+		{"mgn:server:user-provided-id,mgn:server:fqdn-for-action-framework", id + "," + id + "界"},
+		{"mgn:server:user-provided-id,mgn:launch:map-tag-value", id + "," + id + "界"},
+	} {
+		l.put("oversize.csv", tc.header+"\n"+tc.row+"\n")
+		r := l.importFile("oversize.csv")
+		expect(t, r, 202, "")
+		if r.body["importTask"].(map[string]any)["status"] != "FAILED" || l.count("sourceServer") != 1 {
+			t.Fatalf("oversize %s: %v", tc.header, r.body)
+		}
+	}
+}
+
+func TestMGNImportNameAndTagBounds(t *testing.T) {
+	l := newMGNLab(t)
+	bound := strings.Repeat("界", 256)
+	long := bound + "界"
+	l.put("max.csv", "mgn:app:name,mgn:wave:name,mgn:server:user-provided-id,mgn:server:tag:"+bound+",mgn:replication:staging-area-tag:"+bound+"\n"+
+		strings.Join([]string{bound, bound, "web", bound, bound}, ",")+"\n")
+	r := l.importFile("max.csv")
+	expect(t, r, 202, "")
+	if r.body["importTask"].(map[string]any)["status"] != "SUCCEEDED" {
+		t.Fatalf("256 characters: %v", r.body)
+	}
+	const tagRow = "mgn:app:name,mgn:server:user-provided-id,"
+	for _, tc := range []struct{ header, row string }{
+		{"mgn:app:name", long},
+		{"mgn:wave:name", long},
+		{tagRow + "mgn:server:tag:" + long, "extra,extra,x"},
+		{tagRow + "mgn:server:tag:x", "extra,extra," + long},
+		{tagRow + "mgn:replication:staging-area-tag:" + long, "extra,extra,x"},
+		{tagRow + "mgn:replication:staging-area-tag:x", "extra,extra," + long},
+	} {
+		l.put("large.csv", tc.header+"\n"+tc.row+"\n")
+		r := l.importFile("large.csv")
+		expect(t, r, 202, "")
+		if r.body["importTask"].(map[string]any)["status"] != "FAILED" || l.count("application") != 1 || l.count("wave") != 1 || l.count("sourceServer") != 1 {
+			t.Fatalf("257 characters in %s: %v", tc.header, r.body)
+		}
+	}
+}

@@ -325,6 +325,22 @@ var mgnReplicationMembers = []string{"associateDefaultSecurityGroup", "bandwidth
 	"ebsEncryption", "ebsEncryptionKeyArn", "name", "replicationServerInstanceType", "replicationServersSecurityGroupsIDs", "stagingAreaSubnetId",
 	"stagingAreaTags", "useDedicatedReplicationServer", "useFipsEndpoint"}
 
+// mgnReplicationEncryption checks the effective mode after merging a CSV
+// row or API update. Changing to DEFAULT clears only a previously stored key.
+func mgnReplicationEncryption(config map[string]any, keySupplied bool) error {
+	if dataText(config["ebsEncryption"]) == "CUSTOM" {
+		if dataText(config["ebsEncryptionKeyArn"]) == "" {
+			return invalid("ebsEncryption CUSTOM needs ebsEncryptionKeyArn.")
+		}
+		return nil
+	}
+	if keySupplied {
+		return invalid("ebsEncryptionKeyArn applies only when ebsEncryption is CUSTOM.")
+	}
+	delete(config, "ebsEncryptionKeyArn")
+	return nil
+}
+
 // mgnConfiguration serves Get/UpdateLaunchConfiguration and
 // Get/UpdateReplicationConfiguration from the server's stored document.
 func mgnConfiguration(key string, members []string, update bool) func(*request) (map[string]any, error) {
@@ -350,19 +366,16 @@ func mgnConfiguration(key string, members []string, update bool) func(*request) 
 				if mgnArchived(*r) {
 					return mgnConflict("The source server %s is archived.", r.ID)
 				}
-				if key == "replicationConfiguration" && dataText(q.input["ebsEncryption"]) == "DEFAULT" {
-					if _, ok := q.input["ebsEncryptionKeyArn"]; ok {
-						return invalid("ebsEncryptionKeyArn applies only when ebsEncryption is CUSTOM.")
-					}
-					delete(current, "ebsEncryptionKeyArn")
-				}
 				for _, member := range members {
 					if value, ok := q.input[member]; ok {
 						current[member] = value
 					}
 				}
-				if key == "replicationConfiguration" && dataText(current["ebsEncryption"]) == "CUSTOM" && dataText(current["ebsEncryptionKeyArn"]) == "" {
-					return invalid("ebsEncryption CUSTOM needs ebsEncryptionKeyArn.")
+				if key == "replicationConfiguration" {
+					_, keySupplied := q.input["ebsEncryptionKeyArn"]
+					if err := mgnReplicationEncryption(current, keySupplied); err != nil {
+						return err
+					}
 				}
 				r.Document[key] = current
 				if err := updateRow(tx, *r); err != nil {

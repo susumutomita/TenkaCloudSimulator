@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"database/sql"
 	"encoding/csv"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -240,22 +241,20 @@ func (m *mgnImporter) row(r mgnImportRow) (map[string]any, [][2]string, error) {
 	}
 	waveID := ""
 	if wave {
-		w, created, err := m.container(r, "wave", "wave", mgnWaveID)
+		w, created, err := m.container(r, "wave", "wave", mgnWaveID, ids)
 		if err != nil {
 			return ids, nil, err
 		}
 		waveID = w.ID
-		ids["waveID"] = waveID
 		counts = append(counts, [2]string{"waves", map[bool]string{true: "createdCount", false: "modifiedCount"}[created]})
 	}
 	appID := ""
 	if app {
-		a, created, err := m.container(r, "application", "app", mgnAppID)
+		a, created, err := m.container(r, "application", "app", mgnAppID, ids)
 		if err != nil {
 			return ids, nil, err
 		}
 		appID = a.ID
-		ids["applicationID"] = appID
 		if waveID != "" {
 			if err := m.join(a, "waveID", waveID, mgnApplicationsOfWave); err != nil {
 				return ids, nil, err
@@ -278,16 +277,38 @@ func (m *mgnImporter) row(r mgnImportRow) (map[string]any, [][2]string, error) {
 	return ids, counts, nil
 }
 
-// mgnFindBy finds the first row of kind whose document member equals value.
+// mgnFindBy looks up a server by user-provided ID or a container by name.
 // The user-provided ID of a source server is compared case insensitively.
 // Lookups read the document, which every rename updates, never the name
 // column, which document updates leave as created.
-func mgnFindBy(tx *sql.Tx, region, kind, member, value string) (row, error) {
-	compare := "json_extract(document,'$." + member + "')=?"
-	if member == "userProvidedID" {
-		compare = "lower(json_extract(document,'$." + member + "'))=lower(?)"
+func mgnFindBy(tx *sql.Tx, region, kind, value string) (row, error) {
+	if kind != "sourceServer" {
+		return scanRow(tx.QueryRow("SELECT "+columns+" FROM aws_catalog_resources WHERE service=? AND region=? AND kind=? AND json_extract(document,'$.name')=? ORDER BY seq LIMIT 1", mgnModel, region, kind, value))
 	}
-	return scanRow(tx.QueryRow("SELECT "+columns+" FROM aws_catalog_resources WHERE service=? AND region=? AND kind=? AND "+compare+" ORDER BY seq LIMIT 1", mgnModel, region, kind, value))
+	// SQLite lower() only folds ASCII. Compare the current ID, including
+	// non-ASCII letters, without loading every server document into Go.
+	rows, err := tx.Query("SELECT arn, json_extract(document,'$.userProvidedID') FROM aws_catalog_resources WHERE service=? AND region=? AND kind=? ORDER BY seq", mgnModel, region, kind)
+	if err != nil {
+		return row{}, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var arn string
+		var id sql.NullString
+		if err := rows.Scan(&arn, &id); err != nil {
+			return row{}, err
+		}
+		if id.Valid && strings.EqualFold(id.String, value) {
+			if err := rows.Close(); err != nil {
+				return row{}, err
+			}
+			return findARN(tx, mgnModel, arn)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return row{}, err
+	}
+	return row{}, sql.ErrNoRows
 }
 
 // remember refuses a value that conflicts with what an earlier row of this
@@ -330,6 +351,17 @@ func (m *mgnImporter) join(r row, member, ownerID string, a mgnAssociation) erro
 	return nil
 }
 
+// CSV tags follow the same character limits as tags in API requests.
+func (m *mgnImporter) checkTag(key, value string) error {
+	if mgnReservedKey(key) {
+		return invalid("Tag keys starting with aws: are reserved.")
+	}
+	if err := stringRules(m.q.b.model.shape("TagKey"), key, "Tag key"); err != nil {
+		return err
+	}
+	return stringRules(m.q.b.model.shape("TagValue"), value, "Tag value")
+}
+
 // tags applies the prefix:tag:<key> cells to tags after authorizing
 // mgn:TagResource on the resource, which the service authorization reference
 // lists as a dependent action of StartImport.
@@ -341,11 +373,8 @@ func (m *mgnImporter) tags(r mgnImportRow, prefix, arn string, tags map[string]s
 			continue
 		}
 		key := match[2]
-		if mgnReservedKey(key) {
-			return false, invalid("Tag keys starting with aws: are reserved.")
-		}
-		if len(key) > 256 || len(value) > 256 {
-			return false, invalid("Tag keys and values are at most 256 characters.")
+		if err := m.checkTag(key, value); err != nil {
+			return false, err
 		}
 		if err := m.remember(arn, "tag:"+key, value); err != nil {
 			return false, err
@@ -368,10 +397,17 @@ func (m *mgnImporter) tags(r mgnImportRow, prefix, arn string, tags map[string]s
 }
 
 // container finds or creates the wave or application of a row.
-func (m *mgnImporter) container(r mgnImportRow, kind, column string, pattern *regexp.Regexp) (row, bool, error) {
+func (m *mgnImporter) container(r mgnImportRow, kind, column string, pattern *regexp.Regexp, ids map[string]any) (row, bool, error) {
 	q := m.q
 	arnKind := kind
 	id, name := r.cells["mgn:"+column+":id"], r.cells["mgn:"+column+":name"]
+	res := q.b.spec.resource(kind)
+	if name != "" {
+		shape := q.b.model.shape(res.Shape).Members["name"].Shape
+		if err := stringRules(q.b.model.shape(shape), name, "mgn:"+column+":name"); err != nil {
+			return row{}, false, err
+		}
+	}
 	var stored row
 	var err error
 	switch {
@@ -384,7 +420,7 @@ func (m *mgnImporter) container(r mgnImportRow, kind, column string, pattern *re
 			return row{}, false, invalid("The %s %s named by mgn:%s:id does not exist.", kind, id, column)
 		}
 	case name != "":
-		stored, err = mgnFindBy(m.tx, q.region, kind, "name", name)
+		stored, err = mgnFindBy(m.tx, q.region, kind, name)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return row{}, false, err
 		}
@@ -393,7 +429,6 @@ func (m *mgnImporter) container(r mgnImportRow, kind, column string, pattern *re
 	}
 	created := stored.ARN == ""
 	if created {
-		res := q.b.spec.resource(kind)
 		var n int
 		if err := m.tx.QueryRowContext(q.ctx, "SELECT count(*) FROM aws_catalog_resources WHERE service=? AND region=? AND kind=?", mgnModel, q.region, kind).Scan(&n); err != nil {
 			return row{}, false, err
@@ -421,19 +456,25 @@ func (m *mgnImporter) container(r mgnImportRow, kind, column string, pattern *re
 		}
 		m.created[stored.ID] = true
 	}
+	// Record the resolved identity even when a later field conflicts. The
+	// row rollback filters out IDs that did not exist before this row.
+	ids[res.IDMember] = stored.ID
 	if archived, _ := stored.Document["isArchived"].(bool); archived {
 		return row{}, false, invalid("The %s %s is archived.", kind, stored.ID)
 	}
 	changed := false
-	if name != "" && id != "" && name != stored.Name {
+	if name != "" && id != "" {
 		if err := m.remember(stored.ARN, "name", name); err != nil {
 			return row{}, false, err
 		}
-		stored.Name, stored.Document["name"], changed = name, name, true
+		if dataText(stored.Document["name"]) != name {
+			stored.Document["name"], changed = name, true
+		}
 	}
 	if description, ok := r.cells["mgn:"+column+":description"]; ok {
-		if len(description) > 600 {
-			return row{}, false, invalid("mgn:%s:description is at most 600 characters.", column)
+		shape := q.b.model.shape(res.Shape).Members["description"].Shape
+		if err := stringRules(q.b.model.shape(shape), description, "mgn:"+column+":description"); err != nil {
+			return row{}, false, err
 		}
 		if err := m.remember(stored.ARN, "description", description); err != nil {
 			return row{}, false, err
@@ -473,15 +514,15 @@ func (m *mgnImporter) server(r mgnImportRow, ids map[string]any) (row, bool, err
 			return row{}, false, invalid("The source server %s named by mgn:server:id does not exist.", id)
 		}
 	case provided != "":
-		stored, err = mgnFindBy(m.tx, q.region, "sourceServer", "userProvidedID", provided)
+		stored, err = mgnFindBy(m.tx, q.region, "sourceServer", provided)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return row{}, false, err
 		}
 	default:
 		return row{}, false, invalid("A row that sets source server properties must name mgn:server:id or mgn:server:user-provided-id.")
 	}
-	if len(provided) > 256 {
-		return row{}, false, invalid("mgn:server:user-provided-id is at most 256 characters.")
+	if err := stringRules(q.b.model.shape("BoundedString"), provided, "mgn:server:user-provided-id"); err != nil {
+		return row{}, false, err
 	}
 	created := stored.ARN == ""
 	if created {
@@ -526,7 +567,7 @@ func (m *mgnImporter) server(r mgnImportRow, ids map[string]any) (row, bool, err
 		return nil
 	}
 	if provided != "" && id != "" {
-		if other, err := mgnFindBy(m.tx, q.region, "sourceServer", "userProvidedID", provided); err == nil && other.ID != stored.ID {
+		if other, err := mgnFindBy(m.tx, q.region, "sourceServer", provided); err == nil && other.ID != stored.ID {
 			return row{}, false, invalid("Another source server already has the user-provided ID %s.", provided)
 		} else if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return row{}, false, err
@@ -537,8 +578,8 @@ func (m *mgnImporter) server(r mgnImportRow, ids map[string]any) (row, bool, err
 		stored.Name = strings.ToLower(provided)
 	}
 	if fqdn, ok := r.cells["mgn:server:fqdn-for-action-framework"]; ok {
-		if len(fqdn) > 256 {
-			return row{}, false, invalid("mgn:server:fqdn-for-action-framework is at most 256 characters.")
+		if err := stringRules(q.b.model.shape("BoundedString"), fqdn, "mgn:server:fqdn-for-action-framework"); err != nil {
+			return row{}, false, err
 		}
 		if err := set("fqdnForActionFramework", fqdn); err != nil {
 			return row{}, false, err
@@ -561,7 +602,7 @@ func (m *mgnImporter) server(r mgnImportRow, ids map[string]any) (row, bool, err
 			if err := m.remember(stored.ARN, member, value); err != nil {
 				return row{}, false, err
 			}
-			converted, err := mgnColumnValue(name, member, value)
+			converted, err := m.mgnColumnValue(name, member, value)
 			if err != nil {
 				return row{}, false, err
 			}
@@ -571,11 +612,9 @@ func (m *mgnImporter) server(r mgnImportRow, ids map[string]any) (row, bool, err
 			if err := mgnReplicationLists(m, r, stored.ARN, config); err != nil {
 				return row{}, false, err
 			}
-			if dataText(config["ebsEncryption"]) == "CUSTOM" && dataText(config["ebsEncryptionKeyArn"]) == "" {
-				return row{}, false, invalid("mgn:replication:ebs-encryption CUSTOM needs mgn:replication:ebs-encryption-key-arn.")
-			}
-			if dataText(config["ebsEncryption"]) != "CUSTOM" && dataText(config["ebsEncryptionKeyArn"]) != "" {
-				return row{}, false, invalid("mgn:replication:ebs-encryption-key-arn applies only when mgn:replication:ebs-encryption is CUSTOM.")
+			_, keySupplied := r.cells["mgn:replication:ebs-encryption-key-arn"]
+			if err := mgnReplicationEncryption(config, keySupplied); err != nil {
+				return row{}, false, err
 			}
 		}
 		if fmt.Sprint(config) != before {
@@ -615,8 +654,8 @@ func mgnReplicationLists(m *mgnImporter, r mgnImportRow, arn string, config map[
 			groups[index] = value
 		}
 		if match := mgnStagingTagColumn.FindStringSubmatch(name); match != nil {
-			if mgnReservedKey(match[1]) {
-				return invalid("Tag keys starting with aws: are reserved.")
+			if err := m.checkTag(match[1], value); err != nil {
+				return err
 			}
 			if err := m.remember(arn, "staging:"+match[1], value); err != nil {
 				return err
@@ -649,7 +688,7 @@ func mgnReplicationLists(m *mgnImporter, r mgnImportRow, arn string, config map[
 }
 
 // mgnColumnValue converts one launch or replication cell to its model value.
-func mgnColumnValue(column, member, value string) (any, error) {
+func (m *mgnImporter) mgnColumnValue(column, member, value string) (any, error) {
 	boolean := func() (any, error) {
 		switch value {
 		case "true":
@@ -697,10 +736,7 @@ func mgnColumnValue(column, member, value string) (any, error) {
 		}
 		return n, nil
 	case "mapAutoTaggingMpeID":
-		if len(value) > 256 {
-			return nil, invalid("%s is at most 256 characters.", column)
-		}
-		return value, nil
+		return value, stringRules(m.q.b.model.shape("TagValue"), value, column)
 	case "ebsEncryptionKeyArn":
 		if !mgnKMSValue.MatchString(value) || len(value) > 2048 {
 			return nil, invalid("%s must be a KMS key ARN.", column)
@@ -814,7 +850,10 @@ func mgnStartImport(q *request) (map[string]any, error) {
 		out = row{Service: mgnModel, Region: q.region, Kind: "import", ID: id, ARN: mgnARN(q, "import", id), Seq: seq, Tags: map[string]string{},
 			Document: map[string]any{"importID": id, "s3BucketSource": map[string]any{"s3Bucket": stored["bucket"], "s3Key": stored["key"], "s3BucketOwner": stored["owner"]},
 				"status": status, "progressPercentage": float64(100), "creationDateTime": mgnTime(q), "endDateTime": mgnTime(q), "summary": summary,
-				"errors": im.errors, "errorCount": int64(im.failed)}}
+				"errors": []any{}, "errorCount": int64(im.failed)}}
+		if err := im.storeErrors(out.Document); err != nil {
+			return err
+		}
 		if err := insertRow(tx, out); err != nil {
 			return err
 		}
@@ -832,6 +871,37 @@ func mgnStartImport(q *request) (map[string]any, error) {
 		return nil, err
 	}
 	return q.mqOutput(map[string]any{"importTask": mgnImportOutput(out)})
+}
+
+// storeErrors reserves space for every retained row number and ID before
+// storing diagnostic text. Count JSON bytes including escaping and separators
+// so a large error list cannot roll back the successful rows of an import.
+func (m *mgnImporter) storeErrors(doc map[string]any) error {
+	if len(m.errors) == 0 {
+		return nil
+	}
+	base, err := json.Marshal(doc)
+	if err != nil {
+		return err
+	}
+	limit := (maxDocumentBytes-len(base))/len(m.errors) - 1
+	for _, item := range m.errors {
+		data := item.(map[string]any)["errorData"].(map[string]any)
+		message := data["rawError"].(string)
+		for {
+			encoded, err := json.Marshal(item)
+			if err != nil {
+				return err
+			}
+			if len(encoded) <= limit || len(message) == 0 {
+				break
+			}
+			message = message[:len(message)/2]
+			data["rawError"] = strings.ToValidUTF8(message, "") + "..."
+		}
+	}
+	doc["errors"] = m.errors
+	return nil
 }
 
 func mgnImportOutput(r row) map[string]any {
