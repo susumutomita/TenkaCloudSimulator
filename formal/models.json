@@ -57045,6 +57045,153 @@
           "expect_invariant": "RegionIsolation"
         }
       ]
+    },
+    {
+      "id": "WorkMailMailboxes",
+      "model": "formal/WorkMailMailboxes.tla",
+      "config": "formal/WorkMailMailboxes.cfg",
+      "bounds": "One organization that starts Active or Creating (stored by an earlier release) and can be deleted, two users, two addresses on the organization's mail domain and one foreign address, the four user and mailbox changes (create, register, deregister, delete) under three IAM outcomes, and a DescribeUser read.",
+      "properties": [
+        "TypeOK",
+        "UniqueAddress",
+        "EnabledHasDomainAddress",
+        "DeleteOnlyDisabled",
+        "RefusedFrame",
+        "UsersNeedActiveOrganization",
+        "DescribeAfterAuthorization",
+        "DescribeMatchesState"
+      ],
+      "limits": "The finite model checks that an address on the organization's domain is held by at most one user and exactly by enabled users, that only a disabled user is deleted, that a denied change leaves users and addresses unchanged, that users exist only in an Active organization and go with it, and that DescribeUser answers only after authorization and reports the stored user. It abstracts the HTTP wire, SQLite, identifiers and lookups, case-insensitive address comparison, quotas, timestamps, paging and the console, which native tests and SDK clients exercise.",
+      "source_scope": [
+        "internal/aws/catalog/workmail_users.go",
+        "internal/aws/catalog/workmail_users_test.go",
+        "internal/aws/catalog/services_business.go",
+        "internal/aws/catalog/services_business_test.go",
+        "internal/aws/catalog/models/workmail.json",
+        "internal/aws/catalog/selection.json",
+        "test/e2e/catalog_fixtures/workmail.json",
+        "test/e2e/workmail_mailboxes.py",
+        "test/e2e/workmail_console.py",
+        "tools/console/src/workmail-users.jsx",
+        "tools/console/src/workmail-users.mjs",
+        "tools/console/test/workmail-users.test.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "RegisterForeignAddress",
+          "edits": [
+            {
+              "old": "/\\ addr \\in Domain /\\ Free(addr, u)",
+              "new": "/\\ Free(addr, u)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "EnabledHasDomainAddress"
+        },
+        {
+          "id": "RegisterUsedAddress",
+          "edits": [
+            {
+              "old": "/\\ addr \\in Domain /\\ Free(addr, u)",
+              "new": "/\\ addr \\in Domain",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UniqueAddress"
+        },
+        {
+          "id": "DeregisterKeepsAddress",
+          "edits": [
+            {
+              "old": "nextMail == CASE k=\"register\" -> addr [] OTHER -> \"none\"",
+              "new": "nextMail == CASE k=\"register\" -> addr [] k=\"deregister\" -> mail[u] [] OTHER -> \"none\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "EnabledHasDomainAddress"
+        },
+        {
+          "id": "DeleteEnabledUser",
+          "edits": [
+            {
+              "old": "[] OTHER -> st[u]=\"DISABLED\"",
+              "new": "[] OTHER -> st[u]#\"absent\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeleteOnlyDisabled"
+        },
+        {
+          "id": "IgnoreExplicitDeny",
+          "edits": [
+            {
+              "old": "ok == a=\"allow\" /\\ guard",
+              "new": "ok == guard",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "AcceptImplicitDeny",
+          "edits": [
+            {
+              "old": "ok == a=\"allow\" /\\ guard",
+              "new": "ok == a#\"deny\" /\\ guard",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "UsersInCreatingOrganization",
+          "edits": [
+            {
+              "old": "LET guard == /\\ org=\"Active\"",
+              "new": "LET guard == /\\ org#\"none\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UsersNeedActiveOrganization"
+        },
+        {
+          "id": "DeleteOrganizationKeepsUsers",
+          "edits": [
+            {
+              "old": "/\\ st'=[u \\in Users |-> \"absent\"] /\\ mail'=[u \\in Users |-> \"none\"]",
+              "new": "/\\ UNCHANGED <<st,mail>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UsersNeedActiveOrganization"
+        },
+        {
+          "id": "DescribeBeforeAuthorization",
+          "edits": [
+            {
+              "old": "answer'=IF a#\"allow\" THEN \"denied\" ELSE IF org#\"Active\"",
+              "new": "answer'=IF st[u]=\"absent\" THEN \"notfound\" ELSE IF a#\"allow\" THEN \"denied\" ELSE IF org#\"Active\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DescribeAfterAuthorization"
+        },
+        {
+          "id": "DescribeReportsMissingUser",
+          "edits": [
+            {
+              "old": "ELSE IF st[u]=\"absent\" THEN \"notfound\" ELSE \"found\"",
+              "new": "ELSE \"found\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DescribeMatchesState"
+        }
+      ]
     }
   ]
 }

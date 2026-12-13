@@ -2,7 +2,10 @@ package catalog
 
 import (
 	"context"
+	"database/sql"
+	"encoding/json"
 	"fmt"
+	"net/http/httptest"
 	"regexp"
 	"strings"
 	"sync"
@@ -86,8 +89,8 @@ func TestWorkMailUserAndMailboxLifecycle(t *testing.T) {
 	}
 	registered := call("RegisterToWorkMail", map[string]any{"OrganizationId": org, "EntityId": "alice", "Email": "alice@ACME.awsapps.com"})
 	expect(t, registered, 200, "")
-	if len(registered.body) != 0 {
-		t.Fatalf("RegisterToWorkMail returns an empty body: %s", registered.raw)
+	if strings.TrimSpace(registered.raw) != "{}" {
+		t.Fatalf("RegisterToWorkMail returns an empty JSON object: %q", registered.raw)
 	}
 	got := call("DescribeUser", map[string]any{"OrganizationId": org, "UserId": "alice@ACME.awsapps.com"})
 	expect(t, got, 200, "")
@@ -101,6 +104,12 @@ func TestWorkMailUserAndMailboxLifecycle(t *testing.T) {
 	}
 	expect(t, call("RegisterToWorkMail", map[string]any{"OrganizationId": org, "EntityId": id, "Email": "other@acme.awsapps.com"}), 400, "EntityAlreadyRegisteredException")
 	bob := workMailUserID(t, call, org, "bob")
+	remote := call("CreateUser", map[string]any{"OrganizationId": org, "Name": "remote", "DisplayName": "R", "Role": "REMOTE_USER", "FirstName": "Re", "HiddenFromGlobalAddressList": true})
+	expect(t, remote, 200, "")
+	if got := call("DescribeUser", map[string]any{"OrganizationId": org, "UserId": "remote"}); got.body["UserRole"] != "REMOTE_USER" || got.body["FirstName"] != "Re" || got.body["HiddenFromGlobalAddressList"] != true {
+		t.Fatalf("a created role and attributes: %v", got.body)
+	}
+	expect(t, call("DeleteUser", map[string]any{"OrganizationId": org, "UserId": "remote"}), 200, "")
 	expect(t, call("RegisterToWorkMail", map[string]any{"OrganizationId": org, "EntityId": bob, "Email": "alice@ACME.awsapps.com"}), 400, "EmailAddressInUseException")
 	expect(t, call("RegisterToWorkMail", map[string]any{"OrganizationId": org, "EntityId": bob, "Email": "ALICE@acme.AWSAPPS.com"}), 400, "EmailAddressInUseException")
 	if got := call("DescribeUser", map[string]any{"OrganizationId": org, "UserId": "Alice@Acme.AwsApps.com"}); got.body["UserId"] != id {
@@ -485,4 +494,85 @@ func TestWorkMailUserQuotaAndConcurrency(t *testing.T) {
 	expect(t, call("DeregisterFromWorkMail", map[string]any{"OrganizationId": org, "EntityId": "same"}), 400, "EntityStateException")
 	expect(t, call("DeleteUser", map[string]any{"OrganizationId": org, "UserId": "same"}), 200, "")
 	workMailUserID(t, call, org, "after-delete")
+}
+
+// workMailFaultSetup prepares an organization with a disabled user "dis" and
+// an enabled user "on" on a database whose driver can fail any storage
+// operation, and returns one WorkMail request to run against it.
+func workMailFaultSetup(op string, input map[string]any) func(t *testing.T, db *sql.DB) func(context.Context) error {
+	return func(t *testing.T, db *sql.DB) func(context.Context) error {
+		e, err := New(db, Config{Regions: []string{"us-east-1"}, Account: "000000000000", DefaultPrincipal: "simulator-admin",
+			Authorize: (&policy{deny: map[string]bool{}}).authorize, Now: func() time.Time { return time.Date(2026, 11, 6, 12, 0, 0, 345_000_000, time.UTC) }}, []*Service{workMail})
+		if err != nil {
+			t.Fatal(err)
+		}
+		send := func(ctx context.Context, op string, input map[string]any) (map[string]any, error) {
+			data, _ := json.Marshal(input)
+			req := httptest.NewRequest("POST", "/", strings.NewReader(string(data))).WithContext(ctx)
+			req.Header.Set("X-Amz-Target", "WorkMailService."+op)
+			req.Header.Set("Content-Type", "application/x-amz-json-1.1")
+			sign(req, "workmail", "us-east-1")
+			recorder := httptest.NewRecorder()
+			e.ServeHTTP(recorder, req)
+			out := map[string]any{}
+			_ = json.Unmarshal(recorder.Body.Bytes(), &out)
+			if recorder.Code != 200 {
+				return out, fmt.Errorf("%s: status %d: %s", op, recorder.Code, recorder.Body.String())
+			}
+			return out, nil
+		}
+		org, err := send(context.Background(), "CreateOrganization", map[string]any{"Alias": "faults"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		id := org["OrganizationId"].(string)
+		for _, step := range []struct {
+			op    string
+			input map[string]any
+		}{
+			{"CreateUser", map[string]any{"Name": "dis", "DisplayName": "D"}}, {"CreateUser", map[string]any{"Name": "on", "DisplayName": "O"}},
+			{"RegisterToWorkMail", map[string]any{"EntityId": "on", "Email": "on@faults.awsapps.com"}},
+		} {
+			step.input["OrganizationId"] = id
+			if _, err := send(context.Background(), step.op, step.input); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return func(ctx context.Context) error {
+			request := map[string]any{"OrganizationId": id}
+			for k, v := range input {
+				request[k] = v
+			}
+			_, err := send(ctx, op, request)
+			return err
+		}
+	}
+}
+
+func TestWorkMailUserWritesAreAtomicUnderStorageFaults(t *testing.T) {
+	for _, c := range []struct {
+		op    string
+		input map[string]any
+	}{
+		{"CreateUser", map[string]any{"Name": "new", "DisplayName": "N"}},
+		{"RegisterToWorkMail", map[string]any{"EntityId": "dis", "Email": "dis@faults.awsapps.com"}},
+		{"DeregisterFromWorkMail", map[string]any{"EntityId": "on"}},
+		{"UpdateMailboxQuota", map[string]any{"UserId": "on", "MailboxQuota": 10}},
+		{"UpdateUser", map[string]any{"UserId": "dis", "Office": "x"}},
+		{"DeleteUser", map[string]any{"UserId": "dis"}},
+	} {
+		setup := workMailFaultSetup(c.op, c.input)
+		t.Run(c.op+" leaves no partial write", func(t *testing.T) { sweepFaultsMode(t, faultAtomic, setup) })
+		t.Run(c.op+" succeeds on retry", func(t *testing.T) { sweepFaultsMode(t, faultRecover, setup) })
+	}
+	for _, op := range []string{"ListUsers", "DescribeUser", "GetMailboxDetails"} {
+		input := map[string]any{"UserId": "on"}
+		if op == "ListUsers" {
+			input = map[string]any{}
+		}
+		t.Run(op+" reports a storage failure", func(t *testing.T) { sweepFaultsMode(t, faultReported, workMailFaultSetup(op, input)) })
+	}
+	// Deleting the organization removes its users in the same transaction.
+	setup := workMailFaultSetup("DeleteOrganization", map[string]any{"DeleteDirectory": true, "ForceDelete": true})
+	t.Run("DeleteOrganization leaves no partial write", func(t *testing.T) { sweepFaultsMode(t, faultAtomic, setup) })
 }

@@ -9,8 +9,11 @@ import (
 	"time"
 )
 
-// WorkMail users and their mailbox metadata. A user is a child row of its
-// organization (kind "user"), so deleting the organization deletes its users.
+// WorkMail users and their mailbox metadata. A user is a row of kind "user"
+// whose parent is its organization. The kind is not a catalog resource, so
+// the generic console tables do not show it (the WorkMail users panel lists
+// users through ListUsers); DeleteOrganization deletes the users in its own
+// transaction through workMailDeleteUsers.
 // Every operation authorizes its own workmail action on the organization ARN,
 // the only resource the service authorization reference lists for it; the
 // ARN is formed from the OrganizationId before anything is read, and the
@@ -33,6 +36,14 @@ const (
 // as given.
 var workMailUserMembers = []string{"DisplayName", "FirstName", "LastName", "Initials", "Telephone", "Street", "JobTitle", "City",
 	"Company", "ZipCode", "Department", "Country", "Office"}
+
+// workMailDeleteUsers deletes the users of an organization that is being
+// deleted, in the delete transaction.
+func workMailDeleteUsers(q querier, organization row) error {
+	// The generic delete always calls the hook with its write transaction.
+	_, err := q.(*sql.Tx).Exec("DELETE FROM aws_catalog_resources WHERE service='workmail' AND region=? AND kind='user' AND parent=?", organization.Region, organization.ID)
+	return err
+}
 
 // workMailOrganizationDomain records the organization's test mail domain, in
 // the documented form <alias>.awsapps.com, when the organization is created.
@@ -127,12 +138,11 @@ func workMailFindUser(tx *sql.Tx, region, org, identifier string) (row, error) {
 
 func (q *request) workMailProject(value map[string]any) map[string]any {
 	enc := &encoder{model: q.b.model, protocol: q.b.model.Metadata.Protocol}
-	if projected, ok := enc.project(q.b.model.Operations[q.op.Name].Output, value, 0); ok {
-		if out, ok := projected.(map[string]any); ok {
-			return out
-		}
-	}
-	return map[string]any{}
+	// Every bound operation has an output structure, so the projection is
+	// always a map (empty for the operations that return no members).
+	projected, _ := enc.project(q.b.model.Operations[q.op.Name].Output, value, 0)
+	out, _ := projected.(map[string]any)
+	return out
 }
 
 func (q *request) workMailStamp() string { return q.now().Format(time.RFC3339Nano) }
