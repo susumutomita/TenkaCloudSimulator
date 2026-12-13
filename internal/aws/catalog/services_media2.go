@@ -109,8 +109,13 @@ var mediaLive = &Service{
 	Resources: []*Resource{
 		{Kind: "inputSecurityGroup", Shape: "InputSecurityGroup", ID: "alnum:7",
 			ARN:       "arn:{partition}:medialive:{region}:{account}:inputSecurityGroup:{id}",
-			ARNMember: "Arn", IDMember: "Id", Limit: 5,
+			ARNMember: "Arn", IDMember: "Id", Limit: 5, TagOnCreate: "CreateTags",
 			Generate: map[string]any{"State": "IDLE", "Inputs": []any{}}},
+		{Kind: "input", Shape: "Input", ID: "alnum:7",
+			ARN:       "arn:{partition}:medialive:{region}:{account}:input:{id}",
+			ARNMember: "Arn", NameMember: "Name", IDMember: "Id", Limit: mediaLiveInputLimit, TagOnCreate: "CreateTags",
+			Generate: map[string]any{"State": "DETACHED", "AttachedChannels": []any{}, "Destinations": []any{}, "SecurityGroups": []any{},
+				"InputSourceType": "STATIC", "InputNetworkLocation": "AWS", "MediaConnectFlows": []any{}, "InputDevices": []any{}, "InputPartnerIds": []any{}}},
 		{Kind: "network", Shape: "DescribeNetworkResponse", Summary: "DescribeNetworkSummary", ID: "alnum:7",
 			ARN:       "arn:{partition}:medialive:{region}:{account}:network:{id}",
 			ARNMember: "Arn", NameMember: "Name", IDMember: "Id", Limit: 20,
@@ -121,11 +126,17 @@ var mediaLive = &Service{
 			Generate: map[string]any{"State": "IDLE", "Inputs": []any{}}},
 		{Kind: "channel", Shape: "Channel", Summary: "ChannelSummary", ID: "alnum:7",
 			ARN:       "arn:{partition}:medialive:{region}:{account}:channel:{id}",
-			ARNMember: "Arn", NameMember: "Name", IDMember: "Id", Limit: 20,
-			Generate: map[string]any{"State": "IDLE", "PipelinesRunningCount": 0, "ChannelClass": "STANDARD", "EgressEndpoints": []any{}}},
+			ARNMember: "Arn", NameMember: "Name", IDMember: "Id", Limit: 20, TagOnCreate: "CreateTags", CheckCreate: mediaLiveAttachments,
+			Generate: map[string]any{"State": "IDLE", "PipelinesRunningCount": 0, "ChannelClass": "STANDARD", "EgressEndpoints": []any{}, "InputAttachments": []any{}}},
 	},
 	Ops: []Op{
 		{Name: "CreateInputSecurityGroup", Kind: Create, Resource: "inputSecurityGroup", Check: mediaLiveWhitelist},
+		{Name: "CreateInput", Kind: Create, Resource: "input", Check: mediaLiveInput},
+		{Name: "DescribeInput", Kind: Read, Resource: "input", Lookup: "InputId", By: "id"},
+		{Name: "ListInputs", Kind: List, Resource: "input"},
+		{Name: "UpdateInput", Kind: Update, Resource: "input", Lookup: "InputId", By: "id", Fields: []string{"Name", "Sources", "InputClass"},
+			Check: mediaLiveInput, CheckUpdate: mediaLiveInputUpdate},
+		{Name: "DeleteInput", Kind: Delete, Resource: "input", Lookup: "InputId", By: "id", CheckInUse: mediaLiveInputDeletable},
 		{Name: "DescribeInputSecurityGroup", Kind: Read, Resource: "inputSecurityGroup", Lookup: "InputSecurityGroupId"},
 		{Name: "ListInputSecurityGroups", Kind: List, Resource: "inputSecurityGroup"},
 		{Name: "UpdateInputSecurityGroup", Kind: Update, Resource: "inputSecurityGroup", Lookup: "InputSecurityGroupId",
@@ -144,17 +155,23 @@ var mediaLive = &Service{
 		{Name: "CreateChannel", Kind: Create, Resource: "channel", Check: mediaLiveChannel},
 		{Name: "DescribeChannel", Kind: Read, Resource: "channel", Lookup: "ChannelId"},
 		{Name: "ListChannels", Kind: List, Resource: "channel"},
-		{Name: "UpdateChannel", Kind: Update, Resource: "channel", Lookup: "ChannelId", Check: mediaLiveChannel,
-			Fields: []string{"CdiInputSpecification", "Destinations", "EncoderSettings", "InputSpecification", "LogLevel", "Maintenance", "Name", "RoleArn", "ChannelEngineVersion"}},
-		{Name: "DeleteChannel", Kind: Delete, Resource: "channel", Lookup: "ChannelId"},
-		{Name: "CreateTags", Kind: Tag, Lookup: "ResourceArn"},
+		{Name: "UpdateChannel", Kind: Update, Resource: "channel", Lookup: "ChannelId", Check: mediaLiveChannel, CheckUpdate: mediaLiveChannelUpdate,
+			Fields: []string{"CdiInputSpecification", "Destinations", "EncoderSettings", "InputAttachments", "InputSpecification", "LogLevel", "Maintenance", "Name", "RoleArn", "ChannelEngineVersion"}},
+		{Name: "DeleteChannel", Kind: Delete, Resource: "channel", Lookup: "ChannelId", CheckInUse: mediaLiveChannelDeletable},
+		{Name: "BatchUpdateSchedule", Kind: Native, Handle: mediaLiveBatchUpdateSchedule, Check: mediaLiveScheduleInput},
+		{Name: "DescribeSchedule", Kind: Native, Handle: mediaLiveDescribeSchedule},
+		{Name: "DeleteSchedule", Kind: Native, Handle: mediaLiveDeleteSchedule},
+		{Name: "CreateTags", Kind: Tag, Lookup: "ResourceArn", Check: mediaLiveTags},
 		{Name: "DeleteTags", Kind: Untag, Lookup: "ResourceArn"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "ResourceArn"},
 	},
 	Bounds: []string{
-		"Input security groups, networks, SDI sources and channels are stored records: a channel stays IDLE with no pipeline, encoder, egress endpoint or output, and no input, device, cluster or multiplex exists. StartChannel, StopChannel, RestartChannelPipelines, UpdateChannelClass, schedule actions, inputs and partner inputs (their push destinations and pull credentials), input devices, clusters, nodes, channel placement groups, multiplexes, signal maps, the CloudWatch alarm and EventBridge rule templates and groups (whose group template counts the catalog cannot maintain), offerings and reservations (purchases), thumbnails, alerts, account configuration and ListVersions return UnknownOperationException with HTTP 501.",
-		"Channels cannot attach inputs, so InputAttachments, Vpc, AnywhereSettings, Reserved and DryRun true are refused. Any stream name, user name or password parameter anywhere in Destinations or EncoderSettings is refused because the catalog stores no stream key or credential reference; the official model requires none of the channel members, so a channel with no encoder settings is accepted where AWS demands them. Role ARNs and S3 or RTMP destination URLs are stored without being resolved or contacted.",
-		"Input security groups are IDLE with no inputs and accept IPv4 CIDR whitelist rules; UpdateInputSecurityGroup changes the rules and refuses Tags (use CreateTags and DeleteTags). Networks are IDLE with no associated clusters, and their CIDRs must be IPv4 ranges. Update operations replace the supplied members whole. Limits per Region are simulator limits, not AWS quotas.",
+		"No channel ever runs: the simulator has no encoder, so StartChannel, StopChannel, RestartChannelPipelines and UpdateChannelClass return UnknownOperationException with HTTP 501, a channel stays IDLE with no pipeline, egress endpoint or output, no source URL is contacted, no media is ingested or written, and no schedule action executes, is marked active or is cleaned up. Inputs of other types and partner inputs, input devices, clusters, nodes, channel placement groups, multiplexes, signal maps, the CloudWatch alarm and EventBridge rule templates and groups, offerings and reservations, thumbnails, alerts, account configuration and ListVersions return UnknownOperationException with HTTP 501 as well.",
+		"Inputs: CreateInput accepts only the pull types URL_PULL, MP4_FILE, TS_FILE and RTMP_PULL with one source (InputClass SINGLE_PIPELINE) or two sources (STANDARD), each a Url of the form scheme://location; the AWS pages that were read list no allowed schemes, so none is checked. Every other type, Destinations, InputSecurityGroups, InputDevices, MediaConnectFlows, RoleArn, Vpc, SrtSettings, MulticastSettings, Smpte2110ReceiverGroupSettings, SdiSources, RouterSettings, InputNetworkLocation ON_PREMISES, source Username and PasswordParam, and dynamic sources ($urlPath$) answer BadRequestException. An input is DETACHED when created (AWS reports CREATING first; nothing is created here) and ATTACHED while a channel attaches it, with that channel in AttachedChannels. UpdateInput changes Name and Sources; an input attached to a STANDARD channel cannot become single-pipeline. DeleteInput of an attached input answers ConflictException (the DeleteInput reference lists HTTP 409 without naming a cause; this cause is a simulator choice). RequestId makes CreateInput and CreateChannel idempotent. At most 50 inputs exist per Region (a simulator limit: the quota pages that were read give no number).",
+		"Channels attach inputs through InputAttachments, checked in the write transaction: each InputId must be an input of the same Region, an input can be attached to only one channel and only once per channel, attachment names are unique, a channel attaches at most 20 inputs (MediaLive limitations and rules), and a STANDARD channel attaches only STANDARD inputs while a SINGLE_PIPELINE channel attaches either class. A refusal answers UnprocessableEntityException with ValidationErrors (ElementPath and ErrorMessage). UpdateChannel replaces the attachments, detaching dropped inputs, and cannot remove an attachment an input switch action of the schedule names; DeleteChannel detaches its inputs and deletes its schedule in the same transaction. Vpc, AnywhereSettings, Reserved and DryRun true are refused, and so is any stream name, user name or password parameter in Destinations or EncoderSettings; role ARNs and destination URLs are stored without being resolved or contacted. The official model requires none of the channel members, so a channel without encoder settings is accepted where AWS demands them.",
+		"Schedules: BatchUpdateSchedule applies Deletes, then Creates, in one transaction, so either every change is made or none. Each created action needs a unique ActionName without control characters, exactly one start setting (fixed with a UTC Time of the form yyyy-mm-ddThh:mm:ss.nnnZ, follow with a ReferenceActionName in the schedule or the same batch, or immediate) and exactly one action setting; an input switch must name an input attachment of the channel, and UrlPath (dynamic inputs) is refused. A deleted action must be in the schedule, and an action that a remaining follow action references cannot be deleted without it (\"you must delete the entire follow chain\"). A schedule holds at most 1500 actions (MediaLive limitations and rules). These refusals answer UnprocessableEntityException with ValidationErrors; an empty batch or a name repeated in Deletes answers BadRequestException. Actions may be added to the IDLE channel; the AWS pages that were read do not say whether AWS allows immediate actions or past fixed times on an idle channel, so both are stored. Fixed times are not compared with the clock. DescribeSchedule lists actions in creation order, 100 per page by default and at most (the model gives MaxResults no range), with a NextToken bound to the channel. DeleteSchedule removes every action.",
+		"IAM: CreateChannel and UpdateChannel check iam:PassRole on RoleArn before anything else; CreateInput, CreateChannel and CreateInputSecurityGroup check medialive:CreateTags on the new ARN when tags are given, as the service authorization reference lists. UpdateChannel lists CreateTags too but has no Tags member, so nothing is checked for it. The schedule operations check their own action on the channel ARN before the channel is read. A denied request answers ForbiddenException with HTTP 403, the exception every MediaLive operation models. Tag keys starting with aws: (any letter case) are refused on creates and CreateTags.",
+		"Input security groups are IDLE with no inputs and accept IPv4 CIDR whitelist rules; UpdateInputSecurityGroup changes the rules and refuses Tags (use CreateTags and DeleteTags). Networks are IDLE with no associated clusters, and their CIDRs must be IPv4 ranges. Update operations replace the supplied members whole. Limits per Region other than the documented ones above are simulator limits, not AWS quotas.",
 	},
 }
 
@@ -171,6 +188,9 @@ func cidrRules(items any, member, label string) error {
 }
 
 func mediaLiveWhitelist(input map[string]any) error {
+	if err := mediaLiveTags(input); err != nil {
+		return err
+	}
 	return cidrRules(input["WhitelistRules"], "Cidr", "Whitelist rules")
 }
 
@@ -183,7 +203,7 @@ func mediaLiveNetwork(input map[string]any) error {
 
 // mediaLiveChannelRefused lists channel input members whose targets (inputs,
 // VPC network interfaces, clusters) the catalog does not store.
-var mediaLiveChannelRefused = []string{"InputAttachments", "Vpc", "AnywhereSettings", "Reserved"}
+var mediaLiveChannelRefused = []string{"Vpc", "AnywhereSettings", "Reserved"}
 
 // mediaLiveSecrets are members that name a stream key or a credential.
 var mediaLiveSecrets = map[string]bool{"StreamName": true, "PasswordParam": true, "Username": true}
@@ -201,7 +221,7 @@ func mediaLiveChannel(input map[string]any) error {
 	if hasSecretMember(input) {
 		return Failure("BadRequestException", "Stream names, user names and password parameters are not stored by the simulator.")
 	}
-	return nil
+	return mediaLiveTags(input)
 }
 
 // hasSecretMember reports a stream key or credential member at any depth.

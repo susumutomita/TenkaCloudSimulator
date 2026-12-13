@@ -870,7 +870,7 @@
  {
   "model": "medialive",
   "official": 123,
-  "operations": 23,
+  "operations": 31,
   "protocol": "rest-json",
   "title": "AWS Elemental MediaLive"
  },
