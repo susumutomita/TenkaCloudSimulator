@@ -900,9 +900,14 @@ func mgnListImportErrors(q *request) (map[string]any, error) {
 	}
 	all, _ := r.Document["errors"].([]any)
 	all = append([]any{}, all...)
+	// The token offset is never converted to int: the first index at or
+	// past it is found by widening each index instead.
 	start := len(all)
-	if after < int64(len(all)) {
-		start = int(after)
+	for i := range all {
+		if int64(i) >= after {
+			start = i
+			break
+		}
 	}
 	end := min(start+limit, len(all))
 	out := map[string]any{"items": all[start:end]}
