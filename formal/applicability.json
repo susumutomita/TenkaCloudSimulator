@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "base_sha": "842c285ea1636dbb002e9f1f53f8410bd5214eca",
+  "base_sha": "a8ceed8b8cb6fd11d147b6843ee006b1db4d1bd2",
   "changes": [
     {
       "path": "README.md",
-      "sha256": "191d6fafa1bea2b14fd310180e34c634fd8702b7e5848c875c2923d01e409fdf",
+      "sha256": "c4fe20e1b993f7a87a72cda1d07864210d35e19221a93189395350261dbbf3a4",
       "disposition": "documentation",
       "reason": "#107: The Elastic Beanstalk line names configuration templates, option settings and failed configuration changes.",
       "models": []
@@ -25,7 +25,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "880faacb25482f7ec128ba0cdea813fb1a98f57acb54588e0fb6d6e3d0ab2dc5",
+      "sha256": "92dcf7234b12465123b990b57f5fc109924eaf4fd009b4c9b966991fa23cee2e",
       "disposition": "documentation",
       "reason": "#107: Japanese paragraph on Elastic Beanstalk configuration and its limits.",
       "models": []
@@ -74,7 +74,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "d396def67b2f4f187797221ab1f4f6932bc365a5f938b39603893ea52642827d",
+      "sha256": "ee8a406e85e42212ba5a5a0fb61717dd66143d7e284c13d6492435b9d2979e88",
       "disposition": "formal-infrastructure",
       "reason": "#107: Registers BeanstalkConfigurationTemplates with properties, limits, source scope and ten mutants.",
       "models": []
@@ -3874,14 +3874,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "a9eaab37cae8d21904d0c643c702fe51cd3d53db0fa79205aa0419ea2998d5bf",
+      "sha256": "68465edd3f81a45713a98618f3c3fda78e8bc0e06b9852ab88f4922a3023bc2b",
       "disposition": "formal-infrastructure",
       "reason": "#107: Adds the required invariants, mutants and source scope of BeanstalkConfigurationTemplates.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "2bfd271a430fde3b5c46ba2f0b21f99805d2fefb356f2b2d88e5893b18dc878b",
+      "sha256": "57476f4eabdff49d8e81c48b3f620d9fca4150e4a14f368944c7532b4a96d412",
       "disposition": "formal-infrastructure",
       "reason": "#107: Adds BeanstalkConfigurationTemplates to the registry ids the gate test expects.",
       "models": []
