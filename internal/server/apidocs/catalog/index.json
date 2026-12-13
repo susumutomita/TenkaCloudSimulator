@@ -58,7 +58,7 @@
  {
   "model": "appflow",
   "official": 25,
-  "operations": 8,
+  "operations": 10,
   "protocol": "rest-json",
   "title": "Amazon AppFlow"
  },
@@ -100,7 +100,7 @@
  {
   "model": "artifact",
   "official": 7,
-  "operations": 2,
+  "operations": 5,
   "protocol": "rest-json",
   "title": "AWS Artifact"
  },
@@ -121,7 +121,7 @@
  {
   "model": "autoscaling",
   "official": 66,
-  "operations": 3,
+  "operations": 12,
   "protocol": "query",
   "title": "Amazon EC2 Auto Scaling"
  },
@@ -336,6 +336,13 @@
   "title": "Amazon Comprehend Medical"
  },
  {
+  "model": "compute-optimizer",
+  "official": 28,
+  "operations": 3,
+  "protocol": "json",
+  "title": "AWS Compute Optimizer"
+ },
+ {
   "model": "config",
   "official": 97,
   "operations": 10,
@@ -408,7 +415,7 @@
  {
   "model": "detective",
   "official": 29,
-  "operations": 6,
+  "operations": 10,
   "protocol": "rest-json",
   "title": "Amazon Detective"
  },
@@ -539,6 +546,13 @@
   "title": "Amazon EventBridge"
  },
  {
+  "model": "evs",
+  "official": 13,
+  "operations": 10,
+  "protocol": "json",
+  "title": "Amazon Elastic VMware Service"
+ },
+ {
   "model": "firehose",
   "official": 12,
   "operations": 8,
@@ -555,7 +569,7 @@
  {
   "model": "fms",
   "official": 42,
-  "operations": 15,
+  "operations": 24,
   "protocol": "json",
   "title": "AWS Firewall Manager"
  },
@@ -618,7 +632,7 @@
  {
   "model": "grafana",
   "official": 25,
-  "operations": 8,
+  "operations": 13,
   "protocol": "rest-json",
   "title": "Amazon Managed Grafana"
  },
@@ -989,9 +1003,16 @@
  {
   "model": "payment-cryptography",
   "official": 26,
-  "operations": 5,
+  "operations": 15,
   "protocol": "json",
   "title": "AWS Payment Cryptography"
+ },
+ {
+  "model": "payment-cryptography-data",
+  "official": 13,
+  "operations": 6,
+  "protocol": "rest-json",
+  "title": "AWS Payment Cryptography Data"
  },
  {
   "model": "pcs",
@@ -1087,7 +1108,7 @@
  {
   "model": "resiliencehub",
   "official": 63,
-  "operations": 13,
+  "operations": 17,
   "protocol": "rest-json",
   "title": "AWS Resilience Hub"
  },
@@ -1209,6 +1230,13 @@
   "operations": 13,
   "protocol": "rest-json",
   "title": "AWS Signer"
+ },
+ {
+  "model": "socialmessaging",
+  "official": 21,
+  "operations": 9,
+  "protocol": "rest-json",
+  "title": "AWS End User Messaging Social"
  },
  {
   "model": "ssm-incidents",
