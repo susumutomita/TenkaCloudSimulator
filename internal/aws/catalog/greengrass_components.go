@@ -434,6 +434,13 @@ func (q *request) ggCreateComponentVersion() (map[string]any, error) {
 	if err := q.authorize(q.ggComponentARN(recipe.name)); err != nil {
 		return nil, err
 	}
+	// The service authorization reference lists greengrass:TagResource as an
+	// action CreateComponentVersion authorizes; the tags go on the new version.
+	if len(tags) > 0 {
+		if err := q.authorizeAction("greengrass:TagResource", q.ggVersionARN(recipe.name, recipe.version)); err != nil {
+			return nil, err
+		}
+	}
 	var out map[string]any
 	err = q.ggWrite(func(tx *sql.Tx) error {
 		if cached, replay, err := q.ggReplay(tx); err != nil || replay {

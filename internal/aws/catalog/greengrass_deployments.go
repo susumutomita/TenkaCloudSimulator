@@ -170,6 +170,13 @@ func (q *request) ggCreateDeployment() (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	// The service authorization reference lists greengrass:TagResource as an
+	// action CreateDeployment authorizes when the deployment carries tags.
+	if len(tags) > 0 {
+		if err := q.authorizeAction("greengrass:TagResource", q.ggDeploymentARN(id)); err != nil {
+			return nil, err
+		}
+	}
 	var out map[string]any
 	err = q.ggWrite(func(tx *sql.Tx) error {
 		if cached, replay, err := q.ggReplay(tx); err != nil || replay {

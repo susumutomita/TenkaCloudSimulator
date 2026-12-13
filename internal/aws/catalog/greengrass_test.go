@@ -596,3 +596,33 @@ func TestGreengrassDamagedRowsFailWithoutChange(t *testing.T) {
 		t.Fatal("a damaged row was changed")
 	}
 }
+
+func TestGreengrassRefusesRecipeShapesAndStaleOrPublicTargets(t *testing.T) {
+	h := newHarness(t, greengrassV2)
+	head := "RecipeFormatVersion: '2020-01-25'\nComponentName: a.b\nComponentVersion: 1.0.0\n"
+	for name, recipe := range map[string]string{
+		"YAML list":        "- RecipeFormatVersion: '2020-01-25'\n",
+		"YAML scalar":      "'2020-01-25'\n",
+		"bad boolean":      head + "ComponentDescription: !!bool maybe\n",
+		"integer overflow": head + "n: !!int 99999999999999999999999\n",
+	} {
+		expect(t, ggCreate(h, "us-east-1", []byte(recipe), nil), 400, "ValidationException")
+		if ggState(t, h.db) != "" {
+			t.Fatalf("%s stored state", name)
+		}
+	}
+	public := "arn:aws:greengrass:us-east-1:aws:components:aws.greengrass.Nucleus:versions:2.14.0"
+	expect(t, gg(h, "DELETE", ggComponentPath(public, ""), nil), 400, "ValidationException")
+	expect(t, gg(h, "GET", ggComponentPath(public, ""), nil), 400, "ValidationException")
+	for _, v := range []string{"1.0.0", "1.1.0", "1.2.0"} {
+		expect(t, ggCreate(h, "us-east-1", ggRecipeJSON("s.c", v, nil), nil), 201, "")
+	}
+	component := "arn:aws:greengrass:us-east-1:" + ggAcct + ":components:s.c"
+	page := gg(h, "GET", ggComponentPath(component, "/versions?maxResults=2"), nil)
+	expect(t, page, 200, "")
+	for _, v := range []string{"1.1.0", "1.2.0"} {
+		expect(t, gg(h, "DELETE", ggComponentPath(ggVersionARN("us-east-1", "s.c", v), ""), nil), 204, "")
+	}
+	// The token pointed past versions that no longer exist.
+	expect(t, gg(h, "GET", ggComponentPath(component, "/versions?nextToken="+str(page.body["nextToken"])), nil), 400, "ValidationException")
+}

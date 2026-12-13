@@ -484,3 +484,75 @@ func TestGreengrassServiceRoleRowsOfThePreviousReleaseStillLoad(t *testing.T) {
 	}
 	expect(t, gg(restarted, "DELETE", "/greengrass/servicerole", nil), 200, "")
 }
+
+// ggDecide makes the authorizer answer decisions[action] (default allowed).
+func ggDecide(h *harness, decisions map[string]string) {
+	h.engine.cfg.Authorize = func(_ context.Context, _, action, resource string) (string, error) {
+		h.policy.mu.Lock()
+		h.policy.calls = append(h.policy.calls, action+" "+resource)
+		h.policy.mu.Unlock()
+		if d, ok := decisions[action]; ok {
+			return d, nil
+		}
+		return "allowed", nil
+	}
+}
+
+func TestGreengrassCreatesWithTagsNeedTagResource(t *testing.T) {
+	for _, decision := range []string{"implicitDeny", "explicitDeny"} {
+		h := ggDeploymentLab(t)
+		before := ggState(t, h.db)
+		ggDecide(h, map[string]string{"greengrass:TagResource": decision})
+		expect(t, ggCreate(h, "us-east-1", ggRecipeJSON("tag.c", "1.0.0", nil), map[string]any{"tags": map[string]any{"k": "v"}}), 403, "AccessDeniedException")
+		expect(t, ggDeploy(h, ggThingARN("us-east-1", "core-1"), map[string]any{"tags": map[string]any{"k": "v"}}), 403, "AccessDeniedException")
+		if ggState(t, h.db) != before {
+			t.Fatalf("%s on TagResource: a create with tags stored state", decision)
+		}
+		// Without tags the create does not ask for TagResource.
+		h.policy.calls = nil
+		expect(t, ggCreate(h, "us-east-1", ggRecipeJSON("tag.c", "1.0.0", nil), nil), 201, "")
+		ggDeploymentID(t, ggDeploy(h, ggThingARN("us-east-1", "core-1"), nil))
+		for _, call := range h.policy.calls {
+			if strings.HasPrefix(call, "greengrass:TagResource") {
+				t.Fatalf("an untagged create checked %s", call)
+			}
+		}
+	}
+	h := ggDeploymentLab(t)
+	ggDecide(h, nil)
+	expect(t, ggCreate(h, "us-east-1", ggRecipeJSON("tag.c", "1.0.0", nil), map[string]any{"tags": map[string]any{"k": "v"}}), 201, "")
+	id := ggDeploymentID(t, ggDeploy(h, ggThingARN("us-east-1", "core-1"), map[string]any{"tags": map[string]any{"k": "v"}}))
+	want := map[string]bool{
+		"greengrass:TagResource " + ggVersionARN("us-east-1", "tag.c", "1.0.0"):                false,
+		"greengrass:TagResource arn:aws:greengrass:us-east-1:" + ggAcct + ":deployments:" + id: false,
+	}
+	for _, call := range h.policy.calls {
+		if _, ok := want[call]; ok {
+			want[call] = true
+		}
+	}
+	for call, seen := range want {
+		if !seen {
+			t.Fatalf("missing authorization %s in %v", call, h.policy.calls)
+		}
+	}
+}
+
+func TestGreengrassServiceRoleAssociationNeedsPassRole(t *testing.T) {
+	role := "arn:aws:iam::000000000000:role/Greengrass_ServiceRole"
+	for _, decision := range []string{"implicitDeny", "explicitDeny"} {
+		h := newHarness(t, greengrassV2)
+		ggDecide(h, map[string]string{"iam:PassRole": decision})
+		expect(t, gg(h, "PUT", "/greengrass/servicerole", map[string]any{"RoleArn": role}), 403, "AccessDeniedException")
+		var n int
+		if err := h.db.QueryRow("SELECT count(*) FROM aws_catalog_resources WHERE service='greengrassv2'").Scan(&n); err != nil || n != 0 {
+			t.Fatalf("%s on iam:PassRole stored the association (%d, %v)", decision, n, err)
+		}
+	}
+	h := newHarness(t, greengrassV2)
+	ggDecide(h, nil)
+	expect(t, gg(h, "PUT", "/greengrass/servicerole", map[string]any{"RoleArn": role}), 200, "")
+	if h.policy.calls[0] != "iam:PassRole "+role {
+		t.Fatalf("iam:PassRole must be checked on the role: %v", h.policy.calls)
+	}
+}
