@@ -194,6 +194,9 @@ func eksCreateCluster(q *request) (map[string]any, error) {
 		return nil, err
 	}
 	name := doc["name"].(string)
+	if err := eksReservedTags(name, q.input); err != nil {
+		return nil, err
+	}
 	arn := doc["arn"].(string)
 	// The service authorization reference gives CreateCluster no resource type.
 	if err := q.authorize("*"); err != nil {

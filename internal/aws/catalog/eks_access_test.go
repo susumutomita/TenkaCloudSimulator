@@ -1,6 +1,8 @@
 package catalog
 
 import (
+	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"net/url"
@@ -366,4 +368,159 @@ func TestEKSUpdateAccessEntryRefusesAReplacedEntry(t *testing.T) {
 	if err := h.db.QueryRow("SELECT document FROM aws_catalog_resources WHERE kind='accessEntry'").Scan(&doc); err != nil || strings.Contains(doc, "changed") {
 		t.Fatalf("replaced entry was changed: %v", err)
 	}
+}
+
+func TestEKSListAccessEntriesPagesWithTokens(t *testing.T) {
+	h := newEKSHarness(t)
+	h.activeCluster("c", eksAPICluster)
+	h.activeCluster("d", eksAPICluster)
+	var principals []string
+	for i := range 4 {
+		principal := fmt.Sprintf("arn:aws:iam::000000000000:role/r%d", i)
+		principals = append(principals, principal)
+		expect(t, h.eks("POST", "/clusters/c/access-entries", map[string]any{"principalArn": principal}), 200, "")
+	}
+	var seen []string
+	token := ""
+	for page := 0; ; page++ {
+		r := h.eks("GET", "/clusters/c/access-entries?maxResults=2"+token, nil)
+		expect(t, r, 200, "")
+		for _, item := range r.body["accessEntries"].([]any) {
+			seen = append(seen, item.(string))
+		}
+		next := str(r.body["nextToken"])
+		if next == "" {
+			if page != 1 {
+				t.Fatalf("pages %d", page+1)
+			}
+			break
+		}
+		token = "&nextToken=" + url.QueryEscape(next)
+	}
+	if fmt.Sprint(seen) != fmt.Sprint(principals) {
+		t.Fatalf("entries %v", seen)
+	}
+	expect(t, h.eks("GET", "/clusters/c/access-entries?nextToken=bogus", nil), 400, "InvalidParameterException")
+	// A token of one cluster does not continue another.
+	first := h.eks("GET", "/clusters/c/access-entries?maxResults=1", nil)
+	expect(t, h.eks("GET", "/clusters/d/access-entries?nextToken="+url.QueryEscape(str(first.body["nextToken"])), nil), 400, "InvalidParameterException")
+}
+
+func TestEKSReservedTagPrefixIsRefusedEverywhere(t *testing.T) {
+	h := newEKSHarness(t)
+	arn := h.activeCluster("c", eksAPICluster)["arn"].(string)
+	for _, tags := range []map[string]any{{"aws:x": "v"}, {"AWS:x": "v"}, {"Aws:x": "v"}, {"k": "aws:v"}, {"k": "aWs:v"}} {
+		expect(t, h.eks("POST", "/clusters", eksClusterInput("t", func(in map[string]any) { in["tags"] = tags })), 400, "InvalidParameterException")
+		expect(t, h.eks("POST", "/clusters/c/node-groups", eksNodegroupInput("ng", func(in map[string]any) { in["tags"] = tags })), 400, "InvalidParameterException")
+		expect(t, h.eks("POST", "/clusters/c/access-entries", map[string]any{"principalArn": eksAdminRole, "tags": tags}), 400, "InvalidParameterException")
+		expect(t, h.eks("POST", "/tags/"+url.PathEscape(arn), map[string]any{"tags": tags}), 400, "BadRequestException")
+	}
+	if eksRows(t, h) != 1 {
+		t.Fatalf("refused requests stored rows: %d", eksRows(t, h))
+	}
+	if got := h.eks("GET", "/tags/"+url.PathEscape(arn), nil); len(got.body["tags"].(map[string]any)) != 0 {
+		t.Fatal(got.raw)
+	}
+	// A reserved key stored before this check existed can still be removed.
+	inject(t, h.db, `UPDATE aws_catalog_resources SET tags='{"aws:old":"v"}' WHERE kind='cluster'`)
+	expect(t, h.eks("DELETE", "/tags/"+url.PathEscape(arn)+"?tagKeys=aws%3Aold", nil), 200, "")
+	if got := h.eks("GET", "/tags/"+url.PathEscape(arn), nil); len(got.body["tags"].(map[string]any)) != 0 {
+		t.Fatal(got.raw)
+	}
+	// Keys that merely contain aws: elsewhere, or are shorter than the prefix, are accepted.
+	expect(t, h.eks("POST", "/tags/"+url.PathEscape(arn), map[string]any{"tags": map[string]any{"team:aws:x": "v", "aws": "aws"}}), 200, "")
+}
+
+func TestEKSUpdateAccessEntryTokenForAnotherEntryIsADifferentRequest(t *testing.T) {
+	h := newEKSHarness(t)
+	h.activeCluster("c", eksAPICluster)
+	other := "arn:aws:iam::000000000000:role/other"
+	for _, p := range []string{eksAdminRole, other} {
+		expect(t, h.eks("POST", "/clusters/c/access-entries", map[string]any{"principalArn": p}), 200, "")
+	}
+	expect(t, h.eks("POST", eksEntryPath("c", eksAdminRole), map[string]any{"username": "same", "clientRequestToken": "u"}), 200, "")
+	expect(t, h.eks("POST", eksEntryPath("c", other), map[string]any{"username": "same", "clientRequestToken": "u"}), 400, "InvalidParameterException")
+	if got := h.eks("GET", eksEntryPath("c", other), nil); got.body["accessEntry"].(map[string]any)["username"] == "same" {
+		t.Fatal("a refused token changed the other entry")
+	}
+}
+
+func TestEKSAssociatedPoliciesTokensAndDamagedScopes(t *testing.T) {
+	h := newEKSHarness(t)
+	h.activeCluster("c", eksAPICluster)
+	expect(t, h.eks("POST", "/clusters/c/access-entries", map[string]any{"principalArn": eksAdminRole}), 200, "")
+	path := eksEntryPath("c", eksAdminRole) + "/access-policies"
+	expect(t, h.eks("POST", path, map[string]any{"policyArn": eksPolicyPrefix + "AmazonEKSViewPolicy", "accessScope": map[string]any{"type": "cluster"}}), 200, "")
+	// ListAssociatedAccessPolicies models InvalidRequestException as its client error.
+	expect(t, h.eks("GET", path+"?nextToken=bogus", nil), 400, "InvalidRequestException")
+	inject(t, h.db, `UPDATE aws_eks_access_policies SET scope='{'`)
+	expect(t, h.eks("GET", path, nil), 500, "")
+	var scope string
+	if err := h.db.QueryRow("SELECT scope FROM aws_eks_access_policies").Scan(&scope); err != nil || scope != "{" {
+		t.Fatalf("damaged scope changed: %q %v", scope, err)
+	}
+}
+
+// newEKSFaultEngine serves EKS from a fault-injecting database with an
+// ACTIVE API-mode cluster, and returns a caller that turns any non-200
+// answer into an error.
+func newEKSFaultEngine(t *testing.T, db *sql.DB) func(method, path string, input any) error {
+	t.Helper()
+	h := &harness{t: t, db: db, policy: &policy{deny: map[string]bool{}}, now: eksNow}
+	engine, err := New(db, Config{Regions: []string{"us-east-1"}, Account: "000000000000", DefaultPrincipal: "simulator-admin",
+		Authorize: h.policy.authorize, Now: func() time.Time { return h.now }}, []*Service{eks})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.engine = engine
+	h.activeCluster("c", eksAPICluster)
+	return func(method, path string, input any) error {
+		if r := h.eks(method, path, input); r.status != 200 {
+			return fmt.Errorf("%d %s", r.status, r.raw)
+		}
+		return nil
+	}
+}
+
+func TestEKSAccessEntryStorageFaults(t *testing.T) {
+	create := func(t *testing.T, db *sql.DB) func(context.Context) error {
+		call := newEKSFaultEngine(t, db)
+		return func(context.Context) error {
+			return call("POST", "/clusters/c/access-entries", map[string]any{"principalArn": eksAdminRole, "clientRequestToken": "t", "tags": map[string]any{"k": "v"}})
+		}
+	}
+	t.Run("create leaves nothing behind", func(t *testing.T) { sweepFaultsMode(t, faultAtomic, create) })
+	t.Run("create retries", func(t *testing.T) { sweepFaultsMode(t, faultRecover, create) })
+	sequence := func(t *testing.T, db *sql.DB) func(context.Context) error {
+		call := newEKSFaultEngine(t, db)
+		if err := call("POST", "/clusters/c/access-entries", map[string]any{"principalArn": eksAdminRole}); err != nil {
+			t.Fatal(err)
+		}
+		entry := eksEntryPath("c", eksAdminRole)
+		view := eksPolicyPrefix + "AmazonEKSViewPolicy"
+		return func(context.Context) error {
+			for _, step := range []struct {
+				method, path string
+				input        any
+			}{
+				{"POST", entry, map[string]any{"username": "u", "clientRequestToken": "u"}},
+				{"POST", entry + "/access-policies", map[string]any{"policyArn": view, "accessScope": map[string]any{"type": "cluster"}}},
+				{"GET", entry + "/access-policies", nil},
+				{"DELETE", entry + "/access-policies/" + url.PathEscape(view), nil},
+				{"GET", entry, nil},
+				{"DELETE", entry, nil},
+				// Last: on the fault-injecting driver of these tests, a write
+				// after a read-only transaction answers SQLITE_READONLY. The
+				// store's own driver does not: TestEKSAccessPolicyAssociations
+				// writes after the same list.
+				{"GET", "/clusters/c/access-entries?associatedPolicyArn=" + url.QueryEscape(view), nil},
+			} {
+				if err := call(step.method, step.path, step.input); err != nil {
+					return fmt.Errorf("%s %s: %w", step.method, step.path, err)
+				}
+			}
+			return nil
+		}
+	}
+	t.Run("every step reports a storage fault", func(t *testing.T) { sweepFaultsMode(t, faultReported, sequence) })
 }

@@ -130,6 +130,9 @@ func eksCreateNodegroup(q *request) (map[string]any, error) {
 		return nil, err
 	}
 	cluster := doc["clusterName"].(string)
+	if err := eksReservedTags(cluster, q.input); err != nil {
+		return nil, err
+	}
 	name := doc["nodegroupName"].(string)
 	id, err := newID("uuid", "")
 	if err != nil {

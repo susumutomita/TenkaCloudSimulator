@@ -86,6 +86,9 @@ func (q *request) eksEntryIdentity(cluster, kind string) error {
 
 func eksCreateAccessEntry(q *request) (map[string]any, error) {
 	cluster, _ := q.input["clusterName"].(string)
+	if err := eksReservedTags(cluster, q.input); err != nil {
+		return nil, err
+	}
 	principal, _ := q.input["principalArn"].(string)
 	m := eksPrincipal.FindStringSubmatch(principal)
 	if m == nil {
@@ -262,10 +265,9 @@ func eksUpdateAccessEntry(q *request) (map[string]any, error) {
 			return err
 		}
 		if ok {
-			if replay.ARN != r.ARN {
-				return eksInvalid(r.Parent, "The clientRequestToken was already used for another access entry.")
-			}
 			// The same request was applied before; answer the entry as it is.
+			// The fingerprint covers clusterName and principalArn, so a token
+			// used for another entry was refused above as a different request.
 			*r = replay
 			return nil
 		}

@@ -389,8 +389,26 @@ func (q *request) eksTagsOnCreate(arn string) (map[string]string, error) {
 	return tags, q.authorizeAction("eks:TagResource", arn)
 }
 
-// eksClusterTagged lets the generic tag operations reach only live rows.
+// eksReservedTags refuses tag keys and values that start with aws: in any
+// letter case, which the TagMap documentation reserves for AWS use.
+func eksReservedTags(cluster string, input map[string]any) error {
+	tags, _ := input["tags"].(map[string]any)
+	for k, v := range tags {
+		value, _ := v.(string)
+		for _, text := range []string{k, value} {
+			if len(text) >= 4 && strings.EqualFold(text[:4], "aws:") {
+				return eksInvalid(cluster, "Tag keys and values can't start with aws: in any letter case; the prefix is reserved for AWS use.")
+			}
+		}
+	}
+	return nil
+}
+
+// eksTagged lets the generic tag operations reach only live rows.
 func eksTagged(q *request) (map[string]any, error) {
+	if err := eksReservedTags("", q.input); err != nil {
+		return nil, err
+	}
 	arn, _ := q.input["resourceArn"].(string)
 	if r, err := findARN(q.e.store.db, "eks", arn); err == nil {
 		if _, gone := eksPhase(r.Document, q.now()); gone && r.Kind != "accessEntry" {
