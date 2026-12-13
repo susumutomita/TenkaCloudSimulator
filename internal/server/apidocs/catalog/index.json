@@ -940,7 +940,7 @@
  {
   "model": "networkmanager",
   "official": 95,
-  "operations": 15,
+  "operations": 34,
   "protocol": "rest-json",
   "title": "AWS Network Manager"
  },

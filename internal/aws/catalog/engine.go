@@ -254,6 +254,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == cwanModel {
+			if _, err := db.Exec(cwanSchema); err != nil {
+				return nil, err
+			}
+		}
 		if spec.Model == flinkModel {
 			if _, err := db.Exec(flinkSchema); err != nil {
 				return nil, err
