@@ -54,7 +54,7 @@
             "FailedKeepsRows",
             "NoStaleImport"
           ],
-          "limits": "The finite model checks that refused writes change nothing, grants name existing groups (also after a group is deleted), a group search answers from the stored grants, the published version is never deleted or missing, a failed ingestion keeps the row count, and an ingestion whose source changed after it was read is never recorded as completed. It abstracts the HTTP wire, SQLite, the definition validation, CSV parsing, pagination, Regions and the console, which the Go tests (quicksight_test.go, quicksight_boundaries_test.go) and the boto3 script exercise."
+          "limits": "The finite model checks that refused writes change nothing, grants name existing groups (also after a group is deleted), a group search answers from the stored grants, the published version is never deleted or missing, a failed ingestion keeps the row count, and an ingestion whose source changed after it was read is never recorded as completed. It abstracts the HTTP wire, SQLite, the definition validation, CSV parsing, pagination, Regions and the console, which the Go tests (quicksight_test.go, quicksight_boundaries_test.go, quicksight_faults_test.go) and the boto3 script exercise."
         }
       ]
     },
@@ -75,13 +75,13 @@
             "FailedKeepsRows",
             "NoStaleImport"
           ],
-          "limits": "The finite model checks that refused writes change nothing, grants name existing groups (also after a group is deleted), a group search answers from the stored grants, the published version is never deleted or missing, a failed ingestion keeps the row count, and an ingestion whose source changed after it was read is never recorded as completed. It abstracts the HTTP wire, SQLite, the definition validation, CSV parsing, pagination, Regions and the console, which the Go tests (quicksight_test.go, quicksight_boundaries_test.go) and the boto3 script exercise."
+          "limits": "The finite model checks that refused writes change nothing, grants name existing groups (also after a group is deleted), a group search answers from the stored grants, the published version is never deleted or missing, a failed ingestion keeps the row count, and an ingestion whose source changed after it was read is never recorded as completed. It abstracts the HTTP wire, SQLite, the definition validation, CSV parsing, pagination, Regions and the console, which the Go tests (quicksight_test.go, quicksight_boundaries_test.go, quicksight_faults_test.go) and the boto3 script exercise."
         }
       ]
     },
     {
       "path": "formal/models.json",
-      "sha256": "411d42f51224ee1a15bc9ef5114e4248b7c8a5eeeedba2f7ed705282cfab265c",
+      "sha256": "6400fc2c7527b24f9fd0c9e763208f41d6963b311d82bc09975a4da8eca58507",
       "disposition": "formal-infrastructure",
       "reason": "#76: Adds the QuickSightSharing model with properties, limits, source scope and nine mutants; no other model changes.",
       "models": []
@@ -1177,7 +1177,7 @@
             "FailedKeepsRows",
             "NoStaleImport"
           ],
-          "limits": "The finite model checks that refused writes change nothing, grants name existing groups (also after a group is deleted), a group search answers from the stored grants, the published version is never deleted or missing, a failed ingestion keeps the row count, and an ingestion whose source changed after it was read is never recorded as completed. It abstracts the HTTP wire, SQLite, the definition validation, CSV parsing, pagination, Regions and the console, which the Go tests (quicksight_test.go, quicksight_boundaries_test.go) and the boto3 script exercise."
+          "limits": "The finite model checks that refused writes change nothing, grants name existing groups (also after a group is deleted), a group search answers from the stored grants, the published version is never deleted or missing, a failed ingestion keeps the row count, and an ingestion whose source changed after it was read is never recorded as completed. It abstracts the HTTP wire, SQLite, the definition validation, CSV parsing, pagination, Regions and the console, which the Go tests (quicksight_test.go, quicksight_boundaries_test.go, quicksight_faults_test.go) and the boto3 script exercise."
         }
       ]
     },
@@ -1217,13 +1217,13 @@
             "FailedKeepsRows",
             "NoStaleImport"
           ],
-          "limits": "The finite model checks that refused writes change nothing, grants name existing groups (also after a group is deleted), a group search answers from the stored grants, the published version is never deleted or missing, a failed ingestion keeps the row count, and an ingestion whose source changed after it was read is never recorded as completed. It abstracts the HTTP wire, SQLite, the definition validation, CSV parsing, pagination, Regions and the console, which the Go tests (quicksight_test.go, quicksight_boundaries_test.go) and the boto3 script exercise."
+          "limits": "The finite model checks that refused writes change nothing, grants name existing groups (also after a group is deleted), a group search answers from the stored grants, the published version is never deleted or missing, a failed ingestion keeps the row count, and an ingestion whose source changed after it was read is never recorded as completed. It abstracts the HTTP wire, SQLite, the definition validation, CSV parsing, pagination, Regions and the console, which the Go tests (quicksight_test.go, quicksight_boundaries_test.go, quicksight_faults_test.go) and the boto3 script exercise."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/quicksight_assets.go",
-      "sha256": "fa730b5b1b179f53d7d1b85a186bbf6003197e16975f660162c001e3178cdb77",
+      "sha256": "aca41614a17f368348853986808c1e265a3dbeee585cf445627e4db3dd9cd360",
       "disposition": "modeled",
       "reason": "#76: Quick Sight data sources, datasets, SPICE ingestion, groups, analyses, dashboards and sharing, checked by QuickSightSharing; the path is in the source scope of QuickSightSharing.",
       "models": [
@@ -1238,13 +1238,13 @@
             "FailedKeepsRows",
             "NoStaleImport"
           ],
-          "limits": "The finite model checks that refused writes change nothing, grants name existing groups (also after a group is deleted), a group search answers from the stored grants, the published version is never deleted or missing, a failed ingestion keeps the row count, and an ingestion whose source changed after it was read is never recorded as completed. It abstracts the HTTP wire, SQLite, the definition validation, CSV parsing, pagination, Regions and the console, which the Go tests (quicksight_test.go, quicksight_boundaries_test.go) and the boto3 script exercise."
+          "limits": "The finite model checks that refused writes change nothing, grants name existing groups (also after a group is deleted), a group search answers from the stored grants, the published version is never deleted or missing, a failed ingestion keeps the row count, and an ingestion whose source changed after it was read is never recorded as completed. It abstracts the HTTP wire, SQLite, the definition validation, CSV parsing, pagination, Regions and the console, which the Go tests (quicksight_test.go, quicksight_boundaries_test.go, quicksight_faults_test.go) and the boto3 script exercise."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/quicksight_boundaries_test.go",
-      "sha256": "d0f6cf308a340104e8af8f25b7e28ca874129b28fdc57d8b73db3876cfdee60e",
+      "sha256": "e9fb9ee7e4974f5e81188a5dd3104265fa1b6458286c37c2bab522dfd36de4fe",
       "disposition": "modeled",
       "reason": "#76: Quick Sight data sources, datasets, SPICE ingestion, groups, analyses, dashboards and sharing, checked by QuickSightSharing; the path is in the source scope of QuickSightSharing.",
       "models": [
@@ -1259,13 +1259,13 @@
             "FailedKeepsRows",
             "NoStaleImport"
           ],
-          "limits": "The finite model checks that refused writes change nothing, grants name existing groups (also after a group is deleted), a group search answers from the stored grants, the published version is never deleted or missing, a failed ingestion keeps the row count, and an ingestion whose source changed after it was read is never recorded as completed. It abstracts the HTTP wire, SQLite, the definition validation, CSV parsing, pagination, Regions and the console, which the Go tests (quicksight_test.go, quicksight_boundaries_test.go) and the boto3 script exercise."
+          "limits": "The finite model checks that refused writes change nothing, grants name existing groups (also after a group is deleted), a group search answers from the stored grants, the published version is never deleted or missing, a failed ingestion keeps the row count, and an ingestion whose source changed after it was read is never recorded as completed. It abstracts the HTTP wire, SQLite, the definition validation, CSV parsing, pagination, Regions and the console, which the Go tests (quicksight_test.go, quicksight_boundaries_test.go, quicksight_faults_test.go) and the boto3 script exercise."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/quicksight_data.go",
-      "sha256": "00b2ed2ae6ad697d694efc9992a8dfb1df9753656fbca94f45cf30c3c5bfcade",
+      "sha256": "78bc54401ea5555860c45e5ef1cb23200f9a74285653f39edbd03d7d291574cf",
       "disposition": "modeled",
       "reason": "#76: Quick Sight data sources, datasets, SPICE ingestion, groups, analyses, dashboards and sharing, checked by QuickSightSharing; the path is in the source scope of QuickSightSharing.",
       "models": [
@@ -1280,7 +1280,28 @@
             "FailedKeepsRows",
             "NoStaleImport"
           ],
-          "limits": "The finite model checks that refused writes change nothing, grants name existing groups (also after a group is deleted), a group search answers from the stored grants, the published version is never deleted or missing, a failed ingestion keeps the row count, and an ingestion whose source changed after it was read is never recorded as completed. It abstracts the HTTP wire, SQLite, the definition validation, CSV parsing, pagination, Regions and the console, which the Go tests (quicksight_test.go, quicksight_boundaries_test.go) and the boto3 script exercise."
+          "limits": "The finite model checks that refused writes change nothing, grants name existing groups (also after a group is deleted), a group search answers from the stored grants, the published version is never deleted or missing, a failed ingestion keeps the row count, and an ingestion whose source changed after it was read is never recorded as completed. It abstracts the HTTP wire, SQLite, the definition validation, CSV parsing, pagination, Regions and the console, which the Go tests (quicksight_test.go, quicksight_boundaries_test.go, quicksight_faults_test.go) and the boto3 script exercise."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/quicksight_faults_test.go",
+      "sha256": "f1636aad147cc1330cffb9cb4a9510a5b9f4797d2b0d9e301b5170b88afe8c0d",
+      "disposition": "modeled",
+      "reason": "#76: Quick Sight data sources, datasets, SPICE ingestion, groups, analyses, dashboards and sharing, checked by QuickSightSharing; the path is in the source scope of QuickSightSharing.",
+      "models": [
+        {
+          "id": "QuickSightSharing",
+          "properties": [
+            "TypeOK",
+            "GrantsAreGroups",
+            "SearchReflectsGrants",
+            "PublishedExists",
+            "DeniedChangesNothing",
+            "FailedKeepsRows",
+            "NoStaleImport"
+          ],
+          "limits": "The finite model checks that refused writes change nothing, grants name existing groups (also after a group is deleted), a group search answers from the stored grants, the published version is never deleted or missing, a failed ingestion keeps the row count, and an ingestion whose source changed after it was read is never recorded as completed. It abstracts the HTTP wire, SQLite, the definition validation, CSV parsing, pagination, Regions and the console, which the Go tests (quicksight_test.go, quicksight_boundaries_test.go, quicksight_faults_test.go) and the boto3 script exercise."
         }
       ]
     },
@@ -1301,7 +1322,7 @@
             "FailedKeepsRows",
             "NoStaleImport"
           ],
-          "limits": "The finite model checks that refused writes change nothing, grants name existing groups (also after a group is deleted), a group search answers from the stored grants, the published version is never deleted or missing, a failed ingestion keeps the row count, and an ingestion whose source changed after it was read is never recorded as completed. It abstracts the HTTP wire, SQLite, the definition validation, CSV parsing, pagination, Regions and the console, which the Go tests (quicksight_test.go, quicksight_boundaries_test.go) and the boto3 script exercise."
+          "limits": "The finite model checks that refused writes change nothing, grants name existing groups (also after a group is deleted), a group search answers from the stored grants, the published version is never deleted or missing, a failed ingestion keeps the row count, and an ingestion whose source changed after it was read is never recorded as completed. It abstracts the HTTP wire, SQLite, the definition validation, CSV parsing, pagination, Regions and the console, which the Go tests (quicksight_test.go, quicksight_boundaries_test.go, quicksight_faults_test.go) and the boto3 script exercise."
         }
       ]
     },
@@ -2206,7 +2227,7 @@
             "FailedKeepsRows",
             "NoStaleImport"
           ],
-          "limits": "The finite model checks that refused writes change nothing, grants name existing groups (also after a group is deleted), a group search answers from the stored grants, the published version is never deleted or missing, a failed ingestion keeps the row count, and an ingestion whose source changed after it was read is never recorded as completed. It abstracts the HTTP wire, SQLite, the definition validation, CSV parsing, pagination, Regions and the console, which the Go tests (quicksight_test.go, quicksight_boundaries_test.go) and the boto3 script exercise."
+          "limits": "The finite model checks that refused writes change nothing, grants name existing groups (also after a group is deleted), a group search answers from the stored grants, the published version is never deleted or missing, a failed ingestion keeps the row count, and an ingestion whose source changed after it was read is never recorded as completed. It abstracts the HTTP wire, SQLite, the definition validation, CSV parsing, pagination, Regions and the console, which the Go tests (quicksight_test.go, quicksight_boundaries_test.go, quicksight_faults_test.go) and the boto3 script exercise."
         }
       ]
     },
@@ -2288,7 +2309,7 @@
             "FailedKeepsRows",
             "NoStaleImport"
           ],
-          "limits": "The finite model checks that refused writes change nothing, grants name existing groups (also after a group is deleted), a group search answers from the stored grants, the published version is never deleted or missing, a failed ingestion keeps the row count, and an ingestion whose source changed after it was read is never recorded as completed. It abstracts the HTTP wire, SQLite, the definition validation, CSV parsing, pagination, Regions and the console, which the Go tests (quicksight_test.go, quicksight_boundaries_test.go) and the boto3 script exercise."
+          "limits": "The finite model checks that refused writes change nothing, grants name existing groups (also after a group is deleted), a group search answers from the stored grants, the published version is never deleted or missing, a failed ingestion keeps the row count, and an ingestion whose source changed after it was read is never recorded as completed. It abstracts the HTTP wire, SQLite, the definition validation, CSV parsing, pagination, Regions and the console, which the Go tests (quicksight_test.go, quicksight_boundaries_test.go, quicksight_faults_test.go) and the boto3 script exercise."
         }
       ]
     },
@@ -2336,7 +2357,7 @@
             "FailedKeepsRows",
             "NoStaleImport"
           ],
-          "limits": "The finite model checks that refused writes change nothing, grants name existing groups (also after a group is deleted), a group search answers from the stored grants, the published version is never deleted or missing, a failed ingestion keeps the row count, and an ingestion whose source changed after it was read is never recorded as completed. It abstracts the HTTP wire, SQLite, the definition validation, CSV parsing, pagination, Regions and the console, which the Go tests (quicksight_test.go, quicksight_boundaries_test.go) and the boto3 script exercise."
+          "limits": "The finite model checks that refused writes change nothing, grants name existing groups (also after a group is deleted), a group search answers from the stored grants, the published version is never deleted or missing, a failed ingestion keeps the row count, and an ingestion whose source changed after it was read is never recorded as completed. It abstracts the HTTP wire, SQLite, the definition validation, CSV parsing, pagination, Regions and the console, which the Go tests (quicksight_test.go, quicksight_boundaries_test.go, quicksight_faults_test.go) and the boto3 script exercise."
         }
       ]
     },
@@ -2610,7 +2631,7 @@
             "FailedKeepsRows",
             "NoStaleImport"
           ],
-          "limits": "The finite model checks that refused writes change nothing, grants name existing groups (also after a group is deleted), a group search answers from the stored grants, the published version is never deleted or missing, a failed ingestion keeps the row count, and an ingestion whose source changed after it was read is never recorded as completed. It abstracts the HTTP wire, SQLite, the definition validation, CSV parsing, pagination, Regions and the console, which the Go tests (quicksight_test.go, quicksight_boundaries_test.go) and the boto3 script exercise."
+          "limits": "The finite model checks that refused writes change nothing, grants name existing groups (also after a group is deleted), a group search answers from the stored grants, the published version is never deleted or missing, a failed ingestion keeps the row count, and an ingestion whose source changed after it was read is never recorded as completed. It abstracts the HTTP wire, SQLite, the definition validation, CSV parsing, pagination, Regions and the console, which the Go tests (quicksight_test.go, quicksight_boundaries_test.go, quicksight_faults_test.go) and the boto3 script exercise."
         }
       ]
     },
@@ -2631,7 +2652,7 @@
             "FailedKeepsRows",
             "NoStaleImport"
           ],
-          "limits": "The finite model checks that refused writes change nothing, grants name existing groups (also after a group is deleted), a group search answers from the stored grants, the published version is never deleted or missing, a failed ingestion keeps the row count, and an ingestion whose source changed after it was read is never recorded as completed. It abstracts the HTTP wire, SQLite, the definition validation, CSV parsing, pagination, Regions and the console, which the Go tests (quicksight_test.go, quicksight_boundaries_test.go) and the boto3 script exercise."
+          "limits": "The finite model checks that refused writes change nothing, grants name existing groups (also after a group is deleted), a group search answers from the stored grants, the published version is never deleted or missing, a failed ingestion keeps the row count, and an ingestion whose source changed after it was read is never recorded as completed. It abstracts the HTTP wire, SQLite, the definition validation, CSV parsing, pagination, Regions and the console, which the Go tests (quicksight_test.go, quicksight_boundaries_test.go, quicksight_faults_test.go) and the boto3 script exercise."
         }
       ]
     },
@@ -4086,7 +4107,7 @@
             "FailedKeepsRows",
             "NoStaleImport"
           ],
-          "limits": "The finite model checks that refused writes change nothing, grants name existing groups (also after a group is deleted), a group search answers from the stored grants, the published version is never deleted or missing, a failed ingestion keeps the row count, and an ingestion whose source changed after it was read is never recorded as completed. It abstracts the HTTP wire, SQLite, the definition validation, CSV parsing, pagination, Regions and the console, which the Go tests (quicksight_test.go, quicksight_boundaries_test.go) and the boto3 script exercise."
+          "limits": "The finite model checks that refused writes change nothing, grants name existing groups (also after a group is deleted), a group search answers from the stored grants, the published version is never deleted or missing, a failed ingestion keeps the row count, and an ingestion whose source changed after it was read is never recorded as completed. It abstracts the HTTP wire, SQLite, the definition validation, CSV parsing, pagination, Regions and the console, which the Go tests (quicksight_test.go, quicksight_boundaries_test.go, quicksight_faults_test.go) and the boto3 script exercise."
         }
       ]
     },
@@ -5551,13 +5572,13 @@
             "FailedKeepsRows",
             "NoStaleImport"
           ],
-          "limits": "The finite model checks that refused writes change nothing, grants name existing groups (also after a group is deleted), a group search answers from the stored grants, the published version is never deleted or missing, a failed ingestion keeps the row count, and an ingestion whose source changed after it was read is never recorded as completed. It abstracts the HTTP wire, SQLite, the definition validation, CSV parsing, pagination, Regions and the console, which the Go tests (quicksight_test.go, quicksight_boundaries_test.go) and the boto3 script exercise."
+          "limits": "The finite model checks that refused writes change nothing, grants name existing groups (also after a group is deleted), a group search answers from the stored grants, the published version is never deleted or missing, a failed ingestion keeps the row count, and an ingestion whose source changed after it was read is never recorded as completed. It abstracts the HTTP wire, SQLite, the definition validation, CSV parsing, pagination, Regions and the console, which the Go tests (quicksight_test.go, quicksight_boundaries_test.go, quicksight_faults_test.go) and the boto3 script exercise."
         }
       ]
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "7a2bdc3d1dff74bf738a93f2d2d628d004739a642379d640fcf625ccc4c0ff70",
+      "sha256": "c64d3a63809f431227f73831d3504e0554196a38fb8b1780c5aadf94b0725404",
       "disposition": "formal-infrastructure",
       "reason": "#76: Registers QuickSightSharing invariants, mutants and source scope.",
       "models": []
@@ -5586,7 +5607,7 @@
             "FailedKeepsRows",
             "NoStaleImport"
           ],
-          "limits": "The finite model checks that refused writes change nothing, grants name existing groups (also after a group is deleted), a group search answers from the stored grants, the published version is never deleted or missing, a failed ingestion keeps the row count, and an ingestion whose source changed after it was read is never recorded as completed. It abstracts the HTTP wire, SQLite, the definition validation, CSV parsing, pagination, Regions and the console, which the Go tests (quicksight_test.go, quicksight_boundaries_test.go) and the boto3 script exercise."
+          "limits": "The finite model checks that refused writes change nothing, grants name existing groups (also after a group is deleted), a group search answers from the stored grants, the published version is never deleted or missing, a failed ingestion keeps the row count, and an ingestion whose source changed after it was read is never recorded as completed. It abstracts the HTTP wire, SQLite, the definition validation, CSV parsing, pagination, Regions and the console, which the Go tests (quicksight_test.go, quicksight_boundaries_test.go, quicksight_faults_test.go) and the boto3 script exercise."
         }
       ]
     },
@@ -5607,7 +5628,7 @@
             "FailedKeepsRows",
             "NoStaleImport"
           ],
-          "limits": "The finite model checks that refused writes change nothing, grants name existing groups (also after a group is deleted), a group search answers from the stored grants, the published version is never deleted or missing, a failed ingestion keeps the row count, and an ingestion whose source changed after it was read is never recorded as completed. It abstracts the HTTP wire, SQLite, the definition validation, CSV parsing, pagination, Regions and the console, which the Go tests (quicksight_test.go, quicksight_boundaries_test.go) and the boto3 script exercise."
+          "limits": "The finite model checks that refused writes change nothing, grants name existing groups (also after a group is deleted), a group search answers from the stored grants, the published version is never deleted or missing, a failed ingestion keeps the row count, and an ingestion whose source changed after it was read is never recorded as completed. It abstracts the HTTP wire, SQLite, the definition validation, CSV parsing, pagination, Regions and the console, which the Go tests (quicksight_test.go, quicksight_boundaries_test.go, quicksight_faults_test.go) and the boto3 script exercise."
         }
       ]
     },
@@ -6343,7 +6364,7 @@
             "FailedKeepsRows",
             "NoStaleImport"
           ],
-          "limits": "The finite model checks that refused writes change nothing, grants name existing groups (also after a group is deleted), a group search answers from the stored grants, the published version is never deleted or missing, a failed ingestion keeps the row count, and an ingestion whose source changed after it was read is never recorded as completed. It abstracts the HTTP wire, SQLite, the definition validation, CSV parsing, pagination, Regions and the console, which the Go tests (quicksight_test.go, quicksight_boundaries_test.go) and the boto3 script exercise."
+          "limits": "The finite model checks that refused writes change nothing, grants name existing groups (also after a group is deleted), a group search answers from the stored grants, the published version is never deleted or missing, a failed ingestion keeps the row count, and an ingestion whose source changed after it was read is never recorded as completed. It abstracts the HTTP wire, SQLite, the definition validation, CSV parsing, pagination, Regions and the console, which the Go tests (quicksight_test.go, quicksight_boundaries_test.go, quicksight_faults_test.go) and the boto3 script exercise."
         }
       ]
     },
@@ -7079,7 +7100,7 @@
             "FailedKeepsRows",
             "NoStaleImport"
           ],
-          "limits": "The finite model checks that refused writes change nothing, grants name existing groups (also after a group is deleted), a group search answers from the stored grants, the published version is never deleted or missing, a failed ingestion keeps the row count, and an ingestion whose source changed after it was read is never recorded as completed. It abstracts the HTTP wire, SQLite, the definition validation, CSV parsing, pagination, Regions and the console, which the Go tests (quicksight_test.go, quicksight_boundaries_test.go) and the boto3 script exercise."
+          "limits": "The finite model checks that refused writes change nothing, grants name existing groups (also after a group is deleted), a group search answers from the stored grants, the published version is never deleted or missing, a failed ingestion keeps the row count, and an ingestion whose source changed after it was read is never recorded as completed. It abstracts the HTTP wire, SQLite, the definition validation, CSV parsing, pagination, Regions and the console, which the Go tests (quicksight_test.go, quicksight_boundaries_test.go, quicksight_faults_test.go) and the boto3 script exercise."
         }
       ]
     },
@@ -7901,7 +7922,7 @@
             "FailedKeepsRows",
             "NoStaleImport"
           ],
-          "limits": "The finite model checks that refused writes change nothing, grants name existing groups (also after a group is deleted), a group search answers from the stored grants, the published version is never deleted or missing, a failed ingestion keeps the row count, and an ingestion whose source changed after it was read is never recorded as completed. It abstracts the HTTP wire, SQLite, the definition validation, CSV parsing, pagination, Regions and the console, which the Go tests (quicksight_test.go, quicksight_boundaries_test.go) and the boto3 script exercise."
+          "limits": "The finite model checks that refused writes change nothing, grants name existing groups (also after a group is deleted), a group search answers from the stored grants, the published version is never deleted or missing, a failed ingestion keeps the row count, and an ingestion whose source changed after it was read is never recorded as completed. It abstracts the HTTP wire, SQLite, the definition validation, CSV parsing, pagination, Regions and the console, which the Go tests (quicksight_test.go, quicksight_boundaries_test.go, quicksight_faults_test.go) and the boto3 script exercise."
         }
       ]
     },
@@ -7922,7 +7943,7 @@
             "FailedKeepsRows",
             "NoStaleImport"
           ],
-          "limits": "The finite model checks that refused writes change nothing, grants name existing groups (also after a group is deleted), a group search answers from the stored grants, the published version is never deleted or missing, a failed ingestion keeps the row count, and an ingestion whose source changed after it was read is never recorded as completed. It abstracts the HTTP wire, SQLite, the definition validation, CSV parsing, pagination, Regions and the console, which the Go tests (quicksight_test.go, quicksight_boundaries_test.go) and the boto3 script exercise."
+          "limits": "The finite model checks that refused writes change nothing, grants name existing groups (also after a group is deleted), a group search answers from the stored grants, the published version is never deleted or missing, a failed ingestion keeps the row count, and an ingestion whose source changed after it was read is never recorded as completed. It abstracts the HTTP wire, SQLite, the definition validation, CSV parsing, pagination, Regions and the console, which the Go tests (quicksight_test.go, quicksight_boundaries_test.go, quicksight_faults_test.go) and the boto3 script exercise."
         }
       ]
     },
@@ -7943,7 +7964,7 @@
             "FailedKeepsRows",
             "NoStaleImport"
           ],
-          "limits": "The finite model checks that refused writes change nothing, grants name existing groups (also after a group is deleted), a group search answers from the stored grants, the published version is never deleted or missing, a failed ingestion keeps the row count, and an ingestion whose source changed after it was read is never recorded as completed. It abstracts the HTTP wire, SQLite, the definition validation, CSV parsing, pagination, Regions and the console, which the Go tests (quicksight_test.go, quicksight_boundaries_test.go) and the boto3 script exercise."
+          "limits": "The finite model checks that refused writes change nothing, grants name existing groups (also after a group is deleted), a group search answers from the stored grants, the published version is never deleted or missing, a failed ingestion keeps the row count, and an ingestion whose source changed after it was read is never recorded as completed. It abstracts the HTTP wire, SQLite, the definition validation, CSV parsing, pagination, Regions and the console, which the Go tests (quicksight_test.go, quicksight_boundaries_test.go, quicksight_faults_test.go) and the boto3 script exercise."
         }
       ]
     },
@@ -7964,7 +7985,7 @@
             "FailedKeepsRows",
             "NoStaleImport"
           ],
-          "limits": "The finite model checks that refused writes change nothing, grants name existing groups (also after a group is deleted), a group search answers from the stored grants, the published version is never deleted or missing, a failed ingestion keeps the row count, and an ingestion whose source changed after it was read is never recorded as completed. It abstracts the HTTP wire, SQLite, the definition validation, CSV parsing, pagination, Regions and the console, which the Go tests (quicksight_test.go, quicksight_boundaries_test.go) and the boto3 script exercise."
+          "limits": "The finite model checks that refused writes change nothing, grants name existing groups (also after a group is deleted), a group search answers from the stored grants, the published version is never deleted or missing, a failed ingestion keeps the row count, and an ingestion whose source changed after it was read is never recorded as completed. It abstracts the HTTP wire, SQLite, the definition validation, CSV parsing, pagination, Regions and the console, which the Go tests (quicksight_test.go, quicksight_boundaries_test.go, quicksight_faults_test.go) and the boto3 script exercise."
         }
       ]
     }
