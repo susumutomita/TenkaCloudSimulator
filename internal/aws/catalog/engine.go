@@ -99,6 +99,10 @@ type Config struct {
 	// DataPipelineCopy copies one bounded local S3 object under the pipeline
 	// role's permissions inside the caller's transaction.
 	DataPipelineCopy func(context.Context, *sql.Tx, DataPipelineCopyRequest) (DataPipelineCopyResult, error)
+	// GameLiftBuildObject checks, inside the caller's transaction, that Amazon
+	// GameLift Servers can read a build zip file in the local S3 store with
+	// the build's IAM role. A refusal is a *GameLiftBuildObjectError.
+	GameLiftBuildObject func(context.Context, *sql.Tx, GameLiftBuildObjectRequest) error
 }
 
 // binding joins one reviewed specification with its official model.
@@ -397,6 +401,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == dsModel {
 			if _, err := db.Exec(dataSyncSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == glModel {
+			if _, err := db.Exec(gameLiftComputeSchema); err != nil {
 				return nil, err
 			}
 		}

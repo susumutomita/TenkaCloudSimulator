@@ -583,7 +583,7 @@
  {
   "model": "gamelift",
   "official": 118,
-  "operations": 18,
+  "operations": 33,
   "protocol": "json",
   "title": "Amazon GameLift Servers"
  },

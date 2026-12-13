@@ -10,6 +10,7 @@ import RamSharing from './ram-sharing.jsx';
 import LicenseAssociations from './license-associations.jsx';
 import B2BIJobs from './b2bi-jobs.jsx';
 import DataSyncTransfers from './datasync-transfers.jsx';
+import GameLiftHosting from './gamelift-hosting.jsx';
 import SavingsPlans from './savings-plans.jsx';
 import ManagedPrometheus from './amp-workspace.jsx';
 import BackupRecovery from './backup-recovery.jsx';
@@ -1008,6 +1009,7 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
      ?<FormField key={m.name} controlId={'catalog-scope-'+m.name} label={humanize(m.name)} description={official(m.name)}><Select selectedOption={{value:scope[m.name],label:scope[m.name]}} disabled={busy||loading} onChange={e=>{const values={...scope,[m.name]:e.detail.selectedOption.value};setScope(values);load('',parent,values)}} options={m.enum.map(v=>({value:v,label:v}))}/></FormField>
      :<FormField key={m.name} controlId={'catalog-scope-'+m.name} label={humanize(m.name)} description={official(m.name)} secondaryControl={<Button disabled={busy||loading||!scope[m.name]} onClick={()=>load('',parent,scope)}>{t('List','一覧表示')}</Button>}><Input value={scope[m.name]??''} onChange={e=>setScope(v=>({...v,[m.name]:e.detail.value}))}/></FormField>)}</ColumnLayout>}
    {service.model==='resource-explorer-2'&&service.operations.includes('Search')&&<ResourceSearch key={region} request={request} region={region}/>}
+   {service.model==='gamelift'&&['ListBuilds','DescribeFleetAttributes','ListCompute'].every(op=>service.operations.includes(op))&&<GameLiftHosting key={region} region={region} request={request}/>}
    {service.model==='wellarchitected'&&resource.kind==='customLens'?<LensLibrary key={region} request={request} region={region} lock={lockCustomReview}/>:service.model==='elasticbeanstalk'&&resource.kind==='environment'&&beanstalkOperations.every(op=>service.operations.includes(op))?<BeanstalkEnvironments key={region} request={request} region={region} t={t} busy={busy}
     write={()=>{if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);return ()=>{endCatalogWrite(owner);if(alive.current)setBusy(false)}}}/>:<Table loading={loading} loadingText={t('Loading ','読み込み中: ')+phrase(many)} items={shown} columnDefinitions={columns} trackBy={item=>identity(item)}
     selectionType={resource.operations.delete||updateOp?'single':undefined} selectedItems={chosen} onSelectionChange={e=>setChosen(e.detail.selectedItems)}

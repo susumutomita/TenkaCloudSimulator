@@ -57047,6 +57047,178 @@
           "expect_invariant": "RegionIsolation"
         }
       ]
+    },
+    {
+      "id": "GameLiftAnywhereHosting",
+      "model": "formal/GameLiftAnywhereHosting.tla",
+      "config": "formal/GameLiftAnywhereHosting.cfg",
+      "bounds": "Two Regions, two fleet IDs, two compute names, one build ID with a readable and an unreadable storage location, one fleet per Region and one compute per fleet, and an allow or deny decision on every request.",
+      "properties": [
+        "TypeOK",
+        "NoOrphanComputes",
+        "FleetQuota",
+        "ComputeQuota",
+        "ReadableBuildsOnly",
+        "DeniedChangesNothing",
+        "RegionIsolation"
+      ],
+      "limits": "The finite model checks authorization before any change, the fleet and compute quotas, removal of computes with their fleet, builds only from readable storage and Region isolation. It abstracts the HTTP wire, SQLite, IAM policy evaluation, the S3 object store, pagination and the console, which are exercised by the Go tests in internal/aws/catalog/gamelift_hosting_test.go and internal/aws/gamelift_s3_test.go and by test/e2e/gamelift_hosting.py.",
+      "source_scope": [
+        "internal/aws/catalog/gamelift_hosting.go",
+        "internal/aws/catalog/gamelift_fleets.go",
+        "internal/aws/catalog/gamelift_hosting_test.go",
+        "internal/aws/catalog/services_edge.go",
+        "internal/aws/catalog/models/gamelift.json",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/gamelift_s3.go",
+        "internal/aws/gamelift_s3_test.go",
+        "internal/server/server.go",
+        "test/e2e/catalog_fixtures/gamelift.json",
+        "test/e2e/gamelift_hosting.py",
+        "test/e2e/aws_catalog_fixtures.py",
+        "tools/console/src/gamelift-hosting.jsx",
+        "tools/console/src/gamelift-hosting.mjs",
+        "tools/console/test/gamelift-hosting.test.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "SkipFleetQuota",
+          "edits": [
+            {
+              "old": " /\\ Cardinality(fleets[r]) < FleetMax",
+              "new": "",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FleetQuota"
+        },
+        {
+          "id": "SkipComputeQuota",
+          "edits": [
+            {
+              "old": " /\\ Cardinality(ComputesOf(r, f)) < ComputeMax",
+              "new": "",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ComputeQuota"
+        },
+        {
+          "id": "KeepComputesOfDeletedFleet",
+          "edits": [
+            {
+              "old": "/\\ computes' = [computes EXCEPT ![r] = @ \\ ComputesOf(r, f)]",
+              "new": "/\\ computes' = computes",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoOrphanComputes"
+        },
+        {
+          "id": "RegisterWithoutFleet",
+          "edits": [
+            {
+              "old": "IF allowed /\\ f \\in fleets[r] /\\ <<f, n>>",
+              "new": "IF allowed /\\ <<f, n>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoOrphanComputes"
+        },
+        {
+          "id": "StoreUnreadableBuild",
+          "edits": [
+            {
+              "old": "allowed /\\ file = \"readable\"",
+              "new": "allowed /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReadableBuildsOnly"
+        },
+        {
+          "id": "SkipCreateFleetAuthorization",
+          "edits": [
+            {
+              "old": "IF allowed /\\ f \\notin fleets[r]",
+              "new": "IF TRUE /\\ f \\notin fleets[r]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedChangesNothing"
+        },
+        {
+          "id": "SkipRegisterAuthorization",
+          "edits": [
+            {
+              "old": "IF allowed /\\ f \\in fleets[r] /\\ <<f, n>>",
+              "new": "IF TRUE /\\ f \\in fleets[r] /\\ <<f, n>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedChangesNothing"
+        },
+        {
+          "id": "SkipDeregisterAuthorization",
+          "edits": [
+            {
+              "old": "IF allowed THEN computes'",
+              "new": "IF TRUE THEN computes'",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedChangesNothing"
+        },
+        {
+          "id": "SkipDeleteFleetAuthorization",
+          "edits": [
+            {
+              "old": "IF allowed /\\ f \\in fleets[r]\n     THEN",
+              "new": "IF TRUE /\\ f \\in fleets[r]\n     THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedChangesNothing"
+        },
+        {
+          "id": "SkipCreateBuildAuthorization",
+          "edits": [
+            {
+              "old": "IF allowed /\\ file",
+              "new": "IF TRUE /\\ file",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedChangesNothing"
+        },
+        {
+          "id": "SkipDeleteBuildAuthorization",
+          "edits": [
+            {
+              "old": "IF allowed THEN builds'",
+              "new": "IF TRUE THEN builds'",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedChangesNothing"
+        },
+        {
+          "id": "CreateFleetInEveryRegion",
+          "edits": [
+            {
+              "old": "fleets' = [fleets EXCEPT ![r] = @ \\cup {f}]",
+              "new": "fleets' = [o \\in Regions |-> fleets[o] \\cup {f}]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionIsolation"
+        }
+      ]
     }
   ]
 }

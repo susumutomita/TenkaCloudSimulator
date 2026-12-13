@@ -38,6 +38,722 @@
     },
     "type": "object"
    },
+   "AnywhereConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "Cost": {
+      "maxLength": 11,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "Cost"
+    ],
+    "type": "object"
+   },
+   "AwsCredentials": {
+    "additionalProperties": false,
+    "properties": {
+     "AccessKeyId": {
+      "minLength": 1,
+      "type": "string"
+     },
+     "SecretAccessKey": {
+      "minLength": 1,
+      "type": "string"
+     },
+     "SessionToken": {
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "Build": {
+    "additionalProperties": false,
+    "properties": {
+     "BuildArn": {
+      "type": "string"
+     },
+     "BuildId": {
+      "type": "string"
+     },
+     "CreationTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "Name": {
+      "type": "string"
+     },
+     "OperatingSystem": {
+      "enum": [
+       "WINDOWS_2012",
+       "AMAZON_LINUX",
+       "AMAZON_LINUX_2",
+       "WINDOWS_2016",
+       "AMAZON_LINUX_2023",
+       "WINDOWS_2022"
+      ],
+      "type": "string"
+     },
+     "ServerSdkVersion": {
+      "maxLength": 128,
+      "type": "string"
+     },
+     "SizeOnDisk": {
+      "minimum": 1,
+      "type": "integer"
+     },
+     "Status": {
+      "enum": [
+       "INITIALIZED",
+       "READY",
+       "FAILED"
+      ],
+      "type": "string"
+     },
+     "Version": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "CertificateConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "CertificateType": {
+      "enum": [
+       "DISABLED",
+       "GENERATED"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "CertificateType"
+    ],
+    "type": "object"
+   },
+   "Compute": {
+    "additionalProperties": false,
+    "properties": {
+     "ComputeArn": {
+      "maxLength": 1024,
+      "type": "string"
+     },
+     "ComputeName": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ComputeStatus": {
+      "enum": [
+       "PENDING",
+       "ACTIVE",
+       "TERMINATING",
+       "IMPAIRED"
+      ],
+      "type": "string"
+     },
+     "ContainerAttributes": {
+      "items": {
+       "$ref": "#/components/schemas/ContainerAttribute"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "type": "array"
+     },
+     "CreationTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "DnsName": {
+      "type": "string"
+     },
+     "FleetArn": {
+      "maxLength": 512,
+      "minLength": 1,
+      "type": "string"
+     },
+     "FleetId": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "GameLiftAgentEndpoint": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "GameLiftServiceSdkEndpoint": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "GameServerContainerGroupDefinitionArn": {
+      "maxLength": 512,
+      "minLength": 1,
+      "type": "string"
+     },
+     "InstanceId": {
+      "type": "string"
+     },
+     "IpAddress": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Location": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "OperatingSystem": {
+      "enum": [
+       "WINDOWS_2012",
+       "AMAZON_LINUX",
+       "AMAZON_LINUX_2",
+       "WINDOWS_2016",
+       "AMAZON_LINUX_2023",
+       "WINDOWS_2022"
+      ],
+      "type": "string"
+     },
+     "Type": {
+      "enum": [
+       "t2.micro",
+       "t2.small",
+       "t2.medium",
+       "t2.large",
+       "c3.large",
+       "c3.xlarge",
+       "c3.2xlarge",
+       "c3.4xlarge",
+       "c3.8xlarge",
+       "c4.large",
+       "c4.xlarge",
+       "c4.2xlarge",
+       "c4.4xlarge",
+       "c4.8xlarge",
+       "c5.large",
+       "c5.xlarge",
+       "c5.2xlarge",
+       "c5.4xlarge",
+       "c5.9xlarge",
+       "c5.12xlarge",
+       "c5.18xlarge",
+       "c5.24xlarge",
+       "c5a.large",
+       "c5a.xlarge",
+       "c5a.2xlarge",
+       "c5a.4xlarge",
+       "c5a.8xlarge",
+       "c5a.12xlarge",
+       "c5a.16xlarge",
+       "c5a.24xlarge",
+       "r3.large",
+       "r3.xlarge",
+       "r3.2xlarge",
+       "r3.4xlarge",
+       "r3.8xlarge",
+       "r4.large",
+       "r4.xlarge",
+       "r4.2xlarge",
+       "r4.4xlarge",
+       "r4.8xlarge",
+       "r4.16xlarge",
+       "r5.large",
+       "r5.xlarge",
+       "r5.2xlarge",
+       "r5.4xlarge",
+       "r5.8xlarge",
+       "r5.12xlarge",
+       "r5.16xlarge",
+       "r5.24xlarge",
+       "r5a.large",
+       "r5a.xlarge",
+       "r5a.2xlarge",
+       "r5a.4xlarge",
+       "r5a.8xlarge",
+       "r5a.12xlarge",
+       "r5a.16xlarge",
+       "r5a.24xlarge",
+       "m3.medium",
+       "m3.large",
+       "m3.xlarge",
+       "m3.2xlarge",
+       "m4.large",
+       "m4.xlarge",
+       "m4.2xlarge",
+       "m4.4xlarge",
+       "m4.10xlarge",
+       "m5.large",
+       "m5.xlarge",
+       "m5.2xlarge",
+       "m5.4xlarge",
+       "m5.8xlarge",
+       "m5.12xlarge",
+       "m5.16xlarge",
+       "m5.24xlarge",
+       "m5a.large",
+       "m5a.xlarge",
+       "m5a.2xlarge",
+       "m5a.4xlarge",
+       "m5a.8xlarge",
+       "m5a.12xlarge",
+       "m5a.16xlarge",
+       "m5a.24xlarge",
+       "c5d.large",
+       "c5d.xlarge",
+       "c5d.2xlarge",
+       "c5d.4xlarge",
+       "c5d.9xlarge",
+       "c5d.12xlarge",
+       "c5d.18xlarge",
+       "c5d.24xlarge",
+       "c6a.large",
+       "c6a.xlarge",
+       "c6a.2xlarge",
+       "c6a.4xlarge",
+       "c6a.8xlarge",
+       "c6a.12xlarge",
+       "c6a.16xlarge",
+       "c6a.24xlarge",
+       "c6i.large",
+       "c6i.xlarge",
+       "c6i.2xlarge",
+       "c6i.4xlarge",
+       "c6i.8xlarge",
+       "c6i.12xlarge",
+       "c6i.16xlarge",
+       "c6i.24xlarge",
+       "r5d.large",
+       "r5d.xlarge",
+       "r5d.2xlarge",
+       "r5d.4xlarge",
+       "r5d.8xlarge",
+       "r5d.12xlarge",
+       "r5d.16xlarge",
+       "r5d.24xlarge",
+       "m6g.medium",
+       "m6g.large",
+       "m6g.xlarge",
+       "m6g.2xlarge",
+       "m6g.4xlarge",
+       "m6g.8xlarge",
+       "m6g.12xlarge",
+       "m6g.16xlarge",
+       "c6g.medium",
+       "c6g.large",
+       "c6g.xlarge",
+       "c6g.2xlarge",
+       "c6g.4xlarge",
+       "c6g.8xlarge",
+       "c6g.12xlarge",
+       "c6g.16xlarge",
+       "r6g.medium",
+       "r6g.large",
+       "r6g.xlarge",
+       "r6g.2xlarge",
+       "r6g.4xlarge",
+       "r6g.8xlarge",
+       "r6g.12xlarge",
+       "r6g.16xlarge",
+       "c6gn.medium",
+       "c6gn.large",
+       "c6gn.xlarge",
+       "c6gn.2xlarge",
+       "c6gn.4xlarge",
+       "c6gn.8xlarge",
+       "c6gn.12xlarge",
+       "c6gn.16xlarge",
+       "c7g.medium",
+       "c7g.large",
+       "c7g.xlarge",
+       "c7g.2xlarge",
+       "c7g.4xlarge",
+       "c7g.8xlarge",
+       "c7g.12xlarge",
+       "c7g.16xlarge",
+       "r7g.medium",
+       "r7g.large",
+       "r7g.xlarge",
+       "r7g.2xlarge",
+       "r7g.4xlarge",
+       "r7g.8xlarge",
+       "r7g.12xlarge",
+       "r7g.16xlarge",
+       "m7g.medium",
+       "m7g.large",
+       "m7g.xlarge",
+       "m7g.2xlarge",
+       "m7g.4xlarge",
+       "m7g.8xlarge",
+       "m7g.12xlarge",
+       "m7g.16xlarge",
+       "g5g.xlarge",
+       "g5g.2xlarge",
+       "g5g.4xlarge",
+       "g5g.8xlarge",
+       "g5g.16xlarge",
+       "r6i.large",
+       "r6i.xlarge",
+       "r6i.2xlarge",
+       "r6i.4xlarge",
+       "r6i.8xlarge",
+       "r6i.12xlarge",
+       "r6i.16xlarge",
+       "c6gd.medium",
+       "c6gd.large",
+       "c6gd.xlarge",
+       "c6gd.2xlarge",
+       "c6gd.4xlarge",
+       "c6gd.8xlarge",
+       "c6gd.12xlarge",
+       "c6gd.16xlarge",
+       "c6in.large",
+       "c6in.xlarge",
+       "c6in.2xlarge",
+       "c6in.4xlarge",
+       "c6in.8xlarge",
+       "c6in.12xlarge",
+       "c6in.16xlarge",
+       "c7a.medium",
+       "c7a.large",
+       "c7a.xlarge",
+       "c7a.2xlarge",
+       "c7a.4xlarge",
+       "c7a.8xlarge",
+       "c7a.12xlarge",
+       "c7a.16xlarge",
+       "c7gd.medium",
+       "c7gd.large",
+       "c7gd.xlarge",
+       "c7gd.2xlarge",
+       "c7gd.4xlarge",
+       "c7gd.8xlarge",
+       "c7gd.12xlarge",
+       "c7gd.16xlarge",
+       "c7gn.medium",
+       "c7gn.large",
+       "c7gn.xlarge",
+       "c7gn.2xlarge",
+       "c7gn.4xlarge",
+       "c7gn.8xlarge",
+       "c7gn.12xlarge",
+       "c7gn.16xlarge",
+       "c7i.large",
+       "c7i.xlarge",
+       "c7i.2xlarge",
+       "c7i.4xlarge",
+       "c7i.8xlarge",
+       "c7i.12xlarge",
+       "c7i.16xlarge",
+       "m6a.large",
+       "m6a.xlarge",
+       "m6a.2xlarge",
+       "m6a.4xlarge",
+       "m6a.8xlarge",
+       "m6a.12xlarge",
+       "m6a.16xlarge",
+       "m6gd.medium",
+       "m6gd.large",
+       "m6gd.xlarge",
+       "m6gd.2xlarge",
+       "m6gd.4xlarge",
+       "m6gd.8xlarge",
+       "m6gd.12xlarge",
+       "m6gd.16xlarge",
+       "m6i.large",
+       "m6i.xlarge",
+       "m6i.2xlarge",
+       "m6i.4xlarge",
+       "m6i.8xlarge",
+       "m6i.12xlarge",
+       "m6i.16xlarge",
+       "m7a.medium",
+       "m7a.large",
+       "m7a.xlarge",
+       "m7a.2xlarge",
+       "m7a.4xlarge",
+       "m7a.8xlarge",
+       "m7a.12xlarge",
+       "m7a.16xlarge",
+       "m7gd.medium",
+       "m7gd.large",
+       "m7gd.xlarge",
+       "m7gd.2xlarge",
+       "m7gd.4xlarge",
+       "m7gd.8xlarge",
+       "m7gd.12xlarge",
+       "m7gd.16xlarge",
+       "m7i.large",
+       "m7i.xlarge",
+       "m7i.2xlarge",
+       "m7i.4xlarge",
+       "m7i.8xlarge",
+       "m7i.12xlarge",
+       "m7i.16xlarge",
+       "r6gd.medium",
+       "r6gd.large",
+       "r6gd.xlarge",
+       "r6gd.2xlarge",
+       "r6gd.4xlarge",
+       "r6gd.8xlarge",
+       "r6gd.12xlarge",
+       "r6gd.16xlarge",
+       "r7a.medium",
+       "r7a.large",
+       "r7a.xlarge",
+       "r7a.2xlarge",
+       "r7a.4xlarge",
+       "r7a.8xlarge",
+       "r7a.12xlarge",
+       "r7a.16xlarge",
+       "r7gd.medium",
+       "r7gd.large",
+       "r7gd.xlarge",
+       "r7gd.2xlarge",
+       "r7gd.4xlarge",
+       "r7gd.8xlarge",
+       "r7gd.12xlarge",
+       "r7gd.16xlarge",
+       "r7i.large",
+       "r7i.xlarge",
+       "r7i.2xlarge",
+       "r7i.4xlarge",
+       "r7i.8xlarge",
+       "r7i.12xlarge",
+       "r7i.16xlarge",
+       "r7i.24xlarge",
+       "r7i.48xlarge",
+       "c5ad.large",
+       "c5ad.xlarge",
+       "c5ad.2xlarge",
+       "c5ad.4xlarge",
+       "c5ad.8xlarge",
+       "c5ad.12xlarge",
+       "c5ad.16xlarge",
+       "c5ad.24xlarge",
+       "c5n.large",
+       "c5n.xlarge",
+       "c5n.2xlarge",
+       "c5n.4xlarge",
+       "c5n.9xlarge",
+       "c5n.18xlarge",
+       "r5ad.large",
+       "r5ad.xlarge",
+       "r5ad.2xlarge",
+       "r5ad.4xlarge",
+       "r5ad.8xlarge",
+       "r5ad.12xlarge",
+       "r5ad.16xlarge",
+       "r5ad.24xlarge",
+       "c6id.large",
+       "c6id.xlarge",
+       "c6id.2xlarge",
+       "c6id.4xlarge",
+       "c6id.8xlarge",
+       "c6id.12xlarge",
+       "c6id.16xlarge",
+       "c6id.24xlarge",
+       "c6id.32xlarge",
+       "c8g.medium",
+       "c8g.large",
+       "c8g.xlarge",
+       "c8g.2xlarge",
+       "c8g.4xlarge",
+       "c8g.8xlarge",
+       "c8g.12xlarge",
+       "c8g.16xlarge",
+       "c8g.24xlarge",
+       "c8g.48xlarge",
+       "m5ad.large",
+       "m5ad.xlarge",
+       "m5ad.2xlarge",
+       "m5ad.4xlarge",
+       "m5ad.8xlarge",
+       "m5ad.12xlarge",
+       "m5ad.16xlarge",
+       "m5ad.24xlarge",
+       "m5d.large",
+       "m5d.xlarge",
+       "m5d.2xlarge",
+       "m5d.4xlarge",
+       "m5d.8xlarge",
+       "m5d.12xlarge",
+       "m5d.16xlarge",
+       "m5d.24xlarge",
+       "m5dn.large",
+       "m5dn.xlarge",
+       "m5dn.2xlarge",
+       "m5dn.4xlarge",
+       "m5dn.8xlarge",
+       "m5dn.12xlarge",
+       "m5dn.16xlarge",
+       "m5dn.24xlarge",
+       "m5n.large",
+       "m5n.xlarge",
+       "m5n.2xlarge",
+       "m5n.4xlarge",
+       "m5n.8xlarge",
+       "m5n.12xlarge",
+       "m5n.16xlarge",
+       "m5n.24xlarge",
+       "m6id.large",
+       "m6id.xlarge",
+       "m6id.2xlarge",
+       "m6id.4xlarge",
+       "m6id.8xlarge",
+       "m6id.12xlarge",
+       "m6id.16xlarge",
+       "m6id.24xlarge",
+       "m6id.32xlarge",
+       "m6idn.large",
+       "m6idn.xlarge",
+       "m6idn.2xlarge",
+       "m6idn.4xlarge",
+       "m6idn.8xlarge",
+       "m6idn.12xlarge",
+       "m6idn.16xlarge",
+       "m6idn.24xlarge",
+       "m6idn.32xlarge",
+       "m6in.large",
+       "m6in.xlarge",
+       "m6in.2xlarge",
+       "m6in.4xlarge",
+       "m6in.8xlarge",
+       "m6in.12xlarge",
+       "m6in.16xlarge",
+       "m6in.24xlarge",
+       "m6in.32xlarge",
+       "m8g.medium",
+       "m8g.large",
+       "m8g.xlarge",
+       "m8g.2xlarge",
+       "m8g.4xlarge",
+       "m8g.8xlarge",
+       "m8g.12xlarge",
+       "m8g.16xlarge",
+       "m8g.24xlarge",
+       "m8g.48xlarge",
+       "r5dn.large",
+       "r5dn.xlarge",
+       "r5dn.2xlarge",
+       "r5dn.4xlarge",
+       "r5dn.8xlarge",
+       "r5dn.12xlarge",
+       "r5dn.16xlarge",
+       "r5dn.24xlarge",
+       "r5n.large",
+       "r5n.xlarge",
+       "r5n.2xlarge",
+       "r5n.4xlarge",
+       "r5n.8xlarge",
+       "r5n.12xlarge",
+       "r5n.16xlarge",
+       "r5n.24xlarge",
+       "r6a.large",
+       "r6a.xlarge",
+       "r6a.2xlarge",
+       "r6a.4xlarge",
+       "r6a.8xlarge",
+       "r6a.12xlarge",
+       "r6a.16xlarge",
+       "r6a.24xlarge",
+       "r6a.32xlarge",
+       "r6a.48xlarge",
+       "r6id.large",
+       "r6id.xlarge",
+       "r6id.2xlarge",
+       "r6id.4xlarge",
+       "r6id.8xlarge",
+       "r6id.12xlarge",
+       "r6id.16xlarge",
+       "r6id.24xlarge",
+       "r6id.32xlarge",
+       "r6idn.large",
+       "r6idn.xlarge",
+       "r6idn.2xlarge",
+       "r6idn.4xlarge",
+       "r6idn.8xlarge",
+       "r6idn.12xlarge",
+       "r6idn.16xlarge",
+       "r6idn.24xlarge",
+       "r6idn.32xlarge",
+       "r6in.large",
+       "r6in.xlarge",
+       "r6in.2xlarge",
+       "r6in.4xlarge",
+       "r6in.8xlarge",
+       "r6in.12xlarge",
+       "r6in.16xlarge",
+       "r6in.24xlarge",
+       "r6in.32xlarge",
+       "r8g.medium",
+       "r8g.large",
+       "r8g.xlarge",
+       "r8g.2xlarge",
+       "r8g.4xlarge",
+       "r8g.8xlarge",
+       "r8g.12xlarge",
+       "r8g.16xlarge",
+       "r8g.24xlarge",
+       "r8g.48xlarge",
+       "m4.16xlarge",
+       "c6a.32xlarge",
+       "c6a.48xlarge",
+       "c6i.32xlarge",
+       "r6i.24xlarge",
+       "r6i.32xlarge",
+       "c6in.24xlarge",
+       "c6in.32xlarge",
+       "c7a.24xlarge",
+       "c7a.32xlarge",
+       "c7a.48xlarge",
+       "c7i.24xlarge",
+       "c7i.48xlarge",
+       "m6a.24xlarge",
+       "m6a.32xlarge",
+       "m6a.48xlarge",
+       "m6i.24xlarge",
+       "m6i.32xlarge",
+       "m7a.24xlarge",
+       "m7a.32xlarge",
+       "m7a.48xlarge",
+       "m7i.24xlarge",
+       "m7i.48xlarge",
+       "r7a.24xlarge",
+       "r7a.32xlarge",
+       "r7a.48xlarge"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ContainerAttribute": {
+    "additionalProperties": false,
+    "properties": {
+     "ContainerName": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ContainerRuntimeId": {
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "CreateAliasInput": {
     "additionalProperties": false,
     "properties": {
@@ -74,6 +790,716 @@
     "properties": {
      "Alias": {
       "$ref": "#/components/schemas/Alias"
+     }
+    },
+    "type": "object"
+   },
+   "CreateBuildInput": {
+    "additionalProperties": false,
+    "properties": {
+     "Name": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "OperatingSystem": {
+      "enum": [
+       "WINDOWS_2012",
+       "AMAZON_LINUX",
+       "AMAZON_LINUX_2",
+       "WINDOWS_2016",
+       "AMAZON_LINUX_2023",
+       "WINDOWS_2022"
+      ],
+      "type": "string"
+     },
+     "ServerSdkVersion": {
+      "maxLength": 128,
+      "type": "string"
+     },
+     "StorageLocation": {
+      "$ref": "#/components/schemas/S3Location"
+     },
+     "Tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "maxItems": 200,
+      "minItems": 0,
+      "type": "array"
+     },
+     "Version": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "CreateBuildOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "Build": {
+      "$ref": "#/components/schemas/Build"
+     },
+     "StorageLocation": {
+      "$ref": "#/components/schemas/S3Location"
+     },
+     "UploadCredentials": {
+      "$ref": "#/components/schemas/AwsCredentials"
+     }
+    },
+    "type": "object"
+   },
+   "CreateFleetInput": {
+    "additionalProperties": false,
+    "properties": {
+     "AnywhereConfiguration": {
+      "$ref": "#/components/schemas/AnywhereConfiguration"
+     },
+     "BuildId": {
+      "type": "string"
+     },
+     "CertificateConfiguration": {
+      "$ref": "#/components/schemas/CertificateConfiguration"
+     },
+     "ComputeType": {
+      "enum": [
+       "EC2",
+       "ANYWHERE"
+      ],
+      "type": "string"
+     },
+     "Description": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "EC2InboundPermissions": {
+      "items": {
+       "$ref": "#/components/schemas/IpPermission"
+      },
+      "maxItems": 50,
+      "type": "array"
+     },
+     "EC2InstanceType": {
+      "enum": [
+       "t2.micro",
+       "t2.small",
+       "t2.medium",
+       "t2.large",
+       "c3.large",
+       "c3.xlarge",
+       "c3.2xlarge",
+       "c3.4xlarge",
+       "c3.8xlarge",
+       "c4.large",
+       "c4.xlarge",
+       "c4.2xlarge",
+       "c4.4xlarge",
+       "c4.8xlarge",
+       "c5.large",
+       "c5.xlarge",
+       "c5.2xlarge",
+       "c5.4xlarge",
+       "c5.9xlarge",
+       "c5.12xlarge",
+       "c5.18xlarge",
+       "c5.24xlarge",
+       "c5a.large",
+       "c5a.xlarge",
+       "c5a.2xlarge",
+       "c5a.4xlarge",
+       "c5a.8xlarge",
+       "c5a.12xlarge",
+       "c5a.16xlarge",
+       "c5a.24xlarge",
+       "r3.large",
+       "r3.xlarge",
+       "r3.2xlarge",
+       "r3.4xlarge",
+       "r3.8xlarge",
+       "r4.large",
+       "r4.xlarge",
+       "r4.2xlarge",
+       "r4.4xlarge",
+       "r4.8xlarge",
+       "r4.16xlarge",
+       "r5.large",
+       "r5.xlarge",
+       "r5.2xlarge",
+       "r5.4xlarge",
+       "r5.8xlarge",
+       "r5.12xlarge",
+       "r5.16xlarge",
+       "r5.24xlarge",
+       "r5a.large",
+       "r5a.xlarge",
+       "r5a.2xlarge",
+       "r5a.4xlarge",
+       "r5a.8xlarge",
+       "r5a.12xlarge",
+       "r5a.16xlarge",
+       "r5a.24xlarge",
+       "m3.medium",
+       "m3.large",
+       "m3.xlarge",
+       "m3.2xlarge",
+       "m4.large",
+       "m4.xlarge",
+       "m4.2xlarge",
+       "m4.4xlarge",
+       "m4.10xlarge",
+       "m5.large",
+       "m5.xlarge",
+       "m5.2xlarge",
+       "m5.4xlarge",
+       "m5.8xlarge",
+       "m5.12xlarge",
+       "m5.16xlarge",
+       "m5.24xlarge",
+       "m5a.large",
+       "m5a.xlarge",
+       "m5a.2xlarge",
+       "m5a.4xlarge",
+       "m5a.8xlarge",
+       "m5a.12xlarge",
+       "m5a.16xlarge",
+       "m5a.24xlarge",
+       "c5d.large",
+       "c5d.xlarge",
+       "c5d.2xlarge",
+       "c5d.4xlarge",
+       "c5d.9xlarge",
+       "c5d.12xlarge",
+       "c5d.18xlarge",
+       "c5d.24xlarge",
+       "c6a.large",
+       "c6a.xlarge",
+       "c6a.2xlarge",
+       "c6a.4xlarge",
+       "c6a.8xlarge",
+       "c6a.12xlarge",
+       "c6a.16xlarge",
+       "c6a.24xlarge",
+       "c6i.large",
+       "c6i.xlarge",
+       "c6i.2xlarge",
+       "c6i.4xlarge",
+       "c6i.8xlarge",
+       "c6i.12xlarge",
+       "c6i.16xlarge",
+       "c6i.24xlarge",
+       "r5d.large",
+       "r5d.xlarge",
+       "r5d.2xlarge",
+       "r5d.4xlarge",
+       "r5d.8xlarge",
+       "r5d.12xlarge",
+       "r5d.16xlarge",
+       "r5d.24xlarge",
+       "m6g.medium",
+       "m6g.large",
+       "m6g.xlarge",
+       "m6g.2xlarge",
+       "m6g.4xlarge",
+       "m6g.8xlarge",
+       "m6g.12xlarge",
+       "m6g.16xlarge",
+       "c6g.medium",
+       "c6g.large",
+       "c6g.xlarge",
+       "c6g.2xlarge",
+       "c6g.4xlarge",
+       "c6g.8xlarge",
+       "c6g.12xlarge",
+       "c6g.16xlarge",
+       "r6g.medium",
+       "r6g.large",
+       "r6g.xlarge",
+       "r6g.2xlarge",
+       "r6g.4xlarge",
+       "r6g.8xlarge",
+       "r6g.12xlarge",
+       "r6g.16xlarge",
+       "c6gn.medium",
+       "c6gn.large",
+       "c6gn.xlarge",
+       "c6gn.2xlarge",
+       "c6gn.4xlarge",
+       "c6gn.8xlarge",
+       "c6gn.12xlarge",
+       "c6gn.16xlarge",
+       "c7g.medium",
+       "c7g.large",
+       "c7g.xlarge",
+       "c7g.2xlarge",
+       "c7g.4xlarge",
+       "c7g.8xlarge",
+       "c7g.12xlarge",
+       "c7g.16xlarge",
+       "r7g.medium",
+       "r7g.large",
+       "r7g.xlarge",
+       "r7g.2xlarge",
+       "r7g.4xlarge",
+       "r7g.8xlarge",
+       "r7g.12xlarge",
+       "r7g.16xlarge",
+       "m7g.medium",
+       "m7g.large",
+       "m7g.xlarge",
+       "m7g.2xlarge",
+       "m7g.4xlarge",
+       "m7g.8xlarge",
+       "m7g.12xlarge",
+       "m7g.16xlarge",
+       "g5g.xlarge",
+       "g5g.2xlarge",
+       "g5g.4xlarge",
+       "g5g.8xlarge",
+       "g5g.16xlarge",
+       "r6i.large",
+       "r6i.xlarge",
+       "r6i.2xlarge",
+       "r6i.4xlarge",
+       "r6i.8xlarge",
+       "r6i.12xlarge",
+       "r6i.16xlarge",
+       "c6gd.medium",
+       "c6gd.large",
+       "c6gd.xlarge",
+       "c6gd.2xlarge",
+       "c6gd.4xlarge",
+       "c6gd.8xlarge",
+       "c6gd.12xlarge",
+       "c6gd.16xlarge",
+       "c6in.large",
+       "c6in.xlarge",
+       "c6in.2xlarge",
+       "c6in.4xlarge",
+       "c6in.8xlarge",
+       "c6in.12xlarge",
+       "c6in.16xlarge",
+       "c7a.medium",
+       "c7a.large",
+       "c7a.xlarge",
+       "c7a.2xlarge",
+       "c7a.4xlarge",
+       "c7a.8xlarge",
+       "c7a.12xlarge",
+       "c7a.16xlarge",
+       "c7gd.medium",
+       "c7gd.large",
+       "c7gd.xlarge",
+       "c7gd.2xlarge",
+       "c7gd.4xlarge",
+       "c7gd.8xlarge",
+       "c7gd.12xlarge",
+       "c7gd.16xlarge",
+       "c7gn.medium",
+       "c7gn.large",
+       "c7gn.xlarge",
+       "c7gn.2xlarge",
+       "c7gn.4xlarge",
+       "c7gn.8xlarge",
+       "c7gn.12xlarge",
+       "c7gn.16xlarge",
+       "c7i.large",
+       "c7i.xlarge",
+       "c7i.2xlarge",
+       "c7i.4xlarge",
+       "c7i.8xlarge",
+       "c7i.12xlarge",
+       "c7i.16xlarge",
+       "m6a.large",
+       "m6a.xlarge",
+       "m6a.2xlarge",
+       "m6a.4xlarge",
+       "m6a.8xlarge",
+       "m6a.12xlarge",
+       "m6a.16xlarge",
+       "m6gd.medium",
+       "m6gd.large",
+       "m6gd.xlarge",
+       "m6gd.2xlarge",
+       "m6gd.4xlarge",
+       "m6gd.8xlarge",
+       "m6gd.12xlarge",
+       "m6gd.16xlarge",
+       "m6i.large",
+       "m6i.xlarge",
+       "m6i.2xlarge",
+       "m6i.4xlarge",
+       "m6i.8xlarge",
+       "m6i.12xlarge",
+       "m6i.16xlarge",
+       "m7a.medium",
+       "m7a.large",
+       "m7a.xlarge",
+       "m7a.2xlarge",
+       "m7a.4xlarge",
+       "m7a.8xlarge",
+       "m7a.12xlarge",
+       "m7a.16xlarge",
+       "m7gd.medium",
+       "m7gd.large",
+       "m7gd.xlarge",
+       "m7gd.2xlarge",
+       "m7gd.4xlarge",
+       "m7gd.8xlarge",
+       "m7gd.12xlarge",
+       "m7gd.16xlarge",
+       "m7i.large",
+       "m7i.xlarge",
+       "m7i.2xlarge",
+       "m7i.4xlarge",
+       "m7i.8xlarge",
+       "m7i.12xlarge",
+       "m7i.16xlarge",
+       "r6gd.medium",
+       "r6gd.large",
+       "r6gd.xlarge",
+       "r6gd.2xlarge",
+       "r6gd.4xlarge",
+       "r6gd.8xlarge",
+       "r6gd.12xlarge",
+       "r6gd.16xlarge",
+       "r7a.medium",
+       "r7a.large",
+       "r7a.xlarge",
+       "r7a.2xlarge",
+       "r7a.4xlarge",
+       "r7a.8xlarge",
+       "r7a.12xlarge",
+       "r7a.16xlarge",
+       "r7gd.medium",
+       "r7gd.large",
+       "r7gd.xlarge",
+       "r7gd.2xlarge",
+       "r7gd.4xlarge",
+       "r7gd.8xlarge",
+       "r7gd.12xlarge",
+       "r7gd.16xlarge",
+       "r7i.large",
+       "r7i.xlarge",
+       "r7i.2xlarge",
+       "r7i.4xlarge",
+       "r7i.8xlarge",
+       "r7i.12xlarge",
+       "r7i.16xlarge",
+       "r7i.24xlarge",
+       "r7i.48xlarge",
+       "c5ad.large",
+       "c5ad.xlarge",
+       "c5ad.2xlarge",
+       "c5ad.4xlarge",
+       "c5ad.8xlarge",
+       "c5ad.12xlarge",
+       "c5ad.16xlarge",
+       "c5ad.24xlarge",
+       "c5n.large",
+       "c5n.xlarge",
+       "c5n.2xlarge",
+       "c5n.4xlarge",
+       "c5n.9xlarge",
+       "c5n.18xlarge",
+       "r5ad.large",
+       "r5ad.xlarge",
+       "r5ad.2xlarge",
+       "r5ad.4xlarge",
+       "r5ad.8xlarge",
+       "r5ad.12xlarge",
+       "r5ad.16xlarge",
+       "r5ad.24xlarge",
+       "c6id.large",
+       "c6id.xlarge",
+       "c6id.2xlarge",
+       "c6id.4xlarge",
+       "c6id.8xlarge",
+       "c6id.12xlarge",
+       "c6id.16xlarge",
+       "c6id.24xlarge",
+       "c6id.32xlarge",
+       "c8g.medium",
+       "c8g.large",
+       "c8g.xlarge",
+       "c8g.2xlarge",
+       "c8g.4xlarge",
+       "c8g.8xlarge",
+       "c8g.12xlarge",
+       "c8g.16xlarge",
+       "c8g.24xlarge",
+       "c8g.48xlarge",
+       "m5ad.large",
+       "m5ad.xlarge",
+       "m5ad.2xlarge",
+       "m5ad.4xlarge",
+       "m5ad.8xlarge",
+       "m5ad.12xlarge",
+       "m5ad.16xlarge",
+       "m5ad.24xlarge",
+       "m5d.large",
+       "m5d.xlarge",
+       "m5d.2xlarge",
+       "m5d.4xlarge",
+       "m5d.8xlarge",
+       "m5d.12xlarge",
+       "m5d.16xlarge",
+       "m5d.24xlarge",
+       "m5dn.large",
+       "m5dn.xlarge",
+       "m5dn.2xlarge",
+       "m5dn.4xlarge",
+       "m5dn.8xlarge",
+       "m5dn.12xlarge",
+       "m5dn.16xlarge",
+       "m5dn.24xlarge",
+       "m5n.large",
+       "m5n.xlarge",
+       "m5n.2xlarge",
+       "m5n.4xlarge",
+       "m5n.8xlarge",
+       "m5n.12xlarge",
+       "m5n.16xlarge",
+       "m5n.24xlarge",
+       "m6id.large",
+       "m6id.xlarge",
+       "m6id.2xlarge",
+       "m6id.4xlarge",
+       "m6id.8xlarge",
+       "m6id.12xlarge",
+       "m6id.16xlarge",
+       "m6id.24xlarge",
+       "m6id.32xlarge",
+       "m6idn.large",
+       "m6idn.xlarge",
+       "m6idn.2xlarge",
+       "m6idn.4xlarge",
+       "m6idn.8xlarge",
+       "m6idn.12xlarge",
+       "m6idn.16xlarge",
+       "m6idn.24xlarge",
+       "m6idn.32xlarge",
+       "m6in.large",
+       "m6in.xlarge",
+       "m6in.2xlarge",
+       "m6in.4xlarge",
+       "m6in.8xlarge",
+       "m6in.12xlarge",
+       "m6in.16xlarge",
+       "m6in.24xlarge",
+       "m6in.32xlarge",
+       "m8g.medium",
+       "m8g.large",
+       "m8g.xlarge",
+       "m8g.2xlarge",
+       "m8g.4xlarge",
+       "m8g.8xlarge",
+       "m8g.12xlarge",
+       "m8g.16xlarge",
+       "m8g.24xlarge",
+       "m8g.48xlarge",
+       "r5dn.large",
+       "r5dn.xlarge",
+       "r5dn.2xlarge",
+       "r5dn.4xlarge",
+       "r5dn.8xlarge",
+       "r5dn.12xlarge",
+       "r5dn.16xlarge",
+       "r5dn.24xlarge",
+       "r5n.large",
+       "r5n.xlarge",
+       "r5n.2xlarge",
+       "r5n.4xlarge",
+       "r5n.8xlarge",
+       "r5n.12xlarge",
+       "r5n.16xlarge",
+       "r5n.24xlarge",
+       "r6a.large",
+       "r6a.xlarge",
+       "r6a.2xlarge",
+       "r6a.4xlarge",
+       "r6a.8xlarge",
+       "r6a.12xlarge",
+       "r6a.16xlarge",
+       "r6a.24xlarge",
+       "r6a.32xlarge",
+       "r6a.48xlarge",
+       "r6id.large",
+       "r6id.xlarge",
+       "r6id.2xlarge",
+       "r6id.4xlarge",
+       "r6id.8xlarge",
+       "r6id.12xlarge",
+       "r6id.16xlarge",
+       "r6id.24xlarge",
+       "r6id.32xlarge",
+       "r6idn.large",
+       "r6idn.xlarge",
+       "r6idn.2xlarge",
+       "r6idn.4xlarge",
+       "r6idn.8xlarge",
+       "r6idn.12xlarge",
+       "r6idn.16xlarge",
+       "r6idn.24xlarge",
+       "r6idn.32xlarge",
+       "r6in.large",
+       "r6in.xlarge",
+       "r6in.2xlarge",
+       "r6in.4xlarge",
+       "r6in.8xlarge",
+       "r6in.12xlarge",
+       "r6in.16xlarge",
+       "r6in.24xlarge",
+       "r6in.32xlarge",
+       "r8g.medium",
+       "r8g.large",
+       "r8g.xlarge",
+       "r8g.2xlarge",
+       "r8g.4xlarge",
+       "r8g.8xlarge",
+       "r8g.12xlarge",
+       "r8g.16xlarge",
+       "r8g.24xlarge",
+       "r8g.48xlarge",
+       "m4.16xlarge",
+       "c6a.32xlarge",
+       "c6a.48xlarge",
+       "c6i.32xlarge",
+       "r6i.24xlarge",
+       "r6i.32xlarge",
+       "c6in.24xlarge",
+       "c6in.32xlarge",
+       "c7a.24xlarge",
+       "c7a.32xlarge",
+       "c7a.48xlarge",
+       "c7i.24xlarge",
+       "c7i.48xlarge",
+       "m6a.24xlarge",
+       "m6a.32xlarge",
+       "m6a.48xlarge",
+       "m6i.24xlarge",
+       "m6i.32xlarge",
+       "m7a.24xlarge",
+       "m7a.32xlarge",
+       "m7a.48xlarge",
+       "m7i.24xlarge",
+       "m7i.48xlarge",
+       "r7a.24xlarge",
+       "r7a.32xlarge",
+       "r7a.48xlarge"
+      ],
+      "type": "string"
+     },
+     "FleetType": {
+      "enum": [
+       "ON_DEMAND",
+       "SPOT"
+      ],
+      "type": "string"
+     },
+     "InstanceRoleArn": {
+      "minLength": 1,
+      "type": "string"
+     },
+     "InstanceRoleCredentialsProvider": {
+      "enum": [
+       "SHARED_CREDENTIAL_FILE"
+      ],
+      "type": "string"
+     },
+     "Locations": {
+      "items": {
+       "$ref": "#/components/schemas/LocationConfiguration"
+      },
+      "maxItems": 100,
+      "minItems": 1,
+      "type": "array"
+     },
+     "LogPaths": {
+      "items": {
+       "maxLength": 1024,
+       "minLength": 1,
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "MetricGroups": {
+      "items": {
+       "maxLength": 255,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 1,
+      "type": "array"
+     },
+     "Name": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "NewGameSessionProtectionPolicy": {
+      "enum": [
+       "NoProtection",
+       "FullProtection"
+      ],
+      "type": "string"
+     },
+     "PeerVpcAwsAccountId": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "PeerVpcId": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ResourceCreationLimitPolicy": {
+      "$ref": "#/components/schemas/ResourceCreationLimitPolicy"
+     },
+     "RuntimeConfiguration": {
+      "$ref": "#/components/schemas/RuntimeConfiguration"
+     },
+     "ScriptId": {
+      "type": "string"
+     },
+     "ServerLaunchParameters": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ServerLaunchPath": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "maxItems": 200,
+      "minItems": 0,
+      "type": "array"
+     }
+    },
+    "required": [
+     "Name"
+    ],
+    "type": "object"
+   },
+   "CreateFleetOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "FleetAttributes": {
+      "$ref": "#/components/schemas/FleetAttributes"
+     },
+     "LocationStates": {
+      "items": {
+       "$ref": "#/components/schemas/LocationState"
+      },
+      "type": "array"
      }
     },
     "type": "object"
@@ -223,6 +1649,32 @@
     ],
     "type": "object"
    },
+   "DeleteBuildInput": {
+    "additionalProperties": false,
+    "properties": {
+     "BuildId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "BuildId"
+    ],
+    "type": "object"
+   },
+   "DeleteFleetInput": {
+    "additionalProperties": false,
+    "properties": {
+     "FleetId": {
+      "maxLength": 512,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "FleetId"
+    ],
+    "type": "object"
+   },
    "DeleteGameSessionQueueInput": {
     "additionalProperties": false,
     "properties": {
@@ -280,6 +1732,30 @@
     "properties": {},
     "type": "object"
    },
+   "DeregisterComputeInput": {
+    "additionalProperties": false,
+    "properties": {
+     "ComputeName": {
+      "maxLength": 1024,
+      "type": "string"
+     },
+     "FleetId": {
+      "maxLength": 512,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "FleetId",
+     "ComputeName"
+    ],
+    "type": "object"
+   },
+   "DeregisterComputeOutput": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+   },
    "DescribeAliasInput": {
     "additionalProperties": false,
     "properties": {
@@ -297,6 +1773,156 @@
     "properties": {
      "Alias": {
       "$ref": "#/components/schemas/Alias"
+     }
+    },
+    "type": "object"
+   },
+   "DescribeBuildInput": {
+    "additionalProperties": false,
+    "properties": {
+     "BuildId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "BuildId"
+    ],
+    "type": "object"
+   },
+   "DescribeBuildOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "Build": {
+      "$ref": "#/components/schemas/Build"
+     }
+    },
+    "type": "object"
+   },
+   "DescribeComputeInput": {
+    "additionalProperties": false,
+    "properties": {
+     "ComputeName": {
+      "maxLength": 1024,
+      "type": "string"
+     },
+     "FleetId": {
+      "maxLength": 512,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "FleetId",
+     "ComputeName"
+    ],
+    "type": "object"
+   },
+   "DescribeComputeOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "Compute": {
+      "$ref": "#/components/schemas/Compute"
+     }
+    },
+    "type": "object"
+   },
+   "DescribeFleetAttributesInput": {
+    "additionalProperties": false,
+    "properties": {
+     "FleetIds": {
+      "items": {
+       "maxLength": 512,
+       "minLength": 1,
+       "type": "string"
+      },
+      "minItems": 1,
+      "type": "array"
+     },
+     "Limit": {
+      "minimum": 1,
+      "type": "integer"
+     },
+     "NextToken": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "DescribeFleetAttributesOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "FleetAttributes": {
+      "items": {
+       "$ref": "#/components/schemas/FleetAttributes"
+      },
+      "type": "array"
+     },
+     "NextToken": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "DescribeFleetLocationAttributesInput": {
+    "additionalProperties": false,
+    "properties": {
+     "FleetId": {
+      "maxLength": 512,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Limit": {
+      "minimum": 1,
+      "type": "integer"
+     },
+     "Locations": {
+      "items": {
+       "maxLength": 64,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 100,
+      "minItems": 1,
+      "type": "array"
+     },
+     "NextToken": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "FleetId"
+    ],
+    "type": "object"
+   },
+   "DescribeFleetLocationAttributesOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "FleetArn": {
+      "maxLength": 512,
+      "minLength": 1,
+      "type": "string"
+     },
+     "FleetId": {
+      "maxLength": 512,
+      "minLength": 1,
+      "type": "string"
+     },
+     "LocationAttributes": {
+      "items": {
+       "$ref": "#/components/schemas/LocationAttributes"
+      },
+      "type": "array"
+     },
+     "NextToken": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
      }
     },
     "type": "object"
@@ -403,6 +2029,672 @@
     },
     "type": "object"
    },
+   "FleetAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "AnywhereConfiguration": {
+      "$ref": "#/components/schemas/AnywhereConfiguration"
+     },
+     "BuildArn": {
+      "type": "string"
+     },
+     "BuildId": {
+      "type": "string"
+     },
+     "CertificateConfiguration": {
+      "$ref": "#/components/schemas/CertificateConfiguration"
+     },
+     "ComputeType": {
+      "enum": [
+       "EC2",
+       "ANYWHERE"
+      ],
+      "type": "string"
+     },
+     "CreationTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "Description": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "FleetArn": {
+      "maxLength": 512,
+      "minLength": 1,
+      "type": "string"
+     },
+     "FleetId": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "FleetType": {
+      "enum": [
+       "ON_DEMAND",
+       "SPOT"
+      ],
+      "type": "string"
+     },
+     "InstanceRoleArn": {
+      "minLength": 1,
+      "type": "string"
+     },
+     "InstanceRoleCredentialsProvider": {
+      "enum": [
+       "SHARED_CREDENTIAL_FILE"
+      ],
+      "type": "string"
+     },
+     "InstanceType": {
+      "enum": [
+       "t2.micro",
+       "t2.small",
+       "t2.medium",
+       "t2.large",
+       "c3.large",
+       "c3.xlarge",
+       "c3.2xlarge",
+       "c3.4xlarge",
+       "c3.8xlarge",
+       "c4.large",
+       "c4.xlarge",
+       "c4.2xlarge",
+       "c4.4xlarge",
+       "c4.8xlarge",
+       "c5.large",
+       "c5.xlarge",
+       "c5.2xlarge",
+       "c5.4xlarge",
+       "c5.9xlarge",
+       "c5.12xlarge",
+       "c5.18xlarge",
+       "c5.24xlarge",
+       "c5a.large",
+       "c5a.xlarge",
+       "c5a.2xlarge",
+       "c5a.4xlarge",
+       "c5a.8xlarge",
+       "c5a.12xlarge",
+       "c5a.16xlarge",
+       "c5a.24xlarge",
+       "r3.large",
+       "r3.xlarge",
+       "r3.2xlarge",
+       "r3.4xlarge",
+       "r3.8xlarge",
+       "r4.large",
+       "r4.xlarge",
+       "r4.2xlarge",
+       "r4.4xlarge",
+       "r4.8xlarge",
+       "r4.16xlarge",
+       "r5.large",
+       "r5.xlarge",
+       "r5.2xlarge",
+       "r5.4xlarge",
+       "r5.8xlarge",
+       "r5.12xlarge",
+       "r5.16xlarge",
+       "r5.24xlarge",
+       "r5a.large",
+       "r5a.xlarge",
+       "r5a.2xlarge",
+       "r5a.4xlarge",
+       "r5a.8xlarge",
+       "r5a.12xlarge",
+       "r5a.16xlarge",
+       "r5a.24xlarge",
+       "m3.medium",
+       "m3.large",
+       "m3.xlarge",
+       "m3.2xlarge",
+       "m4.large",
+       "m4.xlarge",
+       "m4.2xlarge",
+       "m4.4xlarge",
+       "m4.10xlarge",
+       "m5.large",
+       "m5.xlarge",
+       "m5.2xlarge",
+       "m5.4xlarge",
+       "m5.8xlarge",
+       "m5.12xlarge",
+       "m5.16xlarge",
+       "m5.24xlarge",
+       "m5a.large",
+       "m5a.xlarge",
+       "m5a.2xlarge",
+       "m5a.4xlarge",
+       "m5a.8xlarge",
+       "m5a.12xlarge",
+       "m5a.16xlarge",
+       "m5a.24xlarge",
+       "c5d.large",
+       "c5d.xlarge",
+       "c5d.2xlarge",
+       "c5d.4xlarge",
+       "c5d.9xlarge",
+       "c5d.12xlarge",
+       "c5d.18xlarge",
+       "c5d.24xlarge",
+       "c6a.large",
+       "c6a.xlarge",
+       "c6a.2xlarge",
+       "c6a.4xlarge",
+       "c6a.8xlarge",
+       "c6a.12xlarge",
+       "c6a.16xlarge",
+       "c6a.24xlarge",
+       "c6i.large",
+       "c6i.xlarge",
+       "c6i.2xlarge",
+       "c6i.4xlarge",
+       "c6i.8xlarge",
+       "c6i.12xlarge",
+       "c6i.16xlarge",
+       "c6i.24xlarge",
+       "r5d.large",
+       "r5d.xlarge",
+       "r5d.2xlarge",
+       "r5d.4xlarge",
+       "r5d.8xlarge",
+       "r5d.12xlarge",
+       "r5d.16xlarge",
+       "r5d.24xlarge",
+       "m6g.medium",
+       "m6g.large",
+       "m6g.xlarge",
+       "m6g.2xlarge",
+       "m6g.4xlarge",
+       "m6g.8xlarge",
+       "m6g.12xlarge",
+       "m6g.16xlarge",
+       "c6g.medium",
+       "c6g.large",
+       "c6g.xlarge",
+       "c6g.2xlarge",
+       "c6g.4xlarge",
+       "c6g.8xlarge",
+       "c6g.12xlarge",
+       "c6g.16xlarge",
+       "r6g.medium",
+       "r6g.large",
+       "r6g.xlarge",
+       "r6g.2xlarge",
+       "r6g.4xlarge",
+       "r6g.8xlarge",
+       "r6g.12xlarge",
+       "r6g.16xlarge",
+       "c6gn.medium",
+       "c6gn.large",
+       "c6gn.xlarge",
+       "c6gn.2xlarge",
+       "c6gn.4xlarge",
+       "c6gn.8xlarge",
+       "c6gn.12xlarge",
+       "c6gn.16xlarge",
+       "c7g.medium",
+       "c7g.large",
+       "c7g.xlarge",
+       "c7g.2xlarge",
+       "c7g.4xlarge",
+       "c7g.8xlarge",
+       "c7g.12xlarge",
+       "c7g.16xlarge",
+       "r7g.medium",
+       "r7g.large",
+       "r7g.xlarge",
+       "r7g.2xlarge",
+       "r7g.4xlarge",
+       "r7g.8xlarge",
+       "r7g.12xlarge",
+       "r7g.16xlarge",
+       "m7g.medium",
+       "m7g.large",
+       "m7g.xlarge",
+       "m7g.2xlarge",
+       "m7g.4xlarge",
+       "m7g.8xlarge",
+       "m7g.12xlarge",
+       "m7g.16xlarge",
+       "g5g.xlarge",
+       "g5g.2xlarge",
+       "g5g.4xlarge",
+       "g5g.8xlarge",
+       "g5g.16xlarge",
+       "r6i.large",
+       "r6i.xlarge",
+       "r6i.2xlarge",
+       "r6i.4xlarge",
+       "r6i.8xlarge",
+       "r6i.12xlarge",
+       "r6i.16xlarge",
+       "c6gd.medium",
+       "c6gd.large",
+       "c6gd.xlarge",
+       "c6gd.2xlarge",
+       "c6gd.4xlarge",
+       "c6gd.8xlarge",
+       "c6gd.12xlarge",
+       "c6gd.16xlarge",
+       "c6in.large",
+       "c6in.xlarge",
+       "c6in.2xlarge",
+       "c6in.4xlarge",
+       "c6in.8xlarge",
+       "c6in.12xlarge",
+       "c6in.16xlarge",
+       "c7a.medium",
+       "c7a.large",
+       "c7a.xlarge",
+       "c7a.2xlarge",
+       "c7a.4xlarge",
+       "c7a.8xlarge",
+       "c7a.12xlarge",
+       "c7a.16xlarge",
+       "c7gd.medium",
+       "c7gd.large",
+       "c7gd.xlarge",
+       "c7gd.2xlarge",
+       "c7gd.4xlarge",
+       "c7gd.8xlarge",
+       "c7gd.12xlarge",
+       "c7gd.16xlarge",
+       "c7gn.medium",
+       "c7gn.large",
+       "c7gn.xlarge",
+       "c7gn.2xlarge",
+       "c7gn.4xlarge",
+       "c7gn.8xlarge",
+       "c7gn.12xlarge",
+       "c7gn.16xlarge",
+       "c7i.large",
+       "c7i.xlarge",
+       "c7i.2xlarge",
+       "c7i.4xlarge",
+       "c7i.8xlarge",
+       "c7i.12xlarge",
+       "c7i.16xlarge",
+       "m6a.large",
+       "m6a.xlarge",
+       "m6a.2xlarge",
+       "m6a.4xlarge",
+       "m6a.8xlarge",
+       "m6a.12xlarge",
+       "m6a.16xlarge",
+       "m6gd.medium",
+       "m6gd.large",
+       "m6gd.xlarge",
+       "m6gd.2xlarge",
+       "m6gd.4xlarge",
+       "m6gd.8xlarge",
+       "m6gd.12xlarge",
+       "m6gd.16xlarge",
+       "m6i.large",
+       "m6i.xlarge",
+       "m6i.2xlarge",
+       "m6i.4xlarge",
+       "m6i.8xlarge",
+       "m6i.12xlarge",
+       "m6i.16xlarge",
+       "m7a.medium",
+       "m7a.large",
+       "m7a.xlarge",
+       "m7a.2xlarge",
+       "m7a.4xlarge",
+       "m7a.8xlarge",
+       "m7a.12xlarge",
+       "m7a.16xlarge",
+       "m7gd.medium",
+       "m7gd.large",
+       "m7gd.xlarge",
+       "m7gd.2xlarge",
+       "m7gd.4xlarge",
+       "m7gd.8xlarge",
+       "m7gd.12xlarge",
+       "m7gd.16xlarge",
+       "m7i.large",
+       "m7i.xlarge",
+       "m7i.2xlarge",
+       "m7i.4xlarge",
+       "m7i.8xlarge",
+       "m7i.12xlarge",
+       "m7i.16xlarge",
+       "r6gd.medium",
+       "r6gd.large",
+       "r6gd.xlarge",
+       "r6gd.2xlarge",
+       "r6gd.4xlarge",
+       "r6gd.8xlarge",
+       "r6gd.12xlarge",
+       "r6gd.16xlarge",
+       "r7a.medium",
+       "r7a.large",
+       "r7a.xlarge",
+       "r7a.2xlarge",
+       "r7a.4xlarge",
+       "r7a.8xlarge",
+       "r7a.12xlarge",
+       "r7a.16xlarge",
+       "r7gd.medium",
+       "r7gd.large",
+       "r7gd.xlarge",
+       "r7gd.2xlarge",
+       "r7gd.4xlarge",
+       "r7gd.8xlarge",
+       "r7gd.12xlarge",
+       "r7gd.16xlarge",
+       "r7i.large",
+       "r7i.xlarge",
+       "r7i.2xlarge",
+       "r7i.4xlarge",
+       "r7i.8xlarge",
+       "r7i.12xlarge",
+       "r7i.16xlarge",
+       "r7i.24xlarge",
+       "r7i.48xlarge",
+       "c5ad.large",
+       "c5ad.xlarge",
+       "c5ad.2xlarge",
+       "c5ad.4xlarge",
+       "c5ad.8xlarge",
+       "c5ad.12xlarge",
+       "c5ad.16xlarge",
+       "c5ad.24xlarge",
+       "c5n.large",
+       "c5n.xlarge",
+       "c5n.2xlarge",
+       "c5n.4xlarge",
+       "c5n.9xlarge",
+       "c5n.18xlarge",
+       "r5ad.large",
+       "r5ad.xlarge",
+       "r5ad.2xlarge",
+       "r5ad.4xlarge",
+       "r5ad.8xlarge",
+       "r5ad.12xlarge",
+       "r5ad.16xlarge",
+       "r5ad.24xlarge",
+       "c6id.large",
+       "c6id.xlarge",
+       "c6id.2xlarge",
+       "c6id.4xlarge",
+       "c6id.8xlarge",
+       "c6id.12xlarge",
+       "c6id.16xlarge",
+       "c6id.24xlarge",
+       "c6id.32xlarge",
+       "c8g.medium",
+       "c8g.large",
+       "c8g.xlarge",
+       "c8g.2xlarge",
+       "c8g.4xlarge",
+       "c8g.8xlarge",
+       "c8g.12xlarge",
+       "c8g.16xlarge",
+       "c8g.24xlarge",
+       "c8g.48xlarge",
+       "m5ad.large",
+       "m5ad.xlarge",
+       "m5ad.2xlarge",
+       "m5ad.4xlarge",
+       "m5ad.8xlarge",
+       "m5ad.12xlarge",
+       "m5ad.16xlarge",
+       "m5ad.24xlarge",
+       "m5d.large",
+       "m5d.xlarge",
+       "m5d.2xlarge",
+       "m5d.4xlarge",
+       "m5d.8xlarge",
+       "m5d.12xlarge",
+       "m5d.16xlarge",
+       "m5d.24xlarge",
+       "m5dn.large",
+       "m5dn.xlarge",
+       "m5dn.2xlarge",
+       "m5dn.4xlarge",
+       "m5dn.8xlarge",
+       "m5dn.12xlarge",
+       "m5dn.16xlarge",
+       "m5dn.24xlarge",
+       "m5n.large",
+       "m5n.xlarge",
+       "m5n.2xlarge",
+       "m5n.4xlarge",
+       "m5n.8xlarge",
+       "m5n.12xlarge",
+       "m5n.16xlarge",
+       "m5n.24xlarge",
+       "m6id.large",
+       "m6id.xlarge",
+       "m6id.2xlarge",
+       "m6id.4xlarge",
+       "m6id.8xlarge",
+       "m6id.12xlarge",
+       "m6id.16xlarge",
+       "m6id.24xlarge",
+       "m6id.32xlarge",
+       "m6idn.large",
+       "m6idn.xlarge",
+       "m6idn.2xlarge",
+       "m6idn.4xlarge",
+       "m6idn.8xlarge",
+       "m6idn.12xlarge",
+       "m6idn.16xlarge",
+       "m6idn.24xlarge",
+       "m6idn.32xlarge",
+       "m6in.large",
+       "m6in.xlarge",
+       "m6in.2xlarge",
+       "m6in.4xlarge",
+       "m6in.8xlarge",
+       "m6in.12xlarge",
+       "m6in.16xlarge",
+       "m6in.24xlarge",
+       "m6in.32xlarge",
+       "m8g.medium",
+       "m8g.large",
+       "m8g.xlarge",
+       "m8g.2xlarge",
+       "m8g.4xlarge",
+       "m8g.8xlarge",
+       "m8g.12xlarge",
+       "m8g.16xlarge",
+       "m8g.24xlarge",
+       "m8g.48xlarge",
+       "r5dn.large",
+       "r5dn.xlarge",
+       "r5dn.2xlarge",
+       "r5dn.4xlarge",
+       "r5dn.8xlarge",
+       "r5dn.12xlarge",
+       "r5dn.16xlarge",
+       "r5dn.24xlarge",
+       "r5n.large",
+       "r5n.xlarge",
+       "r5n.2xlarge",
+       "r5n.4xlarge",
+       "r5n.8xlarge",
+       "r5n.12xlarge",
+       "r5n.16xlarge",
+       "r5n.24xlarge",
+       "r6a.large",
+       "r6a.xlarge",
+       "r6a.2xlarge",
+       "r6a.4xlarge",
+       "r6a.8xlarge",
+       "r6a.12xlarge",
+       "r6a.16xlarge",
+       "r6a.24xlarge",
+       "r6a.32xlarge",
+       "r6a.48xlarge",
+       "r6id.large",
+       "r6id.xlarge",
+       "r6id.2xlarge",
+       "r6id.4xlarge",
+       "r6id.8xlarge",
+       "r6id.12xlarge",
+       "r6id.16xlarge",
+       "r6id.24xlarge",
+       "r6id.32xlarge",
+       "r6idn.large",
+       "r6idn.xlarge",
+       "r6idn.2xlarge",
+       "r6idn.4xlarge",
+       "r6idn.8xlarge",
+       "r6idn.12xlarge",
+       "r6idn.16xlarge",
+       "r6idn.24xlarge",
+       "r6idn.32xlarge",
+       "r6in.large",
+       "r6in.xlarge",
+       "r6in.2xlarge",
+       "r6in.4xlarge",
+       "r6in.8xlarge",
+       "r6in.12xlarge",
+       "r6in.16xlarge",
+       "r6in.24xlarge",
+       "r6in.32xlarge",
+       "r8g.medium",
+       "r8g.large",
+       "r8g.xlarge",
+       "r8g.2xlarge",
+       "r8g.4xlarge",
+       "r8g.8xlarge",
+       "r8g.12xlarge",
+       "r8g.16xlarge",
+       "r8g.24xlarge",
+       "r8g.48xlarge",
+       "m4.16xlarge",
+       "c6a.32xlarge",
+       "c6a.48xlarge",
+       "c6i.32xlarge",
+       "r6i.24xlarge",
+       "r6i.32xlarge",
+       "c6in.24xlarge",
+       "c6in.32xlarge",
+       "c7a.24xlarge",
+       "c7a.32xlarge",
+       "c7a.48xlarge",
+       "c7i.24xlarge",
+       "c7i.48xlarge",
+       "m6a.24xlarge",
+       "m6a.32xlarge",
+       "m6a.48xlarge",
+       "m6i.24xlarge",
+       "m6i.32xlarge",
+       "m7a.24xlarge",
+       "m7a.32xlarge",
+       "m7a.48xlarge",
+       "m7i.24xlarge",
+       "m7i.48xlarge",
+       "r7a.24xlarge",
+       "r7a.32xlarge",
+       "r7a.48xlarge"
+      ],
+      "type": "string"
+     },
+     "LogPaths": {
+      "items": {
+       "maxLength": 1024,
+       "minLength": 1,
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "MetricGroups": {
+      "items": {
+       "maxLength": 255,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 1,
+      "type": "array"
+     },
+     "Name": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "NewGameSessionProtectionPolicy": {
+      "enum": [
+       "NoProtection",
+       "FullProtection"
+      ],
+      "type": "string"
+     },
+     "OperatingSystem": {
+      "enum": [
+       "WINDOWS_2012",
+       "AMAZON_LINUX",
+       "AMAZON_LINUX_2",
+       "WINDOWS_2016",
+       "AMAZON_LINUX_2023",
+       "WINDOWS_2022"
+      ],
+      "type": "string"
+     },
+     "ResourceCreationLimitPolicy": {
+      "$ref": "#/components/schemas/ResourceCreationLimitPolicy"
+     },
+     "ScriptArn": {
+      "type": "string"
+     },
+     "ScriptId": {
+      "type": "string"
+     },
+     "ServerLaunchParameters": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ServerLaunchPath": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Status": {
+      "enum": [
+       "NEW",
+       "DOWNLOADING",
+       "VALIDATING",
+       "BUILDING",
+       "ACTIVATING",
+       "ACTIVE",
+       "DELETING",
+       "ERROR",
+       "TERMINATED",
+       "NOT_FOUND"
+      ],
+      "type": "string"
+     },
+     "StoppedActions": {
+      "items": {
+       "enum": [
+        "AUTO_SCALING"
+       ],
+       "type": "string"
+      },
+      "maxItems": 1,
+      "minItems": 1,
+      "type": "array"
+     },
+     "TerminationTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     }
+    },
+    "type": "object"
+   },
    "GameSessionQueue": {
     "additionalProperties": false,
     "properties": {
@@ -462,6 +2754,38 @@
     },
     "type": "object"
    },
+   "IpPermission": {
+    "additionalProperties": false,
+    "properties": {
+     "FromPort": {
+      "maximum": 60000,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "IpRange": {
+      "type": "string"
+     },
+     "Protocol": {
+      "enum": [
+       "TCP",
+       "UDP"
+      ],
+      "type": "string"
+     },
+     "ToPort": {
+      "maximum": 60000,
+      "minimum": 1,
+      "type": "integer"
+     }
+    },
+    "required": [
+     "FromPort",
+     "ToPort",
+     "IpRange",
+     "Protocol"
+    ],
+    "type": "object"
+   },
    "ListAliasesInput": {
     "additionalProperties": false,
     "properties": {
@@ -497,6 +2821,142 @@
       "type": "array"
      },
      "NextToken": {
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListBuildsInput": {
+    "additionalProperties": false,
+    "properties": {
+     "Limit": {
+      "minimum": 1,
+      "type": "integer"
+     },
+     "NextToken": {
+      "minLength": 1,
+      "type": "string"
+     },
+     "Status": {
+      "enum": [
+       "INITIALIZED",
+       "READY",
+       "FAILED"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListBuildsOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "Builds": {
+      "items": {
+       "$ref": "#/components/schemas/Build"
+      },
+      "type": "array"
+     },
+     "NextToken": {
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListComputeInput": {
+    "additionalProperties": false,
+    "properties": {
+     "ComputeStatus": {
+      "enum": [
+       "ACTIVE",
+       "IMPAIRED"
+      ],
+      "type": "string"
+     },
+     "ContainerGroupDefinitionName": {
+      "maxLength": 512,
+      "minLength": 1,
+      "type": "string"
+     },
+     "FleetId": {
+      "maxLength": 512,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Limit": {
+      "minimum": 1,
+      "type": "integer"
+     },
+     "Location": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "NextToken": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "FleetId"
+    ],
+    "type": "object"
+   },
+   "ListComputeOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "ComputeList": {
+      "items": {
+       "$ref": "#/components/schemas/Compute"
+      },
+      "type": "array"
+     },
+     "NextToken": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListFleetsInput": {
+    "additionalProperties": false,
+    "properties": {
+     "BuildId": {
+      "type": "string"
+     },
+     "Limit": {
+      "minimum": 1,
+      "type": "integer"
+     },
+     "NextToken": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ScriptId": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListFleetsOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "FleetIds": {
+      "items": {
+       "maxLength": 128,
+       "minLength": 1,
+       "type": "string"
+      },
+      "minItems": 1,
+      "type": "array"
+     },
+     "NextToken": {
+      "maxLength": 1024,
       "minLength": 1,
       "type": "string"
      }
@@ -576,6 +3036,46 @@
     },
     "type": "object"
    },
+   "LocationAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "LocationState": {
+      "$ref": "#/components/schemas/LocationState"
+     },
+     "StoppedActions": {
+      "items": {
+       "enum": [
+        "AUTO_SCALING"
+       ],
+       "type": "string"
+      },
+      "maxItems": 1,
+      "minItems": 1,
+      "type": "array"
+     },
+     "UpdateStatus": {
+      "enum": [
+       "PENDING_UPDATE"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "LocationConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "Location": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "Location"
+    ],
+    "type": "object"
+   },
    "LocationModel": {
     "additionalProperties": false,
     "properties": {
@@ -591,6 +3091,32 @@
      },
      "PingBeacon": {
       "$ref": "#/components/schemas/PingBeacon"
+     }
+    },
+    "type": "object"
+   },
+   "LocationState": {
+    "additionalProperties": false,
+    "properties": {
+     "Location": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Status": {
+      "enum": [
+       "NEW",
+       "DOWNLOADING",
+       "VALIDATING",
+       "BUILDING",
+       "ACTIVATING",
+       "ACTIVE",
+       "DELETING",
+       "ERROR",
+       "TERMINATED",
+       "NOT_FOUND"
+      ],
+      "type": "string"
      }
     },
     "type": "object"
@@ -676,6 +3202,69 @@
     },
     "type": "object"
    },
+   "RegisterComputeInput": {
+    "additionalProperties": false,
+    "properties": {
+     "CertificatePath": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ComputeName": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "DnsName": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "FleetId": {
+      "maxLength": 512,
+      "minLength": 1,
+      "type": "string"
+     },
+     "IpAddress": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Location": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "FleetId",
+     "ComputeName"
+    ],
+    "type": "object"
+   },
+   "RegisterComputeOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "Compute": {
+      "$ref": "#/components/schemas/Compute"
+     }
+    },
+    "type": "object"
+   },
+   "ResourceCreationLimitPolicy": {
+    "additionalProperties": false,
+    "properties": {
+     "NewGameSessionsPerCreator": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "PolicyPeriodInMinutes": {
+      "minimum": 0,
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
    "RoutingStrategy": {
     "additionalProperties": false,
     "properties": {
@@ -695,6 +3284,76 @@
       "type": "string"
      }
     },
+    "type": "object"
+   },
+   "RuntimeConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "GameSessionActivationTimeoutSeconds": {
+      "maximum": 600,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "MaxConcurrentGameSessionActivations": {
+      "maximum": 2147483647,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "ServerProcesses": {
+      "items": {
+       "$ref": "#/components/schemas/ServerProcess"
+      },
+      "maxItems": 50,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "S3Location": {
+    "additionalProperties": false,
+    "properties": {
+     "Bucket": {
+      "minLength": 1,
+      "type": "string"
+     },
+     "Key": {
+      "minLength": 1,
+      "type": "string"
+     },
+     "ObjectVersion": {
+      "minLength": 1,
+      "type": "string"
+     },
+     "RoleArn": {
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ServerProcess": {
+    "additionalProperties": false,
+    "properties": {
+     "ConcurrentExecutions": {
+      "minimum": 1,
+      "type": "integer"
+     },
+     "LaunchPath": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Parameters": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "LaunchPath",
+     "ConcurrentExecutions"
+    ],
     "type": "object"
    },
    "Tag": {
@@ -824,6 +3483,99 @@
     },
     "type": "object"
    },
+   "UpdateBuildInput": {
+    "additionalProperties": false,
+    "properties": {
+     "BuildId": {
+      "type": "string"
+     },
+     "Name": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Version": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "BuildId"
+    ],
+    "type": "object"
+   },
+   "UpdateBuildOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "Build": {
+      "$ref": "#/components/schemas/Build"
+     }
+    },
+    "type": "object"
+   },
+   "UpdateFleetAttributesInput": {
+    "additionalProperties": false,
+    "properties": {
+     "AnywhereConfiguration": {
+      "$ref": "#/components/schemas/AnywhereConfiguration"
+     },
+     "Description": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "FleetId": {
+      "maxLength": 512,
+      "minLength": 1,
+      "type": "string"
+     },
+     "MetricGroups": {
+      "items": {
+       "maxLength": 255,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 1,
+      "type": "array"
+     },
+     "Name": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "NewGameSessionProtectionPolicy": {
+      "enum": [
+       "NoProtection",
+       "FullProtection"
+      ],
+      "type": "string"
+     },
+     "ResourceCreationLimitPolicy": {
+      "$ref": "#/components/schemas/ResourceCreationLimitPolicy"
+     }
+    },
+    "required": [
+     "FleetId"
+    ],
+    "type": "object"
+   },
+   "UpdateFleetAttributesOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "FleetArn": {
+      "maxLength": 512,
+      "minLength": 1,
+      "type": "string"
+     },
+     "FleetId": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "UpdateGameSessionQueueInput": {
     "additionalProperties": false,
     "properties": {
@@ -882,7 +3634,7 @@
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official Amazon GameLift API (2015-10-01). Every other official operation returns HTTP 501 UnknownOperationException. Aliases, custom locations, game session queues and FlexMatch rule sets are configuration metadata: no build, script, fleet, container group, compute, game server, game session, player session, placement or matchmaking ticket exists. CreateFleet, CreateGameSession, StartGameSessionPlacement, StartMatchmaking and the other hosting and session APIs return UnknownOperationException with HTTP 501. Aliases support only TERMINAL routing because no fleet exists; alias identifiers are alias- followed by 32 hexadecimal digits. Game session queues refuse destinations, and notification targets and allowed locations are stored without contacting Amazon SNS or checking locations. ListAliases RoutingStrategyType and ListLocations Filters are refused, and ListLocations lists only custom locations, not AWS Regions or Local Zones. Rule set bodies must be JSON objects with ruleLanguageVersion and teams; no further FlexMatch validation is performed and rule sets cannot be updated, as in the official API. Matchmaking configurations and ValidateMatchmakingRuleSet return HTTP 501.",
+  "description": "Bounded simulator subset of the official Amazon GameLift API (2015-10-01). Every other official operation returns HTTP 501 UnknownOperationException. No game server process runs and no game session exists: the simulator serves no Amazon GameLift Servers server SDK endpoint, so no process can call ProcessReady and nothing can host a session. CreateGameSession, SearchGameSessions, TerminateGameSession, player sessions, placements, matchmaking, scripts, container fleets, game server groups, GetComputeAuthToken, RequestUploadCredentials, fleet capacity, scaling, events and every other operation that is not bound return UnknownOperationException with HTTP 501. Builds: CreateBuild requires OperatingSystem and a StorageLocation (Bucket, Key, RoleArn, optional ObjectVersion); a build without a storage location, which would need upload credentials for a GameLift-owned bucket, is refused. The caller needs gamelift:CreateBuild on * and iam:PassRole on RoleArn (the developer guide requires PassRole; the service authorization reference lists no dependent action). In the request transaction the role must be a role of the simulator account that trusts gamelift.amazonaws.com and whose identity policy allows s3:GetObject on the object (s3:GetObjectVersion with ObjectVersion), the bucket must be in the build's Region with no dot in its name, and the object or named version must exist; otherwise InvalidRequestException and nothing is stored. The file is checked, not copied or unpacked. The build is READY at once (AWS creates it INITIALIZED and makes it READY after its own copy), SizeOnDisk is 0 as documented for a custom S3 location, ServerSdkVersion defaults to 4.0.2, and INITIALIZED and FAILED never occur. Operating system values are accepted as modeled; their end-of-support rules were not verified. Anywhere fleets: CreateFleet accepts only ComputeType ANYWHERE with one to ten existing custom locations of the Region and creates the fleet ACTIVE, as documented for Anywhere fleets. Members for managed EC2 hosting, Realtime scripts or the GameLift Agent (BuildId, ScriptId, EC2InstanceType, EC2InboundPermissions, RuntimeConfiguration, FleetType, InstanceRoleArn, InstanceRoleCredentialsProvider, PeerVpcAwsAccountId, PeerVpcId, ServerLaunchPath, ServerLaunchParameters, LogPaths) and CertificateConfiguration GENERATED are refused with InvalidRequestException. Name, Description, NewGameSessionProtectionPolicy (default NoProtection), ResourceCreationLimitPolicy (at most 10 sessions per creator and 60 minutes, the documented quotas, else LimitExceededException), MetricGroups and AnywhereConfiguration are stored and returned, and UpdateFleetAttributes changes them; they have no effect because no game session exists. ListFleets with BuildId or ScriptId returns no fleet. DescribeFleetLocationAttributes reports each location ACTIVE. DeleteFleet removes the fleet and its registered computes at once (no DELETING or TERMINATED fleet is kept), and DeleteLocation refuses a custom location a fleet uses with InvalidRequestException (a simulator choice). Computes: RegisterCompute requires IpAddress and a Location of the fleet; names are unique per fleet (ConflictException). A compute is Active (the value of the RegisterCompute CLI example), its ARN is arn:aws:gamelift:REGION:ACCOUNT:compute/NAME, CertificatePath is stored but not returned, and no GameLiftServiceSdkEndpoint or GameLiftAgentEndpoint is returned because none is served. ListCompute filters by Location; ContainerGroupDefinitionName and ComputeStatus, which apply to container fleets, are refused. Computes cannot be tagged. Quotas from the AWS General Reference are enforced in the write transaction with LimitExceededException: 1,000 builds and 30 Anywhere fleets per Region, 100 computes per fleet and 10 locations per fleet. List pages hold at most 100 items when Limit is omitted or larger (a simulator choice) and NextToken is bound to the operation, Region and filter; DescribeFleetAttributes ignores Limit and NextToken when FleetIds are given and omits fleets that do not exist, as documented. Text members refuse control characters. IDs and ARNs are resolved only in the request's Region and account; an identity denial answers AccessDeniedException with HTTP 403, which the GameLift API reference does not document. Builds and fleets keep at most 50 tags (a simulator limit, TaggingFailedException). Aliases support only TERMINAL routing because no fleet can host a session; alias identifiers are alias- followed by 32 hexadecimal digits. Game session queues refuse destinations, and notification targets and allowed locations are stored without contacting Amazon SNS or checking locations. ListAliases RoutingStrategyType and ListLocations Filters are refused, and ListLocations lists only custom locations, not AWS Regions or Local Zones. Rule set bodies must be JSON objects with ruleLanguageVersion and teams; no further FlexMatch validation is performed and rule sets cannot be updated, as in the official API. Matchmaking configurations and ValidateMatchmakingRuleSet return HTTP 501.",
   "title": "Amazon GameLift Servers (simulator catalog)",
   "version": "2015-10-01"
  },
@@ -900,22 +3652,37 @@
       "schema": {
        "enum": [
         "GameLift.CreateAlias",
+        "GameLift.CreateBuild",
+        "GameLift.CreateFleet",
         "GameLift.CreateGameSessionQueue",
         "GameLift.CreateLocation",
         "GameLift.CreateMatchmakingRuleSet",
         "GameLift.DeleteAlias",
+        "GameLift.DeleteBuild",
+        "GameLift.DeleteFleet",
         "GameLift.DeleteGameSessionQueue",
         "GameLift.DeleteLocation",
         "GameLift.DeleteMatchmakingRuleSet",
+        "GameLift.DeregisterCompute",
         "GameLift.DescribeAlias",
+        "GameLift.DescribeBuild",
+        "GameLift.DescribeCompute",
+        "GameLift.DescribeFleetAttributes",
+        "GameLift.DescribeFleetLocationAttributes",
         "GameLift.DescribeGameSessionQueues",
         "GameLift.DescribeMatchmakingRuleSets",
         "GameLift.ListAliases",
+        "GameLift.ListBuilds",
+        "GameLift.ListCompute",
+        "GameLift.ListFleets",
         "GameLift.ListLocations",
         "GameLift.ListTagsForResource",
+        "GameLift.RegisterCompute",
         "GameLift.TagResource",
         "GameLift.UntagResource",
         "GameLift.UpdateAlias",
+        "GameLift.UpdateBuild",
+        "GameLift.UpdateFleetAttributes",
         "GameLift.UpdateGameSessionQueue"
        ],
        "type": "string"
@@ -928,6 +3695,14 @@
        "examples": {
         "CreateAlias": {
          "summary": "X-Amz-Target: GameLift.CreateAlias",
+         "value": {}
+        },
+        "CreateBuild": {
+         "summary": "X-Amz-Target: GameLift.CreateBuild",
+         "value": {}
+        },
+        "CreateFleet": {
+         "summary": "X-Amz-Target: GameLift.CreateFleet",
          "value": {}
         },
         "CreateGameSessionQueue": {
@@ -946,6 +3721,14 @@
          "summary": "X-Amz-Target: GameLift.DeleteAlias",
          "value": {}
         },
+        "DeleteBuild": {
+         "summary": "X-Amz-Target: GameLift.DeleteBuild",
+         "value": {}
+        },
+        "DeleteFleet": {
+         "summary": "X-Amz-Target: GameLift.DeleteFleet",
+         "value": {}
+        },
         "DeleteGameSessionQueue": {
          "summary": "X-Amz-Target: GameLift.DeleteGameSessionQueue",
          "value": {}
@@ -958,8 +3741,28 @@
          "summary": "X-Amz-Target: GameLift.DeleteMatchmakingRuleSet",
          "value": {}
         },
+        "DeregisterCompute": {
+         "summary": "X-Amz-Target: GameLift.DeregisterCompute",
+         "value": {}
+        },
         "DescribeAlias": {
          "summary": "X-Amz-Target: GameLift.DescribeAlias",
+         "value": {}
+        },
+        "DescribeBuild": {
+         "summary": "X-Amz-Target: GameLift.DescribeBuild",
+         "value": {}
+        },
+        "DescribeCompute": {
+         "summary": "X-Amz-Target: GameLift.DescribeCompute",
+         "value": {}
+        },
+        "DescribeFleetAttributes": {
+         "summary": "X-Amz-Target: GameLift.DescribeFleetAttributes",
+         "value": {}
+        },
+        "DescribeFleetLocationAttributes": {
+         "summary": "X-Amz-Target: GameLift.DescribeFleetLocationAttributes",
          "value": {}
         },
         "DescribeGameSessionQueues": {
@@ -974,12 +3777,28 @@
          "summary": "X-Amz-Target: GameLift.ListAliases",
          "value": {}
         },
+        "ListBuilds": {
+         "summary": "X-Amz-Target: GameLift.ListBuilds",
+         "value": {}
+        },
+        "ListCompute": {
+         "summary": "X-Amz-Target: GameLift.ListCompute",
+         "value": {}
+        },
+        "ListFleets": {
+         "summary": "X-Amz-Target: GameLift.ListFleets",
+         "value": {}
+        },
         "ListLocations": {
          "summary": "X-Amz-Target: GameLift.ListLocations",
          "value": {}
         },
         "ListTagsForResource": {
          "summary": "X-Amz-Target: GameLift.ListTagsForResource",
+         "value": {}
+        },
+        "RegisterCompute": {
+         "summary": "X-Amz-Target: GameLift.RegisterCompute",
          "value": {}
         },
         "TagResource": {
@@ -992,6 +3811,14 @@
         },
         "UpdateAlias": {
          "summary": "X-Amz-Target: GameLift.UpdateAlias",
+         "value": {}
+        },
+        "UpdateBuild": {
+         "summary": "X-Amz-Target: GameLift.UpdateBuild",
+         "value": {}
+        },
+        "UpdateFleetAttributes": {
+         "summary": "X-Amz-Target: GameLift.UpdateFleetAttributes",
          "value": {}
         },
         "UpdateGameSessionQueue": {
@@ -1042,7 +3869,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official Amazon GameLift API (2015-10-01). Every other official operation returns HTTP 501 UnknownOperationException. Aliases, custom locations, game session queues and FlexMatch rule sets are configuration metadata: no build, script, fleet, container group, compute, game server, game session, player session, placement or matchmaking ticket exists. CreateFleet, CreateGameSession, StartGameSessionPlacement, StartMatchmaking and the other hosting and session APIs return UnknownOperationException with HTTP 501. Aliases support only TERMINAL routing because no fleet exists; alias identifiers are alias- followed by 32 hexadecimal digits. Game session queues refuse destinations, and notification targets and allowed locations are stored without contacting Amazon SNS or checking locations. ListAliases RoutingStrategyType and ListLocations Filters are refused, and ListLocations lists only custom locations, not AWS Regions or Local Zones. Rule set bodies must be JSON objects with ruleLanguageVersion and teams; no further FlexMatch validation is performed and rule sets cannot be updated, as in the official API. Matchmaking configurations and ValidateMatchmakingRuleSet return HTTP 501.",
+   "description": "Bounded simulator subset of the official Amazon GameLift API (2015-10-01). Every other official operation returns HTTP 501 UnknownOperationException. No game server process runs and no game session exists: the simulator serves no Amazon GameLift Servers server SDK endpoint, so no process can call ProcessReady and nothing can host a session. CreateGameSession, SearchGameSessions, TerminateGameSession, player sessions, placements, matchmaking, scripts, container fleets, game server groups, GetComputeAuthToken, RequestUploadCredentials, fleet capacity, scaling, events and every other operation that is not bound return UnknownOperationException with HTTP 501. Builds: CreateBuild requires OperatingSystem and a StorageLocation (Bucket, Key, RoleArn, optional ObjectVersion); a build without a storage location, which would need upload credentials for a GameLift-owned bucket, is refused. The caller needs gamelift:CreateBuild on * and iam:PassRole on RoleArn (the developer guide requires PassRole; the service authorization reference lists no dependent action). In the request transaction the role must be a role of the simulator account that trusts gamelift.amazonaws.com and whose identity policy allows s3:GetObject on the object (s3:GetObjectVersion with ObjectVersion), the bucket must be in the build's Region with no dot in its name, and the object or named version must exist; otherwise InvalidRequestException and nothing is stored. The file is checked, not copied or unpacked. The build is READY at once (AWS creates it INITIALIZED and makes it READY after its own copy), SizeOnDisk is 0 as documented for a custom S3 location, ServerSdkVersion defaults to 4.0.2, and INITIALIZED and FAILED never occur. Operating system values are accepted as modeled; their end-of-support rules were not verified. Anywhere fleets: CreateFleet accepts only ComputeType ANYWHERE with one to ten existing custom locations of the Region and creates the fleet ACTIVE, as documented for Anywhere fleets. Members for managed EC2 hosting, Realtime scripts or the GameLift Agent (BuildId, ScriptId, EC2InstanceType, EC2InboundPermissions, RuntimeConfiguration, FleetType, InstanceRoleArn, InstanceRoleCredentialsProvider, PeerVpcAwsAccountId, PeerVpcId, ServerLaunchPath, ServerLaunchParameters, LogPaths) and CertificateConfiguration GENERATED are refused with InvalidRequestException. Name, Description, NewGameSessionProtectionPolicy (default NoProtection), ResourceCreationLimitPolicy (at most 10 sessions per creator and 60 minutes, the documented quotas, else LimitExceededException), MetricGroups and AnywhereConfiguration are stored and returned, and UpdateFleetAttributes changes them; they have no effect because no game session exists. ListFleets with BuildId or ScriptId returns no fleet. DescribeFleetLocationAttributes reports each location ACTIVE. DeleteFleet removes the fleet and its registered computes at once (no DELETING or TERMINATED fleet is kept), and DeleteLocation refuses a custom location a fleet uses with InvalidRequestException (a simulator choice). Computes: RegisterCompute requires IpAddress and a Location of the fleet; names are unique per fleet (ConflictException). A compute is Active (the value of the RegisterCompute CLI example), its ARN is arn:aws:gamelift:REGION:ACCOUNT:compute/NAME, CertificatePath is stored but not returned, and no GameLiftServiceSdkEndpoint or GameLiftAgentEndpoint is returned because none is served. ListCompute filters by Location; ContainerGroupDefinitionName and ComputeStatus, which apply to container fleets, are refused. Computes cannot be tagged. Quotas from the AWS General Reference are enforced in the write transaction with LimitExceededException: 1,000 builds and 30 Anywhere fleets per Region, 100 computes per fleet and 10 locations per fleet. List pages hold at most 100 items when Limit is omitted or larger (a simulator choice) and NextToken is bound to the operation, Region and filter; DescribeFleetAttributes ignores Limit and NextToken when FleetIds are given and omits fleets that do not exist, as documented. Text members refuse control characters. IDs and ARNs are resolved only in the request's Region and account; an identity denial answers AccessDeniedException with HTTP 403, which the GameLift API reference does not document. Builds and fleets keep at most 50 tags (a simulator limit, TaggingFailedException). Aliases support only TERMINAL routing because no fleet can host a session; alias identifiers are alias- followed by 32 hexadecimal digits. Game session queues refuse destinations, and notification targets and allowed locations are stored without contacting Amazon SNS or checking locations. ListAliases RoutingStrategyType and ListLocations Filters are refused, and ListLocations lists only custom locations, not AWS Regions or Local Zones. Rule set bodies must be JSON objects with ruleLanguageVersion and teams; no further FlexMatch validation is performed and rule sets cannot be updated, as in the official API. Matchmaking configurations and ValidateMatchmakingRuleSet return HTTP 501.",
    "name": "Amazon GameLift Servers"
   }
  ],
