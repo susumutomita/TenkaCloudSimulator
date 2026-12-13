@@ -121,7 +121,7 @@
     },
     {
       "path": "internal/aws/catalog/deadline_jobs_test.go",
-      "sha256": "bb91d1aa91434fcb99d470e9d40a080fb596cee94862ace5b9c2614994c835c3",
+      "sha256": "1cb5fe403c63fdfee9cfc8686fc5ba1245cefd640c88c17a171c9fbd6c4f5e76",
       "disposition": "modeled",
       "reason": "#218: Implements, binds, tests, generates or presents the AWS Deadline Cloud jobs, steps and tasks and the farm, queue and fleet checks whose task lifecycle DeadlineTaskLifecycle checks; the wire, SQLite, template compilation, quotas, retention, IAM and PassRole checks, Region isolation and console are covered by native, fixture, SDK script and console tests.",
       "models": [
@@ -146,7 +146,7 @@
     },
     {
       "path": "internal/aws/catalog/deadline_template.go",
-      "sha256": "bdbcf4a35b2bea7fe03f7a75291a6ab0e2a391b26ebf5571aa78c837a56679a7",
+      "sha256": "233c895c9334ac6758d7204cef484304c17516f500bfd930bac1d97020493c32",
       "disposition": "modeled",
       "reason": "#218: Implements, binds, tests, generates or presents the AWS Deadline Cloud jobs, steps and tasks and the farm, queue and fleet checks whose task lifecycle DeadlineTaskLifecycle checks; the wire, SQLite, template compilation, quotas, retention, IAM and PassRole checks, Region isolation and console are covered by native, fixture, SDK script and console tests.",
       "models": [
@@ -171,7 +171,7 @@
     },
     {
       "path": "internal/aws/catalog/deadline_template_test.go",
-      "sha256": "70062711e841b95cec947abe989b5dd95738a0bd8062a5c13215a0d825e39831",
+      "sha256": "e9e259a0219414fbf8495437002bf4271c51c73c23ca7e1f3f35b1bef60bf52a",
       "disposition": "modeled",
       "reason": "#218: Implements, binds, tests, generates or presents the AWS Deadline Cloud jobs, steps and tasks and the farm, queue and fleet checks whose task lifecycle DeadlineTaskLifecycle checks; the wire, SQLite, template compilation, quotas, retention, IAM and PassRole checks, Region isolation and console are covered by native, fixture, SDK script and console tests.",
       "models": [

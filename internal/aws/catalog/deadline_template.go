@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -417,17 +418,26 @@ func dlTaskParameterOf(definition any, step string, values map[string]dlValue) (
 			return p, err
 		}
 		if p.Values, err = dlRangeExpression(resolved); err != nil {
+			var quota *fault
+			if errors.As(err, &quota) {
+				return p, quota
+			}
 			return p, invalid("Task parameter %s of step %q: %s", name, step, err.Error())
 		}
 	case []any:
 		if len(raw) == 0 || len(raw) > dlMaxRangeListValues {
 			return p, invalid("The range of task parameter %s of step %q must list 1 to %d values.", name, step, dlMaxRangeListValues)
 		}
+		seen := make(map[string]bool, len(raw))
 		for _, item := range raw {
 			value, err := dlListValue(item, p.Type, values)
 			if err != nil {
 				return p, invalid("Task parameter %s of step %q: %s", name, step, err.Error())
 			}
+			if seen[value] {
+				return p, invalid("The range of task parameter %s of step %q repeats a value.", name, step)
+			}
+			seen[value] = true
 			p.Values = append(p.Values, value)
 		}
 	default:
@@ -467,9 +477,12 @@ func dlListValue(item any, kind string, values map[string]dlValue) (string, erro
 		if err != nil || math.IsInf(f, 0) || math.IsNaN(f) {
 			return "", fmt.Errorf("%q is not a finite number", text)
 		}
+		if f == 0 {
+			return "0", nil
+		}
 		return strconv.FormatFloat(f, 'g', -1, 64), nil
 	}
-	if text == "" || len(text) > 1024 || strings.ContainsRune(text, 0) {
+	if text == "" || len([]rune(text)) > 1024 || strings.ContainsRune(text, 0) {
 		return "", errors.New("string values must have 1 to 1024 characters")
 	}
 	return text, nil
@@ -485,7 +498,7 @@ func dlRangeExpression(expression string) ([]string, error) {
 			return fmt.Errorf("the value %d occurs twice", n)
 		}
 		if len(out) == dlMaxTasksPerStep {
-			return fmt.Errorf("the range has more than %d values", dlMaxTasksPerStep)
+			return dlQuota(fmt.Sprintf("A step can have at most %d tasks.", dlMaxTasksPerStep), "task")
 		}
 		seen[n] = true
 		out = append(out, strconv.FormatInt(n, 10))
@@ -672,10 +685,23 @@ func dlJobParameters(raw any, supplied map[string]any, t *dlTemplate) (map[strin
 	return values, nil
 }
 
+// dlCompareNumbers compares canonical values from dlListValue. Converting
+// INT to float64 would lose the difference between adjacent large integers.
+func dlCompareNumbers(kind, value, bound string) int {
+	if kind == "INT" {
+		n, _ := strconv.ParseInt(value, 10, 64)
+		limit, _ := strconv.ParseInt(bound, 10, 64)
+		return cmp.Compare(n, limit)
+	}
+	n, _ := strconv.ParseFloat(value, 64)
+	limit, _ := strconv.ParseFloat(bound, 64)
+	return cmp.Compare(n, limit)
+}
+
 // dlCheckParameter applies a parameter definition's constraints to a value.
 func dlCheckParameter(p dlJobParameter, text string) (dlValue, error) {
 	value := dlValue{Type: p.Type, Text: text}
-	if strings.ContainsRune(text, 0) || len(text) > 1024 {
+	if strings.ContainsRune(text, 0) || len([]rune(text)) > 1024 {
 		return value, invalid("The value of parameter %s must have at most 1024 characters and no NUL.", p.Name)
 	}
 	switch p.Type {
@@ -685,18 +711,14 @@ func dlCheckParameter(p dlJobParameter, text string) (dlValue, error) {
 			return value, invalid("The value of parameter %s: %s", p.Name, err.Error())
 		}
 		value.Text = canonical
-		number, _ := strconv.ParseFloat(canonical, 64)
 		for member, below := range map[string]bool{"minValue": true, "maxValue": false} {
 			if bound, ok := p.Raw[member]; ok {
-				limit, isNumber := dlNumber(bound)
-				if text, isText := dlText(bound); isText {
-					parsed, err := strconv.ParseFloat(text, 64)
-					limit, isNumber = parsed, err == nil
+				limit, err := dlListValue(bound, p.Type, nil)
+				if err != nil {
+					return value, invalid("%s of parameter %s must be a valid %s.", member, p.Name, p.Type)
 				}
-				if !isNumber {
-					return value, invalid("%s of parameter %s must be a number.", member, p.Name)
-				}
-				if below && number < limit || !below && number > limit {
+				order := dlCompareNumbers(p.Type, canonical, limit)
+				if below && order < 0 || !below && order > 0 {
 					return value, invalid("The value of parameter %s is outside its %s.", p.Name, member)
 				}
 			}

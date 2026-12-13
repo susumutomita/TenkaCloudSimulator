@@ -484,6 +484,7 @@ func TestDeadlineCreateJobRefusesWhatItWouldIgnore(t *testing.T) {
 		"string range expr":  `{"specificationVersion":"jobtemplate-2023-09","name":"j","steps":[{"name":"S","parameterSpace":{"taskParameterDefinitions":[{"name":"F","type":"STRING","range":"1-2"}]},"script":{"actions":{"onRun":{"command":"x"}}}}]}`,
 		"bad range":          `{"specificationVersion":"jobtemplate-2023-09","name":"j","steps":[{"name":"S","parameterSpace":{"taskParameterDefinitions":[{"name":"F","type":"INT","range":"1-x"}]},"script":{"actions":{"onRun":{"command":"x"}}}}]}`,
 		"repeated value":     `{"specificationVersion":"jobtemplate-2023-09","name":"j","steps":[{"name":"S","parameterSpace":{"taskParameterDefinitions":[{"name":"F","type":"INT","range":"1-3,2"}]},"script":{"actions":{"onRun":{"command":"x"}}}}]}`,
+		"same integer":       `{"specificationVersion":"jobtemplate-2023-09","name":"j","steps":[{"name":"S","parameterSpace":{"taskParameterDefinitions":[{"name":"F","type":"INT","range":[1,"1"]}]},"script":{"actions":{"onRun":{"command":"x"}}}}]}`,
 		"zero stride":        `{"specificationVersion":"jobtemplate-2023-09","name":"j","steps":[{"name":"S","parameterSpace":{"taskParameterDefinitions":[{"name":"F","type":"INT","range":"1-3:0"}]},"script":{"actions":{"onRun":{"command":"x"}}}}]}`,
 		"other expression":   `{"specificationVersion":"jobtemplate-2023-09","name":"{{Session.WorkingDirectory}}",` + step + `}`,
 		"undefined param":    `{"specificationVersion":"jobtemplate-2023-09","name":"{{Param.Missing}}",` + step + `}`,
@@ -492,6 +493,8 @@ func TestDeadlineCreateJobRefusesWhatItWouldIgnore(t *testing.T) {
 		"no default":         `{"specificationVersion":"jobtemplate-2023-09","name":"j","parameterDefinitions":[{"name":"P","type":"INT"}],` + step + `}`,
 		"bad parameter":      `{"specificationVersion":"jobtemplate-2023-09","name":"j","parameterDefinitions":[{"name":"1P","type":"INT","default":1}],` + step + `}`,
 		"bool parameter":     `{"specificationVersion":"jobtemplate-2023-09","name":"j","parameterDefinitions":[{"name":"P","type":"BOOL","default":true}],` + step + `}`,
+		"above INT bound":    `{"specificationVersion":"jobtemplate-2023-09","name":"j","parameterDefinitions":[{"name":"P","type":"INT","default":9007199254740993,"maxValue":9007199254740992}],` + step + `}`,
+		"below INT bound":    `{"specificationVersion":"jobtemplate-2023-09","name":"j","parameterDefinitions":[{"name":"P","type":"INT","default":9007199254740992,"minValue":9007199254740993}],` + step + `}`,
 		"host requirement":   `{"specificationVersion":"jobtemplate-2023-09","name":"j","steps":[{"name":"S","hostRequirements":{"amounts":[{"name":"amount.worker.vcpu","min":-1}]},"script":{"actions":{"onRun":{"command":"x"}}}}]}`,
 	} {
 		r := h.dl("POST", s.jobs, map[string]any{"template": template, "templateType": "JSON", "priority": 1})
@@ -570,6 +573,27 @@ steps:
 	}
 }
 
+func TestDeadlineParameterLengthsCountCharacters(t *testing.T) {
+	h := newHarness(t, deadlineCloud)
+	s := h.dlScene()
+	template := `{"specificationVersion":"jobtemplate-2023-09","name":"j","parameterDefinitions":[{"name":"Input","type":"PATH"}],
+ "steps":[{"name":"S","parameterSpace":{"taskParameterDefinitions":[{"name":"File","type":"STRING","range":["{{Param.Input}}"]}]},"script":{"actions":{"onRun":{"command":"x"}}}}]}`
+	submit := func(path string) reply {
+		return h.dl("POST", s.jobs, map[string]any{"template": template, "templateType": "JSON", "priority": 1,
+			"parameters": map[string]any{"Input": map[string]any{"path": path}}})
+	}
+	path := strings.Repeat("あ", 1024)
+	r := submit(path)
+	expect(t, r, 201, "")
+	job := str(r.body["jobId"])
+	step := str(h.dlSteps(s, job)["S"]["stepId"])
+	task := h.dlTasks(s, job, step)[0]
+	if got := task["parameters"].(map[string]any)["File"].(map[string]any)["string"]; got != path {
+		t.Fatal("the resolved task parameter did not preserve all 1024 characters")
+	}
+	expect(t, submit(path+"あ"), 400, "ValidationException")
+}
+
 func TestDeadlineRangeExpressions(t *testing.T) {
 	for expression, want := range map[string]string{
 		"1-5":        "1,2,3,4,5",
@@ -620,6 +644,7 @@ func TestDeadlineTemplateQuotasAreTheDocumentedOnes(t *testing.T) {
 		return `{"specificationVersion":"jobtemplate-2023-09","name":"j","steps":[{"name":"S","parameterSpace":{"taskParameterDefinitions":[` + spec + `]},` + script + `}]}`
 	}
 	expect(t, h.dl("POST", s.jobs, map[string]any{"template": task(`{"name":"F","type":"INT","range":"1-10000"}`), "templateType": "JSON", "priority": 1}), 201, "")
+	quota(task(`{"name":"F","type":"INT","range":"1-10001"}`), "task")
 	quota(task(`{"name":"F","type":"INT","range":"1-100"},{"name":"G","type":"INT","range":"1-101"}`), "task")
 	two := `{"specificationVersion":"jobtemplate-2023-09","name":"j","steps":[{"name":"A","parameterSpace":{"taskParameterDefinitions":[{"name":"F","type":"INT","range":"1-5000"}]},` + script +
 		`},{"name":"B","parameterSpace":{"taskParameterDefinitions":[{"name":"F","type":"INT","range":"1-5001"}]},` + script + `}]}`
