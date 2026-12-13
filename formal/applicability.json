@@ -85,6 +85,81 @@
       "models": []
     },
     {
+      "path": "internal/aws/catalog/describe.go",
+      "sha256": "e087b17605c825425d1e7010efcfc40664c2f6c05a995684779500995131d796",
+      "disposition": "modeled",
+      "reason": "#94: Describes the list member of a REST payload structure so the console lists Pinpoint projects through GetApps; only the pinpoint descriptor changes.",
+      "models": [
+        {
+          "id": "CatalogResourceLifecycle",
+          "properties": [
+            "TypeOK",
+            "AuthorizationFirst",
+            "ReplayNoDuplicate",
+            "FailureFrame",
+            "PeerFrame",
+            "QuotaBound",
+            "UniqueNames",
+            "FreshIDs",
+            "StaleWriteRejected",
+            "GenerationAdvances",
+            "ChildGuard",
+            "TokenBinding",
+            "TokenOnce"
+          ],
+          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
+        },
+        {
+          "id": "CostExplorerMeasuredQueries",
+          "properties": [
+            "TypeOK",
+            "CaptureAtomic",
+            "PeerIsolation",
+            "ReadFrame",
+            "Admission",
+            "MissingDay",
+            "DailyValue",
+            "TagValue",
+            "ForecastValue"
+          ],
+          "limits": "Finite publication, value routing, authorization projections and cursor binding. Quantities are small integers and forecasts use twice the daily mean. The model does not implement SQLite, real clocks, the SDK protocol, cryptographic tokens, arbitrary input grammar, or browser rendering. Those paths have executable tests."
+        },
+        {
+          "id": "BudgetUsageThreshold",
+          "properties": [
+            "Admitted",
+            "ActualSpend",
+            "StrictBoundary",
+            "DeliveryOnce",
+            "SentUntilRollover",
+            "PendingOnly",
+            "NoIAMChange",
+            "MonthReset",
+            "OnlyObservedRead",
+            "AtomicRefusal",
+            "DeleteCleanup",
+            "NewGeneration",
+            "PeerIsolated",
+            "RestartPreserves",
+            "TypeOK"
+          ],
+          "limits": "Native SDK and SQLite checks cover numeric percentage/absolute thresholds, current version measurements, dependency generations, IAM grants, concrete receipt data, wire types, restart and failures. The finite model has one threshold, one pending proposal and a two-period history."
+        },
+        {
+          "id": "OutpostsSiteInventory",
+          "properties": [
+            "TypeOK",
+            "OutpostNeedsSite",
+            "FailedWriteFrame",
+            "ReadMatchesStored",
+            "PagesCoverOnce",
+            "RegionFrame"
+          ],
+          "limits": "The finite model checks that an Outpost never outlives its site, that a refused call changes nothing, that an operation in one Region leaves the other Region's state unchanged, that a read reports the stored operating city and that a paged list visits each resource once. It abstracts the HTTP wire, SQLite, the address patterns, the console, the absence of a life cycle status and rows written by earlier versions, which native tests and SDK clients exercise."
+        }
+      ]
+    },
+    {
       "path": "internal/aws/catalog/engine.go",
       "sha256": "ba59d2b432f5087eaca7fd1e6c328276f9c45e7729f3f6e487c6d564c689dc38",
       "disposition": "modeled",
@@ -1239,7 +1314,7 @@
     },
     {
       "path": "internal/aws/catalog/pinpoint_push_test.go",
-      "sha256": "f6c46dec92e87349d745f24efae9c2d72160dd625850b3293658212679a8abab",
+      "sha256": "bf9d5b58ef14de3e2fd5869cfc5453c5e9c761540f9c946d9927086c9fec3be2",
       "disposition": "modeled",
       "reason": "#94: Go tests of the behaviour PushLocalSink models, plus the wire details it abstracts.",
       "models": [
@@ -2163,9 +2238,9 @@
     },
     {
       "path": "internal/aws/catalog/services_integration.go",
-      "sha256": "86578b3f1bca04d7b450d2591d5e4abb22bcefb45242977176fe4bec1f174de4",
+      "sha256": "8b0fd729660c172b39514b9b1e9969027d52515d3b643c6a7ff6877ad546b8e2",
       "disposition": "modeled",
-      "reason": "#94: Binds the push operations and states the service Bounds.",
+      "reason": "#94: Binds the push operations (GetApps as a described list with a native handler) and states the service Bounds.",
       "models": [
         {
           "id": "CatalogResourceLifecycle",
