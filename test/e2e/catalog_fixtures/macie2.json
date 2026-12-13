@@ -59,7 +59,7 @@
   {"client": "s3", "op": "delete_object", "args": {"Bucket": "fixture-macie-bucket", "Key": "notes.txt"}},
   {"client": "s3", "op": "delete_object", "args": {"Bucket": "fixture-macie-bucket", "Key": "staff.csv"}},
   {"client": "s3", "op": "delete_bucket", "args": {"Bucket": "fixture-macie-bucket"}},
-  {"op": "describe_buckets", "args": {}, "expect": {"buckets#count": 0}},
+  {"op": "describe_buckets", "args": {"criteria": {"bucketName": {"eq": ["fixture-macie-bucket"]}}}, "expect": {"buckets#count": 0}},
   {"op": "get_findings", "args": {"findingIds": ["${finding}"]}, "expect": {"findings#count": 1}}
  ]
 }

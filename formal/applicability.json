@@ -15323,7 +15323,7 @@
     },
     {
       "path": "test/e2e/catalog_fixtures/macie2.json",
-      "sha256": "9ca219ec2ac01d1e75f52e6b1e74e3835505852fc2b531ea1dde3d1fb1f8fe74",
+      "sha256": "44cd60decae1fcda898e419b96889b664dfc8f76e66b075197f81adb98985f5e",
       "disposition": "modeled",
       "reason": "Implements, tests or specifies the Amazon Macie classification job checked by MacieClassificationJob: a job and its findings commit together or not at all, findings report only classifiable objects that reach the threshold, a client token runs once, a job is COMPLETE at creation, and retention is measured on read.",
       "models": [
