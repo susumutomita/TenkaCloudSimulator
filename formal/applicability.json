@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "base_sha": "842c285ea1636dbb002e9f1f53f8410bd5214eca",
+  "base_sha": "a8ceed8b8cb6fd11d147b6843ee006b1db4d1bd2",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
@@ -11,7 +11,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "9d13a48986d264236e95cc4860398604425d335ca89b5aabed6c753d1db1dee5",
+      "sha256": "594912f942ece74bbfb26c079edbd74838abbfe38ecf974eae6f5c473d5e676e",
       "disposition": "documentation",
       "reason": "Adds one bullet linking the Amazon Elastic VMware Service page. One line describing the AWS End User Messaging Social subset. Compute Optimizer (#193): Adds one bullet that links the Compute Optimizer page. Adds one line that describes the Firewall Manager administrator, Shield Advanced policies and compliance with a link to the service page. Describes StartFlow, DescribeFlowExecutionRecords and the limits of the local transfer in one paragraph and links the AppFlow page. Adds one bullet that links the AWS Artifact page. Amazon Detective (#258): Adds one bullet linking the Amazon Detective page. #205: Adds one line linking the AWS Resilience Hub operations page. #190: Adds one line linking the Amazon EC2 Auto Scaling page. #264: Adds one bullet linking the AWS Payment Cryptography operations page. #201: Adds one line linking the Amazon Managed Grafana page. Integration: keeps the Resilience Hub and AppFlow paragraphs and the service bullets as their pull requests wrote them; none replaces another.",
       "models": []
@@ -551,7 +551,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "4eabfae515abe835d0ffac1c387de483088b2018ca5e49895ea9064bf0b86de3",
+      "sha256": "4e4aa73e9a48f6fdd88024d0a766d2f9e3686ece94bcc860275c92fb6be12b4c",
       "disposition": "documentation",
       "reason": "Adds one Japanese paragraph on the Amazon Elastic VMware Service contract. One Japanese paragraph on the AWS End User Messaging Social contract. Compute Optimizer (#193): Adds one Japanese paragraph on the Compute Optimizer scope and the operator-supplied file. Adds one Japanese paragraph on the Firewall Manager design decisions and limits. Japanese paragraph on the bounded S3 to S3 run, its refusals, retention and the operations that remain unimplemented. Adds one Japanese paragraph on the AWS Artifact operator file and the refused document operations. Amazon Detective (#258): Adds one Japanese paragraph on the Detective graph and member records. #205: Adds the paragraph on Resilience Hub application versions and why assessments stay refused. #190: Adds one Japanese paragraph on Auto Scaling groups, policies and the cooldown evaluated on request. #264: Adds one Japanese paragraph on the Payment Cryptography key store, derived key state, local algorithms and refusals. #201: Adds one paragraph on the Amazon Managed Grafana workspace state and its limits. Integration: keeps the paragraphs of the eleven pull requests as written, each separated from its neighbours by one blank line.",
       "models": []
@@ -1034,7 +1034,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "316e99457128466397615c0ee16bd6183f6544bfc497b640ec390af6914b2137",
+      "sha256": "cacc4cfe630c9457fefbbc45fed7901257f07bc59863db94f8c47cb58dbbbc43",
       "disposition": "formal-infrastructure",
       "reason": "Registers the EVSEnvironments model with its properties, limits, source scope and thirteen mutants. Review fix: the EVSEnvironments limits name the tag operations, error members and input rules as outside the model. Registers SocialMessagingLink with its properties, limits, source scope and mutants. Compute Optimizer (#193): Registers ComputeOptimizerEnrollment with its properties, limits, source scope and seven mutants; no existing model changes. Registers FirewallManagerShieldPolicy with its properties, limits, source scope and fourteen mutants; no other entry changes. Registers AppFlowRuns with its properties, limits, source scope and eight mutants. Registers ArtifactDocumentCatalog with its properties, limits, source scope and ten mutants; no existing model changes. Amazon Detective (#258): Registers DetectiveMembership with its properties, limits, scope and seventeen mutants; no other entry changes. #205: Registers ResilienceHubAppVersions with its properties, limits, source scope and mutants. #190: Registers the AutoScalingCapacity model with seven properties, its limits, source scope and twelve mutants; no other entry changes. #264: Registers PaymentCryptographyKeys with its properties, limits, source scope and seven mutants; no other entry changes. #201: Registers GrafanaWorkspacePermissions with its properties, limits, source scope and ten mutants. Integration: the union of the eleven registrations (295 to 306 models); none of the models registered before changes.",
       "models": []
@@ -10586,14 +10586,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "8f83dad0fe5c0214778d2af9c2ced63df317cf9d3c016530d090483afee5043a",
+      "sha256": "689321d5fb7adf9be4204753b9169ffb05abd9aef04a540418ad4546d2be0ced",
       "disposition": "formal-infrastructure",
       "reason": "Registers EVSEnvironments as a base model with its invariants, required mutants and source scope. Requires the SocialMessagingLink invariants, mutants and source scope. Compute Optimizer (#193): Inventories the ComputeOptimizerEnrollment invariants, mutants and source scope at the end of the file; no existing model changes. Appends the base invariants, required mutants and source scope of FirewallManagerShieldPolicy; nothing else changes. Registers the AppFlowRuns base invariants, required mutants and source scope in the gate. Inventories the ArtifactDocumentCatalog invariants, mutants and source scope; no existing model changes. Amazon Detective (#258): Appends the DetectiveMembership base invariants, required mutants and source scope; nothing else changes. #205: Registers the base invariants, required mutants and source scope of ResilienceHubAppVersions. #190: Appends the AutoScalingCapacity base model, invariants, required mutants and source scope to the gate; nothing else changes. #264: Appends the required invariants, mutants and source scope of PaymentCryptographyKeys; nothing else changes. #201: Registers the base invariants, required mutants and source scope of GrafanaWorkspacePermissions. Integration: keeps the eleven gate registrations side by side; none replaces another.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "a1dbe6a11f09cc4a2ec135226264ef924a8ceb27778bdc49f5abacc947b716a9",
+      "sha256": "172331bf96af1504d9f62f1398722e6284377641c848dfdfff26dfad6327dab5",
       "disposition": "formal-infrastructure",
       "reason": "Adds EVSEnvironments to the expected set of registry ids. Adds SocialMessagingLink to the expected registry ids. Compute Optimizer (#193): Adds ComputeOptimizerEnrollment to the expected set of registry ids. Adds FirewallManagerShieldPolicy to the expected set of registered model ids. Adds AppFlowRuns to the expected registry ids. Adds ArtifactDocumentCatalog to the expected set of registry ids. Amazon Detective (#258): Adds DetectiveMembership to the expected registry ids; nothing else changes. #205: Adds ResilienceHubAppVersions to the expected registry ids. #190: Adds AutoScalingCapacity to the expected set of registry ids; nothing else changes. #264: Adds PaymentCryptographyKeys to the expected set of registry ids. #201: Adds GrafanaWorkspacePermissions to the expected registry ids. Integration: the expected registry ids list all eleven new models.",
       "models": []
