@@ -1,17 +1,17 @@
 {
   "version": 1,
-  "base_sha": "2abf609ffe33c31cce73c9b9ab632376c306b2c6",
+  "base_sha": "705a4cc2fa149cb2973f257b9ec24685870307ca",
   "changes": [
     {
       "path": "README.md",
-      "sha256": "5fb759f29c143962acd102d083ff9d006aa4430a39547657e5b017b1e4638d02",
+      "sha256": "3ecfe8fc38cc614375d7e019fcd1ce422a5f2745192edbdf567b9ba6bf57e961",
       "disposition": "documentation",
       "reason": "Documents local custom lens import, review, workload and immutable milestone behavior and its supported boundaries.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "587d4a04846df6835f2688f4a49152f50b222113dc72dc2c43e7283ca7b3cc7f",
+      "sha256": "6b4100e01835a98ccea8fbd0d8535860f0dc9b12c3d31fb972d7717223d49f02",
       "disposition": "documentation",
       "reason": "Documents local custom lens import, review, workload and immutable milestone behavior and its supported boundaries.",
       "models": []
@@ -75,7 +75,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "044b9e1c23074afeea8987580ef48c560a82719af9e5945d98f0c386dabf80f2",
+      "sha256": "4122e9acc055a0d28851124b701d0365d171d53a54b93fe8e52ea3251832a408",
       "disposition": "formal-infrastructure",
       "reason": "Changes the existing Well-Architected reattachment invariant and registers two faulty implementations as negative controls.",
       "models": []
