@@ -42225,7 +42225,7 @@
       "format": "esm"
     },
     "src/detective-members.mjs": {
-      "bytes": 7920,
+      "bytes": 8037,
       "imports": [],
       "format": "esm"
     },
@@ -51711,7 +51711,7 @@
           "bytesInOutput": 6443
         },
         "src/detective-members.mjs": {
-          "bytesInOutput": 3735
+          "bytesInOutput": 3750
         },
         "src/payment-cryptography.jsx": {
           "bytesInOutput": 9307
@@ -52077,7 +52077,7 @@
           "bytesInOutput": 10094
         }
       },
-      "bytes": 4256984
+      "bytes": 4256999
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
