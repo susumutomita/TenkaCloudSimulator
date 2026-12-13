@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"encoding/json"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -583,7 +584,8 @@ func TestWorkMailLifecycleOfEveryResource(t *testing.T) {
 	}
 	expect(t, call("CreateOrganization", map[string]any{"Alias": "acme"}), 400, "")
 	described := call("DescribeOrganization", map[string]any{"OrganizationId": org})
-	if described.body["State"] != "Creating" || described.body["InteroperabilityEnabled"] != true || described.body["DefaultMailDomain"] != nil || described.body["DirectoryId"] != nil ||
+	if described.body["State"] != "Active" || described.body["InteroperabilityEnabled"] != true || described.body["DefaultMailDomain"] != "acme.awsapps.com" || described.body["DirectoryId"] != nil ||
+		fmt.Sprint(described.body["CompletedDate"]) != fmt.Sprint(h.now.Unix()) ||
 		described.body["ARN"] != "arn:aws:workmail:us-east-1:000000000000:organization/"+org {
 		t.Fatalf("organization %v", described.body)
 	}
@@ -644,7 +646,7 @@ func TestWorkMailLifecycleOfEveryResource(t *testing.T) {
 	expect(t, call("UntagResource", map[string]any{"ResourceARN": arn, "TagKeys": []any{"k"}}), 200, "")
 	expect(t, call("TagResource", map[string]any{"ResourceARN": arn + "/impersonation-role/" + roleID, "Tags": []any{}}), 400, "InvalidParameterException")
 
-	for _, op := range []string{"CreateUser", "CreateGroup", "CreateResource", "ResetPassword", "RegisterToWorkMail", "StartMailboxExportJob"} {
+	for _, op := range []string{"CreateGroup", "CreateResource", "ResetPassword", "StartMailboxExportJob", "CreateAlias", "ListMailDomains", "ListGroups"} {
 		expect(t, call(op, map[string]any{}), 501, "UnknownOperationException")
 	}
 	expect(t, call("DeleteAccessControlRule", map[string]any{"OrganizationId": org, "Name": "office"}), 200, "")
