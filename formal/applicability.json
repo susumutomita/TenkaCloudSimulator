@@ -1,48 +1,249 @@
 {
   "version": 1,
-  "base_sha": "8233643038cfe77f43cd6cfdcc6bd9ea90b51a82",
+  "base_sha": "842c285ea1636dbb002e9f1f53f8410bd5214eca",
   "changes": [
     {
-      "path": "docs/aws-cloudsearch.md",
-      "sha256": "ebd76b56f938d11b01e8e9f9820266af61ce3ba890729af22b86e3069354324f",
+      "path": "README.md",
+      "sha256": "2b02ef3cff0dfa23453ef00eee33d22fad82f7e64f82965148cf53b719f861b9",
       "disposition": "documentation",
-      "reason": "#63: Documents the CloudSearch two-team run script, what it checks and that the API reference covers only the configuration API.",
+      "reason": "Documents the opt-in local sign-in modes and the unchanged default.",
+      "models": []
+    },
+    {
+      "path": "cmd/simulator/local_saml_interactive.go",
+      "sha256": "4a4c337e35d17dba8f73f582b7a3f373051cec418f3337078b931a14f57ef20c",
+      "disposition": "modeled",
+      "reason": "The launcher rotates the login code in the private run directory and keeps the value out of the public registration descriptor.",
+      "models": [
+        {
+          "id": "LocalSAMLManagedSetup",
+          "properties": [
+            "PrivateDescriptor"
+          ],
+          "limits": "Only public and private fields are distinguished. File identity, permissions, atomic rename and per-request rotation are covered by native tests."
+        }
+      ]
+    },
+    {
+      "path": "cmd/simulator/local_saml_interactive_test.go",
+      "sha256": "c063130da5d2f44de5dfafbcfcf157157c87126f70752433ab5c4e82d59bf865",
+      "disposition": "test-support",
+      "reason": "Exercises flag dependencies, default behavior, test certificate lifetime and private code replacement.",
+      "models": []
+    },
+    {
+      "path": "cmd/simulator/local_saml_setup.go",
+      "sha256": "e3b62615a15b8893943f162c947f38d66a909c842751fe434172d7b1a9cf2351",
+      "disposition": "modeled",
+      "reason": "The managed launcher opts into the interactive fixture only with an explicit logout URL. Independent sessions additionally require interactive mode.",
+      "models": [
+        {
+          "id": "LocalSAMLManagedSetup",
+          "properties": [
+            "ExplicitManagedOnly",
+            "PrivateDescriptor",
+            "CleanupOnlyOwnedRun"
+          ],
+          "limits": "The model abstracts private setup resources. On-demand code publication, CLI parsing and the run deadline are outside this model."
+        },
+        {
+          "id": "LocalSAMLSignout",
+          "properties": [
+            "ExplicitOptIn"
+          ],
+          "limits": "One normalized logout configuration and session. Multiple indices and flag combinations are exercised by the native tests."
+        }
+      ]
+    },
+    {
+      "path": "cmd/simulator/local_sso.go",
+      "sha256": "1d2595e3ffe1e1d6bf8bcd31da81a58002cdd837586251674cdcfc6ad2c40b19",
+      "disposition": "modeled",
+      "reason": "The shared helper prepares private listener trust before the ready announcement. The default launch keeps its original certificate lifetime.",
+      "models": [
+        {
+          "id": "LocalSSOSyntheticLifecycle",
+          "properties": [
+            "ReadyAfterPrivateBootstrap"
+          ],
+          "limits": "The model assumes listener trust. It does not verify certificate fields, TLS or wall-clock validity."
+        }
+      ]
+    },
+    {
+      "path": "docs/azure-entra-local-saml.md",
+      "sha256": "009e82de41ca7ae8df9f543d9341087f3643e664193f7dd5d61229bdcd15d018",
+      "disposition": "documentation",
+      "reason": "Describes the optional synthetic IdP sign-in and registration view.",
+      "models": []
+    },
+    {
+      "path": "docs/design/0001-go-standalone.md",
+      "sha256": "1d515b104b543368c037c40fd9d505e94c868317a9e7ed49aef0269ce1f20e55",
+      "disposition": "documentation",
+      "reason": "Records local mode isolation, lifetimes and the signed logout contract.",
+      "models": []
+    },
+    {
+      "path": "docs/local-saml-setup.md",
+      "sha256": "98feeb38d4e386c516abefa301bdd7e173c4679b0c667ada733266c7d471e96e",
+      "disposition": "documentation",
+      "reason": "Explains manual sign-in, the read-only settings view, retry behavior and independent logout limits.",
       "models": []
     },
     {
       "path": "formal/models.json",
-      "sha256": "46073f77d9d29d40d59ef9ef13c2a3c615da700cbedd7fa24dbdfc6f149319c9",
+      "sha256": "f5193be62acb85b7c8752e416c7c2b12767fd34d5e223d21fae9ebf6bb3dc01f",
       "disposition": "formal-infrastructure",
-      "reason": "#63: Adds test/e2e/cloudsearch_teams.py to the source_scope of CloudSearchIndex; no property, limit, mutant or other model changes.",
+      "reason": "Extends only the source scopes of the existing managed setup, synthetic lifecycle and local sign-out models. All properties and mutation controls are preserved.",
       "models": []
+    },
+    {
+      "path": "internal/azure/entraidp/fixture.go",
+      "sha256": "9dba4a8a3c2c1ab27323ec197eb02c8257ce7035ba10e736cf7567523492f21b",
+      "disposition": "modeled",
+      "reason": "Keeps the default one-use path, checks a signed request before prompting, consumes the matching browser code before issuing a response and clears login state at shutdown.",
+      "models": [
+        {
+          "id": "LocalSSOSyntheticLifecycle",
+          "properties": [
+            "PinnedPromptOnly",
+            "OneShotPerFixture",
+            "IssuanceBoundToBrowserAndCode",
+            "RetiredHasNoLiveState"
+          ],
+          "limits": "OneShotPerFixture applies to the default fixture only. In interactive mode the prompt and issuance checks apply to one fresh attempt. Rotation, timing and concurrency are outside the model."
+        },
+        {
+          "id": "LocalSAMLSignout",
+          "properties": [
+            "ExplicitOptIn",
+            "RetirementFences"
+          ],
+          "limits": "One session and logical retirement only. Go tests cover separate indices, expiry and repeated logins."
+        }
+      ]
+    },
+    {
+      "path": "internal/azure/entraidp/interactive.go",
+      "sha256": "9a8e1ff0be1a7503441e1d9ad85405f44c278cde40a792acb52b40f0188d0b84",
+      "disposition": "modeled",
+      "reason": "Begins a new prompt only after the fixture validates the signed request. Requires an enrolled sign-out endpoint and tracks outstanding requests separately from issued sessions.",
+      "models": [
+        {
+          "id": "LocalSSOSyntheticLifecycle",
+          "properties": [
+            "PinnedPromptOnly",
+            "IssuanceBoundToBrowserAndCode"
+          ],
+          "limits": "One prompt and its code at a time. The model does not assert one issuance per interactive run or check rotation, replacement and replay-cache bounds."
+        },
+        {
+          "id": "LocalSAMLSignout",
+          "properties": [
+            "ExplicitOptIn",
+            "PendingBoundToSession"
+          ],
+          "limits": "Per-session correlation only. Native tests cover the opt-in session map, independent logout, expiry and capacity."
+        }
+      ]
+    },
+    {
+      "path": "internal/azure/entraidp/interactive.html",
+      "sha256": "932d594bb10c0a063334bb355d936dc747ad21953658e30977ee90efa98c3399",
+      "disposition": "modeled",
+      "reason": "Renders public settings and a retry link to the configured application without putting the private login code or signing key in the returned page.",
+      "models": [
+        {
+          "id": "LocalSAMLManagedSetup",
+          "properties": [
+            "PrivateDescriptor"
+          ],
+          "limits": "Covers the distinction between public setup fields and private values only. Template escaping, links, form behavior and browser layout require separate tests."
+        }
+      ]
+    },
+    {
+      "path": "internal/azure/entraidp/interactive_test.go",
+      "sha256": "217dbbdc5dedc493672ed2bd7068715152d8707b37696ad5d9c74d9412aa8054",
+      "disposition": "test-support",
+      "reason": "Exercises signed login and logout cycles, expired or abandoned forms, publication failures and default one-use behavior.",
+      "models": []
+    },
+    {
+      "path": "internal/azure/entraidp/interactive_view.go",
+      "sha256": "3db2c7a2d1e3b48728cc4049238471d1315de8a29f8f5f7a168e0d9464b5d419",
+      "disposition": "modeled",
+      "reason": "Projects enrolled public endpoints, attribute names and certificate metadata. The view excludes signing keys, operator credentials and one-time codes.",
+      "models": [
+        {
+          "id": "LocalSAMLManagedSetup",
+          "properties": [
+            "PrivateDescriptor"
+          ],
+          "limits": "The symbolic descriptor excludes private fields. The field projection, HTTP response headers and rejection pages are tested in Go."
+        }
+      ]
+    },
+    {
+      "path": "internal/azure/entraidp/interactive_view_test.go",
+      "sha256": "007913a0d2fa7f643f0081000de84450944be198418c5cc5e1799dd870c9b0c9",
+      "disposition": "test-support",
+      "reason": "Checks public registration values and links, refused requests, per-session logout, replay and capacity.",
+      "models": []
+    },
+    {
+      "path": "internal/azure/entraidp/logout.go",
+      "sha256": "f92e90c0f8593ee79b482c66dd45417c9531ef99a1d913a60eeaeb2afd6bdc2b",
+      "disposition": "modeled",
+      "reason": "Correlates a signed logout with the live session at the supplied index and consumes that session once.",
+      "models": [
+        {
+          "id": "LocalSAMLSignout",
+          "properties": [
+            "PendingBoundToSession",
+            "ExactAdmission",
+            "FinishedConsumes"
+          ],
+          "limits": "Only one session is represented. Signature verification, concurrency and preservation of other session indices are outside this model."
+        }
+      ]
+    },
+    {
+      "path": "internal/azure/entraidp/saml.go",
+      "sha256": "ec246606ae8b9b33f36ef9fec664ff0df6d704142b7eb1efe0c1f9916f8c63c8",
+      "disposition": "modeled",
+      "reason": "Retains the exact issued identity and index only after the signed response form succeeds, for subsequent correlated sign-out.",
+      "models": [
+        {
+          "id": "LocalSSOSyntheticLifecycle",
+          "properties": [
+            "IssuanceBoundToBrowserAndCode"
+          ],
+          "limits": "The issuance witness abstracts cryptography, XML and concrete session index generation."
+        },
+        {
+          "id": "LocalSAMLSignout",
+          "properties": [
+            "PendingBoundToSession"
+          ],
+          "limits": "Applies per issued session. Index uniqueness and coexistence of several sessions require separate tests."
+        }
+      ]
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "d6854b64886b8254676296c9116462b45304ef2e194ffa87f9895cbe1d4ad182",
+      "sha256": "00ad49de50b1dc6ead3ba421bdf33de7d559a37dda826c076520a785cb51d5bb",
       "disposition": "formal-infrastructure",
-      "reason": "#63: Adds test/e2e/cloudsearch_teams.py to the required source scope of CloudSearchIndex; no invariant, mutant or other model changes.",
+      "reason": "Pins each additional interactive source path to the corresponding registration, prompt or logout contract without relaxing any existing requirement.",
       "models": []
     },
     {
-      "path": "test/e2e/cloudsearch_teams.py",
-      "sha256": "aa8bec1d098a69c4791ec4baf8e27f9aaa996cb9295f56329e8b4354c2c98ebc",
-      "disposition": "modeled",
-      "reason": "#63: Runs the Amazon CloudSearch index, upload, search and delete workflow checked by CloudSearchIndex for two teams in separate processes with two domains each, with refused and interrupted batches, identity allow and deny, a restart, Scalar Send and the console; run by hand.",
-      "models": [
-        {
-          "id": "CloudSearchIndex",
-          "properties": [
-            "TypeOK",
-            "DeployOnlyByIndex",
-            "RefusedUploadChangesNothing",
-            "AdmittedUpload",
-            "SearchSeesDeployedOnly",
-            "StaleEndpointRefused",
-            "RecreatedDomainEmpty"
-          ],
-          "limits": "The finite model checks that only IndexDocuments deploys a configuration, that a refused upload or delete changes no document, that an admitted upload names a deployed field of the current domain creation for an allowed caller, that search sees deployed fields only and refuses stale or denied endpoints, and that a recreated domain starts empty. It abstracts the HTTP wire, field limits, ordering, paging, Regions and SQLite, which native tests and the boto3 script exercise."
-        }
-      ]
+      "path": "scripts/test-formal-gate.py",
+      "sha256": "5e600273c1b35a84a1af8db095e49176d92f11f58a18ce3c1e80763f6b504adb",
+      "disposition": "formal-infrastructure",
+      "reason": "Requires each new source association and verifies that removing any one of them fails registry validation.",
+      "models": []
     }
   ]
 }
