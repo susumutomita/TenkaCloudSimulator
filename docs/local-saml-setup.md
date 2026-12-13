@@ -46,7 +46,29 @@ client and browser trust stores. Do not install the CA in system or daily
 browser trust, disable certificate verification, or forward the ports. The
 test app brings its own trusted HTTPS listener at the selected callback.
 
+## Optional local integrations
+
+- Use `--provider-name` to select a single Entra registration for the run.
+  Use the returned name for both configuration and sign-in.
+- `--parameter-store` enables signed SSM `GetParameter` and `PutParameter`
+  on the same disposable management endpoint. Sign with service `ssm`.
+- `--pre-token-generation` requires a connected private Unix stream socket
+  inherited from the launcher as file descriptor 3. Readiness also returns
+  the fixture's synthetic `subject` (SAML NameID) and `email` for provisioning.
+  The launcher handles one newline-delimited JSON
+  [Cognito V1 pre-token event](https://docs.aws.amazon.com/cognito/latest/developerguide/user-pool-lambda-pre-token-generation.html)
+  at a time, with source `TokenGeneration_HostedAuth`. Return the same event
+  with `response.claimsOverrideDetails.claimsToAddOrOverride` set to a map
+  of up to 16 new `custom:` claims (nonempty strings of at most 256 bytes).
+  Only the ID token receives them. An invalid reply, an unavailable socket,
+  a reply over 32 KiB or a timeout of five seconds prevents token issuance.
+  The simulator never calls a user-supplied URL or command for this hook.
+
 ## Register Entra and attach the existing client
+
+The examples use the default provider name `Entra`. If you select a named
+registration, use the returned `identityProvider` consistently when saving
+the IdP, attaching it to the client and starting sign-in.
 
 Use direct, header-signed SigV4 `POST /` requests to `managementUrl` for the
 [bounded Cognito configuration API](design/cognito-federation-configuration.md).
@@ -83,12 +105,21 @@ return the inline XML needed for the re-save.
 ## Sign in and stop
 
 Configure the test app with the returned issuer, client ID, exact callback,
-scope and `Entra` provider. Use authorization code with PKCE S256. The issuer's
+scope and registered provider name. Use authorization code with PKCE S256. The issuer's
 explicit endpoints are `/oauth2/authorize`, `/oauth2/token`, and
 `/.well-known/jwks.json` appended to the issuer URL. Your app still checks
 state, nonce, and token signature, issuer, audience and expiry. Requesting
 `openid email` includes the mapped synthetic email in the ID token, not a
 verified mailbox.
+
+The authorize endpoint accepts a single optional [managed login language](https://docs.aws.amazon.com/cognito/latest/developerguide/cognito-user-pools-managed-login.html)
+such as `lang=ja` or `lang=en`. The direct SAML flow has no Cognito language
+selection screen. It leaves the IdP's language and cookies unchanged.
+The signed [ID token](https://docs.aws.amazon.com/cognito/latest/developerguide/amazon-cognito-user-pools-using-the-id-token.html)
+includes one `identities` entry for the registered provider and the verified
+persistent [SAML NameID](https://docs.aws.amazon.com/cognito/latest/developerguide/cognito-user-pools-saml-idp.html).
+For this disposable link, `dateCreated` is the authentication time in Unix
+milliseconds encoded as a string. The access token omits this array.
 
 Start sign-in from your app. Enter the value of the private `login-code`
 file only on that run's Entra sign-in form. The fixture represents one
@@ -159,8 +190,11 @@ return to the registered application and start a new sign-in.
 
 For the managed fixture only, add an exact app return address on the same
 numeric-loopback HTTPS origin as the login callback, for example
-`--logout-url https://127.0.0.1:18443/signed-out`. It must be a distinct
-path. This opt-in enables the Cognito logout endpoints, enrolls the synthetic
+`--logout-url https://127.0.0.1:18443/signed-out` or
+`--logout-url https://127.0.0.1:18443/`. The [sign-out destination](https://docs.aws.amazon.com/cognito/latest/developerguide/logout-endpoint.html)
+must match the registered URL exactly, including the slash for a root path.
+The login callback must have a different, nonempty path.
+This opt-in enables the Cognito logout endpoints, enrolls the synthetic
 IdP with the SP's exact logout endpoint, and adds an explicit `LogoutURLs`
 list to the same dormant client. The readiness descriptor then includes
 `logoutUrl`. Regular startup and `local-sso` do not enable this mode.

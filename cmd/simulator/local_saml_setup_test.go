@@ -354,6 +354,12 @@ func TestLocalSAMLSetupRequiresAnExactDistinctLogoutPath(t *testing.T) {
 		name, value, wantError string
 	}{
 		{"normal", valid, ""},
+		{"explicit root", "https://127.0.0.1:18443/", ""},
+		{"missing slash", "https://127.0.0.1:18443", "exact distinct sign-out URL"},
+		{"root another port", "https://127.0.0.1:18444/", "exact distinct sign-out URL"},
+		{"root with query", "https://127.0.0.1:18443/?return=other", "exact distinct sign-out URL"},
+		{"root with fragment", "https://127.0.0.1:18443/#", "exact distinct sign-out URL"},
+		{"double slash", "https://127.0.0.1:18443//", "sign-out path is not canonical"},
 		{"same path", callback, "exact distinct sign-out URL"},
 		{"another application port", "https://127.0.0.1:18444/signed-out", "exact distinct sign-out URL"},
 		{"different scheme", "http://127.0.0.1:18443/signed-out", "exact distinct sign-out URL"},
@@ -364,7 +370,7 @@ func TestLocalSAMLSetupRequiresAnExactDistinctLogoutPath(t *testing.T) {
 			a := append(localSAMLSetupTestArgs(root, callback), "--logout-url", tc.value)
 			opts, err := parseLocalSAMLSetup(a, io.Discard)
 			if tc.wantError == "" {
-				if err != nil || opts.logoutURL != valid {
+				if err != nil || opts.logoutURL != tc.value {
 					t.Fatal("valid exact logout URL not retained", err)
 				}
 			} else if err == nil || !strings.Contains(err.Error(), tc.wantError) {

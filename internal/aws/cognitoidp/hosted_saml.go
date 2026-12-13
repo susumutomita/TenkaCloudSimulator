@@ -268,11 +268,11 @@ func hostedPrincipal(a *saml.Assertion, provider federationProvider, spEntityID 
 		(n.SPNameQualifier != "" && n.SPNameQualifier != spEntityID) {
 		return "", errInvalid
 	}
-	switch provider.Name {
-	case "Keycloak":
+	switch {
+	case provider.Name == "Keycloak":
 		// Only the pinned IdP's opaque pairwise persistent NameID is usable.
 		return n.Value, nil
-	case "Entra":
+	case ValidLocalEntraProviderName(provider.Name):
 		// Entra Emulator v0.9.0 echoes the requested Format on mutable UPN.
 		// Always use the signed Entra directory object ID, never the NameID.
 		var identity string
