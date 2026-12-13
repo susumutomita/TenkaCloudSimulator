@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "base_sha": "842c285ea1636dbb002e9f1f53f8410bd5214eca",
+  "base_sha": "a8ceed8b8cb6fd11d147b6843ee006b1db4d1bd2",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
@@ -11,7 +11,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "c8f1816eda0940f12faad674c306877ec4f395c78775dd1bdc567e650887abea",
+      "sha256": "1cd8ec21326250a177a5289030f73729f13d453315c455ce124b69ff68814c30",
       "disposition": "documentation",
       "reason": "Documents the native WorkSpaces directories, images, bundles and WorkSpaces, their limits and the verification (#142).",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "1fac76e1c3c66b66084ec57e341ae986f0754152c71b36d8707bc19b78181904",
+      "sha256": "0752b967768201f865b42f183981613503827d475272d7decbf5eade94d794d0",
       "disposition": "documentation",
       "reason": "Documents the native WorkSpaces directories, images, bundles and WorkSpaces, their limits and the verification (#142).",
       "models": []
@@ -79,7 +79,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "4169ff46c10922044dd7c55166485b2e21e32536a09f248511d04336f617f428",
+      "sha256": "cfaecff8a7706afebd67cf06509a193784cfd40c260babead1c635003eb39c99",
       "disposition": "formal-infrastructure",
       "reason": "Registers the WorkSpacesLifecycle model, its properties, mutants and source scope in the formal gate (#142).",
       "models": []
@@ -5227,14 +5227,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "84696f84fdf45f7296cd007f14057a3f0af86bf108aa919f45dc3b6c27a33063",
+      "sha256": "d796f6d63a08bce34ed967a63d69bdcfb0b5ee5251bdfaf182eedf385f810d7a",
       "disposition": "formal-infrastructure",
       "reason": "Registers the WorkSpacesLifecycle model, its properties, mutants and source scope in the formal gate (#142).",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "8d2a9bcf865498d0161d77260b31ee76b79ebc4e63e606c889ead12581cb4e47",
+      "sha256": "626458bd8077a6a7ce711975f68419dae34beed45c05b4f15234030411ff9aad",
       "disposition": "formal-infrastructure",
       "reason": "Registers the WorkSpacesLifecycle model, its properties, mutants and source scope in the formal gate (#142).",
       "models": []

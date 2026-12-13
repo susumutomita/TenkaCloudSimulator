@@ -2717,6 +2717,25 @@ class FormalGateTests(unittest.TestCase):
             model_file.write_bytes(source)
             config_file.write_bytes(config)
 
+    def test_interactive_saml_paths_remain_bound(self):
+        path = self.root / 'formal/models.json'
+        original = path.read_text()
+        for name, source in (
+            ('LocalSAMLManagedSetup', 'cmd/simulator/local_saml_interactive.go'),
+            ('LocalSAMLManagedSetup', 'internal/azure/entraidp/interactive.html'),
+            ('LocalSAMLManagedSetup', 'internal/azure/entraidp/interactive_view.go'),
+            ('LocalSAMLSignout', 'internal/azure/entraidp/interactive.go'),
+            ('LocalSSOSyntheticLifecycle', 'internal/azure/entraidp/interactive.go'),
+        ):
+            with self.subTest(model=name, source=source):
+                registry = json.loads(original)
+                model = next(m for m in registry['models'] if m['id'] == name)
+                self.assertIn(source, model['source_scope'])
+                model['source_scope'].remove(source)
+                path.write_text(json.dumps(registry))
+                with self.assertRaisesRegex(GateError, 'required exact source scope changed'):
+                    load_registry(self.root)
+
     def test_local_sso_registration_controls_and_removal_guards(self):
         name = 'LocalSSOSyntheticLifecycle'
         path = self.root / 'formal/models.json'
@@ -2734,6 +2753,7 @@ class FormalGateTests(unittest.TestCase):
             'internal/aws/cognitoidp/hosted_saml.go',
             'internal/aws/cognitoidp/hosted_state.go',
             'internal/azure/entraidp/directory.go', 'internal/azure/entraidp/fixture.go',
+            'internal/azure/entraidp/interactive.go',
             'internal/azure/entraidp/saml.go', 'internal/server/cognito_hosted.go',
             'internal/server/server.go',
         })
