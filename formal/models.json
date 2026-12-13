@@ -57078,7 +57078,18 @@
         "internal/server/a2i_completion.go",
         "internal/server/a2i_completion_test.go",
         "test/e2e/catalog_fixtures/sagemaker-a2i-runtime.json",
-        "test/e2e/a2i_human_loops.py"
+        "test/e2e/a2i_human_loops.py",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/services_ml.go",
+        "internal/server/server.go",
+        "tools/console/src/a2i-human-loops.jsx",
+        "tools/console/src/a2i-human-loops.mjs",
+        "tools/console/test/a2i-human-loops.test.mjs",
+        "tools/console/src/aws-navigation-coverage.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
       ],
       "mutants": [
         {
