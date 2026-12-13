@@ -10440,3 +10440,39 @@ REQUIRED_SOURCE_SCOPES['ComprehendMedicalJobs'] = {
     'test/e2e/catalog_fixtures/comprehendmedical.json',
     'test/e2e/comprehendmedical_jobs.py',
 }
+BASE_MODELS.add('IoTWirelessUplinkRouting')
+BASE_INVARIANTS['IoTWirelessUplinkRouting'] = {
+    'TypeOK',
+    'LiveReferences',
+    'UplinkOwnedByDevice',
+    'RoutedToBinding',
+    'RefusalFrame',
+    'AuthorizedChange',
+    'PeerIsolation',
+}
+REQUIRED_MUTANTS['IoTWirelessUplinkRouting'] = {
+    'DeleteDestinationInUse',
+    'CreateWithMissingDestination',
+    'KeepUplinkOfDeletedDevice',
+    'RouteToAnotherDestination',
+    'ApplyRefusedRequest',
+    'AcceptImplicitDeny',
+    'WriteAcrossRegions',
+}
+REQUIRED_SOURCE_SCOPES['IoTWirelessUplinkRouting'] = {
+    'internal/aws/catalog/iotwireless.go',
+    'internal/aws/catalog/iotwireless_test.go',
+    'internal/aws/catalog/models/iotwireless.json',
+    'internal/aws/catalog/services_edge.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/selection.json',
+    'test/e2e/catalog_fixtures/iotwireless.json',
+    'test/e2e/iotwireless_uplink.py',
+    'tools/console/src/iotwireless-devices.jsx',
+    'tools/console/src/iotwireless-devices.mjs',
+    'tools/console/test/iotwireless-devices.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}
