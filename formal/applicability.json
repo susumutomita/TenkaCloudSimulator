@@ -18,14 +18,14 @@
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "ec61fdb99f78b7a37e00624bc83b5201adcf87cc419adbc8c3bc8a887ff9682b",
+      "sha256": "60152c681db6af8d4b8f3fdf8c0a86bed7bf5ba3cd2569550c56dc8507d9359c",
       "disposition": "documentation",
       "reason": "#84: Regenerated service table carrying the new Amazon Q Business Bounds and bound operations.",
       "models": []
     },
     {
       "path": "docs/aws-qbusiness.md",
-      "sha256": "952354ae5fa7a497d1e6388672af68b3ad2da061ed23adbc9e1cdd3c98aef0c6",
+      "sha256": "6e69489b1bd1fb093e2109ead895c6bca8600a61eb45ee20430bd83a0c6ca710",
       "disposition": "documentation",
       "reason": "#84: Documents the Amazon Q Business operations, ingestion and retrieval rules, limits, errors, IAM, upgrade behaviour and the reasons conversations are refused.",
       "models": []
@@ -1227,9 +1227,9 @@
     },
     {
       "path": "internal/aws/catalog/qbusiness_documents.go",
-      "sha256": "e5a3fa4c8d7f5bfe56e6eb711d17e57c058bcaa91765f265c221801dcd2e9dba",
+      "sha256": "24815d5f87f778d892751925864d3619704a46638ca047338b120f7e7c34c8e9",
       "disposition": "modeled",
-      "reason": "#84: Stores documents per index ARN, refuses a whole invalid, denied or over-limit batch, deletes synchronously and lists in creation order, as QBusinessDocumentIndex models.",
+      "reason": "#84: Stores documents per index ARN, authorizes the application and index ARNs, refuses a whole invalid, denied or over-limit batch, deletes synchronously and lists in creation order, as QBusinessDocumentIndex models.",
       "models": [
         {
           "id": "QBusinessDocumentIndex",
@@ -1271,7 +1271,7 @@
     },
     {
       "path": "internal/aws/catalog/qbusiness_test.go",
-      "sha256": "529545f9759758c722c014907464fa5daa4e04bdd0d3c4adbf161eb0cc081fe3",
+      "sha256": "680fd7cc670481759ff910f69fdc284a7845ca9735cd85e96ba5d11aa525aaa1",
       "disposition": "modeled",
       "reason": "#84: Tests whole-batch refusal without writes, the limit, cascade, Region isolation, authorization before disclosure, restart and retrieval that the model checks.",
       "models": [
@@ -2277,9 +2277,9 @@
     },
     {
       "path": "internal/aws/catalog/services_business.go",
-      "sha256": "b67904089a0760f729f6b13df158f0faef69f14290cd3bc361194f47c63d8bff",
+      "sha256": "62e53c70eb5ae8e69f024032dd90175e66cbec1ede74558d6fbe44c3b41f97a8",
       "disposition": "modeled",
-      "reason": "#84: Binds the Amazon Q Business document and search operations, reports legacy CREATING rows as ACTIVE and states the Bounds.",
+      "reason": "#84: Binds the Amazon Q Business document and search operations, authorizes index and retriever operations on the application ARN too, reports legacy CREATING rows as ACTIVE and states the Bounds.",
       "models": [
         {
           "id": "CatalogResourceLifecycle",
@@ -2656,7 +2656,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/qbusiness.json",
-      "sha256": "28d9eac1e03347db535fe517abb2706595f5f466e13296c38a9d213d9a67271d",
+      "sha256": "8460ff6b782c32629cdfa2901464f3fb1cb457057b0d4d65dc65d5aa0bab83c7",
       "disposition": "presentation",
       "reason": "#84: Regenerated Amazon Q Business API reference for BatchPutDocument, BatchDeleteDocument, ListDocuments and SearchRelevantContent.",
       "models": []
