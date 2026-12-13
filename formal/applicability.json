@@ -25,7 +25,7 @@
     },
     {
       "path": "docs/aws-network-firewall.md",
-      "sha256": "81cd8cc4160c42c83ba83d3e5b99ca080fb084e5d52d9c40b53203acf523df3b",
+      "sha256": "96aa41083cb28f8652d16a1448372ffef8a9d64f3fa565788221b16bb2b47182",
       "disposition": "documentation",
       "reason": "Documents the firewall operations, defaults, protections, quota, authorization, unimplemented traffic enforcement and tests.",
       "models": []
@@ -137,7 +137,7 @@
     },
     {
       "path": "internal/aws/catalog/network_firewall.go",
-      "sha256": "d37c214be6f45b9000b9a3c16fb6a640e7715fa5a57bd94626f4e61e17701eb5",
+      "sha256": "5393c40c98519eb7a8b695dcd3ed42390d19cf9339c9272acfc716f25147f8d5",
       "disposition": "modeled",
       "reason": "Network Firewall firewalls: policy integrity, the per-Region quota, refusal frames, protections and their defaults, read-time association counts and Region isolation are governed by NetworkFirewallFirewalls; shared bindings keep the other models whose scope includes this path.",
       "models": [
@@ -161,7 +161,7 @@
     },
     {
       "path": "internal/aws/catalog/network_firewall_test.go",
-      "sha256": "48d634a8b0d33e990c6c2449e115a9d7ef3d99f616f71f81d823afe017f2c7b1",
+      "sha256": "db80874bd1fa814ee542ebed8df2ea86641232e5b187c5ba0e44d35e877de106",
       "disposition": "modeled",
       "reason": "Network Firewall firewalls: policy integrity, the per-Region quota, refusal frames, protections and their defaults, read-time association counts and Region isolation are governed by NetworkFirewallFirewalls; shared bindings keep the other models whose scope includes this path.",
       "models": [
@@ -1093,7 +1093,7 @@
     },
     {
       "path": "internal/aws/catalog/services_engine2.go",
-      "sha256": "18bb9e29f28ab41f7615c55b182446d4449d3f14eb97d43c8980dca76d97bf97",
+      "sha256": "86275118068ec1b0f8b207334bd1710149106ba84ee626d6c5d0cc6557fa55b2",
       "disposition": "modeled",
       "reason": "Network Firewall firewalls: policy integrity, the per-Region quota, refusal frames, protections and their defaults, read-time association counts and Region isolation are governed by NetworkFirewallFirewalls; shared bindings keep the other models whose scope includes this path.",
       "models": [
@@ -1421,7 +1421,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/network-firewall.json",
-      "sha256": "2658dd0e0299590bbf42a200e0a608d2dc725e3db510212db3079a87b8b27c27",
+      "sha256": "74baee210e1907e6a57ce7325ddf15453a0fd32735412c3301d6dbf41032f5b7",
       "disposition": "presentation",
       "reason": "Regenerated API reference with the newly bound firewall operations and bounds.",
       "models": []
