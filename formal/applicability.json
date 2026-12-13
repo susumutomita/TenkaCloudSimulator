@@ -2554,7 +2554,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "2c52f0cf02146dd4a78f38b144b9db9028e3bb2124486008c165c2929440688c",
+      "sha256": "c47f8ed895b3cb00ffd9624625529036a7e817ea0f5f9ab06e93da18e29fc15f",
       "disposition": "modeled",
       "reason": "#149: regenerated console bundle with the Device Farm device pool panel.",
       "models": [
@@ -4097,7 +4097,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "bf10371b1375f4cd7d79110451c7611913309352820ccc2a87b8a59094bea41b",
+      "sha256": "0673732b693aee29a08b3a1bf210e2e4f7da5387f3aeecdef5e50114987110c2",
       "disposition": "modeled",
       "reason": "#149: regenerated bundle digests.",
       "models": [
@@ -4820,7 +4820,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "dba8652ac3f9b7bfdd97cee40070a692a6c07fc1c114f9c3d314bbfbe93599d9",
+      "sha256": "f05abf556b39cae84e015498cb04a77f75ed10b054e7bd8f8e0b22266d2b3b35",
       "disposition": "modeled",
       "reason": "#149: regenerated bundle inputs including the device pool panel sources.",
       "models": [
@@ -6352,7 +6352,7 @@
     },
     {
       "path": "tools/console/src/devicefarm-pools.jsx",
-      "sha256": "333f858c59755e3db8933894f11cdfdc7e2dae76cd1fdeb84a423dfc8f1d531e",
+      "sha256": "d8876cb2ccb36c5bbd59ef37225eb9b2706c781bb8e145872d9e5f4c8a0460a0",
       "disposition": "presentation",
       "reason": "#149: console panel listing projects and device pools with nextToken, creating and deleting pools, per-list errors and aborted stale loads.",
       "models": []
