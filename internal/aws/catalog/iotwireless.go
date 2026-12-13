@@ -85,9 +85,33 @@ func iwPositioning(input map[string]any) error {
 	return nil
 }
 
+// iwTags refuses tag keys with the reserved aws: prefix (any case). The
+// model's TagKey has no pattern; AWS reserves the prefix for its own tags.
+func iwTags(input map[string]any) error {
+	tags, _ := input["Tags"].([]any)
+	for _, tag := range tags {
+		key, _ := tag.(map[string]any)["Key"].(string)
+		if strings.HasPrefix(strings.ToLower(key), "aws:") {
+			return Failure("ValidationException", "Tag keys must not start with the reserved prefix aws:.")
+		}
+	}
+	return nil
+}
+
+// iwProfileInput validates CreateDeviceProfile and CreateServiceProfile.
+func iwProfileInput(input map[string]any) error {
+	if err := wirelessNoSidewalk(input); err != nil {
+		return err
+	}
+	return iwTags(input)
+}
+
 // iwGatewayInput validates a CreateWirelessGateway or UpdateWirelessGateway request.
 func iwGatewayInput(input map[string]any) error {
 	if err := iwName(input["Name"]); err != nil {
+		return err
+	}
+	if err := iwTags(input); err != nil {
 		return err
 	}
 	return iwText("Description", input["Description"])
@@ -104,6 +128,9 @@ func iwDeviceInput(input map[string]any) error {
 	if err := iwText("Description", input["Description"]); err != nil {
 		return err
 	}
+	if err := iwTags(input); err != nil {
+		return err
+	}
 	return iwPositioning(input)
 }
 
@@ -111,6 +138,9 @@ func iwDeviceInput(input map[string]any) error {
 // dependent action the service authorization reference lists for
 // CreateDestination and UpdateDestination, then runs the generic operation.
 func iwDestinationRole(q *request) (map[string]any, error) {
+	if err := iwTags(q.input); err != nil {
+		return nil, err
+	}
 	for _, member := range []string{"Name", "Description", "Expression"} {
 		if err := iwText(member, q.input[member]); err != nil {
 			return nil, err

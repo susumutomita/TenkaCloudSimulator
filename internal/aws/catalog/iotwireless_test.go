@@ -659,3 +659,60 @@ func TestIoTWirelessEdgeReadsAndGatewayDenials(t *testing.T) {
 		t.Fatal("the damaged row was changed")
 	}
 }
+
+// The served reference must make an unsigned request name the service: the
+// IoT Wireless REST paths (/destinations, /wireless-gateways and the others)
+// are otherwise claimed by no service, and the server routes them to S3.
+func TestIoTWirelessServedReferenceRoutesUnsignedRequests(t *testing.T) {
+	h := newIW(t)
+	h.iwBase("us-east-1", "uplinks")
+	document := h.engine.OpenAPI()["iotwireless"]
+	paths := document["paths"].(map[string]any)
+	checked := 0
+	for path, entry := range paths {
+		for method, raw := range entry.(map[string]any) {
+			header := raw.(map[string]any)["parameters"].([]any)[0].(map[string]any)
+			schema := header["schema"].(map[string]any)
+			if header["name"] != "X-Simulator-Service" || header["required"] != true || schema["default"] != "iotwireless" || header["example"] != "iotwireless" {
+				t.Fatalf("%s %s: the routing header must be required with a default: %v", method, path, header)
+			}
+			checked++
+		}
+	}
+	if checked < len(iotWireless.Ops) {
+		t.Fatalf("only %d operations in the reference", checked)
+	}
+	// What Scalar sends: no signature, only the header the reference names.
+	for _, path := range []string{"/destinations", "/wireless-gateways", "/wireless-devices", "/device-profiles", "/service-profiles"} {
+		bare := httptest.NewRequest("GET", path, nil)
+		if h.engine.Owns(bare) {
+			t.Fatalf("an unsigned %s without the header is owned; the header would not be needed", path)
+		}
+		routed := httptest.NewRequest("GET", path, nil)
+		routed.Header.Set("X-Simulator-Service", "iotwireless")
+		r := h.do(routed)
+		expect(t, r, 200, "")
+	}
+	routed := httptest.NewRequest("POST", "/wireless-gateways", strings.NewReader(`{"LoRaWAN":{}}`))
+	routed.Header.Set("X-Simulator-Service", "iotwireless")
+	expect(t, h.do(routed), 201, "")
+}
+
+func TestIoTWirelessRefusesReservedTagKeys(t *testing.T) {
+	h := newIW(t)
+	h.iwBase("us-east-1", "uplinks")
+	before := h.catalogRows()
+	for _, key := range []string{"aws:x", "AWS:x", "Aws:team"} {
+		tags := []any{map[string]any{"Key": key, "Value": "v"}}
+		expect(t, h.call("POST", "/wireless-gateways", map[string]any{"LoRaWAN": map[string]any{}, "Tags": tags}), 400, "ValidationException")
+		expect(t, h.call("POST", "/destinations", map[string]any{"Name": "d2", "ExpressionType": "RuleName", "Expression": "R", "RoleArn": "arn:aws:iam::000000000000:role/r", "Tags": tags}), 400, "ValidationException")
+		expect(t, h.call("POST", "/tags?resourceArn="+url.QueryEscape("arn:aws:iotwireless:us-east-1:000000000000:Destination/uplinks"), map[string]any{"Tags": tags}), 400, "ValidationException")
+	}
+	if h.catalogRows() != before || h.rows("SELECT count(*) FROM aws_catalog_resources WHERE tags LIKE '%aws:%' COLLATE NOCASE") != 0 {
+		t.Fatal("a reserved tag key was stored")
+	}
+	// A key the previous release accepted stays removable.
+	inject(t, h.db, `UPDATE aws_catalog_resources SET tags='{"aws:old":"v"}' WHERE kind='destination'`)
+	expect(t, h.call("DELETE", "/tags?resourceArn="+url.QueryEscape("arn:aws:iotwireless:us-east-1:000000000000:Destination/uplinks")+"&tagKeys=aws%3Aold", nil), 204, "")
+	expect(t, h.call("POST", "/wireless-gateways", map[string]any{"LoRaWAN": map[string]any{}, "Tags": []any{map[string]any{"Key": "awsx:ok", "Value": "v"}}}), 201, "")
+}

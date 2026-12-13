@@ -56,6 +56,15 @@ def main():
                 expect(page.get_by_text(stats['LastUplinkReceivedAt'], exact=True).first).to_be_visible()
                 page.set_viewport_size({'width': 390, 'height': 844})
                 assert page.locator('html').evaluate('el=>el.scrollWidth<=window.innerWidth+1')
+                reference = ctx.new_page()
+                reference.goto(team.endpoint + '/_simulator/docs/catalog.html?api=iotwireless')
+                reference.get_by_text('ListWirelessGateways', exact=True).first.click()
+                reference.get_by_role('button', name='Test Request (get /wireless-gateways)', exact=True).click()
+                with reference.expect_response(lambda r: urlsplit(r.url).path == '/wireless-gateways' and r.request.method == 'GET') as response:
+                    reference.get_by_role('button', name=re.compile('^Send get request to ')).click()
+                sent = response.value
+                assert sent.status == 200 and sent.request.header_value('x-simulator-service') == 'iotwireless', (sent.status, sent.text())
+                assert [g['Id'] for g in sent.json()['WirelessGatewayList']] == [gateway], sent.json()
                 assert not outside and not errors, (outside, errors)
                 ctx.close()
             result = sdk.test_wireless_device(Id=device)['Result']
@@ -78,7 +87,7 @@ def main():
             assert not sdk.list_destinations()['DestinationList']
         finally:
             team.stop()
-    print('IoT Wireless provisioning, console and SDK test uplinks, restart readback, refusals and cleanup passed.')
+    print('IoT Wireless provisioning, console and SDK test uplinks, Scalar Send, restart readback, refusals and cleanup passed.')
 
 
 if __name__ == '__main__':
