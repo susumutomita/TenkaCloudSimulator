@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "base_sha": "842c285ea1636dbb002e9f1f53f8410bd5214eca",
+  "base_sha": "a8ceed8b8cb6fd11d147b6843ee006b1db4d1bd2",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
@@ -11,7 +11,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "03662f33105b3d5499f205bdcaba9fe9eeb39853dc8b0b6d51dca2c265f812e5",
+      "sha256": "502624cc9b15112ef415423330315810b2f9cd7e436e6fabce7aa979b4bbf402",
       "disposition": "documentation",
       "reason": "#76: One README line for the bounded Amazon Quick Sight workflow.",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "7d1c046b03beb75f85f4a25e1c8d1e12a1da1927135b88520389935e913b72ac",
+      "sha256": "777e647c4f8b2d7929f6191b83df2087369054e273af629e4bbb3454d462f040",
       "disposition": "documentation",
       "reason": "#76: One Japanese paragraph on the Quick Sight design.",
       "models": []
@@ -81,7 +81,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "6400fc2c7527b24f9fd0c9e763208f41d6963b311d82bc09975a4da8eca58507",
+      "sha256": "d1ede5ddedd837a7ffed2e4916a436e578287176d02f990741c9ee1464b6537c",
       "disposition": "formal-infrastructure",
       "reason": "#76: Adds the QuickSightSharing model with properties, limits, source scope and nine mutants; no other model changes.",
       "models": []
@@ -5578,14 +5578,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "c64d3a63809f431227f73831d3504e0554196a38fb8b1780c5aadf94b0725404",
+      "sha256": "a8b4ffc7ae840d3a5fadf6b7d04d6cf230f2b712f25176044156db936cf9df99",
       "disposition": "formal-infrastructure",
       "reason": "#76: Registers QuickSightSharing invariants, mutants and source scope.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "1c76938232e75430c7c5b409904e5302eea0819f752f13ff69640664a9f35e2a",
+      "sha256": "d61d43293f6cefe23404d8dffcdf390f16ceb0637d1f78d59543408d39fe2f9b",
       "disposition": "formal-infrastructure",
       "reason": "#76: Adds QuickSightSharing to the expected registry ids.",
       "models": []
