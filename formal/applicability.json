@@ -25,7 +25,7 @@
     },
     {
       "path": "docs/aws-iot-core.md",
-      "sha256": "717d10c5ba6988b1126daf7034a134fa568e75ae4f715500dce0e988f6c537cf",
+      "sha256": "f3dae4889437b45827a1130961db4045e06375ca3a4baa99cef5db8fb2461eaf",
       "disposition": "documentation",
       "reason": "#153: Documents the AWS IoT Core certificate operations, their errors, limits, authorization, console and tests, and what stays unserved.",
       "models": []
@@ -1132,7 +1132,7 @@
     },
     {
       "path": "internal/aws/catalog/iot_certificates_test.go",
-      "sha256": "97d94f56eaf5bc7361ce6cbed670d9b2cfcecb05291adb65f048f643226feef0",
+      "sha256": "5046614d949108bea7f8740343cbbbc3448f81cd460a1fe218348575e8a6a282",
       "disposition": "modeled",
       "reason": "#153: AWS IoT Core certificates, policy attachments and thing principals: Go tests of the wire shapes, refusals without change, limits, restart, upgrade, Region isolation, authorization and concurrency of the modeled operations.",
       "models": [
