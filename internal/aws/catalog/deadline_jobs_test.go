@@ -1365,3 +1365,25 @@ func TestDeadlineBudgetLimitReportsTheModeledQuotaMembers(t *testing.T) {
 		t.Fatalf("budget quota %v", r.body)
 	}
 }
+
+func TestDeadlineReferenceRequiresTheServiceHeaderUnsignedRequestsNeed(t *testing.T) {
+	h := newHarness(t, deadlineCloud)
+	// An unsigned request without the header is not routed to the catalog.
+	unsigned := httptest.NewRequest("GET", dlBase, nil)
+	if h.engine.Owns(unsigned) {
+		t.Fatal("an unsigned request without X-Simulator-Service was routed")
+	}
+	unsigned.Header.Set("X-Simulator-Service", "deadline")
+	if !h.engine.Owns(unsigned) {
+		t.Fatal("the header does not route the request")
+	}
+	paths := h.engine.OpenAPI()["deadline"]["paths"].(map[string]any)
+	for _, path := range []string{"/2023-10-12/farms/{farmId}/queues/{queueId}/jobs", "/2023-10-12/farms/{farmId}/queues/{queueId}/jobs/{jobId}"} {
+		for method, operation := range paths[path].(map[string]any) {
+			header := operation.(map[string]any)["parameters"].([]any)[0].(map[string]any)
+			if header["name"] != "X-Simulator-Service" || header["required"] != true || header["schema"].(map[string]any)["default"] != "deadline" {
+				t.Fatalf("%s %s: the reference must require the service header: %v", method, path, header)
+			}
+		}
+	}
+}
