@@ -13,6 +13,18 @@
   {"op": "untag_resource", "args": {"resourceArn": "${app}", "tagKeys": ["team"]}},
   {"op": "list_tags_for_resource", "args": {"resourceArn": "${app}"}, "expect": {"tags": {"k": "v"}}},
   {"op": "create_app", "args": {"name": "fixture-daily", "assessmentSchedule": "Daily"}, "error": "ValidationException", "status": 400},
+  {"op": "create_app", "args": {"name": "fixture-shop"}, "error": "ConflictException", "status": 409},
+  {"op": "publish_app_version", "args": {"appArn": "${app}"}, "error": "ValidationException", "status": 400},
+  {"op": "put_draft_app_version_template", "args": {"appArn": "${app}", "appTemplateBody": "{\"resources\":[],\"resources\":[]}"}, "error": "ValidationException", "status": 400},
+  {"op": "put_draft_app_version_template", "args": {"appArn": "${app}", "appTemplateBody": "{\"resources\":[{\"logicalResourceId\":{\"identifier\":\"orders\",\"logicalStackName\":\"shop\"},\"type\":\"AWS::DynamoDB::Table\",\"name\":\"orders\"}],\"appComponents\":[{\"name\":\"data\",\"type\":\"AWS::ResilienceHub::DatabaseAppComponent\",\"resourceNames\":[\"orders\"]}],\"excludedResources\":{\"logicalResourceIds\":[]},\"version\":2.0}"}, "expect": {"appArn": "${app}", "appVersion": "draft"}},
+  {"op": "publish_app_version", "args": {"appArn": "${app}", "versionName": "fixture-v1"}, "expect": {"appVersion": "release", "identifier": 1, "versionName": "fixture-v1"}},
+  {"op": "put_draft_app_version_template", "args": {"appArn": "${app}", "appTemplateBody": "{\"version\":2.0}"}, "expect": {"appVersion": "draft"}},
+  {"op": "describe_app_version_template", "args": {"appArn": "${app}", "appVersion": "release"}, "expect": {"appVersion": "release", "appTemplateBody": "{\"resources\":[{\"logicalResourceId\":{\"identifier\":\"orders\",\"logicalStackName\":\"shop\"},\"type\":\"AWS::DynamoDB::Table\",\"name\":\"orders\"}],\"appComponents\":[{\"name\":\"data\",\"type\":\"AWS::ResilienceHub::DatabaseAppComponent\",\"resourceNames\":[\"orders\"]}],\"excludedResources\":{\"logicalResourceIds\":[]},\"version\":2.0}"}},
+  {"op": "describe_app_version_template", "args": {"appArn": "${app}", "appVersion": "draft"}, "expect": {"appTemplateBody": "{\"version\":2.0}"}},
+  {"op": "describe_app_version_template", "args": {"appArn": "${app}", "appVersion": "2"}, "error": "ResourceNotFoundException", "status": 404},
+  {"op": "list_app_versions", "args": {"appArn": "${app}"}, "expect": {"appVersions#count": 1, "appVersions[0].appVersion": "release", "appVersions[0].identifier": 1, "appVersions[0].versionName": "fixture-v1"}},
+  {"op": "describe_app_version", "args": {"appArn": "${app}", "appVersion": "release"}, "error": "UnknownOperationException", "status": 501},
+  {"op": "import_resources_to_draft_app_version", "args": {"appArn": "${app}", "sourceArns": ["arn:aws:cloudformation:us-east-1:000000000000:stack/shop/1"]}, "error": "UnknownOperationException", "status": 501},
   {"op": "start_app_assessment", "args": {"appArn": "${app}", "appVersion": "release", "assessmentName": "fixture"}, "error": "UnknownOperationException", "status": 501},
   {"op": "describe_app", "args": {"appArn": "arn:aws:resiliencehub:us-east-1:000000000000:app/00000000-0000-0000-0000-000000000000"}, "error": "ResourceNotFoundException", "status": 404}
  ],
@@ -22,10 +34,13 @@
  ],
  "after_restart": [
   {"op": "describe_app", "args": {"appArn": "${app}"}, "expect": {"app.description": "Web shop"}},
+  {"op": "describe_app_version_template", "args": {"appArn": "${app}", "appVersion": "1"}, "expect": {"appTemplateBody": "{\"resources\":[{\"logicalResourceId\":{\"identifier\":\"orders\",\"logicalStackName\":\"shop\"},\"type\":\"AWS::DynamoDB::Table\",\"name\":\"orders\"}],\"appComponents\":[{\"name\":\"data\",\"type\":\"AWS::ResilienceHub::DatabaseAppComponent\",\"resourceNames\":[\"orders\"]}],\"excludedResources\":{\"logicalResourceIds\":[]},\"version\":2.0}"}},
+  {"op": "list_app_versions", "args": {"appArn": "${app}"}, "expect": {"appVersions#count": 1, "appVersions[0].versionName": "fixture-v1"}},
   {"op": "describe_resiliency_policy", "args": {"policyArn": "${policy}"}, "expect": {"policy.policyDescription": "Gold tier"}}
  ],
  "cleanup": [
   {"op": "delete_app", "args": {"appArn": "${app}"}, "expect": {"appArn": "${app}"}},
+  {"op": "describe_app_version_template", "args": {"appArn": "${app}", "appVersion": "release"}, "error": "ResourceNotFoundException", "status": 404},
   {"op": "delete_resiliency_policy", "args": {"policyArn": "${policy}"}, "expect": {"policyArn": "${policy}"}},
   {"op": "list_apps", "args": {}, "expect": {"appSummaries#count": 0}},
   {"op": "list_resiliency_policies", "args": {}, "expect": {"resiliencyPolicies#count": 0}}

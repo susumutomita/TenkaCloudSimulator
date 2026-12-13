@@ -1,6 +1,42 @@
 {
  "components": {
   "schemas": {
+   "Account": {
+    "additionalProperties": false,
+    "properties": {
+     "AccountId": {
+      "maxLength": 12,
+      "minLength": 12,
+      "type": "string"
+     },
+     "EmailAddress": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "AccountId",
+     "EmailAddress"
+    ],
+    "type": "object"
+   },
+   "DatasourcePackageUsageInfo": {
+    "additionalProperties": false,
+    "properties": {
+     "VolumeUsageInBytes": {
+      "type": "integer"
+     },
+     "VolumeUsageUpdateTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     }
+    },
+    "type": "object"
+   },
    "Graph": {
     "additionalProperties": false,
     "properties": {
@@ -16,11 +52,129 @@
      }
     },
     "type": "object"
+   },
+   "MemberDetail": {
+    "additionalProperties": false,
+    "properties": {
+     "AccountId": {
+      "maxLength": 12,
+      "minLength": 12,
+      "type": "string"
+     },
+     "AdministratorId": {
+      "maxLength": 12,
+      "minLength": 12,
+      "type": "string"
+     },
+     "DatasourcePackageIngestStates": {
+      "additionalProperties": {
+       "enum": [
+        "STARTED",
+        "STOPPED",
+        "DISABLED"
+       ],
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "DisabledReason": {
+      "enum": [
+       "VOLUME_TOO_HIGH",
+       "VOLUME_UNKNOWN"
+      ],
+      "type": "string"
+     },
+     "EmailAddress": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "GraphArn": {
+      "type": "string"
+     },
+     "InvitationType": {
+      "enum": [
+       "INVITATION",
+       "ORGANIZATION"
+      ],
+      "type": "string"
+     },
+     "InvitedTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "MasterId": {
+      "maxLength": 12,
+      "minLength": 12,
+      "type": "string"
+     },
+     "PercentOfGraphUtilization": {
+      "type": "number"
+     },
+     "PercentOfGraphUtilizationUpdatedTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "Status": {
+      "enum": [
+       "INVITED",
+       "VERIFICATION_IN_PROGRESS",
+       "VERIFICATION_FAILED",
+       "ENABLED",
+       "ACCEPTED_BUT_DISABLED"
+      ],
+      "type": "string"
+     },
+     "UpdatedTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "VolumeUsageByDatasourcePackage": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/DatasourcePackageUsageInfo"
+      },
+      "type": "object"
+     },
+     "VolumeUsageInBytes": {
+      "type": "integer"
+     },
+     "VolumeUsageUpdatedTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     }
+    },
+    "type": "object"
+   },
+   "UnprocessedAccount": {
+    "additionalProperties": false,
+    "properties": {
+     "AccountId": {
+      "maxLength": 12,
+      "minLength": 12,
+      "type": "string"
+     },
+     "Reason": {
+      "type": "string"
+     }
+    },
+    "type": "object"
    }
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official Amazon Detective API (2018-10-26). Every other official operation returns HTTP 501 UnknownOperationException. A behavior graph is configuration metadata: no data source is ingested and no investigation, indicator or finding is produced. A second graph in the same Region is refused. Members, invitations, datasource packages, investigations and organization APIs return UnknownOperationException with HTTP 501.",
+  "description": "Bounded simulator subset of the official Amazon Detective API (2018-10-26). Every other official operation returns HTTP 501 UnknownOperationException. One behavior graph per Region, owned by the simulator account as its administrator account. CreateGraph on a Region that already has a graph returns the ARN of that graph and changes nothing, tags included, as the operation documents. No data source is ingested, no data table is built and no finding, entity profile, investigation or indicator is produced. DeleteGraph deletes the graph and its members at once. CreateGraph and TagResource accept only tag keys of the official pattern ^(?!aws:)[a-zA-Z+-=._:/]+$; UntagResource removes any stored key, so a key stored by an earlier release can still be removed. CreateMembers verifies each account against the local AWS Organizations account ledger of the same simulator, the only other accounts the process knows: an account whose identifier and email address (compared without regard to case) match a ledger account is stored as INVITED with InvitedTime, any other as VERIFICATION_FAILED without InvitedTime. Verification is immediate, so VERIFICATION_IN_PROGRESS is never reported. The simulator sends no email: CreateMembers requires DisableEmailNotification true and refuses Message, both with ValidationException. An email address must follow the official pattern and hold no ASCII control character. An account that is already a member, a repeated account in one request and the administrator account are returned in UnprocessedAccounts and change nothing; the Reason texts are the simulator's own, because the documentation gives none. A behavior graph holds at most 1,200 member accounts, the documented quota, counting every stored member; a request that would pass it is refused whole with ServiceQuotaExceededException (HTTP 402). GetMembers and DeleteMembers report accounts that are not members, and the administrator account, in UnprocessedAccounts; DeleteMembers leaves AccountIds out when it removed none. ListMembers returns members in invitation order, at most MaxResults per page and 200 without it (the documented maximum; the default is the simulator's choice), with a NextToken bound to the operation, Region and graph. Members report no DisabledReason, data source package state or volume usage. The process hosts only the administrator account, so no member can answer an invitation: a member stays INVITED or VERIFICATION_FAILED until DeleteMembers or DeleteGraph removes it, and ENABLED and ACCEPTED_BUT_DISABLED are never reported. AcceptInvitation, RejectInvitation, DisassociateMembership, ListInvitations and StartMonitoringMember return UnknownOperationException with HTTP 501, as do the data source package, investigation, indicator and organization operations (19 of the 29 operations of the pinned model). CreateGraph and ListGraphs are authorized on \"*\", a CreateGraph that carries Tags also as detective:TagResource on the graph it would create, and every other operation on the graph ARN, before anything is read.",
   "title": "Amazon Detective (simulator catalog)",
   "version": "2018-10-26"
  },
@@ -90,6 +244,358 @@
      }
     },
     "summary": "CreateGraph",
+    "tags": [
+     "Amazon Detective"
+    ]
+   }
+  },
+  "/graph/members": {
+   "post": {
+    "operationId": "detectiveCreateMembers",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "detective"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "Accounts": {
+          "items": {
+           "$ref": "#/components/schemas/Account"
+          },
+          "maxItems": 50,
+          "minItems": 1,
+          "type": "array"
+         },
+         "DisableEmailNotification": {
+          "type": "boolean"
+         },
+         "GraphArn": {
+          "type": "string"
+         },
+         "Message": {
+          "maxLength": 1000,
+          "minLength": 1,
+          "type": "string"
+         }
+        },
+        "required": [
+         "Accounts",
+         "GraphArn"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "Members": {
+           "items": {
+            "$ref": "#/components/schemas/MemberDetail"
+           },
+           "type": "array"
+          },
+          "UnprocessedAccounts": {
+           "items": {
+            "$ref": "#/components/schemas/UnprocessedAccount"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "CreateMembers",
+    "tags": [
+     "Amazon Detective"
+    ]
+   }
+  },
+  "/graph/members/get": {
+   "post": {
+    "operationId": "detectiveGetMembers",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "detective"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "AccountIds": {
+          "items": {
+           "maxLength": 12,
+           "minLength": 12,
+           "type": "string"
+          },
+          "maxItems": 50,
+          "minItems": 1,
+          "type": "array"
+         },
+         "GraphArn": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "AccountIds",
+         "GraphArn"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "MemberDetails": {
+           "items": {
+            "$ref": "#/components/schemas/MemberDetail"
+           },
+           "type": "array"
+          },
+          "UnprocessedAccounts": {
+           "items": {
+            "$ref": "#/components/schemas/UnprocessedAccount"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetMembers",
+    "tags": [
+     "Amazon Detective"
+    ]
+   }
+  },
+  "/graph/members/list": {
+   "post": {
+    "operationId": "detectiveListMembers",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "detective"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "GraphArn": {
+          "type": "string"
+         },
+         "MaxResults": {
+          "maximum": 200,
+          "minimum": 1,
+          "type": "integer"
+         },
+         "NextToken": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "type": "string"
+         }
+        },
+        "required": [
+         "GraphArn"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "MemberDetails": {
+           "items": {
+            "$ref": "#/components/schemas/MemberDetail"
+           },
+           "type": "array"
+          },
+          "NextToken": {
+           "maxLength": 1024,
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListMembers",
+    "tags": [
+     "Amazon Detective"
+    ]
+   }
+  },
+  "/graph/members/removal": {
+   "post": {
+    "operationId": "detectiveDeleteMembers",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "detective"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "AccountIds": {
+          "items": {
+           "maxLength": 12,
+           "minLength": 12,
+           "type": "string"
+          },
+          "maxItems": 50,
+          "minItems": 1,
+          "type": "array"
+         },
+         "GraphArn": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "AccountIds",
+         "GraphArn"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "AccountIds": {
+           "items": {
+            "maxLength": 12,
+            "minLength": 12,
+            "type": "string"
+           },
+           "maxItems": 50,
+           "minItems": 1,
+           "type": "array"
+          },
+          "UnprocessedAccounts": {
+           "items": {
+            "$ref": "#/components/schemas/UnprocessedAccount"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DeleteMembers",
     "tags": [
      "Amazon Detective"
     ]
@@ -438,7 +944,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official Amazon Detective API (2018-10-26). Every other official operation returns HTTP 501 UnknownOperationException. A behavior graph is configuration metadata: no data source is ingested and no investigation, indicator or finding is produced. A second graph in the same Region is refused. Members, invitations, datasource packages, investigations and organization APIs return UnknownOperationException with HTTP 501.",
+   "description": "Bounded simulator subset of the official Amazon Detective API (2018-10-26). Every other official operation returns HTTP 501 UnknownOperationException. One behavior graph per Region, owned by the simulator account as its administrator account. CreateGraph on a Region that already has a graph returns the ARN of that graph and changes nothing, tags included, as the operation documents. No data source is ingested, no data table is built and no finding, entity profile, investigation or indicator is produced. DeleteGraph deletes the graph and its members at once. CreateGraph and TagResource accept only tag keys of the official pattern ^(?!aws:)[a-zA-Z+-=._:/]+$; UntagResource removes any stored key, so a key stored by an earlier release can still be removed. CreateMembers verifies each account against the local AWS Organizations account ledger of the same simulator, the only other accounts the process knows: an account whose identifier and email address (compared without regard to case) match a ledger account is stored as INVITED with InvitedTime, any other as VERIFICATION_FAILED without InvitedTime. Verification is immediate, so VERIFICATION_IN_PROGRESS is never reported. The simulator sends no email: CreateMembers requires DisableEmailNotification true and refuses Message, both with ValidationException. An email address must follow the official pattern and hold no ASCII control character. An account that is already a member, a repeated account in one request and the administrator account are returned in UnprocessedAccounts and change nothing; the Reason texts are the simulator's own, because the documentation gives none. A behavior graph holds at most 1,200 member accounts, the documented quota, counting every stored member; a request that would pass it is refused whole with ServiceQuotaExceededException (HTTP 402). GetMembers and DeleteMembers report accounts that are not members, and the administrator account, in UnprocessedAccounts; DeleteMembers leaves AccountIds out when it removed none. ListMembers returns members in invitation order, at most MaxResults per page and 200 without it (the documented maximum; the default is the simulator's choice), with a NextToken bound to the operation, Region and graph. Members report no DisabledReason, data source package state or volume usage. The process hosts only the administrator account, so no member can answer an invitation: a member stays INVITED or VERIFICATION_FAILED until DeleteMembers or DeleteGraph removes it, and ENABLED and ACCEPTED_BUT_DISABLED are never reported. AcceptInvitation, RejectInvitation, DisassociateMembership, ListInvitations and StartMonitoringMember return UnknownOperationException with HTTP 501, as do the data source package, investigation, indicator and organization operations (19 of the 29 operations of the pinned model). CreateGraph and ListGraphs are authorized on \"*\", a CreateGraph that carries Tags also as detective:TagResource on the graph it would create, and every other operation on the graph ARN, before anything is read.",
    "name": "Amazon Detective"
   }
  ],
