@@ -58,6 +58,7 @@ If the native EC2 store is not connected, the write is refused. Later EC2 change
 | `clientToken` of `UpdateBrowserSettings`, `UpdateIpAccessSettings`, `TagResource` | Accepted but not recorded; repeating the request applies it again. |
 | `authenticationType`, `instanceType`, `maxConcurrentSessions`, `displayName` | Stored and returned; no Identity Center application or instance exists. |
 | `browserPolicy` | Must be a JSON object. |
+| `tags` of `Create*` and `TagResource` | A key that starts with `aws:` in any letter case is refused with `ValidationException`, following the AWS tagging convention for the reserved prefix; this was not checked against the service. A stored key with the prefix (written by an earlier release) stays removable with `UntagResource`. |
 
 ## IAM
 
@@ -82,6 +83,16 @@ Actions and resources come from the service authorization reference (`https://se
 | Tags | 200 per request (model) | Model. |
 | Client tokens | 10000 rows across the catalog | Simulator limit. |
 
+## Known differences
+
+- The served API reference lists HTTP 400, 403 and 404 for these operations, while `AssociateUserSettings`, `AssociateNetworkSettings`, `DeleteUserSettings`, `DeleteNetworkSettings` and `DeletePortal` also return `ConflictException` with HTTP 409 as described above. The reference generator is shared by every catalog service and is not changed for this one.
+- An `UpdateUserSettings` or `UpdateNetworkSettings` that races an `Associate*` or `Disassociate*` on the same settings can lose the compare-and-swap on the stored row and answer `ValidationException` (HTTP 400) "The resource changed concurrently; read it again before retrying." The update operations model no `ConflictException`, so the operation's validation error is used. Stored state stays consistent; retry the update. In an eight-thread race on one settings resource, 28 of 80 updates were answered this way.
+- ARNs whose identifiers use uppercase hexadecimal match the model's pattern and are looked up; since the simulator generates lowercase identifiers, such an ARN answers `ResourceNotFoundException`. What AWS answers for it was not checked.
+
+## Validation
+
+`test/e2e/workspaces_secure_browser.py` (native EC2 networking, sharing, refusals, IAM denial, Region isolation, restart) runs in no CI job; run it by hand with the pinned boto3 against a built binary. The catalog fixture `test/e2e/catalog_fixtures/workspaces-web.json` runs with the other catalog fixtures in `make e2e`.
+
 ## Console
 
-The catalog console's WorkSpaces Secure Browser panel lists portals with their user settings and network settings, and associates or disassociates them through the same HTTP API.
+The catalog console's WorkSpaces Secure Browser panel lists portals with their user settings and network settings, and associates or disassociates them through the same HTTP API. Each list reports its own error, so a refused `ListNetworkSettings` leaves portals and user settings shown, and a refused association keeps its message until the next association or disassociation starts.

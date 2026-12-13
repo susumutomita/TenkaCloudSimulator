@@ -2,10 +2,10 @@
 // Associate*/Disassociate* operations are native handlers, so the generic
 // catalog descriptors do not list them and the panel calls them directly.
 export const sbKinds = ['userSettings', 'networkSettings'];
-const portalArn = /^arn:aws:workspaces-web:[a-z0-9-]+:[0-9]{12}:portal\/[0-9a-f-]{36}$/;
+const portalArn = /^arn:aws:workspaces-web:[a-z0-9-]+:[0-9]{12}:portal\/[0-9a-fA-F-]{36}$/;
 const settingsArn = {
-  userSettings: /^arn:aws:workspaces-web:[a-z0-9-]+:[0-9]{12}:userSettings\/[0-9a-f-]{36}$/,
-  networkSettings: /^arn:aws:workspaces-web:[a-z0-9-]+:[0-9]{12}:networkSettings\/[0-9a-f-]{36}$/,
+  userSettings: /^arn:aws:workspaces-web:[a-z0-9-]+:[0-9]{12}:userSettings\/[0-9a-fA-F-]{36}$/,
+  networkSettings: /^arn:aws:workspaces-web:[a-z0-9-]+:[0-9]{12}:networkSettings\/[0-9a-fA-F-]{36}$/,
 };
 // 50 resources of a kind per Region; pages of 25 end well before this bound.
 const maxPages = 5;
@@ -50,19 +50,24 @@ export async function sbList(request, region, path, key, signal) {
   throw Error('WorkSpaces Secure Browser returned too many pages.');
 }
 
-// sbLoad reads portals and both settings kinds of one Region.
+// sbLoad reads portals and both settings kinds of one Region. Each list is
+// read on its own: a refused list leaves the others readable and reports its
+// own error in errors[kind].
 export async function sbLoad(request, region, signal) {
-  const [portals, userSettings, networkSettings] = await Promise.all([
-    sbList(request, region, '/portals', 'portals', signal),
-    sbList(request, region, '/userSettings', 'userSettings', signal),
-    sbList(request, region, '/networkSettings', 'networkSettings', signal),
-  ]);
+  const kinds = [['portals', '/portals'], ['userSettings', '/userSettings'], ['networkSettings', '/networkSettings']];
+  const results = await Promise.allSettled(kinds.map(([key, path]) => sbList(request, region, path, key, signal)));
+  const lists = {}, errors = {};
+  kinds.forEach(([key], i) => {
+    lists[key] = results[i].status === 'fulfilled' ? results[i].value : [];
+    if (results[i].status === 'rejected') errors[key] = results[i].reason?.message || String(results[i].reason);
+  });
   return {
-    portals: portals.filter(p => portalArn.test(p?.portalArn)).map(p => ({
+    portals: lists.portals.filter(p => portalArn.test(p?.portalArn)).map(p => ({
       arn: p.portalArn, name: typeof p.displayName === 'string' && p.displayName ? p.displayName : '-', status: p.portalStatus ?? '-',
       userSettings: typeof p.userSettingsArn === 'string' ? p.userSettingsArn : '', networkSettings: typeof p.networkSettingsArn === 'string' ? p.networkSettingsArn : ''})),
-    userSettings: userSettings.map(s => s?.userSettingsArn).filter(a => settingsArn.userSettings.test(a)),
-    networkSettings: networkSettings.map(s => s?.networkSettingsArn).filter(a => settingsArn.networkSettings.test(a)),
+    userSettings: lists.userSettings.map(s => s?.userSettingsArn).filter(a => settingsArn.userSettings.test(a)),
+    networkSettings: lists.networkSettings.map(s => s?.networkSettingsArn).filter(a => settingsArn.networkSettings.test(a)),
+    errors,
   };
 }
 

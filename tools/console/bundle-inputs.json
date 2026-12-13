@@ -41220,12 +41220,12 @@
       "format": "esm"
     },
     "src/secure-browser.mjs": {
-      "bytes": 4461,
+      "bytes": 4833,
       "imports": [],
       "format": "esm"
     },
     "src/secure-browser.jsx": {
-      "bytes": 5335,
+      "bytes": 6141,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -49824,10 +49824,10 @@
           "bytesInOutput": 712
         },
         "src/secure-browser.jsx": {
-          "bytesInOutput": 3852
+          "bytesInOutput": 4441
         },
         "src/secure-browser.mjs": {
-          "bytesInOutput": 2549
+          "bytesInOutput": 2765
         },
         "src/flink-applications.jsx": {
           "bytesInOutput": 5681
@@ -50139,7 +50139,7 @@
           "bytesInOutput": 10094
         }
       },
-      "bytes": 4028637
+      "bytes": 4029442
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

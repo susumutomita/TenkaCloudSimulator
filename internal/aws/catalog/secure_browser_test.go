@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -462,4 +463,56 @@ func TestSecureBrowserCanceledAssociationChangesNothing(t *testing.T) {
 	if h.portalMember(portal, "userSettingsArn") != nil || len(h.portals("userSettings", user)) != 0 {
 		t.Fatal("a canceled association changed state")
 	}
+}
+
+// AWS reserves tag keys that start with aws: in any letter case; creates and
+// TagResource refuse them, and a stored one stays removable.
+func TestSecureBrowserRefusesReservedTagKeys(t *testing.T) {
+	h := newSBHarness(t)
+	for _, key := range []string{"aws:team", "AWS:team", "Aws:team"} {
+		tags := []any{map[string]any{"Key": key, "Value": "a"}}
+		for _, c := range []struct {
+			path   string
+			create map[string]any
+		}{
+			{"/portals", map[string]any{}},
+			{"/userSettings", map[string]any{"copyAllowed": "Enabled", "pasteAllowed": "Enabled", "downloadAllowed": "Disabled", "uploadAllowed": "Disabled", "printAllowed": "Disabled"}},
+			{"/networkSettings", map[string]any{"vpcId": "vpc-good", "subnetIds": []any{"subnet-0a1b2c3d", "subnet-1a2b3c4d"}, "securityGroupIds": []any{"sg-good"}}},
+			{"/browserSettings", map[string]any{"browserPolicy": `{"chromePolicies":{}}`}},
+			{"/ipAccessSettings", map[string]any{"ipRules": []any{map[string]any{"ipRange": "198.51.100.0/24"}}}},
+		} {
+			c.create["tags"] = tags
+			r := h.rest(sbModel, "POST", c.path, c.create)
+			expect(t, r, 400, "ValidationException")
+			if !strings.Contains(r.raw, "reserved prefix aws:") {
+				t.Fatalf("%s refused for another reason: %s", c.path, r.raw)
+			}
+		}
+	}
+	var count int
+	if err := h.db.QueryRow("SELECT count(*) FROM aws_catalog_resources WHERE service=?", sbModel).Scan(&count); err != nil || count != 0 {
+		t.Fatalf("refused creates stored %d, %v", count, err)
+	}
+	portal := h.create("/portals", "portalArn", map[string]any{"tags": []any{map[string]any{"Key": "awsome", "Value": "ok"}}})
+	expect(t, h.rest(sbModel, "POST", "/tags/"+portal, map[string]any{"tags": []any{map[string]any{"Key": "AWS:x", "Value": "a"}}}), 400, "ValidationException")
+	inject(t, h.db, "UPDATE aws_catalog_resources SET tags=json_set(tags, '$.\"aws:legacy\"', 'v') WHERE arn='"+portal+"'")
+	expect(t, h.rest(sbModel, "DELETE", "/tags/"+portal+"?tagKeys=aws%3Alegacy", nil), 200, "")
+	listed := h.rest(sbModel, "GET", "/tags/"+portal, nil)
+	expect(t, listed, 200, "")
+	if tags := listed.body["tags"].([]any); len(tags) != 1 || tags[0].(map[string]any)["Key"] != "awsome" {
+		t.Fatalf("tags %v", tags)
+	}
+}
+
+// Model-valid ARNs with uppercase hexadecimal identifiers are looked up, and
+// answer not found, rather than being refused as malformed.
+func TestSecureBrowserUppercaseARNsAreNotFound(t *testing.T) {
+	h := newSBHarness(t)
+	portal, user := h.portal(), h.userSettings()
+	upperPortal := portal[:strings.LastIndex(portal, "/")+1] + strings.ToUpper(portal[strings.LastIndex(portal, "/")+1:])
+	upperUser := user[:strings.LastIndex(user, "/")+1] + strings.ToUpper(user[strings.LastIndex(user, "/")+1:])
+	expect(t, h.associate(upperPortal, "userSettings", user), 404, "ResourceNotFoundException")
+	expect(t, h.associate(portal, "userSettings", upperUser), 404, "ResourceNotFoundException")
+	expect(t, h.disassociate(upperPortal, "userSettings"), 404, "ResourceNotFoundException")
+	expect(t, h.rest(sbModel, "GET", "/portals/"+upperPortal, nil), 404, "ResourceNotFoundException")
 }

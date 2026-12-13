@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strings"
 )
 
 // sbModel is the WorkSpaces Secure Browser (WorkSpaces Web) model name.
@@ -22,7 +23,7 @@ type SecureBrowserNetwork struct {
 }
 
 // sbSettingsARN matches a whole settings ARN of one kind; the group is the kind.
-var sbSettingsARN = regexp.MustCompile(`^arn:aws:workspaces-web:[a-z0-9-]+:[0-9]{12}:(portal|userSettings|networkSettings)/[0-9a-f-]{36}$`)
+var sbSettingsARN = regexp.MustCompile(`^arn:aws:workspaces-web:[a-z0-9-]+:[0-9]{12}:(portal|userSettings|networkSettings)/[0-9a-fA-F-]{36}$`)
 
 // sbAssociation describes one portal slot that Associate*/Disassociate* change.
 type sbAssociation struct {
@@ -277,4 +278,33 @@ func sbNoCustomerKey(input map[string]any) error {
 		}
 	}
 	return nil
+}
+
+// sbReservedTags refuses tag keys that start with aws: in any letter case,
+// which AWS reserves for its own tags. A stored key stays removable through
+// UntagResource.
+func sbReservedTags(input map[string]any) error {
+	tags, _ := input["tags"].([]any)
+	for _, tag := range tags {
+		item, _ := tag.(map[string]any)
+		if key := dataText(item["Key"]); strings.HasPrefix(strings.ToLower(key), "aws:") {
+			return invalid("The tag key %s uses the reserved prefix aws:.", key)
+		}
+	}
+	return nil
+}
+
+// sbChecks runs sbReservedTags and then each further check.
+func sbChecks(checks ...func(map[string]any) error) func(map[string]any) error {
+	return func(input map[string]any) error {
+		if err := sbReservedTags(input); err != nil {
+			return err
+		}
+		for _, check := range checks {
+			if err := check(input); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
 }

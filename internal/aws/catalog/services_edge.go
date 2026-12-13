@@ -209,25 +209,25 @@ var secureBrowser = &Service{
 			Generate: map[string]any{"associatedPortalArns": []any{}, "creationDate": "$now"}},
 	},
 	Ops: []Op{
-		{Name: "CreatePortal", Kind: Create, Resource: "portal", Check: sbNoCustomerKey},
+		{Name: "CreatePortal", Kind: Create, Resource: "portal", Check: sbChecks(sbNoCustomerKey)},
 		{Name: "GetPortal", Kind: Read, Resource: "portal", Lookup: "portalArn", Check: secureBrowserPortal},
 		{Name: "ListPortals", Kind: List, Resource: "portal"},
 		{Name: "UpdatePortal", Kind: Update, Resource: "portal", Lookup: "portalArn", Check: secureBrowserPortal,
 			Fields: []string{"displayName", "authenticationType", "instanceType", "maxConcurrentSessions"}},
 		{Name: "DeletePortal", Kind: Delete, Resource: "portal", Lookup: "portalArn", IdempotentDelete: true, Check: secureBrowserPortal},
-		{Name: "CreateBrowserSettings", Kind: Create, Resource: "browserSettings", Check: secureBrowserPolicy},
+		{Name: "CreateBrowserSettings", Kind: Create, Resource: "browserSettings", Check: sbChecks(secureBrowserPolicy)},
 		{Name: "GetBrowserSettings", Kind: Read, Resource: "browserSettings", Lookup: "browserSettingsArn"},
 		{Name: "ListBrowserSettings", Kind: List, Resource: "browserSettings"},
 		{Name: "UpdateBrowserSettings", Kind: Update, Resource: "browserSettings", Lookup: "browserSettingsArn", Accept: []string{"clientToken"},
 			Fields: []string{"browserPolicy", "webContentFilteringPolicy"}, Check: secureBrowserPolicy},
 		{Name: "DeleteBrowserSettings", Kind: Delete, Resource: "browserSettings", Lookup: "browserSettingsArn", IdempotentDelete: true},
-		{Name: "CreateNetworkSettings", Kind: Create, Resource: "networkSettings"},
+		{Name: "CreateNetworkSettings", Kind: Create, Resource: "networkSettings", Check: sbChecks()},
 		{Name: "GetNetworkSettings", Kind: Read, Resource: "networkSettings", Lookup: "networkSettingsArn"},
 		{Name: "ListNetworkSettings", Kind: List, Resource: "networkSettings"},
 		{Name: "UpdateNetworkSettings", Kind: Update, Resource: "networkSettings", Lookup: "networkSettingsArn", Accept: []string{"clientToken"},
 			Fields: []string{"vpcId", "subnetIds", "securityGroupIds"}},
 		{Name: "DeleteNetworkSettings", Kind: Delete, Resource: "networkSettings", Lookup: "networkSettingsArn", IdempotentDelete: true, CheckInUse: sbInUse},
-		{Name: "CreateUserSettings", Kind: Create, Resource: "userSettings", Check: sbNoCustomerKey},
+		{Name: "CreateUserSettings", Kind: Create, Resource: "userSettings", Check: sbChecks(sbNoCustomerKey)},
 		{Name: "GetUserSettings", Kind: Read, Resource: "userSettings", Lookup: "userSettingsArn"},
 		{Name: "ListUserSettings", Kind: List, Resource: "userSettings"},
 		{Name: "UpdateUserSettings", Kind: Update, Resource: "userSettings", Lookup: "userSettingsArn", Accept: []string{"clientToken"},
@@ -238,24 +238,24 @@ var secureBrowser = &Service{
 		{Name: "DisassociateUserSettings", Kind: Native, Handle: sbDisassociate(sbUserSettings)},
 		{Name: "AssociateNetworkSettings", Kind: Native, Handle: sbAssociate(sbNetworkSettings)},
 		{Name: "DisassociateNetworkSettings", Kind: Native, Handle: sbDisassociate(sbNetworkSettings)},
-		{Name: "CreateIpAccessSettings", Kind: Create, Resource: "ipAccessSettings"},
+		{Name: "CreateIpAccessSettings", Kind: Create, Resource: "ipAccessSettings", Check: sbChecks()},
 		{Name: "GetIpAccessSettings", Kind: Read, Resource: "ipAccessSettings", Lookup: "ipAccessSettingsArn"},
 		{Name: "ListIpAccessSettings", Kind: List, Resource: "ipAccessSettings"},
 		{Name: "UpdateIpAccessSettings", Kind: Update, Resource: "ipAccessSettings", Lookup: "ipAccessSettingsArn", Accept: []string{"clientToken"},
 			Fields: []string{"displayName", "description", "ipRules"}},
 		{Name: "DeleteIpAccessSettings", Kind: Delete, Resource: "ipAccessSettings", Lookup: "ipAccessSettingsArn", IdempotentDelete: true},
-		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn", Check: dropClientToken},
+		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn", Check: sbChecks(dropClientToken)},
 		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn"},
 	},
 	Bounds: []string{
 		"Portals and browser, network, user and IP access settings are configuration metadata: portals stay Incomplete, the portal endpoint is not served, and no streaming instance, browser session, network interface or IAM Identity Center application is created, so user settings and network settings never act on a session. Sessions, identity providers, trust stores, data protection settings, session loggers and user access logging settings return UnknownOperationException with HTTP 501.",
 		"User settings and network settings can be associated with portals: a portal holds one of each, a settings resource may serve several portals, and both sides are stored in one transaction. Associating other settings while a portal already has some is refused with ConflictException instead of replacing them, disassociating settings a portal does not have returns ResourceNotFoundException, deleting settings that a portal uses returns ConflictException, and deleting a portal releases its settings. Browser settings and IP access settings cannot be associated; their Associate* and Disassociate* operations and ListIdentityProviders return HTTP 501.",
-		"Network settings must name a VPC, at least two subnets in two Availability Zones and security groups that exist in the native EC2 store of the Region, with every subnet and security group in that VPC; a later change to the EC2 resources is not tracked. Customer managed keys and encryption contexts are refused. Update tokens of user settings and network settings are recorded for 24 hours like create tokens; tagging tokens are accepted but not recorded. Browser policies must be JSON objects. Deleting a missing resource succeeds, as the official delete operations model no not-found error.",
+		"Network settings must name a VPC, at least two subnets in two Availability Zones and security groups that exist in the native EC2 store of the Region, with every subnet and security group in that VPC; a later change to the EC2 resources is not tracked. Customer managed keys and encryption contexts are refused. Update tokens of user settings and network settings are recorded for 24 hours like create tokens; tagging tokens are accepted but not recorded. Tag keys that start with aws: in any letter case are refused on create and TagResource (a stored one stays removable); this follows the AWS tagging convention and was not checked against the service. Browser policies must be JSON objects. Deleting a missing resource succeeds, as the official delete operations model no not-found error.",
 	},
 }
 
-var portalARN = regexp.MustCompile(`^arn:aws:workspaces-web:[a-z0-9-]+:[0-9]{12}:portal/[0-9a-f-]+$`)
+var portalARN = regexp.MustCompile(`^arn:aws:workspaces-web:[a-z0-9-]+:[0-9]{12}:portal/[0-9a-fA-F-]+$`)
 
 // secureBrowserPortal refuses anything but a whole portal ARN.
 func secureBrowserPortal(input map[string]any) error {

@@ -10951,4 +10951,5 @@ REQUIRED_SOURCE_SCOPES['SecureBrowserAssociations'] = {
     'tools/console/src/secure-browser.jsx',
     'tools/console/src/secure-browser.mjs',
     'tools/console/test/secure-browser.test.mjs',
+    'tools/console/test/secure-browser-panel.test.mjs',
 }

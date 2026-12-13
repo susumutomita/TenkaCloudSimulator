@@ -18,7 +18,11 @@ export default function SecureBrowser({region, request, onPending}) {
   const [data, setData] = useState(null);
   const [portal, setPortal] = useState('');
   const [choice, setChoice] = useState({userSettings: '', networkSettings: ''});
-  const [error, setError] = useState('');
+  // loadErrors belong to the last reread; actionError belongs to the last
+  // Associate or Disassociate and is cleared only when the next one starts,
+  // so the reread that follows a refusal never hides it.
+  const [loadErrors, setLoadErrors] = useState({});
+  const [actionError, setActionError] = useState('');
   const [done, setDone] = useState('');
   const [working, setWorking] = useState(false);
   const active = useRef(null);
@@ -27,19 +31,19 @@ export default function SecureBrowser({region, request, onPending}) {
     active.current?.abort();
     const controller = new AbortController(); active.current = controller;
     sbLoad(request, region, controller.signal)
-      .then(next => {if (!controller.signal.aborted) {setData(next); setError('');}})
-      .catch(e => {if (!controller.signal.aborted) {setData({portals: [], userSettings: [], networkSettings: []}); setError(e.message);}});
+      .then(next => {if (!controller.signal.aborted) {setData(next); setLoadErrors(next.errors);}})
+      .catch(e => {if (!controller.signal.aborted) {setData({portals: [], userSettings: [], networkSettings: []}); setLoadErrors({portals: e.message});}});
   }
   useEffect(() => {load(); return () => active.current?.abort();}, [region]);
   const selected = data?.portals.find(p => p.arn === portal);
   async function change(kind, associate) {
     if (working || !selected) return;
-    setWorking(true); onPending?.(true); setError(''); setDone('');
+    setWorking(true); onPending?.(true); setActionError(''); setDone('');
     try {
       if (associate) await sbAssociate(request, region, selected.arn, kind, choice[kind]);
       else await sbDisassociate(request, region, selected.arn, kind);
       setDone(associate ? t('Associated.', '関連付けました。') : t('Disassociated.', '関連付けを解除しました。'));
-    } catch (e) {setError(e.message);}
+    } catch (e) {setActionError(e.message);}
     setWorking(false); onPending?.(false);
     load();
   }
@@ -48,7 +52,9 @@ export default function SecureBrowser({region, request, onPending}) {
     'ポータルはユーザー設定とネットワーク設定を 1 つずつ持ち、1 つの設定を複数のポータルで共有できます。ブラウザーセッションは実行されないため、設定は保存されますが適用されません。')}>
     {t('Portal settings', 'ポータルの設定')}</Header>}>
     <SpaceBetween size="m">
-      {error && <Alert type="error">{error}</Alert>}
+      {['portals', 'userSettings', 'networkSettings'].filter(kind => loadErrors[kind]).map(kind => <Alert key={kind} type="error"
+        header={{portals: t('Portals could not be listed', 'ポータルを一覧できません'), userSettings: t('User settings could not be listed', 'ユーザー設定を一覧できません'), networkSettings: t('Network settings could not be listed', 'ネットワーク設定を一覧できません')}[kind]}>{loadErrors[kind]}</Alert>)}
+      {actionError && <Alert type="error">{actionError}</Alert>}
       {done && <Alert type="success">{done}</Alert>}
       <Table loading={data === null} loadingText={t('Loading portals', 'ポータルを読み込み中')} items={data?.portals || []} trackBy="arn" variant="embedded"
         selectionType="single" selectedItems={selected ? [selected] : []} onSelectionChange={({detail}) => {setPortal(detail.selectedItems[0]?.arn || ''); setDone('');}}
