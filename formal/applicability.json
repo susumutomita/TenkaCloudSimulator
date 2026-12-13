@@ -40,16 +40,48 @@
     {
       "path": "formal/TNBPackageOnboarding.cfg",
       "sha256": "5892ab61c5251f3ca1128e9c5bc230dd43fa19f2ddb46a89b577a90c4fbae1e3",
-      "disposition": "formal-infrastructure",
-      "reason": "TLC configuration of the TNBPackageOnboarding invariants.",
-      "models": []
+      "disposition": "modeled",
+      "reason": "#212: Telco Network Builder package onboarding, enablement, usage and deletion rules and network instance records, with their tests, console panel, fixture and SDK workflow.",
+      "models": [
+        {
+          "id": "TNBPackageOnboarding",
+          "properties": [
+            "TypeOK",
+            "EnabledOnboarded",
+            "UniqueVNFD",
+            "RefsResolved",
+            "FunctionUsage",
+            "NetworkUsage",
+            "InstanceTarget",
+            "InstanceQuota",
+            "DeletedClean"
+          ],
+          "limits": "Finite single-request abstraction of the package and instance state rules, not Go or SQLite refinement. It models onboarding as atomic success with refusal as no change, and does not model the CSAR, YAML or TOSCA parsing, the descriptor rules, IAM, Regions other than one, tags, pagination, the wire, storage faults, concurrent requests or crash recovery; the Go tests, the boto3 fixture and the console script provide separate implementation evidence. Instances never leave NOT_INSTANTIATED because instantiation is not served."
+        }
+      ]
     },
     {
       "path": "formal/TNBPackageOnboarding.tla",
       "sha256": "c534968158d8dae0c2af94aca69f80ccb46397a30dc6987802d72a8a01b151b5",
-      "disposition": "formal-infrastructure",
-      "reason": "The new bounded model of Telco Network Builder package onboarding, usage, enablement, quota and deletion rules.",
-      "models": []
+      "disposition": "modeled",
+      "reason": "#212: Telco Network Builder package onboarding, enablement, usage and deletion rules and network instance records, with their tests, console panel, fixture and SDK workflow.",
+      "models": [
+        {
+          "id": "TNBPackageOnboarding",
+          "properties": [
+            "TypeOK",
+            "EnabledOnboarded",
+            "UniqueVNFD",
+            "RefsResolved",
+            "FunctionUsage",
+            "NetworkUsage",
+            "InstanceTarget",
+            "InstanceQuota",
+            "DeletedClean"
+          ],
+          "limits": "Finite single-request abstraction of the package and instance state rules, not Go or SQLite refinement. It models onboarding as atomic success with refusal as no change, and does not model the CSAR, YAML or TOSCA parsing, the descriptor rules, IAM, Regions other than one, tags, pagination, the wire, storage faults, concurrent requests or crash recovery; the Go tests, the boto3 fixture and the console script provide separate implementation evidence. Instances never leave NOT_INSTANTIATED because instantiation is not served."
+        }
+      ]
     },
     {
       "path": "formal/models.json",
