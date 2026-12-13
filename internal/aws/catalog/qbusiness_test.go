@@ -125,6 +125,26 @@ func qbIDs(t *testing.T, r reply) []string {
 	return out
 }
 
+// qbRows renders every Amazon Q Business catalog row and its generation.
+func (h *harness) qbRows() string {
+	h.t.Helper()
+	rows, err := h.db.Query("SELECT arn, generation, document FROM aws_catalog_resources WHERE service='qbusiness' ORDER BY arn")
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	defer rows.Close()
+	var out strings.Builder
+	for rows.Next() {
+		var arn, document string
+		var generation int64
+		if err := rows.Scan(&arn, &generation, &document); err != nil {
+			h.t.Fatal(err)
+		}
+		fmt.Fprintln(&out, arn, generation, document)
+	}
+	return out.String() + h.qbDocRows()
+}
+
 func (h *harness) qbDocRows() string {
 	h.t.Helper()
 	rows, err := h.db.Query("SELECT index_arn,document_id,seq,COALESCE(title,''),content_type,body,bytes,attributes,status,created_ms,updated_ms FROM aws_qbusiness_documents ORDER BY index_arn,document_id")
@@ -217,6 +237,18 @@ func TestQBusinessIngestsTextAndRetrievesSourceBackedPassages(t *testing.T) {
 	}
 }
 
+func TestQBusinessReservedAttributesWithTheirDocumentedTypesAreStored(t *testing.T) {
+	h, _ := qbHarness(t)
+	s := h.qbSceneIn("us-east-1")
+	expect(t, h.qbPut(s, qbDoc("typed", "", "typed reserved attributes",
+		qbAttr("_created_at", map[string]any{"dateValue": "2026-01-02T03:04:05Z"}),
+		qbAttr("_last_updated_at", map[string]any{"dateValue": "2026-01-03T03:04:05Z"}),
+		qbAttr("_authors", map[string]any{"stringListValue": []any{"travel desk"}}),
+		qbAttr("_view_count", map[string]any{"longValue": 3}),
+		qbAttr("_category", map[string]any{"stringValue": "policy"}),
+		qbAttr("_language_code", map[string]any{"stringValue": "en"}))), 200, "")
+}
+
 func TestQBusinessReplacingADocumentKeepsItsCreationAndChangesWhatIsFound(t *testing.T) {
 	h, _ := qbHarness(t)
 	s := h.qbSceneIn("us-east-1")
@@ -295,6 +327,12 @@ func TestQBusinessRefusedBatchPutDocumentChangesNothing(t *testing.T) {
 		"uri not url":       {"documents": []any{qbDoc("kept", "", "x", qbAttr("_source_uri", map[string]any{"stringValue": "intranet/travel"}))}},
 		"uri with space":    {"documents": []any{qbDoc("kept", "", "x", qbAttr("_source_uri", map[string]any{"stringValue": "https://a b"}))}},
 		"uri as list":       {"documents": []any{qbDoc("kept", "", "x", qbAttr("_source_uri", map[string]any{"stringListValue": []any{"https://a"}}))}},
+		"created as text":   {"documents": []any{qbDoc("kept", "", "x", qbAttr("_created_at", map[string]any{"stringValue": "not a date"}))}},
+		"updated as long":   {"documents": []any{qbDoc("kept", "", "x", qbAttr("_last_updated_at", map[string]any{"longValue": 1}))}},
+		"views as text":     {"documents": []any{qbDoc("kept", "", "x", qbAttr("_view_count", map[string]any{"stringValue": "3"}))}},
+		"authors as text":   {"documents": []any{qbDoc("kept", "", "x", qbAttr("_authors", map[string]any{"stringValue": "ann"}))}},
+		"category as list":  {"documents": []any{qbDoc("kept", "", "x", qbAttr("_category", map[string]any{"stringListValue": []any{"a"}}))}},
+		"language as date":  {"documents": []any{qbDoc("kept", "", "x", qbAttr("_language_code", map[string]any{"dateValue": "2026-01-01T00:00:00Z"}))}},
 		"two values":        {"documents": []any{qbDoc("kept", "", "x", qbAttr("k", map[string]any{"longValue": 1, "stringValue": "a"}))}},
 		"year zero in UTC":  {"documents": []any{qbDoc("kept", "", "x", qbAttr("k", map[string]any{"dateValue": "0001-01-01T00:30:00+01:00"}))}},
 		"bad attribute key": {"documents": []any{qbDoc("kept", "", "x", qbAttr("has space", map[string]any{"longValue": 1}))}},
@@ -577,24 +615,28 @@ func TestQBusinessDocumentOperationsAuthorizeBeforeDisclosure(t *testing.T) {
 	missing := qbScene{s.app, strings.Repeat("m", 36), s.retriever}
 	missingARN := "arn:aws:qbusiness:us-east-1:000000000000:application/" + s.app + "/index/" + missing.index
 	type call struct {
-		action, resource string
-		run              func(qbScene) reply
+		action    string
+		resources []string
+		run       func(qbScene) reply
 	}
+	both := []string{appARN, indexARN}
 	calls := []call{
-		{"qbusiness:BatchPutDocument", indexARN, func(s qbScene) reply { return h.qbPut(s, qbDoc("b", "", "secret")) }},
-		{"qbusiness:BatchDeleteDocument", indexARN, func(s qbScene) reply {
+		{"qbusiness:BatchPutDocument", both, func(s qbScene) reply { return h.qbPut(s, qbDoc("b", "", "secret")) }},
+		{"qbusiness:BatchDeleteDocument", both, func(s qbScene) reply {
 			return h.qb("POST", s.docs()+"/delete", map[string]any{"documents": []any{map[string]any{"documentId": "a"}}})
 		}},
-		{"qbusiness:ListDocuments", indexARN, func(s qbScene) reply { return h.qb("GET", s.list(), nil) }},
-		{"qbusiness:SearchRelevantContent", appARN, func(s qbScene) reply { return h.qbSearch(s, "secret", nil) }},
-		{"qbusiness:GetIndex", indexARN, func(s qbScene) reply { return h.qb("GET", "/applications/"+s.app+"/indices/"+s.index, nil) }},
+		{"qbusiness:ListDocuments", both, func(s qbScene) reply { return h.qb("GET", s.list(), nil) }},
+		{"qbusiness:SearchRelevantContent", []string{appARN}, func(s qbScene) reply { return h.qbSearch(s, "secret", nil) }},
+		{"qbusiness:GetIndex", both, func(s qbScene) reply { return h.qb("GET", "/applications/"+s.app+"/indices/"+s.index, nil) }},
 	}
 	before := h.qbDocRows()
 	for _, c := range calls {
 		h.policy.calls = nil
 		expect(t, c.run(s), 200, "")
-		if !strings.Contains(strings.Join(h.policy.calls, "\n"), "simulator-admin "+c.action+" "+c.resource) {
-			t.Fatalf("%s authorized %v", c.action, h.policy.calls)
+		for _, resource := range c.resources {
+			if !strings.Contains(strings.Join(h.policy.calls, "\n"), "simulator-admin "+c.action+" "+resource) {
+				t.Fatalf("%s did not authorize %s: %v", c.action, resource, h.policy.calls)
+			}
 		}
 		// Restore what the allowed write changed.
 		switch c.action {
@@ -604,16 +646,22 @@ func TestQBusinessDocumentOperationsAuthorizeBeforeDisclosure(t *testing.T) {
 			expect(t, h.qbPut(s, qbDoc("a", "", "secret words")), 200, "")
 		}
 		before = h.qbDocRows()
-		for _, mode := range []string{"explicit", "resource", "implicit"} {
+		modes := []string{"explicit", "implicit"}
+		for i := range c.resources {
+			modes = append(modes, fmt.Sprintf("resource %d", i))
+		}
+		for _, mode := range modes {
 			h.policy.deny = map[string]bool{}
 			h.engine.cfg.Authorize = h.policy.authorize
 			switch mode {
 			case "explicit":
 				h.policy.deny[c.action] = true
-			case "resource":
-				h.policy.deny[c.action+" "+c.resource] = true
 			case "implicit":
 				h.bkImplicit(c.action)
+			default:
+				var i int
+				fmt.Sscanf(mode, "resource %d", &i)
+				h.policy.deny[c.action+" "+c.resources[i]] = true
 			}
 			denied := c.run(s)
 			expect(t, denied, 403, "AccessDeniedException")
@@ -623,7 +671,7 @@ func TestQBusinessDocumentOperationsAuthorizeBeforeDisclosure(t *testing.T) {
 			if after := h.qbDocRows(); after != before {
 				t.Fatalf("%s %s changed documents", c.action, mode)
 			}
-			if mode != "resource" && c.action != "qbusiness:SearchRelevantContent" {
+			if !strings.HasPrefix(mode, "resource") && c.action != "qbusiness:SearchRelevantContent" {
 				// A denied caller learns nothing about whether the index exists.
 				expect(t, c.run(missing), 403, "AccessDeniedException")
 			}
@@ -633,6 +681,43 @@ func TestQBusinessDocumentOperationsAuthorizeBeforeDisclosure(t *testing.T) {
 	}
 	h.policy.deny["qbusiness:ListDocuments "+missingARN] = true
 	expect(t, h.qb("GET", missing.list(), nil), 403, "AccessDeniedException")
+}
+
+// The service authorization reference lists the application and the index
+// or retriever as resources of the child operations, so a Deny on the
+// application ARN refuses them and changes nothing.
+func TestQBusinessChildOperationsHonourADenyOnTheApplication(t *testing.T) {
+	h, _ := qbHarness(t)
+	s := h.qbSceneIn("us-east-1")
+	appARN := "arn:aws:qbusiness:us-east-1:000000000000:application/" + s.app
+	index := "/applications/" + s.app + "/indices/" + s.index
+	retriever := "/applications/" + s.app + "/retrievers/" + s.retriever
+	for _, c := range []struct {
+		action, method, path string
+		input                any
+	}{
+		{"qbusiness:GetIndex", "GET", index, nil},
+		{"qbusiness:UpdateIndex", "PUT", index, map[string]any{"displayName": "renamed"}},
+		{"qbusiness:DeleteIndex", "DELETE", index, nil},
+		{"qbusiness:GetRetriever", "GET", retriever, nil},
+		{"qbusiness:UpdateRetriever", "PUT", retriever, map[string]any{"displayName": "renamed"}},
+		{"qbusiness:DeleteRetriever", "DELETE", retriever, nil},
+	} {
+		h.policy.deny = map[string]bool{c.action + " " + appARN: true}
+		before := h.qbRows()
+		expect(t, h.qb(c.method, c.path, c.input), 403, "AccessDeniedException")
+		if after := h.qbRows(); after != before {
+			t.Fatalf("%s changed state under a deny on the application", c.action)
+		}
+		h.policy.deny = map[string]bool{}
+		h.policy.calls = nil
+		if c.method == "GET" {
+			expect(t, h.qb(c.method, c.path, c.input), 200, "")
+			if !strings.Contains(strings.Join(h.policy.calls, "\n"), c.action+" "+appARN) {
+				t.Fatalf("%s did not authorize the application: %v", c.action, h.policy.calls)
+			}
+		}
+	}
 }
 
 func TestQBusinessDocumentsAreIsolatedByRegion(t *testing.T) {

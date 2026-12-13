@@ -89,6 +89,18 @@ func (q *request) qbApplicationARN(appID string) string {
 	return "arn:aws:qbusiness:" + q.region + ":" + q.e.cfg.Account + ":application/" + appID
 }
 
+// qbAuthorizeIndex authorizes the request on the application ARN and then
+// on the index ARN: the service authorization reference requires both
+// resource types for the document actions, so an explicit Deny on either
+// refuses the request before anything is read.
+func (q *request) qbAuthorizeIndex(appID, indexID string) (string, error) {
+	if err := q.authorize(q.qbApplicationARN(appID)); err != nil {
+		return "", err
+	}
+	indexARN := q.qbIndexARN(appID, indexID)
+	return indexARN, q.authorize(indexARN)
+}
+
 // qbNotFound carries the members ResourceNotFoundException requires.
 func qbNotFound(kind, id, message string) error {
 	return &fault{kind: "notfound", message: message, fields: map[string]any{"resourceId": id, "resourceType": kind}}
@@ -144,12 +156,38 @@ func qbParseAttributes(raw any, at string) ([]qbAttribute, error) {
 		if err != nil {
 			return nil, err
 		}
+		if kind, reserved := qbReservedTypes[name]; reserved && qbValueKind(value) != kind {
+			return nil, invalid("%s: the reserved attribute %s takes a %s.", where, name, kind)
+		}
 		if name == "_source_uri" && (value.String == nil || !qbURL.MatchString(*value.String)) {
 			return nil, invalid("%s: _source_uri must be a stringValue URL of the form http://, https://, ftp:// or file://, because it is returned as documentUri.", where)
 		}
 		out = append(out, qbAttribute{Name: name, Value: value})
 	}
 	return out, nil
+}
+
+// qbReservedTypes are the value members of the reserved document attributes,
+// read from their descriptions on the Amazon Q Business "Document attributes"
+// page: dates "in ISO 8601 format", a list of authors, a view count, and text
+// for the rest (_language_code is stated as String).
+var qbReservedTypes = map[string]string{
+	"_authors": "stringListValue", "_category": "stringValue", "_created_at": "dateValue", "_data_source_id": "stringValue",
+	"_data_source_type": "stringValue", "_document_body": "stringValue", "_document_id": "stringValue", "_document_title": "stringValue",
+	"_file_type": "stringValue", "_language_code": "stringValue", "_last_updated_at": "dateValue", "_source_uri": "stringValue",
+	"_version": "stringValue", "_view_count": "longValue",
+}
+
+func qbValueKind(v qbValue) string {
+	switch {
+	case v.String != nil:
+		return "stringValue"
+	case v.List != nil:
+		return "stringListValue"
+	case v.Long != nil:
+		return "longValue"
+	}
+	return "dateValue"
 }
 
 // qbParseValue validates one decoded DocumentAttributeValue union; the
@@ -253,8 +291,8 @@ func qbBatchPutDocument(q *request) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	indexARN := q.qbIndexARN(appID, indexID)
-	if err := q.authorize(indexARN); err != nil {
+	indexARN, err := q.qbAuthorizeIndex(appID, indexID)
+	if err != nil {
 		return nil, err
 	}
 	now := q.now().UnixMilli()
@@ -312,12 +350,12 @@ func qbBatchDeleteDocument(q *request) (map[string]any, error) {
 	if _, ok := q.input["dataSourceSyncId"]; ok {
 		return nil, invalid("dataSourceSyncId is not supported: data sources and their sync jobs are not served.")
 	}
-	indexARN := q.qbIndexARN(appID, indexID)
-	if err := q.authorize(indexARN); err != nil {
+	indexARN, err := q.qbAuthorizeIndex(appID, indexID)
+	if err != nil {
 		return nil, err
 	}
 	failed := []any{}
-	err := q.commit(func(tx *sql.Tx) error {
+	err = q.commit(func(tx *sql.Tx) error {
 		failed = failed[:0]
 		if _, err := q.qbChild(tx, "index", appID, indexID); err != nil {
 			return err
@@ -371,7 +409,7 @@ func qbListDocuments(q *request) (map[string]any, error) {
 		}
 		after = n
 	}
-	if err := q.authorize(indexARN); err != nil {
+	if _, err := q.qbAuthorizeIndex(appID, indexID); err != nil {
 		return nil, err
 	}
 	limit := qbPageSize(q.input, qbDefaultListPage)
