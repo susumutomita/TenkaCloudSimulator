@@ -340,7 +340,8 @@ func TestNetworkFirewallAuthorization(t *testing.T) {
 	}
 	h.policy.calls = nil
 	expect(t, h.nf("CreateFirewall", nfFirewallInput("fw", policy, nil)), 200, "")
-	if strings.Join(h.policy.calls, "|") != "simulator-admin network-firewall:CreateFirewall "+arn+"|simulator-admin network-firewall:CreateFirewall "+policy {
+	if strings.Join(h.policy.calls, "|") != "simulator-admin network-firewall:CreateFirewall "+arn+"|simulator-admin network-firewall:CreateFirewall "+policy+
+		"|simulator-admin network-firewall:AssociateFirewallPolicy "+policy {
 		t.Fatalf("calls %v", h.policy.calls)
 	}
 
@@ -385,6 +386,115 @@ func TestNetworkFirewallAuthorization(t *testing.T) {
 	if fw["FirewallPolicyArn"] != policy || fw["DeleteProtection"] != false || len(fw["SubnetMappings"].([]any)) != 1 {
 		t.Fatalf("denied requests changed the firewall: %v", fw)
 	}
+}
+
+// The service authorization reference lists AssociateFirewallPolicy and
+// TagResource among the actions CreateFirewall is authorized as.
+func TestNetworkFirewallCreateChecksDependentActions(t *testing.T) {
+	h := newNFHarness(t)
+	policy := h.policyARN("us-east-1", "edge")
+	arn := "arn:aws:network-firewall:us-east-1:000000000000:firewall/fw"
+	tagged := nfFirewallInput("fw", policy, map[string]any{"Tags": []any{map[string]any{"Key": "team", "Value": "edge"}}})
+
+	// Explicit deny of the dependent actions refuses the create.
+	h.policy.deny["network-firewall:AssociateFirewallPolicy "+policy] = true
+	expect(t, h.nf("CreateFirewall", nfFirewallInput("fw", policy, nil)), 403, "AccessDeniedException")
+	delete(h.policy.deny, "network-firewall:AssociateFirewallPolicy "+policy)
+	h.policy.deny["network-firewall:TagResource "+arn] = true
+	expect(t, h.nf("CreateFirewall", tagged), 403, "AccessDeniedException")
+	if h.firewallRows() != 0 {
+		t.Fatal("a create denied a dependent action stored a firewall")
+	}
+	// Without tags, TagResource is not needed.
+	h.policy.calls = nil
+	expect(t, h.nf("CreateFirewall", nfFirewallInput("fw", policy, nil)), 200, "")
+	for _, call := range h.policy.calls {
+		if strings.Contains(call, ":TagResource ") {
+			t.Fatalf("an untagged create checked TagResource: %v", h.policy.calls)
+		}
+	}
+	delete(h.policy.deny, "network-firewall:TagResource "+arn)
+
+	// Implicit deny of either dependent action refuses too.
+	for _, action := range []string{"network-firewall:AssociateFirewallPolicy", "network-firewall:TagResource"} {
+		h.engine.cfg.Authorize = func(_ context.Context, _, requested, _ string) (string, error) {
+			if requested == action {
+				return "implicit-deny", nil
+			}
+			return "allowed", nil
+		}
+		expect(t, h.nf("CreateFirewall", nfFirewallInput("other", policy, map[string]any{"Tags": tagged["Tags"]})), 403, "AccessDeniedException")
+	}
+	h.engine.cfg.Authorize = h.policy.authorize
+	if h.firewallRows() != 1 {
+		t.Fatal("an implicitly denied create stored a firewall")
+	}
+
+	// Allowed, the tagged create checks TagResource on the new firewall.
+	h.policy.calls = nil
+	expect(t, h.nf("CreateFirewall", nfFirewallInput("other", policy, map[string]any{"Tags": tagged["Tags"]})), 200, "")
+	otherARN := "arn:aws:network-firewall:us-east-1:000000000000:firewall/other"
+	if want := "simulator-admin network-firewall:TagResource " + otherARN; h.policy.calls[len(h.policy.calls)-1] != want {
+		t.Fatalf("calls %v, want last %s", h.policy.calls, want)
+	}
+}
+
+// The Developer Guide reserves the aws: tag prefix; the pinned TagKey
+// pattern does not exclude it.
+func TestNetworkFirewallRefusesReservedTagKeys(t *testing.T) {
+	h := newNFHarness(t)
+	policy := h.policyARN("us-east-1", "edge")
+	for _, key := range []string{"aws:x", "AWS:x", "Aws:cost"} {
+		tags := []any{map[string]any{"Key": "team", "Value": "edge"}, map[string]any{"Key": key, "Value": "v"}}
+		expect(t, h.nf("CreateFirewall", nfFirewallInput("fw", policy, map[string]any{"Tags": tags})), 400, "InvalidRequestException")
+		expect(t, h.nf("CreateFirewallPolicy", map[string]any{"FirewallPolicyName": "p-" + key[4:], "FirewallPolicy": nfPolicyBody(nil), "Tags": tags}), 400, "InvalidRequestException")
+		expect(t, h.nf("CreateRuleGroup", map[string]any{"RuleGroupName": "g", "Type": "STATEFUL", "Capacity": 1, "Tags": tags, "RuleGroup": map[string]any{
+			"RulesSource": map[string]any{"RulesString": "pass ip any any -> any any (sid:1;)"}}}), 400, "InvalidRequestException")
+		expect(t, h.nf("CreateTLSInspectionConfiguration", map[string]any{"TLSInspectionConfigurationName": "t", "Tags": tags,
+			"TLSInspectionConfiguration": map[string]any{"ServerCertificateConfigurations": []any{}}}), 400, "InvalidRequestException")
+	}
+	if h.firewallRows() != 0 {
+		t.Fatal("a reserved tag key stored a firewall")
+	}
+	var others int
+	if err := h.db.QueryRow("SELECT count(*) FROM aws_catalog_resources WHERE service='network-firewall' AND kind<>'firewall'").Scan(&others); err != nil || others != 1 {
+		t.Fatalf("reserved tag keys stored resources: %d %v", others, err)
+	}
+
+	expect(t, h.nf("CreateFirewall", nfFirewallInput("fw", policy, map[string]any{"Tags": []any{map[string]any{"Key": "awsome", "Value": "v"}}})), 200, "")
+	arn := "arn:aws:network-firewall:us-east-1:000000000000:firewall/fw"
+	for _, resource := range []string{arn, policy} {
+		expect(t, h.nf("TagResource", map[string]any{"ResourceArn": resource, "Tags": []any{map[string]any{"Key": "AWS:z", "Value": "v"}}}), 400, "InvalidRequestException")
+		listed := h.nf("ListTagsForResource", map[string]any{"ResourceArn": resource})
+		expect(t, listed, 200, "")
+		for _, tag := range listed.body["Tags"].([]any) {
+			if strings.HasPrefix(strings.ToLower(str(tag.(map[string]any)["Key"])), "aws:") {
+				t.Fatalf("a reserved tag key was stored on %s: %v", resource, listed.body)
+			}
+		}
+	}
+	expect(t, h.nf("TagResource", map[string]any{"ResourceArn": arn, "Tags": []any{map[string]any{"Key": "env", "Value": "lab"}}}), 200, "")
+}
+
+// Firewall policies, rule groups and TLS inspection configurations check
+// TagResource on the new resource when the create carries tags.
+func TestNetworkFirewallConfigurationCreatesCheckTagResource(t *testing.T) {
+	h := newNFHarness(t)
+	tags := []any{map[string]any{"Key": "team", "Value": "edge"}}
+	h.policy.deny["network-firewall:TagResource"] = true
+	expect(t, h.nf("CreateFirewallPolicy", map[string]any{"FirewallPolicyName": "p", "FirewallPolicy": nfPolicyBody(nil), "Tags": tags}), 403, "AccessDeniedException")
+	expect(t, h.nf("CreateRuleGroup", map[string]any{"RuleGroupName": "g", "Type": "STATEFUL", "Capacity": 1, "Tags": tags, "RuleGroup": map[string]any{
+		"RulesSource": map[string]any{"RulesString": "pass ip any any -> any any (sid:1;)"}}}), 403, "AccessDeniedException")
+	expect(t, h.nf("CreateTLSInspectionConfiguration", map[string]any{"TLSInspectionConfigurationName": "t", "Tags": tags,
+		"TLSInspectionConfiguration": map[string]any{"ServerCertificateConfigurations": []any{}}}), 403, "AccessDeniedException")
+	var n int
+	if err := h.db.QueryRow("SELECT count(*) FROM aws_catalog_resources WHERE service='network-firewall'").Scan(&n); err != nil || n != 0 {
+		t.Fatalf("denied tagged creates stored %d resources (%v)", n, err)
+	}
+	// Untagged creates do not need TagResource.
+	expect(t, h.nf("CreateFirewallPolicy", map[string]any{"FirewallPolicyName": "p", "FirewallPolicy": nfPolicyBody(nil)}), 200, "")
+	delete(h.policy.deny, "network-firewall:TagResource")
+	expect(t, h.nf("CreateFirewallPolicy", map[string]any{"FirewallPolicyName": "q", "FirewallPolicy": nfPolicyBody(nil), "Tags": tags}), 200, "")
 }
 
 func TestNetworkFirewallStateSurvivesRestart(t *testing.T) {

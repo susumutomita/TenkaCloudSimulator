@@ -181,6 +181,9 @@ func (q *request) nfCreateFirewall() (map[string]any, error) {
 		if len(tags) != len(value.([]any)) {
 			return nil, nfInvalid("A tag key is named more than once.")
 		}
+		if err := networkFirewallTags(q.input); err != nil {
+			return nil, err
+		}
 	}
 	name := q.input["FirewallName"].(string)
 	policyARN := q.input["FirewallPolicyArn"].(string)
@@ -190,6 +193,17 @@ func (q *request) nfCreateFirewall() (map[string]any, error) {
 	}
 	if err := q.authorize(policyARN); err != nil {
 		return nil, err
+	}
+	// The service authorization reference lists AssociateFirewallPolicy and
+	// TagResource as actions CreateFirewall also needs: the policy is
+	// associated with the new firewall, and tags are written onto it.
+	if err := q.authorizeAction("network-firewall:AssociateFirewallPolicy", policyARN); err != nil {
+		return nil, err
+	}
+	if len(tags) > 0 {
+		if err := q.authorizeAction("network-firewall:TagResource", arn); err != nil {
+			return nil, err
+		}
 	}
 	id, err := newID("uuid", "")
 	if err != nil {
