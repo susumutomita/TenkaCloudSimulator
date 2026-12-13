@@ -10440,3 +10440,53 @@ REQUIRED_SOURCE_SCOPES['ComprehendMedicalJobs'] = {
     'test/e2e/catalog_fixtures/comprehendmedical.json',
     'test/e2e/comprehendmedical_jobs.py',
 }
+
+
+# Amazon EKS clusters, managed node groups and access entries: lifecycle, guards, cascades, authorization and Region isolation.
+BASE_MODELS.add('EKSClusterLifecycle')
+BASE_INVARIANTS['EKSClusterLifecycle'] = {
+    'TypeOK',
+    'NodegroupNeedsActiveCluster',
+    'EntriesNeedAPIModeCluster',
+    'NoOrphanAssociation',
+    'AuthorizedWrites',
+    'RegionIsolation',
+}
+REQUIRED_MUTANTS['EKSClusterLifecycle'] = {
+    'SkipCreateClusterAuthorization',
+    'SkipCreateNodegroupAuthorization',
+    'SkipCreateAccessEntryAuthorization',
+    'NodegroupOnCreatingCluster',
+    'DeleteClusterWithNodegroups',
+    'AccessEntryInConfigMapMode',
+    'KeepAccessEntriesOfDeletedCluster',
+    'KeepAssociationsOfDeletedEntry',
+    'AssociateWithoutEntry',
+    'CreateClusterInEveryRegion',
+}
+REQUIRED_SOURCE_SCOPES['EKSClusterLifecycle'] = {
+    'internal/aws/catalog/eks.go',
+    'internal/aws/catalog/eks_cluster.go',
+    'internal/aws/catalog/eks_nodegroup.go',
+    'internal/aws/catalog/eks_access.go',
+    'internal/aws/catalog/eks_test.go',
+    'internal/aws/catalog/eks_nodegroup_test.go',
+    'internal/aws/catalog/eks_access_test.go',
+    'internal/aws/catalog/services_compute.go',
+    'internal/aws/catalog/services_compute_test.go',
+    'internal/aws/catalog/securityir.go',
+    'internal/aws/catalog/models/eks.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/engine.go',
+    'test/e2e/catalog_fixtures/eks.json',
+    'test/e2e/eks_lifecycle.py',
+    'tools/console/src/eks-clusters.jsx',
+    'tools/console/src/eks-clusters.mjs',
+    'tools/console/test/eks-clusters.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'formal/EKSClusterLifecycle.tla',
+    'formal/EKSClusterLifecycle.cfg',
+}

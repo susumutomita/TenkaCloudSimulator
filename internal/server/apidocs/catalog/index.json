@@ -485,7 +485,7 @@
  {
   "model": "eks",
   "official": 64,
-  "operations": 7,
+  "operations": 20,
   "protocol": "rest-json",
   "title": "Amazon Elastic Kubernetes Service"
  },
