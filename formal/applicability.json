@@ -5568,7 +5568,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "47f877f6d71c57e4c1cea6bfb2937fc25d82f819f6aa3c0fe78b45c7aa4a4172",
+      "sha256": "1d3af12a82d0a2f1b7445f50da2c3bd543af70541d1e87965b7a8432badd27f0",
       "disposition": "modeled",
       "reason": "#85: Registers and bundles the Managed Blockchain invitations panel and the extended Fabric panel; other panels are unchanged.",
       "models": [
