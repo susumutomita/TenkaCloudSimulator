@@ -39,6 +39,10 @@ def local_sdk_session():
     return boto3.Session(botocore_session=wire)
 
 
+# Services whose API AWS serves from one Region only.
+ENDPOINT_REGIONS = {'globalaccelerator': 'us-west-2'}
+
+
 class Team:
     def __init__(self, directory):
         self.directory = Path(directory)
@@ -86,7 +90,10 @@ class Team:
             text = response.read()
             return json.loads(text) if text else {}
 
-    def client(self, name, token=None, region='us-east-1', config=None):
+    def client(self, name, token=None, region=None, config=None):
+        if region is None:
+            # Global Accelerator serves its whole API from us-west-2 only.
+            region = ENDPOINT_REGIONS.get(name, 'us-east-1')
         options = Config(retries={'max_attempts': 0}, connect_timeout=2, read_timeout=10)
         if config is not None:
             options = options.merge(config)

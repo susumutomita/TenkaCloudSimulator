@@ -54,8 +54,10 @@ loopback endpoint with proxies and redirects disabled. Unit tests check route
 refusal and redirect handling. It does not test stock SDK credentials, endpoint
 rewriting, retries or waiters; native lifecycle/restart tests remain separate.
 
-`.github/workflows/sakura-sdk.yml` runs the same commands unconditionally on PRs
-and main pushes, with pinned checkout/setup/artifact actions and read-only GitHub
-permissions. It is a separate workflow to avoid changes to shared CI ownership.
+`.github/workflows/sakura-sdk.yml` runs the same commands on a pull request or
+main push that changes one of the paths listed in [Sakura](sakura.md), and on a
+manual run, with pinned checkout/setup/artifact actions and read-only GitHub
+permissions. A change that touches none of those paths does not start it. It is
+a separate workflow to avoid changes to shared CI ownership.
 Making its named job a branch-protection required check is a repository setting;
 this change does not alter those settings or claim a hosted pass before execution.

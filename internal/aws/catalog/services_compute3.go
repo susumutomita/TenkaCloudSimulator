@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -299,51 +300,41 @@ var outposts = &Service{
 	Resources: []*Resource{
 		{Kind: "site", Shape: "Site", ID: "hex:17:os-",
 			ARN:       "arn:{partition}:outposts:{region}:{account}:site/{id}",
-			ARNMember: "SiteArn", NameMember: "Name", IDMember: "SiteId", Limit: 50,
-			Generate: map[string]any{"AccountId": "$account"}},
+			ARNMember: "SiteArn", NameMember: "Name", IDMember: "SiteId", Limit: 50, IdentityOnly: true,
+			TagOnCreate: "TagResource", Beside: []string{"OperatingAddress", "ShippingAddress"},
+			InitDocument: outpostsDeriveAddress,
+			Generate:     map[string]any{"AccountId": "$account"}},
 		{Kind: "outpost", Shape: "Outpost", ID: "hex:17:op-",
 			ARN:       "arn:{partition}:outposts:{region}:{account}:outpost/{id}",
-			ARNMember: "OutpostArn", NameMember: "Name", IDMember: "OutpostId", Limit: 50,
-			Generate: map[string]any{"OwnerId": "$account", "LifeCycleStatus": "REQUESTED"}},
+			ARNMember: "OutpostArn", NameMember: "Name", IDMember: "OutpostId", Limit: 50, IdentityOnly: true,
+			TagOnCreate: "TagResource", CheckCreate: outpostsResolveSite,
+			Generate: map[string]any{"OwnerId": "$account"}},
 	},
 	Ops: []Op{
-		{Name: "CreateSite", Kind: Create, Resource: "site", Check: outpostsSite},
+		{Name: "CreateSite", Kind: Create, Resource: "site", AuthorizeResource: outpostsAnySite},
 		{Name: "GetSite", Kind: Read, Resource: "site", Lookup: "SiteId"},
 		{Name: "UpdateSite", Kind: Update, Resource: "site", Lookup: "SiteId", Fields: []string{"Name", "Description", "Notes"}},
-		{Name: "DeleteSite", Kind: Delete, Resource: "site", Lookup: "SiteId"},
-		{Name: "CreateOutpost", Kind: Create, Resource: "outpost", Check: outpostsOutpost},
+		{Name: "DeleteSite", Kind: Delete, Resource: "site", Lookup: "SiteId", CheckDelete: outpostsCheckDeleteSite},
+		{Name: "ListSites", Kind: List, Resource: "site", Handle: outpostsList, Described: true},
+		{Name: "GetSiteAddress", Kind: Read, Resource: "site", Lookup: "SiteId", Handle: outpostsSiteAddress},
+		{Name: "UpdateSiteAddress", Kind: Update, Resource: "site", Lookup: "SiteId", Handle: outpostsSiteAddress},
+		{Name: "UpdateSiteRackPhysicalProperties", Kind: Update, Resource: "site", Lookup: "SiteId", Handle: outpostsRackProperties},
+		{Name: "CreateOutpost", Kind: Create, Resource: "outpost", AuthorizeResource: outpostsSiteARN},
 		{Name: "GetOutpost", Kind: Read, Resource: "outpost", Lookup: "OutpostId"},
 		{Name: "UpdateOutpost", Kind: Update, Resource: "outpost", Lookup: "OutpostId", Fields: []string{"Name", "Description", "SupportedHardwareType"}},
 		{Name: "DeleteOutpost", Kind: Delete, Resource: "outpost", Lookup: "OutpostId"},
+		{Name: "ListOutposts", Kind: List, Resource: "outpost", Handle: outpostsList, Described: true},
 		{Name: "TagResource", Kind: Tag, Lookup: "ResourceArn"},
 		{Name: "UntagResource", Kind: Untag, Lookup: "ResourceArn"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "ResourceArn"},
 	},
 	Bounds: []string{
-		"Sites and Outposts are stored records: no Outpost hardware, rack, server, asset, order, shipment, connection or capacity exists, nothing is ordered or shipped, and an Outpost stays at LifeCycleStatus REQUESTED because no hardware is ever installed. CreateOrder, CancelOrder, GetOrder, ListOrders, the catalog item, asset, capacity task, connection, billing information, instance type and decommission operations, UpdateSiteRackPhysicalProperties, GetSiteAddress and UpdateSiteAddress return UnknownOperationException with HTTP 501.",
-		"Site addresses are not stored: OperatingAddress and ShippingAddress are refused at creation (and so no OperatingAddress country, state or city is reported) because the site address operations are not implemented. RackPhysicalProperties are stored as given without checking that the combination is orderable.",
-		"An Outpost's SiteId is stored without being resolved: the site need not exist, an ARN is reduced to its site ID, SiteArn is not reported, and deleting a site does not check the Outposts that name it. AvailabilityZone and AvailabilityZoneId are stored unchecked and neither is required. LifeCycleStatus REQUESTED is inferred, not documented by the pinned model.",
-		"ListSites and ListOutposts are not implemented: their NextToken must match ^(\\d+)##(\\S+)$, which the catalog's page tokens do not, so sites and Outposts can be read only by identifier, and both operations return UnknownOperationException with HTTP 501. Site and Outpost names need not be unique, and each Region holds at most 50 sites and 50 Outposts (local limits). Tags apply to both kinds by ARN.",
+		"Sites and Outposts are stored records. No Outpost hardware, rack, server, asset, order, shipment, connection or capacity exists: nothing is ordered, shipped, installed or powered on, and an Outpost reports no LifeCycleStatus because the pinned model documents no value to start from. CreateOrder, CancelOrder, GetOrder, ListOrders, the catalog item, asset, asset instance, capacity task, connection, billing information, instance type and decommission operations return UnknownOperationException with HTTP 501. Operations that the pinned model does not define, and the Generation and RackScalingType members that the live documentation adds, are not implemented.",
+		"A site stores its OperatingAddress and ShippingAddress as given, with the model's required members and patterns, and reports the operating country code, state or region and city. GetSiteAddress returns the stored address of the requested type, or NotFoundException when that address was never stored (the documentation lists NotFoundException but not this case). UpdateSiteAddress replaces the whole address of one type. The simulator has no orders and no active Outposts, so the order and deactivation conflicts the documentation describes cannot occur. Addresses are not verified or geocoded.",
+		"RackPhysicalProperties are stored as given from CreateSite and merged member by member by UpdateSiteRackPhysicalProperties. Only the enumerations of the pinned model are checked: whether PowerPhase suits PowerConnector, or UplinkGbps suits OpticalStandard, is not checked and nothing is orderable.",
+		"CreateOutpost requires the site to exist in the Region, by ID or by its ARN, and reports SiteId and SiteArn. DeleteSite is refused with ConflictException while an Outpost names the site (the documentation says only that deleting can cause an inconsistent state). Outposts stored by earlier versions may name a site that does not exist and have no SiteArn: they stay readable as stored. AvailabilityZone and AvailabilityZoneId are stored unchecked and neither is required. Identifiers are matched by ID or ARN, never by name.",
+		"ListSites and ListOutposts return resources in creation order with NextToken in the official form (digits, then ##, then a digest bound to the operation, Region and filters). Each filter keeps the resources that equal any of its values and the filters combine with AND; matching is exact and case-sensitive. A page holds at most MaxResults and, without it, 100 resources (the simulator's choice; each Region holds at most 50 sites and 50 Outposts, local limits). Names need not be unique. Tags apply to both kinds by ARN. Authorization follows the service authorization reference: CreateSite and the list operations on \"*\", CreateOutpost on the site, the others on the resource.",
 	},
-}
-
-// outpostsSite refuses the address members whose operations are not bound.
-func outpostsSite(input map[string]any) error {
-	for _, member := range []string{"OperatingAddress", "ShippingAddress"} {
-		if _, ok := input[member]; ok {
-			return Failure("ValidationException", member+" is not stored by the simulator, which does not implement the site address operations.")
-		}
-	}
-	return nil
-}
-
-// outpostsOutpost stores the site by its identifier whether the request named
-// it by identifier or by ARN.
-func outpostsOutpost(input map[string]any) error {
-	if site, ok := input["SiteId"].(string); ok {
-		input["SiteId"] = site[strings.LastIndex(site, "/")+1:]
-	}
-	return nil
 }
 
 // pcsNamePattern is the documented name rule of PCS resources. The official
@@ -355,21 +346,23 @@ var pcs = &Service{
 	Model: "pcs", Title: "AWS Parallel Computing Service", IAMPrefix: "pcs", Issues: []int{109},
 	Resources: []*Resource{
 		{Kind: "cluster", Shape: "Cluster", Summary: "ClusterSummary", ID: "alnum:10:pcs_", ARN: "arn:{partition}:pcs:{region}:{account}:cluster/{id}",
-			ARNMember: "arn", NameMember: "name", IDMember: "id", Unique: true, Limit: 20, Aliases: map[string]string{"clusterName": "name"},
+			ARNMember: "arn", NameMember: "name", IDMember: "id", Unique: true, Limit: 20, Aliases: map[string]string{"clusterName": "name"}, InitDocument: pcsInitCluster,
 			Generate: map[string]any{"status": "CREATING", "createdAt": "$now", "modifiedAt": "$now"}},
 		{Kind: "computeNodeGroup", Shape: "ComputeNodeGroup", Summary: "ComputeNodeGroupSummary", Parent: "cluster", ParentMember: "clusterId", ID: "alnum:10:pcs_",
 			ARN:       "arn:{partition}:pcs:{region}:{account}:cluster/{parent}/computenodegroup/{id}",
-			ARNMember: "arn", NameMember: "name", IDMember: "id", Unique: true, Limit: 50, Aliases: map[string]string{"computeNodeGroupName": "name"},
+			ARNMember: "arn", NameMember: "name", IDMember: "id", Unique: true, Limit: 50, Aliases: map[string]string{"computeNodeGroupName": "name"}, InitDocument: pcsInitLifecycle,
 			Generate: map[string]any{"clusterId": "$parentId", "status": "CREATING", "createdAt": "$now", "modifiedAt": "$now", "purchaseOption": "ONDEMAND"}},
 		{Kind: "queue", Shape: "Queue", Summary: "QueueSummary", Parent: "cluster", ParentMember: "clusterId", ID: "alnum:10:pcs_",
 			ARN:       "arn:{partition}:pcs:{region}:{account}:cluster/{parent}/queue/{id}",
-			ARNMember: "arn", NameMember: "name", IDMember: "id", Unique: true, Limit: 50, Aliases: map[string]string{"queueName": "name"},
+			ARNMember: "arn", NameMember: "name", IDMember: "id", Unique: true, Limit: 50, Aliases: map[string]string{"queueName": "name"}, InitDocument: pcsInitLifecycle,
 			Generate: map[string]any{"clusterId": "$parentId", "status": "CREATING", "createdAt": "$now", "modifiedAt": "$now"}},
 	},
 	Ops: []Op{
 		{Name: "CreateCluster", Kind: Create, Resource: "cluster", Check: pcsCluster},
 		{Name: "GetCluster", Kind: Read, Resource: "cluster", Lookup: "clusterIdentifier"},
 		{Name: "ListClusters", Kind: List, Resource: "cluster"},
+		{Name: "UpdateCluster", Kind: Update, Resource: "cluster", Lookup: "clusterIdentifier", Fields: []string{"slurmConfiguration"},
+			Accept: []string{"clientToken"}, Touch: []string{"modifiedAt"}, Check: pcsUpdateCluster, Patch: pcsPatchCluster},
 		{Name: "DeleteCluster", Kind: Delete, Resource: "cluster", Lookup: "clusterIdentifier", Accept: []string{"clientToken"}},
 		{Name: "CreateComputeNodeGroup", Kind: Create, Resource: "computeNodeGroup", Parent: "clusterIdentifier", Check: pcsNodeGroup},
 		{Name: "GetComputeNodeGroup", Kind: Read, Resource: "computeNodeGroup", Parent: "clusterIdentifier", Lookup: "computeNodeGroupIdentifier"},
@@ -382,17 +375,18 @@ var pcs = &Service{
 		{Name: "GetQueue", Kind: Read, Resource: "queue", Parent: "clusterIdentifier", Lookup: "queueIdentifier"},
 		{Name: "ListQueues", Kind: List, Resource: "queue", Parent: "clusterIdentifier"},
 		{Name: "UpdateQueue", Kind: Update, Resource: "queue", Parent: "clusterIdentifier", Lookup: "queueIdentifier",
-			Fields: []string{"computeNodeGroupConfigurations", "slurmConfiguration"}, Accept: []string{"clientToken"}, Touch: []string{"modifiedAt"}},
+			Fields: []string{"computeNodeGroupConfigurations", "slurmConfiguration"}, Accept: []string{"clientToken"}, Touch: []string{"modifiedAt"}, Check: pcsQueueUpdate},
 		{Name: "DeleteQueue", Kind: Delete, Resource: "queue", Parent: "clusterIdentifier", Lookup: "queueIdentifier", Accept: []string{"clientToken"}},
 		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn"},
 		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn"},
 	},
 	Bounds: []string{
-		"CreateCluster stores pending CREATING configuration only: no Slurm controller, accounting database, REST endpoint, compute instance, launch or network interface exists, a cluster reports no endpoints or authKey, and no job can be submitted. Native CreateComputeNodeGroup, UpdateComputeNodeGroup, CreateQueue and UpdateQueue other than association-only detachment refuse an unprovisioned parent with ConflictException. A saved ACTIVE label cannot certify the unavailable provisioning backend. Historical saved groups and queues remain readable, taggable and deletable; an explicit empty UpdateQueue association list without any other changed setting remains available for cleanup. RegisterComputeNodeGroupInstance and UpdateCluster return UnknownOperationException with HTTP 501.",
-		"UpdateCluster is not implemented because its slurmConfiguration is a partial update of nested settings (scale-down time, custom settings, accounting, Slurm REST) that the stored model would replace as a whole. The persistence component beneath native availability retains whole-member replacement semantics for historical configuration tests; it does not demonstrate successful current scheduler admission. The cluster name or ID of a child operation may be either, as the official identifier pattern allows.",
-		"CreateQueue input requires one or more computeNodeGroupConfigurations entries before the availability refusal. Saved subnet, security-group, launch-template, AMI, instance-profile and instance-type settings are metadata, not proof of a ready dependency. This slice does not add launch-template or instance-profile admission, or provision PCS. Supplied queue compute node group IDs must exist in the same stored cluster and Region; historical persistence-component writes validate these IDs in their transaction. A compute node group's scaling minimum must not exceed its maximum, and a SPOT purchase option is the only one that accepts spotOptions. Deleting a cluster that still has compute node groups or queues, and deleting a compute node group that a queue names, behave as stored dependents: both are refused with ConflictException. An explicit empty UpdateQueue computeNodeGroupConfigurations list removes those associations.",
-		"Names are 3 to 40 characters for clusters and 3 to 25 for compute node groups and queues, begin with a letter and hold letters, digits and hyphens; the official pattern's pcs_ exclusion is implied by that rule. The scheduler type is SLURM with a version stored as given. New compute node group and queue ARNs contain their cluster ID, as the official PCS IAM resource definitions require. Valid old flat child ARNs remain stored and readable; authorization uses only the canonical hierarchical ARN, and ARN-taking tag operations also accept its exact canonical alias for those rows. Resource counts per Region (20 clusters, 50 compute node groups and 50 queues per cluster) are local limits.",
+		"This is configuration only. No Slurm controller, accounting database, REST endpoint, compute instance, launch or network interface exists, no job can be submitted, and no node is ever reported: a cluster reports no endpoints, authKey or jwtAuth, and ACTIVE means that the configuration was accepted and its creation interval has elapsed on the engine clock, not that a scheduler runs. The creation interval is 2 seconds, a simulator choice because AWS documents that creation takes time and no duration. A cluster, compute node group or queue is CREATING until then and ACTIVE afterwards; the status is evaluated when it is read and is stored by the next write. Rows stored by an earlier release were never checked against these rules, carry no lifecycle mark and stay CREATING: they can be read, tagged and deleted, and a queue can be detached from its groups with an empty association list, but they admit no other update or child, do not count against the one-CREATING-cluster limit, and are never admitted even when marked ACTIVE by hand. CREATING, ACTIVE and the other documented statuses are the only ones the model lists: UPDATING, DELETING, the failure states and SUSPENDED are never reported, because updates and deletions finish within the request. RegisterComputeNodeGroupInstance returns UnknownOperationException with HTTP 501: it would hand a node a scheduler endpoint and shared secret, and none exists.",
+		"Admission follows the documented rules. Only 1 cluster can be CREATING per Region (ServiceQuotaExceededException). A compute node group or queue is admitted only into an ACTIVE cluster (ConflictException naming the cluster). A compute node group or queue is updated only while ACTIVE. UpdateCluster, which the model documents for ACTIVE, UPDATE_FAILED or SUSPENDED clusters whose queues and compute node groups are all ACTIVE, merges its slurmConfiguration into the stored one: scaleDownIdleTimeInSeconds, accounting and slurmRest members it does not mention keep their values, nested members are merged, and slurmCustomSettings replaces the stored list. UpdateCluster changes no networking, and clientToken on updates and deletions is accepted without replay (a repeated update has the same effect). Deleting a cluster that still has compute node groups or queues, and a compute node group that a queue names, is refused with ConflictException.",
+		"Scheduling limits. The Slurm configuration is stored and readable in the cluster: scaleDownIdleTimeInSeconds (1 to 10000000, default 600), slurmCustomSettings, accounting and slurmRest. Parameter names of slurmCustomSettings are not checked against the Slurm settings PCS supports, which AWS documents only in its user guide; at most 50 settings are stored, a simulator bound. Accounting and slurmRest, when present, need mode NONE because slurmdbd and slurmrestd do not run (the model's default of mode is STANDARD). The scheduler type is SLURM with version 23.11, 24.05 or 24.11 as documented. The size is one of SMALL (32 compute nodes and 256 jobs), MEDIUM (512 and 8192) or LARGE (2048 and 16384) as documented; these are configuration limits, not allocated nodes or job throughput. The sum of maxInstanceCount over the compute node groups of a cluster must not exceed its node count (ServiceQuotaExceededException): AWS documents the node count of each size, and that it bounds this sum is the simulator's reading. minInstanceCount must be 0, because the simulator launches no instance and cannot keep a minimum running.",
+		"References. CreateCluster requires exactly 1 subnet, as documented, and checks in the native EC2 store that it exists in the Region and that every security group exists in the same VPC; networkType IPV6 is refused. CreateComputeNodeGroup and UpdateComputeNodeGroup check that every subnet exists in the Region and lies in the VPC of the cluster, and that the iamInstanceProfileArn is a native IAM instance profile of this account whose role name starts with AWSPCS, as documented (the documented path /aws-pcs/ cannot occur: native IAM roles have only the path /). Updates check the subnets and the profile only when the request names them. These checks run in the transaction that writes. Not checked: the launch template (no native EC2 launch template store exists, so customLaunchTemplate and its version are stored as given), the AMI, the instance types, the permissions of the profile's role (pcs:RegisterComputeNodeGroupInstance), free addresses in the subnet, and the Spot options. Queue configurations name compute node groups of the same cluster by ID, and each must exist.",
+		"Names are 3 to 40 characters for clusters and 3 to 25 for compute node groups and queues, begin with a letter and hold letters, digits and hyphens; the official pattern's pcs_ exclusion is implied by that rule. New compute node group and queue ARNs contain their cluster ID, as the official PCS IAM resource definitions require; valid old flat child ARNs remain stored and readable, and authorization uses only the canonical hierarchical ARN. Resource counts per Region (20 clusters, 50 compute node groups and 50 queues per cluster) are local limits, not AWS defaults. An explicit empty UpdateQueue computeNodeGroupConfigurations list removes the associations. A compute node group's scaling minimum must not exceed its maximum, and a SPOT purchase option is the only one that accepts spotOptions. The cluster name or ID of a child operation may be either, as the official identifier pattern allows.",
 	},
 }
 
@@ -404,7 +398,24 @@ func pcsName(input map[string]any, member string, high int) error {
 }
 
 func pcsCluster(input map[string]any) error {
-	return pcsName(input, "clusterName", 40)
+	if err := pcsName(input, "clusterName", 40); err != nil {
+		return err
+	}
+	scheduler, _ := input["scheduler"].(map[string]any)
+	if version, _ := scheduler["version"].(string); !slices.Contains(pcsSlurmVersions, version) {
+		return invalid("scheduler version must be one of %s.", strings.Join(pcsSlurmVersions, ", "))
+	}
+	networking, _ := input["networking"].(map[string]any)
+	if subnets, _ := networking["subnetIds"].([]any); len(subnets) != 1 {
+		return invalid("networking.subnetIds must hold exactly 1 subnet; PCS currently supports only 1.")
+	}
+	if networking["networkType"] == "IPV6" {
+		return invalid("networkType IPV6 is not supported: the simulator creates no network interface.")
+	}
+	if slurm, ok := input["slurmConfiguration"].(map[string]any); ok {
+		return pcsSlurmSettings(slurm)
+	}
+	return nil
 }
 
 func pcsNodeGroup(input map[string]any) error {
@@ -416,16 +427,22 @@ func pcsNodeGroup(input map[string]any) error {
 
 // pcsNodeGroupMerged applies the scaling and purchase rules to a whole
 // compute node group document.
-func pcsNodeGroupMerged(document, _ map[string]any) error {
+func pcsNodeGroupMerged(document, supplied map[string]any) error {
 	if scaling, ok := document["scalingConfiguration"].(map[string]any); ok {
 		low, _ := Number(scaling["minInstanceCount"])
 		high, _ := Number(scaling["maxInstanceCount"])
 		if low > high {
 			return invalid("minInstanceCount must not exceed maxInstanceCount.")
 		}
+		if _, sent := supplied["scalingConfiguration"]; sent && low > 0 {
+			return invalid("minInstanceCount must be 0: the simulator launches no instances, so it cannot keep a minimum running.")
+		}
 	}
 	if _, ok := document["spotOptions"]; ok && document["purchaseOption"] != "SPOT" {
 		return invalid("spotOptions applies only to the SPOT purchase option.")
+	}
+	if slurm, ok := document["slurmConfiguration"].(map[string]any); ok {
+		return pcsCustomSettings(slurm["slurmCustomSettings"])
 	}
 	return nil
 }
@@ -437,6 +454,16 @@ func pcsQueue(input map[string]any) error {
 	groups, _ := input["computeNodeGroupConfigurations"].([]any)
 	if len(groups) == 0 {
 		return invalid("CreateQueue requires at least one compute node group configuration.")
+	}
+	if slurm, ok := input["slurmConfiguration"].(map[string]any); ok {
+		return pcsCustomSettings(slurm["slurmCustomSettings"])
+	}
+	return nil
+}
+
+func pcsQueueUpdate(input map[string]any) error {
+	if slurm, ok := input["slurmConfiguration"].(map[string]any); ok {
+		return pcsCustomSettings(slurm["slurmCustomSettings"])
 	}
 	return nil
 }
@@ -460,8 +487,11 @@ var serverlessRepo = &Service{
 			NameMember: "ApplicationId"},
 	},
 	Ops: []Op{
-		{Name: "CreateApplication", Kind: Create, Resource: "application", Check: serverlessRepoCreate},
+		{Name: "CreateApplication", Kind: Create, Resource: "application", Check: serverlessRepoCreate,
+			Accept: []string{"SemanticVersion", "TemplateBody", "SourceCodeUrl"}},
 		{Name: "GetApplication", Kind: Read, Resource: "application", Lookup: "ApplicationId"},
+		{Name: "CreateApplicationVersion", Kind: Update, Resource: "application", Lookup: "ApplicationId", Handle: sarCreateVersion, Check: sarCreateVersionCheck},
+		{Name: "ListApplicationVersions", Kind: Read, Resource: "application", Lookup: "ApplicationId", Handle: sarListVersions},
 		{Name: "ListApplications", Kind: List, Resource: "application"},
 		{Name: "UpdateApplication", Kind: Update, Resource: "application", Lookup: "ApplicationId",
 			Fields: []string{"Author", "Description", "HomePageUrl", "Labels"}, Check: serverlessRepoMembers},
@@ -470,18 +500,23 @@ var serverlessRepo = &Service{
 		{Name: "GetApplicationPolicy", Kind: Read, Resource: "policy", Parent: "ApplicationId", AuthorizeParent: true, Lookup: "ApplicationId"},
 	},
 	Bounds: []string{
-		"Applications and their sharing policies are stored records: no SAM template, source archive, readme, license text or application version is stored, nothing is deployed, and no S3 object or CloudFormation change set exists. Application versions (CreateApplicationVersion, ListApplicationVersions), CreateCloudFormationChangeSet, CreateCloudFormationTemplate, GetCloudFormationTemplate, ListApplicationDependencies and UnshareApplication return UnknownOperationException with HTTP 501.",
-		"An application is created without a version: SemanticVersion, TemplateBody, TemplateUrl, SourceCodeUrl, SourceCodeArchiveUrl, LicenseBody, LicenseUrl, ReadmeBody and ReadmeUrl are refused (the official responses would return generated S3 URLs and parameter definitions derived from the template, which the simulator does not produce), so no application reports a Version, LicenseUrl, ReadmeUrl or VerifiedAuthorUrl and IsVerifiedAuthor is always false. UpdateApplication changes Author, Description, HomePageUrl and Labels only, and GetApplication refuses SemanticVersion.",
-		"The application ID is its ARN (arn:aws:serverlessrepo:region:account:applications/name). Names are unique per Region, 1 to 140 letters, digits or hyphens; authors are 1 to 127 lowercase letters, digits or single hyphens, not starting or ending with a hyphen; descriptions are 1 to 256 characters; at most 10 labels of 1 to 127 characters. SpdxLicenseId is stored without checking it against the SPDX list.",
-		"The application policy is stored, never evaluated: it shares nothing and does not grant any account access. PutApplicationPolicy replaces the whole statement list, principals must be 12-digit account IDs or *, and the statement actions are stored without checking them against the documented Application Permissions. GetApplicationPolicy fails with NotFoundException for an application whose policy was never put, where AWS returns an empty statement list. Deleting an application deletes its policy. At most 50 applications exist per Region (local limit); the service has no tag API.",
+		"Applications, their versions and their sharing policies are stored records; nothing is deployed and no S3 object, SAM transform or CloudFormation change set exists. CreateCloudFormationChangeSet, CreateCloudFormationTemplate, GetCloudFormationTemplate, ListApplicationDependencies and UnshareApplication return UnknownOperationException with HTTP 501: the simulator's CloudFormation has no change sets and no template URLs (it accepts only an inline TemplateBody of its supported resource types), so no stack, change set or template identifier is invented, and no organization principal exists to unshare.",
+		"A version is submitted as SemanticVersion plus TemplateBody, either with CreateApplication (the first version, stored in the same transaction as the application) or with CreateApplicationVersion. TemplateBody is JSON or YAML of 1 to 51,200 bytes (the CloudFormation limit, a simulator choice here) holding one document with a Resources mapping of 1 to 500 resources, no byte-order mark, anchors or aliases, and at most 64 nesting levels; an unreadable template is refused and stores nothing. The body is reduced to ParameterDefinitions and RequiredCapabilities and is not kept. TemplateUrl, SourceCodeArchiveUrl, LicenseBody, LicenseUrl, ReadmeBody and ReadmeUrl are refused because the simulator reads no S3 object and serves no URL, so a version reports no TemplateUrl and no ResourcesSupported (the official shape requires both; the simulator cannot determine Regional resource support) and an application no LicenseUrl, ReadmeUrl or VerifiedAuthorUrl; IsVerifiedAuthor is always false. SourceCodeUrl is stored as given (1 to 1,024 characters, counted as characters rather than bytes, a simulator limit). CreateApplication refuses TemplateBody or SourceCodeUrl without SemanticVersion, and SemanticVersion without TemplateBody, although the official model marks SemanticVersion optional; the simulator does not invent a version for a template sent alone.",
+		"SemanticVersion follows https://semver.org/ (major.minor.patch with an optional pre-release) up to 255 characters; build metadata is refused because its handling by the service is not documented. A version that exists answers ConflictException, and an unknown application, including one deleted while the version is added, answers BadRequestException for CreateApplicationVersion (the operation declares no NotFoundException) and NotFoundException for the reads. At most 100 versions exist per application (local limit). ListApplicationVersions returns the versions in creation order with MaxItems 1 to 100 (the model's range; without MaxItems the simulator returns up to 100, its own choice, since the model states no default) and a NextToken bound to the application, Region and position. GetApplication and UpdateApplication report the most recently created version, GetApplication with SemanticVersion that version or NotFoundException; whether the service orders versions by creation or by semantic precedence is not documented, and the simulator uses creation order.",
+		"ParameterDefinitions come from the Parameters section: Type String, Number, List<Number> or CommaDelimitedList; Default, Description (up to 4,000 characters), AllowedValues, AllowedPattern, ConstraintDescription, NoEcho and MinLength, MaxLength, MinValue and MaxValue as whole numbers from -2,147,483,648 to 2,147,483,647 (the model's 32-bit integer); any other attribute or type, or a wider bound, is refused. ReferencedByResources lists, in logical-ID order, the resources that name the parameter with Ref or an Fn::Sub placeholder; other functions and Conditions are not followed. RequiredCapabilities follow the official member documentation: CAPABILITY_IAM, or CAPABILITY_NAMED_IAM when a resource carries a custom name member (GroupName, InstanceProfileName, RoleName), for AWS::IAM::Group, InstanceProfile, Policy and Role; CAPABILITY_RESOURCE_POLICY for the six listed resource policies; CAPABILITY_AUTO_EXPAND for AWS::Serverless::Application. The rules read the template as submitted, before the SAM transform: an AWS::Serverless::Function without a Role property adds no capability here, although the transform creates an AWS::IAM::Role for it. These derivations are not checked against the service.",
+		"The application ID is its ARN (arn:aws:serverlessrepo:region:account:applications/name). Names are unique per Region, 1 to 140 letters, digits or hyphens; authors are 1 to 127 lowercase letters, digits or single hyphens, not starting or ending with a hyphen; descriptions are 1 to 256 characters; at most 10 labels of 1 to 127 characters. UpdateApplication changes Author, Description, HomePageUrl and Labels only. SpdxLicenseId is stored without checking it against the SPDX list.",
+		"The application policy is stored, never evaluated: it shares nothing and does not grant any account access. PutApplicationPolicy replaces the whole statement list, principals must be 12-digit account IDs or *, and the statement actions are stored without checking them against the documented Application Permissions. GetApplicationPolicy fails with NotFoundException for an application whose policy was never put, where AWS returns an empty statement list. Deleting an application deletes its versions and its policy. At most 50 applications exist per Region (local limit); the service has no tag API.",
 	},
 }
 
 func serverlessRepoCreate(input map[string]any) error {
-	for _, member := range []string{"SemanticVersion", "TemplateBody", "TemplateUrl", "SourceCodeUrl", "SourceCodeArchiveUrl", "LicenseBody", "LicenseUrl", "ReadmeBody", "ReadmeUrl"} {
+	for _, member := range []string{"LicenseBody", "LicenseUrl", "ReadmeBody", "ReadmeUrl"} {
 		if _, ok := input[member]; ok {
-			return invalid("%s is not supported: the simulator stores applications without versions, templates, licenses or readmes.", member)
+			return invalid("%s is not supported: the simulator stores no license or readme text and serves no S3 URL for one.", member)
 		}
+	}
+	if _, err := sarPackaged(input, false); err != nil {
+		return err
 	}
 	if name, ok := input["Name"].(string); ok && !serverlessRepoName.MatchString(name) {
 		return invalid("Name must be 1 to 140 letters, digits or hyphens.")

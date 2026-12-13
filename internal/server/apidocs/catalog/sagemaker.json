@@ -38,6 +38,291 @@
     },
     "type": "object"
    },
+   "AmazonQSettings": {
+    "additionalProperties": false,
+    "properties": {
+     "QProfileArn": {
+      "type": "string"
+     },
+     "Status": {
+      "enum": [
+       "ENABLED",
+       "DISABLED"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "AppLifecycleManagement": {
+    "additionalProperties": false,
+    "properties": {
+     "IdleSettings": {
+      "$ref": "#/components/schemas/IdleSettings"
+     }
+    },
+    "type": "object"
+   },
+   "CanvasAppSettings": {
+    "additionalProperties": false,
+    "properties": {
+     "DirectDeploySettings": {
+      "$ref": "#/components/schemas/DirectDeploySettings"
+     },
+     "EmrServerlessSettings": {
+      "$ref": "#/components/schemas/EmrServerlessSettings"
+     },
+     "GenerativeAiSettings": {
+      "$ref": "#/components/schemas/GenerativeAiSettings"
+     },
+     "IdentityProviderOAuthSettings": {
+      "items": {
+       "$ref": "#/components/schemas/IdentityProviderOAuthSetting"
+      },
+      "maxItems": 20,
+      "minItems": 0,
+      "type": "array"
+     },
+     "KendraSettings": {
+      "$ref": "#/components/schemas/KendraSettings"
+     },
+     "ModelRegisterSettings": {
+      "$ref": "#/components/schemas/ModelRegisterSettings"
+     },
+     "TimeSeriesForecastingSettings": {
+      "$ref": "#/components/schemas/TimeSeriesForecastingSettings"
+     },
+     "WorkspaceSettings": {
+      "$ref": "#/components/schemas/WorkspaceSettings"
+     }
+    },
+    "type": "object"
+   },
+   "CfnCreateTemplateProvider": {
+    "additionalProperties": false,
+    "properties": {
+     "Parameters": {
+      "items": {
+       "$ref": "#/components/schemas/CfnStackCreateParameter"
+      },
+      "maxItems": 180,
+      "minItems": 0,
+      "type": "array"
+     },
+     "RoleARN": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     },
+     "TemplateName": {
+      "maxLength": 32,
+      "minLength": 1,
+      "type": "string"
+     },
+     "TemplateURL": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "TemplateName",
+     "TemplateURL"
+    ],
+    "type": "object"
+   },
+   "CfnStackCreateParameter": {
+    "additionalProperties": false,
+    "properties": {
+     "Key": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Value": {
+      "maxLength": 4096,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "required": [
+     "Key"
+    ],
+    "type": "object"
+   },
+   "CfnStackDetail": {
+    "additionalProperties": false,
+    "properties": {
+     "Id": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Name": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "StatusMessage": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "StatusMessage"
+    ],
+    "type": "object"
+   },
+   "CfnStackParameter": {
+    "additionalProperties": false,
+    "properties": {
+     "Key": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Value": {
+      "maxLength": 4096,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "required": [
+     "Key"
+    ],
+    "type": "object"
+   },
+   "CfnStackUpdateParameter": {
+    "additionalProperties": false,
+    "properties": {
+     "Key": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Value": {
+      "maxLength": 4096,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "required": [
+     "Key"
+    ],
+    "type": "object"
+   },
+   "CfnTemplateProviderDetail": {
+    "additionalProperties": false,
+    "properties": {
+     "Parameters": {
+      "items": {
+       "$ref": "#/components/schemas/CfnStackParameter"
+      },
+      "maxItems": 180,
+      "minItems": 0,
+      "type": "array"
+     },
+     "RoleARN": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     },
+     "StackDetail": {
+      "$ref": "#/components/schemas/CfnStackDetail"
+     },
+     "TemplateName": {
+      "maxLength": 32,
+      "minLength": 1,
+      "type": "string"
+     },
+     "TemplateURL": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "TemplateName",
+     "TemplateURL"
+    ],
+    "type": "object"
+   },
+   "CfnUpdateTemplateProvider": {
+    "additionalProperties": false,
+    "properties": {
+     "Parameters": {
+      "items": {
+       "$ref": "#/components/schemas/CfnStackUpdateParameter"
+      },
+      "maxItems": 180,
+      "minItems": 0,
+      "type": "array"
+     },
+     "TemplateName": {
+      "maxLength": 32,
+      "minLength": 1,
+      "type": "string"
+     },
+     "TemplateURL": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "TemplateName",
+     "TemplateURL"
+    ],
+    "type": "object"
+   },
+   "CodeEditorAppSettings": {
+    "additionalProperties": false,
+    "properties": {
+     "AppLifecycleManagement": {
+      "$ref": "#/components/schemas/AppLifecycleManagement"
+     },
+     "BuiltInLifecycleConfigArn": {
+      "maxLength": 256,
+      "minLength": 0,
+      "type": "string"
+     },
+     "CustomImages": {
+      "items": {
+       "$ref": "#/components/schemas/CustomImage"
+      },
+      "maxItems": 200,
+      "minItems": 0,
+      "type": "array"
+     },
+     "DefaultResourceSpec": {
+      "$ref": "#/components/schemas/ResourceSpec"
+     },
+     "LifecycleConfigArns": {
+      "items": {
+       "maxLength": 256,
+       "minLength": 0,
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "CodeRepository": {
+    "additionalProperties": false,
+    "properties": {
+     "RepositoryUrl": {
+      "maxLength": 1024,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "required": [
+     "RepositoryUrl"
+    ],
+    "type": "object"
+   },
    "CodeRepositorySummary": {
     "additionalProperties": false,
     "properties": {
@@ -115,6 +400,113 @@
     "required": [
      "CodeRepositoryArn"
     ],
+    "type": "object"
+   },
+   "CreateDomainRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "AppNetworkAccessType": {
+      "enum": [
+       "PublicInternetOnly",
+       "VpcOnly"
+      ],
+      "type": "string"
+     },
+     "AppSecurityGroupManagement": {
+      "enum": [
+       "Service",
+       "Customer"
+      ],
+      "type": "string"
+     },
+     "AuthMode": {
+      "enum": [
+       "SSO",
+       "IAM"
+      ],
+      "type": "string"
+     },
+     "DefaultSpaceSettings": {
+      "$ref": "#/components/schemas/DefaultSpaceSettings"
+     },
+     "DefaultUserSettings": {
+      "$ref": "#/components/schemas/UserSettings"
+     },
+     "DomainName": {
+      "maxLength": 63,
+      "minLength": 0,
+      "type": "string"
+     },
+     "DomainSettings": {
+      "$ref": "#/components/schemas/DomainSettings"
+     },
+     "HomeEfsFileSystemKmsKeyId": {
+      "maxLength": 2048,
+      "minLength": 0,
+      "type": "string"
+     },
+     "KmsKeyId": {
+      "maxLength": 2048,
+      "minLength": 0,
+      "type": "string"
+     },
+     "SubnetIds": {
+      "items": {
+       "maxLength": 32,
+       "minLength": 0,
+       "type": "string"
+      },
+      "maxItems": 16,
+      "minItems": 1,
+      "type": "array"
+     },
+     "TagPropagation": {
+      "enum": [
+       "ENABLED",
+       "DISABLED"
+      ],
+      "type": "string"
+     },
+     "Tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "maxItems": 50,
+      "minItems": 0,
+      "type": "array"
+     },
+     "VpcId": {
+      "maxLength": 32,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "required": [
+     "DomainName",
+     "AuthMode",
+     "DefaultUserSettings"
+    ],
+    "type": "object"
+   },
+   "CreateDomainResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "DomainArn": {
+      "maxLength": 256,
+      "minLength": 0,
+      "type": "string"
+     },
+     "DomainId": {
+      "maxLength": 63,
+      "minLength": 0,
+      "type": "string"
+     },
+     "Url": {
+      "maxLength": 1024,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
     "type": "object"
    },
    "CreateExperimentRequest": {
@@ -304,6 +696,207 @@
     },
     "type": "object"
    },
+   "CreateProjectInput": {
+    "additionalProperties": false,
+    "properties": {
+     "ProjectDescription": {
+      "maxLength": 1024,
+      "minLength": 0,
+      "type": "string"
+     },
+     "ProjectName": {
+      "maxLength": 32,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ServiceCatalogProvisioningDetails": {
+      "$ref": "#/components/schemas/ServiceCatalogProvisioningDetails"
+     },
+     "Tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "maxItems": 50,
+      "minItems": 0,
+      "type": "array"
+     },
+     "TemplateProviders": {
+      "items": {
+       "$ref": "#/components/schemas/CreateTemplateProvider"
+      },
+      "maxItems": 1,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "required": [
+     "ProjectName"
+    ],
+    "type": "object"
+   },
+   "CreateProjectOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "ProjectArn": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ProjectId": {
+      "maxLength": 20,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ProjectArn",
+     "ProjectId"
+    ],
+    "type": "object"
+   },
+   "CreateTemplateProvider": {
+    "additionalProperties": false,
+    "properties": {
+     "CfnTemplateProvider": {
+      "$ref": "#/components/schemas/CfnCreateTemplateProvider"
+     }
+    },
+    "type": "object"
+   },
+   "CustomFileSystemConfig": {
+    "additionalProperties": false,
+    "maxProperties": 1,
+    "minProperties": 1,
+    "properties": {
+     "EFSFileSystemConfig": {
+      "$ref": "#/components/schemas/EFSFileSystemConfig"
+     },
+     "FSxLustreFileSystemConfig": {
+      "$ref": "#/components/schemas/FSxLustreFileSystemConfig"
+     },
+     "S3FileSystemConfig": {
+      "$ref": "#/components/schemas/S3FileSystemConfig"
+     }
+    },
+    "type": "object"
+   },
+   "CustomImage": {
+    "additionalProperties": false,
+    "properties": {
+     "AppImageConfigName": {
+      "maxLength": 63,
+      "minLength": 0,
+      "type": "string"
+     },
+     "ImageName": {
+      "maxLength": 63,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ImageVersionNumber": {
+      "minimum": 0,
+      "type": "integer"
+     }
+    },
+    "required": [
+     "ImageName",
+     "AppImageConfigName"
+    ],
+    "type": "object"
+   },
+   "CustomPosixUserConfig": {
+    "additionalProperties": false,
+    "properties": {
+     "Gid": {
+      "maximum": 4000000,
+      "minimum": 1001,
+      "type": "integer"
+     },
+     "Uid": {
+      "maximum": 4000000,
+      "minimum": 10000,
+      "type": "integer"
+     }
+    },
+    "required": [
+     "Uid",
+     "Gid"
+    ],
+    "type": "object"
+   },
+   "DefaultEbsStorageSettings": {
+    "additionalProperties": false,
+    "properties": {
+     "DefaultEbsVolumeSizeInGb": {
+      "maximum": 16384,
+      "minimum": 5,
+      "type": "integer"
+     },
+     "MaximumEbsVolumeSizeInGb": {
+      "maximum": 16384,
+      "minimum": 5,
+      "type": "integer"
+     }
+    },
+    "required": [
+     "DefaultEbsVolumeSizeInGb",
+     "MaximumEbsVolumeSizeInGb"
+    ],
+    "type": "object"
+   },
+   "DefaultSpaceSettings": {
+    "additionalProperties": false,
+    "properties": {
+     "CustomFileSystemConfigs": {
+      "items": {
+       "$ref": "#/components/schemas/CustomFileSystemConfig"
+      },
+      "maxItems": 10,
+      "minItems": 0,
+      "type": "array"
+     },
+     "CustomPosixUserConfig": {
+      "$ref": "#/components/schemas/CustomPosixUserConfig"
+     },
+     "ExecutionRole": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     },
+     "JupyterLabAppSettings": {
+      "$ref": "#/components/schemas/JupyterLabAppSettings"
+     },
+     "JupyterServerAppSettings": {
+      "$ref": "#/components/schemas/JupyterServerAppSettings"
+     },
+     "KernelGatewayAppSettings": {
+      "$ref": "#/components/schemas/KernelGatewayAppSettings"
+     },
+     "SecurityGroups": {
+      "items": {
+       "maxLength": 32,
+       "minLength": 0,
+       "type": "string"
+      },
+      "maxItems": 5,
+      "minItems": 0,
+      "type": "array"
+     },
+     "SpaceStorageSettings": {
+      "$ref": "#/components/schemas/DefaultSpaceStorageSettings"
+     }
+    },
+    "type": "object"
+   },
+   "DefaultSpaceStorageSettings": {
+    "additionalProperties": false,
+    "properties": {
+     "DefaultEbsStorageSettings": {
+      "$ref": "#/components/schemas/DefaultEbsStorageSettings"
+     }
+    },
+    "type": "object"
+   },
    "DeleteCodeRepositoryInput": {
     "additionalProperties": false,
     "properties": {
@@ -315,6 +908,23 @@
     },
     "required": [
      "CodeRepositoryName"
+    ],
+    "type": "object"
+   },
+   "DeleteDomainRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "DomainId": {
+      "maxLength": 63,
+      "minLength": 0,
+      "type": "string"
+     },
+     "RetentionPolicy": {
+      "$ref": "#/components/schemas/RetentionPolicy"
+     }
+    },
+    "required": [
+     "DomainId"
     ],
     "type": "object"
    },
@@ -392,6 +1002,20 @@
     },
     "required": [
      "NotebookInstanceLifecycleConfigName"
+    ],
+    "type": "object"
+   },
+   "DeleteProjectInput": {
+    "additionalProperties": false,
+    "properties": {
+     "ProjectName": {
+      "maxLength": 32,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ProjectName"
     ],
     "type": "object"
    },
@@ -476,6 +1100,157 @@
      "CreationTime",
      "LastModifiedTime"
     ],
+    "type": "object"
+   },
+   "DescribeDomainRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "DomainId": {
+      "maxLength": 63,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "required": [
+     "DomainId"
+    ],
+    "type": "object"
+   },
+   "DescribeDomainResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "AppNetworkAccessType": {
+      "enum": [
+       "PublicInternetOnly",
+       "VpcOnly"
+      ],
+      "type": "string"
+     },
+     "AppSecurityGroupManagement": {
+      "enum": [
+       "Service",
+       "Customer"
+      ],
+      "type": "string"
+     },
+     "AuthMode": {
+      "enum": [
+       "SSO",
+       "IAM"
+      ],
+      "type": "string"
+     },
+     "CreationTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "DefaultSpaceSettings": {
+      "$ref": "#/components/schemas/DefaultSpaceSettings"
+     },
+     "DefaultUserSettings": {
+      "$ref": "#/components/schemas/UserSettings"
+     },
+     "DomainArn": {
+      "maxLength": 256,
+      "minLength": 0,
+      "type": "string"
+     },
+     "DomainId": {
+      "maxLength": 63,
+      "minLength": 0,
+      "type": "string"
+     },
+     "DomainName": {
+      "maxLength": 63,
+      "minLength": 0,
+      "type": "string"
+     },
+     "DomainSettings": {
+      "$ref": "#/components/schemas/DomainSettings"
+     },
+     "FailureReason": {
+      "maxLength": 1024,
+      "minLength": 0,
+      "type": "string"
+     },
+     "HomeEfsFileSystemId": {
+      "maxLength": 32,
+      "minLength": 0,
+      "type": "string"
+     },
+     "HomeEfsFileSystemKmsKeyId": {
+      "maxLength": 2048,
+      "minLength": 0,
+      "type": "string"
+     },
+     "KmsKeyId": {
+      "maxLength": 2048,
+      "minLength": 0,
+      "type": "string"
+     },
+     "LastModifiedTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "SecurityGroupIdForDomainBoundary": {
+      "maxLength": 32,
+      "minLength": 0,
+      "type": "string"
+     },
+     "SingleSignOnApplicationArn": {
+      "type": "string"
+     },
+     "SingleSignOnManagedApplicationInstanceId": {
+      "maxLength": 256,
+      "minLength": 0,
+      "type": "string"
+     },
+     "Status": {
+      "enum": [
+       "Deleting",
+       "Failed",
+       "InService",
+       "Pending",
+       "Updating",
+       "Update_Failed",
+       "Delete_Failed"
+      ],
+      "type": "string"
+     },
+     "SubnetIds": {
+      "items": {
+       "maxLength": 32,
+       "minLength": 0,
+       "type": "string"
+      },
+      "maxItems": 16,
+      "minItems": 1,
+      "type": "array"
+     },
+     "TagPropagation": {
+      "enum": [
+       "ENABLED",
+       "DISABLED"
+      ],
+      "type": "string"
+     },
+     "Url": {
+      "maxLength": 1024,
+      "minLength": 0,
+      "type": "string"
+     },
+     "VpcId": {
+      "maxLength": 32,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
     "type": "object"
    },
    "DescribeExperimentRequest": {
@@ -730,6 +1505,350 @@
     },
     "type": "object"
    },
+   "DescribeProjectInput": {
+    "additionalProperties": false,
+    "properties": {
+     "ProjectName": {
+      "maxLength": 32,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ProjectName"
+    ],
+    "type": "object"
+   },
+   "DescribeProjectOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "CreatedBy": {
+      "$ref": "#/components/schemas/UserContext"
+     },
+     "CreationTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "LastModifiedBy": {
+      "$ref": "#/components/schemas/UserContext"
+     },
+     "LastModifiedTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "ProjectArn": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ProjectDescription": {
+      "maxLength": 1024,
+      "minLength": 0,
+      "type": "string"
+     },
+     "ProjectId": {
+      "maxLength": 20,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ProjectName": {
+      "maxLength": 32,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ProjectStatus": {
+      "enum": [
+       "Pending",
+       "CreateInProgress",
+       "CreateCompleted",
+       "CreateFailed",
+       "DeleteInProgress",
+       "DeleteFailed",
+       "DeleteCompleted",
+       "UpdateInProgress",
+       "UpdateCompleted",
+       "UpdateFailed"
+      ],
+      "type": "string"
+     },
+     "ServiceCatalogProvisionedProductDetails": {
+      "$ref": "#/components/schemas/ServiceCatalogProvisionedProductDetails"
+     },
+     "ServiceCatalogProvisioningDetails": {
+      "$ref": "#/components/schemas/ServiceCatalogProvisioningDetails"
+     },
+     "TemplateProviderDetails": {
+      "items": {
+       "$ref": "#/components/schemas/TemplateProviderDetail"
+      },
+      "maxItems": 1,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "required": [
+     "ProjectArn",
+     "ProjectName",
+     "ProjectId",
+     "ProjectStatus",
+     "CreationTime"
+    ],
+    "type": "object"
+   },
+   "DirectDeploySettings": {
+    "additionalProperties": false,
+    "properties": {
+     "Status": {
+      "enum": [
+       "ENABLED",
+       "DISABLED"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "DockerSettings": {
+    "additionalProperties": false,
+    "properties": {
+     "EnableDockerAccess": {
+      "enum": [
+       "ENABLED",
+       "DISABLED"
+      ],
+      "type": "string"
+     },
+     "RootlessDocker": {
+      "enum": [
+       "ENABLED",
+       "DISABLED"
+      ],
+      "type": "string"
+     },
+     "VpcOnlyTrustedAccounts": {
+      "items": {
+       "maxLength": 12,
+       "minLength": 12,
+       "type": "string"
+      },
+      "maxItems": 20,
+      "minItems": 0,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "DomainDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "CreationTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "DomainArn": {
+      "maxLength": 256,
+      "minLength": 0,
+      "type": "string"
+     },
+     "DomainId": {
+      "maxLength": 63,
+      "minLength": 0,
+      "type": "string"
+     },
+     "DomainName": {
+      "maxLength": 63,
+      "minLength": 0,
+      "type": "string"
+     },
+     "LastModifiedTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "Status": {
+      "enum": [
+       "Deleting",
+       "Failed",
+       "InService",
+       "Pending",
+       "Updating",
+       "Update_Failed",
+       "Delete_Failed"
+      ],
+      "type": "string"
+     },
+     "Url": {
+      "maxLength": 1024,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "DomainSettings": {
+    "additionalProperties": false,
+    "properties": {
+     "AmazonQSettings": {
+      "$ref": "#/components/schemas/AmazonQSettings"
+     },
+     "DockerSettings": {
+      "$ref": "#/components/schemas/DockerSettings"
+     },
+     "ExecutionRoleIdentityConfig": {
+      "enum": [
+       "USER_PROFILE_NAME",
+       "DISABLED"
+      ],
+      "type": "string"
+     },
+     "IpAddressType": {
+      "enum": [
+       "ipv4",
+       "dualstack"
+      ],
+      "type": "string"
+     },
+     "RStudioServerProDomainSettings": {
+      "$ref": "#/components/schemas/RStudioServerProDomainSettings"
+     },
+     "SecurityGroupIds": {
+      "items": {
+       "maxLength": 32,
+       "minLength": 0,
+       "type": "string"
+      },
+      "maxItems": 3,
+      "minItems": 0,
+      "type": "array"
+     },
+     "TrustedIdentityPropagationSettings": {
+      "$ref": "#/components/schemas/TrustedIdentityPropagationSettings"
+     },
+     "UnifiedStudioSettings": {
+      "$ref": "#/components/schemas/UnifiedStudioSettings"
+     }
+    },
+    "type": "object"
+   },
+   "DomainSettingsForUpdate": {
+    "additionalProperties": false,
+    "properties": {
+     "AmazonQSettings": {
+      "$ref": "#/components/schemas/AmazonQSettings"
+     },
+     "DockerSettings": {
+      "$ref": "#/components/schemas/DockerSettings"
+     },
+     "ExecutionRoleIdentityConfig": {
+      "enum": [
+       "USER_PROFILE_NAME",
+       "DISABLED"
+      ],
+      "type": "string"
+     },
+     "IpAddressType": {
+      "enum": [
+       "ipv4",
+       "dualstack"
+      ],
+      "type": "string"
+     },
+     "RStudioServerProDomainSettingsForUpdate": {
+      "$ref": "#/components/schemas/RStudioServerProDomainSettingsForUpdate"
+     },
+     "SecurityGroupIds": {
+      "items": {
+       "maxLength": 32,
+       "minLength": 0,
+       "type": "string"
+      },
+      "maxItems": 3,
+      "minItems": 0,
+      "type": "array"
+     },
+     "TrustedIdentityPropagationSettings": {
+      "$ref": "#/components/schemas/TrustedIdentityPropagationSettings"
+     },
+     "UnifiedStudioSettings": {
+      "$ref": "#/components/schemas/UnifiedStudioSettings"
+     }
+    },
+    "type": "object"
+   },
+   "EFSFileSystemConfig": {
+    "additionalProperties": false,
+    "properties": {
+     "FileSystemId": {
+      "maxLength": 21,
+      "minLength": 11,
+      "type": "string"
+     },
+     "FileSystemPath": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "FileSystemId"
+    ],
+    "type": "object"
+   },
+   "EmrServerlessSettings": {
+    "additionalProperties": false,
+    "properties": {
+     "ExecutionRoleArn": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     },
+     "Status": {
+      "enum": [
+       "ENABLED",
+       "DISABLED"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "EmrSettings": {
+    "additionalProperties": false,
+    "properties": {
+     "AssumableRoleArns": {
+      "items": {
+       "maxLength": 2048,
+       "minLength": 20,
+       "type": "string"
+      },
+      "maxItems": 5,
+      "minItems": 0,
+      "type": "array"
+     },
+     "ExecutionRoleArns": {
+      "items": {
+       "maxLength": 2048,
+       "minLength": 20,
+       "type": "string"
+      },
+      "maxItems": 5,
+      "minItems": 0,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
    "ExperimentSource": {
     "additionalProperties": false,
     "properties": {
@@ -785,6 +1904,25 @@
       ]
      }
     },
+    "type": "object"
+   },
+   "FSxLustreFileSystemConfig": {
+    "additionalProperties": false,
+    "properties": {
+     "FileSystemId": {
+      "maxLength": 21,
+      "minLength": 11,
+      "type": "string"
+     },
+     "FileSystemPath": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "FileSystemId"
+    ],
     "type": "object"
    },
    "FlowDefinitionOutputConfig": {
@@ -849,6 +1987,17 @@
     ],
     "type": "object"
    },
+   "GenerativeAiSettings": {
+    "additionalProperties": false,
+    "properties": {
+     "AmazonBedrockRoleArn": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "GitConfig": {
     "additionalProperties": false,
     "properties": {
@@ -871,6 +2020,28 @@
     "required": [
      "RepositoryUrl"
     ],
+    "type": "object"
+   },
+   "HiddenSageMakerImage": {
+    "additionalProperties": false,
+    "properties": {
+     "SageMakerImageName": {
+      "enum": [
+       "sagemaker_distribution"
+      ],
+      "type": "string"
+     },
+     "VersionAliases": {
+      "items": {
+       "maxLength": 128,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 20,
+      "minItems": 0,
+      "type": "array"
+     }
+    },
     "type": "object"
    },
    "HumanLoopActivationConditionsConfig": {
@@ -1017,6 +2188,166 @@
     },
     "type": "object"
    },
+   "IdentityProviderOAuthSetting": {
+    "additionalProperties": false,
+    "properties": {
+     "DataSourceName": {
+      "enum": [
+       "SalesforceGenie",
+       "Snowflake"
+      ],
+      "type": "string"
+     },
+     "SecretArn": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Status": {
+      "enum": [
+       "ENABLED",
+       "DISABLED"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "IdleSettings": {
+    "additionalProperties": false,
+    "properties": {
+     "IdleTimeoutInMinutes": {
+      "maximum": 525600,
+      "minimum": 60,
+      "type": "integer"
+     },
+     "LifecycleManagement": {
+      "enum": [
+       "ENABLED",
+       "DISABLED"
+      ],
+      "type": "string"
+     },
+     "MaxIdleTimeoutInMinutes": {
+      "maximum": 525600,
+      "minimum": 60,
+      "type": "integer"
+     },
+     "MinIdleTimeoutInMinutes": {
+      "maximum": 525600,
+      "minimum": 60,
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "JupyterLabAppSettings": {
+    "additionalProperties": false,
+    "properties": {
+     "AppLifecycleManagement": {
+      "$ref": "#/components/schemas/AppLifecycleManagement"
+     },
+     "BuiltInLifecycleConfigArn": {
+      "maxLength": 256,
+      "minLength": 0,
+      "type": "string"
+     },
+     "CodeRepositories": {
+      "items": {
+       "$ref": "#/components/schemas/CodeRepository"
+      },
+      "maxItems": 10,
+      "minItems": 0,
+      "type": "array"
+     },
+     "CustomImages": {
+      "items": {
+       "$ref": "#/components/schemas/CustomImage"
+      },
+      "maxItems": 200,
+      "minItems": 0,
+      "type": "array"
+     },
+     "DefaultResourceSpec": {
+      "$ref": "#/components/schemas/ResourceSpec"
+     },
+     "EmrSettings": {
+      "$ref": "#/components/schemas/EmrSettings"
+     },
+     "LifecycleConfigArns": {
+      "items": {
+       "maxLength": 256,
+       "minLength": 0,
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "JupyterServerAppSettings": {
+    "additionalProperties": false,
+    "properties": {
+     "CodeRepositories": {
+      "items": {
+       "$ref": "#/components/schemas/CodeRepository"
+      },
+      "maxItems": 10,
+      "minItems": 0,
+      "type": "array"
+     },
+     "DefaultResourceSpec": {
+      "$ref": "#/components/schemas/ResourceSpec"
+     },
+     "LifecycleConfigArns": {
+      "items": {
+       "maxLength": 256,
+       "minLength": 0,
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "KendraSettings": {
+    "additionalProperties": false,
+    "properties": {
+     "Status": {
+      "enum": [
+       "ENABLED",
+       "DISABLED"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "KernelGatewayAppSettings": {
+    "additionalProperties": false,
+    "properties": {
+     "CustomImages": {
+      "items": {
+       "$ref": "#/components/schemas/CustomImage"
+      },
+      "maxItems": 200,
+      "minItems": 0,
+      "type": "array"
+     },
+     "DefaultResourceSpec": {
+      "$ref": "#/components/schemas/ResourceSpec"
+     },
+     "LifecycleConfigArns": {
+      "items": {
+       "maxLength": 256,
+       "minLength": 0,
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
    "ListCodeRepositoriesInput": {
     "additionalProperties": false,
     "properties": {
@@ -1099,6 +2430,39 @@
     "required": [
      "CodeRepositorySummaryList"
     ],
+    "type": "object"
+   },
+   "ListDomainsRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "MaxResults": {
+      "maximum": 100,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "NextToken": {
+      "maxLength": 8192,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListDomainsResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "Domains": {
+      "items": {
+       "$ref": "#/components/schemas/DomainDetails"
+      },
+      "type": "array"
+     },
+     "NextToken": {
+      "maxLength": 8192,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
     "type": "object"
    },
    "ListExperimentsRequest": {
@@ -1357,6 +2721,75 @@
     },
     "type": "object"
    },
+   "ListProjectsInput": {
+    "additionalProperties": false,
+    "properties": {
+     "CreationTimeAfter": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "CreationTimeBefore": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "MaxResults": {
+      "maximum": 100,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "NameContains": {
+      "maxLength": 32,
+      "minLength": 1,
+      "type": "string"
+     },
+     "NextToken": {
+      "maxLength": 8192,
+      "minLength": 0,
+      "type": "string"
+     },
+     "SortBy": {
+      "enum": [
+       "Name",
+       "CreationTime"
+      ],
+      "type": "string"
+     },
+     "SortOrder": {
+      "enum": [
+       "Ascending",
+       "Descending"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListProjectsOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "NextToken": {
+      "maxLength": 8192,
+      "minLength": 0,
+      "type": "string"
+     },
+     "ProjectSummaryList": {
+      "items": {
+       "$ref": "#/components/schemas/ProjectSummary"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "ProjectSummaryList"
+    ],
+    "type": "object"
+   },
    "ListTagsInput": {
     "additionalProperties": false,
     "properties": {
@@ -1395,6 +2828,24 @@
       "maxItems": 50,
       "minItems": 0,
       "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "ModelRegisterSettings": {
+    "additionalProperties": false,
+    "properties": {
+     "CrossAccountModelRegisterRoleArn": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     },
+     "Status": {
+      "enum": [
+       "ENABLED",
+       "DISABLED"
+      ],
+      "type": "string"
      }
     },
     "type": "object"
@@ -1444,11 +2895,705 @@
     },
     "type": "object"
    },
+   "ProjectSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "CreationTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "ProjectArn": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ProjectDescription": {
+      "maxLength": 1024,
+      "minLength": 0,
+      "type": "string"
+     },
+     "ProjectId": {
+      "maxLength": 20,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ProjectName": {
+      "maxLength": 32,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ProjectStatus": {
+      "enum": [
+       "Pending",
+       "CreateInProgress",
+       "CreateCompleted",
+       "CreateFailed",
+       "DeleteInProgress",
+       "DeleteFailed",
+       "DeleteCompleted",
+       "UpdateInProgress",
+       "UpdateCompleted",
+       "UpdateFailed"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "ProjectName",
+     "ProjectArn",
+     "ProjectId",
+     "CreationTime",
+     "ProjectStatus"
+    ],
+    "type": "object"
+   },
+   "ProvisioningParameter": {
+    "additionalProperties": false,
+    "properties": {
+     "Key": {
+      "maxLength": 1000,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Value": {
+      "maxLength": 4096,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "PublicWorkforceTaskPrice": {
     "additionalProperties": false,
     "properties": {
      "AmountInUsd": {
       "$ref": "#/components/schemas/USD"
+     }
+    },
+    "type": "object"
+   },
+   "RSessionAppSettings": {
+    "additionalProperties": false,
+    "properties": {
+     "CustomImages": {
+      "items": {
+       "$ref": "#/components/schemas/CustomImage"
+      },
+      "maxItems": 200,
+      "minItems": 0,
+      "type": "array"
+     },
+     "DefaultResourceSpec": {
+      "$ref": "#/components/schemas/ResourceSpec"
+     }
+    },
+    "type": "object"
+   },
+   "RStudioServerProAppSettings": {
+    "additionalProperties": false,
+    "properties": {
+     "AccessStatus": {
+      "enum": [
+       "ENABLED",
+       "DISABLED"
+      ],
+      "type": "string"
+     },
+     "UserGroup": {
+      "enum": [
+       "R_STUDIO_ADMIN",
+       "R_STUDIO_USER"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "RStudioServerProDomainSettings": {
+    "additionalProperties": false,
+    "properties": {
+     "DefaultResourceSpec": {
+      "$ref": "#/components/schemas/ResourceSpec"
+     },
+     "DomainExecutionRoleArn": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     },
+     "RStudioConnectUrl": {
+      "type": "string"
+     },
+     "RStudioPackageManagerUrl": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "DomainExecutionRoleArn"
+    ],
+    "type": "object"
+   },
+   "RStudioServerProDomainSettingsForUpdate": {
+    "additionalProperties": false,
+    "properties": {
+     "DefaultResourceSpec": {
+      "$ref": "#/components/schemas/ResourceSpec"
+     },
+     "DomainExecutionRoleArn": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     },
+     "RStudioConnectUrl": {
+      "type": "string"
+     },
+     "RStudioPackageManagerUrl": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "DomainExecutionRoleArn"
+    ],
+    "type": "object"
+   },
+   "ResourceSpec": {
+    "additionalProperties": false,
+    "properties": {
+     "InstanceType": {
+      "enum": [
+       "system",
+       "ml.t3.micro",
+       "ml.t3.small",
+       "ml.t3.medium",
+       "ml.t3.large",
+       "ml.t3.xlarge",
+       "ml.t3.2xlarge",
+       "ml.m5.large",
+       "ml.m5.xlarge",
+       "ml.m5.2xlarge",
+       "ml.m5.4xlarge",
+       "ml.m5.8xlarge",
+       "ml.m5.12xlarge",
+       "ml.m5.16xlarge",
+       "ml.m5.24xlarge",
+       "ml.m5d.large",
+       "ml.m5d.xlarge",
+       "ml.m5d.2xlarge",
+       "ml.m5d.4xlarge",
+       "ml.m5d.8xlarge",
+       "ml.m5d.12xlarge",
+       "ml.m5d.16xlarge",
+       "ml.m5d.24xlarge",
+       "ml.c5.large",
+       "ml.c5.xlarge",
+       "ml.c5.2xlarge",
+       "ml.c5.4xlarge",
+       "ml.c5.9xlarge",
+       "ml.c5.12xlarge",
+       "ml.c5.18xlarge",
+       "ml.c5.24xlarge",
+       "ml.p3.2xlarge",
+       "ml.p3.8xlarge",
+       "ml.p3.16xlarge",
+       "ml.p3dn.24xlarge",
+       "ml.g4dn.xlarge",
+       "ml.g4dn.2xlarge",
+       "ml.g4dn.4xlarge",
+       "ml.g4dn.8xlarge",
+       "ml.g4dn.12xlarge",
+       "ml.g4dn.16xlarge",
+       "ml.r5.large",
+       "ml.r5.xlarge",
+       "ml.r5.2xlarge",
+       "ml.r5.4xlarge",
+       "ml.r5.8xlarge",
+       "ml.r5.12xlarge",
+       "ml.r5.16xlarge",
+       "ml.r5.24xlarge",
+       "ml.g5.xlarge",
+       "ml.g5.2xlarge",
+       "ml.g5.4xlarge",
+       "ml.g5.8xlarge",
+       "ml.g5.16xlarge",
+       "ml.g5.12xlarge",
+       "ml.g5.24xlarge",
+       "ml.g5.48xlarge",
+       "ml.g6.xlarge",
+       "ml.g6.2xlarge",
+       "ml.g6.4xlarge",
+       "ml.g6.8xlarge",
+       "ml.g6.12xlarge",
+       "ml.g6.16xlarge",
+       "ml.g6.24xlarge",
+       "ml.g6.48xlarge",
+       "ml.g6e.xlarge",
+       "ml.g6e.2xlarge",
+       "ml.g6e.4xlarge",
+       "ml.g6e.8xlarge",
+       "ml.g6e.12xlarge",
+       "ml.g6e.16xlarge",
+       "ml.g6e.24xlarge",
+       "ml.g6e.48xlarge",
+       "ml.geospatial.interactive",
+       "ml.p4d.24xlarge",
+       "ml.p4de.24xlarge",
+       "ml.trn1.2xlarge",
+       "ml.trn1.32xlarge",
+       "ml.trn1n.32xlarge",
+       "ml.p5.48xlarge",
+       "ml.p5en.48xlarge",
+       "ml.p6-b200.48xlarge",
+       "ml.m6i.large",
+       "ml.m6i.xlarge",
+       "ml.m6i.2xlarge",
+       "ml.m6i.4xlarge",
+       "ml.m6i.8xlarge",
+       "ml.m6i.12xlarge",
+       "ml.m6i.16xlarge",
+       "ml.m6i.24xlarge",
+       "ml.m6i.32xlarge",
+       "ml.m7i.large",
+       "ml.m7i.xlarge",
+       "ml.m7i.2xlarge",
+       "ml.m7i.4xlarge",
+       "ml.m7i.8xlarge",
+       "ml.m7i.12xlarge",
+       "ml.m7i.16xlarge",
+       "ml.m7i.24xlarge",
+       "ml.m7i.48xlarge",
+       "ml.c6i.large",
+       "ml.c6i.xlarge",
+       "ml.c6i.2xlarge",
+       "ml.c6i.4xlarge",
+       "ml.c6i.8xlarge",
+       "ml.c6i.12xlarge",
+       "ml.c6i.16xlarge",
+       "ml.c6i.24xlarge",
+       "ml.c6i.32xlarge",
+       "ml.c7i.large",
+       "ml.c7i.xlarge",
+       "ml.c7i.2xlarge",
+       "ml.c7i.4xlarge",
+       "ml.c7i.8xlarge",
+       "ml.c7i.12xlarge",
+       "ml.c7i.16xlarge",
+       "ml.c7i.24xlarge",
+       "ml.c7i.48xlarge",
+       "ml.r6i.large",
+       "ml.r6i.xlarge",
+       "ml.r6i.2xlarge",
+       "ml.r6i.4xlarge",
+       "ml.r6i.8xlarge",
+       "ml.r6i.12xlarge",
+       "ml.r6i.16xlarge",
+       "ml.r6i.24xlarge",
+       "ml.r6i.32xlarge",
+       "ml.r7i.large",
+       "ml.r7i.xlarge",
+       "ml.r7i.2xlarge",
+       "ml.r7i.4xlarge",
+       "ml.r7i.8xlarge",
+       "ml.r7i.12xlarge",
+       "ml.r7i.16xlarge",
+       "ml.r7i.24xlarge",
+       "ml.r7i.48xlarge",
+       "ml.m6id.large",
+       "ml.m6id.xlarge",
+       "ml.m6id.2xlarge",
+       "ml.m6id.4xlarge",
+       "ml.m6id.8xlarge",
+       "ml.m6id.12xlarge",
+       "ml.m6id.16xlarge",
+       "ml.m6id.24xlarge",
+       "ml.m6id.32xlarge",
+       "ml.c6id.large",
+       "ml.c6id.xlarge",
+       "ml.c6id.2xlarge",
+       "ml.c6id.4xlarge",
+       "ml.c6id.8xlarge",
+       "ml.c6id.12xlarge",
+       "ml.c6id.16xlarge",
+       "ml.c6id.24xlarge",
+       "ml.c6id.32xlarge",
+       "ml.r6id.large",
+       "ml.r6id.xlarge",
+       "ml.r6id.2xlarge",
+       "ml.r6id.4xlarge",
+       "ml.r6id.8xlarge",
+       "ml.r6id.12xlarge",
+       "ml.r6id.16xlarge",
+       "ml.r6id.24xlarge",
+       "ml.r6id.32xlarge"
+      ],
+      "type": "string"
+     },
+     "LifecycleConfigArn": {
+      "maxLength": 256,
+      "minLength": 0,
+      "type": "string"
+     },
+     "SageMakerImageArn": {
+      "maxLength": 256,
+      "minLength": 0,
+      "type": "string"
+     },
+     "SageMakerImageVersionAlias": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "SageMakerImageVersionArn": {
+      "maxLength": 256,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "RetentionPolicy": {
+    "additionalProperties": false,
+    "properties": {
+     "HomeEfsFileSystem": {
+      "enum": [
+       "Retain",
+       "Delete"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "S3FileSystemConfig": {
+    "additionalProperties": false,
+    "properties": {
+     "MountPath": {
+      "maxLength": 1024,
+      "minLength": 0,
+      "type": "string"
+     },
+     "S3Uri": {
+      "maxLength": 1024,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "required": [
+     "S3Uri"
+    ],
+    "type": "object"
+   },
+   "ServiceCatalogProvisionedProductDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "ProvisionedProductId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ProvisionedProductStatusMessage": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ServiceCatalogProvisioningDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "PathId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ProductId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ProvisioningArtifactId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ProvisioningParameters": {
+      "items": {
+       "$ref": "#/components/schemas/ProvisioningParameter"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "ProductId"
+    ],
+    "type": "object"
+   },
+   "ServiceCatalogProvisioningUpdateDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "ProvisioningArtifactId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ProvisioningParameters": {
+      "items": {
+       "$ref": "#/components/schemas/ProvisioningParameter"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "SharingSettings": {
+    "additionalProperties": false,
+    "properties": {
+     "NotebookOutputOption": {
+      "enum": [
+       "Allowed",
+       "Disabled"
+      ],
+      "type": "string"
+     },
+     "S3KmsKeyId": {
+      "maxLength": 2048,
+      "minLength": 0,
+      "type": "string"
+     },
+     "S3OutputPath": {
+      "maxLength": 1024,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "StudioWebPortalSettings": {
+    "additionalProperties": false,
+    "properties": {
+     "HiddenAppTypes": {
+      "items": {
+       "enum": [
+        "JupyterServer",
+        "KernelGateway",
+        "DetailedProfiler",
+        "TensorBoard",
+        "CodeEditor",
+        "JupyterLab",
+        "RStudioServerPro",
+        "RSessionGateway",
+        "Canvas"
+       ],
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "HiddenInstanceTypes": {
+      "items": {
+       "enum": [
+        "system",
+        "ml.t3.micro",
+        "ml.t3.small",
+        "ml.t3.medium",
+        "ml.t3.large",
+        "ml.t3.xlarge",
+        "ml.t3.2xlarge",
+        "ml.m5.large",
+        "ml.m5.xlarge",
+        "ml.m5.2xlarge",
+        "ml.m5.4xlarge",
+        "ml.m5.8xlarge",
+        "ml.m5.12xlarge",
+        "ml.m5.16xlarge",
+        "ml.m5.24xlarge",
+        "ml.m5d.large",
+        "ml.m5d.xlarge",
+        "ml.m5d.2xlarge",
+        "ml.m5d.4xlarge",
+        "ml.m5d.8xlarge",
+        "ml.m5d.12xlarge",
+        "ml.m5d.16xlarge",
+        "ml.m5d.24xlarge",
+        "ml.c5.large",
+        "ml.c5.xlarge",
+        "ml.c5.2xlarge",
+        "ml.c5.4xlarge",
+        "ml.c5.9xlarge",
+        "ml.c5.12xlarge",
+        "ml.c5.18xlarge",
+        "ml.c5.24xlarge",
+        "ml.p3.2xlarge",
+        "ml.p3.8xlarge",
+        "ml.p3.16xlarge",
+        "ml.p3dn.24xlarge",
+        "ml.g4dn.xlarge",
+        "ml.g4dn.2xlarge",
+        "ml.g4dn.4xlarge",
+        "ml.g4dn.8xlarge",
+        "ml.g4dn.12xlarge",
+        "ml.g4dn.16xlarge",
+        "ml.r5.large",
+        "ml.r5.xlarge",
+        "ml.r5.2xlarge",
+        "ml.r5.4xlarge",
+        "ml.r5.8xlarge",
+        "ml.r5.12xlarge",
+        "ml.r5.16xlarge",
+        "ml.r5.24xlarge",
+        "ml.g5.xlarge",
+        "ml.g5.2xlarge",
+        "ml.g5.4xlarge",
+        "ml.g5.8xlarge",
+        "ml.g5.16xlarge",
+        "ml.g5.12xlarge",
+        "ml.g5.24xlarge",
+        "ml.g5.48xlarge",
+        "ml.g6.xlarge",
+        "ml.g6.2xlarge",
+        "ml.g6.4xlarge",
+        "ml.g6.8xlarge",
+        "ml.g6.12xlarge",
+        "ml.g6.16xlarge",
+        "ml.g6.24xlarge",
+        "ml.g6.48xlarge",
+        "ml.g6e.xlarge",
+        "ml.g6e.2xlarge",
+        "ml.g6e.4xlarge",
+        "ml.g6e.8xlarge",
+        "ml.g6e.12xlarge",
+        "ml.g6e.16xlarge",
+        "ml.g6e.24xlarge",
+        "ml.g6e.48xlarge",
+        "ml.geospatial.interactive",
+        "ml.p4d.24xlarge",
+        "ml.p4de.24xlarge",
+        "ml.trn1.2xlarge",
+        "ml.trn1.32xlarge",
+        "ml.trn1n.32xlarge",
+        "ml.p5.48xlarge",
+        "ml.p5en.48xlarge",
+        "ml.p6-b200.48xlarge",
+        "ml.m6i.large",
+        "ml.m6i.xlarge",
+        "ml.m6i.2xlarge",
+        "ml.m6i.4xlarge",
+        "ml.m6i.8xlarge",
+        "ml.m6i.12xlarge",
+        "ml.m6i.16xlarge",
+        "ml.m6i.24xlarge",
+        "ml.m6i.32xlarge",
+        "ml.m7i.large",
+        "ml.m7i.xlarge",
+        "ml.m7i.2xlarge",
+        "ml.m7i.4xlarge",
+        "ml.m7i.8xlarge",
+        "ml.m7i.12xlarge",
+        "ml.m7i.16xlarge",
+        "ml.m7i.24xlarge",
+        "ml.m7i.48xlarge",
+        "ml.c6i.large",
+        "ml.c6i.xlarge",
+        "ml.c6i.2xlarge",
+        "ml.c6i.4xlarge",
+        "ml.c6i.8xlarge",
+        "ml.c6i.12xlarge",
+        "ml.c6i.16xlarge",
+        "ml.c6i.24xlarge",
+        "ml.c6i.32xlarge",
+        "ml.c7i.large",
+        "ml.c7i.xlarge",
+        "ml.c7i.2xlarge",
+        "ml.c7i.4xlarge",
+        "ml.c7i.8xlarge",
+        "ml.c7i.12xlarge",
+        "ml.c7i.16xlarge",
+        "ml.c7i.24xlarge",
+        "ml.c7i.48xlarge",
+        "ml.r6i.large",
+        "ml.r6i.xlarge",
+        "ml.r6i.2xlarge",
+        "ml.r6i.4xlarge",
+        "ml.r6i.8xlarge",
+        "ml.r6i.12xlarge",
+        "ml.r6i.16xlarge",
+        "ml.r6i.24xlarge",
+        "ml.r6i.32xlarge",
+        "ml.r7i.large",
+        "ml.r7i.xlarge",
+        "ml.r7i.2xlarge",
+        "ml.r7i.4xlarge",
+        "ml.r7i.8xlarge",
+        "ml.r7i.12xlarge",
+        "ml.r7i.16xlarge",
+        "ml.r7i.24xlarge",
+        "ml.r7i.48xlarge",
+        "ml.m6id.large",
+        "ml.m6id.xlarge",
+        "ml.m6id.2xlarge",
+        "ml.m6id.4xlarge",
+        "ml.m6id.8xlarge",
+        "ml.m6id.12xlarge",
+        "ml.m6id.16xlarge",
+        "ml.m6id.24xlarge",
+        "ml.m6id.32xlarge",
+        "ml.c6id.large",
+        "ml.c6id.xlarge",
+        "ml.c6id.2xlarge",
+        "ml.c6id.4xlarge",
+        "ml.c6id.8xlarge",
+        "ml.c6id.12xlarge",
+        "ml.c6id.16xlarge",
+        "ml.c6id.24xlarge",
+        "ml.c6id.32xlarge",
+        "ml.r6id.large",
+        "ml.r6id.xlarge",
+        "ml.r6id.2xlarge",
+        "ml.r6id.4xlarge",
+        "ml.r6id.8xlarge",
+        "ml.r6id.12xlarge",
+        "ml.r6id.16xlarge",
+        "ml.r6id.24xlarge",
+        "ml.r6id.32xlarge"
+       ],
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "HiddenMlTools": {
+      "items": {
+       "enum": [
+        "DataWrangler",
+        "FeatureStore",
+        "EmrClusters",
+        "AutoMl",
+        "Experiments",
+        "Training",
+        "ModelEvaluation",
+        "Pipelines",
+        "Models",
+        "JumpStart",
+        "InferenceRecommender",
+        "Endpoints",
+        "Projects",
+        "InferenceOptimization",
+        "PerformanceEvaluation",
+        "LakeraGuard",
+        "Comet",
+        "DeepchecksLLMEvaluation",
+        "Fiddler",
+        "HyperPodClusters"
+       ],
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "HiddenSageMakerImageVersionAliases": {
+      "items": {
+       "$ref": "#/components/schemas/HiddenSageMakerImage"
+      },
+      "maxItems": 5,
+      "minItems": 0,
+      "type": "array"
      }
     },
     "type": "object"
@@ -1470,6 +3615,58 @@
     "required": [
      "Key",
      "Value"
+    ],
+    "type": "object"
+   },
+   "TemplateProviderDetail": {
+    "additionalProperties": false,
+    "properties": {
+     "CfnTemplateProviderDetail": {
+      "$ref": "#/components/schemas/CfnTemplateProviderDetail"
+     }
+    },
+    "type": "object"
+   },
+   "TensorBoardAppSettings": {
+    "additionalProperties": false,
+    "properties": {
+     "DefaultResourceSpec": {
+      "$ref": "#/components/schemas/ResourceSpec"
+     }
+    },
+    "type": "object"
+   },
+   "TimeSeriesForecastingSettings": {
+    "additionalProperties": false,
+    "properties": {
+     "AmazonForecastRoleArn": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     },
+     "Status": {
+      "enum": [
+       "ENABLED",
+       "DISABLED"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "TrustedIdentityPropagationSettings": {
+    "additionalProperties": false,
+    "properties": {
+     "Status": {
+      "enum": [
+       "ENABLED",
+       "DISABLED"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "Status"
     ],
     "type": "object"
    },
@@ -1519,6 +3716,116 @@
      "Url": {
       "maxLength": 2048,
       "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "UnifiedStudioSettings": {
+    "additionalProperties": false,
+    "properties": {
+     "DomainAccountId": {
+      "maxLength": 12,
+      "minLength": 12,
+      "type": "string"
+     },
+     "DomainId": {
+      "type": "string"
+     },
+     "DomainRegion": {
+      "maxLength": 24,
+      "minLength": 1,
+      "type": "string"
+     },
+     "EnvironmentId": {
+      "type": "string"
+     },
+     "ProjectId": {
+      "type": "string"
+     },
+     "ProjectS3Path": {
+      "maxLength": 1024,
+      "minLength": 0,
+      "type": "string"
+     },
+     "SingleSignOnApplicationArn": {
+      "type": "string"
+     },
+     "StudioWebPortalAccess": {
+      "enum": [
+       "ENABLED",
+       "DISABLED"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "UpdateDomainRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "AppNetworkAccessType": {
+      "enum": [
+       "PublicInternetOnly",
+       "VpcOnly"
+      ],
+      "type": "string"
+     },
+     "AppSecurityGroupManagement": {
+      "enum": [
+       "Service",
+       "Customer"
+      ],
+      "type": "string"
+     },
+     "DefaultSpaceSettings": {
+      "$ref": "#/components/schemas/DefaultSpaceSettings"
+     },
+     "DefaultUserSettings": {
+      "$ref": "#/components/schemas/UserSettings"
+     },
+     "DomainId": {
+      "maxLength": 63,
+      "minLength": 0,
+      "type": "string"
+     },
+     "DomainSettingsForUpdate": {
+      "$ref": "#/components/schemas/DomainSettingsForUpdate"
+     },
+     "SubnetIds": {
+      "items": {
+       "maxLength": 32,
+       "minLength": 0,
+       "type": "string"
+      },
+      "maxItems": 16,
+      "minItems": 1,
+      "type": "array"
+     },
+     "TagPropagation": {
+      "enum": [
+       "ENABLED",
+       "DISABLED"
+      ],
+      "type": "string"
+     },
+     "VpcId": {
+      "maxLength": 32,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "required": [
+     "DomainId"
+    ],
+    "type": "object"
+   },
+   "UpdateDomainResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "DomainArn": {
+      "maxLength": 256,
+      "minLength": 0,
       "type": "string"
      }
     },
@@ -1594,6 +3901,67 @@
     "properties": {},
     "type": "object"
    },
+   "UpdateProjectInput": {
+    "additionalProperties": false,
+    "properties": {
+     "ProjectDescription": {
+      "maxLength": 1024,
+      "minLength": 0,
+      "type": "string"
+     },
+     "ProjectName": {
+      "maxLength": 32,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ServiceCatalogProvisioningUpdateDetails": {
+      "$ref": "#/components/schemas/ServiceCatalogProvisioningUpdateDetails"
+     },
+     "Tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "maxItems": 50,
+      "minItems": 0,
+      "type": "array"
+     },
+     "TemplateProvidersToUpdate": {
+      "items": {
+       "$ref": "#/components/schemas/UpdateTemplateProvider"
+      },
+      "maxItems": 1,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "required": [
+     "ProjectName"
+    ],
+    "type": "object"
+   },
+   "UpdateProjectOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "ProjectArn": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "ProjectArn"
+    ],
+    "type": "object"
+   },
+   "UpdateTemplateProvider": {
+    "additionalProperties": false,
+    "properties": {
+     "CfnTemplateProvider": {
+      "$ref": "#/components/schemas/CfnUpdateTemplateProvider"
+     }
+    },
+    "type": "object"
+   },
    "UserContext": {
     "additionalProperties": false,
     "properties": {
@@ -1611,11 +3979,112 @@
      }
     },
     "type": "object"
+   },
+   "UserSettings": {
+    "additionalProperties": false,
+    "properties": {
+     "AutoMountHomeEFS": {
+      "enum": [
+       "Enabled",
+       "Disabled",
+       "DefaultAsDomain"
+      ],
+      "type": "string"
+     },
+     "CanvasAppSettings": {
+      "$ref": "#/components/schemas/CanvasAppSettings"
+     },
+     "CodeEditorAppSettings": {
+      "$ref": "#/components/schemas/CodeEditorAppSettings"
+     },
+     "CustomFileSystemConfigs": {
+      "items": {
+       "$ref": "#/components/schemas/CustomFileSystemConfig"
+      },
+      "maxItems": 10,
+      "minItems": 0,
+      "type": "array"
+     },
+     "CustomPosixUserConfig": {
+      "$ref": "#/components/schemas/CustomPosixUserConfig"
+     },
+     "DefaultLandingUri": {
+      "maxLength": 1023,
+      "minLength": 0,
+      "type": "string"
+     },
+     "ExecutionRole": {
+      "maxLength": 2048,
+      "minLength": 20,
+      "type": "string"
+     },
+     "JupyterLabAppSettings": {
+      "$ref": "#/components/schemas/JupyterLabAppSettings"
+     },
+     "JupyterServerAppSettings": {
+      "$ref": "#/components/schemas/JupyterServerAppSettings"
+     },
+     "KernelGatewayAppSettings": {
+      "$ref": "#/components/schemas/KernelGatewayAppSettings"
+     },
+     "RSessionAppSettings": {
+      "$ref": "#/components/schemas/RSessionAppSettings"
+     },
+     "RStudioServerProAppSettings": {
+      "$ref": "#/components/schemas/RStudioServerProAppSettings"
+     },
+     "SecurityGroups": {
+      "items": {
+       "maxLength": 32,
+       "minLength": 0,
+       "type": "string"
+      },
+      "maxItems": 5,
+      "minItems": 0,
+      "type": "array"
+     },
+     "SharingSettings": {
+      "$ref": "#/components/schemas/SharingSettings"
+     },
+     "SpaceStorageSettings": {
+      "$ref": "#/components/schemas/DefaultSpaceStorageSettings"
+     },
+     "StudioWebPortal": {
+      "enum": [
+       "ENABLED",
+       "DISABLED"
+      ],
+      "type": "string"
+     },
+     "StudioWebPortalSettings": {
+      "$ref": "#/components/schemas/StudioWebPortalSettings"
+     },
+     "TensorBoardAppSettings": {
+      "$ref": "#/components/schemas/TensorBoardAppSettings"
+     }
+    },
+    "type": "object"
+   },
+   "WorkspaceSettings": {
+    "additionalProperties": false,
+    "properties": {
+     "S3ArtifactPath": {
+      "maxLength": 1024,
+      "minLength": 0,
+      "type": "string"
+     },
+     "S3KmsKeyId": {
+      "maxLength": 2048,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "type": "object"
    }
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official Amazon SageMaker Service API (2017-07-24). Every other official operation returns HTTP 501 UnknownOperationException. Augmented AI worker task templates and human review workflows (flow definitions) are stored Active configuration: no human loop is started, no task reaches a work team, no output is written to Amazon S3, and the referenced work team, task UI, role and KMS key are not checked. A task template returns only its ContentSha256, not a template Url. Experiments, notebook instance lifecycle configurations and Git code repositories are stored metadata: no trial or run is recorded, no notebook instance runs a lifecycle script (OnCreate and OnStart Content must be base64) and no repository is cloned or its secret read. Names must be lowercase so ARNs keep them unchanged. List filters, sorting and name filters are refused, UpdateCodeRepository is not implemented, AddTags returns no Tags member, and missing resources whose operations model no not-found exception return ResourceNotFoundException with HTTP 400. Training, processing, transform, tuning, labeling, inference and every other job, models, endpoints and endpoint configurations, notebook instances, Studio domains and apps, pipelines, feature groups, model registry, work teams and workforces return UnknownOperationException with HTTP 501.",
+  "description": "Bounded simulator subset of the official Amazon SageMaker Service API (2017-07-24). Every other official operation returns HTTP 501 UnknownOperationException. Augmented AI worker task templates and human review workflows (flow definitions) are stored Active configuration: no human loop is started, no task reaches a work team, no output is written to Amazon S3, and the referenced work team, task UI, role and KMS key are not checked. A task template returns only its ContentSha256, not a template Url. Experiments, notebook instance lifecycle configurations and Git code repositories are stored metadata: no trial or run is recorded, no notebook instance runs a lifecycle script (OnCreate and OnStart Content must be base64) and no repository is cloned or its secret read. Names must be lowercase so ARNs keep them unchanged. List filters, sorting and name filters are refused, UpdateCodeRepository is not implemented, AddTags returns no Tags member, and missing resources whose operations model no not-found exception return ResourceNotFoundException with HTTP 400. Projects are stored metadata with ProjectStatus CreateCompleted: no AWS Service Catalog product or template provider is provisioned, so ServiceCatalogProvisioningDetails, ServiceCatalogProvisioningUpdateDetails, TemplateProviders, TemplateProvidersToUpdate and Tags on UpdateProject are refused with ValidationException (tags change through AddTags and DeleteTags), and no ServiceCatalogProvisionedProductDetails, TemplateProviderDetails, CreatedBy or LastModifiedBy is returned. ProjectId is p- and 12 lowercase letters or digits. A duplicate name returns ConflictException, which CreateProject does not model, and a missing project returns ResourceNotFoundException with HTTP 400. At most 500 projects per Region, as the SageMaker endpoints and quotas page lists (not read by the author; taken from review), returns ResourceLimitExceeded beyond it. A project is found by ProjectName only, never by its ID or ARN, and the ARN keeps the name's case (SageMaker's own ARN casing was not verified). Domains hold identity and connection metadata only, with Status InService: DomainName, AuthMode IAM, VpcId, SubnetIds, AppNetworkAccessType, AppSecurityGroupManagement and DefaultUserSettings ExecutionRole and SecurityGroups. The VPC, subnets, security groups, role and ARNs are not checked against Amazon EC2 or IAM, and no Amazon EFS volume, Studio application, user profile, space or Url exists, so none is returned. AuthMode SSO (no IAM Identity Center), DomainSettings, DomainSettingsForUpdate, DefaultSpaceSettings, KmsKeyId, HomeEfsFileSystemKmsKeyId, TagPropagation ENABLED and every other DefaultUserSettings member are refused with ValidationException. UpdateDomain replaces each supplied member, applies at once and does not merge settings; DeleteDomain accepts RetentionPolicy because no file system exists and removes the domain. A domain name need not be unique; DomainId is d- and 12 lowercase letters or digits and is the only way to find a domain; a missing domain returns ResourceNotFound with HTTP 400; at most 10 domains per Region returns ResourceLimitExceeded beyond it (the quotas page also lists 2 in some Regions, which the simulator does not apply). AppNetworkAccessType defaults to PublicInternetOnly and TagPropagation to DISABLED, and AppNetworkAccessType VpcOnly needs VpcId and SubnetIds at creation and after every update. VpcId and SubnetIds are otherwise optional, which is the simulator's choice: the pinned model states that only for PublicInternetOnly domains created from SageMaker Unified Studio, and whether other domains need them is not verified. UpdateDomain may add a VpcId to a domain that has none and never changes an existing one. The pinned UpdateDomain text does not say how DefaultUserSettings merges, so a supplied DefaultUserSettings replaces the stored one and SecurityGroups not sent again are dropped. ListProjects and ListDomains return pages in creation order with the simulator's NextToken; the project list filters (NameContains, CreationTimeAfter, CreationTimeBefore) are refused, and SortBy and SortOrder are accepted only at their defaults (CreationTime, Ascending). The ListDomains default page size is 10, as the pinned model documents; it equals the domain limit, so one page holds every domain the simulator accepts. CreatePresignedDomainUrl, user profiles, spaces, apps, training, processing, transform, tuning, labeling, inference and every other job, models, endpoints and endpoint configurations, notebook instances, pipelines, feature groups, model registry, work teams and workforces return UnknownOperationException with HTTP 501.",
   "title": "Amazon SageMaker (simulator catalog)",
   "version": "2017-07-24"
  },
@@ -1634,29 +4103,39 @@
        "enum": [
         "SageMaker.AddTags",
         "SageMaker.CreateCodeRepository",
+        "SageMaker.CreateDomain",
         "SageMaker.CreateExperiment",
         "SageMaker.CreateFlowDefinition",
         "SageMaker.CreateHumanTaskUi",
         "SageMaker.CreateNotebookInstanceLifecycleConfig",
+        "SageMaker.CreateProject",
         "SageMaker.DeleteCodeRepository",
+        "SageMaker.DeleteDomain",
         "SageMaker.DeleteExperiment",
         "SageMaker.DeleteFlowDefinition",
         "SageMaker.DeleteHumanTaskUi",
         "SageMaker.DeleteNotebookInstanceLifecycleConfig",
+        "SageMaker.DeleteProject",
         "SageMaker.DeleteTags",
         "SageMaker.DescribeCodeRepository",
+        "SageMaker.DescribeDomain",
         "SageMaker.DescribeExperiment",
         "SageMaker.DescribeFlowDefinition",
         "SageMaker.DescribeHumanTaskUi",
         "SageMaker.DescribeNotebookInstanceLifecycleConfig",
+        "SageMaker.DescribeProject",
         "SageMaker.ListCodeRepositories",
+        "SageMaker.ListDomains",
         "SageMaker.ListExperiments",
         "SageMaker.ListFlowDefinitions",
         "SageMaker.ListHumanTaskUis",
         "SageMaker.ListNotebookInstanceLifecycleConfigs",
+        "SageMaker.ListProjects",
         "SageMaker.ListTags",
+        "SageMaker.UpdateDomain",
         "SageMaker.UpdateExperiment",
-        "SageMaker.UpdateNotebookInstanceLifecycleConfig"
+        "SageMaker.UpdateNotebookInstanceLifecycleConfig",
+        "SageMaker.UpdateProject"
        ],
        "type": "string"
       }
@@ -1672,6 +4151,10 @@
         },
         "CreateCodeRepository": {
          "summary": "X-Amz-Target: SageMaker.CreateCodeRepository",
+         "value": {}
+        },
+        "CreateDomain": {
+         "summary": "X-Amz-Target: SageMaker.CreateDomain",
          "value": {}
         },
         "CreateExperiment": {
@@ -1690,8 +4173,16 @@
          "summary": "X-Amz-Target: SageMaker.CreateNotebookInstanceLifecycleConfig",
          "value": {}
         },
+        "CreateProject": {
+         "summary": "X-Amz-Target: SageMaker.CreateProject",
+         "value": {}
+        },
         "DeleteCodeRepository": {
          "summary": "X-Amz-Target: SageMaker.DeleteCodeRepository",
+         "value": {}
+        },
+        "DeleteDomain": {
+         "summary": "X-Amz-Target: SageMaker.DeleteDomain",
          "value": {}
         },
         "DeleteExperiment": {
@@ -1710,12 +4201,20 @@
          "summary": "X-Amz-Target: SageMaker.DeleteNotebookInstanceLifecycleConfig",
          "value": {}
         },
+        "DeleteProject": {
+         "summary": "X-Amz-Target: SageMaker.DeleteProject",
+         "value": {}
+        },
         "DeleteTags": {
          "summary": "X-Amz-Target: SageMaker.DeleteTags",
          "value": {}
         },
         "DescribeCodeRepository": {
          "summary": "X-Amz-Target: SageMaker.DescribeCodeRepository",
+         "value": {}
+        },
+        "DescribeDomain": {
+         "summary": "X-Amz-Target: SageMaker.DescribeDomain",
          "value": {}
         },
         "DescribeExperiment": {
@@ -1734,8 +4233,16 @@
          "summary": "X-Amz-Target: SageMaker.DescribeNotebookInstanceLifecycleConfig",
          "value": {}
         },
+        "DescribeProject": {
+         "summary": "X-Amz-Target: SageMaker.DescribeProject",
+         "value": {}
+        },
         "ListCodeRepositories": {
          "summary": "X-Amz-Target: SageMaker.ListCodeRepositories",
+         "value": {}
+        },
+        "ListDomains": {
+         "summary": "X-Amz-Target: SageMaker.ListDomains",
          "value": {}
         },
         "ListExperiments": {
@@ -1754,8 +4261,16 @@
          "summary": "X-Amz-Target: SageMaker.ListNotebookInstanceLifecycleConfigs",
          "value": {}
         },
+        "ListProjects": {
+         "summary": "X-Amz-Target: SageMaker.ListProjects",
+         "value": {}
+        },
         "ListTags": {
          "summary": "X-Amz-Target: SageMaker.ListTags",
+         "value": {}
+        },
+        "UpdateDomain": {
+         "summary": "X-Amz-Target: SageMaker.UpdateDomain",
          "value": {}
         },
         "UpdateExperiment": {
@@ -1764,6 +4279,10 @@
         },
         "UpdateNotebookInstanceLifecycleConfig": {
          "summary": "X-Amz-Target: SageMaker.UpdateNotebookInstanceLifecycleConfig",
+         "value": {}
+        },
+        "UpdateProject": {
+         "summary": "X-Amz-Target: SageMaker.UpdateProject",
          "value": {}
         }
        },
@@ -1810,7 +4329,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official Amazon SageMaker Service API (2017-07-24). Every other official operation returns HTTP 501 UnknownOperationException. Augmented AI worker task templates and human review workflows (flow definitions) are stored Active configuration: no human loop is started, no task reaches a work team, no output is written to Amazon S3, and the referenced work team, task UI, role and KMS key are not checked. A task template returns only its ContentSha256, not a template Url. Experiments, notebook instance lifecycle configurations and Git code repositories are stored metadata: no trial or run is recorded, no notebook instance runs a lifecycle script (OnCreate and OnStart Content must be base64) and no repository is cloned or its secret read. Names must be lowercase so ARNs keep them unchanged. List filters, sorting and name filters are refused, UpdateCodeRepository is not implemented, AddTags returns no Tags member, and missing resources whose operations model no not-found exception return ResourceNotFoundException with HTTP 400. Training, processing, transform, tuning, labeling, inference and every other job, models, endpoints and endpoint configurations, notebook instances, Studio domains and apps, pipelines, feature groups, model registry, work teams and workforces return UnknownOperationException with HTTP 501.",
+   "description": "Bounded simulator subset of the official Amazon SageMaker Service API (2017-07-24). Every other official operation returns HTTP 501 UnknownOperationException. Augmented AI worker task templates and human review workflows (flow definitions) are stored Active configuration: no human loop is started, no task reaches a work team, no output is written to Amazon S3, and the referenced work team, task UI, role and KMS key are not checked. A task template returns only its ContentSha256, not a template Url. Experiments, notebook instance lifecycle configurations and Git code repositories are stored metadata: no trial or run is recorded, no notebook instance runs a lifecycle script (OnCreate and OnStart Content must be base64) and no repository is cloned or its secret read. Names must be lowercase so ARNs keep them unchanged. List filters, sorting and name filters are refused, UpdateCodeRepository is not implemented, AddTags returns no Tags member, and missing resources whose operations model no not-found exception return ResourceNotFoundException with HTTP 400. Projects are stored metadata with ProjectStatus CreateCompleted: no AWS Service Catalog product or template provider is provisioned, so ServiceCatalogProvisioningDetails, ServiceCatalogProvisioningUpdateDetails, TemplateProviders, TemplateProvidersToUpdate and Tags on UpdateProject are refused with ValidationException (tags change through AddTags and DeleteTags), and no ServiceCatalogProvisionedProductDetails, TemplateProviderDetails, CreatedBy or LastModifiedBy is returned. ProjectId is p- and 12 lowercase letters or digits. A duplicate name returns ConflictException, which CreateProject does not model, and a missing project returns ResourceNotFoundException with HTTP 400. At most 500 projects per Region, as the SageMaker endpoints and quotas page lists (not read by the author; taken from review), returns ResourceLimitExceeded beyond it. A project is found by ProjectName only, never by its ID or ARN, and the ARN keeps the name's case (SageMaker's own ARN casing was not verified). Domains hold identity and connection metadata only, with Status InService: DomainName, AuthMode IAM, VpcId, SubnetIds, AppNetworkAccessType, AppSecurityGroupManagement and DefaultUserSettings ExecutionRole and SecurityGroups. The VPC, subnets, security groups, role and ARNs are not checked against Amazon EC2 or IAM, and no Amazon EFS volume, Studio application, user profile, space or Url exists, so none is returned. AuthMode SSO (no IAM Identity Center), DomainSettings, DomainSettingsForUpdate, DefaultSpaceSettings, KmsKeyId, HomeEfsFileSystemKmsKeyId, TagPropagation ENABLED and every other DefaultUserSettings member are refused with ValidationException. UpdateDomain replaces each supplied member, applies at once and does not merge settings; DeleteDomain accepts RetentionPolicy because no file system exists and removes the domain. A domain name need not be unique; DomainId is d- and 12 lowercase letters or digits and is the only way to find a domain; a missing domain returns ResourceNotFound with HTTP 400; at most 10 domains per Region returns ResourceLimitExceeded beyond it (the quotas page also lists 2 in some Regions, which the simulator does not apply). AppNetworkAccessType defaults to PublicInternetOnly and TagPropagation to DISABLED, and AppNetworkAccessType VpcOnly needs VpcId and SubnetIds at creation and after every update. VpcId and SubnetIds are otherwise optional, which is the simulator's choice: the pinned model states that only for PublicInternetOnly domains created from SageMaker Unified Studio, and whether other domains need them is not verified. UpdateDomain may add a VpcId to a domain that has none and never changes an existing one. The pinned UpdateDomain text does not say how DefaultUserSettings merges, so a supplied DefaultUserSettings replaces the stored one and SecurityGroups not sent again are dropped. ListProjects and ListDomains return pages in creation order with the simulator's NextToken; the project list filters (NameContains, CreationTimeAfter, CreationTimeBefore) are refused, and SortBy and SortOrder are accepted only at their defaults (CreationTime, Ascending). The ListDomains default page size is 10, as the pinned model documents; it equals the domain limit, so one page holds every domain the simulator accepts. CreatePresignedDomainUrl, user profiles, spaces, apps, training, processing, transform, tuning, labeling, inference and every other job, models, endpoints and endpoint configurations, notebook instances, pipelines, feature groups, model registry, work teams and workforces return UnknownOperationException with HTTP 501.",
    "name": "Amazon SageMaker"
   }
  ],

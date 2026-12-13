@@ -1,36 +1,490 @@
 {
  "client": "pcs",
  "steps": [
-  {"op": "create_cluster", "args": {"clusterName": "fixture-hpc", "scheduler": {"type": "SLURM", "version": "24.11"}, "size": "SMALL", "networking": {"subnetIds": ["subnet-0a1b2c3d"]}, "tags": {"team": "a"}}, "save": {"cluster": "cluster.id", "clusterArn": "cluster.arn"}},
-  {"op": "get_cluster", "args": {"clusterIdentifier": "fixture-hpc"}, "expect": {"cluster.id": "${cluster}", "cluster.status": "CREATING", "cluster.size": "SMALL"}},
-  {"op": "list_clusters", "args": {}, "expect": {"clusters#count": 1, "clusters[0].name": "fixture-hpc"}},
-  {"op": "create_cluster", "args": {"clusterName": "fixture-hpc", "scheduler": {"type": "SLURM", "version": "24.11"}, "size": "SMALL", "networking": {"subnetIds": ["subnet-0a1b2c3d"]}}, "error": "ConflictException", "status": 400},
-  {"op": "create_compute_node_group", "args": {"clusterIdentifier": "${cluster}", "computeNodeGroupName": "fixture-nodes", "subnetIds": ["subnet-0a1b2c3d"], "customLaunchTemplate": {"id": "lt-0123456789abcdef0", "version": "1"}, "iamInstanceProfileArn": "arn:aws:iam::000000000000:instance-profile/pcs-fixture", "scalingConfiguration": {"minInstanceCount": 0, "maxInstanceCount": 4}, "instanceConfigs": [{"instanceType": "c6i.large"}]}, "error": "ConflictException", "status": 400},
-  {"op": "get_compute_node_group", "args": {"clusterIdentifier": "fixture-hpc", "computeNodeGroupIdentifier": "fixture-nodes"}, "error": "ResourceNotFoundException", "status": 400},
-  {"op": "list_compute_node_groups", "args": {"clusterIdentifier": "${cluster}"}, "expect": {"computeNodeGroups#count": 0}},
-  {"op": "update_compute_node_group", "args": {"clusterIdentifier": "${cluster}", "computeNodeGroupIdentifier": "fixture-nodes", "scalingConfiguration": {"minInstanceCount": 1, "maxInstanceCount": 8}}, "error": "ResourceNotFoundException", "status": 400},
-  {"op": "update_compute_node_group", "args": {"clusterIdentifier": "${cluster}", "computeNodeGroupIdentifier": "fixture-nodes", "scalingConfiguration": {"minInstanceCount": 9, "maxInstanceCount": 8}}, "error": "ResourceNotFoundException", "status": 400},
-  {"op": "create_queue", "args": {"clusterIdentifier": "${cluster}", "queueName": "fixture-queue", "computeNodeGroupConfigurations": [{"computeNodeGroupId": "pcs_missing"}]}, "error": "ResourceNotFoundException", "status": 400},
-  {"op": "get_queue", "args": {"clusterIdentifier": "${cluster}", "queueIdentifier": "fixture-queue"}, "error": "ResourceNotFoundException", "status": 400},
-  {"op": "list_queues", "args": {"clusterIdentifier": "${cluster}"}, "expect": {"queues#count": 0}},
-  {"op": "update_queue", "args": {"clusterIdentifier": "${cluster}", "queueIdentifier": "fixture-queue", "computeNodeGroupConfigurations": []}, "error": "ResourceNotFoundException", "status": 400},
-  {"op": "tag_resource", "args": {"resourceArn": "${clusterArn}", "tags": {"k": "v"}}},
-  {"op": "untag_resource", "args": {"resourceArn": "${clusterArn}", "tagKeys": ["k"]}},
-  {"op": "list_tags_for_resource", "args": {"resourceArn": "${clusterArn}"}, "expect": {"tags": {"team": "a"}}},
-  {"op": "get_cluster", "args": {"clusterIdentifier": "pcs_missing"}, "error": "ResourceNotFoundException", "status": 400}
+  {
+   "op": "list_clusters",
+   "args": {},
+   "expect": {
+    "clusters#count": 0
+   }
+  },
+  {
+   "client": "ec2",
+   "op": "create_vpc",
+   "args": {
+    "CidrBlock": "10.50.0.0/16"
+   },
+   "save": {
+    "vpc": "Vpc.VpcId"
+   }
+  },
+  {
+   "client": "ec2",
+   "op": "create_subnet",
+   "args": {
+    "VpcId": "${vpc}",
+    "CidrBlock": "10.50.1.0/24",
+    "AvailabilityZone": "us-east-1a"
+   },
+   "save": {
+    "subnet": "Subnet.SubnetId"
+   }
+  },
+  {
+   "client": "ec2",
+   "op": "create_security_group",
+   "args": {
+    "GroupName": "pcs-fixture-sg",
+    "Description": "pcs",
+    "VpcId": "${vpc}"
+   },
+   "save": {
+    "sg": "GroupId"
+   }
+  },
+  {
+   "client": "iam",
+   "op": "create_role",
+   "args": {
+    "RoleName": "AWSPCS-fixture",
+    "AssumeRolePolicyDocument": "{\"Version\": \"2012-10-17\", \"Statement\": [{\"Effect\": \"Allow\", \"Principal\": {\"Service\": \"ec2.amazonaws.com\"}, \"Action\": \"sts:AssumeRole\"}]}"
+   }
+  },
+  {
+   "client": "iam",
+   "op": "create_instance_profile",
+   "args": {
+    "InstanceProfileName": "pcs-fixture"
+   },
+   "save": {
+    "profile": "InstanceProfile.Arn"
+   }
+  },
+  {
+   "client": "iam",
+   "op": "add_role_to_instance_profile",
+   "args": {
+    "InstanceProfileName": "pcs-fixture",
+    "RoleName": "AWSPCS-fixture"
+   }
+  },
+  {
+   "op": "create_cluster",
+   "args": {
+    "clusterName": "fixture-hpc",
+    "scheduler": {
+     "type": "SLURM",
+     "version": "24.11"
+    },
+    "size": "SMALL",
+    "networking": {
+     "subnetIds": [
+      "subnet-nothere"
+     ]
+    }
+   },
+   "error": "ValidationException",
+   "status": 400
+  },
+  {
+   "op": "create_cluster",
+   "args": {
+    "clusterName": "fixture-hpc",
+    "scheduler": {
+     "type": "SLURM",
+     "version": "99.1"
+    },
+    "size": "SMALL",
+    "networking": {
+     "subnetIds": [
+      "${subnet}"
+     ]
+    }
+   },
+   "error": "ValidationException",
+   "status": 400
+  },
+  {
+   "op": "create_cluster",
+   "args": {
+    "clusterName": "fixture-hpc",
+    "scheduler": {
+     "type": "SLURM",
+     "version": "24.11"
+    },
+    "size": "SMALL",
+    "networking": {
+     "subnetIds": [
+      "${subnet}"
+     ]
+    },
+    "slurmConfiguration": {
+     "accounting": {
+      "mode": "STANDARD"
+     }
+    }
+   },
+   "error": "ValidationException",
+   "status": 400
+  },
+  {
+   "op": "create_cluster",
+   "args": {
+    "clusterName": "fixture-hpc",
+    "scheduler": {
+     "type": "SLURM",
+     "version": "24.11"
+    },
+    "size": "SMALL",
+    "networking": {
+     "subnetIds": [
+      "${subnet}"
+     ],
+     "securityGroupIds": [
+      "${sg}"
+     ]
+    },
+    "slurmConfiguration": {
+     "scaleDownIdleTimeInSeconds": 300,
+     "slurmCustomSettings": [
+      {
+       "parameterName": "Prolog",
+       "parameterValue": "/x"
+      }
+     ]
+    },
+    "tags": {
+     "team": "a"
+    }
+   },
+   "save": {
+    "cluster": "cluster.id",
+    "clusterArn": "cluster.arn"
+   },
+   "expect": {
+    "cluster.status": "CREATING",
+    "cluster.name": "fixture-hpc"
+   }
+  },
+  {
+   "op": "create_cluster",
+   "args": {
+    "clusterName": "fixture-second",
+    "scheduler": {
+     "type": "SLURM",
+     "version": "24.11"
+    },
+    "size": "SMALL",
+    "networking": {
+     "subnetIds": [
+      "${subnet}"
+     ]
+    }
+   },
+   "error": "ServiceQuotaExceededException",
+   "status": 400
+  },
+  {
+   "op": "get_cluster",
+   "args": {
+    "clusterIdentifier": "fixture-hpc"
+   },
+   "until": {
+    "cluster.status": "ACTIVE"
+   },
+   "expect": {
+    "cluster.id": "${cluster}",
+    "cluster.size": "SMALL"
+   }
+  },
+  {
+   "op": "list_clusters",
+   "args": {},
+   "expect": {
+    "clusters#count": 1,
+    "clusters[0].name": "fixture-hpc"
+   }
+  },
+  {
+   "op": "create_compute_node_group",
+   "args": {
+    "clusterIdentifier": "${cluster}",
+    "computeNodeGroupName": "fixture-bad",
+    "subnetIds": [
+     "${subnet}"
+    ],
+    "customLaunchTemplate": {
+     "id": "lt-0123456789abcdef0",
+     "version": "1"
+    },
+    "iamInstanceProfileArn": "${profile}",
+    "scalingConfiguration": {
+     "minInstanceCount": 1,
+     "maxInstanceCount": 4
+    },
+    "instanceConfigs": [
+     {
+      "instanceType": "c6i.large"
+     }
+    ]
+   },
+   "error": "ValidationException",
+   "status": 400
+  },
+  {
+   "op": "create_compute_node_group",
+   "args": {
+    "clusterIdentifier": "${cluster}",
+    "computeNodeGroupName": "fixture-nodes",
+    "subnetIds": [
+     "${subnet}"
+    ],
+    "customLaunchTemplate": {
+     "id": "lt-0123456789abcdef0",
+     "version": "1"
+    },
+    "iamInstanceProfileArn": "${profile}",
+    "scalingConfiguration": {
+     "minInstanceCount": 0,
+     "maxInstanceCount": 4
+    },
+    "instanceConfigs": [
+     {
+      "instanceType": "c6i.large"
+     }
+    ]
+   },
+   "save": {
+    "group": "computeNodeGroup.id"
+   },
+   "expect": {
+    "computeNodeGroup.status": "CREATING"
+   }
+  },
+  {
+   "op": "get_compute_node_group",
+   "args": {
+    "clusterIdentifier": "${cluster}",
+    "computeNodeGroupIdentifier": "fixture-nodes"
+   },
+   "until": {
+    "computeNodeGroup.status": "ACTIVE"
+   }
+  },
+  {
+   "op": "list_compute_node_groups",
+   "args": {
+    "clusterIdentifier": "${cluster}"
+   },
+   "expect": {
+    "computeNodeGroups#count": 1
+   }
+  },
+  {
+   "op": "update_compute_node_group",
+   "args": {
+    "clusterIdentifier": "${cluster}",
+    "computeNodeGroupIdentifier": "fixture-nodes",
+    "scalingConfiguration": {
+     "minInstanceCount": 0,
+     "maxInstanceCount": 8
+    }
+   },
+   "expect": {
+    "computeNodeGroup.scalingConfiguration.maxInstanceCount": 8
+   }
+  },
+  {
+   "op": "create_queue",
+   "args": {
+    "clusterIdentifier": "${cluster}",
+    "queueName": "fixture-queue",
+    "computeNodeGroupConfigurations": [
+     {
+      "computeNodeGroupId": "${group}"
+     }
+    ]
+   },
+   "save": {
+    "queue": "queue.id",
+    "queueArn": "queue.arn"
+   },
+   "expect": {
+    "queue.status": "CREATING"
+   }
+  },
+  {
+   "op": "get_queue",
+   "args": {
+    "clusterIdentifier": "${cluster}",
+    "queueIdentifier": "fixture-queue"
+   },
+   "until": {
+    "queue.status": "ACTIVE"
+   }
+  },
+  {
+   "op": "list_queues",
+   "args": {
+    "clusterIdentifier": "${cluster}"
+   },
+   "expect": {
+    "queues#count": 1
+   }
+  },
+  {
+   "op": "update_queue",
+   "args": {
+    "clusterIdentifier": "${cluster}",
+    "queueIdentifier": "fixture-queue",
+    "slurmConfiguration": {
+     "slurmCustomSettings": [
+      {
+       "parameterName": "PriorityTier",
+       "parameterValue": "1"
+      }
+     ]
+    }
+   },
+   "expect": {
+    "queue.computeNodeGroupConfigurations[0].computeNodeGroupId": "${group}"
+   }
+  },
+  {
+   "op": "update_cluster",
+   "args": {
+    "clusterIdentifier": "${cluster}",
+    "slurmConfiguration": {
+     "scaleDownIdleTimeInSeconds": 60
+    }
+   },
+   "expect": {
+    "cluster.slurmConfiguration.scaleDownIdleTimeInSeconds": 60,
+    "cluster.slurmConfiguration.slurmCustomSettings[0].parameterName": "Prolog"
+   }
+  },
+  {
+   "op": "tag_resource",
+   "args": {
+    "resourceArn": "${clusterArn}",
+    "tags": {
+     "k": "v"
+    }
+   }
+  },
+  {
+   "op": "untag_resource",
+   "args": {
+    "resourceArn": "${clusterArn}",
+    "tagKeys": [
+     "k"
+    ]
+   }
+  },
+  {
+   "op": "list_tags_for_resource",
+   "args": {
+    "resourceArn": "${clusterArn}"
+   },
+   "expect": {
+    "tags": {
+     "team": "a"
+    }
+   }
+  },
+  {
+   "op": "delete_cluster",
+   "args": {
+    "clusterIdentifier": "${cluster}"
+   },
+   "error": "ConflictException",
+   "status": 400
+  },
+  {
+   "op": "register_compute_node_group_instance",
+   "args": {
+    "clusterIdentifier": "${cluster}",
+    "bootstrapId": "x"
+   },
+   "error": "UnknownOperationException",
+   "status": 501
+  },
+  {
+   "op": "get_cluster",
+   "args": {
+    "clusterIdentifier": "pcs_missing"
+   },
+   "error": "ResourceNotFoundException",
+   "status": 400
+  }
  ],
  "isolation": [
-  {"op": "list_clusters", "args": {}, "expect": {"clusters#count": 0}}
+  {
+   "op": "list_clusters",
+   "args": {},
+   "expect": {
+    "clusters#count": 0
+   }
+  }
  ],
  "after_restart": [
-  {"op": "get_cluster", "args": {"clusterIdentifier": "${cluster}"}, "expect": {"cluster.status": "CREATING", "cluster.size": "SMALL"}},
-  {"op": "list_compute_node_groups", "args": {"clusterIdentifier": "${cluster}"}, "expect": {"computeNodeGroups#count": 0}},
-  {"op": "list_queues", "args": {"clusterIdentifier": "${cluster}"}, "expect": {"queues#count": 0}}
+  {
+   "op": "get_cluster",
+   "args": {
+    "clusterIdentifier": "${cluster}"
+   },
+   "expect": {
+    "cluster.status": "ACTIVE",
+    "cluster.slurmConfiguration.scaleDownIdleTimeInSeconds": 60
+   }
+  },
+  {
+   "op": "get_queue",
+   "args": {
+    "clusterIdentifier": "${cluster}",
+    "queueIdentifier": "${queue}"
+   },
+   "expect": {
+    "queue.status": "ACTIVE"
+   }
+  },
+  {
+   "op": "list_compute_node_groups",
+   "args": {
+    "clusterIdentifier": "${cluster}"
+   },
+   "expect": {
+    "computeNodeGroups#count": 1
+   }
+  }
  ],
  "cleanup": [
-  {"op": "delete_queue", "args": {"clusterIdentifier": "${cluster}", "queueIdentifier": "fixture-queue"}, "error": "ResourceNotFoundException", "status": 400},
-  {"op": "delete_compute_node_group", "args": {"clusterIdentifier": "${cluster}", "computeNodeGroupIdentifier": "fixture-nodes"}, "error": "ResourceNotFoundException", "status": 400},
-  {"op": "delete_cluster", "args": {"clusterIdentifier": "${cluster}"}},
-  {"op": "list_clusters", "args": {}, "expect": {"clusters#count": 0}}
+  {
+   "op": "delete_queue",
+   "args": {
+    "clusterIdentifier": "${cluster}",
+    "queueIdentifier": "${queue}"
+   }
+  },
+  {
+   "op": "delete_compute_node_group",
+   "args": {
+    "clusterIdentifier": "${cluster}",
+    "computeNodeGroupIdentifier": "${group}"
+   }
+  },
+  {
+   "op": "delete_cluster",
+   "args": {
+    "clusterIdentifier": "${cluster}"
+   }
+  },
+  {
+   "op": "list_clusters",
+   "args": {},
+   "expect": {
+    "clusters#count": 0
+   }
+  }
  ]
 }

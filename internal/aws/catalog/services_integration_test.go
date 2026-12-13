@@ -87,7 +87,7 @@ func TestEventBridgeBusesRulesArchivesAndConnections(t *testing.T) {
 	if deleted.body["ConnectionState"] != "DELETING" {
 		t.Fatalf("delete %v", deleted.body)
 	}
-	expect(t, h.json1("events", "PutEvents", map[string]any{"Entries": []any{}}), 501, "UnknownOperationException")
+	expect(t, h.json1("events", "StartReplay", map[string]any{"ReplayName": "r"}), 501, "UnknownOperationException")
 }
 
 func TestIntegrationServicesRefuseUnsupportedConfiguration(t *testing.T) {

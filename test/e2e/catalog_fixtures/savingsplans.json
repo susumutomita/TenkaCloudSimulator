@@ -1,0 +1,45 @@
+{
+ "client": "savingsplans",
+ "steps": [
+  {"op": "describe_savings_plans", "args": {}, "expect": {"savingsPlans#count": 0}},
+  {"op": "describe_savings_plans_offerings", "args": {"paymentOptions": ["No Upfront"]}, "expect": {"searchResults#count": 1, "searchResults[0].offeringId": "33333333-3333-4333-8333-333333333333"}},
+  {"op": "describe_savings_plans_offering_rates", "args": {"savingsPlanOfferingIds": ["11111111-1111-4111-8111-111111111111"]}, "expect": {"searchResults#count": 1, "searchResults[0].rate": "0.05", "searchResults[0].savingsPlanOffering.paymentOption": "All Upfront"}},
+  {"op": "create_savings_plan", "args": {"savingsPlanOfferingId": "00000000-0000-4000-8000-000000000000", "commitment": "1"}, "error": "ResourceNotFoundException", "status": 404},
+  {"op": "create_savings_plan", "args": {"savingsPlanOfferingId": "33333333-3333-4333-8333-333333333333", "commitment": "1.5", "clientToken": "fixture-token", "tags": {"team": "fixture"}}, "save": {"plan": "savingsPlanId"}},
+  {"op": "create_savings_plan", "args": {"savingsPlanOfferingId": "33333333-3333-4333-8333-333333333333", "commitment": "1.5", "clientToken": "fixture-token", "tags": {"team": "fixture"}}, "expect": {"savingsPlanId": "${plan}"}},
+  {"op": "describe_savings_plans", "args": {"savingsPlanIds": ["${plan}"]}, "expect": {"savingsPlans#count": 1, "savingsPlans[0].state": "active", "savingsPlans[0].commitment": "1.5", "savingsPlans[0].recurringPaymentAmount": "1.5", "savingsPlans[0].tags.team": "fixture"}, "save": {"arn": "savingsPlans[0].savingsPlanArn"}},
+  {"op": "create_savings_plan", "args": {"savingsPlanOfferingId": "22222222-2222-4222-8222-222222222222", "commitment": "1"}, "error": "ValidationException", "status": 400},
+  {"op": "create_savings_plan", "args": {"savingsPlanOfferingId": "22222222-2222-4222-8222-222222222222", "commitment": "1", "upfrontPaymentAmount": "5000", "purchaseTime": "${queued_start}"}, "save": {"queued": "savingsPlanId"}},
+  {"op": "describe_savings_plans", "args": {"states": ["queued"]}, "expect": {"savingsPlans#count": 1, "savingsPlans[0].savingsPlanId": "${queued}", "savingsPlans[0].upfrontPaymentAmount": "5000.0"}},
+  {"op": "return_savings_plan", "args": {"savingsPlanId": "${queued}"}, "error": "ValidationException", "status": 400},
+  {"op": "delete_queued_savings_plan", "args": {"savingsPlanId": "${queued}"}},
+  {"op": "describe_savings_plans", "args": {"savingsPlanIds": ["${queued}"]}, "expect": {"savingsPlans[0].state": "queued-deleted"}},
+  {"op": "delete_queued_savings_plan", "args": {"savingsPlanId": "${plan}"}, "error": "ValidationException", "status": 400},
+  {"op": "tag_resource", "args": {"resourceArn": "${arn}", "tags": {"phase": "one"}}},
+  {"op": "list_tags_for_resource", "args": {"resourceArn": "${arn}"}, "expect": {"tags.phase": "one", "tags.team": "fixture"}},
+  {"op": "untag_resource", "args": {"resourceArn": "${arn}", "tagKeys": ["phase"]}},
+  {"op": "list_tags_for_resource", "args": {"resourceArn": "${arn}"}, "expect": {"tags.team": "fixture"}},
+  {"op": "create_savings_plan", "args": {"savingsPlanOfferingId": "11111111-1111-4111-8111-111111111111", "commitment": "2"}, "save": {"rated": "savingsPlanId"}},
+  {"op": "describe_savings_plan_rates", "args": {"savingsPlanId": "${rated}"}, "expect": {"searchResults#count": 1, "searchResults[0].rate": "0.05", "searchResults[0].currency": "USD"}},
+  {"op": "return_savings_plan", "args": {"savingsPlanId": "${rated}", "clientToken": "return-token"}, "expect": {"savingsPlanId": "${rated}"}},
+  {"op": "return_savings_plan", "args": {"savingsPlanId": "${rated}", "clientToken": "return-token"}, "expect": {"savingsPlanId": "${rated}"}},
+  {"op": "return_savings_plan", "args": {"savingsPlanId": "${rated}"}, "error": "ValidationException", "status": 400},
+  {"op": "describe_savings_plans", "args": {"savingsPlanIds": ["${rated}"]}, "expect": {"savingsPlans[0].state": "returned"}}
+ ],
+ "isolation": [
+  {"op": "describe_savings_plans", "args": {}, "expect": {"savingsPlans#count": 0}},
+  {"op": "describe_savings_plans_offerings", "args": {}, "expect": {"searchResults#count": 0}},
+  {"op": "create_savings_plan", "args": {"savingsPlanOfferingId": "33333333-3333-4333-8333-333333333333", "commitment": "1"}, "error": "ResourceNotFoundException", "status": 404}
+ ],
+ "after_restart": [
+  {"op": "describe_savings_plans", "args": {}, "expect": {"savingsPlans#count": 3}},
+  {"op": "describe_savings_plans", "args": {"savingsPlanIds": ["${plan}"]}, "expect": {"savingsPlans[0].state": "active", "savingsPlans[0].tags.team": "fixture"}},
+  {"op": "describe_savings_plans", "args": {"savingsPlanIds": ["${rated}"]}, "expect": {"savingsPlans[0].state": "returned"}},
+  {"op": "describe_savings_plans", "args": {"savingsPlanIds": ["${queued}"]}, "expect": {"savingsPlans[0].state": "queued-deleted"}},
+  {"op": "create_savings_plan", "args": {"savingsPlanOfferingId": "33333333-3333-4333-8333-333333333333", "commitment": "1.5", "clientToken": "fixture-token", "tags": {"team": "fixture"}}, "expect": {"savingsPlanId": "${plan}"}}
+ ],
+ "cleanup": [
+  {"op": "untag_resource", "args": {"resourceArn": "${arn}", "tagKeys": ["team"]}},
+  {"op": "list_tags_for_resource", "args": {"resourceArn": "${arn}"}, "expect": {"tags": {}}}
+ ]
+}

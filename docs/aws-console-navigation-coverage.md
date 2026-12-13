@@ -42,7 +42,7 @@ The types intentionally differ:
 | `reference-only` | The operation is selected but no console action is counted for it. An example is Timestream `DescribeEndpoints`. | An unsupported native API, a product card, or a runnable browser workflow. |
 | `not-selected` | The pinned official model knows the operation, but the reviewed local selection deliberately omits it. | Any inference about accepted operations not included in this ledger. |
 
-Examples of `not-selected` are Athena `StartQueryExecution`, CloudTrail `StartLogging`, ECR `InitiateLayerUpload`, EMR `RunJobFlow` and Serverless `StartJobRun`, AppConfig `StartDeployment`, Image Builder `CreateImage` and `StartImagePipelineExecution`, and Timestream `CreateScheduledQuery`. InfluxDB is explicitly a different, unselected model. The generic simulator `Service catalog` tool is not the *AWS Service Catalog* product, which has its own `servicecatalog` model.
+Examples of `not-selected` are Athena `StartQueryExecution`, CloudTrail `StartLogging`, ECR `InitiateLayerUpload`, EMR `AddInstanceFleet` and Serverless `StartJobRun`, AppConfig `StartDeployment`, Image Builder `CreateImage` and `StartImagePipelineExecution`, and Timestream `CreateScheduledQuery`. InfluxDB is explicitly a different, unselected model. The generic simulator `Service catalog` tool is not the *AWS Service Catalog* product, which has its own `servicecatalog` model.
 
 ## Exact source observations
 

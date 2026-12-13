@@ -121,10 +121,234 @@
    }
   },
   {
+   "op": "create_matching_workflow",
+   "args": {
+    "workflowName": "fixture-people",
+    "description": "People",
+    "inputSourceConfig": [
+     {
+      "inputSourceARN": "arn:aws:glue:us-east-1:000000000000:table/crm/customers",
+      "schemaName": "fixture-customers",
+      "applyNormalization": true
+     }
+    ],
+    "outputSourceConfig": [
+     {
+      "outputS3Path": "s3://fixture-results/out",
+      "output": [
+       {
+        "name": "email"
+       }
+      ]
+     }
+    ],
+    "resolutionTechniques": {
+     "resolutionType": "RULE_MATCHING",
+     "ruleBasedProperties": {
+      "attributeMatchingModel": "ONE_TO_ONE",
+      "rules": [
+       {
+        "ruleName": "by-email",
+        "matchingKeys": [
+         "email"
+        ]
+       },
+       {
+        "ruleName": "by-phone",
+        "matchingKeys": [
+         "phone"
+        ]
+       }
+      ]
+     }
+    },
+    "roleArn": "arn:aws:iam::000000000000:role/entity-resolution",
+    "tags": {
+     "team": "a"
+    }
+   },
+   "save": {
+    "workflow": "workflowArn"
+   },
+   "expect": {
+    "workflowName": "fixture-people"
+   }
+  },
+  {
+   "op": "get_schema_mapping",
+   "args": {
+    "schemaName": "fixture-customers"
+   },
+   "expect": {
+    "hasWorkflows": true
+   }
+  },
+  {
+   "op": "update_schema_mapping",
+   "args": {
+    "schemaName": "fixture-customers",
+    "mappedInputFields": [
+     {
+      "fieldName": "id",
+      "type": "UNIQUE_ID"
+     },
+     {
+      "fieldName": "email",
+      "type": "EMAIL_ADDRESS",
+      "matchKey": "email"
+     }
+    ]
+   },
+   "error": "ConflictException"
+  },
+  {
+   "op": "delete_schema_mapping",
+   "args": {
+    "schemaName": "fixture-customers"
+   },
+   "error": "ConflictException"
+  },
+  {
+   "op": "get_matching_workflow",
+   "args": {
+    "workflowName": "fixture-people"
+   },
+   "expect": {
+    "workflowArn": "${workflow}",
+    "resolutionTechniques.resolutionType": "RULE_MATCHING",
+    "tags": {
+     "team": "a"
+    }
+   }
+  },
+  {
+   "op": "update_matching_workflow",
+   "args": {
+    "workflowName": "fixture-people",
+    "description": "People, updated",
+    "inputSourceConfig": [
+     {
+      "inputSourceARN": "arn:aws:glue:us-east-1:000000000000:table/crm/customers",
+      "schemaName": "fixture-customers",
+      "applyNormalization": true
+     }
+    ],
+    "outputSourceConfig": [
+     {
+      "outputS3Path": "s3://fixture-results/out",
+      "output": [
+       {
+        "name": "email"
+       }
+      ]
+     }
+    ],
+    "resolutionTechniques": {
+     "resolutionType": "RULE_MATCHING",
+     "ruleBasedProperties": {
+      "attributeMatchingModel": "ONE_TO_ONE",
+      "rules": [
+       {
+        "ruleName": "by-email",
+        "matchingKeys": [
+         "email"
+        ]
+       },
+       {
+        "ruleName": "by-phone",
+        "matchingKeys": [
+         "phone"
+        ]
+       }
+      ]
+     }
+    },
+    "roleArn": "arn:aws:iam::000000000000:role/entity-resolution"
+   },
+   "expect": {
+    "description": "People, updated"
+   }
+  },
+  {
    "op": "list_matching_workflows",
    "args": {},
+   "expect": {
+    "workflowSummaries#count": 1,
+    "workflowSummaries[0].workflowArn": "${workflow}",
+    "workflowSummaries[0].resolutionType": "RULE_MATCHING"
+   }
+  },
+  {
+   "op": "generate_match_id",
+   "args": {
+    "workflowName": "fixture-people",
+    "records": [
+     {
+      "inputSourceARN": "arn:aws:glue:us-east-1:000000000000:table/crm/customers",
+      "uniqueId": "r1",
+      "recordAttributeMap": {
+       "email": "A@Example.com",
+       "phone": "555-0100"
+      }
+     }
+    ]
+   },
+   "expect": {
+    "matchGroups#count": 1,
+    "matchGroups[0].records#count": 1
+   }
+  },
+  {
+   "op": "generate_match_id",
+   "args": {
+    "workflowName": "fixture-people",
+    "records": [
+     {
+      "inputSourceARN": "arn:aws:glue:us-east-1:000000000000:table/crm/customers",
+      "uniqueId": "r2",
+      "recordAttributeMap": {
+       "email": "a@example.com"
+      }
+     }
+    ]
+   },
+   "expect": {
+    "matchGroups[0].matchRule": "by-email",
+    "matchGroups[0].records#count": 2,
+    "failedRecords#count": 0
+   }
+  },
+  {
+   "op": "generate_match_id",
+   "args": {
+    "workflowName": "fixture-people",
+    "processingType": "EVENTUAL",
+    "records": [
+     {
+      "inputSourceARN": "arn:aws:glue:us-east-1:000000000000:table/crm/customers",
+      "uniqueId": "r3",
+      "recordAttributeMap": {
+       "email": "x@example.com"
+      }
+     }
+    ]
+   },
+   "error": "ValidationException"
+  },
+  {
+   "op": "start_matching_job",
+   "args": {
+    "workflowName": "fixture-people"
+   },
    "error": "UnknownOperationException",
    "status": 501
+  },
+  {
+   "op": "get_matching_workflow",
+   "args": {
+    "workflowName": "fixture-missing"
+   },
+   "error": "ResourceNotFoundException"
   },
   {
    "op": "get_schema_mapping",
@@ -141,6 +365,13 @@
    "expect": {
     "schemaList#count": 0
    }
+  },
+  {
+   "op": "list_matching_workflows",
+   "args": {},
+   "expect": {
+    "workflowSummaries#count": 0
+   }
   }
  ],
  "after_restart": [
@@ -155,9 +386,43 @@
      "cost": "lab"
     }
    }
+  },
+  {
+   "op": "generate_match_id",
+   "args": {
+    "workflowName": "fixture-people",
+    "records": [
+     {
+      "inputSourceARN": "arn:aws:glue:us-east-1:000000000000:table/crm/customers",
+      "uniqueId": "r4",
+      "recordAttributeMap": {
+       "phone": "(555) 010-0"
+      }
+     }
+    ]
+   },
+   "expect": {
+    "matchGroups[0].matchRule": "by-phone",
+    "matchGroups[0].records#count": 3
+   }
   }
  ],
  "cleanup": [
+  {
+   "op": "delete_matching_workflow",
+   "args": {
+    "workflowName": "fixture-people"
+   }
+  },
+  {
+   "op": "get_schema_mapping",
+   "args": {
+    "schemaName": "fixture-customers"
+   },
+   "expect": {
+    "hasWorkflows": false
+   }
+  },
   {
    "op": "delete_schema_mapping",
    "args": {

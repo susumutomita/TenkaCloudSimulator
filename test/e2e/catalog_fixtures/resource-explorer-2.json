@@ -13,18 +13,39 @@
   {"op": "untag_resource", "args": {"resourceArn": "${view}", "tagKeys": ["team"]}},
   {"op": "list_tags_for_resource", "args": {"resourceArn": "${view}"}, "expect": {"Tags": {"k": "v"}}},
   {"op": "create_view", "args": {"ViewName": "org-view", "Scope": "arn:aws:organizations::000000000000:organization/o-fixture"}, "error": "ValidationException", "status": 400},
-  {"op": "search", "args": {"QueryString": "service:s3"}, "error": "UnknownOperationException", "status": 501},
+  {"op": "update_view", "args": {"ViewArn": "${view}", "Filters": {"FilterString": "service:codeconnections"}}, "expect": {"View.Filters.FilterString": "service:codeconnections"}},
+  {"client": "codeconnections", "op": "create_connection", "args": {"ConnectionName": "fixture-link", "ProviderType": "GitHub", "Tags": [{"Key": "env", "Value": "prod"}]}, "save": {"conn": "ConnectionArn"}},
+  {"op": "search", "args": {"QueryString": ""}, "error": "UnauthorizedException", "status": 401},
+  {"op": "get_default_view", "args": {}, "error": "ResourceNotFoundException", "status": 404},
+  {"op": "associate_default_view", "args": {"ViewArn": "${view}"}, "expect": {"ViewArn": "${view}"}},
+  {"op": "get_default_view", "args": {}, "expect": {"ViewArn": "${view}"}},
+  {"op": "get_index", "args": {}, "expect": {"Type": "AGGREGATOR", "State": "ACTIVE"}},
+  {"op": "search", "args": {"QueryString": "tag:env=prod"}, "expect": {"ViewArn": "${view}", "Resources#count": 1, "Resources[0].Arn": "${conn}", "Resources[0].ResourceType": "codeconnections:connection", "Resources[0].Properties[0].Name": "tags", "Count.TotalResources": 1, "Count.Complete": true}},
+  {"op": "search", "args": {"QueryString": "tag:env=dev", "ViewArn": "${view}"}, "expect": {"Resources#count": 0, "Count.TotalResources": 0}},
+  {"op": "list_resources", "args": {"Filters": {"FilterString": "tag:none"}, "ViewArn": "${view}"}, "expect": {"Resources#count": 0}},
+  {"op": "search", "args": {"QueryString": "keyword", "ViewArn": "${view}"}, "error": "ValidationException", "status": 400},
+  {"op": "list_resources", "args": {"Filters": {"FilterString": "service:s3 application:app"}, "ViewArn": "${view}"}, "error": "ValidationException", "status": 400},
+  {"op": "list_supported_resource_types", "args": {"MaxResults": 1000}},
+  {"op": "list_managed_views", "args": {}, "error": "UnknownOperationException", "status": 501},
   {"op": "get_view", "args": {"ViewArn": "arn:aws:resource-explorer-2:us-east-1:000000000000:view/missing/00000000-0000-0000-0000-000000000000"}, "error": "ResourceNotFoundException", "status": 404}
  ],
  "isolation": [
   {"op": "list_indexes", "args": {}, "expect": {"Indexes#count": 0}},
-  {"op": "list_views", "args": {}, "expect": {"Views#count": 0}}
+  {"op": "list_views", "args": {}, "expect": {"Views#count": 0}},
+  {"op": "get_default_view", "args": {}, "error": "ResourceNotFoundException", "status": 404},
+  {"op": "search", "args": {"QueryString": ""}, "error": "UnauthorizedException", "status": 401}
  ],
  "after_restart": [
+  {"op": "get_default_view", "args": {}, "expect": {"ViewArn": "${view}"}},
+  {"op": "search", "args": {"QueryString": "tag:env=prod"}, "expect": {"Resources#count": 1, "Resources[0].Arn": "${conn}"}},
   {"op": "get_view", "args": {"ViewArn": "${view}"}, "expect": {"View.IncludedProperties[0].Name": "tags"}},
   {"op": "list_indexes", "args": {"Type": "AGGREGATOR"}, "expect": {"Indexes#count": 1}}
  ],
  "cleanup": [
+  {"client": "codeconnections", "op": "delete_connection", "args": {"ConnectionArn": "${conn}"}},
+  {"op": "search", "args": {"QueryString": "tag:env=prod"}, "expect": {"Resources#count": 0}},
+  {"op": "disassociate_default_view", "args": {}},
+  {"op": "get_default_view", "args": {}, "error": "ResourceNotFoundException", "status": 404},
   {"op": "delete_view", "args": {"ViewArn": "${view}"}, "expect": {"ViewArn": "${view}"}},
   {"op": "delete_index", "args": {"Arn": "${index}"}, "expect": {"State": "DELETED"}},
   {"op": "list_indexes", "args": {}, "expect": {"Indexes#count": 0}},

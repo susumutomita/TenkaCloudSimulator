@@ -117,9 +117,9 @@ func TestBudgetsUseDocumentedIAMActions(t *testing.T) {
 }
 
 // First-party descriptors and the reference use serialized wire names, so
-// the console sends and reads what SDKs do (Amazon MQ uses lowerCamel keys).
+// the console sends and reads what SDKs do (Amazon MSK uses lowerCamel keys).
 func TestDescriptorsAndReferenceUseWireNames(t *testing.T) {
-	h := newHarness(t, amazonMQ)
+	h := newHarness(t, msk)
 	d := h.engine.Describe()[0]
 	var create, list OpDescriptor
 	var res ResourceDescriptor
@@ -132,14 +132,14 @@ func TestDescriptorsAndReferenceUseWireNames(t *testing.T) {
 	for _, m := range create.Members {
 		wire[m.Name] = m.LocationName
 	}
-	if wire["Name"] != "name" || wire["EngineType"] != "engineType" {
+	if wire["Name"] != "name" || wire["KafkaVersions"] != "kafkaVersions" {
 		t.Fatalf("create members %v", create.Members)
 	}
 	if list.Items != "configurations" || res.NameWire != "name" || res.ARNWire != "arn" || res.NameMember != "Name" {
 		t.Fatalf("list %+v resource %+v", list, res)
 	}
-	doc, _ := json.Marshal(h.engine.OpenAPI()["mq"])
-	if !strings.Contains(string(doc), `"engineType"`) || strings.Contains(string(doc), `"EngineType":{`) {
+	doc, _ := json.Marshal(h.engine.OpenAPI()["kafka"])
+	if !strings.Contains(string(doc), `"kafkaVersions"`) || strings.Contains(string(doc), `"KafkaVersions":{`) {
 		t.Fatal("the reference must document wire names")
 	}
 }
@@ -371,6 +371,23 @@ func TestPageTokensFitEveryOfficialTokenMember(t *testing.T) {
 	for _, b := range h.engine.bindings {
 		for name, op := range b.ops {
 			if op.Kind != List {
+				continue
+			}
+			// Only the two Outposts lists issue their own official-form token,
+			// so this branch checks that token, instead of the shared one, against
+			// the list's official token member and checks that it round-trips.
+			if b.spec.Model == "outposts" && (name == "ListSites" || name == "ListOutposts") {
+				own := outpostsToken(name, "us-east-1", "scope", 1<<40)
+				q := &request{b: b, op: op, official: b.model.Operations[name]}
+				inputToken, _, _ := q.pagination()
+				shape := b.model.shape(b.model.shape(q.official.Input).Members[inputToken].Shape)
+				if shape.Max != nil && float64(len(own)) > *shape.Max || shape.Min != nil && float64(len(own)) < *shape.Min || !compiledPattern(shape.Pattern).MatchString(own) {
+					t.Fatalf("outposts %s: token %q does not fit %s", name, own, shape.Pattern)
+				}
+				if after, ok := outpostsAfter(own, name, "us-east-1", "scope"); !ok || after != 1<<40 {
+					t.Fatalf("outposts %s: own token does not round-trip", name)
+				}
+				checked++
 				continue
 			}
 			q := &request{b: b, op: op, official: b.model.Operations[name]}

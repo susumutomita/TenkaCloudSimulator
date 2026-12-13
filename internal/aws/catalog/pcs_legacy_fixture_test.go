@@ -77,7 +77,7 @@ func pcsHistoricalHarness(t *testing.T) (*harness, string, string, string) {
 	}
 	t.Cleanup(func() { _ = reopened.Close() })
 	h := &harness{t: t, db: reopened.Database(), policy: &policy{deny: map[string]bool{}}, now: time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC)}
-	h.engine, err = New(h.db, Config{Regions: []string{"us-east-1", "ap-northeast-1"}, Account: "000000000000", DefaultPrincipal: "simulator-admin", Authorize: h.policy.authorize, Now: func() time.Time { return h.now }}, []*Service{pcs})
+	h.engine, err = New(h.db, Config{Regions: []string{"us-east-1", "ap-northeast-1"}, Account: "000000000000", DefaultPrincipal: "simulator-admin", Authorize: h.policy.authorize, Now: func() time.Time { return h.now }, ValidatePCS: pcsAcceptReferences}, []*Service{pcs})
 	if err != nil {
 		t.Fatal(err)
 	}

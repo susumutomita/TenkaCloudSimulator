@@ -257,7 +257,7 @@ func (g *Gateway) serveS3(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if object && key != "" {
-		if len(key) > 1024 || !validText(key) {
+		if !validS3Key(key) {
 			fail(w, r, "InvalidArgument", "Object keys must be valid printable UTF-8, at most 1024 bytes.")
 			return
 		}

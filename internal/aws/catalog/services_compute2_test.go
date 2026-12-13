@@ -143,8 +143,8 @@ func TestAutoScalingRefusesWhatItCannotStoreHonestly(t *testing.T) {
 	mapping("DeviceName", "/dev/sdb", "Ebs.VolumeSize", "8", "Ebs.VolumeType", "io1", "Ebs.Iops", "1000", "Ebs.Encrypted", "true", "Ebs.DeleteOnTermination", "false").result(t, "CreateLaunchConfiguration")
 
 	// Operations that launch or scale instances stay unbound.
-	for _, action := range []string{"CreateAutoScalingGroup", "PutScalingPolicy", "PutScheduledUpdateGroupAction", "PutLifecycleHook", "CreateOrUpdateTags",
-		"DescribeAutoScalingGroups", "DescribeAccountLimits", "SetDesiredCapacity", "StartInstanceRefresh", "PutWarmPool"} {
+	for _, action := range []string{"PutScheduledUpdateGroupAction", "PutLifecycleHook", "CreateOrUpdateTags",
+		"DescribeAccountLimits", "StartInstanceRefresh", "PutWarmPool"} {
 		expectFault(t, h.scaling(action), 501, "UnknownOperationException")
 	}
 	// The resource limit is local and per Region.
@@ -280,8 +280,8 @@ func TestBeanstalkApplicationLifecycleMatchesOfficialWire(t *testing.T) {
 
 func TestBeanstalkRefusesWhatItCannotStoreHonestly(t *testing.T) {
 	h := newHarness(t, elasticBeanstalk)
-	for _, action := range []string{"CreateEnvironment", "CreateConfigurationTemplate", "CreatePlatformVersion", "DescribeEnvironments", "DescribeEvents",
-		"ListAvailableSolutionStacks", "UpdateTagsForResource", "CheckDNSAvailability", "DescribeAccountAttributes", "TerminateEnvironment"} {
+	for _, action := range []string{"CreateConfigurationTemplate", "CreatePlatformVersion",
+		"ListAvailableSolutionStacks", "UpdateTagsForResource", "CheckDNSAvailability", "DescribeAccountAttributes", "RebuildEnvironment"} {
 		expectFault(t, h.beanstalk(action), 501, "UnknownOperationException")
 	}
 	var many []string

@@ -1,5 +1,6 @@
 {
  "client": "b2bi",
+ "not_exercised": {"StartTransformerJob": "A successful job needs an S3 input object; test/e2e/b2bi_transform.py runs it by hand and this fixture checks its refusals.", "GetTransformerJob": "A job to read exists only after a successful StartTransformerJob; test/e2e/b2bi_transform.py reads it by hand and this fixture checks the missing-job error."},
  "steps": [
   {"op": "create_profile", "args": {"name": "fixture-profile", "email": "ops@example.com", "phone": "+1 555 0100", "businessName": "Fixture Co", "logging": "ENABLED", "tags": [{"Key": "team", "Value": "a"}]}, "save": {"profile": "profileId", "profile_arn": "profileArn"}, "expect": {"logging": "ENABLED"}},
   {"op": "get_profile", "args": {"profileId": "${profile}"}, "expect": {"name": "fixture-profile", "businessName": "Fixture Co"}},
@@ -8,6 +9,8 @@
   {"op": "create_transformer", "args": {"name": "x12_to_json", "fileFormat": "JSON", "mapping": {"templateLanguage": "JSONATA", "template": "{}"}}, "save": {"transformer": "transformerId"}, "expect": {"status": "inactive"}},
   {"op": "get_transformer", "args": {"transformerId": "${transformer}"}, "expect": {"mapping.templateLanguage": "JSONATA"}},
   {"op": "update_transformer", "args": {"transformerId": "${transformer}", "status": "active"}, "expect": {"status": "active"}},
+  {"op": "start_transformer_job", "args": {"transformerId": "${transformer}", "inputFile": {"bucketName": "fixture-inbox", "key": "in/missing.edi"}, "outputLocation": {"bucketName": "fixture-outbox", "key": "out/"}}, "error": "ValidationException"},
+  {"op": "get_transformer_job", "args": {"transformerId": "${transformer}", "transformerJobId": "tj-abcdefghijklmnopqrstuv"}, "error": "ResourceNotFoundException"},
   {"op": "list_transformers", "args": {}, "expect": {"transformers#count": 1}},
   {"op": "create_capability", "args": {"name": "inbound", "type": "edi", "configuration": {"edi": {"type": {"x12Details": {"transactionSet": "X12_214", "version": "VERSION_4010"}}, "inputLocation": {"bucketName": "fixture-inbox", "key": "in/"}, "outputLocation": {"bucketName": "fixture-outbox", "key": "out/"}, "transformerId": "${transformer}"}}}, "save": {"capability": "capabilityId"}},
   {"op": "get_capability", "args": {"capabilityId": "${capability}"}, "expect": {"type": "edi"}},

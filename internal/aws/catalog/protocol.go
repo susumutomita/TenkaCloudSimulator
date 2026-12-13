@@ -318,6 +318,7 @@ func writeOutput(w http.ResponseWriter, model *Model, op *Operation, output map[
 	body := map[string]any{}
 	var raw []byte
 	media := contentType(model)
+	rawBlob, typed := false, false
 	if op.Output != "" {
 		shape := model.shape(op.Output)
 		for name, value := range output {
@@ -336,7 +337,7 @@ func writeOutput(w http.ResponseWriter, model *Model, op *Operation, output map[
 				// the two inert media types a service handler returns are sent.
 				if strings.EqualFold(wire, "Content-Type") {
 					if value == "application/octet-stream" || value == "application/json" {
-						media = value.(string)
+						media, typed = value.(string), true
 					}
 					continue
 				}
@@ -348,7 +349,7 @@ func writeOutput(w http.ResponseWriter, model *Model, op *Operation, output map[
 			default:
 				if shape.Payload == name {
 					if data, ok := value.([]byte); ok {
-						raw = data
+						raw, rawBlob = data, true
 					} else if text, ok := value.(string); ok && model.shape(member.Shape).Type != "structure" {
 						raw = []byte(text)
 					} else {
@@ -361,7 +362,16 @@ func writeOutput(w http.ResponseWriter, model *Model, op *Operation, output map[
 			}
 		}
 	}
+	// CodeArtifact models no Content-Type for an asset download, which is
+	// opaque bytes. Other services keep the protocol's media type.
+	if rawBlob && !typed && model.Metadata.EndpointPrefix == "codeartifact" {
+		media = "application/octet-stream"
+	}
 	w.Header().Set("Content-Type", media)
+	if raw == nil && len(body) == 0 && (model.Metadata.EndpointPrefix == "savingsplans" || model.Metadata.EndpointPrefix == "trustedadvisor") {
+		// The Savings Plans and Trusted Advisor API references document an HTTP 200 with an empty body.
+		raw = []byte{}
+	}
 	if raw == nil {
 		raw, _ = json.Marshal(body)
 	}
@@ -372,6 +382,11 @@ func writeOutput(w http.ResponseWriter, model *Model, op *Operation, output map[
 
 // writeError serializes a typed error with its documented status.
 func writeError(w http.ResponseWriter, model *Model, code string, status int, message string) {
+	writeErrorFields(w, model, code, status, message, nil)
+}
+
+// writeErrorFields also writes modeled exception members of a JSON body.
+func writeErrorFields(w http.ResponseWriter, model *Model, code string, status int, message string, fields map[string]any) {
 	if model != nil && model.Metadata.Protocol == "query" {
 		writeQueryError(w, model, code, status, message)
 		return
@@ -395,6 +410,9 @@ func writeError(w http.ResponseWriter, model *Model, code string, status int, me
 				}
 			}
 		}
+	}
+	for name, value := range fields {
+		body[name] = value
 	}
 	w.Header().Set("X-Amzn-ErrorType", code)
 	if model != nil && model.Metadata.Protocol == "json" {

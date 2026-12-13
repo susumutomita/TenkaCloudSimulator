@@ -12,6 +12,13 @@ Actions signed as rds). Such a fixture must call only operations that model
 binds, but is not required to call all of them: only a model's own fixture
 (no "model" key) carries the every-operation rule. Borrowing fixtures run in a
 separate pair of binaries so they cannot disturb the model's own fixture.
+
+A fixture may also list in "not_exercised" single bound operations that can
+never succeed in a real-time run, each with a non-empty reason (the Shield
+fixture exempts DeleteSubscription, whose one-year commitment cannot complete,
+and DescribeAttack, because no attack ever happens).
+An exempt operation must not succeed in the run; every other bound operation
+still must.
 """
 from datetime import datetime, timedelta, timezone
 from email import policy
@@ -20,6 +27,7 @@ import json
 import os
 from pathlib import Path
 import re
+import secrets
 import sys
 import tempfile
 import time
@@ -134,7 +142,8 @@ def run_steps(team, fixture, steps, saved, called, token=None):
             client.get_waiter(wait['name']).wait(
                 **substitute(wait['args'], saved), WaiterConfig={'Delay': 1, 'MaxAttempts': 12})
         for path, text in step.get('expect_utf8_bytes', {}).items():
-            assert lookup(response, path) == text.encode('utf-8'), (step['op'], path)
+            streamed = lookup(response, path)
+            assert (streamed.read() if hasattr(streamed, 'read') else streamed) == text.encode('utf-8'), (step['op'], path)
 
 
 def main(selected=None):
@@ -144,11 +153,59 @@ def main(selected=None):
     assert fixtures, 'no catalog fixtures'
     borrowed = [f for f in fixtures if 'model' in json.loads(f.read_text())]
     metered = [f for f in fixtures if f.stem in ('ce', 'billingconductor')]
-    own = [f for f in fixtures if f not in borrowed and f not in metered]
+    savings = [f for f in fixtures if f.stem == 'savingsplans']
+    wizard = [f for f in fixtures if f.stem == 'launch-wizard']
+    controls = [f for f in fixtures if f.stem in ('controltower', 'controlcatalog')]
+    health = [f for f in fixtures if f.stem == 'health']
+    advisor = [f for f in fixtures if f.stem == 'trustedadvisor']
+    optimizer = [f for f in fixtures if f.stem == 'compute-optimizer']
+    # Firewall Manager needs the organization and the Shield Advanced subscription
+    # of its own team, which the Organizations and Shield fixtures also create.
+    firewall = [f for f in fixtures if f.stem == 'fms']
+    artifact = [f for f in fixtures if f.stem == 'artifact']
+    # A Bytes usage budget measures every visible S3 object of the team, so the
+    # objects other fixtures keep until their cleanup would change its spend.
+    budgets = [f for f in fixtures if f.stem == 'budgets']
+    own = [f for f in fixtures if f not in borrowed and f not in metered and f not in savings and f not in wizard and f not in controls and f not in health and f not in advisor and f not in optimizer and f not in firewall and f not in artifact and f not in budgets]
+    if firewall:
+        run_group(firewall)
+    if budgets:
+        run_group(budgets)
     if metered:
         from cost_explorer import FLAGS
         for fixture in metered:
             run_group([fixture], FLAGS)
+    if savings:
+        from savings_plans import offerings_flags
+        with offerings_flags() as flags:
+            run_group(savings, flags)
+    if wizard:
+        from launch_wizard import workloads_flags
+        with workloads_flags() as flags:
+            run_group(wizard, flags)
+    if controls:
+        # Operator-supplied synthetic controls; Control Tower creates its own
+        # organization, so it runs apart from the Organizations fixture.
+        from control_tower import controls_flags
+        with controls_flags() as flags:
+            run_group(controls, flags)
+    if health:
+        from health_events import events_flags
+        with events_flags() as flags:
+            run_group(health, flags)
+    if advisor:
+        # The operator-supplied synthetic data file; team B starts without it.
+        from trusted_advisor import data_flags
+        with data_flags() as flags:
+            run_group(advisor, flags)
+    if optimizer:
+        from compute_optimizer import recommendations_flags
+        with recommendations_flags() as flags:
+            run_group(optimizer, flags)
+    if artifact:
+        from artifact_documents import documents_flags
+        with documents_flags() as flags:
+            run_group(artifact, flags)
     bedrock = [p for p in own if p.stem == 'bedrock']
     for group in ([p for p in own if p not in bedrock], borrowed):
         if group:
@@ -176,7 +233,7 @@ def run_group(fixtures, owner_flags=()):
                 model = fixture.get('model', path.stem)
                 assert model in services, f'{path.stem} fixture has no catalog service {model}'
                 saved, called = {}, set()
-                if model in ("timestream-write", "timestream-query"):
+                if model in ("timestream-write", "timestream-query", "backup"):
                     saved["sample_millis"] = str(time.time_ns() // 1_000_000)
                 first = fixture['steps'][0]
                 # Query services answer AccessDenied; JSON and REST services
@@ -198,9 +255,29 @@ def run_group(fixtures, owner_flags=()):
                 if model == 'application-autoscaling':
                     from application_autoscaling_metric_fixture import future_schedule, observe_target_tracking
                     saved['future_schedule'] = future_schedule()
+                if model == 'mq':
+                    # Credentials are generated for each run, never kept in the repository.
+                    saved.update(password=secrets.token_urlsafe(16), password2=secrets.token_urlsafe(16))
                 if model == 'xray':
                     from xray_traces import fixture_values
                     saved.update(fixture_values())
+                if model == 'savingsplans':
+                    from savings_plans import fixture_values
+                    saved.update(fixture_values())
+                if model == 'acm':
+                    from acm_certificates import fixture_values
+                    saved.update(fixture_values())
+                if model == 'evs':
+                    # Licence keys of the documented form, generated per run.
+                    from evs_environment import licence_key
+                    saved.update(solution_key=licence_key(), vsan_key=licence_key())
+                if model == 'socialmessaging':
+                    # Meta's embedded signup is replaced by the local fixture token.
+                    from social_messaging import fixture_values as social_values
+                    saved.update(social_values(a))
+                if model == 'managedblockchain':
+                    # Generated per run so no literal password sits in the fixture.
+                    saved['admin_password'] = 'Aa1' + secrets.token_hex(6)
                 run_steps(a, fixture, fixture['steps'], saved, called)
                 if model == 'application-autoscaling':
                     observe_target_tracking(a, saved['table'], saved['table_id'], saved['metric_namespace'], saved['metric_name'])
@@ -232,7 +309,13 @@ def run_group(fixtures, owner_flags=()):
                     direct(a, 'GET', SINK+'/'+ident, expected=404)
                 bound = set(services[fixture.get('model', name)]['operations'])
                 assert called <= bound, f'{name} called operations the model does not bind: {sorted(called - bound)}'
-                missing = bound - called
+                # A fixture may exempt single operations that can never succeed in a
+                # real-time run, each with the reason. Every other operation still must.
+                exempt = fixture.get('not_exercised', {})
+                assert set(exempt) <= bound and all(isinstance(reason, str) and reason for reason in exempt.values()), \
+                    f'{name} exempts operations the model does not bind or gives no reason: {sorted(exempt)}'
+                assert not set(exempt) & called, f'{name} exempts operations that succeeded: {sorted(set(exempt) & called)}'
+                missing = bound - called - set(exempt)
                 assert 'model' in fixture or not missing, f'{name} bound operations were not exercised: {sorted(missing)}'
         finally:
             for team in (a, b):

@@ -1,11 +1,9 @@
 package catalog
 
 import (
-	"encoding/json"
 	"net"
 	"regexp"
 	"strings"
-	"unicode/utf8"
 )
 
 // Reviewed bounded specifications for management and governance services.
@@ -209,40 +207,29 @@ var dataLifecycleManager = &Service{
 		{Name: "GetLifecyclePolicy", Kind: Read, Resource: "lifecyclePolicy", Lookup: "PolicyId"},
 		{Name: "GetLifecyclePolicies", Kind: List, Resource: "lifecyclePolicy", Names: "PolicyIds", Filters: map[string]string{"State": "State"}},
 		{Name: "UpdateLifecyclePolicy", Kind: Update, Resource: "lifecyclePolicy", Lookup: "PolicyId", Touch: []string{"DateModified"},
-			Fields: []string{"ExecutionRoleArn", "State", "Description", "PolicyDetails"}},
+			Fields: []string{"ExecutionRoleArn", "State", "Description", "PolicyDetails"}, Check: updatedLifecyclePolicy, CheckReplacement: replacedLifecyclePolicy},
 		{Name: "DeleteLifecyclePolicy", Kind: Delete, Resource: "lifecyclePolicy", Lookup: "PolicyId"},
 		{Name: "TagResource", Kind: Tag, Lookup: "ResourceArn"},
 		{Name: "UntagResource", Kind: Untag, Lookup: "ResourceArn"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "ResourceArn"},
 	},
 	Bounds: []string{
-		"Custom lifecycle policies are stored metadata: their schedules never run, so no EBS snapshot, EBS-backed AMI or cross-Region or cross-account copy is created, retained or deleted, and the execution role is not assumed.",
-		"Default policies (DefaultPolicy and its CreateInterval, RetainInterval, CopyTags, ExtendDeletion, CrossRegionCopyTargets and Exclusions request members) are refused; PolicyDetails is required.",
-		"GetLifecyclePolicies filters by PolicyIds and State only; the policy type is not repeated in list summaries.",
+		"Custom lifecycle policies are stored metadata and their schedules never run: the simulator has no EBS volume, so no EBS snapshot, EBS-backed AMI or cross-Region or cross-account copy is created, retained or deleted, no policy state moves to ERROR, and the execution role is not assumed or checked. The native EC2 implementation has no snapshot support, so a policy references no snapshot and none is reported as created.",
+		"PolicyDetails accepts PolicyType EBS_SNAPSHOT_MANAGEMENT or IMAGE_MANAGEMENT, PolicyLanguage STANDARD, ResourceTypes, ResourceLocations CLOUD, TargetTags and one to four Schedules. A schedule takes Name, a RetainRule (Count of at least 1, or Interval of at least 1 with IntervalUnit) and a CreateRule with Location CLOUD and either Interval (1, 2, 3, 4, 6, 8, 12 or 24) with IntervalUnit HOURS and one Times value, or a six-field cron expression that matches one minute. Times is required with Interval: the service accepts an Interval without Times and selects a start time, which the simulator cannot choose, so that earlier-accepted form is now refused. Whether IMAGE_MANAGEMENT may target VOLUME is unverified and not refused. TargetTags select no resource. Every other PolicyDetails, Schedule and CreateRule member (Parameters, TagsToAdd, VariableTags, CopyTags, CrossRegionCopyRules, DeprecateRule, FastRestoreRule, ShareRules, ArchiveRule, Scripts, Actions, EventSource, Exclusions and the default-policy members) is refused, as are PolicyLanguage SIMPLIFIED, DefaultPolicy, event-based policies and a policy without a schedule. UpdateLifecyclePolicy cannot change the policy type or the resource type, as the model documents.",
+		"GET /_simulator/v1/dlm/schedules?region=<Region>&policy=<PolicyId>&count=<1-24> is a simulator read, not an AWS API member: for an ENABLED policy it lists the next start times of each schedule strictly after the engine clock, computed on read from the stored policy with no background task, and states executes=false. The listed times are schedule slots, not run times: for an interval schedule the service starts the run within one hour after the slot (windowMinutes), and the model states no window for cron. The calendar search covers 1830 whole UTC days from midnight of the engine clock's day and ends at that later midnight (searchedUntil), and a schedule with fewer than count times reports horizonReached. A DISABLED policy lists none, and a row stored before these checks that no longer validates reports why instead. The call needs dlm:GetLifecyclePolicy on the policy. Cron fields accept *, ?, lists, ranges, steps, month and weekday names; L, W, # and reversed ranges are refused, and the service's one-year upper bound on the interval is not enforced.",
+		"DeleteLifecyclePolicy removes the policy and its tags in one transaction. The policy owns no snapshot or schedule state of its own, so nothing else is left to clean up, and a later evaluation answers ResourceNotFoundException. GetLifecyclePolicies filters by PolicyIds and State only; the policy type is not repeated in list summaries.",
 	},
-}
-
-// customLifecyclePolicy requires the PolicyDetails of a custom policy and
-// refuses the default-policy form, which the simulator does not model.
-func customLifecyclePolicy(input map[string]any) error {
-	if _, ok := input["DefaultPolicy"]; ok {
-		return Failure("InvalidRequestException", "Default policies are not supported by the simulator.")
-	}
-	if _, ok := input["PolicyDetails"]; !ok {
-		return Failure("InvalidRequestException", "A custom lifecycle policy requires PolicyDetails.")
-	}
-	return nil
 }
 
 var managedPrometheus = &Service{
 	Model: "amp", Title: "Amazon Managed Service for Prometheus", IAMPrefix: "aps", Issues: []int{202},
 	Resources: []*Resource{
 		{Kind: "workspace", Shape: "WorkspaceDescription", Summary: "WorkspaceSummary", ID: "hex:32:ws-",
-			ARN: "arn:{partition}:aps:{region}:{account}:workspace/{id}", ARNMember: "arn", IDMember: "workspaceId", Limit: 25, Cascade: true,
+			ARN: "arn:{partition}:aps:{region}:{account}:workspace/{id}", ARNMember: "arn", IDMember: "workspaceId", Limit: 25, Cascade: true, TagOnCreate: "TagResource",
 			Generate: map[string]any{"status": map[string]any{"statusCode": "ACTIVE"}, "createdAt": "$now"}},
 		{Kind: "ruleGroupsNamespace", Shape: "RuleGroupsNamespaceDescription", Summary: "RuleGroupsNamespaceSummary", Parent: "workspace", ParentMember: "workspaceId", ID: "name",
 			ARN:       "arn:{partition}:aps:{region}:{account}:rulegroupsnamespace/{parent}/{name}",
-			ARNMember: "arn", NameMember: "name", Unique: true, Limit: 50,
+			ARNMember: "arn", NameMember: "name", Unique: true, Limit: 50, TagOnCreate: "TagResource",
 			Generate: map[string]any{"status": map[string]any{"statusCode": "ACTIVE"}, "createdAt": "$now", "modifiedAt": "$now"}},
 	},
 	Ops: []Op{
@@ -256,38 +243,24 @@ var managedPrometheus = &Service{
 		{Name: "ListRuleGroupsNamespaces", Kind: List, Resource: "ruleGroupsNamespace", Parent: "workspaceId"},
 		{Name: "PutRuleGroupsNamespace", Kind: Update, Resource: "ruleGroupsNamespace", Parent: "workspaceId", Lookup: "name",
 			Fields: []string{"data"}, Touch: []string{"modifiedAt"}, Accept: []string{"clientToken"}, Check: prometheusRules},
+		{Name: "CreateAlertManagerDefinition", Kind: Native, Check: ampAlertManagerData, Handle: ampAlertManager},
+		{Name: "DescribeAlertManagerDefinition", Kind: Native, Handle: ampAlertManager},
+		{Name: "PutAlertManagerDefinition", Kind: Native, Check: ampAlertManagerData, Handle: ampAlertManager},
+		{Name: "DeleteAlertManagerDefinition", Kind: Native, Handle: ampAlertManager},
 		{Name: "DeleteRuleGroupsNamespace", Kind: Delete, Resource: "ruleGroupsNamespace", Parent: "workspaceId", Lookup: "name", Accept: []string{"clientToken"}},
 		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn"},
 		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn"},
 	},
 	Bounds: []string{
-		"Workspaces and rule groups namespaces are ACTIVE metadata without a prometheusEndpoint: no remote write, ingestion, PromQL query, recording or alerting rule evaluation is performed, and kmsKeyArn is stored without encryption or key checks.",
-		"Rules files are stored as supplied after a check for a top-level groups key; deleting a workspace deletes its rule groups namespaces. Aliases are stored exactly as supplied, and the alias and name prefix filters of the list operations are refused.",
-		"Alert manager definitions, scrapers, anomaly detectors, logging, resource policies and workspace configuration return UnknownOperationException with HTTP 501.",
+		"Workspaces, rule groups namespaces and alert manager definitions are ACTIVE as soon as they are written and carry no prometheusEndpoint; kmsKeyArn is stored without encryption or key checks. CreateWorkspace and CreateRuleGroupsNamespace with tags also need aps:TagResource. Aliases are stored exactly as supplied, and the alias and name prefix filters of the list operations are refused.",
+		"A rules file is one UTF-8 YAML document in the Prometheus rules format: groups with unique names, an optional interval of at least 30s (default 1m), and rules with exactly one of record or alert, an expr, and for, labels and annotations on alerting rules. Unknown keys, limit, query_offset, group labels, keep_firing_for and templates ({{) in labels or annotations are refused with ValidationException, because the evaluator would ignore them; expressions are stored unchecked. The documented 1,000,000-byte file quota is never reached: request bodies are limited to 256 KiB and the catalog keeps a namespace in its 64 KiB stored description (ServiceQuotaExceededException). The 2,000 rules per workspace quota is not enforced. Deleting a workspace deletes its rule groups namespaces, alert manager definition, series and samples.",
+		"An alert manager definition is one YAML document with an alertmanager_config string and optional template_files; the configuration needs a root route naming a defined receiver, receivers with unique names and only sns_configs, which is the only receiver the service supports, at most 100 templates, 100 inhibition rules and 100 routing tree nodes (documented quotas), and refuses unknown top-level keys; the other Alertmanager quotas are not enforced. CreateAlertManagerDefinition answers ConflictException when a definition exists, unless the clientToken and data equal the stored ones; Put, Describe and Delete answer ResourceNotFoundException when there is none; Delete answers 202 with an empty body. The 256 KiB request body bound is below the documented 1,000,000-byte file quota. No notification is ever sent, templates are not rendered and SNS topics are not checked.",
+		"The workspace data plane is served at the official paths with SigV4 service aps, authorized as aps:RemoteWrite, aps:QueryMetrics, aps:ListRules and aps:ListAlerts on the workspace ARN before the workspace is read. POST /workspaces/{id}/api/v1/remote_write takes a snappy-compressed remote write 1.0 WriteRequest of at most 1 MiB (8 MiB decoded) with float samples only; metadata, exemplars and native histograms are refused. Every series needs a metric name and valid, non-empty, non-repeated labels, at most 150 labels and 7,168 label bytes; samples older than one hour, more than 10 minutes ahead of the clock (the Cortex create grace period; unverified for this service), older than the series' newest sample by more than the 60-second out-of-order window, or repeating a stored timestamp with another value are refused. A refused request stores nothing. A team holds at most 10,000 series, 250,000 samples and 4 MiB of series labels across all workspaces and Regions (simulator limits; HTTP 429), and samples older than the 150-day default retention are skipped on read and deleted on the next write. Foreign credentials answer 403; a session token or an unsupported Region answers 400, as on the control plane.",
+		"GET or POST /workspaces/{id}/api/v1/query evaluates one instant query at time (default the engine clock) with a 5-minute lookback and no other parameters. The PromQL subset is number literals, instant vector selectors with =, !=, =~ and !~, sum, min, max, avg and count with by or without, unary minus, and + - * / and comparisons (with optional bool) where one side is a scalar; functions, range vectors, offset and @, set operators, vector matching, other aggregations, ^ and % are refused with HTTP 400 bad_data. query_range, series, labels, label values, metadata and the Alertmanager API answer HTTP 501.",
+		"GET /workspaces/{id}/api/v1/rules and /api/v1/alerts take no parameters and evaluate alerting rules on read: each group is replayed at multiples of its interval from the first one after the namespace was last written up to the engine clock, at most 1,440 evaluations back, so activeAt is never earlier than that window. A series that stays in the result for the rule's for duration is firing, otherwise pending; resolved alerts are not listed and nothing is sent to an alert manager. Recording rules are listed with health unknown and are not evaluated; rules outside the PromQL subset report health err; a stored namespace that no longer parses is skipped with a warning.",
+		"Logging, query logging, scrapers, anomaly detectors, resource policies and workspace configuration return UnknownOperationException with HTTP 501.",
 	},
-}
-
-// prometheusRules requires a rules file with the top-level groups key that
-// every Prometheus rules file has, as YAML or as JSON.
-func prometheusRules(input map[string]any) error {
-	data, ok := input["data"].([]byte)
-	if !ok {
-		return nil
-	}
-	text := string(data)
-	var object map[string]json.RawMessage
-	if utf8.ValidString(text) {
-		if json.Unmarshal(data, &object) == nil && object["groups"] != nil {
-			return nil
-		}
-		for _, line := range strings.Split(text, "\n") {
-			if strings.HasPrefix(line, "groups:") {
-				return nil
-			}
-		}
-	}
-	return Failure("ValidationException", "The rules file must be a UTF-8 YAML document with a top-level groups list.")
 }
 
 var resourceGroups = &Service{

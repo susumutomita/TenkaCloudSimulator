@@ -19,6 +19,10 @@ import (
 )
 
 type request struct {
+	// erFailure is a storage error met while deriving an Entity Resolution member.
+	erFailure        error
+	erGuarded        bool
+	sarFirst         sarVersion
 	waWrites         waWrites
 	conductorChecks  []conductorCheck
 	curDelivery      *CURDelivery
@@ -30,16 +34,31 @@ type request struct {
 	op               *Op
 	official         *Operation
 	region           string
-	principal        string
-	input            map[string]any
-	ctx              context.Context
-	w                http.ResponseWriter
+	// callerRegion is the Region the request was sent to, kept for a global
+	// service whose region is the partition scope.
+	callerRegion string
+	principal    string
+	input        map[string]any
+	ctx          context.Context
+	w            http.ResponseWriter
 	// header holds the request headers for a service handler that verifies a
 	// documented header outside the official input shape.
 	header http.Header
+	// useErr records a failed read made while projecting an App Runner configuration.
+	useErr error
+	// ancestorRow is the row an operation's Ancestor member resolved to.
+	ancestorRow *row
 }
 
 func (q *request) execute() (map[string]any, error) {
+	if q.b.spec.Model == erModel && !q.erGuarded {
+		q.erGuarded = true
+		out, err := q.execute()
+		if err == nil && q.erFailure != nil {
+			return nil, q.erFailure
+		}
+		return out, err
+	}
 	if q.b.spec.Model == "mgh" {
 		if dry, sent := q.input["DryRun"].(bool); sent {
 			if dry {
@@ -80,8 +99,10 @@ func (q *request) execute() (map[string]any, error) {
 			return nil, err
 		}
 	}
-	if handled, out, err := q.pcsWireAvailability(); handled {
-		return out, err
+	if q.b.spec.Model == "glue" && (q.op.Name == "CreateJob" || q.op.Name == "UpdateJob") {
+		if err := q.gluePassRole(); err != nil {
+			return nil, err
+		}
 	}
 	if q.e.ownedPrivateRDS != nil && q.b.spec.Model == "rds" {
 		defer q.e.ownedPrivateRDS.lock(q.region, q.op.Kind)()
@@ -92,9 +113,18 @@ func (q *request) execute() (map[string]any, error) {
 	if q.b.spec.Model == "dsql" {
 		return q.dsqlWorkflow()
 	}
+	if q.b.spec.Model == "serverlessrepo" && q.op.Handle == nil && (q.op.Name == "CreateApplication" || q.op.Name == "GetApplication" || q.op.Name == "UpdateApplication") {
+		return q.sarApplication()
+	}
 	if q.op.Handle != nil {
 		return q.op.Handle(q)
 	}
+	return q.executeKind()
+}
+
+// executeKind runs the generic operation kind of the specification. A native
+// handler that only decorates a generic operation calls it directly.
+func (q *request) executeKind() (map[string]any, error) {
 	if q.b.spec.Model == "bedrock" && q.op.Resource == "foundationModel" {
 		return q.bedrockFoundationModel()
 	}
@@ -278,7 +308,7 @@ func (q *request) members() map[string]any {
 
 // passive reports input members that carry no state change of their own.
 func (q *request) passive(key string) bool {
-	if key == q.op.Lookup || key == q.op.Parent || key == q.op.Names || key == q.op.Token || key == strings.Split(q.op.Lookup, ".")[0] {
+	if key == q.op.Lookup || key == q.op.Parent || q.op.Ancestor != "" && key == q.op.Ancestor || key == q.op.Names || key == q.op.Token || key == strings.Split(q.op.Lookup, ".")[0] {
 		return true
 	}
 	for _, member := range q.op.LookupAlt {
@@ -324,6 +354,9 @@ func (q *request) checkRefs(res *Resource, document map[string]any) error {
 }
 
 func (q *request) checkRefsIn(db querier, res *Resource, document map[string]any) error {
+	if err := q.checkPCSLifecycle(db, res, document); err != nil {
+		return err
+	}
 	if err := q.checkPCSQueueReferences(db, res, document); err != nil {
 		return err
 	}
@@ -427,10 +460,43 @@ func (q *request) authorize(resource string) error {
 	if q.b.spec.Model == "account" && q.op.Resource == "alternateContact" {
 		return q.authorizeAlternateContact(resource)
 	}
-	if q.b.isResourceGroupServiceAction(q.op.Name) || q.b.spec.Model == "wellarchitected" && q.op.Name == "CreateWorkload" {
+	if q.b.isResourceGroupServiceAction(q.op.Name) || q.b.spec.Model == "wellarchitected" && q.op.Name == "CreateWorkload" || q.b.spec.Model == erModel && (q.op.Name == "CreateSchemaMapping" || q.op.Name == "CreateMatchingWorkflow") {
 		resource = "*"
 	}
+	if q.op.AuthorizeResource != nil {
+		resource = q.op.AuthorizeResource(q, resource)
+	}
 	return q.authorizeAction(q.b.spec.IAMPrefix+":"+q.op.action(), resource)
+}
+
+// authorizeChain authorizes the Ancestor row, the parent and then the target,
+// in that order, so a deny on any of them wins.
+func (q *request) authorizeChain(resource string, parent *row) error {
+	seen := map[string]bool{}
+	for _, arn := range []string{q.ancestorARN(), parentARN(parent), resource} {
+		if arn == "" || seen[arn] {
+			continue
+		}
+		seen[arn] = true
+		if err := q.authorize(arn); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (q *request) ancestorARN() string {
+	if q.ancestorRow == nil {
+		return ""
+	}
+	return q.ancestorRow.ARN
+}
+
+func parentARN(parent *row) string {
+	if parent == nil {
+		return ""
+	}
+	return parent.ARN
 }
 
 // authorizeTarget separates an identity policy's resource from the
@@ -444,6 +510,9 @@ func (q *request) authorizeTarget(resource string, parent *row) error {
 			return fmt.Errorf("catalog %s/%s lacks a resolved authorization parent", q.b.spec.Model, q.op.Name)
 		}
 		resource = parent.ARN
+	}
+	if q.op.AuthorizeChain {
+		return q.authorizeChain(resource, parent)
 	}
 	return q.authorize(resource)
 }
@@ -493,9 +562,13 @@ func (q *request) formatARN(res *Resource, id, name string, parent *row) string 
 		replacer = append(replacer, match[0], value)
 	}
 	if parent != nil {
-		replacer = append(replacer, "{parent}", parent.ID, "{parentName}", parent.Name)
+		grandparent := parent.Parent
+		if grandparent == "" {
+			grandparent = "*"
+		}
+		replacer = append(replacer, "{parent}", parent.ID, "{parentName}", parent.Name, "{grandparent}", grandparent)
 	} else {
-		replacer = append(replacer, "{parent}", "*", "{parentName}", "*")
+		replacer = append(replacer, "{parent}", "*", "{parentName}", "*", "{grandparent}", "*")
 	}
 	return strings.NewReplacer(replacer...).Replace(res.ARN)
 }
@@ -507,9 +580,39 @@ func (q *request) parentRow(res *Resource) (*row, error) {
 	}
 	identifier, _ := q.input[q.op.Parent].(string)
 	parentRes := q.b.spec.resource(res.Parent)
-	found, err := find(q.e.store.db, q.b.spec.Model, q.region, parentRes.Kind, "", identifier)
+	ancestorID := ""
+	if q.op.Ancestor != "" {
+		ancestorRes := q.b.spec.resource(parentRes.Parent)
+		ancestorIdentifier, _ := q.input[q.op.Ancestor].(string)
+		ancestor, err := find(q.e.store.db, q.b.spec.Model, q.region, ancestorRes.Kind, "", ancestorIdentifier)
+		if errors.Is(err, sql.ErrNoRows) {
+			if err := q.authorize(q.missingARN(ancestorRes, ancestorIdentifier, nil)); err != nil {
+				return nil, err
+			}
+			if err := q.authorizeMissingChain(res, parentRes, chainID(ancestorIdentifier), true); err != nil {
+				return nil, err
+			}
+			return nil, q.missingResource(ancestorRes.Kind, ancestorIdentifier, fmt.Sprintf("The %s %s does not exist.", ancestorRes.Kind, ancestorIdentifier))
+		}
+		if err != nil {
+			return nil, err
+		}
+		ancestorID = ancestor.ID
+		q.ancestorRow = &ancestor
+	}
+	found, err := find(q.e.store.db, q.b.spec.Model, q.region, parentRes.Kind, ancestorID, identifier)
 	if errors.Is(err, sql.ErrNoRows) {
-		if err := q.authorize(q.formatARN(parentRes, identifier, identifier, nil)); err != nil {
+		if q.op.AuthorizeChain && q.ancestorRow != nil {
+			if err := q.authorize(q.ancestorRow.ARN); err != nil {
+				return nil, err
+			}
+		}
+		// A missing parent under a resolved ancestor is authorized with the real
+		// ancestor in its ARN, never a wildcard that a policy cannot match.
+		if err := q.authorize(q.missingARN(parentRes, identifier, q.ancestorRow)); err != nil {
+			return nil, err
+		}
+		if err := q.authorizeMissingChain(res, parentRes, ancestorID, false); err != nil {
 			return nil, err
 		}
 		return nil, q.missingResource(parentRes.Kind, identifier, fmt.Sprintf("The %s %s does not exist.", parentRes.Kind, identifier))
@@ -518,6 +621,57 @@ func (q *request) parentRow(res *Resource) (*row, error) {
 		return nil, err
 	}
 	return &found, nil
+}
+
+// missingARN is the ARN a missing parent or ancestor is authorized on. An
+// AuthorizeChain operation uses an ARN identifier as given, as
+// authorizeMissingChain does, so a policy matches a missing resource named by
+// its ARN as it matches an existing one; otherwise the ARN is built from the
+// resource's template.
+func (q *request) missingARN(res *Resource, identifier string, parent *row) string {
+	if q.op.AuthorizeChain && strings.HasPrefix(identifier, "arn:") {
+		return identifier
+	}
+	return q.formatARN(res, identifier, identifier, parent)
+}
+
+// authorizeMissingChain authorizes, for an AuthorizeChain operation whose
+// ancestor or parent is missing, the ARNs the request names below it, built
+// from the identifiers in the request: the parent when the ancestor is
+// missing, and the target when the operation names one. A policy then refuses
+// a missing chain with the same patterns as an existing one before the
+// not-found answer. Other operations keep authorizing only the missing row.
+func (q *request) authorizeMissingChain(res, parentRes *Resource, ancestorID string, ancestorMissing bool) error {
+	if !q.op.AuthorizeChain {
+		return nil
+	}
+	identifier, _ := q.input[q.op.Parent].(string)
+	if ancestorMissing {
+		parent := identifier
+		if !strings.HasPrefix(parent, "arn:") {
+			parent = q.formatARN(parentRes, identifier, identifier, &row{ID: ancestorID})
+		}
+		if err := q.authorize(parent); err != nil {
+			return err
+		}
+	}
+	if q.op.AuthorizeParent || q.op.Lookup == "" {
+		// The parent is the operation's target.
+		return nil
+	}
+	target := q.identifier()
+	if !strings.HasPrefix(target, "arn:") {
+		target = q.formatARN(res, target, target, &row{ID: chainID(identifier), Parent: ancestorID})
+	}
+	return q.authorize(target)
+}
+
+// chainID is an identifier's own ID: the last path segment of an ARN.
+func chainID(identifier string) string {
+	if strings.HasPrefix(identifier, "arn:") {
+		return identifier[strings.LastIndex(identifier, "/")+1:]
+	}
+	return identifier
 }
 
 func parentID(parent *row) string {
@@ -545,6 +699,10 @@ func (q *request) lookup() (row, *row, error) {
 		if err == nil && (found.Region != q.region || found.Kind != res.Kind) {
 			err = sql.ErrNoRows
 		}
+	} else if res.IdentityOnly {
+		found, err = findIdentity(q.e.store.db, q.b.spec.Model, q.region, res.Kind, parentID(parent), identifier)
+	} else if q.op.By != "" {
+		found, err = findBy(q.e.store.db, q.b.spec.Model, q.region, res.Kind, parentID(parent), identifier, q.op.By)
 	} else {
 		found, err = find(q.e.store.db, q.b.spec.Model, q.region, res.Kind, parentID(parent), identifier)
 	}
@@ -589,7 +747,7 @@ func (q *request) lookup() (row, *row, error) {
 	if err := q.authorizeTarget(target, parent); err != nil {
 		return row{}, nil, err
 	}
-	return found, parent, nil
+	return pcsEffective(found, q.now()), parent, nil
 }
 
 // matches reports whether every supplied Match member equals the stored value.
@@ -615,6 +773,19 @@ func newID(generator, name string) (string, error) {
 		return h[:8] + "-" + h[8:12] + "-" + h[12:16] + "-" + h[16:20] + "-" + h[20:], nil
 	case "name":
 		return name, nil
+	case "digits":
+		size, err := strconv.Atoi(rest)
+		if err != nil || size < 4 || size > 32 {
+			return "", errors.New("digits identifier generator needs a 4-32 character size")
+		}
+		b := make([]byte, size)
+		if _, err := rand.Read(b); err != nil {
+			return "", err
+		}
+		for i := range b {
+			b[i] = '0' + b[i]%10
+		}
+		return string(b), nil
 	case "alnum", "hex":
 		sizeText, prefix, _ := strings.Cut(rest, ":")
 		size, err := strconv.Atoi(sizeText)
@@ -951,6 +1122,16 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 			return nil, err
 		}
 	}
+	if res.TagOnCreate != "" && len(r.Tags) > 0 {
+		if err := q.authorizeAction(q.b.spec.IAMPrefix+":"+res.TagOnCreate, r.ARN); err != nil {
+			return nil, err
+		}
+	}
+	if r.Service == "grafana" {
+		if err := q.grafanaPassRole(r.Document["workspaceRoleArn"]); err != nil {
+			return nil, err
+		}
+	}
 	if ecsRevision > 0 {
 		if err := ecsRegistrationPermissions(q.e.cfg.Account, r, q.authorizeAction); err != nil {
 			return nil, err
@@ -966,6 +1147,12 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 			return nil, err
 		}
 	}
+	var certificate *acmMaterial
+	if r.Service == "acm" {
+		if certificate, err = q.acmIssue(&r); err != nil {
+			return nil, err
+		}
+	}
 	token, _ := q.input[tokenMember].(string)
 	request := fingerprint(q.input, tokenMember)
 	tx, err := q.beginMutation()
@@ -975,7 +1162,13 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 	defer tx.Rollback()
 	if token != "" {
 		var previous, arn string
-		err := tx.QueryRow("SELECT fingerprint, arn FROM aws_catalog_idempotency WHERE service=? AND region=? AND operation=? AND token=? AND created>?", r.Service, r.Region, q.op.Name, token, q.now().Unix()-idempotencyLifetime).Scan(&previous, &arn)
+		lifetime := int64(idempotencyLifetime)
+		if r.Service == "appflow" {
+			// The AppFlow API reference states 8 hours for a clientToken, and
+			// appFlowUpdateToken drops AppFlow token rows at that age.
+			lifetime = int64(appFlowTokenLife / time.Second)
+		}
+		err := tx.QueryRow("SELECT fingerprint, arn FROM aws_catalog_idempotency WHERE service=? AND region=? AND operation=? AND token=? AND created>?", r.Service, r.Region, q.op.Name, token, q.now().Unix()-lifetime).Scan(&previous, &arn)
 		if err == nil {
 			if previous != request {
 				if r.Service == "billingconductor" {
@@ -1003,6 +1196,11 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 	}
 	if err := q.checkRefsIn(tx, res, r.Document); err != nil {
 		return nil, err
+	}
+	if res.CheckCreate != nil {
+		if err := res.CheckCreate(tx, r); err != nil {
+			return nil, err
+		}
 	}
 	if err := q.checkRDSPrivatePostgresTopology(tx, r); err != nil {
 		return nil, err
@@ -1042,6 +1240,11 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 			return nil, err
 		}
 	}
+	if r.Service == "mwaa" {
+		if err := q.mwaaReferences(tx, r.Document); err != nil {
+			return nil, err
+		}
+	}
 	if r.Service == "cloud9" && r.Kind == "environment" {
 		if err := q.recordCloud9Owner(tx, r); err != nil {
 			return nil, err
@@ -1049,6 +1252,14 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 	}
 	if authorityKey != nil {
 		if err := authorityKey.store(tx, r.ARN); err != nil {
+			return nil, err
+		}
+	}
+	if certificate != nil {
+		if err := pcaUnchanged(tx, *certificate.authority, "InvalidParameterException"); err != nil {
+			return nil, err
+		}
+		if err := certificate.store(tx, r.ARN); err != nil {
 			return nil, err
 		}
 	}
@@ -1071,6 +1282,16 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 			return nil, err
 		}
 	}
+	if r.Service == "serverlessrepo" && r.Kind == "application" {
+		if err := q.sarCreated(tx, r); err != nil {
+			return nil, err
+		}
+	}
+	if r.Service == arcConfigModel && r.Kind == "cluster" {
+		if err := q.arcClusterCreated(tx, r); err != nil {
+			return nil, err
+		}
+	}
 	reserved := false
 	if q.e.ownedPrivateRDS != nil && q.op.Name == "CreateDBInstance" && r.Service == "rds" {
 		// insertRow writes generation 1. Reserve the exact identity in the
@@ -1088,7 +1309,9 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 		}
 	}
 	if token != "" {
-		if _, err := tx.Exec("DELETE FROM aws_catalog_idempotency WHERE created<=?", q.now().Unix()-idempotencyLifetime); err != nil {
+		// AppFlow forgets a token after 8 hours, so its rows leave at that age;
+		// a row left until 24 hours would collide with the insert below.
+		if _, err := tx.Exec("DELETE FROM aws_catalog_idempotency WHERE created<=? OR service='appflow' AND created<=?", q.now().Unix()-idempotencyLifetime, q.now().Unix()-int64(appFlowTokenLife/time.Second)); err != nil {
 			return nil, err
 		}
 		var rows int
@@ -1128,6 +1351,10 @@ func insertNewResource(tx *sql.Tx, res *Resource, r *row, parent *row) error {
 		f := &fault{kind: "limit", message: fmt.Sprintf("The simulator allows at most %d %s resources per scope.", limit, res.Kind)}
 		if r.Service == "cur" && r.Kind == "reportDefinition" {
 			f.code = "ReportLimitReachedException"
+		}
+		if r.Service == erModel {
+			f.code = "ExceedsLimitException"
+			f.fields = map[string]any{"quotaName": erQuotaName(res.Kind), "quotaValue": int64(limit)}
 		}
 		return f
 	}
@@ -1186,6 +1413,15 @@ func (q *request) prepareUpdateDocument(r row, parent *row) (row, error) {
 		allowed[f] = true
 	}
 	members := q.members()
+	var before map[string]any
+	if q.op.Patch != nil {
+		before = map[string]any{}
+		if raw, err := json.Marshal(r.Document); err != nil {
+			return row{}, err
+		} else if err := json.Unmarshal(raw, &before); err != nil {
+			return row{}, err
+		}
+	}
 	for key, value := range members {
 		if q.passive(key) {
 			continue
@@ -1198,6 +1434,11 @@ func (q *request) prepareUpdateDocument(r row, parent *row) (row, error) {
 			return row{}, &fault{kind: "unsupported", message: fmt.Sprintf("Member %s of %s is not supported by the simulator.", key, q.op.Name)}
 		}
 		r.Document[target] = stored(value)
+	}
+	if q.op.Patch != nil {
+		if err := q.op.Patch(before, r.Document); err != nil {
+			return row{}, err
+		}
 	}
 	for _, key := range q.op.Touch {
 		r.Document[key] = q.now().Format(time.RFC3339Nano)
@@ -1224,9 +1465,17 @@ func (q *request) update() (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if r.Service == "grafana" {
+		if err := q.grafanaPassRole(q.input["workspaceRoleArn"]); err != nil {
+			return nil, err
+		}
+	}
 	r, err = q.prepareUpdateDocument(r, parent)
 	if err != nil {
 		return nil, err
+	}
+	if r.Service == "mwaa" {
+		q.mwaaRecordUpdate(&r)
 	}
 	res := q.resource()
 	if q.e.ownedPrivateRDS != nil && r.Service == "rds" && r.Kind == "dbInstance" {
@@ -1253,6 +1502,17 @@ func (q *request) update() (map[string]any, error) {
 			r.Seq = seq
 			return insertRow(tx, r)
 		}
+		if q.op.CheckUpdate != nil {
+			previous, err := findARN(tx, r.Service, r.ARN)
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return err
+			}
+			if err == nil && previous.Seq == r.Seq && previous.Generation == r.Generation {
+				if err := q.op.CheckUpdate(tx, previous, r); err != nil {
+					return err
+				}
+			}
+		}
 		if q.op.CheckReplacement != nil {
 			previous, err := findARN(tx, r.Service, r.ARN)
 			if err != nil && !errors.Is(err, sql.ErrNoRows) {
@@ -1264,6 +1524,11 @@ func (q *request) update() (map[string]any, error) {
 				if err := q.op.CheckReplacement(previous.Document, r.Document); err != nil {
 					return err
 				}
+			}
+		}
+		if r.Service == reModel && q.op.Name == "UpdateIndexType" {
+			if err := reSingleAggregator(tx, r); err != nil {
+				return err
 			}
 		}
 		if r.Service == "budgets" && q.op.Name == "UpdateBudget" {
@@ -1286,6 +1551,11 @@ func (q *request) update() (map[string]any, error) {
 				return err
 			}
 		}
+		if r.Service == erModel {
+			if err := q.erUpdating(tx, r); err != nil {
+				return err
+			}
+		}
 		if r.Service == "billingconductor" && r.Kind == "pricingPlan" {
 			if err := q.updateConductorPlanName(tx, r); err != nil {
 				return err
@@ -1299,6 +1569,16 @@ func (q *request) update() (map[string]any, error) {
 		if r.Service == "wellarchitected" {
 			if err := q.waWrites.workload(r, r.Generation+1); err != nil {
 				return err
+			}
+		}
+		if r.Service == "appflow" && q.op.Name == "UpdateFlow" {
+			replay, current, err := q.appFlowUpdateToken(tx, r)
+			if err != nil {
+				return err
+			}
+			if replay {
+				r = current
+				return nil
 			}
 		}
 		q.curDocument(r)
@@ -1320,7 +1600,7 @@ func (q *request) beginMutation() (*sql.Tx, error) {
 	if q.pcsAssociationMutation() && q.ctx != nil {
 		return q.e.store.db.BeginTx(q.ctx, nil)
 	}
-	if q.b.spec.Model == "wellarchitected" || q.b.spec.Model == "resource-groups" || q.b.spec.Model == "kafka" || q.b.spec.Model == "servicediscovery" || q.b.spec.Model == "kinesisvideo" || q.b.spec.Model == "cloud9" || q.b.spec.Model == "cur" || q.b.spec.Model == "budgets" || q.b.spec.Model == "mgh" || q.b.spec.Model == "timestream-write" || q.b.spec.Model == "account" || q.b.spec.Model == "firehose" || q.b.spec.Model == "kinesis" || q.b.spec.Model == "billingconductor" || q.b.spec.Model == "dsql" {
+	if q.b.spec.Model == "wellarchitected" || q.b.spec.Model == "backup" || q.b.spec.Model == "verifiedpermissions" || q.b.spec.Model == "resource-groups" || q.b.spec.Model == "kafka" || q.b.spec.Model == "mq" || q.b.spec.Model == "servicediscovery" || q.b.spec.Model == "kinesisvideo" || q.b.spec.Model == "cloud9" || q.b.spec.Model == "cur" || q.b.spec.Model == "budgets" || q.b.spec.Model == "mgh" || q.b.spec.Model == "timestream-write" || q.b.spec.Model == "account" || q.b.spec.Model == "lightsail" || q.b.spec.Model == "savingsplans" || q.b.spec.Model == coModel || q.b.spec.Model == lwModel || q.b.spec.Model == "b2bi" || q.b.spec.Model == erModel || q.b.spec.Model == "cloudsearch" || q.b.spec.Model == "apprunner" || q.b.spec.Model == "firehose" || q.b.spec.Model == "kinesis" || q.b.spec.Model == "dataexchange" || q.b.spec.Model == "billingconductor" || q.b.spec.Model == "dsql" || q.b.spec.Model == "datapipeline" || q.b.spec.Model == flinkModel || q.b.spec.Model == evsModel || q.b.spec.Model == dsModel || q.arcModel() {
 		return q.e.store.db.BeginTx(q.ctx, nil)
 	}
 	return q.e.store.db.Begin()
@@ -1341,7 +1621,7 @@ func (q *request) commitMutation(tx *sql.Tx) error {
 		return err
 	}
 	switch q.b.spec.Model {
-	case "kafka", "wellarchitected", "account", "servicediscovery", "cur", "budgets", "mgh", "timestream-write", "timestream-query", "firehose", "kinesis", "billingconductor", "dsql":
+	case "kafka", "mq", "ram", "wellarchitected", "backup", "verifiedpermissions", "account", "lightsail", "managedblockchain", "savingsplans", coModel, lwModel, "b2bi", erModel, "apprunner", "servicediscovery", "cur", "budgets", "mgh", "timestream-write", "timestream-query", "firehose", "kinesis", "dataexchange", "billingconductor", "dsql", mpcModel, "datapipeline", flinkModel, evsModel, dsModel, arcConfigModel, arcClusterModel:
 		if err := q.ctx.Err(); err != nil {
 			return err
 		}
@@ -1386,6 +1666,9 @@ func (q *request) remove() (map[string]any, error) {
 	var missing *fault
 	if errors.As(err, &missing) && missing.kind == "notfound" && q.op.IdempotentDelete {
 		// The official operation succeeds when the resource is already gone.
+		if q.b.spec.Model == erModel {
+			return map[string]any{"message": erDeleted}, nil
+		}
 		return map[string]any{}, nil
 	}
 	if err != nil {
@@ -1406,7 +1689,7 @@ func (q *request) remove() (map[string]any, error) {
 	}
 	kinds := q.children(res)
 	err = q.commit(func(tx *sql.Tx) error {
-		if q.op.CheckDelete != nil {
+		if q.op.CheckDelete != nil || q.op.CheckInUse != nil {
 			current, err := findARN(tx, r.Service, r.ARN)
 			if err != nil && !errors.Is(err, sql.ErrNoRows) {
 				return err
@@ -1414,9 +1697,21 @@ func (q *request) remove() (map[string]any, error) {
 			// A stale or missing row still receives deleteRow's existing CAS
 			// failure, rather than validating a different row than authorized.
 			if err == nil && current.Seq == r.Seq && current.Generation == r.Generation {
-				if err := q.op.CheckDelete(tx, current); err != nil {
-					return err
+				if q.op.CheckDelete != nil {
+					if err := q.op.CheckDelete(tx, current); err != nil {
+						return err
+					}
 				}
+				if q.op.CheckInUse != nil {
+					if err := q.op.CheckInUse(q, tx, current); err != nil {
+						return err
+					}
+				}
+			}
+		}
+		if r.Service == "elasticbeanstalk" {
+			if err := q.beanstalkDeleting(tx, r); err != nil {
+				return err
 			}
 		}
 		if err := q.referenced(tx, res, r); err != nil {
@@ -1436,6 +1731,17 @@ func (q *request) remove() (map[string]any, error) {
 		}
 		if r.Service == "billingconductor" {
 			if err := q.checkConductorDelete(tx, r); err != nil {
+				return err
+			}
+		}
+		if r.Service == reModel && r.Kind == "view" {
+			// A view that is gone cannot stay the Region's default view.
+			if _, err := tx.Exec("DELETE FROM aws_resource_explorer_defaults WHERE view_arn=?", r.ARN); err != nil {
+				return err
+			}
+		}
+		if r.Service == arcConfigModel && r.Kind == "cluster" {
+			if err := q.arcClusterDeleting(tx, r); err != nil {
 				return err
 			}
 		}
@@ -1524,12 +1830,18 @@ func (q *request) list() (map[string]any, error) {
 	}
 	inputToken, outputToken, limitKey := q.pagination()
 	consumed := map[string]bool{q.op.Parent: true, inputToken: true, limitKey: true}
+	if q.op.Ancestor != "" {
+		consumed[q.op.Ancestor] = true
+	}
 	mskClusters := q.b.spec.Model == "kafka" && q.op.Name == "ListClusters"
 	if mskClusters {
 		consumed["ClusterNameFilter"] = true
 	}
 	for member := range q.op.Filters {
 		consumed[member] = true
+	}
+	if q.b.spec.Model == "acm" {
+		consumed["Includes"], consumed["CertificateStatuses"] = true, true
 	}
 	if err := q.rejectUnconsumed(consumed); err != nil {
 		return nil, err
@@ -1548,14 +1860,23 @@ func (q *request) list() (map[string]any, error) {
 			if n <= maxListLimit && int(n) < limit {
 				limit = int(n)
 			}
+		} else if q.op.DefaultPage > 0 && q.op.DefaultPage < limit {
+			limit = q.op.DefaultPage
 		}
 	}
 	listResource := q.formatARN(res, "*", "*", parent)
 	if q.op.ListRequiresWildcard {
 		listResource = "*"
 	}
+	if q.op.AuthorizeParent && parent != nil && parent.ARN != "" {
+		listResource = parent.ARN
+	}
 	if handled, err := q.authorizePCS(listResource, parent); handled {
 		if err != nil {
+			return nil, err
+		}
+	} else if q.op.AuthorizeChain {
+		if err := q.authorizeChain(listResource, parent); err != nil {
 			return nil, err
 		}
 	} else if err := q.authorize(listResource); err != nil {
@@ -1572,6 +1893,9 @@ func (q *request) list() (map[string]any, error) {
 	filtered := rows[:0]
 	for _, r := range rows {
 		if mskClusters && !strings.HasPrefix(r.Name, prefix) {
+			continue
+		}
+		if q.b.spec.Model == "acm" && !acmListed(r.Document, q.input, q.now()) {
 			continue
 		}
 		keep := true
@@ -1596,7 +1920,7 @@ func (q *request) list() (map[string]any, error) {
 			identifier, _ := name.(string)
 			var match *row
 			for i := range filtered {
-				if filtered[i].Name == identifier || filtered[i].ARN == identifier || filtered[i].ID == identifier {
+				if !res.IdentityOnly && filtered[i].Name == identifier || filtered[i].ARN == identifier || filtered[i].ID == identifier {
 					match = &filtered[i]
 				}
 			}
@@ -1653,6 +1977,9 @@ func (q *request) list() (map[string]any, error) {
 	if q.op.HasMore != "" {
 		out[q.op.HasMore] = next != ""
 	}
+	if q.op.Total != "" {
+		out[q.op.Total] = int64(len(filtered))
+	}
 	if q.op.Failures != "" {
 		enc := &encoder{model: q.b.model, protocol: q.b.model.Metadata.Protocol}
 		if failures == nil {
@@ -1704,6 +2031,7 @@ func (q *request) listOutput(page []row, parent *row, outputToken, next string) 
 
 // responseDocument derives an output-only record including its stored tags.
 func (q *request) responseDocument(res *Resource, r row, shapeName string) map[string]any {
+	r = pcsEffective(r, q.now())
 	doc := map[string]any{}
 	for k, v := range r.Document {
 		doc[k] = v
@@ -1711,8 +2039,25 @@ func (q *request) responseDocument(res *Resource, r row, shapeName string) map[s
 	if res.ProjectResponse != nil {
 		res.ProjectResponse(doc)
 	}
+	if q.b.spec.Model == erModel && res.Kind == "schemaMapping" {
+		doc["hasWorkflows"] = q.erHasWorkflows(r)
+	}
 	if q.b.spec.Model == "acm-pca" {
 		doc["Status"] = pcaStatus(doc, q.now())
+	}
+	if q.b.spec.Model == "acm" {
+		if _, has := doc["Status"]; has {
+			doc["Status"] = acmStatus(doc, q.now())
+		}
+		if shapeName == "CertificateSummary" {
+			acmSummarize(doc)
+		}
+	}
+	if q.b.spec.Model == "apprunner" && res.Kind == "autoScalingConfiguration" {
+		q.appRunnerAssociated(doc)
+	}
+	if q.b.spec.Model == "license-manager" && res.Kind == "licenseConfiguration" {
+		q.lmDecorate(r.ARN, doc)
 	}
 	// ApplicationTag identifies an application group. The supported plain and
 	// query groups expose their ordinary tags through the tag operations.
@@ -1734,6 +2079,25 @@ func (q *request) output(r row, parent *row) map[string]any {
 	out := map[string]any{}
 	if q.official.Output == "" {
 		return out
+	}
+	if _, has := q.b.model.shape(q.official.Output).Members["hasWorkflows"]; has && q.b.spec.Model == erModel && r.Kind == "schemaMapping" {
+		// The official output is the resource shape itself: derive the flag
+		// only for an output that carries it, so a write never fails after commit.
+		document := map[string]any{}
+		for k, v := range r.Document {
+			document[k] = v
+		}
+		document["hasWorkflows"] = q.erHasWorkflows(r)
+		r.Document = document
+	}
+	if q.b.spec.Model == "license-manager" && r.Kind == "licenseConfiguration" && q.official.Output == "GetLicenseConfigurationResponse" {
+		// The official output is the resource shape itself.
+		document := map[string]any{}
+		for k, v := range r.Document {
+			document[k] = v
+		}
+		q.lmDecorate(r.ARN, document)
+		r.Document = document
 	}
 	res := q.b.spec.resource(r.Kind)
 	shape := q.b.model.shape(q.official.Output)
@@ -1800,6 +2164,24 @@ func (q *request) tagged() (row, error) {
 	if found.Region != q.region {
 		// Tagging stays inside the request's regional scope, like reads.
 		return row{}, &fault{kind: "notfound", message: "The resource " + arn + " does not exist."}
+	}
+	if q.b.spec.Model == "backup" && found.Kind == "recoveryPoint" {
+		live, err := bkLive(found.Document, q.now())
+		if err != nil {
+			return row{}, err
+		}
+		if !live {
+			return row{}, &fault{kind: "notfound", message: "The resource " + arn + " does not exist."}
+		}
+	}
+	if q.b.spec.Model == "apprunner" && found.Kind == "service" {
+		var gone bool
+		if err := q.e.store.db.QueryRow("SELECT "+appRunnerDeleted+" FROM aws_catalog_resources WHERE arn=?", q.appRunnerDeletedBefore(), found.ARN).Scan(&gone); err != nil {
+			return row{}, err
+		}
+		if gone {
+			return row{}, &fault{kind: "notfound", message: "The resource " + arn + " does not exist."}
+		}
 	}
 	return found, nil
 }

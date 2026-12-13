@@ -6,9 +6,73 @@ import {useLocale} from './i18n.jsx';
 import SESMail from './ses-mail.jsx';
 import SESTemplatePreview from './ses-template-preview.jsx';
 import AccountProfile from './account-profile.jsx';
+import RamSharing from './ram-sharing.jsx';
+import LicenseAssociations from './license-associations.jsx';
+import ArtifactDocuments from './artifact-documents.jsx';
+import B2BIJobs from './b2bi-jobs.jsx';
+import DataSyncTransfers from './datasync-transfers.jsx';
+import SavingsPlans from './savings-plans.jsx';
+import ManagedPrometheus from './amp-workspace.jsx';
+import BackupRecovery from './backup-recovery.jsx';
+import ControlTower from './control-tower.jsx';
+import HealthEvents from './health-events.jsx';
+import TrustedAdvisor from './trusted-advisor.jsx';
+import ComputeOptimizer from './compute-optimizer.jsx';
+import ManagedBlockchainFabric from './managedblockchain-fabric.jsx';
+import {fabricOperations} from './managedblockchain-fabric.mjs';
+import SimpleWorkflow from './swf-workflows.jsx';
+import LaunchWizard from './launch-wizard.jsx';
+import {lwPanel} from './launch-wizard.mjs';
+import MarketplaceCatalog from './marketplace-catalog.jsx';
+const marketplaceOperations=['ListEntities','ListChangeSets','StartChangeSet','CancelChangeSet'];
+import SocialMessaging from './social-messaging.jsx';
+const socialOperations=['ListLinkedWhatsAppBusinessAccounts','GetLinkedWhatsAppBusinessAccount'];
+const swfOperations=['ListDomains','ListOpenWorkflowExecutions','ListClosedWorkflowExecutions','GetWorkflowExecutionHistory','RegisterDomain','StartWorkflowExecution','TerminateWorkflowExecution'];
+import LightsailRecords from './lightsail-records.jsx';
+import EmrClusters from './emr-clusters.jsx';
+import {emrOperations} from './emr-clusters.mjs';
+import DataPipelinePanel from './datapipeline.jsx';
+import ResourceSearch from './resource-explorer-search.jsx';
+import MQBrokers from './mq-brokers.jsx';
+import CloudSearchIndex from './cloudsearch-domain.jsx';
+import DataExchangeAssets from './dataexchange-assets.jsx';
+import {dataExchangeAvailable} from './dataexchange-assets.mjs';
+import ArcRoutingControls from './arc-routing.jsx';
+import AppRunnerServices from './apprunner-services.jsx';
+import {appRunnerOperations} from './apprunner-services.mjs';
+import {arcOperations} from './arc-routing.mjs';
 import XRayTraces from './xray-traces.jsx';
+import IncidentManager from './incident-manager.jsx';
+import ShieldSubscription from './shield-subscription.jsx';
+import GlobalAcceleratorListeners from './global-accelerator.jsx';
+import {gaOperations, gaRegion} from './global-accelerator.mjs';
+import FirewallManager from './firewall-manager.jsx';
+import EventDeliveries from './event-deliveries.jsx';
+import UserNotifications from './user-notifications.jsx';
 import DSQLCluster from './dsql-cluster.jsx';
 import {dsqlPanelOperations} from './dsql-cluster.mjs';
+import PCSCluster from './pcs-cluster.jsx';
+import {pcsPanelOperations} from './pcs-cluster.mjs';
+import DlmSchedules from './dlm-schedules.jsx';
+import AutoScalingGroups from './autoscaling-groups.jsx';
+import {groupOperations as autoScalingGroupOperations} from './autoscaling-groups.mjs';
+import GlueJobRuns from './glue-job-runs.jsx';
+import ImageBuilderBuilds from './imagebuilder-builds.jsx';
+import {imageBuilderService} from './imagebuilder-builds.mjs';
+import EntityResolution from './entity-resolution.jsx';
+import PollyLexicons from './polly-lexicons.jsx';
+import GuardDutyFindings from './guardduty-findings.jsx';
+import OutpostsSites from './outposts-sites.jsx';
+import DetectiveMembers from './detective-members.jsx';
+import PaymentCryptography, {PaymentCryptographyData} from './payment-cryptography.jsx';
+import {PAYMENT_OPERATIONS} from './payment-cryptography.mjs';
+import SageMakerStudio from './sagemaker-studio.jsx';
+import FlinkApplications from './flink-applications.jsx';
+import {flinkPanel} from './flink-applications.mjs';
+import ComprehendMedicalJobs from './comprehendmedical-jobs.jsx';
+import {medicalPanel} from './comprehendmedical-jobs.mjs';
+import EVSEnvironments from './evs-environments.jsx';
+import {evsPanel} from './evs-environments.mjs';
 import {LensLibrary,WorkloadReview} from './wellarchitected-review.jsx';
 import AppStreamAppBlockForm from './appstream-app-block.jsx';
 import ResourceGroupMembers from './resource-group-members.jsx';
@@ -19,13 +83,37 @@ import CodeCommitContent from './codecommit-content.jsx';
 import CodePipelineStages from './codepipeline-stages.jsx';
 import {codePipelineIdentity,codePipelineStages,codePipelineStagesAvailable} from './codepipeline-stages.mjs';
 import CloudMapInstances from './cloud-map-instances.jsx';
+import BeanstalkEnvironments from './beanstalk-environments.jsx';
 import Cloud9Memberships from './cloud9-memberships.jsx';
+import RePostAccess from './repostspace-access.jsx';
+import {accessOperations as rePostAccessOperations} from './repostspace-access.mjs';
+import AppFabricDestinations from './appfabric-destinations.jsx';
+import {appFabricIngestion} from './appfabric-destinations.mjs';
+import CodeArtifactPackages from './codeartifact-packages.jsx';
+import ServerlessRepoVersions from './serverlessrepo-versions.jsx';
+import {serverlessRepoApplication} from './serverlessrepo-versions.mjs';
+import ResilienceHubVersions from './resiliencehub-versions.jsx';
+import {resilienceHubApp} from './resiliencehub-versions.mjs';
+import {codeArtifactRepository} from './codeartifact-packages.mjs';
+import VerifiedPermissionsCheck from './verified-permissions.jsx';
+import MwaaCapacity from './mwaa-environment.jsx';
+import GrafanaWorkspace from './grafana-workspace.jsx';
+import {grafanaWorkspace} from './grafana-workspace.mjs';
+import {mwaaEnvironment} from './mwaa-environment.mjs';
+import SecurityIRCaseActions from './security-ir-cases.jsx';
+import {caseOperations} from './security-ir-cases.mjs';
 import GlacierJobs from './glacier-jobs.jsx';
+import SignerJobs from './signer-jobs.jsx';
+import {signerProfile} from './signer-jobs.mjs';
 import {glacierVault} from './glacier-jobs.mjs';
 import PrivateCAAuthority from './private-ca.jsx';
+import AcmCertificate from './acm-certificate.jsx';
+import AppFlowRuns from './appflow-runs.jsx';
+import {acmCertificateOperations,acmListInput} from './acm-certificate.mjs';
 import {privateCAOperations} from './private-ca.mjs';
 import MigrationHub from './migration-hub.jsx';
 import {membershipOperations} from './cloud9-memberships.mjs';
+import {environmentOperations as beanstalkOperations} from './beanstalk-environments.mjs';
 import {contentOperations} from './codecommit-content.mjs';
 import Organizations from './organizations.jsx';
 import ServiceQuotas from './service-quotas.jsx';
@@ -43,7 +131,7 @@ import KinesisVideoRetention from './kinesis-video-retention.jsx';
 import {isKinesisVideoRetention,kinesisRetentionEdit,kinesisRetentionUpdate} from './kinesis-video-retention.mjs';
 import {appStreamAppBlockDetailInput,isAppStreamAppBlock} from './appstream-app-block.mjs';
 import {decodeQuery,queryBody} from './catalog-query.mjs';
-import {example,fromWire,parseComplex,parseTagLines,tagPairs,tagShape,tagValue,toWire} from './catalog-input.mjs';
+import {ancestorInput,catalogAncestry,example,fromWire,parseComplex,parseTagLines,tagPairs,tagShape,tagValue,toWire} from './catalog-input.mjs';
 import {humanize,matches,phrase,pickColumns,plural,tableShape} from './catalog-names.mjs';
 import BreadcrumbGroup from '@cloudscape-design/components/breadcrumb-group';
 import ColumnLayout from '@cloudscape-design/components/column-layout';
@@ -75,6 +163,8 @@ import Toggle from '@cloudscape-design/components/toggle';
 // Inputs are keyed by official member names; the wire uses each member's
 // serialized locationName, exactly as SDKs send it.
 export function buildCatalogRequest(service,op,input,region){
+ // Global Accelerator serves its whole API from us-west-2 only.
+ if(service.model==='globalaccelerator')region=gaRegion;
  // Query: a form POST to / named by the signing scope, as botocore sends it.
  if(service.protocol==='query')return {path:'/',options:{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded; charset=utf-8','X-Simulator-Service':service.signingName,'X-Simulator-Region':region},body:queryBody(service,op,input)}};
  if(service.protocol==='json'){const body={};for(const member of op.members)if(member.name in input)body[member.locationName||member.name]=member.shape?toWire(service.inputShapes,member.shape,input[member.name]):input[member.name];
@@ -215,6 +305,7 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
  const namedReady=!named||currentDiscovery?.admitted===true;
  const [model,setModel]=useState(initialTimestreamModel??(initialAIOpsCatalog?'aiops':'')),[kind,setKind]=useState(initialTimestreamTable==='table'?'table':'');
  const [parents,setParents]=useState([]),[parent,setParent]=useState(''),[items,setItems]=useState([]),[next,setNext]=useState('');
+ const [grandparents,setGrandparents]=useState([]),[grandparent,setGrandparent]=useState('');
  // page is the view: list, create, detail or edit (as an AWS console's
  // resource list, create page and resource page).
  const [page,setPage]=useState('list'),[detail,setDetail]=useState(null),[tags,setTags]=useState(null),[form,setForm]=useState({});
@@ -249,12 +340,15 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
  const batchARN=item=>batchDefinitionARN(service,resource,item,region);
  const deregisterARN=item=>batchOperations.deregister&&batchOperations.describe&&item?.status==='ACTIVE'?batchARN(item):'';
  const parentResource=resource?.parent?service.resources.find(r=>r.kind===resource.parent):null;
+ // A parent listed under its own parent is chosen within a grandparent,
+ // which every operation of the resource also names.
+ const ancestry=catalogAncestry(service,resource);
  // Required list members other than the parent and page token select what
  // the official list returns (ListControls controlType, GetResourceShares
  // resourceOwner): enums become a selector, page sizes use their maximum
  // and other strings are asked for before listing.
  const listOp=resource?.operations.list;
- const scopeMembers=(listOp?.members||[]).filter(m=>m.required&&m.name!==listOp.parent&&m.name!==listOp.inputToken&&!(m.name in (listOp.fixed||{}))&&!(service?.accountMembers||[]).includes(m.name));
+ const scopeMembers=(listOp?.members||[]).filter(m=>m.required&&m.name!==listOp.parent&&m.name!==ancestry?.member&&m.name!==listOp.inputToken&&!(m.name in (listOp.fixed||{}))&&!(service?.accountMembers||[]).includes(m.name));
  const scopeDefaults=()=>Object.fromEntries(scopeMembers.map(m=>[m.name,m.enum?m.enum[0]:['integer','long'].includes(m.type)?String(Math.min(m.max??100,100)):'']));
  const namedCurrent=()=>!namedAuthority||currentNamedAuthority.current===namedAuthority;
  const fresh=()=>{setPipelineRead(null);return ++revision.current};
@@ -320,30 +414,38 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
   if(member?.pattern){try{const re=new RegExp('^(?:'+member.pattern+')$');const hit=values.find(v=>re.test(String(v)));if(hit!==undefined)return hit}catch{/* An RE2-only pattern falls back to the identity order. */}}
   return values[0]??identity(item);
  };
- const parentInput=op=>op?.parent&&parent?{[op.parent]:parent}:{};
+ const parentInput=op=>op?.parent&&parent?{...ancestorInput(ancestry,op,grandparent),[op.parent]:parent}:{};
  // Some official lists return plain ARNs or names; each becomes an item
  // carrying that one identifying key.
  const listRows=(list,page)=>list.items?page[list.items]||[]:list.valueItems?(page[list.valueItems]||[]).map(value=>({[list.valueMember]:value})):[];
- async function loadParents(epoch,preferred){
-  const list=parentResource?.operations.list;if(!list)return '';
-  const page=await call(list,{});if(!valid(epoch))return '';
+ // A parent row may carry only an ARN (Cloud Directory schema ARNs).
+ const rowId=(res,r)=>{const k=rowKeys(res);return r?.[k.id]||r?.[k.name]||r?.[k.arn]||''};
+ async function loadParents(epoch,preferred,above){
+  const list=parentResource?.operations.list;if(!list)return {owner:''};
+  let ancestor='';
+  if(ancestry){
+   const top=ancestry.resource.operations.list,page=await call(top,{});if(!valid(epoch))return {owner:''};
+   const rows=listRows(top,page);setGrandparents(rows);
+   ancestor=rows.some(r=>rowId(ancestry.resource,r)===above)?above:rowId(ancestry.resource,rows[0]);setGrandparent(ancestor);
+   if(!ancestor){setParents([]);setParent('');return {owner:''}}
+  }
+  const page=await call(list,ancestry?{[ancestry.member]:ancestor}:{});if(!valid(epoch))return {owner:''};
   const rows=listRows(list,page);setParents(rows);
-  // A parent row may carry only an ARN (Cloud Directory schema ARNs).
-  const pk=rowKeys(parentResource),pid=r=>r?.[pk.id]||r?.[pk.name]||r?.[pk.arn]||'';const keep=rows.some(r=>pid(r)===preferred)?preferred:pid(rows[0]);
-  setParent(keep);return keep;
+  const keep=rows.some(r=>rowId(parentResource,r)===preferred)?preferred:rowId(parentResource,rows[0]);
+  setParent(keep);return {owner:keep,ancestor};
  }
  // A selection passes its parent explicitly: the state update is not yet
  // visible to this render's closure. The first page resets the token trail.
- async function load(token='',preferred=parent,values=scope){
+ async function load(token='',preferred=parent,values=scope,above=grandparent){
   if(!namedReady||!namedCurrent()||!service||!resource||['service-quotas','cloudcontrol','organizations'].includes(service.model))return;const epoch=fresh();setLoading(true);setLoadError('');setPage('list');setDetail(null);setTags(null);setEditing(null);setSelected(null);setChosen([]);setFieldErrors({});
   pipelineList.current=null;
   if(!token)setPager({tokens:[''],index:0});
   try{
-   let owner=preferred;if(parentResource){owner=await loadParents(epoch,preferred);if(!valid(epoch))return;if(!owner){setItems([]);setNext('');return}}
+   let owner=preferred,ancestor=above;if(parentResource){({owner,ancestor}=await loadParents(epoch,preferred,above));if(!valid(epoch))return;if(!owner){setItems([]);setNext('');return}}
    const list=resource.operations.list;if(!list){setItems([]);return}
    const selection={};
    for(const member of scopeMembers){const value=values[member.name];if(value===undefined||value===''){setItems([]);setNext('');return}selection[member.name]=['integer','long'].includes(member.type)?Number(value):value}
-   const page=await call(list,{...(list.parent&&owner?{[list.parent]:owner}:{}),...selection,...(token&&list.inputToken?{[list.inputToken]:token}:{})});
+   const page=await call(list,{...acmListInput(service,list),...(list.parent&&owner?{...ancestorInput(ancestry,list,ancestor),[list.parent]:owner}:{}),...selection,...(token&&list.inputToken?{[list.inputToken]:token}:{})});
    if(valid(epoch)){
     const rows=listRows(list,page);
     if(pipelineScope&&pipelineScopeRef.current===pipelineScope&&Array.isArray(rows)){
@@ -433,7 +535,7 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
   if(arn&&listTags){try{const tagged=await call(listTags,{[listTags.lookup]:arn});if(valid(epoch))setTags((listTags.tagsKey&&tagged[listTags.tagsKey])||tagged.Tags||tagged.tags||null)}catch{/* Tag permission is independent of read permission. */}}
  }
  // Fixed and account members are filled by call(), so the form omits them.
- const skipped=op=>new Set([op?.parent,'ClientToken','clientToken','ClientRequestToken','clientRequestToken',...Object.keys(op?.fixed||{}),...(service?.accountMembers||[])].filter(Boolean));
+ const skipped=op=>new Set([op?.parent,ancestry?.member,'ClientToken','clientToken','ClientRequestToken','clientRequestToken',...Object.keys(op?.fixed||{}),...(service?.accountMembers||[])].filter(Boolean));
  // Field values are converted and validated before any request; problems
  // are reported at their fields and nothing is sent.
  function readFields(members,values,initial){
@@ -657,7 +759,7 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
  </Modal>;
  const confirmModal=!batchDefinition&&<Modal visible={!!confirm} onDismiss={()=>setConfirm(null)} header={t('Delete ','削除: ')+phrase(singular)}
    footer={<Box float="right"><SpaceBetween direction="horizontal" size="xs"><Button onClick={()=>setConfirm(null)}>{t('Cancel','キャンセル')}</Button><Button variant="primary" onClick={()=>remove(confirm)}>{t('Delete','削除')}</Button></SpaceBetween></Box>}>
-   {t('Delete','削除')} <strong>{identity(confirm||{})}</strong>? {t('This sends ','次の操作を送信します: ')}<code>{resource.operations.delete?.name}</code>.
+   {t('Delete','削除')} <strong>{identity(confirm||{})}</strong>? {t('This sends ','次の操作を送信します: ')}<code>{resource?.operations.delete?.name}</code>.
   </Modal>;
  if(page==='create'&&createOp&&appBlock){
   return <ContentLayout header={<SpaceBetween size="s">{crumbs(createLabel)}<Header variant="h1">{createLabel}</Header></SpaceBetween>}>
@@ -756,6 +858,35 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
       <Cloud9Memberships key={region+'-'+detail.id} environmentId={detail.id} request={request} region={region} t={t} busy={busy}
         write={()=>{if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);
           return ()=>{endCatalogWrite(owner);if(alive.current)setBusy(false)}}}/>}
+    {!loading&&page==='detail'&&service.model==='repostspace'&&resource.kind==='space'&&detail?.spaceId&&rePostAccessOperations.every(operation=>service.operations.includes(operation))&&
+      <RePostAccess key={region+'-'+detail.spaceId} spaceId={detail.spaceId} request={request} region={region} t={t} busy={busy} write={lockCustomReview}/>}
+    {!loading&&page==='detail'&&appFabricIngestion(service,resource,detail,region)&&<AppFabricDestinations key={region+'|'+detail.arn}
+      ingestion={appFabricIngestion(service,resource,detail,region)} region={region} request={request} t={t}/>}
+    {!loading&&page==='detail'&&codeArtifactRepository(service,resource,detail,region)&&<CodeArtifactPackages key={region+'|'+detail.arn}
+      repository={codeArtifactRepository(service,resource,detail,region)} region={region} request={request} t={t}/>}
+    {!loading&&page==='detail'&&serverlessRepoApplication(service,resource,detail,region)&&<ServerlessRepoVersions key={region+'|'+detail.applicationId}
+      application={serverlessRepoApplication(service,resource,detail,region)} region={region} request={request} t={t}/>}
+    {!loading&&page==='detail'&&resilienceHubApp(service,resource,detail,region)&&<ResilienceHubVersions key={region+'|'+detail.appArn}
+      app={resilienceHubApp(service,resource,detail,region)} region={region} request={request} t={t} busy={busy}
+      write={()=>{if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);
+        return ()=>{endCatalogWrite(owner);if(alive.current)setBusy(false)}}}/>}
+    {!loading&&page==='detail'&&grafanaWorkspace(service,resource,detail)&&<GrafanaWorkspace key={region+'|'+detail.id}
+      id={detail.id} region={region} request={request} t={t} busy={busy} write={lockCustomReview}/>}
+    {!loading&&page==='detail'&&mwaaEnvironment(service,resource,detail,region)&&<MwaaCapacity key={region+'|'+detail.Arn}
+      environment={mwaaEnvironment(service,resource,detail,region)} current={detail} region={region} request={request} t={t} busy={busy}
+      write={()=>{if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);
+        return ()=>{endCatalogWrite(owner);if(alive.current)setBusy(false)}}}
+      onEnvironment={latest=>setDetail(current=>current?.Arn===latest.Arn?latest:current)}/>}
+    {!loading&&service.model==='security-ir'&&resource.kind==='case'&&detail?.caseArn&&caseOperations.every(op=>service.operations.includes(op))&&
+      <SecurityIRCaseActions key={region+'-'+detail.caseArn} current={detail} request={request} region={region} t={t} busy={busy}
+        onCase={latest=>{setDetail(latest);setItems(rows=>rows.map(row=>row.caseArn===latest.caseArn?{...row,...latest}:row))}}
+        write={()=>{if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);
+          return ()=>{endCatalogWrite(owner);if(alive.current)setBusy(false)}}}/>}
+    {!loading&&page==='detail'&&signerProfile(service,resource,detail,region)&&<SignerJobs key={region+'|'+detail.arn+'|'+detail.profileVersion}
+      profile={signerProfile(service,resource,detail,region)} region={region} request={request} busy={busy} t={t}
+      onProfile={latest=>setDetail(current=>current?.arn===latest.arn?{...current,status:latest.status}:current)}
+      write={()=>{if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);
+        return ()=>{endCatalogWrite(owner);if(alive.current)setBusy(false)}}}/>}
     {!loading&&page==='detail'&&glacierVault(service,resource,detail,region)&&<GlacierJobs key={region+'|'+detail.VaultARN+'|'+detail.CreationDate}
       name={detail.VaultName} arn={detail.VaultARN} region={region} request={request} busy={busy} t={t}
       onVault={latest=>setDetail(current=>current?.VaultARN===latest.VaultARN?latest:current)}
@@ -763,12 +894,23 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
         return ()=>{endCatalogWrite(owner);if(alive.current)setBusy(false)}}}/>}
     {!loading&&page==='detail'&&service.model==='acm-pca'&&resource.kind==='certificateAuthority'&&detail?.Arn&&privateCAOperations.every(op=>service.operations.includes(op))&&
       <PrivateCAAuthority key={region+'-'+detail.Arn} request={request} service={service} region={region} detail={detail} t={t}/>}
+    {!loading&&page==='detail'&&service.model==='acm'&&resource.kind==='certificate'&&detail?.CertificateArn&&acmCertificateOperations.every(op=>service.operations.includes(op))&&
+      <AcmCertificate key={region+'-'+detail.CertificateArn} request={request} service={service} region={region} detail={detail} t={t}/>}
+    {!loading&&page==='detail'&&service.model==='pcs'&&resource.kind==='cluster'&&detail?.id&&pcsPanelOperations.every(op=>service.operations.includes(op))&&
+      <PCSCluster key={region+'|'+detail.id} identifier={detail.id} request={request} region={region} busy={busy}
+        write={()=>{if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);
+          return ()=>{endCatalogWrite(owner);if(alive.current)setBusy(false)}}}/>}
+    {!loading&&page==='detail'&&service.model==='appflow'&&resource.kind==='flow'&&detail?.flowName&&
+      <AppFlowRuns key={region+'-'+detail.flowName} request={request} region={region} detail={detail} t={t} busy={busy}/>}
     {!loading&&page==='detail'&&service.model==='dsql'&&resource.kind==='cluster'&&detail?.identifier&&dsqlPanelOperations.every(op=>service.operations.includes(op))&&
       <DSQLCluster key={region+'|'+detail.identifier} identifier={detail.identifier} request={request} region={region} busy={busy}
         onCluster={latest=>setDetail(current=>current?.identifier===latest.identifier?latest:current)}
         write={()=>{if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);
           return ()=>{endCatalogWrite(owner);if(alive.current)setBusy(false)}}}/>}
     {!loading&&service.model==='wellarchitected'&&resource.kind==='workload'&&detail?.WorkloadId&&service.operations.includes('GetAnswer')&&<WorkloadReview key={region+'-'+detail.WorkloadId} request={request} region={region} id={detail.WorkloadId} lock={lockCustomReview} onWorkload={latest=>setDetail(current=>current?.WorkloadId===latest.WorkloadId?latest:current)}/>}
+    {!loading&&page==='detail'&&service.model==='ram'&&resource.kind==='resourceShare'&&detail?.resourceShareArn&&<RamSharing key={region+'-'+detail.resourceShareArn} request={request} region={region} arn={detail.resourceShareArn}/>}
+    {!loading&&page==='detail'&&service.model==='verifiedpermissions'&&resource.kind==='policyStore'&&detail?.policyStoreId&&service.operations.includes('IsAuthorized')&&
+      <VerifiedPermissionsCheck key={region+'-'+detail.policyStoreId} policyStoreId={detail.policyStoreId} region={region} request={request} t={t}/>}
     {!loading&&service.model==='codecommit'&&resource.kind==='repository'&&detail?.repositoryId&&detail.repositoryName&&
       contentOperations.every(operation=>service.operations.includes(operation))&&<CodeCommitContent key={region+'-'+detail.repositoryId}
         request={request} region={region} repository={detail} onSaving={value=>{setBusy(value);onSaving(value)}}/>}
@@ -821,23 +963,90 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
    {['mgh','discovery'].includes(service.model)&&<MigrationHub key={region+'|'+service.model} request={request} region={region} discovery={service.model==='discovery'} t={t}
      write={()=>{if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);
         return ()=>{endCatalogWrite(owner);if(alive.current)setBusy(false)}}}/>}
+   {dataExchangeAvailable(service) && <DataExchangeAssets key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
+   {service.model==='b2bi' && ['StartTransformerJob','GetTransformerJob'].every(op=>service.operations.includes(op)) && <B2BIJobs key={region} region={region} request={request}/>}
+   {service.model==='managedblockchain' && fabricOperations.every(op=>service.operations.includes(op)) && <ManagedBlockchainFabric key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
+   {service.model==='dlm' && <DlmSchedules key={region} region={region} request={request}/>}
+   {service.model==='autoscaling' && autoScalingGroupOperations.every(op=>service.operations.includes(op)) && <AutoScalingGroups key={region} region={region} request={request}/>}
+   {service.model==='glue' && ['StartJobRun','GetJobRun','GetJobRuns'].every(op=>service.operations.includes(op)) && <GlueJobRuns key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
+   {service.model==='license-manager' && ['UpdateLicenseSpecificationsForResource','ListAssociationsForLicenseConfiguration','ListUsageForLicenseConfiguration','ListLicenseSpecificationsForResource'].every(op=>service.operations.includes(op)) &&
+    <LicenseAssociations key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
+   {service.model==='outposts' && ['GetSiteAddress','UpdateSiteAddress'].every(op=>service.operations.includes(op)) && <OutpostsSites key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
+   {service.model==='detective' && ['CreateMembers','ListMembers','DeleteMembers'].every(op=>service.operations.includes(op)) && <DetectiveMembers key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
+   {service.model==='apprunner'&&appRunnerOperations.every(op=>service.operations.includes(op))&&
+    <AppRunnerServices key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
+   {service.model==='sagemaker' && (()=>{const project=service.resources.find(r=>r.kind==='project'),domain=service.resources.find(r=>r.kind==='domain');
+    return project?.operations.list&&domain?.operations.list&&domain.operations.read&&<SageMakerStudio key={region} region={region} call={call} projects={{list:project.operations.list}} domains={{list:domain.operations.list,read:domain.operations.read}}/>})()}
+   {imageBuilderService(service) && <ImageBuilderBuilds key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
+   {service.model==='entityresolution' && service.operations.includes('GenerateMatchId') && <EntityResolution key={region} region={region} request={request}/>}
    {service.model==='sesv2' && service.operations.includes('SendEmail') && <SESMail key={region} region={region} request={request} onSaving={onSaving}/>}
+   {service.model==='ssm-incidents' && ['ListIncidentRecords','GetIncidentRecord','ListTimelineEvents','ListRelatedItems','ListReplicationSets','GetReplicationSet'].every(op=>service.operations.includes(op)) && <IncidentManager key={region} region={region} request={request}/>}
    {service.model==='xray' && ['GetTraceSummaries','BatchGetTraces'].every(op=>service.operations.includes(op)) && <XRayTraces key={region} region={region} request={request}/>}
+   {service.model==='cloudsearch' && ['DefineIndexField','DescribeIndexFields','DeleteIndexField','IndexDocuments','DescribeDomains'].every(op=>service.operations.includes(op)) && <CloudSearchIndex key={region} region={region} request={request}/>}
+   {service.model==='emr' && emrOperations.every(op=>service.operations.includes(op)) && <EmrClusters key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
+   {service.model==='shield' && ['GetSubscriptionState','DescribeSubscription','ListProtections'].every(op=>service.operations.includes(op)) && <ShieldSubscription key={region} region={region} request={request}/>}
+   {service.model==='globalaccelerator' && gaOperations.every(op=>service.operations.includes(op)) && <GlobalAcceleratorListeners key="globalaccelerator" request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
+   {service.model==='fms' && ['GetAdminAccount','ListPolicies','PutPolicy','ListComplianceStatus','GetComplianceDetail'].every(op=>service.operations.includes(op)) && <FirewallManager key={region} region={region} account={service.account} request={request} onSaving={onSaving}/>}
+   {service.model==='events' && service.operations.includes('PutEvents') && <EventDeliveries key={region} region={region} request={request}/>}
+   {service.model==='guardduty' && ['ListDetectors','ListFindings','GetFindings','CreateSampleFindings','ArchiveFindings','UnarchiveFindings','ListMembers','CreateMembers','DeleteMembers'].every(op=>service.operations.includes(op)) && <GuardDutyFindings key={region} region={region} request={request}/>}
+   {service.model==='amp' && ['ListWorkspaces','CreateAlertManagerDefinition','DescribeAlertManagerDefinition','PutAlertManagerDefinition','DeleteAlertManagerDefinition'].every(op=>service.operations.includes(op)) && <ManagedPrometheus key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
+   {service.model==='backup' && ['ListBackupVaults','ListRecoveryPointsByBackupVault','StartBackupJob','StartRestoreJob','DescribeRestoreJob','DeleteRecoveryPoint','ListBackupJobs','ListRestoreJobs'].every(op=>service.operations.includes(op)) &&
+    <BackupRecovery key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
+   {service.model==='artifact' && ['ListReports','GetReportMetadata','ListCustomerAgreements'].every(op=>service.operations.includes(op)) && <ArtifactDocuments key="artifact" request={request}/>}
    {/* Bounds stay complete but collapsed, so they do not push the list down. */}
    <ExpandableSection variant="container" headerText={t('Simulator scope','シミュレーターの範囲')} headerDescription={service.bounds.length+' '+t('notes on what this service implements and refuses','件の実装範囲と拒否する操作についての注記')}>
     <ul className="catalog-bounds">{service.bounds.map(b=><li key={b}>{b}</li>)}</ul>
    </ExpandableSection>
    {alerts}
+   {service.model==='route53-recovery-cluster'&&arcOperations.every(op=>service.operations.includes(op))&&
+    <ArcRoutingControls key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='account' && service.operations.includes('GetAccountInformation') ?
-    <AccountProfile key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> : service.model!=='discovery'&&<>
+    <AccountProfile key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> :
+    service.model==='savingsplans' && ['DescribeSavingsPlans','DescribeSavingsPlansOfferings','CreateSavingsPlan','ReturnSavingsPlan','DeleteQueuedSavingsPlan'].every(op=>service.operations.includes(op)) ?
+    <SavingsPlans key="savingsplans" request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> :
+    service.model==='controltower' && ['EnableControl','DisableControl','ListEnabledControls','ListControlOperations'].every(op=>service.operations.includes(op)) ?
+    <ControlTower key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> :
+    service.model==='health' && ['DescribeEvents','DescribeEventDetails','DescribeAffectedEntities'].every(op=>service.operations.includes(op)) ?
+    <HealthEvents key="health" request={request}/> :
+    service.model==='marketplace-catalog' && marketplaceOperations.every(op=>service.operations.includes(op)) ?
+    <MarketplaceCatalog key="marketplace-catalog" request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> :
+    service.model==='trustedadvisor' && ['ListRecommendations','GetRecommendation','ListRecommendationResources','ListChecks','UpdateRecommendationLifecycle','BatchUpdateRecommendationResourceExclusion'].every(op=>service.operations.includes(op)) ?
+    <TrustedAdvisor key="trustedadvisor" request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> :
+    service.model==='socialmessaging' && socialOperations.every(op=>service.operations.includes(op)) ?
+    <SocialMessaging key={region} region={region} request={request}/> :
+    service.model==='compute-optimizer' && ['GetEnrollmentStatus','UpdateEnrollmentStatus','GetEC2InstanceRecommendations'].every(op=>service.operations.includes(op)) ?
+    <ComputeOptimizer key={region} region={region} request={request}/> :
+    service.model==='payment-cryptography' && PAYMENT_OPERATIONS.every(op=>service.operations.includes(op)) ?
+    <PaymentCryptography key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> :
+    service.model==='payment-cryptography-data' ? <PaymentCryptographyData/> :
+    service.model==='swf' && swfOperations.every(op=>service.operations.includes(op)) ?
+    <SimpleWorkflow key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> :
+    lwPanel(service) ?
+    <LaunchWizard key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> :
+    service.model==='polly' && ['PutLexicon','GetLexicon','ListLexicons','DeleteLexicon'].every(op=>service.operations.includes(op)) ?
+    <PollyLexicons key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> : service.model==='lightsail' && ['GetDisks','GetStaticIps','CreateDisk','AllocateStaticIp'].every(op=>service.operations.includes(op)) ?
+    <LightsailRecords key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> : service.model==='mq' && service.operations.includes('ListBrokers') ?
+    <MQBrokers key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> : service.model==='datapipeline' && service.operations.includes('ListPipelines') ?
+    <DataPipelinePanel key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> : flinkPanel(service) ?
+    <FlinkApplications key={region} region={region} request={request} t={t}/> :
+    service.model==='notifications' && ['ListNotificationConfigurations','ListEventRules','ListChannels','ListNotificationEvents','GetNotificationEvent'].every(op=>service.operations.includes(op)) ?
+    <UserNotifications key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> :
+    service.model==='datasync' && ['ListLocations','ListTasks','ListTaskExecutions','DescribeTaskExecution'].every(op=>service.operations.includes(op)) ?
+    <DataSyncTransfers key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> : medicalPanel(service) ?
+    <ComprehendMedicalJobs key={region} region={region} request={request} t={t}/> : evsPanel(service) ?
+    <EVSEnvironments key={region} region={region} request={request} t={t}/> : service.model!=='discovery'&&resource&&<>
    {appBlock&&crumbs()}
    {!named&&<Tabs activeTabId={resource.kind} onChange={e=>{if(!busy){setKind(e.detail.activeTabId);setParent('')}}} tabs={service.resources.map(r=>({id:r.kind,label:plural(kindName(r))}))}/>}
-   {parentResource&&<FormField label={humanize(parentResource.kind)}><Select selectedOption={parent?{value:parent,label:parent}:null} placeholder={t('Create a parent resource first','先に親リソースを作成してください')} disabled={busy||!parents.length}
+   {ancestry&&<FormField label={humanize(ancestry.resource.kind)}><Select selectedOption={grandparent?{value:grandparent,label:grandparent}:null} placeholder={t('Create a parent resource first','先に親リソースを作成してください')} disabled={busy||!grandparents.length}
+     onChange={e=>{const value=e.detail.selectedOption.value;setGrandparent(value);setParent('');load('','',scope,value)}} options={grandparents.map(p=>{const v=rowId(ancestry.resource,p);return {value:v,label:p[rowKeys(ancestry.resource).name]||v}})}/></FormField>}
+   {parentResource&&!(service.model==='elasticbeanstalk'&&resource.kind==='environment')&&<FormField label={humanize(parentResource.kind)}><Select selectedOption={parent?{value:parent,label:parent}:null} placeholder={t('Create a parent resource first','先に親リソースを作成してください')} disabled={busy||!parents.length}
      onChange={e=>{const value=e.detail.selectedOption.value;setParent(value);load('',value)}} options={parents.map(p=>{const pk=rowKeys(parentResource);const v=p[pk.id]||p[pk.name]||p[pk.arn];return {value:v,label:p[pk.name]||v}})}/></FormField>}
    {scopeMembers.some(m=>m.enum||!['integer','long'].includes(m.type))&&<ColumnLayout columns={3}>{scopeMembers.filter(m=>m.enum||!['integer','long'].includes(m.type)).map(m=>m.enum
      ?<FormField key={m.name} controlId={'catalog-scope-'+m.name} label={humanize(m.name)} description={official(m.name)}><Select selectedOption={{value:scope[m.name],label:scope[m.name]}} disabled={busy||loading} onChange={e=>{const values={...scope,[m.name]:e.detail.selectedOption.value};setScope(values);load('',parent,values)}} options={m.enum.map(v=>({value:v,label:v}))}/></FormField>
      :<FormField key={m.name} controlId={'catalog-scope-'+m.name} label={humanize(m.name)} description={official(m.name)} secondaryControl={<Button disabled={busy||loading||!scope[m.name]} onClick={()=>load('',parent,scope)}>{t('List','一覧表示')}</Button>}><Input value={scope[m.name]??''} onChange={e=>setScope(v=>({...v,[m.name]:e.detail.value}))}/></FormField>)}</ColumnLayout>}
-   {service.model==='wellarchitected'&&resource.kind==='customLens'?<LensLibrary key={region} request={request} region={region} lock={lockCustomReview}/>:<Table loading={loading} loadingText={t('Loading ','読み込み中: ')+phrase(many)} items={shown} columnDefinitions={columns} trackBy={item=>identity(item)}
+   {service.model==='resource-explorer-2'&&service.operations.includes('Search')&&<ResourceSearch key={region} request={request} region={region}/>}
+   {service.model==='wellarchitected'&&resource.kind==='customLens'?<LensLibrary key={region} request={request} region={region} lock={lockCustomReview}/>:service.model==='elasticbeanstalk'&&resource.kind==='environment'&&beanstalkOperations.every(op=>service.operations.includes(op))?<BeanstalkEnvironments key={region} request={request} region={region} t={t} busy={busy}
+    write={()=>{if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);return ()=>{endCatalogWrite(owner);if(alive.current)setBusy(false)}}}/>:<Table loading={loading} loadingText={t('Loading ','読み込み中: ')+phrase(many)} items={shown} columnDefinitions={columns} trackBy={item=>identity(item)}
     selectionType={resource.operations.delete||updateOp?'single':undefined} selectedItems={chosen} onSelectionChange={e=>setChosen(e.detail.selectedItems)}
     ariaLabels={{selectionGroupLabel:t('Select','選択'),itemSelectionLabel:(_,item)=>identity(item),allItemsSelectionLabel:()=>t('Select all','すべて選択')}}
     header={<Header counter={'('+items.length+(next?'+':'')+')'} description={<span className="catalog-key">{resource.operations.list?.name}</span>}

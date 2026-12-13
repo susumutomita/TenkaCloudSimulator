@@ -3,6 +3,7 @@ package server
 import (
 	"database/sql"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/provider"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/sakura"
 	"net"
@@ -16,6 +17,22 @@ type ProviderConfig struct {
 
 	// CostExplorerMicrosPerByteDay enables locally priced S3 observations on native CUR delivery.
 	CostExplorerMicrosPerByteDay int64
+
+	// SavingsPlans is the validated operator-supplied synthetic offerings file; nil means none.
+	SavingsPlans *catalog.SavingsPlansCatalog
+	// Artifact is the validated operator-supplied synthetic Artifact documents file; nil means none.
+	Artifact *catalog.ArtifactCatalog
+
+	// LaunchWizard is the validated operator-supplied workload definitions file; nil means none.
+	LaunchWizard *catalog.LaunchWizardCatalog
+	// ControlCatalog is the validated operator-supplied synthetic Control Catalog file; nil means none.
+	ControlCatalog *catalog.ControlCatalog
+	// HealthEvents is the validated operator-supplied synthetic AWS Health events file; nil means none.
+	HealthEvents *catalog.HealthEventsCatalog
+	// TrustedAdvisor is the validated operator-supplied synthetic data file; nil means none.
+	TrustedAdvisor *catalog.TrustedAdvisorData
+	// ComputeOptimizer is the validated operator-supplied synthetic recommendations file; nil means none.
+	ComputeOptimizer *catalog.ComputeOptimizerFixture
 
 	FirehoseS3Delivery bool
 	configureInstances func(*sql.DB, *aws.StackStore) error

@@ -24,6 +24,8 @@ type fault struct {
 	kind    string // validation, notfound, conflict, limit, denied, unsupported, internal, mismatch
 	message string
 	code    string // optional preferred modeled exception
+	// fields carries modeled members of the exception beside message.
+	fields map[string]any
 }
 
 func (f *fault) Error() string { return f.message }
@@ -67,12 +69,13 @@ func (d *decoder) decode(shapeName string, raw any, at string, depth int) (any, 
 	}
 	switch shape.Type {
 	case "structure":
+		// A document is any JSON value: an object, list, string, number or boolean.
+		if shape.Document {
+			return d.document(raw, at, depth)
+		}
 		object, ok := raw.(map[string]any)
 		if !ok {
 			return nil, invalid("Expected an object for %s.", at)
-		}
-		if shape.Document {
-			return d.document(raw, at, depth)
 		}
 		out := make(map[string]any, len(object))
 		for wire, value := range object {
@@ -194,7 +197,8 @@ func (d *decoder) document(raw any, at string, depth int) (any, error) {
 		}
 		return out, nil
 	case json.Number:
-		return value.Float64()
+		// Kept as its exact text: a document number is not limited to float64.
+		return value, nil
 	default:
 		return value, nil
 	}
@@ -362,12 +366,12 @@ func (e *encoder) project(shapeName string, value any, depth int) (any, bool) {
 	shape := e.model.shape(shapeName)
 	switch shape.Type {
 	case "structure":
+		if shape.Document {
+			return value, true
+		}
 		object, ok := value.(map[string]any)
 		if !ok {
 			return nil, false
-		}
-		if shape.Document {
-			return object, true
 		}
 		out := map[string]any{}
 		for name, member := range shape.Members {

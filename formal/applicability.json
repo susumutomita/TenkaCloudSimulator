@@ -1,17 +1,17 @@
 {
   "version": 1,
-  "base_sha": "bbce4da7b7dcc06ab2e5c6067ef0c9fc70595fbc",
+  "base_sha": "2abf609ffe33c31cce73c9b9ab632376c306b2c6",
   "changes": [
     {
       "path": "README.md",
-      "sha256": "f14c58955c8c98ee49c37c0c3fb5daaef6a6033be00c18166bfbf99e746ea8f4",
+      "sha256": "5fb759f29c143962acd102d083ff9d006aa4430a39547657e5b017b1e4638d02",
       "disposition": "documentation",
       "reason": "Documents local custom lens import, review, workload and immutable milestone behavior and its supported boundaries.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "28581e8f1b18b7fb530461ad6c2c9531f747488519fb5113250153cacbe36d09",
+      "sha256": "587d4a04846df6835f2688f4a49152f50b222113dc72dc2c43e7283ca7b3cc7f",
       "disposition": "documentation",
       "reason": "Documents local custom lens import, review, workload and immutable milestone behavior and its supported boundaries.",
       "models": []
@@ -75,14 +75,14 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "d59dba40121eff133700d96b0437985f4af81ac61d2e5c5799378d0cec72a4de",
+      "sha256": "044b9e1c23074afeea8987580ef48c560a82719af9e5945d98f0c386dabf80f2",
       "disposition": "formal-infrastructure",
       "reason": "Changes the existing Well-Architected reattachment invariant and registers two faulty implementations as negative controls.",
       "models": []
     },
     {
       "path": "internal/aws/catalog/semantics.go",
-      "sha256": "bc8576216c0057b4ff832326f35414f0a119426ea4a88098f6ed4beca7172c90",
+      "sha256": "64df0f340e99382715587975bd158fca068e51806986a335a75f755625c927be",
       "disposition": "modeled",
       "reason": "Connects regional workload identity and imported review state to authorized, transactionally committed local operations.",
       "models": [
@@ -418,6 +418,48 @@
             "PositiveOperations"
           ],
           "limits": "Bounded attach, detach, restore, and deletion with snapshots. Concrete SQLite and IAM behavior, concurrency, restart and wire details require native/runtime tests."
+        },
+        {
+          "id": "EVSEnvironments",
+          "properties": [
+            "TypeOK",
+            "RegionQuota",
+            "UniqueHostNames",
+            "HostOwnership",
+            "RefusedFrame",
+            "AuthorizedDisclosure",
+            "RegionIsolation",
+            "NeverDeployed"
+          ],
+          "limits": "Shared runtime or generated console asset; restoring a Well-Architected review does not add behavior to this other service or model. This binding does not prove the restoration implementation."
+        },
+        {
+          "id": "ComputeOptimizerEnrollment",
+          "properties": [
+            "TypeOK",
+            "RecommendationsNeedOptIn",
+            "ServedFromOwnRegionOnly",
+            "RefusedChangesNothing",
+            "DeniedLearnsNothing",
+            "RegionsAreIsolated",
+            "RepeatKeepsTimestamp",
+            "NeverOptedInHasNoTimestamp"
+          ],
+          "limits": "Shared runtime or generated console asset; restoring a Well-Architected review does not add behavior to this other service or model. This binding does not prove the restoration implementation."
+        },
+        {
+          "id": "GrafanaWorkspacePermissions",
+          "properties": [
+            "TypeOK",
+            "FailedWriteFrame",
+            "OneRoleKept",
+            "InstructionAllOrNothing",
+            "EntryLimit",
+            "RevokeHeldOnly",
+            "UpgradeOnly",
+            "DeleteClearsPermissions"
+          ],
+          "limits": "Shared runtime or generated console asset; restoring a Well-Architected review does not add behavior to this other service or model. This binding does not prove the restoration implementation."
         }
       ]
     },
@@ -499,7 +541,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "28057859fa6985f3a8328688823f0236e54d73ef6a27aee7f6fa9743a3aa4746",
+      "sha256": "d33c3491c7c4b987952709deba145fa9752cc166870769bd22b5417d4fce54c6",
       "disposition": "modeled",
       "reason": "Binds the Cloudscape lens and workload review controls to committed results from the matching local region, workload and review point.",
       "models": [
@@ -746,7 +788,7 @@
             "SiblingLeasePreserved",
             "LeaseUntilReadback"
           ],
-          "limits": "This shared file preserves the parent model scope. The original finite-state model does not establish the behavior of unrelated services or their real storage, SDK, and browser implementations. Native UI admission, scoped completion and aggregate write leases only. No React event ordering, layout, serialized identity API, XML parsing, SQLite, packet behavior or implementation proof. Legacy CFN read-only behavior remains separately modeled. Normalized bounded transaction/evaluation or mounted read epoch abstraction only. Actual Go, SQL, parsing, XML, IAM, numeric/time boundaries, capability metadata, routing, built assets and browser accessibility require separate native/client tests. Existing console abstraction covers view-scoped results and sibling ownership of a lease until readback. It does not model this exact DNS tab transition, DOM event/React scheduling, the DNS sequence, or any operation\u2019s Go implementation. Reuses the existing generic native-console proof of scope, lease and readback. The exact association pair and ID, rendered controls and Go endpoints are separately tested; no React or Go refinement is stated. Native UI admission, scoped completion and aggregate write leases only. No React event ordering, layout, serialized identity API, XML parsing, SQLite, packet behavior or implementation proof. Legacy CFN read-only behavior remains separately modeled."
+          "limits": "This shared file preserves the parent model scope. The original finite-state model does not establish the behavior of unrelated services or their real storage, SDK, and browser implementations. Native UI admission, scoped completion and aggregate write leases only. No React event ordering, layout, serialized identity API, XML parsing, SQLite, packet behavior or implementation proof. Legacy CFN read-only behavior remains separately modeled. Normalized bounded transaction/evaluation or mounted read epoch abstraction only. Actual Go, SQL, parsing, XML, IAM, numeric/time boundaries, capability metadata, routing, built assets and browser accessibility require separate native/client tests. Existing console abstraction covers view-scoped results and sibling ownership of a lease until readback. It does not model this exact DNS tab transition, DOM event/React scheduling, the DNS sequence, or any operation’s Go implementation. Reuses the existing generic native-console proof of scope, lease and readback. The exact association pair and ID, rendered controls and Go endpoints are separately tested; no React or Go refinement is stated. Native UI admission, scoped completion and aggregate write leases only. No React event ordering, layout, serialized identity API, XML parsing, SQLite, packet behavior or implementation proof. Legacy CFN read-only behavior remains separately modeled."
         },
         {
           "id": "EC2DetachedSecurityGroupRules",
@@ -1347,6 +1389,73 @@
             "NativeWrite"
           ],
           "limits": "Checks the bounded UI request and mutation choices. React scheduling, actual response content, language, accessibility, pagination and SDK agreement require browser and native tests."
+        },
+        {
+          "id": "EVSEnvironments",
+          "properties": [
+            "TypeOK",
+            "RegionQuota",
+            "UniqueHostNames",
+            "HostOwnership",
+            "RefusedFrame",
+            "AuthorizedDisclosure",
+            "RegionIsolation",
+            "NeverDeployed"
+          ],
+          "limits": "Shared runtime or generated console asset; restoring a Well-Architected review does not add behavior to this other service or model. This binding does not prove the restoration implementation."
+        },
+        {
+          "id": "ComputeOptimizerEnrollment",
+          "properties": [
+            "TypeOK",
+            "RecommendationsNeedOptIn",
+            "ServedFromOwnRegionOnly",
+            "RefusedChangesNothing",
+            "DeniedLearnsNothing",
+            "RegionsAreIsolated",
+            "RepeatKeepsTimestamp",
+            "NeverOptedInHasNoTimestamp"
+          ],
+          "limits": "Shared runtime or generated console asset; restoring a Well-Architected review does not add behavior to this other service or model. This binding does not prove the restoration implementation."
+        },
+        {
+          "id": "ArtifactDocumentCatalog",
+          "properties": [
+            "TypeOK",
+            "NoRepeat",
+            "NoSkip",
+            "TokenBound",
+            "DeniedLearnsNothing",
+            "DetailNeedsAllow",
+            "HeldVersionOnly"
+          ],
+          "limits": "Shared runtime or generated console asset; restoring a Well-Architected review does not add behavior to this other service or model. This binding does not prove the restoration implementation."
+        },
+        {
+          "id": "ResilienceHubAppVersions",
+          "properties": [
+            "TypeOK",
+            "PublishedFromDraft",
+            "PublishedBound",
+            "RefusedWriteFrame",
+            "DraftLeavesPublished",
+            "PublishCopiesDraft",
+            "NoVersionsWithoutApp"
+          ],
+          "limits": "Shared runtime or generated console asset; restoring a Well-Architected review does not add behavior to this other service or model. This binding does not prove the restoration implementation."
+        },
+        {
+          "id": "AutoScalingCapacity",
+          "properties": [
+            "TypeOK",
+            "DesiredWithinLimits",
+            "ReferenceHeld",
+            "RefusedFrame",
+            "HonoredCooldown",
+            "CooldownFollowsChange",
+            "SameCapacityFrame"
+          ],
+          "limits": "Shared runtime or generated console asset; restoring a Well-Architected review does not add behavior to this other service or model. This binding does not prove the restoration implementation."
         }
       ]
     },
@@ -1412,7 +1521,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "94f782856faf3441f03fbffb7449e0297baecad552abe05a479002449b627c82",
+      "sha256": "4c67c4713de77e56140c891974239d908138fb55b3c86580bbcac3e3da04496f",
       "disposition": "modeled",
       "reason": "Binds the Cloudscape lens and workload review controls to committed results from the matching local region, workload and review point.",
       "models": [
@@ -1536,12 +1645,79 @@
             "NativeWrite"
           ],
           "limits": "Checks the bounded UI request and mutation choices. React scheduling, actual response content, language, accessibility, pagination and SDK agreement require browser and native tests."
+        },
+        {
+          "id": "EVSEnvironments",
+          "properties": [
+            "TypeOK",
+            "RegionQuota",
+            "UniqueHostNames",
+            "HostOwnership",
+            "RefusedFrame",
+            "AuthorizedDisclosure",
+            "RegionIsolation",
+            "NeverDeployed"
+          ],
+          "limits": "Shared runtime or generated console asset; restoring a Well-Architected review does not add behavior to this other service or model. This binding does not prove the restoration implementation."
+        },
+        {
+          "id": "ComputeOptimizerEnrollment",
+          "properties": [
+            "TypeOK",
+            "RecommendationsNeedOptIn",
+            "ServedFromOwnRegionOnly",
+            "RefusedChangesNothing",
+            "DeniedLearnsNothing",
+            "RegionsAreIsolated",
+            "RepeatKeepsTimestamp",
+            "NeverOptedInHasNoTimestamp"
+          ],
+          "limits": "Shared runtime or generated console asset; restoring a Well-Architected review does not add behavior to this other service or model. This binding does not prove the restoration implementation."
+        },
+        {
+          "id": "ArtifactDocumentCatalog",
+          "properties": [
+            "TypeOK",
+            "NoRepeat",
+            "NoSkip",
+            "TokenBound",
+            "DeniedLearnsNothing",
+            "DetailNeedsAllow",
+            "HeldVersionOnly"
+          ],
+          "limits": "Shared runtime or generated console asset; restoring a Well-Architected review does not add behavior to this other service or model. This binding does not prove the restoration implementation."
+        },
+        {
+          "id": "ResilienceHubAppVersions",
+          "properties": [
+            "TypeOK",
+            "PublishedFromDraft",
+            "PublishedBound",
+            "RefusedWriteFrame",
+            "DraftLeavesPublished",
+            "PublishCopiesDraft",
+            "NoVersionsWithoutApp"
+          ],
+          "limits": "Shared runtime or generated console asset; restoring a Well-Architected review does not add behavior to this other service or model. This binding does not prove the restoration implementation."
+        },
+        {
+          "id": "AutoScalingCapacity",
+          "properties": [
+            "TypeOK",
+            "DesiredWithinLimits",
+            "ReferenceHeld",
+            "RefusedFrame",
+            "HonoredCooldown",
+            "CooldownFollowsChange",
+            "SameCapacityFrame"
+          ],
+          "limits": "Shared runtime or generated console asset; restoring a Well-Architected review does not add behavior to this other service or model. This binding does not prove the restoration implementation."
         }
       ]
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "85ae4aff110a78c3d46066c9102b8c9428722e2ccff3036b497d7408650bf5d1",
+      "sha256": "5f50360ec7b15e77bcb7aea5267a24c80ed614b0edfbf6dd3619070815b61e87",
       "disposition": "modeled",
       "reason": "Binds the Cloudscape lens and workload review controls to committed results from the matching local region, workload and review point.",
       "models": [
@@ -1665,6 +1841,73 @@
             "NativeWrite"
           ],
           "limits": "Checks the bounded UI request and mutation choices. React scheduling, actual response content, language, accessibility, pagination and SDK agreement require browser and native tests."
+        },
+        {
+          "id": "EVSEnvironments",
+          "properties": [
+            "TypeOK",
+            "RegionQuota",
+            "UniqueHostNames",
+            "HostOwnership",
+            "RefusedFrame",
+            "AuthorizedDisclosure",
+            "RegionIsolation",
+            "NeverDeployed"
+          ],
+          "limits": "Shared runtime or generated console asset; restoring a Well-Architected review does not add behavior to this other service or model. This binding does not prove the restoration implementation."
+        },
+        {
+          "id": "ComputeOptimizerEnrollment",
+          "properties": [
+            "TypeOK",
+            "RecommendationsNeedOptIn",
+            "ServedFromOwnRegionOnly",
+            "RefusedChangesNothing",
+            "DeniedLearnsNothing",
+            "RegionsAreIsolated",
+            "RepeatKeepsTimestamp",
+            "NeverOptedInHasNoTimestamp"
+          ],
+          "limits": "Shared runtime or generated console asset; restoring a Well-Architected review does not add behavior to this other service or model. This binding does not prove the restoration implementation."
+        },
+        {
+          "id": "ArtifactDocumentCatalog",
+          "properties": [
+            "TypeOK",
+            "NoRepeat",
+            "NoSkip",
+            "TokenBound",
+            "DeniedLearnsNothing",
+            "DetailNeedsAllow",
+            "HeldVersionOnly"
+          ],
+          "limits": "Shared runtime or generated console asset; restoring a Well-Architected review does not add behavior to this other service or model. This binding does not prove the restoration implementation."
+        },
+        {
+          "id": "ResilienceHubAppVersions",
+          "properties": [
+            "TypeOK",
+            "PublishedFromDraft",
+            "PublishedBound",
+            "RefusedWriteFrame",
+            "DraftLeavesPublished",
+            "PublishCopiesDraft",
+            "NoVersionsWithoutApp"
+          ],
+          "limits": "Shared runtime or generated console asset; restoring a Well-Architected review does not add behavior to this other service or model. This binding does not prove the restoration implementation."
+        },
+        {
+          "id": "AutoScalingCapacity",
+          "properties": [
+            "TypeOK",
+            "DesiredWithinLimits",
+            "ReferenceHeld",
+            "RefusedFrame",
+            "HonoredCooldown",
+            "CooldownFollowsChange",
+            "SameCapacityFrame"
+          ],
+          "limits": "Shared runtime or generated console asset; restoring a Well-Architected review does not add behavior to this other service or model. This binding does not prove the restoration implementation."
         }
       ]
     },

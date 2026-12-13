@@ -1572,6 +1572,34 @@ func TestPrivateCASubordinateTemplateHonoursThePathLengthOfTheImportedChain(t *t
 	}
 }
 
+func TestPrivateCAIssuingACACertificateFailsClosedOnAnUnreadableStoredChain(t *testing.T) {
+	l := newPCALab(t)
+	arn := l.create("SUBORDINATE", "EC_prime256v1", pcaEC, "Imported CA")
+	block, _ := pem.Decode([]byte(l.csr(arn)))
+	csr, _ := x509.ParseCertificateRequest(block.Bytes)
+	rootKey, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	rootTemplate := l.authorityTemplate(1, nil)
+	rootTemplate.Subject = pkix.Name{CommonName: "Chain Root"}
+	root, rootText := pcaCraft(t, rootTemplate, rootTemplate, rootKey.Public(), rootKey)
+	_, subText := pcaCraft(t, l.authorityTemplate(2, csr.RawSubject), root, csr.PublicKey, rootKey)
+	l.ok("ImportCertificateAuthorityCertificate", map[string]any{"CertificateAuthorityArn": arn, "Certificate": []byte(subText), "CertificateChain": []byte(rootText)})
+	child := l.create("SUBORDINATE", "EC_prime256v1", pcaEC, "Issued CA")
+	input := pcaIssueInput(arn, l.csr(child), pcaEC, pcaSubordinateTemplate, pcaDays(30))
+
+	// A row written by an earlier version that no longer parses.
+	l.exec("UPDATE aws_pca_authority_certificates SET chain=? WHERE ca_arn=?", "not a certificate chain", arn)
+	before := l.count("SELECT COUNT(*) FROM aws_pca_certificates")
+	l.refused("CA certificate with an unreadable stored chain", "IssueCertificate", input, 400, "InvalidStateException")
+	// IssueCertificate takes no CertificateChain member, so the refusal names
+	// the CA's stored chain instead.
+	if message := str(l.call("IssueCertificate", input).body["message"]); !strings.Contains(message, "stored certificate chain cannot be read") || strings.Contains(message, "CertificateChain") {
+		t.Fatalf("the refusal must say the CA's stored chain cannot be read without naming a request member, got %q", message)
+	}
+	if after := l.count("SELECT COUNT(*) FROM aws_pca_certificates"); after != before {
+		t.Fatalf("a refused IssueCertificate stored %d certificates", after-before)
+	}
+}
+
 func TestPrivateCAAuthorityKeyIdentifierFallsBackToTheIssuerPublicKeyHash(t *testing.T) {
 	l := newPCALab(t)
 	key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)

@@ -307,13 +307,128 @@
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official AWS Outposts API (2019-12-03). Every other official operation returns HTTP 501 UnknownOperationException. Sites and Outposts are stored records: no Outpost hardware, rack, server, asset, order, shipment, connection or capacity exists, nothing is ordered or shipped, and an Outpost stays at LifeCycleStatus REQUESTED because no hardware is ever installed. CreateOrder, CancelOrder, GetOrder, ListOrders, the catalog item, asset, capacity task, connection, billing information, instance type and decommission operations, UpdateSiteRackPhysicalProperties, GetSiteAddress and UpdateSiteAddress return UnknownOperationException with HTTP 501. Site addresses are not stored: OperatingAddress and ShippingAddress are refused at creation (and so no OperatingAddress country, state or city is reported) because the site address operations are not implemented. RackPhysicalProperties are stored as given without checking that the combination is orderable. An Outpost's SiteId is stored without being resolved: the site need not exist, an ARN is reduced to its site ID, SiteArn is not reported, and deleting a site does not check the Outposts that name it. AvailabilityZone and AvailabilityZoneId are stored unchecked and neither is required. LifeCycleStatus REQUESTED is inferred, not documented by the pinned model. ListSites and ListOutposts are not implemented: their NextToken must match ^(\\d+)##(\\S+)$, which the catalog's page tokens do not, so sites and Outposts can be read only by identifier, and both operations return UnknownOperationException with HTTP 501. Site and Outpost names need not be unique, and each Region holds at most 50 sites and 50 Outposts (local limits). Tags apply to both kinds by ARN.",
+  "description": "Bounded simulator subset of the official AWS Outposts API (2019-12-03). Every other official operation returns HTTP 501 UnknownOperationException. Sites and Outposts are stored records. No Outpost hardware, rack, server, asset, order, shipment, connection or capacity exists: nothing is ordered, shipped, installed or powered on, and an Outpost reports no LifeCycleStatus because the pinned model documents no value to start from. CreateOrder, CancelOrder, GetOrder, ListOrders, the catalog item, asset, asset instance, capacity task, connection, billing information, instance type and decommission operations return UnknownOperationException with HTTP 501. Operations that the pinned model does not define, and the Generation and RackScalingType members that the live documentation adds, are not implemented. A site stores its OperatingAddress and ShippingAddress as given, with the model's required members and patterns, and reports the operating country code, state or region and city. GetSiteAddress returns the stored address of the requested type, or NotFoundException when that address was never stored (the documentation lists NotFoundException but not this case). UpdateSiteAddress replaces the whole address of one type. The simulator has no orders and no active Outposts, so the order and deactivation conflicts the documentation describes cannot occur. Addresses are not verified or geocoded. RackPhysicalProperties are stored as given from CreateSite and merged member by member by UpdateSiteRackPhysicalProperties. Only the enumerations of the pinned model are checked: whether PowerPhase suits PowerConnector, or UplinkGbps suits OpticalStandard, is not checked and nothing is orderable. CreateOutpost requires the site to exist in the Region, by ID or by its ARN, and reports SiteId and SiteArn. DeleteSite is refused with ConflictException while an Outpost names the site (the documentation says only that deleting can cause an inconsistent state). Outposts stored by earlier versions may name a site that does not exist and have no SiteArn: they stay readable as stored. AvailabilityZone and AvailabilityZoneId are stored unchecked and neither is required. Identifiers are matched by ID or ARN, never by name. ListSites and ListOutposts return resources in creation order with NextToken in the official form (digits, then ##, then a digest bound to the operation, Region and filters). Each filter keeps the resources that equal any of its values and the filters combine with AND; matching is exact and case-sensitive. A page holds at most MaxResults and, without it, 100 resources (the simulator's choice; each Region holds at most 50 sites and 50 Outposts, local limits). Names need not be unique. Tags apply to both kinds by ARN. Authorization follows the service authorization reference: CreateSite and the list operations on \"*\", CreateOutpost on the site, the others on the resource.",
   "title": "AWS Outposts (simulator catalog)",
   "version": "2019-12-03"
  },
  "openapi": "3.1.0",
  "paths": {
   "/outposts": {
+   "get": {
+    "operationId": "outpostsListOutposts",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "outposts"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "AvailabilityZoneFilter",
+      "schema": {
+       "items": {
+        "maxLength": 1000,
+        "minLength": 1,
+        "type": "string"
+       },
+       "maxItems": 5,
+       "minItems": 1,
+       "type": "array"
+      }
+     },
+     {
+      "in": "query",
+      "name": "AvailabilityZoneIdFilter",
+      "schema": {
+       "items": {
+        "maxLength": 255,
+        "minLength": 1,
+        "type": "string"
+       },
+       "maxItems": 5,
+       "minItems": 1,
+       "type": "array"
+      }
+     },
+     {
+      "in": "query",
+      "name": "LifeCycleStatusFilter",
+      "schema": {
+       "items": {
+        "maxLength": 20,
+        "minLength": 1,
+        "type": "string"
+       },
+       "maxItems": 5,
+       "minItems": 1,
+       "type": "array"
+      }
+     },
+     {
+      "in": "query",
+      "name": "MaxResults",
+      "schema": {
+       "maximum": 1000,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "NextToken",
+      "schema": {
+       "maxLength": 2048,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "NextToken": {
+           "maxLength": 2048,
+           "minLength": 1,
+           "type": "string"
+          },
+          "Outposts": {
+           "items": {
+            "$ref": "#/components/schemas/Outpost"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListOutposts",
+    "tags": [
+     "AWS Outposts"
+    ]
+   },
    "post": {
     "operationId": "outpostsCreateOutpost",
     "parameters": [
@@ -616,6 +731,115 @@
    }
   },
   "/sites": {
+   "get": {
+    "operationId": "outpostsListSites",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "outposts"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "MaxResults",
+      "schema": {
+       "maximum": 1000,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "NextToken",
+      "schema": {
+       "maxLength": 2048,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "OperatingAddressCityFilter",
+      "schema": {
+       "items": {
+        "maxLength": 50,
+        "minLength": 1,
+        "type": "string"
+       },
+       "type": "array"
+      }
+     },
+     {
+      "in": "query",
+      "name": "OperatingAddressCountryCodeFilter",
+      "schema": {
+       "items": {
+        "maxLength": 2,
+        "minLength": 2,
+        "type": "string"
+       },
+       "type": "array"
+      }
+     },
+     {
+      "in": "query",
+      "name": "OperatingAddressStateOrRegionFilter",
+      "schema": {
+       "items": {
+        "maxLength": 50,
+        "minLength": 1,
+        "type": "string"
+       },
+       "type": "array"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "NextToken": {
+           "maxLength": 2048,
+           "minLength": 1,
+           "type": "string"
+          },
+          "Sites": {
+           "items": {
+            "$ref": "#/components/schemas/Site"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListSites",
+    "tags": [
+     "AWS Outposts"
+    ]
+   },
    "post": {
     "operationId": "outpostsCreateSite",
     "parameters": [
@@ -906,6 +1130,339 @@
     ]
    }
   },
+  "/sites/{SiteId}/address": {
+   "get": {
+    "operationId": "outpostsGetSiteAddress",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "outposts"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "AddressType",
+      "schema": {
+       "enum": [
+        "SHIPPING_ADDRESS",
+        "OPERATING_ADDRESS"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "SiteId",
+      "required": true,
+      "schema": {
+       "maxLength": 255,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "Address": {
+           "$ref": "#/components/schemas/Address"
+          },
+          "AddressType": {
+           "enum": [
+            "SHIPPING_ADDRESS",
+            "OPERATING_ADDRESS"
+           ],
+           "type": "string"
+          },
+          "SiteId": {
+           "maxLength": 255,
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetSiteAddress",
+    "tags": [
+     "AWS Outposts"
+    ]
+   },
+   "put": {
+    "operationId": "outpostsUpdateSiteAddress",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "outposts"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "SiteId",
+      "required": true,
+      "schema": {
+       "maxLength": 255,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "Address": {
+          "$ref": "#/components/schemas/Address"
+         },
+         "AddressType": {
+          "enum": [
+           "SHIPPING_ADDRESS",
+           "OPERATING_ADDRESS"
+          ],
+          "type": "string"
+         }
+        },
+        "required": [
+         "Address",
+         "AddressType"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "Address": {
+           "$ref": "#/components/schemas/Address"
+          },
+          "AddressType": {
+           "enum": [
+            "SHIPPING_ADDRESS",
+            "OPERATING_ADDRESS"
+           ],
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "UpdateSiteAddress",
+    "tags": [
+     "AWS Outposts"
+    ]
+   }
+  },
+  "/sites/{SiteId}/rackPhysicalProperties": {
+   "patch": {
+    "operationId": "outpostsUpdateSiteRackPhysicalProperties",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "outposts"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "SiteId",
+      "required": true,
+      "schema": {
+       "maxLength": 255,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "FiberOpticCableType": {
+          "enum": [
+           "SINGLE_MODE",
+           "MULTI_MODE"
+          ],
+          "type": "string"
+         },
+         "MaximumSupportedWeightLbs": {
+          "enum": [
+           "NO_LIMIT",
+           "MAX_1400_LBS",
+           "MAX_1600_LBS",
+           "MAX_1800_LBS",
+           "MAX_2000_LBS"
+          ],
+          "type": "string"
+         },
+         "OpticalStandard": {
+          "enum": [
+           "OPTIC_10GBASE_SR",
+           "OPTIC_10GBASE_IR",
+           "OPTIC_10GBASE_LR",
+           "OPTIC_40GBASE_SR",
+           "OPTIC_40GBASE_ESR",
+           "OPTIC_40GBASE_IR4_LR4L",
+           "OPTIC_40GBASE_LR4",
+           "OPTIC_100GBASE_SR4",
+           "OPTIC_100GBASE_CWDM4",
+           "OPTIC_100GBASE_LR4",
+           "OPTIC_100G_PSM4_MSA",
+           "OPTIC_1000BASE_LX",
+           "OPTIC_1000BASE_SX"
+          ],
+          "type": "string"
+         },
+         "PowerConnector": {
+          "enum": [
+           "L6_30P",
+           "IEC309",
+           "AH530P7W",
+           "AH532P6W",
+           "CS8365C"
+          ],
+          "type": "string"
+         },
+         "PowerDrawKva": {
+          "enum": [
+           "POWER_5_KVA",
+           "POWER_10_KVA",
+           "POWER_15_KVA",
+           "POWER_30_KVA"
+          ],
+          "type": "string"
+         },
+         "PowerFeedDrop": {
+          "enum": [
+           "ABOVE_RACK",
+           "BELOW_RACK"
+          ],
+          "type": "string"
+         },
+         "PowerPhase": {
+          "enum": [
+           "SINGLE_PHASE",
+           "THREE_PHASE"
+          ],
+          "type": "string"
+         },
+         "UplinkCount": {
+          "enum": [
+           "UPLINK_COUNT_1",
+           "UPLINK_COUNT_2",
+           "UPLINK_COUNT_3",
+           "UPLINK_COUNT_4",
+           "UPLINK_COUNT_5",
+           "UPLINK_COUNT_6",
+           "UPLINK_COUNT_7",
+           "UPLINK_COUNT_8",
+           "UPLINK_COUNT_12",
+           "UPLINK_COUNT_16"
+          ],
+          "type": "string"
+         },
+         "UplinkGbps": {
+          "enum": [
+           "UPLINK_1G",
+           "UPLINK_10G",
+           "UPLINK_40G",
+           "UPLINK_100G"
+          ],
+          "type": "string"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "Site": {
+           "$ref": "#/components/schemas/Site"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "UpdateSiteRackPhysicalProperties",
+    "tags": [
+     "AWS Outposts"
+    ]
+   }
+  },
   "/tags/{ResourceArn}": {
    "delete": {
     "operationId": "outpostsUntagResource",
@@ -1120,7 +1677,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official AWS Outposts API (2019-12-03). Every other official operation returns HTTP 501 UnknownOperationException. Sites and Outposts are stored records: no Outpost hardware, rack, server, asset, order, shipment, connection or capacity exists, nothing is ordered or shipped, and an Outpost stays at LifeCycleStatus REQUESTED because no hardware is ever installed. CreateOrder, CancelOrder, GetOrder, ListOrders, the catalog item, asset, capacity task, connection, billing information, instance type and decommission operations, UpdateSiteRackPhysicalProperties, GetSiteAddress and UpdateSiteAddress return UnknownOperationException with HTTP 501. Site addresses are not stored: OperatingAddress and ShippingAddress are refused at creation (and so no OperatingAddress country, state or city is reported) because the site address operations are not implemented. RackPhysicalProperties are stored as given without checking that the combination is orderable. An Outpost's SiteId is stored without being resolved: the site need not exist, an ARN is reduced to its site ID, SiteArn is not reported, and deleting a site does not check the Outposts that name it. AvailabilityZone and AvailabilityZoneId are stored unchecked and neither is required. LifeCycleStatus REQUESTED is inferred, not documented by the pinned model. ListSites and ListOutposts are not implemented: their NextToken must match ^(\\d+)##(\\S+)$, which the catalog's page tokens do not, so sites and Outposts can be read only by identifier, and both operations return UnknownOperationException with HTTP 501. Site and Outpost names need not be unique, and each Region holds at most 50 sites and 50 Outposts (local limits). Tags apply to both kinds by ARN.",
+   "description": "Bounded simulator subset of the official AWS Outposts API (2019-12-03). Every other official operation returns HTTP 501 UnknownOperationException. Sites and Outposts are stored records. No Outpost hardware, rack, server, asset, order, shipment, connection or capacity exists: nothing is ordered, shipped, installed or powered on, and an Outpost reports no LifeCycleStatus because the pinned model documents no value to start from. CreateOrder, CancelOrder, GetOrder, ListOrders, the catalog item, asset, asset instance, capacity task, connection, billing information, instance type and decommission operations return UnknownOperationException with HTTP 501. Operations that the pinned model does not define, and the Generation and RackScalingType members that the live documentation adds, are not implemented. A site stores its OperatingAddress and ShippingAddress as given, with the model's required members and patterns, and reports the operating country code, state or region and city. GetSiteAddress returns the stored address of the requested type, or NotFoundException when that address was never stored (the documentation lists NotFoundException but not this case). UpdateSiteAddress replaces the whole address of one type. The simulator has no orders and no active Outposts, so the order and deactivation conflicts the documentation describes cannot occur. Addresses are not verified or geocoded. RackPhysicalProperties are stored as given from CreateSite and merged member by member by UpdateSiteRackPhysicalProperties. Only the enumerations of the pinned model are checked: whether PowerPhase suits PowerConnector, or UplinkGbps suits OpticalStandard, is not checked and nothing is orderable. CreateOutpost requires the site to exist in the Region, by ID or by its ARN, and reports SiteId and SiteArn. DeleteSite is refused with ConflictException while an Outpost names the site (the documentation says only that deleting can cause an inconsistent state). Outposts stored by earlier versions may name a site that does not exist and have no SiteArn: they stay readable as stored. AvailabilityZone and AvailabilityZoneId are stored unchecked and neither is required. Identifiers are matched by ID or ARN, never by name. ListSites and ListOutposts return resources in creation order with NextToken in the official form (digits, then ##, then a digest bound to the operation, Region and filters). Each filter keeps the resources that equal any of its values and the filters combine with AND; matching is exact and case-sensitive. A page holds at most MaxResults and, without it, 100 resources (the simulator's choice; each Region holds at most 50 sites and 50 Outposts, local limits). Names need not be unique. Tags apply to both kinds by ARN. Authorization follows the service authorization reference: CreateSite and the list operations on \"*\", CreateOutpost on the site, the others on the resource.",
    "name": "AWS Outposts"
   }
  ],

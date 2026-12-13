@@ -557,7 +557,6 @@ test('Image Builder route witnesses only the four pinned distribution and lifecy
   }
   assert.ok(nativeSelection.imagebuilder.includes('CreateDistributionConfiguration')); // a separate generic Catalog action
   assert.ok(!primary.nativeRead.operations.includes('CreateDistributionConfiguration'));
-  assert.ok(!nativeSelection.imagebuilder.includes('StartImagePipelineExecution'));
 });
 
 test('only the authorized regional Kinesis Data Streams landing is counted, with two saved configuration reads',()=>{

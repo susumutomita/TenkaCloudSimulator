@@ -9,6 +9,14 @@
   {"op": "get_channel", "args": {"spaceId": "${space}", "channelId": "${channel}"}, "expect": {"channelName": "general", "channelStatus": "CREATED"}},
   {"op": "update_channel", "args": {"spaceId": "${space}", "channelId": "${channel}", "channelName": "general-2", "channelDescription": "renamed"}},
   {"op": "list_channels", "args": {"spaceId": "${space}"}, "expect": {"channels#count": 1, "channels[0].channelName": "general-2"}},
+  {"op": "register_admin", "args": {"spaceId": "${space}", "adminId": "fixture-admin"}},
+  {"op": "batch_add_role", "args": {"spaceId": "${space}", "accessorIds": ["fixture-user"], "role": "EXPERT"}, "expect": {"addedAccessorIds#count": 1, "errors#count": 0}},
+  {"op": "batch_add_channel_role_to_accessors", "args": {"spaceId": "${space}", "channelId": "${channel}", "accessorIds": ["fixture-user"], "channelRole": "ASKER"}, "expect": {"addedAccessorIds#count": 1}},
+  {"op": "get_space", "args": {"spaceId": "${space}"}, "expect": {"userAdmins#count": 1, "roles": {"fixture-user": ["EXPERT"]}}},
+  {"op": "get_channel", "args": {"spaceId": "${space}", "channelId": "${channel}"}, "expect": {"channelRoles": {"fixture-user": ["ASKER"]}}},
+  {"op": "batch_remove_channel_role_from_accessors", "args": {"spaceId": "${space}", "channelId": "${channel}", "accessorIds": ["fixture-user"], "channelRole": "ASKER"}, "expect": {"removedAccessorIds#count": 1}},
+  {"op": "send_invites", "args": {"spaceId": "${space}", "accessorIds": ["fixture-user"], "title": "t", "body": "b"}, "error": "UnknownOperationException", "status": 501},
+  {"op": "batch_add_role", "args": {"spaceId": "missing", "accessorIds": ["x"], "role": "EXPERT"}, "error": "ResourceNotFoundException", "status": 404},
   {"op": "tag_resource", "args": {"resourceArn": "${space_arn}", "tags": {"k": "v"}}},
   {"op": "untag_resource", "args": {"resourceArn": "${space_arn}", "tagKeys": ["k"]}},
   {"op": "list_tags_for_resource", "args": {"resourceArn": "${space_arn}"}, "expect": {"tags": {"team": "a"}}},
@@ -19,9 +27,12 @@
   {"op": "list_spaces", "args": {}, "expect": {"spaces#count": 0}}
  ],
  "after_restart": [
-  {"op": "get_channel", "args": {"spaceId": "${space}", "channelId": "${channel}"}, "expect": {"channelName": "general-2"}}
+  {"op": "get_channel", "args": {"spaceId": "${space}", "channelId": "${channel}"}, "expect": {"channelName": "general-2"}},
+  {"op": "get_space", "args": {"spaceId": "${space}"}, "expect": {"roles": {"fixture-user": ["EXPERT"]}}}
  ],
  "cleanup": [
+  {"op": "batch_remove_role", "args": {"spaceId": "${space}", "accessorIds": ["fixture-user"], "role": "EXPERT"}},
+  {"op": "deregister_admin", "args": {"spaceId": "${space}", "adminId": "fixture-admin"}},
   {"op": "delete_space", "args": {"spaceId": "${space}"}},
   {"op": "list_spaces", "args": {}, "expect": {"spaces#count": 0}}
  ]

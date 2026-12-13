@@ -72,7 +72,6 @@ func TestPCSQueueAssociationIAMResources(t *testing.T) {
 	h.policy.deny["pcs:CreateQueue "+clusterARN] = true
 	expect(t, h.json1("pcs", "CreateQueue", input), 403, "AccessDeniedException")
 	delete(h.policy.deny, "pcs:CreateQueue "+clusterARN)
-	expect(t, h.json1("pcs", "CreateQueue", input), 400, "ConflictException")
 	made := pcsStoredConfiguration(t, h, "CreateQueue", input)
 	queueARN := str(made["queue"].(map[string]any)["arn"])
 	for _, target := range []string{clusterARN, queueARN} {

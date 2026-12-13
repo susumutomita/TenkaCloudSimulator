@@ -1,4 +1,5 @@
 import KinesisDataStreams from './kinesis-data-streams.jsx';
+import {requestFailure} from './request-failure.mjs';
 import {KINESIS_DATA_STREAMS_PRODUCT,kinesisDataStreamsAvailable,kinesisDataStreamsHref,kinesisDataStreamsRoute} from './kinesis-data-streams.mjs';
 import AmplifyApps from './amplify-apps.jsx';
 import {AMPLIFY_APPS_PRODUCT,amplifyAppsAvailable,amplifyAppsHref,amplifyAppsRoute} from './amplify-apps.mjs';
@@ -227,7 +228,7 @@ function Console(){
   const request=useCallback(async(path,options={},identity=principal)=>{
     const r=await fetch(path,{...options,headers:{'X-Simulator-Principal':identity,...options.headers}});
     if(r.status===401){location.assign('/_simulator/login');throw Error('Sign in to continue.');}
-    if(!r.ok){const text=await r.text();let message=value(readXML(text),'Message'),detail;try{const j=JSON.parse(text);detail=j;message=j.message||(typeof j.error==='object'?j.error?.message:j.error)||message}catch{};const failure=Error((value(readXML(text),'Code')||r.status)+': '+(message||text));failure.code=r.headers.get('X-Amzn-ErrorType')?.split(':')[0];if(typeof detail?.resourceType==='string')failure.resourceType=detail.resourceType;throw failure;}
+    if(!r.ok){const text=await r.text(),xml=readXML(text);throw requestFailure({status:r.status,text,errorType:r.headers.get('X-Amzn-ErrorType'),xmlMessage:value(xml,'Message'),xmlCode:value(xml,'Code')});}
     return r;
   },[principal]);
   async function signOut(){

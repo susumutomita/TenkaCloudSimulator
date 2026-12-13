@@ -30,13 +30,9 @@ func TestPCSCreateQueueRequiresComputeNodeGroupAssociation(t *testing.T) {
 			got := h.json1("pcs", "CreateQueue", input)
 			read := h.json1("pcs", "GetQueue", map[string]any{"clusterIdentifier": "queue-cluster", "queueIdentifier": test.name})
 			if test.name == "positive-control" {
-				// A valid association is not evidence of scheduler readiness.
-				expect(t, got, 400, "ConflictException")
-				expect(t, read, 400, "ResourceNotFoundException")
-				// Historical metadata remains inspectable and detachable.
-				pcsStoredConfiguration(t, h, "CreateQueue", input)
-				read = h.json1("pcs", "GetQueue", map[string]any{"clusterIdentifier": "queue-cluster", "queueIdentifier": test.name})
+				expect(t, got, 200, "")
 				expect(t, read, 200, "")
+				h.now = h.now.Add(pcsSettleInterval)
 				replace := h.json1("pcs", "UpdateQueue", map[string]any{"clusterIdentifier": "queue-cluster",
 					"queueIdentifier": test.name, "computeNodeGroupConfigurations": []any{}})
 				expect(t, replace, 200, "")

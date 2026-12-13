@@ -1,0 +1,68 @@
+package entraidp
+
+import (
+	"bytes"
+	"crypto/sha256"
+	_ "embed"
+	"fmt"
+	"html/template"
+	"net/http"
+	"time"
+)
+
+// A public, read-only projection of one enrolled application. The template
+// is never given a fixture, raw request, identity, session or certificate.
+type interactiveView struct {
+	TenantID, SettingsURL, Application      string
+	EntityID, ACS, LogoutACS                string
+	Issuer, SSO, Logout, Metadata           string
+	Fingerprint, CertificateUntil, RunUntil string
+	EmailClaim, ObjectClaim, TenantClaim    string
+	Parallel                                bool
+}
+
+func (f *Fixture) newInteractiveView(sp ServiceProvider, opts InteractiveOptions) *interactiveView {
+	return &interactiveView{
+		TenantID: f.public.TenantID, SettingsURL: f.public.SSOURL + "/settings",
+		Application: opts.ApplicationOrigin, EntityID: sp.EntityID, ACS: f.acs, LogoutACS: f.logoutACS,
+		Issuer: f.public.Issuer, SSO: f.public.SSOURL, Logout: f.public.LogoutURL, Metadata: f.public.MetadataURL,
+		Fingerprint:      fmt.Sprintf("%X", sha256.Sum256(f.public.SigningCertificateDER)),
+		CertificateUntil: f.idp.Certificate.NotAfter.UTC().Format(time.RFC3339), RunUntil: f.expires.UTC().Format(time.RFC3339),
+		EmailClaim: EmailClaimURI, ObjectClaim: oidClaim, TenantClaim: tenantClaim, Parallel: opts.ParallelSignIns,
+	}
+}
+
+//go:embed interactive.html
+var interactiveHTML string
+
+var interactiveTemplate = template.Must(template.New("interactive").Parse(interactiveHTML))
+
+func (f *Fixture) signInRefused(w http.ResponseWriter) {
+	if f.view == nil {
+		refused(w, http.StatusBadRequest)
+		return
+	}
+	f.interactivePage(w, "refused", "", http.StatusBadRequest)
+}
+
+func (f *Fixture) interactivePage(w http.ResponseWriter, page, flow string, status int) {
+	nonce := randomOpaque()
+	var buf bytes.Buffer
+	err := interactiveTemplate.Execute(&buf, struct {
+		*interactiveView
+		Page, Flow, Nonce string
+	}{f.view, page, flow, nonce})
+	if err != nil {
+		refused(w, http.StatusInternalServerError)
+		return
+	}
+	h := w.Header()
+	if page == "login" {
+		securityHeaders(h, f.origin)
+		h.Set("Referrer-Policy", "origin")
+	}
+	h.Set("Content-Security-Policy", h.Get("Content-Security-Policy")+"; style-src 'nonce-"+nonce+"'")
+	h.Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(status)
+	_, _ = buf.WriteTo(w)
+}

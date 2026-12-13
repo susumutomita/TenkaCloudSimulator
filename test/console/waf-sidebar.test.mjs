@@ -17,7 +17,7 @@ function sidebar(service,identitySelection,capabilities={}){
  const ssmSections=systemsManagerSections(capabilities,'us-west-2');
  const context=vm.createContext({service,identitySelection,capabilities,serviceAvailable,serviceFromHash,vpcConsoleRoute,isSystemsManagerRoute,ssmSections,
   inCloudWatch:serviceProduct(service)==='cloudwatch',principal:'dummy',t:english=>english,
-  navigate:value=>destinations.push(value),open:(...args)=>opened.push(args)});
+  amplifyPage:false,navigate:value=>destinations.push(value),open:(...args)=>opened.push(args)});
  return {items:JSON.parse(JSON.stringify(vm.runInContext(items,context))),
   follow:vm.runInContext('('+follow+')',context),destinations,opened};
 }

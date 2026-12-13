@@ -23,8 +23,7 @@ const (
 	entityIssuer      = "urn:oasis:names:tc:SAML:2.0:nameid-format:entity"
 )
 
-// An opted-in fixture retains at most the one live session it actually issued.
-// It does not add a sign-in cookie, a second identity, or a logout registry.
+// Only a live session issued by this fixture can be signed out.
 type logoutSession struct {
 	nameID saml.NameID
 	index  string
@@ -56,6 +55,9 @@ func (f *Fixture) signOut(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	now := time.Now().UTC()
 	session := f.logoutSession
+	if f.interactive != nil && f.interactive.sessions != nil && a.SessionIndex != nil {
+		session = f.interactive.sessions[a.SessionIndex.Value]
+	}
 	if !f.current(now) || !f.logoutPinCurrent(now) || session == nil || !now.Before(session.until) ||
 		!requestID.MatchString(a.ID) || a.IssueInstant.IsZero() || a.IssueInstant.After(now.Add(3*time.Second)) ||
 		!now.Before(a.IssueInstant.Add(logoutRequestLife)) || a.Destination != f.public.LogoutURL ||
@@ -69,7 +71,11 @@ func (f *Fixture) signOut(w http.ResponseWriter, r *http.Request) {
 	}
 	// Commit the one-use local sign-out before signing. Malformed or stale
 	// requests never consume a newer session; concurrent valid ones get one POST.
-	f.logoutSession = nil
+	if f.interactive != nil && f.interactive.sessions != nil {
+		delete(f.interactive.sessions, session.index)
+	} else {
+		f.logoutSession = nil
+	}
 	req.Now = now
 	form, err := f.signedLogoutForm(req)
 	f.mu.Unlock()
