@@ -1247,6 +1247,8 @@ func TestCloudWANListsPageWithNextToken(t *testing.T) {
 	l.refused("GET", "/core-networks/"+cores[0]+"/core-network-policy-versions?nextToken="+url.QueryEscape(coreToken), nil, 400, "ValidationException")
 	_, versionToken := page("/core-networks/"+cores[0]+"/core-network-policy-versions", "CoreNetworkPolicyVersions", "")
 	l.refused("GET", "/core-networks?nextToken="+url.QueryEscape(versionToken), nil, 400, "ValidationException")
+	// A forged offset beyond any int32 was never issued.
+	l.refused("GET", "/core-networks?nextToken="+url.QueryEscape(pageToken("ListCoreNetworks", "aws-global", "", 1<<40)), nil, 400, "ValidationException")
 }
 
 // The documented version and attachment quotas, lowered so the test reaches

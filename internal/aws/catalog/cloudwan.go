@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"math"
 	"net/netip"
 	"regexp"
 	"slices"
@@ -365,7 +366,9 @@ func (q *request) cwanPage(scope string) (int, int64, error) {
 	var after int64
 	if token, ok := q.input["NextToken"].(string); ok {
 		var valid bool
-		if after, valid = pageAfter(token, q.op.Name, q.region, scope); !valid {
+		// No Cloud WAN list holds more than an int32 of entries, so a larger
+		// offset was not issued by the simulator.
+		if after, valid = pageAfter(token, q.op.Name, q.region, scope); !valid || after > math.MaxInt32 {
 			return 0, 0, cwanInvalid("The NextToken is not valid for this request.")
 		}
 	}
