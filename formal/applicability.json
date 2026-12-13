@@ -18,14 +18,14 @@
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "bc26fe69b228b8c74da0bddb3eb0e111e7771b312fa2335182dde188d9b11f7f",
+      "sha256": "736c2e232575dcd61a62b35da3201e0c8480921e76bccffa838b3e8a7e731f51",
       "disposition": "documentation",
       "reason": "#157: Documents the Greengrass V2 component, deployment, core device and connectivity scope, its IAM targets, quotas and limits, and the retired V1 API.",
       "models": []
     },
     {
       "path": "docs/aws-iot-greengrass.md",
-      "sha256": "57f489cb9ad034a84e8b0de1fb3c2eff23752542be85e57c29027d690d0d2a41",
+      "sha256": "1e6b33e0d1851a31712771d96a8ccf966f859e03e6aed3724b1958b5e4211b51",
       "disposition": "documentation",
       "reason": "#157: Documents the Greengrass V2 component, deployment, core device and connectivity scope, its IAM targets, quotas and limits, and the retired V1 API.",
       "models": []
@@ -2321,7 +2321,7 @@
     },
     {
       "path": "internal/aws/catalog/services_edge.go",
-      "sha256": "ebc9609156a45b8f29302fec0ec8bf47679e34864761d00d2ca5656463527620",
+      "sha256": "b54c5fe5c83dbb31feafa49bdad15b66eb1010ba4817e26fa493030ad68770af",
       "disposition": "modeled",
       "reason": "#157: Greengrass V2 components, deployments, core devices and connectivity information are stored, authorized, refused and listed through this path; the listed models govern the shared catalog, console or deployment state it touches.",
       "models": [
@@ -2362,7 +2362,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/greengrassv2.json",
-      "sha256": "7db0b44e11b68cff395768b2e2ab0ea1cc901bace77b0ef2f7ebd14a4e592309",
+      "sha256": "df116243445565c9f852b08828a2f217d8568916ef9f71d9255fc3c0b93b4e57",
       "disposition": "presentation",
       "reason": "#157: Regenerated local API reference for the bound Greengrass V2 operations.",
       "models": []
