@@ -10440,3 +10440,34 @@ REQUIRED_SOURCE_SCOPES['ComprehendMedicalJobs'] = {
     'test/e2e/catalog_fixtures/comprehendmedical.json',
     'test/e2e/comprehendmedical_jobs.py',
 }
+BASE_MODELS.add('DeviceFarmDevicePools')
+BASE_INVARIANTS['DeviceFarmDevicePools'] = {
+    'TypeOK',
+    'PoolsHaveLiveProject',
+    'PoolLimit',
+    'DeniedChangesNothing',
+    'OtherRegionChangesNothing',
+    'BothMaxMembersChangeNothing',
+    'RemovedPoolHasNoCap',
+}
+REQUIRED_MUTANTS['DeviceFarmDevicePools'] = {
+    'KeepPoolsOfDeletedProject',
+    'CreatePoolWithoutLiveProject',
+    'SkipPoolLimit',
+    'IgnoreDenial',
+    'IgnoreOtherRegion',
+    'AcceptBothMaxMembers',
+    'KeepCapOfDeletedPool',
+}
+REQUIRED_SOURCE_SCOPES['DeviceFarmDevicePools'] = {
+    'internal/aws/catalog/devicefarm_pool.go',
+    'internal/aws/catalog/devicefarm_pool_test.go',
+    'internal/aws/catalog/models/devicefarm.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/services_network.go',
+    'internal/aws/catalog/services_network_test.go',
+    'internal/aws/catalog/engine.go',
+    'test/e2e/catalog_fixtures/devicefarm.json',
+    'test/e2e/devicefarm_pools.py',
+    'test/e2e/aws_catalog.py',
+}

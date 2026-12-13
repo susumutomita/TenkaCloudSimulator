@@ -57047,6 +57047,113 @@
           "expect_invariant": "RegionIsolation"
         }
       ]
+    },
+    {
+      "id": "DeviceFarmDevicePools",
+      "model": "formal/DeviceFarmDevicePools.tla",
+      "config": "formal/DeviceFarmDevicePools.cfg",
+      "bounds": "Two projects, three device pools, a limit of two pools per project, requests signed for us-west-2 or another Region, allowed or denied, and updates that name maxDevices, clearMaxDevices, both or neither.",
+      "properties": [
+        "TypeOK",
+        "PoolsHaveLiveProject",
+        "PoolLimit",
+        "DeniedChangesNothing",
+        "OtherRegionChangesNothing",
+        "BothMaxMembersChangeNothing",
+        "RemovedPoolHasNoCap"
+      ],
+      "limits": "The finite model checks that every pool belongs to a live project (DeleteProject removes its pools), the per-project pool limit, that denied requests, requests for another Region and updates naming both maxDevices and clearMaxDevices change nothing, and that a removed pool keeps no cap. It abstracts the HTTP wire, SQLite, rule validation, pagination, tags and the console, which the Go tests and the SDK script exercise.",
+      "source_scope": [
+        "internal/aws/catalog/devicefarm_pool.go",
+        "internal/aws/catalog/devicefarm_pool_test.go",
+        "internal/aws/catalog/models/devicefarm.json",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/services_network.go",
+        "internal/aws/catalog/services_network_test.go",
+        "internal/aws/catalog/engine.go",
+        "test/e2e/catalog_fixtures/devicefarm.json",
+        "test/e2e/devicefarm_pools.py",
+        "test/e2e/aws_catalog.py"
+      ],
+      "mutants": [
+        {
+          "id": "KeepPoolsOfDeletedProject",
+          "edits": [
+            {
+              "old": "o2 == IF ok THEN [d \\in Pools |-> IF owner[d] = p THEN None ELSE owner[d]] ELSE owner",
+              "new": "o2 == owner",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PoolsHaveLiveProject"
+        },
+        {
+          "id": "CreatePoolWithoutLiveProject",
+          "edits": [
+            {
+              "old": "/\\ p \\in live /\\ Cardinality(PoolsOf(p)) < Limit",
+              "new": "/\\ TRUE /\\ Cardinality(PoolsOf(p)) < Limit",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PoolsHaveLiveProject"
+        },
+        {
+          "id": "SkipPoolLimit",
+          "edits": [
+            {
+              "old": "/\\ Cardinality(PoolsOf(p)) < Limit",
+              "new": "/\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PoolLimit"
+        },
+        {
+          "id": "IgnoreDenial",
+          "edits": [
+            {
+              "old": "Admit(west, allowed) == west /\\ allowed",
+              "new": "Admit(west, allowed) == west /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedChangesNothing"
+        },
+        {
+          "id": "IgnoreOtherRegion",
+          "edits": [
+            {
+              "old": "Admit(west, allowed) == west /\\ allowed",
+              "new": "Admit(west, allowed) == TRUE /\\ allowed",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OtherRegionChangesNothing"
+        },
+        {
+          "id": "AcceptBothMaxMembers",
+          "edits": [
+            {
+              "old": "owner[d] # None /\\ ~both",
+              "new": "owner[d] # None /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "BothMaxMembersChangeNothing"
+        },
+        {
+          "id": "KeepCapOfDeletedPool",
+          "edits": [
+            {
+              "old": "c2 == IF ok THEN [capped EXCEPT ![d] = FALSE] ELSE capped",
+              "new": "c2 == capped",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RemovedPoolHasNoCap"
+        }
+      ]
     }
   ]
 }
