@@ -10447,6 +10447,7 @@ BASE_INVARIANTS['ChimeSDKSessions'] = {
     'AttendeeLimit',
     'NoOrphanAttendees',
     'NoOrphanMemberships',
+    'ModeratorIsLive',
     'RestrictedInvites',
     'RefusedRequestFrame',
 }
@@ -10459,6 +10460,8 @@ REQUIRED_MUTANTS['ChimeSDKSessions'] = {
     'KeepMembershipsOfDeletedUser',
     'JoinDeletedUser',
     'MembersInviteToRestricted',
+    'KeepModeratorOfDeletedUser',
+    'KeepModeratorOfDeletedChannel',
 }
 REQUIRED_SOURCE_SCOPES['ChimeSDKSessions'] = {
     'internal/aws/catalog/chime_meetings.go',

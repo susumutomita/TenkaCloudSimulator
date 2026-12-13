@@ -57052,16 +57052,17 @@
       "id": "ChimeSDKSessions",
       "model": "formal/ChimeSDKSessions.tla",
       "config": "formal/ChimeSDKSessions.cfg",
-      "bounds": "One meeting whose attendee limit is 1 or 2, one channel in either mode, three app instance users of which one is the channel's moderator, IAM allow or deny on every request, and every create, join, leave and delete interleaved.",
+      "bounds": "One meeting whose attendee limit is 1 or 2, one channel in either mode, three app instance users that can be deleted and created again, one of which creates the channel, IAM allow or deny on every request, and every create, join, leave and delete interleaved.",
       "properties": [
         "TypeOK",
         "AttendeeLimit",
         "NoOrphanAttendees",
         "NoOrphanMemberships",
+        "ModeratorIsLive",
         "RestrictedInvites",
         "RefusedRequestFrame"
       ],
-      "limits": "The finite model checks the attendee limit, cascade removal of attendees and memberships, the restricted-channel invitation rule and that a refused request writes nothing. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination, Regions, privacy visibility and the console, which the Go tests in chime_meetings_test.go and chime_messaging_test.go and the boto3 script exercise. It is a bounded model, not a proof of the implementation.",
+      "limits": "The finite model checks the attendee limit, cascade removal of attendees and memberships, that the moderator role ends with its user, the restricted-channel invitation rule and that a refused request writes nothing. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination, Regions, privacy visibility and the console, which the Go tests in chime_meetings_test.go and chime_messaging_test.go and the boto3 script exercise. It is a bounded model, not a proof of the implementation.",
       "source_scope": [
         "internal/aws/catalog/chime_meetings.go",
         "internal/aws/catalog/chime_messaging.go",
@@ -57134,8 +57135,8 @@
           "id": "KeepMembershipsOfDeletedChannel",
           "edits": [
             {
-              "old": "[st EXCEPT !.chan = FALSE, !.members = {}]",
-              "new": "[st EXCEPT !.chan = FALSE]",
+              "old": "!.chan = FALSE, !.members = {}, !.mod",
+              "new": "!.chan = FALSE, !.mod",
               "count": 1
             }
           ],
@@ -57145,8 +57146,8 @@
           "id": "KeepMembershipsOfDeletedUser",
           "edits": [
             {
-              "old": "[st EXCEPT !.users = st.users \\ {u}, !.members = st.members \\ {u}]",
-              "new": "[st EXCEPT !.users = st.users \\ {u}]",
+              "old": "!.users = st.users \\ {u}, !.members = st.members \\ {u},",
+              "new": "!.users = st.users \\ {u},",
               "count": 1
             }
           ],
@@ -57167,12 +57168,34 @@
           "id": "MembersInviteToRestricted",
           "edits": [
             {
-              "old": "b = Mod \\/ (st.mode = \"UNRESTRICTED\" /\\ b \\in st.members)",
-              "new": "b = Mod \\/ b \\in st.members",
+              "old": "IsMod(b) \\/ (st.mode = \"UNRESTRICTED\" /\\ b \\in st.members)",
+              "new": "IsMod(b) \\/ b \\in st.members",
               "count": 1
             }
           ],
           "expect_invariant": "RestrictedInvites"
+        },
+        {
+          "id": "KeepModeratorOfDeletedUser",
+          "edits": [
+            {
+              "old": "!.mod = IF st.mod = u THEN \"none\" ELSE st.mod]",
+              "new": "!.mod = st.mod]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ModeratorIsLive"
+        },
+        {
+          "id": "KeepModeratorOfDeletedChannel",
+          "edits": [
+            {
+              "old": "[st EXCEPT !.chan = FALSE, !.members = {}, !.mod = \"none\"]",
+              "new": "[st EXCEPT !.chan = FALSE, !.members = {}]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ModeratorIsLive"
         }
       ]
     }

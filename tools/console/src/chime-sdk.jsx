@@ -27,7 +27,7 @@ const option = value => ({value, label: value});
 
 function Meetings({region, request, t}) {
   const [view, state] = useView(MeetingView, request, region);
-  const [form, setForm] = useState({external: '', media: region, open: '', attendee: ''});
+  const [form, setForm] = useState({external: '', media: mediaRegions.includes(region) ? region : 'us-east-1', open: '', attendee: ''});
   if (!state) return null;
   const busy = state.writing;
   const m = state.meeting;

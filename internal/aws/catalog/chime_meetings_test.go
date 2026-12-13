@@ -213,6 +213,9 @@ func TestChimeMeetingRefusesWhatItCannotDo(t *testing.T) {
 		"pattern":       {"ExternalMeetingId": "a~b"},
 		"nul":           {"ExternalMeetingId": "a\x00b"},
 		"host control":  {"MeetingHostId": "h\x01"},
+		"host reserved": {"MeetingHostId": "aws:host"},
+		"fhd over 25":   {"MeetingFeatures": map[string]any{"Video": map[string]any{"MaxResolution": "FHD"}, "Attendee": map[string]any{"MaxCount": 26}}},
+		"uhd over 25":   {"MeetingFeatures": map[string]any{"Content": map[string]any{"MaxResolution": "UHD"}, "Attendee": map[string]any{"MaxCount": 250}}},
 		"tenant chars":  {"TenantIds": []string{"has space"}},
 		"tenant repeat": {"TenantIds": []string{"abbbbc"}},
 		"attendee":      {"Attendees": []any{map[string]any{"ExternalUserId": "aws:me"}}},
@@ -232,6 +235,7 @@ func TestChimeMeetingRefusesWhatItCannotDo(t *testing.T) {
 	if len(l.policy.calls) != 0 {
 		t.Fatalf("refusals reached authorization: %v", l.policy.calls)
 	}
+	l.meeting("fhd-25", map[string]any{"MeetingFeatures": map[string]any{"Video": map[string]any{"MaxResolution": "FHD"}, "Attendee": map[string]any{"MaxCount": 25}}})
 	// The repeated-character rule counts four in a row, not three.
 	l.meeting("tenants", map[string]any{"TenantIds": []string{"abbbc", "a-b_c!@#$"}, "ExternalMeetingId": "Ünïcode (x) [y] «z» 'q' \"r\" #1"})
 	// Requests signed for a Region without a meetings endpoint are refused.

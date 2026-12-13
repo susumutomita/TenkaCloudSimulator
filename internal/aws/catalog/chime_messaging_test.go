@@ -130,7 +130,8 @@ func TestChimeAppInstanceUsersAuthorization(t *testing.T) {
 		if tc.method == "POST" {
 			in = map[string]any{"AppInstanceArn": app, "AppInstanceUserId": "bob", "Name": "Bob", "ClientRequestToken": "token-bob"}
 		}
-		if r := l.call(tc.method, tc.path, in); r.status != 403 || r.header.Get("X-Simulator-IAM-Decision") != "explicit-deny" {
+		// The identity model answers denials with AccessDeniedException, as its app instance operations do.
+		if r := l.call(tc.method, tc.path, in); r.status != 403 || r.code() != "AccessDeniedException" || r.header.Get("X-Simulator-IAM-Decision") != "explicit-deny" {
 			t.Errorf("%s: %d %s", tc.action, r.status, r.raw)
 		}
 	}
@@ -196,8 +197,13 @@ func TestChimeChannelLifecycleAndRoles(t *testing.T) {
 	// RESTRICTED PRIVATE: only the moderator adds; outsiders see nothing.
 	private := l.channel(alice, app, "private", map[string]any{"Mode": "RESTRICTED", "Privacy": "PRIVATE", "MemberArns": []any{bob}})
 	expect(t, l.in("us-east-1", "POST", "/channels/"+chimeEsc(private)+"/memberships", bob, map[string]any{"MemberArn": carol, "Type": "DEFAULT"}), 403, "ForbiddenException")
-	expect(t, l.in("us-east-1", "GET", "/channels/"+chimeEsc(private), carol, nil), 403, "ForbiddenException")
-	expect(t, l.in("us-east-1", "GET", "/channels/"+chimeEsc(private)+"/memberships", carol, nil), 403, "ForbiddenException")
+	// Outsiders get the same answer as for a channel that does not exist.
+	for _, path := range []string{"/channels/" + chimeEsc(private), "/channels/" + chimeEsc(app+"/channel/absent")} {
+		expect(t, l.in("us-east-1", "GET", path, carol, nil), 400, "BadRequestException")
+		expect(t, l.in("us-east-1", "GET", path+"/memberships", carol, nil), 400, "BadRequestException")
+		expect(t, l.in("us-east-1", "GET", path+"/memberships/"+chimeEsc(bob), carol, nil), 404, "NotFoundException")
+		expect(t, l.in("us-east-1", "POST", path+"/memberships", carol, map[string]any{"MemberArn": carol, "Type": "DEFAULT"}), 404, "NotFoundException")
+	}
 	expect(t, l.in("us-east-1", "GET", "/channels/"+chimeEsc(private), bob, nil), 200, "")
 	expect(t, l.in("us-east-1", "POST", "/channels/"+chimeEsc(private)+"/memberships", alice, map[string]any{"MemberArn": carol, "Type": "DEFAULT"}), 201, "")
 	listed := items(t, l.in("us-east-1", "GET", "/channels?app-instance-arn="+chimeEsc(app), dave, nil), "Channels")
@@ -404,4 +410,30 @@ func TestChimeDocumentedMessagingQuotas(t *testing.T) {
 		t.Fatal("fill count")
 	}
 	expect(t, l.call("POST", "/app-instance-users", map[string]any{"AppInstanceArn": app, "AppInstanceUserId": "over", "Name": "Over", "ClientRequestToken": "token-over"}), 400, "ResourceLimitExceededException")
+}
+
+func TestChimeRecreatedUserIsNotModeratorAndTokensBindParameters(t *testing.T) {
+	l := newChimeLab(t)
+	app := l.appInstance("app")
+	alice, bob := l.user(app, "alice"), l.user(app, "bob")
+	private := l.channel(alice, app, "secret", map[string]any{"Privacy": "PRIVATE", "Mode": "RESTRICTED", "MemberArns": []any{bob}})
+	expect(t, l.call("DELETE", "/app-instance-users/"+chimeEsc(alice), nil), 204, "")
+	again := l.user(app, "alice")
+	if again != alice {
+		t.Fatal(again)
+	}
+	expect(t, l.in("us-east-1", "GET", "/channels/"+chimeEsc(private), alice, nil), 400, "BadRequestException")
+	expect(t, l.in("us-east-1", "DELETE", "/channels/"+chimeEsc(private), alice, nil), 400, "BadRequestException")
+	expect(t, l.in("us-east-1", "POST", "/channels/"+chimeEsc(private)+"/memberships", bob, map[string]any{"MemberArn": alice, "Type": "DEFAULT"}), 403, "ForbiddenException")
+	if chimeCount(t, l.harness, "aws_chime_channels") != 1 {
+		t.Fatal("a recreated user deleted the channel")
+	}
+	// A token reused with other parameters is refused and creates nothing.
+	in := map[string]any{"AppInstanceArn": app, "Name": "one", "ClientRequestToken": "same-token"}
+	expect(t, l.in("us-east-1", "POST", "/channels", bob, in), 201, "")
+	in["Name"] = "two"
+	expect(t, l.in("us-east-1", "POST", "/channels", bob, in), 400, "BadRequestException")
+	if chimeCount(t, l.harness, "aws_chime_channels") != 2 {
+		t.Fatal("token reuse created a channel")
+	}
 }

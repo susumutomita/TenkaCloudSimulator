@@ -100,8 +100,16 @@ func chimeMeetingCheck(input map[string]any) error {
 	if err := chimeExternal("ExternalMeetingId", external); err != nil {
 		return err
 	}
-	if host, ok := input["MeetingHostId"].(string); ok && strings.ContainsFunc(host, chimeControl) {
-		return invalid("MeetingHostId must not contain control characters.")
+	if host, ok := input["MeetingHostId"].(string); ok {
+		if err := chimeExternal("MeetingHostId", host); err != nil {
+			return err
+		}
+	}
+	features, _ := input["MeetingFeatures"].(map[string]any)
+	if attendee, ok := features["Attendee"].(map[string]any); ok && chimeHighQuality(features) {
+		if n, _ := attendee["MaxCount"].(int64); n > chimeAttendeesHighQuality {
+			return invalid("With FHD video or UHD content a meeting allows at most %d attendees.", chimeAttendeesHighQuality)
+		}
 	}
 	tenants, _ := input["TenantIds"].([]any)
 	for _, tenant := range tenants {
@@ -110,7 +118,6 @@ func chimeMeetingCheck(input map[string]any) error {
 		}
 	}
 	if attendees, ok := input["Attendees"].([]any); ok {
-		features, _ := input["MeetingFeatures"].(map[string]any)
 		for _, item := range attendees {
 			if err := chimeAttendeeItem(features, item); err != nil {
 				return err
@@ -174,10 +181,16 @@ func chimeMaxAttendees(features map[string]any) int64 {
 	if n, ok := attendee["MaxCount"].(int64); ok {
 		return n
 	}
-	if chimeResolution(features, "Video") == "FHD" || chimeResolution(features, "Content") == "UHD" {
+	if chimeHighQuality(features) {
 		return chimeAttendeesHighQuality
 	}
 	return chimeAttendeesDefault
+}
+
+// chimeHighQuality reports FHD video or UHD content, which the AttendeeFeatures
+// documentation says lowers the attendee maximum from 250 to 25.
+func chimeHighQuality(features map[string]any) bool {
+	return chimeResolution(features, "Video") == "FHD" || chimeResolution(features, "Content") == "UHD"
 }
 
 func (q *request) chimeMeetingARN(id string) string {

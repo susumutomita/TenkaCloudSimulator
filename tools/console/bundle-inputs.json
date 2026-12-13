@@ -40839,7 +40839,7 @@
       "format": "esm"
     },
     "src/chime-sdk.jsx": {
-      "bytes": 11649,
+      "bytes": 11695,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -48645,7 +48645,7 @@
           "bytesInOutput": 3265
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 63837
+          "bytesInOutput": 63838
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10337
@@ -48858,7 +48858,7 @@
           "bytesInOutput": 2752
         },
         "src/dlm-schedules.jsx": {
-          "bytesInOutput": 3919
+          "bytesInOutput": 3920
         },
         "src/dlm-schedules.mjs": {
           "bytesInOutput": 812
@@ -48939,10 +48939,10 @@
           "bytesInOutput": 3952
         },
         "src/chime-sdk.jsx": {
-          "bytesInOutput": 10796
+          "bytesInOutput": 10822
         },
         "src/chime-sdk.mjs": {
-          "bytesInOutput": 7533
+          "bytesInOutput": 7531
         },
         "src/wellarchitected-review.jsx": {
           "bytesInOutput": 12274
@@ -49221,7 +49221,7 @@
           "bytesInOutput": 10099
         }
       },
-      "bytes": 3930742
+      "bytes": 3930768
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

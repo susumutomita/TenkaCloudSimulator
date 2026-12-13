@@ -17,7 +17,7 @@ const chimeMessagingModel = "chime-sdk-messaging"
 const chimeMessagingSchema = `
 CREATE TABLE IF NOT EXISTS aws_chime_app_users(seq INTEGER PRIMARY KEY AUTOINCREMENT, arn TEXT NOT NULL UNIQUE, app_instance TEXT NOT NULL REFERENCES aws_catalog_resources(arn) ON DELETE CASCADE, region TEXT NOT NULL, name TEXT NOT NULL, metadata TEXT, token TEXT NOT NULL, fingerprint TEXT NOT NULL, created_ms INTEGER NOT NULL, updated_ms INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS aws_chime_app_users_instance ON aws_chime_app_users(app_instance, seq);
-CREATE TABLE IF NOT EXISTS aws_chime_channels(seq INTEGER PRIMARY KEY AUTOINCREMENT, arn TEXT NOT NULL UNIQUE, app_instance TEXT NOT NULL REFERENCES aws_catalog_resources(arn) ON DELETE CASCADE, region TEXT NOT NULL, name TEXT NOT NULL, mode TEXT NOT NULL CHECK(mode IN ('UNRESTRICTED','RESTRICTED')), privacy TEXT NOT NULL CHECK(privacy IN ('PUBLIC','PRIVATE')), metadata TEXT, created_by TEXT NOT NULL, token TEXT NOT NULL, fingerprint TEXT NOT NULL, created_ms INTEGER NOT NULL, updated_ms INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS aws_chime_channels(seq INTEGER PRIMARY KEY AUTOINCREMENT, arn TEXT NOT NULL UNIQUE, app_instance TEXT NOT NULL REFERENCES aws_catalog_resources(arn) ON DELETE CASCADE, region TEXT NOT NULL, name TEXT NOT NULL, mode TEXT NOT NULL CHECK(mode IN ('UNRESTRICTED','RESTRICTED')), privacy TEXT NOT NULL CHECK(privacy IN ('PUBLIC','PRIVATE')), metadata TEXT, created_by TEXT NOT NULL, moderator INTEGER REFERENCES aws_chime_app_users(seq) ON DELETE SET NULL, token TEXT NOT NULL, fingerprint TEXT NOT NULL, created_ms INTEGER NOT NULL, updated_ms INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS aws_chime_channels_instance ON aws_chime_channels(app_instance, seq);
 CREATE TABLE IF NOT EXISTS aws_chime_memberships(seq INTEGER PRIMARY KEY AUTOINCREMENT, channel TEXT NOT NULL REFERENCES aws_chime_channels(arn) ON DELETE CASCADE, member TEXT NOT NULL REFERENCES aws_chime_app_users(arn) ON DELETE CASCADE, type TEXT NOT NULL CHECK(type IN ('DEFAULT','HIDDEN')), invited_by TEXT NOT NULL, created_ms INTEGER NOT NULL, updated_ms INTEGER NOT NULL, UNIQUE(channel, member));
 `
@@ -298,28 +298,28 @@ func chimeForbidden(message string) error {
 
 type chimeChannel struct {
 	arn, instance, name, mode, privacy, createdBy string
-	metadata                                      sql.NullString
-	created, updated                              int64
+	// moderator is the user row of the creator. It is cleared when that user
+	// is deleted, so a user recreated with the same ARN is not a moderator.
+	moderator        sql.NullInt64
+	metadata         sql.NullString
+	created, updated int64
 }
 
 // chimeBearer checks, inside tx, that the x-amz-chime-bearer is an
-// AppInstanceUser of instance. Bots are not served.
-func (q *request) chimeBearer(tx *sql.Tx, instance string) (string, error) {
-	bearer := chimeStr(q.input["ChimeBearer"])
-	var n int
-	if err := tx.QueryRowContext(q.ctx, "SELECT count(*) FROM aws_chime_app_users WHERE arn=? AND app_instance=?", bearer, instance).Scan(&n); err != nil {
-		return "", err
+// AppInstanceUser of instance and returns its user row. Bots are not served.
+func (q *request) chimeBearer(tx *sql.Tx, instance string) (int64, error) {
+	var seq int64
+	err := tx.QueryRowContext(q.ctx, "SELECT seq FROM aws_chime_app_users WHERE arn=? AND app_instance=?", chimeStr(q.input["ChimeBearer"]), instance).Scan(&seq)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, chimeForbidden("The x-amz-chime-bearer is not an AppInstanceUser of this AppInstance.")
 	}
-	if n != 1 {
-		return "", chimeForbidden("The x-amz-chime-bearer is not an AppInstanceUser of this AppInstance.")
-	}
-	return bearer, nil
+	return seq, err
 }
 
 func (q *request) chimeLoadChannel(tx *sql.Tx, arn string) (*chimeChannel, error) {
 	c := &chimeChannel{arn: arn}
-	err := tx.QueryRowContext(q.ctx, "SELECT app_instance,name,mode,privacy,metadata,created_by,created_ms,updated_ms FROM aws_chime_channels WHERE arn=? AND region=?", arn, q.region).
-		Scan(&c.instance, &c.name, &c.mode, &c.privacy, &c.metadata, &c.createdBy, &c.created, &c.updated)
+	err := tx.QueryRowContext(q.ctx, "SELECT app_instance,name,mode,privacy,metadata,created_by,moderator,created_ms,updated_ms FROM aws_chime_channels WHERE arn=? AND region=?", arn, q.region).
+		Scan(&c.instance, &c.name, &c.mode, &c.privacy, &c.metadata, &c.createdBy, &c.moderator, &c.created, &c.updated)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, &fault{kind: "notfound", message: "The channel does not exist."}
 	}
@@ -333,16 +333,21 @@ func (q *request) chimeIsMember(tx *sql.Tx, channel, user string) (bool, error) 
 }
 
 // chimeVisible applies privacy: a private channel is visible to its
-// moderator (the creator) and members only.
-func (q *request) chimeVisible(tx *sql.Tx, c *chimeChannel, bearer string) error {
-	if c.privacy == "PUBLIC" || c.createdBy == bearer {
+// moderator and members only, and to anyone else it answers exactly as a
+// missing channel does, so its existence is not disclosed.
+func (q *request) chimeVisible(tx *sql.Tx, c *chimeChannel, bearer string, bearerSeq int64) error {
+	if c.privacy == "PUBLIC" || c.isModerator(bearerSeq) {
 		return nil
 	}
 	member, err := q.chimeIsMember(tx, c.arn, bearer)
 	if err != nil || member {
 		return err
 	}
-	return chimeForbidden("Only members and moderators can see a private channel.")
+	return &fault{kind: "notfound", message: "The channel does not exist."}
+}
+
+func (c *chimeChannel) isModerator(bearerSeq int64) bool {
+	return c.moderator.Valid && c.moderator.Int64 == bearerSeq
 }
 
 func (q *request) chimeIdentity(tx *sql.Tx, arn string) (map[string]any, error) {
@@ -384,8 +389,9 @@ func chimeMessaging(q *request) (map[string]any, error) {
 		return nil, err
 	}
 	defer tx.Rollback()
+	var bearerSeq int64
 	if q.op.Name != "CreateChannel" {
-		if _, err := q.chimeBearer(tx, instance); err != nil {
+		if bearerSeq, err = q.chimeBearer(tx, instance); err != nil {
 			return nil, err
 		}
 	}
@@ -399,10 +405,10 @@ func chimeMessaging(q *request) (map[string]any, error) {
 		if c, err = q.chimeLoadChannel(tx, channelArn); err != nil {
 			return nil, err
 		}
-		if err = q.chimeVisible(tx, c, bearer); err != nil {
+		if err = q.chimeVisible(tx, c, bearer, bearerSeq); err != nil {
 			return nil, err
 		}
-		out, err = q.chimeChannelOp(tx, c, bearer)
+		out, err = q.chimeChannelOp(tx, c, bearer, bearerSeq)
 	}
 	if err != nil {
 		return nil, err
@@ -424,13 +430,17 @@ func (q *request) chimeCreateChannel(tx *sql.Tx, instance, bearer string) (map[s
 	if !exists {
 		return nil, &fault{kind: "notfound", message: "The AppInstance does not exist."}
 	}
-	if _, err := q.chimeBearer(tx, instance); err != nil {
+	bearerSeq, err := q.chimeBearer(tx, instance)
+	if err != nil {
 		return nil, err
 	}
 	token, sum := chimeStr(q.input["ClientRequestToken"]), fingerprint(q.input, "ClientRequestToken")
-	var replay string
-	err = tx.QueryRowContext(q.ctx, "SELECT arn FROM aws_chime_channels WHERE app_instance=? AND token=? AND fingerprint=? AND created_ms>?", instance, token, sum, q.now().UnixMilli()-idempotencyLifetime*1000).Scan(&replay)
+	var replay, saved string
+	err = tx.QueryRowContext(q.ctx, "SELECT arn,fingerprint FROM aws_chime_channels WHERE app_instance=? AND token=? AND created_ms>? ORDER BY seq DESC LIMIT 1", instance, token, q.now().UnixMilli()-idempotencyLifetime*1000).Scan(&replay, &saved)
 	if err == nil {
+		if saved != sum {
+			return nil, invalid("The ClientRequestToken already created a channel with different parameters.")
+		}
 		return map[string]any{"ChannelArn": replay}, nil
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
@@ -451,8 +461,8 @@ func (q *request) chimeCreateChannel(tx *sql.Tx, instance, bearer string) (map[s
 		privacy = "PUBLIC"
 	}
 	now := q.now().UnixMilli()
-	if err := exactlyOne(tx.ExecContext(q.ctx, "INSERT INTO aws_chime_channels(arn,app_instance,region,name,mode,privacy,metadata,created_by,token,fingerprint,created_ms,updated_ms) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
-		arn, instance, q.region, chimeStr(q.input["Name"]), mode, privacy, q.input["Metadata"], bearer, token, sum, now, now)); err != nil {
+	if err := exactlyOne(tx.ExecContext(q.ctx, "INSERT INTO aws_chime_channels(arn,app_instance,region,name,mode,privacy,metadata,created_by,moderator,token,fingerprint,created_ms,updated_ms) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+		arn, instance, q.region, chimeStr(q.input["Name"]), mode, privacy, q.input["Metadata"], bearer, bearerSeq, token, sum, now, now)); err != nil {
 		return nil, err
 	}
 	members, _ := q.input["MemberArns"].([]any)
@@ -524,8 +534,8 @@ func (q *request) chimeListChannels(tx *sql.Tx, instance string) (map[string]any
 	return out, nil
 }
 
-func (q *request) chimeChannelOp(tx *sql.Tx, c *chimeChannel, bearer string) (map[string]any, error) {
-	moderator := c.createdBy == bearer
+func (q *request) chimeChannelOp(tx *sql.Tx, c *chimeChannel, bearer string, bearerSeq int64) (map[string]any, error) {
+	moderator := c.isModerator(bearerSeq)
 	switch q.op.Name {
 	case "DescribeChannel":
 		creator, err := q.chimeIdentity(tx, c.createdBy)
