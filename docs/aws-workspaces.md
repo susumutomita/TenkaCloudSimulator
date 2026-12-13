@@ -25,6 +25,7 @@ A registration names no `DirectoryId`. It needs `WorkspaceDirectoryName` and `Us
 - `IdcInstanceArn`, `MicrosoftEntraConfig` and `ActiveDirectoryConfig` are stored and echoed without being resolved: no IAM Identity Center instance, Entra tenant, domain or Secrets Manager secret is read. `EnableSelfService` true is refused because self-service permissions are not modelled.
 - `WorkspaceType` defaults to `PERSONAL` and `Tenancy` to `SHARED`. The API reference states no defaults; these are the simulator's choices. The API reference requires a BYOL-enabled account for `DEDICATED`; the account's BYOL settings (DescribeAccount, ModifyAccount) are not served, so `DEDICATED` is accepted without that check.
 - No `RegistrationCode`, `DirectoryName`, DNS address, security group, self-service, SAML, certificate-based authentication or streaming property is reported, and `ipGroupIds` is empty because AssociateIpGroups is not served.
+- The subnets are checked only when the directory is registered. Deleting such a subnet in native EC2 later succeeds, and the directory and its WorkSpaces keep naming the deleted subnet; the simulator does not track that reference.
 - `DescribeWorkspaceDirectories` filters by `DirectoryIds`, `WorkspaceDirectoryNames` and the `USER_IDENTITY_TYPE` and `WORKSPACE_TYPE` filters, all of which must match.
 - `DeregisterWorkspaceDirectory` needs a `REGISTERED` directory (`InvalidResourceStateException`) and refuses while any WorkSpace of it is not yet `TERMINATED` (`OperationNotSupportedException`, as the API reference documents).
 - The live page of the RegisterWorkspaceDirectory reference also lists `WorkspaceOsUserMode`, which the pinned model does not have; it is refused as an unknown member.
@@ -42,6 +43,7 @@ A registration names no `DirectoryId`. It needs `WorkspaceDirectoryName` and `Us
 `CreateWorkspaces` takes up to 25 requests. Each needs a `REGISTERED` directory of type `PERSONAL` and an existing bundle. A request that cannot be met is reported in `FailedRequests` with `ErrorCode` `ResourceNotFoundException`, `InvalidResourceStateException`, `InvalidParameterValuesException` or `ResourceLimitExceededException`; AWS does not document these codes, so they are the simulator's choice. Nothing is stored for a failed request.
 
 - `RunningMode` defaults to `ALWAYS_ON` (the simulator's choice; the reference states no default). `RunningModeAutoStopTimeoutInMinutes` defaults to 60 for `AUTO_STOP` ("By default, AutoStop Time (hours) is set to 1 hour", [Manage the running mode](https://docs.aws.amazon.com/workspaces/latest/adminguide/running-mode.html)) and must be a positive multiple of 60 ("Configured in 60-minute intervals").
+- `RunningModeAutoStopTimeoutInMinutes` given with `ALWAYS_ON` is accepted and echoed. Neither the pinned model nor the API reference says whether AWS accepts or ignores it there; this is an unverified difference.
 - `ComputeTypeName`, `RootVolumeSizeGib` and `UserVolumeSizeGib` come from the bundle and `Protocols` from the image (`WSP` for `_WSP` imports, `PCOIP` otherwise); a request that names a different value fails.
 - The whole request is refused with `InvalidParameterValuesException` for `MANUAL` and user-decoupled WorkSpaces (`WorkspaceName`, `UserName` `[UNDEFINED]`), which the reference reserves for WorkSpaces Core; for `Ipv6Address`, volume encryption and `VolumeEncryptionKey`, because no network interface or volume exists; for `OperatingSystemName` and `GlobalAccelerator`; for tags; and for control characters in `UserName`.
 - The user name is not checked against any directory. `DescribeWorkspaces` matches `UserName` without regard to case, as the reference says user names are not case-sensitive. `SubnetId` is the directory's first subnet; no IP address or computer name is reported.
@@ -57,7 +59,7 @@ The documented default quotas per account and Region apply ([Amazon WorkSpaces q
 
 ## Authorization and errors
 
-The [service authorization reference](https://docs.aws.amazon.com/service-authorization/latest/reference/list_workspaces.html) lists no dependent actions for these operations. Each request is authorized before any record is read:
+The [service authorization reference](https://servicereference.us-east-1.amazonaws.com/v1/workspaces/workspaces.json) lists `workspaces:CreateTags` as an additional action of RegisterWorkspaceDirectory, ImportWorkspaceImage, CreateWorkspaceBundle and CreateWorkspaces; it applies to tags given at creation, which the simulator refuses before authorization, so `workspaces:CreateTags` is never evaluated. It lists no other dependent action for these operations ([list_workspaces](https://docs.aws.amazon.com/service-authorization/latest/reference/list_workspaces.html)). Each request is authorized before any record is read:
 
 | Operation | Action and resource |
 | --- | --- |
@@ -70,7 +72,7 @@ The [service authorization reference](https://docs.aws.amazon.com/service-author
 | CreateWorkspaces | `workspaces:CreateWorkspaces` on `directory/<id>`, `workspacebundle/<id>` and the new `workspace/<id>` of every request |
 | StartWorkspaces, StopWorkspaces, TerminateWorkspaces | the operation's action on every named `workspace/<id>` |
 
-ARNs have the form `arn:aws:workspaces:<region>:000000000000:<type>/<id>`. One denied resource refuses the whole request and nothing changes. `AccessDeniedException` is HTTP 400, as the API reference documents for the operations that model it (for example RegisterWorkspaceDirectory and DeleteWorkspaceBundle); the operations that do not model it answer the same, and the served reference says so. CreateTags is not checked because tags are refused.
+ARNs have the form `arn:aws:workspaces:<region>:000000000000:<type>/<id>`. One denied resource refuses the whole request and nothing changes. `AccessDeniedException` is HTTP 400, as the API reference documents for the operations that model it (for example RegisterWorkspaceDirectory and DeleteWorkspaceBundle); the operations that do not model it answer the same, and the served reference says so.
 
 Every modeled error is HTTP 400. `ResourceNotFoundException` and `ResourceUnavailableException` carry `ResourceId`. Malformed input answers `InvalidParameterValuesException` where the operation models it; DescribeWorkspaceImages, StartWorkspaces, StopWorkspaces and TerminateWorkspaces model no validation exception, so the catalog engine answers its `ValidationException`.
 

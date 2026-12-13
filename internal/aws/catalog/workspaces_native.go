@@ -310,10 +310,10 @@ func wspStrings(value any) []string {
 	return out
 }
 
-// wspQuery runs a read in one transaction, so records joined from two tables
+// wspRead runs a read in one transaction, so records joined from two tables
 // are seen consistently.
 func (q *request) wspRead(read func(*sql.Tx) error) error {
-	tx, err := q.e.store.db.BeginTx(q.ctx, &sql.TxOptions{ReadOnly: true})
+	tx, err := q.e.store.db.BeginTx(q.ctx, nil)
 	if err != nil {
 		return err
 	}

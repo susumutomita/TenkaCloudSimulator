@@ -1,10 +1,12 @@
 package catalog
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"net/http/httptest"
 	"strconv"
 	"strings"
 	"sync"
@@ -776,4 +778,194 @@ func TestWorkSpacesGenericIPGroupsStillServed(t *testing.T) {
 	if len(w.ok("DescribeIpGroups", nil)["Result"].([]any)) != 1 {
 		t.Fatal("ip group not listed")
 	}
+}
+
+// A second TerminateWorkspaces on a terminating WorkSpace changes nothing:
+// the termination still completes one interval after the first request.
+func TestWorkSpacesRepeatedTerminateKeepsTheFirstSchedule(t *testing.T) {
+	w := newWSPHarness(t)
+	directory, _, bundle := w.scene()
+	w.step()
+	id := str(w.workspace(directory, bundle, nil).body["PendingRequests"].([]any)[0].(map[string]any)["WorkspaceId"])
+	w.step()
+	terminate := map[string]any{"TerminateWorkspaceRequests": []any{map[string]any{"WorkspaceId": id}}}
+	w.ok("TerminateWorkspaces", terminate)
+	w.now = w.now.Add(wspSettleInterval / 2)
+	if f := w.ok("TerminateWorkspaces", terminate)["FailedRequests"].([]any); len(f) != 0 {
+		t.Fatal(f)
+	}
+	w.now = w.now.Add(wspSettleInterval / 2)
+	if s := w.describeOne(id)["State"]; s != "TERMINATED" {
+		t.Fatalf("a repeated terminate delayed the termination: %v", s)
+	}
+	if f := w.ok("TerminateWorkspaces", terminate)["FailedRequests"].([]any); len(f) != 0 {
+		t.Fatal(f)
+	}
+	w.now = w.now.Add(wspSettleInterval)
+	if w.describeOne(id) != nil {
+		t.Fatal("a terminate of a TERMINATED WorkSpace extended its retention")
+	}
+}
+
+func TestWorkSpacesStoredMembersRoundTrip(t *testing.T) {
+	w := newWSPHarness(t)
+	entra := map[string]any{"TenantId": "tenant-1", "ApplicationConfigSecretArn": "arn:aws:secretsmanager:us-east-1:000000000000:secret:entra-config-abc"}
+	ad := map[string]any{"DomainName": "corp.example.com", "ServiceAccountSecretArn": "arn:aws:secretsmanager:us-east-1:000000000000:secret:svc-account-abc"}
+	directory := w.register(map[string]any{"MicrosoftEntraConfig": entra, "ActiveDirectoryConfig": ad})
+	d := w.ok("DescribeWorkspaceDirectories", map[string]any{"DirectoryIds": []any{directory}})["Directories"].([]any)[0].(map[string]any)
+	if fmt.Sprint(d["MicrosoftEntraConfig"]) != fmt.Sprint(entra) || fmt.Sprint(d["ActiveDirectoryConfig"]) != fmt.Sprint(ad) {
+		t.Fatalf("configs not echoed: %v", d)
+	}
+	image := w.image("img", "BYOL_REGULAR")
+	w.step()
+	bundle := w.bundle("b", image, "VALUE")
+	out := w.workspace(directory, bundle, map[string]any{"RunningMode": "AUTO_STOP", "RunningModeAutoStopTimeoutInMinutes": 120}).body
+	id := str(out["PendingRequests"].([]any)[0].(map[string]any)["WorkspaceId"])
+	if got := wspNum(w.describeOne(id)["WorkspaceProperties"].(map[string]any)["RunningModeAutoStopTimeoutInMinutes"]); got != 120 {
+		t.Fatalf("explicit AutoStop timeout read back as %v", got)
+	}
+}
+
+func TestWorkSpacesDeniedRegistrationWithDirectoryID(t *testing.T) {
+	w := newWSPHarness(t)
+	w.policy.deny["workspaces:RegisterWorkspaceDirectory arn:aws:workspaces:us-east-1:000000000000:directory/d-0123456789"] = true
+	r := w.call("RegisterWorkspaceDirectory", map[string]any{"DirectoryId": "d-0123456789"})
+	if r.status != 400 || r.code() != "AccessDeniedException" || r.body["ResourceId"] != nil {
+		t.Fatalf("denied registration: %s", r.raw)
+	}
+}
+
+func TestWorkSpacesWithoutNativeReferencesRefusesRegistration(t *testing.T) {
+	h := newHarness(t, workSpaces)
+	expect(t, h.jsonIn("us-east-1", "workspaces", "RegisterWorkspaceDirectory", map[string]any{"WorkspaceDirectoryName": "corp", "UserIdentityType": "CUSTOMER_MANAGED"}), 400, "InvalidParameterValuesException")
+	var n int
+	if err := h.db.QueryRow("SELECT count(*) FROM aws_wsp_directories").Scan(&n); err != nil || n != 0 {
+		t.Fatal(n, err)
+	}
+}
+
+// wspFaultScene composes an engine over a fault-injecting database, prepares
+// a registered directory, two available images and a bundle without faults,
+// and returns a call helper and the clock.
+func wspFaultScene(t *testing.T, db *sql.DB) (func(context.Context, string, string, map[string]any) error, *time.Time, map[string]string) {
+	now := time.Date(2026, 11, 6, 12, 0, 0, 123_000_000, time.UTC)
+	net := &wspNetwork{role: wspRoleARN, subnets: map[string]WorkSpacesSubnet{"us-east-1/subnet-0000000a": {ID: "subnet-0000000a", VPCID: "vpc-1", AvailabilityZone: "us-east-1a"}}}
+	e, err := New(db, Config{Regions: []string{"us-east-1"}, Account: "000000000000", DefaultPrincipal: "simulator-admin",
+		Authorize: (&policy{deny: map[string]bool{}}).authorize, Now: func() time.Time { return now }, WorkSpacesReferences: net.read}, []*Service{workSpaces})
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved := map[string]string{}
+	call := func(ctx context.Context, op, want string, input map[string]any) error {
+		data, _ := json.Marshal(input)
+		req := httptest.NewRequest("POST", "/", bytes.NewReader(data)).WithContext(ctx)
+		req.Header.Set("X-Amz-Target", "WorkspacesService."+op)
+		req.Header.Set("Content-Type", "application/x-amz-json-1.1")
+		sign(req, "workspaces", "us-east-1")
+		recorder := httptest.NewRecorder()
+		e.ServeHTTP(recorder, req)
+		var body map[string]any
+		_ = json.Unmarshal(recorder.Body.Bytes(), &body)
+		got := ""
+		if recorder.Code != 200 {
+			got, _ = body["__type"].(string)
+		}
+		if got != want {
+			return fmt.Errorf("%s: %d %s", op, recorder.Code, recorder.Body.String())
+		}
+		for _, key := range []string{"DirectoryId", "ImageId"} {
+			if v, ok := body[key].(string); ok {
+				saved[op+key] = v
+			}
+		}
+		if b, ok := body["WorkspaceBundle"].(map[string]any); ok {
+			saved["bundle"] = b["BundleId"].(string)
+		}
+		if p, ok := body["PendingRequests"].([]any); ok && len(p) == 1 {
+			saved["workspace"] = p[0].(map[string]any)["WorkspaceId"].(string)
+		}
+		return nil
+	}
+	ctx := context.Background()
+	must := func(err error) {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	must(call(ctx, "RegisterWorkspaceDirectory", "", map[string]any{"WorkspaceDirectoryName": "corp", "UserIdentityType": "CUSTOMER_MANAGED", "SubnetIds": []any{"subnet-0000000a"}}))
+	saved["directory"] = saved["RegisterWorkspaceDirectoryDirectoryId"]
+	must(call(ctx, "ImportWorkspaceImage", "", map[string]any{"Ec2ImageId": "ami-0123456789abcdef0", "IngestionProcess": "BYOL_REGULAR", "ImageName": "one", "ImageDescription": "d"}))
+	saved["image"] = saved["ImportWorkspaceImageImageId"]
+	must(call(ctx, "ImportWorkspaceImage", "", map[string]any{"Ec2ImageId": "ami-0123456789abcdef0", "IngestionProcess": "BYOL_REGULAR", "ImageName": "spare", "ImageDescription": "d"}))
+	saved["spare"] = saved["ImportWorkspaceImageImageId"]
+	now = now.Add(wspSettleInterval)
+	must(call(ctx, "CreateWorkspaceBundle", "", map[string]any{"BundleName": "b", "BundleDescription": "d", "ImageId": saved["image"], "ComputeType": map[string]any{"Name": "VALUE"}, "UserStorage": map[string]any{"Capacity": "10"}}))
+	return call, &now, saved
+}
+
+func TestWorkSpacesStorageFaultsSurfaceInEveryOperation(t *testing.T) {
+	setup := func(t *testing.T, db *sql.DB) func(context.Context) error {
+		call, now, saved := wspFaultScene(t, db)
+		return func(ctx context.Context) error {
+			step := func(op, want string, input map[string]any) error { return call(ctx, op, want, input) }
+			ws := func() []any { return []any{map[string]any{"WorkspaceId": saved["workspace"]}} }
+			for _, s := range []func() error{
+				func() error {
+					return step("RegisterWorkspaceDirectory", "ResourceAlreadyExistsException", map[string]any{"DirectoryId": saved["directory"]})
+				},
+				func() error {
+					return step("RegisterWorkspaceDirectory", "", map[string]any{"WorkspaceDirectoryName": "second", "UserIdentityType": "CUSTOMER_MANAGED", "SubnetIds": []any{"subnet-0000000a"}})
+				},
+				func() error { return step("DescribeWorkspaceDirectories", "", map[string]any{}) },
+				func() error { return step("DescribeWorkspaceImages", "", map[string]any{}) },
+				func() error { return step("DescribeWorkspaceBundles", "", map[string]any{}) },
+				func() error {
+					return step("CreateWorkspaceBundle", "", map[string]any{"BundleName": "second", "BundleDescription": "d", "ImageId": saved["image"], "ComputeType": map[string]any{"Name": "VALUE"}, "UserStorage": map[string]any{"Capacity": "10"}})
+				},
+				func() error {
+					return step("ImportWorkspaceImage", "", map[string]any{"Ec2ImageId": "ami-0123456789abcdef0", "IngestionProcess": "BYOL_REGULAR", "ImageName": "third", "ImageDescription": "d"})
+				},
+				func() error {
+					return step("CreateWorkspaces", "", map[string]any{"Workspaces": []any{map[string]any{"DirectoryId": saved["directory"], "BundleId": saved["bundle"], "UserName": "u", "WorkspaceProperties": map[string]any{"RunningMode": "AUTO_STOP"}}}})
+				},
+				func() error { return step("DescribeWorkspaces", "", map[string]any{}) },
+				func() error {
+					*now = now.Add(wspSettleInterval)
+					return step("StopWorkspaces", "", map[string]any{"StopWorkspaceRequests": ws()})
+				},
+				func() error {
+					*now = now.Add(wspSettleInterval)
+					return step("StartWorkspaces", "", map[string]any{"StartWorkspaceRequests": ws()})
+				},
+				func() error {
+					return step("TerminateWorkspaces", "", map[string]any{"TerminateWorkspaceRequests": ws()})
+				},
+				func() error {
+					*now = now.Add(2 * wspSettleInterval)
+					return step("DeleteWorkspaceBundle", "", map[string]any{"BundleId": saved["bundle"]})
+				},
+				func() error { return step("DeleteWorkspaceImage", "", map[string]any{"ImageId": saved["spare"]}) },
+				func() error {
+					return step("DeregisterWorkspaceDirectory", "", map[string]any{"DirectoryId": saved["directory"]})
+				},
+			} {
+				if err := s(); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}
+	sweepFaultsMode(t, faultReported, setup)
+}
+
+func TestWorkSpacesCreateIsAtomicUnderStorageFaults(t *testing.T) {
+	setup := func(t *testing.T, db *sql.DB) func(context.Context) error {
+		call, _, saved := wspFaultScene(t, db)
+		return func(ctx context.Context) error {
+			return call(ctx, "CreateWorkspaces", "", map[string]any{"Workspaces": []any{map[string]any{"DirectoryId": saved["directory"], "BundleId": saved["bundle"], "UserName": "u"}}})
+		}
+	}
+	t.Run("all writes survive failure", func(t *testing.T) { sweepFaultsMode(t, faultAtomic, setup) })
+	t.Run("explicit retry", func(t *testing.T) { sweepFaultsMode(t, faultRecover, setup) })
 }
