@@ -709,7 +709,18 @@ func TestCodeBuildListsPageByHundredWithBoundTokens(t *testing.T) {
 	for _, token := range []string{"x", tokens[0][:16], tokens[0] + "0", tokens[0][:16] + "zz", strings.ToUpper(tokens[0]), tokens[0][:16] + strings.ToUpper(tokens[0][16:])} {
 		expect(t, c.call("ListBuilds", map[string]any{"sortOrder": "ASCENDING", "nextToken": token}), 400, "InvalidInputException")
 	}
-	// A page continues after a deleted cursor row.
+	// A page continues after a deleted cursor row. A build ID is <project>:<uuid>, so the cursor row is a build of
+	// "many" whose number differs from run to run; what is left of "many" is worked out from that number.
+	cursor := c.get(ascending[99])
+	if cursor["projectName"] != "many" {
+		t.Fatalf("the cursor row belongs to %v", cursor["projectName"])
+	}
+	var remaining []string // build numbers left in "many", newest first
+	for n := 205; n >= 1; n-- {
+		if s := fmt.Sprint(n); s != fmt.Sprint(cursor["buildNumber"]) {
+			remaining = append(remaining, s)
+		}
+	}
 	expect(t, c.call("BatchDeleteBuilds", map[string]any{"ids": []any{ascending[99]}}), 200, "")
 	if r := c.call("ListBuilds", map[string]any{"sortOrder": "ASCENDING", "nextToken": tokens[0]}); cbStrings(r.body["ids"])[0] != ascending[100] {
 		t.Fatalf("continuation %s", r.raw)
@@ -733,8 +744,8 @@ func TestCodeBuildListsPageByHundredWithBoundTokens(t *testing.T) {
 	if len(manyIDs) != 204 || len(manyTokens) != 2 {
 		t.Fatalf("project pages %d %d", len(manyIDs), len(manyTokens))
 	}
-	if got := numbers([]string{manyIDs[0], manyIDs[100], manyIDs[203]}); fmt.Sprint(got) != "[205 104 1]" && fmt.Sprint(got) != "[205 105 1]" {
-		t.Fatalf("project numbers %v", got)
+	if got := numbers(manyIDs); !slices.Equal(got, remaining) {
+		t.Fatalf("project numbers after deleting build %v: %v", cursor["buildNumber"], got)
 	}
 	for i := 1; i < len(manyIDs); i++ {
 		if a, b := c.get(manyIDs[i-1])["buildNumber"].(json.Number), c.get(manyIDs[i])["buildNumber"].(json.Number); len(a) < len(b) || len(a) == len(b) && a <= b {
@@ -758,8 +769,8 @@ func TestCodeBuildListsPageByHundredWithBoundTokens(t *testing.T) {
 	expect(t, c.call("ListBuildsForProject", map[string]any{"projectName": "many", "sortOrder": "ASCENDING"}), 400, "InvalidInputException")
 	expect(t, c.call("BatchDeleteBuilds", map[string]any{"ids": drop[103:]}), 200, "")
 	hundred, hundredTokens := collect("ListBuildsForProject", map[string]any{"projectName": "many", "sortOrder": "ASCENDING"})
-	if len(hundred) != 100 || len(hundredTokens) != 0 || fmt.Sprint(numbers(hundred[:2])) != "[1 2]" {
-		t.Fatalf("hundred builds %d %v", len(hundred), hundredTokens)
+	if len(hundred) != 100 || len(hundredTokens) != 0 || !slices.Equal(numbers(hundred[:2]), []string{remaining[203], remaining[202]}) {
+		t.Fatalf("hundred builds %d %v, oldest %v", len(hundred), hundredTokens, numbers(hundred[:2]))
 	}
 	// Deleting builds never renumbers the others, and the next build continues the count.
 	if next := c.start("many", nil); next["buildNumber"] != json.Number("206") {
