@@ -239,6 +239,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	catalogConfig.SESDomainDNS = aws.LocalSESDomainDNS
 	catalogConfig.KMSKey = aws.LocalKMSKey
 	catalogConfig.ShieldResource = aws.LocalShieldResource
+	catalogConfig.ResourceExplorerInventory = aws.LocalResourceExplorerInventory
 	catalogConfig.ValidatePCS = aws.ValidatePCSReferences
 	catalogConfig.DeliverCURReport = aws.DeliverCURReport
 	catalogConfig.B2BI = aws.LocalB2BIObjects()

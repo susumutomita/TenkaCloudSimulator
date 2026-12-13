@@ -154,7 +154,7 @@ func (b *binding) openAPI() map[string]any {
 		routeSchema := map[string]any{"type": "string", "enum": []any{service}}
 		routeHeader := map[string]any{"name": "X-Simulator-Service", "in": "header", "required": false,
 			"description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.", "schema": routeSchema}
-		if b.spec.Model == "kafka" || b.spec.Model == "sesv2" || b.spec.Model == "wellarchitected" || b.spec.Model == "bedrock" || b.spec.Model == erModel {
+		if b.spec.Model == "kafka" || b.spec.Model == "sesv2" || b.spec.Model == "wellarchitected" || b.spec.Model == "bedrock" || b.spec.Model == erModel || b.spec.Model == reModel {
 			// Unsigned requests need the signing service on these shared REST paths.
 			routeHeader["required"] = true
 			routeHeader["example"] = service
@@ -232,6 +232,12 @@ func (b *binding) openAPI() map[string]any {
 								"Body":    map[string]any{"Text": map[string]string{"Data": "Hello from the local inbox."}},
 							}},
 						}
+					}
+					if b.spec.Model == reModel && op.Name == "Search" {
+						media["example"] = map[string]any{"QueryString": "service:s3"}
+					}
+					if b.spec.Model == reModel && op.Name == "ListResources" {
+						media["example"] = map[string]any{"Filters": map[string]any{"FilterString": "service:s3"}}
 					}
 					operation["requestBody"] = map[string]any{"content": map[string]any{"application/json": media}}
 				}

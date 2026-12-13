@@ -29,7 +29,7 @@ AWS Well-Architected Tool can import a custom lens, publish it, review a workloa
 
 Amazon GuardDuty generates sample findings of seven documented types, archives new findings that match suppression rules, queries them with finding criteria, and stores member accounts; nothing is detected from real data sources. [Findings and members](docs/aws-guardduty.md)
 
-AWS Resource Explorer searches the resources stored in your simulator at request time, honouring the view filter, the index Region and type, and IAM, and refuses any query outside a documented syntax subset. [Search scope and syntax](docs/aws-resource-explorer.md)
+AWS Resource Explorer searches the resources stored in your simulator at request time, including S3 buckets, DynamoDB tables, IAM roles, EC2 network resources, Lambda functions and the other native stores listed in its page, honouring the view filter, the index Region and type, and IAM, and refuses any query outside a documented syntax subset. [Search scope and syntax](docs/aws-resource-explorer.md)
 
 AWS re:Post Private stores spaces, channels, administrators and space and channel roles, and refuses SendInvites because it would send email. [Access records](docs/aws-repostspace.md)
 
