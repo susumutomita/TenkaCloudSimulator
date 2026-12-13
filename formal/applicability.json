@@ -18,21 +18,21 @@
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "4b214491ab9e0d70e0ae2e342b6f24cbb471a7fbb18b92a5de79256aff0a4927",
+      "sha256": "1849a79b12d672c533dca9c6c2ffb963cef51567953ee8064c2e5559a167f238",
       "disposition": "documentation",
       "reason": "#151: Regenerated service table row with the new GameLift Bounds.",
       "models": []
     },
     {
       "path": "docs/aws-gamelift-servers.md",
-      "sha256": "ad8d3cdefccef9630a976b2a7c973c9da4639297a12fd16d7ae952c48ec2cdee",
+      "sha256": "b3bdf90146212e533364db8bd004c94b46e576fc8a7a8663c5b2c51c84db75c9",
       "disposition": "documentation",
       "reason": "#151: Documents the GameLift builds, Anywhere fleets and computes, the sources read, IAM actions, quotas, errors and why game sessions stay 501.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "d869adfc1b5c332637b2fdbf077dead5694a8b283747119d4b670425e25303e3",
+      "sha256": "6d2f6543c9a9651da51b3ed740fc2ac116472fe963355815ff3375e8cd8d4929",
       "disposition": "documentation",
       "reason": "#151: One Japanese paragraph describing the GameLift hosting subset and its limits.",
       "models": []
@@ -1293,7 +1293,7 @@
     },
     {
       "path": "internal/aws/catalog/gamelift_fleets.go",
-      "sha256": "bebe871b5d12a0713c54bebfe42c7c98c7cfc2319e56a8861c730d3518e91e27",
+      "sha256": "da2f80c32cb2155c3c8bf00560e9605c4ebb4e025222d07e8527f6dfcde43f5d",
       "disposition": "modeled",
       "reason": "#151: Implements Anywhere fleets and computes: quotas, removal of computes with the fleet and Region-scoped reads checked by GameLiftAnywhereHosting.",
       "models": [
@@ -1314,7 +1314,7 @@
     },
     {
       "path": "internal/aws/catalog/gamelift_hosting.go",
-      "sha256": "09563b27248cfea0ad929ab68238e0496b6009169210d904ff9feabbdf21dc89",
+      "sha256": "3d10374d494d153e2bb23729665b297e454b900400979a23cacc3e18d54f88c2",
       "disposition": "modeled",
       "reason": "#151: Implements builds, quotas, paging tokens and authorization before reads checked by GameLiftAnywhereHosting.",
       "models": [
@@ -1335,7 +1335,7 @@
     },
     {
       "path": "internal/aws/catalog/gamelift_hosting_test.go",
-      "sha256": "a3530c5b3c83a16084c2fef870ae451fd2fdbafededde93e8ce4162a11576720",
+      "sha256": "81e267b041f25f3116b18cda00ed5616f0261107419cf421e344cbeed6855052",
       "disposition": "modeled",
       "reason": "#151: Tests the authorization, quota, readable-storage, cascade and Region isolation behaviour the model checks.",
       "models": [
@@ -2424,7 +2424,7 @@
     },
     {
       "path": "internal/aws/catalog/services_edge.go",
-      "sha256": "d218d96396308fcce1fb88cbc0bf64e2681d765e4de45193726f676b0620ce93",
+      "sha256": "289ca4f248f100e4faacb8dcee390f2c0e7e67dbc19da694c4ef67431a6fde40",
       "disposition": "modeled",
       "reason": "#151: Shared registration or generated artifact of the GameLift change; bound to every model whose source scope contains it.",
       "models": [
@@ -2506,7 +2506,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/gamelift.json",
-      "sha256": "f5b70454a0357758f0c1a127119fb361a7941de654addf37bc1dc6290625a487",
+      "sha256": "95e4af6b0abf7bdf1f120e21b0f387e2884cafe6d1caaf4edcc8d8c73fa16b6e",
       "disposition": "presentation",
       "reason": "#151: Console or API reference output for the GameLift panel and operations.",
       "models": []
