@@ -86,7 +86,7 @@ export default function MediaPackageOrigins({kind, region, request}) {
     <SpaceBetween size="s">
       {feedback && <Alert type={feedback.type}>{feedback.message}</Alert>}
       <FormField label={endpoints ? t('Channel ID filter', 'チャネル ID で絞り込み') : t('Packaging group ID filter', 'パッケージンググループ ID で絞り込み')}
-        secondaryControl={<Button onClick={() => filterBy(filterInput)}>{t('List', '一覧表示')}</Button>}>
+        secondaryControl={<Button ariaLabel={t('List with this filter', 'この条件で一覧表示')} onClick={() => filterBy(filterInput)}>{t('List', '一覧表示')}</Button>}>
         <Input value={filterInput} onChange={({detail}) => setFilterInput(detail.value)}/></FormField>
       <Table variant="embedded" items={pages.items} trackBy="id" empty={t('Nothing on this page', 'このページには何もありません')}
         footer={<SpaceBetween direction="horizontal" size="xs">
