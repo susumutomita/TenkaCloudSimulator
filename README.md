@@ -305,6 +305,11 @@ console, CloudFormation adapter or Challenge integration.
   `UpdateCluster`. No Slurm scheduler runs, no instance is launched and no node
   or job exists. [Lifecycle, limits and references](docs/aws-pcs.md);
   [queue associations and IAM](docs/pcs-queue-associations.md).
+  Amazon WorkSpaces Secure Browser stores portals and their user settings and
+  network settings, associates one settings resource with several portals,
+  checks network settings against native EC2 VPCs, subnets and security groups,
+  and refuses deleting settings in use. No browser session, streaming instance
+  or network interface exists. [Associations, references and IAM](docs/aws-workspaces-web.md).
   Google Compute stores empty Cross-Site networks with a name and description.
   [Supported operations and physical limits](docs/coverage-assessment.md#cross-site-interconnect).
   Amazon MSK stores custom configurations and attaches a compatible revision

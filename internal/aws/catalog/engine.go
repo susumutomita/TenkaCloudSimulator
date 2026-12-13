@@ -109,6 +109,10 @@ type Config struct {
 	// DataPipelineCopy copies one bounded local S3 object under the pipeline
 	// role's permissions inside the caller's transaction.
 	DataPipelineCopy func(context.Context, *sql.Tx, DataPipelineCopyRequest) (DataPipelineCopyResult, error)
+	// SecureBrowserNetwork checks the VPC, subnets and security groups of a
+	// WorkSpaces Secure Browser network settings write in the native EC2 store,
+	// inside the writing transaction.
+	SecureBrowserNetwork func(context.Context, *sql.Tx, SecureBrowserNetwork) error
 }
 
 // binding joins one reviewed specification with its official model.

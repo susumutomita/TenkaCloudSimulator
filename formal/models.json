@@ -58753,6 +58753,143 @@
           "expect_invariant": "DeleteClearsPermissions"
         }
       ]
+    },
+    {
+      "id": "SecureBrowserAssociations",
+      "model": "formal/SecureBrowserAssociations.tla",
+      "config": "formal/SecureBrowserAssociations.cfg",
+      "bounds": "Three portals and two settings resources of one kind (user settings or network settings follow the same rules), two Regions with two portals and both settings in the first, and create, associate, disassociate and delete steps sent to either Region, each with an authorization outcome and a storage or commit outcome that also covers a canceled request.",
+      "properties": [
+        "TypeOK",
+        "FailedWriteFrame",
+        "RegionFrame",
+        "NoReplacement",
+        "SettingsInUseKept",
+        "DeleteReleases",
+        "SameRegion",
+        "BothSidesAgree"
+      ],
+      "limits": "The finite model checks that a denied, failed or canceled request changes nothing, that a request changes only its own Region, that associating never replaces settings a portal holds, that settings in use are never deleted, that a deleted portal names and is named by no settings, that associated resources share a Region and that the portal side and the settings side always agree. It models one settings kind at a time, Regions as fixed attributes, and idempotent re-association as a write that changes nothing; it abstracts the HTTP wire, SQLite, IAM policy evaluation, the native EC2 checks of network settings, client tokens, tags, rows of an earlier release and the console, which native tests, the SDK script and console unit tests exercise. It is not a proof of the Go code.",
+      "source_scope": [
+        "formal/SecureBrowserAssociations.tla",
+        "formal/SecureBrowserAssociations.cfg",
+        "internal/aws/catalog/secure_browser.go",
+        "internal/aws/catalog/secure_browser_test.go",
+        "internal/aws/catalog/services_edge.go",
+        "internal/aws/catalog/services_edge_test.go",
+        "internal/aws/catalog/models/workspaces-web.json",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/secure_browser_network.go",
+        "internal/aws/secure_browser_network_test.go",
+        "test/e2e/catalog_fixtures/workspaces-web.json",
+        "test/e2e/workspaces_secure_browser.py",
+        "tools/console/src/secure-browser.jsx",
+        "tools/console/src/secure-browser.mjs",
+        "tools/console/test/secure-browser.test.mjs"
+      ],
+      "mutants": [
+        {
+          "id": "CommitDeniedAssociation",
+          "edits": [
+            {
+              "old": "associateOk == a /\\ d /\\ found /\\ free",
+              "new": "associateOk == d /\\ found /\\ free",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "CommitFailedDisassociation",
+          "edits": [
+            {
+              "old": "disassociateOk == a /\\ d /\\ p",
+              "new": "disassociateOk == a /\\ p",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "DisassociateOtherRegion",
+          "edits": [
+            {
+              "old": "disassociateOk == a /\\ d /\\ p \\in pl /\\ Reg[p]=q /\\",
+              "new": "disassociateOk == a /\\ d /\\ p \\in pl /\\",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionFrame"
+        },
+        {
+          "id": "ReplaceSettings",
+          "edits": [
+            {
+              "old": "free == slot[p]=None \\/ slot[p]=s",
+              "new": "free == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoReplacement"
+        },
+        {
+          "id": "DeleteSettingsInUse",
+          "edits": [
+            {
+              "old": "/\\ Reg[s]=q /\\ back[s]={}",
+              "new": "/\\ Reg[s]=q",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SettingsInUseKept"
+        },
+        {
+          "id": "DeletePortalKeepsSettings",
+          "edits": [
+            {
+              "old": "back'=IF deleteOk /\\ slot[p] # None THEN",
+              "new": "back'=IF FALSE THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeleteReleases"
+        },
+        {
+          "id": "AssociateAcrossRegions",
+          "edits": [
+            {
+              "old": "Reg[p]=q /\\ Reg[s]=q",
+              "new": "Reg[p]=q",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SameRegion"
+        },
+        {
+          "id": "OneSidedAssociation",
+          "edits": [
+            {
+              "old": "back'=IF associateOk THEN [back EXCEPT ![s]=@ \\cup {p}] ELSE back",
+              "new": "back'=back",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "BothSidesAgree"
+        },
+        {
+          "id": "OneSidedDisassociation",
+          "edits": [
+            {
+              "old": "back'=IF disassociateOk THEN [back EXCEPT ![slot[p]]=@ \\ {p}] ELSE back",
+              "new": "back'=back",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "BothSidesAgree"
+        }
+      ]
     }
   ]
 }
