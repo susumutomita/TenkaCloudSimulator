@@ -55392,6 +55392,121 @@
       ]
     },
     {
+      "id": "MediaTailorSessions",
+      "model": "formal/MediaTailorSessions.tla",
+      "config": "formal/MediaTailorSessions.cfg",
+      "bounds": "One playback configuration name that is created, replaced and deleted (at most three creations), two sessions with a quota of one live session, a clock of four ticks, manifest durations of one or two ticks, and an allowed or denied s3:GetObject for every playback request.",
+      "properties": [
+        "TypeOK",
+        "ServedOnlyCurrent",
+        "WithinQuota",
+        "FreshSequence",
+        "RefusedFrame",
+        "ClockFrame"
+      ],
+      "limits": "The finite model checks that a playlist is served only for a session that is live, not expired and started under the configuration as it now exists (a re-created configuration never adopts an older session), that the live-session quota holds with expired sessions removed first, that sequence numbers only grow, that a refused or denied request changes nothing and that the clock moves alone. It scales the ten-times-duration expiry to the duration and abstracts manifest parsing and rewriting, origin URL resolution, the S3 store, client-side and server-side reporting, tracking, paging, the HTTP wire and SQLite, which the native Go tests, the composition test and the boto3 script exercise. It is not a proof of the implementation.",
+      "source_scope": [
+        "internal/aws/catalog/mediatailor_playback.go",
+        "internal/aws/catalog/mediatailor_session.go",
+        "internal/aws/catalog/mediatailor_test.go",
+        "internal/aws/catalog/services_media.go",
+        "internal/aws/catalog/services_media_test.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/openapi.go",
+        "internal/server/server.go",
+        "internal/server/mediatailor_composition_test.go",
+        "internal/server/apidocs/catalog/mediatailor.json",
+        "test/e2e/catalog_fixtures/mediatailor.json",
+        "test/e2e/mediatailor_playback.py",
+        "tools/console/src/mediatailor-playback.jsx",
+        "tools/console/src/mediatailor-playback.mjs",
+        "tools/console/test/mediatailor-playback.test.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "UnknownOutcome",
+          "edits": [
+            {
+              "old": "outcome' = IF permit /\\ valid THEN \"ok\" ELSE \"refused\"",
+              "new": "outcome' = IF permit /\\ valid THEN \"done\" ELSE \"refused\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        },
+        {
+          "id": "PlayAfterExpiry",
+          "edits": [
+            {
+              "old": "Current(s) == st.ses[s].live /\\ ~Expired(s)",
+              "new": "Current(s) == st.ses[s].live",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ServedOnlyCurrent"
+        },
+        {
+          "id": "PlayForeignSession",
+          "edits": [
+            {
+              "old": "Belongs(s) == st.cfg.live /\\ st.ses[s].seq = st.cfg.seq",
+              "new": "Belongs(s) == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ServedOnlyCurrent"
+        },
+        {
+          "id": "SequenceNotAdvanced",
+          "edits": [
+            {
+              "old": ", !.next = st.next + 1])",
+              "new": "])",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FreshSequence"
+        },
+        {
+          "id": "QuotaIgnored",
+          "edits": [
+            {
+              "old": "/\\ LiveCount(Cleaned) < Quota,",
+              "new": ",",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "WithinQuota"
+        },
+        {
+          "id": "WriteWithoutPermission",
+          "edits": [
+            {
+              "old": "/\\ st' = IF permit /\\ valid THEN next ELSE st",
+              "new": "/\\ st' = IF valid THEN next ELSE st",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "TickEndsSessions",
+          "edits": [
+            {
+              "old": "/\\ st' = [st EXCEPT !.now = st.now + 1]",
+              "new": "/\\ st' = [st EXCEPT !.now = st.now + 1, !.ses = Cleaned]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ClockFrame"
+        }
+      ]
+    },
+    {
       "id": "GuardDutyFindings",
       "model": "formal/GuardDutyFindings.tla",
       "config": "formal/GuardDutyFindings.cfg",
