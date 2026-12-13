@@ -380,6 +380,37 @@ func TestMacieConcurrentJobsNeverFailInternally(t *testing.T) {
 	}
 }
 
+func TestMacieCancellationDuringTokenRetentionRollsBackTheJob(t *testing.T) {
+	l := newMacieLab(t)
+	l.bucket("us-east-1", "b")
+	id := l.identifier("employee", "EMP-1", nil)
+	before := l.macieState()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	now := l.engine.cfg.Now
+	l.engine.macieAnalyzed = func() {
+		// Inside the transaction the first two reads check the token and
+		// timestamp the findings. Cancel at the token retention cutoff,
+		// after writing the job, before committing it.
+		reads := 0
+		l.engine.cfg.Now = func() time.Time {
+			reads++
+			if reads == 3 {
+				cancel()
+			}
+			return now()
+		}
+	}
+	input := macieJobInput("late-cancel", []string{id}, "b")
+	r := l.do(l.request("POST", "/jobs", input).WithContext(ctx))
+	l.engine.macieAnalyzed = nil
+	l.engine.cfg.Now = now
+	if ctx.Err() == nil || r.status == 200 || l.macieState() != before {
+		t.Fatalf("late cancellation: status %d, err %v, state %s", r.status, ctx.Err(), l.macieState())
+	}
+	expect(t, l.call("POST", "/jobs", input), 200, "")
+}
+
 func TestMacieJobStopsWithoutATraceWhenTheRequestIsCancelled(t *testing.T) {
 	l := newMacieLab(t)
 	l.bucket("us-east-1", "b")

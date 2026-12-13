@@ -406,6 +406,11 @@ func cpUpdate(q *request) (map[string]any, error) {
 		if !ok || version < 1 {
 			return errors.New("stored pipeline has no version")
 		}
+		// Resolve deadlines under the old declaration before cancelling
+		// the executions that are still waiting or inside a stage.
+		if err := q.cpAdvance(tx, r); err != nil {
+			return err
+		}
 		previous, err := json.Marshal(r.Document)
 		if err != nil {
 			return err
@@ -438,7 +443,7 @@ func cpUpdate(q *request) (map[string]any, error) {
 			return err
 		}
 		stored = next
-		return q.cpAdvance(tx, r)
+		return nil
 	})
 	if err != nil {
 		return nil, err

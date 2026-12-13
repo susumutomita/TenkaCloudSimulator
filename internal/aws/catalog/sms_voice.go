@@ -603,6 +603,20 @@ func (q *request) smsMemberOutput(pool row, sender row) (map[string]any, error) 
 		"OriginationIdentity": sender.Document["SenderId"], "IsoCountryCode": sender.Document["IsoCountryCode"]}, nil)
 }
 
+// Check a member receipt before fresh lookups so a deleted resource
+// conflicts with the original token instead of looking like a new request.
+func (q *request) smsReplayMember(tx *sql.Tx, identity string) (pool, sender row, replayed bool, err error) {
+	arn, replayed, err := q.smsReplay(tx)
+	if err != nil || !replayed {
+		return pool, sender, replayed, err
+	}
+	pool, err = q.smsReplayed(tx, "pool", arn)
+	if err == nil {
+		sender, err = q.smsReplayed(tx, "senderId", identity)
+	}
+	return pool, sender, replayed, err
+}
+
 func smsAssociate(q *request) (map[string]any, error) {
 	poolARN, identity, err := q.smsPoolMember()
 	if err != nil {
@@ -611,13 +625,14 @@ func smsAssociate(q *request) (map[string]any, error) {
 	poolID, id := dataText(q.input["PoolId"]), dataText(q.input["OriginationIdentity"])
 	var pool, sender row
 	err = q.commit(func(tx *sql.Tx) (err error) {
+		var replayed bool
+		if pool, sender, replayed, err = q.smsReplayMember(tx, identity); err != nil || replayed {
+			return err
+		}
 		if pool, err = q.smsRow(tx, "pool", "pool", poolARN, poolID); err != nil {
 			return err
 		}
 		if sender, err = q.smsPoolSender(tx, identity, id, dataText(pool.Document["MessageType"])); err != nil {
-			return err
-		}
-		if _, replayed, err := q.smsReplay(tx); err != nil || replayed {
 			return err
 		}
 		var members, already int
@@ -649,13 +664,14 @@ func smsDisassociate(q *request) (map[string]any, error) {
 	poolID, id := dataText(q.input["PoolId"]), dataText(q.input["OriginationIdentity"])
 	var pool, sender row
 	err = q.commit(func(tx *sql.Tx) (err error) {
+		var replayed bool
+		if pool, sender, replayed, err = q.smsReplayMember(tx, identity); err != nil || replayed {
+			return err
+		}
 		if pool, err = q.smsRow(tx, "pool", "pool", poolARN, poolID); err != nil {
 			return err
 		}
 		if sender, err = q.smsRow(tx, "senderId", "sender-id", identity, id); err != nil {
-			return err
-		}
-		if _, replayed, err := q.smsReplay(tx); err != nil || replayed {
 			return err
 		}
 		var members, present int

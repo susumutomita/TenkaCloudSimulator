@@ -817,6 +817,23 @@ func TestLatticeWritesStayAtomicUnderStorageFaults(t *testing.T) {
 	}
 }
 
+func TestLatticeListenerPortIsUniqueWithinAService(t *testing.T) {
+	h := newHarness(t, vpcLattice)
+	f := h.latticeBase("web")
+	path := "/services/" + f.service + "/listeners"
+	fixed := map[string]any{"fixedResponse": map[string]any{"statusCode": 404}}
+	duplicate := map[string]any{"name": "duplicate", "protocol": "HTTP", "defaultAction": fixed}
+	latticeMembers(t, h.lattice("POST", path, duplicate), 409, "ConflictException", map[string]string{"resourceId": f.listener, "resourceType": "listener"})
+	duplicate["protocol"], duplicate["port"] = "HTTPS", 80
+	expect(t, h.lattice("POST", path, duplicate), 409, "ConflictException")
+	if h.latticeRows("listener") != 1 {
+		t.Fatal("a port conflict left a second listener")
+	}
+	h.latticeBase("other")
+	expect(t, h.lattice("DELETE", path+"/"+f.listener, nil), 204, "")
+	h.latticeOK("POST", path, duplicate)
+}
+
 func TestLatticeGenericFailuresCarryTheRequiredMembers(t *testing.T) {
 	h := newHarness(t, vpcLattice)
 	f := h.latticeBase("web")

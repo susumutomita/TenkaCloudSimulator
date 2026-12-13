@@ -150,7 +150,7 @@ func shProviderSeverity(top any) any {
 // shApplyProvider applies the documented handling of the five attributes a
 // provider may send at the top level, in FindingProviderFields, or in both.
 // previous is nil for a new finding.
-func shApplyProvider(finding map[string]any, previous *shStored) {
+func shApplyProvider(finding map[string]any, previous *shStored) string {
 	provider, _ := finding["FindingProviderFields"].(map[string]any)
 	if provider == nil {
 		provider = map[string]any{}
@@ -192,9 +192,15 @@ func shApplyProvider(finding map[string]any, previous *shStored) {
 		}
 	}
 	finding["FindingProviderFields"] = provider
-	if severity, present := finding["Severity"].(map[string]any); present {
-		shFillSeverity(severity)
+	// Provider precedence can replace otherwise valid top-level fields.
+	severity, _ := finding["Severity"].(map[string]any)
+	if !shFillSeverity(severity) {
+		return "Severity needs a Label or a Normalized value."
 	}
+	if len(anyList(finding["Types"])) == 0 {
+		return "Types needs 1 to 50 items."
+	}
+	return ""
 }
 
 // shFinish fills the attributes Security Hub populates and, for an update,
@@ -334,7 +340,10 @@ func shBatchImportFindings(q *request) (map[string]any, error) {
 			if old != nil {
 				customer = old.customer
 			}
-			shApplyProvider(finding, old)
+			if reason := shApplyProvider(finding, old); reason != "" {
+				fail(id, "InvalidInput", reason)
+				continue
+			}
 			q.shFinish(finding, old, now)
 			document := shJSON(finding)
 			if len(document) > shFindingBytes {

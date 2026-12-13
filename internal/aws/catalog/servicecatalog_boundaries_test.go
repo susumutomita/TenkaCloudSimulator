@@ -80,6 +80,52 @@ func TestServiceCatalogTerminationFailureRetainAndIgnore(t *testing.T) {
 	}
 }
 
+func TestServiceCatalogProvisionReplayAfterFailedTermination(t *testing.T) {
+	for _, status := range []string{"SUCCEEDED", "FAILED"} {
+		t.Run(status, func(t *testing.T) {
+			h, fake := newSCHarness(t)
+			_, product, artifact := h.scSetup("alice")
+			if status == "FAILED" {
+				fake.createErr = &StackFailure{Code: "ValidationError", Message: "Unsupported resource type."}
+			}
+			first := h.scProvisionAs("alice", product, artifact, "web")
+			if first.status != 200 || scText(t, first.body, "RecordDetail", "Status") != status {
+				t.Fatal(first.raw)
+			}
+			id := scText(t, first.body, "RecordDetail", "RecordId")
+			fake.createErr = nil
+			fake.deleteErr = &StackFailure{Code: "AccessDenied", Message: "Stack deletion refused."}
+			end := h.scOK("TerminateProvisionedProduct", map[string]any{"ProvisionedProductName": "web", "TerminateToken": "stop"})
+			if scText(t, end, "RecordDetail", "Status") != "FAILED" {
+				t.Fatalf("termination %v", end)
+			}
+			replay := func() {
+				t.Helper()
+				before := len(fake.created)
+				got := h.scProvisionAs("alice", product, artifact, "web")
+				if got.status != 200 || scText(t, got.body, "RecordDetail", "RecordId") != id ||
+					scText(t, got.body, "RecordDetail", "RecordType") != "PROVISION_PRODUCT" ||
+					scText(t, got.body, "RecordDetail", "Status") != status || len(fake.created) != before {
+					t.Fatalf("replay of %s returned %s", id, got.raw)
+				}
+			}
+			replay()
+			// A failed creation has no last successful record to protect it.
+			// Keep the original response even when a new record forces pruning.
+			inject(t, h.db, fmt.Sprintf(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<%d)
+				INSERT INTO aws_sc_records(region,id,record_type,status,pp_id,pp_name,product,artifact,path_id,errors,tags,created_ms,updated_ms)
+				SELECT 'us-east-1','rec-gone'||i,'PROVISION_PRODUCT','SUCCEEDED','pp-gone','gone','p','a','l','[]','[]',0,0 FROM n`, scRecordsPerRegion-2))
+			if r := h.scProvisionAs("alice", product, artifact, "other"); r.status != 200 {
+				t.Fatal(r.raw)
+			}
+			replay()
+			if h.scCount("aws_sc_records") != scRecordsPerRegion {
+				t.Fatal("replay changed the record count or pruning exceeded the bound")
+			}
+		})
+	}
+}
+
 func TestServiceCatalogInterruptedRequestIsReportedAsErrorOnRead(t *testing.T) {
 	h, fake := newSCHarness(t)
 	_, product, artifact := h.scSetup("alice")

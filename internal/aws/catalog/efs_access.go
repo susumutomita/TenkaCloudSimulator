@@ -173,6 +173,9 @@ func efsDescribeAccessPoints(q *request) (map[string]any, error) {
 	if byPoint && byFS {
 		return nil, efsBad("Specify either AccessPointId or FileSystemId, not both.")
 	}
+	if _, continued := q.input["NextToken"]; byPoint && continued {
+		return nil, efsBad("A single access point does not have a next page.")
+	}
 	limit, after, err := q.efsPage("MaxResults", "NextToken", efsAccessPointPage, efsAccessPointPage, fsGiven)
 	if err != nil {
 		return nil, err
@@ -184,7 +187,7 @@ func efsDescribeAccessPoints(q *request) (map[string]any, error) {
 		if err != nil {
 			return nil, err
 		}
-		rows, after = []row{r}, 0
+		rows = []row{r}
 	case byFS:
 		fsRow, _, err := q.efsTarget("FileSystemId")
 		if err != nil {

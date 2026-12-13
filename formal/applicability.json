@@ -492,7 +492,7 @@
     },
     {
       "path": "docs/aws-codebuild.md",
-      "sha256": "eaddc5a4dd4c6256687156bd0870268fb8bf651c3ebae2f8b1b85348e8b79870",
+      "sha256": "36b866522248f87a66f561996b00b234a8b26a3b8b40f180e2e2af2b01a8ddf5",
       "disposition": "documentation",
       "reason": "#136: New page recording the CodeBuild operations, the build fixture, the lifecycle rules, their sources and what is unverified. Integration: says that a C0 or C1 control or DEL anywhere in the buildspec, the project's own or buildspecOverride, refuses the build, while line breaks and tabs are allowed and the project stores its buildspec as given.",
       "models": []
@@ -604,7 +604,7 @@
     },
     {
       "path": "docs/aws-service-catalog.md",
-      "sha256": "5675603929c6a5ceec2279377888324f911132468985f6d81815c43cfb7453f1",
+      "sha256": "86c25582719a39ce1791a2a812379b0315176f0760068b72bf8a916bef680619",
       "disposition": "documentation",
       "reason": "Documents the Service Catalog operations, template source, access and IAM decisions, provisioning through the local CloudFormation engine, limits and what was not verified (#208). Integration: says that control characters are also refused in portfolio display names, provider names and descriptions, and that a list of the panel that fails to load shows its error above its own table.",
       "models": []
@@ -618,7 +618,7 @@
     },
     {
       "path": "docs/aws-vpc-lattice.md",
-      "sha256": "7919adff0fdbf9563509f100ea3d9a453dac5ba3786fe57581b4bf855e6649ce",
+      "sha256": "714ece2f2c3dd0c57044a40cac498540194b6e365c76e53486c7abd73b063f6c",
       "disposition": "documentation",
       "reason": "#249: the Amazon VPC Lattice contract: operations, rules, the local request path, limits and what was not verified. Integration: says that a create or update whose securityGroupIds names one group twice is refused with ValidationException (fieldValidationFailed) and changes nothing, lists what AWS does with such a list among the items not verified, and says that each list of the panel and the policy show only their newest read.",
       "models": []
@@ -2008,7 +2008,7 @@
     },
     {
       "path": "internal/aws/catalog/codebuild_builds.go",
-      "sha256": "4d6e8320f826a6c2a4dfded501cf2189665f7d4228cc2e335fc5384b814a87e8",
+      "sha256": "7a3a8b39f9ffe68c859ed3e4d271085394355fdf98ff9f2b565e1cce22544aa3",
       "disposition": "modeled",
       "reason": "#136: Implements, tests or generates the CodeBuild build lifecycle checked by CodeBuildBuildLifecycle (project limit on clock-computed status, timeout, final statuses, stop, delete, build numbers, stop final after a backward clock step).",
       "models": [
@@ -2030,7 +2030,7 @@
     },
     {
       "path": "internal/aws/catalog/codebuild_builds_test.go",
-      "sha256": "6927f9f3fc0c0d6ceb88859a41da08dd5a2654e2277c4d08fa4fea4a9ab70e85",
+      "sha256": "0c9d64dd9de1b6440fd32f40348e15ddfc44f4a365f1e782173ae69ea69d0616",
       "disposition": "modeled",
       "reason": "#136: Implements, tests or generates the CodeBuild build lifecycle checked by CodeBuildBuildLifecycle (project limit on clock-computed status, timeout, final statuses, stop, delete, build numbers, stop final after a backward clock step). Integration: TestCodeBuildStartRefusesControlsInTheProjectBuildspec requires StartBuild to refuse a project whose own buildspec holds a control character.",
       "models": [
@@ -2134,7 +2134,7 @@
     },
     {
       "path": "internal/aws/catalog/codepipeline.go",
-      "sha256": "6d9ab76db7f8f48948a4000f9d45690f2b95acf18b4a57010c4155abed443390",
+      "sha256": "e44559acd11c952d4ea79c6bd62a9b4725c40a91575c6cd694937972d24593b3",
       "disposition": "modeled",
       "reason": "AWS CodePipeline pipeline versions, executions, approvals and real S3 artifacts (#139); the stage lock, superseding and queue order, stop, cancel and approval timeouts are checked by CodePipelineExecutions, the rest by native tests and the boto3 flows. Integration: action configuration values are checked with cpConfigValue, which allows tab, line feed and carriage return; keys, S3 object keys, reasons and summaries keep the stricter rule, and the bounds state both.",
       "models": [
@@ -2178,7 +2178,7 @@
     },
     {
       "path": "internal/aws/catalog/codepipeline_exec.go",
-      "sha256": "ad53a046c6fba074f546f4aaddf1a5d0e082b2a06c3bfbaac0a3665be31d6d8c",
+      "sha256": "aec50c38bc4fa61c7b2f2ef95877cef86da6b4d5c5a130273071db942152d7ca",
       "disposition": "modeled",
       "reason": "AWS CodePipeline pipeline versions, executions, approvals and real S3 artifacts (#139); the stage lock, superseding and queue order, stop, cancel and approval timeouts are checked by CodePipelineExecutions, the rest by native tests and the boto3 flows.",
       "models": [
@@ -2200,7 +2200,7 @@
     },
     {
       "path": "internal/aws/catalog/codepipeline_flow_test.go",
-      "sha256": "4333124c109a8017276f573a7341b9a17a2bdfa3e2abe445e20ea60405b0a8fa",
+      "sha256": "9d4905d2d71bccb77116d9d3ae86c8b8b37ad5ad71c6e090cc9e501523436a82",
       "disposition": "modeled",
       "reason": "AWS CodePipeline pipeline versions, executions, approvals and real S3 artifacts (#139); the stage lock, superseding and queue order, stop, cancel and approval timeouts are checked by CodePipelineExecutions, the rest by native tests and the boto3 flows.",
       "models": [
@@ -2353,7 +2353,7 @@
     },
     {
       "path": "internal/aws/catalog/devopsguru.go",
-      "sha256": "dbe367033cc1b0716e472a92caa6df66f4970bd9e7b81af8353adfba3eab999d",
+      "sha256": "9599bf7c7dada6f5ba8443c5c579f931d19ed22b5ae651319511291b0e8a6989",
       "disposition": "modeled",
       "reason": "DevOps Guru handlers, schema and Bounds: authorization on * before any read, transactional resource collection updates, deletion and feedback decided inside the write transaction, clock-evaluated status and visibility, Region isolation and end-of-support refusals.",
       "models": [
@@ -2401,7 +2401,7 @@
     },
     {
       "path": "internal/aws/catalog/devopsguru_test.go",
-      "sha256": "64bba3505e1d4c1d1aaf56e37dd61cb2d90e4e5843620390f4140866812066a4",
+      "sha256": "5c8fa0ab4a70297eeee3835426fca4b50a258111d1e18456c379c7bbecfe2173",
       "disposition": "modeled",
       "reason": "Wire, clock, filter, paging, IAM, Region isolation, restart, quota, storage fault, concurrency, operator file and end-of-support tests of the DevOps Guru service. Integration: TestDevOpsGuruResourceCollectionRefusesStacksAndTagsTogether requires an update that names both stacks and tags to be refused.",
       "models": [
@@ -2446,7 +2446,7 @@
     },
     {
       "path": "internal/aws/catalog/efs_access.go",
-      "sha256": "022961bfbea16166bfcb3750fa0585690f0bd91e0fc730c393bb802f2b647a97",
+      "sha256": "a372419f64f2ac2633147c3a3869e7c070f0260944acda33bcf87ae6783732f7",
       "disposition": "modeled",
       "reason": "#277: Native access point and tagging handlers.",
       "models": [
@@ -2509,7 +2509,7 @@
     },
     {
       "path": "internal/aws/catalog/efs_test.go",
-      "sha256": "b7002434db1144a54511c80d0ee97b5824339fdc38b0f53372c07482fa50eae2",
+      "sha256": "db513deb8e477adee686036baee56ecb677ecb47821881cdf4a4729c3292f005",
       "disposition": "modeled",
       "reason": "#277: Wire, refusal, quota, IAM, Region, restart, upgrade, concurrency and replacement tests. Integration: a comment says that the wait a decrease starts also delays a mode change, which the test already requires; no assertion changes.",
       "models": [
@@ -4160,7 +4160,7 @@
     },
     {
       "path": "internal/aws/catalog/lattice.go",
-      "sha256": "81a8388daf6dfa4982bef80c414afe6e171d806ef3bd4810ecbeae74f49a36a7",
+      "sha256": "2d198f00e61202f803f175277e049522618a9737348c577850e4cb78092f11f2",
       "disposition": "modeled",
       "reason": "#249: association handlers, delete guards, name and tag rules and error members of VPC Lattice. Integration: latticeSecurityGroups refuses a securityGroupIds list that names one group twice, in the create check of an association and as the Check of its update.",
       "models": [
@@ -4204,7 +4204,7 @@
     },
     {
       "path": "internal/aws/catalog/lattice_test.go",
-      "sha256": "72e10b00cc8449a7069ab7575c1a72af0695ab854edee6a5b6643229e226a721",
+      "sha256": "3e83e28171c9ea1709a02822b024829c4be2781c9c599da345819ab863d99cc0",
       "disposition": "modeled",
       "reason": "#249: native tests of the associations, auth policies, request path, IAM, Regions, restart, upgrade, concurrency and storage faults. Integration: the refusal cases gain a repeated security group, an update with a repeated group must leave the stored list and lastUpdatedAt as they were, and the missing ARN of TestLatticeGenericFailuresCarryTheRequiredMembers ends in a character that differs from the real one, which a random ID ending in 0 used to defeat.",
       "models": [
@@ -4270,7 +4270,7 @@
     },
     {
       "path": "internal/aws/catalog/macie_boundaries_test.go",
-      "sha256": "cedaafd2a25f701aac923841861029c7e77f4dd71ecc1f184079e466df882312",
+      "sha256": "8bac74bbebf4f4e1a2d643985cd09b0e8f49b25071176bec852e367bc5d3fc60",
       "disposition": "modeled",
       "reason": "Implements, tests or specifies the Amazon Macie classification job checked by MacieClassificationJob: a job and its findings commit together or not at all, findings report only classifiable objects that reach the threshold, a client token runs once, a job is COMPLETE at creation, and retention is measured on read. Integration: the job limit case of TestMacieLimitsCountStoredStateInsideTheTransaction also requires the limit message and that a refused job reads no object.",
       "models": [
@@ -5749,7 +5749,7 @@
     },
     {
       "path": "internal/aws/catalog/securityhub_findings.go",
-      "sha256": "b9d86ee755aff1f056e103296470d08398f4a8efce8dcc7755d90d71cf3ef697",
+      "sha256": "5a3f16f5d012079f02656a6941ce7202ba6393a10a3d545b6806c093f83ac8de",
       "disposition": "modeled",
       "reason": "AWS Security Hub CSPM hub, standards, controls, member records and findings (#268): native handlers over their own tables, tests, fixture, e2e script and the model itself.",
       "models": [
@@ -5773,7 +5773,7 @@
     },
     {
       "path": "internal/aws/catalog/securityhub_findings_test.go",
-      "sha256": "4175b727c57fa9de33b8a40c234d80d3897fe106941ac1dae19d0f672984b071",
+      "sha256": "259f43cb4f0d61a6066fb1859c6aa24886b4d459c426231f725570c6803376bf",
       "disposition": "modeled",
       "reason": "AWS Security Hub CSPM hub, standards, controls, member records and findings (#268): native handlers over their own tables, tests, fixture, e2e script and the model itself.",
       "models": [
@@ -7317,7 +7317,7 @@
     },
     {
       "path": "internal/aws/catalog/semantics.go",
-      "sha256": "9637e89d9b641f07b825ac419cbfd31b23ae56d51455eba2141c4a077a9a8c90",
+      "sha256": "26ff431398eb34ae53b253089c3e6dad2e0052d8b2ea885f18cdb0b7b9551444",
       "disposition": "modeled",
       "reason": "Runs a new Macie classification job inside the generic create transaction before the job row is inserted; no other service changes. The bound models list this shared file in their scope; the transitions of the models of other services are unchanged. #125: Adds the request field that records an unreadable ElastiCache lifecycle and the call that writes the clock-evaluated status into ElastiCache responses; other services are unchanged. AWS Service Catalog products, versions, launch access and provisioning into local CloudFormation stacks, with tests, fixture, console panel, model and generated files (#208). #148: Runs the AWS AppSync preflight (iam:PassRole on passed roles, U+0000 and TagKey refusals) before an AppSync operation touches the store; no other service changes. #136: Shared file changed only for CodeBuild: CreateProject and UpdateProject check iam:PassRole on the project serviceRole before the write; bound to every model whose scope contains it. Integration: keeps the ElastiCache error field and view, the AppSync preflight, the CodeBuild PassRole check and the Macie analysis and commit steps side by side, servicecatalog joins the model lists of beginMutation and commitMutation, and a lost AppSync write race answers ConcurrentModificationException.",
       "models": [
@@ -8344,7 +8344,7 @@
     },
     {
       "path": "internal/aws/catalog/servicecatalog_boundaries_test.go",
-      "sha256": "02dd126e2544acc1ec24d0fb89a5796b84771dd0576767dcfe861f3a5082db2f",
+      "sha256": "988c55d5a1a8c598240f9ada54b67ecea3033616d822073eac2944a9d231e037",
       "disposition": "modeled",
       "reason": "AWS Service Catalog products, versions, launch access and provisioning into local CloudFormation stacks, with tests, fixture, console panel, model and generated files (#208). Integration: TestServiceCatalogPruningKeepsTheLastSuccessfulRecord fills a Region to its record bound and requires the pruning to keep the last record and the last successful record of a provisioned product whose termination failed.",
       "models": [
@@ -8390,7 +8390,7 @@
     },
     {
       "path": "internal/aws/catalog/servicecatalog_provision.go",
-      "sha256": "da16292406de655fa913d644dc37c7d1e90f3167ea1de5232e9eb1bd646b8002",
+      "sha256": "23b179a70f1ab9dac9eba108ffcdafaf7dd1a57ecb4ba899272e40d8f300a9b0",
       "disposition": "modeled",
       "reason": "AWS Service Catalog products, versions, launch access and provisioning into local CloudFormation stacks, with tests, fixture, console panel, model and generated files (#208).",
       "models": [
@@ -9826,7 +9826,7 @@
     },
     {
       "path": "internal/aws/catalog/services_network.go",
-      "sha256": "b52ea88a86f92dc98f9e4f24db8aa6de792cc113fe375bd373e746b47913215d",
+      "sha256": "0a773d4a6dd54f5a71de8113e0d72c2a587ca9b89ef05e8901f47f70240eb78c",
       "disposition": "modeled",
       "reason": "#249: binds the new VPC Lattice operations, documented quotas, name rules, delete guards and Bounds; other services in the file are unchanged. #148: Binds the AWS AppSync schema, resolver and UpdateDataSource operations, id-only API lookup, the documented API quota and the Bounds; no other service changes. Integration: the VPC Lattice and AppSync changes are applied side by side to the file as main has it, with the Global Accelerator operations main added after the pull requests were cut; UpdateServiceNetworkVpcAssociation checks latticeSecurityGroups, the AppSync api and channel namespace check TagResource on a tagged create, and the AppSync bounds state the dependent actions of the Event API operations and ConcurrentModificationException.",
       "models": [
@@ -10192,7 +10192,7 @@
     },
     {
       "path": "internal/aws/catalog/sms_voice.go",
-      "sha256": "0548edf897935f8b145b2e8b1b8b8745adf683dff171873ba4533fd7b391052c",
+      "sha256": "d44dc052ad5abe96ff03162c9e3c9b5e69d6347c76a191226ff4f6a575b6538a",
       "disposition": "modeled",
       "reason": "#95: sender IDs, pools, pool membership, client tokens and paging of AWS End User Messaging SMS. Tagged RequestSenderId and CreatePool also check sms-voice:TagResource on the new ARN, and aws: tag keys and NUL in tags are refused before any write; the model does not represent tags or IAM actions. Integration: smsAnyResource authorizes CreateConfigurationSet and CreateOptOutList against *, because the service authorization reference lists no resource type for them, and the comment on the reserved tag prefix cites the Tag Editor page.",
       "models": [
@@ -10246,7 +10246,7 @@
     },
     {
       "path": "internal/aws/catalog/sms_voice_test.go",
-      "sha256": "9921f5ecc2f6163defafdd31951a1084ab64d7339ff011783a5afb770e2473d3",
+      "sha256": "c06ed69ccaad50cbe2503abf93fceba767c07bebfd3dc0c0578214f4f5964322",
       "disposition": "modeled",
       "reason": "#95: native tests of wire shapes, refusals, quotas, paging, restart, Region isolation, authorization, concurrency, storage faults and rows of the previous release. Adds tests for TagResource on tagged creates and the tag rules. Integration: the authorization tests expect CreateConfigurationSet and CreateOptOutList to be checked on *, with TagResource on the new resource when tags are sent, and a denial of either on * to disclose and change nothing.",
       "models": [

@@ -825,6 +825,8 @@ func TestSMSVoiceClientTokensReplayAndRefuseDifferentRequests(t *testing.T) {
 	// A token whose resource is gone does not create a second one.
 	smsOK(h, "DeletePool", map[string]any{"PoolId": pool["PoolId"]})
 	smsRefused(h, "CreatePool", poolRequest, "ConflictException", "")
+	smsRefused(h, "AssociateOriginationIdentity", member, "ConflictException", "")
+	smsRefused(h, "DisassociateOriginationIdentity", member, "ConflictException", "")
 	smsOK(h, "ReleaseSenderId", map[string]any{"SenderId": "Shop", "IsoCountryCode": "AT"})
 	smsRefused(h, "RequestSenderId", request, "ConflictException", "")
 	// A full client-token table refuses a new token and stores nothing.

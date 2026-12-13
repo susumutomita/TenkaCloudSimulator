@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
@@ -25,6 +26,10 @@ const codeBuildSchema = `CREATE TABLE IF NOT EXISTS aws_codebuild_builds(
  token TEXT NOT NULL, fingerprint TEXT NOT NULL,
  PRIMARY KEY(region, id), UNIQUE(region, project_seq, number));
 CREATE INDEX IF NOT EXISTS aws_codebuild_builds_token ON aws_codebuild_builds(region, token);
+CREATE TABLE IF NOT EXISTS aws_codebuild_deleted_tokens(
+ region TEXT NOT NULL, token_hash BLOB NOT NULL, expires_ms INTEGER NOT NULL,
+ PRIMARY KEY(region, token_hash));
+CREATE INDEX IF NOT EXISTS aws_codebuild_deleted_expiry ON aws_codebuild_deleted_tokens(region, expires_ms);
 CREATE TABLE IF NOT EXISTS aws_codebuild_numbers(
  region TEXT NOT NULL, project_seq INTEGER NOT NULL, next INTEGER NOT NULL,
  PRIMARY KEY(region, project_seq));`
@@ -450,6 +455,14 @@ func cbStartBuild(q *request) (map[string]any, error) {
 			if !errors.Is(err, sql.ErrNoRows) {
 				return err
 			}
+			digest := sha256.Sum256([]byte(token))
+			var deleted bool
+			if err := tx.QueryRow("SELECT EXISTS(SELECT 1 FROM aws_codebuild_deleted_tokens WHERE region=? AND token_hash=? AND expires_ms>?)", q.region, digest[:], now).Scan(&deleted); err != nil {
+				return err
+			}
+			if deleted {
+				return cbInvalid("The idempotencyToken was used within the last 5 minutes for a deleted build.")
+			}
 		}
 		project, err := findBy(tx, codeBuildModel, q.region, "project", "", name, "name")
 		if errors.Is(err, sql.ErrNoRows) {
@@ -462,8 +475,10 @@ func cbStartBuild(q *request) (map[string]any, error) {
 		if err != nil {
 			return err
 		}
-		// Builds past their retention and the counters of deleted projects
-		// are this table's own garbage; nothing else is touched.
+		// Prune expired tokens, old builds and counters of deleted projects.
+		if _, err := tx.Exec("DELETE FROM aws_codebuild_deleted_tokens WHERE region=? AND expires_ms<=?", q.region, now); err != nil {
+			return err
+		}
 		if _, err := tx.Exec("DELETE FROM aws_codebuild_builds WHERE region=? AND NOT ("+cbLive+")", q.region, cbRetention.Milliseconds(), now); err != nil {
 			return err
 		}
@@ -471,7 +486,7 @@ func cbStartBuild(q *request) (map[string]any, error) {
 			return err
 		}
 		var kept, running int64
-		if err := tx.QueryRow("SELECT count(*), COALESCE(sum(project_seq=? AND stop_ms IS NULL AND end_ms > ?), 0) FROM aws_codebuild_builds WHERE region=?", project.Seq, now, q.region).Scan(&kept, &running); err != nil {
+		if err := tx.QueryRow("SELECT count(*), COALESCE(sum(project_seq=? AND stop_ms IS NULL AND end_ms > max(start_ms, ?)), 0) FROM aws_codebuild_builds WHERE region=?", project.Seq, now, q.region).Scan(&kept, &running); err != nil {
 			return err
 		}
 		if settings.limit > 0 && running >= settings.limit {
@@ -607,6 +622,14 @@ func cbBatchDeleteBuilds(q *request) (map[string]any, error) {
 			}
 			if err := exactlyOne(tx.Exec("DELETE FROM aws_codebuild_builds WHERE region=? AND id=?", q.region, id)); err != nil {
 				return err
+			}
+			// Keep only the token digest until five minutes from the original start.
+			if expires := build.start + cbToken.Milliseconds(); build.token != "" && expires > now {
+				digest := sha256.Sum256([]byte(build.token))
+				if err := exactlyOne(tx.Exec(`INSERT INTO aws_codebuild_deleted_tokens(region, token_hash, expires_ms) VALUES(?,?,?)
+					ON CONFLICT(region, token_hash) DO UPDATE SET expires_ms=max(expires_ms, excluded.expires_ms)`, q.region, digest[:], expires)); err != nil {
+					return err
+				}
 			}
 			deleted = append(deleted, q.cbBuildARN(id))
 		}

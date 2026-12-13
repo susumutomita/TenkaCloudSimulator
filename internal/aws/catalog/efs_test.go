@@ -503,6 +503,14 @@ func TestEFSPaginationTokensFollowEveryList(t *testing.T) {
 		t.Fatalf("mount targets %v, want %v", got, mts)
 	}
 	// A token of one scope is refused in another.
+	all := efsDo(h, "GET", "/2015-02-01/access-points?MaxResults=1", nil)
+	expect(t, all, 200, "")
+	next := str(all.body["NextToken"])
+	if next == "" {
+		t.Fatal("unfiltered access points did not return a continuation")
+	}
+	expect(t, efsDo(h, "GET", "/2015-02-01/access-points?AccessPointId="+aps[0]+"&NextToken="+url.QueryEscape(next), nil), 400, "BadRequest")
+	expect(t, efsDo(h, "GET", "/2015-02-01/access-points?AccessPointId="+aps[0], nil), 200, "")
 	first := efsDo(h, "GET", "/2015-02-01/mount-targets?FileSystemId="+ids[0]+"&MaxItems=1", nil)
 	expect(t, efsDo(h, "GET", "/2015-02-01/mount-targets?FileSystemId="+ids[1]+"&Marker="+str(first.body["NextMarker"]), nil), 400, "BadRequest")
 	expect(t, efsDo(h, "GET", "/2015-02-01/resource-tags/"+ids[0]+"?NextToken="+pageToken("ListTagsForResource", "us-east-1", ids[0], 9), nil), 400, "BadRequest")

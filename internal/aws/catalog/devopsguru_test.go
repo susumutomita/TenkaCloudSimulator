@@ -582,10 +582,16 @@ func TestDevOpsGuruTagValueBound(t *testing.T) {
 	if len(tags[0].(map[string]any)["TagValues"].([]any)) != 500 || r.body["NextToken"] == nil {
 		t.Fatalf("tag page: %d", len(tags))
 	}
-	r = h.dg("GET", "/resource-collections/AWS_TAGS?NextToken="+str(r.body["NextToken"]), nil)
+	token := str(r.body["NextToken"])
+	r = h.dg("GET", "/resource-collections/AWS_TAGS?NextToken="+token, nil)
 	if vals := r.body["ResourceCollection"].(map[string]any)["Tags"].([]any)[0].(map[string]any)["TagValues"].([]any); len(vals) != 500 || vals[0] != "v0500" {
 		t.Fatalf("second tag page: %v", vals[0])
 	}
+	// The same last value under another key is a different collection.
+	expect(t, h.dgUpdate("us-east-1", "REMOVE", dgTags("devops-guru-app")), 200, "")
+	expect(t, h.dgUpdate("us-east-1", "ADD", dgTags("devops-guru-other", "v0499", "other")), 200, "")
+	expect(t, h.dg("GET", "/resource-collections/AWS_TAGS?NextToken="+token, nil), 400, "ValidationException")
+	expect(t, h.dg("GET", "/resource-collections/AWS_TAGS", nil), 200, "")
 }
 
 func TestDevOpsGuruRefusesNewCustomersAfterTheDocumentedDate(t *testing.T) {

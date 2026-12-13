@@ -146,6 +146,7 @@ func (c *cbTest) dump() string {
 	c.t.Helper()
 	var out strings.Builder
 	for _, query := range []string{"SELECT * FROM aws_codebuild_builds ORDER BY region,id", "SELECT * FROM aws_codebuild_numbers ORDER BY region,project_seq",
+		"SELECT * FROM aws_codebuild_deleted_tokens ORDER BY region,token_hash",
 		"SELECT * FROM aws_catalog_resources ORDER BY arn"} {
 		rows, err := c.db.Query(query)
 		if err != nil {
@@ -652,6 +653,48 @@ func TestCodeBuildIdempotencyTokenReplaysForFiveMinutes(t *testing.T) {
 	}
 }
 
+func TestCodeBuildDeleteKeepsTokenUntilFiveMinutesFromStart(t *testing.T) {
+	c := newCBTest(t)
+	c.project("pj", cbSpec("build", "true"))
+	extra := map[string]any{"idempotencyToken": "tok"}
+	id := str(c.start("pj", extra)["id"])
+	c.advance(time.Minute)
+	before := c.dump()
+	ghost := "pj:00000000-0000-4000-8000-000000000000"
+	expect(t, c.call("BatchDeleteBuilds", map[string]any{"ids": []any{id, ghost}}), 400, "InvalidInputException")
+	if c.dump() != before || c.start("pj", extra)["id"] != id {
+		t.Fatal("a failed deletion changed the build or its token")
+	}
+	ids := map[string]any{"ids": []any{id}}
+	expect(t, c.call("BatchDeleteBuilds", ids), 200, "")
+	c.restart()
+	r := c.call("BatchGetBuilds", ids)
+	expect(t, r, 200, "")
+	if len(r.body["builds"].([]any)) != 0 || fmt.Sprint(r.body["buildsNotFound"]) != "["+id+"]" {
+		t.Fatalf("deleted build should be missing: %s", r.raw)
+	}
+	c.advance(4*time.Minute - time.Millisecond)
+	before = c.dump()
+	for _, input := range []map[string]any{
+		{"projectName": "pj", "idempotencyToken": "tok"},
+		{"projectName": "pj", "idempotencyToken": "tok", "timeoutInMinutesOverride": 10},
+	} {
+		expect(t, c.call("StartBuild", input), 400, "InvalidInputException")
+	}
+	expect(t, c.send("ap-northeast-1", "StartBuild", map[string]any{"projectName": "pj", "idempotencyToken": "tok"}), 400, "ResourceNotFoundException")
+	if c.dump() != before {
+		t.Fatal("retry after deletion changed the store")
+	}
+	c.advance(time.Millisecond)
+	if fresh := c.start("pj", extra); fresh["id"] == id || fresh["buildNumber"] != json.Number("2") {
+		t.Fatalf("expected a fresh build after five minutes: %v", fresh)
+	}
+	var n int
+	if err := c.db.QueryRow("SELECT count(*) FROM aws_codebuild_deleted_tokens").Scan(&n); err != nil || n != 0 {
+		t.Fatalf("expired tokens: %d, %v", n, err)
+	}
+}
+
 func TestCodeBuildListsPageByHundredWithBoundTokens(t *testing.T) {
 	c := newCBTest(t)
 	c.project("many", cbSpec("build", "true"))
@@ -1088,7 +1131,7 @@ func TestCodeBuildProjectsStoredByThePreviousReleaseStillLoad(t *testing.T) {
 	// Rows exactly as the generic CreateProject of the previous release stored
 	// them: no build tables existed, concurrentBuildLimit was not validated and
 	// most projects had a real source and default logs.
-	inject(t, c.db, "DROP TABLE aws_codebuild_builds", "DROP TABLE aws_codebuild_numbers")
+	inject(t, c.db, "DROP TABLE aws_codebuild_builds", "DROP TABLE aws_codebuild_numbers", "DROP TABLE aws_codebuild_deleted_tokens")
 	old := func(name string, seq int, extra string) string {
 		document := `{"arn":"arn:aws:codebuild:us-east-1:000000000000:project/` + name + `","artifacts":{"type":"NO_ARTIFACTS"},"badge":{"badgeEnabled":false},"created":"2026-10-01T00:00:00Z",` +
 			`"environment":{"computeType":"BUILD_GENERAL1_SMALL","image":"aws/codebuild/standard:7.0","type":"LINUX_CONTAINER"},"lastModified":"2026-10-01T00:00:00Z","name":"` + name + `",` +
@@ -1305,7 +1348,7 @@ func TestCodeBuildEveryBuildWriteIsAtomicUnderStorageFaults(t *testing.T) {
 					return r.body
 				}
 				must(c.call("CreateProject", cbProject("pj", cbSpec("build", "sleep 30"), nil)))
-				done := str(must(c.call("StartBuild", map[string]any{"projectName": "pj", "buildspecOverride": cbSpec("build", "true")}))["build"].(map[string]any)["id"])
+				done := str(must(c.call("StartBuild", map[string]any{"projectName": "pj", "idempotencyToken": "done", "buildspecOverride": cbSpec("build", "true")}))["build"].(map[string]any)["id"])
 				running := str(must(c.call("StartBuild", map[string]any{"projectName": "pj"}))["build"].(map[string]any)["id"])
 				return func(ctx context.Context) error {
 					if r := c.sendCtx(ctx, "us-east-1", s.op, s.input(done, running)); r.status >= 400 {
@@ -1531,7 +1574,9 @@ func TestCodeBuildStoredProjectTimeoutDefaultsAndDamage(t *testing.T) {
 
 func TestCodeBuildZeroLengthBuildStaysEndedWhenTheClockStepsBehindItsStart(t *testing.T) {
 	c := newCBTest(t)
-	c.project("pj", cbSpec("build", "true"))
+	expect(t, c.call("CreateProject", cbProject("pj", cbSpec("build", "true"), func(p map[string]any) {
+		p["concurrentBuildLimit"] = 1
+	})), 200, "")
 	started := c.start("pj", nil)
 	id := str(started["id"])
 	if started["buildStatus"] != "SUCCEEDED" || started["buildComplete"] != true {
@@ -1552,6 +1597,7 @@ func TestCodeBuildZeroLengthBuildStaysEndedWhenTheClockStepsBehindItsStart(t *te
 	if got := c.get(id); got["buildStatus"] != "SUCCEEDED" || cbPhases(got) != cbPhases(started) {
 		t.Fatalf("read behind the start %v %s", got["buildStatus"], cbPhases(got))
 	}
+	// The completed build cannot occupy the project's only running slot.
 	// A longer build read behind its start is at its start: running, and a stop lands at the start.
 	long := str(c.start("pj", map[string]any{"buildspecOverride": cbSpec("build", "sleep 30")})["id"])
 	c.advance(-5 * time.Second)

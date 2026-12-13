@@ -47,6 +47,25 @@ func latticeConflict(kind, identifier, message string) *fault {
 		fields: map[string]any{"resourceId": identifier, "resourceType": latticeTypes[kind]}}
 }
 
+// The request path selects a listener by service and port. Check the effective
+// port in the creation transaction, after defaults and client-token replay.
+func latticeCheckListenerPort(tx querier, r row) error {
+	listeners, err := list(tx, latticeModel, r.Region, r.Kind, r.Parent)
+	if err != nil {
+		return err
+	}
+	port, ok := Number(r.Document["port"])
+	if !ok {
+		return Failure("ValidationException", "The listener needs a port.")
+	}
+	for _, listener := range listeners {
+		if n, ok := Number(listener.Document["port"]); ok && n == port {
+			return latticeConflict("listener", listener.ID, "A listener is already using this port on the service.")
+		}
+	}
+	return nil
+}
+
 // latticeARN returns the ARN an identifier names: the ARN itself, or the ARN
 // of that ID in the request's Region and the simulator account.
 func (q *request) latticeARN(kind, identifier string) string {

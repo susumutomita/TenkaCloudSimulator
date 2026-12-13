@@ -147,6 +147,8 @@ func TestSecurityHubImportPopulatesAndValidatesFindings(t *testing.T) {
 		"empty types":       shFinding("x", "Types", []any{}),
 		"many types":        shFinding("x", "Types", types),
 		"provider types":    shFinding("x", "Types", nil, "FindingProviderFields", map[string]any{"Types": types}),
+		"provider wins":     shFinding("x", "FindingProviderFields", map[string]any{"Severity": map[string]any{"Original": "9"}}),
+		"provider empty":    shFinding("x", "FindingProviderFields", map[string]any{"Types": []any{}}),
 		"confidence":        shFinding("x", "Confidence", 101),
 		"criticality":       shFinding("x", "Criticality", -1),
 		"large":             shFinding("x", "Resources", []any{map[string]any{"Type": "Other", "Id": "big", "Details": map[string]any{"Other": map[string]any{"blob": strings.Repeat("x", shFindingBytes)}}}}),

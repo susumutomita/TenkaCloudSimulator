@@ -53,16 +53,17 @@ func cpStart(q *request) (map[string]any, error) {
 	}
 	var id string
 	err := q.cpWith(name, func(tx *sql.Tx, r row) error {
-		plan, err := cpPlanOf(r.Document, q.region)
-		if err != nil {
-			return err
-		}
 		if token != nil {
 			// A repeated request token names the execution it started.
 			err := tx.QueryRowContext(q.ctx, "SELECT id FROM aws_codepipeline_executions WHERE pipeline=? AND token=?", r.ARN, token).Scan(&id)
 			if err == nil || !errors.Is(err, sql.ErrNoRows) {
 				return err
 			}
+		}
+		// Only a new execution needs the current declaration to be runnable.
+		plan, err := cpPlanOf(r.Document, q.region)
+		if err != nil {
+			return err
 		}
 		if plan.mode == "QUEUED" {
 			var active int

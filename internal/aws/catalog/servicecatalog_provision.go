@@ -141,11 +141,10 @@ func (q *request) scRecordDetail(r scRecord) map[string]any {
 }
 
 // scMakeRoom keeps at most 1,000 records per Region. When the bound is
-// reached, the oldest records that no live provisioned product names as its
-// last, last provisioning or last successful record are removed, whether the
-// product was terminated or the record is an older attempt on a live one.
-// At most 100 live provisioned products name at most 300 records, so room
-// always exists: no caller can fill the Region and block other requests.
+// reached, drop the oldest records except those named by live products
+// and the original provisioning result needed to replay each live token.
+// A failed creation has no last successful record. Its result still has to
+// survive a failed termination, which replaces both last record pointers.
 func (q *request) scMakeRoom(tx *sql.Tx) error {
 	var n int
 	if err := tx.QueryRowContext(q.ctx, "SELECT count(*) FROM aws_sc_records WHERE region=?", q.region).Scan(&n); err != nil {
@@ -156,7 +155,9 @@ func (q *request) scMakeRoom(tx *sql.Tx) error {
 	}
 	_, err := tx.ExecContext(q.ctx, `DELETE FROM aws_sc_records WHERE seq IN (SELECT seq FROM aws_sc_records r WHERE region=?
 		AND NOT EXISTS(SELECT 1 FROM aws_sc_provisioned p WHERE p.region=r.region AND r.id IN (p.last_record,p.last_provisioning_record,p.last_success_record))
-		ORDER BY seq LIMIT ?)`, q.region, n-scRecordsPerRegion+1)
+		AND r.seq NOT IN (SELECT max(c.seq) FROM aws_sc_records c JOIN aws_sc_provisioned p
+			ON p.region=c.region AND p.id=c.pp_id WHERE c.region=? AND c.record_type='PROVISION_PRODUCT' GROUP BY c.pp_id)
+		ORDER BY seq LIMIT ?)`, q.region, q.region, n-scRecordsPerRegion+1)
 	return err
 }
 
@@ -266,8 +267,14 @@ func (q *request) scProvision() (map[string]any, error) {
 			if prior.Fingerprint != fp {
 				return Failure("InvalidParametersException", "The provision token was used with a different request.")
 			}
-			replay, recordID = true, prior.LastProvisioning
-			return nil
+			// LastProvisioning can point to a later termination attempt.
+			// Read the creation result in the same transaction as its token.
+			replay = true
+			record, err = scScanRecord(tx.QueryRowContext(q.ctx, "SELECT "+scRecordColumns+" FROM aws_sc_records WHERE region=? AND pp_id=? AND record_type='PROVISION_PRODUCT' ORDER BY seq DESC LIMIT 1", q.region, prior.ID))
+			if errors.Is(err, sql.ErrNoRows) {
+				return scNotFound("The original provisioning record for " + prior.ID)
+			}
+			return err
 		}
 		if !errors.Is(err, sql.ErrNoRows) {
 			return err
@@ -342,8 +349,6 @@ func (q *request) scProvision() (map[string]any, error) {
 			}
 			return q.scFinishRecord(tx, recordID, "SUCCEEDED", nil, finished)
 		}, &record, recordID)
-	} else {
-		record, err = q.scRecordByID(q.e.store.db, recordID)
 	}
 	if err != nil {
 		return nil, err

@@ -198,24 +198,38 @@ func (q *request) dgGetCollection() (map[string]any, error) {
 		}
 		return out, nil
 	case "AWS_TAGS":
+		// Read a single snapshot, including a key that has no values.
+		rows, err := db.QueryContext(q.ctx, `SELECT k.tag_key, v.value
+			FROM aws_devopsguru_tag_key AS k
+			LEFT JOIN aws_devopsguru_tag_values AS v ON v.region=k.region
+			WHERE k.region=? ORDER BY v.seq`, q.region)
+		if err != nil {
+			return nil, err
+		}
+		defer rows.Close()
 		var key string
-		err := db.QueryRowContext(q.ctx, "SELECT tag_key FROM aws_devopsguru_tag_key WHERE region=?", q.region).Scan(&key)
-		if errors.Is(err, sql.ErrNoRows) {
-			if _, _, _, err := q.dgPage(nil, dgCollectionPage); err != nil {
+		var values, cursors []string
+		for rows.Next() {
+			var value sql.NullString
+			if err := rows.Scan(&key, &value); err != nil {
 				return nil, err
 			}
+			if value.Valid {
+				values = append(values, value.String)
+				// Replacing the key starts a different collection, even
+				// if both collections have the same last value on a page.
+				cursors = append(cursors, key+"\x00"+value.String)
+			}
+		}
+		if err := rows.Err(); err != nil {
+			return nil, err
+		}
+		start, end, next, err := q.dgPage(cursors, dgCollectionPage)
+		if err != nil {
+			return nil, err
+		}
+		if key == "" {
 			return map[string]any{"ResourceCollection": map[string]any{"Tags": []any{}}}, nil
-		}
-		if err != nil {
-			return nil, err
-		}
-		values, err := dgStrings(db, "SELECT value FROM aws_devopsguru_tag_values WHERE region=? ORDER BY seq", q.region)
-		if err != nil {
-			return nil, err
-		}
-		start, end, next, err := q.dgPage(values, dgCollectionPage)
-		if err != nil {
-			return nil, err
 		}
 		out := map[string]any{"ResourceCollection": map[string]any{"Tags": []any{map[string]any{"AppBoundaryKey": key, "TagValues": dgAnyList(values[start:end])}}}}
 		if next != "" {

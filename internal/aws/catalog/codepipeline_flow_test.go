@@ -282,6 +282,26 @@ func TestCodePipelineApprovalHonoursTimeoutInMinutes(t *testing.T) {
 	}
 }
 
+func TestCodePipelineUpdateResolvesExpiredApprovalBeforeCancellation(t *testing.T) {
+	e := newCPEnv(t)
+	e.create(cpDeclaration("gate", nil))
+	expired, waiting := e.start("gate"), e.start("gate")
+	e.h.now = e.h.now.Add(7 * 24 * time.Hour)
+	// The update is the first request at the deadline. The old declaration
+	// must release the stage before the new one cancels unfinished work.
+	e.ok(e.cp("UpdatePipeline", map[string]any{"pipeline": cpDeclaration("gate", nil)}))
+	if got := e.status("gate", expired); got != "Failed" {
+		t.Fatalf("expired execution is %s, want Failed", got)
+	}
+	if got := e.status("gate", waiting); got != "InProgress" {
+		t.Fatalf("execution entering the released stage is %s, want InProgress", got)
+	}
+	e.ok(e.answer("gate", e.token("gate"), "Approved"))
+	if e.status("gate", waiting) != "Cancelled" || e.stored("site", "live/app.zip") != "<absent>" {
+		t.Fatal("the execution in the released stage must cancel without deploying")
+	}
+}
+
 func TestCodePipelineUpdateAddsAVersionAndCancelsExecutions(t *testing.T) {
 	e := newCPEnv(t)
 	e.create(cpDeclaration("u", nil))
@@ -397,6 +417,23 @@ func TestCodePipelineRepeatedClientRequestTokenStartsOneExecution(t *testing.T) 
 	e.create(cpDirect("j"))
 	if id := e.ok(e.cp("StartPipelineExecution", map[string]any{"name": "j", "clientRequestToken": "token-1"}))["pipelineExecutionId"]; id == first {
 		t.Fatal("token leaked across pipelines")
+	}
+}
+
+func TestCodePipelineReplaySurvivesAnUnrunnableUpdate(t *testing.T) {
+	e := newCPEnv(t)
+	e.create(cpDirect("replay"))
+	start := map[string]any{"name": "replay", "clientRequestToken": "original"}
+	first := e.ok(e.cp("StartPipelineExecution", start))["pipelineExecutionId"]
+	next := cpDirect("replay")
+	next["pipelineType"], next["executionMode"] = "V2", "PARALLEL"
+	e.ok(e.cp("UpdatePipeline", map[string]any{"pipeline": next}))
+	if again := e.ok(e.cp("StartPipelineExecution", start))["pipelineExecutionId"]; again != first {
+		t.Fatalf("replay returned %v, want %v", again, first)
+	}
+	e.refused(e.cp("StartPipelineExecution", map[string]any{"name": "replay", "clientRequestToken": "fresh"}), 400, "ValidationException")
+	if e.count("SELECT count(*) FROM aws_codepipeline_executions") != 1 {
+		t.Fatal("a replay or refused start created a second execution")
 	}
 }
 
