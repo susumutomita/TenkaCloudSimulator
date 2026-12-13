@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "base_sha": "2abf609ffe33c31cce73c9b9ab632376c306b2c6",
+  "base_sha": "705a4cc2fa149cb2973f257b9ec24685870307ca",
   "changes": [
     {
       "path": "README.md",
-      "sha256": "b602a49d754bc41e606aa2f46722f70122eae4155acf54ba094bf87b2b93e7a3",
+      "sha256": "5c1461d5a59693e5b7aae68551333b6a7d4735bb5795f7586a21461cd55550ae",
       "disposition": "documentation",
       "reason": "Describes supported Image Builder configuration updates and the local manual run without claiming real builds.",
       "models": []
@@ -25,14 +25,14 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "fffaa670adf41dc9bda52005c0df56c26d77e3d8b3d4c59d0a5170e41892ebbe",
+      "sha256": "2fbd5f72c498d715988bb9847ce3c5ed7005f0070de5c87f899fa1faf8387253",
       "disposition": "documentation",
       "reason": "Describes supported Image Builder configuration updates and the local manual run without claiming real builds.",
       "models": []
     },
     {
       "path": "formal/models.json",
-      "sha256": "9fef01ca52f3bb2a61aeb9a6700d52e26a2f14257dd60d177a815d12480526c8",
+      "sha256": "b2123aa3ab265a30a547132b4583bad204c4385b57f01478f0b3ca971d13eb97",
       "disposition": "formal-infrastructure",
       "reason": "#106: Adds test/e2e/imagebuilder_teams.py to the ImageBuilderLifecycle source scope and states that configuration updates are covered by native tests, not by the model.",
       "models": []
@@ -60,7 +60,7 @@
     },
     {
       "path": "internal/aws/catalog/imagebuilder_build_test.go",
-      "sha256": "e58b3ff4003bf33e6e4c4d722ad18a963ea997c4d45fdc64151386cb7bd7197b",
+      "sha256": "272f0db30482e9e9dc0f84fc0102d37fb049fedaba0e4c362785c57a44041f34",
       "disposition": "modeled",
       "reason": "#106: UpdateImagePipeline and UpdateInfrastructureConfiguration replace the stored configuration (updatable members left out are removed; name, ARN, creation time and tags stay), check referenced resources, refuse what Create refuses, record client tokens and refuse a row changed concurrently, with native tests, fixture steps and regenerated model, selection and reference. The finite model does not cover configuration updates; native tests do. Adds the documented disabled-pipeline manual start and unchanged same-token receipt to the tested local workflow.",
       "models": [
@@ -1533,7 +1533,7 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "56ee2a455adfb4cada0d813c45290836ac934289b4619110f4707faec3da6bef",
+      "sha256": "81e4d26a05a144f4d977d6f449bf7f0f6d25e352a6ee8cb3eec5571c43970375",
       "disposition": "formal-infrastructure",
       "reason": "#106: Adds test/e2e/imagebuilder_teams.py to the required ImageBuilderLifecycle source scope.",
       "models": []
@@ -1561,7 +1561,7 @@
     },
     {
       "path": "test/e2e/imagebuilder_teams.py",
-      "sha256": "028a3624ce686d3c9ba0c3160b9c9a5d1f073aa04303ef39c4f38e17c78055e8",
+      "sha256": "568bea4ba1925508fef22a079a3bae29c3625822a3909842b89334bf484f798e",
       "disposition": "modeled",
       "reason": "#106: Hand-run e2e script: two teams in separate processes with separate databases and tokens, pipeline and infrastructure configuration updates with client-token retry and isolation, a participant identity policy (implicit and explicit deny), a client that drops CreateImage and retries with its client token, a refused cancel of a finished image, restart of both processes, and a Scalar Send readback of GetImage. It drives the image lifecycle the model abstracts; the processes, wire, IAM evaluation and browser are outside the model. Adds the documented disabled-pipeline manual start and unchanged same-token receipt to the tested local workflow.",
       "models": [

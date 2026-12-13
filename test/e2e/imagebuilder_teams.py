@@ -5,6 +5,7 @@ CreateImage, and read an image back through the Scalar "Send" button of the
 embedded API reference.
 Run by hand against dist/tenkacloud-simulator; no CI step runs it.
 """
+from contextlib import ExitStack
 import os
 import re
 import socket
@@ -59,8 +60,8 @@ def wait_for(sdk, arn, wanted):
         time.sleep(0.25)
 
 
-def disconnect_during_create(team, sdk, recipe, infra, token):
-    """Send a signed CreateImage on a raw socket and close it before any answer is read."""
+def disconnect_during_create(team, sdk, recipe, infra, token, *, partial=False):
+    """Exercise an incomplete request timeout or disconnect after sending the whole request."""
     captured = {}
 
     def grab(request, **kwargs):
@@ -82,18 +83,41 @@ def disconnect_during_create(team, sdk, recipe, infra, token):
     if not any(k.lower() == 'content-length' for k in request.headers):
         head.append(f'Content-Length: {len(body)}')
     with socket.create_connection((target.hostname, target.port), timeout=5) as raw:
-        raw.sendall(('\r\n'.join(head) + '\r\n\r\n').encode() + body)
+        headers = ('\r\n'.join(head) + '\r\n\r\n').encode()
+        if partial:
+            raw.sendall(headers + body[:len(body) // 2])
+            raw.settimeout(0.3)
+            try:
+                raw.recv(1)
+            except TimeoutError:
+                pass
+            else:
+                raise AssertionError('CreateImage replied to an incomplete request')
+            raw.settimeout(5)
+            raw.shutdown(socket.SHUT_WR)
+            response = b''
+            while chunk := raw.recv(65536):
+                response += chunk
+            assert response.startswith(b'HTTP/1.1 400 '), response.split(b'\r\n', 1)[0]
+            return
+        raw.sendall(headers + body)
         raw.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, b'\x01\x00\x00\x00\x00\x00\x00\x00')
     # The server finishes or drops the request on its own; nothing is half written either way.
     time.sleep(0.5)
 
 
+def stop_team(team):
+    if team.process is not None:
+        team.stop()
+
+
 def main():
     with tempfile.TemporaryDirectory() as first, tempfile.TemporaryDirectory() as second, sync_playwright() as pw:
         red, blue = Team(first), Team(second)
-        red.start()
-        blue.start()
-        try:
+        with ExitStack() as cleanup:
+            for team in (red, blue):
+                cleanup.callback(stop_team, team)
+                team.start()
             assert red.token != blue.token and red.database != blue.database and red.process.pid != blue.process.pid
             sdk_red, sdk_blue = red.client('imagebuilder'), blue.client('imagebuilder')
             chain_red, chain_blue = build_chain(sdk_red), build_chain(sdk_blue)
@@ -157,6 +181,8 @@ def main():
             # one new image. Whether the server had committed the dropped request when the socket closed is
             # a race the client cannot observe, so only the state after the retry is asserted.
             before = builds(sdk_red, recipe)
+            disconnect_during_create(red, sdk_red, recipe, infra, 'red-timeout', partial=True)
+            assert builds(sdk_red, recipe) == before
             disconnect_during_create(red, sdk_red, recipe, infra, 'red-dropped')
             retried = sdk_red.create_image(imageRecipeArn=recipe, infrastructureConfigurationArn=infra, clientToken='red-dropped')['imageBuildVersionArn']
             assert builds(sdk_red, recipe) == sorted(set(before) | {retried}), (before, retried)
@@ -235,11 +261,7 @@ def main():
                 sdk.delete_component(componentBuildVersionArn=component)
                 sdk.delete_infrastructure_configuration(infrastructureConfigurationArn=infra)
                 assert not sdk.list_images()['imageVersionList'] and not sdk.list_components()['componentVersionList']
-        finally:
-            for team in (red, blue):
-                if team.process is not None:
-                    team.stop()
-    print('Image Builder two-team isolation, updates, participant policy, client disconnect with idempotent retry, restart, Scalar Send readback and cleanup passed.')
+    print('Image Builder two-team isolation, updates, participant policy, incomplete request timeout, client disconnect with idempotent retry, restart, Scalar Send readback and cleanup passed.')
 
 
 if __name__ == '__main__':

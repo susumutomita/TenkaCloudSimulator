@@ -1074,6 +1074,8 @@ func TestImageBuilderUpdatesReplaceTheConfiguration(t *testing.T) {
 
 	// A retry with the same token answers the first result and writes nothing;
 	// different parameters with that token are refused.
+	// Move beyond the original timestamp so a repeated write is observable.
+	h.now = h.now.Add(time.Second)
 	if again := h.ib("UpdateImagePipeline", update); again.raw != first.raw {
 		t.Fatalf("retry: %s vs %s", again.raw, first.raw)
 	}
