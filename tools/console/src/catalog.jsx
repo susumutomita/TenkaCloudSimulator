@@ -13,6 +13,7 @@ import B2BIJobs from './b2bi-jobs.jsx';
 import DataSyncTransfers from './datasync-transfers.jsx';
 import SavingsPlans from './savings-plans.jsx';
 import ManagedPrometheus from './amp-workspace.jsx';
+import OmicsReferences from './omics-references.jsx';
 import BackupRecovery from './backup-recovery.jsx';
 import ControlTower from './control-tower.jsx';
 import HealthEvents from './health-events.jsx';
@@ -990,6 +991,7 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
    {service.model==='events' && service.operations.includes('PutEvents') && <EventDeliveries key={region} region={region} request={request}/>}
    {service.model==='guardduty' && ['ListDetectors','ListFindings','GetFindings','CreateSampleFindings','ArchiveFindings','UnarchiveFindings','ListMembers','CreateMembers','DeleteMembers'].every(op=>service.operations.includes(op)) && <GuardDutyFindings key={region} region={region} request={request}/>}
    {service.model==='amp' && ['ListWorkspaces','CreateAlertManagerDefinition','DescribeAlertManagerDefinition','PutAlertManagerDefinition','DeleteAlertManagerDefinition'].every(op=>service.operations.includes(op)) && <ManagedPrometheus key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
+   {service.model==='omics' && ['ListReferenceStores','StartReferenceImportJob','GetReferenceImportJob','ListReferenceImportJobs','ListReferences','GetReferenceMetadata','GetReference','DeleteReference'].every(op=>service.operations.includes(op)) && <OmicsReferences key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='backup' && ['ListBackupVaults','ListRecoveryPointsByBackupVault','StartBackupJob','StartRestoreJob','DescribeRestoreJob','DeleteRecoveryPoint','ListBackupJobs','ListRestoreJobs'].every(op=>service.operations.includes(op)) &&
     <BackupRecovery key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='artifact' && ['ListReports','GetReportMetadata','ListCustomerAgreements'].every(op=>service.operations.includes(op)) && <ArtifactDocuments key="artifact" request={request}/>}

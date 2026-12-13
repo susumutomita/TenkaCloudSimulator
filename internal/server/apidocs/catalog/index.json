@@ -975,7 +975,7 @@
  {
   "model": "omics",
   "official": 96,
-  "operations": 22,
+  "operations": 29,
   "protocol": "rest-json",
   "title": "AWS HealthOmics"
  },

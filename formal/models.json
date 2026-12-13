@@ -58753,6 +58753,135 @@
           "expect_invariant": "DeleteClearsPermissions"
         }
       ]
+    },
+    {
+      "id": "OmicsReferenceImport",
+      "model": "formal/OmicsReferenceImport.tla",
+      "config": "formal/OmicsReferenceImport.cfg",
+      "bounds": "One Region with two reference store slots, three reference slots, two import job slots and a quota of two references per store; store create and delete, imports of every batch of one to three good or bad sources, and reference deletes, one request at a time from an empty Region.",
+      "properties": [
+        "TypeOK",
+        "StoreQuota",
+        "ReferenceQuota",
+        "ReferencesInLiveStore",
+        "BytesMatchReferences",
+        "OnlyGoodFilesStored",
+        "JobsInLiveStore",
+        "JobStatusTruth"
+      ],
+      "limits": "Finite single-request abstraction of the reference store, import and deletion rules, not Go or SQLite refinement. A source is abstracted as good or bad, so FASTA parsing, the S3 bridge, IAM roles and policies, client tokens, tags, pagination, Regions other than one, storage faults and concurrent requests are not modeled; the Go tests, the boto3 fixture and the hand-run console script provide separate implementation evidence. The quotas are scaled down (one store, two references) from the documented one store and 50 references.",
+      "source_scope": [
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/models/omics.json",
+        "internal/aws/catalog/omics_references.go",
+        "internal/aws/catalog/omics_references_test.go",
+        "internal/aws/catalog/openapi.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/services_health.go",
+        "internal/aws/catalog/services_health_test.go",
+        "internal/aws/omics_bridge.go",
+        "internal/aws/omics_bridge_test.go",
+        "internal/server/server.go",
+        "internal/server/web/app.js",
+        "test/e2e/catalog_fixtures/omics.json",
+        "test/e2e/omics_references.py",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json",
+        "tools/console/src/catalog.jsx",
+        "tools/console/src/omics-references.jsx",
+        "tools/console/src/omics-references.mjs",
+        "tools/console/test/omics-references.test.mjs"
+      ],
+      "mutants": [
+        {
+          "id": "CreateSecondStore",
+          "edits": [
+            {
+              "old": "/\\ store[s] = \"none\" /\\ Cardinality(Live) < 1",
+              "new": "/\\ store[s] = \"none\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StoreQuota"
+        },
+        {
+          "id": "IgnoreReferenceQuota",
+          "edits": [
+            {
+              "old": "IF file = \"good\" /\\ Cardinality(RefsOf(s, st.ref)) < MaxRefs /\\ free # {}",
+              "new": "IF file = \"good\" /\\ free # {}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReferenceQuota"
+        },
+        {
+          "id": "DeleteStoreWithReferences",
+          "edits": [
+            {
+              "old": "/\\ store[s] = \"live\" /\\ RefsOf(s, ref) = {}",
+              "new": "/\\ store[s] = \"live\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReferencesInLiveStore"
+        },
+        {
+          "id": "ImportIntoMissingStore",
+          "edits": [
+            {
+              "old": "/\\ store[s] = \"live\" /\\ job[j] = \"none\"",
+              "new": "/\\ job[j] = \"none\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReferencesInLiveStore"
+        },
+        {
+          "id": "DeleteReferenceKeepsBytes",
+          "edits": [
+            {
+              "old": "/\\ ref' = [ref EXCEPT ![r] = \"none\"] /\\ content' = [content EXCEPT ![r] = FALSE]",
+              "new": "/\\ ref' = [ref EXCEPT ![r] = \"none\"] /\\ content' = content",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "BytesMatchReferences"
+        },
+        {
+          "id": "StoreBadFile",
+          "edits": [
+            {
+              "old": "IF file = \"good\" /\\ Cardinality",
+              "new": "IF file \\in {\"good\",\"bad\"} /\\ Cardinality",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OnlyGoodFilesStored"
+        },
+        {
+          "id": "DeleteStoreKeepsJobs",
+          "edits": [
+            {
+              "old": "/\\ job' = [j \\in J |-> IF job[j] = s THEN \"none\" ELSE job[j]]",
+              "new": "/\\ job' = job",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "JobsInLiveStore"
+        },
+        {
+          "id": "ReportCompletedAlways",
+          "edits": [
+            {
+              "old": "IF out.done = Len(files) THEN \"COMPLETED\"",
+              "new": "IF TRUE THEN \"COMPLETED\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "JobStatusTruth"
+        }
+      ]
     }
   ]
 }

@@ -37998,6 +37998,87 @@
       ],
       "format": "esm"
     },
+    "src/omics-references.mjs": {
+      "bytes": 5015,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/omics-references.jsx": {
+      "bytes": 12576,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/box/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/box"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/form-field/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/form-field"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/input/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/input"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/select/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/select"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/textarea/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/textarea"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/omics-references.mjs",
+          "kind": "import-statement",
+          "original": "./omics-references.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/backup-recovery.mjs": {
       "bytes": 9011,
       "imports": [],
@@ -43669,7 +43750,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 98299,
+      "bytes": 98722,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -43745,6 +43826,11 @@
           "path": "src/amp-workspace.jsx",
           "kind": "import-statement",
           "original": "./amp-workspace.jsx"
+        },
+        {
+          "path": "src/omics-references.jsx",
+          "kind": "import-statement",
+          "original": "./omics-references.jsx"
         },
         {
           "path": "src/backup-recovery.jsx",
@@ -49421,7 +49507,7 @@
           "bytesInOutput": 3264
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 65721
+          "bytesInOutput": 66045
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10338
@@ -49482,6 +49568,12 @@
         },
         "src/amp-workspace.mjs": {
           "bytesInOutput": 3193
+        },
+        "src/omics-references.jsx": {
+          "bytesInOutput": 8989
+        },
+        "src/omics-references.mjs": {
+          "bytesInOutput": 2480
         },
         "src/backup-recovery.jsx": {
           "bytesInOutput": 12973
@@ -49553,40 +49645,40 @@
           "bytesInOutput": 1048
         },
         "src/emr-clusters.jsx": {
-          "bytesInOutput": 8056
+          "bytesInOutput": 8057
         },
         "src/emr-clusters.mjs": {
           "bytesInOutput": 2877
         },
         "src/datapipeline.jsx": {
-          "bytesInOutput": 7512
+          "bytesInOutput": 7515
         },
         "src/idle-selection.mjs": {
           "bytesInOutput": 65
         },
         "src/datapipeline.mjs": {
-          "bytesInOutput": 1888
+          "bytesInOutput": 1889
         },
         "src/resource-explorer-search.jsx": {
-          "bytesInOutput": 3615
+          "bytesInOutput": 3616
         },
         "src/resource-explorer-search.mjs": {
           "bytesInOutput": 1357
         },
         "src/mq-brokers.jsx": {
-          "bytesInOutput": 4559
+          "bytesInOutput": 4564
         },
         "src/mq-brokers.mjs": {
-          "bytesInOutput": 998
+          "bytesInOutput": 1000
         },
         "src/cloudsearch-domain.jsx": {
-          "bytesInOutput": 6120
+          "bytesInOutput": 6121
         },
         "src/cloudsearch-domain.mjs": {
-          "bytesInOutput": 1981
+          "bytesInOutput": 1985
         },
         "src/dataexchange-assets.jsx": {
-          "bytesInOutput": 7860
+          "bytesInOutput": 7861
         },
         "src/dataexchange-assets.mjs": {
           "bytesInOutput": 3169
@@ -49595,7 +49687,7 @@
           "bytesInOutput": 3846
         },
         "src/arc-routing.mjs": {
-          "bytesInOutput": 1912
+          "bytesInOutput": 1914
         },
         "src/apprunner-services.jsx": {
           "bytesInOutput": 6636
@@ -50057,7 +50149,7 @@
           "bytesInOutput": 10094
         }
       },
-      "bytes": 4021967
+      "bytes": 4033781
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
