@@ -72,6 +72,8 @@ import {flinkPanel} from './flink-applications.mjs';
 import ComprehendMedicalJobs from './comprehendmedical-jobs.jsx';
 import {medicalPanel} from './comprehendmedical-jobs.mjs';
 import EVSEnvironments from './evs-environments.jsx';
+import M2ApplicationVersions from './m2-versions.jsx';
+import {OPERATIONS as m2VersionOperations} from './m2-versions.mjs';
 import {evsPanel} from './evs-environments.mjs';
 import {LensLibrary,WorkloadReview} from './wellarchitected-review.jsx';
 import AppStreamAppBlockForm from './appstream-app-block.jsx';
@@ -967,6 +969,7 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
    {service.model==='b2bi' && ['StartTransformerJob','GetTransformerJob'].every(op=>service.operations.includes(op)) && <B2BIJobs key={region} region={region} request={request}/>}
    {service.model==='managedblockchain' && fabricOperations.every(op=>service.operations.includes(op)) && <ManagedBlockchainFabric key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='dlm' && <DlmSchedules key={region} region={region} request={request}/>}
+   {service.model==='m2' && m2VersionOperations.every(op=>service.operations.includes(op)) && <M2ApplicationVersions key={region} region={region} request={request}/>}
    {service.model==='autoscaling' && autoScalingGroupOperations.every(op=>service.operations.includes(op)) && <AutoScalingGroups key={region} region={region} request={request}/>}
    {service.model==='glue' && ['StartJobRun','GetJobRun','GetJobRuns'].every(op=>service.operations.includes(op)) && <GlueJobRuns key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='license-manager' && ['UpdateLicenseSpecificationsForResource','ListAssociationsForLicenseConfiguration','ListUsageForLicenseConfiguration','ListLicenseSpecificationsForResource'].every(op=>service.operations.includes(op)) &&

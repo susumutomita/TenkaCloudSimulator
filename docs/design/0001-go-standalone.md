@@ -32,6 +32,8 @@ AWS App Runner のサービスは、チームごとの SQLite に設定と操作
 
 Amazon CloudSearch は、ドメインのテキスト索引フィールド（最大 8 個）とその配備済みコピー、文書（最大 1,024 件）をチームごとの SQLite に保存する。索引設定は IndexDocuments で配備されるまで保留され、文書の追加と検索は配備済みフィールドだけを対象とする。DocService と SearchService は、接続を受け付けた数値ループバックのソケットとリージョン・ドメイン・作成世代・用途を含むローカルパスで返し、削除・再作成されたドメインや別リージョン、用途違いのエンドポイントは拒否する。文書操作は `cloudsearch:document`、検索は `cloudsearch:search` を、ドメインの検索より前に評価する。text 以外のフィールド、構造化検索などの検索構文、XML バッチ、Suggest は 501 または明示エラーとする。[仕様](../aws-cloudsearch.md)
 
+AWS Mainframe Modernization は、アプリケーションと各バージョンのインライン定義（JSON オブジェクト 1 個）をチームごとの SQLite に保存し、UpdateApplication ごとに次のバージョンを保存する。ランタイム環境は、ネイティブ EC2 のサブネットとセキュリティグループを作成トランザクション内で解決し、同じ VPC に属することを確認してから保存する。アプリケーションと環境はリージョンあたり 20 個（公式クォータ）までで、環境名はアカウント内で一意とする。CreateApplication は `iam:PassRole` と、タグ付きなら `m2:TagResource` も評価する。ランタイムエンジンを持たないため、デプロイ、アプリケーションの起動・停止、バッチジョブ、データセット操作は 501 とする。[仕様](../aws-mainframe-modernization.md)
+
 AWS Entity Resolution は、スキーママッピングとルールベースのマッチングワークフローをチームごとの SQLite に保存する。`GenerateMatchId` は送信された 1 件のレコードを、同じワークフローが保持済みのレコードとマッチングキーの完全一致で照合し、グループ化と併合の結果とレコードをワークフローと共に保存する。Glue テーブルと S3 は存在しないため、マッチングジョブ、`GetMatchId`、ID マッピング、ML・プロバイダーのワークフローは 501 または検証エラーで拒否する。[仕様と制限](../aws-entityresolution.md)
 
 AWS Data Exchange は、所有する S3_SNAPSHOT データセットのリビジョンにアセットを保持し、IMPORT_ASSETS_FROM_S3 と EXPORT_ASSETS_TO_S3 のジョブで同一チーム・同一リージョンのローカル S3 とバイトをコピーする。ジョブは StartJob の一つのトランザクションで完了または ERROR になり、失敗時は S3 にもアセットにも何も残さない。確定済みリビジョンは de-finalize（Finalized=false）するまで読み取り専用で、ジョブは公式どおり作成から 90 日で参照できなくなる。AWS の上限（1 ジョブ 100 アセット等）とは別に、1 ジョブ 1〜4 アセット、1 アセット 1 MiB、1 リビジョン 32 アセット・64 ジョブ、リージョンごとにアセットとジョブ記録の合計 32 MiB をシミュレーター固有の上限とする。署名 URL、暗号化指定、他のジョブ種別、商品・購読・データ付与は未対応で HTTP 501 または ValidationException を返す。[仕様と上限](../aws-data-exchange.md)

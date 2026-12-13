@@ -278,6 +278,11 @@ def run_group(fixtures, owner_flags=()):
                 if model == 'managedblockchain':
                     # Generated per run so no literal password sits in the fixture.
                     saved['admin_password'] = 'Aa1' + secrets.token_hex(6)
+                if model == 'm2':
+                    # Runtime environments need a VPC, subnets and a security group in native EC2.
+                    from m2_environments import network
+                    net = network(a)
+                    saved.update(m2_vpc=net['vpc'], m2_subnet_a=net['subnets'][0], m2_subnet_b=net['subnets'][1], m2_group=net['group'])
                 run_steps(a, fixture, fixture['steps'], saved, called)
                 if model == 'application-autoscaling':
                     observe_target_tracking(a, saved['table'], saved['table_id'], saved['metric_namespace'], saved['metric_name'])

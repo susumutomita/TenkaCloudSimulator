@@ -39,7 +39,7 @@ func TestMainframeApplicationLifecycle(t *testing.T) {
 		t.Fatalf("environment filter %v", items)
 	}
 
-	updated := h.rest("m2", "PATCH", "/applications/"+id, map[string]any{"currentApplicationVersion": 1, "description": "second", "definition": map[string]any{"s3Location": "s3://bucket/definition.json"}})
+	updated := h.rest("m2", "PATCH", "/applications/"+id, map[string]any{"currentApplicationVersion": 1, "description": "second", "definition": map[string]any{"content": `{"template-version":"2.0","v":2}`}})
 	expect(t, updated, 200, "")
 	if fmt.Sprint(updated.body["applicationVersion"]) != "2" {
 		t.Fatalf("update %v", updated.body)
@@ -80,7 +80,7 @@ func TestMainframeDefinitionRules(t *testing.T) {
 	expect(t, create(map[string]any{"tag": "e", "content": "not json"}), 400, "ValidationException")
 	expect(t, create(map[string]any{"tag": "f", "content": "null"}), 400, "ValidationException")
 	expect(t, h.rest("m2", "POST", "/applications", map[string]any{"name": "nodef", "engineType": "microfocus", "definition": map[string]any{"content": "{}"}, "kmsKeyId": "alias/x", "environmentId": "env"}), 400, "ValidationException")
-	expect(t, h.rest("m2", "POST", "/applications", map[string]any{"name": "ok-def", "engineType": "microfocus", "definition": map[string]any{"s3Location": "s3://b/k"}}), 200, "")
+	expect(t, h.rest("m2", "POST", "/applications", map[string]any{"name": "ok-def", "engineType": "microfocus", "definition": map[string]any{"s3Location": "s3://b/k"}}), 400, "ValidationException")
 	expect(t, h.rest("m2", "POST", "/applications", map[string]any{"name": "x", "engineType": "other", "definition": map[string]any{"content": "{}"}}), 400, "ValidationException")
 }
 
@@ -96,7 +96,7 @@ func withoutTag(definition map[string]any) map[string]any {
 
 func TestMainframeUnboundOperationsAnswer501(t *testing.T) {
 	h := newHarness(t, mainframeModernization)
-	expect(t, h.rest("m2", "POST", "/environments", map[string]any{"name": "env", "engineType": "bluage", "instanceType": "M2.m5.large"}), 501, "UnknownOperationException")
+	expect(t, h.rest("m2", "POST", "/applications/abc/deployments", map[string]any{"applicationVersion": 1, "environmentId": "env"}), 501, "UnknownOperationException")
 	expect(t, h.rest("m2", "POST", "/applications/abc/start", nil), 501, "UnknownOperationException")
 	expect(t, h.rest("m2", "GET", "/signed-bi-url", nil), 501, "UnknownOperationException")
 }

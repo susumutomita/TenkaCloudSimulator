@@ -1132,6 +1132,11 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 			return nil, err
 		}
 	}
+	if r.Service == "m2" {
+		if err := q.m2PassRole(r); err != nil {
+			return nil, err
+		}
+	}
 	if ecsRevision > 0 {
 		if err := ecsRegistrationPermissions(q.e.cfg.Account, r, q.authorizeAction); err != nil {
 			return nil, err
@@ -1167,6 +1172,10 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 			// The AppFlow API reference states 8 hours for a clientToken, and
 			// appFlowUpdateToken drops AppFlow token rows at that age.
 			lifetime = int64(appFlowTokenLife / time.Second)
+		}
+		if r.Service == "m2" && q.op.Name == "CreateEnvironment" {
+			// The CreateEnvironment clientToken expires after one hour.
+			lifetime = m2EnvironmentTokenLife
 		}
 		err := tx.QueryRow("SELECT fingerprint, arn FROM aws_catalog_idempotency WHERE service=? AND region=? AND operation=? AND token=? AND created>?", r.Service, r.Region, q.op.Name, token, q.now().Unix()-lifetime).Scan(&previous, &arn)
 		if err == nil {
@@ -1292,6 +1301,11 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 			return nil, err
 		}
 	}
+	if r.Service == "m2" {
+		if err := q.m2Created(tx, &r); err != nil {
+			return nil, err
+		}
+	}
 	reserved := false
 	if q.e.ownedPrivateRDS != nil && q.op.Name == "CreateDBInstance" && r.Service == "rds" {
 		// insertRow writes generation 1. Reserve the exact identity in the
@@ -1311,7 +1325,8 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 	if token != "" {
 		// AppFlow forgets a token after 8 hours, so its rows leave at that age;
 		// a row left until 24 hours would collide with the insert below.
-		if _, err := tx.Exec("DELETE FROM aws_catalog_idempotency WHERE created<=? OR service='appflow' AND created<=?", q.now().Unix()-idempotencyLifetime, q.now().Unix()-int64(appFlowTokenLife/time.Second)); err != nil {
+		// AWS Mainframe Modernization CreateEnvironment tokens leave after one hour.
+		if _, err := tx.Exec("DELETE FROM aws_catalog_idempotency WHERE created<=? OR service='appflow' AND created<=? OR service='m2' AND operation='CreateEnvironment' AND created<=?", q.now().Unix()-idempotencyLifetime, q.now().Unix()-int64(appFlowTokenLife/time.Second), q.now().Unix()-m2EnvironmentTokenLife); err != nil {
 			return nil, err
 		}
 		var rows int
@@ -1579,6 +1594,11 @@ func (q *request) update() (map[string]any, error) {
 			if replay {
 				r = current
 				return nil
+			}
+		}
+		if r.Service == "m2" && q.op.Name == "UpdateApplication" {
+			if err := q.m2Versioned(tx, r); err != nil {
+				return err
 			}
 		}
 		q.curDocument(r)
