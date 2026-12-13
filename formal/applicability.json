@@ -1585,7 +1585,7 @@
     },
     {
       "path": "internal/aws/resource_explorer_inventory.go",
-      "sha256": "250248a9d03b44ee26cae28680099655cab3659771fbfca605693a99f93fd0c1",
+      "sha256": "8dfb39145d947aa90cbf4be75a3dc2d5e2fe044df7c0aed2f1e5d8af6307d67d",
       "disposition": "modeled",
       "reason": "#206: Lists the resources of the native stores with ARN, type, Region and tags inside the caller transaction.",
       "models": [
@@ -1604,9 +1604,9 @@
     },
     {
       "path": "internal/aws/resource_explorer_inventory_test.go",
-      "sha256": "48f531887517f15cfb444a9979fc78323b310e6baa52137b37b306719be38415",
+      "sha256": "46bb92126de889079365896ffd316edac37ae8139c2078297493d84cf34a56c1",
       "disposition": "modeled",
-      "reason": "#206: Reads every native source from its real table and refuses corrupt documents.",
+      "reason": "#206: Reads every native source from its real table and refuses corrupt documents and damaged tables.",
       "models": [
         {
           "id": "ResourceExplorerNativeInventory",
