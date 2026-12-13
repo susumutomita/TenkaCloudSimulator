@@ -18,14 +18,14 @@
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "4851b832383357806683e52daac8b31c1235640ea1e34b9b15d4d582f727c8ec",
+      "sha256": "13712adad5dc601117bd6a460a79d26793eea76cdebd390dfcdc48f8011485f9",
       "disposition": "documentation",
       "reason": "Documents the native WorkSpaces directories, images, bundles and WorkSpaces, their limits and the verification (#142).",
       "models": []
     },
     {
       "path": "docs/aws-workspaces.md",
-      "sha256": "ffcd8a565cacb00b7a50cc2763655b5798c381f74622b4511b0b69de6bbfd47a",
+      "sha256": "da1a820e8d2d98442ca0c64212282bf980fb1a2b1e997682d2dd16140fa34dab",
       "disposition": "documentation",
       "reason": "Documents the native WorkSpaces directories, images, bundles and WorkSpaces, their limits and the verification (#142).",
       "models": []
@@ -2082,7 +2082,7 @@
     },
     {
       "path": "internal/aws/catalog/services_edge.go",
-      "sha256": "802646bd4f764ce19af1333efabd003562a2920f5e3b46abdc9a7dc57a0a2b68",
+      "sha256": "d7f512c011a38c653d4eae2fee31662cb41d9bb54fafb5eff8fd100393fd36c0",
       "disposition": "modeled",
       "reason": "The WorkSpaces change touches state or readback governed by the listed models (#142).",
       "models": [
@@ -2180,7 +2180,7 @@
     },
     {
       "path": "internal/aws/catalog/workspaces_native.go",
-      "sha256": "d2f11fd7c1f5c3adaaeda80c35901684f8b1779c6e4a48ec763aa40e38963d07",
+      "sha256": "e465cad8880a04170dfc856bd33e506cbc326dd09624f5382f7822e94e6e15a6",
       "disposition": "modeled",
       "reason": "The WorkSpaces change touches state or readback governed by the listed models (#142).",
       "models": [
@@ -2200,7 +2200,7 @@
     },
     {
       "path": "internal/aws/catalog/workspaces_native_test.go",
-      "sha256": "42e940d89b073fd563b2d88caed4634e014defe2a592c6b280752328b37884c1",
+      "sha256": "e51cff27974a80d098225253dacb2a09b0a00e6997a16f6b8eb8dbe3b3c33870",
       "disposition": "modeled",
       "reason": "The WorkSpaces change touches state or readback governed by the listed models (#142).",
       "models": [
@@ -2505,7 +2505,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/workspaces.json",
-      "sha256": "30358df0e544bc4d7e941c09fe377dc90cedbea9ffbdae820993203f77867ad7",
+      "sha256": "295321c26554cc8eb9983bceeb8d07d4ae06fae0c151e0fd89a574dc8e57182e",
       "disposition": "presentation",
       "reason": "Generated or presentation output for the WorkSpaces console panel and the served reference of the bound operations (#142).",
       "models": []
