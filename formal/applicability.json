@@ -1110,9 +1110,9 @@
     },
     {
       "path": "internal/aws/catalog/appflow_transfer_test.go",
-      "sha256": "7f95f5a82cd0ba19ab832f2403f40c1cd8172db52278f78e03ab8e8237f4f54f",
+      "sha256": "3ac56dc24d5e4d7b4dfd8a31d872f6da522c1e1c6e9cf9fe1b97774fb8a17583",
       "disposition": "modeled",
-      "reason": "Tests the run, token replay, refusals without side effects, authorization, paging, retention, restart, deletion, Region isolation, concurrency and upgrade. Integration: new tests refuse StartFlow for a flow with incrementalPullConfig or metadataCatalogConfig, refuse an UpdateFlow with a new clientToken when the token budget is spent without changing the flow, and replay a CreateFlow clientToken after 7 hours but not after 9.",
+      "reason": "Tests the run, token replay, refusals without side effects, authorization, paging, retention, restart, deletion, Region isolation, concurrency and upgrade. Integration: new tests refuse StartFlow for a flow with incrementalPullConfig or metadataCatalogConfig, refuse an UpdateFlow with a new clientToken when the token budget is spent without changing the flow, and replay a CreateFlow clientToken after 7 hours but not after 9. Review fix: a CreateFlow that reuses a forgotten clientToken under a new flow name after 9 hours creates the flow, and the token then stands for that request.",
       "models": [
         {
           "id": "AppFlowRuns",
@@ -4684,9 +4684,9 @@
     },
     {
       "path": "internal/aws/catalog/semantics.go",
-      "sha256": "3e6353d3920c21e8e1e199530ad939f3dc0555893d78420a90946b34514de7d6",
+      "sha256": "10a96dcb5272f41e2cc5ffeefe9af03b4c44efc9f13c8b24f01e4a3d4108ea75",
       "disposition": "modeled",
-      "reason": "Adds the evs model to the services whose writes begin with the request context and check it before commit, so a canceled request changes nothing; no other service changes. Compute Optimizer (#193): Adds the compute-optimizer model to the two lists that bind a mutation to the request context, so a cancelled update commits nothing; other services' entries are unchanged. The behaviour is checked by ComputeOptimizerEnrollment; the wire, SQLite, file validation, filters and paging are covered by native, fixture, console and SDK tests. UpdateFlow applies a clientToken once inside the update transaction. #201: Implements, tests or generates the Amazon Managed Grafana workspace, permission and version workflow checked by GrafanaWorkspacePermissions (a refused write changes nothing, one role per ID, whole instructions, entry limit, upgrade only, permissions leave with the workspace); the wire, SQLite, IAM, pagination and console are covered by native, fixture, SDK and console tests. Integration: keeps the Elastic VMware Service, Compute Optimizer, AppFlow and Managed Grafana changes side by side, and a CreateFlow clientToken now lasts the 8 hours of appFlowTokenLife, the age at which AppFlow token rows are dropped, instead of the engine-wide 24 hours.",
+      "reason": "Adds the evs model to the services whose writes begin with the request context and check it before commit, so a canceled request changes nothing; no other service changes. Compute Optimizer (#193): Adds the compute-optimizer model to the two lists that bind a mutation to the request context, so a cancelled update commits nothing; other services' entries are unchanged. The behaviour is checked by ComputeOptimizerEnrollment; the wire, SQLite, file validation, filters and paging are covered by native, fixture, console and SDK tests. UpdateFlow applies a clientToken once inside the update transaction. #201: Implements, tests or generates the Amazon Managed Grafana workspace, permission and version workflow checked by GrafanaWorkspacePermissions (a refused write changes nothing, one role per ID, whole instructions, entry limit, upgrade only, permissions leave with the workspace); the wire, SQLite, IAM, pagination and console are covered by native, fixture, SDK and console tests. Integration: keeps the Elastic VMware Service, Compute Optimizer, AppFlow and Managed Grafana changes side by side, and a CreateFlow clientToken now lasts the 8 hours of appFlowTokenLife, the age at which AppFlow token rows are dropped, instead of the engine-wide 24 hours. Review fix: the create path drops AppFlow token rows at 8 hours before it stores a token, as UpdateFlow does, so a forgotten token can be used again between 8 and 24 hours.",
       "models": [
         {
           "id": "ACMCertificates",
