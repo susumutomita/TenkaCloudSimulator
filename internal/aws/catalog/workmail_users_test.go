@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -180,8 +181,9 @@ func TestWorkMailUserInputIsRefusedWithoutSideEffects(t *testing.T) {
 	h, call, org := workMailHarness(t)
 	id := workMailUserID(t, call, org, "alice")
 	before := workMailRows(t, h)
+	refused := rand.Text() // generated per run; never a stored credential
 	for name, input := range map[string]map[string]any{
-		"password":         {"Name": "p", "DisplayName": "P", "Password": "generated-at-run-" + fmt.Sprint(time.Now().UnixNano())},
+		"password":         {"Name": "p", "DisplayName": "P", "Password": refused},
 		"identity center":  {"Name": "i", "DisplayName": "I", "IdentityProviderUserId": "12345678-1234-1234-1234-123456789012"},
 		"system user role": {"Name": "s", "DisplayName": "S", "Role": "SYSTEM_USER"},
 		"resource role":    {"Name": "r", "DisplayName": "R", "Role": "RESOURCE"},

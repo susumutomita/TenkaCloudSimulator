@@ -1177,7 +1177,7 @@
     },
     {
       "path": "internal/aws/catalog/workmail_users_test.go",
-      "sha256": "18c8fe49ece6cd65693d2bf90a00d3f863a10d42cb8aaacd24703769b6ae9ed5",
+      "sha256": "106d4a6fd397074dde4b88873af77b4a08a3bbef5842fdb8fb1a73617a394926",
       "disposition": "modeled",
       "reason": "Tests the user and mailbox operations over HTTP: wire shapes and timestamps, refusals without side effects, authorization, paging and filters, restart, Region isolation, cascade, concurrency, the user quota, organizations an earlier release stored and storage faults. (#100)",
       "models": [
