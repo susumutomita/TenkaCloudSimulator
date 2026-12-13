@@ -90,7 +90,7 @@
     },
     {
       "path": "internal/aws/catalog/mgn_import.go",
-      "sha256": "7b82e5507999ce93392b26d12de7a7b3fd9fa02d98841cdc8c7b9f9680ddbd5f",
+      "sha256": "ef7742adfa4e7798b4bf723c398ea08d44cab418b2d85b5d5ce5be27c3ebde0a",
       "disposition": "modeled",
       "reason": "#235: AWS Transform MGN inventory imports, source servers, configurations and associations, or their registration, wire reference, console or evidence; checked by MGNInventory for live application membership, the per-application quota, archive after disconnect, never launchable servers, unique user-provided IDs and refused rows that write nothing.",
       "models": [
