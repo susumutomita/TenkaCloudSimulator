@@ -1183,7 +1183,7 @@
     },
     {
       "path": "internal/aws/catalog/gamelift_fleets.go",
-      "sha256": "f7d2c97356a103fd08021b61c33b8a534d56bccdb7ee91462dc10154419e759f",
+      "sha256": "bebe871b5d12a0713c54bebfe42c7c98c7cfc2319e56a8861c730d3518e91e27",
       "disposition": "modeled",
       "reason": "#151: Implements Anywhere fleets and computes: quotas, removal of computes with the fleet and Region-scoped reads checked by GameLiftAnywhereHosting.",
       "models": [
@@ -1225,7 +1225,7 @@
     },
     {
       "path": "internal/aws/catalog/gamelift_hosting_test.go",
-      "sha256": "e150e46128379101a2ef17fbe4c2c5333a04f35f429e6aeb35ab9ee590f77805",
+      "sha256": "a3530c5b3c83a16084c2fef870ae451fd2fdbafededde93e8ce4162a11576720",
       "disposition": "modeled",
       "reason": "#151: Tests the authorization, quota, readable-storage, cascade and Region isolation behaviour the model checks.",
       "models": [
