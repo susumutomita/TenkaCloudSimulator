@@ -2645,6 +2645,13 @@
     "UpdateNotebookInstanceLifecycleConfig",
     "UpdateProject"
   ],
+  "sagemaker-a2i-runtime": [
+    "DeleteHumanLoop",
+    "DescribeHumanLoop",
+    "ListHumanLoops",
+    "StartHumanLoop",
+    "StopHumanLoop"
+  ],
   "savingsplans": [
     "CreateSavingsPlan",
     "DeleteQueuedSavingsPlan",

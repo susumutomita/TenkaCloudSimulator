@@ -1134,6 +1134,13 @@
   "title": "Amazon SageMaker"
  },
  {
+  "model": "sagemaker-a2i-runtime",
+  "official": 5,
+  "operations": 5,
+  "protocol": "rest-json",
+  "title": "Amazon Augmented AI Runtime"
+ },
+ {
   "model": "savingsplans",
   "official": 10,
   "operations": 10,

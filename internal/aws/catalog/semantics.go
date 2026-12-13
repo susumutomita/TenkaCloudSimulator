@@ -99,6 +99,15 @@ func (q *request) execute() (map[string]any, error) {
 			return nil, err
 		}
 	}
+	if q.b.spec.Model == "sagemaker" && q.op.Name == "CreateFlowDefinition" {
+		// The service authorization reference lists iam:PassRole for the role
+		// Augmented AI assumes to write human loop output.
+		if role, _ := q.input["RoleArn"].(string); role != "" {
+			if err := q.authorizeAction("iam:PassRole", role); err != nil {
+				return nil, err
+			}
+		}
+	}
 	if q.b.spec.Model == "glue" && (q.op.Name == "CreateJob" || q.op.Name == "UpdateJob") {
 		if err := q.gluePassRole(); err != nil {
 			return nil, err

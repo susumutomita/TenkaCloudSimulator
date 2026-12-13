@@ -10438,3 +10438,48 @@ REQUIRED_SOURCE_SCOPES['ComprehendMedicalJobs'] = {
     'test/e2e/catalog_fixtures/comprehendmedical.json',
     'test/e2e/comprehendmedical_jobs.py',
 }
+BASE_MODELS.add('A2IHumanLoops')
+BASE_INVARIANTS['A2IHumanLoops'] = {
+    'TypeOK',
+    'RefusedFrame',
+    'AuthorizedChange',
+    'IdempotentStart',
+    'StartNeedsFlow',
+    'CompletedHasOutput',
+    'OutputOnlyWhenCompleted',
+    'CompleteFromInProgress',
+    'DeleteNotInProgress',
+    'StopOnlyInProgress',
+    'QuotaRespected',
+    'RegionIsolation',
+}
+REQUIRED_MUTANTS['A2IHumanLoops'] = {
+    'StoreUnknownStatus',
+    'StoreRefusedStart',
+    'SkipStartAuthorization',
+    'RestartOnReplay',
+    'SkipFlowCheck',
+    'CompleteWithoutOutput',
+    'ReuseGenerationOnRestart',
+    'CompleteAnyState',
+    'IgnoreTaskCount',
+    'DeleteInProgress',
+    'StopCompleted',
+    'RestopStopped',
+    'SkipQuota',
+    'DescribeAcrossRegions',
+}
+REQUIRED_SOURCE_SCOPES['A2IHumanLoops'] = {
+    'internal/aws/catalog/a2i_human_loops.go',
+    'internal/aws/catalog/a2i_human_loops_test.go',
+    'internal/aws/catalog/models/sagemaker-a2i-runtime.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/services.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/a2i_output.go',
+    'internal/aws/a2i_output_test.go',
+    'internal/server/a2i_completion.go',
+    'internal/server/a2i_completion_test.go',
+    'test/e2e/catalog_fixtures/sagemaker-a2i-runtime.json',
+    'test/e2e/a2i_human_loops.py',
+}
