@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "base_sha": "842c285ea1636dbb002e9f1f53f8410bd5214eca",
+  "base_sha": "a8ceed8b8cb6fd11d147b6843ee006b1db4d1bd2",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
@@ -11,7 +11,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "5bde194c4ebdf9def09eb42994a413c6baa1bf218aaa59fb8284f3f123db08e1",
+      "sha256": "eb43b867201a8d8c20277a3ef9633c7af2f0208b2772b1f2dc6d0460dc820a70",
       "disposition": "documentation",
       "reason": "#122: Adds one bullet that points to the Amazon Aurora page.",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "87856fc73ff068f49d642d86bb09c755ad8c6c7ea275cc2f7eb0908cb529de08",
+      "sha256": "1738a8292160ce2ed7227c0aadb0e10001213df5f3d77ec513af97fee8238406",
       "disposition": "documentation",
       "reason": "#122: Adds one Japanese paragraph on Amazon Aurora and the RDS Data API SQL subset.",
       "models": []
@@ -87,7 +87,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "4e845aea85d16d018b2cc10cb4f0d5fb294e4a7061a17d466b51c0b2b7dfbad6",
+      "sha256": "9b02787827c39ff56dcd91b95ebf403172ad1ee923e0bd3092689e5cbdd87619",
       "disposition": "formal-infrastructure",
       "reason": "#122: Registers AuroraClusterData with its properties, limits, source_scope and mutants; no other model changes.",
       "models": []
@@ -6857,14 +6857,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "77d72a5c77946aa10713421301b8d59cf5b8c22c4fb13bc419aaf9e36cccf4af",
+      "sha256": "cf9a1cfbbec3b2f3c1fb5ddd175482f7a398c0edf70abe7befcef14b2e4c9a1f",
       "disposition": "formal-infrastructure",
       "reason": "#122: Adds the AuroraClusterData base model, invariants, required mutants and source scope.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "574927c6f8b7c685e4803c8a131611fc9a8e572bcb7b41675a91ff689a365678",
+      "sha256": "3ed72187971c5d02b9ef09283097062ccf99fb6530989af1a7c37ffc828a07b5",
       "disposition": "formal-infrastructure",
       "reason": "#122: Adds AuroraClusterData to the expected set of registry ids.",
       "models": []
