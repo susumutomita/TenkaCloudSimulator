@@ -53,6 +53,11 @@ func localSAMLSetupNativeClient(t *testing.T, roots *x509.CertPool, addresses ..
 
 func localSAMLSetupNativeRequest(t *testing.T, ctx context.Context, transport *http.Client, origin, token, op string, input any, originHeader string) (int, http.Header, []byte) {
 	t.Helper()
+	return localSAMLSetupSignedRequest(t, ctx, transport, origin, token, localSSOService, cognitoidp.TargetPrefix+op, input, originHeader)
+}
+
+func localSAMLSetupSignedRequest(t *testing.T, ctx context.Context, transport *http.Client, origin, token, service, target string, input any, originHeader string) (int, http.Header, []byte) {
+	t.Helper()
 	body, err := json.Marshal(input)
 	if err != nil {
 		t.Fatal(err)
@@ -62,9 +67,9 @@ func localSAMLSetupNativeRequest(t *testing.T, ctx context.Context, transport *h
 		t.Fatal("could not construct local fixture request")
 	}
 	req.Header.Set("Content-Type", cognitoidp.JSONMediaType)
-	req.Header.Set("X-Amz-Target", cognitoidp.TargetPrefix+op)
+	req.Header.Set("X-Amz-Target", target)
 	if token != "" {
-		localSSOBootstrapSign(req, body, token, time.Now())
+		localSSOSign(req, body, token, service, time.Now())
 	}
 	if originHeader != "" {
 		req.Header.Set("Origin", originHeader)
@@ -82,10 +87,25 @@ func localSAMLSetupNativeRequest(t *testing.T, ctx context.Context, transport *h
 }
 
 func TestLocalSAMLSetupNativeProfileRemainsDormantUntilOperatorAttaches(t *testing.T) {
+	testLocalSAMLSetupNativeProfile(t, "Entra", "", false)
+}
+
+func testLocalSAMLSetupNativeProfile(t *testing.T, label, logout string, parameters bool) {
+	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 38*time.Second)
+	defer cancel()
 	dir := localSAMLSetupTestRoot(t)
 	const callback = "https://127.0.0.1:18443/api/auth/callback/cognito"
 	args := localSAMLSetupTestArgs(dir, callback)
+	if label != "Entra" {
+		args = append(args, "--provider-name", label)
+	}
+	if logout != "" {
+		args = append(args, "--logout-url", logout)
+	}
+	if parameters {
+		args = append(args, "--parameter-store")
+	}
 	token := localSSOEntropy()
 	if err := os.WriteFile(args[1], []byte(token), 0600); err != nil {
 		t.Fatal(err)
@@ -129,7 +149,7 @@ func TestLocalSAMLSetupNativeProfileRemainsDormantUntilOperatorAttaches(t *testi
 	select {
 	case notice = <-ready:
 		if err := json.Unmarshal([]byte(notice), &descriptor); err != nil || descriptor.CallbackURL != callback ||
-			descriptor.Provider != "Entra" || descriptor.Scope != "openid email" ||
+			descriptor.Provider != label || descriptor.LogoutURL != logout || descriptor.Scope != "openid email" ||
 			!localSSOPoolID.MatchString(descriptor.UserPoolID) || !localSSOClientID.MatchString(descriptor.ClientID) {
 			t.Fatal("managed launcher did not report exact native setup identifiers")
 		}
@@ -164,6 +184,7 @@ func TestLocalSAMLSetupNativeProfileRemainsDormantUntilOperatorAttaches(t *testi
 		t.Fatal("local setup CA is unavailable")
 	}
 	transport := localSAMLSetupNativeClient(t, roots, descriptor.ManagementURL, descriptor.Issuer, descriptor.EntraMetadataURL)
+	checkLocalSAMLSetupParameters(t, ctx, transport, descriptor, token, parameters)
 	issuer, _ := url.Parse(descriptor.Issuer)
 	hostedRoot := issuer.Scheme + "://" + issuer.Host
 	management, _ := url.Parse(descriptor.ManagementURL)
@@ -243,9 +264,13 @@ func TestLocalSAMLSetupNativeProfileRemainsDormantUntilOperatorAttaches(t *testi
 	if err != nil || len(metadata) == 0 {
 		t.Fatal("actual local IdP metadata unavailable")
 	}
+	details := map[string]string{"MetadataFile": string(metadata)}
+	if logout != "" {
+		details["IDPSignout"] = "true"
+	}
 	native("CreateIdentityProvider", map[string]any{
 		"UserPoolId": descriptor.UserPoolID, "ProviderName": descriptor.Provider, "ProviderType": "SAML",
-		"AttributeMapping": descriptor.AttributeMapping, "ProviderDetails": map[string]string{"MetadataFile": string(metadata)},
+		"AttributeMapping": descriptor.AttributeMapping, "ProviderDetails": details,
 	}, nil)
 	var providerSaved struct {
 		IdentityProvider struct {
@@ -262,12 +287,16 @@ func TestLocalSAMLSetupNativeProfileRemainsDormantUntilOperatorAttaches(t *testi
 	clientReply("DescribeUserPoolClient", read, stored)
 	attached := stored
 	attached.Providers = []string{descriptor.Provider}
-	clientReply("UpdateUserPoolClient", map[string]any{
+	update := map[string]any{
 		"UserPoolId": descriptor.UserPoolID, "ClientId": descriptor.ClientID, "ClientName": stored.Name,
 		"AllowedOAuthFlowsUserPoolClient": stored.OAuth, "AllowedOAuthFlows": stored.Flows,
 		"AllowedOAuthScopes": stored.Scopes, "CallbackURLs": stored.Callbacks,
 		"SupportedIdentityProviders": attached.Providers,
-	}, attached)
+	}
+	if logout != "" {
+		update["LogoutURLs"] = stored.LogoutURLs
+	}
+	clientReply("UpdateUserPoolClient", update, attached)
 	clientReply("DescribeUserPoolClient", read, attached)
 	begin(false)
 	stop()
