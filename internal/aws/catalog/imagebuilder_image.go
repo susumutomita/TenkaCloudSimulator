@@ -270,9 +270,8 @@ func ibStartPipeline(q *request) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if p.Document["status"] == "DISABLED" {
-		return nil, ibRefuse("InvalidRequestException", "The image pipeline is disabled.")
-	}
+	// A manual start does not depend on whether the pipeline is enabled for
+	// automatic executions. The local simulator does not run a scheduler.
 	recipe := dataText(p.Document["imageRecipeArn"])
 	target, err := q.ibImageTarget(recipe)
 	if err != nil {

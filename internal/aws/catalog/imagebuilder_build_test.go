@@ -728,7 +728,7 @@ func TestImageBuilderDisabledPipelineAndSchemaVersionForms(t *testing.T) {
 	_, recipe, infra := ibFixture(t, h)
 	pl := h.ib("CreateImagePipeline", map[string]any{"name": "off", "imageRecipeArn": recipe, "infrastructureConfigurationArn": infra, "clientToken": "p", "status": "DISABLED"})
 	expect(t, pl, 200, "")
-	expect(t, h.ib("StartImagePipelineExecution", map[string]any{"imagePipelineArn": str(pl.body["imagePipelineArn"]), "clientToken": "s"}), 400, "InvalidRequestException")
+	expect(t, h.ib("StartImagePipelineExecution", map[string]any{"imagePipelineArn": str(pl.body["imagePipelineArn"]), "clientToken": "s"}), 200, "")
 	for i, form := range []string{`"1.0"`, `"1"`, "1", "1.0"} {
 		doc := strings.Replace(ibDoc, "schemaVersion: 1.0", "schemaVersion: "+form, 1)
 		expect(t, h.ib("CreateComponent", map[string]any{"name": fmt.Sprint("form", i), "semanticVersion": "1.0.0", "platform": "Linux", "data": doc, "clientToken": fmt.Sprint("f", i)}), 200, "")
@@ -1049,8 +1049,23 @@ func TestImageBuilderUpdatesReplaceTheConfiguration(t *testing.T) {
 	if tags := after["tags"].(map[string]any); tags["team"] != "red" {
 		t.Fatalf("tags must stay: %v", after)
 	}
-	// The disabled pipeline refuses to start; the image built before keeps its recipe.
-	expect(t, h.ib("StartImagePipelineExecution", map[string]any{"imagePipelineArn": pipeline, "clientToken": "s2"}), 400, "InvalidRequestException")
+	// A retry returns the pre-update image; a fresh manual start uses the
+	// updated configuration even when automatic executions are disabled.
+	replay := h.ib("StartImagePipelineExecution", map[string]any{"imagePipelineArn": pipeline, "clientToken": "s1"})
+	expect(t, replay, 200, "")
+	if replay.body["imageBuildVersionArn"] != started.body["imageBuildVersionArn"] {
+		t.Fatalf("start retry must return the original image: %s vs %s", replay.raw, started.raw)
+	}
+	next := h.ib("StartImagePipelineExecution", map[string]any{"imagePipelineArn": pipeline, "clientToken": "s2"})
+	expect(t, next, 200, "")
+	if next.body["imageBuildVersionArn"] == started.body["imageBuildVersionArn"] {
+		t.Fatalf("a new manual start must allocate a different build: %s", next.raw)
+	}
+	newImage := h.ib("GetImage", map[string]any{"imageBuildVersionArn": str(next.body["imageBuildVersionArn"])})
+	expect(t, newImage, 200, "")
+	if got := newImage.body["image"].(map[string]any)["imageRecipe"].(map[string]any)["arn"]; got != recipe2 {
+		t.Fatalf("manual start after update must use the replacement recipe, got %v", got)
+	}
 	img := h.ib("GetImage", map[string]any{"imageBuildVersionArn": str(started.body["imageBuildVersionArn"])})
 	expect(t, img, 200, "")
 	if got := img.body["image"].(map[string]any)["imageRecipe"].(map[string]any)["arn"]; got != recipe {

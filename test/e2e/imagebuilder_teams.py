@@ -101,7 +101,8 @@ def main():
             _, recipe, infra, pipeline = chain_red
 
             # Each team starts its own build; red also cancels it, blue lets it finish.
-            red_image = sdk_red.start_image_pipeline_execution(imagePipelineArn=pipeline)['imageBuildVersionArn']
+            red_start = dict(imagePipelineArn=pipeline, clientToken='red-first-start')
+            red_image = sdk_red.start_image_pipeline_execution(**red_start)['imageBuildVersionArn']
             blue_image = sdk_blue.start_image_pipeline_execution(imagePipelineArn=pipeline)['imageBuildVersionArn']
             assert red_image == blue_image and red_image.endswith('image/shared-recipe/1.0.0/1')
             sdk_red.cancel_image_creation(imageBuildVersionArn=red_image, clientToken='red-cancel')
@@ -126,7 +127,11 @@ def main():
                 imagePipelineArn=pipeline, imageRecipeArn=recipe + '9', infrastructureConfigurationArn=infra), 400)
             red_pipeline = sdk_red.get_image_pipeline(imagePipelineArn=pipeline)['imagePipeline']
             assert red_pipeline['status'] == 'DISABLED' and red_pipeline['description'] == 'paused by red' and red_pipeline['dateUpdated']
-            refused('InvalidRequestException', lambda: sdk_red.start_image_pipeline_execution(imagePipelineArn=pipeline), 400)
+            assert sdk_red.start_image_pipeline_execution(**red_start)['imageBuildVersionArn'] == red_image
+            assert builds(sdk_red, recipe) == [red_image], 'a repeat token must not allocate a build'
+            paused_image = sdk_red.start_image_pipeline_execution(
+                imagePipelineArn=pipeline, clientToken='red-disabled-manual-start')['imageBuildVersionArn']
+            assert paused_image != red_image and paused_image.endswith('/2')
             sdk_red.update_infrastructure_configuration(infrastructureConfigurationArn=infra, instanceProfileName='red-profile', description='red')
             red_infra = sdk_red.get_infrastructure_configuration(infrastructureConfigurationArn=infra)['infrastructureConfiguration']
             assert red_infra['instanceProfileName'] == 'red-profile' and red_infra['description'] == 'red'
@@ -155,7 +160,7 @@ def main():
             disconnect_during_create(red, sdk_red, recipe, infra, 'red-dropped')
             retried = sdk_red.create_image(imageRecipeArn=recipe, infrastructureConfigurationArn=infra, clientToken='red-dropped')['imageBuildVersionArn']
             assert builds(sdk_red, recipe) == sorted(set(before) | {retried}), (before, retried)
-            assert retried.endswith('/2') and len(builds(sdk_red, recipe)) == len(before) + 1 and builds(sdk_blue, recipe) == [blue_image]
+            assert retried.endswith('/3') and len(builds(sdk_red, recipe)) == len(before) + 1 and builds(sdk_blue, recipe) == [blue_image]
 
             # Both processes restart on their own databases and keep their own states.
             red.stop()
@@ -169,7 +174,10 @@ def main():
             refused('InvalidRequestException', lambda: sdk_blue.cancel_image_creation(imageBuildVersionArn=blue_image, clientToken='late'), 400)
             assert status(sdk_blue, blue_image) == 'AVAILABLE'
             assert sdk_red.get_image_pipeline(imagePipelineArn=pipeline)['imagePipeline']['status'] == 'DISABLED'
-            assert len(builds(sdk_red, recipe)) == 2 and builds(sdk_blue, recipe) == [blue_image]
+            assert sdk_red.get_infrastructure_configuration(infrastructureConfigurationArn=infra)['infrastructureConfiguration']['instanceProfileName'] == 'red-profile'
+            assert sdk_blue.get_infrastructure_configuration(infrastructureConfigurationArn=infra)['infrastructureConfiguration']['instanceProfileName'] == 'demo-profile'
+            assert sorted(builds(sdk_red, recipe)) == sorted([red_image, paused_image, retried])
+            assert builds(sdk_blue, recipe) == [blue_image]
 
             # The embedded API reference of blue reads the same stored image through Scalar "Send".
             image = sdk_blue.get_image(imageBuildVersionArn=blue_image)['image']
