@@ -477,7 +477,7 @@ var workMail = &Service{
 	},
 	Bounds: []string{
 		"Organizations, users, mailbox metadata, impersonation roles, mobile device access rules, access control rules and availability configurations are stored records: no mail is received, stored, sent or delivered, no SMTP, IMAP, EWS or ActiveSync endpoint exists, and rules are stored without being evaluated. Groups, resources, aliases, mailbox permissions and exports, delegates, mail domains, retention policies, passwords and personal access tokens, identity provider and Identity Center configuration, the effect and test operations and every other official operation return UnknownOperationException with HTTP 501.",
-		"A new organization is Active at once, with CompletedDate set to its creation time, and reports DefaultMailDomain <alias in lower case>.awsapps.com, the documented form of the free test domain; the time AWS takes to reach Active is not documented, and no other mail domain can be added. It reports no DirectoryId, DirectoryType or MigrationAdmin: the simulator's user table is the only directory. An organization stored by an earlier release stays in state Creating, as stored, and its users cannot be managed (OrganizationStateException). CreateOrganization refuses DirectoryId, Domains and KmsKeyArn, which name a directory, mail domains or a key that would have to exist; Alias is the unique organization name; EnableInteroperability is stored as InteroperabilityEnabled. DeleteOrganization returns state Deleted, accepts but ignores DeleteDirectory, ForceDelete and DeleteIdentityCenterApplication, and deletes everything the organization owns, a cascade the official operation does not document. At most 5 organizations per Region exist as a simulator limit.",
+		"A new organization is Active at once, with CompletedDate set to its creation time, and reports DefaultMailDomain <alias in lower case>.awsapps.com, the documented form of the free test domain; the time AWS takes to reach Active is not documented, and no other mail domain can be added. It reports no DirectoryId, DirectoryType or MigrationAdmin: the simulator's user table is the only directory. An organization stored by an earlier release stays in state Creating, as stored, and its users cannot be managed (OrganizationStateException). CreateOrganization refuses DirectoryId, Domains and KmsKeyArn, which name a directory, mail domains or a key that would have to exist; Alias is the unique organization name and must be runs of letters and digits joined by single hyphens, not starting with d- (the model's OrganizationName pattern, checked by hand because its lookahead does not compile in Go; the pattern has no end anchor, and the simulator requires the whole alias to match, which was not verified against AWS); EnableInteroperability is stored as InteroperabilityEnabled. DeleteOrganization returns state Deleted, accepts but ignores DeleteDirectory, ForceDelete and DeleteIdentityCenterApplication, and deletes everything the organization owns, a cascade the official operation does not document. At most 5 organizations per Region exist as a simulator limit.",
 		"Impersonation roles, mobile device access rules, access control rules and availability configurations are scoped to an organization; 30 roles, 10 mobile device access rules, 10 access control rules and 10 availability configurations per organization are simulator limits. Mobile device access rule names are unique per organization; PutAccessControlRule replaces a rule of the same name as documented. The user IDs, impersonation role IDs, Lambda ARN and domain name that rules and configurations mention are stored without being resolved.",
 		"Availability configurations accept only a LambdaProvider: the EwsProvider carries an Exchange user name and password and is refused, so no password is stored. They report ProviderType LAMBDA. The organization, role, rule and configuration ID forms (m-, 20 character IDs) are inferred, and the child ARNs used for IAM evaluation are not defined by AWS.",
 		"Tags apply to organizations only, by ARN (arn:aws:workmail:region:account:organization/id); the ARNs of the stored child records are refused.",
@@ -494,6 +494,12 @@ func workMailOrganization(input map[string]any) error {
 		if _, ok := input[member]; ok {
 			return Failure("InvalidParameterException", member+" is not supported: no directory, mail domain or key exists in the simulator.")
 		}
+	}
+	// The model's OrganizationName pattern has a lookahead that RE2 cannot
+	// compile, so the alias is checked here: runs of letters and digits joined
+	// by single hyphens, not starting with "d-".
+	if alias, ok := input["Alias"].(string); ok && (!workMailAliasPattern.MatchString(alias) || strings.HasPrefix(alias, "d-")) {
+		return Failure("InvalidParameterException", "Alias must be letters and digits joined by single hyphens and must not start with d-.")
 	}
 	return nil
 }
@@ -512,6 +518,7 @@ func workMailAvailability(input map[string]any) error {
 }
 
 var (
+	workMailAliasPattern        = regexp.MustCompile(`^[0-9A-Za-z]+(-[0-9A-Za-z]+)*$`)
 	workMailOrganizationPattern = regexp.MustCompile(`^arn:[a-z-]+:workmail:[a-z0-9-]*:[0-9]{12}:organization/[^/]+$`)
 	workMailActions             = []string{"ActiveSync", "AutoDiscover", "EWS", "IMAP", "SMTP", "WindowsOutlook", "WebMail"}
 )

@@ -18,14 +18,14 @@
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "ddbfad98d459303be495838438efad192cf1413a42015fe947f3d1c948079483",
+      "sha256": "1d155f18fadd9ecc2934497a3507b1339ab134cfb82664bfe18859bc1e5c0994",
       "disposition": "documentation",
       "reason": "Regenerated service table: the nine user and mailbox operations are bound and the WorkMail Bounds changed (#100).",
       "models": []
     },
     {
       "path": "docs/aws-workmail.md",
-      "sha256": "d572629bf343638bcd1712614c47e5b9ac9d57485199b85e1abfb915c2bd7c02",
+      "sha256": "4900c5516c22c84ff54cc5a87a8eab27698b885dbfe260f1fa156c4b3bbe24b3",
       "disposition": "documentation",
       "reason": "New page: WorkMail organizations, users and mailbox metadata, their errors, authorization, limits, end-of-support dates and checks (#100).",
       "models": []
@@ -1160,7 +1160,7 @@
     },
     {
       "path": "internal/aws/catalog/services_business.go",
-      "sha256": "52fafd56f9874415522feba5ba42955d57f558d2e58a7910e39d3d0113d9cfd6",
+      "sha256": "1d9c8fbf2ab413739a02d563b68d74b7ba664c6f02ba9f24dca3d1a525716b1b",
       "disposition": "modeled",
       "reason": "Binds the user and mailbox operations to the native handler, makes a new organization Active with its test mail domain, deletes users with their organization, and states the behaviour in Bounds. (#100)",
       "models": [
@@ -1234,7 +1234,7 @@
     },
     {
       "path": "internal/aws/catalog/services_business_test.go",
-      "sha256": "186d590517db066b7b5aec17508ef07dc9366b489fdcbe7e90fca9b6c038a335",
+      "sha256": "be107842fdae5975387e0deabd6fc4dbf7f3f1727c0fbf4f1637897006fb2502",
       "disposition": "modeled",
       "reason": "The existing WorkMail lifecycle test expects an Active organization with its test mail domain and no longer expects 501 from CreateUser and RegisterToWorkMail. (#100)",
       "models": [
@@ -1596,7 +1596,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/workmail.json",
-      "sha256": "200b952409d99897c3a0f40accd2b64e7f0bd045e327ecdd6573e2dbd7b94004",
+      "sha256": "df9ad2c42933f8a6bb036483ca41d3f59a7ab8fe1d54d9251826f7d185dedc2f",
       "disposition": "presentation",
       "reason": "Regenerated WorkMail reference with the nine user and mailbox operations (#100).",
       "models": []
