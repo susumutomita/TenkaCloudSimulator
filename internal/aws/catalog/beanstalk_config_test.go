@@ -651,3 +651,22 @@ func TestBeanstalkEmptyConfigurationListsStartNoDeployment(t *testing.T) {
 		t.Fatalf("an empty configuration list started a deployment: %v", got)
 	}
 }
+
+// Refusals the generic decoder or the handler answers before anything is stored.
+func TestBeanstalkConfigurationEdgeRefusals(t *testing.T) {
+	h := newHarness(t, elasticBeanstalk)
+	beanstalkFixture(h)
+	var many []string
+	for i := 1; i <= 51; i++ {
+		many = append(many, fmt.Sprintf("Tags.member.%d.Key", i), fmt.Sprintf("k%d", i), fmt.Sprintf("Tags.member.%d.Value", i), "v")
+	}
+	expectFault(t, h.beanstalk("CreateConfigurationTemplate", templatePairs("t", many...)...), 400, "InvalidParameterValue")
+	expectFault(t, h.beanstalk("DescribeConfigurationOptions", "SolutionStackName", ""), 400, "InvalidParameterValue")
+	expectFault(t, h.beanstalk("DescribeConfigurationOptions", "SolutionStackName", strings.Repeat("s", 201)), 400, "InvalidParameterValue")
+	h.beanstalk("DescribeConfigurationOptions", "SolutionStackName", strings.Repeat("s", 200)).result(t, "DescribeConfigurationOptions")
+	h.beanstalk("CreateConfigurationTemplate", templatePairs("t")...).result(t, "CreateConfigurationTemplate")
+	expectFault(t, h.beanstalk("UpdateConfigurationTemplate", join([]string{"ApplicationName", "shop", "TemplateName", "t"}, option("OptionsToRemove", 1, "aws:autoscaling:asg", "MinSize", "1"))...), 400, "InvalidParameterValue")
+	if n := h.rows("SELECT count(*) FROM aws_catalog_resources WHERE kind='configurationTemplate'"); n != 1 {
+		t.Fatalf("templates %d", n)
+	}
+}

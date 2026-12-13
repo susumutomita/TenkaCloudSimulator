@@ -90,12 +90,9 @@ func beanstalkSpecs(input map[string]any, member string, withValue bool) ([]bean
 		if namespace == "" || name == "" {
 			return nil, invalid("Each element of %s needs Namespace and OptionName.", member)
 		}
+		// OptionsToRemove elements have no Value member: the official shape refuses one.
 		value, hasValue := fields["Value"].(string)
-		if !withValue {
-			if hasValue {
-				return nil, invalid("%s takes no Value.", member)
-			}
-		} else if !hasValue {
+		if withValue && !hasValue {
 			return nil, invalid("Option %s:%s needs a Value in the simulator.", namespace, name)
 		}
 		if namespace == beanstalkPropertyNS {
