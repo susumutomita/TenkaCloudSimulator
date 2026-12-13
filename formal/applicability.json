@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "base_sha": "186c4965aab374d79679e168e1f3f5fcd0012ee3",
+  "base_sha": "2abf609ffe33c31cce73c9b9ab632376c306b2c6",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
@@ -464,14 +464,14 @@
     },
     {
       "path": "docs/aws-audit-manager.md",
-      "sha256": "7da9f32e6b0a99b7846cce8ccec114387d4b49f99992d57d8b978478fba942d7",
+      "sha256": "a0880cb21d15cd71a53f1c168870fb91ffa17653b5f27f054866fb2ba1155b7b",
       "disposition": "documentation",
       "reason": "New page: operations, rules with their sources, authorization, the report format, dependencies and limits. Integration: says that ListTagsForResource also answers for a framework ARN, that the report selection of an inactive assessment can still be changed, and that auditmanager:TagResource on a tagged create is a simulator choice because the service authorization reference names no dependent action.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "9679812cdd62c29f2ec5f28ee339680dd18d10102a193efefbaa239eb7143fa6",
+      "sha256": "978736d2a53429578821da1f3b57b414a182731f8ae884ba799048a53a54daba",
       "disposition": "documentation",
       "reason": "Regenerated service table: the Amazon Macie row lists the new operations and bounds. Regenerated service table: CodePipeline operations and Bounds. #138: Regenerated service table for the new CodeDeploy operations and bounds. #249: regenerated service table with the new VPC Lattice operations and Bounds. Generated service table row for the new Audit Manager operations and Bounds. #125: Regenerated service table for the edited Amazon ElastiCache bounds and operations. Regenerated service table: the Amazon Fraud Detector row lists the newly bound operations and the rewritten bounds. Regenerated service table: the AWS CloudTrail row lists ten operations and the new bounds. Regenerated service table with the new AWS Service Catalog operations and bounds. Regenerated service table: the Security Hub row lists 27 bound operations and the new bounds. #95: regenerated service table with the new operations and Bounds of AWS End User Messaging SMS. #148: Regenerated service table for the AWS AppSync bounds and operations. Regenerated service table: the AWS Transfer Family row lists the twelve new operations and the rewritten bounds. Amazon Keyspaces (#126): Regenerated service table: the Keyspaces row lists UntagResource and the rewritten bounds. Generated service table: the Athena row lists the five query operations and the rewritten Bounds. #136: Regenerated service table for the new CodeBuild operations and bounds. Regenerated service table with the DevOps Guru row and Bounds. Regenerated service table for the new MemoryDB bound operations and Bounds. Regenerated service table from the Amazon EFS specification and Bounds. Integration: regenerated after the merges and after the bounds of Audit Manager, CloudTrail, CodeDeploy, CodePipeline, DataSync, Fraud Detector, Service Catalog, AppSync, CodeBuild, EFS, Keyspaces, MemoryDB and Security Hub were edited.",
       "models": []
@@ -1857,7 +1857,7 @@
     },
     {
       "path": "internal/aws/catalog/auditmanager_iam_test.go",
-      "sha256": "806fdddf1f07cf441fef07c7f88f934fbd1e718fd3824291ce67bb8728575570",
+      "sha256": "d0af25fa2556bdd1a0d457eee0c412943c548a02ef9b2106da60d9e01cfe8c52",
       "disposition": "modeled",
       "reason": "Go test of the native Audit Manager workflow: wire shapes, refusals, quotas, IAM, restart, Regions, concurrency and storage faults. Integration: the comment on the tagged creates says that TagResource is a simulator choice; no assertion changes.",
       "models": [
@@ -10096,7 +10096,7 @@
     },
     {
       "path": "internal/aws/catalog/services_security2.go",
-      "sha256": "3328f10c9f0fe6154fd4d26c69a6de9a0cecb97443e4baf67b0fe29ebb91ea22",
+      "sha256": "25da5bd6c0f6a79ed03520d8bba8834bc28b79e6dee74a07c9ad36400f23ac8e",
       "disposition": "modeled",
       "reason": "Binds the Macie classification job, bucket, finding and test operations, compiles custom data identifier expressions and states the bounds. The bound models list this shared file in their scope; the transitions of the models of other services are unchanged. Binds the 24 new Audit Manager operations, the documented control quota and IAM resources, and rewrites the Bounds. The other bound models share this file and the behavior they model is unchanged. Integration: the Macie and Audit Manager changes are applied side by side to the file as main has it, with the GuardDuty, Firewall Manager and Payment Cryptography changes main made after the pull requests were cut, and the Audit Manager bounds say that auditmanager:TagResource on a tagged create is a simulator choice and that the report selection of an inactive assessment can still be changed.",
       "models": [
@@ -10605,7 +10605,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/auditmanager.json",
-      "sha256": "55b0c9a45d59fe4ddcf3be946e701fcc5ee854f62698bee7eb42990d0552305d",
+      "sha256": "e9b59fa85781703c332a424949c2573a9b26b376b9bb6d293b67064abd645a39",
       "disposition": "presentation",
       "reason": "Generated API reference for the bound Audit Manager operations. Integration: regenerated for the edited Audit Manager bounds.",
       "models": []
