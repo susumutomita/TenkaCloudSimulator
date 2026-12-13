@@ -923,3 +923,68 @@ func TestManagedBlockchainReferenceNamesTheServiceForUnsignedRequests(t *testing
 		}
 	}
 }
+
+func TestManagedBlockchainProposalAndMemberTokensReplay(t *testing.T) {
+	h := newMB(t)
+	n, m := h.network("net", "STARTER")
+	in := map[string]any{"ClientRequestToken": "same", "MemberId": m, "Actions": mbInvite(mbAccount)}
+	first := h.call("POST", "/networks/"+n+"/proposals", in)
+	expect(t, first, 200, "")
+	again := h.call("POST", "/networks/"+n+"/proposals", in)
+	expect(t, again, 200, "")
+	if again.body["ProposalId"] != first.body["ProposalId"] || h.count("aws_mb_proposals") != 1 {
+		t.Fatal("a replayed CreateProposal created another proposal")
+	}
+	in2 := map[string]any{"ClientRequestToken": "same", "MemberId": m, "Actions": mbInvite("111111111111")}
+	expect(t, h.call("POST", "/networks/"+n+"/proposals", in2), 400, "InvalidRequestException")
+	expect(t, h.vote(n, str(first.body["ProposalId"]), m, "YES"), 200, "")
+	inv := str(h.invitations()[0].(map[string]any)["InvitationId"])
+	member := mbMemberInput(inv, "org2")
+	logs := map[string]any{"Fabric": map[string]any{"CaLogs": map[string]any{"Cloudwatch": map[string]any{"Enabled": true}}}}
+	member["MemberConfiguration"].(map[string]any)["Description"] = "second"
+	member["MemberConfiguration"].(map[string]any)["LogPublishingConfiguration"] = logs
+	created := h.call("POST", "/networks/"+n+"/members", member)
+	expect(t, created, 200, "")
+	m2 := str(created.body["MemberId"])
+	replayed := h.call("POST", "/networks/"+n+"/members", member)
+	expect(t, replayed, 200, "")
+	if replayed.body["MemberId"] != m2 || h.count("aws_mb_members") != 2 {
+		t.Fatal("a replayed CreateMember created another member")
+	}
+	got := h.call("GET", "/networks/"+n+"/members/"+m2, nil).body["Member"].(map[string]any)
+	if got["Description"] != "second" || mbEncode(got["LogPublishingConfiguration"]) != mbEncode(logs) {
+		t.Fatalf("member %v", got)
+	}
+	// A replay of a create whose result is gone is a conflict, not a new resource.
+	expect(t, h.call("DELETE", "/networks/"+n+"/members/"+m2, nil), 200, "")
+	expect(t, h.call("POST", "/networks/"+n+"/members", member), 409, "ResourceAlreadyExistsException")
+	inject(t, h.db, "DELETE FROM aws_mb_proposals")
+	// CreateProposal models no ResourceAlreadyExistsException.
+	expect(t, h.call("POST", "/networks/"+n+"/proposals", in), 400, "InvalidRequestException")
+	if h.count("aws_mb_proposals") != 0 || h.count("aws_mb_members") != 1 {
+		t.Fatal("a replay recreated a deleted resource")
+	}
+}
+
+// A stored policy outside the model's ranges is not evaluated.
+func TestManagedBlockchainOutOfRangeStoredPoliciesAreNotEvaluated(t *testing.T) {
+	for _, voting := range []string{
+		`{"ApprovalThresholdPolicy":{"ThresholdPercentage":101,"ProposalDurationInHours":24,"ThresholdComparator":"GREATER_THAN"}}`,
+		`{"ApprovalThresholdPolicy":{"ThresholdPercentage":50,"ProposalDurationInHours":169,"ThresholdComparator":"GREATER_THAN"}}`,
+		`{"ApprovalThresholdPolicy":{"ThresholdPercentage":50,"ProposalDurationInHours":0,"ThresholdComparator":"GREATER_THAN"}}`,
+		`{"ApprovalThresholdPolicy":{"ThresholdPercentage":-1,"ProposalDurationInHours":24,"ThresholdComparator":"GREATER_THAN"}}`,
+		`{"ApprovalThresholdPolicy":{"ThresholdPercentage":50,"ProposalDurationInHours":24,"ThresholdComparator":"LESS_THAN"}}`,
+		`{"ApprovalThresholdPolicy":{"ThresholdPercentage":50.5,"ProposalDurationInHours":24,"ThresholdComparator":"GREATER_THAN"}}`,
+	} {
+		if mbPolicyOf(voting).ok {
+			t.Fatalf("accepted %s", voting)
+		}
+	}
+	if !mbPolicyOf(`{"ApprovalThresholdPolicy":{"ThresholdPercentage":100,"ProposalDurationInHours":168,"ThresholdComparator":"GREATER_THAN_OR_EQUAL_TO"}}`).ok {
+		t.Fatal("refused the range maximum")
+	}
+	h := newMB(t)
+	n, m := h.network("net", "STARTER")
+	inject(t, h.db, `UPDATE aws_mb_networks SET voting='{"ApprovalThresholdPolicy":{"ThresholdPercentage":101,"ProposalDurationInHours":24,"ThresholdComparator":"GREATER_THAN"}}'`)
+	expect(t, h.propose(n, m, mbInvite(mbAccount)), 400, "InvalidRequestException")
+}

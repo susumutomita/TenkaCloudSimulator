@@ -1275,7 +1275,7 @@
     },
     {
       "path": "internal/aws/catalog/managedblockchain_proposal_test.go",
-      "sha256": "8bf8e07ce6b126554b175fb301d484e5f14bfa5888a48c4936ac4b38bce8ec81",
+      "sha256": "2994d887788ab272b06d0a5e0763b386ee64a2010d9212cf0f4ff7570cb1656c",
       "disposition": "modeled",
       "reason": "#85: Implements, tests, presents or models the Managed Blockchain members, proposals, votes and invitations checked by ManagedBlockchainProposals and the network and node rules checked by ManagedBlockchainFabric; the wire, SQLite, tags, pagination, authorization and console are covered by native, fixture, e2e and console tests.",
       "models": [
