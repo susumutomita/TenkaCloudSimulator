@@ -70,6 +70,8 @@ import SageMakerStudio from './sagemaker-studio.jsx';
 import FlinkApplications from './flink-applications.jsx';
 import {flinkPanel} from './flink-applications.mjs';
 import ComprehendMedicalJobs from './comprehendmedical-jobs.jsx';
+import AgentCoreRuntimes from './agentcore-runtimes.jsx';
+import {agentCorePanel} from './agentcore-runtimes.mjs';
 import {medicalPanel} from './comprehendmedical-jobs.mjs';
 import EVSEnvironments from './evs-environments.jsx';
 import {evsPanel} from './evs-environments.mjs';
@@ -988,6 +990,7 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
    {service.model==='globalaccelerator' && gaOperations.every(op=>service.operations.includes(op)) && <GlobalAcceleratorListeners key="globalaccelerator" request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='fms' && ['GetAdminAccount','ListPolicies','PutPolicy','ListComplianceStatus','GetComplianceDetail'].every(op=>service.operations.includes(op)) && <FirewallManager key={region} region={region} account={service.account} request={request} onSaving={onSaving}/>}
    {service.model==='events' && service.operations.includes('PutEvents') && <EventDeliveries key={region} region={region} request={request}/>}
+   {agentCorePanel(service) && <AgentCoreRuntimes key={region} region={region} request={request} t={t} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='guardduty' && ['ListDetectors','ListFindings','GetFindings','CreateSampleFindings','ArchiveFindings','UnarchiveFindings','ListMembers','CreateMembers','DeleteMembers'].every(op=>service.operations.includes(op)) && <GuardDutyFindings key={region} region={region} request={request}/>}
    {service.model==='amp' && ['ListWorkspaces','CreateAlertManagerDefinition','DescribeAlertManagerDefinition','PutAlertManagerDefinition','DeleteAlertManagerDefinition'].every(op=>service.operations.includes(op)) && <ManagedPrometheus key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='backup' && ['ListBackupVaults','ListRecoveryPointsByBackupVault','StartBackupJob','StartRestoreJob','DescribeRestoreJob','DeleteRecoveryPoint','ListBackupJobs','ListRestoreJobs'].every(op=>service.operations.includes(op)) &&

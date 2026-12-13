@@ -432,15 +432,26 @@
     "UpdateGuardrail"
   ],
   "bedrock-agentcore-control": [
+    "CreateAgentRuntime",
+    "CreateAgentRuntimeEndpoint",
     "CreateWorkloadIdentity",
+    "DeleteAgentRuntime",
+    "DeleteAgentRuntimeEndpoint",
     "DeleteWorkloadIdentity",
+    "GetAgentRuntime",
+    "GetAgentRuntimeEndpoint",
     "GetTokenVault",
     "GetWorkloadIdentity",
+    "ListAgentRuntimeEndpoints",
+    "ListAgentRuntimeVersions",
+    "ListAgentRuntimes",
     "ListTagsForResource",
     "ListWorkloadIdentities",
     "SetTokenVaultCMK",
     "TagResource",
     "UntagResource",
+    "UpdateAgentRuntime",
+    "UpdateAgentRuntimeEndpoint",
     "UpdateWorkloadIdentity"
   ],
   "billingconductor": [

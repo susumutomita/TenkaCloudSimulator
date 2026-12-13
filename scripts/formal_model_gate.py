@@ -10911,3 +10911,40 @@ REQUIRED_SOURCE_SCOPES['GrafanaWorkspacePermissions'] = {
     'test/e2e/catalog_fixtures/grafana.json',
     'test/e2e/grafana_workspace.py',
 }
+
+# Amazon Bedrock AgentCore Runtime: versions, DEFAULT and pinned endpoints, workload identity and refused requests.
+BASE_MODELS.add('AgentCoreRuntimeLifecycle')
+BASE_INVARIANTS['AgentCoreRuntimeLifecycle'] = {
+    'TypeOK',
+    'DefaultFollowsLatest',
+    'EndpointsOnStoredVersions',
+    'IdentityWithRuntime',
+    'NoOrphans',
+    'VersionQuota',
+    'RefusedFrame',
+    'LiveIsSettledTarget',
+}
+REQUIRED_MUTANTS['AgentCoreRuntimeLifecycle'] = {
+    'UpdateKeepsDefault',
+    'PinUnstoredVersion',
+    'DeleteKeepsIdentity',
+    'DeleteKeepsVersions',
+    'IgnoreVersionQuota',
+    'ChangeWithoutAuthorization',
+    'SettleWithoutServingTarget',
+}
+REQUIRED_SOURCE_SCOPES['AgentCoreRuntimeLifecycle'] = {
+    'internal/aws/catalog/agentcore_runtime.go',
+    'internal/aws/catalog/agentcore_tags.go',
+    'internal/aws/catalog/agentcore_test.go',
+    'internal/aws/catalog/agentcore_boundaries_test.go',
+    'internal/aws/catalog/agentcore_lifecycle_test.go',
+    'internal/aws/catalog/services_ml.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/bedrock-agentcore-control.json',
+    'test/e2e/catalog_fixtures/bedrock-agentcore-control.json',
+    'test/e2e/agentcore_runtimes.py',
+    'formal/AgentCoreRuntimeLifecycle.tla',
+    'formal/AgentCoreRuntimeLifecycle.cfg',
+}

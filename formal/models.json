@@ -58753,6 +58753,117 @@
           "expect_invariant": "DeleteClearsPermissions"
         }
       ]
+    },
+    {
+      "id": "AgentCoreRuntimeLifecycle",
+      "model": "formal/AgentCoreRuntimeLifecycle.tla",
+      "config": "formal/AgentCoreRuntimeLifecycle.cfg",
+      "bounds": "One agent runtime with up to three versions, its DEFAULT endpoint and one other endpoint, its workload identity, authorized or refused requests and a settle step for time.",
+      "properties": [
+        "TypeOK",
+        "DefaultFollowsLatest",
+        "EndpointsOnStoredVersions",
+        "IdentityWithRuntime",
+        "NoOrphans",
+        "VersionQuota",
+        "RefusedFrame",
+        "LiveIsSettledTarget"
+      ],
+      "limits": "The finite model checks that versions only grow within the quota, that DEFAULT follows the latest version, that endpoints point only at stored READY versions and serve their target once settled, that the workload identity lives exactly as long as the runtime, that deletion leaves no endpoint or version and that a refused request changes nothing. It abstracts runtime configuration, names and IDs, client tokens, tags, lists and paging, Regions and accounts, the dependent IAM checks, the 2-second clock, the HTTP wire, SQLite and the console, which the native Go tests, the boto3 fixture, the hand-run script and the console helper test exercise; no agent is run and no session exists. It does not prove that the implementation refines it.",
+      "source_scope": [
+        "internal/aws/catalog/agentcore_runtime.go",
+        "internal/aws/catalog/agentcore_tags.go",
+        "internal/aws/catalog/agentcore_test.go",
+        "internal/aws/catalog/agentcore_boundaries_test.go",
+        "internal/aws/catalog/agentcore_lifecycle_test.go",
+        "internal/aws/catalog/services_ml.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/bedrock-agentcore-control.json",
+        "test/e2e/catalog_fixtures/bedrock-agentcore-control.json",
+        "test/e2e/agentcore_runtimes.py",
+        "formal/AgentCoreRuntimeLifecycle.tla",
+        "formal/AgentCoreRuntimeLifecycle.cfg"
+      ],
+      "mutants": [
+        {
+          "id": "UpdateKeepsDefault",
+          "edits": [
+            {
+              "old": "!.target = latest + 1, !.pending = TRUE",
+              "new": "!.pending = TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DefaultFollowsLatest"
+        },
+        {
+          "id": "PinUnstoredVersion",
+          "edits": [
+            {
+              "old": "Ready(v) == v >= 1 /\\ v <= latest /\\ (v < latest \\/ ~pending)",
+              "new": "Ready(v) == v >= 1",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "EndpointsOnStoredVersions"
+        },
+        {
+          "id": "DeleteKeepsIdentity",
+          "edits": [
+            {
+              "old": "/\\ exists' = FALSE /\\ latest' = 0 /\\ pending' = FALSE /\\ identity' = FALSE",
+              "new": "/\\ exists' = FALSE /\\ latest' = 0 /\\ pending' = FALSE /\\ identity' = identity",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "IdentityWithRuntime"
+        },
+        {
+          "id": "DeleteKeepsVersions",
+          "edits": [
+            {
+              "old": "/\\ exists' = FALSE /\\ latest' = 0 /\\ pending' = FALSE /\\ identity' = FALSE",
+              "new": "/\\ exists' = FALSE /\\ latest' = latest /\\ pending' = FALSE /\\ identity' = FALSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoOrphans"
+        },
+        {
+          "id": "IgnoreVersionQuota",
+          "edits": [
+            {
+              "old": "exists /\\ ~pending /\\ latest < MaxVersions /\\ ~eps",
+              "new": "exists /\\ ~pending /\\ latest < MaxVersions + 1 /\\ ~eps",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "VersionQuota"
+        },
+        {
+          "id": "ChangeWithoutAuthorization",
+          "edits": [
+            {
+              "old": "IF allowed /\\ guard THEN change",
+              "new": "IF guard THEN change",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "SettleWithoutServingTarget",
+          "edits": [
+            {
+              "old": "[eps[e] EXCEPT !.live = eps[e].target, !.pending = FALSE]",
+              "new": "[eps[e] EXCEPT !.pending = FALSE]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "LiveIsSettledTarget"
+        }
+      ]
     }
   ]
 }
