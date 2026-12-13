@@ -239,6 +239,93 @@ func (q *request) lexExecute() (map[string]any, error) {
 	return out, err
 }
 
+// lexDependents lists, per operation, the further actions the service
+// authorization reference (Operations[].AuthorizedActions of lex.json) lists
+// for it and names the bot resource for. Each is checked on the bot ARN the
+// operation is authorized against, or for DeleteBotAlias on the alias ARN.
+var lexDependents = map[string][]string{
+	"DeleteBot":       {"DeleteBotChannel", "DeleteBotLocale", "DeleteBotVersion", "DeleteCustomVocabulary", "DeleteIntent", "DeleteResourcePolicy", "DeleteSlot", "DeleteSlotType"},
+	"DeleteBotLocale": {"DeleteCustomVocabulary", "DeleteIntent", "DeleteSlot", "DeleteSlotType"},
+	"DeleteBotAlias":  {"DeleteResourcePolicy"},
+	"CreateBot":       {"DescribeBotVersion"},
+	"DescribeBot":     {"DescribeBotVersion"},
+	"UpdateBot":       {"DescribeBotVersion"},
+}
+
+// lexAliasDependents names the alias action the reference lists for an
+// operation of a bot; the reference gives it only the bot alias resource, so
+// it is checked on the ARN of every alias the bot has.
+var lexAliasDependents = map[string]string{
+	"CreateBot": "DescribeBotAlias", "DescribeBot": "DescribeBotAlias", "UpdateBot": "DescribeBotAlias",
+	"DescribeBotVersion": "DescribeBotAlias", "DeleteBot": "DeleteBotAlias",
+}
+
+// lexAuthorize checks the operation's own action and then its dependent
+// actions, all before anything is read for or changed by the request.
+func (q *request) lexAuthorize(resource string) error {
+	if err := q.authorizeAction("lex:"+q.op.action(), resource); err != nil {
+		return err
+	}
+	for _, action := range lexDependents[q.op.Name] {
+		if err := q.authorizeAction("lex:"+action, resource); err != nil {
+			return err
+		}
+	}
+	action, ok := lexAliasDependents[q.op.Name]
+	bot, isBot := strings.CutPrefix(resource, q.lexBotARN(""))
+	if !ok || !isBot || q.op.Name == "CreateBot" {
+		// A bot being created has no aliases yet.
+		return nil
+	}
+	aliases, err := lexAliasIDs(q.e.store.db, q.region, bot)
+	if err != nil {
+		return err
+	}
+	for _, alias := range aliases {
+		if err := q.authorizeAction("lex:"+action, q.lexAliasARN(bot, alias)); err != nil {
+			return err
+		}
+	}
+	if q.op.Name == "DeleteBot" {
+		q.lexAliases = aliases
+	}
+	return nil
+}
+
+func lexAliasIDs(db querier, region, bot string) ([]string, error) {
+	rows, err := db.Query("SELECT id FROM aws_catalog_resources WHERE service='lexv2-models' AND region=? AND kind='botAlias' AND parent=? ORDER BY id", region, bot)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
+// lexBotInUse refuses deleting a bot that has aliases unless
+// skipResourceInUseCheck is true, and then only when the aliases are the ones
+// lex:DeleteBotAlias was authorized on.
+func lexBotInUse(q *request, tx querier, r row) error {
+	aliases, err := lexAliasIDs(tx, r.Region, r.ID)
+	if err != nil || len(aliases) == 0 {
+		return err
+	}
+	if skip, _ := q.input["skipResourceInUseCheck"].(bool); !skip {
+		return lexPrecondition("Bot %s has %d aliases; delete them first or set skipResourceInUseCheck to true.", r.ID, len(aliases))
+	}
+	if !slices.Equal(aliases, q.lexAliases) {
+		return lexConflict("The aliases of bot %s changed while it was being deleted; retry the request.", r.ID)
+	}
+	return nil
+}
+
 // lexDeleting runs in the delete transaction of a bot, locale or alias row
 // and removes what the Lex tables hold for it.
 func lexDeleting(tx *sql.Tx, r row) error {
@@ -675,8 +762,8 @@ func lexElementOp(q *request) (map[string]any, error) {
 				if err != nil {
 					return err
 				}
-				if n > 0 {
-					return lexPrecondition("Slot type %s is used by %d slots.", id, n)
+				if skip, _ := q.input["skipResourceInUseCheck"].(bool); n > 0 && !skip {
+					return lexPrecondition("Slot type %s is used by %d slots; set skipResourceInUseCheck to true to delete it anyway.", id, n)
 				}
 			case "intent":
 				if _, err := tx.Exec("DELETE FROM aws_lex_elements WHERE region=? AND bot_id=? AND locale=? AND kind='slot' AND intent_id=?", q.region, bot, locale, id); err != nil {
@@ -1078,6 +1165,15 @@ func lexBuildLocale(q *request) (map[string]any, error) {
 // lexBuildCheck reports the first reason the runtime could not use a
 // definition: a sample utterance naming a slot the intent does not have.
 func lexBuildCheck(d lexDefinition) string {
+	types := map[string]bool{lexNumberType: true}
+	for _, slotType := range d.SlotTypes {
+		types[slotType.ID] = true
+	}
+	for _, slot := range d.Slots {
+		if slotType, _ := slot.Doc["slotTypeId"].(string); !types[slotType] {
+			return fmt.Sprintf("Slot %s uses slot type %s, which no longer exists.", slot.Name, slotType)
+		}
+	}
 	for _, intent := range d.Intents {
 		names := map[string]bool{}
 		for _, slot := range d.Slots {

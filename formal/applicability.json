@@ -18,14 +18,14 @@
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "427e2108b63b74cb83150947766eed7de2d33796ca9180c334f5f9f1f0d21a76",
+      "sha256": "35db61d2cbee192fcfc8315c8cd2545e1c82b9cdb263af8d4529f9d8d7bcbdd9",
       "disposition": "documentation",
       "reason": "#175: regenerated service table for the Amazon Lex Model Building V2 bounds and the new Amazon Lex Runtime V2 service.",
       "models": []
     },
     {
       "path": "docs/aws-lex.md",
-      "sha256": "4e406742d6eee5154d6d0389099a4c05193ebae8ac70f331171b1fb6706ff011",
+      "sha256": "cb3bc0ea54c214154f3bb3de71c06deb054f184441451804b3e26db86b978adb",
       "disposition": "documentation",
       "reason": "#175: documents the Lex V2 operations, the dialog rules, IAM checks, quotas, official pages read and unread, unverified choices, state and console.",
       "models": []
@@ -1186,7 +1186,7 @@
     },
     {
       "path": "internal/aws/catalog/lex_models.go",
-      "sha256": "489d6ba83df0f67647dffc8128bf727a3e230138020d1f5b678087c2878ae5d8",
+      "sha256": "81b362472fcb5982557eccf86ef38f6e408653e76372d03c71c393cefb6b6771",
       "disposition": "modeled",
       "reason": "#175: implements, binds, tests, generates or presents the Amazon Lex V2 build, version, alias and runtime dialog checked by LexDialogLifecycle (guards of builds, versions, aliases, the runtime and sessions; slot elicitation order, completion, retry bound, never Fulfilled); the wire, SQLite, matching, quotas, IAM resources and console are covered by the Go, fixture and console tests. For the other models whose scope holds this shared file, the change only adds Lex hooks and lines and leaves their behaviour unchanged.",
       "models": [
@@ -1230,7 +1230,7 @@
     },
     {
       "path": "internal/aws/catalog/lex_test.go",
-      "sha256": "586a87abb9d4d80dabb795795e4731a7916299264e538dbbfd8b72a7c1cbb946",
+      "sha256": "3f6718c41d2bb9c91026bccd16cf7c1beadec325b0a9f7b7699361c7fa1433d1",
       "disposition": "modeled",
       "reason": "#175: implements, binds, tests, generates or presents the Amazon Lex V2 build, version, alias and runtime dialog checked by LexDialogLifecycle (guards of builds, versions, aliases, the runtime and sessions; slot elicitation order, completion, retry bound, never Fulfilled); the wire, SQLite, matching, quotas, IAM resources and console are covered by the Go, fixture and console tests. For the other models whose scope holds this shared file, the change only adds Lex hooks and lines and leaves their behaviour unchanged.",
       "models": [
@@ -2221,7 +2221,7 @@
     },
     {
       "path": "internal/aws/catalog/semantics.go",
-      "sha256": "a8c2024dfcfeaab26af14e6b578b870a356d77d3a11c5c4f420db7b12a1e0f9b",
+      "sha256": "c28856825228962e5bdeb1426c2cb7ac1033935029102f8c492da28aabb9e19b",
       "disposition": "modeled",
       "reason": "#175: implements, binds, tests, generates or presents the Amazon Lex V2 build, version, alias and runtime dialog checked by LexDialogLifecycle (guards of builds, versions, aliases, the runtime and sessions; slot elicitation order, completion, retry bound, never Fulfilled); the wire, SQLite, matching, quotas, IAM resources and console are covered by the Go, fixture and console tests. For the other models whose scope holds this shared file, the change only adds Lex hooks and lines and leaves their behaviour unchanged.",
       "models": [
@@ -3400,7 +3400,7 @@
     },
     {
       "path": "internal/aws/catalog/services_ml.go",
-      "sha256": "3a5ce45c68d2a56c9f70f5d9ec0f6c296f1231a77d08fe5f3f57b4f8aa8f72e2",
+      "sha256": "c341a213d4f60d9054f88612623e4c53935a1136e72e2a64095bad1813195da3",
       "disposition": "modeled",
       "reason": "#175: implements, binds, tests, generates or presents the Amazon Lex V2 build, version, alias and runtime dialog checked by LexDialogLifecycle (guards of builds, versions, aliases, the runtime and sessions; slot elicitation order, completion, retry bound, never Fulfilled); the wire, SQLite, matching, quotas, IAM resources and console are covered by the Go, fixture and console tests. For the other models whose scope holds this shared file, the change only adds Lex hooks and lines and leaves their behaviour unchanged.",
       "models": [
@@ -3742,7 +3742,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/lexv2-models.json",
-      "sha256": "1c5f489fef1641857c7e2dc017f3439133d171869466e2185cae25ba4026f28a",
+      "sha256": "5400c7aea29816d2d36c95bbb6c22e03484162c86a10bc622b72f93fddcdd85c",
       "disposition": "presentation",
       "reason": "#175: regenerated API reference for the newly bound Lex model building operations and edited bounds.",
       "models": []

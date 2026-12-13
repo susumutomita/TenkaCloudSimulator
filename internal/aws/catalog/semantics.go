@@ -51,6 +51,8 @@ type request struct {
 	ancestorRow *row
 	// lexErr records a Lex locale whose build state could not be read.
 	lexErr error
+	// lexAliases holds the aliases DeleteBot authorized lex:DeleteBotAlias on.
+	lexAliases []string
 }
 
 func (q *request) execute() (map[string]any, error) {
@@ -471,6 +473,9 @@ func (q *request) authorize(resource string) error {
 	}
 	if q.op.AuthorizeResource != nil {
 		resource = q.op.AuthorizeResource(q, resource)
+	}
+	if q.b.spec.Model == "lexv2-models" {
+		return q.lexAuthorize(resource)
 	}
 	return q.authorizeAction(q.b.spec.IAMPrefix+":"+q.op.action(), resource)
 }

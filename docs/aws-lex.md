@@ -48,20 +48,28 @@ Sessions are kept per bot, alias, locale and session ID. A session expires `idle
   - locale, intent, slot type, slot, build and version operations are checked against the bot (`arn:aws:lex:<region>:<account>:bot/<botId>`);
   - alias and runtime operations are checked against the alias (`arn:aws:lex:<region>:<account>:bot-alias/<botId>/<botAliasId>`).
 
-  The [Amazon Lex V2 authorization page](https://docs.aws.amazon.com/service-authorization/latest/reference/list_amazonlexv2.html) could be read only in part. It lists `iam:PassRole` and `lex:TagResource` for CreateBot, and `lex:TagResource` for CreateBotAlias. The simulator checks `iam:PassRole` on the role of CreateBot and UpdateBot, and `lex:TagResource` on the new bot or alias only when tags are given. That page also lists `lex:DescribeBotAlias` and `lex:DescribeBotVersion` for CreateBot. Those concern the TestBotAlias and DRAFT version AWS creates, which the simulator does not create, and they are not checked. The resource types formatted by bot name, such as `bot:<name>:<version>`, are not used. Every check comes before anything is read, so a denied caller learns nothing about whether a bot or alias exists.
+  The [Amazon Lex V2 authorization page](https://docs.aws.amazon.com/service-authorization/latest/reference/list_amazonlexv2.html) could be read only in part. It lists `iam:PassRole` and `lex:TagResource` for CreateBot, and `lex:TagResource` for CreateBotAlias. The simulator checks `iam:PassRole` on the role of CreateBot and UpdateBot, and `lex:TagResource` on the new bot or alias only when tags are given. The further actions that `Operations[].AuthorizedActions` of the reference lists are checked after the operation's own action and before anything is read or changed:
+  - `lex:DescribeBotVersion` on the bot for CreateBot, DescribeBot and UpdateBot;
+  - `lex:DescribeBotAlias` on every alias of the bot for DescribeBot, UpdateBot and DescribeBotVersion (the reference gives it only the alias resource, and a bot being created has no alias);
+  - for DeleteBot, `lex:DeleteBotLocale`, `lex:DeleteBotVersion`, `lex:DeleteIntent`, `lex:DeleteSlot`, `lex:DeleteSlotType`, `lex:DeleteBotChannel`, `lex:DeleteCustomVocabulary` and `lex:DeleteResourcePolicy` on the bot, and `lex:DeleteBotAlias` on every alias;
+  - for DeleteBotLocale, `lex:DeleteIntent`, `lex:DeleteSlot`, `lex:DeleteSlotType` and `lex:DeleteCustomVocabulary` on the bot;
+  - for DeleteBotAlias, `lex:DeleteResourcePolicy` on the alias.
+
+  The channel, custom vocabulary and resource policy actions are checked although the simulator has none of those resources. If an alias is created after DeleteBot checked `lex:DeleteBotAlias`, the delete answers `ConflictException` instead of removing an alias it did not check. The resource types formatted by bot name, such as `bot:<name>:<version>`, are not used. Every check comes before anything is read, so a denied caller learns nothing about whether a bot or alias exists.
 - Lex V1 end of support and Region availability: the "What is Amazon Lex V2?" page states neither, and no other page was read for them. Every configured Region is accepted.
 
 ## Not checked, omitted or chosen by the simulator
 
 - The 3-second build and version transitions are a simulator choice. A version is `Creating`, then `Available`; aliases are `Available` at once.
-- A build fails only when a sample utterance names a slot its intent does not have. Edits made after a build do not change the locale's status. A version copies the last successful build, not later edits.
+- A build fails only when a sample utterance names a slot its intent does not have, or a slot uses a slot type deleted with `skipResourceInUseCheck`. Edits made after a build do not change the locale's status. A version copies the last successful build, not later edits.
 - Everything the dialog does not use is refused with `ValidationException`:
   - code hooks that are enabled, confirmation settings, contexts, Kendra, initial responses, and QnA and Q in Connect settings;
   - built-in parent intents, and built-in slot types other than `AMAZON.Number`;
   - composite, external and `Concatenation` slot types, obfuscation, sub-slots and multiple values;
   - prompts or responses other than one message group with one plain-text message and no variations;
   - alias conversation logs and sentiment detection.
-- A required slot needs a prompt. Names are unique per locale (slots per intent), compared case-sensitively. Deleting an intent deletes its slots. Deleting a slot removes it from `slotPriorities`. A slot type still used by a slot cannot be deleted (`PreconditionFailedException`). A version that an alias names cannot be deleted unless `skipResourceInUseCheck` is true (`PreconditionFailedException`). These codes are simulator choices among the modeled errors.
+- A required slot needs a prompt. Names are unique per locale (slots per intent), compared case-sensitively. Deleting an intent deletes its slots. Deleting a slot removes it from `slotPriorities`. A slot type still used by a slot cannot be deleted unless `skipResourceInUseCheck` is true (`PreconditionFailedException`); with it, the type is deleted, its slots stay, and the locale fails to build until they change. A version that an alias names cannot be deleted unless `skipResourceInUseCheck` is true (`PreconditionFailedException`). A bot that has aliases cannot be deleted unless `skipResourceInUseCheck` is true (`PreconditionFailedException`): the DeleteBot text names `ResourceInUseException`, which the operation's Errors section does not list. These codes are simulator choices among the modeled errors.
+- Tag keys are checked only for the length of 1 to 128 that the model's `TagKey` gives. The `aws:` prefix and character rules of other services are not applied: no Lex page that was read states them.
 - `AMAZON.FallbackIntent` cannot be changed or deleted. Its identifier `FALLBCKINT` is the simulator's.
 - Only the DRAFT intents, slot types and slots can be described and listed. A numbered version's copy is used by the runtime only. ListBotVersions lists numbered versions only.
 - TestBotAlias (`TSTALIASID`) is not created, so the DRAFT cannot be tested before a version exists.

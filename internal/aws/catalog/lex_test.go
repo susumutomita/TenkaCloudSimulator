@@ -678,7 +678,12 @@ func TestLexOldLocaleRowsAndCascadingDeletes(t *testing.T) {
 		t.Fatal("locale delete left rows")
 	}
 	_ = intent
-	lexMust(t, h.lex("DELETE", "/bots/"+bot+"/", nil), 202)
+	expect(t, h.lex("DELETE", "/bots/"+bot+"/", nil), 412, "PreconditionFailedException")
+	expect(t, h.lex("DELETE", "/bots/"+bot+"/?skipResourceInUseCheck=false", nil), 412, "PreconditionFailedException")
+	if n := h.rows("SELECT count(*) FROM aws_lex_versions") + h.rows("SELECT count(*) FROM aws_catalog_resources WHERE kind='botAlias'"); n != 2 {
+		t.Fatalf("a refused bot delete changed %d rows", 2-n)
+	}
+	lexMust(t, h.lex("DELETE", "/bots/"+bot+"/?skipResourceInUseCheck=true", nil), 202)
 	for _, table := range []string{"aws_lex_versions", "aws_lex_version_counters", "aws_lex_sessions", "aws_catalog_resources"} {
 		if n := h.rows("SELECT count(*) FROM " + table); n != 0 {
 			t.Fatalf("%s left %d", table, n)
@@ -745,7 +750,7 @@ func TestLexWritesAreAtomicUnderStorageFaults(t *testing.T) {
 		{"build", "POST", "/bots/{bot}/botversions/DRAFT/botlocales/en_US/", nil, 202},
 		{"intent", "PUT", "/bots/{bot}/botversions/DRAFT/botlocales/en_US/intents/", map[string]any{"intentName": "More"}, 200},
 		{"delete slot", "DELETE", "/bots/{bot}/botversions/DRAFT/botlocales/en_US/intents/{intent}/slots/{count}/", nil, 204},
-		{"delete bot", "DELETE", "/bots/{bot}/", nil, 202},
+		{"delete bot", "DELETE", "/bots/{bot}/?skipResourceInUseCheck=true", nil, 202},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			sweepFaultsMode(t, faultAtomic, func(t *testing.T, db *sql.DB) func(context.Context) error {
@@ -927,5 +932,98 @@ func TestLexOptionalSlotsOrderAndBacktracking(t *testing.T) {
 	lexMust(t, h.lex("DELETE", slots+str(note[0].(map[string]any)["slotId"])+"/", nil), 204)
 	if len(lexMust(t, h.lex("GET", lexPath(b, "intents/"+b.intent+"/"), nil), 200)["slotPriorities"].([]any)) != 2 {
 		t.Fatal("priorities changed")
+	}
+}
+
+// Every further action the service authorization reference lists for an
+// operation is checked; a caller denied one of them changes nothing.
+func TestLexDependentActionsAreCheckedBeforeChange(t *testing.T) {
+	h := newLexHarness(t)
+	b := h.lexFlowerBot()
+	botARN := "arn:aws:lex:us-east-1:000000000000:bot/" + b.bot
+	aliasARN := "arn:aws:lex:us-east-1:000000000000:bot-alias/" + b.bot + "/" + b.alias
+	state := "SELECT (SELECT count(*) FROM aws_catalog_resources)+(SELECT count(*) FROM aws_lex_elements)+(SELECT count(*) FROM aws_lex_versions)+(SELECT count(*) FROM aws_lex_builds)"
+	before := h.rows(state)
+	deleteBot := "/bots/" + b.bot + "/?skipResourceInUseCheck=true"
+	bot := map[string]any{"botName": "Flowers", "roleArn": "arn:aws:iam::000000000000:role/lex", "dataPrivacy": map[string]any{"childDirected": false}, "idleSessionTTLInSeconds": 300}
+	type call struct{ deny, method, path string }
+	cases := []call{
+		{"lex:DeleteBotAlias " + aliasARN, "DELETE", deleteBot},
+		{"lex:DeleteResourcePolicy " + aliasARN, "DELETE", "/bots/" + b.bot + "/botaliases/" + b.alias + "/"},
+		{"lex:DescribeBotVersion " + botARN, "GET", "/bots/" + b.bot + "/"},
+		{"lex:DescribeBotAlias " + aliasARN, "GET", "/bots/" + b.bot + "/"},
+		{"lex:DescribeBotAlias " + aliasARN, "GET", "/bots/" + b.bot + "/botversions/1/"},
+		{"lex:DescribeBotVersion " + botARN, "PUT", "/bots/" + b.bot + "/"},
+		{"lex:DescribeBotAlias " + aliasARN, "PUT", "/bots/" + b.bot + "/"},
+		{"lex:DescribeBotVersion", "PUT", "/bots/"},
+	}
+	for _, action := range []string{"DeleteBotChannel", "DeleteBotLocale", "DeleteBotVersion", "DeleteCustomVocabulary", "DeleteIntent", "DeleteResourcePolicy", "DeleteSlot", "DeleteSlotType"} {
+		cases = append(cases, call{"lex:" + action + " " + botARN, "DELETE", deleteBot})
+	}
+	for _, action := range []string{"DeleteCustomVocabulary", "DeleteIntent", "DeleteSlot", "DeleteSlotType"} {
+		cases = append(cases, call{"lex:" + action + " " + botARN, "DELETE", lexPath(b, "")})
+	}
+	for _, c := range cases {
+		h.policy.deny = map[string]bool{c.deny: true}
+		var input map[string]any
+		if c.method == "PUT" {
+			input = bot
+		}
+		expect(t, h.lex(c.method, c.path, input), 403, "AccessDeniedException")
+		if after := h.rows(state); after != before {
+			t.Fatalf("denied %s for %s %s changed state", c.deny, c.method, c.path)
+		}
+	}
+	h.policy.deny = map[string]bool{}
+	// DescribeBot checks its own action, the version action and the alias action on every alias.
+	h.policy.calls = nil
+	lexMust(t, h.lex("GET", "/bots/"+b.bot+"/", nil), 200)
+	if fmt.Sprint(h.policy.calls) != "[simulator-admin lex:DescribeBot "+botARN+" simulator-admin lex:DescribeBotVersion "+botARN+" simulator-admin lex:DescribeBotAlias "+aliasARN+"]" {
+		t.Fatalf("DescribeBot authorized as %v", h.policy.calls)
+	}
+	lexMust(t, h.lex("DELETE", deleteBot, nil), 202)
+	if n := h.rows("SELECT count(*) FROM aws_catalog_resources"); n != 0 {
+		t.Fatalf("bot delete left %d rows", n)
+	}
+}
+
+// An alias created after DeleteBot authorized lex:DeleteBotAlias on the bot's
+// aliases is not deleted without its own check.
+func TestLexDeleteBotRefusesAliasesItDidNotAuthorize(t *testing.T) {
+	h := newLexHarness(t)
+	b := h.lexFlowerBot()
+	added := false
+	h.engine.cfg.Authorize = func(ctx context.Context, principal, action, resource string) (string, error) {
+		if action == "lex:DeleteBotAlias" && !added {
+			added = true
+			lexMust(t, h.lex("PUT", "/bots/"+b.bot+"/botaliases/", map[string]any{"botAliasName": "late"}), 202)
+		}
+		return h.policy.authorize(ctx, principal, action, resource)
+	}
+	expect(t, h.lex("DELETE", "/bots/"+b.bot+"/?skipResourceInUseCheck=true", nil), 409, "ConflictException")
+	if n := h.rows("SELECT count(*) FROM aws_catalog_resources WHERE kind='botAlias'"); n != 2 {
+		t.Fatalf("aliases %d", n)
+	}
+	lexMust(t, h.lex("DELETE", "/bots/"+b.bot+"/?skipResourceInUseCheck=true", nil), 202)
+}
+
+// skipResourceInUseCheck deletes a slot type its slots still use; the locale
+// then fails to build until the slots change.
+func TestLexDeleteSlotTypeInUseNeedsSkipAndFailsTheBuild(t *testing.T) {
+	h := newLexHarness(t)
+	b := h.lexFlowerBot()
+	path := lexPath(b, "slottypes/"+b.slotType+"/")
+	expect(t, h.lex("DELETE", path, nil), 412, "PreconditionFailedException")
+	expect(t, h.lex("DELETE", path+"?skipResourceInUseCheck=false", nil), 412, "PreconditionFailedException")
+	lexMust(t, h.lex("DELETE", path+"?skipResourceInUseCheck=true", nil), 204)
+	if h.rows("SELECT count(*) FROM aws_lex_elements WHERE kind='slotType'") != 0 || h.rows("SELECT count(*) FROM aws_lex_elements WHERE kind='slot'") != 2 {
+		t.Fatal("skip did not delete only the slot type")
+	}
+	lexMust(t, h.lex("POST", lexPath(b, ""), nil), 202)
+	h.now = h.now.Add(lexTransition())
+	locale := lexMust(t, h.lex("GET", lexPath(b, ""), nil), 200)
+	reasons, _ := locale["failureReasons"].([]any)
+	if locale["botLocaleStatus"] != "Failed" || len(reasons) != 1 || !strings.Contains(fmt.Sprint(reasons[0]), "no longer exists") {
+		t.Fatalf("build after slot type delete %v", locale)
 	}
 }
