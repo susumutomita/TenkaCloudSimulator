@@ -25,7 +25,10 @@ async function run(){
   const tokenPath=join(work,'test-token');
   const proc=spawn(resolve(process.env.SIMULATOR_BINARY),['--listen','127.0.0.1:0','--state',join(work,'state.db'),'--token-file',tokenPath],
     {cwd:work,env:{PATH:process.env.PATH,CI:'1'},stdio:['ignore','pipe','pipe']});
-  const stopped=new Promise((res,rej)=>{proc.once('error',rej);proc.once('exit',(code,signal)=>res({code,signal}));});
+  const stopped=new Promise(resolve=>{
+    proc.once('error',error=>resolve({error}));
+    proc.once('exit',(code,signal)=>resolve({code,signal}));
+  });
   let log='',browser,page,activeCase='start';
   const faults=[],outside=[],widths=[];
   for(const stream of [proc.stdout,proc.stderr])stream.on('data',chunk=>{log=(log+chunk).slice(-2048);});
@@ -34,9 +37,15 @@ async function run(){
     for(let i=0;!port&&i<100;i++){port=/http:\/\/127\.0\.0\.1:(\d+)/.exec(log)?.[1];if(!port)await sleep(80);}
     assert.ok(port,'candidate did not listen');
     const origin='http://127.0.0.1:'+port,token=(await readFile(tokenPath,'utf8')).trim();
-    browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE||undefined,
+    browser=await chromium.launch({headless:true,chromiumSandbox:true,executablePath:process.env.CHROMIUM_EXECUTABLE||undefined,
       args:['--disable-background-networking','--disk-cache-size=1']});
-    const context=await browser.newContext({baseURL:origin,viewport:{width:1440,height:960}});
+    const context=await browser.newContext({baseURL:origin,serviceWorkers:'block',viewport:{width:1440,height:960}});
+    await context.route('**/*',route=>{
+      const url=new URL(route.request().url());
+      if(url.origin===origin)return route.continue();
+      outside.push(url.origin);
+      return route.abort();
+    });
     assert.equal((await context.request.post('/_simulator/login',{form:{token},headers:{Origin:origin},maxRedirects:0})).status(),303);
     const bundle=await context.request.get(root+'app.js');
     assert.equal(bundle.status(),200);
@@ -61,7 +70,6 @@ async function run(){
 
     page=await context.newPage();page.setDefaultTimeout(10000);
     page.on('pageerror',error=>faults.push(String(error)));
-    page.on('request',req=>{if(!req.url().startsWith(origin+'/'))outside.push(req.url());});
     const btn=(name,scope=page)=>scope.getByRole('button',{name,exact:true});
     const shot=async name=>{
       const dir=process.env.SCREENSHOTS_DIR;
@@ -139,16 +147,23 @@ async function run(){
     assert.deepEqual((await dx('GET','/v1/jobs')).Jobs,[]);
     assert.deepEqual(faults,[]);
     assert.deepEqual(outside,[]);
-    console.log(JSON.stringify({result:'passed',widths,locales:['en','ja'],import:'COMPLETED',renamed:true,cancelled:true}));
   }catch(error){
     if(page&&process.env.SCREENSHOTS_DIR)await page.screenshot({path:join(process.env.SCREENSHOTS_DIR,'failure.png'),fullPage:true}).catch(()=>{});
-    console.error('case: '+activeCase+'\npage errors: '+(faults.join('\n')||'none')+'\nsimulator log tail: '+log.slice(-600));
+    console.error('case: '+activeCase+'\npage errors: '+(faults.join('\n')||'none'));
     throw error;
   }finally{
-    await browser?.close().catch(()=>{});
-    proc.kill('SIGTERM');
-    await stopped.catch(()=>{});
-    await rm(work,{recursive:true,force:true});
+    try{
+      await browser?.close();
+    }finally{
+      proc.kill('SIGTERM');
+      const timer=setTimeout(()=>proc.kill('SIGKILL'),10000);
+      const result=await stopped;
+      clearTimeout(timer);
+      await rm(work,{recursive:true,force:true});
+      if(result.error)throw result.error;
+      assert.equal(result.code,0,'simulator failed to exit cleanly: '+(result.signal||result.code));
+    }
   }
+  console.log(JSON.stringify({result:'passed',widths,locales:['en','ja'],import:'COMPLETED',renamed:true,cancelled:true}));
 }
 run().catch(error=>{console.error(error);process.exitCode=1;});

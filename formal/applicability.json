@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "base_sha": "2abf609ffe33c31cce73c9b9ab632376c306b2c6",
+  "base_sha": "705a4cc2fa149cb2973f257b9ec24685870307ca",
   "changes": [
     {
       "path": "README.md",
-      "sha256": "f89b422b943e600049379832f3dc769884f731d739ec3ab981fe3d44432e6dfc",
+      "sha256": "2dd81b7f31a235bbfc3c570739127292beaadff62950aa5b26caf545c3dc686a",
       "disposition": "documentation",
       "reason": "The AWS Data Exchange line says that the embedded API reference reads and changes the same state as the console and SDK.",
       "models": []
@@ -18,14 +18,14 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "73a5f3317a0ce9896b64712177e8876ba5bf46372353a673a5a73f271ac69987",
+      "sha256": "0a2828e5a7f51e4c49139c67144501b3ee462696c6593225abf500e76202a7cf",
       "disposition": "documentation",
       "reason": "Two sentences in the AWS Data Exchange paragraph: a client disconnect or deadline leaves nothing written and the job WAITING, and the embedded reference sends the required routing header so Scalar Send reads and writes the same state as the SDK.",
       "models": []
     },
     {
       "path": "formal/models.json",
-      "sha256": "151bc898acdf7e2676085ef3db8ddd4ed1cef6dd6a35d99ee4d1839b6c944f50",
+      "sha256": "ddaf15ef8ac5116eae4a180eceb511f96d2ddea11ee5832bd1cfb018e73f8a3a",
       "disposition": "formal-infrastructure",
       "reason": "Adds test/e2e/dataexchange_scalar.py and test/console/dataexchange_assets_browser.cjs to the DataExchangeAssets source_scope; no model, property, mutant or limit changes.",
       "models": []
@@ -238,14 +238,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "f95a6147933b2a456b65d2d754f5ffd293db622bb470dae4ea805773c30211b6",
+      "sha256": "b5f554844b508f219246a25925bc5018ab93fda73f708c74140394bb8170e4e2",
       "disposition": "formal-infrastructure",
       "reason": "Adds test/e2e/dataexchange_scalar.py and test/console/dataexchange_assets_browser.cjs to REQUIRED_SOURCE_SCOPES for DataExchangeAssets, equal to the registry scope; nothing else changes.",
       "models": []
     },
     {
       "path": "test/console/dataexchange_assets_browser.cjs",
-      "sha256": "9062821dc67517dd4e156542422581f06722272695a9a95b04ec3eea68493847",
+      "sha256": "809b15ba14ac6b4a7c7df55f5a6a00df86abfd813714e854316d3f0067dee32e",
       "disposition": "modeled",
       "reason": "Hand-run browser acceptance of the Data Exchange console panel at 1440x960 (English) and 390x844 (Japanese): lists the data set, imports an object, renames the asset, cancels a waiting job and reads each change back through the API; checks no page overflow, no page errors and no outside requests. Drives the bound behaviour without changing it.",
       "models": [
@@ -267,7 +267,7 @@
     },
     {
       "path": "test/e2e/dataexchange_scalar.py",
-      "sha256": "e45b88faf1729075c116ec7d46f86b9126275eded892bcabffe0707606723ea3",
+      "sha256": "c24010bc85d3be01831ce9d1a70f9ea31a76cfa7d859c51f78955354aaa2e3ea",
       "disposition": "modeled",
       "reason": "Hand-run e2e script: boto3 creates Data Exchange state; real Scalar Sends list the same assets and sizes, read and list the jobs, and rename an asset that boto3 reads back; a GetJob-only participant is refused UpdateAsset with nothing changed and a second team gets 404. Drives the bound behaviour without changing it.",
       "models": [

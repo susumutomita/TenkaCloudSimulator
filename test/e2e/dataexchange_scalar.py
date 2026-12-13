@@ -109,13 +109,18 @@ class Reference:
             page.close()
 
 
+def stop_team(team):
+    if team.process is not None:
+        team.stop()
+
+
 def main():
     receipt = {}
     with tempfile.TemporaryDirectory() as a_dir, tempfile.TemporaryDirectory() as b_dir, ExitStack() as stack:
         team, peer = Team(a_dir), Team(b_dir)
         for authority in (team, peer):
+            stack.callback(stop_team, authority)
             authority.start()
-            stack.callback(authority.stop)
         dx, s3 = team.client('dataexchange'), team.client('s3', config=NOCHECKSUM)
         for bucket in ('dx-ref-src', 'dx-ref-dst'):
             s3.create_bucket(Bucket=bucket)
@@ -141,7 +146,7 @@ def main():
         reader = team.control('POST', '/_simulator/v1/access', {'Principal': 'dx-reference-reader'})['AccessToken']
 
         playwright = stack.enter_context(sync_playwright())
-        browser = playwright.chromium.launch(executable_path=os.environ.get('CHROMIUM_EXECUTABLE'))
+        browser = playwright.chromium.launch(chromium_sandbox=True, executable_path=os.environ.get('CHROMIUM_EXECUTABLE'))
         stack.callback(browser.close)
         owner = Reference(browser, team, team.token, stack)
         limited = Reference(browser, team, reader, stack)

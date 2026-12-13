@@ -236,18 +236,22 @@ func localSSODo(client *http.Client, req *http.Request) ([]byte, error) {
 // Native management accepts exactly the ordinary operator signature. This
 // ephemeral launcher generates that key and does not expose it or the port.
 func localSSOBootstrapSign(r *http.Request, body []byte, secret string, now time.Time) {
+	localSSOSign(r, body, secret, localSSOService, now)
+}
+
+func localSSOSign(r *http.Request, body []byte, secret, service string, now time.Time) {
 	day, stamp := now.UTC().Format("20060102"), now.UTC().Format("20060102T150405Z")
 	r.Header.Set("X-Amz-Date", stamp)
 	names := "content-type;host;x-amz-date;x-amz-target"
 	wire := fmt.Sprintf("POST\n/\n\ncontent-type:%s\nhost:%s\nx-amz-date:%s\nx-amz-target:%s\n\n%s\n%x",
 		r.Header.Get("Content-Type"), r.Host, stamp, r.Header.Get("X-Amz-Target"), names, sha256.Sum256(body))
-	scope := day + "/" + localSSORegion + "/" + localSSOService + "/aws4_request"
+	scope := day + "/" + localSSORegion + "/" + service + "/aws4_request"
 	mac := func(key []byte, value string) []byte {
 		h := hmac.New(sha256.New, key)
 		_, _ = h.Write([]byte(value))
 		return h.Sum(nil)
 	}
-	k := mac(mac(mac(mac([]byte("AWS4"+secret), day), localSSORegion), localSSOService), "aws4_request")
+	k := mac(mac(mac(mac([]byte("AWS4"+secret), day), localSSORegion), service), "aws4_request")
 	sig := mac(k, fmt.Sprintf("AWS4-HMAC-SHA256\n%s\n%s\n%x", stamp, scope, sha256.Sum256([]byte(wire))))
 	r.Header.Set("Authorization", "AWS4-HMAC-SHA256 Credential=TCSIMOPERATOR/"+scope+", SignedHeaders="+names+", Signature="+hex.EncodeToString(sig))
 }
