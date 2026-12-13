@@ -10911,3 +10911,46 @@ REQUIRED_SOURCE_SCOPES['GrafanaWorkspacePermissions'] = {
     'test/e2e/catalog_fixtures/grafana.json',
     'test/e2e/grafana_workspace.py',
 }
+
+
+# IVS channels and stream keys: one key per channel, reference guard, refusal frame, authorized key deletion, never live.
+BASE_MODELS.add('IVSChannelStreamKeys')
+BASE_INVARIANTS['IVSChannelStreamKeys'] = {
+    'TypeOK',
+    'KeysBelongToChannels',
+    'OneKeyPerChannel',
+    'ReferencedRecordingExists',
+    'RefusalChangesNothing',
+    'OnlyAuthorizedKeysDeleted',
+    'NeverLive',
+}
+REQUIRED_MUTANTS['IVSChannelStreamKeys'] = {
+    'KeyForUnknownChannel',
+    'KeepKeysOfDeletedChannel',
+    'IgnoreKeyQuota',
+    'DeleteReferencedRecording',
+    'NameMissingRecording',
+    'CreateChannelDespiteDeny',
+    'CreateKeyDespiteDeny',
+    'DeleteReplacedKey',
+    'ReportLiveStream',
+}
+REQUIRED_SOURCE_SCOPES['IVSChannelStreamKeys'] = {
+    'internal/aws/catalog/ivs_channels.go',
+    'internal/aws/catalog/ivs_channels_test.go',
+    'internal/aws/catalog/ivs_channels_faults_test.go',
+    'internal/aws/catalog/services_media2.go',
+    'internal/aws/catalog/services_media2_test.go',
+    'internal/aws/catalog/openapi.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/ivs.json',
+    'test/e2e/catalog_fixtures/ivs.json',
+    'test/e2e/ivs_channels.py',
+    'tools/console/src/ivs-channels.jsx',
+    'tools/console/src/ivs-channels.mjs',
+    'tools/console/test/ivs-channels.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}

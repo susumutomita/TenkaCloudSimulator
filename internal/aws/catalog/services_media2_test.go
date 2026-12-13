@@ -292,8 +292,8 @@ func TestIVSRecordsKeepOfficialShapes(t *testing.T) {
 	expect(t, h.rest("ivs", "POST", "/DeletePlaybackRestrictionPolicy", map[string]any{"arn": arn}), 204, "")
 	expect(t, h.rest("ivs", "POST", "/GetRecordingConfiguration", map[string]any{"arn": recordingARN}), 404, "ResourceNotFoundException")
 
-	// No channel, stream key, key pair or tag operation is served.
-	for _, path := range []string{"/CreateChannel", "/CreateStreamKey", "/ImportPlaybackKeyPair", "/ListStreams", "/PutMetadata", "/StopStream"} {
+	// No key pair, viewer revocation or tag operation is served.
+	for _, path := range []string{"/ImportPlaybackKeyPair", "/ListPlaybackKeyPairs", "/StartViewerSessionRevocation"} {
 		expect(t, h.rest("ivs", "POST", path, map[string]any{}), 501, "UnknownOperationException")
 	}
 	expect(t, h.rest("ivs", "POST", "/tags/"+escapeARN(arn), map[string]any{"tags": map[string]any{"a": "b"}}), 501, "UnknownOperationException")

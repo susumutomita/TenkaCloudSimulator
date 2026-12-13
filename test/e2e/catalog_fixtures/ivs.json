@@ -8,17 +8,43 @@
   {"op": "create_recording_configuration", "args": {"name": "fixture-archive", "destinationConfiguration": {"s3": {"bucketName": "fixture-archive"}}}, "save": {"recording": "recordingConfiguration.arn"}, "expect": {"recordingConfiguration.state": "ACTIVE"}},
   {"op": "get_recording_configuration", "args": {"arn": "${recording}"}, "expect": {"recordingConfiguration.name": "fixture-archive"}},
   {"op": "list_recording_configurations", "args": {}, "expect": {"recordingConfigurations#count": 1}},
-  {"op": "get_playback_restriction_policy", "args": {"arn": "arn:aws:ivs:us-east-1:000000000000:playback-restriction-policy/missing"}, "error": "ResourceNotFoundException", "status": 404}
+  {"op": "get_playback_restriction_policy", "args": {"arn": "arn:aws:ivs:us-east-1:000000000000:playback-restriction-policy/missing"}, "error": "ResourceNotFoundException", "status": 404},
+  {"op": "create_channel", "args": {"name": "fixture-live", "recordingConfigurationArn": "${recording}", "playbackRestrictionPolicyArn": "${policy}", "tags": {"team": "a"}}, "save": {"channel": "channel.arn", "key": "streamKey.arn"}, "expect": {"channel.type": "STANDARD", "channel.latencyMode": "LOW", "channel.preset": "", "streamKey.channelArn": "${channel}"}},
+  {"op": "create_channel", "args": {"type": "BASIC", "preset": "HIGHER_BANDWIDTH_DELIVERY"}, "error": "ValidationException", "status": 400},
+  {"op": "get_channel", "args": {"arn": "${channel}"}, "expect": {"channel.name": "fixture-live", "channel.tags": {"team": "a"}}},
+  {"op": "list_channels", "args": {"filterByRecordingConfigurationArn": "${recording}"}, "expect": {"channels#count": 1}},
+  {"op": "list_channels", "args": {"filterByName": "fixture-live", "filterByRecordingConfigurationArn": "${recording}"}, "error": "ConflictException", "status": 409},
+  {"op": "update_channel", "args": {"arn": "${channel}", "type": "ADVANCED_SD"}, "expect": {"channel.preset": "HIGHER_BANDWIDTH_DELIVERY", "channel.name": "fixture-live"}},
+  {"op": "batch_get_channel", "args": {"arns": ["${channel}", "arn:aws:ivs:us-east-1:000000000000:channel/missing"]}, "expect": {"channels#count": 1, "errors#count": 1}},
+  {"op": "get_stream_key", "args": {"arn": "${key}"}, "expect": {"streamKey.channelArn": "${channel}"}},
+  {"op": "create_stream_key", "args": {"channelArn": "${channel}"}, "error": "ServiceQuotaExceededException", "status": 402},
+  {"op": "delete_stream_key", "args": {"arn": "${key}"}},
+  {"op": "create_stream_key", "args": {"channelArn": "${channel}", "tags": {"k": "v"}}, "save": {"key": "streamKey.arn"}, "expect": {"streamKey.tags": {"k": "v"}}},
+  {"op": "batch_get_stream_key", "args": {"arns": ["${key}"]}, "expect": {"streamKeys#count": 1, "errors#count": 0}},
+  {"op": "list_stream_keys", "args": {"channelArn": "${channel}"}, "expect": {"streamKeys#count": 1}},
+  {"op": "get_stream", "args": {"channelArn": "${channel}"}, "error": "ChannelNotBroadcasting", "status": 404},
+  {"op": "put_metadata", "args": {"channelArn": "${channel}", "metadata": "fixture"}, "error": "ChannelNotBroadcasting", "status": 404},
+  {"op": "stop_stream", "args": {"channelArn": "${channel}"}, "error": "ChannelNotBroadcasting", "status": 404},
+  {"op": "get_stream_session", "args": {"channelArn": "${channel}"}, "error": "ResourceNotFoundException", "status": 404},
+  {"op": "list_streams", "args": {}, "expect": {"streams#count": 0}},
+  {"op": "list_stream_sessions", "args": {"channelArn": "${channel}"}, "expect": {"streamSessions#count": 0}},
+  {"op": "delete_recording_configuration", "args": {"arn": "${recording}"}, "error": "ConflictException", "status": 409},
+  {"op": "import_playback_key_pair", "args": {"publicKeyMaterial": "x"}, "error": "UnknownOperationException", "status": 501}
  ],
  "isolation": [
-  {"op": "list_playback_restriction_policies", "args": {}, "expect": {"playbackRestrictionPolicies#count": 0}}
+  {"op": "list_playback_restriction_policies", "args": {}, "expect": {"playbackRestrictionPolicies#count": 0}},
+  {"op": "list_channels", "args": {}, "expect": {"channels#count": 0}}
  ],
  "after_restart": [
-  {"op": "get_playback_restriction_policy", "args": {"arn": "${policy}"}, "expect": {"playbackRestrictionPolicy.enableStrictOriginEnforcement": true}}
+  {"op": "get_playback_restriction_policy", "args": {"arn": "${policy}"}, "expect": {"playbackRestrictionPolicy.enableStrictOriginEnforcement": true}},
+  {"op": "get_channel", "args": {"arn": "${channel}"}, "expect": {"channel.type": "ADVANCED_SD"}},
+  {"op": "list_stream_keys", "args": {"channelArn": "${channel}"}, "expect": {"streamKeys[0].arn": "${key}"}}
  ],
  "cleanup": [
+  {"op": "delete_channel", "args": {"arn": "${channel}"}},
   {"op": "delete_recording_configuration", "args": {"arn": "${recording}"}},
   {"op": "delete_playback_restriction_policy", "args": {"arn": "${policy}"}},
   {"op": "list_playback_restriction_policies", "args": {}, "expect": {"playbackRestrictionPolicies#count": 0}}
- ]
+ ],
+ "not_exercised": {"GetStream": "No ingest server exists, so no stream is ever live; the fixture asserts the documented refusal instead.", "StopStream": "No ingest server exists, so no stream is ever live; the fixture asserts the documented refusal instead.", "PutMetadata": "No ingest server exists, so no stream is ever live; the fixture asserts the documented refusal instead.", "GetStreamSession": "No ingest server exists, so no stream is ever live; the fixture asserts the documented refusal instead."}
 }

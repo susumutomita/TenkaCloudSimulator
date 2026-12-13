@@ -235,7 +235,7 @@ var ivs = &Service{
 	Resources: []*Resource{
 		{Kind: "playbackRestrictionPolicy", Shape: "PlaybackRestrictionPolicy", Summary: "PlaybackRestrictionPolicySummary", ID: "alnum:12",
 			ARN:       "arn:{partition}:ivs:{region}:{account}:playback-restriction-policy/{id}",
-			ARNMember: "arn", NameMember: "name", Limit: 100,
+			ARNMember: "arn", NameMember: "name", Limit: 3,
 			Generate: map[string]any{"enableStrictOriginEnforcement": false}},
 		{Kind: "recordingConfiguration", Shape: "RecordingConfiguration", Summary: "RecordingConfigurationSummary", ID: "alnum:12",
 			ARN:       "arn:{partition}:ivs:{region}:{account}:recording-configuration/{id}",
@@ -243,26 +243,49 @@ var ivs = &Service{
 			Generate: map[string]any{"state": "ACTIVE", "recordingReconnectWindowSeconds": 0}},
 	},
 	Ops: []Op{
-		{Name: "CreatePlaybackRestrictionPolicy", Kind: Create, Resource: "playbackRestrictionPolicy"},
+		{Name: "CreatePlaybackRestrictionPolicy", Kind: Create, Resource: "playbackRestrictionPolicy", Check: ivsReservedTags},
 		{Name: "GetPlaybackRestrictionPolicy", Kind: Read, Resource: "playbackRestrictionPolicy", Lookup: "arn"},
 		{Name: "ListPlaybackRestrictionPolicies", Kind: List, Resource: "playbackRestrictionPolicy"},
 		{Name: "UpdatePlaybackRestrictionPolicy", Kind: Update, Resource: "playbackRestrictionPolicy", Lookup: "arn",
 			Fields: []string{"allowedCountries", "allowedOrigins", "enableStrictOriginEnforcement", "name"}},
-		{Name: "DeletePlaybackRestrictionPolicy", Kind: Delete, Resource: "playbackRestrictionPolicy", Lookup: "arn"},
+		{Name: "DeletePlaybackRestrictionPolicy", Kind: Delete, Resource: "playbackRestrictionPolicy", Lookup: "arn", CheckInUse: ivsReferencedBy("playbackRestrictionPolicyArn")},
 		{Name: "CreateRecordingConfiguration", Kind: Create, Resource: "recordingConfiguration", Check: ivsRecording},
 		{Name: "GetRecordingConfiguration", Kind: Read, Resource: "recordingConfiguration", Lookup: "arn"},
 		{Name: "ListRecordingConfigurations", Kind: List, Resource: "recordingConfiguration"},
-		{Name: "DeleteRecordingConfiguration", Kind: Delete, Resource: "recordingConfiguration", Lookup: "arn"},
+		{Name: "DeleteRecordingConfiguration", Kind: Delete, Resource: "recordingConfiguration", Lookup: "arn", CheckInUse: ivsReferencedBy("recordingConfigurationArn")},
+		{Name: "CreateChannel", Kind: Native, Handle: ivsCreateChannel},
+		{Name: "GetChannel", Kind: Native, Handle: ivsGetChannel},
+		{Name: "BatchGetChannel", Kind: Native, Handle: ivsBatchGetChannel},
+		{Name: "ListChannels", Kind: Native, Handle: ivsListChannels},
+		{Name: "UpdateChannel", Kind: Native, Handle: ivsUpdateChannel},
+		{Name: "DeleteChannel", Kind: Native, Handle: ivsDeleteChannel},
+		{Name: "CreateStreamKey", Kind: Native, Handle: ivsCreateStreamKey},
+		{Name: "GetStreamKey", Kind: Native, Handle: ivsGetStreamKey},
+		{Name: "BatchGetStreamKey", Kind: Native, Handle: ivsBatchGetStreamKey},
+		{Name: "ListStreamKeys", Kind: Native, Handle: ivsListStreamKeys},
+		{Name: "DeleteStreamKey", Kind: Native, Handle: ivsDeleteStreamKey},
+		{Name: "GetStream", Kind: Native, Handle: ivsOffline},
+		{Name: "StopStream", Kind: Native, Handle: ivsOffline},
+		{Name: "PutMetadata", Kind: Native, Handle: ivsOffline},
+		{Name: "GetStreamSession", Kind: Native, Handle: ivsOffline},
+		{Name: "ListStreamSessions", Kind: Native, Handle: ivsOffline},
+		{Name: "ListStreams", Kind: Native, Handle: ivsListStreams},
 	},
 	Bounds: []string{
-		"Playback restriction policies and recording configurations are stored records: no channel, stream key, stream, stream session or recording exists, no ingest or playback endpoint is created, nothing is written to Amazon S3, and a recording configuration is ACTIVE at once. CreateChannel and the other channel and stream key operations are not bound because the official CreateChannel output carries a stream key, a secret the catalog never generates; ImportPlaybackKeyPair and the playback key pair operations are not bound because they store key material. GetStream, GetStreamSession, ListStreams, ListStreamSessions, StopStream, PutMetadata and the viewer session revocation operations return UnknownOperationException with HTTP 501.",
-		"A recording configuration needs an S3 destination; the bucket is stored by name and is not looked up or written to, and an in-use configuration is never refused deletion because no channel can reference it. Rendition and thumbnail settings are stored without producing renditions or thumbnails. Update operations replace the supplied members whole; limits per Region are simulator limits, not AWS quotas.",
+		"Channels and stream keys are native: CreateChannel, GetChannel, BatchGetChannel, ListChannels, UpdateChannel, DeleteChannel, CreateStreamKey, GetStreamKey, BatchGetStreamKey, ListStreamKeys and DeleteStreamKey keep them in SQLite. CreateChannel stores the channel and its one stream key atomically and returns the key with its value, a random secret of the simulator's own form sk_<region>_<36 letters and digits> (AWS documents no format). Defaults follow the CreateChannel reference: type STANDARD, latencyMode LOW, containerFormat TS, authorized and insecureIngest false, preset empty except HIGHER_BANDWIDTH_DELIVERY for ADVANCED_SD and ADVANCED_HD, recording and playback restriction ARNs empty. preset given for BASIC or STANDARD, multitrack input on a non-STANDARD channel, enabled multitrack input without policy and maximumResolution, or with a containerFormat other than FRAGMENTED_MP4 answer ValidationException. A named recording configuration or playback restriction policy must exist in the Region (ResourceNotFoundException); UpdateChannel replaces only the supplied members.",
+		"No ingest, transcoding or playback server exists. Channels report no ingestEndpoint, playbackUrl or srt endpoint rather than AWS hostnames, and no stream ever goes live: GetStream, StopStream and PutMetadata on an existing channel answer ChannelNotBroadcasting (HTTP 404), GetStreamSession answers ResourceNotFoundException, and ListStreams and ListStreamSessions return empty lists. PutMetadata refuses metadata over the documented 1 KB first. Channel names, tags and stream-key tags are stored; tag keys starting with aws: in any letter case and control characters are refused with ValidationException, here and on the generic creates.",
+		"Documented quotas from the IVS service quotas page: 5,000 channels per Region and 1 stream key per channel (ServiceQuotaExceededException, HTTP 402; delete the key to create another), 3 playback restriction policies and 20 recording configurations per Region. BatchGetChannel and BatchGetStreamKey take 1 to 50 ARNs and report unknown ones as ResourceNotFoundException entries in errors. ListChannels pages 1 to 100 (default 100) and refuses more than one filter with ConflictException, as documented; ListStreamKeys pages 1 to 50 (default 1). Tokens are bound to the operation, Region and filters. API call rate quotas are not enforced.",
+		"Authorization follows the service authorization reference and precedes every lookup: CreateChannel checks ivs:CreateChannel on the new channel and stream-key ARNs and ivs:TagResource on the channel with tags; CreateStreamKey checks ivs:CreateStreamKey and, with tags, ivs:TagResource on the new key; DeleteChannel checks ivs:DeleteChannel on the channel and then on each of its stream keys; the reads and stream operations check their action on the channel or key ARN, the batch operations on every ARN, and ListChannels and ListStreams on *. Resources are found only by ARN; an ARN of another Region or account is not found. DeleteRecordingConfiguration (documented) and DeletePlaybackRestrictionPolicy (the simulator's reading of its ConflictException) answer ConflictException while a channel names the resource.",
+		"Playback restriction policies and recording configurations are stored records: nothing is written to Amazon S3, a recording configuration is ACTIVE at once, its bucket is stored by name and not looked up, and rendition and thumbnail settings produce nothing. ImportPlaybackKeyPair and the playback key pair operations, BatchStartViewerSessionRevocation and StartViewerSessionRevocation return UnknownOperationException with HTTP 501. Update operations replace the supplied members whole.",
 		"TagResource, UntagResource and ListTagsForResource are not bound: the official resourceArn pattern admits only a one-character resource type, so no real IVS ARN passes the catalog's input validation. Tags can be set at creation and read from the resource.",
 	},
 }
 
 // ivsRecording checks the S3 destination and custom rendition selection.
 func ivsRecording(input map[string]any) error {
+	if err := ivsReservedTags(input); err != nil {
+		return err
+	}
 	destination, _ := input["destinationConfiguration"].(map[string]any)
 	if _, ok := destination["s3"]; !ok {
 		return Failure("ValidationException", "destinationConfiguration must name an S3 bucket.")
