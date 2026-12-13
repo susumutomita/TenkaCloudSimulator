@@ -17,7 +17,8 @@ import ControlTower from './control-tower.jsx';
 import HealthEvents from './health-events.jsx';
 import TrustedAdvisor from './trusted-advisor.jsx';
 import ManagedBlockchainFabric from './managedblockchain-fabric.jsx';
-import {fabricOperations} from './managedblockchain-fabric.mjs';
+import ManagedBlockchainInvitations from './managedblockchain-invitations.jsx';
+import {fabricOperations, invitationOperations} from './managedblockchain-fabric.mjs';
 import SimpleWorkflow from './swf-workflows.jsx';
 import LaunchWizard from './launch-wizard.jsx';
 import {lwPanel} from './launch-wizard.mjs';
@@ -941,6 +942,7 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
    {dataExchangeAvailable(service) && <DataExchangeAssets key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='b2bi' && ['StartTransformerJob','GetTransformerJob'].every(op=>service.operations.includes(op)) && <B2BIJobs key={region} region={region} request={request}/>}
    {service.model==='managedblockchain' && fabricOperations.every(op=>service.operations.includes(op)) && <ManagedBlockchainFabric key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
+   {service.model==='managedblockchain' && invitationOperations.every(op=>service.operations.includes(op)) && <ManagedBlockchainInvitations key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='dlm' && <DlmSchedules key={region} region={region} request={request}/>}
    {service.model==='glue' && ['StartJobRun','GetJobRun','GetJobRuns'].every(op=>service.operations.includes(op)) && <GlueJobRuns key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='license-manager' && ['UpdateLicenseSpecificationsForResource','ListAssociationsForLicenseConfiguration','ListUsageForLicenseConfiguration','ListLicenseSpecificationsForResource'].every(op=>service.operations.includes(op)) &&

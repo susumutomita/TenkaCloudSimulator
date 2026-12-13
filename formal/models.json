@@ -54401,7 +54401,7 @@
       "id": "ManagedBlockchainFabric",
       "model": "formal/ManagedBlockchainFabric.tla",
       "config": "formal/ManagedBlockchainFabric.cfg",
-      "bounds": "Two isolated Regions, each with at most one Fabric network of either edition and its first member and at most three peer nodes; authorization and validation outcomes for node creation and member deletion, and node deletion.",
+      "bounds": "Two isolated Regions, each with at most one Fabric network of either edition and one member with at most three peer nodes (networks with several members, proposals and invitations are in ManagedBlockchainProposals); authorization and validation outcomes for node creation and member deletion, and node deletion.",
       "properties": [
         "TypeOK",
         "NodeLimit",
@@ -57045,6 +57045,192 @@
             }
           ],
           "expect_invariant": "RegionIsolation"
+        }
+      ]
+    },
+    {
+      "id": "ManagedBlockchainProposals",
+      "model": "formal/ManagedBlockchainProposals.tla",
+      "config": "formal/ManagedBlockchainProposals.cfg",
+      "bounds": "Two Regions: in the home Region one Fabric network of either edition and either threshold comparator at 50 percent, three member slots (two for Starter, three for Standard in this scaled model), one open proposal (invitation or removal of one slot) and one invitation slot at a time, YES or NO votes, abstract expiry steps, and authorization outcomes; the peer Region only creates and deletes its network.",
+      "properties": [
+        "TypeOK",
+        "MemberLimit",
+        "NetworkHasMember",
+        "NoOrphans",
+        "VotersAreSnapshot",
+        "DecisionFollowsPolicy",
+        "InvitationNeedsApproval",
+        "FailedWriteFrame",
+        "PeerFrame"
+      ],
+      "limits": "The finite model checks the member limit, that a network always has a member and goes with its last member together with its proposal and invitation, that only members present when a proposal was created vote and each at most once, that APPROVED, REJECTED and open proposals agree with the threshold rule for both comparators, that a pending invitation comes only from an approved invitation proposal, that a refused write changes nothing and that a home Region action leaves the peer Region unchanged. It scales the documented member limits (5 Starter, 14 Standard) down to 2 and 3, allows one proposal and one invitation at a time, and abstracts identifiers, tags, descriptions, other accounts' invitations, proposal action lists, nodes (see ManagedBlockchainFabric), clocks, pagination, client request tokens, the HTTP wire and SQLite, which are exercised by native tests, storage fault sweeps and SDK clients.",
+      "source_scope": [
+        "internal/aws/catalog/managedblockchain.go",
+        "internal/aws/catalog/managedblockchain_node.go",
+        "internal/aws/catalog/managedblockchain_proposal.go",
+        "internal/aws/catalog/managedblockchain_test.go",
+        "internal/aws/catalog/managedblockchain_proposal_test.go",
+        "internal/aws/catalog/models/managedblockchain.json",
+        "internal/aws/catalog/services_integration.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/selection.json",
+        "test/e2e/catalog_fixtures/managedblockchain.json",
+        "test/e2e/managedblockchain_fabric.py",
+        "test/e2e/managedblockchain_teams.py",
+        "test/e2e/managedblockchain_browser.cjs",
+        "tools/console/src/managedblockchain-fabric.jsx",
+        "tools/console/src/managedblockchain-fabric.mjs",
+        "tools/console/src/managedblockchain-invitations.jsx",
+        "tools/console/test/managedblockchain-fabric.test.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "IgnoreMemberLimit",
+          "edits": [
+            {
+              "old": "LET valid == Cardinality(mem[r]) < MemLimit(net[r])",
+              "new": "LET valid == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "MemberLimit"
+        },
+        {
+          "id": "CommitDeniedVote",
+          "edits": [
+            {
+              "old": "      ok == auth /\\ valid\n      vd ==",
+              "new": "      ok == valid\n      vd ==",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "LateMemberVotes",
+          "edits": [
+            {
+              "old": "s \\in mem[r] /\\ s \\in voters[r] /\\ s \\notin voted[r]",
+              "new": "s \\in mem[r] /\\ s \\notin voted[r]",
+              "count": 2
+            }
+          ],
+          "expect_invariant": "VotersAreSnapshot"
+        },
+        {
+          "id": "ApproveOnTie",
+          "edits": [
+            {
+              "old": "(c=\"gt\" /\\ y*100 > Threshold*n)",
+              "new": "(c=\"gt\" /\\ y*100 >= Threshold*n)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DecisionFollowsPolicy"
+        },
+        {
+          "id": "SkipRejection",
+          "edits": [
+            {
+              "old": "ELSE IF (c=\"gt\" /\\ ~((n-no)*100 > Threshold*n)) \\/ (c=\"ge\" /\\ ~((n-no)*100 >= Threshold*n)) THEN \"rejected\"",
+              "new": "ELSE IF FALSE THEN \"rejected\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DecisionFollowsPolicy"
+        },
+        {
+          "id": "InviteWithoutApproval",
+          "edits": [
+            {
+              "old": "IF ok /\\ out=\"approved\" /\\ kind[r]=\"invite\" THEN \"pending\"",
+              "new": "IF ok /\\ kind[r]=\"invite\" THEN \"pending\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "InvitationNeedsApproval"
+        },
+        {
+          "id": "RemoveLastMember",
+          "edits": [
+            {
+              "old": "removable == target[r] \\in mem[r] /\\ Cardinality(mem[r]) > 1",
+              "new": "removable == target[r] \\in mem[r]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NetworkHasMember"
+        },
+        {
+          "id": "DeleteLastMemberKeepsNetwork",
+          "edits": [
+            {
+              "old": "net'=[net EXCEPT ![r]=IF auth /\\ last THEN \"none\" ELSE net[r]]",
+              "new": "net'=net",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NetworkHasMember"
+        },
+        {
+          "id": "DeleteLastMemberKeepsProposal",
+          "edits": [
+            {
+              "old": "prop'=[prop EXCEPT ![r]=IF auth /\\ last THEN \"none\" ELSE prop[r]]",
+              "new": "prop'=prop",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoOrphans"
+        },
+        {
+          "id": "CommitDeniedMember",
+          "edits": [
+            {
+              "old": "      ok == auth /\\ valid\n      slot",
+              "new": "      ok == valid\n      slot",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "CommitDeniedProposal",
+          "edits": [
+            {
+              "old": "LET ok == auth /\\ (k=\"remove\"",
+              "new": "LET ok == (k=\"remove\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "RejectIgnoresDenial",
+          "edits": [
+            {
+              "old": "inv'=[inv EXCEPT ![r]=IF auth THEN \"rejected\" ELSE inv[r]]",
+              "new": "inv'=[inv EXCEPT ![r]=\"rejected\"]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "VoteTouchesPeerRegion",
+          "edits": [
+            {
+              "old": "     /\\ UNCHANGED <<net,cmp,kind,target,voters>>",
+              "new": "     /\\ cmp'=[cmp EXCEPT ![Other(r)]=IF ok THEN \"ge\" ELSE cmp[Other(r)]] /\\ UNCHANGED <<net,kind,target,voters>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PeerFrame"
         }
       ]
     }
