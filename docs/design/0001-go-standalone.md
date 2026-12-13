@@ -452,3 +452,7 @@ AWS B2B Data Interchange の `StartTransformerJob` は、同じリージョン�
 ### GuardDuty の検出結果とメンバー
 
 Amazon GuardDuty の検出結果とメンバーアカウントは、検出器の行に外部キーで結び付いた専用テーブルに保存する。GuardDuty にはイベントを受け取る API がなく、シミュレーターはデータソースを読まないため、検出結果はすべて `CreateSampleFindings` が作るサンプル（`additionalInfo` に `{"sample":true}`）で、公式の種類別ページで重要度が固定されている 7 種類だけを生成する。アクションが ARCHIVE のフィルターは作成時点の新しい検出結果だけをアーカイブし、評価できない条件は保存時に拒否する。旧版で保存された評価できないフィルターは読めるまま残し、生成時に名前を示して拒否する。検出結果は作成から 90 日を読み取り時にエンジンの時計で判定し、アーカイブなどの一括変更はすべて成功するか何も変えない。メンバーは招待を送らない Created の状態で保存し、管理者自身は未処理として返す。[仕様と制限](../aws-guardduty.md)
+
+### HealthImaging の DICOM インポート
+
+AWS HealthImaging は、データストアとイメージセットを汎用カタログの行に、インポートジョブを `aws_mi_jobs`、イメージセットの各バージョンのメタデータを `aws_mi_versions` に保存する。`StartDICOMImportJob` はデータストアに対する認可と `dataAccessRoleArn` への `iam:PassRole` を評価し、ACTIVE のデータストアでのみリクエストの中でジョブを最後まで実行する。ロールは medical-imaging.amazonaws.com を信頼するローカル IAM ロールでなければならず、そのポリシーで s3:ListBucket、s3:GetObject、s3:PutObject を評価する。ジョブはローカル S3 の DICOM P10 ファイル（暗黙的または明示的 VR リトルエンディアン、最大 200 件）を有界なパーサーで読み、決まった要素だけをメタデータに残し、結果ファイルとともに 1 つのセーブポイントでコミットする。失敗したジョブはイメージセットも結果ファイルも残さない。ピクセルデータは読まず保存もしないため、ImageFrames は返さず、`GetImageFrame` と `CopyImageSet` は HTTP 501 とする。更新は最新バージョン ID を要求し、非プライマリのイメージセットの保護属性は force がある場合のみ変更する。有限モデル `formal/HealthImagingImports.tla` は実装の証明ではない。詳細は [AWS HealthImaging](../aws-healthimaging.md) に記す。
