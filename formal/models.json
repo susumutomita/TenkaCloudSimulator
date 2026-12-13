@@ -58753,6 +58753,131 @@
           "expect_invariant": "DeleteClearsPermissions"
         }
       ]
+    },
+    {
+      "id": "MGNInventory",
+      "model": "formal/MGNInventory.tla",
+      "config": "formal/MGNInventory.cfg",
+      "bounds": "Two source server slots, two applications, two user-provided IDs and a quota of one server per application; every import row (allowed or denied S3 read), association, disassociation, disconnect, archive, lifecycle change and deletion interleaved.",
+      "properties": [
+        "TypeOK",
+        "MembershipLive",
+        "ApplicationQuota",
+        "ArchivedDisconnected",
+        "NeverLaunchable",
+        "UniqueNames",
+        "ServersNamed",
+        "RefusedFrame"
+      ],
+      "limits": "The finite model checks that servers belong only to live applications, the per-application quota, that only disconnected servers are archived, that no server becomes launchable, unique user-provided IDs, and that a denied or failing import row or a refused request writes nothing. It abstracts the CSV format, waves, launch and replication configurations, tags, IAM per resource, Regions, pagination, idempotency tokens and the console, which the Go tests in mgn_servers_test.go, the fixture and the boto3 script exercise. It is a bounded model, not a proof of the implementation.",
+      "source_scope": [
+        "internal/aws/catalog/mgn_servers.go",
+        "internal/aws/catalog/mgn_import.go",
+        "internal/aws/catalog/mgn_servers_test.go",
+        "internal/aws/catalog/services_migration.go",
+        "internal/aws/catalog/services_migration_test.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/openapi.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/mgn.json",
+        "test/e2e/catalog_fixtures/mgn.json",
+        "test/e2e/mgn_import.py",
+        "tools/console/src/mgn.jsx",
+        "tools/console/src/mgn.mjs",
+        "tools/console/test/mgn.test.mjs",
+        "formal/MGNInventory.tla",
+        "formal/MGNInventory.cfg"
+      ],
+      "mutants": [
+        {
+          "id": "IgnoreApplicationQuota",
+          "edits": [
+            {
+              "old": "/\\ app[target] = a \\/ Cardinality(Members(a)) < Quota",
+              "new": "/\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ApplicationQuota"
+        },
+        {
+          "id": "DeleteApplicationWithServers",
+          "edits": [
+            {
+              "old": "IF a \\in apps /\\ Members(a) = {}",
+              "new": "IF a \\in apps",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "MembershipLive"
+        },
+        {
+          "id": "ArchivePendingServer",
+          "edits": [
+            {
+              "old": "IF s \\in servers /\\ ~archived[s] /\\ state[s] = \"DISCONNECTED\"",
+              "new": "IF s \\in servers /\\ ~archived[s]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ArchivedDisconnected"
+        },
+        {
+          "id": "RefusalWrites",
+          "edits": [
+            {
+              "old": "Refuse == /\\ refused' = TRUE /\\ before' = data /\\ UNCHANGED data",
+              "new": "Refuse == /\\ refused' = TRUE /\\ before' = data /\\ apps' = Apps /\\ UNCHANGED <<servers, state, archived, app, name>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "DuplicateUserProvidedID",
+          "edits": [
+            {
+              "old": "existing == {x \\in servers : name[x] = n}",
+              "new": "existing == {}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UniqueNames"
+        },
+        {
+          "id": "LaunchUnreplicatedServer",
+          "edits": [
+            {
+              "old": "ChangeLifeCycle(s) == Refuse",
+              "new": "ChangeLifeCycle(s) == IF s \\in servers THEN /\\ state' = [state EXCEPT ![s] = \"READY_FOR_TEST\"] /\\ UNCHANGED <<servers, apps, archived, app, name>> /\\ Accept ELSE Refuse",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NeverLaunchable"
+        },
+        {
+          "id": "UnnamedImportedServer",
+          "edits": [
+            {
+              "old": "/\\ name' = [name EXCEPT ![target] = n]",
+              "new": "/\\ name' = name",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ServersNamed"
+        },
+        {
+          "id": "UndocumentedDisconnectState",
+          "edits": [
+            {
+              "old": "THEN /\\ state' = [state EXCEPT ![s] = \"DISCONNECTED\"]",
+              "new": "THEN /\\ state' = [state EXCEPT ![s] = \"STOPPED\"]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        }
+      ]
     }
   ]
 }

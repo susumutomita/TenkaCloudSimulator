@@ -10911,3 +10911,46 @@ REQUIRED_SOURCE_SCOPES['GrafanaWorkspacePermissions'] = {
     'test/e2e/catalog_fixtures/grafana.json',
     'test/e2e/grafana_workspace.py',
 }
+
+# AWS Transform MGN inventory imports: live application membership, the
+# per-application quota, archive only after disconnect, never launchable,
+# unique user-provided IDs and refused rows that write nothing.
+BASE_MODELS.add('MGNInventory')
+BASE_INVARIANTS['MGNInventory'] = {
+    'TypeOK',
+    'MembershipLive',
+    'ApplicationQuota',
+    'ArchivedDisconnected',
+    'NeverLaunchable',
+    'UniqueNames',
+    'ServersNamed',
+    'RefusedFrame',
+}
+REQUIRED_MUTANTS['MGNInventory'] = {
+    'IgnoreApplicationQuota',
+    'DeleteApplicationWithServers',
+    'ArchivePendingServer',
+    'RefusalWrites',
+    'DuplicateUserProvidedID',
+    'LaunchUnreplicatedServer',
+    'UnnamedImportedServer',
+    'UndocumentedDisconnectState',
+}
+REQUIRED_SOURCE_SCOPES['MGNInventory'] = {
+    'internal/aws/catalog/mgn_servers.go',
+    'internal/aws/catalog/mgn_import.go',
+    'internal/aws/catalog/mgn_servers_test.go',
+    'internal/aws/catalog/services_migration.go',
+    'internal/aws/catalog/services_migration_test.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/openapi.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/mgn.json',
+    'test/e2e/catalog_fixtures/mgn.json',
+    'test/e2e/mgn_import.py',
+    'tools/console/src/mgn.jsx',
+    'tools/console/src/mgn.mjs',
+    'tools/console/test/mgn.test.mjs',
+    'formal/MGNInventory.tla',
+    'formal/MGNInventory.cfg',
+}
