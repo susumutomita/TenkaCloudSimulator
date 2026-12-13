@@ -5477,7 +5477,10 @@ REQUIRED_MUTANTS['LocalSAMLManagedSetup'] = {
 }
 REQUIRED_SOURCE_SCOPES['LocalSAMLManagedSetup'] = {
     'cmd/simulator/local_saml_setup.go',
+    'cmd/simulator/local_saml_interactive.go',
     'cmd/simulator/main.go',
+    'internal/azure/entraidp/interactive.html',
+    'internal/azure/entraidp/interactive_view.go',
 }
 
 BASE_MODELS.add('LocalSAMLSignout')
@@ -5507,6 +5510,7 @@ REQUIRED_SOURCE_SCOPES['LocalSAMLSignout'] = {
     'internal/aws/cognitoidp/hosted_state.go',
     'internal/aws/cognitoidp/pools.go',
     'internal/azure/entraidp/fixture.go',
+    'internal/azure/entraidp/interactive.go',
     'internal/azure/entraidp/logout.go',
     'internal/azure/entraidp/saml.go',
     'internal/server/cognito_hosted.go',
@@ -5575,6 +5579,7 @@ REQUIRED_SOURCE_SCOPES['LocalSSOSyntheticLifecycle'] = {
     'internal/aws/cognitoidp/hosted_state.go',
     'internal/azure/entraidp/directory.go',
     'internal/azure/entraidp/fixture.go',
+    'internal/azure/entraidp/interactive.go',
     'internal/azure/entraidp/saml.go',
     'internal/server/cognito_hosted.go',
     'internal/server/server.go',
@@ -10441,6 +10446,59 @@ REQUIRED_SOURCE_SCOPES['ComprehendMedicalJobs'] = {
     'test/e2e/comprehendmedical_jobs.py',
 }
 
+
+# Amazon Elastic VMware Service environments: Region quota, unique host names, refused-write framing,
+# authorization before disclosure, Region isolation and no deployment past CREATING.
+BASE_MODELS.add('EVSEnvironments')
+BASE_INVARIANTS['EVSEnvironments'] = {
+    'TypeOK',
+    'RegionQuota',
+    'UniqueHostNames',
+    'HostOwnership',
+    'RefusedFrame',
+    'AuthorizedDisclosure',
+    'RegionIsolation',
+    'NeverDeployed',
+}
+REQUIRED_MUTANTS['EVSEnvironments'] = {
+    'IgnoreExplicitDeny',
+    'CreateTagsWithoutTagResource',
+    'CommitInvalidInput',
+    'CommitAfterStorageFailure',
+    'DeleteWithoutPermission',
+    'ExceedRegionQuota',
+    'ShareHostName',
+    'KeepHostNameOnDelete',
+    'DiscloseBeforeAuthorization',
+    'ReadAcrossRegions',
+    'DeployAfterTime',
+    'ListHostsAfterTime',
+    'UnboundedClock',
+}
+REQUIRED_SOURCE_SCOPES['EVSEnvironments'] = {
+    'internal/aws/catalog/evs.go',
+    'internal/aws/catalog/evs_test.go',
+    'internal/aws/catalog/models/evs.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/services.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/semantics.go',
+    'formal/EVSEnvironments.tla',
+    'formal/EVSEnvironments.cfg',
+    'test/e2e/catalog_fixtures/evs.json',
+    'test/e2e/evs_environment.py',
+    'test/e2e/aws_catalog_fixtures.py',
+    'tools/console/src/evs-environments.jsx',
+    'tools/console/src/evs-environments.mjs',
+    'tools/console/test/evs-environments.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'tools/console/src/aws-navigation-coverage.mjs',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}
+
+
 BASE_MODELS.add('ChimeSDKSessions')
 BASE_INVARIANTS['ChimeSDKSessions'] = {
     'TypeOK',
@@ -10485,4 +10543,418 @@ REQUIRED_SOURCE_SCOPES['ChimeSDKSessions'] = {
     'tools/console/test/chime-sdk.test.mjs',
     'formal/ChimeSDKSessions.tla',
     'formal/ChimeSDKSessions.cfg',
+}
+BASE_MODELS.add('SocialMessagingLink')
+BASE_INVARIANTS['SocialMessagingLink'] = {
+    'TypeOK',
+    'TokenSingleUse',
+    'NumberLinkedOncePerRegion',
+    'WABAQuota',
+    'PendingBound',
+    'RegionBoundToken',
+    'DeniedChangesNothing',
+}
+REQUIRED_MUTANTS['SocialMessagingLink'] = {
+    'IgnorePendingLimit',
+    'FinalizeDespiteDenial',
+    'FinalizeInAnyRegion',
+    'LinkNumberTwice',
+    'IgnoreWABAQuota',
+    'KeepTokenAfterUse',
+    'DisassociateDespiteDenial',
+}
+REQUIRED_SOURCE_SCOPES['SocialMessagingLink'] = {
+    'internal/aws/catalog/socialmessaging.go',
+    'internal/aws/catalog/socialmessaging_test.go',
+    'internal/aws/catalog/models/socialmessaging.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/services.go',
+    'internal/aws/catalog/engine.go',
+    'test/e2e/catalog_fixtures/socialmessaging.json',
+    'test/e2e/social_messaging.py',
+}
+
+BASE_MODELS.add('ComputeOptimizerEnrollment')
+BASE_INVARIANTS['ComputeOptimizerEnrollment'] = {
+    'TypeOK',
+    'RecommendationsNeedOptIn',
+    'ServedFromOwnRegionOnly',
+    'RefusedChangesNothing',
+    'DeniedLearnsNothing',
+    'RegionsAreIsolated',
+    'RepeatKeepsTimestamp',
+    'NeverOptedInHasNoTimestamp',
+}
+REQUIRED_MUTANTS['ComputeOptimizerEnrollment'] = {
+    'ServeWithoutOptIn',
+    'ServeWholeFile',
+    'WriteBeforeAuthorization',
+    'OptInCheckBeforeAuthorization',
+    'UpdateEveryRegion',
+    'StampRepeatedStatus',
+    'ActivateWithoutTimestamp',
+}
+REQUIRED_SOURCE_SCOPES['ComputeOptimizerEnrollment'] = {
+    'internal/aws/catalog/computeoptimizer.go',
+    'internal/aws/catalog/computeoptimizer_file.go',
+    'internal/aws/catalog/computeoptimizer_test.go',
+    'internal/aws/catalog/models/compute-optimizer.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/services.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/openapi.go',
+    'cmd/simulator/main.go',
+    'cmd/simulator/computeoptimizer_flag_test.go',
+    'internal/server/server.go',
+    'internal/server/sakura_provider.go',
+    'test/e2e/catalog_fixtures/compute-optimizer.json',
+    'test/e2e/compute_optimizer.py',
+    'test/e2e/compute_optimizer_workflow.py',
+    'test/e2e/aws_catalog_fixtures.py',
+    'tools/console/src/compute-optimizer.jsx',
+    'tools/console/src/compute-optimizer.mjs',
+    'tools/console/src/catalog.jsx',
+    'tools/console/src/aws-navigation-coverage.mjs',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'tools/console/test/compute-optimizer.test.mjs',
+    'formal/ComputeOptimizerEnrollment.tla',
+    'formal/ComputeOptimizerEnrollment.cfg',
+}
+BASE_MODELS.add('FirewallManagerShieldPolicy')
+BASE_INVARIANTS['FirewallManagerShieldPolicy'] = {
+    'TypeOK',
+    'RefusedWriteFrame',
+    'NoInheritedPolicy',
+    'DisassociationClears',
+    'RemediationProtects',
+    'OnlyScopedRemediationProtects',
+    'ComplianceOnRead',
+}
+REQUIRED_MUTANTS['FirewallManagerShieldPolicy'] = {
+    'AssociateDespiteDeny',
+    'AssociateWithoutOrganization',
+    'KeepPoliciesOfDeletedOrganization',
+    'DisassociateDespiteDeny',
+    'DisassociateKeepsPolicies',
+    'PutDespiteDeny',
+    'PutWithoutAdministrator',
+    'PutWithoutSubscription',
+    'SkipRemediation',
+    'ProtectTargetOutsideTheStore',
+    'RemediateOutOfScope',
+    'AuditCreatesProtections',
+    'DeleteDespiteDeny',
+    'ReportIgnoringLapsedSubscription',
+}
+REQUIRED_SOURCE_SCOPES['FirewallManagerShieldPolicy'] = {
+    'internal/aws/catalog/fms_admin.go',
+    'internal/aws/catalog/fms_policy.go',
+    'internal/aws/catalog/fms_compliance.go',
+    'internal/aws/catalog/fms_test.go',
+    'internal/aws/catalog/fms_boundaries_test.go',
+    'internal/aws/catalog/fms_faults_test.go',
+    'internal/aws/fms_resources.go',
+    'internal/aws/fms_resources_test.go',
+    'internal/server/fms_participant_test.go',
+    'internal/server/server.go',
+    'internal/aws/catalog/services_security2.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/models/fms.json',
+    'internal/aws/catalog/selection.json',
+    'test/e2e/catalog_fixtures/fms.json',
+    'test/e2e/aws_catalog_fixtures.py',
+    'test/e2e/fms_shield_policy.py',
+    'internal/aws/catalog/services_security2_test.go',
+}
+
+
+# Amazon AppFlow on-demand runs: records, replay, refusal and retention.
+BASE_MODELS.add('AppFlowRuns')
+BASE_INVARIANTS['AppFlowRuns'] = {
+    'TypeOK',
+    'RecordsBelongToLiveFlows',
+    'RecordsInOwnRegion',
+    'ReplayCreatesNoRun',
+    'RefusedRecordsNothing',
+    'HistoryBounded',
+    'NewestKept',
+    'WritesAreRecorded',
+    'TokensPointToRecords',
+}
+REQUIRED_MUTANTS['AppFlowRuns'] = {
+    'KeepRecordsOnDelete',
+    'RecordInPeerRegion',
+    'ReplayRunsAgain',
+    'RecordOnRefusal',
+    'SkipPruning',
+    'PruneNewest',
+    'CopyWithoutRecord',
+    'KeepTokenOfPrunedRun',
+}
+REQUIRED_SOURCE_SCOPES['AppFlowRuns'] = {
+    'internal/aws/catalog/appflow.go',
+    'internal/aws/catalog/appflow_transfer_test.go',
+    'internal/aws/catalog/services_analytics2.go',
+    'internal/aws/catalog/services_analytics2_test.go',
+    'internal/aws/catalog/appflow_trigger_contract_test.go',
+    'internal/aws/appflow_transfer.go',
+    'internal/aws/appflow_transfer_test.go',
+    'test/e2e/appflow_transfer.py',
+    'test/e2e/catalog_fixtures/appflow.json',
+}
+
+BASE_MODELS.add('ArtifactDocumentCatalog')
+BASE_INVARIANTS['ArtifactDocumentCatalog'] = {
+    'TypeOK',
+    'NoRepeat',
+    'NoSkip',
+    'TokenBound',
+    'DeniedLearnsNothing',
+    'DetailNeedsAllow',
+    'HeldVersionOnly',
+}
+REQUIRED_MUTANTS['ArtifactDocumentCatalog'] = {
+    'RepeatLastRecordOfPage',
+    'SkipFirstRecordOfNextPage',
+    'EndListBeforeLastRecord',
+    'AcceptTokenOfAnotherFile',
+    'LeaveTokenPositionPastTheFile',
+    'AnswerDeniedOnlyWhenHeld',
+    'ReportMissingBeforeAuthorization',
+    'IgnoreExplicitDeny',
+    'AcceptImplicitDeny',
+    'GrantOnWildcardAllowAlone',
+    'ReturnAnotherVersion',
+}
+REQUIRED_SOURCE_SCOPES['ArtifactDocumentCatalog'] = {
+    'internal/aws/catalog/artifact_documents.go',
+    'internal/aws/catalog/artifact_documents_test.go',
+    'internal/aws/catalog/services_ops2.go',
+    'internal/aws/catalog/services_ops2_test.go',
+    'internal/aws/catalog/models/artifact.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/engine.go',
+    'cmd/simulator/main.go',
+    'cmd/simulator/artifact_flag_test.go',
+    'internal/server/server.go',
+    'internal/server/sakura_provider.go',
+    'test/e2e/catalog_fixtures/artifact.json',
+    'test/e2e/artifact_documents.py',
+    'test/e2e/aws_catalog_fixtures.py',
+    'tools/console/src/artifact-documents.jsx',
+    'tools/console/src/artifact-documents.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'tools/console/test/artifact-documents.test.mjs',
+}
+
+BASE_MODELS.add('DetectiveMembership')
+BASE_INVARIANTS['DetectiveMembership'] = {
+    'TypeOK',
+    'MembersNeedGraph',
+    'QuotaHeld',
+    'InvitedIsInLedger',
+    'AdministratorIsNoMember',
+    'DeniedFrame',
+    'StorageFailureFrame',
+    'RegionFrame',
+    'RepeatedCreateFrame',
+    'KeptMember',
+}
+REQUIRED_MUTANTS['DetectiveMembership'] = {
+    'KeepMembersOfDeletedGraph',
+    'DropMemberQuota',
+    'InviteUnverifiedAccount',
+    'InviteAdministrator',
+    'CreateWithoutPermission',
+    'CreateAfterStorageFailure',
+    'InviteWithoutPermission',
+    'InviteAfterStorageFailure',
+    'RemoveWithoutPermission',
+    'RemoveAfterStorageFailure',
+    'DeleteWithoutPermission',
+    'DeleteAfterStorageFailure',
+    'DeleteThroughOtherRegion',
+    'InviteThroughOtherRegion',
+    'RepeatedCreateClearsMembers',
+    'ReverifyStoredMember',
+    'StoreUnknownStatus',
+}
+REQUIRED_SOURCE_SCOPES['DetectiveMembership'] = {
+    'internal/aws/catalog/detective_members.go',
+    'internal/aws/catalog/detective_members_test.go',
+    'internal/aws/catalog/services_security.go',
+    'internal/aws/catalog/services_security_test.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/detective.json',
+    'test/e2e/catalog_fixtures/detective.json',
+    'test/e2e/detective_members.py',
+    'formal/DetectiveMembership.tla',
+    'formal/DetectiveMembership.cfg',
+}
+
+BASE_MODELS.add('ResilienceHubAppVersions')
+BASE_INVARIANTS['ResilienceHubAppVersions'] = {
+    'TypeOK',
+    'PublishedFromDraft',
+    'PublishedBound',
+    'RefusedWriteFrame',
+    'DraftLeavesPublished',
+    'PublishCopiesDraft',
+    'NoVersionsWithoutApp',
+}
+REQUIRED_MUTANTS['ResilienceHubAppVersions'] = {
+    'PublishWithoutDraft',
+    'PublishBeyondLimit',
+    'StoreDeniedDraft',
+    'StoreInvalidDraft',
+    'PublishWhenDenied',
+    'DraftRewritesRelease',
+    'PublishClearsDraft',
+    'PublishReplacesRelease',
+    'DeleteKeepsVersions',
+    'DeleteKeepsDraft',
+    'StoreDraftWithoutApp',
+    'StoreUnknownTemplate',
+}
+REQUIRED_SOURCE_SCOPES['ResilienceHubAppVersions'] = {
+    'internal/aws/catalog/resiliencehub_versions.go',
+    'internal/aws/catalog/resiliencehub_versions_test.go',
+    'internal/aws/catalog/services_ops.go',
+    'internal/aws/catalog/services_ops_test.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/resiliencehub.json',
+    'internal/server/apidocs/catalog/resiliencehub.json',
+    'internal/server/apidocs/catalog/index.json',
+    'test/e2e/catalog_fixtures/resiliencehub.json',
+    'test/e2e/resiliencehub_versions.py',
+    'tools/console/src/resiliencehub-versions.jsx',
+    'tools/console/src/resiliencehub-versions.mjs',
+    'tools/console/src/catalog.jsx',
+    'tools/console/test/resiliencehub-versions.test.mjs',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}
+BASE_MODELS.add('AutoScalingCapacity')
+BASE_INVARIANTS['AutoScalingCapacity'] = {
+    'TypeOK',
+    'DesiredWithinLimits',
+    'ReferenceHeld',
+    'RefusedFrame',
+    'HonoredCooldown',
+    'CooldownFollowsChange',
+    'SameCapacityFrame',
+}
+REQUIRED_MUTANTS['AutoScalingCapacity'] = {
+    'AcceptCapacityOutsideLimits',
+    'PolicyIgnoresLimits',
+    'KeepCapacityOutsideNewLimits',
+    'DeleteReferencedLaunchConfiguration',
+    'CreateGroupWithoutLaunchConfiguration',
+    'StartCooldownOnRefusal',
+    'ManualChangeIgnoresHonoredCooldown',
+    'PolicyIgnoresHonoredCooldown',
+    'PolicyCooldownIgnored',
+    'NoCooldownAfterChange',
+    'NoCooldownAfterLimitChange',
+    'CooldownOnUnchangedCapacity',
+}
+REQUIRED_SOURCE_SCOPES['AutoScalingCapacity'] = {
+    'internal/aws/catalog/autoscaling_groups.go',
+    'internal/aws/catalog/autoscaling_groups_test.go',
+    'internal/aws/catalog/autoscaling_policies.go',
+    'internal/aws/catalog/autoscaling_policies_test.go',
+    'internal/aws/catalog/services_compute2.go',
+    'internal/aws/catalog/services_compute2_test.go',
+    'internal/aws/catalog/openapi.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/autoscaling.json',
+    'test/e2e/catalog_fixtures/autoscaling.json',
+    'test/e2e/autoscaling_groups.py',
+    'tools/console/src/autoscaling-groups.jsx',
+    'tools/console/src/autoscaling-groups.mjs',
+    'tools/console/test/autoscaling-groups.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}
+BASE_MODELS.add('PaymentCryptographyKeys')
+BASE_INVARIANTS['PaymentCryptographyKeys'] = {
+    'TypeOK',
+    'UseNeedsEnabledLiveKey',
+    'AliasUseNeedsAssociation',
+    'PendingKeyIsDisabled',
+    'DeletionIsFinal',
+    'MaterialErasedOnlyAfterDeletion',
+}
+REQUIRED_MUTANTS['PaymentCryptographyKeys'] = {
+    'UseDisabledKey',
+    'UseThroughUnassignedAlias',
+    'DeleteLeavesKeyEnabled',
+    'StartPendingKey',
+    'RestoreAfterDeadline',
+    'EraseScheduledKey',
+    'DeadlineOutOfRange',
+}
+REQUIRED_SOURCE_SCOPES['PaymentCryptographyKeys'] = {
+    'internal/aws/catalog/paymentcrypto_algorithms.go',
+    'internal/aws/catalog/paymentcrypto_aliases.go',
+    'internal/aws/catalog/paymentcrypto_data.go',
+    'internal/aws/catalog/paymentcrypto_keys.go',
+    'internal/aws/catalog/paymentcrypto_spec.go',
+    'internal/aws/catalog/paymentcrypto_algorithms_test.go',
+    'internal/aws/catalog/paymentcrypto_data_test.go',
+    'internal/aws/catalog/paymentcrypto_test.go',
+    'internal/aws/catalog/services_security2_test.go',
+    'internal/aws/catalog/models/payment-cryptography.json',
+    'internal/aws/catalog/models/payment-cryptography-data.json',
+    'test/e2e/catalog_fixtures/payment-cryptography.json',
+    'test/e2e/catalog_fixtures/payment-cryptography-data.json',
+    'test/e2e/payment_cryptography_keys.py',
+    'formal/PaymentCryptographyKeys.tla',
+    'formal/PaymentCryptographyKeys.cfg',
+}
+BASE_MODELS.add('GrafanaWorkspacePermissions')
+BASE_INVARIANTS['GrafanaWorkspacePermissions'] = {
+    'TypeOK',
+    'FailedWriteFrame',
+    'OneRoleKept',
+    'InstructionAllOrNothing',
+    'EntryLimit',
+    'RevokeHeldOnly',
+    'UpgradeOnly',
+    'DeleteClearsPermissions',
+}
+REQUIRED_MUTANTS['GrafanaWorkspacePermissions'] = {
+    'CreateUnlistedVersion',
+    'CommitDeniedAdd',
+    'CommitAfterStorageFailure',
+    'ReplaceHeldRole',
+    'ApplyPartOfInstruction',
+    'ExceedEntryLimit',
+    'RevokeAnotherRole',
+    'AllowDowngrade',
+    'DeleteKeepsPermissions',
+    'AddWithoutWorkspace',
+}
+REQUIRED_SOURCE_SCOPES['GrafanaWorkspacePermissions'] = {
+    'internal/aws/catalog/grafana_workspace.go',
+    'internal/aws/catalog/grafana_workspace_test.go',
+    'internal/aws/catalog/services_health.go',
+    'internal/aws/catalog/services_health_test.go',
+    'internal/aws/catalog/models/grafana.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/engine.go',
+    'test/e2e/catalog_fixtures/grafana.json',
+    'test/e2e/grafana_workspace.py',
 }
