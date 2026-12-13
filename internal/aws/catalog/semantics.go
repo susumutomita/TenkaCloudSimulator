@@ -1814,6 +1814,10 @@ func (q *request) list() (map[string]any, error) {
 	if q.b.spec.Model == "acm" {
 		consumed["Includes"], consumed["CertificateStatuses"] = true, true
 	}
+	connectFlows := q.b.spec.Model == "connect" && q.op.Name == "ListContactFlows"
+	if connectFlows {
+		consumed["ContactFlowTypes"] = true
+	}
 	if err := q.rejectUnconsumed(consumed); err != nil {
 		return nil, err
 	}
@@ -1867,6 +1871,9 @@ func (q *request) list() (map[string]any, error) {
 			continue
 		}
 		if q.b.spec.Model == "acm" && !acmListed(r.Document, q.input, q.now()) {
+			continue
+		}
+		if connectFlows && !connectFlowTyped(r.Document, q.input["ContactFlowTypes"]) {
 			continue
 		}
 		keep := true

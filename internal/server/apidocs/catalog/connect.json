@@ -1,6 +1,124 @@
 {
  "components": {
   "schemas": {
+   "AdditionalEmailRecipients": {
+    "additionalProperties": false,
+    "properties": {
+     "CcList": {
+      "items": {
+       "$ref": "#/components/schemas/EmailRecipient"
+      },
+      "type": "array"
+     },
+     "ToList": {
+      "items": {
+       "$ref": "#/components/schemas/EmailRecipient"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "AgentFirst": {
+    "additionalProperties": false,
+    "properties": {
+     "Preview": {
+      "$ref": "#/components/schemas/Preview"
+     }
+    },
+    "type": "object"
+   },
+   "AgentHierarchyGroup": {
+    "additionalProperties": false,
+    "properties": {
+     "Arn": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "AgentInfo": {
+    "additionalProperties": false,
+    "properties": {
+     "AcceptedByAgentTimestamp": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "AfterContactWorkDuration": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "AfterContactWorkEndTimestamp": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "AfterContactWorkStartTimestamp": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "AgentInitiatedHoldDuration": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "AgentPauseDurationInSeconds": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "Capabilities": {
+      "$ref": "#/components/schemas/ParticipantCapabilities"
+     },
+     "ConnectedToAgentTimestamp": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "DeviceInfo": {
+      "$ref": "#/components/schemas/DeviceInfo"
+     },
+     "HierarchyGroups": {
+      "$ref": "#/components/schemas/HierarchyGroups"
+     },
+     "Id": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "PreviewEndTimestamp": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "StateTransitions": {
+      "items": {
+       "$ref": "#/components/schemas/StateTransition"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "AgentQualityMetrics": {
+    "additionalProperties": false,
+    "properties": {
+     "Audio": {
+      "$ref": "#/components/schemas/AudioQualityMetricsInfo"
+     }
+    },
+    "type": "object"
+   },
    "AgentStatus": {
     "additionalProperties": false,
     "properties": {
@@ -97,6 +215,766 @@
     },
     "type": "object"
    },
+   "AgentsCriteria": {
+    "additionalProperties": false,
+    "properties": {
+     "AgentIds": {
+      "items": {
+       "maxLength": 256,
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "AiAgentInfo": {
+    "additionalProperties": false,
+    "properties": {
+     "AiAgentEscalated": {
+      "type": "boolean"
+     },
+     "AiAgentVersionId": {
+      "maxLength": 128,
+      "minLength": 0,
+      "type": "string"
+     },
+     "AiUseCase": {
+      "enum": [
+       "AgentAssistance",
+       "SelfService"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "AttributeCondition": {
+    "additionalProperties": false,
+    "properties": {
+     "ComparisonOperator": {
+      "maxLength": 127,
+      "minLength": 1,
+      "type": "string"
+     },
+     "MatchCriteria": {
+      "$ref": "#/components/schemas/MatchCriteria"
+     },
+     "Name": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ProficiencyLevel": {
+      "maximum": 5,
+      "minimum": 1,
+      "type": "number"
+     },
+     "Range": {
+      "$ref": "#/components/schemas/Range"
+     },
+     "Value": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "AudioQualityMetricsInfo": {
+    "additionalProperties": false,
+    "properties": {
+     "PotentialQualityIssues": {
+      "items": {
+       "maxLength": 128,
+       "minLength": 0,
+       "type": "string"
+      },
+      "maxItems": 3,
+      "minItems": 0,
+      "type": "array"
+     },
+     "QualityScore": {
+      "type": "number"
+     }
+    },
+    "type": "object"
+   },
+   "Campaign": {
+    "additionalProperties": false,
+    "properties": {
+     "CampaignId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ChatContactMetrics": {
+    "additionalProperties": false,
+    "properties": {
+     "AgentFirstResponseTimeInMillis": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "AgentFirstResponseTimestamp": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "ConversationCloseTimeInMillis": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "ConversationTurnCount": {
+      "type": "integer"
+     },
+     "MultiParty": {
+      "type": "boolean"
+     },
+     "TotalBotMessageLengthInChars": {
+      "type": "integer"
+     },
+     "TotalBotMessages": {
+      "type": "integer"
+     },
+     "TotalMessages": {
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "ChatMetrics": {
+    "additionalProperties": false,
+    "properties": {
+     "AgentMetrics": {
+      "$ref": "#/components/schemas/ParticipantMetrics"
+     },
+     "ChatContactMetrics": {
+      "$ref": "#/components/schemas/ChatContactMetrics"
+     },
+     "CustomerMetrics": {
+      "$ref": "#/components/schemas/ParticipantMetrics"
+     }
+    },
+    "type": "object"
+   },
+   "Contact": {
+    "additionalProperties": false,
+    "properties": {
+     "AdditionalEmailRecipients": {
+      "$ref": "#/components/schemas/AdditionalEmailRecipients"
+     },
+     "AgentInfo": {
+      "$ref": "#/components/schemas/AgentInfo"
+     },
+     "AnsweringMachineDetectionStatus": {
+      "enum": [
+       "ANSWERED",
+       "UNDETECTED",
+       "ERROR",
+       "HUMAN_ANSWERED",
+       "SIT_TONE_DETECTED",
+       "SIT_TONE_BUSY",
+       "SIT_TONE_INVALID_NUMBER",
+       "FAX_MACHINE_DETECTED",
+       "VOICEMAIL_BEEP",
+       "VOICEMAIL_NO_BEEP",
+       "AMD_UNRESOLVED",
+       "AMD_UNANSWERED",
+       "AMD_ERROR",
+       "AMD_NOT_APPLICABLE"
+      ],
+      "type": "string"
+     },
+     "Arn": {
+      "type": "string"
+     },
+     "Attributes": {
+      "additionalProperties": {
+       "maxLength": 32767,
+       "minLength": 0,
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "Campaign": {
+      "$ref": "#/components/schemas/Campaign"
+     },
+     "Channel": {
+      "enum": [
+       "VOICE",
+       "CHAT",
+       "TASK",
+       "EMAIL"
+      ],
+      "type": "string"
+     },
+     "ChatMetrics": {
+      "$ref": "#/components/schemas/ChatMetrics"
+     },
+     "ConnectedToSystemTimestamp": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "ContactAssociationId": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ContactDetails": {
+      "$ref": "#/components/schemas/ContactDetails"
+     },
+     "ContactEvaluations": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/ContactEvaluation"
+      },
+      "type": "object"
+     },
+     "Customer": {
+      "$ref": "#/components/schemas/Customer"
+     },
+     "CustomerEndpoint": {
+      "$ref": "#/components/schemas/EndpointInfo"
+     },
+     "CustomerId": {
+      "maxLength": 128,
+      "minLength": 0,
+      "type": "string"
+     },
+     "CustomerVoiceActivity": {
+      "$ref": "#/components/schemas/CustomerVoiceActivity"
+     },
+     "Description": {
+      "maxLength": 4096,
+      "minLength": 0,
+      "type": "string"
+     },
+     "DisconnectDetails": {
+      "$ref": "#/components/schemas/DisconnectDetails"
+     },
+     "DisconnectReason": {
+      "type": "string"
+     },
+     "DisconnectTimestamp": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "Id": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "InitialContactId": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "InitiationMethod": {
+      "enum": [
+       "INBOUND",
+       "OUTBOUND",
+       "TRANSFER",
+       "QUEUE_TRANSFER",
+       "CALLBACK",
+       "API",
+       "DISCONNECT",
+       "MONITOR",
+       "EXTERNAL_OUTBOUND",
+       "WEBRTC_API",
+       "AGENT_REPLY",
+       "FLOW"
+      ],
+      "type": "string"
+     },
+     "InitiationTimestamp": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "LastPausedTimestamp": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "LastResumedTimestamp": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "LastUpdateTimestamp": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "Name": {
+      "maxLength": 1024,
+      "minLength": 0,
+      "type": "string"
+     },
+     "NextContacts": {
+      "items": {
+       "$ref": "#/components/schemas/NextContactEntry"
+      },
+      "maxItems": 24,
+      "type": "array"
+     },
+     "OutboundStrategy": {
+      "$ref": "#/components/schemas/OutboundStrategy"
+     },
+     "PreviousContactId": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "QualityMetrics": {
+      "$ref": "#/components/schemas/QualityMetrics"
+     },
+     "QueueInfo": {
+      "$ref": "#/components/schemas/QueueInfo"
+     },
+     "QueuePriority": {
+      "maximum": 9223372036854776000,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "QueueTimeAdjustmentSeconds": {
+      "type": "integer"
+     },
+     "Recordings": {
+      "items": {
+       "$ref": "#/components/schemas/RecordingInfo"
+      },
+      "type": "array"
+     },
+     "RelatedContactId": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "RingStartTimestamp": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "RoutingCriteria": {
+      "$ref": "#/components/schemas/RoutingCriteria"
+     },
+     "ScheduledTimestamp": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "SegmentAttributes": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/SegmentAttributeValue"
+      },
+      "type": "object"
+     },
+     "SystemEndpoint": {
+      "$ref": "#/components/schemas/EndpointInfo"
+     },
+     "Tags": {
+      "additionalProperties": {
+       "maxLength": 256,
+       "type": "string"
+      },
+      "maxProperties": 6,
+      "minProperties": 1,
+      "type": "object"
+     },
+     "TaskTemplateInfo": {
+      "$ref": "#/components/schemas/TaskTemplateInfoV2"
+     },
+     "TotalPauseCount": {
+      "maximum": 10,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "TotalPauseDurationInSeconds": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "WisdomInfo": {
+      "$ref": "#/components/schemas/WisdomInfo"
+     }
+    },
+    "type": "object"
+   },
+   "ContactDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "Description": {
+      "maxLength": 1024,
+      "minLength": 0,
+      "type": "string"
+     },
+     "Name": {
+      "maxLength": 1024,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ContactEvaluation": {
+    "additionalProperties": false,
+    "properties": {
+     "DeleteTimestamp": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "EndTimestamp": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "EvaluationArn": {
+      "type": "string"
+     },
+     "ExportLocation": {
+      "type": "string"
+     },
+     "FormId": {
+      "type": "string"
+     },
+     "StartTimestamp": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "Status": {
+      "enum": [
+       "COMPLETE",
+       "IN_PROGRESS",
+       "DELETED"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ContactFlow": {
+    "additionalProperties": false,
+    "properties": {
+     "Arn": {
+      "type": "string"
+     },
+     "Content": {
+      "type": "string"
+     },
+     "Description": {
+      "type": "string"
+     },
+     "FlowContentSha256": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Id": {
+      "maxLength": 500,
+      "type": "string"
+     },
+     "LastModifiedRegion": {
+      "type": "string"
+     },
+     "LastModifiedTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "Name": {
+      "minLength": 1,
+      "type": "string"
+     },
+     "State": {
+      "enum": [
+       "ACTIVE",
+       "ARCHIVED"
+      ],
+      "type": "string"
+     },
+     "Status": {
+      "enum": [
+       "PUBLISHED",
+       "SAVED"
+      ],
+      "type": "string"
+     },
+     "Tags": {
+      "additionalProperties": {
+       "maxLength": 256,
+       "type": "string"
+      },
+      "maxProperties": 50,
+      "minProperties": 1,
+      "type": "object"
+     },
+     "Type": {
+      "enum": [
+       "CONTACT_FLOW",
+       "CUSTOMER_QUEUE",
+       "CUSTOMER_HOLD",
+       "CUSTOMER_WHISPER",
+       "AGENT_HOLD",
+       "AGENT_WHISPER",
+       "OUTBOUND_WHISPER",
+       "AGENT_TRANSFER",
+       "QUEUE_TRANSFER",
+       "CAMPAIGN"
+      ],
+      "type": "string"
+     },
+     "Version": {
+      "minimum": 1,
+      "type": "integer"
+     },
+     "VersionDescription": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ContactFlowSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "Arn": {
+      "type": "string"
+     },
+     "ContactFlowState": {
+      "enum": [
+       "ACTIVE",
+       "ARCHIVED"
+      ],
+      "type": "string"
+     },
+     "ContactFlowStatus": {
+      "enum": [
+       "PUBLISHED",
+       "SAVED"
+      ],
+      "type": "string"
+     },
+     "ContactFlowType": {
+      "enum": [
+       "CONTACT_FLOW",
+       "CUSTOMER_QUEUE",
+       "CUSTOMER_HOLD",
+       "CUSTOMER_WHISPER",
+       "AGENT_HOLD",
+       "AGENT_WHISPER",
+       "OUTBOUND_WHISPER",
+       "AGENT_TRANSFER",
+       "QUEUE_TRANSFER",
+       "CAMPAIGN"
+      ],
+      "type": "string"
+     },
+     "Id": {
+      "maxLength": 500,
+      "type": "string"
+     },
+     "Name": {
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "Customer": {
+    "additionalProperties": false,
+    "properties": {
+     "Capabilities": {
+      "$ref": "#/components/schemas/ParticipantCapabilities"
+     },
+     "DeviceInfo": {
+      "$ref": "#/components/schemas/DeviceInfo"
+     }
+    },
+    "type": "object"
+   },
+   "CustomerQualityMetrics": {
+    "additionalProperties": false,
+    "properties": {
+     "Audio": {
+      "$ref": "#/components/schemas/AudioQualityMetricsInfo"
+     }
+    },
+    "type": "object"
+   },
+   "CustomerVoiceActivity": {
+    "additionalProperties": false,
+    "properties": {
+     "GreetingEndTimestamp": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "GreetingStartTimestamp": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     }
+    },
+    "type": "object"
+   },
+   "DeviceInfo": {
+    "additionalProperties": false,
+    "properties": {
+     "OperatingSystem": {
+      "maxLength": 128,
+      "minLength": 0,
+      "type": "string"
+     },
+     "PlatformName": {
+      "maxLength": 128,
+      "minLength": 0,
+      "type": "string"
+     },
+     "PlatformVersion": {
+      "maxLength": 128,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "DisconnectDetails": {
+    "additionalProperties": false,
+    "properties": {
+     "PotentialDisconnectIssue": {
+      "maxLength": 128,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "DisconnectReason": {
+    "additionalProperties": false,
+    "properties": {
+     "Code": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "EmailRecipient": {
+    "additionalProperties": false,
+    "properties": {
+     "Address": {
+      "maxLength": 256,
+      "minLength": 0,
+      "type": "string"
+     },
+     "DisplayName": {
+      "maxLength": 256,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "EndpointInfo": {
+    "additionalProperties": false,
+    "properties": {
+     "Address": {
+      "maxLength": 256,
+      "minLength": 0,
+      "type": "string"
+     },
+     "DisplayName": {
+      "maxLength": 256,
+      "minLength": 0,
+      "type": "string"
+     },
+     "Type": {
+      "enum": [
+       "TELEPHONE_NUMBER",
+       "VOIP",
+       "CONTACT_FLOW",
+       "CONNECT_PHONENUMBER_ARN",
+       "EMAIL_ADDRESS"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "Expiry": {
+    "additionalProperties": false,
+    "properties": {
+     "DurationInSeconds": {
+      "type": "integer"
+     },
+     "ExpiryTimestamp": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     }
+    },
+    "type": "object"
+   },
+   "Expression": {
+    "additionalProperties": false,
+    "properties": {
+     "AndExpression": {
+      "items": {
+       "$ref": "#/components/schemas/Expression"
+      },
+      "type": "array"
+     },
+     "AttributeCondition": {
+      "$ref": "#/components/schemas/AttributeCondition"
+     },
+     "NotAttributeCondition": {
+      "$ref": "#/components/schemas/AttributeCondition"
+     },
+     "OrExpression": {
+      "items": {
+       "$ref": "#/components/schemas/Expression"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
    "FlowQuickConnectConfig": {
     "additionalProperties": false,
     "properties": {
@@ -108,6 +986,27 @@
     "required": [
      "ContactFlowId"
     ],
+    "type": "object"
+   },
+   "HierarchyGroups": {
+    "additionalProperties": false,
+    "properties": {
+     "Level1": {
+      "$ref": "#/components/schemas/AgentHierarchyGroup"
+     },
+     "Level2": {
+      "$ref": "#/components/schemas/AgentHierarchyGroup"
+     },
+     "Level3": {
+      "$ref": "#/components/schemas/AgentHierarchyGroup"
+     },
+     "Level4": {
+      "$ref": "#/components/schemas/AgentHierarchyGroup"
+     },
+     "Level5": {
+      "$ref": "#/components/schemas/AgentHierarchyGroup"
+     }
+    },
     "type": "object"
    },
    "HoursOfOperation": {
@@ -365,6 +1264,41 @@
     },
     "type": "object"
    },
+   "MatchCriteria": {
+    "additionalProperties": false,
+    "properties": {
+     "AgentsCriteria": {
+      "$ref": "#/components/schemas/AgentsCriteria"
+     }
+    },
+    "type": "object"
+   },
+   "NextContactEntry": {
+    "additionalProperties": false,
+    "properties": {
+     "NextContactMetadata": {
+      "$ref": "#/components/schemas/NextContactMetadata"
+     },
+     "Type": {
+      "enum": [
+       "QUICK_CONNECT"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "NextContactMetadata": {
+    "additionalProperties": false,
+    "maxProperties": 1,
+    "minProperties": 1,
+    "properties": {
+     "QuickConnectContactData": {
+      "$ref": "#/components/schemas/QuickConnectContactData"
+     }
+    },
+    "type": "object"
+   },
    "OutboundCallerConfig": {
     "additionalProperties": false,
     "properties": {
@@ -394,6 +1328,99 @@
     },
     "type": "object"
    },
+   "OutboundStrategy": {
+    "additionalProperties": false,
+    "properties": {
+     "Config": {
+      "$ref": "#/components/schemas/OutboundStrategyConfig"
+     },
+     "Type": {
+      "enum": [
+       "AGENT_FIRST"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "Type"
+    ],
+    "type": "object"
+   },
+   "OutboundStrategyConfig": {
+    "additionalProperties": false,
+    "properties": {
+     "AgentFirst": {
+      "$ref": "#/components/schemas/AgentFirst"
+     }
+    },
+    "type": "object"
+   },
+   "ParticipantCapabilities": {
+    "additionalProperties": false,
+    "properties": {
+     "ScreenShare": {
+      "enum": [
+       "SEND"
+      ],
+      "type": "string"
+     },
+     "Video": {
+      "enum": [
+       "SEND"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ParticipantMetrics": {
+    "additionalProperties": false,
+    "properties": {
+     "ConversationAbandon": {
+      "type": "boolean"
+     },
+     "LastMessageTimestamp": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "MaxResponseTimeInMillis": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "MessageLengthInChars": {
+      "type": "integer"
+     },
+     "MessagesSent": {
+      "type": "integer"
+     },
+     "NumResponses": {
+      "type": "integer"
+     },
+     "ParticipantId": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ParticipantType": {
+      "enum": [
+       "ALL",
+       "MANAGER",
+       "AGENT",
+       "CUSTOMER",
+       "THIRDPARTY"
+      ],
+      "type": "string"
+     },
+     "TotalResponseTimeInMillis": {
+      "minimum": 0,
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
    "PhoneNumberQuickConnectConfig": {
     "additionalProperties": false,
     "properties": {
@@ -404,6 +1431,54 @@
     "required": [
      "PhoneNumber"
     ],
+    "type": "object"
+   },
+   "PostAcceptTimeoutConfig": {
+    "additionalProperties": false,
+    "properties": {
+     "DurationInSeconds": {
+      "minimum": 0,
+      "type": "integer"
+     }
+    },
+    "required": [
+     "DurationInSeconds"
+    ],
+    "type": "object"
+   },
+   "Preview": {
+    "additionalProperties": false,
+    "properties": {
+     "AllowedUserActions": {
+      "items": {
+       "enum": [
+        "CALL",
+        "DISCARD"
+       ],
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "PostAcceptTimeoutConfig": {
+      "$ref": "#/components/schemas/PostAcceptTimeoutConfig"
+     }
+    },
+    "required": [
+     "PostAcceptTimeoutConfig",
+     "AllowedUserActions"
+    ],
+    "type": "object"
+   },
+   "QualityMetrics": {
+    "additionalProperties": false,
+    "properties": {
+     "Agent": {
+      "$ref": "#/components/schemas/AgentQualityMetrics"
+     },
+     "Customer": {
+      "$ref": "#/components/schemas/CustomerQualityMetrics"
+     }
+    },
     "type": "object"
    },
    "Queue": {
@@ -463,6 +1538,22 @@
       "maxProperties": 50,
       "minProperties": 1,
       "type": "object"
+     }
+    },
+    "type": "object"
+   },
+   "QueueInfo": {
+    "additionalProperties": false,
+    "properties": {
+     "EnqueueTimestamp": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "Id": {
+      "type": "string"
      }
     },
     "type": "object"
@@ -592,6 +1683,41 @@
     ],
     "type": "object"
    },
+   "QuickConnectContactData": {
+    "additionalProperties": false,
+    "properties": {
+     "ContactId": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "InitiationTimestamp": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "QuickConnectId": {
+      "type": "string"
+     },
+     "QuickConnectName": {
+      "maxLength": 127,
+      "minLength": 1,
+      "type": "string"
+     },
+     "QuickConnectType": {
+      "enum": [
+       "USER",
+       "QUEUE",
+       "PHONE_NUMBER",
+       "FLOW"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "QuickConnectSummary": {
     "additionalProperties": false,
     "properties": {
@@ -626,6 +1752,147 @@
       "type": "string"
      }
     },
+    "type": "object"
+   },
+   "Range": {
+    "additionalProperties": false,
+    "properties": {
+     "MaxProficiencyLevel": {
+      "maximum": 5,
+      "minimum": 1,
+      "type": "number"
+     },
+     "MinProficiencyLevel": {
+      "maximum": 5,
+      "minimum": 1,
+      "type": "number"
+     }
+    },
+    "type": "object"
+   },
+   "RecordingInfo": {
+    "additionalProperties": false,
+    "properties": {
+     "DeletionReason": {
+      "type": "string"
+     },
+     "FragmentStartNumber": {
+      "maxLength": 128,
+      "minLength": 0,
+      "type": "string"
+     },
+     "FragmentStopNumber": {
+      "maxLength": 128,
+      "minLength": 0,
+      "type": "string"
+     },
+     "Location": {
+      "maxLength": 1024,
+      "minLength": 0,
+      "type": "string"
+     },
+     "MediaStreamType": {
+      "enum": [
+       "AUDIO",
+       "VIDEO"
+      ],
+      "type": "string"
+     },
+     "ParticipantType": {
+      "enum": [
+       "ALL",
+       "MANAGER",
+       "AGENT",
+       "CUSTOMER",
+       "THIRDPARTY"
+      ],
+      "type": "string"
+     },
+     "StartTimestamp": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "Status": {
+      "enum": [
+       "AVAILABLE",
+       "DELETED"
+      ],
+      "type": "string"
+     },
+     "StopTimestamp": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "StorageType": {
+      "enum": [
+       "S3",
+       "KINESIS_VIDEO_STREAM",
+       "KINESIS_STREAM",
+       "KINESIS_FIREHOSE"
+      ],
+      "type": "string"
+     },
+     "UnprocessedTranscriptLocation": {
+      "maxLength": 1024,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "Reference": {
+    "additionalProperties": false,
+    "properties": {
+     "Arn": {
+      "maxLength": 256,
+      "minLength": 20,
+      "type": "string"
+     },
+     "Status": {
+      "enum": [
+       "AVAILABLE",
+       "DELETED",
+       "APPROVED",
+       "REJECTED",
+       "PROCESSING",
+       "FAILED"
+      ],
+      "type": "string"
+     },
+     "StatusReason": {
+      "maxLength": 100,
+      "minLength": 0,
+      "type": "string"
+     },
+     "Type": {
+      "enum": [
+       "URL",
+       "ATTACHMENT",
+       "CONTACT_ANALYSIS",
+       "NUMBER",
+       "STRING",
+       "DATE",
+       "EMAIL",
+       "EMAIL_MESSAGE",
+       "EMAIL_MESSAGE_PLAIN_TEXT"
+      ],
+      "type": "string"
+     },
+     "Value": {
+      "maxLength": 4096,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "required": [
+     "Type"
+    ],
     "type": "object"
    },
    "ReplicationConfiguration": {
@@ -679,6 +1946,123 @@
     },
     "type": "object"
    },
+   "RoutingCriteria": {
+    "additionalProperties": false,
+    "properties": {
+     "ActivationTimestamp": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "Index": {
+      "type": "integer"
+     },
+     "Steps": {
+      "items": {
+       "$ref": "#/components/schemas/Step"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "SegmentAttributeValue": {
+    "additionalProperties": false,
+    "properties": {
+     "ValueArn": {
+      "maxLength": 1024,
+      "minLength": 0,
+      "type": "string"
+     },
+     "ValueInteger": {
+      "type": "integer"
+     },
+     "ValueList": {
+      "items": {
+       "$ref": "#/components/schemas/SegmentAttributeValue"
+      },
+      "type": "array"
+     },
+     "ValueMap": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/SegmentAttributeValue"
+      },
+      "type": "object"
+     },
+     "ValueString": {
+      "maxLength": 1024,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "StateTransition": {
+    "additionalProperties": false,
+    "properties": {
+     "State": {
+      "enum": [
+       "INITIAL",
+       "CONNECTED",
+       "DISCONNECTED",
+       "MISSED"
+      ],
+      "type": "string"
+     },
+     "StateEndTimestamp": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "StateStartTimestamp": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     }
+    },
+    "type": "object"
+   },
+   "Step": {
+    "additionalProperties": false,
+    "properties": {
+     "Expiry": {
+      "$ref": "#/components/schemas/Expiry"
+     },
+     "Expression": {
+      "$ref": "#/components/schemas/Expression"
+     },
+     "Status": {
+      "enum": [
+       "ACTIVE",
+       "INACTIVE",
+       "JOINED",
+       "EXPIRED"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "TaskTemplateInfoV2": {
+    "additionalProperties": false,
+    "properties": {
+     "Arn": {
+      "type": "string"
+     },
+     "Name": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "UserQuickConnectConfig": {
     "additionalProperties": false,
     "properties": {
@@ -695,11 +2079,26 @@
      "ContactFlowId"
     ],
     "type": "object"
+   },
+   "WisdomInfo": {
+    "additionalProperties": false,
+    "properties": {
+     "AiAgents": {
+      "items": {
+       "$ref": "#/components/schemas/AiAgentInfo"
+      },
+      "type": "array"
+     },
+     "SessionArn": {
+      "type": "string"
+     }
+    },
+    "type": "object"
    }
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official Amazon Connect Service API (2017-08-08). Every other official operation returns HTTP 501 UnknownOperationException. Instances, hours of operation, queues, quick connects and agent statuses are stored records: no contact center runs, so nothing is answered, routed, dialed, recorded or transcribed, and no access URL, service role, storage, Lambda or Lex association exists. Users, routing profiles, security profiles, contact flows, prompts, rules, phone numbers, contacts, metrics and every other official operation return UnknownOperationException with HTTP 501. Instances must use identityManagementType CONNECT_MANAGED, because SAML and existing directories need an external identity system, and DirectoryId is refused. An instance stays in status CREATION_IN_PROGRESS, as the other provisioned records of this catalog do, and reports no InstanceAccessUrl or ServiceRole. The instance alias must be unique within the Region (a simulator rule), and at most 5 instances exist per Region as a simulator limit. Deleting an instance deletes everything it owns, a cascade the official operation does not document. Hours of operation, queue, quick connect and agent status names are unique within an instance as the DuplicateResourceException documents; 100 hours of operation, queues and quick connects and 50 agent statuses per instance are simulator limits. The time zone, the hours of operation of a queue and the queue and flow IDs of a quick connect are stored without being resolved, so a queue may name hours of operation that do not exist. Queues refuse an outbound caller ID number (OutboundCallerIdNumberId), an outbound email configuration and QuickConnectIds, because no phone number or email address can be claimed and no queue-to-quick-connect association is stored; the other queue members are stored. Quick connects must be of type QUEUE with a QueueConfig, since USER, PHONE_NUMBER and FLOW destinations need users, a dialed number or a flow. Agent statuses are always of type CUSTOM and no preset status is created. List operations refuse the QueueTypes, QuickConnectTypes and AgentStatusTypes filters. Tags apply to the instance and the four child kinds by ARN (arn:aws:connect:region:account:instance/id and instance/id/queue/id, operating-hours/id, transfer-destination/id and agent-state/id).",
+  "description": "Bounded simulator subset of the official Amazon Connect Service API (2017-08-08). Every other official operation returns HTTP 501 UnknownOperationException. Instances, hours of operation, queues, quick connects, agent statuses and flows are stored records, and task contacts run their flow inside the simulator. No telephony, chat, email, agent, routing profile, recording or transcription exists: nothing is answered, dialed, routed to an agent or recorded, and no access URL, service role, storage, Lambda or Lex association exists. Users, routing profiles, security profiles, prompts, rules, phone numbers, task templates, voice, chat and outbound contacts, contact search, tagging of contacts, flow versions, flow modules, UpdateContactFlowMetadata, metrics and every other official operation return UnknownOperationException with HTTP 501. Instances must use identityManagementType CONNECT_MANAGED, because SAML and existing directories need an external identity system, and DirectoryId is refused. A new instance is ACTIVE at once (the simulator has no provisioning delay) and reports no InstanceAccessUrl or ServiceRole. Instances stored by earlier simulator versions keep their stored CREATION_IN_PROGRESS status and cannot start task contacts. The instance alias must be unique within the Region (a simulator rule), and at most 5 instances exist per Region as a simulator limit. Deleting an instance deletes everything it owns, its flows and contacts included, a cascade the official operation does not document. Hours of operation, queue, quick connect, agent status and flow names are unique within an instance as the DuplicateResourceException documents (case-sensitive); 100 hours of operation, queues, quick connects and flows per instance are the documented default quotas and 50 agent statuses per instance a simulator limit. The time zone, the hours of operation of a queue and the queue and flow IDs of a quick connect are stored without being resolved, so a queue may name hours of operation that do not exist. Queues refuse an outbound caller ID number (OutboundCallerIdNumberId), an outbound email configuration and QuickConnectIds, because no phone number or email address can be claimed and no queue-to-quick-connect association is stored; the other queue members are stored. Quick connects must be of type QUEUE with a QueueConfig, since USER, PHONE_NUMBER and FLOW destinations need users, a dialed number or a flow. Agent statuses are always of type CUSTOM and no preset status is created. ListQueues, ListQuickConnects and ListAgentStatuses refuse their QueueTypes, QuickConnectTypes and AgentStatusTypes filters. Flows (CreateContactFlow, DescribeContactFlow, ListContactFlows with its ContactFlowTypes filter, UpdateContactFlowName, UpdateContactFlowContent, DeleteContactFlow) are looked up by ID or ARN, never by name, and report FlowContentSha256, State ACTIVE and LastModifiedTime. Content is 1 to 256000 characters as documented and at most 48 KiB, a simulator storage limit. A flow created SAVED is stored without validation; a flow created PUBLISHED, or without Status (no default is documented; the simulator publishes), and every UpdateContactFlowContent is validated as Flow language version 2019-10-30 and then published, and a refusal is InvalidContactFlowException with up to ten problems. The $SAVED alias and flow versions are refused with InvalidRequestException. Published content may hold at most 250 actions with unique identifiers of at most 50 characters, and only the action types UpdateContactAttributes (TargetContact Current, static values), Compare (a $.Attributes.\u003ckey\u003e value with the eight documented operators and one string operand each), UpdateContactTargetQueue (a static QueueId of the instance), TransferContactToQueue and DisconnectParticipant, with the errors each action page documents. Transitions must name actions of the flow and, as a simulator rule, never lead back to an earlier action, so a run takes at most 250 steps. Other action types, JSONPath values, related contacts, agent queues and members not listed are reported as problems. StartTaskContact needs ContactFlowId of a PUBLISHED CONTACT_FLOW flow in an ACTIVE instance (InvalidRequestException otherwise) and refuses PreviousContactId, RelatedContactId, References, ScheduledTime, TaskTemplateId, QuickConnectId and SegmentAttributes with InvalidRequestException. It runs the flow once inside the request: attributes are set all or none (over 32,768 bytes takes the error branch), Compare takes the first true condition (a missing attribute matches none), a missing queue takes NoMatchingError, and TransferContactToQueue queues the task unless the queue already holds MaxContacts active tasks (QueueAtCapacity); the queue's status is not consulted. A queued task stays active; a flow that ends otherwise ends the contact with DisconnectReason CONTACT_FLOW_DISCONNECT. An error without a matching branch ends the flow. Task contacts report Channel TASK, InitiationMethod API, InitialContactId equal to the contact ID, QueueInfo, the initiation, enqueue, disconnect and last update timestamps, DisconnectReason and Attributes. StopContact ends an active task with DisconnectReason API and refuses DisconnectReason (campaigns only); an ended or unknown contact answers ContactNotFoundException (HTTP 410). An active task ends with DisconnectReason EXPIRED 7 days after initiation, the documented default maximum task duration, evaluated when the contact is read. Contacts are deleted 24 months after initiation as documented; the rows are removed by the next StartTaskContact of the instance. GetContactAttributes and UpdateContactAttributes read and merge attributes of ongoing and completed contacts, keys of letters, digits, dash and underscore, at most 32,768 bytes in all (InvalidParameterException). Each instance holds at most 2,500 active tasks (the documented default quota) and, as a simulator limit, 10,000 stored contacts; both answer ServiceQuotaExceededException (HTTP 402). A ClientToken replays its contact while that contact is retained; reused with other parameters it answers InvalidRequestException, a simulator choice since the reference documents no idempotency error. StartTaskContact is authorized on the flow ARN and on the new contact ARN; the contact operations on the contact ARN (instance/\u003cid\u003e/contact/\u003cid\u003e) before anything is read. Tags apply to the instance, the four child kinds and flows by ARN (arn:aws:connect:region:account:instance/id and instance/id/queue/id, operating-hours/id, transfer-destination/id, agent-state/id and contact-flow/id). Tag keys follow the model pattern ^(?!aws:)[\\p{L}\\p{Z}\\p{N}_.:/=+\\-@]*$ of 1 to 128 characters, checked in code because Go cannot compile the lookahead. Every create with tags also requires connect:TagResource on the new resource, as the service authorization reference lists.",
   "title": "Amazon Connect (simulator catalog)",
   "version": "2017-08-08"
  },
@@ -1059,6 +2458,957 @@
      }
     },
     "summary": "UpdateAgentStatus",
+    "tags": [
+     "Amazon Connect"
+    ]
+   }
+  },
+  "/contact-flows-summary/{InstanceId}": {
+   "get": {
+    "operationId": "connectListContactFlows",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "connect"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "contactFlowTypes",
+      "schema": {
+       "items": {
+        "enum": [
+         "CONTACT_FLOW",
+         "CUSTOMER_QUEUE",
+         "CUSTOMER_HOLD",
+         "CUSTOMER_WHISPER",
+         "AGENT_HOLD",
+         "AGENT_WHISPER",
+         "OUTBOUND_WHISPER",
+         "AGENT_TRANSFER",
+         "QUEUE_TRANSFER",
+         "CAMPAIGN"
+        ],
+        "type": "string"
+       },
+       "maxItems": 10,
+       "type": "array"
+      }
+     },
+     {
+      "in": "path",
+      "name": "InstanceId",
+      "required": true,
+      "schema": {
+       "maxLength": 100,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "maxResults",
+      "schema": {
+       "maximum": 1000,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "nextToken",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ContactFlowSummaryList": {
+           "items": {
+            "$ref": "#/components/schemas/ContactFlowSummary"
+           },
+           "type": "array"
+          },
+          "NextToken": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListContactFlows",
+    "tags": [
+     "Amazon Connect"
+    ]
+   }
+  },
+  "/contact-flows/{InstanceId}": {
+   "put": {
+    "operationId": "connectCreateContactFlow",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "connect"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "InstanceId",
+      "required": true,
+      "schema": {
+       "maxLength": 100,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "Content": {
+          "type": "string"
+         },
+         "Description": {
+          "type": "string"
+         },
+         "Name": {
+          "minLength": 1,
+          "type": "string"
+         },
+         "Status": {
+          "enum": [
+           "PUBLISHED",
+           "SAVED"
+          ],
+          "type": "string"
+         },
+         "Tags": {
+          "additionalProperties": {
+           "maxLength": 256,
+           "type": "string"
+          },
+          "maxProperties": 50,
+          "minProperties": 1,
+          "type": "object"
+         },
+         "Type": {
+          "enum": [
+           "CONTACT_FLOW",
+           "CUSTOMER_QUEUE",
+           "CUSTOMER_HOLD",
+           "CUSTOMER_WHISPER",
+           "AGENT_HOLD",
+           "AGENT_WHISPER",
+           "OUTBOUND_WHISPER",
+           "AGENT_TRANSFER",
+           "QUEUE_TRANSFER",
+           "CAMPAIGN"
+          ],
+          "type": "string"
+         }
+        },
+        "required": [
+         "Content",
+         "Name",
+         "Type"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ContactFlowArn": {
+           "type": "string"
+          },
+          "ContactFlowId": {
+           "maxLength": 500,
+           "type": "string"
+          },
+          "FlowContentSha256": {
+           "maxLength": 64,
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "CreateContactFlow",
+    "tags": [
+     "Amazon Connect"
+    ]
+   }
+  },
+  "/contact-flows/{InstanceId}/{ContactFlowId}": {
+   "delete": {
+    "operationId": "connectDeleteContactFlow",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "connect"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "ContactFlowId",
+      "required": true,
+      "schema": {
+       "maxLength": 500,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "InstanceId",
+      "required": true,
+      "schema": {
+       "maxLength": 100,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {},
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DeleteContactFlow",
+    "tags": [
+     "Amazon Connect"
+    ]
+   },
+   "get": {
+    "operationId": "connectDescribeContactFlow",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "connect"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "ContactFlowId",
+      "required": true,
+      "schema": {
+       "maxLength": 500,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "InstanceId",
+      "required": true,
+      "schema": {
+       "maxLength": 100,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ContactFlow": {
+           "$ref": "#/components/schemas/ContactFlow"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DescribeContactFlow",
+    "tags": [
+     "Amazon Connect"
+    ]
+   }
+  },
+  "/contact-flows/{InstanceId}/{ContactFlowId}/content": {
+   "post": {
+    "operationId": "connectUpdateContactFlowContent",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "connect"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "ContactFlowId",
+      "required": true,
+      "schema": {
+       "maxLength": 500,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "InstanceId",
+      "required": true,
+      "schema": {
+       "maxLength": 100,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "Content": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "Content"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {},
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "UpdateContactFlowContent",
+    "tags": [
+     "Amazon Connect"
+    ]
+   }
+  },
+  "/contact-flows/{InstanceId}/{ContactFlowId}/name": {
+   "post": {
+    "operationId": "connectUpdateContactFlowName",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "connect"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "ContactFlowId",
+      "required": true,
+      "schema": {
+       "maxLength": 500,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "InstanceId",
+      "required": true,
+      "schema": {
+       "maxLength": 100,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "Description": {
+          "type": "string"
+         },
+         "Name": {
+          "minLength": 1,
+          "type": "string"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {},
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "UpdateContactFlowName",
+    "tags": [
+     "Amazon Connect"
+    ]
+   }
+  },
+  "/contact/attributes": {
+   "post": {
+    "operationId": "connectUpdateContactAttributes",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "connect"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "Attributes": {
+          "additionalProperties": {
+           "maxLength": 32767,
+           "minLength": 0,
+           "type": "string"
+          },
+          "type": "object"
+         },
+         "InitialContactId": {
+          "maxLength": 256,
+          "minLength": 1,
+          "type": "string"
+         },
+         "InstanceId": {
+          "maxLength": 100,
+          "minLength": 1,
+          "type": "string"
+         }
+        },
+        "required": [
+         "Attributes",
+         "InitialContactId",
+         "InstanceId"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {},
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "UpdateContactAttributes",
+    "tags": [
+     "Amazon Connect"
+    ]
+   }
+  },
+  "/contact/attributes/{InstanceId}/{InitialContactId}": {
+   "get": {
+    "operationId": "connectGetContactAttributes",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "connect"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "InitialContactId",
+      "required": true,
+      "schema": {
+       "maxLength": 256,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "InstanceId",
+      "required": true,
+      "schema": {
+       "maxLength": 100,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "Attributes": {
+           "additionalProperties": {
+            "maxLength": 32767,
+            "minLength": 0,
+            "type": "string"
+           },
+           "type": "object"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetContactAttributes",
+    "tags": [
+     "Amazon Connect"
+    ]
+   }
+  },
+  "/contact/stop": {
+   "post": {
+    "operationId": "connectStopContact",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "connect"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "ContactId": {
+          "maxLength": 256,
+          "minLength": 1,
+          "type": "string"
+         },
+         "DisconnectReason": {
+          "$ref": "#/components/schemas/DisconnectReason"
+         },
+         "InstanceId": {
+          "maxLength": 100,
+          "minLength": 1,
+          "type": "string"
+         }
+        },
+        "required": [
+         "ContactId",
+         "InstanceId"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {},
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "StopContact",
+    "tags": [
+     "Amazon Connect"
+    ]
+   }
+  },
+  "/contact/task": {
+   "put": {
+    "operationId": "connectStartTaskContact",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "connect"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "Attributes": {
+          "additionalProperties": {
+           "maxLength": 32767,
+           "minLength": 0,
+           "type": "string"
+          },
+          "type": "object"
+         },
+         "ClientToken": {
+          "maxLength": 500,
+          "type": "string"
+         },
+         "ContactFlowId": {
+          "maxLength": 500,
+          "type": "string"
+         },
+         "Description": {
+          "maxLength": 4096,
+          "minLength": 0,
+          "type": "string"
+         },
+         "InstanceId": {
+          "maxLength": 100,
+          "minLength": 1,
+          "type": "string"
+         },
+         "Name": {
+          "maxLength": 1024,
+          "minLength": 0,
+          "type": "string"
+         },
+         "PreviousContactId": {
+          "maxLength": 256,
+          "minLength": 1,
+          "type": "string"
+         },
+         "QuickConnectId": {
+          "type": "string"
+         },
+         "References": {
+          "additionalProperties": {
+           "$ref": "#/components/schemas/Reference"
+          },
+          "type": "object"
+         },
+         "RelatedContactId": {
+          "maxLength": 256,
+          "minLength": 1,
+          "type": "string"
+         },
+         "ScheduledTime": {
+          "description": "Epoch seconds in JSON protocols",
+          "type": [
+           "number",
+           "string"
+          ]
+         },
+         "SegmentAttributes": {
+          "additionalProperties": {
+           "$ref": "#/components/schemas/SegmentAttributeValue"
+          },
+          "type": "object"
+         },
+         "TaskTemplateId": {
+          "maxLength": 500,
+          "minLength": 1,
+          "type": "string"
+         }
+        },
+        "required": [
+         "InstanceId",
+         "Name"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ContactId": {
+           "maxLength": 256,
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "StartTaskContact",
+    "tags": [
+     "Amazon Connect"
+    ]
+   }
+  },
+  "/contacts/{InstanceId}/{ContactId}": {
+   "get": {
+    "operationId": "connectDescribeContact",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "connect"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "ContactId",
+      "required": true,
+      "schema": {
+       "maxLength": 256,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "InstanceId",
+      "required": true,
+      "schema": {
+       "maxLength": 100,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "Contact": {
+           "$ref": "#/components/schemas/Contact"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DescribeContact",
     "tags": [
      "Amazon Connect"
     ]
@@ -3034,7 +5384,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official Amazon Connect Service API (2017-08-08). Every other official operation returns HTTP 501 UnknownOperationException. Instances, hours of operation, queues, quick connects and agent statuses are stored records: no contact center runs, so nothing is answered, routed, dialed, recorded or transcribed, and no access URL, service role, storage, Lambda or Lex association exists. Users, routing profiles, security profiles, contact flows, prompts, rules, phone numbers, contacts, metrics and every other official operation return UnknownOperationException with HTTP 501. Instances must use identityManagementType CONNECT_MANAGED, because SAML and existing directories need an external identity system, and DirectoryId is refused. An instance stays in status CREATION_IN_PROGRESS, as the other provisioned records of this catalog do, and reports no InstanceAccessUrl or ServiceRole. The instance alias must be unique within the Region (a simulator rule), and at most 5 instances exist per Region as a simulator limit. Deleting an instance deletes everything it owns, a cascade the official operation does not document. Hours of operation, queue, quick connect and agent status names are unique within an instance as the DuplicateResourceException documents; 100 hours of operation, queues and quick connects and 50 agent statuses per instance are simulator limits. The time zone, the hours of operation of a queue and the queue and flow IDs of a quick connect are stored without being resolved, so a queue may name hours of operation that do not exist. Queues refuse an outbound caller ID number (OutboundCallerIdNumberId), an outbound email configuration and QuickConnectIds, because no phone number or email address can be claimed and no queue-to-quick-connect association is stored; the other queue members are stored. Quick connects must be of type QUEUE with a QueueConfig, since USER, PHONE_NUMBER and FLOW destinations need users, a dialed number or a flow. Agent statuses are always of type CUSTOM and no preset status is created. List operations refuse the QueueTypes, QuickConnectTypes and AgentStatusTypes filters. Tags apply to the instance and the four child kinds by ARN (arn:aws:connect:region:account:instance/id and instance/id/queue/id, operating-hours/id, transfer-destination/id and agent-state/id).",
+   "description": "Bounded simulator subset of the official Amazon Connect Service API (2017-08-08). Every other official operation returns HTTP 501 UnknownOperationException. Instances, hours of operation, queues, quick connects, agent statuses and flows are stored records, and task contacts run their flow inside the simulator. No telephony, chat, email, agent, routing profile, recording or transcription exists: nothing is answered, dialed, routed to an agent or recorded, and no access URL, service role, storage, Lambda or Lex association exists. Users, routing profiles, security profiles, prompts, rules, phone numbers, task templates, voice, chat and outbound contacts, contact search, tagging of contacts, flow versions, flow modules, UpdateContactFlowMetadata, metrics and every other official operation return UnknownOperationException with HTTP 501. Instances must use identityManagementType CONNECT_MANAGED, because SAML and existing directories need an external identity system, and DirectoryId is refused. A new instance is ACTIVE at once (the simulator has no provisioning delay) and reports no InstanceAccessUrl or ServiceRole. Instances stored by earlier simulator versions keep their stored CREATION_IN_PROGRESS status and cannot start task contacts. The instance alias must be unique within the Region (a simulator rule), and at most 5 instances exist per Region as a simulator limit. Deleting an instance deletes everything it owns, its flows and contacts included, a cascade the official operation does not document. Hours of operation, queue, quick connect, agent status and flow names are unique within an instance as the DuplicateResourceException documents (case-sensitive); 100 hours of operation, queues, quick connects and flows per instance are the documented default quotas and 50 agent statuses per instance a simulator limit. The time zone, the hours of operation of a queue and the queue and flow IDs of a quick connect are stored without being resolved, so a queue may name hours of operation that do not exist. Queues refuse an outbound caller ID number (OutboundCallerIdNumberId), an outbound email configuration and QuickConnectIds, because no phone number or email address can be claimed and no queue-to-quick-connect association is stored; the other queue members are stored. Quick connects must be of type QUEUE with a QueueConfig, since USER, PHONE_NUMBER and FLOW destinations need users, a dialed number or a flow. Agent statuses are always of type CUSTOM and no preset status is created. ListQueues, ListQuickConnects and ListAgentStatuses refuse their QueueTypes, QuickConnectTypes and AgentStatusTypes filters. Flows (CreateContactFlow, DescribeContactFlow, ListContactFlows with its ContactFlowTypes filter, UpdateContactFlowName, UpdateContactFlowContent, DeleteContactFlow) are looked up by ID or ARN, never by name, and report FlowContentSha256, State ACTIVE and LastModifiedTime. Content is 1 to 256000 characters as documented and at most 48 KiB, a simulator storage limit. A flow created SAVED is stored without validation; a flow created PUBLISHED, or without Status (no default is documented; the simulator publishes), and every UpdateContactFlowContent is validated as Flow language version 2019-10-30 and then published, and a refusal is InvalidContactFlowException with up to ten problems. The $SAVED alias and flow versions are refused with InvalidRequestException. Published content may hold at most 250 actions with unique identifiers of at most 50 characters, and only the action types UpdateContactAttributes (TargetContact Current, static values), Compare (a $.Attributes.\u003ckey\u003e value with the eight documented operators and one string operand each), UpdateContactTargetQueue (a static QueueId of the instance), TransferContactToQueue and DisconnectParticipant, with the errors each action page documents. Transitions must name actions of the flow and, as a simulator rule, never lead back to an earlier action, so a run takes at most 250 steps. Other action types, JSONPath values, related contacts, agent queues and members not listed are reported as problems. StartTaskContact needs ContactFlowId of a PUBLISHED CONTACT_FLOW flow in an ACTIVE instance (InvalidRequestException otherwise) and refuses PreviousContactId, RelatedContactId, References, ScheduledTime, TaskTemplateId, QuickConnectId and SegmentAttributes with InvalidRequestException. It runs the flow once inside the request: attributes are set all or none (over 32,768 bytes takes the error branch), Compare takes the first true condition (a missing attribute matches none), a missing queue takes NoMatchingError, and TransferContactToQueue queues the task unless the queue already holds MaxContacts active tasks (QueueAtCapacity); the queue's status is not consulted. A queued task stays active; a flow that ends otherwise ends the contact with DisconnectReason CONTACT_FLOW_DISCONNECT. An error without a matching branch ends the flow. Task contacts report Channel TASK, InitiationMethod API, InitialContactId equal to the contact ID, QueueInfo, the initiation, enqueue, disconnect and last update timestamps, DisconnectReason and Attributes. StopContact ends an active task with DisconnectReason API and refuses DisconnectReason (campaigns only); an ended or unknown contact answers ContactNotFoundException (HTTP 410). An active task ends with DisconnectReason EXPIRED 7 days after initiation, the documented default maximum task duration, evaluated when the contact is read. Contacts are deleted 24 months after initiation as documented; the rows are removed by the next StartTaskContact of the instance. GetContactAttributes and UpdateContactAttributes read and merge attributes of ongoing and completed contacts, keys of letters, digits, dash and underscore, at most 32,768 bytes in all (InvalidParameterException). Each instance holds at most 2,500 active tasks (the documented default quota) and, as a simulator limit, 10,000 stored contacts; both answer ServiceQuotaExceededException (HTTP 402). A ClientToken replays its contact while that contact is retained; reused with other parameters it answers InvalidRequestException, a simulator choice since the reference documents no idempotency error. StartTaskContact is authorized on the flow ARN and on the new contact ARN; the contact operations on the contact ARN (instance/\u003cid\u003e/contact/\u003cid\u003e) before anything is read. Tags apply to the instance, the four child kinds and flows by ARN (arn:aws:connect:region:account:instance/id and instance/id/queue/id, operating-hours/id, transfer-destination/id, agent-state/id and contact-flow/id). Tag keys follow the model pattern ^(?!aws:)[\\p{L}\\p{Z}\\p{N}_.:/=+\\-@]*$ of 1 to 128 characters, checked in code because Go cannot compile the lookahead. Every create with tags also requires connect:TagResource on the new resource, as the service authorization reference lists.",
    "name": "Amazon Connect"
   }
  ],

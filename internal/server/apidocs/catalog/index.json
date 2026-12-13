@@ -345,7 +345,7 @@
  {
   "model": "connect",
   "official": 341,
-  "operations": 30,
+  "operations": 41,
   "protocol": "rest-json",
   "title": "Amazon Connect"
  },
