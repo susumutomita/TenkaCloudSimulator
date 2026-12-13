@@ -55385,6 +55385,155 @@
       ]
     },
     {
+      "id": "CloudWANPolicyAttachments",
+      "model": "formal/CloudWANPolicyAttachments.tla",
+      "config": "formal/CloudWANPolicyAttachments.cfg",
+      "bounds": "One core network with three policy version numbers, two edge locations (each version holds a non-empty set of them), two VPC attachments that may require acceptance, and an authorized or denied, valid or invalid outcome for every request.",
+      "properties": [
+        "TypeOK",
+        "Numbering",
+        "DeletedStaysDeleted",
+        "LiveExecuted",
+        "ReadyNewerThanLive",
+        "EdgesInUse",
+        "AttachmentTransitions",
+        "FailedWriteFrame"
+      ],
+      "limits": "The finite model checks that version numbers are handed out in order and never reused, that a deleted version stays deleted, that LIVE is an executed version that still exists, that executing makes older ready versions OUT_OF_DATE, that every attachment sits on an edge location of the LIVE policy (attach and execute both guard it), that only a pending attachment is accepted or rejected, and that a refused request changes nothing. It abstracts segments, attachment policies, shares, static routes and route evaluation, client tokens, quotas other than the version count, tags, paging, the HTTP wire and SQLite, which the native Go tests and the boto3 script exercise. It is not a proof of the implementation.",
+      "source_scope": [
+        "internal/aws/catalog/cloudwan.go",
+        "internal/aws/catalog/cloudwan_policy.go",
+        "internal/aws/catalog/cloudwan_test.go",
+        "internal/aws/catalog/services_network.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/securityir.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/networkmanager.json",
+        "internal/server/apidocs/catalog/networkmanager.json",
+        "test/e2e/catalog_fixtures/networkmanager.json",
+        "test/e2e/cloudwan_core_network.py",
+        "tools/console/src/cloud-wan.jsx",
+        "tools/console/src/cloud-wan.mjs",
+        "tools/console/test/cloud-wan.test.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "UnknownOutcome",
+          "edits": [
+            {
+              "old": "THEN \"ok\" ELSE \"refused\"",
+              "new": "THEN \"done\" ELSE \"refused\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        },
+        {
+          "id": "VersionOverQuota",
+          "edits": [
+            {
+              "old": "Step(permit, st.n < 3,",
+              "new": "Step(permit, TRUE,",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        },
+        {
+          "id": "ReuseVersionNumber",
+          "edits": [
+            {
+              "old": "[st EXCEPT !.n = st.n + 1, !.ver[st.n + 1] = \"ready\", !.doc[st.n + 1] = d]",
+              "new": "[st EXCEPT !.ver[st.n + 1] = \"ready\", !.doc[st.n + 1] = d]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Numbering"
+        },
+        {
+          "id": "ExecuteAnyVersion",
+          "edits": [
+            {
+              "old": "Step(permit, st.ver[v] = \"ready\" /\\ ",
+              "new": "Step(permit, st.ver[v] # \"none\" /\\ ",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeletedStaysDeleted"
+        },
+        {
+          "id": "KeepOlderReady",
+          "edits": [
+            {
+              "old": "ELSE IF st.ver[w] = \"ready\" THEN \"outdated\" ELSE st.ver[w]",
+              "new": "ELSE st.ver[w]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReadyNewerThanLive"
+        },
+        {
+          "id": "DeleteLiveVersion",
+          "edits": [
+            {
+              "old": " /\\ v # st.live,",
+              "new": ",",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "LiveExecuted"
+        },
+        {
+          "id": "ExecuteDropsUsedEdge",
+          "edits": [
+            {
+              "old": " /\\ \\A a \\in A : Used(a) => st.att[a].edge \\in st.doc[v],",
+              "new": ",",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "EdgesInUse"
+        },
+        {
+          "id": "AttachWithoutEdge",
+          "edits": [
+            {
+              "old": "~Used(a) /\\ st.live # 0 /\\ e \\in st.doc[st.live]",
+              "new": "~Used(a) /\\ st.live # 0",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "EdgesInUse"
+        },
+        {
+          "id": "AcceptAnyAttachment",
+          "edits": [
+            {
+              "old": "Step(permit, st.att[a].st = \"pending\", [st EXCEPT !.att[a].st = \"available\"])",
+              "new": "Step(permit, Used(a), [st EXCEPT !.att[a].st = \"available\"])",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AttachmentTransitions"
+        },
+        {
+          "id": "WriteWithoutPermission",
+          "edits": [
+            {
+              "old": "st' = IF permit /\\ valid THEN next ELSE st",
+              "new": "st' = IF valid THEN next ELSE st",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        }
+      ]
+    },
+    {
       "id": "GuardDutyFindings",
       "model": "formal/GuardDutyFindings.tla",
       "config": "formal/GuardDutyFindings.cfg",
