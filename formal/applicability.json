@@ -18,7 +18,7 @@
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "863928847d024ea611d6642e20076800d7d2715d051bbd180220c2c75dc6c1ff",
+      "sha256": "fa9b6b52448b47a11609f5bbc393ffa42d4a46508a24f1fc8ec67d6ee3edf588",
       "disposition": "documentation",
       "reason": "Regenerated catalog table with the new Network Firewall bounds and bound operations.",
       "models": []
