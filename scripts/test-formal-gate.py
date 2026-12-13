@@ -2721,6 +2721,8 @@ class FormalGateTests(unittest.TestCase):
         path = self.root / 'formal/models.json'
         original = path.read_text()
         for name, source in (
+            ('LocalSSOSyntheticLifecycle', 'internal/aws/cognitoidp/hosted_trigger.go'),
+            ('LocalSAMLManagedSetup', 'cmd/simulator/local_saml_trigger.go'),
             ('LocalSAMLManagedSetup', 'cmd/simulator/local_saml_interactive.go'),
             ('LocalSAMLManagedSetup', 'internal/azure/entraidp/interactive.html'),
             ('LocalSAMLManagedSetup', 'internal/azure/entraidp/interactive_view.go'),
@@ -2752,6 +2754,7 @@ class FormalGateTests(unittest.TestCase):
             'internal/aws/cognitoidp/hosted_profile.go',
             'internal/aws/cognitoidp/hosted_saml.go',
             'internal/aws/cognitoidp/hosted_state.go',
+            'internal/aws/cognitoidp/hosted_trigger.go',
             'internal/azure/entraidp/directory.go', 'internal/azure/entraidp/fixture.go',
             'internal/azure/entraidp/interactive.go',
             'internal/azure/entraidp/saml.go', 'internal/server/cognito_hosted.go',

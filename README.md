@@ -96,6 +96,12 @@ and requires your own local application callback. It does not preconfigure
 the provider for you or change ordinary Simulator startup. Add an explicit
 `--logout-url` on the callback's HTTPS origin to test the synthetic Entra
 fixture's signed Cognito single logout. Existing JWTs retain their own expiry.
+The exact app root `/` is a valid sign-out target. Direct SAML sign-in
+accepts Cognito's optional `lang` parameter. The ID token carries the verified
+federated identity in `identities`. Use `--provider-name` to name the local
+Entra registration and `--pre-token-generation` to opt in to an application
+trigger over an inherited private socket. Add `--parameter-store` only if the
+application needs signed `GetParameter` and `PutParameter` for this run.
 For repeated manual tests, add `--interactive` together with `--logout-url`.
 The test sign-in page links to the running Entra fixture's read-only SAML
 settings. Sign out before signing back in, or opt in to independent sessions
