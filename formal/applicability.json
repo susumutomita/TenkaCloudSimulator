@@ -18,7 +18,7 @@
     },
     {
       "path": "docs/aws-aurora.md",
-      "sha256": "ed5acc74c1be92250b31118620c2d43852ce6f9d17e1393ccc89977d77a2fc15",
+      "sha256": "b7e56009a5212f315608b697b7544116e91665318539510c81756c48b1bfa492",
       "disposition": "documentation",
       "reason": "#122: Documents the Aurora cluster, instance and snapshot lifecycle, the RDS Data API preconditions, the SQL subset, limits, IAM checks and tests.",
       "models": []
@@ -214,7 +214,7 @@
     },
     {
       "path": "internal/aws/catalog/aurora_test.go",
-      "sha256": "34707603ff64cdcea93f9dcc13b72f58dbdf85ad63a3a2da9ac90388bbd9fdf2",
+      "sha256": "2d2e2d80f5e6e19461a71d9de8ea709d927dfd31b09565f64f3efa97b939d8ef",
       "disposition": "modeled",
       "reason": "#122: Go tests of the behaviour AuroraClusterData models: lifecycle, refusals, IAM, Regions, restart, earlier-release rows and limits.",
       "models": [
