@@ -58,6 +58,8 @@ AWS Marketplace Catalog API は、us-east-1 の AWSMarketplace カタログに�
 
 Amazon Elastic VMware Service は、環境の作成リクエストを公式モデルと文書化された規則（VLAN CIDR の範囲と重複、ホスト名の一意性、リージョンあたり 3 環境のクォータなど）で検証し、チームごとの SQLite にリージョン別に保存する。DNS 検証、VLAN サブネットやベアメタルホストのプロビジョニング、VMware Cloud Foundation のデプロイは行わないため、環境は時間が経っても CREATING のままで、ホストと VLAN の一覧は初期化中の環境に対する ValidationException を返す。ホスト削除と Elastic IP の関連付けは HTTP 501 で拒否する。[操作と制限](../aws-evs.md)
 
+Amazon WorkSpaces Core Managed Instances は WorkSpaces Instances API（workspaces-instances）として実装し、WorkSpace インスタンスとボリュームの記録をチームごとの SQLite にリージョン別に保存する。インスタンスは作成後 3 秒間 ALLOCATING の後 ALLOCATED になり、削除すると DEALLOCATING を経て DEALLOCATED になる（状態はエンジンの時計で読み取り時に評価し、時間はシミュレーターの選択）。公式のクォータ（リージョンあたり 1,000 インスタンス、ALLOCATING は同時に 700）を書き込みトランザクション内で数え、ボリュームは ALLOCATED のインスタンスにだけ空きデバイス名で関連付ける。EC2 インスタンスと EBS ボリュームは作らないため、ManagedInstance の起動設定とボリュームのサイズや種類などは ValidationException で拒否し、対応する一覧のない ListInstanceTypes は HTTP 501 で拒否する。ディレクトリ連携は WorkSpaces API（#142）の範囲であり、この API にはない。[操作と制限](../aws-workspaces-instances.md)
+
 AWS End User Messaging Social は、Meta の埋め込みサインアップの代わりにローカルのサインアップ用フィクスチャ（予約トークン tcsim-local-whatsapp-signup-NN と架空用の 555-01NN 番号）で WhatsApp Business Account と電話番号を連携し、イベント送信先とタグとともにチームごとの SQLite にリージョン別に保存する。Meta が返す名前や品質評価は作らず空文字にする。連携数は公式の既定クォータであるリージョンあたり 25 件に制限する。Meta、SNS、Connect へは一切接続せず、メッセージ送受信、メディア、テンプレートは HTTP 501 で拒否する。[操作と制限](../aws-socialmessaging.md)
 
 Amazon Verified Permissions は、ポリシーストアごとにスキーマと静的 Cedar ポリシーを SQLite に保存し、リポジトリ内の Go 実装による限定的な Cedar サブセットで IsAuthorized と BatchIsAuthorized を評価する。サブセット外のポリシーとスキーマは作成・更新時に拒否して保存せず、ポリシーテンプレート、ID ソース、トークン系操作は HTTP 501 を返す。評価は Cedar の意味論に従い、既定は拒否、forbid が permit に優先する。[サブセットと制限](../aws-verifiedpermissions.md)

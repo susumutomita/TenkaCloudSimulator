@@ -478,6 +478,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == wsiModel {
+			if _, err := db.Exec(wsiSchema); err != nil {
+				return nil, err
+			}
+		}
 		if spec.Model == "socialmessaging" {
 			if err := e.initSocialMessaging(db); err != nil {
 				return nil, err
@@ -1238,6 +1243,10 @@ func (b *binding) status(code, kind string) int {
 	// internal failure answers the internal family.
 	if b.spec.Model == "backup" && kind != "denied" && kind != "internal" {
 		return http.StatusBadRequest
+	}
+	// The WorkSpaces Instances API reference gives each exception its status.
+	if status, ok := wsiStatus[code]; ok && b.spec.Model == wsiModel {
+		return status
 	}
 	if code == "AccessDeniedException" && accessDeniedIsBadRequest(b.spec.Model) {
 		return http.StatusBadRequest

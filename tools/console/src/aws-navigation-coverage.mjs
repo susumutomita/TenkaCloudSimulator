@@ -105,6 +105,9 @@ export const AWS_NAVIGATION_COVERAGE = Object.freeze([
 
   product('workspaces-applications', 'Amazon WorkSpaces Applications', 'end-user-computing', model('appstream', 'DescribeAppBlocks')),
   product('workspaces-secure-browser', 'Amazon WorkSpaces Secure Browser', 'end-user-computing', model('workspaces-web', 'ListPortals')),
+  // WorkSpaces Core Managed Instances use the Amazon WorkSpaces Instances API
+  // (https://docs.aws.amazon.com/workspaces-core/).
+  product('workspaces-core', 'Amazon WorkSpaces Core', 'end-user-computing', model('workspaces-instances', 'ListWorkspaceInstances', 'catalog-panel')),
 
   product('amplify', 'AWS Amplify', 'frontend', route('amplify', amplifyAppsRead), model('amplify', 'ListApps')),
 
