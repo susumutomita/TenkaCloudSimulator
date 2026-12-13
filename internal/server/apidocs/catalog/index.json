@@ -1045,7 +1045,7 @@
  {
   "model": "quicksight",
   "official": 225,
-  "operations": 12,
+  "operations": 47,
   "protocol": "rest-json",
   "title": "Amazon Quick Sight"
  },

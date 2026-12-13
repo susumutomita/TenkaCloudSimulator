@@ -99,6 +99,9 @@ type Config struct {
 	// DataPipelineCopy copies one bounded local S3 object under the pipeline
 	// role's permissions inside the caller's transaction.
 	DataPipelineCopy func(context.Context, *sql.Tx, DataPipelineCopyRequest) (DataPipelineCopyResult, error)
+	// QuickSightObject reads one bounded object of the native S3 store in the
+	// caller's transaction for a Quick Sight SPICE ingestion.
+	QuickSightObject func(context.Context, *sql.Tx, string, string, string, int) ([]byte, error)
 }
 
 // binding joins one reviewed specification with its official model.
@@ -256,6 +259,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == flinkModel {
 			if _, err := db.Exec(flinkSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == "quicksight" {
+			if _, err := db.Exec(qsSchema + qsAssetSchema); err != nil {
 				return nil, err
 			}
 		}

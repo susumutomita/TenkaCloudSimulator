@@ -10440,3 +10440,52 @@ REQUIRED_SOURCE_SCOPES['ComprehendMedicalJobs'] = {
     'test/e2e/catalog_fixtures/comprehendmedical.json',
     'test/e2e/comprehendmedical_jobs.py',
 }
+
+
+# Amazon Quick Sight: dashboard sharing with groups, versions and SPICE ingestion.
+BASE_MODELS.add('QuickSightSharing')
+BASE_INVARIANTS['QuickSightSharing'] = {
+    'TypeOK',
+    'GrantsAreGroups',
+    'SearchReflectsGrants',
+    'PublishedExists',
+    'DeniedChangesNothing',
+    'FailedKeepsRows',
+    'NoStaleImport',
+}
+REQUIRED_MUTANTS['QuickSightSharing'] = {
+    'GrantToMissingGroup',
+    'KeepGrantsOfDeletedGroup',
+    'SearchIgnoresGrants',
+    'DeletePublishedVersion',
+    'PublishMissingVersion',
+    'GrantWithoutAuthorization',
+    'UpdateWithoutAuthorization',
+    'FailedIngestionOverwritesRows',
+    'IgnoreSourceChange',
+}
+REQUIRED_SOURCE_SCOPES['QuickSightSharing'] = {
+    'internal/aws/catalog/quicksight_data.go',
+    'internal/aws/catalog/quicksight_assets.go',
+    'internal/aws/catalog/quicksight_test.go',
+    'internal/aws/catalog/quicksight_boundaries_test.go',
+    'internal/aws/catalog/services_analytics2.go',
+    'internal/aws/catalog/services_analytics2_test.go',
+    'internal/aws/catalog/models/quicksight.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/engine.go',
+    'internal/server/server.go',
+    'internal/server/apidocs/catalog/quicksight.json',
+    'internal/server/apidocs/catalog/index.json',
+    'test/e2e/catalog_fixtures/quicksight.json',
+    'test/e2e/quicksight_dashboard.py',
+    'formal/QuickSightSharing.tla',
+    'formal/QuickSightSharing.cfg',
+    'tools/console/src/quicksight-panel.jsx',
+    'tools/console/src/quicksight-panel.mjs',
+    'tools/console/test/quicksight-panel.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}

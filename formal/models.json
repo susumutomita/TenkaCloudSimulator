@@ -57047,6 +57047,148 @@
           "expect_invariant": "RegionIsolation"
         }
       ]
+    },
+    {
+      "id": "QuickSightSharing",
+      "model": "formal/QuickSightSharing.tla",
+      "config": "formal/QuickSightSharing.cfg",
+      "bounds": "Two groups, one dashboard with at most three versions, one dataset whose data source may change twice, allowed and refused decisions for every write, searches by each group, and ingestions that can read or fail and count zero or one row.",
+      "properties": [
+        "TypeOK",
+        "GrantsAreGroups",
+        "SearchReflectsGrants",
+        "PublishedExists",
+        "DeniedChangesNothing",
+        "FailedKeepsRows",
+        "NoStaleImport"
+      ],
+      "limits": "The finite model checks that refused writes change nothing, grants name existing groups (also after a group is deleted), a group search answers from the stored grants, the published version is never deleted or missing, a failed ingestion keeps the row count, and an ingestion whose source changed after it was read is never recorded as completed. It abstracts the HTTP wire, SQLite, the definition validation, CSV parsing, pagination, Regions and the console, which the Go tests (quicksight_test.go, quicksight_boundaries_test.go) and the boto3 script exercise.",
+      "source_scope": [
+        "internal/aws/catalog/quicksight_data.go",
+        "internal/aws/catalog/quicksight_assets.go",
+        "internal/aws/catalog/quicksight_test.go",
+        "internal/aws/catalog/quicksight_boundaries_test.go",
+        "internal/aws/catalog/services_analytics2.go",
+        "internal/aws/catalog/services_analytics2_test.go",
+        "internal/aws/catalog/models/quicksight.json",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/engine.go",
+        "internal/server/server.go",
+        "internal/server/apidocs/catalog/quicksight.json",
+        "internal/server/apidocs/catalog/index.json",
+        "test/e2e/catalog_fixtures/quicksight.json",
+        "test/e2e/quicksight_dashboard.py",
+        "formal/QuickSightSharing.tla",
+        "formal/QuickSightSharing.cfg",
+        "tools/console/src/quicksight-panel.jsx",
+        "tools/console/src/quicksight-panel.mjs",
+        "tools/console/test/quicksight-panel.test.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "GrantToMissingGroup",
+          "edits": [
+            {
+              "old": "IF allowed /\\ g \\in groups THEN grants \\cup {g}",
+              "new": "IF allowed THEN grants \\cup {g}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "GrantsAreGroups"
+        },
+        {
+          "id": "KeepGrantsOfDeletedGroup",
+          "edits": [
+            {
+              "old": "grants' = IF allowed THEN grants \\ {g} ELSE grants\n  /\\ UNCHANGED <<versions,published,next>>",
+              "new": "grants' = grants\n  /\\ UNCHANGED <<versions,published,next>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "GrantsAreGroups"
+        },
+        {
+          "id": "SearchIgnoresGrants",
+          "edits": [
+            {
+              "old": "LET found == g \\in grants IN",
+              "new": "LET found == TRUE IN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SearchReflectsGrants"
+        },
+        {
+          "id": "DeletePublishedVersion",
+          "edits": [
+            {
+              "old": "v \\in versions /\\ v # published THEN",
+              "new": "v \\in versions THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PublishedExists"
+        },
+        {
+          "id": "PublishMissingVersion",
+          "edits": [
+            {
+              "old": "IF allowed /\\ v \\in versions THEN v",
+              "new": "IF allowed THEN v",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PublishedExists"
+        },
+        {
+          "id": "GrantWithoutAuthorization",
+          "edits": [
+            {
+              "old": "IF allowed /\\ g \\in groups THEN grants \\cup {g}",
+              "new": "IF TRUE /\\ g \\in groups THEN grants \\cup {g}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedChangesNothing"
+        },
+        {
+          "id": "UpdateWithoutAuthorization",
+          "edits": [
+            {
+              "old": "IF allowed /\\ next <= MaxVersion THEN versions \\cup {next}",
+              "new": "IF next <= MaxVersion THEN versions \\cup {next}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedChangesNothing"
+        },
+        {
+          "id": "FailedIngestionOverwritesRows",
+          "edits": [
+            {
+              "old": "rows' = IF completed THEN counted ELSE rows",
+              "new": "rows' = counted",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedKeepsRows"
+        },
+        {
+          "id": "IgnoreSourceChange",
+          "edits": [
+            {
+              "old": "completed == readable /\\ readGen = gen",
+              "new": "completed == readable",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoStaleImport"
+        }
+      ]
     }
   ]
 }

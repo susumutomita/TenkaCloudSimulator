@@ -40833,6 +40833,57 @@
       ],
       "format": "esm"
     },
+    "src/quicksight-panel.mjs": {
+      "bytes": 5450,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/quicksight-panel.jsx": {
+      "bytes": 10034,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/quicksight-panel.mjs",
+          "kind": "import-statement",
+          "original": "./quicksight-panel.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/wellarchitected-review.jsx": {
       "bytes": 15455,
       "imports": [
@@ -42892,7 +42943,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 94620,
+      "bytes": 94861,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -43198,6 +43249,16 @@
           "path": "src/comprehendmedical-jobs.mjs",
           "kind": "import-statement",
           "original": "./comprehendmedical-jobs.mjs"
+        },
+        {
+          "path": "src/quicksight-panel.jsx",
+          "kind": "import-statement",
+          "original": "./quicksight-panel.jsx"
+        },
+        {
+          "path": "src/quicksight-panel.mjs",
+          "kind": "import-statement",
+          "original": "./quicksight-panel.mjs"
         },
         {
           "path": "src/wellarchitected-review.jsx",
@@ -48564,7 +48625,7 @@
           "bytesInOutput": 3265
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 63736
+          "bytesInOutput": 63826
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10337
@@ -48801,10 +48862,10 @@
           "bytesInOutput": 1180
         },
         "src/polly-lexicons.jsx": {
-          "bytesInOutput": 4633
+          "bytesInOutput": 4635
         },
         "src/polly-lexicons.mjs": {
-          "bytesInOutput": 829
+          "bytesInOutput": 831
         },
         "src/guardduty-findings.jsx": {
           "bytesInOutput": 9498
@@ -48813,10 +48874,10 @@
           "bytesInOutput": 251
         },
         "node_modules/@cloudscape-design/components/segmented-control/internal.js": {
-          "bytesInOutput": 846
+          "bytesInOutput": 847
         },
         "node_modules/@cloudscape-design/components/segmented-control/internal-segmented-control.js": {
-          "bytesInOutput": 1218
+          "bytesInOutput": 1219
         },
         "node_modules/@cloudscape-design/components/segmented-control/segment.js": {
           "bytesInOutput": 1213
@@ -48856,6 +48917,12 @@
         },
         "src/comprehendmedical-jobs.mjs": {
           "bytesInOutput": 3952
+        },
+        "src/quicksight-panel.jsx": {
+          "bytesInOutput": 7394
+        },
+        "src/quicksight-panel.mjs": {
+          "bytesInOutput": 2585
         },
         "src/wellarchitected-review.jsx": {
           "bytesInOutput": 12274
@@ -49134,7 +49201,7 @@
           "bytesInOutput": 10099
         }
       },
-      "bytes": 3912293
+      "bytes": 3922368
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
