@@ -617,3 +617,24 @@ func TestPushProjectQuotaIsPerRegion(t *testing.T) {
 		t.Fatal(len(got))
 	}
 }
+
+// The console's generic project table lists through GetApps; its items sit
+// inside the ApplicationsResponse payload, which is the whole body.
+func TestPushGetAppsIsDescribedForTheConsole(t *testing.T) {
+	h, _ := pushHarness(t, filepath.Join(t.TempDir(), "state.db"))
+	for _, d := range h.engine.Describe() {
+		if d.Model != "pinpoint" {
+			continue
+		}
+		list := d.Resources[0].Ops["list"]
+		if list.Name != "GetApps" || list.Items != "Item" || list.ItemID != "Id" || list.ItemARN != "Arn" || list.ItemName != "Name" {
+			t.Fatalf("%+v", list)
+		}
+		app := pushApp(h, "shop")
+		if items := h.pushOK("GET", list.URI, nil, 200)[list.Items].([]any); len(items) != 1 || items[0].(map[string]any)[list.ItemID] != app {
+			t.Fatal(items)
+		}
+		return
+	}
+	t.Fatal("no pinpoint descriptor")
+}

@@ -369,7 +369,7 @@ var pinpoint = &Service{
 		{Name: "CreateApp", Kind: Create, Resource: "app", From: "CreateApplicationRequest", Check: pinpointCreate},
 		{Name: "GetApp", Kind: Read, Resource: "app", Lookup: "ApplicationId"},
 		{Name: "DeleteApp", Kind: Delete, Resource: "app", Lookup: "ApplicationId"},
-		{Name: "GetApps", Kind: Native, Handle: pushGetApps, Check: pushInput},
+		{Name: "GetApps", Kind: List, Resource: "app", Handle: pushGetApps, Check: pushInput, Described: true},
 		{Name: "UpdateGcmChannel", Kind: Native, Handle: pushChannelOp, Check: pushInput},
 		{Name: "GetGcmChannel", Kind: Native, Handle: pushChannelOp, Check: pushInput},
 		{Name: "DeleteGcmChannel", Kind: Native, Handle: pushChannelOp, Check: pushInput},
