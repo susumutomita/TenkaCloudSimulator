@@ -42982,6 +42982,67 @@
       ],
       "format": "esm"
     },
+    "src/fleetwise-campaigns.mjs": {
+      "bytes": 3585,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/fleetwise-campaigns.jsx": {
+      "bytes": 4256,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/key-value-pairs/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/key-value-pairs"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/status-indicator/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/status-indicator"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/fleetwise-campaigns.mjs",
+          "kind": "import-statement",
+          "original": "./fleetwise-campaigns.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/migration-hub.jsx": {
       "bytes": 12348,
       "imports": [
@@ -43669,7 +43730,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 98299,
+      "bytes": 99028,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -44210,6 +44271,16 @@
           "path": "src/appflow-runs.jsx",
           "kind": "import-statement",
           "original": "./appflow-runs.jsx"
+        },
+        {
+          "path": "src/fleetwise-campaigns.jsx",
+          "kind": "import-statement",
+          "original": "./fleetwise-campaigns.jsx"
+        },
+        {
+          "path": "src/fleetwise-campaigns.mjs",
+          "kind": "import-statement",
+          "original": "./fleetwise-campaigns.mjs"
         },
         {
           "path": "src/acm-certificate.mjs",
@@ -49421,7 +49492,7 @@
           "bytesInOutput": 3264
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 65721
+          "bytesInOutput": 66073
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10338
@@ -49595,7 +49666,7 @@
           "bytesInOutput": 3846
         },
         "src/arc-routing.mjs": {
-          "bytesInOutput": 1912
+          "bytesInOutput": 1914
         },
         "src/apprunner-services.jsx": {
           "bytesInOutput": 6636
@@ -49897,6 +49968,12 @@
         "src/appflow-runs.mjs": {
           "bytesInOutput": 1858
         },
+        "src/fleetwise-campaigns.jsx": {
+          "bytesInOutput": 2684
+        },
+        "src/fleetwise-campaigns.mjs": {
+          "bytesInOutput": 1825
+        },
         "src/migration-hub.jsx": {
           "bytesInOutput": 10109
         },
@@ -50057,7 +50134,7 @@
           "bytesInOutput": 10094
         }
       },
-      "bytes": 4021967
+      "bytes": 4026830
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

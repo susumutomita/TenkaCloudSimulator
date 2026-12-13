@@ -58753,6 +58753,189 @@
           "expect_invariant": "DeleteClearsPermissions"
         }
       ]
+    },
+    {
+      "id": "FleetWiseVehicles",
+      "model": "formal/FleetWiseVehicles.tla",
+      "config": "formal/FleetWiseVehicles.cfg",
+      "bounds": "One signal catalog over two signals, one vehicle model, one decoder manifest of that model, one vehicle, one fleet and one campaign targeting the vehicle, with independent authorization outcomes, model and decoder edits in DRAFT, activation, deletion with references, fleet membership and the three campaign actions.",
+      "properties": [
+        "TypeOK",
+        "RefusedFrame",
+        "AuthorizedOnly",
+        "ModelInCatalog",
+        "DecoderInModel",
+        "VehicleNeedsActive",
+        "VehicleDecoded",
+        "FleetMembersLive",
+        "CampaignMovesOnly",
+        "CampaignSignalsKnown"
+      ],
+      "limits": "The finite model checks that a refused or denied request changes nothing, that a vehicle model's nodes stay in its signal catalog, that a decoder manifest decodes only nodes of its live vehicle model, that a vehicle has an ACTIVE model and an ACTIVE decoder manifest that decodes every node of the model, that a fleet holds only a live vehicle and a deleted fleet held none, that a campaign moves only along APPROVE, SUSPEND and RESUME as documented, and that a new campaign collects only signals of the catalog. It abstracts node kinds (sensors and actuators versus attributes), network interfaces and decoder types, campaign destinations and iam:PassRole, the AWS IoT thing of a vehicle, Regions, quotas, pagination, timestamps, the HTTP wire, SQLite and the console; the Go tests, the SDK fixture, the boto3 script and the console unit tests exercise those.",
+      "source_scope": [
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/fleetwise.go",
+        "internal/aws/catalog/fleetwise_test.go",
+        "internal/aws/catalog/models/iotfleetwise.json",
+        "internal/aws/catalog/openapi_test.go",
+        "internal/aws/catalog/securityir.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/services_edge.go",
+        "internal/server/web/app.js",
+        "test/e2e/catalog_fixtures/iotfleetwise.json",
+        "test/e2e/iotfleetwise_campaigns.py",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json",
+        "tools/console/src/catalog.jsx",
+        "tools/console/src/fleetwise-campaigns.jsx",
+        "tools/console/src/fleetwise-campaigns.mjs",
+        "tools/console/test/fleetwise-campaigns.test.mjs"
+      ],
+      "mutants": [
+        {
+          "id": "RefusalChangesCatalog",
+          "edits": [
+            {
+              "old": "Refuse(k) == /\\ Keep /\\ lastOp' = Op(\"refused\", FALSE, k, \"-\")\n             /\\ UNCHANGED <<catalog, model, decoder, vehicle, fleet, campaign>>",
+              "new": "Refuse(k) == /\\ Keep /\\ lastOp' = Op(\"refused\", FALSE, k, \"-\")\n             /\\ catalog' = {} /\\ UNCHANGED <<model, decoder, vehicle, fleet, campaign>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "IgnoreVehicleDeny",
+          "edits": [
+            {
+              "old": "IF ~a \\/ vehicle \\/ ~model.live",
+              "new": "IF vehicle \\/ ~model.live",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AuthorizedOnly"
+        },
+        {
+          "id": "RemoveUsedSignal",
+          "edits": [
+            {
+              "old": " \\/ (model.live /\\ s \\in model.nodes) THEN Refuse(\"removeSignal\")",
+              "new": " THEN Refuse(\"removeSignal\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ModelInCatalog"
+        },
+        {
+          "id": "ModelNodeOutsideCatalog",
+          "edits": [
+            {
+              "old": "model.status = \"ACTIVE\" \\/ vehicle \\/ s \\notin catalog THEN Refuse(\"editModel\")",
+              "new": "model.status = \"ACTIVE\" \\/ vehicle THEN Refuse(\"editModel\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ModelInCatalog"
+        },
+        {
+          "id": "DecodeOutsideModel",
+          "edits": [
+            {
+              "old": " \\/ vehicle \\/ s \\notin model.nodes THEN Refuse(\"decode\")",
+              "new": " \\/ vehicle THEN Refuse(\"decode\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DecoderInModel"
+        },
+        {
+          "id": "DropDecodedNode",
+          "edits": [
+            {
+              "old": " \\/ (decoder.live /\\ s \\in decoder.decoded) THEN Refuse(\"dropModelNode\")",
+              "new": " THEN Refuse(\"dropModelNode\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DecoderInModel"
+        },
+        {
+          "id": "VehicleWithDraftModel",
+          "edits": [
+            {
+              "old": " \\/ model.status # \"ACTIVE\" \\/ decoder.status # \"ACTIVE\"",
+              "new": " \\/ decoder.status # \"ACTIVE\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "VehicleNeedsActive"
+        },
+        {
+          "id": "VehicleWithUndecodedSignal",
+          "edits": [
+            {
+              "old": " \\/ ~(model.nodes \\subseteq decoder.decoded) THEN Refuse(\"createVehicle\")",
+              "new": " THEN Refuse(\"createVehicle\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "VehicleDecoded"
+        },
+        {
+          "id": "DeleteDecoderInUse",
+          "edits": [
+            {
+              "old": "IF ~a \\/ ~decoder.live \\/ vehicle THEN Refuse(\"deleteDecoder\")",
+              "new": "IF ~a \\/ ~decoder.live THEN Refuse(\"deleteDecoder\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "VehicleNeedsActive"
+        },
+        {
+          "id": "DeleteFleetWithVehicles",
+          "edits": [
+            {
+              "old": "IF ~a \\/ ~fleet.live \\/ fleet.members # {} THEN",
+              "new": "IF ~a \\/ ~fleet.live THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FleetMembersLive"
+        },
+        {
+          "id": "VehicleDeleteKeepsMembership",
+          "edits": [
+            {
+              "old": "/\\ vehicle' = FALSE /\\ fleet' = [fleet EXCEPT !.members = {}]",
+              "new": "/\\ vehicle' = FALSE /\\ fleet' = fleet",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FleetMembersLive"
+        },
+        {
+          "id": "UndocumentedCampaignMove",
+          "edits": [
+            {
+              "old": "LET m == {x \\in Moves : x[1] = act}",
+              "new": "LET m == {<<act, campaign.status, \"RUNNING\">>}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CampaignMovesOnly"
+        },
+        {
+          "id": "CampaignUnknownSignal",
+          "edits": [
+            {
+              "old": " \\/ ~(ss \\subseteq catalog) THEN Refuse(\"createCampaign\")",
+              "new": " THEN Refuse(\"createCampaign\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CampaignSignalsKnown"
+        }
+      ]
     }
   ]
 }
