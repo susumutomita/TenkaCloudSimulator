@@ -354,39 +354,6 @@ func gameLiftRuleSet(input map[string]any) error {
 	return nil
 }
 
-var gameLiftStreams = &Service{
-	Model: "gameliftstreams", Title: "Amazon GameLift Streams", IAMPrefix: "gameliftstreams", Issues: []int{152},
-	Resources: []*Resource{
-		{Kind: "application", Shape: "GetApplicationOutput", Summary: "ApplicationSummary", ID: "alnum:9:a-",
-			ARN:       "arn:{partition}:gameliftstreams:{region}:{account}:application/{id}",
-			ARNMember: "Arn", IDMember: "Id", Limit: 50,
-			Generate: map[string]any{"Status": "INITIALIZED", "CreatedAt": "$now", "LastUpdatedAt": "$now", "AssociatedStreamGroups": []any{}, "ReplicationStatuses": []any{}}},
-	},
-	Ops: []Op{
-		{Name: "CreateApplication", Kind: Create, Resource: "application", Check: gameLiftStreamsSource},
-		{Name: "GetApplication", Kind: Read, Resource: "application", Lookup: "Identifier"},
-		{Name: "ListApplications", Kind: List, Resource: "application"},
-		{Name: "UpdateApplication", Kind: Update, Resource: "application", Lookup: "Identifier", Touch: []string{"LastUpdatedAt"},
-			Fields: []string{"Description", "ApplicationLogPaths", "ApplicationLogOutputUri"}},
-		{Name: "DeleteApplication", Kind: Delete, Resource: "application", Lookup: "Identifier"},
-		{Name: "TagResource", Kind: Tag, Lookup: "ResourceArn"},
-		{Name: "UntagResource", Kind: Untag, Lookup: "ResourceArn"},
-		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "ResourceArn"},
-	},
-	Bounds: []string{
-		"Applications are configuration metadata that stay INITIALIZED: no content is copied from Amazon S3, replicated, processed or streamed, and nothing is written to ApplicationLogOutputUri. ApplicationSourceUri must be an Amazon S3 URI; runtime environments are stored without checking the supported versions.",
-		"Stream groups, stream sessions, their connections, locations and file exports return UnknownOperationException with HTTP 501, so applications are never associated with a stream group.",
-	},
-}
-
-// gameLiftStreamsSource requires the documented Amazon S3 content location.
-func gameLiftStreamsSource(input map[string]any) error {
-	if uri, _ := input["ApplicationSourceUri"].(string); !strings.HasPrefix(uri, "s3://") {
-		return Failure("ValidationException", "ApplicationSourceUri must be an Amazon S3 URI.")
-	}
-	return nil
-}
-
 var iotCore = &Service{
 	Model: "iot", Title: "AWS IoT", IAMPrefix: "iot", Issues: []int{153, 154, 155},
 	Resources: []*Resource{

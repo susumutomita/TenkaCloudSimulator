@@ -452,7 +452,7 @@
       "id": "SQSStorageBudget",
       "model": "formal/SQSStorageBudget.tla",
       "config": "formal/SQSStorageBudget.cfg",
-      "bounds": "Two trusted queue scopes; three possible pre-existing row IDs plus one additional fresh ID; each row weight1–2 abstract payload units. MaxRows2/MaxBytes3. Initial unique-ID row sets include legacy states with3rows and up to6units, beyond either cap. Initial enumeration uses the exact729 unique-ID assignments, not a powerset filter. No time transition: expiry is a pre-existing Boolean classification.",
+      "bounds": "Two trusted queue scopes; three possible pre-existing row IDs plus one additional fresh ID; each row weight1\u20132 abstract payload units. MaxRows2/MaxBytes3. Initial unique-ID row sets include legacy states with3rows and up to6units, beyond either cap. Initial enumeration uses the exact729 unique-ID assignments, not a powerset filter. No time transition: expiry is a pre-existing Boolean classification.",
       "properties": [
         "TypeOK",
         "FailedSendPreservesRows",
@@ -644,7 +644,7 @@
       "id": "ProviderActor",
       "model": "formal/ProviderActor.tla",
       "config": "formal/ProviderActor.cfg",
-      "bounds": "64 request combinations: authentication2 × credential roles2 × exercise selections4 × spoofed wire roles2 × capabilities2; captured emission includes original request; uniform tagged records distinguish absent/attached actors without TLC heterogeneous equality;65 reachable emissions expected, to be verified",
+      "bounds": "64 request combinations: authentication2 \u00d7 credential roles2 \u00d7 exercise selections4 \u00d7 spoofed wire roles2 \u00d7 capabilities2; captured emission includes original request; uniform tagged records distinguish absent/attached actors without TLC heterogeneous equality;65 reachable emissions expected, to be verified",
       "properties": [
         "TypeOK",
         "NoActorOnRejected",
@@ -848,7 +848,7 @@
       "id": "AzureBlobState",
       "model": "formal/AzureBlobState.tla",
       "config": "formal/AzureBlobState.cfg",
-      "bounds": "Two account/environment scopes with one container each, two distinct abstract keys and payload values1–2, at most three accepted puts, rowcap2 and abstractbytecap3. Context trust and two fixed owner subjects modeled explicitly. Three-write frontier is an exploration bound, not an API quota.",
+      "bounds": "Two account/environment scopes with one container each, two distinct abstract keys and payload values1\u20132, at most three accepted puts, rowcap2 and abstractbytecap3. Context trust and two fixed owner subjects modeled explicitly. Three-write frontier is an exploration bound, not an API quota.",
       "properties": [
         "TypeOK",
         "NoUnauthorizedMutation",
@@ -4440,7 +4440,7 @@
       "id": "KMSAliasesViewEpoch",
       "model": "formal/KMSAliasesViewEpoch.tla",
       "config": "formal/KMSAliasesViewEpoch.cfg",
-      "bounds": "Two context incarnations A→B/unmount; two known customer keys per context; one alias; initial successful list and initial picker lookup normalized as reachable seed/completion. At most two subsequent ListAliases requests and two selected-target metadata requests, one form intent per context, one submitted write, one acknowledged read-only retry. Native backend outcomes abstract Success/Failure. No second normal write; request count0..2 admits replay mutant.",
+      "bounds": "Two context incarnations A\u2192B/unmount; two known customer keys per context; one alias; initial successful list and initial picker lookup normalized as reachable seed/completion. At most two subsequent ListAliases requests and two selected-target metadata requests, one form intent per context, one submitted write, one acknowledged read-only retry. Native backend outcomes abstract Success/Failure. No second normal write; request count0..2 admits replay mutant.",
       "properties": [
         "TypeOK",
         "CurrentListOutcome",
@@ -5057,7 +5057,7 @@
       "id": "CFNConditionAdmission",
       "model": "formal/CFNConditionAdmission.tla",
       "config": "formal/CFNConditionAdmission.cfg",
-      "bounds": "13 defect scenarios × 2 equality results × 3 then arms × 3 else arms = 234 immutable inputs; 6 deterministic compilation phases, no request loops",
+      "bounds": "13 defect scenarios \u00d7 2 equality results \u00d7 3 then arms \u00d7 3 else arms = 234 immutable inputs; 6 deterministic compilation phases, no request loops",
       "properties": [
         "TypeOK",
         "ParameterAdmission",
@@ -20215,7 +20215,7 @@
       "id": "SimpleDBPageCursor",
       "model": "formal/SimpleDBPageCursor.tla",
       "config": "formal/SimpleDBPageCursor.cfg",
-      "bounds": "Three scopes, three ordered names, two key epochs, one retained issued cursor, sizes 0–3.",
+      "bounds": "Three scopes, three ordered names, two key epochs, one retained issued cursor, sizes 0\u20133.",
       "properties": [
         "TypeOK",
         "CursorBinding",
@@ -20607,7 +20607,7 @@
       "id": "AzureQueueLifecycle",
       "model": "formal/AzureQueueLifecycle.tla",
       "config": "formal/AzureQueueLifecycle.cfg",
-      "bounds": "Two separately owned databases, one message per owner, clocks from 0–3 and three positive receipt epochs. Atomic fail/restart frames and a 16-step witness are abstract.",
+      "bounds": "Two separately owned databases, one message per owner, clocks from 0\u20133 and three positive receipt epochs. Atomic fail/restart frames and a 16-step witness are abstract.",
       "properties": [
         "TypeOK",
         "Isolation",
@@ -21250,7 +21250,7 @@
       "id": "SSMDocumentVersionPage",
       "model": "formal/SSMDocumentVersionPage.tla",
       "config": "formal/SSMDocumentVersionPage.cfg",
-      "bounds": "Two addresses and subjects; version counts 0–2, sizes 1–2, two abstract snapshot stamps and one response.",
+      "bounds": "Two addresses and subjects; version counts 0\u20132, sizes 1\u20132, two abstract snapshot stamps and one response.",
       "properties": [
         "TypeOK",
         "DeniedHasNoHistory",
@@ -58751,6 +58751,204 @@
             }
           ],
           "expect_invariant": "DeleteClearsPermissions"
+        }
+      ]
+    },
+    {
+      "id": "GameLiftStreamsAssociations",
+      "model": "formal/GameLiftStreamsAssociations.tla",
+      "config": "formal/GameLiftStreamsAssociations.cfg",
+      "bounds": "One Region with a peer Region, three applications (two READY, one ERROR), one stream group slot whose age is young, old (180-365 days) or expired, a primary and a remote location, and allow or deny of each authorized action.",
+      "properties": [
+        "TypeOK",
+        "BothSides",
+        "DefaultAssociated",
+        "AssociatedExist",
+        "AssociatedReady",
+        "PrimaryKept",
+        "NoGroupNoLinks",
+        "RefusedFrame",
+        "AuthorizedChange",
+        "NoLateAssociation",
+        "RegionIsolation"
+      ],
+      "limits": "The finite model checks that associations are recorded on both the stream group and the application, that a group has a default application exactly when it has associations and the default is associated, that only existing READY applications are associated, that a linked application is never deleted, that the primary location stays, that deleting a group removes its associations, that refused requests change nothing, that every change was authorized including AssociateApplications for a default application, that no association happens after 180 days, and Region isolation. Capacities, client tokens, paging, the S3 bridge, the HTTP wire, SQLite and the console are exercised by the Go tests in internal/aws/catalog/gameliftstreams_test.go and internal/aws/gameliftstreams_s3_test.go and the SDK scripts; the model does not prove the Go implementation.",
+      "source_scope": [
+        "internal/aws/catalog/gameliftstreams.go",
+        "internal/aws/catalog/gameliftstreams_test.go",
+        "internal/aws/catalog/services_edge.go",
+        "internal/aws/catalog/services_edge_test.go",
+        "internal/aws/catalog/models/gameliftstreams.json",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/gameliftstreams_s3.go",
+        "internal/aws/gameliftstreams_s3_test.go",
+        "internal/server/server.go",
+        "test/e2e/catalog_fixtures/gameliftstreams.json",
+        "test/e2e/gameliftstreams_control.py",
+        "tools/console/src/gameliftstreams-groups.jsx",
+        "tools/console/src/gameliftstreams-groups.mjs",
+        "tools/console/test/gameliftstreams-groups.test.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "UnknownLocation",
+          "edits": [
+            {
+              "old": "/\\ locs' = locs \\cup {l} /\\ last' = \"changed\"",
+              "new": "/\\ locs' = locs \\cup {\"moon\"} /\\ last' = \"changed\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        },
+        {
+          "id": "OneSidedAssociate",
+          "edits": [
+            {
+              "old": "/\\ assoc' = assoc \\cup s /\\ links' = links \\cup s",
+              "new": "/\\ assoc' = assoc \\cup s /\\ links' = links",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "BothSides"
+        },
+        {
+          "id": "KeepRemovedDefault",
+          "edits": [
+            {
+              "old": "/\\ default' = (IF default \\in s THEN (IF kept = {} THEN None ELSE Pick(kept)) ELSE default)",
+              "new": "/\\ default' = default",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DefaultAssociated"
+        },
+        {
+          "id": "NoDefaultOnFirst",
+          "edits": [
+            {
+              "old": "/\\ default' = (IF default = None THEN Pick(s) ELSE default)",
+              "new": "/\\ default' = default",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DefaultAssociated"
+        },
+        {
+          "id": "DeleteLinkedApplication",
+          "edits": [
+            {
+              "old": "IF a \\in links THEN Refuse",
+              "new": "IF FALSE THEN Refuse",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AssociatedExist"
+        },
+        {
+          "id": "AssociateErrorApplication",
+          "edits": [
+            {
+              "old": "/\\ s \\subseteq apps /\\ s \\subseteq Ready",
+              "new": "/\\ s \\subseteq apps",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AssociatedReady"
+        },
+        {
+          "id": "RemovePrimary",
+          "edits": [
+            {
+              "old": "/\\ l \\in locs /\\ l # Primary",
+              "new": "/\\ l \\in locs",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PrimaryKept"
+        },
+        {
+          "id": "KeepLinksOnGroupDelete",
+          "edits": [
+            {
+              "old": "/\\ group' = FALSE /\\ assoc' = {} /\\ links' = {} /\\ default' = None",
+              "new": "/\\ group' = FALSE /\\ assoc' = assoc /\\ links' = links /\\ default' = default",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoGroupNoLinks"
+        },
+        {
+          "id": "WriteOnRefusal",
+          "edits": [
+            {
+              "old": "Refuse == /\\ last' = \"refused\" /\\ UNCHANGED state",
+              "new": "Refuse == /\\ last' = \"refused\" /\\ UNCHANGED <<apps, group, assoc, links, default>> /\\ locs' = locs \\cup {\"remote\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "IgnoreGroupDenial",
+          "edits": [
+            {
+              "old": "LET admitted == allowGroup /\\ allowApps",
+              "new": "LET admitted == TRUE /\\ allowApps",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AuthorizedChange"
+        },
+        {
+          "id": "IgnoreApplicationDenial",
+          "edits": [
+            {
+              "old": "LET admitted == allowGroup /\\ allowApps",
+              "new": "LET admitted == allowGroup /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AuthorizedChange"
+        },
+        {
+          "id": "IgnoreDefaultAssociateDenial",
+          "edits": [
+            {
+              "old": "LET authorized == allowCreate /\\ (d = None \\/ allowAssociate)",
+              "new": "LET authorized == allowCreate",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AuthorizedChange"
+        },
+        {
+          "id": "AssociateOldGroup",
+          "edits": [
+            {
+              "old": "/\\ group /\\ age = \"young\" /\\ s",
+              "new": "/\\ group /\\ TRUE /\\ s",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoLateAssociation"
+        },
+        {
+          "id": "WritePeerRegion",
+          "edits": [
+            {
+              "old": "/\\ UNCHANGED <<age, late, peer>>\n\n\\* DeleteApplication",
+              "new": "/\\ UNCHANGED <<age, late>> /\\ peer' = 1\n\n\\* DeleteApplication",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionIsolation"
         }
       ]
     }

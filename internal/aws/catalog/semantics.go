@@ -1202,6 +1202,9 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 			return nil, err
 		}
 	}
+	if err := q.glsApplicationContent(tx, &r); err != nil {
+		return nil, err
+	}
 	if err := q.checkRDSPrivatePostgresTopology(tx, r); err != nil {
 		return nil, err
 	}
