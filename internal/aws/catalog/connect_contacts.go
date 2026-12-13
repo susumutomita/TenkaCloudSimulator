@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -184,7 +185,11 @@ func (q *request) connectStartTask() (map[string]any, error) {
 	base := q.connectBaseARN()
 	// StartTaskContact is authorized on the flow and on the new contact, the
 	// resource types the service authorization reference lists for it.
-	if err := q.authorize(base + "/contact-flow/" + flowID); err != nil {
+	flowARN := base + "/contact-flow/" + flowID
+	if strings.HasPrefix(flowID, "arn:") {
+		flowARN = flowID
+	}
+	if err := q.authorize(flowARN); err != nil {
 		return nil, err
 	}
 	if err := q.authorize(base + "/contact/" + contactID); err != nil {
@@ -217,7 +222,8 @@ func (q *request) connectStartTask() (map[string]any, error) {
 		if err := connectPurge(tx, instance.ARN, now); err != nil {
 			return err
 		}
-		flow, err := findBy(tx, "connect", q.region, "contactFlow", instance.ID, flowID, "id")
+		// The flow is named by its ID or by its ARN in this instance, never by name.
+		flow, err := findIdentity(tx, "connect", q.region, "contactFlow", instance.ID, flowID)
 		if errors.Is(err, sql.ErrNoRows) {
 			return Failure("ResourceNotFoundException", "The flow "+flowID+" does not exist in the instance.")
 		}

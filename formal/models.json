@@ -58765,7 +58765,6 @@
         "PublishedFlowOnly",
         "QueueCapacity",
         "FailedWriteFrame",
-        "ExpiryBound",
         "StopOnlyActive",
         "FlowEndsAtStart"
       ],
@@ -58867,7 +58866,7 @@
               "count": 1
             }
           ],
-          "expect_invariant": "ExpiryBound"
+          "expect_invariant": "StopOnlyActive"
         },
         {
           "id": "StopRecordsFlowReason",

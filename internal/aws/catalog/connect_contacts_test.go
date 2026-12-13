@@ -3,7 +3,9 @@ package catalog
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http/httptest"
 	"net/url"
@@ -962,5 +964,144 @@ func TestConnectDamagedContactAndFlowRowsAnswerInternalErrorAndStayAsStored(t *t
 	var n int
 	if err := h.db.QueryRow("SELECT count(*) FROM aws_connect_contacts").Scan(&n); err != nil || n != 1 {
 		t.Fatalf("contacts %d %v", n, err)
+	}
+}
+
+func TestConnectFlowIsNamedByIDOrItsOwnARNAndQualifiersAreRefused(t *testing.T) {
+	h := ccHarness(t)
+	instance := ccInstance(t, h, "center")
+	other := ccInstance(t, h, "other")
+	simple := map[string]any{"Version": "2019-10-30", "StartAction": "bye", "Actions": []any{map[string]any{"Identifier": "bye", "Type": "DisconnectParticipant", "Transitions": map[string]any{}}}}
+	created := ccFlow(t, h, instance, "simple", simple, nil)
+	flow, arn := str(created.body["ContactFlowId"]), str(created.body["ContactFlowArn"])
+	path := func(instance, id string) string { return "/contact-flows/" + instance + "/" + url.PathEscape(id) }
+	if got := h.cc("GET", path(instance, arn), nil); got.status != 200 || got.body["ContactFlow"].(map[string]any)["Id"] != flow {
+		t.Fatalf("describe by ARN %d %s", got.status, got.raw)
+	}
+	expect(t, h.cc("POST", path(instance, arn)+"/name", map[string]any{"Name": "renamed"}), 200, "")
+	started := ccStart(h, instance, arn, nil)
+	expect(t, started, 200, "")
+	// The ARN of another Region, account or instance names nothing here.
+	for _, foreign := range []string{
+		strings.Replace(arn, "us-east-1", "ap-northeast-1", 1),
+		strings.Replace(arn, "000000000000", "111111111111", 1),
+		strings.Replace(arn, instance, other, 1),
+	} {
+		expect(t, h.cc("GET", path(instance, foreign), nil), 404, "ResourceNotFoundException")
+		expect(t, h.cc("DELETE", path(instance, foreign), nil), 404, "ResourceNotFoundException")
+		expect(t, ccStart(h, instance, foreign, nil), 404, "ResourceNotFoundException")
+	}
+	expect(t, h.cc("GET", path(other, flow), nil), 404, "ResourceNotFoundException")
+	// $SAVED and versions are refused on the ID and on the ARN.
+	for _, qualified := range []string{flow + ":$SAVED", flow + ":1", arn + ":$SAVED", arn + ":2"} {
+		expect(t, h.cc("GET", path(instance, qualified), nil), 400, "InvalidRequestException")
+		expect(t, h.cc("POST", path(instance, qualified)+"/content", map[string]any{"Content": ccJSON(t, simple)}), 400, "InvalidRequestException")
+		expect(t, h.cc("DELETE", path(instance, qualified), nil), 400, "InvalidRequestException")
+	}
+	expect(t, h.cc("DELETE", path(instance, arn), nil), 200, "")
+	expect(t, h.cc("GET", path(instance, flow), nil), 404, "ResourceNotFoundException")
+}
+
+func TestConnectInstanceAliasFollowsTheModelPattern(t *testing.T) {
+	h := ccHarness(t)
+	for _, alias := range []string{"d-abc", "a_b", "abc-", "-abc", "has space", "k@x"} {
+		expect(t, h.cc("PUT", "/instance", map[string]any{"IdentityManagementType": "CONNECT_MANAGED", "InstanceAlias": alias, "InboundCallsEnabled": true, "OutboundCallsEnabled": false}), 400, "InvalidRequestException")
+	}
+	for _, alias := range []string{"a", "a--b", "D-abc", "dx-1", "Center2"} {
+		expect(t, h.cc("PUT", "/instance", map[string]any{"IdentityManagementType": "CONNECT_MANAGED", "InstanceAlias": alias, "InboundCallsEnabled": true, "OutboundCallsEnabled": false}), 200, "")
+	}
+}
+
+// ccFaultEngine binds Amazon Connect to a fault-injecting database with an
+// instance, a queue, a routing flow and contacts prepared before the sweep.
+func ccFaultEngine(t *testing.T, db *sql.DB) (*Engine, func(context.Context, string, string, any) error, map[string]string) {
+	t.Helper()
+	now := time.Date(2026, 11, 6, 12, 0, 0, 123_000_000, time.UTC)
+	cfg := Config{Regions: []string{"us-east-1"}, Account: "000000000000", DefaultPrincipal: "simulator-admin", Now: func() time.Time { return now },
+		Authorize: func(context.Context, string, string, string) (string, error) { return "allowed", nil }}
+	e, err := New(db, cfg, []*Service{connect})
+	if err != nil {
+		t.Fatal(err)
+	}
+	call := func(ctx context.Context, method, path string, input any) (map[string]any, error) {
+		var body []byte
+		if input != nil {
+			body, _ = json.Marshal(input)
+		}
+		req := httptest.NewRequest(method, path, bytes.NewReader(body)).WithContext(ctx)
+		sign(req, "connect", "us-east-1")
+		w := httptest.NewRecorder()
+		e.ServeHTTP(w, req)
+		if w.Code != 200 {
+			return nil, errors.New(w.Body.String())
+		}
+		out := map[string]any{}
+		_ = json.Unmarshal(w.Body.Bytes(), &out)
+		return out, nil
+	}
+	must := func(method, path string, input any) map[string]any {
+		out, err := call(context.Background(), method, path, input)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	ids := map[string]string{}
+	ids["instance"] = must("PUT", "/instance", map[string]any{"IdentityManagementType": "CONNECT_MANAGED", "InstanceAlias": "fault", "InboundCallsEnabled": true, "OutboundCallsEnabled": false})["Id"].(string)
+	ids["queue"] = must("PUT", "/queues/"+ids["instance"], map[string]any{"Name": "q", "HoursOfOperationId": "h", "MaxContacts": 5})["QueueId"].(string)
+	ids["flow"] = must("PUT", "/contact-flows/"+ids["instance"], map[string]any{"Name": "routing", "Type": "CONTACT_FLOW", "Content": ccJSON(t, ccRouting(ids["queue"]))})["ContactFlowId"].(string)
+	ids["contact"] = must("PUT", "/contact/task", map[string]any{"InstanceId": ids["instance"], "ContactFlowId": ids["flow"], "Name": "queued", "Attributes": map[string]any{"tier": "gold"}})["ContactId"].(string)
+	// A contact past its 24-month retention, which the next start purges.
+	arn := "arn:aws:connect:us-east-1:000000000000:instance/" + ids["instance"]
+	old := now.AddDate(-3, 0, 0).UnixMilli()
+	if _, err := db.Exec(`INSERT INTO aws_connect_contacts(arn,instance_arn,id,name,flow_id,attributes,initiated_ms,updated_ms,disconnected_ms,disconnect_reason,fingerprint) VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
+		arn+"/contact/old", arn, "old", "old", ids["flow"], "{}", old, old, old, "API", "x"); err != nil {
+		t.Fatal(err)
+	}
+	op := func(ctx context.Context, method, path string, input any) error {
+		_, err := call(ctx, method, path, input)
+		return err
+	}
+	return e, op, ids
+}
+
+func TestConnectTaskContactWritesAreAtomicUnderStorageFaults(t *testing.T) {
+	cases := map[string]func(map[string]string) (string, string, any){
+		"start": func(ids map[string]string) (string, string, any) {
+			return "PUT", "/contact/task", map[string]any{"InstanceId": ids["instance"], "ContactFlowId": ids["flow"], "Name": "fault", "ClientToken": "fault-token", "Attributes": map[string]any{"tier": "gold"}}
+		},
+		"stop": func(ids map[string]string) (string, string, any) {
+			return "POST", "/contact/stop", map[string]any{"InstanceId": ids["instance"], "ContactId": ids["contact"]}
+		},
+		"attributes": func(ids map[string]string) (string, string, any) {
+			return "POST", "/contact/attributes", map[string]any{"InstanceId": ids["instance"], "InitialContactId": ids["contact"], "Attributes": map[string]any{"note": "x"}}
+		},
+	}
+	for name, request := range cases {
+		t.Run(name, func(t *testing.T) {
+			setup := func(t *testing.T, db *sql.DB) func(context.Context) error {
+				_, op, ids := ccFaultEngine(t, db)
+				method, path, input := request(ids)
+				return func(ctx context.Context) error { return op(ctx, method, path, input) }
+			}
+			sweepFaultsMode(t, faultAtomic, setup)
+			sweepFaultsMode(t, faultRecover, setup)
+		})
+	}
+}
+
+func TestConnectTaskContactReadsReportStorageFaults(t *testing.T) {
+	for name, path := range map[string]func(map[string]string) string{
+		"describe": func(ids map[string]string) string { return "/contacts/" + ids["instance"] + "/" + ids["contact"] },
+		"attributes": func(ids map[string]string) string {
+			return "/contact/attributes/" + ids["instance"] + "/" + ids["contact"]
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			sweepFaultsMode(t, faultReported, func(t *testing.T, db *sql.DB) func(context.Context) error {
+				_, op, ids := ccFaultEngine(t, db)
+				return func(ctx context.Context) error { return op(ctx, "GET", path(ids), nil) }
+			})
+		})
 	}
 }

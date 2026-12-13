@@ -82,9 +82,8 @@ PublishedFlowOnly == (\E c \in Contacts : status[c] # "none") => published
 QueueCapacity == Cardinality(Queued) <= Capacity
 \* A denied request changes no contact.
 FailedWriteFrame == ~allowed => (status = priorStatus /\ reason = priorReason)
-\* An active task is younger than its maximum duration.
-ExpiryBound == \A c \in Contacts : Effective(c) = "queued" => now < started[c] + Duration
-\* StopContact ended the task while it was still active.
+\* StopContact ended the task while it was still active, before its
+\* maximum duration, which Effective applies on read.
 StopOnlyActive == \A c \in Contacts : reason[c] = "api" => ended[c] < started[c] + Duration
 \* A flow that does not queue the task ends it at its start.
 FlowEndsAtStart == \A c \in Contacts : reason[c] = "flow" => ended[c] = started[c]

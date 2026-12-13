@@ -20,7 +20,7 @@ No end-of-support or deprecation notice for the operations served here was found
 
 | Operation | Behaviour |
 | --- | --- |
-| CreateInstance, DescribeInstance, ListInstances, DeleteInstance | As before, except that a new instance is `ACTIVE` at once. Deleting an instance deletes its flows and contacts too. |
+| CreateInstance, DescribeInstance, ListInstances, DeleteInstance | As before, except that a new instance is `ACTIVE` at once, and `InstanceAlias` is checked against the full model pattern `^(?!d-)([\da-zA-Z]+)([-]*[\da-zA-Z])*$` (Go cannot compile the lookahead, so `d-abc` and `a_b` used to be accepted) with `InvalidRequestException`. Deleting an instance deletes its flows and contacts too. |
 | Hours of operation, queue, quick connect and agent status operations | Unchanged stored records (see the Bounds of the service). |
 | CreateContactFlow | Validates the content (unless `Status` is `SAVED`), stores the flow and returns `ContactFlowId`, `ContactFlowArn` and `FlowContentSha256` (the SHA-256 of the content, in hex). |
 | DescribeContactFlow | Returns the flow with `Content`, `Status`, `State` `ACTIVE`, `FlowContentSha256`, `LastModifiedTime` and `LastModifiedRegion`. |
@@ -34,7 +34,7 @@ No end-of-support or deprecation notice for the operations served here was found
 | GetContactAttributes, UpdateContactAttributes | Read and merge the user-defined attributes of an ongoing or completed contact. |
 | Every other official operation, among them StartChatContact, StartOutboundVoiceContact, SearchContacts, TagContact, UpdateContactFlowMetadata, CreateContactFlowVersion and the flow module, user, routing profile, phone number and metrics operations | Not implemented: HTTP 501 `UnknownOperationException`. |
 
-A flow is looked up by its ID or ARN, never by its name. `InstanceId` accepts the instance ID or the instance's ARN in the request Region. An instance ARN of another Region names nothing: `ResourceNotFoundException`.
+A flow is looked up by its ID or by its own ARN, never by its name; the ARN of a flow in another Region, account or instance answers `ResourceNotFoundException`, and a `:$SAVED` or `:<version>` qualifier on the ID or the ARN answers `InvalidRequestException`. `InstanceId` accepts the instance ID or the instance's ARN in the request Region. An instance ARN of another Region names nothing: `ResourceNotFoundException`.
 
 ## Flows
 
@@ -64,7 +64,7 @@ An error that has no branch for its type uses the `NoMatchingError` branch if th
 
 ## Task contacts
 
-- `StartTaskContact` needs `ContactFlowId` of a `PUBLISHED` flow of type `CONTACT_FLOW` (the inbound flow type; TransferContactToQueue "is supported in inbound contact flows") in an `ACTIVE` instance; anything else is `InvalidRequestException`. `PreviousContactId`, `RelatedContactId`, `References`, `ScheduledTime`, `TaskTemplateId`, `QuickConnectId` and `SegmentAttributes` are refused with `InvalidRequestException`, because linked contacts, references, scheduling, task templates, quick connect transfers and segment attributes are not served.
+- `StartTaskContact` needs `ContactFlowId` (the flow ID or its ARN) of a `PUBLISHED` flow of type `CONTACT_FLOW` (the inbound flow type; TransferContactToQueue "is supported in inbound contact flows") in an `ACTIVE` instance; anything else is `InvalidRequestException`. `PreviousContactId`, `RelatedContactId`, `References`, `ScheduledTime`, `TaskTemplateId`, `QuickConnectId` and `SegmentAttributes` are refused with `InvalidRequestException`, because linked contacts, references, scheduling, task templates, quick connect transfers and segment attributes are not served.
 - `Attributes` keys contain only letters, digits, dash and underscore, and all keys and values together are at most 32,768 UTF-8 bytes, as documented (`InvalidParameterException`). Names, descriptions and attribute values must not contain control characters.
 - The contact reports `Channel` `TASK`, `InitiationMethod` `API` ("The contact was initiated with Connect Customer by API"), `InitialContactId` equal to its ID, `Name`, `Description`, `Attributes`, `InitiationTimestamp`, `LastUpdateTimestamp`, and `QueueInfo` (`Id`, `EnqueueTimestamp`) when queued. A contact ended by its flow reports `DisconnectTimestamp` at its start and `DisconnectReason` `CONTACT_FLOW_DISCONNECT` ("Task was disconnected or completed by a flow"). Timestamps leave as epoch seconds with milliseconds.
 - `StopContact` ends an active task with `DisconnectReason` `API` ("The StopContact API was called to end the" task). `DisconnectReason` in the request is refused with `InvalidParameterException`: "Only Connect Customer outbound campaigns can provide this field". A contact that has already ended, or that does not exist in an existing instance, answers `ContactNotFoundException` (HTTP 410). The reference describes that error only as "The contact with the specified ID does not exist"; using it for an ended task is the simulator's choice.
@@ -91,7 +91,7 @@ Instances, flows and contacts belong to the Region of the request; another Regio
 
 ## Verification
 
-- Go tests: `internal/aws/catalog/connect_contacts_test.go` and `TestConnectLifecycleOfEveryResource` in `internal/aws/catalog/services_business_test.go`.
+- Go tests: `internal/aws/catalog/connect_contacts_test.go` (including storage-fault sweeps that fail each storage operation of StartTaskContact, StopContact and UpdateContactAttributes in turn and require no partial write and a successful retry) and `TestConnectLifecycleOfEveryResource` in `internal/aws/catalog/services_business_test.go`.
 - SDK: the Connect catalog fixture `test/e2e/catalog_fixtures/connect.json`, run by `test/e2e/aws_catalog_fixtures.py`, and `test/e2e/connect_tasks.py`, which drives queued and overflow tasks across a restart and checks a second team. No CI step runs `connect_tasks.py`; it is run by hand with `python3 -B test/e2e/connect_tasks.py` after building `dist/tenkacloud-simulator`.
 - Console: the "Task contact" panel of the Amazon Connect catalog page, with its unit test `tools/console/test/connect-tasks.test.mjs`.
-- Formal model: `formal/ConnectTaskContacts.tla` checks publication, authorization, queue capacity, expiry on read and stop on a finite state space. It is a bounded model, not a proof of the implementation.
+- Formal model: `formal/ConnectTaskContacts.tla` checks publication of validated content only, authorization, queue capacity, refused-write framing and that StopContact ends only a task that has not expired, on a finite state space. It is a bounded model, not a proof of the implementation.

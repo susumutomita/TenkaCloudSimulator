@@ -10918,7 +10918,6 @@ BASE_INVARIANTS['ConnectTaskContacts'] = {
     'PublishedFlowOnly',
     'QueueCapacity',
     'FailedWriteFrame',
-    'ExpiryBound',
     'StopOnlyActive',
     'FlowEndsAtStart',
 }

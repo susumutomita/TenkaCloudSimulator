@@ -414,7 +414,7 @@ func connectFlowCycle(flow *connectFlow, order []string) bool {
 // "The PUBLISHED status will initiate validation on the content. SAVED does
 // not initiate validation of the content."
 func connectFlowCheck(input map[string]any) error {
-	if id, ok := input["ContactFlowId"].(string); ok && strings.Contains(id, ":") {
+	if id, ok := input["ContactFlowId"].(string); ok && connectFlowQualified(id) {
 		return Failure("InvalidRequestException", "Flow aliases and versions ($SAVED, :<version>) are not supported by the simulator.")
 	}
 	for _, member := range []string{"Name", "Description"} {
@@ -444,6 +444,27 @@ func connectFlowCheck(input map[string]any) error {
 		return connectFlowFailure(problems)
 	}
 	return nil
+}
+
+// connectFlowQualified reports whether a ContactFlowId, a flow ID or a flow
+// ARN, carries the $SAVED alias or a version qualifier (<id>:$SAVED,
+// <id>:<version>), which the simulator does not serve. The colons of the ARN
+// itself are not a qualifier: only the segment after the last slash counts.
+func connectFlowQualified(id string) bool {
+	if strings.HasPrefix(id, "arn:") {
+		id = id[strings.LastIndex(id, "/")+1:]
+	}
+	return strings.Contains(id, ":")
+}
+
+// connectAlias applies the InstanceAlias pattern of the pinned model,
+// ^(?!d-)([\da-zA-Z]+)([-]*[\da-zA-Z])*$, whose lookahead Go's RE2 cannot
+// compile: letters, digits and hyphens, starting and ending with a letter or
+// digit, and not starting with d-.
+var connectAliasPattern = regexp.MustCompile(`^[0-9A-Za-z]+(-*[0-9A-Za-z])*$`)
+
+func connectAlias(alias string) bool {
+	return connectAliasPattern.MatchString(alias) && !strings.HasPrefix(alias, "d-")
 }
 
 // connectTagKey is the TagKey pattern of the pinned model without its
