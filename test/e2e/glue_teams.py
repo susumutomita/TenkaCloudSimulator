@@ -26,10 +26,10 @@ import socket
 import tempfile
 import urllib.error
 import urllib.request
+from contextlib import ExitStack
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from botocore.config import Config
 from botocore.exceptions import ClientError
 from playwright.sync_api import expect, sync_playwright
 
@@ -81,7 +81,7 @@ def output(team, run_id):
     return s3.get_object(Bucket='lake', Key=f'curated/fruit/run-{run_id}-part-r-00000')['Body'].read().decode()
 
 
-def dropped_start(team):
+def dropped_start(team, *, wait_for_timeout=False):
     """Send a StartJobRun whose body never completes, then close the socket."""
     body = json.dumps({'JobName': JOB['Name']}).encode()
     head = (f'POST / HTTP/1.1\r\nHost: 127.0.0.1:{team.port}\r\nX-Simulator-Token: {team.token}\r\n'
@@ -90,6 +90,18 @@ def dropped_start(team):
             f'Content-Length: {len(body)}\r\nConnection: close\r\n\r\n').encode()
     with socket.create_connection(('127.0.0.1', team.port), timeout=5) as connection:
         connection.sendall(head + body[: len(body) // 2])
+        if wait_for_timeout:
+            # The server is waiting for the second half. A client deadline must
+            # expire without producing a response or committing a partial run.
+            connection.settimeout(0.3)
+            try:
+                connection.recv(1)
+            except TimeoutError:
+                pass
+            else:
+                raise AssertionError('server replied to an incomplete StartJobRun')
+            finally:
+                connection.settimeout(5)
         connection.shutdown(socket.SHUT_WR)
         reply = b''
         while chunk := connection.recv(65536):
@@ -167,7 +179,8 @@ def scalar_send(page, team, operation, payload):
         dialog.get_by_role('button', name=re.compile('^Send post request to ')).click()
     response = sent.value
     request = response.request
-    assert request.header_value('x-amz-target') == target and request.header_value('cookie'), request.all_headers()
+    assert request.header_value('x-amz-target') == target, operation
+    assert request.header_value('cookie'), 'missing browser session'
     assert request.header_value('x-simulator-token') is None and request.post_data_json == payload
     assert response.status == 200, (response.status, response.text())
     page.keyboard.press('Escape')
@@ -203,7 +216,8 @@ def browser_readback(browser, team):
         assert output(team, console_run) == OUTPUT['a']
         page.screenshot(path=str(shots / 'glue-1440.png'))
         page.set_viewport_size({'width': 390, 'height': 844})
-        expect(page.get_by_text(console_run, exact=True).first).to_be_visible()
+        for run_id in after:
+            expect(page.get_by_text(run_id, exact=True).first).to_be_visible()
         assert page.locator('html').evaluate('el => el.scrollWidth <= window.innerWidth + 1')
         page.screenshot(path=str(shots / 'glue-390.png'))
         page.set_viewport_size({'width': 1440, 'height': 960})
@@ -219,10 +233,17 @@ def browser_readback(browser, team):
             assert isinstance(wire['StartedOn'], (int, float)) and wire['StartedOn'] == parsed['StartedOn'].timestamp(), (wire, parsed)
         single = scalar_send(reference, team, 'GetJobRun', {'JobName': JOB['Name'], 'RunId': console_run})
         assert single['JobRun']['Id'] == console_run and single['JobRun']['JobRunState'] == 'SUCCEEDED', single
+        sdk_run = glue.get_job_run(JobName=JOB['Name'], RunId=console_run)['JobRun']
+        assert single['JobRun']['StartedOn'] == sdk_run['StartedOn'].timestamp()
         assert not outside and not errors, (outside, errors)
     finally:
         context.close()
     return console_run
+
+
+def stop_team(team):
+    if team.process is not None:
+        team.stop()
 
 
 def main():
@@ -231,8 +252,9 @@ def main():
         for key in ('a', 'b'):
             (Path(directory) / key).mkdir()
             teams[key] = Team(Path(directory) / key)
-        try:
+        with ExitStack() as cleanup:
             for team in teams.values():
+                cleanup.callback(stop_team, team)
                 team.start()
             assert teams['a'].token != teams['b'].token and teams['a'].database != teams['b'].database
             runs = {}
@@ -262,9 +284,10 @@ def main():
             # A client that disconnects in the middle of StartJobRun records no run and writes nothing;
             # the same request sent whole runs once.
             before = state(teams['a'])
-            status, head, body = dropped_start(teams['a'])
-            assert status.startswith(b"HTTP/1.1 400"), status
-            assert state(teams['a']) == before, (state(teams['a']), before)
+            for wait_for_timeout in (False, True):
+                status, head, body = dropped_start(teams['a'], wait_for_timeout=wait_for_timeout)
+                assert status.startswith(b"HTTP/1.1 400"), status
+                assert state(teams['a']) == before, (state(teams['a']), before)
             status, reply = whole_start(teams['a'], head, body)
             assert status == b'HTTP/1.1 200 OK', (status, reply)
             runs_a, keys_a = state(teams['a'])
@@ -289,11 +312,7 @@ def main():
             assert state(teams['b']) == snapshot['b']
             teams['b'].client('glue').delete_job(JobName=JOB['Name'])
             assert teams['b'].client('glue').list_jobs()['JobNames'] == []
-        finally:
-            for team in teams.values():
-                if team.process:
-                    team.stop()
-    print('Glue two teams, token and run isolation, participant allow/deny, dropped StartJobRun and retry, restart, '
+    print('Glue two teams, token and run isolation, participant allow/deny, dropped StartJobRun, client timeout and retry, restart, '
           'console 1440x960 and 390x844, Scalar Send of GetJobRuns and GetJobRun, and cleanup passed.')
 
 

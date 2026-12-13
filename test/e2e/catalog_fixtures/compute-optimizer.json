@@ -1,0 +1,44 @@
+{
+ "client": "compute-optimizer",
+ "steps": [
+  {"op": "get_enrollment_status", "args": {}, "expect": {"status": "Inactive", "memberAccountsEnrolled": false}},
+  {"op": "get_ec2_instance_recommendations", "args": {}, "error": "OptInRequiredException", "status": 403},
+  {"op": "update_enrollment_status", "args": {"status": "Pending"}, "error": "InvalidParameterValueException", "status": 400},
+  {"op": "update_enrollment_status", "args": {"status": "Active", "includeMemberAccounts": true}, "error": "InvalidParameterValueException", "status": 400},
+  {"op": "get_enrollment_status", "args": {}, "expect": {"status": "Inactive"}},
+  {"op": "update_enrollment_status", "args": {"status": "Active"}, "expect": {"status": "Active"}},
+  {"op": "get_enrollment_status", "args": {}, "expect": {"status": "Active", "memberAccountsEnrolled": false}},
+  {"op": "get_ec2_instance_recommendations", "args": {}, "expect": {"instanceRecommendations#count": 2, "errors#count": 0,
+    "instanceRecommendations[0].instanceArn": "arn:aws:ec2:us-east-1:000000000000:instance/i-0123456789abcdef0",
+    "instanceRecommendations[0].accountId": "000000000000", "instanceRecommendations[0].finding": "Overprovisioned",
+    "instanceRecommendations[0].utilizationMetrics[0].name": "Cpu", "instanceRecommendations[0].utilizationMetrics[0].statistic": "Maximum",
+    "instanceRecommendations[0].utilizationMetrics[0].value": 40.125, "instanceRecommendations[0].lookBackPeriodInDays": 14.0,
+    "instanceRecommendations[0].recommendationOptions[0].instanceType": "m5.large", "instanceRecommendations[0].recommendationOptions[0].rank": 1,
+    "instanceRecommendations[0].recommendationOptions[0].projectedUtilizationMetrics[0].value": 80.25,
+    "instanceRecommendations[0].recommendationSources[0].recommendationSourceType": "Ec2Instance"}},
+  {"op": "get_ec2_instance_recommendations", "args": {"maxResults": 1}, "expect": {"instanceRecommendations#count": 1}, "save": {"token": "nextToken"}},
+  {"op": "get_ec2_instance_recommendations", "args": {"maxResults": 1, "nextToken": "${token}"}, "expect": {"instanceRecommendations#count": 1,
+    "instanceRecommendations[0].instanceArn": "arn:aws:ec2:us-east-1:000000000000:instance/i-0123456789abcdef1"}},
+  {"op": "get_ec2_instance_recommendations", "args": {"filters": [{"name": "Finding", "values": ["Underprovisioned"]}]}, "expect": {"instanceRecommendations#count": 1,
+    "instanceRecommendations[0].instanceName": "fixture-batch", "instanceRecommendations[0].findingReasonCodes": ["CPUUnderprovisioned"]}},
+  {"op": "get_ec2_instance_recommendations", "args": {"instanceArns": ["arn:aws:ec2:us-east-1:000000000000:instance/i-0123456789abcdef0"], "accountIds": ["000000000000"]}, "expect": {"instanceRecommendations#count": 1}},
+  {"op": "get_ec2_instance_recommendations", "args": {"filters": [{"name": "Finding", "values": ["Idle"]}]}, "error": "InvalidParameterValueException", "status": 400},
+  {"op": "get_ec2_instance_recommendations", "args": {"recommendationPreferences": {"cpuVendorArchitectures": ["AWS_ARM64"]}}, "error": "InvalidParameterValueException", "status": 400},
+  {"op": "get_ec2_instance_recommendations", "args": {"nextToken": "${token}", "filters": [{"name": "Finding", "values": ["Optimized"]}]}, "error": "InvalidParameterValueException", "status": 400}
+ ],
+ "isolation": [
+  {"op": "get_enrollment_status", "args": {}, "expect": {"status": "Inactive"}},
+  {"op": "get_ec2_instance_recommendations", "args": {}, "error": "OptInRequiredException", "status": 403},
+  {"op": "update_enrollment_status", "args": {"status": "Active"}, "expect": {"status": "Active"}},
+  {"op": "get_ec2_instance_recommendations", "args": {}, "expect": {"instanceRecommendations#count": 0}}
+ ],
+ "after_restart": [
+  {"op": "get_enrollment_status", "args": {}, "expect": {"status": "Active"}},
+  {"op": "get_ec2_instance_recommendations", "args": {}, "expect": {"instanceRecommendations#count": 2}}
+ ],
+ "cleanup": [
+  {"op": "update_enrollment_status", "args": {"status": "Inactive"}, "expect": {"status": "Inactive"}},
+  {"op": "get_ec2_instance_recommendations", "args": {}, "error": "OptInRequiredException", "status": 403},
+  {"op": "get_enrollment_status", "args": {}, "expect": {"status": "Inactive"}}
+ ]
+}

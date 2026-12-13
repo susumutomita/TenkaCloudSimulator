@@ -1,31 +1,31 @@
 {
   "version": 1,
-  "base_sha": "842c285ea1636dbb002e9f1f53f8410bd5214eca",
+  "base_sha": "705a4cc2fa149cb2973f257b9ec24685870307ca",
   "changes": [
     {
       "path": "docs/aws-glue.md",
-      "sha256": "52f08dc5a7d705b42275568ae3920132db45ac4ea6baeffec0aadd113f143110",
+      "sha256": "9c18878be4feb04745d41d654775dfc85033a905453aa689a37ebbb02fa827ac",
       "disposition": "documentation",
       "reason": "#70: Documents the Glue two-team run script and records the operation pages, error statuses, Regions, quotas and dependencies read for P0.",
       "models": []
     },
     {
       "path": "formal/models.json",
-      "sha256": "650321938761fd7afc3a58c987cbee3d3397a24a2f746d12c042962264fef8b2",
+      "sha256": "71cc1ea5c133b06e512366de7e4c3c2f1723edaac3e771de9789faebd59c39d1",
       "disposition": "formal-infrastructure",
       "reason": "#70: Adds test/e2e/glue_teams.py to the source_scope of GlueVisualJobRun; no property, limit, mutant or other model changes.",
       "models": []
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "2cf245f3735cfdbba744563d5e0a06129aff19bb3ad09342189738374602fc88",
+      "sha256": "8b4785688af41338343f73fa1f5ab2b9c2193a7113df5b7aaf342603fc5013fe",
       "disposition": "formal-infrastructure",
       "reason": "#70: Adds test/e2e/glue_teams.py to REQUIRED_SOURCE_SCOPES of GlueVisualJobRun, matching the registry.",
       "models": []
     },
     {
       "path": "test/e2e/glue_teams.py",
-      "sha256": "ce02fc9b25cfbfaf6d4fbd51a3a910cc9c36c02c9803871e5f25ba077d41eb3e",
+      "sha256": "ee600c5a1da97b47a7c1e404eede39f5c2dae7f3e558d642f1f4cafd1c342dbe",
       "disposition": "modeled",
       "reason": "#70: Runs the visual Glue job for two teams with a participant denial, a dropped StartJobRun, a restart, the console and a Scalar Send readback against the built binary; the model abstracts the denied, refused, failed and successful start frames this run exercises.",
       "models": [
