@@ -18,7 +18,7 @@ The simulator keeps Incident Manager data as control-plane records of the local 
 
 ## Operations and IAM actions
 
-The actions below are copied from the service authorization reference (`https://servicereference.us-east-1.amazonaws.com/v1/ssm-incidents/ssm-incidents.json`, version v1.5, read on 2026-12-11). That reference lists `iam:PassRole` with the condition `iam:PassedToService` = `ssm-incidents.amazonaws.com`. The simulator evaluates exactly the listed actions, each only when the request carries the member it concerns. `TagResource`, `UntagResource` and `ListTagsForResource` accept response plans, replication sets and incident records, as the reference's resource types do.
+The actions below are copied from the service authorization reference (`https://servicereference.us-east-1.amazonaws.com/v1/ssm-incidents/ssm-incidents.json`, version v1.5, read on 2026-12-11). That reference lists `iam:PassRole` with the condition `iam:PassedToService` = `ssm-incidents.amazonaws.com`. The simulator evaluates the listed actions, each only when the request carries the member it concerns. Its IAM evaluator does not accept the `iam:PassedToService` condition key. The local `iam:PassRole` check is scoped to the supplied role ARN; the role is stored but never assumed. `TagResource`, `UntagResource` and `ListTagsForResource` accept response plans, replication sets and incident records, as the reference's resource types do.
 
 | Operation | API reference | Actions in the service authorization reference | Resource types | Simulator |
 | --- | --- | --- | --- | --- |
