@@ -423,20 +423,26 @@ func gameLiftDescribeCompute(q *request) (map[string]any, error) {
 }
 
 func gameLiftDeregisterCompute(q *request) (map[string]any, error) {
-	_, c, err := q.glComputeTarget()
+	id, err := q.glAuthorized("fleet", "FleetId", "Fleet")
 	if err != nil {
 		return nil, err
 	}
+	name, ok := q.glComputeName()
 	return map[string]any{}, q.commit(func(tx *sql.Tx) error {
-		result, err := tx.Exec("DELETE FROM aws_gamelift_computes WHERE seq=?", c.seq)
+		if _, err := q.glRead(tx, "fleet", id, "Fleet"); err != nil {
+			return err
+		}
+		result, err := tx.Exec("DELETE FROM aws_gamelift_computes WHERE region=? AND fleet_id=? AND name=?", q.region, id, name)
 		if err != nil {
 			return err
 		}
-		if n, err := result.RowsAffected(); err != nil || n != 1 {
-			if err != nil {
-				return err
-			}
-			return glNotFound("Compute", c.name)
+		n, err := result.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if !ok || n == 0 {
+			value, _ := q.input["ComputeName"].(string)
+			return glNotFound("Compute", value)
 		}
 		return nil
 	})

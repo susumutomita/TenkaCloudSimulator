@@ -697,6 +697,58 @@ func TestGameLiftStateSurvivesRestartAndKeepsEarlierRows(t *testing.T) {
 	}
 }
 
+func TestGameLiftFleetListsPageAndAuthorize(t *testing.T) {
+	h := newGLHarness(t)
+	h.location("us-east-1", "custom-home")
+	first := h.fleet("us-east-1", "custom-home")["FleetId"].(string)
+	second := h.fleet("us-east-1", "custom-home")["FleetId"].(string)
+	for op, member := range map[string]string{"DescribeFleetAttributes": "FleetAttributes", "ListFleets": "FleetIds"} {
+		page := h.gl(op, map[string]any{"Limit": 1})
+		expect(t, page, 200, "")
+		token, _ := page.body["NextToken"].(string)
+		if len(page.body[member].([]any)) != 1 || token == "" {
+			t.Fatalf("%s: %s", op, page.raw)
+		}
+		rest := h.gl(op, map[string]any{"Limit": 1, "NextToken": token})
+		items := rest.body[member].([]any)
+		got := fmt.Sprint(items[0])
+		if len(items) != 1 || !strings.Contains(got, second) || rest.body["NextToken"] != nil {
+			t.Fatalf("%s second page: %s", op, rest.raw)
+		}
+		expect(t, h.gl(op, map[string]any{"NextToken": "bogus"}), 400, "InvalidRequestException")
+		h.policy.deny["gamelift:"+op] = true
+		expect(t, h.gl(op, nil), 403, "AccessDeniedException")
+		delete(h.policy.deny, "gamelift:"+op)
+	}
+	// A build filter is bound into the ListFleets token.
+	expect(t, h.gl("ListFleets", map[string]any{"BuildId": "build-1", "NextToken": h.gl("ListFleets", map[string]any{"Limit": 1}).body["NextToken"]}), 400, "InvalidRequestException")
+	expect(t, h.gl("ListCompute", map[string]any{"FleetId": first, "NextToken": "bogus"}), 400, "InvalidRequestException")
+	expect(t, h.gl("DescribeFleetLocationAttributes", map[string]any{"FleetId": first, "NextToken": "bogus"}), 400, "InvalidRequestException")
+	// Deregistering from a missing fleet, or by an ARN of another Region, finds nothing.
+	expect(t, h.gl("DeregisterCompute", map[string]any{"FleetId": "fleet-00000000-0000-4000-8000-000000000000", "ComputeName": "c1"}), 400, "NotFoundException")
+	expect(t, h.gl("RegisterCompute", map[string]any{"FleetId": first, "ComputeName": "c1", "IpAddress": "10.0.0.1", "Location": "custom-home"}), 200, "")
+	expect(t, h.gl("DeregisterCompute", map[string]any{"FleetId": first, "ComputeName": "arn:aws:gamelift:ap-northeast-1:000000000000:compute/c1"}), 400, "NotFoundException")
+	expect(t, h.gl("DeregisterCompute", map[string]any{"FleetId": first, "ComputeName": "arn:aws:gamelift:us-east-1:000000000000:compute/c1"}), 200, "")
+	if h.computes() != 0 {
+		t.Fatal(h.computes())
+	}
+	// Fifty tags fit on a new fleet or build; fifty-one fail with nothing stored.
+	tags := func(n int) []any {
+		var list []any
+		for i := 0; i < n; i++ {
+			list = append(list, map[string]any{"Key": fmt.Sprintf("k%d", i), "Value": "v"})
+		}
+		return list
+	}
+	before := h.catalogRows()
+	expect(t, h.gl("CreateFleet", map[string]any{"Name": "t", "ComputeType": "ANYWHERE", "Locations": []any{map[string]any{"Location": "custom-home"}}, "Tags": tags(51)}), 400, "TaggingFailedException")
+	expect(t, h.gl("CreateBuild", glBuildInput(map[string]any{"Tags": tags(51)})), 400, "TaggingFailedException")
+	if h.catalogRows() != before || len(h.objects) != 0 {
+		t.Fatal("an over-tagged create stored a resource")
+	}
+	expect(t, h.gl("CreateBuild", glBuildInput(map[string]any{"Tags": tags(50)})), 200, "")
+}
+
 func TestGameLiftUnboundSessionOperationsAnswer501(t *testing.T) {
 	h := newGLHarness(t)
 	for _, op := range []string{"CreateGameSession", "SearchGameSessions", "TerminateGameSession", "CreatePlayerSession", "DescribeGameSessions",
