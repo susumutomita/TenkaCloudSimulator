@@ -68,7 +68,7 @@ func TestECSRevisionsAcrossPublishesAndDeregistration(t *testing.T) {
 	expect(t, deregister("web:1"), 200, "")
 	expect(t, describe("web"), 400, "ClientException")
 	task(h.json1("ecs", "RegisterTaskDefinition", revisionInput("web", first)), 3, first)
-	for _, op := range []string{"CreateService", "UpdateService", "DescribeServices", "RunTask"} {
+	for _, op := range []string{"StartTask", "CreateTaskSet", "DescribeContainerInstances", "ExecuteCommand"} {
 		expect(t, h.json1("ecs", op, map[string]any{}), 501, "UnknownOperationException")
 	}
 }

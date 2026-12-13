@@ -471,7 +471,7 @@
  {
   "model": "ecs",
   "official": 64,
-  "operations": 14,
+  "operations": 23,
   "protocol": "json",
   "title": "Amazon Elastic Container Service"
  },
