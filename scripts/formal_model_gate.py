@@ -10440,3 +10440,60 @@ REQUIRED_SOURCE_SCOPES['ComprehendMedicalJobs'] = {
     'test/e2e/catalog_fixtures/comprehendmedical.json',
     'test/e2e/comprehendmedical_jobs.py',
 }
+
+
+# Amazon Aurora clusters, snapshots and the RDS Data API local SQL subset.
+BASE_MODELS.add('AuroraClusterData')
+BASE_INVARIANTS['AuroraClusterData'] = {
+    'TypeOK',
+    'AuthorizationGate',
+    'RefusalFrame',
+    'PeerFrame',
+    'DataGate',
+    'DeleteGate',
+    'DataWithCluster',
+    'SnapshotGate',
+    'LegacyStays',
+    'InstanceBound',
+}
+REQUIRED_MUTANTS['AuroraClusterData'] = {
+    'IgnoreDenial',
+    'CommitRefusedRequest',
+    'WriteEveryRegion',
+    'SkipHttpEndpoint',
+    'SkipWriterReady',
+    'DeleteWithInstances',
+    'KeepDataOnDelete',
+    'SnapshotCreatingCluster',
+    'PromoteEarlierRecord',
+    'IgnoreInstanceQuota',
+    'UndocumentedStatus',
+}
+REQUIRED_SOURCE_SCOPES['AuroraClusterData'] = {
+    'internal/aws/catalog/aurora_lifecycle.go',
+    'internal/aws/catalog/aurora_data.go',
+    'internal/aws/catalog/aurora_sql.go',
+    'internal/aws/catalog/aurora_test.go',
+    'internal/aws/aurora_data_secret.go',
+    'internal/aws/aurora_data_secret_test.go',
+    'internal/aws/catalog/services_data.go',
+    'internal/aws/catalog/services.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/rds.json',
+    'internal/aws/catalog/models/rds-data.json',
+    'internal/aws/catalog/rds_instance_groups_test.go',
+    'internal/aws/catalog/services_records_test.go',
+    'internal/server/server.go',
+    'test/e2e/catalog_fixtures/rds.json',
+    'test/e2e/catalog_fixtures/rds-data.json',
+    'test/e2e/aws_catalog_fixtures.py',
+    'test/e2e/aurora_data_api.py',
+    'tools/console/src/aurora.jsx',
+    'tools/console/src/aurora.mjs',
+    'tools/console/test/aurora.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'formal/AuroraClusterData.tla',
+    'formal/AuroraClusterData.cfg',
+}

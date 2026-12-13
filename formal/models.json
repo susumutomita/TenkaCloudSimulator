@@ -57047,6 +57047,176 @@
           "expect_invariant": "RegionIsolation"
         }
       ]
+    },
+    {
+      "id": "AuroraClusterData",
+      "model": "formal/AuroraClusterData.tla",
+      "config": "formal/AuroraClusterData.cfg",
+      "bounds": "Two Regions, each with a fresh or earlier-release cluster record, at most one instance, one table with at most one row, one DB cluster snapshot, allowed and denied requests, an engine clock step and four statement kinds including a failing one.",
+      "properties": [
+        "TypeOK",
+        "AuthorizationGate",
+        "RefusalFrame",
+        "PeerFrame",
+        "DataGate",
+        "DeleteGate",
+        "DataWithCluster",
+        "SnapshotGate",
+        "LegacyStays",
+        "InstanceBound"
+      ],
+      "limits": "The finite model checks authorization before mutation, atomic refusals, Region isolation, the Data API preconditions, deleting a cluster only without instances, SQL data removed with its cluster, snapshots of available clusters, records of an earlier release that are never promoted, and the instance bound. It abstracts the HTTP wire, SQLite, the SQL grammar, secrets and the console, which are exercised by the Go tests, the SDK fixtures and the console unit test; it is not a proof of the implementation.",
+      "source_scope": [
+        "internal/aws/catalog/aurora_lifecycle.go",
+        "internal/aws/catalog/aurora_data.go",
+        "internal/aws/catalog/aurora_sql.go",
+        "internal/aws/catalog/aurora_test.go",
+        "internal/aws/aurora_data_secret.go",
+        "internal/aws/aurora_data_secret_test.go",
+        "internal/aws/catalog/services_data.go",
+        "internal/aws/catalog/services.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/rds.json",
+        "internal/aws/catalog/models/rds-data.json",
+        "internal/aws/catalog/rds_instance_groups_test.go",
+        "internal/aws/catalog/services_records_test.go",
+        "internal/server/server.go",
+        "test/e2e/catalog_fixtures/rds.json",
+        "test/e2e/catalog_fixtures/rds-data.json",
+        "test/e2e/aws_catalog_fixtures.py",
+        "test/e2e/aurora_data_api.py",
+        "tools/console/src/aurora.jsx",
+        "tools/console/src/aurora.mjs",
+        "tools/console/test/aurora.test.mjs",
+        "tools/console/src/catalog.jsx",
+        "formal/AuroraClusterData.tla",
+        "formal/AuroraClusterData.cfg"
+      ],
+      "mutants": [
+        {
+          "id": "IgnoreDenial",
+          "edits": [
+            {
+              "old": "Gate(allow, cond) == allow /\\ cond",
+              "new": "Gate(allow, cond) == TRUE /\\ cond",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AuthorizationGate"
+        },
+        {
+          "id": "CommitRefusedRequest",
+          "edits": [
+            {
+              "old": "/\\ st' = IF ok THEN [st EXCEPT ![r] = new] ELSE st",
+              "new": "/\\ st' = [st EXCEPT ![r] = new]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalFrame"
+        },
+        {
+          "id": "WriteEveryRegion",
+          "edits": [
+            {
+              "old": "/\\ st' = IF ok THEN [st EXCEPT ![r] = new] ELSE st",
+              "new": "/\\ st' = IF ok THEN [q \\in Regions |-> new] ELSE st",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PeerFrame"
+        },
+        {
+          "id": "SkipHttpEndpoint",
+          "edits": [
+            {
+              "old": "~s.legacy /\\ s.endpoint /\\ s.inst > 0",
+              "new": "~s.legacy /\\ TRUE /\\ s.inst > 0",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DataGate"
+        },
+        {
+          "id": "SkipWriterReady",
+          "edits": [
+            {
+              "old": "s.inst > 0 /\\ s.ready /\\ Valid",
+              "new": "s.inst > 0 /\\ TRUE /\\ Valid",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DataGate"
+        },
+        {
+          "id": "DeleteWithInstances",
+          "edits": [
+            {
+              "old": "(s.legacy \\/ s.inst = 0)",
+              "new": "(s.legacy \\/ TRUE)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeleteGate"
+        },
+        {
+          "id": "KeepDataOnDelete",
+          "edits": [
+            {
+              "old": "[Empty EXCEPT !.snap = s.snap])\n\nSnapshot",
+              "new": "[s EXCEPT !.cluster = \"none\", !.legacy = FALSE, !.inst = 0, !.ready = FALSE, !.endpoint = FALSE])\n\nSnapshot",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DataWithCluster"
+        },
+        {
+          "id": "SnapshotCreatingCluster",
+          "edits": [
+            {
+              "old": "s.cluster = \"available\" /\\ ~s.legacy /\\ s.snap = \"none\"",
+              "new": "s.cluster # \"none\" /\\ ~s.legacy /\\ s.snap = \"none\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SnapshotGate"
+        },
+        {
+          "id": "PromoteEarlierRecord",
+          "edits": [
+            {
+              "old": "IF s.cluster = \"creating\" /\\ ~s.legacy THEN",
+              "new": "IF s.cluster = \"creating\" THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "LegacyStays"
+        },
+        {
+          "id": "IgnoreInstanceQuota",
+          "edits": [
+            {
+              "old": "~s.legacy /\\ s.inst < MaxInst",
+              "new": "~s.legacy /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "InstanceBound"
+        },
+        {
+          "id": "UndocumentedStatus",
+          "edits": [
+            {
+              "old": "THEN \"available\" ELSE s.cluster",
+              "new": "THEN \"started\" ELSE s.cluster",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        }
+      ]
     }
   ]
 }

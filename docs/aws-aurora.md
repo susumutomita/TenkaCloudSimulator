@@ -1,0 +1,96 @@
+# Amazon Aurora
+
+Amazon Aurora is managed through the Amazon RDS API (Query protocol, `Version 2014-10-31`, signing name `rds`, `rds:` IAM actions) and queried through the RDS Data API (`rds-data`, rest-json, `POST /Execute`). The simulator serves both from the pinned botocore 1.41.6 models in each team's own process and SQLite database. It runs no MySQL or PostgreSQL engine: an Aurora DB cluster is a record with a lifecycle, and `ExecuteStatement` runs one statement of a small SQL subset that the simulator parses and executes itself over rows it stores per DB cluster. No endpoint, address or port exists and nothing leaves the process. Issue: #122. [Pinned RDS model](https://github.com/boto/botocore/blob/1.41.6/botocore/data/rds/2014-10-31/service-2.json) · [Pinned RDS Data API model](https://github.com/boto/botocore/blob/1.41.6/botocore/data/rds-data/2018-08-01/service-2.json)
+
+## Operations
+
+| Operation | Local behaviour |
+| --- | --- |
+| CreateDBCluster (Engine `aurora-mysql` or `aurora-postgresql`) | Needs `MasterUsername` (1 to 16 letters or numbers, first a letter, as the CreateDBCluster reference states). `EngineMode` must be omitted or `provisioned` (Aurora Serverless v2 also uses it) and is returned as `provisioned`; `serverless`, `global`, `multimaster` and `parallelquery` are refused with `InvalidParameterValue`. `HttpEndpointEnabled` is `false` unless `EnableHttpEndpoint` is true. Passwords, managed master secrets and ports stay refused as for every RDS record. [CreateDBCluster](https://docs.aws.amazon.com/AmazonRDS/latest/APIReference/API_CreateDBCluster.html) |
+| DescribeDBClusters | `Status` is `creating` for 3 seconds after creation, then `available`, evaluated on every read against the engine clock. `DBClusterMembers` lists the Aurora DB instances that name the cluster, oldest first; the oldest is the writer (`IsClusterWriter` true). Responses of writes list no members. |
+| ModifyDBCluster | Needs an `available` cluster (`InvalidDBClusterStateFault`). `EngineVersion` cannot change (`InvalidParameterValue`): upgrades and their documented paths are not simulated. `EnableHttpEndpoint` true needs a Data API engine version (below). |
+| DeleteDBCluster | Refused with `InvalidDBClusterStateFault` ("Cluster cannot be deleted, it still contains DB instances in non-deleting state.") while DB instances name the cluster, as the DeleteDBCluster reference requires each instance to be deleted first (its newer `DeleteDBInstances` member is not in the pinned model). `SkipFinalSnapshot` must be true and `FinalDBSnapshotIdentifier` is refused: no final snapshot is taken. The cluster's SQL tables are deleted in the same transaction. [DeleteDBCluster](https://docs.aws.amazon.com/AmazonRDS/latest/APIReference/API_DeleteDBCluster.html) |
+| CreateDBInstance (Aurora engine) | Must name an existing Aurora DB cluster of the same engine in `DBClusterIdentifier` (`InvalidParameterValue` without it or for another engine, `DBClusterNotFoundFault` for a missing one). A cluster holds at most 16 instances: one writer and the 15 Aurora Replicas of "Replication with Amazon Aurora" (`InstanceQuotaExceeded`). No instance of another engine may name an Aurora DB cluster. The instance is `creating` for 3 seconds, then `available`. |
+| DescribeDBInstances, ModifyDBInstance, DeleteDBInstance | ModifyDBInstance needs an `available` Aurora instance (`InvalidDBInstanceState`) and cannot change its `EngineVersion`. DeleteDBInstance follows the existing RDS rules. |
+| CreateDBClusterSnapshot | Takes a manual snapshot of an `available` Aurora DB cluster under the lifecycle (`InvalidDBClusterStateFault` otherwise, also for every other DB cluster). The snapshot keeps the cluster's engine, engine mode and version, master user name, creation time, encryption and storage settings; it holds no SQL data. It is `creating` (`PercentProgress` 0) for 3 seconds, then `available` (`PercentProgress` 100). Identifiers are 1 to 63 letters, digits or hyphens, start with a letter, neither end with a hyphen nor contain two consecutive hyphens, and are stored in lowercase. A duplicate is `DBClusterSnapshotAlreadyExistsFault`. [CreateDBClusterSnapshot](https://docs.aws.amazon.com/AmazonRDS/latest/APIReference/API_CreateDBClusterSnapshot.html) |
+| DescribeDBClusterSnapshots | Filters by `DBClusterIdentifier` (whether or not the cluster still exists) or names one `DBClusterSnapshotIdentifier`, not both (`InvalidParameterValue`, as the reference says). `SnapshotType` `manual` lists the snapshots; `automated`, `shared` and `public` list nothing because only manual snapshots exist. `IncludeShared` and `IncludePublic` are accepted; nothing is shared or public. `DbClusterResourceId` is refused. Pages with `MaxRecords` 20 to 100 and `Marker`. An unknown snapshot name is `DBClusterSnapshotNotFoundFault`. |
+| DeleteDBClusterSnapshot | Needs an `available` snapshot (`InvalidDBClusterSnapshotStateFault`). Snapshots outlive their cluster until they are deleted. |
+| ExecuteStatement (`rds-data`) | Runs one statement of the SQL subset below. [ExecuteStatement](https://docs.aws.amazon.com/rdsdataservice/latest/APIReference/API_ExecuteStatement.html) |
+
+RestoreDBClusterFromSnapshot, RestoreDBClusterToPointInTime, CopyDBClusterSnapshot, the snapshot attribute operations, StartDBCluster, StopDBCluster, FailoverDBCluster, EnableHttpEndpoint, DisableHttpEndpoint, global clusters, and the Data API operations BatchExecuteStatement, BeginTransaction, CommitTransaction, RollbackTransaction and ExecuteSql answer HTTP 501 `UnknownOperationException`. Use `ModifyDBCluster` with `EnableHttpEndpoint` to turn the Data API on or off.
+
+## Data API preconditions
+
+The checks run in this order, and each answers the modeled error of the Data API reference:
+
+1. `rds-data:ExecuteStatement` on `resourceArn`, then `secretsmanager:GetSecretValue` on `secretArn`. The service authorization reference lists only the cluster resource for ExecuteStatement; the second check follows "Authorizing access to RDS Data API": "Both Data API and AWS Secrets Manager authorize users. If you don't have permissions for all actions defined in a policy, you get an AccessDeniedException error." Both run before anything is read, so a denied caller gets HTTP 403 `AccessDeniedException` whether or not the cluster exists.
+2. `resourceArn` must be an Aurora DB cluster of this account and Region with `HttpEndpointEnabled` true; otherwise `HttpEndpointNotEnabledException` ("HttpEndpoint isn't enabled for cluster ..."), the message the Data API troubleshooting page gives for a cluster without the Data API or an ARN that does not match a cluster.
+3. The cluster must be `available` (`InvalidResourceStateException`); a cluster stored by an earlier simulator release is always refused this way.
+4. It must have a DB instance (`DatabaseNotFoundException`, HTTP 404), its writer must be `available` (`DatabaseUnavailableException`, HTTP 504), and the writer must not be a `db.t` class (`InvalidResourceStateException`; the limitations page says "Data API isn't supported on T DB instance classes.").
+5. `secretArn` must be the full ARN of a secret in this Region of the simulator's Secrets Manager (`SecretsErrorException` otherwise). Its current `SecretString` must be a JSON object with string `username` and `password` (`InvalidSecretException` otherwise), and `username` must equal the cluster's `MasterUsername` (`DatabaseErrorException` otherwise). The password is not compared: the simulator stores no database password.
+6. `database` must be omitted or equal the cluster's `DatabaseName` (`DatabaseErrorException`).
+
+Data API engine versions, from "Supported Regions and Aurora DB engines for RDS Data API": Aurora PostgreSQL 13.11, 14.8, 15.3, 16.1, 17.4, 18.3 or a later minor version of those majors; Aurora MySQL version 3.07 or later, written `8.0.mysql_aurora.3.07.0`. `EnableHttpEndpoint` true at create or modify is refused with `InvalidParameterValue` for any other `EngineVersion`; an omitted version is accepted as the engine default. Aurora MySQL 8.4 is listed by AWS from 8.4.7, but the simulator does not know its version string and refuses it. Other engine versions are stored without being checked against AWS offerings, because the engine version lists could not be verified locally.
+
+## The SQL subset
+
+```
+CREATE TABLE t (column type [NOT NULL] [PRIMARY KEY], ...)      type: BIGINT | INT | INTEGER | TEXT | VARCHAR(n) | BOOLEAN | BOOL
+DROP TABLE [IF EXISTS] t
+INSERT INTO t [(column, ...)] VALUES (value, ...) [, (value, ...)]
+SELECT * | column, ... FROM t [WHERE condition] [ORDER BY column [ASC|DESC], ...] [LIMIT n]
+UPDATE t SET column = value, ... [WHERE condition]
+DELETE FROM t [WHERE condition]
+condition: column op value [AND ...] | column IS [NOT] NULL      op: = <> != < <= > >=
+value:     integer | 'string' ('' escapes a quote) | TRUE | FALSE | NULL | :parameter
+```
+
+- One statement per call, optionally ended by `;`. A second statement is refused ("Multi-statements aren't supported.", the troubleshooting page's wording).
+- Keywords are case-insensitive. Identifiers are unquoted ASCII letters, digits and `_`, not starting with a digit, at most 63 characters, folded to lowercase, and may not be a keyword of the subset.
+- Joins, functions, expressions, `OR`, aliases, quoted identifiers, comments, `DEFAULT`, `RETURNING`, transactions and every other SQL text answer `DatabaseErrorException` with a simulator message such as `syntax error at or near "x"`.
+- Values are typed strictly: a string is never converted to a number, `BOOLEAN` compares only with `=` and `<>`, and a comparison with `NULL` matches nothing. Text compares byte by byte for both engines (MySQL's default collation would compare case-insensitively). `ORDER BY` puts `NULL` last in ascending order for `aurora-postgresql` and first for `aurora-mysql`; ties keep insertion order. A `PRIMARY KEY` column is unique and not null.
+- Each statement runs in one SQLite transaction and commits when it succeeds; any failure leaves every table as it was. `transactionId` answers `TransactionNotFoundException` ("Transaction ... isn't found").
+- `parameters` take `name` and one value of `isNull` (true), `booleanValue`, `longValue` or `stringValue`; names are case-insensitive. `doubleValue`, `blobValue`, `arrayValue`, `typeHint` and nameless parameters answer `BadRequestException`. `schema` answers `BadRequestException` ("Schema parameter isn't supported"). A `NUL` character in `sql` or a parameter is refused.
+
+### Results
+
+- `records`: one list of fields per row: `longValue`, `stringValue`, `booleanValue` or `isNull`. `resultSetOptions.longReturnType` `STRING` returns `BIGINT` values as `stringValue`; `decimalReturnType` is accepted and has no effect because the subset has no decimal type.
+- `includeResultMetadata` adds `columnMetadata` with `name`, `label`, `typeName` (`BIGINT`, `TEXT`, `VARCHAR` or `BOOLEAN`), `type` (java.sql.Types -5, 12 or 16), `nullable` (0 or 1), `isSigned`, `tableName` and an empty `schemaName`. These are the simulator's values, not what MySQL or PostgreSQL would report.
+- `formatRecordsAs` `JSON` returns `formattedRecords` instead: an array of objects keyed by column name in select order, as "Processing RDS Data API query results in JSON format" describes; `NULL` is `null`, booleans are `true`/`false` and `BIGINT` is a number (a string with `longReturnType` `STRING`).
+- `numberOfRecordsUpdated` counts inserted, updated or deleted rows and is 0 for other statements. `generatedFields` is never returned. `continueAfterTimeout` is accepted: no statement runs long enough to reach the documented 45-second timeout.
+
+## Limits
+
+| Limit | Value | Source |
+| --- | --- | --- |
+| DB clusters per Region | 40 | Quotas for Amazon Aurora |
+| DB instances per Region | 40 | Quotas for Amazon Aurora (20 in ap-south-1, not simulated) |
+| Instances per DB cluster | 16 (writer and 15 Aurora Replicas) | Replication with Amazon Aurora |
+| Manual DB cluster snapshots per Region | 100 (`SnapshotQuotaExceeded`) | Quotas for Amazon Aurora |
+| Data API result | 1 MiB (`UnsupportedResultException`, "Database response exceeded size limit") | Data API limitations |
+| SQL statement | 65,536 characters | Pinned model |
+| Tables per DB cluster, columns per table, rows per table | 32, 32, 1000 | Simulator choice |
+| Text value and VARCHAR length | 16,384 bytes / characters | Simulator choice |
+| Row data per DB cluster | 8 MiB | Simulator choice |
+| Creating period of clusters, instances and snapshots | 3 seconds | Simulator choice |
+
+Simulator limits answer `DatabaseErrorException`. Data API request rates and concurrency quotas are not enforced.
+
+## State, isolation and upgrades
+
+Records live in `aws_catalog_resources`; SQL tables and rows live in `aws_aurora_sql_tables` and `aws_aurora_sql_rows`, keyed by the cluster record's internal sequence number, so a new cluster with a deleted cluster's name starts empty. Everything survives a restart. Each Region keeps its own clusters, snapshots and tables: a cluster ARN of another Region sent to this Region's endpoint is not a cluster here. Each team has its own process, database and token. Lifecycle times are stored in the record and evaluated on read; no background work runs.
+
+Aurora records stored by an earlier release have no lifecycle time. They keep their stored status (`creating`), list no members, take no new instances or snapshots (`InvalidDBClusterStateFault`), are refused by the Data API (`InvalidResourceStateException`) and stay modifiable and removable under the earlier rules. A record whose lifecycle time cannot be read answers HTTP 500 and is not rewritten.
+
+## Console
+
+Open **AWS service catalog**, select **Amazon RDS Data API**. The panel lists the Aurora DB clusters of the Region through DescribeDBClusters (following `Marker`), with status, Data API state and members. Selecting a cluster lists its snapshots, can take a snapshot, and runs a statement with a secret ARN. Changing the selection aborts the previous cluster's snapshot load and drops a statement answer for it; each section keeps its own error. Snapshots can also be listed and deleted on the Amazon RDS catalog page.
+
+## Tests
+
+- `go test -run 'TestAurora|TestRDS' ./internal/aws/catalog/`: wire shapes, lifecycle on the engine clock with millisecond timestamps, refusals without side effects, the SQL grammar and types, limits, IAM allow and explicit deny for every checked action, Region isolation, restart, records of the earlier release, damaged records, concurrency, paging and HTTP 501 for unbound operations.
+- `go test -run TestLocalAuroraSecret ./internal/aws/`: the Secrets Manager bridge reads only the current value of a full ARN in its Region.
+- `test/e2e/catalog_fixtures/rds.json` and `rds-data.json` (run by `test/e2e/aws_catalog_fixtures.py`): boto3 against the built binary, a denied participant, a second team, a restart and cleanup.
+- `test/e2e/aurora_data_api.py`: a boto3 workflow with a restart. No CI step runs it; it was run by hand.
+- `node --test tools/console/test/aurora.test.mjs`: the console helpers.
+- `formal/AuroraClusterData.tla`: a finite model of authorization, refusal frames, Region isolation, the Data API preconditions, cluster deletion, snapshots and earlier-release records. It is not a proof of the implementation.
