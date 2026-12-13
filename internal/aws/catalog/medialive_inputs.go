@@ -254,11 +254,9 @@ func mediaLiveSync(tx querier, region, channel string, before, after []string) e
 }
 
 func mediaLiveMark(tx *sql.Tx, region, id, state string, channels []any) error {
+	// Attachments are checked in the same transaction and an attached input
+	// cannot be deleted, so a missing input here is damaged state.
 	input, err := findBy(tx, "medialive", region, "input", "", id, "id")
-	if err == sql.ErrNoRows {
-		// An input removed before this change has nothing to record.
-		return nil
-	}
 	if err != nil {
 		return err
 	}

@@ -559,3 +559,18 @@ func TestMediaLiveServedReferenceMatchesTheWire(t *testing.T) {
 		t.Fatal("an unsigned request with the header is not routed")
 	}
 }
+
+func TestMediaLiveDamagedScheduleFailsWithoutChange(t *testing.T) {
+	h := newHarness(t, mediaLive)
+	channel := str(member(t, h.live("POST", "/prod/channels", map[string]any{"name": "c"}).body, "channel")["id"])
+	expect(t, h.batch(channel, []any{liveSchedule("a", fixedAt("2026-12-24T09:00:00.000Z"), pause())}, nil), 200, "")
+	if _, err := h.db.Exec("UPDATE aws_medialive_schedule SET document='{' WHERE name='a'"); err != nil {
+		t.Fatal(err)
+	}
+	expect(t, h.live("GET", "/prod/channels/"+channel+"/schedule", nil), 500, "")
+	expect(t, h.batch(channel, []any{liveSchedule("b", fixedAt("2026-12-24T09:00:00.000Z"), pause())}, nil), 500, "")
+	var n int
+	if err := h.db.QueryRow("SELECT count(*) FROM aws_medialive_schedule").Scan(&n); err != nil || n != 1 {
+		t.Fatalf("a failed batch wrote rows: %d %v", n, err)
+	}
+}

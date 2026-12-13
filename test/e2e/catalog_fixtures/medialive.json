@@ -1,5 +1,6 @@
 {
  "client": "medialive",
+ "denied": "ForbiddenException",
  "steps": [
   {"op": "create_input_security_group", "args": {"WhitelistRules": [{"Cidr": "10.0.0.0/8"}], "Tags": {"team": "a"}}, "save": {"group": "SecurityGroup.Id", "grouparn": "SecurityGroup.Arn"}, "expect": {"SecurityGroup.State": "IDLE", "SecurityGroup.Tags": {"team": "a"}}},
   {"op": "describe_input_security_group", "args": {"InputSecurityGroupId": "${group}"}, "expect": {"WhitelistRules[0].Cidr": "10.0.0.0/8"}},
@@ -22,17 +23,44 @@
   {"op": "delete_tags", "args": {"ResourceArn": "${channelarn}", "TagKeys": ["env"]}},
   {"op": "list_tags_for_resource", "args": {"ResourceArn": "${channelarn}"}, "expect": {"Tags": {"team": "a"}}},
   {"op": "create_input_security_group", "args": {"WhitelistRules": [{"Cidr": "anywhere"}]}, "error": "BadRequestException"},
-  {"op": "create_channel", "args": {"Name": "attached", "InputAttachments": [{"InputId": "1234567"}]}, "error": "BadRequestException"},
+  {"op": "create_input", "args": {"Name": "fixture-file", "Type": "MP4_FILE", "Sources": [{"Url": "s3ssl://fixture-bucket/a.mp4"}, {"Url": "s3ssl://fixture-bucket/b.mp4"}], "Tags": {"team": "a"}}, "save": {"input": "Input.Id"}, "expect": {"Input.State": "DETACHED", "Input.InputClass": "STANDARD", "Input.Type": "MP4_FILE"}},
+  {"op": "create_input", "args": {"Name": "fixture-hls", "Type": "URL_PULL", "Sources": [{"Url": "https://origin.example/live.m3u8"}]}, "save": {"single": "Input.Id"}, "expect": {"Input.InputClass": "SINGLE_PIPELINE"}},
+  {"op": "describe_input", "args": {"InputId": "${input}"}, "expect": {"Name": "fixture-file", "Sources#count": 2}},
+  {"op": "list_inputs", "args": {}, "expect": {"Inputs#count": 2}},
+  {"op": "update_input", "args": {"InputId": "${single}", "Name": "fixture-hls-2"}, "expect": {"Input.Name": "fixture-hls-2"}},
+  {"op": "create_input", "args": {"Name": "push", "Type": "RTMP_PUSH", "Destinations": [{"StreamName": "app/stream"}]}, "error": "BadRequestException", "status": 400},
+  {"op": "create_channel", "args": {"Name": "attached", "InputAttachments": [{"InputId": "1234567"}]}, "error": "UnprocessableEntityException", "status": 422},
+  {"op": "create_channel", "args": {"Name": "wrong-class", "ChannelClass": "STANDARD", "InputAttachments": [{"InputId": "${single}", "InputAttachmentName": "hls"}]}, "error": "UnprocessableEntityException", "status": 422},
+  {"op": "create_channel", "args": {"Name": "fixture-live", "ChannelClass": "STANDARD", "InputAttachments": [{"InputId": "${input}", "InputAttachmentName": "file"}]}, "save": {"live": "Channel.Id"}, "expect": {"Channel.InputAttachments[0].InputId": "${input}", "Channel.State": "IDLE"}},
+  {"op": "describe_input", "args": {"InputId": "${input}"}, "expect": {"State": "ATTACHED", "AttachedChannels": ["${live}"]}},
+  {"op": "delete_input", "args": {"InputId": "${input}"}, "error": "ConflictException", "status": 409},
+  {"op": "batch_update_schedule", "args": {"ChannelId": "${live}", "Creates": {"ScheduleActions": [{"ActionName": "open", "ScheduleActionStartSettings": {"FixedModeScheduleActionStartSettings": {"Time": "2030-01-01T00:00:00.000Z"}}, "ScheduleActionSettings": {"InputSwitchSettings": {"InputAttachmentNameReference": "file"}}}, {"ActionName": "after", "ScheduleActionStartSettings": {"FollowModeScheduleActionStartSettings": {"ReferenceActionName": "open", "FollowPoint": "END"}}, "ScheduleActionSettings": {"PauseStateSettings": {"Pipelines": [{"PipelineId": "PIPELINE_0"}]}}}]}}, "expect": {"Creates.ScheduleActions#count": 2}},
+  {"op": "batch_update_schedule", "args": {"ChannelId": "${live}", "Creates": {"ScheduleActions": [{"ActionName": "bad", "ScheduleActionStartSettings": {"FixedModeScheduleActionStartSettings": {"Time": "2030-01-01T00:00:00.000Z"}}, "ScheduleActionSettings": {"InputSwitchSettings": {"InputAttachmentNameReference": "nope"}}}]}}, "error": "UnprocessableEntityException", "status": 422},
+  {"op": "batch_update_schedule", "args": {"ChannelId": "${live}", "Deletes": {"ActionNames": ["open"]}}, "error": "UnprocessableEntityException", "status": 422},
+  {"op": "describe_schedule", "args": {"ChannelId": "${live}", "MaxResults": 1}, "save": {"page": "NextToken"}, "expect": {"ScheduleActions[0].ActionName": "open"}},
+  {"op": "describe_schedule", "args": {"ChannelId": "${live}", "MaxResults": 1, "NextToken": "${page}"}, "expect": {"ScheduleActions[0].ActionName": "after"}},
+  {"op": "start_channel", "args": {"ChannelId": "${live}"}, "error": "UnknownOperationException", "status": 501},
   {"op": "describe_channel", "args": {"ChannelId": "0000000"}, "error": "NotFoundException", "status": 404}
  ],
  "isolation": [
+  {"op": "list_inputs", "args": {}, "expect": {"Inputs#count": 0}},
+  {"op": "describe_schedule", "args": {"ChannelId": "0000000"}, "error": "NotFoundException", "status": 404},
   {"op": "list_channels", "args": {}, "expect": {"Channels#count": 0}},
   {"op": "list_input_security_groups", "args": {}, "expect": {"InputSecurityGroups#count": 0}}
  ],
  "after_restart": [
-  {"op": "describe_channel", "args": {"ChannelId": "${channel}"}, "expect": {"LogLevel": "ERROR"}}
+  {"op": "describe_channel", "args": {"ChannelId": "${channel}"}, "expect": {"LogLevel": "ERROR"}},
+  {"op": "describe_schedule", "args": {"ChannelId": "${live}"}, "expect": {"ScheduleActions#count": 2}},
+  {"op": "describe_input", "args": {"InputId": "${input}"}, "expect": {"State": "ATTACHED"}}
  ],
  "cleanup": [
+  {"op": "batch_update_schedule", "args": {"ChannelId": "${live}", "Deletes": {"ActionNames": ["open", "after"]}}, "expect": {"Deletes.ScheduleActions#count": 2}},
+  {"op": "delete_schedule", "args": {"ChannelId": "${live}"}},
+  {"op": "delete_channel", "args": {"ChannelId": "${live}"}},
+  {"op": "describe_input", "args": {"InputId": "${input}"}, "expect": {"State": "DETACHED"}},
+  {"op": "delete_input", "args": {"InputId": "${input}"}},
+  {"op": "delete_input", "args": {"InputId": "${single}"}},
+  {"op": "list_inputs", "args": {}, "expect": {"Inputs#count": 0}},
   {"op": "delete_channel", "args": {"ChannelId": "${channel}"}},
   {"op": "delete_sdi_source", "args": {"SdiSourceId": "${sdi}"}},
   {"op": "delete_network", "args": {"NetworkId": "${network}"}},
