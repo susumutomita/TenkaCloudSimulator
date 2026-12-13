@@ -999,12 +999,18 @@ func (q *request) cwanChangeSet() (map[string]any, error) {
 		return nil, errors.New("a stored core network policy version is damaged")
 	}
 	changes := cwanChanges(live, next)
+	// A token names an offset inside this change set; one past its end was
+	// not issued for it.
+	if after > int64(len(changes)) {
+		return nil, cwanInvalid("The NextToken does not belong to this change set.")
+	}
+	start := int(after)
 	out := map[string]any{}
 	page := []any{}
-	for i := int(after); i < len(changes) && len(page) < limit; i++ {
+	for i := start; i < len(changes) && len(page) < limit; i++ {
 		page = append(page, changes[i])
 	}
-	if end := int(after) + len(page); end < len(changes) {
+	if end := start + len(page); end < len(changes) {
 		out["NextToken"] = pageToken(q.op.Name, q.region, fmt.Sprintf("%s#%d", id, version), int64(end))
 	}
 	out["CoreNetworkChanges"] = page

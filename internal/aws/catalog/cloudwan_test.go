@@ -670,6 +670,15 @@ func TestCloudWANExecuteRefusesRemovingUsedEdgesAndSegments(t *testing.T) {
 		t.Fatalf("rest of the change set %v", rest)
 	}
 	l.refused("GET", "/core-networks/"+core+"/core-network-change-sets/3?nextToken="+url.QueryEscape(str(changes["NextToken"])), nil, 400, "ValidationException")
+	// The token digest is not secret: a crafted token past the end of the
+	// change set, or at an offset no int can hold, is refused.
+	for _, offset := range []int64{4, 1 << 40, 1<<63 - 1} {
+		forged := pageToken("GetCoreNetworkChangeSet", "aws-global", core+"#2", offset)
+		l.refused("GET", "/core-networks/"+core+"/core-network-change-sets/2?nextToken="+url.QueryEscape(forged), nil, 400, "ValidationException")
+	}
+	if at := pageToken("GetCoreNetworkChangeSet", "aws-global", core+"#2", 3); len(l.ok("GET", "/core-networks/"+core+"/core-network-change-sets/2?nextToken="+url.QueryEscape(at), nil)["CoreNetworkChanges"].([]any)) != 0 {
+		t.Fatal("a token at the end of the change set reads an empty page")
+	}
 }
 
 // Each operation checks exactly its documented action on the documented
