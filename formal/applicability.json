@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "base_sha": "842c285ea1636dbb002e9f1f53f8410bd5214eca",
+  "base_sha": "a8ceed8b8cb6fd11d147b6843ee006b1db4d1bd2",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
@@ -11,7 +11,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "f0f35b8e54b23ac0e0e32db0241a210e1a62cc84d05c37b6ff04ffd7db93c027",
+      "sha256": "32fe797f94890075cace0f0ff8c08297124037907fd157fce66421e6b3afa317",
       "disposition": "documentation",
       "reason": "#84: One line describing the Amazon Q Business document ingestion and retrieval that is served and the refused conversations.",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "bb54dc99d2ed25db8c22c4a544fdaf1173cbf1f7a7c2460d66a9670a889fe25e",
+      "sha256": "efbea47fea760ee7c8ac27e814c69facfd757a101a36a1e59793812f00576db5",
       "disposition": "documentation",
       "reason": "#84: One Japanese paragraph on the Amazon Q Business document store, retrieval and refused conversations.",
       "models": []
@@ -83,7 +83,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "639b2ae69a283d7f7c364017819dfc1fb86949e651381875229f62c1b88f173b",
+      "sha256": "4e2354e3c13b4c7ba11bf1794a6067ba223318be58517e9eddf7d5a1c93fd420",
       "disposition": "formal-infrastructure",
       "reason": "#84: Registers QBusinessDocumentIndex with its properties, limits, source scope and twelve mutants; no other model changes.",
       "models": []
@@ -4129,14 +4129,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "83bd657e305a6cfadd8c6d617f090d609af976647f43eedb74080f8c20d9a1ed",
+      "sha256": "e4e2d2c60408b95dc068fc1fb926a63ef1cd4f9966d880744d75395782ba6d1e",
       "disposition": "formal-infrastructure",
       "reason": "#84: Requires the QBusinessDocumentIndex base model, invariants, mutants and source scope; no other gate change.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "2246beb8c183fd329837aac16a452fe182a595847ecbcfa9be09aa61e7f6f226",
+      "sha256": "c8ed32e919503fb249a5d8b2e8c20841d2d7fb81ca266107897f0960149e4835",
       "disposition": "formal-infrastructure",
       "reason": "#84: Adds QBusinessDocumentIndex to the expected registry ids.",
       "models": []
