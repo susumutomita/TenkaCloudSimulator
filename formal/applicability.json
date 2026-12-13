@@ -11,14 +11,14 @@
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "b72950d751776f2abf5eb3a53a3b5bcf618cf0bf287f164526b3000be62c816b",
+      "sha256": "fe1a6255e516382bc1c5df0114167c528a0087191c96affc875979d482313b18",
       "disposition": "documentation",
       "reason": "#110: Regenerated service table with the new Serverless Application Repository Bounds and bound operations.",
       "models": []
     },
     {
       "path": "docs/aws-serverlessrepo.md",
-      "sha256": "f34f57a8dec31bb4f615150fd4edce14b968f96a25e218d0b8747f2df02f09d7",
+      "sha256": "b1fcea5f324ec877377d78c1ac572f7cafc41b5b1d730a40952742b064864c8f",
       "disposition": "documentation",
       "reason": "#110: Documents ListApplicationDependencies, UnshareApplication, the refused CloudFormation hand-off, compatibility with the earlier release and the verification.",
       "models": []
@@ -3249,7 +3249,7 @@
     },
     {
       "path": "internal/aws/catalog/serverlessrepo_sharing.go",
-      "sha256": "d159fc038976b68c936939b32283a7890f1e7e582d2b0ee5635be274e429ffc0",
+      "sha256": "b9195482eedf69f8e36d21d8f9f8f814948cd6d362140e368910547a4fd14eac",
       "disposition": "modeled",
       "reason": "#110: Native ListApplicationDependencies and UnshareApplication, the version table migration and the reshare refusal checked by ServerlessRepoVersions.",
       "models": [
@@ -3272,7 +3272,7 @@
     },
     {
       "path": "internal/aws/catalog/serverlessrepo_sharing_test.go",
-      "sha256": "40b75850b93285c4903ea9ee7d8140fe98f3bb3b3a635328a5ce1a0aaee8be8e",
+      "sha256": "6479e2e2fbd5d5f4b43aa4e945ff595a2ab4584c18610f5ce3fa3d2222f58f06",
       "disposition": "modeled",
       "reason": "#110: Tests nested applications and UnshareApplication: refusal frames, management account, no reshare, authorization, restart, earlier-release rows, faults and concurrency.",
       "models": [
@@ -3318,7 +3318,7 @@
     },
     {
       "path": "internal/aws/catalog/serverlessrepo_versions_test.go",
-      "sha256": "bb1498f25982202d9ce3cdbf7f906efe42d004b3a9778c078ad29f8942d80eee",
+      "sha256": "b904d3b5a9e7a015c96f0a210b6ffbf8cffba044117fdfefe9c4dadc6748c7bd",
       "disposition": "modeled",
       "reason": "#110: The 501 list keeps only the CloudFormation hand-off; a nested application in a fixture names its Location.",
       "models": [
@@ -3341,7 +3341,7 @@
     },
     {
       "path": "internal/aws/catalog/services_compute3.go",
-      "sha256": "eaa47cfed6e135cd4e40a906d6e717173e93f1426c3f2b0c4718ad9238df37c8",
+      "sha256": "4524371ff979cf1ab73ab1664aaa90200bdf2808cbabc3bf68bdb2e5f7e8a34c",
       "disposition": "modeled",
       "reason": "#110: Binds ListApplicationDependencies and UnshareApplication and states their Bounds.",
       "models": [
@@ -3756,7 +3756,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/serverlessrepo.json",
-      "sha256": "1e4d3883a92590b515d1d2de5781b8dbab926a1a2083988eea1d238bdcf06dea",
+      "sha256": "64866aa140a4978f3ae611b613c61ab1981c3eadf1a08ce2499dd128f2a0ee36",
       "disposition": "modeled",
       "reason": "#110: Regenerated served reference of the Serverless Application Repository.",
       "models": [
@@ -5307,7 +5307,7 @@
     },
     {
       "path": "test/e2e/catalog_fixtures/serverlessrepo.json",
-      "sha256": "a6fb4217bf05730ad320ee5ccd9a293c96ca388a4d66ae9eaf8c7df2601b5980",
+      "sha256": "4bb3b0a18b2c3c95866344d4a30a310de448cbff608818606125d9c7a1968ec6",
       "disposition": "modeled",
       "reason": "#110: SDK fixture for nested applications and a successful unshare from the team organization.",
       "models": [
@@ -5330,7 +5330,7 @@
     },
     {
       "path": "test/e2e/serverlessrepo_teams.py",
-      "sha256": "62f59adf74351e3cdc0db3c146830d7199f5f996a2c2fa5e713a550de9e06c8a",
+      "sha256": "c784ed0a303d9cebedc074eea4e964af0534f34b40bdaae870b6006b0ff0aca9",
       "disposition": "modeled",
       "reason": "#110: Two teams, nested applications, unshare and no reshare, identity allow and deny, interrupted requests, restart, Scalar Send and the console; run by hand.",
       "models": [
