@@ -87,7 +87,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "61499968ff01b63b12874149781494606be227c0f0ccb28066ea32324f970b47",
+      "sha256": "9b9c759f2cb28442368f86aa2ebb689bb704bed4821484a0b337b7b7856cb2c1",
       "disposition": "formal-infrastructure",
       "reason": "#112: Registers ECSTaskServiceLifecycle with its properties, limits, source scope and 13 mutants; no other model changes.",
       "models": []
@@ -118,9 +118,9 @@
     },
     {
       "path": "internal/aws/catalog/ecs_services.go",
-      "sha256": "c3181cad5dfe3fa2fb2277762ccb9a5f86ef729939689237448959088f69023b",
+      "sha256": "d5e2ac6f5921bed2607b764f9a649fc61bf4c47b3d459b83f8c43ac618f90f40",
       "disposition": "modeled",
-      "reason": "#112: Native CreateService, DescribeServices, ListServices, UpdateService and DeleteService with desiredCount 0, deployments, INACTIVE retention; DescribeClusters counts and the DeleteCluster guard.",
+      "reason": "#112: Native CreateService, DescribeServices, ListServices, UpdateService and DeleteService with desiredCount 0, deployments, INACTIVE retention; DescribeClusters counts and the DeleteCluster guard. UpdateService and DeleteService rely on the generation-checked service row, since DeleteCluster refuses while a service is ACTIVE.",
       "models": [
         {
           "id": "ECSTaskServiceLifecycle",
@@ -166,7 +166,7 @@
     },
     {
       "path": "internal/aws/catalog/ecs_workload.go",
-      "sha256": "1eca4ce8dc7254465bb5d119ab10283231d050c3d9aeb002856958644563129b",
+      "sha256": "12eb7581db9cc7b7f67ccbdc5e7ffb8a07bb0f502c1d5ba699bab7f2e810645a",
       "disposition": "modeled",
       "reason": "#112: Shared ECS task and service rules: cluster and task definition resolution with authorization first, Fargate placement, derived task state, retention and input refusals.",
       "models": [
@@ -193,6 +193,54 @@
       "sha256": "5917084692e63c7f4b3c4f16944b287bfdb5060065cc3cee9f403fc9c7a579b5",
       "disposition": "modeled",
       "reason": "#112: Boundary tests: echoed members, strategy weights, identifiers, quotas, purge, previous-release cluster rows, replaced clusters and concurrent deletion.",
+      "models": [
+        {
+          "id": "ECSTaskServiceLifecycle",
+          "properties": [
+            "TypeOK",
+            "NeverRuns",
+            "StoppedHasCode",
+            "ProvisioningWindow",
+            "UserStopBeforeFailure",
+            "UserStopDropsTags",
+            "DesiredZero",
+            "RefusalChangesNothing",
+            "DeleteOnlyWhenIdle",
+            "PurgeOnlyExpired"
+          ],
+          "limits": "The finite model checks the derived task lifecycle (PROVISIONING then TaskFailedToStart, or UserInitiated before it), tag removal on StopTask, desiredCount 0 services, refusals that change nothing, the DeleteCluster guard and purging only expired tasks. It abstracts Regions, client tokens, capacity provider assignment, pagination, IAM evaluation, SQLite, the HTTP wire and the console, which the Go tests, the catalog fixture and the console unit test exercise. A bounded model is not a proof of the implementation."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/ecs_workload_faults_test.go",
+      "sha256": "49ad2ffebc159ff576276e349bd692199424ce98d4b44bb767f890f0aae28382",
+      "disposition": "modeled",
+      "reason": "#112: Storage fault sweeps over every ECS service and task write (atomic: no partial write) and read.",
+      "models": [
+        {
+          "id": "ECSTaskServiceLifecycle",
+          "properties": [
+            "TypeOK",
+            "NeverRuns",
+            "StoppedHasCode",
+            "ProvisioningWindow",
+            "UserStopBeforeFailure",
+            "UserStopDropsTags",
+            "DesiredZero",
+            "RefusalChangesNothing",
+            "DeleteOnlyWhenIdle",
+            "PurgeOnlyExpired"
+          ],
+          "limits": "The finite model checks the derived task lifecycle (PROVISIONING then TaskFailedToStart, or UserInitiated before it), tag removal on StopTask, desiredCount 0 services, refusals that change nothing, the DeleteCluster guard and purging only expired tasks. It abstracts Regions, client tokens, capacity provider assignment, pagination, IAM evaluation, SQLite, the HTTP wire and the console, which the Go tests, the catalog fixture and the console unit test exercise. A bounded model is not a proof of the implementation."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/ecs_workload_refusals_test.go",
+      "sha256": "813f696d828204a3a390825f217ad5ea839735a760839df3cf71a8554cbd854d",
+      "disposition": "modeled",
+      "reason": "#112: Refusal tests for service and task operations (control characters, ECS Exec and managed tags, denials, unknown or invalid clusters, deployment alarms, reserved tags) asserting status, code and that no stored ECS row changes.",
       "models": [
         {
           "id": "ECSTaskServiceLifecycle",
@@ -5121,7 +5169,7 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "8b99d63e3daf8b4864eed0631446e55073900d69a538ca68809920c033d90901",
+      "sha256": "16fb988b5b908cf38cd1bc67c851a52a411bab317042b5bd828cc98b4c8bc62a",
       "disposition": "formal-infrastructure",
       "reason": "#112: Adds the base invariants, required mutants and source scope of ECSTaskServiceLifecycle; no other gate changes.",
       "models": []
