@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -435,5 +436,137 @@ func TestChimeRecreatedUserIsNotModeratorAndTokensBindParameters(t *testing.T) {
 	expect(t, l.in("us-east-1", "POST", "/channels", bob, in), 400, "BadRequestException")
 	if chimeCount(t, l.harness, "aws_chime_channels") != 2 {
 		t.Fatal("token reuse created a channel")
+	}
+}
+
+// TestChimeCreateChannelMembersNeedCreateChannelMembership checks the
+// dependent action that the service authorization reference lists for
+// CreateChannel: chime:CreateChannelMembership, evaluated on the bearer and
+// the new channel's ARN before any write when MemberArns is sent.
+func TestChimeCreateChannelMembersNeedCreateChannelMembership(t *testing.T) {
+	l := newChimeLab(t)
+	app := l.appInstance("app")
+	alice, bob := l.user(app, "alice"), l.user(app, "bob")
+	create := func(token string, extra map[string]any) reply {
+		in := map[string]any{"AppInstanceArn": app, "Name": "c-" + token, "ClientRequestToken": "token-" + token}
+		for k, v := range extra {
+			in[k] = v
+		}
+		return l.in("us-east-1", "POST", "/channels", alice, in)
+	}
+	members := map[string]any{"MemberArns": []any{bob}}
+	// Explicit deny on the action, on the bearer and on the named channel.
+	for _, deny := range []string{"chime:CreateChannelMembership", "chime:CreateChannelMembership " + alice, "chime:CreateChannelMembership " + app + "/channel/named"} {
+		l.policy.deny = map[string]bool{deny: true}
+		r := create("denied", map[string]any{"MemberArns": []any{bob}, "ChannelId": "named"})
+		if r.status != 403 || r.code() != "ForbiddenException" || r.header.Get("X-Simulator-IAM-Decision") != "explicit-deny" {
+			t.Fatalf("deny %s: %d %s", deny, r.status, r.raw)
+		}
+	}
+	// Implicit deny.
+	l.policy.deny = map[string]bool{}
+	l.engine.cfg.Authorize = func(_ context.Context, _, action, _ string) (string, error) {
+		if action == "chime:CreateChannelMembership" {
+			return "implicitDeny", nil
+		}
+		return "allowed", nil
+	}
+	expect(t, create("implicit", members), 403, "ForbiddenException")
+	// Without MemberArns the dependent action is not needed.
+	expect(t, create("plain", nil), 201, "")
+	l.engine.cfg.Authorize = l.policy.authorize
+	if chimeCount(t, l.harness, "aws_chime_channels") != 1 || chimeCount(t, l.harness, "aws_chime_memberships") != 0 {
+		t.Fatal("denied requests changed state")
+	}
+	// Allowed: the members join in the same request.
+	l.policy.calls = nil
+	r := create("allowed", map[string]any{"MemberArns": []any{bob}, "ChannelId": "allowed"})
+	expect(t, r, 201, "")
+	if want := "simulator-admin chime:CreateChannelMembership " + app + "/channel/allowed"; !slices.Contains(l.policy.calls, want) {
+		t.Fatalf("calls %v", l.policy.calls)
+	}
+	if chimeCount(t, l.harness, "aws_chime_memberships") != 1 {
+		t.Fatal("member not added")
+	}
+	// The members that need the other dependent actions are refused before
+	// authorization.
+	l.policy.calls = nil
+	for _, member := range []map[string]any{{"ModeratorArns": []any{bob}}, {"ExpirationSettings": map[string]any{"ExpirationDays": 1, "ExpirationCriterion": "CREATED_TIMESTAMP"}}, {"Tags": []any{map[string]any{"Key": "k", "Value": "v"}}}} {
+		expect(t, create("refused", member), 400, "BadRequestException")
+	}
+	if len(l.policy.calls) != 0 {
+		t.Fatalf("refused members reached authorization: %v", l.policy.calls)
+	}
+}
+
+// TestChimeMessagingRegionGate refuses an otherwise valid messaging request
+// signed for a Region the simulator serves but messaging does not.
+func TestChimeMessagingRegionGate(t *testing.T) {
+	l := newChimeLab(t)
+	l.engine.cfg.Regions = append(l.engine.cfg.Regions, "us-west-2", "eu-central-1")
+	app := l.appInstance("app")
+	alice := l.user(app, "alice")
+	for _, region := range []string{"ap-northeast-1", "us-west-2"} {
+		r := l.in(region, "GET", "/channels?app-instance-arn="+chimeEsc(app), alice, nil)
+		if r.status != 400 || r.code() != "BadRequestException" || !strings.Contains(r.raw, "messaging has no endpoint in "+region) {
+			t.Fatalf("%s: %d %s", region, r.status, r.raw)
+		}
+	}
+	r := l.in("eu-central-1", "GET", "/channels?app-instance-arn="+chimeEsc(app), alice, nil)
+	if strings.Contains(r.raw, "has no endpoint") {
+		t.Fatalf("eu-central-1 refused: %s", r.raw)
+	}
+}
+
+// TestChimeMessagingReadFaults hides each messaging table and checks that
+// every read and write that needs it answers HTTP 500 without a change.
+func TestChimeMessagingReadFaults(t *testing.T) {
+	l := newChimeLab(t)
+	app := l.appInstance("app")
+	alice, bob := l.user(app, "alice"), l.user(app, "bob")
+	ch := l.channel(alice, app, "c1", map[string]any{"MemberArns": []any{bob}})
+	expect(t, l.in("us-east-1", "GET", "/channels/"+chimeEsc(ch)+"/memberships?next-token=bad", alice, nil), 400, "BadRequestException")
+	calls := []struct{ method, path, bearer string }{
+		{"POST", "/app-instance-users", ""},
+		{"GET", "/app-instance-users/" + chimeEsc(alice), ""},
+		{"GET", "/app-instance-users?app-instance-arn=" + chimeEsc(app), ""},
+		{"POST", "/channels", alice},
+		{"GET", "/channels/" + chimeEsc(ch), alice},
+		{"GET", "/channels?app-instance-arn=" + chimeEsc(app), alice},
+		{"GET", "/channels/" + chimeEsc(ch) + "/memberships", alice},
+		{"GET", "/channels/" + chimeEsc(ch) + "/memberships/" + chimeEsc(bob), alice},
+		{"POST", "/channels/" + chimeEsc(ch) + "/memberships", alice},
+		{"DELETE", "/channels/" + chimeEsc(ch) + "/memberships/" + chimeEsc(bob), alice},
+	}
+	inputs := map[string]any{
+		"/app-instance-users": map[string]any{"AppInstanceArn": app, "AppInstanceUserId": "carol", "Name": "Carol", "ClientRequestToken": "token-carol"},
+		"/channels":           map[string]any{"AppInstanceArn": app, "Name": "c2", "ClientRequestToken": "token-c2"},
+		"/channels/" + chimeEsc(ch) + "/memberships": map[string]any{"MemberArn": alice, "Type": "DEFAULT"},
+	}
+	// Each table is needed by the calls from this index on.
+	for _, hidden := range []struct {
+		table string
+		from  int
+	}{{"aws_chime_app_users", 0}, {"aws_chime_channels", 3}, {"aws_chime_memberships", 6}} {
+		table := hidden.table
+		if _, err := l.db.Exec("ALTER TABLE " + table + " RENAME TO " + table + "_hidden"); err != nil {
+			t.Fatal(err)
+		}
+		for _, call := range calls[hidden.from:] {
+			var in any
+			if call.method == "POST" {
+				in = inputs[strings.SplitN(call.path, "?", 2)[0]]
+			}
+			r := l.in("us-east-1", call.method, call.path, call.bearer, in)
+			if r.status != 500 {
+				t.Errorf("%s %s without %s: %d %s", call.method, call.path, table, r.status, r.raw)
+			}
+		}
+		if _, err := l.db.Exec("ALTER TABLE " + table + "_hidden RENAME TO " + table); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if chimeCount(t, l.harness, "aws_chime_app_users") != 2 || chimeCount(t, l.harness, "aws_chime_channels") != 1 || chimeCount(t, l.harness, "aws_chime_memberships") != 1 {
+		t.Fatal("faulted requests changed state")
 	}
 }

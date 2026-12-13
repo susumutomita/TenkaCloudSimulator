@@ -377,6 +377,30 @@ func chimeMessaging(q *request) (map[string]any, error) {
 		}
 	}
 	instance := chimeStr(q.input["AppInstanceArn"])
+	// CreateChannel lists chime:CreateChannelMembership as a dependent action
+	// in the service authorization reference; it is evaluated on the bearer
+	// and the new channel's ARN, as CreateChannelMembership is, before any
+	// write when the request names MemberArns. ModeratorArns,
+	// ExpirationSettings and Tags, which need the other dependent actions, are
+	// refused by chimeChannelCheck before this handler runs.
+	newChannel := ""
+	if q.op.Name == "CreateChannel" {
+		id, ok := q.input["ChannelId"].(string)
+		if !ok {
+			var err error
+			if id, err = newID("uuid", ""); err != nil {
+				return nil, err
+			}
+		}
+		newChannel = instance + "/channel/" + id
+		if members, _ := q.input["MemberArns"].([]any); len(members) > 0 {
+			for _, arn := range []string{bearer, newChannel} {
+				if err := q.authorizeAction("chime:CreateChannelMembership", arn); err != nil {
+					return nil, err
+				}
+			}
+		}
+	}
 	if channelArn != "" {
 		var ok bool
 		if instance, ok = q.chimeInstanceOf(channelArn, "channel"); !ok {
@@ -397,7 +421,7 @@ func chimeMessaging(q *request) (map[string]any, error) {
 	}
 	switch q.op.Name {
 	case "CreateChannel":
-		out, err = q.chimeCreateChannel(tx, instance, bearer)
+		out, err = q.chimeCreateChannel(tx, instance, bearer, newChannel)
 	case "ListChannels":
 		out, err = q.chimeListChannels(tx, instance)
 	default:
@@ -422,7 +446,7 @@ func chimeMessaging(q *request) (map[string]any, error) {
 	return q.mqOutput(out)
 }
 
-func (q *request) chimeCreateChannel(tx *sql.Tx, instance, bearer string) (map[string]any, error) {
+func (q *request) chimeCreateChannel(tx *sql.Tx, instance, bearer, arn string) (map[string]any, error) {
 	exists, err := q.chimeInstanceExists(tx, instance)
 	if err != nil {
 		return nil, err
@@ -446,13 +470,6 @@ func (q *request) chimeCreateChannel(tx *sql.Tx, instance, bearer string) (map[s
 	if !errors.Is(err, sql.ErrNoRows) {
 		return nil, err
 	}
-	id, ok := q.input["ChannelId"].(string)
-	if !ok {
-		if id, err = newID("uuid", ""); err != nil {
-			return nil, err
-		}
-	}
-	arn := instance + "/channel/" + id
 	mode, privacy := chimeStr(q.input["Mode"]), chimeStr(q.input["Privacy"])
 	if mode == "" {
 		mode = "UNRESTRICTED"

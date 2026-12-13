@@ -425,3 +425,156 @@ func TestChimeConcurrentAttendeeCreatesNeverFail(t *testing.T) {
 		t.Fatal("list failed")
 	}
 }
+
+// TestChimeMeetingsRegionGate refuses an otherwise valid meeting signed for a
+// Region the simulator serves but the meetings control plane does not.
+func TestChimeMeetingsRegionGate(t *testing.T) {
+	l := newChimeLab(t)
+	l.engine.cfg.Regions = append(l.engine.cfg.Regions, "eu-west-1", "us-west-2")
+	r := l.in("eu-west-1", "POST", "/meetings", "", chimeMeetingInput("token-eu-west-1", nil))
+	if r.status != 400 || r.code() != "BadRequestException" || !strings.Contains(r.raw, "meetings has no endpoint in eu-west-1") {
+		t.Fatalf("eu-west-1: %d %s", r.status, r.raw)
+	}
+	expect(t, l.in("us-west-2", "POST", "/meetings", "", chimeMeetingInput("token-us-west-2", nil)), 200, "")
+	if n := chimeCount(t, l.harness, "aws_chime_meetings"); n != 1 {
+		t.Fatalf("meetings %d", n)
+	}
+}
+
+// TestChimeReachableRefusals covers refusals a client reaches on paths the
+// lifecycle tests do not: capabilities refused at creation, attendee calls
+// on a missing meeting, and a user's metadata on describe.
+func TestChimeReachableRefusals(t *testing.T) {
+	l := newChimeLab(t)
+	noVideo := str(l.meeting("nv", map[string]any{"MeetingFeatures": map[string]any{"Video": map[string]any{"MaxResolution": "None"}}})["MeetingId"])
+	bad := map[string]any{"Audio": "SendReceive", "Video": "SendReceive", "Content": "None"}
+	expect(t, l.call("POST", "/meetings/"+noVideo+"/attendees", map[string]any{"ExternalUserId": "ab", "Capabilities": bad}), 400, "BadRequestException")
+	r := l.call("POST", "/meetings/"+noVideo+"/attendees?operation=batch-create", map[string]any{"Attendees": []any{map[string]any{"ExternalUserId": "ab", "Capabilities": bad}}})
+	if r.status == 200 && len(r.body["Attendees"].([]any)) != 0 || r.status != 200 && r.status != 400 {
+		t.Fatalf("batch refused capabilities: %d %s", r.status, r.raw)
+	}
+	if n := chimeCount(t, l.harness, "aws_chime_attendees"); n != 0 {
+		t.Fatalf("refused capabilities stored %d attendees", n)
+	}
+	missing := "11111111-1111-4111-8111-111111111111"
+	expect(t, l.call("GET", "/meetings/"+missing+"/attendees/22222222-2222-4222-8222-222222222222", nil), 404, "NotFoundException")
+	expect(t, l.call("DELETE", "/meetings/"+missing+"/attendees/22222222-2222-4222-8222-222222222222", nil), 404, "NotFoundException")
+	app := l.appInstance("app")
+	r = l.call("POST", "/app-instance-users", map[string]any{"AppInstanceArn": app, "AppInstanceUserId": "meta", "Name": "Meta", "Metadata": "role=lead", "ClientRequestToken": "token-meta"})
+	expect(t, r, 201, "")
+	described := l.call("GET", "/app-instance-users/"+chimeEsc(str(r.body["AppInstanceUserArn"])), nil)
+	if user := described.body["AppInstanceUser"].(map[string]any); user["Metadata"] != "role=lead" {
+		t.Fatalf("metadata %v", user)
+	}
+}
+
+// TestChimeStorageFaultsFailCleanly makes SQLite refuse each write and read
+// of the Chime tables and checks that the request answers HTTP 500 and the
+// stored state is unchanged.
+func TestChimeStorageFaultsFailCleanly(t *testing.T) {
+	l := newChimeLab(t)
+	app := l.appInstance("app")
+	alice, bob := l.user(app, "alice"), l.user(app, "bob")
+	ch := l.channel(alice, app, "c1", nil)
+	m := str(l.meeting("m1", nil)["MeetingId"])
+	a := l.call("POST", "/meetings/"+m+"/attendees", map[string]any{"ExternalUserId": "first"})
+	expect(t, a, 200, "")
+	attendee := str(a.body["Attendee"].(map[string]any)["AttendeeId"])
+	snapshot := func() string {
+		var out string
+		for _, table := range []string{"aws_chime_meetings", "aws_chime_attendees", "aws_chime_app_users", "aws_chime_channels", "aws_chime_memberships"} {
+			out += fmt.Sprint(chimeCount(t, l.harness, table))
+		}
+		return out
+	}
+	before := snapshot()
+	cases := []struct {
+		trigger, method, path, bearer string
+		in                            any
+	}{
+		{"BEFORE INSERT ON aws_chime_meetings", "POST", "/meetings", "", chimeMeetingInput("fault-meeting", nil)},
+		{"BEFORE INSERT ON aws_chime_attendees", "POST", "/meetings/" + m + "/attendees", "", map[string]any{"ExternalUserId": "second"}},
+		{"BEFORE INSERT ON aws_chime_attendees", "POST", "/meetings/" + m + "/attendees?operation=batch-create", "", map[string]any{"Attendees": []any{map[string]any{"ExternalUserId": "third"}}}},
+		{"BEFORE INSERT ON aws_chime_attendees", "POST", "/meetings?operation=create-attendees", "", map[string]any{"ClientRequestToken": "fault-with", "MediaRegion": "us-east-1", "ExternalMeetingId": "with", "Attendees": []any{map[string]any{"ExternalUserId": "x1"}}}},
+		{"BEFORE DELETE ON aws_chime_attendees", "DELETE", "/meetings/" + m + "/attendees/" + attendee, "", nil},
+		{"BEFORE DELETE ON aws_chime_meetings", "DELETE", "/meetings/" + m, "", nil},
+		{"BEFORE UPDATE ON aws_chime_attendees", "PUT", "/meetings/" + m + "/attendees/" + attendee + "/capabilities", "", map[string]any{"Capabilities": map[string]any{"Audio": "Receive", "Video": "None", "Content": "None"}}},
+		{"BEFORE INSERT ON aws_chime_app_users", "POST", "/app-instance-users", "", map[string]any{"AppInstanceArn": app, "AppInstanceUserId": "carol", "Name": "Carol", "ClientRequestToken": "token-carol"}},
+		{"BEFORE DELETE ON aws_chime_app_users", "DELETE", "/app-instance-users/" + chimeEsc(bob), "", nil},
+		{"BEFORE INSERT ON aws_chime_channels", "POST", "/channels", alice, map[string]any{"AppInstanceArn": app, "Name": "c2", "ClientRequestToken": "token-c2"}},
+		{"BEFORE INSERT ON aws_chime_memberships", "POST", "/channels", alice, map[string]any{"AppInstanceArn": app, "Name": "c3", "ClientRequestToken": "token-c3", "MemberArns": []any{bob}}},
+		{"BEFORE INSERT ON aws_chime_memberships", "POST", "/channels/" + chimeEsc(ch) + "/memberships", alice, map[string]any{"MemberArn": bob, "Type": "DEFAULT"}},
+		{"BEFORE DELETE ON aws_chime_channels", "DELETE", "/channels/" + chimeEsc(ch), alice, nil},
+	}
+	for _, tc := range cases {
+		if _, err := l.db.Exec("CREATE TRIGGER chime_fault " + tc.trigger + " BEGIN SELECT RAISE(ABORT,'injected fault'); END"); err != nil {
+			t.Fatal(err)
+		}
+		r := l.in("us-east-1", tc.method, tc.path, tc.bearer, tc.in)
+		if r.status != 500 {
+			t.Errorf("%s %s with %s: %d %s", tc.method, tc.path, tc.trigger, r.status, r.raw)
+		}
+		if _, err := l.db.Exec("DROP TRIGGER chime_fault"); err != nil {
+			t.Fatal(err)
+		}
+		if got := snapshot(); got != before {
+			t.Fatalf("%s changed state %s -> %s", tc.trigger, before, got)
+		}
+	}
+	// Reads fail cleanly when a table cannot be read.
+	for _, table := range []string{"aws_chime_memberships", "aws_chime_attendees"} {
+		if _, err := l.db.Exec("ALTER TABLE " + table + " RENAME TO " + table + "_hidden"); err != nil {
+			t.Fatal(err)
+		}
+		for _, call := range []struct{ method, path, bearer string }{
+			{"GET", "/meetings/" + m + "/attendees", ""},
+			{"GET", "/meetings/" + m + "/attendees/" + attendee, ""},
+			{"GET", "/channels/" + chimeEsc(ch) + "/memberships", alice},
+			{"GET", "/channels?app-instance-arn=" + chimeEsc(app), alice},
+			{"GET", "/app-instance-users?app-instance-arn=" + chimeEsc(app), ""},
+		} {
+			r := l.in("us-east-1", call.method, call.path, call.bearer, nil)
+			if r.status != 500 && r.status/100 != 2 {
+				t.Errorf("%s %s without %s: %d %s", call.method, call.path, table, r.status, r.raw)
+			}
+		}
+		if _, err := l.db.Exec("ALTER TABLE " + table + "_hidden RENAME TO " + table); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := snapshot(); got != before {
+		t.Fatalf("reads changed state %s -> %s", before, got)
+	}
+}
+
+// TestChimeCanceledRequestsChangeNothing sends creates on a context that is
+// already canceled, as a client that gave up or timed out would, and checks
+// that nothing is stored.
+func TestChimeCanceledRequestsChangeNothing(t *testing.T) {
+	l := newChimeLab(t)
+	app := l.appInstance("app")
+	alice := l.user(app, "alice")
+	m := str(l.meeting("m1", nil)["MeetingId"])
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	send := func(method, path, bearer string, input any) {
+		body, _ := json.Marshal(input)
+		req := httptest.NewRequest(method, path, bytes.NewReader(body)).WithContext(ctx)
+		sign(req, "chime", "us-east-1")
+		if bearer != "" {
+			req.Header.Set("x-amz-chime-bearer", bearer)
+		}
+		if r := l.do(req); r.status/100 == 2 {
+			t.Errorf("%s %s succeeded after cancellation: %s", method, path, r.raw)
+		}
+	}
+	send("POST", "/meetings", "", chimeMeetingInput("canceled", nil))
+	send("POST", "/meetings/"+m+"/attendees", "", map[string]any{"ExternalUserId": "late"})
+	send("POST", "/app-instance-users", "", map[string]any{"AppInstanceArn": app, "AppInstanceUserId": "late", "Name": "Late", "ClientRequestToken": "token-late"})
+	send("POST", "/channels", alice, map[string]any{"AppInstanceArn": app, "Name": "late", "ClientRequestToken": "token-late"})
+	for table, want := range map[string]int{"aws_chime_meetings": 1, "aws_chime_attendees": 0, "aws_chime_app_users": 1, "aws_chime_channels": 0} {
+		if n := chimeCount(t, l.harness, table); n != want {
+			t.Fatalf("%s has %d rows after canceled requests, want %d", table, n, want)
+		}
+	}
+}
