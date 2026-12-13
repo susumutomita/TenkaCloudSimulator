@@ -18,14 +18,14 @@
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "d8c7a9ef75e159c772d81f0645f8c21024dd0f08746a9607a2fc6f4321d69636",
+      "sha256": "93bfd7b1aea4566b4b1c4828ea7a2435c5bd53a2dbd791688a02b855a8eeb99b",
       "disposition": "documentation",
       "reason": "#86: Regenerated service table with the new Connect Bounds.",
       "models": []
     },
     {
       "path": "docs/aws-connect.md",
-      "sha256": "958eba2c43042bbd64a8199e4032b086ba9ff9c2c37dcc33607d776a4e748f74",
+      "sha256": "981d8bba766d54fa60b33578331156f63d321691944ddf90ff3de4e5532c0733",
       "disposition": "documentation",
       "reason": "#86: Documents the Connect flow and task contact behaviour, sources, limits and authorization.",
       "models": []
@@ -39,7 +39,7 @@
     },
     {
       "path": "formal/ConnectTaskContacts.cfg",
-      "sha256": "3e338c2a752063a873a8422d8f1be9623b4ef6d0c581a8dee8033202462c73f1",
+      "sha256": "f10541c80e241669fd83c6c158388c6ecc5b7aeb4ecd43699c1ec00124c9b7b9",
       "disposition": "modeled",
       "reason": "#86: Configuration of the new task contact model.",
       "models": [
@@ -51,7 +51,6 @@
             "PublishedFlowOnly",
             "QueueCapacity",
             "FailedWriteFrame",
-            "ExpiryBound",
             "StopOnlyActive",
             "FlowEndsAtStart"
           ],
@@ -61,7 +60,7 @@
     },
     {
       "path": "formal/ConnectTaskContacts.tla",
-      "sha256": "74a02889d0938c518a9d9eee01a1559b2d3cc8f627b3ec1bcf59bc62b472ed47",
+      "sha256": "281d054d4d37c4fb94684e124348fa1656103da9391e3a30bc937d8220930e67",
       "disposition": "modeled",
       "reason": "#86: New finite model of Amazon Connect task contacts.",
       "models": [
@@ -73,7 +72,6 @@
             "PublishedFlowOnly",
             "QueueCapacity",
             "FailedWriteFrame",
-            "ExpiryBound",
             "StopOnlyActive",
             "FlowEndsAtStart"
           ],
@@ -83,14 +81,14 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "c99a82b306bbfebaf43aec3a717891af2a74dfa12b21bc5770008574bd65e52a",
+      "sha256": "1efee7b2eea006540bb382260ee9771d952e367fc7eb8da5ffb77e15ed332a72",
       "disposition": "formal-infrastructure",
       "reason": "#86: Registers ConnectTaskContacts with properties, limits, scope and mutants.",
       "models": []
     },
     {
       "path": "internal/aws/catalog/connect_contacts.go",
-      "sha256": "bc124b73a93ec776e33ff5ed2f4947e7e94aec6ba97678ba52a14cb40a0ba49e",
+      "sha256": "b19a55fcc931f599004850732cba3688253abbaa6ed4c8c06e6858d45cc40273",
       "disposition": "modeled",
       "reason": "#86: Adds StartTaskContact, DescribeContact, StopContact and the contact attribute operations: authorization before reads, one write transaction per start with queue capacity, active quota, retention purge, expiry on read and client token replay.",
       "models": [
@@ -102,7 +100,6 @@
             "PublishedFlowOnly",
             "QueueCapacity",
             "FailedWriteFrame",
-            "ExpiryBound",
             "StopOnlyActive",
             "FlowEndsAtStart"
           ],
@@ -112,9 +109,9 @@
     },
     {
       "path": "internal/aws/catalog/connect_contacts_test.go",
-      "sha256": "a2ea76be628345d34e03712334038dd1069c9cd00bbc8bebbb60fb30813eb0d0",
+      "sha256": "f31b564291c7c757c28cd528bab591ebf2d6dacfb8e75196bab4fe205e785f24",
       "disposition": "modeled",
-      "reason": "#86: Tests the flow and task contact workflow over HTTP: wire shapes, refusals without writes, IAM allow and deny, expiry, retention, quotas, concurrency, Regions, restart and rows stored by the previous version.",
+      "reason": "#86: Tests the flow and task contact workflow over HTTP: wire shapes, refusals without writes, IAM allow and deny, expiry, retention, quotas, concurrency, Regions, restart, flow ARNs and qualifiers, the alias pattern, storage-fault sweeps and rows stored by the previous version.",
       "models": [
         {
           "id": "ConnectTaskContacts",
@@ -124,7 +121,6 @@
             "PublishedFlowOnly",
             "QueueCapacity",
             "FailedWriteFrame",
-            "ExpiryBound",
             "StopOnlyActive",
             "FlowEndsAtStart"
           ],
@@ -134,7 +130,7 @@
     },
     {
       "path": "internal/aws/catalog/connect_flows.go",
-      "sha256": "60111e4302b3c6e2d2ab7fb4750613f3a1c3b48c6bc1c339f33816ade2f67665",
+      "sha256": "ccebcfe698442bdecaecb5bf1054bb1959fad4b147656bcdbd91f31d51033fd5",
       "disposition": "modeled",
       "reason": "#86: Adds Flow language validation and publication, the bounded action subset the task runner executes, tag key checks and flow rename uniqueness.",
       "models": [
@@ -146,7 +142,6 @@
             "PublishedFlowOnly",
             "QueueCapacity",
             "FailedWriteFrame",
-            "ExpiryBound",
             "StopOnlyActive",
             "FlowEndsAtStart"
           ],
@@ -542,7 +537,6 @@
             "PublishedFlowOnly",
             "QueueCapacity",
             "FailedWriteFrame",
-            "ExpiryBound",
             "StopOnlyActive",
             "FlowEndsAtStart"
           ],
@@ -1393,7 +1387,6 @@
             "PublishedFlowOnly",
             "QueueCapacity",
             "FailedWriteFrame",
-            "ExpiryBound",
             "StopOnlyActive",
             "FlowEndsAtStart"
           ],
@@ -1415,7 +1408,6 @@
             "PublishedFlowOnly",
             "QueueCapacity",
             "FailedWriteFrame",
-            "ExpiryBound",
             "StopOnlyActive",
             "FlowEndsAtStart"
           ],
@@ -1825,7 +1817,6 @@
             "PublishedFlowOnly",
             "QueueCapacity",
             "FailedWriteFrame",
-            "ExpiryBound",
             "StopOnlyActive",
             "FlowEndsAtStart"
           ],
@@ -2811,7 +2802,6 @@
             "PublishedFlowOnly",
             "QueueCapacity",
             "FailedWriteFrame",
-            "ExpiryBound",
             "StopOnlyActive",
             "FlowEndsAtStart"
           ],
@@ -3433,9 +3423,9 @@
     },
     {
       "path": "internal/aws/catalog/services_business.go",
-      "sha256": "d72a83734dae673de728bb218c9ea3c0c2bec15954463e395dbe2ea58e2a7a21",
+      "sha256": "f6bb309983f1265b6c5e0ce7b29c7975d9dc3d157ac3efcb084414f1f4daad3a",
       "disposition": "modeled",
-      "reason": "#86: Binds the flow and contact operations of Amazon Connect, makes new instances ACTIVE, adds TagResource on create and the tag key check, and rewrites the Bounds.",
+      "reason": "#86: Binds the flow and contact operations of Amazon Connect, makes new instances ACTIVE, adds TagResource on create, the tag key and instance alias checks, and rewrites the Bounds.",
       "models": [
         {
           "id": "B2BITransformerJob",
@@ -3477,7 +3467,6 @@
             "PublishedFlowOnly",
             "QueueCapacity",
             "FailedWriteFrame",
-            "ExpiryBound",
             "StopOnlyActive",
             "FlowEndsAtStart"
           ],
@@ -3532,7 +3521,6 @@
             "PublishedFlowOnly",
             "QueueCapacity",
             "FailedWriteFrame",
-            "ExpiryBound",
             "StopOnlyActive",
             "FlowEndsAtStart"
           ],
@@ -3551,7 +3539,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/connect.json",
-      "sha256": "f46fb7c007855a3cad5da4dee54472fe97ce87604c34a192e01d3a52e1c62fa9",
+      "sha256": "223de2a7a1ea96056ff83fe2f9ebfd6c724b4d5d241c82b8e3bd44e66e1dc1b5",
       "disposition": "presentation",
       "reason": "#86: Regenerated API reference for the newly bound Connect operations.",
       "models": []
@@ -4218,7 +4206,6 @@
             "PublishedFlowOnly",
             "QueueCapacity",
             "FailedWriteFrame",
-            "ExpiryBound",
             "StopOnlyActive",
             "FlowEndsAtStart"
           ],
@@ -5365,7 +5352,7 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "071b1e707143e5221fc362a3d0fdd37a5cb9bd06d0eb003c00d83fac258d8233",
+      "sha256": "a0572a07a540b39588af8314c0520d96eb77308a773a3624eb883b4de4210206",
       "disposition": "formal-infrastructure",
       "reason": "#86: Registers the ConnectTaskContacts invariants, mutants and source scope in the gate.",
       "models": []
@@ -5391,7 +5378,6 @@
             "PublishedFlowOnly",
             "QueueCapacity",
             "FailedWriteFrame",
-            "ExpiryBound",
             "StopOnlyActive",
             "FlowEndsAtStart"
           ],
@@ -5413,7 +5399,6 @@
             "PublishedFlowOnly",
             "QueueCapacity",
             "FailedWriteFrame",
-            "ExpiryBound",
             "StopOnlyActive",
             "FlowEndsAtStart"
           ],
@@ -5632,7 +5617,6 @@
             "PublishedFlowOnly",
             "QueueCapacity",
             "FailedWriteFrame",
-            "ExpiryBound",
             "StopOnlyActive",
             "FlowEndsAtStart"
           ],
@@ -6436,7 +6420,6 @@
             "PublishedFlowOnly",
             "QueueCapacity",
             "FailedWriteFrame",
-            "ExpiryBound",
             "StopOnlyActive",
             "FlowEndsAtStart"
           ],
@@ -7335,7 +7318,6 @@
             "PublishedFlowOnly",
             "QueueCapacity",
             "FailedWriteFrame",
-            "ExpiryBound",
             "StopOnlyActive",
             "FlowEndsAtStart"
           ],
@@ -7933,7 +7915,6 @@
             "PublishedFlowOnly",
             "QueueCapacity",
             "FailedWriteFrame",
-            "ExpiryBound",
             "StopOnlyActive",
             "FlowEndsAtStart"
           ],
@@ -7955,7 +7936,6 @@
             "PublishedFlowOnly",
             "QueueCapacity",
             "FailedWriteFrame",
-            "ExpiryBound",
             "StopOnlyActive",
             "FlowEndsAtStart"
           ],
@@ -7977,7 +7957,6 @@
             "PublishedFlowOnly",
             "QueueCapacity",
             "FailedWriteFrame",
-            "ExpiryBound",
             "StopOnlyActive",
             "FlowEndsAtStart"
           ],
