@@ -1404,13 +1404,22 @@ func TestDataExchangeClientDisconnectDuringTransferWritesNothing(t *testing.T) {
 			}
 			before := e.dump()
 			server := httptest.NewServer(e.h.engine)
-			ctx, cancel := context.WithCancel(t.Context())
+			defer server.Close()
+			ctx, cancel := context.WithTimeout(t.Context(), 6*time.Second)
 			defer cancel()
 			client := &http.Client{}
+			wantRequestErr := error(context.Canceled)
 			if c.client == "deadline" {
 				client.Timeout = 300 * time.Millisecond
+				wantRequestErr = context.DeadlineExceeded
 			} else {
-				go func() { <-reached; cancel() }()
+				go func() {
+					select {
+					case <-reached:
+						cancel()
+					case <-ctx.Done():
+					}
+				}()
 			}
 			req, err := http.NewRequestWithContext(ctx, "PATCH", server.URL+"/v1/jobs/"+job, nil)
 			if err != nil {
@@ -1422,8 +1431,15 @@ func TestDataExchangeClientDisconnectDuringTransferWritesNothing(t *testing.T) {
 				resp.Body.Close()
 				t.Fatalf("the client received %d although it left during the transfer", resp.StatusCode)
 			}
-			<-reached
-			server.Close() // waits for the handler to return
+			select {
+			case <-reached:
+			default:
+				t.Fatalf("the client left before the second transfer began: %v", err)
+			}
+			if !errors.Is(err, wantRequestErr) {
+				t.Fatalf("client error: got %v, want %v", err, wantRequestErr)
+			}
+			server.Close() // waits for the handler to return before state assertions
 			if after := e.dump(); after != before {
 				t.Fatalf("a disconnected StartJob changed state:\n%s\n---\n%s", before, after)
 			}
