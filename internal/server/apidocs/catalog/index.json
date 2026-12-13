@@ -1332,7 +1332,7 @@
  {
   "model": "workspaces",
   "official": 91,
-  "operations": 7,
+  "operations": 21,
   "protocol": "json",
   "title": "Amazon WorkSpaces"
  },

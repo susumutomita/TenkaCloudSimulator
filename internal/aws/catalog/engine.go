@@ -99,6 +99,10 @@ type Config struct {
 	// DataPipelineCopy copies one bounded local S3 object under the pipeline
 	// role's permissions inside the caller's transaction.
 	DataPipelineCopy func(context.Context, *sql.Tx, DataPipelineCopyRequest) (DataPipelineCopyResult, error)
+	// WorkSpacesReferences reads the native IAM role workspaces_DefaultRole
+	// and the EC2 subnets of a WorkSpaces directory registration inside the
+	// writing transaction.
+	WorkSpacesReferences WorkSpacesReferences
 }
 
 // binding joins one reviewed specification with its official model.
@@ -311,6 +315,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == "wellarchitected" {
 			if err := e.initWellArchitected(); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == "workspaces" {
+			if err := e.initWorkSpaces(); err != nil {
 				return nil, err
 			}
 		}
@@ -1200,7 +1209,7 @@ func (b *binding) status(code, kind string) int {
 // its denial status from status too, so the two cannot differ.
 func accessDeniedIsBadRequest(model string) bool {
 	switch model {
-	case "service-quotas", "organizations", "lightsail", "license-manager", arcClusterModel, gaModel:
+	case "service-quotas", "organizations", "lightsail", "license-manager", arcClusterModel, gaModel, "workspaces":
 		return true
 	}
 	return false
