@@ -172,10 +172,12 @@ func sarListDependencies(q *request) (map[string]any, error) {
 			return nil, &fault{kind: "token", message: "The NextToken does not belong to this ListApplicationDependencies request."}
 		}
 	}
-	end := min(int(after)+limit, len(dependencies))
+	// Positions stay int64: after is at most len(dependencies) and limit at most 100.
+	total := int64(len(dependencies))
+	end := min(after+int64(limit), total)
 	out := map[string]any{"Dependencies": dependencies[after:end]}
-	if end < len(dependencies) {
-		out["NextToken"] = pageToken(q.op.Name, q.region, scope, int64(end))
+	if end < total {
+		out["NextToken"] = pageToken(q.op.Name, q.region, scope, end)
 	}
 	enc := &encoder{model: q.b.model, protocol: q.b.model.Metadata.Protocol}
 	projected, _ := enc.project(q.official.Output, out, 0)
