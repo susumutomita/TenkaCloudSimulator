@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "base_sha": "842c285ea1636dbb002e9f1f53f8410bd5214eca",
+  "base_sha": "a8ceed8b8cb6fd11d147b6843ee006b1db4d1bd2",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
@@ -11,7 +11,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "8ff05091f63ef888cb8a8aa6dc4942b72b69bf0245492721f2c3a519ba9615e8",
+      "sha256": "3b06f1532f984546d1ddf0f82b668908e21bdbd4d3325eda094fc29fcaa313bd",
       "disposition": "documentation",
       "reason": "#157: Documents the Greengrass V2 component, deployment, core device and connectivity scope, its IAM targets, quotas and limits, and the retired V1 API.",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "c6d9e38e72bc3288ca1e19059e3d11e630cc8e8d1e809396d29c1e9c633c5249",
+      "sha256": "87cb5c34a11ac740dd2cd7a3b165ec9b69c63a25a9eefbbab4937327ae3e490d",
       "disposition": "documentation",
       "reason": "#157: Documents the Greengrass V2 component, deployment, core device and connectivity scope, its IAM targets, quotas and limits, and the retired V1 API.",
       "models": []
@@ -83,7 +83,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "3cb32cae50235b17401e011d9a6adccc9e02f0c7cb69789f2f627a0e18d3fe64",
+      "sha256": "6e2b70326efe4aead3a27d448cd73b8ac9a573d396b8d1f6c8a87b68fcf28bb1",
       "disposition": "formal-infrastructure",
       "reason": "#157: Registers the GreengrassDeployments model, its invariants, mutants and source scope, or runs the new console unit test; no other model or step changes.",
       "models": []
@@ -4096,14 +4096,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "04b0985c285b7201e4801981130839cac5bb3ff5808af94032aef135c145e541",
+      "sha256": "52a89cf614719a2e456f77c0523f51eca0ced7b62131cc734703e03e4eebcd97",
       "disposition": "formal-infrastructure",
       "reason": "#157: Registers the GreengrassDeployments model, its invariants, mutants and source scope, or runs the new console unit test; no other model or step changes.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "e9667fd2f572c5a3e9b04b6d1a45108e18ca32444fb04ba5b44c6168f146cadc",
+      "sha256": "d8ec2d9629d35a998315ac4070e77ee35efe579112d6c478bc3647a9a7cf3295",
       "disposition": "formal-infrastructure",
       "reason": "#157: Registers the GreengrassDeployments model, its invariants, mutants and source scope, or runs the new console unit test; no other model or step changes.",
       "models": []
