@@ -73,7 +73,7 @@ The run ends `SUCCESS` or `ERROR` in one transaction, so `PREPARING`, `TRANSFERR
 
 | Code | Phase | Meaning |
 | --- | --- | --- |
-| `FsS3HeadBucketFailed` (AWS) | Prepare or Transfer | A bucket does not exist, or its location's role is not allowed `s3:ListBucket` on it. |
+| `FsS3HeadBucketFailed` (AWS) | Prepare | A bucket does not exist, or its location's role is not allowed `s3:ListBucket` on it. Both buckets are checked before any object is written, in the run's transaction, so the transfer itself never reports it. |
 | `SrcLocHitAccess` (AWS) | Prepare | The source location's role does not exist or does not trust `datasync.amazonaws.com`, or it is not allowed `s3:GetObject` on a source object. |
 | `SimulatorRoleUnusable` | Prepare | The destination location's role does not exist or does not trust `datasync.amazonaws.com`. |
 | `SimulatorAccessDenied` | Transfer | The destination role is not allowed `s3:PutObject` on a destination object. |

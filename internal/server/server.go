@@ -239,6 +239,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	catalogConfig.SESDomainDNS = aws.LocalSESDomainDNS
 	catalogConfig.KMSKey = aws.LocalKMSKey
 	catalogConfig.ShieldResource = aws.LocalShieldResource
+	catalogConfig.FirewallManagerResources = aws.LocalFirewallManagerResources
 	catalogConfig.ValidatePCS = aws.ValidatePCSReferences
 	catalogConfig.DeliverCURReport = aws.DeliverCURReport
 	catalogConfig.B2BI = aws.LocalB2BIObjects()
@@ -246,12 +247,15 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	catalogConfig.DataPipelineRole = aws.DataPipelineRole
 	catalogConfig.DataPipelineCopy = aws.DataPipelineCopy
 	catalogConfig.GameLiftBuildObject = aws.LocalGameLiftBuildObject
+	catalogConfig.AppFlowTransfer = aws.AppFlowTransfer
 	catalogConfig.CostExplorerMicrosPerByteDay = options.CostExplorerMicrosPerByteDay
 	catalogConfig.SavingsPlans = options.SavingsPlans
 	catalogConfig.LaunchWizard = options.LaunchWizard
 	catalogConfig.ControlCatalog = options.ControlCatalog
 	catalogConfig.HealthEvents = options.HealthEvents
 	catalogConfig.TrustedAdvisor = options.TrustedAdvisor
+	catalogConfig.ComputeOptimizer = options.ComputeOptimizer
+	catalogConfig.Artifact = options.Artifact
 	if options.RDSPrivatePostgresTopology {
 		catalogConfig.ValidateRDSPrivatePostgres = aws.ValidateRDSPrivatePostgresTopology
 	}

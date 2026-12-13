@@ -57054,6 +57054,1707 @@
       ]
     },
     {
+      "id": "EVSEnvironments",
+      "model": "formal/EVSEnvironments.tla",
+      "config": "formal/EVSEnvironments.cfg",
+      "bounds": "Two Regions, three environment IDs, three host names, a quota of 2 standing for the documented 3, two clock steps, independent decisions for the create and tag actions, a validation and a storage outcome, get and host-list reads.",
+      "properties": [
+        "TypeOK",
+        "RegionQuota",
+        "UniqueHostNames",
+        "HostOwnership",
+        "RefusedFrame",
+        "AuthorizedDisclosure",
+        "RegionIsolation",
+        "NeverDeployed"
+      ],
+      "limits": "The finite model checks the Region quota, Region-unique host names, host-name release on delete, refused-write framing, authorization before disclosure, Region isolation and that no environment is reported past CREATING. The tag operations (TagResource, UntagResource, ListTagsForResource), including their check that an ARN names the request's Region and account, the error members, pagination tokens, the input rules other than the create decision, the HTTP wire, SQLite and the console are outside the model, which the Go tests in internal/aws/catalog/evs_test.go, the console unit test and the SDK fixture exercise. It is not a proof of the implementation.",
+      "source_scope": [
+        "internal/aws/catalog/evs.go",
+        "internal/aws/catalog/evs_test.go",
+        "internal/aws/catalog/models/evs.json",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/services.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/semantics.go",
+        "formal/EVSEnvironments.tla",
+        "formal/EVSEnvironments.cfg",
+        "test/e2e/catalog_fixtures/evs.json",
+        "test/e2e/evs_environment.py",
+        "test/e2e/aws_catalog_fixtures.py",
+        "tools/console/src/evs-environments.jsx",
+        "tools/console/src/evs-environments.mjs",
+        "tools/console/test/evs-environments.test.mjs",
+        "tools/console/src/catalog.jsx",
+        "tools/console/src/aws-navigation-coverage.mjs",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "IgnoreExplicitDeny",
+          "edits": [
+            {
+              "old": "ok == allow /\\ (~tagged",
+              "new": "ok == TRUE /\\ (~tagged",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "CreateTagsWithoutTagResource",
+          "edits": [
+            {
+              "old": "(~tagged \\/ tagAllow) /\\ valid",
+              "new": "TRUE /\\ valid",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "CommitInvalidInput",
+          "edits": [
+            {
+              "old": "tagAllow) /\\ valid /\\ durable /\\ fresh",
+              "new": "tagAllow) /\\ TRUE /\\ durable /\\ fresh",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "CommitAfterStorageFailure",
+          "edits": [
+            {
+              "old": "valid /\\ durable /\\ fresh /\\ underQuota /\\ hostFree\n  IN",
+              "new": "valid /\\ TRUE /\\ fresh /\\ underQuota /\\ hostFree\n  IN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "DeleteWithoutPermission",
+          "edits": [
+            {
+              "old": "done == allow /\\ durable",
+              "new": "done == TRUE /\\ durable",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "ExceedRegionQuota",
+          "edits": [
+            {
+              "old": "underQuota == Cardinality(Live(r)) < Quota",
+              "new": "underQuota == Cardinality(Live(r)) <= Quota",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionQuota"
+        },
+        {
+          "id": "ShareHostName",
+          "edits": [
+            {
+              "old": "hostFree == Owner(r, h) = {}",
+              "new": "hostFree == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UniqueHostNames"
+        },
+        {
+          "id": "KeepHostNameOnDelete",
+          "edits": [
+            {
+              "old": "IF done THEN [hostOf EXCEPT ![i] = None] ELSE hostOf",
+              "new": "hostOf",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "HostOwnership"
+        },
+        {
+          "id": "DiscloseBeforeAuthorization",
+          "edits": [
+            {
+              "old": "IF ~allow THEN \"denied\" ELSE IF region[i] # r THEN \"notfound\"",
+              "new": "IF region[i] # r THEN \"notfound\" ELSE IF ~allow THEN \"denied\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AuthorizedDisclosure"
+        },
+        {
+          "id": "ReadAcrossRegions",
+          "edits": [
+            {
+              "old": "ELSE IF region[i] # r THEN \"notfound\"",
+              "new": "ELSE IF region[i] = None THEN \"notfound\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionIsolation"
+        },
+        {
+          "id": "DeployAfterTime",
+          "edits": [
+            {
+              "old": "ELSE IF hosts THEN \"initializing\" ELSE \"CREATING\"",
+              "new": "ELSE IF hosts THEN \"initializing\" ELSE IF clock > 0 THEN \"CREATED\" ELSE \"CREATING\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NeverDeployed"
+        },
+        {
+          "id": "ListHostsAfterTime",
+          "edits": [
+            {
+              "old": "ELSE IF hosts THEN \"initializing\"",
+              "new": "ELSE IF hosts THEN IF clock > 0 THEN \"hosts\" ELSE \"initializing\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NeverDeployed"
+        },
+        {
+          "id": "UnboundedClock",
+          "edits": [
+            {
+              "old": "Tick == /\\ clock < MaxTime /\\ clock' = clock + 1",
+              "new": "Tick == /\\ clock' = clock + 1",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        }
+      ]
+    },
+    {
+      "id": "SocialMessagingLink",
+      "model": "formal/SocialMessagingLink.tla",
+      "config": "formal/SocialMessagingLink.cfg",
+      "bounds": "Three signup tokens, two Regions, three fixture phone numbers, a WABA quota of two and a pending-signup limit of two per Region, allowed or refused signup, finalization and disassociation, and token expiry.",
+      "properties": [
+        "TypeOK",
+        "TokenSingleUse",
+        "NumberLinkedOncePerRegion",
+        "WABAQuota",
+        "PendingBound",
+        "RegionBoundToken",
+        "DeniedChangesNothing"
+      ],
+      "limits": "The finite model checks that a signup token links at most once and only in its own Region, that a fixture number is linked once per Region, that the WABA quota and the pending-signup limit hold, and that a refused finalization or disassociation changes nothing. The quota of 25 and the pending limit of 25 are scaled down to two. It abstracts the HTTP wire, SQLite, tags, event destinations, pagination and the IAM evaluation itself, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code.",
+      "source_scope": [
+        "internal/aws/catalog/socialmessaging.go",
+        "internal/aws/catalog/socialmessaging_test.go",
+        "internal/aws/catalog/models/socialmessaging.json",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/services.go",
+        "internal/aws/catalog/engine.go",
+        "test/e2e/catalog_fixtures/socialmessaging.json",
+        "test/e2e/social_messaging.py"
+      ],
+      "mutants": [
+        {
+          "id": "IgnorePendingLimit",
+          "edits": [
+            {
+              "old": "/\\ ~Linked(r, n) /\\ Pending(r) < PendingLimit IN",
+              "new": "/\\ ~Linked(r, n) /\\ TRUE IN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PendingBound"
+        },
+        {
+          "id": "FinalizeDespiteDenial",
+          "edits": [
+            {
+              "old": "LET ok == allowed /\\ reg[t]=r /\\ ~Linked(r, num[t]) /\\ Count(r) < Quota IN",
+              "new": "LET ok == TRUE /\\ reg[t]=r /\\ ~Linked(r, num[t]) /\\ Count(r) < Quota IN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedChangesNothing"
+        },
+        {
+          "id": "FinalizeInAnyRegion",
+          "edits": [
+            {
+              "old": "LET ok == allowed /\\ reg[t]=r /\\ ~Linked(r, num[t]) /\\ Count(r) < Quota IN",
+              "new": "LET ok == allowed /\\ TRUE /\\ ~Linked(r, num[t]) /\\ Count(r) < Quota IN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionBoundToken"
+        },
+        {
+          "id": "LinkNumberTwice",
+          "edits": [
+            {
+              "old": "LET ok == allowed /\\ reg[t]=r /\\ ~Linked(r, num[t]) /\\ Count(r) < Quota IN",
+              "new": "LET ok == allowed /\\ reg[t]=r /\\ TRUE /\\ Count(r) < Quota IN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NumberLinkedOncePerRegion"
+        },
+        {
+          "id": "IgnoreWABAQuota",
+          "edits": [
+            {
+              "old": "LET ok == allowed /\\ reg[t]=r /\\ ~Linked(r, num[t]) /\\ Count(r) < Quota IN",
+              "new": "LET ok == allowed /\\ reg[t]=r /\\ ~Linked(r, num[t]) /\\ TRUE IN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "WABAQuota"
+        },
+        {
+          "id": "KeepTokenAfterUse",
+          "edits": [
+            {
+              "old": "IF ok THEN /\\ sig'=[sig EXCEPT ![t]=\"used\"]",
+              "new": "IF ok THEN /\\ sig'=[sig EXCEPT ![t]=\"pending\"]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TokenSingleUse"
+        },
+        {
+          "id": "DisassociateDespiteDenial",
+          "edits": [
+            {
+              "old": "LET ok == allowed /\\ linkedIn[t]=r IN",
+              "new": "LET ok == TRUE /\\ linkedIn[t]=r IN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedChangesNothing"
+        }
+      ]
+    },
+    {
+      "id": "ComputeOptimizerEnrollment",
+      "model": "formal/ComputeOptimizerEnrollment.tla",
+      "config": "formal/ComputeOptimizerEnrollment.cfg",
+      "bounds": "Two Regions, an operator file with one instance recommendation in each Region, the statuses Inactive and Active, a clock of at most three ticks, and enrollment updates (valid or invalid, allowed or denied), recommendation reads (allowed or denied) and clock steps.",
+      "properties": [
+        "TypeOK",
+        "RecommendationsNeedOptIn",
+        "ServedFromOwnRegionOnly",
+        "RefusedChangesNothing",
+        "DeniedLearnsNothing",
+        "RegionsAreIsolated",
+        "RepeatKeepsTimestamp",
+        "NeverOptedInHasNoTimestamp"
+      ],
+      "limits": "The finite model checks that recommendations are served only while the Region's stored status is Active and only from the file entries of that Region, that an invalid or denied update changes nothing, that a denied caller receives neither a recommendation nor the enrollment status, that an update of one Region leaves the other Region's status and timestamp unchanged, that repeating the current status keeps the timestamp, and that a Region without a timestamp is Inactive. It abstracts the HTTP wire, SQLite, the validation of the operator file, filters, paging and the Maximum statistic, which native tests and the SDK fixture exercise, and it does not prove the Go implementation.",
+      "source_scope": [
+        "internal/aws/catalog/computeoptimizer.go",
+        "internal/aws/catalog/computeoptimizer_file.go",
+        "internal/aws/catalog/computeoptimizer_test.go",
+        "internal/aws/catalog/models/compute-optimizer.json",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/services.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/openapi.go",
+        "cmd/simulator/main.go",
+        "cmd/simulator/computeoptimizer_flag_test.go",
+        "internal/server/server.go",
+        "internal/server/sakura_provider.go",
+        "test/e2e/catalog_fixtures/compute-optimizer.json",
+        "test/e2e/compute_optimizer.py",
+        "test/e2e/compute_optimizer_workflow.py",
+        "test/e2e/aws_catalog_fixtures.py",
+        "tools/console/src/compute-optimizer.jsx",
+        "tools/console/src/compute-optimizer.mjs",
+        "tools/console/src/catalog.jsx",
+        "tools/console/src/aws-navigation-coverage.mjs",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json",
+        "tools/console/test/compute-optimizer.test.mjs",
+        "formal/ComputeOptimizerEnrollment.tla",
+        "formal/ComputeOptimizerEnrollment.cfg"
+      ],
+      "mutants": [
+        {
+          "id": "ServeWithoutOptIn",
+          "edits": [
+            {
+              "old": "ELSE IF status[r] # \"Active\"\n",
+              "new": "ELSE IF FALSE\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RecommendationsNeedOptIn"
+        },
+        {
+          "id": "ServeWholeFile",
+          "edits": [
+            {
+              "old": "{e \\in File : e.region = r}",
+              "new": "File",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ServedFromOwnRegionOnly"
+        },
+        {
+          "id": "WriteBeforeAuthorization",
+          "edits": [
+            {
+              "old": "IF valid THEN \"denied\" ELSE \"invalid\", {}, \"none\")\n          /\\ UNCHANGED <<status,updated>>",
+              "new": "IF valid THEN \"denied\" ELSE \"invalid\", {}, \"none\")\n          /\\ status' = [status EXCEPT ![r] = s] /\\ updated' = [updated EXCEPT ![r] = 3]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedChangesNothing"
+        },
+        {
+          "id": "OptInCheckBeforeAuthorization",
+          "edits": [
+            {
+              "old": "THEN last' = Seen(\"read\", r, \"denied\", {}, \"none\")",
+              "new": "THEN last' = Seen(\"read\", r, \"denied\", {}, status[r])",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedLearnsNothing"
+        },
+        {
+          "id": "UpdateEveryRegion",
+          "edits": [
+            {
+              "old": "ELSE /\\ status' = [status EXCEPT ![r] = s]",
+              "new": "ELSE /\\ status' = [x \\in Regions |-> s]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionsAreIsolated"
+        },
+        {
+          "id": "StampRepeatedStatus",
+          "edits": [
+            {
+              "old": "THEN /\\ last' = Seen(\"update\", r, \"repeat\", {}, s)\n          /\\ UNCHANGED <<status,updated>>",
+              "new": "THEN /\\ last' = Seen(\"update\", r, \"repeat\", {}, s)\n          /\\ updated' = [updated EXCEPT ![r] = clock] /\\ UNCHANGED status",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RepeatKeepsTimestamp"
+        },
+        {
+          "id": "ActivateWithoutTimestamp",
+          "edits": [
+            {
+              "old": "          /\\ updated' = [updated EXCEPT ![r] = clock]\n          /\\ last' = Seen(\"update\", r, \"changed\", {}, s)",
+              "new": "          /\\ UNCHANGED updated\n          /\\ last' = Seen(\"update\", r, \"changed\", {}, s)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NeverOptedInHasNoTimestamp"
+        }
+      ]
+    },
+    {
+      "id": "FirewallManagerShieldPolicy",
+      "model": "formal/FirewallManagerShieldPolicy.tla",
+      "config": "formal/FirewallManagerShieldPolicy.cfg",
+      "bounds": "One team account, at most two successive local organizations, one default administrator association, one Shield Advanced subscription that can start and lapse, two local resources, one policy in audit or remediation mode with the account in or out of scope, allowed and denied callers, and one compliance read.",
+      "properties": [
+        "TypeOK",
+        "RefusedWriteFrame",
+        "NoInheritedPolicy",
+        "DisassociationClears",
+        "RemediationProtects",
+        "OnlyScopedRemediationProtects",
+        "ComplianceOnRead"
+      ],
+      "limits": "The finite model checks that refused administrator and policy writes change nothing, that an association does not carry policies into a later organization, that disassociation removes the policy and keeps protections, that only an in-scope remediation policy creates protections and then covers every local resource, and that a compliance read reports every resource while the subscription is not in force. It abstracts the HTTP wire, SQLite, Regions, tags, pagination, the Shield Advanced protection quota and the console, which are exercised by native tests and SDK clients. It is not a proof of the Go code.",
+      "source_scope": [
+        "internal/aws/catalog/fms_admin.go",
+        "internal/aws/catalog/fms_policy.go",
+        "internal/aws/catalog/fms_compliance.go",
+        "internal/aws/catalog/fms_test.go",
+        "internal/aws/catalog/fms_boundaries_test.go",
+        "internal/aws/catalog/fms_faults_test.go",
+        "internal/aws/fms_resources.go",
+        "internal/aws/fms_resources_test.go",
+        "internal/server/fms_participant_test.go",
+        "internal/server/server.go",
+        "internal/aws/catalog/services_security2.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/models/fms.json",
+        "internal/aws/catalog/selection.json",
+        "test/e2e/catalog_fixtures/fms.json",
+        "test/e2e/aws_catalog_fixtures.py",
+        "test/e2e/fms_shield_policy.py",
+        "internal/aws/catalog/services_security2_test.go"
+      ],
+      "mutants": [
+        {
+          "id": "AssociateDespiteDeny",
+          "edits": [
+            {
+              "old": "fresh == allow /\\ org # 0 /\\ admin # org",
+              "new": "fresh == TRUE /\\ org # 0 /\\ admin # org",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedWriteFrame"
+        },
+        {
+          "id": "AssociateWithoutOrganization",
+          "edits": [
+            {
+              "old": "fresh == allow /\\ org # 0 /\\ admin # org",
+              "new": "fresh == allow /\\ TRUE /\\ admin # org",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedWriteFrame"
+        },
+        {
+          "id": "KeepPoliciesOfDeletedOrganization",
+          "edits": [
+            {
+              "old": "policy'=IF fresh THEN NoPolicy ELSE policy",
+              "new": "policy'=policy",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoInheritedPolicy"
+        },
+        {
+          "id": "DisassociateDespiteDeny",
+          "edits": [
+            {
+              "old": "gone == allow /\\ InForce",
+              "new": "gone == TRUE /\\ InForce",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedWriteFrame"
+        },
+        {
+          "id": "DisassociateKeepsPolicies",
+          "edits": [
+            {
+              "old": "policy'=IF gone THEN [mode |-> \"none\", scope |-> FALSE, org |-> 0] ELSE policy",
+              "new": "policy'=policy",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DisassociationClears"
+        },
+        {
+          "id": "PutDespiteDeny",
+          "edits": [
+            {
+              "old": "ok == allow /\\ InForce /\\ sub",
+              "new": "ok == TRUE /\\ InForce /\\ sub",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedWriteFrame"
+        },
+        {
+          "id": "PutWithoutAdministrator",
+          "edits": [
+            {
+              "old": "ok == allow /\\ InForce /\\ sub",
+              "new": "ok == allow /\\ TRUE /\\ sub",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedWriteFrame"
+        },
+        {
+          "id": "PutWithoutSubscription",
+          "edits": [
+            {
+              "old": "ok == allow /\\ InForce /\\ sub",
+              "new": "ok == allow /\\ InForce /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedWriteFrame"
+        },
+        {
+          "id": "SkipRemediation",
+          "edits": [
+            {
+              "old": "protected'=IF apply THEN protected \\cup resources ELSE protected",
+              "new": "protected'=protected",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RemediationProtects"
+        },
+        {
+          "id": "ProtectTargetOutsideTheStore",
+          "edits": [
+            {
+              "old": "protected'=IF apply THEN protected \\cup resources ELSE protected",
+              "new": "protected'=IF apply THEN protected \\cup resources \\cup {\"z\"} ELSE protected",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        },
+        {
+          "id": "RemediateOutOfScope",
+          "edits": [
+            {
+              "old": "apply == ok /\\ mode=\"remediate\" /\\ scope",
+              "new": "apply == ok /\\ mode=\"remediate\" /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OnlyScopedRemediationProtects"
+        },
+        {
+          "id": "AuditCreatesProtections",
+          "edits": [
+            {
+              "old": "apply == ok /\\ mode=\"remediate\" /\\ scope",
+              "new": "apply == ok /\\ TRUE /\\ scope",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OnlyScopedRemediationProtects"
+        },
+        {
+          "id": "DeleteDespiteDeny",
+          "edits": [
+            {
+              "old": "removed == allow /\\ InForce",
+              "new": "removed == TRUE /\\ InForce",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedWriteFrame"
+        },
+        {
+          "id": "ReportIgnoringLapsedSubscription",
+          "edits": [
+            {
+              "old": "shown'=(IF sub THEN resources \\ protected ELSE resources)",
+              "new": "shown'=(resources \\ protected)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ComplianceOnRead"
+        }
+      ]
+    },
+    {
+      "id": "AppFlowRuns",
+      "model": "formal/AppFlowRuns.tla",
+      "config": "formal/AppFlowRuns.cfg",
+      "bounds": "Two Regions with one flow name each, a flow that is or is not runnable, two client tokens or none, three run identifiers, a history of the two newest runs, and each StartFlow outcome: run, replay of a stored token, or refusal (not runnable, bucket missing, over the object or byte limit).",
+      "properties": [
+        "TypeOK",
+        "RecordsBelongToLiveFlows",
+        "RecordsInOwnRegion",
+        "ReplayCreatesNoRun",
+        "RefusedRecordsNothing",
+        "HistoryBounded",
+        "NewestKept",
+        "WritesAreRecorded",
+        "TokensPointToRecords"
+      ],
+      "limits": "The finite model checks, over bounded Regions, flows, client tokens, run identifiers and a two-run history, that a run record exists only for a live flow in its own Region, that a replayed token and a refused run record and copy nothing, that the newest runs are kept within the bound, that a copied object comes from a recorded run, and that stored tokens name kept runs. It abstracts IAM, the HTTP wire, SQLite, object contents and the S3 transfer itself, which native tests and SDK clients exercise, and it is not a proof of the Go code. RecordsInOwnRegion and WritesAreRecorded hold because a run is one atomic step that records in the flow's own Region; they pin that design decision, and a mutant breaks each, but they do not observe the Go transaction. Client-token expiry after 8 hours and the object and byte limits are not modeled as time or sizes.",
+      "source_scope": [
+        "internal/aws/catalog/appflow.go",
+        "internal/aws/catalog/appflow_transfer_test.go",
+        "internal/aws/catalog/services_analytics2.go",
+        "internal/aws/catalog/services_analytics2_test.go",
+        "internal/aws/catalog/appflow_trigger_contract_test.go",
+        "internal/aws/appflow_transfer.go",
+        "internal/aws/appflow_transfer_test.go",
+        "test/e2e/appflow_transfer.py",
+        "test/e2e/catalog_fixtures/appflow.json"
+      ],
+      "mutants": [
+        {
+          "id": "KeepRecordsOnDelete",
+          "edits": [
+            {
+              "old": "/\\ records'=[records EXCEPT ![k] = <<>>] /\\ tokens'",
+              "new": "/\\ records'=records /\\ tokens'",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RecordsBelongToLiveFlows"
+        },
+        {
+          "id": "RecordInPeerRegion",
+          "edits": [
+            {
+              "old": "runRegion'=[runRegion EXCEPT ![n]=k[1]]",
+              "new": "runRegion'=[runRegion EXCEPT ![n]=IF k[1]=\"e\" THEN \"t\" ELSE \"e\"]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RecordsInOwnRegion"
+        },
+        {
+          "id": "ReplayRunsAgain",
+          "edits": [
+            {
+              "old": "/\\ replay /\\ outcome'=\"replayed\"\n           /\\ UNCHANGED <<live,runnable,records,tokens,written,recorded,runRegion,next,lastKey,lastId>>",
+              "new": "/\\ replay /\\ outcome'=\"replayed\"\n           /\\ recorded'=recorded \\cup {next} /\\ next'=next+1\n           /\\ UNCHANGED <<live,runnable,records,tokens,written,runRegion,lastKey,lastId>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReplayCreatesNoRun"
+        },
+        {
+          "id": "RecordOnRefusal",
+          "edits": [
+            {
+              "old": "/\\ ~replay /\\ ~admit /\\ outcome'=\"refused\"\n           /\\ UNCHANGED <<live,runnable,records,tokens,written,recorded,runRegion,next,lastKey,lastId>>",
+              "new": "/\\ ~replay /\\ ~admit /\\ outcome'=\"refused\"\n           /\\ recorded'=recorded \\cup {next} /\\ next'=next+1\n           /\\ UNCHANGED <<live,runnable,records,tokens,written,runRegion,lastKey,lastId>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedRecordsNothing"
+        },
+        {
+          "id": "SkipPruning",
+          "edits": [
+            {
+              "old": "Prune(s) == IF Len(s) > K THEN SubSeq(s, Len(s)-K+1, Len(s)) ELSE s",
+              "new": "Prune(s) == s",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "HistoryBounded"
+        },
+        {
+          "id": "PruneNewest",
+          "edits": [
+            {
+              "old": "SubSeq(s, Len(s)-K+1, Len(s))",
+              "new": "SubSeq(s, 1, K)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NewestKept"
+        },
+        {
+          "id": "CopyWithoutRecord",
+          "edits": [
+            {
+              "old": "written'=written \\cup {n} /\\ recorded'=recorded \\cup {n}",
+              "new": "written'=written \\cup {n} /\\ recorded'=recorded",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "WritesAreRecorded"
+        },
+        {
+          "id": "KeepTokenOfPrunedRun",
+          "edits": [
+            {
+              "old": "tokens'=[tokens EXCEPT ![k]=Keep(newTok, newRec)]",
+              "new": "tokens'=[tokens EXCEPT ![k]=newTok]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TokensPointToRecords"
+        }
+      ]
+    },
+    {
+      "id": "ArtifactDocumentCatalog",
+      "model": "formal/ArtifactDocumentCatalog.tla",
+      "config": "formal/ArtifactDocumentCatalog.cfg",
+      "bounds": "One operator file of three records, a second file content, pages of one or two records, one outstanding page token, restarts with the same or the other file, and one metadata read at no, the held or another version, with an allow, an explicit deny or an implicit deny as the policy decision on the ARN of the held version and, independently, on the ARN the request alone determines (the requested version, or * when none was requested).",
+      "properties": [
+        "TypeOK",
+        "NoRepeat",
+        "NoSkip",
+        "TokenBound",
+        "DeniedLearnsNothing",
+        "DetailNeedsAllow",
+        "HeldVersionOnly"
+      ],
+      "limits": "The finite model checks that pages return no record twice and, once a list ends, every record once; that a page token continues only for the file content it was issued for; that under the same pair of policy decisions a caller who does not get the metadata is answered alike for a held report and for one that is not held; that metadata is returned only when the ARN of the held version is allowed; and that it is returned only for the held version. The two decisions are inputs: the model does not evaluate policy statements or resource patterns against ARNs, so it cannot show which statement matches which ARN; the native test with pattern policies does that. It abstracts the HTTP wire, the file validation, the customer agreement list (which shares the paging code), the account setting and the console, which native tests, the SDK fixture and the console unit test exercise, and it does not prove the Go implementation.",
+      "source_scope": [
+        "internal/aws/catalog/artifact_documents.go",
+        "internal/aws/catalog/artifact_documents_test.go",
+        "internal/aws/catalog/services_ops2.go",
+        "internal/aws/catalog/services_ops2_test.go",
+        "internal/aws/catalog/models/artifact.json",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/engine.go",
+        "cmd/simulator/main.go",
+        "cmd/simulator/artifact_flag_test.go",
+        "internal/server/server.go",
+        "internal/server/sakura_provider.go",
+        "test/e2e/catalog_fixtures/artifact.json",
+        "test/e2e/artifact_documents.py",
+        "test/e2e/aws_catalog_fixtures.py",
+        "tools/console/src/artifact-documents.jsx",
+        "tools/console/src/artifact-documents.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json",
+        "tools/console/test/artifact-documents.test.mjs"
+      ],
+      "mutants": [
+        {
+          "id": "RepeatLastRecordOfPage",
+          "edits": [
+            {
+              "old": "LET start == tokAfter\n",
+              "new": "LET start == tokAfter - 1\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoRepeat"
+        },
+        {
+          "id": "SkipFirstRecordOfNextPage",
+          "edits": [
+            {
+              "old": "LET start == tokAfter\n",
+              "new": "LET start == tokAfter + 1\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoSkip"
+        },
+        {
+          "id": "EndListBeforeLastRecord",
+          "edits": [
+            {
+              "old": "more == end < N\n",
+              "new": "more == end < N - 1\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoSkip"
+        },
+        {
+          "id": "AcceptTokenOfAnotherFile",
+          "edits": [
+            {
+              "old": "/\\ tokFile # \"none\" /\\ tokFile = file /\\ tokAfter >= 1",
+              "new": "/\\ tokFile # \"none\" /\\ tokAfter >= 1",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TokenBound"
+        },
+        {
+          "id": "LeaveTokenPositionPastTheFile",
+          "edits": [
+            {
+              "old": "/\\ tokAfter'=IF more THEN end ELSE 0",
+              "new": "/\\ tokAfter'=IF more THEN end ELSE N + 1",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        },
+        {
+          "id": "AnswerDeniedOnlyWhenHeld",
+          "edits": [
+            {
+              "old": "THEN (IF dh=\"allow\" THEN \"detail\" ELSE IF dr=\"allow\" THEN \"notfound\" ELSE \"denied\")",
+              "new": "THEN (IF dh=\"allow\" THEN \"detail\" ELSE \"denied\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedLearnsNothing"
+        },
+        {
+          "id": "ReportMissingBeforeAuthorization",
+          "edits": [
+            {
+              "old": "/\\ missAns'=IF dr=\"allow\" THEN \"notfound\" ELSE \"denied\"",
+              "new": "/\\ missAns'=\"notfound\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedLearnsNothing"
+        },
+        {
+          "id": "IgnoreExplicitDeny",
+          "edits": [
+            {
+              "old": "THEN (IF dh=\"allow\" THEN \"detail\"",
+              "new": "THEN (IF dh # \"implicit\" THEN \"detail\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DetailNeedsAllow"
+        },
+        {
+          "id": "AcceptImplicitDeny",
+          "edits": [
+            {
+              "old": "THEN (IF dh=\"allow\" THEN \"detail\"",
+              "new": "THEN (IF dh # \"deny\" THEN \"detail\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DetailNeedsAllow"
+        },
+        {
+          "id": "GrantOnWildcardAllowAlone",
+          "edits": [
+            {
+              "old": "THEN (IF dh=\"allow\" THEN \"detail\"",
+              "new": "THEN (IF dh=\"allow\" \\/ dr=\"allow\" THEN \"detail\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DetailNeedsAllow"
+        },
+        {
+          "id": "ReturnAnotherVersion",
+          "edits": [
+            {
+              "old": "ELSE IF v \\in {\"held\"} THEN \"detail\"",
+              "new": "ELSE IF v \\in {\"held\",\"other\"} THEN \"detail\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "HeldVersionOnly"
+        }
+      ]
+    },
+    {
+      "id": "DetectiveMembership",
+      "model": "formal/DetectiveMembership.tla",
+      "config": "formal/DetectiveMembership.cfg",
+      "bounds": "Two Regions, the administrator account and two other accounts, a growing local account ledger, a member quota of one, and create, invite, remove and delete requests signed for either Region, each with an independent authorization and storage outcome.",
+      "properties": [
+        "TypeOK",
+        "MembersNeedGraph",
+        "QuotaHeld",
+        "InvitedIsInLedger",
+        "AdministratorIsNoMember",
+        "DeniedFrame",
+        "StorageFailureFrame",
+        "RegionFrame",
+        "RepeatedCreateFrame",
+        "KeptMember"
+      ],
+      "limits": "The finite model checks that members exist only under a behavior graph, the member quota, verification against the ledger at invitation time, exclusion of the administrator account, that a denied request, a request whose storage fails and a request signed for another Region change nothing, and that a repeated CreateGraph or invitation keeps stored members. It abstracts the HTTP wire, SQLite, pagination, tags and the console, which are exercised by native tests and SDK clients, and it uses a quota of one in place of 1,200. It is not a proof of the Go code.",
+      "source_scope": [
+        "internal/aws/catalog/detective_members.go",
+        "internal/aws/catalog/detective_members_test.go",
+        "internal/aws/catalog/services_security.go",
+        "internal/aws/catalog/services_security_test.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/detective.json",
+        "test/e2e/catalog_fixtures/detective.json",
+        "test/e2e/detective_members.py",
+        "formal/DetectiveMembership.tla",
+        "formal/DetectiveMembership.cfg"
+      ],
+      "mutants": [
+        {
+          "id": "KeepMembersOfDeletedGraph",
+          "edits": [
+            {
+              "old": "member'=IF deleteOk THEN [member EXCEPT ![t]=Empty] ELSE member",
+              "new": "member'=member",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "MembersNeedGraph"
+        },
+        {
+          "id": "DropMemberQuota",
+          "edits": [
+            {
+              "old": "fits == Count(member[t])+Cardinality(new) <= Quota",
+              "new": "fits == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "QuotaHeld"
+        },
+        {
+          "id": "InviteUnverifiedAccount",
+          "edits": [
+            {
+              "old": "ELSE \"FAILED\"",
+              "new": "ELSE \"INVITED\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "InvitedIsInLedger"
+        },
+        {
+          "id": "InviteAdministrator",
+          "edits": [
+            {
+              "old": "a # Admin /\\ member[t][a]=\"none\"",
+              "new": "member[t][a]=\"none\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AdministratorIsNoMember"
+        },
+        {
+          "id": "CreateWithoutPermission",
+          "edits": [
+            {
+              "old": "createOk == allow /\\ durable",
+              "new": "createOk == durable",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedFrame"
+        },
+        {
+          "id": "CreateAfterStorageFailure",
+          "edits": [
+            {
+              "old": "createOk == allow /\\ durable",
+              "new": "createOk == allow",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StorageFailureFrame"
+        },
+        {
+          "id": "InviteWithoutPermission",
+          "edits": [
+            {
+              "old": "inviteOk == allow /\\ durable",
+              "new": "inviteOk == durable",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedFrame"
+        },
+        {
+          "id": "InviteAfterStorageFailure",
+          "edits": [
+            {
+              "old": "inviteOk == allow /\\ durable",
+              "new": "inviteOk == allow",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StorageFailureFrame"
+        },
+        {
+          "id": "RemoveWithoutPermission",
+          "edits": [
+            {
+              "old": "removeOk == allow /\\ durable",
+              "new": "removeOk == durable",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedFrame"
+        },
+        {
+          "id": "RemoveAfterStorageFailure",
+          "edits": [
+            {
+              "old": "removeOk == allow /\\ durable",
+              "new": "removeOk == allow",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StorageFailureFrame"
+        },
+        {
+          "id": "DeleteWithoutPermission",
+          "edits": [
+            {
+              "old": "deleteOk == allow /\\ durable",
+              "new": "deleteOk == durable",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedFrame"
+        },
+        {
+          "id": "DeleteAfterStorageFailure",
+          "edits": [
+            {
+              "old": "deleteOk == allow /\\ durable",
+              "new": "deleteOk == allow",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StorageFailureFrame"
+        },
+        {
+          "id": "DeleteThroughOtherRegion",
+          "edits": [
+            {
+              "old": "deleteOk == allow /\\ durable /\\ r=t",
+              "new": "deleteOk == allow /\\ durable",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionFrame"
+        },
+        {
+          "id": "InviteThroughOtherRegion",
+          "edits": [
+            {
+              "old": "inviteOk == allow /\\ durable /\\ r=t",
+              "new": "inviteOk == allow /\\ durable",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionFrame"
+        },
+        {
+          "id": "RepeatedCreateClearsMembers",
+          "edits": [
+            {
+              "old": "     /\\ member'=member\n",
+              "new": "     /\\ member'=IF createOk THEN [member EXCEPT ![r]=Empty] ELSE member\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RepeatedCreateFrame"
+        },
+        {
+          "id": "ReverifyStoredMember",
+          "edits": [
+            {
+              "old": "IF a \\in new THEN verdict(a) ELSE member[t][a]",
+              "new": "IF a \\in S /\\ a # Admin THEN verdict(a) ELSE member[t][a]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "KeptMember"
+        },
+        {
+          "id": "StoreUnknownStatus",
+          "edits": [
+            {
+              "old": "IF a \\in ledger THEN \"INVITED\"",
+              "new": "IF a \\in ledger THEN \"ENABLED\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        }
+      ]
+    },
+    {
+      "id": "ResilienceHubAppVersions",
+      "model": "formal/ResilienceHubAppVersions.tla",
+      "config": "formal/ResilienceHubAppVersions.cfg",
+      "bounds": "One application in one Region that can be created, deleted and created again, two templates, a limit of two published versions, and the actions store draft and publish, each with an independent authorization outcome and, for a draft, a validation outcome.",
+      "properties": [
+        "TypeOK",
+        "PublishedFromDraft",
+        "PublishedBound",
+        "RefusedWriteFrame",
+        "DraftLeavesPublished",
+        "PublishCopiesDraft",
+        "NoVersionsWithoutApp"
+      ],
+      "limits": "The finite model checks that a refused write changes nothing, that a publish copies the draft and keeps it, that storing a draft leaves published versions alone, that nothing is published without a draft or beyond the limit and that a deleted application keeps no draft or version. It abstracts template parsing and quotas, version names, the byte budget, HTTP, SQLite, pagination and time filters, Region isolation, concurrency and the console, which native tests, the SDK fixture and script and the panel unit test exercise. It is bounded model checking, not a proof of the implementation.",
+      "source_scope": [
+        "internal/aws/catalog/resiliencehub_versions.go",
+        "internal/aws/catalog/resiliencehub_versions_test.go",
+        "internal/aws/catalog/services_ops.go",
+        "internal/aws/catalog/services_ops_test.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/resiliencehub.json",
+        "internal/server/apidocs/catalog/resiliencehub.json",
+        "internal/server/apidocs/catalog/index.json",
+        "test/e2e/catalog_fixtures/resiliencehub.json",
+        "test/e2e/resiliencehub_versions.py",
+        "tools/console/src/resiliencehub-versions.jsx",
+        "tools/console/src/resiliencehub-versions.mjs",
+        "tools/console/src/catalog.jsx",
+        "tools/console/test/resiliencehub-versions.test.mjs",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "PublishWithoutDraft",
+          "edits": [
+            {
+              "old": "LET ok == app=\"live\" /\\ allowed /\\ draft # None /\\ Len(published) < MaxPublished",
+              "new": "LET ok == app=\"live\" /\\ allowed /\\ Len(published) < MaxPublished",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PublishedFromDraft"
+        },
+        {
+          "id": "PublishBeyondLimit",
+          "edits": [
+            {
+              "old": "LET ok == app=\"live\" /\\ allowed /\\ draft # None /\\ Len(published) < MaxPublished",
+              "new": "LET ok == app=\"live\" /\\ allowed /\\ draft # None",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PublishedBound"
+        },
+        {
+          "id": "StoreDeniedDraft",
+          "edits": [
+            {
+              "old": "LET ok == app=\"live\" /\\ allowed /\\ valid",
+              "new": "LET ok == app=\"live\" /\\ valid",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedWriteFrame"
+        },
+        {
+          "id": "StoreInvalidDraft",
+          "edits": [
+            {
+              "old": "LET ok == app=\"live\" /\\ allowed /\\ valid",
+              "new": "LET ok == app=\"live\" /\\ allowed",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedWriteFrame"
+        },
+        {
+          "id": "PublishWhenDenied",
+          "edits": [
+            {
+              "old": "LET ok == app=\"live\" /\\ allowed /\\ draft # None /\\ Len(published) < MaxPublished",
+              "new": "LET ok == app=\"live\" /\\ draft # None /\\ Len(published) < MaxPublished",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedWriteFrame"
+        },
+        {
+          "id": "DraftRewritesRelease",
+          "edits": [
+            {
+              "old": "/\\ published'=published",
+              "new": "/\\ published'=IF ok /\\ Len(published) > 0 THEN [published EXCEPT ![Len(published)]=t] ELSE published",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DraftLeavesPublished"
+        },
+        {
+          "id": "PublishClearsDraft",
+          "edits": [
+            {
+              "old": "/\\ draft'=draft",
+              "new": "/\\ draft'=IF ok THEN None ELSE draft",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PublishCopiesDraft"
+        },
+        {
+          "id": "PublishReplacesRelease",
+          "edits": [
+            {
+              "old": "published'=IF ok THEN Append(published,draft) ELSE published",
+              "new": "published'=IF ok THEN <<draft>> ELSE published",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PublishCopiesDraft"
+        },
+        {
+          "id": "DeleteKeepsVersions",
+          "edits": [
+            {
+              "old": "/\\ draft'=None /\\ published' = << >>\n          /\\ priorDraft'=None",
+              "new": "/\\ draft'=None /\\ published'=published\n          /\\ priorDraft'=None",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoVersionsWithoutApp"
+        },
+        {
+          "id": "DeleteKeepsDraft",
+          "edits": [
+            {
+              "old": "/\\ draft'=None /\\ published' = << >>\n          /\\ priorDraft'=None",
+              "new": "/\\ draft'=draft /\\ published' = << >>\n          /\\ priorDraft'=None",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoVersionsWithoutApp"
+        },
+        {
+          "id": "StoreDraftWithoutApp",
+          "edits": [
+            {
+              "old": "LET ok == app=\"live\" /\\ allowed /\\ valid",
+              "new": "LET ok == allowed /\\ valid",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedWriteFrame"
+        },
+        {
+          "id": "StoreUnknownTemplate",
+          "edits": [
+            {
+              "old": "draft'=IF ok THEN t ELSE draft",
+              "new": "draft'=IF ok THEN t + 2 ELSE draft",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        }
+      ]
+    },
+    {
+      "id": "AutoScalingCapacity",
+      "model": "formal/AutoScalingCapacity.tla",
+      "config": "formal/AutoScalingCapacity.cfg",
+      "bounds": "One launch configuration and one Auto Scaling group in one Region, sizes 0 to 2, a clock of four ticks, a default cooldown of two ticks and a policy cooldown of one, create and delete of both resources, SetDesiredCapacity, execution of a simple scaling policy with adjustments of -2 to 2 with and without its own cooldown, and an update of the limits, each with every authorization outcome and with HonorCooldown on and off.",
+      "properties": [
+        "TypeOK",
+        "DesiredWithinLimits",
+        "ReferenceHeld",
+        "RefusedFrame",
+        "HonoredCooldown",
+        "CooldownFollowsChange",
+        "SameCapacityFrame"
+      ],
+      "limits": "The finite model checks that the desired capacity of a group stays inside its minimum and maximum size through manual changes, policy executions and changes of the limits, that a group always references an existing launch configuration, that a refused or denied request changes nothing, that a request that honors the cooldown is never applied while the cooldown runs, that a change of the desired capacity starts a cooldown of the policy's own length or else the default length at the time of the change, and that a request for the capacity the group already has changes nothing. Each property is stated over variables the actions set, and each mutant edits an action. It abstracts the Query wire, SQLite, Regions, step adjustments, percentage rounding, tags, quotas, pagination and the console, which native tests and SDK clients exercise; it does not prove the implementation.",
+      "source_scope": [
+        "internal/aws/catalog/autoscaling_groups.go",
+        "internal/aws/catalog/autoscaling_groups_test.go",
+        "internal/aws/catalog/autoscaling_policies.go",
+        "internal/aws/catalog/autoscaling_policies_test.go",
+        "internal/aws/catalog/services_compute2.go",
+        "internal/aws/catalog/services_compute2_test.go",
+        "internal/aws/catalog/openapi.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/autoscaling.json",
+        "test/e2e/catalog_fixtures/autoscaling.json",
+        "test/e2e/autoscaling_groups.py",
+        "tools/console/src/autoscaling-groups.jsx",
+        "tools/console/src/autoscaling-groups.mjs",
+        "tools/console/test/autoscaling-groups.test.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "AcceptCapacityOutsideLimits",
+          "edits": [
+            {
+              "old": "IF permit /\\ min <= n /\\ n <= max /\\ ~(honor /\\ Cooling)",
+              "new": "IF permit /\\ ~(honor /\\ Cooling) /\\ n = n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DesiredWithinLimits"
+        },
+        {
+          "id": "PolicyIgnoresLimits",
+          "edits": [
+            {
+              "old": "Apply(Clamp(desired+adjustment,min,max),",
+              "new": "Apply(desired+adjustment,",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DesiredWithinLimits"
+        },
+        {
+          "id": "KeepCapacityOutsideNewLimits",
+          "edits": [
+            {
+              "old": "/\\ desired'=Clamp(desired,lo,hi)",
+              "new": "/\\ desired'=desired",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DesiredWithinLimits"
+        },
+        {
+          "id": "DeleteReferencedLaunchConfiguration",
+          "edits": [
+            {
+              "old": "IF permit /\\ ~group",
+              "new": "IF permit",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReferenceHeld"
+        },
+        {
+          "id": "CreateGroupWithoutLaunchConfiguration",
+          "edits": [
+            {
+              "old": "IF permit /\\ lc /\\ lo <= n",
+              "new": "IF permit /\\ lo <= n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReferenceHeld"
+        },
+        {
+          "id": "StartCooldownOnRefusal",
+          "edits": [
+            {
+              "old": "/\\ UNCHANGED <<clock,lc,group,min,max,desired,until,honored,wasCooling,kind,at>>\n\n\\* A change",
+              "new": "/\\ until'=clock+DefaultCooldown /\\ UNCHANGED <<clock,lc,group,min,max,desired,honored,wasCooling,kind,at>>\n\n\\* A change",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "ManualChangeIgnoresHonoredCooldown",
+          "edits": [
+            {
+              "old": "/\\ n <= max /\\ ~(honor /\\ Cooling)",
+              "new": "/\\ n <= max",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "HonoredCooldown"
+        },
+        {
+          "id": "PolicyIgnoresHonoredCooldown",
+          "edits": [
+            {
+              "old": "IF permit /\\ ~(honor /\\ Cooling)\n        THEN Apply(Clamp",
+              "new": "IF permit\n        THEN Apply(Clamp",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "HonoredCooldown"
+        },
+        {
+          "id": "PolicyCooldownIgnored",
+          "edits": [
+            {
+              "old": "THEN /\\ desired'=n /\\ until'=clock+Length(k)",
+              "new": "THEN /\\ desired'=n /\\ until'=clock+DefaultCooldown",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CooldownFollowsChange"
+        },
+        {
+          "id": "NoCooldownAfterChange",
+          "edits": [
+            {
+              "old": "THEN /\\ desired'=n /\\ until'=clock+Length(k)",
+              "new": "THEN /\\ desired'=n /\\ until'=until",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CooldownFollowsChange"
+        },
+        {
+          "id": "NoCooldownAfterLimitChange",
+          "edits": [
+            {
+              "old": "THEN until'=clock+Length(\"update\") /\\ last'=\"applied\"",
+              "new": "THEN until'=until /\\ last'=\"applied\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CooldownFollowsChange"
+        },
+        {
+          "id": "CooldownOnUnchangedCapacity",
+          "edits": [
+            {
+              "old": "ELSE /\\ last'=\"same\" /\\ UNCHANGED <<desired,until>>",
+              "new": "ELSE /\\ last'=\"same\" /\\ until'=clock+DefaultCooldown /\\ UNCHANGED desired",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SameCapacityFrame"
+        }
+      ]
+    },
+    {
+      "id": "PaymentCryptographyKeys",
+      "model": "formal/PaymentCryptographyKeys.tla",
+      "config": "formal/PaymentCryptographyKeys.cfg",
+      "bounds": "One key, one alias, a clock of four steps, deletion waiting periods of one or two steps, and the operations create, stop, start, schedule deletion, restore, erase, associate, dissociate and a cryptographic request by key or by alias.",
+      "properties": [
+        "TypeOK",
+        "UseNeedsEnabledLiveKey",
+        "AliasUseNeedsAssociation",
+        "PendingKeyIsDisabled",
+        "DeletionIsFinal",
+        "MaterialErasedOnlyAfterDeletion"
+      ],
+      "limits": "The finite model checks the key state derived from the deletion deadline and the clock, the rule that only an enabled key that is not scheduled for deletion performs a cryptographic request, alias resolution, the finality of a completed deletion and the erasure of material. It abstracts the HTTP wire, IAM, SQLite, tags, quotas, Regions and the cryptographic algorithms, which are exercised by native tests, known-answer tests and SDK clients; it is not a proof of the Go code.",
+      "source_scope": [
+        "internal/aws/catalog/paymentcrypto_algorithms.go",
+        "internal/aws/catalog/paymentcrypto_aliases.go",
+        "internal/aws/catalog/paymentcrypto_data.go",
+        "internal/aws/catalog/paymentcrypto_keys.go",
+        "internal/aws/catalog/paymentcrypto_spec.go",
+        "internal/aws/catalog/paymentcrypto_algorithms_test.go",
+        "internal/aws/catalog/paymentcrypto_data_test.go",
+        "internal/aws/catalog/paymentcrypto_test.go",
+        "internal/aws/catalog/services_security2_test.go",
+        "internal/aws/catalog/models/payment-cryptography.json",
+        "internal/aws/catalog/models/payment-cryptography-data.json",
+        "test/e2e/catalog_fixtures/payment-cryptography.json",
+        "test/e2e/catalog_fixtures/payment-cryptography-data.json",
+        "test/e2e/payment_cryptography_keys.py",
+        "formal/PaymentCryptographyKeys.tla",
+        "formal/PaymentCryptographyKeys.cfg"
+      ],
+      "mutants": [
+        {
+          "id": "UseDisabledKey",
+          "edits": [
+            {
+              "old": "usable == State=\"complete\" /\\ enabled",
+              "new": "usable == State=\"complete\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UseNeedsEnabledLiveKey"
+        },
+        {
+          "id": "UseThroughUnassignedAlias",
+          "edits": [
+            {
+              "old": "named == ~byAlias \\/ alias=\"key\"",
+              "new": "named == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AliasUseNeedsAssociation"
+        },
+        {
+          "id": "DeleteLeavesKeyEnabled",
+          "edits": [
+            {
+              "old": "/\\ State=\"complete\" /\\ enabled'=FALSE /\\ deadline'=clock+wait",
+              "new": "/\\ State=\"complete\" /\\ enabled'=enabled /\\ deadline'=clock+wait",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PendingKeyIsDisabled"
+        },
+        {
+          "id": "StartPendingKey",
+          "edits": [
+            {
+              "old": "Start == /\\ State=\"complete\" /\\ enabled'=TRUE",
+              "new": "Start == /\\ State \\in {\"complete\",\"pending\"} /\\ enabled'=TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PendingKeyIsDisabled"
+        },
+        {
+          "id": "RestoreAfterDeadline",
+          "edits": [
+            {
+              "old": "Restore == /\\ State=\"pending\" /\\ deadline'=0",
+              "new": "Restore == /\\ State \\in {\"pending\",\"deleted\"} /\\ deadline'=0",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeletionIsFinal"
+        },
+        {
+          "id": "EraseScheduledKey",
+          "edits": [
+            {
+              "old": "Erase == /\\ State=\"deleted\" /\\ material'=FALSE",
+              "new": "Erase == /\\ State \\in {\"pending\",\"deleted\"} /\\ material'=FALSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "MaterialErasedOnlyAfterDeletion"
+        },
+        {
+          "id": "DeadlineOutOfRange",
+          "edits": [
+            {
+              "old": "deadline'=clock+wait",
+              "new": "deadline'=clock+wait+MaxClock+MaxWait",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        }
+      ]
+    },
+    {
+      "id": "GrafanaWorkspacePermissions",
+      "model": "formal/GrafanaWorkspacePermissions.tla",
+      "config": "formal/GrafanaWorkspacePermissions.cfg",
+      "bounds": "One workspace slot that is created and deleted repeatedly, three user or group IDs, two roles, a limit of two entries, three Grafana versions, and create, delete, configure, add and revoke steps, each with an authorization and a storage outcome and, for add and revoke, every nonempty set of IDs in one instruction.",
+      "properties": [
+        "TypeOK",
+        "FailedWriteFrame",
+        "OneRoleKept",
+        "InstructionAllOrNothing",
+        "EntryLimit",
+        "RevokeHeldOnly",
+        "UpgradeOnly",
+        "DeleteClearsPermissions"
+      ],
+      "limits": "The finite model checks that a denied or failed write changes nothing, that an add never replaces a role already held, that an instruction applies to all of its IDs or to none, the entry limit, that a revoke removes only the named role, that the version never decreases, and that a deleted or absent workspace has no permissions. It models one Region and one workspace, an instruction as a set of IDs (no repeated ID), versions as three ordered numbers and the limit as two; it abstracts the HTTP wire, SQLite, IAM policy evaluation, pagination, the configuration JSON rules, rows of the earlier release and the console, which native tests, the SDK script and console unit tests exercise. It is not a proof of the Go code.",
+      "source_scope": [
+        "internal/aws/catalog/grafana_workspace.go",
+        "internal/aws/catalog/grafana_workspace_test.go",
+        "internal/aws/catalog/services_health.go",
+        "internal/aws/catalog/services_health_test.go",
+        "internal/aws/catalog/models/grafana.json",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/engine.go",
+        "test/e2e/catalog_fixtures/grafana.json",
+        "test/e2e/grafana_workspace.py"
+      ],
+      "mutants": [
+        {
+          "id": "CreateUnlistedVersion",
+          "edits": [
+            {
+              "old": "version'=IF createOk THEN v ELSE version",
+              "new": "version'=IF createOk THEN v+3 ELSE version",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        },
+        {
+          "id": "CommitDeniedAdd",
+          "edits": [
+            {
+              "old": "addAdmitted == allowed /\\ durable /\\ live",
+              "new": "addAdmitted == durable /\\ live",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "CommitAfterStorageFailure",
+          "edits": [
+            {
+              "old": "revokeAdmitted == allowed /\\ durable /\\ live",
+              "new": "revokeAdmitted == allowed /\\ live",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "ReplaceHeldRole",
+          "edits": [
+            {
+              "old": "fits == \\A u \\in s : perms[u] \\in {None, r}",
+              "new": "fits == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OneRoleKept"
+        },
+        {
+          "id": "ApplyPartOfInstruction",
+          "edits": [
+            {
+              "old": "perms'=IF addOk THEN [u \\in Users |-> IF u \\in s THEN r ELSE perms[u]] ELSE perms",
+              "new": "perms'=IF addAdmitted /\\ room THEN [u \\in Users |-> IF u \\in s /\\ perms[u]=None THEN r ELSE perms[u]] ELSE perms",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "InstructionAllOrNothing"
+        },
+        {
+          "id": "ExceedEntryLimit",
+          "edits": [
+            {
+              "old": "room == Cardinality(Held(perms) \\cup s) <= Limit",
+              "new": "room == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "EntryLimit"
+        },
+        {
+          "id": "RevokeAnotherRole",
+          "edits": [
+            {
+              "old": "holds == \\A u \\in s : perms[u] = r",
+              "new": "holds == \\A u \\in s : perms[u] # None",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RevokeHeldOnly"
+        },
+        {
+          "id": "AllowDowngrade",
+          "edits": [
+            {
+              "old": "configureOk == allowed /\\ durable /\\ live /\\ v >= version",
+              "new": "configureOk == allowed /\\ durable /\\ live",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UpgradeOnly"
+        },
+        {
+          "id": "DeleteKeepsPermissions",
+          "edits": [
+            {
+              "old": "perms'=IF deleteOk THEN Empty ELSE perms",
+              "new": "perms'=perms",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeleteClearsPermissions"
+        },
+        {
+          "id": "AddWithoutWorkspace",
+          "edits": [
+            {
+              "old": "addAdmitted == allowed /\\ durable /\\ live",
+              "new": "addAdmitted == allowed /\\ durable",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeleteClearsPermissions"
+        }
+      ]
+    },
+    {
       "id": "GameLiftAnywhereHosting",
       "model": "formal/GameLiftAnywhereHosting.tla",
       "config": "formal/GameLiftAnywhereHosting.cfg",

@@ -158,7 +158,19 @@ def main(selected=None):
     controls = [f for f in fixtures if f.stem in ('controltower', 'controlcatalog')]
     health = [f for f in fixtures if f.stem == 'health']
     advisor = [f for f in fixtures if f.stem == 'trustedadvisor']
-    own = [f for f in fixtures if f not in borrowed and f not in metered and f not in savings and f not in wizard and f not in controls and f not in health and f not in advisor]
+    optimizer = [f for f in fixtures if f.stem == 'compute-optimizer']
+    # Firewall Manager needs the organization and the Shield Advanced subscription
+    # of its own team, which the Organizations and Shield fixtures also create.
+    firewall = [f for f in fixtures if f.stem == 'fms']
+    artifact = [f for f in fixtures if f.stem == 'artifact']
+    # A Bytes usage budget measures every visible S3 object of the team, so the
+    # objects other fixtures keep until their cleanup would change its spend.
+    budgets = [f for f in fixtures if f.stem == 'budgets']
+    own = [f for f in fixtures if f not in borrowed and f not in metered and f not in savings and f not in wizard and f not in controls and f not in health and f not in advisor and f not in optimizer and f not in firewall and f not in artifact and f not in budgets]
+    if firewall:
+        run_group(firewall)
+    if budgets:
+        run_group(budgets)
     if metered:
         from cost_explorer import FLAGS
         for fixture in metered:
@@ -186,6 +198,14 @@ def main(selected=None):
         from trusted_advisor import data_flags
         with data_flags() as flags:
             run_group(advisor, flags)
+    if optimizer:
+        from compute_optimizer import recommendations_flags
+        with recommendations_flags() as flags:
+            run_group(optimizer, flags)
+    if artifact:
+        from artifact_documents import documents_flags
+        with documents_flags() as flags:
+            run_group(artifact, flags)
     bedrock = [p for p in own if p.stem == 'bedrock']
     for group in ([p for p in own if p not in bedrock], borrowed):
         if group:
@@ -250,6 +270,14 @@ def run_group(fixtures, owner_flags=()):
                 if model == 'gamelift':
                     from gamelift_hosting import fixture_values
                     saved.update(fixture_values(a))
+                if model == 'evs':
+                    # Licence keys of the documented form, generated per run.
+                    from evs_environment import licence_key
+                    saved.update(solution_key=licence_key(), vsan_key=licence_key())
+                if model == 'socialmessaging':
+                    # Meta's embedded signup is replaced by the local fixture token.
+                    from social_messaging import fixture_values as social_values
+                    saved.update(social_values(a))
                 if model == 'managedblockchain':
                     # Generated per run so no literal password sits in the fixture.
                     saved['admin_password'] = 'Aa1' + secrets.token_hex(6)
