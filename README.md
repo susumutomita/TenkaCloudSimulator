@@ -94,7 +94,13 @@ client ID. This separate command uses a disposable HTTPS loopback environment
 and requires your own local application callback. It does not preconfigure
 the provider for you or change ordinary Simulator startup. Add an explicit
 `--logout-url` on the callback's HTTPS origin to test the synthetic Entra
-fixture's signed Cognito single logout; this does not revoke existing JWTs.
+fixture's signed Cognito single logout. Existing JWTs retain their own expiry.
+For repeated manual tests, add `--interactive` together with `--logout-url`.
+The test sign-in page links to the running Entra fixture's read-only SAML
+settings. Sign out before signing back in, or opt in to independent sessions
+with `--parallel-sign-ins`. Every sign-in needs a fresh signed request and a
+new private code. The interactive directory lasts up to eight hours. The
+default run still allows one sign-in and lasts ten minutes.
 
 With `--firehose-s3-delivery`, verified DirectPut streams buffer producer bytes and deliver them to the team's native S3 bucket under an existing Firehose IAM role. [Firehose delivery](docs/firehose-delivery.md)
 
