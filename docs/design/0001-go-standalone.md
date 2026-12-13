@@ -440,7 +440,7 @@ AWS catalog は Resilience Hub のポリシー行とアプリケーション行�
 
 ### Well-Architected workload reviews
 
-The AWS catalog binds regional custom lens ARNs and its existing workload rows in SQLite. Import validates the supplied schema and ordered risk rules, publication enables attachment, and each answer updates its workload risk counts inside the same transaction. A milestone copies the historical workload, lens definition and answers. Later edits, disassociation and lens removal preserve that copy. [Scope and API workflow](../wellarchitected-custom-lenses.md)
+The AWS catalog binds regional custom lens ARNs and its existing workload rows in SQLite. Import validates the supplied schema and ordered risk rules, publication enables attachment, and each answer updates its workload risk counts inside the same transaction. A milestone copies the historical workload, lens definition and answers. Later edits, disassociation and lens removal preserve that copy. Disassociation moves the current review to a bounded detached store in the same transaction, outside active risk calculations. Reattaching the same lens restores it. [Scope and API workflow](../wellarchitected-custom-lenses.md)
 
 ### re:Post Private のアクセス記録
 
