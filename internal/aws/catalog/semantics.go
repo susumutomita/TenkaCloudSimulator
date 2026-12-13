@@ -1129,6 +1129,9 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 			return nil, err
 		}
 	}
+	if err := q.thinClientTagAuthorization(r.ARN); err != nil {
+		return nil, err
+	}
 	if ecsRevision > 0 {
 		if err := ecsRegistrationPermissions(q.e.cfg.Account, r, q.authorizeAction); err != nil {
 			return nil, err
@@ -1452,6 +1455,9 @@ func (q *request) prepareUpdateDocument(r row, parent *row) (row, error) {
 func (q *request) update() (map[string]any, error) {
 	r, parent, err := q.lookup()
 	if err != nil {
+		return nil, err
+	}
+	if err := q.thinClientTagAuthorization(r.ARN); err != nil {
 		return nil, err
 	}
 	r, err = q.prepareUpdateDocument(r, parent)

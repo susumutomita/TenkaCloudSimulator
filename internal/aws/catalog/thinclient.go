@@ -100,6 +100,17 @@ func thinClientInput(input map[string]any) error {
 			}
 		}
 	}
+	// Tagging AWS Resources, "Best practices and strategies": tags that begin
+	// with aws: are reserved for AWS use. The pinned TagsMap has no key
+	// pattern, so the reserved prefix is checked here, as written (tag keys
+	// are case sensitive). Removing such a key stays possible.
+	if tags, ok := input["tags"].(map[string]any); ok {
+		for key := range tags {
+			if strings.HasPrefix(key, "aws:") {
+				return Failure("ValidationException", "Tag keys that begin with aws: are reserved for AWS use.")
+			}
+		}
+	}
 	if tags, ok := input["deviceCreationTags"].(map[string]any); ok {
 		for key := range tags {
 			if strings.HasPrefix(key, "aws:") {
@@ -110,6 +121,25 @@ func thinClientInput(input map[string]any) error {
 					return Failure("ValidationException", "deviceCreationTags keys must match the official pattern [A-Za-z0-9 _=@:.+-/]+.")
 				}
 			}
+		}
+	}
+	return nil
+}
+
+// thinClientTagAuthorization checks thinclient:TagResource on the
+// environment when a CreateEnvironment or UpdateEnvironment request sets
+// tags. The service authorization reference lists TagResource among the
+// authorized actions of both operations. CreateEnvironment can set the
+// resource tags and deviceCreationTags; UpdateEnvironment can set only
+// deviceCreationTags, the tags of devices created later. A request that sets
+// neither needs only its own action.
+func (q *request) thinClientTagAuthorization(arn string) error {
+	if q.b.spec.Model != thinClientModel || q.op.Name != "CreateEnvironment" && q.op.Name != "UpdateEnvironment" {
+		return nil
+	}
+	for _, member := range []string{"tags", "deviceCreationTags"} {
+		if tags, ok := q.input[member].(map[string]any); ok && len(tags) > 0 {
+			return q.authorizeAction("thinclient:TagResource", arn)
 		}
 	}
 	return nil

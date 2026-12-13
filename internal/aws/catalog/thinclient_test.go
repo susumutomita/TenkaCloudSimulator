@@ -545,3 +545,98 @@ func TestThinClientLimits(t *testing.T) {
 		}
 	}
 }
+
+// The service authorization reference lists thinclient:TagResource among the
+// authorized actions of CreateEnvironment and UpdateEnvironment. It is
+// checked on the environment when the request sets tags or device creation
+// tags, and only then.
+func TestThinClientTaggingNeedsTagResource(t *testing.T) {
+	h := newTCHarness(t)
+	envs := func() int {
+		return len(h.call("us-east-1", "GET", "/environments", nil).body["environments"].([]any))
+	}
+	actions := func() []string {
+		var out []string
+		for _, c := range h.calls {
+			out = append(out, strings.SplitN(c, " ", 2)[0])
+		}
+		return out
+	}
+	// Without tags only the operation's own action is checked, even when TagResource is denied.
+	h.decisions["thinclient:TagResource"] = "explicitDeny"
+	h.calls = nil
+	plain := h.create("us-east-1", map[string]any{"name": "plain", "deviceCreationTags": map[string]any{}})
+	if plain.status != 201 || strings.Join(actions(), ",") != "thinclient:CreateEnvironment" {
+		t.Fatalf("untagged create: %d %v %s", plain.status, h.calls, plain.raw)
+	}
+	id := plain.body["environment"].(map[string]any)["id"].(string)
+	arn := plain.body["environment"].(map[string]any)["arn"].(string)
+	h.calls = nil
+	if r := h.call("us-east-1", "PATCH", "/environments/"+id, map[string]any{"name": "renamed"}); r.status != 200 || strings.Join(actions(), ",") != "thinclient:UpdateEnvironment" {
+		t.Fatalf("update without device creation tags: %d %v %s", r.status, h.calls, r.raw)
+	}
+	for _, decision := range []string{"implicitDeny", "explicitDeny"} {
+		h.decisions["thinclient:TagResource"] = decision
+		before, count := h.state(), envs()
+		for name, in := range map[string]map[string]any{
+			"resource tags":        {"name": "tagged", "tags": map[string]any{"k": "v"}},
+			"device creation tags": {"name": "tagged", "deviceCreationTags": map[string]any{"k": "v"}},
+		} {
+			if r := h.create("us-east-1", in); r.status != 403 || r.code() != "AccessDeniedException" {
+				t.Fatalf("%s create with %s: %d %s", decision, name, r.status, r.raw)
+			}
+		}
+		if r := h.call("us-east-1", "PATCH", "/environments/"+id, map[string]any{"deviceCreationTags": map[string]any{"k": "v"}}); r.status != 403 {
+			t.Fatalf("%s update with device creation tags: %d %s", decision, r.status, r.raw)
+		}
+		if h.state() != before || envs() != count {
+			t.Fatalf("%s: a denied tagging request changed state", decision)
+		}
+	}
+	// Allowed, the tag check names the environment: the new one on create, the target on update.
+	delete(h.decisions, "thinclient:TagResource")
+	h.calls = nil
+	tagged := h.create("us-east-1", map[string]any{"name": "tagged", "tags": map[string]any{"k": "v"}})
+	if tagged.status != 201 {
+		t.Fatalf("allowed tagged create: %d %s", tagged.status, tagged.raw)
+	}
+	newARN := tagged.body["environment"].(map[string]any)["arn"].(string)
+	if strings.Join(h.calls, ",") != "thinclient:CreateEnvironment *,thinclient:TagResource "+newARN {
+		t.Fatalf("checked %v", h.calls)
+	}
+	h.calls = nil
+	if r := h.call("us-east-1", "PATCH", "/environments/"+id, map[string]any{"deviceCreationTags": map[string]any{"k": "v"}}); r.status != 200 ||
+		strings.Join(h.calls, ",") != "thinclient:UpdateEnvironment "+arn+",thinclient:TagResource "+arn {
+		t.Fatalf("allowed update: %d %v %s", r.status, h.calls, r.raw)
+	}
+}
+
+// Tags that begin with aws: are reserved for AWS use; such a key is refused
+// on create and TagResource, as written, and can still be removed.
+func TestThinClientReservedTagPrefix(t *testing.T) {
+	h := newTCHarness(t)
+	env := h.mustCreate(map[string]any{"name": "base"})
+	tags := "/tags/" + url.PathEscape(env["arn"].(string))
+	before := h.state()
+	if r := h.create("us-east-1", map[string]any{"tags": map[string]any{"aws:k": "v"}}); r.status != 400 || r.code() != "ValidationException" {
+		t.Fatalf("create: %d %s", r.status, r.raw)
+	}
+	if r := h.call("us-east-1", "POST", tags, map[string]any{"tags": map[string]any{"aws:k": "v"}}); r.status != 400 || r.code() != "ValidationException" {
+		t.Fatalf("tag: %d %s", r.status, r.raw)
+	}
+	if h.state() != before {
+		t.Fatal("a refused tag changed state")
+	}
+	if r := h.call("us-east-1", "POST", tags, map[string]any{"tags": map[string]any{"AWS:k": "v", "team:aws": "v"}}); r.status != 200 {
+		t.Fatalf("other spellings are accepted: %d %s", r.status, r.raw)
+	}
+	if _, err := h.db.Exec(`UPDATE aws_catalog_resources SET tags=json_set(tags, '$."aws:old"', 'v') WHERE kind='environment'`); err != nil {
+		t.Fatal(err)
+	}
+	if r := h.call("us-east-1", "DELETE", tags+"?tagKeys=aws%3Aold", nil); r.status != 200 {
+		t.Fatalf("a stored aws: key can be removed: %d %s", r.status, r.raw)
+	}
+	if l := h.call("us-east-1", "GET", tags, nil); l.body["tags"].(map[string]any)["aws:old"] != nil {
+		t.Fatalf("aws:old is still stored: %s", l.raw)
+	}
+}
