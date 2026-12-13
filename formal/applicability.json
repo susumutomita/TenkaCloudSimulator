@@ -81,7 +81,7 @@
     },
     {
       "path": "internal/aws/catalog/beanstalk_config.go",
-      "sha256": "6f9f9b86a0cec0cb593abe595fcddb1d9734e661303648493091b205214582d7",
+      "sha256": "83d5c8c6b4f663a1e9dab6540b2adf480c0b54ddf99dc5e42c82fe89e5499b67",
       "disposition": "modeled",
       "reason": "#107: Native option catalog, configuration templates, DescribeConfigurationSettings and DescribeConfigurationOptions.",
       "models": [
@@ -102,7 +102,7 @@
     },
     {
       "path": "internal/aws/catalog/beanstalk_config_test.go",
-      "sha256": "15b4b17923dfc30484fe49723ed31f3b0e09db2eac68cfdfa6e20267e526bcea",
+      "sha256": "9a0faa3931bd944a67c4d61e8fa542f484c06d4d38db328860643b03ffacc7e1",
       "disposition": "modeled",
       "reason": "#107: Wire, refusal, limit, IAM, Region, restart, old-row, damaged-row, concurrency and storage-fault tests of the configuration operations.",
       "models": [
