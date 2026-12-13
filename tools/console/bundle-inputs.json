@@ -42225,7 +42225,7 @@
       "format": "esm"
     },
     "src/detective-members.mjs": {
-      "bytes": 7835,
+      "bytes": 7920,
       "imports": [],
       "format": "esm"
     },
@@ -45409,7 +45409,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 104110,
+      "bytes": 104120,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -51312,7 +51312,7 @@
           "bytesInOutput": 3265
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 68692
+          "bytesInOutput": 68696
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10338
@@ -51711,7 +51711,7 @@
           "bytesInOutput": 6443
         },
         "src/detective-members.mjs": {
-          "bytesInOutput": 3717
+          "bytesInOutput": 3735
         },
         "src/payment-cryptography.jsx": {
           "bytesInOutput": 9307
@@ -52077,7 +52077,7 @@
           "bytesInOutput": 10094
         }
       },
-      "bytes": 4256962
+      "bytes": 4256984
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

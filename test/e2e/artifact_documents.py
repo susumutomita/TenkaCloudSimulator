@@ -99,7 +99,7 @@ def main():
             assert other.client('artifact').list_reports()['reports'] == []
             refused(lambda: other.client('artifact').get_report_metadata(reportId=REPORT_A), 'ResourceNotFoundException', 404)
 
-            with pw.chromium.launch(chromium_sandbox=True, executable_path=os.environ.get('CHROMIUM_EXECUTABLE')) as browser:
+            with pw.chromium.launch(chromium_sandbox=os.environ.get('CHROMIUM_NO_SANDBOX') != '1', executable_path=os.environ.get('CHROMIUM_EXECUTABLE')) as browser:
                 ctx = browser.new_context(service_workers='block', viewport={'width': 1440, 'height': 960})
                 outside, errors = [], []
 

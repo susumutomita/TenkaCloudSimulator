@@ -164,9 +164,14 @@ def main(selected=None):
     # of its own team, which the Organizations and Shield fixtures also create.
     firewall = [f for f in fixtures if f.stem == 'fms']
     artifact = [f for f in fixtures if f.stem == 'artifact']
-    own = [f for f in fixtures if f not in borrowed and f not in metered and f not in savings and f not in wizard and f not in controls and f not in health and f not in advisor and f not in optimizer and f not in firewall and f not in artifact and f not in guru]
+    # A Bytes usage budget measures every visible S3 object of the team, so the
+    # objects other fixtures keep until their cleanup would change its spend.
+    budgets = [f for f in fixtures if f.stem == 'budgets']
+    own = [f for f in fixtures if f not in borrowed and f not in metered and f not in savings and f not in wizard and f not in controls and f not in health and f not in advisor and f not in optimizer and f not in firewall and f not in artifact and f not in budgets and f not in guru]
     if firewall:
         run_group(firewall)
+    if budgets:
+        run_group(budgets)
     if metered:
         from cost_explorer import FLAGS
         for fixture in metered:

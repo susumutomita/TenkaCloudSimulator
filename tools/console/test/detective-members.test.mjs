@@ -35,9 +35,16 @@ async function ready(h, graph, body) {
 test('account identifiers are 12 digits and email addresses follow the official pattern', () => {
   for (const good of ['000000000000', '123456789012']) assert.equal(validAccountId(good), true, good);
   for (const bad of ['', '12345678901', '1234567890123', '12345678901a', ' 123456789012', null]) assert.equal(validAccountId(bad), false, String(bad));
-  for (const good of ['a@example.test', 'a@b@example.test', 'first last@sub-1.example.com', 'a@' + 'x'.repeat(50) + '.test']) assert.equal(validEmail(good), true, good);
+  for (const good of ['a@example.test', 'a@b@example.test', 'first last@sub-1.example.com', 'a@' + 'x'.repeat(50) + '.test',
+    'a\u0080b@example.test', 'a\u00a0b@example.test', 'a\u2027b\u202ac@example.test']) assert.equal(validEmail(good), true, good);
   for (const bad of ['', 'a', '@example.test', 'a@example', 'a@example.t', 'a@example.t3st', 'a@-example.test', 'a@example-.test', 'a@exa_mple.test', 'a@example..test', 'a\nb@example.test',
     'a@' + 'x'.repeat(64) + '.test', 'a'.repeat(60) + '@example.test']) assert.equal(validEmail(bad), false, bad);
+});
+
+test('the local part refuses every line break the server refuses, not only CR and LF', () => {
+  for (const brk of ['\r', '\n', '\u0085', '\u2028', '\u2029']) {
+    assert.equal(validEmail('a' + brk + 'b@example.test'), false, 'U+' + brk.codePointAt(0).toString(16).toUpperCase().padStart(4, '0'));
+  }
 });
 
 test('an empty body is an empty answer and a body that is not a JSON object is reported by status', () => {

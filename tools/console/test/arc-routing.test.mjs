@@ -79,3 +79,12 @@ test('every page is read, a repeated token is an error and a long list is report
   assert.equal(cut.truncated, true);
   assert.equal(cut.rows.length, 3);
 });
+
+test('the catalog page renders the generic resource view only for a service that has a resource', async () => {
+  // route53-recovery-cluster has no catalog resource: before the guard, selecting it rendered the
+  // generic view with an undefined resource and the console page crashed.
+  const {readFileSync} = await import('node:fs');
+  const source = readFileSync(new URL('../src/catalog.jsx', import.meta.url), 'utf8');
+  assert.match(source, /service\.model!=='discovery'&&resource&&<>/);
+  assert.doesNotMatch(source, /service\.model!=='discovery'&&<>/);
+});

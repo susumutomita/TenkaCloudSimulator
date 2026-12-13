@@ -501,6 +501,26 @@ func TestAppFlowCreateFlowClientTokenLastsEightHours(t *testing.T) {
 	expect(t, create(), 409, "ConflictException")
 }
 
+func TestAppFlowCreateFlowForgottenClientTokenCreatesAnotherFlow(t *testing.T) {
+	h := appFlowHarness(t)
+	create := func(name string) reply {
+		f := runnableFlow(name)
+		f["clientToken"] = "c-1"
+		return h.rest("appflow", "POST", "/create-flow", f)
+	}
+	expect(t, create("ct"), 200, "")
+	// Between 8 and 24 hours the token is forgotten while its row is still
+	// younger than the 24 hours other services keep theirs, so the create has
+	// to drop the row before it stores the token again.
+	h.now = h.now.Add(9 * time.Hour)
+	expect(t, create("ct2"), 200, "")
+	expect(t, h.rest("appflow", "POST", "/describe-flow", map[string]any{"flowName": "ct2"}), 200, "")
+	// The token now stands for the second request.
+	expect(t, create("ct2"), 200, "")
+	expect(t, create("ct3"), 409, "ConflictException")
+	expect(t, h.rest("appflow", "POST", "/describe-flow", map[string]any{"flowName": "ct3"}), 404, "ResourceNotFoundException")
+}
+
 func TestAppFlowUnboundOperationsStayUnavailable(t *testing.T) {
 	h := appFlowHarness(t)
 	for path, body := range map[string]map[string]any{
