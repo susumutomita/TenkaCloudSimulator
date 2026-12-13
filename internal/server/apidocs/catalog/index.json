@@ -968,7 +968,7 @@
  {
   "model": "odb",
   "official": 43,
-  "operations": 13,
+  "operations": 21,
   "protocol": "json",
   "title": "Oracle Database@AWS"
  },

@@ -10911,3 +10911,39 @@ REQUIRED_SOURCE_SCOPES['GrafanaWorkspacePermissions'] = {
     'test/e2e/catalog_fixtures/grafana.json',
     'test/e2e/grafana_workspace.py',
 }
+BASE_MODELS.add('OdbClusterLifecycle')
+BASE_INVARIANTS['OdbClusterLifecycle'] = {
+    'TypeOK',
+    'ClustersHaveLiveParents',
+    'NeverProvisioned',
+    'SameZone',
+    'HostUnique',
+    'TokenOnce',
+    'ClusterLimit',
+    'DeniedChangesNothing',
+}
+REQUIRED_MUTANTS['OdbClusterLifecycle'] = {
+    'DeleteNetworkInUse',
+    'DeleteInfraInUse',
+    'CreateWithoutInfra',
+    'ReportAvailable',
+    'IgnoreZone',
+    'ReuseHostname',
+    'IgnoreTokenReplay',
+    'SkipClusterLimit',
+    'DeleteWhenDenied',
+}
+REQUIRED_SOURCE_SCOPES['OdbClusterLifecycle'] = {
+    'internal/aws/catalog/odb.go',
+    'internal/aws/catalog/odb_test.go',
+    'internal/aws/catalog/models/odb.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/services_data.go',
+    'internal/aws/catalog/services_data_test.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/securityir.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/openapi_test.go',
+    'test/e2e/catalog_fixtures/odb.json',
+    'test/e2e/odb_clusters.py',
+}

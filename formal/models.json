@@ -58753,6 +58753,138 @@
           "expect_invariant": "DeleteClearsPermissions"
         }
       ]
+    },
+    {
+      "id": "OdbClusterLifecycle",
+      "model": "formal/OdbClusterLifecycle.tla",
+      "config": "formal/OdbClusterLifecycle.cfg",
+      "bounds": "Two ODB networks (one in the infrastructure's Availability Zone), one Exadata infrastructure, three VM cluster identifiers, three host names, one client token, a limit of two clusters, and allowed or denied requests.",
+      "properties": [
+        "TypeOK",
+        "ClustersHaveLiveParents",
+        "NeverProvisioned",
+        "SameZone",
+        "HostUnique",
+        "TokenOnce",
+        "ClusterLimit",
+        "DeniedChangesNothing"
+      ],
+      "limits": "The finite model checks that every VM cluster has a live infrastructure and network in the same Availability Zone (deletes of resources in use are refused), that every stored cluster is FAILED and none is reported provisioned, host name uniqueness per network, one cluster per client token, the cluster limit, and that denied requests change nothing. It abstracts the HTTP wire, SQLite, IAM resource targets, dependent actions, Autonomous VM clusters (which follow the same rules), pagination, tags, legacy rows and the console, which the Go tests and the SDK script exercise.",
+      "source_scope": [
+        "internal/aws/catalog/odb.go",
+        "internal/aws/catalog/odb_test.go",
+        "internal/aws/catalog/models/odb.json",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/services_data.go",
+        "internal/aws/catalog/services_data_test.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/securityir.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/openapi_test.go",
+        "test/e2e/catalog_fixtures/odb.json",
+        "test/e2e/odb_clusters.py"
+      ],
+      "mutants": [
+        {
+          "id": "DeleteNetworkInUse",
+          "edits": [
+            {
+              "old": "/\\ n \\in liveN /\\ ~(\\E c \\in Live : cl[c].net = n)",
+              "new": "/\\ n \\in liveN /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ClustersHaveLiveParents"
+        },
+        {
+          "id": "DeleteInfraInUse",
+          "edits": [
+            {
+              "old": "/\\ i \\in liveI /\\ ~(\\E c \\in Live : cl[c].infra = i)",
+              "new": "/\\ i \\in liveI /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ClustersHaveLiveParents"
+        },
+        {
+          "id": "CreateWithoutInfra",
+          "edits": [
+            {
+              "old": "/\\ i \\in liveI /\\ n \\in liveN",
+              "new": "/\\ TRUE /\\ n \\in liveN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ClustersHaveLiveParents"
+        },
+        {
+          "id": "ReportAvailable",
+          "edits": [
+            {
+              "old": "[status EXCEPT ![c] = \"FAILED\"]",
+              "new": "[status EXCEPT ![c] = \"AVAILABLE\"]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NeverProvisioned"
+        },
+        {
+          "id": "IgnoreZone",
+          "edits": [
+            {
+              "old": "/\\ NetZone[n] = InfraZone[i]",
+              "new": "/\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SameZone"
+        },
+        {
+          "id": "ReuseHostname",
+          "edits": [
+            {
+              "old": "/\\ ~HostTaken(n, h)",
+              "new": "/\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "HostUnique"
+        },
+        {
+          "id": "IgnoreTokenReplay",
+          "edits": [
+            {
+              "old": "ok == allowed /\\ ~replay",
+              "new": "ok == allowed /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TokenOnce"
+        },
+        {
+          "id": "SkipClusterLimit",
+          "edits": [
+            {
+              "old": "/\\ Cardinality(Live) < Limit",
+              "new": "/\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ClusterLimit"
+        },
+        {
+          "id": "DeleteWhenDenied",
+          "edits": [
+            {
+              "old": "LET ok == allowed /\\ cl[c].infra # None",
+              "new": "LET ok == TRUE /\\ cl[c].infra # None",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedChangesNothing"
+        }
+      ]
     }
   ]
 }

@@ -853,33 +853,56 @@ var oracleDatabaseAtAWS = &Service{
 	Resources: []*Resource{
 		{Kind: "odbNetwork", Shape: "OdbNetwork", Summary: "OdbNetworkSummary", ID: "alnum:10:odbnet_",
 			ARN:       "arn:{partition}:odb:{region}:{account}:odb-network/{id}",
-			ARNMember: "odbNetworkArn", NameMember: "displayName", IDMember: "odbNetworkId", Limit: 10,
-			Generate: map[string]any{"status": "PROVISIONING", "createdAt": "$now"}},
+			ARNMember: "odbNetworkArn", NameMember: "displayName", IDMember: "odbNetworkId", Limit: 10, IdentityOnly: true, TagOnCreate: "TagResource",
+			Generate: map[string]any{"status": "FAILED", "statusReason": odbNotProvisioned, "createdAt": "$now"}, ProjectResponse: odbStatus},
 		{Kind: "cloudExadataInfrastructure", Shape: "CloudExadataInfrastructure", Summary: "CloudExadataInfrastructureSummary", ID: "alnum:10:exa_",
 			ARN:       "arn:{partition}:odb:{region}:{account}:cloud-exadata-infrastructure/{id}",
-			ARNMember: "cloudExadataInfrastructureArn", NameMember: "displayName", IDMember: "cloudExadataInfrastructureId", Limit: 10,
-			Generate: map[string]any{"status": "PROVISIONING", "createdAt": "$now"}},
+			ARNMember: "cloudExadataInfrastructureArn", NameMember: "displayName", IDMember: "cloudExadataInfrastructureId", Limit: 10, IdentityOnly: true, TagOnCreate: "TagResource",
+			Generate: map[string]any{"status": "FAILED", "statusReason": odbNotProvisioned, "createdAt": "$now"}, ProjectResponse: odbStatus},
+		{Kind: "cloudVmCluster", Shape: "CloudVmCluster", Summary: "CloudVmClusterSummary", ID: "alnum:10:vmc_",
+			ARN:       "arn:{partition}:odb:{region}:{account}:cloud-vm-cluster/{id}",
+			ARNMember: "cloudVmClusterArn", NameMember: "displayName", IDMember: "cloudVmClusterId", Limit: odbClustersPerRegion, IdentityOnly: true},
+		{Kind: "cloudAutonomousVmCluster", Shape: "CloudAutonomousVmCluster", Summary: "CloudAutonomousVmClusterSummary", ID: "alnum:10:avmc_",
+			ARN:       "arn:{partition}:odb:{region}:{account}:cloud-autonomous-vm-cluster/{id}",
+			ARNMember: "cloudAutonomousVmClusterArn", NameMember: "displayName", IDMember: "cloudAutonomousVmClusterId", Limit: odbClustersPerRegion, IdentityOnly: true},
 	},
 	Ops: []Op{
 		{Name: "CreateOdbNetwork", Kind: Create, Resource: "odbNetwork", Check: odbNetwork},
 		{Name: "GetOdbNetwork", Kind: Read, Resource: "odbNetwork", Lookup: "odbNetworkId"},
-		{Name: "ListOdbNetworks", Kind: List, Resource: "odbNetwork"},
-		{Name: "UpdateOdbNetwork", Kind: Update, Resource: "odbNetwork", Lookup: "odbNetworkId", Fields: []string{"displayName"}},
-		{Name: "DeleteOdbNetwork", Kind: Delete, Resource: "odbNetwork", Lookup: "odbNetworkId", Accept: []string{"deleteAssociatedResources"}},
-		{Name: "CreateCloudExadataInfrastructure", Kind: Create, Resource: "cloudExadataInfrastructure", Check: odbZone},
+		{Name: "ListOdbNetworks", Kind: List, Resource: "odbNetwork", DefaultPage: odbDefaultPage},
+		{Name: "UpdateOdbNetwork", Kind: Update, Resource: "odbNetwork", Lookup: "odbNetworkId", Fields: []string{"displayName"}, Check: odbDisplayName},
+		{Name: "DeleteOdbNetwork", Kind: Delete, Resource: "odbNetwork", Lookup: "odbNetworkId", Accept: []string{"deleteAssociatedResources"}, CheckInUse: odbInUse("odbNetworkId")},
+		{Name: "CreateCloudExadataInfrastructure", Kind: Create, Resource: "cloudExadataInfrastructure", Check: odbInfrastructure},
 		{Name: "GetCloudExadataInfrastructure", Kind: Read, Resource: "cloudExadataInfrastructure", Lookup: "cloudExadataInfrastructureId"},
-		{Name: "ListCloudExadataInfrastructures", Kind: List, Resource: "cloudExadataInfrastructure"},
+		{Name: "ListCloudExadataInfrastructures", Kind: List, Resource: "cloudExadataInfrastructure", DefaultPage: odbDefaultPage},
 		{Name: "UpdateCloudExadataInfrastructure", Kind: Update, Resource: "cloudExadataInfrastructure", Lookup: "cloudExadataInfrastructureId", Fields: []string{"maintenanceWindow"}},
-		{Name: "DeleteCloudExadataInfrastructure", Kind: Delete, Resource: "cloudExadataInfrastructure", Lookup: "cloudExadataInfrastructureId"},
+		{Name: "DeleteCloudExadataInfrastructure", Kind: Delete, Resource: "cloudExadataInfrastructure", Lookup: "cloudExadataInfrastructureId", CheckInUse: odbInUse("cloudExadataInfrastructureId")},
+		{Name: "CreateCloudVmCluster", Kind: Native, Handle: (*request).odbClusterOperation},
+		{Name: "GetCloudVmCluster", Kind: Read, Resource: "cloudVmCluster", Lookup: "cloudVmClusterId", Handle: (*request).odbClusterOperation, Described: true},
+		{Name: "ListCloudVmClusters", Kind: List, Resource: "cloudVmCluster", Handle: (*request).odbClusterOperation, Described: true},
+		{Name: "DeleteCloudVmCluster", Kind: Native, Handle: (*request).odbClusterOperation},
+		{Name: "CreateCloudAutonomousVmCluster", Kind: Native, Handle: (*request).odbClusterOperation},
+		{Name: "GetCloudAutonomousVmCluster", Kind: Read, Resource: "cloudAutonomousVmCluster", Lookup: "cloudAutonomousVmClusterId", Handle: (*request).odbClusterOperation, Described: true},
+		{Name: "ListCloudAutonomousVmClusters", Kind: List, Resource: "cloudAutonomousVmCluster", Handle: (*request).odbClusterOperation, Described: true},
+		{Name: "DeleteCloudAutonomousVmCluster", Kind: Native, Handle: (*request).odbClusterOperation},
 		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn"},
 		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn"},
 	},
 	Bounds: []string{
-		"ODB networks and Exadata infrastructures are configuration records that stay PROVISIONING: nothing is provisioned in Oracle Cloud Infrastructure, no OCI identifier, URL, capacity or maintenance run is reported, and customer contacts are stored without being sent to OCI.",
-		"Marketplace registration and OCI onboarding are not modeled and not required. VM clusters, Autonomous VM clusters, database servers and nodes, peering connections, IAM role association and the shape, version and onboarding status APIs (ListDbSystemShapes, ListGiVersions, ListSystemVersions, GetOciOnboardingStatus) return UnknownOperationException with HTTP 501.",
-		"Managed service access (S3, Zero-ETL, STS, KMS and their policy documents), cross-Region restore sources and peered CIDR changes are refused. Client subnet CIDRs must parse, avoid the OCI reserved ranges and not overlap the backup subnet. ODB network deletion accepts deleteAssociatedResources because no associated resource exists.",
+		"Nothing is provisioned in Oracle Cloud Infrastructure, which the simulator does not have: every ODB network, Exadata infrastructure, Exadata VM cluster and Autonomous VM cluster is recorded with status FAILED and a statusReason saying that no OCI resource was created, and no OCI identifier, URL, DNS name, capacity, node, database server or maintenance run is reported. Networks and infrastructures that an earlier release stored as PROVISIONING are reported FAILED the same way. Deletion removes a resource at once. Customer contacts are stored without being sent to OCI. Marketplace registration and OCI onboarding are not modeled and not required.",
+		"CreateCloudVmCluster and CreateCloudAutonomousVmCluster need an Exadata infrastructure and an ODB network of the Region, named by ID or ARN, in the same Availability Zone (compared by AZ ID or AZ name when both carry the same kind; ValidationException). AWS creates a VM cluster only on an available infrastructure; because the simulator never makes one available, it records the cluster FAILED instead of refusing it (a simulator choice). Exadata VM cluster host names are unique per ODB network without regard to case (ConflictException), can't be localhost or hostname or contain -version, and scanListenerPortTcp refuses 2484, 6100, 6200, 7060, 7070, 7085 and 7879 (default 1521, returned as listenerPort); licenseModel defaults to LICENSE_INCLUDED and timeZone to UTC. dbServers is refused because no database server exists. giVersion, systemVersion, SSH keys and the sizes are stored as given and not checked against ListGiVersions, ListSystemVersions or the infrastructure's capacity, which the simulator cannot report. A clientToken returns the first result for 24 hours and is refused with ConflictException when the other parameters differ.",
+		"DeleteOdbNetwork refuses a network that a VM cluster or Autonomous VM cluster uses (ValidationException, the only modeled refusal) and DeleteCloudExadataInfrastructure an infrastructure that one uses (ConflictException); deleteAssociatedResources is accepted because no OCI resource exists. Client subnet CIDRs must be IPv4 /16 to /27 and backup subnet CIDRs /16 to /28, avoid the OCI reserved ranges and not overlap each other. Display names must begin with a letter or underscore, hold only letters, digits, underscores and hyphens and never two hyphens in a row. AWS sets no quotas for Oracle Database@AWS; the simulator keeps at most 10 networks, 10 infrastructures, 10 VM clusters and 10 Autonomous VM clusters per Region and answers ServiceQuotaExceededException with quotaCode simulator-limit. List operations return 10 items by default, as documented. Refusals carry the members their modeled exceptions require: reason (fieldValidationFailed for input, other for a resource in use), and resourceId and resourceType (the internal kind name, a simulator choice).",
+		"Managed service access (S3, Zero-ETL, STS, KMS and their policy documents), cross-Region restore sources and peered CIDR changes are refused. VM cluster and Autonomous VM cluster updates, database servers and nodes, Autonomous virtual machines, peering connections, IAM role association, InitializeService, AcceptMarketplaceRegistration, GetCloudExadataInfrastructureUnallocatedResources and the shape, version and onboarding status APIs (ListDbSystemShapes, ListGiVersions, ListSystemVersions, GetOciOnboardingStatus) return UnknownOperationException with HTTP 501.",
 	},
+}
+
+// odbInfrastructure validates CreateCloudExadataInfrastructure.
+func odbInfrastructure(input map[string]any) error {
+	if err := odbDisplayName(input); err != nil {
+		return err
+	}
+	return odbZone(input)
 }
 
 func odbZone(input map[string]any) error {
@@ -904,6 +927,9 @@ func cidrsOverlap(a, b *net.IPNet) bool { return a.Contains(b.IP) || b.Contains(
 
 // odbNetwork applies the documented subnet constraints of an ODB network.
 func odbNetwork(input map[string]any) error {
+	if err := odbDisplayName(input); err != nil {
+		return err
+	}
 	if err := odbZone(input); err != nil {
 		return err
 	}
@@ -911,11 +937,17 @@ func odbNetwork(input map[string]any) error {
 	if err != nil {
 		return Failure("ValidationException", "clientSubnetCidr must be a CIDR block.")
 	}
+	if err := odbSubnetSize("clientSubnetCidr", client, 27); err != nil {
+		return err
+	}
 	blocks := []*net.IPNet{client}
 	if text, ok := input["backupSubnetCidr"].(string); ok {
 		_, backup, err := net.ParseCIDR(text)
 		if err != nil {
 			return Failure("ValidationException", "backupSubnetCidr must be a CIDR block.")
+		}
+		if err := odbSubnetSize("backupSubnetCidr", backup, 28); err != nil {
+			return err
 		}
 		if cidrsOverlap(client, backup) {
 			return Failure("ValidationException", "The client and backup subnet CIDR ranges must not overlap.")

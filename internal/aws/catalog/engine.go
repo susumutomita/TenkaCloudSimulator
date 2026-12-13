@@ -1267,7 +1267,7 @@ func (b *binding) status(code, kind string) int {
 // its denial status from status too, so the two cannot differ.
 func accessDeniedIsBadRequest(model string) bool {
 	switch model {
-	case "service-quotas", "organizations", "lightsail", pcModel, "license-manager", arcClusterModel, gaModel:
+	case "service-quotas", "organizations", "lightsail", pcModel, "license-manager", arcClusterModel, gaModel, odbModel:
 		return true
 	}
 	return false
