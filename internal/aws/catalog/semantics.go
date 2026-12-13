@@ -1898,8 +1898,14 @@ func (q *request) list() (map[string]any, error) {
 			continue
 		}
 		keep := true
+		document := r.Document
+		if r.Service == miModel && r.Kind == "datastore" {
+			// The data store status is evaluated on the engine clock.
+			document = ibClone(r.Document)
+			miDatastoreStatus(document, q.now())
+		}
 		for member, stored := range q.op.Filters {
-			if want, ok := q.input[member]; ok && fmt.Sprint(r.Document[stored]) != fmt.Sprint(want) {
+			if want, ok := q.input[member]; ok && fmt.Sprint(document[stored]) != fmt.Sprint(want) {
 				keep = false
 			}
 		}
@@ -2037,6 +2043,9 @@ func (q *request) responseDocument(res *Resource, r row, shapeName string) map[s
 	}
 	if res.ProjectResponse != nil {
 		res.ProjectResponse(doc)
+	}
+	if q.b.spec.Model == miModel && res.Kind == "datastore" {
+		miDatastoreStatus(doc, q.now())
 	}
 	if q.b.spec.Model == erModel && res.Kind == "schemaMapping" {
 		doc["hasWorkflows"] = q.erHasWorkflows(r)
