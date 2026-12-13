@@ -25,7 +25,7 @@
     },
     {
       "path": "docs/aws-eks.md",
-      "sha256": "710cf95a0da4abf7400a449fa66d30e557b508065f6607b1e8fd34ffe6955d1b",
+      "sha256": "a02d070999271b032aa7f21e2f960af78761a70008ef827417247e1a6d430b76",
       "disposition": "documentation",
       "reason": "#113: Documents the EKS operations, the official sources read, quotas, refusals, authorization, upgrade behaviour, console panel and tests.",
       "models": []
@@ -86,9 +86,9 @@
     },
     {
       "path": "internal/aws/catalog/eks.go",
-      "sha256": "711b514eca0156dc62586c3a263631911d02b0691e4e6559f2a19265548e8c40",
+      "sha256": "fa7feb869fb6d19eef150419d1f1d58a869f9e8c777a3d09a4cbb96afca630be",
       "disposition": "modeled",
-      "reason": "#113: Shared EKS lifecycle evaluation on the engine clock, purge of finished deletions, client tokens, paging and error members.",
+      "reason": "#113: Shared EKS lifecycle evaluation on the engine clock, purge of finished deletions, client tokens, paging, reserved tag prefixes and error members.",
       "models": [
         {
           "id": "EKSClusterLifecycle",
@@ -106,7 +106,7 @@
     },
     {
       "path": "internal/aws/catalog/eks_access.go",
-      "sha256": "cf532f796e01377eaa96ba4163d8a73b55e31f14cc32c849c54e0aaf01acc72c",
+      "sha256": "393a53acda9e45d9246fd0a32a71d45f002b7c0172a31bdfad3d60d1122ff24b",
       "disposition": "modeled",
       "reason": "#113: Access entries only on API-mode ACTIVE clusters, access policy associations removed with their entry, and authorization before disclosure.",
       "models": [
@@ -126,9 +126,9 @@
     },
     {
       "path": "internal/aws/catalog/eks_access_test.go",
-      "sha256": "f990478fbf7c362eac3f3533237a9d0084427d420598b53e58421dda2cd0c88b",
+      "sha256": "865cfd3b83308d9f6a8254fda29ef31964d8498baec2893f5ee8b3009d6887bf",
       "disposition": "modeled",
-      "reason": "#113: Access entry lifecycle, CONFIG_MAP refusal, policy associations and their cascade, IAM decisions and the replaced-row check.",
+      "reason": "#113: Access entry lifecycle, CONFIG_MAP refusal, policy associations and their cascade, paging, reserved tag prefixes, storage faults, IAM decisions and the replaced-row check.",
       "models": [
         {
           "id": "EKSClusterLifecycle",
@@ -146,7 +146,7 @@
     },
     {
       "path": "internal/aws/catalog/eks_cluster.go",
-      "sha256": "9622d3ec0ec81272aa7d44f55d4af108faa1a79fafd6365d4e2b9aabae7fb4ab",
+      "sha256": "f67a938e6157574cb0153d0d8e34edf68a0e8c4dc2a9a478eed2f69364ca4fa7",
       "disposition": "modeled",
       "reason": "#113: CreateCluster validation and refusals, DescribeCluster, ListClusters and DeleteCluster with the node group guard and the access entry cascade.",
       "models": [
@@ -166,7 +166,7 @@
     },
     {
       "path": "internal/aws/catalog/eks_nodegroup.go",
-      "sha256": "05b9a33dea25d8bd6b2db887624096c13d875d4bab310e7fdfb382ee44ecea88",
+      "sha256": "735cf45b56b604b30a6fdc75fb1a45d7e8c27eaee932031cb6971b5e7ab8c56c",
       "disposition": "modeled",
       "reason": "#113: Managed node group create on ACTIVE clusters only, describe, list and delete with the replaced-row check.",
       "models": [
