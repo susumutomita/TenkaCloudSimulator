@@ -10484,4 +10484,6 @@ REQUIRED_SOURCE_SCOPES['BeanstalkConfigurationTemplates'] = {
     'tools/console/bundle-inputs.json',
     'formal/BeanstalkConfigurationTemplates.tla',
     'formal/BeanstalkConfigurationTemplates.cfg',
+    'test/e2e/beanstalk_config_teams.py',
+    'test/e2e/beanstalk_config_browser.cjs',
 }
