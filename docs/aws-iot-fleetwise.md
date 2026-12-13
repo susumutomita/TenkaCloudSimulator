@@ -2,7 +2,7 @@
 
 AWS IoT FleetWise stores signal catalogs, vehicle models (model manifests), decoder manifests, vehicles, fleets and campaigns, and checks each against the others. Nothing is collected. The pinned model has no telemetry ingestion operation, no Edge Agent checks in, and campaigns are never deployed, so no data reaches Amazon S3 or Amazon Timestream. Each team runs its own process, SQLite database and token authority, and every resource belongs to one Region.
 
-AWS IoT FleetWise is no longer open to new customers. The developer guide's availability notice gives no shutdown date, so the simulator answers as it would for an existing customer. The API is JSON 1.0 with the target prefix `IoTAutobahnControlPlane`. The SDK and Scalar send it with `X-Amz-Target`, so no `X-Simulator-Service` header is needed. [API reference](https://docs.aws.amazon.com/iot-fleetwise/latest/APIReference/Welcome.html)
+AWS IoT FleetWise is no longer open to new customers; existing customers can continue to use it, and no shutdown date is given (the availability notice at the top of each API reference page, for example [GetVehicle](https://docs.aws.amazon.com/iot-fleetwise/latest/APIReference/API_GetVehicle.html)). The simulator answers as for an existing customer, so creation works. This is a stated difference from what a new AWS account would see. The API is JSON 1.0 with the target prefix `IoTAutobahnControlPlane`. The SDK and Scalar send it with `X-Amz-Target`, so no `X-Simulator-Service` header is needed. [API reference](https://docs.aws.amazon.com/iot-fleetwise/latest/APIReference/Welcome.html)
 
 | Operations | Behavior |
 | --- | --- |
@@ -34,4 +34,4 @@ CHROMIUM_EXECUTABLE=... PYTHONPATH=test/e2e python3 -B test/e2e/iotfleetwise_cam
 
 ## Remaining for issue #156
 
-Issue #156 asks for a bounded telemetry fixture to be ingested and checked against the collection configuration. The official API has no ingestion operation, and the simulator does not invent one, so that part is not implemented.
+Issue #156 asks for a bounded telemetry fixture to be ingested and checked against the collection configuration. In AWS, telemetry reaches the service only through the Edge Agent on the vehicle, over MQTT; the control-plane API has no ingestion operation, and the simulator does not invent one. The simulator collects and delivers nothing, so ingestion remains open for the issue.

@@ -18,14 +18,14 @@
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "cbe298cf8c6cf6b5c89e066dd8e380c087873d19eb595502dd650c35854539a8",
+      "sha256": "b347ce9d52395917e7c0e9fa267ff3ab7c03c7d663b9ed3d0045e4a95a2c5b0d",
       "disposition": "documentation",
       "reason": "#156: Documents AWS IoT FleetWise signal catalogs, manifests, vehicles, fleets, campaigns and their limits, including the missing telemetry ingestion operation.",
       "models": []
     },
     {
       "path": "docs/aws-iot-fleetwise.md",
-      "sha256": "85efdfd93df703531cd9dba442bcb82514a59e2192449b1b6632a52a0cfceb0a",
+      "sha256": "0286a5fd4c410071f64a2391e001a3a66e2ddbfecb13fc791af1b3a919033101",
       "disposition": "documentation",
       "reason": "#156: Documents AWS IoT FleetWise signal catalogs, manifests, vehicles, fleets, campaigns and their limits, including the missing telemetry ingestion operation.",
       "models": []
@@ -1302,7 +1302,7 @@
     },
     {
       "path": "internal/aws/catalog/fleetwise.go",
-      "sha256": "cbe75f1065fbc56817812f7dfc13156e2dc9956844d039432931b05860da88e8",
+      "sha256": "073dd7aad9033f8642fd14b13e70993cb1d72396f097c43f37434ca32d8534ef",
       "disposition": "modeled",
       "reason": "#156: Implements, tests, generates, registers or presents the AWS IoT FleetWise signal catalogs, manifests, vehicles, fleets and campaigns checked by FleetWiseVehicles; shared files gain only the FleetWise lines, and the wire, SQLite and console are covered by native Go tests, the SDK fixture, the boto3 and browser script and the console unit tests.",
       "models": [
@@ -2845,7 +2845,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/iotfleetwise.json",
-      "sha256": "8ce12b20e6e92786279b8c8bf8ba0ccc525296e1289a9bc6850428baff57d499",
+      "sha256": "51f6d591fd54e6e99466623972c7a48ea297e06a3209bf0e32b68d01e10351b0",
       "disposition": "presentation",
       "reason": "#156: Console panel, generated API reference or bundle for the AWS IoT FleetWise operations; it presents the native API and holds no state.",
       "models": []
