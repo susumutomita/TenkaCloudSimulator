@@ -2,6 +2,8 @@ package catalog
 
 import (
 	"bytes"
+	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"net/http/httptest"
@@ -573,4 +575,58 @@ func TestMediaLiveDamagedScheduleFailsWithoutChange(t *testing.T) {
 	if err := h.db.QueryRow("SELECT count(*) FROM aws_medialive_schedule").Scan(&n); err != nil || n != 1 {
 		t.Fatalf("a failed batch wrote rows: %d %v", n, err)
 	}
+}
+
+// liveFaultSetup prepares a channel attaching one input, with one schedule
+// action, then returns the request the sweep repeats.
+func liveFaultSetup(method string, path func(input, channel string) string, body func(input, channel string) any) func(t *testing.T, db *sql.DB) func(context.Context) error {
+	return func(t *testing.T, db *sql.DB) func(context.Context) error {
+		e, err := New(db, Config{Regions: []string{"us-east-1"}, Account: "000000000000", DefaultPrincipal: "simulator-admin",
+			Authorize: (&policy{deny: map[string]bool{}}).authorize, Now: func() time.Time { return time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC) }}, []*Service{mediaLive})
+		if err != nil {
+			t.Fatal(err)
+		}
+		h := &harness{t: t, engine: e, db: db}
+		input := h.liveInput("in", 1)
+		spare := h.liveInput("spare", 1)
+		channel := str(member(t, h.liveChannel("c", "SINGLE_PIPELINE", [2]string{input, "a"}).body, "channel")["id"])
+		expect(t, h.batch(channel, []any{liveSchedule("p", fixedAt("2026-12-24T09:00:00.000Z"), pause())}, nil), 200, "")
+		return func(ctx context.Context) error {
+			var raw []byte
+			if b := body(spare, channel); b != nil {
+				raw, _ = json.Marshal(b)
+			}
+			req := httptest.NewRequest(method, path(spare, channel), bytes.NewReader(raw)).WithContext(ctx)
+			sign(req, "medialive", "us-east-1")
+			recorder := httptest.NewRecorder()
+			e.ServeHTTP(recorder, req)
+			if recorder.Code >= 300 {
+				return fmt.Errorf("status %d: %s", recorder.Code, recorder.Body.String())
+			}
+			return nil
+		}
+	}
+}
+
+func TestMediaLiveWritesAreAtomicUnderStorageFaults(t *testing.T) {
+	none := func(string, string) any { return nil }
+	for name, setup := range map[string]func(t *testing.T, db *sql.DB) func(context.Context) error{
+		"create channel": liveFaultSetup("POST", func(string, string) string { return "/prod/channels" }, func(spare, _ string) any {
+			return map[string]any{"name": "d", "channelClass": "SINGLE_PIPELINE", "inputAttachments": []any{map[string]any{"inputId": spare, "inputAttachmentName": "s"}}}
+		}),
+		"update channel": liveFaultSetup("PUT", func(_, channel string) string { return "/prod/channels/" + channel }, func(spare, _ string) any {
+			return map[string]any{"inputAttachments": []any{map[string]any{"inputId": spare, "inputAttachmentName": "s"}}}
+		}),
+		"delete channel": liveFaultSetup("DELETE", func(_, channel string) string { return "/prod/channels/" + channel }, none),
+		"delete input":   liveFaultSetup("DELETE", func(spare, _ string) string { return "/prod/inputs/" + spare }, none),
+		"batch schedule": liveFaultSetup("PUT", func(_, channel string) string { return "/prod/channels/" + channel + "/schedule" }, func(string, string) any {
+			return map[string]any{"deletes": map[string]any{"actionNames": []any{"p"}}, "creates": map[string]any{"scheduleActions": []any{liveSchedule("q", fixedAt("2026-12-24T09:00:00.000Z"), switchTo("a"))}}}
+		}),
+		"delete schedule": liveFaultSetup("DELETE", func(_, channel string) string { return "/prod/channels/" + channel + "/schedule" }, none),
+	} {
+		t.Run(name, func(t *testing.T) { sweepFaultsMode(t, faultAtomic, setup) })
+	}
+	t.Run("describe schedule", func(t *testing.T) {
+		sweepFaultsMode(t, faultReported, liveFaultSetup("GET", func(_, channel string) string { return "/prod/channels/" + channel + "/schedule" }, none))
+	})
 }
