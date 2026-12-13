@@ -25,7 +25,7 @@
     },
     {
       "path": "docs/aws-chime-sdk.md",
-      "sha256": "f0e767ce0ca97b931920001657b27a7eff5502181cc59c0366fdb6cdee357122",
+      "sha256": "ce0ae1ca7dc0cde5cc90ca62234378671108ba88d8f949082567e622f02a041a",
       "disposition": "documentation",
       "reason": "#90: Documents the served operations, media transport limits, validation, quotas, authorization, simulator choices and evidence.",
       "models": []
@@ -109,7 +109,7 @@
     },
     {
       "path": "internal/aws/catalog/chime_meetings_test.go",
-      "sha256": "0b4e7ddf631c4eac3858b7f746f787d2f1acb1a629c3e8a606a12370b27ec1fd",
+      "sha256": "2f25e1870cf40771d9550da8b56f0cd75a66e8fd5462d0942308a548c485a1f8",
       "disposition": "modeled",
       "reason": "#90: Amazon Chime SDK meetings, app instance users, channels and memberships, or their registration, wire reference, console or evidence; checked by ChimeSDKSessions for the attendee limit, cascade removal, the restricted-channel rule and refused-request framing.",
       "models": [
@@ -130,7 +130,7 @@
     },
     {
       "path": "internal/aws/catalog/chime_messaging.go",
-      "sha256": "0248003d72d0fc8f198c3d296d62ca382906e6ad709f46684affbffb627d9d5d",
+      "sha256": "749db6937a4e43aa4095e52f13443df1f326cde535202997a2b84aff41f49106",
       "disposition": "modeled",
       "reason": "#90: Amazon Chime SDK meetings, app instance users, channels and memberships, or their registration, wire reference, console or evidence; checked by ChimeSDKSessions for the attendee limit, cascade removal, the restricted-channel rule and refused-request framing.",
       "models": [
@@ -151,7 +151,7 @@
     },
     {
       "path": "internal/aws/catalog/chime_messaging_test.go",
-      "sha256": "53c90427382b34743cc1c610a730cef85994371ad57bd12d3ad7360e9b26b117",
+      "sha256": "2b02f407b10f283a35ab3d6f83606e0bb8b59fa384aee21fa29305a56b4497a0",
       "disposition": "modeled",
       "reason": "#90: Amazon Chime SDK meetings, app instance users, channels and memberships, or their registration, wire reference, console or evidence; checked by ChimeSDKSessions for the attendee limit, cascade removal, the restricted-channel rule and refused-request framing.",
       "models": [
