@@ -39777,6 +39777,87 @@
       ],
       "format": "esm"
     },
+    "src/mediatailor-playback.mjs": {
+      "bytes": 4909,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/mediatailor-playback.jsx": {
+      "bytes": 6726,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/box/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/box"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/column-layout/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/column-layout"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/form-field/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/form-field"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/input/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/input"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/select/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/select"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/status-indicator/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/status-indicator"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/mediatailor-playback.mjs",
+          "kind": "import-statement",
+          "original": "./mediatailor-playback.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/firewall-manager.mjs": {
       "bytes": 6728,
       "imports": [],
@@ -43669,7 +43750,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 98299,
+      "bytes": 98585,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -43895,6 +43976,16 @@
           "path": "src/global-accelerator.mjs",
           "kind": "import-statement",
           "original": "./global-accelerator.mjs"
+        },
+        {
+          "path": "src/mediatailor-playback.jsx",
+          "kind": "import-statement",
+          "original": "./mediatailor-playback.jsx"
+        },
+        {
+          "path": "src/mediatailor-playback.mjs",
+          "kind": "import-statement",
+          "original": "./mediatailor-playback.mjs"
         },
         {
           "path": "src/firewall-manager.jsx",
@@ -49421,7 +49512,7 @@
           "bytesInOutput": 3264
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 65721
+          "bytesInOutput": 65849
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10338
@@ -49586,7 +49677,7 @@
           "bytesInOutput": 1981
         },
         "src/dataexchange-assets.jsx": {
-          "bytesInOutput": 7860
+          "bytesInOutput": 7861
         },
         "src/dataexchange-assets.mjs": {
           "bytesInOutput": 3169
@@ -49595,7 +49686,7 @@
           "bytesInOutput": 3846
         },
         "src/arc-routing.mjs": {
-          "bytesInOutput": 1912
+          "bytesInOutput": 1914
         },
         "src/apprunner-services.jsx": {
           "bytesInOutput": 6636
@@ -49626,6 +49717,12 @@
         },
         "src/global-accelerator.mjs": {
           "bytesInOutput": 3698
+        },
+        "src/mediatailor-playback.jsx": {
+          "bytesInOutput": 5159
+        },
+        "src/mediatailor-playback.mjs": {
+          "bytesInOutput": 2728
         },
         "src/firewall-manager.jsx": {
           "bytesInOutput": 9216
@@ -50057,7 +50154,7 @@
           "bytesInOutput": 10094
         }
       },
-      "bytes": 4021967
+      "bytes": 4029985
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
