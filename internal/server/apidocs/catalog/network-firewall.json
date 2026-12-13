@@ -46,6 +46,191 @@
     },
     "type": "object"
    },
+   "AssociateFirewallPolicyRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "FirewallArn": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "FirewallName": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "FirewallPolicyArn": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "UpdateToken": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "FirewallPolicyArn"
+    ],
+    "type": "object"
+   },
+   "AssociateFirewallPolicyResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "FirewallArn": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "FirewallName": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "FirewallPolicyArn": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "UpdateToken": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "AssociateSubnetsRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "FirewallArn": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "FirewallName": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "SubnetMappings": {
+      "items": {
+       "$ref": "#/components/schemas/SubnetMapping"
+      },
+      "type": "array"
+     },
+     "UpdateToken": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "SubnetMappings"
+    ],
+    "type": "object"
+   },
+   "AssociateSubnetsResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "FirewallArn": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "FirewallName": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "SubnetMappings": {
+      "items": {
+       "$ref": "#/components/schemas/SubnetMapping"
+      },
+      "type": "array"
+     },
+     "UpdateToken": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "Attachment": {
+    "additionalProperties": false,
+    "properties": {
+     "EndpointId": {
+      "type": "string"
+     },
+     "Status": {
+      "enum": [
+       "CREATING",
+       "DELETING",
+       "FAILED",
+       "ERROR",
+       "SCALING",
+       "READY"
+      ],
+      "type": "string"
+     },
+     "StatusMessage": {
+      "type": "string"
+     },
+     "SubnetId": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "AvailabilityZoneMapping": {
+    "additionalProperties": false,
+    "properties": {
+     "AvailabilityZone": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "AvailabilityZone"
+    ],
+    "type": "object"
+   },
+   "CIDRSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "AvailableCIDRCount": {
+      "maximum": 1000000,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "IPSetReferences": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/IPSetMetadata"
+      },
+      "type": "object"
+     },
+     "UtilizedCIDRCount": {
+      "maximum": 1000000,
+      "minimum": 0,
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "CapacityUsageSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "CIDRs": {
+      "$ref": "#/components/schemas/CIDRSummary"
+     }
+    },
+    "type": "object"
+   },
    "CheckCertificateRevocationStatusActions": {
     "additionalProperties": false,
     "properties": {
@@ -120,6 +305,97 @@
      "UpdateToken",
      "FirewallPolicyResponse"
     ],
+    "type": "object"
+   },
+   "CreateFirewallRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "AvailabilityZoneChangeProtection": {
+      "type": "boolean"
+     },
+     "AvailabilityZoneMappings": {
+      "items": {
+       "$ref": "#/components/schemas/AvailabilityZoneMapping"
+      },
+      "type": "array"
+     },
+     "DeleteProtection": {
+      "type": "boolean"
+     },
+     "Description": {
+      "maxLength": 512,
+      "type": "string"
+     },
+     "EnabledAnalysisTypes": {
+      "items": {
+       "enum": [
+        "TLS_SNI",
+        "HTTP_HOST"
+       ],
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "EncryptionConfiguration": {
+      "$ref": "#/components/schemas/EncryptionConfiguration"
+     },
+     "FirewallName": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "FirewallPolicyArn": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "FirewallPolicyChangeProtection": {
+      "type": "boolean"
+     },
+     "SubnetChangeProtection": {
+      "type": "boolean"
+     },
+     "SubnetMappings": {
+      "items": {
+       "$ref": "#/components/schemas/SubnetMapping"
+      },
+      "type": "array"
+     },
+     "Tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "maxItems": 200,
+      "minItems": 1,
+      "type": "array"
+     },
+     "TransitGatewayId": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "VpcId": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "FirewallName",
+     "FirewallPolicyArn"
+    ],
+    "type": "object"
+   },
+   "CreateFirewallResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "Firewall": {
+      "$ref": "#/components/schemas/Firewall"
+     },
+     "FirewallStatus": {
+      "$ref": "#/components/schemas/FirewallStatus"
+     }
+    },
     "type": "object"
    },
    "CreateRuleGroupRequest": {
@@ -298,6 +574,34 @@
     ],
     "type": "object"
    },
+   "DeleteFirewallRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "FirewallArn": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "FirewallName": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "DeleteFirewallResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "Firewall": {
+      "$ref": "#/components/schemas/Firewall"
+     },
+     "FirewallStatus": {
+      "$ref": "#/components/schemas/FirewallStatus"
+     }
+    },
+    "type": "object"
+   },
    "DeleteRuleGroupRequest": {
     "additionalProperties": false,
     "properties": {
@@ -398,6 +702,39 @@
     ],
     "type": "object"
    },
+   "DescribeFirewallRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "FirewallArn": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "FirewallName": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "DescribeFirewallResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "Firewall": {
+      "$ref": "#/components/schemas/Firewall"
+     },
+     "FirewallStatus": {
+      "$ref": "#/components/schemas/FirewallStatus"
+     },
+     "UpdateToken": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "DescribeRuleGroupRequest": {
     "additionalProperties": false,
     "properties": {
@@ -496,6 +833,65 @@
     ],
     "type": "object"
    },
+   "DisassociateSubnetsRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "FirewallArn": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "FirewallName": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "SubnetIds": {
+      "items": {
+       "maxLength": 128,
+       "minLength": 1,
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "UpdateToken": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "SubnetIds"
+    ],
+    "type": "object"
+   },
+   "DisassociateSubnetsResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "FirewallArn": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "FirewallName": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "SubnetMappings": {
+      "items": {
+       "$ref": "#/components/schemas/SubnetMapping"
+      },
+      "type": "array"
+     },
+     "UpdateToken": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "EncryptionConfiguration": {
     "additionalProperties": false,
     "properties": {
@@ -515,6 +911,126 @@
     "required": [
      "Type"
     ],
+    "type": "object"
+   },
+   "Firewall": {
+    "additionalProperties": false,
+    "properties": {
+     "AvailabilityZoneChangeProtection": {
+      "type": "boolean"
+     },
+     "AvailabilityZoneMappings": {
+      "items": {
+       "$ref": "#/components/schemas/AvailabilityZoneMapping"
+      },
+      "type": "array"
+     },
+     "DeleteProtection": {
+      "type": "boolean"
+     },
+     "Description": {
+      "maxLength": 512,
+      "type": "string"
+     },
+     "EnabledAnalysisTypes": {
+      "items": {
+       "enum": [
+        "TLS_SNI",
+        "HTTP_HOST"
+       ],
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "EncryptionConfiguration": {
+      "$ref": "#/components/schemas/EncryptionConfiguration"
+     },
+     "FirewallArn": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "FirewallId": {
+      "maxLength": 36,
+      "minLength": 36,
+      "type": "string"
+     },
+     "FirewallName": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "FirewallPolicyArn": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "FirewallPolicyChangeProtection": {
+      "type": "boolean"
+     },
+     "NumberOfAssociations": {
+      "type": "integer"
+     },
+     "SubnetChangeProtection": {
+      "type": "boolean"
+     },
+     "SubnetMappings": {
+      "items": {
+       "$ref": "#/components/schemas/SubnetMapping"
+      },
+      "type": "array"
+     },
+     "Tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "maxItems": 200,
+      "minItems": 1,
+      "type": "array"
+     },
+     "TransitGatewayId": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "TransitGatewayOwnerAccountId": {
+      "maxLength": 12,
+      "minLength": 12,
+      "type": "string"
+     },
+     "VpcId": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "FirewallPolicyArn",
+     "VpcId",
+     "SubnetMappings",
+     "FirewallId"
+    ],
+    "type": "object"
+   },
+   "FirewallMetadata": {
+    "additionalProperties": false,
+    "properties": {
+     "FirewallArn": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "FirewallName": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "TransitGatewayAttachmentId": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
     "type": "object"
    },
    "FirewallPolicy": {
@@ -658,6 +1174,44 @@
     ],
     "type": "object"
    },
+   "FirewallStatus": {
+    "additionalProperties": false,
+    "properties": {
+     "CapacityUsageSummary": {
+      "$ref": "#/components/schemas/CapacityUsageSummary"
+     },
+     "ConfigurationSyncStateSummary": {
+      "enum": [
+       "PENDING",
+       "IN_SYNC",
+       "CAPACITY_CONSTRAINED"
+      ],
+      "type": "string"
+     },
+     "Status": {
+      "enum": [
+       "PROVISIONING",
+       "DELETING",
+       "READY"
+      ],
+      "type": "string"
+     },
+     "SyncStates": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/SyncState"
+      },
+      "type": "object"
+     },
+     "TransitGatewayAttachmentSyncState": {
+      "$ref": "#/components/schemas/TransitGatewayAttachmentSyncState"
+     }
+    },
+    "required": [
+     "Status",
+     "ConfigurationSyncStateSummary"
+    ],
+    "type": "object"
+   },
    "FlowTimeouts": {
     "additionalProperties": false,
     "properties": {
@@ -750,6 +1304,17 @@
     ],
     "type": "object"
    },
+   "IPSetMetadata": {
+    "additionalProperties": false,
+    "properties": {
+     "ResolvedCIDRCount": {
+      "maximum": 1000000,
+      "minimum": 0,
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
    "IPSetReference": {
     "additionalProperties": false,
     "properties": {
@@ -783,6 +1348,47 @@
      "FirewallPolicies": {
       "items": {
        "$ref": "#/components/schemas/FirewallPolicyMetadata"
+      },
+      "type": "array"
+     },
+     "NextToken": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListFirewallsRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "MaxResults": {
+      "maximum": 100,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "NextToken": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "type": "string"
+     },
+     "VpcIds": {
+      "items": {
+       "maxLength": 128,
+       "minLength": 1,
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "ListFirewallsResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "Firewalls": {
+      "items": {
+       "$ref": "#/components/schemas/FirewallMetadata"
       },
       "type": "array"
      },
@@ -973,6 +1579,27 @@
        "$ref": "#/components/schemas/TCPFlagField"
       },
       "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "PerObjectStatus": {
+    "additionalProperties": false,
+    "properties": {
+     "SyncStatus": {
+      "enum": [
+       "PENDING",
+       "IN_SYNC",
+       "CAPACITY_CONSTRAINED",
+       "NOT_SUBSCRIBED",
+       "DEPRECATED"
+      ],
+      "type": "string"
+     },
+     "UpdateToken": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
      }
     },
     "type": "object"
@@ -1551,6 +2178,26 @@
     ],
     "type": "object"
    },
+   "SubnetMapping": {
+    "additionalProperties": false,
+    "properties": {
+     "IPAddressType": {
+      "enum": [
+       "DUALSTACK",
+       "IPV4",
+       "IPV6"
+      ],
+      "type": "string"
+     },
+     "SubnetId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "SubnetId"
+    ],
+    "type": "object"
+   },
    "SummaryConfiguration": {
     "additionalProperties": false,
     "properties": {
@@ -1564,6 +2211,21 @@
        "type": "string"
       },
       "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "SyncState": {
+    "additionalProperties": false,
+    "properties": {
+     "Attachment": {
+      "$ref": "#/components/schemas/Attachment"
+     },
+     "Config": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/PerObjectStatus"
+      },
+      "type": "object"
      }
     },
     "type": "object"
@@ -1775,6 +2437,32 @@
     },
     "type": "object"
    },
+   "TransitGatewayAttachmentSyncState": {
+    "additionalProperties": false,
+    "properties": {
+     "AttachmentId": {
+      "type": "string"
+     },
+     "StatusMessage": {
+      "type": "string"
+     },
+     "TransitGatewayAttachmentStatus": {
+      "enum": [
+       "CREATING",
+       "DELETING",
+       "DELETED",
+       "FAILED",
+       "ERROR",
+       "READY",
+       "PENDING_ACCEPTANCE",
+       "REJECTING",
+       "REJECTED"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "UntagResourceRequest": {
     "additionalProperties": false,
     "properties": {
@@ -1803,6 +2491,158 @@
    "UntagResourceResponse": {
     "additionalProperties": false,
     "properties": {},
+    "type": "object"
+   },
+   "UpdateFirewallDeleteProtectionRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "DeleteProtection": {
+      "type": "boolean"
+     },
+     "FirewallArn": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "FirewallName": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "UpdateToken": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "DeleteProtection"
+    ],
+    "type": "object"
+   },
+   "UpdateFirewallDeleteProtectionResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "DeleteProtection": {
+      "type": "boolean"
+     },
+     "FirewallArn": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "FirewallName": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "UpdateToken": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "UpdateFirewallDescriptionRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "Description": {
+      "maxLength": 512,
+      "type": "string"
+     },
+     "FirewallArn": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "FirewallName": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "UpdateToken": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "UpdateFirewallDescriptionResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "Description": {
+      "maxLength": 512,
+      "type": "string"
+     },
+     "FirewallArn": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "FirewallName": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "UpdateToken": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "UpdateFirewallPolicyChangeProtectionRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "FirewallArn": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "FirewallName": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "FirewallPolicyChangeProtection": {
+      "type": "boolean"
+     },
+     "UpdateToken": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "FirewallPolicyChangeProtection"
+    ],
+    "type": "object"
+   },
+   "UpdateFirewallPolicyChangeProtectionResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "FirewallArn": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "FirewallName": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "FirewallPolicyChangeProtection": {
+      "type": "boolean"
+     },
+     "UpdateToken": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
     "type": "object"
    },
    "UpdateFirewallPolicyRequest": {
@@ -1937,6 +2777,57 @@
     ],
     "type": "object"
    },
+   "UpdateSubnetChangeProtectionRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "FirewallArn": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "FirewallName": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "SubnetChangeProtection": {
+      "type": "boolean"
+     },
+     "UpdateToken": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "SubnetChangeProtection"
+    ],
+    "type": "object"
+   },
+   "UpdateSubnetChangeProtectionResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "FirewallArn": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "FirewallName": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "SubnetChangeProtection": {
+      "type": "boolean"
+     },
+     "UpdateToken": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "UpdateTLSInspectionConfigurationRequest": {
     "additionalProperties": false,
     "properties": {
@@ -1993,7 +2884,7 @@
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official AWS Network Firewall API (2020-11-12). Every other official operation returns HTTP 501 UnknownOperationException. Firewall policies, rule groups and TLS inspection configurations are stored configuration records: no firewall, firewall endpoint, VPC endpoint association, proxy or traffic inspection exists, so no packet is ever filtered, decrypted or logged and no rule is evaluated. Firewalls, VPC endpoint associations, proxies, resource policies, logging, analysis reports, flow operations, AWS managed rule groups and every other official operation return UnknownOperationException with HTTP 501, and a policy's NumberOfAssociations is always 0. Every create, describe and update returns an UpdateToken, and the update operations fail with InvalidTokenException and change nothing unless the UpdateToken they carry equals the current one; each successful update issues a new token. An update replaces the whole FirewallPolicy, RuleGroup or TLSInspectionConfiguration body it carries. A firewall policy update can replace an existing TLS inspection configuration, but cannot add one or remove it. Deleting a resource removes it at once and the response reports the status DELETING. A firewall policy may reference only rule groups and a TLS inspection configuration of this account that exist, stateless references must name STATELESS groups and stateful references STATEFUL groups, and deleting a rule group or TLS inspection configuration that a policy references fails with InvalidOperationException. Rule group capacity is stored as given and never consumed, so ConsumedCapacity, NumberOfAssociations of rule groups and the consumed capacities of policies are never reported. TLS inspection configurations keep their ACM certificate and certificate authority ARNs without resolving them, so no Certificates or CertificateAuthority status is reported. A rule group takes its rules in RuleGroup; the Rules string is refused, so Suricata rules are given as RuleGroup.RulesSource.RulesString and are stored without being parsed. The rule group ARN carries the lowercased Type (stateful-rulegroup or stateless-rulegroup), names are unique per Region across both types, and a Type sent beside a name or ARN must be the stored one or the group is not found. ListRuleGroups lists the account's own groups: Scope MANAGED and the managed type and subscription filters are refused. DryRun true and AnalyzeRuleGroup true are refused instead of being ignored; false is accepted. A CUSTOMER_KMS EncryptionConfiguration needs a KeyId, which is stored without resolving the key. At most 20 firewall policies, 50 rule groups and 20 TLS inspection configurations exist per Region as local limits, and ListTagsForResource returns every tag in one response and refuses MaxResults and NextToken.",
+  "description": "Bounded simulator subset of the official AWS Network Firewall API (2020-11-12). Every other official operation returns HTTP 501 UnknownOperationException. Firewalls, firewall policies, rule groups and TLS inspection configurations are stored configuration records: no firewall endpoint, VPC route, VPC endpoint association, proxy or traffic inspection exists, so no packet is ever filtered, decrypted or logged and no rule is evaluated on any traffic path. Every firewall reports FirewallStatus PROVISIONING with ConfigurationSyncStateSummary PENDING and no SyncStates, and DeleteFirewall reports DELETING. DescribeFirewallMetadata, UpdateFirewallEncryptionConfiguration, UpdateFirewallAnalysisSettings, the Availability Zone and transit gateway operations, VPC endpoint associations, proxies, resource policies, logging, analysis reports, flow operations, AWS managed rule groups and every other official operation return UnknownOperationException with HTTP 501. CreateFirewall needs a VpcId and at least one subnet mapping; subnet IDs must match subnet-[0-9a-f]+ (the official AzSubnet pattern) and appear once, and neither the VPC nor the subnets nor their Availability Zones are looked up, so the rule of one subnet per Availability Zone is not checked. TransitGatewayId, AvailabilityZoneMappings and a non-empty EnabledAnalysisTypes are refused with InvalidRequestException. DeleteProtection, SubnetChangeProtection and FirewallPolicyChangeProtection default to TRUE as the API reference documents; while one is TRUE, DeleteFirewall, AssociateSubnets or DisassociateSubnets, or AssociateFirewallPolicy answer InvalidOperationException (the simulator's reading of that error's description) and change nothing. A firewall keeps at least one subnet. At most 5 firewalls exist per Region (the documented default quota, LimitExceededException) and firewall names are unique per Region. A firewall's NumberOfAssociations is 0 and its EncryptionConfiguration defaults to AWS_OWNED_KMS_KEY. Firewall operations take FirewallName, FirewallArn or both (both must name the same firewall, otherwise InvalidRequestException); an ARN of another Region or account answers ResourceNotFoundException. Each is authorized on the firewall ARN before anything is read, and CreateFirewall and AssociateFirewallPolicy also on the firewall policy ARN. An UpdateToken that is supplied must equal the current one (InvalidTokenException); every change issues a new token. ListFirewalls returns every firewall when MaxResults is omitted, filters by VpcIds and continues with a NextToken bound to the Region and filter. A firewall policy reports NumberOfAssociations as the number of firewalls that use it, evaluated on read, and deleting a policy that a firewall uses fails with InvalidOperationException. Every create, describe and update returns an UpdateToken, and the update operations fail with InvalidTokenException and change nothing unless the UpdateToken they carry equals the current one; each successful update issues a new token. An update replaces the whole FirewallPolicy, RuleGroup or TLSInspectionConfiguration body it carries. A firewall policy update can replace an existing TLS inspection configuration, but cannot add one or remove it. Deleting a resource removes it at once and the response reports the status DELETING. A firewall policy may reference only rule groups and a TLS inspection configuration of this account that exist, stateless references must name STATELESS groups and stateful references STATEFUL groups, and deleting a rule group or TLS inspection configuration that a policy references fails with InvalidOperationException. Rule group capacity is stored as given and never consumed, so ConsumedCapacity, NumberOfAssociations of rule groups and the consumed capacities of policies are never reported. TLS inspection configurations keep their ACM certificate and certificate authority ARNs without resolving them, so no Certificates or CertificateAuthority status is reported. A rule group takes its rules in RuleGroup; the Rules string is refused, so Suricata rules are given as RuleGroup.RulesSource.RulesString and are stored without being parsed. The rule group ARN carries the lowercased Type (stateful-rulegroup or stateless-rulegroup), names are unique per Region across both types, and a Type sent beside a name or ARN must be the stored one or the group is not found. ListRuleGroups lists the account's own groups: Scope MANAGED and the managed type and subscription filters are refused. DryRun true and AnalyzeRuleGroup true are refused instead of being ignored; false is accepted. A CUSTOMER_KMS EncryptionConfiguration needs a KeyId, which is stored without resolving the key. At most 20 firewall policies, 50 rule groups and 20 TLS inspection configurations exist per Region as local limits, and ListTagsForResource returns every tag in one response and refuses MaxResults and NextToken.",
   "title": "AWS Network Firewall (simulator catalog)",
   "version": "2020-11-12"
  },
@@ -2010,23 +2901,34 @@
       "required": true,
       "schema": {
        "enum": [
+        "NetworkFirewall_20201112.AssociateFirewallPolicy",
+        "NetworkFirewall_20201112.AssociateSubnets",
+        "NetworkFirewall_20201112.CreateFirewall",
         "NetworkFirewall_20201112.CreateFirewallPolicy",
         "NetworkFirewall_20201112.CreateRuleGroup",
         "NetworkFirewall_20201112.CreateTLSInspectionConfiguration",
+        "NetworkFirewall_20201112.DeleteFirewall",
         "NetworkFirewall_20201112.DeleteFirewallPolicy",
         "NetworkFirewall_20201112.DeleteRuleGroup",
         "NetworkFirewall_20201112.DeleteTLSInspectionConfiguration",
+        "NetworkFirewall_20201112.DescribeFirewall",
         "NetworkFirewall_20201112.DescribeFirewallPolicy",
         "NetworkFirewall_20201112.DescribeRuleGroup",
         "NetworkFirewall_20201112.DescribeTLSInspectionConfiguration",
+        "NetworkFirewall_20201112.DisassociateSubnets",
         "NetworkFirewall_20201112.ListFirewallPolicies",
+        "NetworkFirewall_20201112.ListFirewalls",
         "NetworkFirewall_20201112.ListRuleGroups",
         "NetworkFirewall_20201112.ListTLSInspectionConfigurations",
         "NetworkFirewall_20201112.ListTagsForResource",
         "NetworkFirewall_20201112.TagResource",
         "NetworkFirewall_20201112.UntagResource",
+        "NetworkFirewall_20201112.UpdateFirewallDeleteProtection",
+        "NetworkFirewall_20201112.UpdateFirewallDescription",
         "NetworkFirewall_20201112.UpdateFirewallPolicy",
+        "NetworkFirewall_20201112.UpdateFirewallPolicyChangeProtection",
         "NetworkFirewall_20201112.UpdateRuleGroup",
+        "NetworkFirewall_20201112.UpdateSubnetChangeProtection",
         "NetworkFirewall_20201112.UpdateTLSInspectionConfiguration"
        ],
        "type": "string"
@@ -2037,6 +2939,18 @@
      "content": {
       "application/x-amz-json-1.0": {
        "examples": {
+        "AssociateFirewallPolicy": {
+         "summary": "X-Amz-Target: NetworkFirewall_20201112.AssociateFirewallPolicy",
+         "value": {}
+        },
+        "AssociateSubnets": {
+         "summary": "X-Amz-Target: NetworkFirewall_20201112.AssociateSubnets",
+         "value": {}
+        },
+        "CreateFirewall": {
+         "summary": "X-Amz-Target: NetworkFirewall_20201112.CreateFirewall",
+         "value": {}
+        },
         "CreateFirewallPolicy": {
          "summary": "X-Amz-Target: NetworkFirewall_20201112.CreateFirewallPolicy",
          "value": {}
@@ -2047,6 +2961,10 @@
         },
         "CreateTLSInspectionConfiguration": {
          "summary": "X-Amz-Target: NetworkFirewall_20201112.CreateTLSInspectionConfiguration",
+         "value": {}
+        },
+        "DeleteFirewall": {
+         "summary": "X-Amz-Target: NetworkFirewall_20201112.DeleteFirewall",
          "value": {}
         },
         "DeleteFirewallPolicy": {
@@ -2061,6 +2979,10 @@
          "summary": "X-Amz-Target: NetworkFirewall_20201112.DeleteTLSInspectionConfiguration",
          "value": {}
         },
+        "DescribeFirewall": {
+         "summary": "X-Amz-Target: NetworkFirewall_20201112.DescribeFirewall",
+         "value": {}
+        },
         "DescribeFirewallPolicy": {
          "summary": "X-Amz-Target: NetworkFirewall_20201112.DescribeFirewallPolicy",
          "value": {}
@@ -2073,8 +2995,16 @@
          "summary": "X-Amz-Target: NetworkFirewall_20201112.DescribeTLSInspectionConfiguration",
          "value": {}
         },
+        "DisassociateSubnets": {
+         "summary": "X-Amz-Target: NetworkFirewall_20201112.DisassociateSubnets",
+         "value": {}
+        },
         "ListFirewallPolicies": {
          "summary": "X-Amz-Target: NetworkFirewall_20201112.ListFirewallPolicies",
+         "value": {}
+        },
+        "ListFirewalls": {
+         "summary": "X-Amz-Target: NetworkFirewall_20201112.ListFirewalls",
          "value": {}
         },
         "ListRuleGroups": {
@@ -2097,12 +3027,28 @@
          "summary": "X-Amz-Target: NetworkFirewall_20201112.UntagResource",
          "value": {}
         },
+        "UpdateFirewallDeleteProtection": {
+         "summary": "X-Amz-Target: NetworkFirewall_20201112.UpdateFirewallDeleteProtection",
+         "value": {}
+        },
+        "UpdateFirewallDescription": {
+         "summary": "X-Amz-Target: NetworkFirewall_20201112.UpdateFirewallDescription",
+         "value": {}
+        },
         "UpdateFirewallPolicy": {
          "summary": "X-Amz-Target: NetworkFirewall_20201112.UpdateFirewallPolicy",
          "value": {}
         },
+        "UpdateFirewallPolicyChangeProtection": {
+         "summary": "X-Amz-Target: NetworkFirewall_20201112.UpdateFirewallPolicyChangeProtection",
+         "value": {}
+        },
         "UpdateRuleGroup": {
          "summary": "X-Amz-Target: NetworkFirewall_20201112.UpdateRuleGroup",
+         "value": {}
+        },
+        "UpdateSubnetChangeProtection": {
+         "summary": "X-Amz-Target: NetworkFirewall_20201112.UpdateSubnetChangeProtection",
          "value": {}
         },
         "UpdateTLSInspectionConfiguration": {
@@ -2153,7 +3099,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official AWS Network Firewall API (2020-11-12). Every other official operation returns HTTP 501 UnknownOperationException. Firewall policies, rule groups and TLS inspection configurations are stored configuration records: no firewall, firewall endpoint, VPC endpoint association, proxy or traffic inspection exists, so no packet is ever filtered, decrypted or logged and no rule is evaluated. Firewalls, VPC endpoint associations, proxies, resource policies, logging, analysis reports, flow operations, AWS managed rule groups and every other official operation return UnknownOperationException with HTTP 501, and a policy's NumberOfAssociations is always 0. Every create, describe and update returns an UpdateToken, and the update operations fail with InvalidTokenException and change nothing unless the UpdateToken they carry equals the current one; each successful update issues a new token. An update replaces the whole FirewallPolicy, RuleGroup or TLSInspectionConfiguration body it carries. A firewall policy update can replace an existing TLS inspection configuration, but cannot add one or remove it. Deleting a resource removes it at once and the response reports the status DELETING. A firewall policy may reference only rule groups and a TLS inspection configuration of this account that exist, stateless references must name STATELESS groups and stateful references STATEFUL groups, and deleting a rule group or TLS inspection configuration that a policy references fails with InvalidOperationException. Rule group capacity is stored as given and never consumed, so ConsumedCapacity, NumberOfAssociations of rule groups and the consumed capacities of policies are never reported. TLS inspection configurations keep their ACM certificate and certificate authority ARNs without resolving them, so no Certificates or CertificateAuthority status is reported. A rule group takes its rules in RuleGroup; the Rules string is refused, so Suricata rules are given as RuleGroup.RulesSource.RulesString and are stored without being parsed. The rule group ARN carries the lowercased Type (stateful-rulegroup or stateless-rulegroup), names are unique per Region across both types, and a Type sent beside a name or ARN must be the stored one or the group is not found. ListRuleGroups lists the account's own groups: Scope MANAGED and the managed type and subscription filters are refused. DryRun true and AnalyzeRuleGroup true are refused instead of being ignored; false is accepted. A CUSTOMER_KMS EncryptionConfiguration needs a KeyId, which is stored without resolving the key. At most 20 firewall policies, 50 rule groups and 20 TLS inspection configurations exist per Region as local limits, and ListTagsForResource returns every tag in one response and refuses MaxResults and NextToken.",
+   "description": "Bounded simulator subset of the official AWS Network Firewall API (2020-11-12). Every other official operation returns HTTP 501 UnknownOperationException. Firewalls, firewall policies, rule groups and TLS inspection configurations are stored configuration records: no firewall endpoint, VPC route, VPC endpoint association, proxy or traffic inspection exists, so no packet is ever filtered, decrypted or logged and no rule is evaluated on any traffic path. Every firewall reports FirewallStatus PROVISIONING with ConfigurationSyncStateSummary PENDING and no SyncStates, and DeleteFirewall reports DELETING. DescribeFirewallMetadata, UpdateFirewallEncryptionConfiguration, UpdateFirewallAnalysisSettings, the Availability Zone and transit gateway operations, VPC endpoint associations, proxies, resource policies, logging, analysis reports, flow operations, AWS managed rule groups and every other official operation return UnknownOperationException with HTTP 501. CreateFirewall needs a VpcId and at least one subnet mapping; subnet IDs must match subnet-[0-9a-f]+ (the official AzSubnet pattern) and appear once, and neither the VPC nor the subnets nor their Availability Zones are looked up, so the rule of one subnet per Availability Zone is not checked. TransitGatewayId, AvailabilityZoneMappings and a non-empty EnabledAnalysisTypes are refused with InvalidRequestException. DeleteProtection, SubnetChangeProtection and FirewallPolicyChangeProtection default to TRUE as the API reference documents; while one is TRUE, DeleteFirewall, AssociateSubnets or DisassociateSubnets, or AssociateFirewallPolicy answer InvalidOperationException (the simulator's reading of that error's description) and change nothing. A firewall keeps at least one subnet. At most 5 firewalls exist per Region (the documented default quota, LimitExceededException) and firewall names are unique per Region. A firewall's NumberOfAssociations is 0 and its EncryptionConfiguration defaults to AWS_OWNED_KMS_KEY. Firewall operations take FirewallName, FirewallArn or both (both must name the same firewall, otherwise InvalidRequestException); an ARN of another Region or account answers ResourceNotFoundException. Each is authorized on the firewall ARN before anything is read, and CreateFirewall and AssociateFirewallPolicy also on the firewall policy ARN. An UpdateToken that is supplied must equal the current one (InvalidTokenException); every change issues a new token. ListFirewalls returns every firewall when MaxResults is omitted, filters by VpcIds and continues with a NextToken bound to the Region and filter. A firewall policy reports NumberOfAssociations as the number of firewalls that use it, evaluated on read, and deleting a policy that a firewall uses fails with InvalidOperationException. Every create, describe and update returns an UpdateToken, and the update operations fail with InvalidTokenException and change nothing unless the UpdateToken they carry equals the current one; each successful update issues a new token. An update replaces the whole FirewallPolicy, RuleGroup or TLSInspectionConfiguration body it carries. A firewall policy update can replace an existing TLS inspection configuration, but cannot add one or remove it. Deleting a resource removes it at once and the response reports the status DELETING. A firewall policy may reference only rule groups and a TLS inspection configuration of this account that exist, stateless references must name STATELESS groups and stateful references STATEFUL groups, and deleting a rule group or TLS inspection configuration that a policy references fails with InvalidOperationException. Rule group capacity is stored as given and never consumed, so ConsumedCapacity, NumberOfAssociations of rule groups and the consumed capacities of policies are never reported. TLS inspection configurations keep their ACM certificate and certificate authority ARNs without resolving them, so no Certificates or CertificateAuthority status is reported. A rule group takes its rules in RuleGroup; the Rules string is refused, so Suricata rules are given as RuleGroup.RulesSource.RulesString and are stored without being parsed. The rule group ARN carries the lowercased Type (stateful-rulegroup or stateless-rulegroup), names are unique per Region across both types, and a Type sent beside a name or ARN must be the stored one or the group is not found. ListRuleGroups lists the account's own groups: Scope MANAGED and the managed type and subscription filters are refused. DryRun true and AnalyzeRuleGroup true are refused instead of being ignored; false is accepted. A CUSTOMER_KMS EncryptionConfiguration needs a KeyId, which is stored without resolving the key. At most 20 firewall policies, 50 rule groups and 20 TLS inspection configurations exist per Region as local limits, and ListTagsForResource returns every tag in one response and refuses MaxResults and NextToken.",
    "name": "AWS Network Firewall"
   }
  ],

@@ -356,12 +356,147 @@
    "status": 400
   },
   {
+   "op": "create_firewall",
+   "args": {
+    "FirewallName": "fixture-firewall",
+    "FirewallPolicyArn": "${policy}",
+    "VpcId": "vpc-0a1b2c3d",
+    "SubnetMappings": [
+     {
+      "SubnetId": "subnet-0a1"
+     }
+    ]
+   },
+   "save": {
+    "firewall": "Firewall.FirewallArn"
+   },
+   "expect": {
+    "Firewall.DeleteProtection": true,
+    "FirewallStatus.Status": "PROVISIONING"
+   }
+  },
+  {
    "op": "describe_firewall",
    "args": {
     "FirewallName": "fixture-firewall"
    },
-   "error": "UnknownOperationException",
-   "status": 501
+   "save": {
+    "fwToken": "UpdateToken"
+   },
+   "expect": {
+    "Firewall.FirewallArn": "${firewall}",
+    "Firewall.VpcId": "vpc-0a1b2c3d"
+   }
+  },
+  {
+   "op": "delete_firewall_policy",
+   "args": {
+    "FirewallPolicyArn": "${policy}"
+   },
+   "error": "InvalidOperationException"
+  },
+  {
+   "op": "delete_firewall",
+   "args": {
+    "FirewallName": "fixture-firewall"
+   },
+   "error": "InvalidOperationException"
+  },
+  {
+   "op": "update_firewall_delete_protection",
+   "args": {
+    "FirewallName": "fixture-firewall",
+    "UpdateToken": "${fwToken}",
+    "DeleteProtection": false
+   },
+   "expect": {
+    "DeleteProtection": false
+   }
+  },
+  {
+   "op": "update_firewall_description",
+   "args": {
+    "FirewallName": "fixture-firewall",
+    "Description": "edge"
+   },
+   "expect": {
+    "Description": "edge"
+   }
+  },
+  {
+   "op": "update_firewall_policy_change_protection",
+   "args": {
+    "FirewallName": "fixture-firewall",
+    "FirewallPolicyChangeProtection": false
+   },
+   "expect": {
+    "FirewallPolicyChangeProtection": false
+   }
+  },
+  {
+   "op": "associate_firewall_policy",
+   "args": {
+    "FirewallArn": "${firewall}",
+    "FirewallPolicyArn": "${refPolicy}"
+   },
+   "expect": {
+    "FirewallPolicyArn": "${refPolicy}"
+   }
+  },
+  {
+   "op": "update_subnet_change_protection",
+   "args": {
+    "FirewallName": "fixture-firewall",
+    "SubnetChangeProtection": false
+   },
+   "expect": {
+    "SubnetChangeProtection": false
+   }
+  },
+  {
+   "op": "associate_subnets",
+   "args": {
+    "FirewallName": "fixture-firewall",
+    "SubnetMappings": [
+     {
+      "SubnetId": "subnet-0b2"
+     }
+    ]
+   },
+   "expect": {
+    "SubnetMappings#count": 2
+   }
+  },
+  {
+   "op": "disassociate_subnets",
+   "args": {
+    "FirewallName": "fixture-firewall",
+    "SubnetIds": [
+     "subnet-0a1"
+    ]
+   },
+   "expect": {
+    "SubnetMappings#count": 1
+   }
+  },
+  {
+   "op": "list_firewalls",
+   "args": {
+    "VpcIds": [
+     "vpc-0a1b2c3d"
+    ]
+   },
+   "expect": {
+    "Firewalls#count": 1,
+    "Firewalls[0].FirewallArn": "${firewall}"
+   }
+  },
+  {
+   "op": "describe_firewall_metadata",
+   "args": {
+    "FirewallArn": "${firewall}"
+   },
+   "error": "UnknownOperationException"
   }
  ],
  "isolation": [
@@ -370,6 +505,13 @@
    "args": {},
    "expect": {
     "FirewallPolicies#count": 0
+   }
+  },
+  {
+   "op": "list_firewalls",
+   "args": {},
+   "expect": {
+    "Firewalls#count": 0
    }
   }
  ],
@@ -382,9 +524,27 @@
    "expect": {
     "UpdateToken": "${token2}"
    }
+  },
+  {
+   "op": "describe_firewall",
+   "args": {
+    "FirewallArn": "${firewall}"
+   },
+   "expect": {
+    "Firewall.DeleteProtection": false
+   }
   }
  ],
  "cleanup": [
+  {
+   "op": "delete_firewall",
+   "args": {
+    "FirewallArn": "${firewall}"
+   },
+   "expect": {
+    "FirewallStatus.Status": "DELETING"
+   }
+  },
   {
    "op": "delete_firewall_policy",
    "args": {

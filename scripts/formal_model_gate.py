@@ -10440,3 +10440,46 @@ REQUIRED_SOURCE_SCOPES['ComprehendMedicalJobs'] = {
     'test/e2e/catalog_fixtures/comprehendmedical.json',
     'test/e2e/comprehendmedical_jobs.py',
 }
+
+
+# AWS Network Firewall firewalls: policy integrity, quota, protections, refusal frames and Region isolation.
+BASE_MODELS.add('NetworkFirewallFirewalls')
+BASE_INVARIANTS['NetworkFirewallFirewalls'] = {
+    'TypeOK',
+    'PolicyIntegrity',
+    'QuotaBound',
+    'FailedRequestFrame',
+    'DeleteProtection',
+    'PolicyChangeProtection',
+    'SubnetChangeProtection',
+    'CreateDefaultsProtected',
+    'AssociationCount',
+    'PeerFrame',
+}
+REQUIRED_MUTANTS['NetworkFirewallFirewalls'] = {
+    'TypeOKOutOfRange',
+    'DeleteUsedPolicy',
+    'CreateWithoutPolicy',
+    'IgnoreQuota',
+    'IgnoreDenial',
+    'IgnoreStaleToken',
+    'ResolveForeignArn',
+    'ForeignArnReachesPeer',
+    'DeleteProtectedFirewall',
+    'ChangeProtectedPolicy',
+    'ChangeProtectedSubnets',
+    'CreateUnprotected',
+    'StoredAssociationCount',
+}
+REQUIRED_SOURCE_SCOPES['NetworkFirewallFirewalls'] = {
+    'internal/aws/catalog/network_firewall.go',
+    'internal/aws/catalog/network_firewall_test.go',
+    'internal/aws/catalog/services_engine2.go',
+    'internal/aws/catalog/services_engine2_test.go',
+    'internal/aws/catalog/models/network-firewall.json',
+    'internal/aws/catalog/selection.json',
+    'test/e2e/catalog_fixtures/network-firewall.json',
+    'test/e2e/network_firewall_firewalls.py',
+    'formal/NetworkFirewallFirewalls.tla',
+    'formal/NetworkFirewallFirewalls.cfg',
+}
