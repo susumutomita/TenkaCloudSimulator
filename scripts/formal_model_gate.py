@@ -10494,4 +10494,6 @@ REQUIRED_SOURCE_SCOPES['ECSTaskServiceLifecycle'] = {
     'internal/server/web/app.js',
     'tools/console/bundle-digests.json',
     'tools/console/bundle-inputs.json',
+    'internal/aws/catalog/ecs_workload_refusals_test.go',
+    'internal/aws/catalog/ecs_workload_faults_test.go',
 }

@@ -85,10 +85,7 @@ func ecsNoControl(value any) error {
 			}
 		}
 	case map[string]any:
-		for key, item := range v {
-			if err := ecsNoControl(key); err != nil {
-				return err
-			}
+		for _, item := range v {
 			if err := ecsNoControl(item); err != nil {
 				return err
 			}

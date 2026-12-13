@@ -385,12 +385,9 @@ func ecsUpdateService(q *request) (map[string]any, error) {
 			}
 		}
 	}
-	if err := q.commit(func(tx *sql.Tx) error {
-		if err := q.ecsSameCluster(tx, cluster); err != nil {
-			return err
-		}
-		return updateRow(tx, r)
-	}); err != nil {
+	// DeleteCluster refuses while this service is ACTIVE and updateRow is
+	// generation-checked, so the service row alone guards the write.
+	if err := q.commit(func(tx *sql.Tx) error { return updateRow(tx, r) }); err != nil {
 		return nil, err
 	}
 	return q.ecsProject(q.official.Output, map[string]any{"service": q.ecsServiceView(r, false)}), nil
@@ -400,7 +397,7 @@ func ecsUpdateService(q *request) (map[string]any, error) {
 // never has tasks, so it becomes INACTIVE at once (DeleteService documents
 // DRAINING only while tasks still need cleanup); force changes nothing.
 func ecsDeleteService(q *request) (map[string]any, error) {
-	cluster, r, err := q.ecsServiceTarget()
+	_, r, err := q.ecsServiceTarget()
 	if err != nil {
 		return nil, err
 	}
@@ -410,12 +407,9 @@ func ecsDeleteService(q *request) (map[string]any, error) {
 	now := q.now().UnixMilli()
 	r.Document["status"] = "INACTIVE"
 	r.Document["_inactiveMS"] = now
-	if err := q.commit(func(tx *sql.Tx) error {
-		if err := q.ecsSameCluster(tx, cluster); err != nil {
-			return err
-		}
-		return updateRow(tx, r)
-	}); err != nil {
+	// DeleteCluster refuses while this service is ACTIVE and updateRow is
+	// generation-checked, so the service row alone guards the write.
+	if err := q.commit(func(tx *sql.Tx) error { return updateRow(tx, r) }); err != nil {
 		return nil, err
 	}
 	return q.ecsProject(q.official.Output, map[string]any{"service": q.ecsServiceView(r, false)}), nil
