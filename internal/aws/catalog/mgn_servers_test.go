@@ -831,3 +831,58 @@ func TestMGNStorageFaultsRollBack(t *testing.T) {
 	}
 	expect(t, l.call("StartImport", map[string]any{"clientToken": "t", "s3BucketSource": map[string]any{"s3Bucket": "inventory", "s3Key": "one.csv"}}), 500, "")
 }
+
+// TestMGNReviewRegressions pins the fixes of the independent review: lookups
+// follow renames, a refused row constrains nothing, errors never name rolled
+// back resources, connectors in use cannot be deleted and archived containers
+// take no new members.
+func TestMGNReviewRegressions(t *testing.T) {
+	l, id, app := mgnImported(t)
+	// A server renamed by import is found by its new user-provided ID only.
+	l.put("rename.csv", "mgn:server:id,mgn:server:user-provided-id\n"+id+",new-host\n")
+	expect(t, l.importFile("rename.csv"), 202, "")
+	l.put("by-new.csv", "mgn:server:user-provided-id,mgn:server:fqdn-for-action-framework\nNEW-HOST,x.example\n")
+	r := l.importFile("by-new.csv")
+	if sum := r.body["importTask"].(map[string]any)["summary"].(map[string]any)["servers"].(map[string]any); mgnNumber(sum["createdCount"]) != 0 || mgnNumber(sum["modifiedCount"]) != 1 || l.count("sourceServer") != 1 {
+		t.Fatalf("rename lookup %v", r.body)
+	}
+	// An application renamed by UpdateApplication is found by its new name.
+	expect(t, l.call("UpdateApplication", map[string]any{"applicationID": app, "name": "store"}), 200, "")
+	l.put("by-app.csv", "mgn:app:name,mgn:app:description\nstore,renamed\n")
+	r = l.importFile("by-app.csv")
+	if sum := r.body["importTask"].(map[string]any)["summary"].(map[string]any)["applications"].(map[string]any); mgnNumber(sum["createdCount"]) != 0 || l.count("application") != 1 {
+		t.Fatalf("application rename lookup %v", r.body)
+	}
+	// A refused row does not constrain a later row.
+	l.put("retry.csv", "mgn:server:user-provided-id,mgn:server:fqdn-for-action-framework,mgn:launch:boot-mode\nnew-host,a.example,FAST\nnew-host,b.example,\n")
+	r = l.importFile("retry.csv")
+	errs := l.call("ListImportErrors", map[string]any{"importID": r.body["importTask"].(map[string]any)["importID"]}).body["items"].([]any)
+	if len(errs) != 1 || mgnNumber(errs[0].(map[string]any)["errorData"].(map[string]any)["rowNumber"]) != 2 {
+		t.Fatalf("retry rows %v", errs)
+	}
+	if got := l.servers(map[string]any{}); got[0]["fqdnForActionFramework"] != "b.example" {
+		t.Fatalf("second row not applied %v", got)
+	}
+	// The error of a refused row that created a server names no server.
+	l.put("new-bad.csv", "mgn:server:user-provided-id,mgn:launch:boot-mode\nfresh,FAST\n")
+	r = l.importFile("new-bad.csv")
+	errs = l.call("ListImportErrors", map[string]any{"importID": r.body["importTask"].(map[string]any)["importID"]}).body["items"].([]any)
+	if data := errs[0].(map[string]any)["errorData"].(map[string]any); data["sourceServerID"] != nil {
+		t.Fatalf("error names a rolled back server %v", data)
+	}
+	// A connector named by a server cannot be deleted.
+	connector := l.call("CreateConnector", map[string]any{"name": "dc", "ssmInstanceID": "i-0123456789abcdef0"})
+	expect(t, l.call("UpdateSourceServer", map[string]any{"sourceServerID": id, "connectorAction": map[string]any{"connectorArn": connector.body["arn"]}}), 200, "")
+	// DeleteConnector models no ConflictException, so the refusal is its ValidationException.
+	expect(t, l.call("DeleteConnector", map[string]any{"connectorID": connector.body["connectorID"]}), 400, "ValidationException")
+	expect(t, l.call("UpdateSourceServer", map[string]any{"sourceServerID": id, "connectorAction": map[string]any{}}), 200, "")
+	expect(t, l.call("DeleteConnector", map[string]any{"connectorID": connector.body["connectorID"]}), 204, "")
+	// Archived containers take no new members.
+	expect(t, l.call("DisassociateSourceServers", map[string]any{"applicationID": app, "sourceServerIDs": []any{id}}), 200, "")
+	expect(t, l.call("ArchiveApplication", map[string]any{"applicationID": app}), 200, "")
+	expect(t, l.call("AssociateSourceServers", map[string]any{"applicationID": app, "sourceServerIDs": []any{id}}), 409, "ConflictException")
+	wave := str(l.call("CreateWave", map[string]any{"name": "w"}).body["waveID"])
+	expect(t, l.call("ArchiveWave", map[string]any{"waveID": wave}), 200, "")
+	other := str(l.call("CreateApplication", map[string]any{"name": "other"}).body["applicationID"])
+	expect(t, l.call("AssociateApplications", map[string]any{"waveID": wave, "applicationIDs": []any{other}}), 409, "ConflictException")
+}

@@ -148,6 +148,12 @@ type mgnImporter struct {
 	// seen records the values this import set, per resource ARN and member,
 	// so two rows cannot set conflicting values.
 	seen map[string]map[string]string
+	// pending holds the values of the row being applied; they join seen
+	// only when the row is released, so a refused row constrains nothing.
+	pending map[string]string
+	// created names the IDs the row being applied created; an error of a
+	// refused row does not name them, because they were rolled back.
+	created map[string]bool
 }
 
 func (m *mgnImporter) count(kind, which string) {
@@ -159,10 +165,18 @@ func (m *mgnImporter) apply(r mgnImportRow) error {
 	if _, err := m.tx.ExecContext(m.q.ctx, "SAVEPOINT mgn_row"); err != nil {
 		return err
 	}
+	m.pending, m.created = map[string]string{}, map[string]bool{}
 	ids, counts, err := m.row(r)
 	if err == nil {
 		if _, err := m.tx.ExecContext(m.q.ctx, "RELEASE mgn_row"); err != nil {
 			return err
+		}
+		for key, value := range m.pending {
+			arn, member, _ := strings.Cut(key, "\x00")
+			if m.seen[arn] == nil {
+				m.seen[arn] = map[string]string{}
+			}
+			m.seen[arn][member] = value
 		}
 		for _, c := range counts {
 			m.count(c[0], c[1])
@@ -183,7 +197,9 @@ func (m *mgnImporter) apply(r mgnImportRow) error {
 	if len(m.errors) < mgnImportErrors {
 		data := map[string]any{"rowNumber": int64(r.number), "rawError": f.message}
 		for k, v := range ids {
-			data[k] = v
+			if !m.created[dataText(v)] {
+				data[k] = v
+			}
 		}
 		m.errors = append(m.errors, map[string]any{"errorDateTime": mgnTime(m.q), "errorType": "VALIDATION_ERROR", "errorData": data})
 	}
@@ -262,16 +278,28 @@ func (m *mgnImporter) row(r mgnImportRow) (map[string]any, [][2]string, error) {
 	return ids, counts, nil
 }
 
+// mgnFindBy finds the first row of kind whose document member equals value.
+// The user-provided ID of a source server is compared case insensitively.
+// Lookups read the document, which every rename updates, never the name
+// column, which document updates leave as created.
+func mgnFindBy(tx *sql.Tx, region, kind, member, value string) (row, error) {
+	compare := "json_extract(document,'$." + member + "')=?"
+	if member == "userProvidedID" {
+		compare = "lower(json_extract(document,'$." + member + "'))=lower(?)"
+	}
+	return scanRow(tx.QueryRow("SELECT "+columns+" FROM aws_catalog_resources WHERE service=? AND region=? AND kind=? AND "+compare+" ORDER BY seq LIMIT 1", mgnModel, region, kind, value))
+}
+
 // remember refuses a value that conflicts with what an earlier row of this
 // import set for the same resource member.
 func (m *mgnImporter) remember(arn, member, value string) error {
-	if m.seen[arn] == nil {
-		m.seen[arn] = map[string]string{}
+	if previous, ok := m.pending[arn+"\x00"+member]; ok && previous != value {
+		return invalid("The row sets conflicting values of %s for the same resource.", member)
 	}
 	if previous, ok := m.seen[arn][member]; ok && previous != value {
 		return invalid("Two rows set conflicting values of %s for the same resource.", member)
 	}
-	m.seen[arn][member] = value
+	m.pending[arn+"\x00"+member] = value
 	return nil
 }
 
@@ -356,7 +384,7 @@ func (m *mgnImporter) container(r mgnImportRow, kind, column string, pattern *re
 			return row{}, false, invalid("The %s %s named by mgn:%s:id does not exist.", kind, id, column)
 		}
 	case name != "":
-		stored, err = findBy(m.tx, mgnModel, q.region, kind, "", name, "name")
+		stored, err = mgnFindBy(m.tx, q.region, kind, "name", name)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return row{}, false, err
 		}
@@ -391,6 +419,7 @@ func (m *mgnImporter) container(r mgnImportRow, kind, column string, pattern *re
 		if err != nil {
 			return row{}, false, err
 		}
+		m.created[stored.ID] = true
 	}
 	if archived, _ := stored.Document["isArchived"].(bool); archived {
 		return row{}, false, invalid("The %s %s is archived.", kind, stored.ID)
@@ -444,7 +473,7 @@ func (m *mgnImporter) server(r mgnImportRow, ids map[string]any) (row, bool, err
 			return row{}, false, invalid("The source server %s named by mgn:server:id does not exist.", id)
 		}
 	case provided != "":
-		stored, err = findBy(m.tx, mgnModel, q.region, "sourceServer", "", strings.ToLower(provided), "name")
+		stored, err = mgnFindBy(m.tx, q.region, "sourceServer", "userProvidedID", provided)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return row{}, false, err
 		}
@@ -480,6 +509,7 @@ func (m *mgnImporter) server(r mgnImportRow, ids map[string]any) (row, bool, err
 		if stored, err = findARN(m.tx, mgnModel, stored.ARN); err != nil {
 			return row{}, false, err
 		}
+		m.created[stored.ID] = true
 	}
 	ids["sourceServerID"] = stored.ID
 	if mgnArchived(stored) {
@@ -496,7 +526,7 @@ func (m *mgnImporter) server(r mgnImportRow, ids map[string]any) (row, bool, err
 		return nil
 	}
 	if provided != "" && id != "" {
-		if other, err := findBy(m.tx, mgnModel, q.region, "sourceServer", "", strings.ToLower(provided), "name"); err == nil && other.ID != stored.ID {
+		if other, err := mgnFindBy(m.tx, q.region, "sourceServer", "userProvidedID", provided); err == nil && other.ID != stored.ID {
 			return row{}, false, invalid("Another source server already has the user-provided ID %s.", provided)
 		} else if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return row{}, false, err

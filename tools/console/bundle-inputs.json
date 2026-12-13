@@ -41418,7 +41418,7 @@
       "format": "esm"
     },
     "src/mgn.mjs": {
-      "bytes": 4602,
+      "bytes": 4824,
       "imports": [],
       "format": "esm"
     },
@@ -49845,7 +49845,7 @@
           "bytesInOutput": 8090
         },
         "src/mgn.mjs": {
-          "bytesInOutput": 2283
+          "bytesInOutput": 2378
         },
         "src/wellarchitected-review.jsx": {
           "bytesInOutput": 12273
@@ -50139,7 +50139,7 @@
           "bytesInOutput": 10094
         }
       },
-      "bytes": 4032446
+      "bytes": 4032541
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

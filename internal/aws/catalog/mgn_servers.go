@@ -425,8 +425,12 @@ func mgnAssociate(a mgnAssociation, associate bool) func(*request) (map[string]a
 			}
 		}
 		err := q.commit(func(tx *sql.Tx) error {
-			if _, err := mgnRow(q, tx, a.owner, a.ownerARN, ownerID); err != nil {
+			owner, err := mgnRow(q, tx, a.owner, a.ownerARN, ownerID)
+			if err != nil {
 				return err
+			}
+			if archived, _ := owner.Document["isArchived"].(bool); archived && associate {
+				return mgnConflict("The %s %s is archived.", a.owner, ownerID)
 			}
 			added := 0
 			for _, id := range ids {
@@ -491,4 +495,18 @@ func mgnContainerInUse(a mgnAssociation) func(*request, querier, row) error {
 		}
 		return nil
 	}
+}
+
+// mgnConnectorInUse refuses deleting a connector that a source server's
+// connectorAction still names.
+func mgnConnectorInUse(q *request, db querier, r row) error {
+	var n int
+	if err := db.QueryRow("SELECT count(*) FROM aws_catalog_resources WHERE service=? AND region=? AND kind='sourceServer' AND json_extract(document,'$.connectorAction.connectorArn')=?", mgnModel, r.Region, r.ARN).Scan(&n); err != nil {
+		return err
+	}
+	if n > 0 {
+		// DeleteConnector models no ConflictException; its ValidationException answers.
+		return invalid("The connector %s is named by %d source server(s); update them first.", r.ID, n)
+	}
+	return nil
 }

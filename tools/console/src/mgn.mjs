@@ -33,6 +33,9 @@ export async function mgnCall(request, region, operation, input, signal) {
   const response = await request('/' + operation, {method: 'POST', signal, redirect: 'error', body: JSON.stringify(input ?? {}),
     headers: {'Content-Type': 'application/json', 'X-Simulator-Service': 'mgn', 'X-Simulator-Region': region}});
   const body = readBody(await response.text());
+  // REST JSON names the exception in X-Amzn-ErrorType; the body may not.
+  const header = response.headers?.get?.('x-amzn-errortype');
+  if (header && !body.unreadable && !body.__type) body.__type = header.split(':')[0];
   if (!response.ok || body.unreadable) throw Error(errorMessage(response.status, body));
   return body;
 }

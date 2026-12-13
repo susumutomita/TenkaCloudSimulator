@@ -10,7 +10,7 @@ function fake(answers) {
     const input = JSON.parse(init.body);
     calls.push({path, operation, input, headers: init.headers, method: init.method});
     const answer = await answers[operation](input, calls.length);
-    return {ok: (answer.status ?? 200) < 400, status: answer.status ?? 200, text: async () => answer.text ?? JSON.stringify(answer.body ?? {})};
+    return {ok: (answer.status ?? 200) < 400, status: answer.status ?? 200, headers: new Map(Object.entries(answer.headers ?? {})), text: async () => answer.text ?? JSON.stringify(answer.body ?? {})};
   };
   return {request, calls};
 }
@@ -92,4 +92,9 @@ test('a refused action keeps its error after the reload and the next action clea
   // The form's own refusal is reported the same way, before any request.
   await runAction({setError, setBusy, perform: async () => importSource('', 'a.csv'), reload});
   assert.equal(error, 'Enter an S3 bucket name.');
+});
+
+test('the exception name comes from X-Amzn-ErrorType when the body has none', async () => {
+  const {request} = fake({MarkAsArchived: () => ({status: 409, headers: {'x-amzn-errortype': 'ConflictException:http://internal.amazon.com/coral/'}, body: {message: 'only DISCONNECTED'}})});
+  await assert.rejects(mgnCall(request, 'us-east-1', 'MarkAsArchived', {}), /ConflictException \(HTTP 409\): only DISCONNECTED/);
 });
