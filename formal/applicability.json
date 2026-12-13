@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "base_sha": "842c285ea1636dbb002e9f1f53f8410bd5214eca",
+  "base_sha": "a8ceed8b8cb6fd11d147b6843ee006b1db4d1bd2",
   "changes": [
     {
       "path": "README.md",
-      "sha256": "b5edc19b03d181e326c11bfb8a0ab923a4d4f65e2a94aa3acfe396423087df22",
+      "sha256": "579fdf8f9502885d63a22b882179c1c951f8e2d31dd542f9780d2a6f9ef49e01",
       "disposition": "documentation",
       "reason": "#206: Says that Resource Explorer search includes the native stores.",
       "models": []
@@ -25,7 +25,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "0ad6eb6597c6f2ebbf5c4bf9298678457852532f0614f626a167f136c3e2c1c9",
+      "sha256": "315f4dca53d3ef3f1948e2a5db135c55f8c6de1b0f602044af66cddd43c296a1",
       "disposition": "documentation",
       "reason": "#206: One Japanese paragraph on reading native stores in Resource Explorer search.",
       "models": []
@@ -70,7 +70,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "e752c512a54aa90d53d4b3e0b5548a308bf2bfdfe24b309c346b6f565431775d",
+      "sha256": "3eb3ba0c2f89354b34ba5ac797f0d76d86a641693d00b8a0fc7e0da3b4a72f1a",
       "disposition": "formal-infrastructure",
       "reason": "#206: Registers ResourceExplorerNativeInventory with its properties, limits, scope and mutants; no other model changes.",
       "models": []
@@ -4543,14 +4543,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "2cd1e96a8bfa3097c6a64346946da2c19b7a13dd10527d779091edd3e647cbe9",
+      "sha256": "8e240cba0355c1708e5fa9f7345d6f5163aa6b01d7700efcdebc66e9bd9e0180",
       "disposition": "formal-infrastructure",
       "reason": "#206: Adds the base invariants, required mutants and source scope of ResourceExplorerNativeInventory; no other model changes.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "8caa3da02f74f132d0df9cb62b14bcf7c48c00e2414d22302483df01dd9d5342",
+      "sha256": "fcac206d037b1f39f72163905668d5a98061563fc3b62d140c91d560fbf4bc14",
       "disposition": "formal-infrastructure",
       "reason": "#206: Adds ResourceExplorerNativeInventory to the expected registry ids.",
       "models": []
