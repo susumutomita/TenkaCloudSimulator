@@ -1,17 +1,17 @@
 {
   "version": 1,
-  "base_sha": "8233643038cfe77f43cd6cfdcc6bd9ea90b51a82",
+  "base_sha": "2abf609ffe33c31cce73c9b9ab632376c306b2c6",
   "changes": [
     {
       "path": "README.md",
-      "sha256": "4fc2e13a41f8571eefecfdd33be8b051e97835e8ec88ea5c070d5741ae9774cb",
+      "sha256": "b602a49d754bc41e606aa2f46722f70122eae4155acf54ba094bf87b2b93e7a3",
       "disposition": "documentation",
       "reason": "Describes supported Image Builder configuration updates and the local manual run without claiming real builds.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "35652660c59a1053ed8c46336937a1e7269d37870bc11094d03d6b2fe886e28e",
+      "sha256": "6861be0c4ed869c507c3c687fa1482c65940e10180342e742bcfb1358965de82",
       "disposition": "documentation",
       "reason": "#106: Regenerated service table with the new Image Builder operations and Bounds.",
       "models": []
@@ -25,14 +25,14 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "11817d7584efffca86bbf323bbdf402e3940992f38e5eb665e962c683c2b3cb2",
+      "sha256": "fffaa670adf41dc9bda52005c0df56c26d77e3d8b3d4c59d0a5170e41892ebbe",
       "disposition": "documentation",
       "reason": "Describes supported Image Builder configuration updates and the local manual run without claiming real builds.",
       "models": []
     },
     {
       "path": "formal/models.json",
-      "sha256": "daa1fe341d6f5a17b53265b02c1265c59a7f2be108ccd8f2f2bef5dbca3e8915",
+      "sha256": "9fef01ca52f3bb2a61aeb9a6700d52e26a2f14257dd60d177a815d12480526c8",
       "disposition": "formal-infrastructure",
       "reason": "#106: Adds test/e2e/imagebuilder_teams.py to the ImageBuilderLifecycle source scope and states that configuration updates are covered by native tests, not by the model.",
       "models": []
@@ -142,7 +142,7 @@
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "6e23b7e1451a65fb32d7808a7e10bff6c8aee8efd776c56db42944648ea6d074",
+      "sha256": "b5431edc968fc6d86f0c021d2a9f9862447c6750f3b6bf3bea33341229a96454",
       "disposition": "modeled",
       "reason": "#106: UpdateImagePipeline and UpdateInfrastructureConfiguration replace the stored configuration (updatable members left out are removed; name, ARN, creation time and tags stay), check referenced resources, refuse what Create refuses, record client tokens and refuse a row changed concurrently, with native tests, fixture steps and regenerated model, selection and reference. The finite model does not cover configuration updates; native tests do.",
       "models": [
@@ -1029,6 +1029,129 @@
             "RegionIsolation"
           ],
           "limits": "The finite model checks that every stored job is FAILED, that refused, conflicting and over-limit starts change nothing, that a job is stored only after both authorization decisions allow it and only in a Region with an endpoint, token replay, the per-Region limit and Region-scoped reads. It abstracts the HTTP wire, SQLite, pagination, filters, the five job types and the console, which the Go tests and the SDK script exercise."
+        },
+        {
+          "id": "EVSEnvironments",
+          "properties": [
+            "TypeOK",
+            "RegionQuota",
+            "UniqueHostNames",
+            "HostOwnership",
+            "RefusedFrame",
+            "AuthorizedDisclosure",
+            "RegionIsolation",
+            "NeverDeployed"
+          ],
+          "limits": "Shared generated catalog file; the Image Builder change does not alter this model or its service entries. Its invariants do not establish Image Builder behavior."
+        },
+        {
+          "id": "SocialMessagingLink",
+          "properties": [
+            "TypeOK",
+            "TokenSingleUse",
+            "NumberLinkedOncePerRegion",
+            "WABAQuota",
+            "PendingBound",
+            "RegionBoundToken",
+            "DeniedChangesNothing"
+          ],
+          "limits": "Shared generated catalog file; the Image Builder change does not alter this model or its service entries. Its invariants do not establish Image Builder behavior."
+        },
+        {
+          "id": "ComputeOptimizerEnrollment",
+          "properties": [
+            "TypeOK",
+            "RecommendationsNeedOptIn",
+            "ServedFromOwnRegionOnly",
+            "RefusedChangesNothing",
+            "DeniedLearnsNothing",
+            "RegionsAreIsolated",
+            "RepeatKeepsTimestamp",
+            "NeverOptedInHasNoTimestamp"
+          ],
+          "limits": "Shared generated catalog file; the Image Builder change does not alter this model or its service entries. Its invariants do not establish Image Builder behavior."
+        },
+        {
+          "id": "FirewallManagerShieldPolicy",
+          "properties": [
+            "TypeOK",
+            "RefusedWriteFrame",
+            "NoInheritedPolicy",
+            "DisassociationClears",
+            "RemediationProtects",
+            "OnlyScopedRemediationProtects",
+            "ComplianceOnRead"
+          ],
+          "limits": "Shared generated catalog file; the Image Builder change does not alter this model or its service entries. Its invariants do not establish Image Builder behavior."
+        },
+        {
+          "id": "ArtifactDocumentCatalog",
+          "properties": [
+            "TypeOK",
+            "NoRepeat",
+            "NoSkip",
+            "TokenBound",
+            "DeniedLearnsNothing",
+            "DetailNeedsAllow",
+            "HeldVersionOnly"
+          ],
+          "limits": "Shared generated catalog file; the Image Builder change does not alter this model or its service entries. Its invariants do not establish Image Builder behavior."
+        },
+        {
+          "id": "DetectiveMembership",
+          "properties": [
+            "TypeOK",
+            "MembersNeedGraph",
+            "QuotaHeld",
+            "InvitedIsInLedger",
+            "AdministratorIsNoMember",
+            "DeniedFrame",
+            "StorageFailureFrame",
+            "RegionFrame",
+            "RepeatedCreateFrame",
+            "KeptMember"
+          ],
+          "limits": "Shared generated catalog file; the Image Builder change does not alter this model or its service entries. Its invariants do not establish Image Builder behavior."
+        },
+        {
+          "id": "ResilienceHubAppVersions",
+          "properties": [
+            "TypeOK",
+            "PublishedFromDraft",
+            "PublishedBound",
+            "RefusedWriteFrame",
+            "DraftLeavesPublished",
+            "PublishCopiesDraft",
+            "NoVersionsWithoutApp"
+          ],
+          "limits": "Shared generated catalog file; the Image Builder change does not alter this model or its service entries. Its invariants do not establish Image Builder behavior."
+        },
+        {
+          "id": "AutoScalingCapacity",
+          "properties": [
+            "TypeOK",
+            "DesiredWithinLimits",
+            "ReferenceHeld",
+            "RefusedFrame",
+            "HonoredCooldown",
+            "CooldownFollowsChange",
+            "SameCapacityFrame"
+          ],
+          "limits": "Shared generated catalog file; the Image Builder change does not alter this model or its service entries. Its invariants do not establish Image Builder behavior."
+        },
+        {
+          "id": "GrafanaWorkspacePermissions",
+          "properties": [
+            "TypeOK",
+            "FailedWriteFrame",
+            "OneRoleKept",
+            "InstructionAllOrNothing",
+            "EntryLimit",
+            "RevokeHeldOnly",
+            "UpgradeOnly",
+            "DeleteClearsPermissions"
+          ],
+          "limits": "Shared generated catalog file; the Image Builder change does not alter this model or its service entries. Its invariants do not establish Image Builder behavior."
         }
       ]
     },
@@ -1136,7 +1259,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "0eb24ba3f459532d3562aee189278398febe48446fe5188d6b17d977721e223b",
+      "sha256": "be393bb0508f1db508a778d5f5d9299840d9cb42e8b892933a65e2997414faa9",
       "disposition": "modeled",
       "reason": "#106: UpdateImagePipeline and UpdateInfrastructureConfiguration replace the stored configuration (updatable members left out are removed; name, ARN, creation time and tags stay), check referenced resources, refuse what Create refuses, record client tokens and refuse a row changed concurrently, with native tests, fixture steps and regenerated model, selection and reference. The finite model does not cover configuration updates; native tests do.",
       "models": [
@@ -1392,12 +1515,25 @@
             "CredentialsNotStored"
           ],
           "limits": "The finite model checks that children never outlive their bundle or ingestion, that deletion and tenant changes follow the dependency on ingestions, that the destination quota holds, that authorizations stay PendingConnect and ingestions stay disabled, and that a credential is not kept (the Persist decision). It abstracts the HTTP wire, IAM, Regions, idempotency tokens, pagination, SQLite and the console, which are exercised by native tests and SDK clients, and it is bounded model checking, not a proof of the implementation."
+        },
+        {
+          "id": "ResilienceHubAppVersions",
+          "properties": [
+            "TypeOK",
+            "PublishedFromDraft",
+            "PublishedBound",
+            "RefusedWriteFrame",
+            "DraftLeavesPublished",
+            "PublishCopiesDraft",
+            "NoVersionsWithoutApp"
+          ],
+          "limits": "Shared generated catalog file; the Image Builder change does not alter this model or its service entries. Its invariants do not establish Image Builder behavior."
         }
       ]
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "d21dac0ad443e93c0bc0cddc0aaa2794dd2e553dc5ff95f89d0a0b7d7ba471b1",
+      "sha256": "56ee2a455adfb4cada0d813c45290836ac934289b4619110f4707faec3da6bef",
       "disposition": "formal-infrastructure",
       "reason": "#106: Adds test/e2e/imagebuilder_teams.py to the required ImageBuilderLifecycle source scope.",
       "models": []
