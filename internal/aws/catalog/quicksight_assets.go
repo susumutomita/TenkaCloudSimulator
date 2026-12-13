@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -220,9 +221,6 @@ func (q *request) qsParseDefinition() (*qsDefinition, error) {
 		}
 		d.sheets = append(d.sheets, entry)
 	}
-	if len(d.sheets) > 20 {
-		return nil, qsInvalid("A definition holds at most 20 sheets.")
-	}
 	return d, nil
 }
 
@@ -308,17 +306,21 @@ func qsJSON(value any) string {
 	return string(raw)
 }
 
+// qsShaped checks a stored document against its official shape, so a damaged
+// row is reported instead of being projected into an incomplete answer.
+func (q *request) qsShaped(shape string, value map[string]any) error {
+	raw, _ := json.Marshal(value)
+	var copy map[string]any
+	reader := json.NewDecoder(bytes.NewReader(raw))
+	reader.UseNumber()
+	_ = reader.Decode(&copy)
+	_, err := (&decoder{model: q.b.model}).decode(shape, copy, shape, 0)
+	return err
+}
+
 func qsDecode(text string, into any) error {
 	if err := json.Unmarshal([]byte(text), into); err != nil {
 		return errors.New("stored Quick Sight document is damaged")
-	}
-	return nil
-}
-
-// qsAssetID checks an AnalysisId or DashboardId against the anchored pattern.
-func qsAssetID(member, id string) error {
-	if !qsIDPattern.MatchString(id) {
-		return qsInvalid("%s must match [\\w\\-]+ with 1 to 512 characters.", member)
 	}
 	return nil
 }
@@ -358,7 +360,7 @@ func (q *request) qsLoadAnalysis(db qsQuerier, arn string) (qsAnalysisRow, error
 	if err != nil {
 		return a, err
 	}
-	if qsDecode(definition, &a.Definition) != nil || qsDecode(sets, &a.DataSets) != nil || qsDecode(sheets, &a.Sheets) != nil {
+	if qsDecode(definition, &a.Definition) != nil || qsDecode(sets, &a.DataSets) != nil || qsDecode(sheets, &a.Sheets) != nil || q.qsShaped("AnalysisDefinition", a.Definition) != nil {
 		return a, errors.New("stored Quick Sight analysis is damaged")
 	}
 	return a, nil
@@ -406,9 +408,6 @@ func (q *request) qsAnalysis() (map[string]any, error) {
 		return q.qsOut(out)
 	}
 	id, _ := q.input["AnalysisId"].(string)
-	if err := qsAssetID("AnalysisId", id); err != nil {
-		return nil, err
-	}
 	arn := q.qsARN("analysis", id)
 	switch q.op.Name {
 	case "CreateAnalysis", "UpdateAnalysis":
@@ -597,7 +596,8 @@ func (q *request) qsLoadVersion(db qsQuerier, arn string, number int64) (qsVersi
 	if err != nil {
 		return v, err
 	}
-	if qsDecode(definition, &v.Definition) != nil || qsDecode(sets, &v.DataSets) != nil || qsDecode(sheets, &v.Sheets) != nil || options.Valid && qsDecode(options.String, &v.PublishOptions) != nil {
+	if qsDecode(definition, &v.Definition) != nil || qsDecode(sets, &v.DataSets) != nil || qsDecode(sheets, &v.Sheets) != nil || options.Valid && qsDecode(options.String, &v.PublishOptions) != nil ||
+		q.qsShaped("DashboardVersionDefinition", v.Definition) != nil || v.PublishOptions != nil && q.qsShaped("DashboardPublishOptions", v.PublishOptions) != nil {
 		return v, errors.New("stored Quick Sight dashboard version is damaged")
 	}
 	return v, nil
@@ -609,9 +609,6 @@ func (q *request) qsDashboard() (map[string]any, error) {
 		return q.qsListDashboards()
 	}
 	id, _ := q.input["DashboardId"].(string)
-	if err := qsAssetID("DashboardId", id); err != nil {
-		return nil, err
-	}
 	arn := q.qsARN("dashboard", id)
 	switch q.op.Name {
 	case "CreateDashboard", "UpdateDashboard":

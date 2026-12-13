@@ -348,6 +348,8 @@ func TestQuickSightIngestionFailuresAreRecordedAndChangeNoRows(t *testing.T) {
 	failed("header", "S3_MANIFEST_ERROR")
 	s.put("sales", "manifest.json", `{"fileLocations":[{"URIs":["s3://sales/a.csv"]}],"globalUploadSettings":{"delimiter":"ab"}}`)
 	failed("delimiter", "S3_MANIFEST_ERROR")
+	s.put("sales", "manifest.json", `{"fileLocations":[{"URIs":["s3://sales/a.csv"]}],"globalUploadSettings":{"encoding":"UTF-8"}}`)
+	failed("setting", "S3_MANIFEST_ERROR")
 	s.put("sales", "manifest.json", qsManifestText("s3://sales/missing.csv"))
 	failed("missing", "S3_FILE_INACCESSIBLE")
 	s.put("sales", "manifest.json", qsManifestText("s3://tokyo/a.csv"))
@@ -530,6 +532,20 @@ func TestQuickSightLimitsAreCountedInTheTransaction(t *testing.T) {
 		expect(t, s.call("POST", "/data-sources", qsSourceBody(fmt.Sprintf("s%d", i), "manifest.json")), 200, "")
 	}
 	expect(t, s.call("POST", "/data-sources", qsSourceBody("over", "manifest.json")), 409, "LimitExceededException")
+	for i := 1; i < qsMaxSets; i++ {
+		expect(t, s.call("POST", "/data-sets", qsSetBody(fmt.Sprintf("s%d", i), "orders", "region")), 200, "")
+	}
+	expect(t, s.call("POST", "/data-sets", qsSetBody("over", "orders", "region")), 409, "LimitExceededException")
+	small := qsDefinitionBody(map[string]string{"s": "sales"}, "")
+	for i := 0; i < qsMaxAnalyses; i++ {
+		expect(t, s.call("POST", fmt.Sprintf("/analyses/a%d", i), map[string]any{"Name": "A", "Definition": small}), 200, "")
+		expect(t, s.call("POST", fmt.Sprintf("/dashboards/b%d", i), map[string]any{"Name": "B", "Definition": small}), 200, "")
+	}
+	expect(t, s.call("POST", "/analyses/over", map[string]any{"Name": "A", "Definition": small}), 409, "LimitExceededException")
+	expect(t, s.call("POST", "/dashboards/over", map[string]any{"Name": "B", "Definition": small}), 409, "LimitExceededException")
+	for i := 0; i < qsMaxDashboards; i++ {
+		expect(t, s.call("DELETE", fmt.Sprintf("/dashboards/b%d", i), nil), 200, "")
+	}
 	def := qsDefinitionBody(map[string]string{"s": "sales"}, "")
 	for i := 1; i < qsMaxVersions; i++ {
 		if i == 1 {
@@ -849,9 +865,12 @@ func TestQuickSightDamagedRowsAreReported(t *testing.T) {
 	expect(t, s.call("POST", "/analyses/a", map[string]any{"Name": "A", "Definition": def}), 200, "")
 	for _, c := range []struct{ statement, method, path string }{
 		{"UPDATE aws_qs_data_sets SET columns='[]'", "GET", "/data-sets/sales"},
+		{"UPDATE aws_qs_data_sets SET columns='[\"c\"]', physical='{\"t\":{\"S3Source\":\"x\"}}'", "GET", "/data-sets/sales"},
+		{"UPDATE aws_qs_dashboard_versions SET sheets='[]', publish_options='{\"AdHocFilteringOption\":7}'", "GET", "/dashboards/d/definition"},
 		{"UPDATE aws_qs_analyses SET definition='{'", "GET", "/analyses/a"},
 		{"UPDATE aws_qs_dashboard_versions SET sheets='x'", "GET", "/dashboards/d"},
 		{"UPDATE aws_qs_dashboard_grants SET actions='[]'", "GET", "/dashboards/d/permissions"},
+		{"UPDATE aws_qs_analyses SET definition='{\"Sheets\":\"x\"}'", "GET", "/analyses/a/definition"},
 	} {
 		inject(t, s.db, c.statement)
 		before := s.dump()

@@ -57062,12 +57062,13 @@
         "FailedKeepsRows",
         "NoStaleImport"
       ],
-      "limits": "The finite model checks that refused writes change nothing, grants name existing groups (also after a group is deleted), a group search answers from the stored grants, the published version is never deleted or missing, a failed ingestion keeps the row count, and an ingestion whose source changed after it was read is never recorded as completed. It abstracts the HTTP wire, SQLite, the definition validation, CSV parsing, pagination, Regions and the console, which the Go tests (quicksight_test.go, quicksight_boundaries_test.go) and the boto3 script exercise.",
+      "limits": "The finite model checks that refused writes change nothing, grants name existing groups (also after a group is deleted), a group search answers from the stored grants, the published version is never deleted or missing, a failed ingestion keeps the row count, and an ingestion whose source changed after it was read is never recorded as completed. It abstracts the HTTP wire, SQLite, the definition validation, CSV parsing, pagination, Regions and the console, which the Go tests (quicksight_test.go, quicksight_boundaries_test.go, quicksight_faults_test.go) and the boto3 script exercise.",
       "source_scope": [
         "internal/aws/catalog/quicksight_data.go",
         "internal/aws/catalog/quicksight_assets.go",
         "internal/aws/catalog/quicksight_test.go",
         "internal/aws/catalog/quicksight_boundaries_test.go",
+        "internal/aws/catalog/quicksight_faults_test.go",
         "internal/aws/catalog/services_analytics2.go",
         "internal/aws/catalog/services_analytics2_test.go",
         "internal/aws/catalog/models/quicksight.json",

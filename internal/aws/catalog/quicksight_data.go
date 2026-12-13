@@ -11,7 +11,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"regexp"
 	"strings"
 	"time"
 	"unicode"
@@ -62,11 +61,6 @@ const (
 	qsDefaultPage      = 100
 	qsMaxDataSetIDRune = 96
 )
-
-var qsIngestionID = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,128}$`)
-
-// qsIDPattern is the official ShortRestrictiveResourceId pattern, anchored.
-var qsIDPattern = regexp.MustCompile(`^[\w-]{1,512}$`)
 
 func qsInvalid(format string, args ...any) error {
 	return &fault{kind: "validation", code: "InvalidParameterValueException", message: fmt.Sprintf(format, args...)}
@@ -133,16 +127,12 @@ func qsRequestID() string {
 func (q *request) qsOut(value map[string]any) (map[string]any, error) {
 	value["Status"] = int64(200)
 	value["RequestId"] = qsRequestID()
-	raw, err := json.Marshal(value)
-	if err != nil {
-		return nil, err
-	}
+	// The value holds only JSON types, so it encodes and decodes.
+	raw, _ := json.Marshal(value)
 	var normalized map[string]any
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.UseNumber()
-	if err := decoder.Decode(&normalized); err != nil {
-		return nil, err
-	}
+	_ = decoder.Decode(&normalized)
 	normalized["Status"] = int64(200)
 	enc := encoder{model: q.b.model, protocol: q.b.model.Metadata.Protocol}
 	out, ok := enc.project(q.official.Output, normalized, 0)
@@ -731,7 +721,8 @@ func (q *request) qsLoadDataSet(db qsQuerier, arn string) (qsDataSetRow, error) 
 	if err != nil {
 		return d, err
 	}
-	if json.Unmarshal([]byte(physical), &d.Physical) != nil || json.Unmarshal([]byte(columns), &d.Columns) != nil || len(d.Columns) == 0 {
+	if json.Unmarshal([]byte(physical), &d.Physical) != nil || json.Unmarshal([]byte(columns), &d.Columns) != nil || len(d.Columns) == 0 ||
+		q.qsShaped("PhysicalTableMap", d.Physical) != nil {
 		return d, errors.New("stored Quick Sight dataset is damaged")
 	}
 	return d, nil
@@ -971,9 +962,6 @@ func (q *request) qsIngestion() (map[string]any, error) {
 			return nil, err
 		}
 		return q.qsOut(map[string]any{"Ingestion": item})
-	}
-	if !qsIngestionID.MatchString(id) {
-		return nil, qsInvalid("IngestionId must match ^[a-zA-Z0-9-_]+$ with 1 to 128 characters.")
 	}
 	if kind, ok := q.input["IngestionType"].(string); ok && kind != "FULL_REFRESH" {
 		return nil, qsInvalid("IngestionType %s is not supported: the simulator keeps no incremental refresh configuration.", kind)

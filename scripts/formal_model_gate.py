@@ -10469,6 +10469,7 @@ REQUIRED_SOURCE_SCOPES['QuickSightSharing'] = {
     'internal/aws/catalog/quicksight_assets.go',
     'internal/aws/catalog/quicksight_test.go',
     'internal/aws/catalog/quicksight_boundaries_test.go',
+    'internal/aws/catalog/quicksight_faults_test.go',
     'internal/aws/catalog/services_analytics2.go',
     'internal/aws/catalog/services_analytics2_test.go',
     'internal/aws/catalog/models/quicksight.json',
