@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "base_sha": "2abf609ffe33c31cce73c9b9ab632376c306b2c6",
+  "base_sha": "705a4cc2fa149cb2973f257b9ec24685870307ca",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
@@ -11,7 +11,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "c666ab84a7419175cf697578053777ae17ad32579549896efbc253baf72242ce",
+      "sha256": "a9e298288d177c0e23979f2e39304f77e85c449b40112fb51fa3a26c4525935d",
       "disposition": "documentation",
       "reason": "One documentation line for MediaTailor; no state transition.",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "714150f61bfd39aea7115675a3441126e2c2c11a272021c9f7d0c9828fcf10da",
+      "sha256": "c0619a34ab0b3647fe44b05e07e2d10931419d31bf6e7a4a085580301d584db3",
       "disposition": "documentation",
       "reason": "One design paragraph for MediaTailor; no state transition.",
       "models": []
@@ -79,7 +79,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "6d4825651e6372798fa4fc6d645c3034cfa6b74eb61a8556d22709ab75014f6b",
+      "sha256": "d3a8a5d0de3b87cd67aed97871ba9135aa0fe3d4881e31cec643b1709bc86698",
       "disposition": "formal-infrastructure",
       "reason": "Registers the MediaTailor model, its properties, limits, source scope and mutants.",
       "models": []
@@ -4663,14 +4663,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "8f61bf30eb230e6a642cbab02c436ac9357d9a16aea89ed062211be1b0b895ae",
+      "sha256": "718ae22aa77dea80bba55c6b5357554df6352705e63a9abeee9d8097f41799c9",
       "disposition": "formal-infrastructure",
       "reason": "Registers the MediaTailor model in the base models, invariants, mutants and source scopes.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "73669aa4214602d82c011ee2d9816d2a4daaa036490f68522c7f613c5c54d582",
+      "sha256": "3fc0567e5c4cc782a20a20b30055cdd7bb7a7705c6bf9c520608b468eb780dbb",
       "disposition": "formal-infrastructure",
       "reason": "Adds the MediaTailor model id to the expected registry set.",
       "models": []
