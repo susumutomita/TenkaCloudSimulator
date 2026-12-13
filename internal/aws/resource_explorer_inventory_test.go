@@ -211,3 +211,34 @@ func TestLocalResourceExplorerInventoryRefusesCorruptDocuments(t *testing.T) {
 		})
 	}
 }
+
+// A damaged native table (a NULL where the store always writes text, or a
+// missing column) fails the read instead of answering without its rows.
+func TestLocalResourceExplorerInventoryFailsOnDamagedTables(t *testing.T) {
+	for name, statements := range map[string][]string{
+		"simple source":   {`CREATE TABLE aws_dynamodb_tables(region TEXT, name TEXT)`, `INSERT INTO aws_dynamodb_tables VALUES('us-east-1', NULL)`},
+		"stored ARN":      {`CREATE TABLE aws_sns_topics(region TEXT, arn TEXT)`, `INSERT INTO aws_sns_topics VALUES('us-east-1', NULL)`},
+		"document":        {`CREATE TABLE aws_lambda_functions(region TEXT, name TEXT, document TEXT)`, `INSERT INTO aws_lambda_functions VALUES('us-east-1', 'f', NULL)`},
+		"S3 bucket":       {`CREATE TABLE aws_s3_tags(bucket TEXT, document TEXT)`, `INSERT INTO buckets VALUES('b', 'us-east-1', 't')`, `UPDATE buckets SET region=NULL`},
+		"EC2 network":     {`CREATE TABLE aws_ec2_network_resources(region TEXT, id TEXT, kind TEXT, document TEXT)`, `INSERT INTO aws_ec2_network_resources VALUES('us-east-1', NULL, 'AWS::EC2::VPC', '{}')`},
+		"WAF web ACL":     {`CREATE TABLE aws_wafv2_acls(region TEXT, id TEXT, name TEXT)`, `CREATE TABLE aws_wafv2_tags(region TEXT, acl_id TEXT, key TEXT, value TEXT)`, `INSERT INTO aws_wafv2_acls VALUES('us-east-1', 'id', NULL)`},
+		"missing column":  {`CREATE TABLE aws_sqs_queues(name TEXT)`},
+		"ARN of the pool": {`CREATE TABLE aws_cognito_user_pools(account TEXT, region TEXT, pool_id TEXT)`, `INSERT INTO aws_cognito_user_pools VALUES('000000000000', NULL, 'p')`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			db := reInventoryDB(t)
+			if name == "S3 bucket" {
+				// The core bucket table keeps region NOT NULL; rebuild it without the constraint.
+				statements = append([]string{`PRAGMA foreign_keys=OFF`, `DROP TABLE objects`, `DROP TABLE buckets`, `CREATE TABLE buckets(name TEXT, region TEXT, created TEXT)`}, statements...)
+			}
+			for _, statement := range statements {
+				if _, err := db.Exec(statement); err != nil {
+					t.Fatalf("%s: %v", statement, err)
+				}
+			}
+			if got, err := reInventoryRead(t, db); err == nil {
+				t.Fatalf("a damaged table answered %v", got)
+			}
+		})
+	}
+}

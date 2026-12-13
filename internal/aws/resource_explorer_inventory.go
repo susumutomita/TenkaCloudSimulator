@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/s3tags"
@@ -199,21 +200,13 @@ var reInventorySources = []reInventorySource{
 // keep them (S3 buckets, EC2 network resources, Lambda functions, API Gateway
 // REST APIs, CloudFormation stacks and WAF web ACLs).
 func LocalResourceExplorerInventory(ctx context.Context, tx *sql.Tx) ([]catalog.InventoryResource, error) {
+	var names string
+	if err := tx.QueryRowContext(ctx, `SELECT coalesce(group_concat(name, char(10)), '') FROM sqlite_master WHERE type='table'`).Scan(&names); err != nil {
+		return nil, err
+	}
 	present := map[string]bool{}
-	rows, err := tx.QueryContext(ctx, `SELECT name FROM sqlite_master WHERE type='table'`)
-	if err != nil {
-		return nil, err
-	}
-	for rows.Next() {
-		var name string
-		if err := rows.Scan(&name); err != nil {
-			rows.Close()
-			return nil, err
-		}
+	for _, name := range strings.Split(names, "\n") {
 		present[name] = true
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
 	}
 	var out []catalog.InventoryResource
 	for _, source := range reInventorySources {
