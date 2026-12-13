@@ -274,12 +274,17 @@ func scanChimeAttendee(scan func(...any) error) (chimeAttendee, int64, error) {
 
 const chimeAttendeeColumns = "seq,id,external_user_id,join_token,capabilities"
 
+func (q *request) chimeAttendeeByKey(tx *sql.Tx, meeting, key string) (chimeAttendee, error) {
+	a, _, err := scanChimeAttendee(tx.QueryRowContext(q.ctx, "SELECT "+chimeAttendeeColumns+" FROM aws_chime_attendees WHERE meeting=? AND external_key=?", meeting, key).Scan)
+	return a, err
+}
+
 // chimeAddAttendee creates an attendee, or returns the existing one: the
 // reference calls ExternalUserId an idempotency token and case insensitive.
 func (q *request) chimeAddAttendee(tx *sql.Tx, m *chimeMeeting, item map[string]any) (chimeAttendee, error) {
 	external := chimeStr(item["ExternalUserId"])
 	key := strings.ToLower(external)
-	a, _, err := scanChimeAttendee(tx.QueryRowContext(q.ctx, "SELECT "+chimeAttendeeColumns+" FROM aws_chime_attendees WHERE meeting=? AND external_key=?", m.id, key).Scan)
+	a, err := q.chimeAttendeeByKey(tx, m.id, key)
 	if err == nil {
 		return a, nil
 	}
@@ -337,7 +342,7 @@ func (q *request) chimeCreateMeeting() (map[string]any, error) {
 	}
 	items, _ := q.input["Attendees"].([]any)
 	var meeting *chimeMeeting
-	var attendees []any
+	attendees := make([]any, 0, len(items))
 	err := q.commit(func(tx *sql.Tx) error {
 		var id, saved string
 		err := tx.QueryRowContext(q.ctx, "SELECT id,fingerprint FROM aws_chime_meetings WHERE region=? AND token=? AND created_ms>? ORDER BY created_ms DESC LIMIT 1",
@@ -350,6 +355,20 @@ func (q *request) chimeCreateMeeting() (map[string]any, error) {
 			if err != nil {
 				return err
 			}
+			// A retry reads the requested attendees that still exist. It must
+			// never undo a later DeleteAttendee or allocate a new join token.
+			for _, item := range items {
+				key := strings.ToLower(chimeStr(item.(map[string]any)["ExternalUserId"]))
+				a, err := q.chimeAttendeeByKey(tx, id, key)
+				if errors.Is(err, sql.ErrNoRows) {
+					continue
+				}
+				if err != nil {
+					return err
+				}
+				attendees = append(attendees, a.view())
+			}
+			return nil
 		case !errors.Is(err, sql.ErrNoRows):
 			return err
 		default:

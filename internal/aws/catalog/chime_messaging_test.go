@@ -518,6 +518,22 @@ func TestChimeMessagingRegionGate(t *testing.T) {
 	}
 }
 
+func TestChimeListChannelsStaysInRequestRegion(t *testing.T) {
+	l := newChimeLab(t)
+	l.engine.cfg.Regions = append(l.engine.cfg.Regions, "eu-central-1")
+	app := l.appInstance("app")
+	alice := l.user(app, "alice")
+	channel := l.channel(alice, app, "general", nil)
+	path := "/channels?app-instance-arn=" + chimeEsc(app)
+	// Both Regions serve messaging, but only one owns this app and bearer.
+	expect(t, l.in("eu-central-1", "GET", path, alice, nil), 403, "ForbiddenException")
+	local := l.in("us-east-1", "GET", path, alice, nil)
+	expect(t, local, 200, "")
+	if channels := items(t, local, "Channels"); len(channels) != 1 || channels[0].(map[string]any)["ChannelArn"] != channel {
+		t.Fatal("the channel must remain visible in its own Region")
+	}
+}
+
 // TestChimeMessagingReadFaults hides each messaging table and checks that
 // every read and write that needs it answers HTTP 500 without a change.
 func TestChimeMessagingReadFaults(t *testing.T) {

@@ -25,7 +25,7 @@
     },
     {
       "path": "docs/aws-chime-sdk.md",
-      "sha256": "ce0ae1ca7dc0cde5cc90ca62234378671108ba88d8f949082567e622f02a041a",
+      "sha256": "3221c52cd7cca6bd00563a90c6b1eccb2f80db314bbec2b4040259f4e4d82802",
       "disposition": "documentation",
       "reason": "#90: Documents the served operations, media transport limits, validation, quotas, authorization, simulator choices and evidence.",
       "models": []
@@ -88,7 +88,7 @@
     },
     {
       "path": "internal/aws/catalog/chime_meetings.go",
-      "sha256": "1caa01168977d9cb47ad9e5ebf3ae6c9a5fc52c467c16a7b8811c6dd3ed25666",
+      "sha256": "d478a54641715361a28d6567f8a7655644a853b806e030e296bd8bff6395b3c2",
       "disposition": "modeled",
       "reason": "#90: Amazon Chime SDK meetings, app instance users, channels and memberships, or their registration, wire reference, console or evidence; checked by ChimeSDKSessions for the attendee limit, cascade removal, the restricted-channel rule and refused-request framing.",
       "models": [
@@ -109,7 +109,7 @@
     },
     {
       "path": "internal/aws/catalog/chime_meetings_test.go",
-      "sha256": "2f25e1870cf40771d9550da8b56f0cd75a66e8fd5462d0942308a548c485a1f8",
+      "sha256": "ca040866f176d3a2639b002e7bc9d47d1fee12c113368ce7c0169a5b8e28a9da",
       "disposition": "modeled",
       "reason": "#90: Amazon Chime SDK meetings, app instance users, channels and memberships, or their registration, wire reference, console or evidence; checked by ChimeSDKSessions for the attendee limit, cascade removal, the restricted-channel rule and refused-request framing.",
       "models": [
@@ -130,7 +130,7 @@
     },
     {
       "path": "internal/aws/catalog/chime_messaging.go",
-      "sha256": "749db6937a4e43aa4095e52f13443df1f326cde535202997a2b84aff41f49106",
+      "sha256": "045b173aaedcc9ea100079f520b4aa4e2e11b195d26cd00ae00f6dfacb67e8ad",
       "disposition": "modeled",
       "reason": "#90: Amazon Chime SDK meetings, app instance users, channels and memberships, or their registration, wire reference, console or evidence; checked by ChimeSDKSessions for the attendee limit, cascade removal, the restricted-channel rule and refused-request framing.",
       "models": [
@@ -151,7 +151,7 @@
     },
     {
       "path": "internal/aws/catalog/chime_messaging_test.go",
-      "sha256": "2b02f407b10f283a35ab3d6f83606e0bb8b59fa384aee21fa29305a56b4497a0",
+      "sha256": "7f529681bba94402f8ec19a7707d52cf0daadf83ba1c8c7c2fc9004ea58b23e9",
       "disposition": "modeled",
       "reason": "#90: Amazon Chime SDK meetings, app instance users, channels and memberships, or their registration, wire reference, console or evidence; checked by ChimeSDKSessions for the attendee limit, cascade removal, the restricted-channel rule and refused-request framing.",
       "models": [

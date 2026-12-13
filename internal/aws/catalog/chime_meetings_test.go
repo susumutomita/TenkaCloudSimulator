@@ -200,6 +200,47 @@ func TestChimeMeetingWithAttendeesIsAtomic(t *testing.T) {
 	}
 }
 
+func TestChimeMeetingReplayDoesNotRestoreDeletedAttendees(t *testing.T) {
+	l := newChimeLab(t)
+	input := chimeMeetingInput("replay-attendees", map[string]any{
+		"Attendees": []any{map[string]any{"ExternalUserId": "Alice"}, map[string]any{"ExternalUserId": "Bob"}},
+	})
+	create := func() reply {
+		t.Helper()
+		r := l.call("POST", "/meetings?operation=create-attendees", input)
+		expect(t, r, 200, "")
+		return r
+	}
+	first := create()
+	mid := str(first.body["Meeting"].(map[string]any)["MeetingId"])
+	path := "/meetings/" + mid + "/attendees"
+	original := items(t, first, "Attendees")
+	if len(original) != 2 {
+		t.Fatal("expected two initial attendees")
+	}
+	// An attendee added later is outside the original request.
+	expect(t, l.call("POST", path, map[string]any{"ExternalUserId": "Carol"}), 200, "")
+	for i, item := range original {
+		id := str(item.(map[string]any)["AttendeeId"])
+		expect(t, l.call("DELETE", path+"/"+id, nil), 204, "")
+		replay := create()
+		got, ok := replay.body["Attendees"].([]any)
+		if !ok || len(got) != 1-i || replay.body["Meeting"].(map[string]any)["MeetingId"] != mid {
+			t.Fatalf("replay after deletion %d returned %d attendees or a different meeting", i+1, len(got))
+		}
+		if i == 0 {
+			survivor := original[1].(map[string]any)
+			a := got[0].(map[string]any)
+			if a["AttendeeId"] != survivor["AttendeeId"] || a["JoinToken"] != survivor["JoinToken"] {
+				t.Fatal("replay replaced the surviving attendee")
+			}
+		}
+		if n := chimeCount(t, l.harness, "aws_chime_attendees"); n != 2-i {
+			t.Fatalf("replay changed attendee count to %d", n)
+		}
+	}
+}
+
 func TestChimeMeetingRefusesWhatItCannotDo(t *testing.T) {
 	l := newChimeLab(t)
 	for name, extra := range map[string]map[string]any{

@@ -306,10 +306,10 @@ type chimeChannel struct {
 }
 
 // chimeBearer checks, inside tx, that the x-amz-chime-bearer is an
-// AppInstanceUser of instance and returns its user row. Bots are not served.
+// AppInstanceUser of instance in the request Region and returns its user row.
 func (q *request) chimeBearer(tx *sql.Tx, instance string) (int64, error) {
 	var seq int64
-	err := tx.QueryRowContext(q.ctx, "SELECT seq FROM aws_chime_app_users WHERE arn=? AND app_instance=?", chimeStr(q.input["ChimeBearer"]), instance).Scan(&seq)
+	err := tx.QueryRowContext(q.ctx, "SELECT seq FROM aws_chime_app_users WHERE arn=? AND app_instance=? AND region=?", chimeStr(q.input["ChimeBearer"]), instance, q.region).Scan(&seq)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, chimeForbidden("The x-amz-chime-bearer is not an AppInstanceUser of this AppInstance.")
 	}
@@ -528,7 +528,7 @@ func (q *request) chimeListChannels(tx *sql.Tx, instance string) (map[string]any
 		return nil, err
 	}
 	channels := []any{}
-	next, err := chimeRows(tx, q, "SELECT seq,arn,name,mode,privacy,metadata FROM aws_chime_channels WHERE app_instance=? AND privacy='PUBLIC' AND seq>? ORDER BY seq LIMIT ?", []any{instance, after, limit + 1}, limit, func(scan func(...any) error) error {
+	next, err := chimeRows(tx, q, "SELECT seq,arn,name,mode,privacy,metadata FROM aws_chime_channels WHERE app_instance=? AND region=? AND privacy='PUBLIC' AND seq>? ORDER BY seq LIMIT ?", []any{instance, q.region, after, limit + 1}, limit, func(scan func(...any) error) error {
 		var arn, name, mode, privacy string
 		var metadata sql.NullString
 		if err := scan(&after, &arn, &name, &mode, &privacy, &metadata); err != nil {
