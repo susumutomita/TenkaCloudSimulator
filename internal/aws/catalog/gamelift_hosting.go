@@ -174,10 +174,24 @@ func (q *request) glTags() (map[string]string, error) {
 		return tags, nil
 	}
 	tags = q.tagsFrom(q.b.model.shape(q.official.Input).Members["Tags"].Shape, value)
+	for key := range tags {
+		if strings.HasPrefix(strings.ToLower(key), "aws:") {
+			return nil, &fault{kind: "tags", code: "TaggingFailedException", message: "Tag keys must not start with the reserved prefix aws:."}
+		}
+	}
 	if len(tags) > maxTagsPerResource {
 		return nil, &fault{kind: "tags", code: "TaggingFailedException", message: fmt.Sprintf("At most %d tags are supported per resource.", maxTagsPerResource)}
 	}
 	return tags, nil
+}
+
+// glAuthorizeTags checks gamelift:TagResource on the new resource when a
+// create carries tags, as the service authorization reference lists it.
+func (q *request) glAuthorizeTags(tags map[string]string, arn string) error {
+	if len(tags) == 0 {
+		return nil
+	}
+	return q.authorizeAction("gamelift:TagResource", arn)
 }
 
 // --- Builds -----------------------------------------------------------------
@@ -211,18 +225,22 @@ func gameLiftCreateBuild(q *request) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := q.authorize("*"); err != nil {
-		return nil, err
-	}
-	// The developer guide requires PassRole for the role GameLift assumes.
-	if err := q.authorizeAction("iam:PassRole", role); err != nil {
-		return nil, err
-	}
 	id, err := newID("uuid", "")
 	if err != nil {
 		return nil, err
 	}
 	id = "build-" + id
+	if err := q.authorize("*"); err != nil {
+		return nil, err
+	}
+	// The service authorization reference lists iam:PassRole and
+	// gamelift:TagResource as dependent actions of CreateBuild.
+	if err := q.authorizeAction("iam:PassRole", role); err != nil {
+		return nil, err
+	}
+	if err := q.glAuthorizeTags(tags, q.glARN("build", id)); err != nil {
+		return nil, err
+	}
 	sdk, _ := q.input["ServerSdkVersion"].(string)
 	if sdk == "" {
 		sdk = glDefaultSdkVersion

@@ -21,17 +21,17 @@ The pages "Register a compute" (`fleets-anywhere-register.html`), "Migrate to Am
 
 | Operation | IAM actions checked | Behaviour |
 | --- | --- | --- |
-| CreateBuild | `gamelift:CreateBuild` on `*`, `iam:PassRole` on `StorageLocation.RoleArn` | Checks that the storage role can read the build zip file in the local S3 store, then stores a READY build. |
+| CreateBuild | `gamelift:CreateBuild` on `*`, `iam:PassRole` on `StorageLocation.RoleArn`, `gamelift:TagResource` on the new build ARN when Tags are given | Checks that the storage role can read the build zip file in the local S3 store, then stores a READY build. |
 | DescribeBuild, UpdateBuild, DeleteBuild | `gamelift:<operation>` on the build ARN | Build ID or build ARN of this Region and account. UpdateBuild changes `Name` and `Version`. |
 | ListBuilds | `gamelift:ListBuilds` on `*` | Optional `Status` filter, `Limit` and `NextToken`. |
-| CreateFleet | `gamelift:CreateFleet` on `*` | Anywhere fleets only, created ACTIVE. |
+| CreateFleet | `gamelift:CreateFleet` on `*`, `gamelift:TagResource` on the new fleet ARN when Tags are given | Anywhere fleets only, created ACTIVE. |
 | DescribeFleetAttributes, ListFleets | `gamelift:<operation>` on `*` | `FleetIds`, or every fleet of the Region in pages. |
 | DescribeFleetLocationAttributes, UpdateFleetAttributes, DeleteFleet | `gamelift:<operation>` on the fleet ARN | Fleet ID or fleet ARN. |
 | RegisterCompute, DescribeCompute, ListCompute, DeregisterCompute | `gamelift:<operation>` on the fleet ARN | Computes of an Anywhere fleet. |
 | TagResource, UntagResource, ListTagsForResource | `gamelift:<operation>` on the resource ARN | Also reach builds and fleets. Computes have no tags. |
 | CreateGameSession, SearchGameSessions, TerminateGameSession, CreatePlayerSession(s), DescribeGameSessions, StartGameSessionPlacement, StartMatchmaking, RequestUploadCredentials, GetComputeAuthToken, CreateScript, CreateContainerFleet, DescribeFleetCapacity, UpdateFleetCapacity and every other operation not listed here or in the catalog table | none | HTTP 501 `UnknownOperationException`. |
 
-The service authorization reference lists no resource type for CreateBuild, CreateFleet, ListBuilds, ListFleets and DescribeFleetAttributes, so they are authorized on `*`. It lists `fleet` (and `containerFleet`) for the compute operations, so they are authorized on the fleet ARN. It lists no dependent action for CreateBuild, but the developer guide says "You must have the `PassRole` permission" to create a build from Amazon S3, and its IAM example grants `iam:PassRole` with `iam:PassedToService` `gamelift.amazonaws.com`; the simulator therefore checks `iam:PassRole` on the role. Authorization comes before any read: a denied caller gets the same answer whether or not the build or fleet exists.
+The service authorization reference lists no resource type for CreateBuild, CreateFleet, ListBuilds, ListFleets and DescribeFleetAttributes, so they are authorized on `*`. It lists `fleet` (and `containerFleet`) for the compute operations, so they are authorized on the fleet ARN. Its `Operations` list gives CreateBuild and CreateFleet the dependent actions `iam:PassRole` and `gamelift:TagResource` and every other bound operation only its own action. The simulator checks `iam:PassRole` on the build's storage role (the developer guide also says "You must have the `PassRole` permission" to create a build from Amazon S3) and `gamelift:TagResource` on the new ARN when a create carries tags. The only role a fleet can pass is `InstanceRoleArn`, which is refused, so CreateFleet never passes a role. Authorization comes before any read: a denied caller gets the same answer whether or not the build or fleet exists.
 
 ## Builds
 
@@ -60,13 +60,14 @@ The service authorization reference lists no resource type for CreateBuild, Crea
 | Locations in a fleet | 10 | AWS General Reference quota |
 | `NewGameSessionsPerCreator` / `PolicyPeriodInMinutes` | at most 10 / 60 | AWS General Reference quotas |
 | Tags per build or fleet | 50 | simulator limit (`TaggingFailedException`) |
+| Reserved tag keys | `aws:` in any letter case refused on CreateBuild and CreateFleet (`TaggingFailedException`); keys with spaces are accepted, as AWS tagging rules allow; the generic TagResource keeps its earlier checks | simulator rule |
 | Page size | 100 when `Limit` is omitted or larger | simulator choice; the reference states no default |
 
 Quotas count stored rows inside the write transaction and answer `LimitExceededException`. A `NextToken` is bound to the operation, Region and filter; any other token is `InvalidRequestException`. Text members refuse control characters with `InvalidRequestException`. An ARN of another Region or account names nothing and is not found. Builds, fleets and computes of one Region are invisible from another, and each team has its own process and database.
 
 ## Errors
 
-The DeleteFleet, DeleteBuild and RegisterCompute API reference pages document their client exceptions (`InvalidRequestException`, `NotFoundException`, `ConflictException`, `LimitExceededException`, `TaggingFailedException`, `InvalidFleetStatusException`, `NotReadyException`, `UnauthorizedException`) with HTTP 400 and `InternalServiceException` with HTTP 500; the simulator answers every GameLift client exception with HTTP 400 and internal faults with 500. Its Common Errors page does not list `AccessDeniedException`; an identity policy denial answers `AccessDeniedException` with HTTP 403, the catalog's default, which no GameLift page documents.
+The DeleteFleet, DeleteBuild and RegisterCompute API reference pages document their client exceptions (`InvalidRequestException`, `NotFoundException`, `ConflictException`, `LimitExceededException`, `TaggingFailedException`, `InvalidFleetStatusException`, `NotReadyException`, `UnauthorizedException`) with HTTP 400 and `InternalServiceException` with HTTP 500; the simulator answers every GameLift client exception with HTTP 400 and internal faults with 500. An identity policy denial answers `AccessDeniedException` with HTTP 403, as the API reference Common Errors page lists it.
 
 ## Restart and upgrade
 

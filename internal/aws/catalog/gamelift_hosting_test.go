@@ -749,6 +749,75 @@ func TestGameLiftFleetListsPageAndAuthorize(t *testing.T) {
 	expect(t, h.gl("CreateBuild", glBuildInput(map[string]any{"Tags": tags(50)})), 200, "")
 }
 
+// The service authorization reference lists gamelift:TagResource as a
+// dependent action of CreateBuild and CreateFleet: a tagged create needs it.
+func TestGameLiftTaggedCreatesNeedTagResource(t *testing.T) {
+	h := newGLHarness(t)
+	h.location("us-east-1", "custom-home")
+	tags := []any{map[string]any{"Key": "team", "Value": "red"}}
+	fleet := func(extra map[string]any) map[string]any {
+		input := map[string]any{"Name": "f", "ComputeType": "ANYWHERE", "Locations": []any{map[string]any{"Location": "custom-home"}}}
+		for k, v := range extra {
+			input[k] = v
+		}
+		return input
+	}
+	creates := map[string]func(map[string]any) reply{
+		"CreateBuild": func(extra map[string]any) reply { return h.gl("CreateBuild", glBuildInput(extra)) },
+		"CreateFleet": func(extra map[string]any) reply { return h.gl("CreateFleet", fleet(extra)) },
+	}
+	for name, create := range creates {
+		// Explicit deny.
+		h.policy.deny["gamelift:TagResource"] = true
+		expect(t, create(map[string]any{"Tags": tags}), 403, "AccessDeniedException")
+		// An untagged create asks for no tagging permission.
+		expect(t, create(nil), 200, "")
+		delete(h.policy.deny, "gamelift:TagResource")
+		// Implicit deny.
+		h.engine.cfg.Authorize = func(ctx context.Context, principal, action, resource string) (string, error) {
+			if action == "gamelift:TagResource" {
+				return "implicitDeny", nil
+			}
+			return h.policy.authorize(ctx, principal, action, resource)
+		}
+		expect(t, create(map[string]any{"Tags": tags}), 403, "AccessDeniedException")
+		h.engine.cfg.Authorize = h.policy.authorize
+		// Reserved keys are refused in any letter case.
+		expect(t, create(map[string]any{"Tags": []any{map[string]any{"Key": "AWS:team", "Value": "red"}}}), 400, "TaggingFailedException")
+		// Allowed: the tag permission is checked on the new resource's ARN.
+		h.policy.calls = nil
+		created := create(map[string]any{"Tags": tags})
+		expect(t, created, 200, "")
+		arn := ""
+		if name == "CreateBuild" {
+			arn = created.body["Build"].(map[string]any)["BuildArn"].(string)
+		} else {
+			arn = created.body["FleetAttributes"].(map[string]any)["FleetArn"].(string)
+		}
+		if !strings.Contains(strings.Join(h.policy.calls, "\n"), "gamelift:TagResource "+arn) {
+			t.Fatalf("%s: %v", name, h.policy.calls)
+		}
+		if tagged := h.gl("ListTagsForResource", map[string]any{"ResourceARN": arn}); len(tagged.body["Tags"].([]any)) != 1 {
+			t.Fatal(tagged.raw)
+		}
+	}
+	// Denied and refused creates stored nothing: one untagged and one tagged of each.
+	if h.count("SELECT count(*) FROM aws_catalog_resources WHERE kind IN ('build','fleet')") != 4 {
+		t.Fatal(h.count("SELECT count(*) FROM aws_catalog_resources WHERE kind IN ('build','fleet')"))
+	}
+	if h.count("SELECT count(*) FROM aws_catalog_resources WHERE kind IN ('build','fleet') AND tags!='{}'") != 2 {
+		t.Fatal("a denied create stored tags")
+	}
+	// Control characters are refused on update too.
+	id := h.gl("ListFleets", nil).body["FleetIds"].([]any)[0].(string)
+	for _, member := range []string{"Name", "Description"} {
+		expect(t, h.gl("UpdateFleetAttributes", map[string]any{"FleetId": id, member: "x\x00"}), 400, "InvalidRequestException")
+	}
+	if h.gl("DescribeFleetAttributes", map[string]any{"FleetIds": []any{id}}).body["FleetAttributes"].([]any)[0].(map[string]any)["Name"] != "f" {
+		t.Fatal("a refused update changed the fleet")
+	}
+}
+
 func TestGameLiftUnboundSessionOperationsAnswer501(t *testing.T) {
 	h := newGLHarness(t)
 	for _, op := range []string{"CreateGameSession", "SearchGameSessions", "TerminateGameSession", "CreatePlayerSession", "DescribeGameSessions",

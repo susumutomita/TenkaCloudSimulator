@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 )
@@ -77,15 +78,21 @@ func gameLiftCreateFleet(q *request) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := q.authorize("*"); err != nil {
-		return nil, err
-	}
 	id, err := newID("uuid", "")
 	if err != nil {
 		return nil, err
 	}
 	id = "fleet-" + id
 	arn := q.glARN("fleet", id)
+	if err := q.authorize("*"); err != nil {
+		return nil, err
+	}
+	// The service authorization reference lists iam:PassRole and
+	// gamelift:TagResource as dependent actions of CreateFleet. The only role
+	// a fleet passes is InstanceRoleArn, which is refused above.
+	if err := q.glAuthorizeTags(tags, arn); err != nil {
+		return nil, err
+	}
 	document := map[string]any{"FleetId": id, "FleetArn": arn, "ComputeType": glAnywhereComputeType, "Status": "ACTIVE",
 		"CreationTime": q.now().Format(time.RFC3339Nano), "NewGameSessionProtectionPolicy": "NoProtection",
 		"CertificateConfiguration": map[string]any{"CertificateType": "DISABLED"}, "Locations": locations}
@@ -278,7 +285,12 @@ func gameLiftDescribeFleetLocationAttributes(q *request) (map[string]any, error)
 			states = append(states, row{Seq: int64(i + 1), Name: name})
 		}
 	}
-	key := strings.Join(sortedKeys(filter), ",")
+	keys := make([]string, 0, len(filter))
+	for name := range filter {
+		keys = append(keys, name)
+	}
+	sort.Strings(keys)
+	key := strings.Join(keys, ",")
 	page, next, err := q.glPage(states, target.ID+"|"+key)
 	if err != nil {
 		return nil, err
@@ -292,19 +304,6 @@ func gameLiftDescribeFleetLocationAttributes(q *request) (map[string]any, error)
 		out["NextToken"] = next
 	}
 	return q.glOutput(out), nil
-}
-
-func sortedKeys(set map[string]bool) []string {
-	keys := make([]string, 0, len(set))
-	for key := range set {
-		keys = append(keys, key)
-	}
-	for i := 1; i < len(keys); i++ {
-		for j := i; j > 0 && keys[j] < keys[j-1]; j-- {
-			keys[j], keys[j-1] = keys[j-1], keys[j]
-		}
-	}
-	return keys
 }
 
 // --- Computes ---------------------------------------------------------------
