@@ -90,7 +90,7 @@
     },
     {
       "path": "internal/aws/catalog/cloudwan.go",
-      "sha256": "582ae92bc27443bdfcc25e071d22e2e5c7bf152dd7b1f206461e28e476b0bbdb",
+      "sha256": "bce15488c79784d5fa7942711a632aba0d1a419902adc402a02d8223fbf9f38a",
       "disposition": "modeled",
       "reason": "Native Cloud WAN handlers whose version, execution, attachment and refusal transitions the Cloud WAN model abstracts.",
       "models": [
@@ -134,7 +134,7 @@
     },
     {
       "path": "internal/aws/catalog/cloudwan_test.go",
-      "sha256": "da0686b8c0523adbabfd245618aceca937e41515bdf3c59603d8d2db00b95c9f",
+      "sha256": "336757dfd62da57309c43a25640bf21e6d05ddaa5387eb9ea569d755576692bd",
       "disposition": "modeled",
       "reason": "Go tests of the Cloud WAN transitions and refusals the model abstracts.",
       "models": [
