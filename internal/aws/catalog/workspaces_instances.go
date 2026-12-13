@@ -695,15 +695,23 @@ func (q *request) wsiListRegions() (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if after > int64(len(wsiRegions)) {
+	// The position is found among the valid ones instead of converted, so no
+	// token value can index outside the list.
+	start := -1
+	for i := range len(wsiRegions) + 1 {
+		if int64(i) == after {
+			start = i
+		}
+	}
+	if start < 0 {
 		return nil, wsiValidation("NextToken is not valid for this request.")
 	}
 	if err := q.authorize("*"); err != nil {
 		return nil, err
 	}
-	end := min(int(after)+q.wsiLimit(), len(wsiRegions))
+	end := min(start+q.wsiLimit(), len(wsiRegions))
 	items := []any{}
-	for _, name := range wsiRegions[after:end] {
+	for _, name := range wsiRegions[start:end] {
 		items = append(items, map[string]any{"RegionName": name})
 	}
 	out := map[string]any{"Regions": items}
