@@ -39585,7 +39585,7 @@
       "format": "esm"
     },
     "src/devicefarm-pools.jsx": {
-      "bytes": 8107,
+      "bytes": 8119,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -48849,7 +48849,7 @@
           "bytesInOutput": 3695
         },
         "src/devicefarm-pools.jsx": {
-          "bytesInOutput": 5728
+          "bytesInOutput": 5738
         },
         "src/devicefarm-pools.mjs": {
           "bytesInOutput": 3132
@@ -49236,7 +49236,7 @@
           "bytesInOutput": 10099
         }
       },
-      "bytes": 3921355
+      "bytes": 3921365
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

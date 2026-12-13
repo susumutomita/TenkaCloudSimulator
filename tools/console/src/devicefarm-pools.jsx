@@ -87,8 +87,8 @@ export default function DeviceFarmPools({request, onPending}) {
           {id: 'rules', header: t('Rules', 'ルール'), minWidth: 260, cell: row => row.rules.length === 0 ? '-' :
             <SpaceBetween size="xxs">{row.rules.map((rule, i) => <span key={i}>{exact(rule)}</span>)}</SpaceBetween>},
           {id: 'max', header: t('Maximum devices', '最大デバイス数'), minWidth: 140, cell: row => row.maxDevices ?? '-'},
-          {id: 'arn', header: 'ARN', minWidth: 320, cell: row => exact(row.arn)},
-          {id: 'delete', header: t('Actions', '操作'), minWidth: 110, cell: row => <Button disabled={busy}
+          {id: 'arn', header: 'ARN', minWidth: 260, cell: row => exact(row.arn)},
+          {id: 'delete', header: t('Actions', '操作'), width: 130, minWidth: 130, cell: row => <Button disabled={busy}
             ariaLabel={t('Delete device pool ', '次のデバイスプールを削除: ') + row.name}
             onClick={() => change('DeleteDevicePool', () => ({arn: row.arn}))}>{t('Delete', '削除')}</Button>}]}/>
         <ColumnLayout columns={3}>
