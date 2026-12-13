@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "base_sha": "8233643038cfe77f43cd6cfdcc6bd9ea90b51a82",
+  "base_sha": "842c285ea1636dbb002e9f1f53f8410bd5214eca",
   "changes": [
     {
       "path": "README.md",
@@ -32,7 +32,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "52c7ca30d5ee8542777b98047b363dc8131ac676e871faf416e5ea04bdb5da44",
+      "sha256": "0fceee1ecffc1cea65a1bf7d9f0da28349ad781f3e45a34d5928e71e63ac1177",
       "disposition": "formal-infrastructure",
       "reason": "#211: Adds openapi.go and the two Incident Manager e2e scripts to the IncidentManagerRecords source_scope and names the by-hand script in its limits; the model, properties and mutants are unchanged.",
       "models": []
@@ -2813,7 +2813,7 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "01b29297049876d1ea54f38c51fc54c8ab8c45a9d1a02b0b9ee3b96fcd469c36",
+      "sha256": "695a28f1f5936090ad82ebff17483ff92021b8b927b904776c8185e4749dc330",
       "disposition": "formal-infrastructure",
       "reason": "#211: REQUIRED_SOURCE_SCOPES for IncidentManagerRecords gains the same three paths as the registry.",
       "models": []
