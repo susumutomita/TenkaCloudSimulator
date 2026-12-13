@@ -25,7 +25,7 @@
     },
     {
       "path": "docs/aws-mediatailor.md",
-      "sha256": "c2864d8abb816c6a39d9dc15922ea6e67a2cffdb590ecc8f50fe82eaaae3cc99",
+      "sha256": "875cb0de5bb273b02071c61812bdb8a188680689be88278547946b3ffe517c79",
       "disposition": "documentation",
       "reason": "MediaTailor guide describing the implemented behaviour and limits; no state transition.",
       "models": []
@@ -1310,7 +1310,7 @@
     },
     {
       "path": "internal/aws/catalog/mediatailor_session.go",
-      "sha256": "95bbaef7d7ba10eedcbd4ff7d593e1b317fa6baa09c5094a0429f470a96073c8",
+      "sha256": "84362916e85e0c7f6ff737838d52412f0020a0b487d3df8a69a85c4dd0ca98be",
       "disposition": "modeled",
       "reason": "Playback data plane whose session start, play, expiry and refusal transitions the MediaTailor model abstracts.",
       "models": [
@@ -1330,7 +1330,7 @@
     },
     {
       "path": "internal/aws/catalog/mediatailor_test.go",
-      "sha256": "6bcae17c10d31a9f2254ac9f804e7db2302dd385720a144a80e1d182839adf67",
+      "sha256": "cfa9a9acca92540b17a4bf2889f7d9df5e5957b7d1666be8c0397f8e10ee20f7",
       "disposition": "modeled",
       "reason": "Go tests of the MediaTailor session transitions, rewrite and refusals.",
       "models": [

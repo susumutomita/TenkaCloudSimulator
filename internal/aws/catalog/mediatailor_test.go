@@ -32,6 +32,16 @@ https://media.s3.us-east-1.amazonaws.com/vod/high/index.m3u8
 	"media/vod/high/index.m3u8": "#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4,\nh0.ts\n#EXT-X-ENDLIST\n",
 	"media/vod/audio/en.m3u8":   "#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4,\na0.aac\n#EXT-X-ENDLIST\n",
 	"media/vod/single.m3u8":     "\ufeff#EXTM3U\n#EXT-X-TARGETDURATION:10\n#EXTINF:10,\nonly.ts\n#EXT-X-ENDLIST\n",
+	"media/vod/clip#?.m3u8":     "#EXTM3U\n#EXTINF:1,\nclip.ts\n",
+	"media/vod/clip%2F.m3u8":    "#EXTM3U\n#EXTINF:1,\nclip.ts\n",
+	"media/vod/badheader.m3u8":  "#EXTM3Utypo\n#EXTINF:1,\nx.ts\n",
+	"media/vod/twice.m3u8":      "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\n#EXT-X-STREAM-INF:BANDWIDTH=2\nlow/index.m3u8\n",
+	"media/vod/named.m3u8":      "#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"aac\",NAME=\"URI=en\"\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"aac\",NAME=\"French,URI=fr\",URI=\"audio/en.m3u8\"\n#EXT-X-STREAM-INF:BANDWIDTH=1,AUDIO=\"aac\"\nlow/index.m3u8\n",
+	"media/vod/partial.m3u8":    "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=2\n",
+	"media/vod/openmedia.m3u8":  "#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,URI=\"audio.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n",
+	"media/vod/openiframe.m3u8": "#EXTM3U\n#EXT-X-I-FRAME-STREAM-INF:BANDWIDTH=1,URI=\"iframe.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n",
+	"media/vod/openkey.m3u8":    "#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI=\"key\n#EXTINF:1,\nx.ts\n",
+	"media/vod/openmap.m3u8":    "#EXTM3U\n#EXT-X-MAP:URI=\"init.mp4\n#EXTINF:1,\nx.ts\n",
 	"media/vod/text.m3u8":       "hello",
 	"media/vod/nested.m3u8":     "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nmain.m3u8\n",
 	"media/vod/empty.m3u8":      "#EXTM3U\n#EXT-X-VERSION:3\n",
@@ -187,6 +197,29 @@ func TestMediaTailorPlaybackSessionsRewriteManifestsLocally(t *testing.T) {
 	}
 }
 
+func TestMediaTailorURIIsASeparateAttribute(t *testing.T) {
+	l := newMTLab(t)
+	r := l.master("named.m3u8")
+	if r.status != 200 || !strings.Contains(r.raw, `NAME="URI=en"`) || !strings.Contains(r.raw, `NAME="French,URI=fr",URI="`+mtEndpointBase+"/v1/manifest/") || len(mtURIs(r.raw)) != 2 {
+		t.Fatalf("rendition attributes changed: %d %s", r.status, r.raw)
+	}
+}
+
+func TestMediaTailorEscapedAssetNamesReadTheExactS3Key(t *testing.T) {
+	l := newMTLab(t)
+	for _, name := range []string{"clip#?.m3u8", "clip%2F.m3u8"} {
+		asset := url.PathEscape(name)
+		start := l.play("POST", "/v1/session/"+l.hash+"/vod/"+asset, "us-east-1", []byte("{} \n"))
+		expect(t, start, 200, "")
+		for _, r := range []reply{l.master(asset), l.play("GET", str(start.body["manifestUrl"]), "us-east-1", nil)} {
+			expect(t, r, 200, "")
+			if got := strings.Join(mtURIs(r.raw), "|"); got != mtTestOrigin+"clip.ts" {
+				t.Fatalf("asset %q returned %q", name, got)
+			}
+		}
+	}
+}
+
 // The CDN content segment prefix and ad marker passthrough are honoured;
 // both values of the passthrough flag change the output.
 func TestMediaTailorCDNPrefixAndAdMarkerPassthrough(t *testing.T) {
@@ -253,14 +286,16 @@ func TestMediaTailorClientSideSessions(t *testing.T) {
 	serverID := strings.TrimPrefix(str(server.body["manifestUrl"]), mtEndpointBase+"/v1/master/"+l.hash+"/vod/main.m3u8?aws.sessionId=")
 	expect(t, l.play("GET", "/v1/tracking/"+l.hash+"/vod/"+serverID, "us-east-1", nil), 404, "NotFoundException")
 	for name, body := range map[string]string{
-		"ad parameters":  `{"adsParams":{"deviceType":"ipad"}}`,
-		"ads not object": `{"adsParams":"x"}`,
-		"overlay avails": `{"overlayAvails":"on"}`,
-		"reporting mode": `{"reportingMode":"both"}`,
-		"not JSON":       `{`,
-		"two objects":    `{} {}`,
-		"array":          `[]`,
-		"too large":      `{"reportingMode":"client","pad":"` + strings.Repeat("x", mtBodyLimit) + `"}`,
+		"ad parameters":    `{"adsParams":{"deviceType":"ipad"}}`,
+		"ads not object":   `{"adsParams":"x"}`,
+		"overlay avails":   `{"overlayAvails":"on"}`,
+		"reporting mode":   `{"reportingMode":"both"}`,
+		"not JSON":         `{`,
+		"trailing bracket": "{}]",
+		"trailing brace":   "{}}",
+		"two objects":      `{} {}`,
+		"array":            `[]`,
+		"too large":        `{"reportingMode":"client","pad":"` + strings.Repeat("x", mtBodyLimit) + `"}`,
 	} {
 		before := l.sessions()
 		r := l.play("POST", "/v1/session/"+l.hash+"/vod/main.m3u8", "us-east-1", []byte(body))
@@ -321,6 +356,13 @@ func TestMediaTailorPlaybackRefusals(t *testing.T) {
 		{"missing object", "GET", "/v1/master/" + h + "/vod/ghost.m3u8", 502, "BadGatewayException"},
 		{"not HLS", "GET", "/v1/master/" + h + "/vod/text.m3u8", 502, "BadGatewayException"},
 		{"no renditions", "GET", "/v1/master/" + h + "/vod/empty.m3u8", 200, ""},
+		{"invalid HLS header", "GET", "/v1/master/" + h + "/vod/badheader.m3u8", 502, "BadGatewayException"},
+		{"missing first variant", "GET", "/v1/master/" + h + "/vod/twice.m3u8", 502, "BadGatewayException"},
+		{"unfinished variant", "GET", "/v1/master/" + h + "/vod/partial.m3u8", 502, "BadGatewayException"},
+		{"unclosed media URI", "GET", "/v1/master/" + h + "/vod/openmedia.m3u8", 502, "BadGatewayException"},
+		{"unclosed i-frame URI", "GET", "/v1/master/" + h + "/vod/openiframe.m3u8", 502, "BadGatewayException"},
+		{"unclosed key URI", "GET", "/v1/master/" + h + "/vod/openkey.m3u8", 502, "BadGatewayException"},
+		{"unclosed map URI", "GET", "/v1/master/" + h + "/vod/openmap.m3u8", 502, "BadGatewayException"},
 		{"bad duration", "GET", "/v1/master/" + h + "/vod/badinf.m3u8", 502, "BadGatewayException"},
 		{"bad segment URI", "GET", "/v1/master/" + h + "/vod/baduri.m3u8", 502, "BadGatewayException"},
 		{"no rendition URI", "GET", "/v1/master/" + h + "/vod/novariant.m3u8", 502, "BadGatewayException"},

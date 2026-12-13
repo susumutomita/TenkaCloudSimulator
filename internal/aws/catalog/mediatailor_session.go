@@ -60,7 +60,7 @@ var (
 	mtTrackingPath = regexp.MustCompile(`^([0-9a-f]{32})$`)
 	mtVirtualHost  = regexp.MustCompile(`^([a-z0-9][a-z0-9.-]{1,61}[a-z0-9])\.s3(?:[.-]([a-z]{2}(?:-[a-z]+)+-[0-9]))?\.amazonaws\.com$`)
 	mtPathHost     = regexp.MustCompile(`^s3(?:[.-]([a-z]{2}(?:-[a-z]+)+-[0-9]))?\.amazonaws\.com$`)
-	mtAttributeURI = regexp.MustCompile(`URI="([^"]*)"`)
+	mtAttributeURI = regexp.MustCompile(`URI="([^"]+)"(?:,|$)`)
 )
 
 // mtFailure is one data plane refusal.
@@ -303,7 +303,8 @@ func (q *request) mtReadOrigin(tx *sql.Tx, raw string) (string, error) {
 		return "", err
 	}
 	text := strings.TrimPrefix(string(data), "\ufeff")
-	if !utf8.ValidString(text) || !strings.HasPrefix(text, "#EXTM3U") {
+	header, _, _ := strings.Cut(text, "\n")
+	if !utf8.ValidString(text) || strings.TrimSuffix(header, "\r") != "#EXTM3U" {
 		return "", mtFail(http.StatusBadGateway, "BadGatewayException", "The origin object %s/%s is not an HLS playlist.", bucket, key)
 	}
 	return text, nil
@@ -330,6 +331,47 @@ func mtResolve(base, ref string) (string, error) {
 		return "", mtFail(http.StatusBadGateway, "BadGatewayException", "The origin playlist names an invalid URI %q.", ref)
 	}
 	return b.ResolveReference(r).String(), nil
+}
+
+// mtRewriteURI changes only the URI attribute. A quoted attribute such as
+// NAME can itself contain commas and the text "URI=".
+func mtRewriteURI(base, line string, required bool, rewrite func(string) string) (string, error) {
+	bad := func() (string, error) {
+		return "", mtFail(http.StatusBadGateway, "BadGatewayException", "The origin playlist has an invalid URI attribute.")
+	}
+	first, last := -1, -1
+	start := strings.IndexByte(line, ':') + 1
+	quoted := false
+	for i := start; i <= len(line); i++ {
+		if i < len(line) {
+			if line[i] == '"' {
+				quoted = !quoted
+			}
+			if quoted || line[i] != ',' {
+				continue
+			}
+		}
+		field := line[start:i]
+		if strings.HasPrefix(field, "URI=") {
+			m := mtAttributeURI.FindStringSubmatchIndex(field)
+			if first >= 0 || m == nil || m[0] != 0 || m[1] != len(field) {
+				return bad()
+			}
+			first, last = start+m[2], start+m[3]
+		}
+		start = i + 1
+	}
+	if quoted || (first < 0 && required) {
+		return bad()
+	}
+	if first < 0 {
+		return line, nil
+	}
+	resolved, err := mtResolve(base, line[first:last])
+	if err != nil {
+		return "", err
+	}
+	return line[:first] + rewrite(resolved) + line[last:], nil
 }
 
 // mtLines splits a playlist into lines without the line endings.
@@ -371,7 +413,9 @@ func (q *request) mtMaster(w http.ResponseWriter, r *http.Request, config row, e
 	if err != nil {
 		return err
 	}
-	originURL := source + asset
+	// mtOrigin parses the URL and decodes the S3 key. Keep reserved
+	// characters in the asset escaped until that point.
+	originURL := source + escaped
 	var body string
 	err = q.commit(func(tx *sql.Tx) error {
 		text, err := q.mtReadOrigin(tx, originURL)
@@ -404,23 +448,24 @@ func (q *request) mtMaster(w http.ResponseWriter, r *http.Request, config row, e
 		for _, line := range lines {
 			switch {
 			case strings.HasPrefix(line, "#EXT-X-STREAM-INF"):
+				if expectURI {
+					return mtFail(http.StatusBadGateway, "BadGatewayException", "The origin playlist is missing a variant URI.")
+				}
 				expectURI = true
 				out = append(out, line)
-			case strings.HasPrefix(line, "#EXT-X-MEDIA:") && strings.Contains(line, `URI="`):
-				uri := mtAttributeURI.FindStringSubmatch(line)[1]
-				resolved, err := mtResolve(originURL, uri)
+			case strings.HasPrefix(line, "#EXT-X-MEDIA:"), strings.HasPrefix(line, "#EXT-X-I-FRAME-STREAM-INF:"):
+				iframe := strings.HasPrefix(line, "#EXT-X-I-FRAME-STREAM-INF:")
+				updated, err := mtRewriteURI(originURL, line, iframe, func(resolved string) string {
+					if iframe {
+						return q.mtContentURL(config, resolved, source)
+					}
+					variants = append(variants, resolved)
+					return q.mtVariantURL(config, "%SESSION%", len(variants)-1)
+				})
 				if err != nil {
 					return err
 				}
-				variants = append(variants, resolved)
-				out = append(out, strings.Replace(line, `URI="`+uri+`"`, `URI="`+q.mtVariantURL(config, "%SESSION%", len(variants)-1)+`"`, 1))
-			case strings.HasPrefix(line, "#EXT-X-I-FRAME-STREAM-INF") && strings.Contains(line, `URI="`):
-				uri := mtAttributeURI.FindStringSubmatch(line)[1]
-				resolved, err := mtResolve(originURL, uri)
-				if err != nil {
-					return err
-				}
-				out = append(out, strings.Replace(line, `URI="`+uri+`"`, `URI="`+q.mtContentURL(config, resolved, source)+`"`, 1))
+				out = append(out, updated)
 			case expectURI && line != "" && !strings.HasPrefix(line, "#"):
 				resolved, err := mtResolve(originURL, line)
 				if err != nil {
@@ -432,6 +477,9 @@ func (q *request) mtMaster(w http.ResponseWriter, r *http.Request, config row, e
 			default:
 				out = append(out, line)
 			}
+		}
+		if expectURI {
+			return mtFail(http.StatusBadGateway, "BadGatewayException", "The origin playlist is missing a variant URI.")
 		}
 		if len(variants) == 0 || len(variants) > mtVariantLimit {
 			return mtFail(http.StatusBadGateway, "BadGatewayException", "The origin multivariant playlist must list 1 to %d renditions.", mtVariantLimit)
@@ -564,13 +612,14 @@ func (q *request) mtMedia(tx *sql.Tx, config row, session mtSession, lines []str
 			}
 			duration += seconds
 			out = append(out, line)
-		case (strings.HasPrefix(line, "#EXT-X-KEY:") || strings.HasPrefix(line, "#EXT-X-MAP:")) && strings.Contains(line, `URI="`):
-			uri := mtAttributeURI.FindStringSubmatch(line)[1]
-			resolved, err := mtResolve(playlistURL, uri)
+		case strings.HasPrefix(line, "#EXT-X-KEY:"), strings.HasPrefix(line, "#EXT-X-MAP:"):
+			updated, err := mtRewriteURI(playlistURL, line, strings.HasPrefix(line, "#EXT-X-MAP:"), func(resolved string) string {
+				return q.mtContentURL(config, resolved, source)
+			})
 			if err != nil {
 				return "", err
 			}
-			out = append(out, strings.Replace(line, `URI="`+uri+`"`, `URI="`+q.mtContentURL(config, resolved, source)+`"`, 1))
+			out = append(out, updated)
 		case line != "" && !strings.HasPrefix(line, "#"):
 			resolved, err := mtResolve(playlistURL, line)
 			if err != nil {
@@ -614,8 +663,7 @@ func (q *request) mtInitialize(w http.ResponseWriter, r *http.Request, config ro
 	mode := "client"
 	if len(strings.TrimSpace(string(raw))) > 0 {
 		var body map[string]any
-		decoder := json.NewDecoder(strings.NewReader(string(raw)))
-		if err := decoder.Decode(&body); err != nil || body == nil || decoder.More() {
+		if err := json.Unmarshal(raw, &body); err != nil || body == nil {
 			return mtFail(http.StatusBadRequest, "BadRequestException", "The session initialization body must be a JSON object.")
 		}
 		for key, value := range body {
