@@ -8,7 +8,7 @@ import (
 )
 
 func TestLocalSAMLSetupParameterStore(t *testing.T) {
-	testLocalSAMLSetupNativeProfile(t, "team-entra", "https://127.0.0.1:18443/", true)
+	testLocalSAMLSetupNativeProfile(t, "team-entra", "https://127.0.0.1:18443/", true, "")
 }
 
 // Use the same signed management listener as the actual IdP registration.

@@ -50,6 +50,7 @@ type ServiceProvider struct {
 
 // Config has no ambient environment, network discovery, or HTTP mutation.
 type Config struct {
+	IncludeName     bool // include a synthetic display name in the signed assertion
 	Origin          string
 	ServiceProvider ServiceProvider
 }
@@ -74,16 +75,17 @@ type pending struct {
 // Fixture is safe for concurrent loopback use; the launcher owns the HTTPS
 // listener, temporary TLS trust files/credentials, and calls Close on teardown.
 type Fixture struct {
-	origin    string
-	acsOrigin string
-	acs       string
-	logoutACS string
-	cookie    string
-	public    Publication
-	idp       *saml.IdentityProvider
-	metadata  []byte
-	expires   time.Time
-	view      *interactiveView // immutable, contains public configuration only
+	includeName bool
+	origin      string
+	acsOrigin   string
+	acs         string
+	logoutACS   string
+	cookie      string
+	public      Publication
+	idp         *saml.IdentityProvider
+	metadata    []byte
+	expires     time.Time
+	view        *interactiveView // immutable, contains public configuration only
 
 	mu              sync.Mutex
 	closed, used    bool
@@ -133,7 +135,7 @@ func newFixture(config Config, interactive *interactiveLogin) (*Fixture, string,
 	} else {
 		code = randomOpaque()
 	}
-	f := &Fixture{origin: config.Origin, acs: config.ServiceProvider.ACS, acsOrigin: "https://" + acs.Host, logoutACS: config.ServiceProvider.LogoutACS,
+	f := &Fixture{includeName: config.IncludeName, origin: config.Origin, acs: config.ServiceProvider.ACS, acsOrigin: "https://" + acs.Host, logoutACS: config.ServiceProvider.LogoutACS,
 		expires: now.Add(lifetime), interactive: interactive, cookie: "__Host-tcsim-entra-" + dir.TenantID,
 		pending: make(map[string]pending), bootstrapDigest: sha256.Sum256([]byte(code))}
 	f.public = Publication{Directory: dir, SSOURL: f.origin + "/" + dir.TenantID + "/saml2",

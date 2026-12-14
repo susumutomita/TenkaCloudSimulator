@@ -87,16 +87,26 @@ func localSAMLSetupSignedRequest(t *testing.T, ctx context.Context, transport *h
 }
 
 func TestLocalSAMLSetupNativeProfileRemainsDormantUntilOperatorAttaches(t *testing.T) {
-	testLocalSAMLSetupNativeProfile(t, "Entra", "", false)
+	testLocalSAMLSetupNativeProfile(t, "Entra", "", false, "")
 }
 
-func testLocalSAMLSetupNativeProfile(t *testing.T, label, logout string, parameters bool) {
+func TestLocalSAMLSetupNativeProfileRegistersBeforeReadiness(t *testing.T) {
+	testLocalSAMLSetupNativeProfile(t, "team-entra", "https://127.0.0.1:18443/", true, "email openid profile files/read files/write")
+	testLocalSAMLSetupNativeProfile(t, "Entra", "", false, "openid email")
+}
+
+func testLocalSAMLSetupNativeProfile(t *testing.T, label, logout string, parameters bool, registeredScopes string) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 38*time.Second)
 	defer cancel()
 	dir := localSAMLSetupTestRoot(t)
 	const callback = "https://127.0.0.1:18443/api/auth/callback/cognito"
 	args := localSAMLSetupTestArgs(dir, callback)
+	wantScope := "openid email"
+	if registeredScopes != "" {
+		args = append(args, "--register-provider", "--client-scopes", registeredScopes)
+		wantScope = registeredScopes
+	}
 	if label != "Entra" {
 		args = append(args, "--provider-name", label)
 	}
@@ -149,7 +159,7 @@ func testLocalSAMLSetupNativeProfile(t *testing.T, label, logout string, paramet
 	select {
 	case notice = <-ready:
 		if err := json.Unmarshal([]byte(notice), &descriptor); err != nil || descriptor.CallbackURL != callback ||
-			descriptor.Provider != label || descriptor.LogoutURL != logout || descriptor.Scope != "openid email" ||
+			descriptor.Provider != label || descriptor.LogoutURL != logout || descriptor.Scope != wantScope || descriptor.Registered != (registeredScopes != "") ||
 			!localSSOPoolID.MatchString(descriptor.UserPoolID) || !localSSOClientID.MatchString(descriptor.ClientID) {
 			t.Fatal("managed launcher did not report exact native setup identifiers")
 		}
@@ -225,11 +235,6 @@ func testLocalSAMLSetupNativeProfile(t *testing.T, label, logout string, paramet
 		native(op, input, &body)
 		return localSAMLSetupWitnessRequireClient(t, op, body, want)
 	}
-	stored := clientReply("DescribeUserPoolClient", read, localSAMLSetupWitnessDormant(descriptor))
-	identity := map[string]any{"UserPoolId": descriptor.UserPoolID, "ProviderName": descriptor.Provider}
-	if status, hdr, _ := localSAMLSetupNativeRequest(t, ctx, transport, descriptor.ManagementURL, token, "DescribeIdentityProvider", identity, ""); status != http.StatusBadRequest || hdr.Get("X-Amzn-ErrorType") != "ResourceNotFoundException" {
-		t.Fatal("launcher already saved a provider or returned the wrong absence", status)
-	}
 	begin := func(dormant bool) {
 		t.Helper()
 		q := url.Values{
@@ -258,6 +263,19 @@ func testLocalSAMLSetupNativeProfile(t *testing.T, label, logout string, paramet
 			target.Query().Get("SAMLRequest") == "" || target.Query().Get("Signature") == "" {
 			t.Fatal("the same client did not enter the real signed Entra flow")
 		}
+	}
+	if descriptor.Registered {
+		want := localSAMLSetupWitnessDormant(descriptor)
+		want.Providers = []string{descriptor.Provider}
+		want.Scopes = strings.Split(wantScope, " ")
+		clientReply("DescribeUserPoolClient", read, want)
+		begin(false)
+		return
+	}
+	stored := clientReply("DescribeUserPoolClient", read, localSAMLSetupWitnessDormant(descriptor))
+	identity := map[string]any{"UserPoolId": descriptor.UserPoolID, "ProviderName": descriptor.Provider}
+	if status, hdr, _ := localSAMLSetupNativeRequest(t, ctx, transport, descriptor.ManagementURL, token, "DescribeIdentityProvider", identity, ""); status != http.StatusBadRequest || hdr.Get("X-Amzn-ErrorType") != "ResourceNotFoundException" {
+		t.Fatal("launcher already saved a provider or returned the wrong absence", status)
 	}
 	begin(true)
 	metadata, err := localSSOGet(ctx, transport, descriptor.EntraMetadataURL)
@@ -370,7 +388,7 @@ func TestLocalSAMLSetupOldNativeBackendRefusesDormantClient(t *testing.T) {
 		}
 		return json.Unmarshal(out, output)
 	}
-	pool, client, err := localSAMLSetupBootstrap(ctx, oldNative, "https://127.0.0.1:18443/callback")
+	pool, client, err := localSAMLSetupBootstrap(ctx, oldNative, "https://127.0.0.1:18443/callback", nil)
 	if err == nil || pool != "" || client != "" || !slices.Equal(attempted, []string{"CreateUserPool", "CreateUserPoolClient"}) {
 		t.Fatal("launcher bootstrap published identifiers, fell back or attempted an IdP write")
 	}
