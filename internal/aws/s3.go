@@ -71,6 +71,7 @@ type Gateway struct {
 	Stacks                 *StackStore
 	Lambdas                *LambdaStore
 	Roles                  *IAMRoleStore
+	IAMTrainingKeysEnabled bool
 	DynamoDB               *DynamoDBStore
 	// Catalog serves model-driven bounded control-plane services. It owns
 	// only its registered JSON targets and REST signing scopes.

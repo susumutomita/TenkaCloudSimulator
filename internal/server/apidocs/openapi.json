@@ -1112,6 +1112,31 @@
                     "PolicyName": "ReadObjects"
                   }
                 },
+                "ListUsers": {
+                  "summary": "List training inventory users (authenticated loopback, IAM service header)",
+                  "value": {
+                    "Action": "ListUsers",
+                    "Version": "2010-05-08"
+                  }
+                },
+                "ListAccessKeys": {
+                  "summary": "List inert key metadata for the seeded user (IAM service header)",
+                  "value": {
+                    "Action": "ListAccessKeys",
+                    "Version": "2010-05-08",
+                    "UserName": "training-operator"
+                  }
+                },
+                "UpdateAccessKey": {
+                  "summary": "Deactivate the seeded inventory ID (IAM service header)",
+                  "value": {
+                    "Action": "UpdateAccessKey",
+                    "Version": "2010-05-08",
+                    "UserName": "training-operator",
+                    "AccessKeyId": "TRAINING-FIRST",
+                    "Status": "Inactive"
+                  }
+                },
                 "ListRolePolicies": {
                   "summary": "ListRolePolicies (IAM service header required)",
                   "value": {
@@ -6159,6 +6184,31 @@
                     "Version": "2010-05-08",
                     "RoleName": "practice-executor",
                     "PolicyName": "ReadObjects"
+                  }
+                },
+                "ListUsers": {
+                  "summary": "List training inventory users (authenticated loopback, IAM service header)",
+                  "value": {
+                    "Action": "ListUsers",
+                    "Version": "2010-05-08"
+                  }
+                },
+                "ListAccessKeys": {
+                  "summary": "List inert key metadata for the seeded user (IAM service header)",
+                  "value": {
+                    "Action": "ListAccessKeys",
+                    "Version": "2010-05-08",
+                    "UserName": "training-operator"
+                  }
+                },
+                "UpdateAccessKey": {
+                  "summary": "Deactivate the seeded inventory ID (IAM service header)",
+                  "value": {
+                    "Action": "UpdateAccessKey",
+                    "Version": "2010-05-08",
+                    "UserName": "training-operator",
+                    "AccessKeyId": "TRAINING-FIRST",
+                    "Status": "Inactive"
                   }
                 },
                 "ListRolePolicies": {

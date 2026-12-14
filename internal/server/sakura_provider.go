@@ -2,17 +2,19 @@ package server
 
 import (
 	"database/sql"
+	"net"
+	"net/http"
+
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/provider"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/sakura"
-	"net"
-	"net/http"
 )
 
 // ProviderConfig preserves the existing cloud storage configuration and enables
 // Sakura IaaS metadata only with an explicit nonnil, fully specified scope.
 type ProviderConfig struct {
+	IAMTrainingKeys      []aws.IAMTrainingKeySeed
 	OrganizationsMembers []string
 
 	// CostExplorerMicrosPerByteDay enables locally priced S3 observations on native CUR delivery.

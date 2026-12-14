@@ -460,3 +460,21 @@ AWS B2B Data Interchange の `StartTransformerJob` は、同じリージョン�
 ### GuardDuty の検出結果とメンバー
 
 Amazon GuardDuty の検出結果とメンバーアカウントは、検出器の行に外部キーで結び付いた専用テーブルに保存する。GuardDuty にはイベントを受け取る API がなく、シミュレーターはデータソースを読まないため、検出結果はすべて `CreateSampleFindings` が作るサンプル（`additionalInfo` に `{"sample":true}`）で、公式の種類別ページで重要度が固定されている 7 種類だけを生成する。アクションが ARCHIVE のフィルターは作成時点の新しい検出結果だけをアーカイブし、評価できない条件は保存時に拒否する。旧版で保存された評価できないフィルターは読めるまま残し、生成時に名前を示して拒否する。検出結果は作成から 90 日を読み取り時にエンジンの時計で判定し、アーカイブなどの一括変更はすべて成功するか何も変えない。メンバーは招待を送らない Created の状態で保存し、管理者自身は未処理として返す。[仕様と制限](../aws-guardduty.md)
+
+### IAM training key inventory
+
+A local operator can seed synthetic credential inventory with
+`--iam-training-key user=TRAINING-ID` on authenticated loopback.
+The simulator stores only a user label, non-authenticating ID, timestamp,
+and status in its SQLite database. The same ID cannot belong to multiple
+users. Replaying the startup options does not reactivate retired entries.
+These labels do not create IAM principals, and the IDs cannot sign or
+authenticate requests.
+
+IAM Query `ListUsers` lists these training labels at the root path only.
+`ListAccessKeys` accepts an explicit, case-sensitive inventory
+`UserName`, with bounded `MaxItems` and a user-specific `Marker`.
+`UpdateAccessKey` accepts only `Status=Inactive` and the exact user/ID pair.
+Existing IAM decisions authorize both operations against the user ARN.
+General IAM user management, key creation, signing, and activation are
+not part of this API.

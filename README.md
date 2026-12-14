@@ -416,3 +416,11 @@ DeleteDomain practice examples. Put replaces one named attribute; whole-domain
 cleanup must target only a disposable domain owned by the caller.
 
 AWS Cloud Map supports regional HTTP namespaces, services, instance registration, native discovery with attribute and health filters, and deregistration. The service detail shows the instances returned by the same discovery API. See [Cloud Map HTTP discovery](docs/cloud-map.md).
+
+### Defensive IAM training inventory
+
+On authenticated loopback, the operator may attach inert key status records to
+the local simulator using `--iam-training-key user=TRAINING-ID`.
+IAM Query lists those records and can deactivate the exact user/ID pair.
+No secret is created, and the record grants no ability to authenticate.
+See [IAM training key inventory](docs/design/0001-go-standalone.md#iam-training-key-inventory).

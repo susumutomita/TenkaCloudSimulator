@@ -55,6 +55,15 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	battleRuntime := flags.String("battle-runtime-config", "", "Explicit private pinned Battle runtime configuration for Linux or macOS on amd64/arm64 (does not qualify Host clocks)")
 	var orgMembers []string
 	flags.Func("organizations-member", "Bind member email=exercise-principal for local Organizations reads (repeatable)", func(v string) error { orgMembers = append(orgMembers, v); return nil })
+	var iamTrainingKeys []aws.IAMTrainingKeySeed
+	flags.Func("iam-training-key", "Register a non-authenticating training inventory ID (USER=TRAINING-ID, repeatable)", func(v string) error {
+		user, id, ok := strings.Cut(v, "=")
+		if !ok {
+			return errors.New("expected USER=TRAINING-ID")
+		}
+		iamTrainingKeys = append(iamTrainingKeys, aws.IAMTrainingKeySeed{UserName: user, KeyID: id})
+		return nil
+	})
 	statePath := flags.String("state", ":memory:", "SQLite state path; default is ephemeral memory")
 	cognitoConfig := flags.Bool("cognito-local-federation-config", false, "Explicit signed local-only Cognito IdP and public client configuration (no sign-in)")
 	firehoseDelivery := flags.Bool("firehose-s3-delivery", false, "Enable buffered DirectPut delivery to verified local S3 destinations")
@@ -194,7 +203,10 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 			return err
 		}
 	}
-	options := server.ProviderConfig{OrganizationsMembers: orgMembers, CostExplorerMicrosPerByteDay: *billingRate, SavingsPlans: savingsPlans, Artifact: artifactDocuments, ComputeOptimizer: computeOptimizer, TrustedAdvisor: trustedAdvisor, HealthEvents: healthEvents, LaunchWizard: launchWizard, ControlCatalog: controlCatalog, FirehoseS3Delivery: *firehoseDelivery, CloudStorage: cloudConfig, SakuraDisks: sakuraScope, SakuraServerConsole: sakuraOptions.serverConsole,
+	if len(iamTrainingKeys) != 0 && (*unsafe || *remote || ip == nil || !ip.IsLoopback()) {
+		return errors.New("IAM training inventory requires authenticated loopback")
+	}
+	options := server.ProviderConfig{IAMTrainingKeys: iamTrainingKeys, OrganizationsMembers: orgMembers, CostExplorerMicrosPerByteDay: *billingRate, SavingsPlans: savingsPlans, Artifact: artifactDocuments, ComputeOptimizer: computeOptimizer, TrustedAdvisor: trustedAdvisor, HealthEvents: healthEvents, LaunchWizard: launchWizard, ControlCatalog: controlCatalog, FirehoseS3Delivery: *firehoseDelivery, CloudStorage: cloudConfig, SakuraDisks: sakuraScope, SakuraServerConsole: sakuraOptions.serverConsole,
 		BedrockRuntime: bedrockRuntime, RDSPrivatePostgresTopology: *rdsTopology,
 		CognitoLocalFederationConfig: *cognitoConfig}
 	options, err = configureOwnedPostgres(options, *rdsOwned, *statePath, ip, *unsafe, *remote)
