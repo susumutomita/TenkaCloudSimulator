@@ -1,12 +1,11 @@
 # Set up local SAML for a test application
 
-Use `local-saml-setup` to test setting up sign-in, not just signing in. The
-command creates a new Cognito user pool and a public app client before the
-pool has a SAML provider. An operator registers the built-in Entra test
-identity provider, then attaches it to the existing client. Your test app
-owns the HTTPS callback. Unlike the [local SSO sample](local-sso.md), this
-command does not start a sample app or register the provider in Cognito for
-you. It does not start or contact the callback app.
+Use `local-saml-setup` with your own application's HTTPS callback.
+The command creates a new Cognito user pool and a public app client.
+By default an operator registers the built-in Entra test identity provider
+and then attaches it to the existing client. Add `--register-provider` to
+complete both steps during startup. The simulator never starts or contacts
+the callback application.
 
 ## Start an isolated run
 
@@ -34,9 +33,11 @@ required inputs. For example, replacing these paths and callback as needed:
 Wait for one JSON object on stdout. It contains `managementUrl`, `issuer`,
 `userPoolId`, `clientId`, `clientName`, `callbackUrl`, `identityProvider`,
 `scope`, `spMetadataUrl`, `entraMetadataUrl`, and `attributeMapping`.
-Readiness confirms the stored, inactive client and that both metadata
-endpoints respond. It does **not** confirm that an IdP was saved, that the
-app can be reached, or that sign-in succeeded. The output does not include
+Both metadata endpoints are checked before readiness. In manual mode the
+client is still inactive. Automatic registration also reports
+`"registered": true`, the synthetic `subject` and `email`, after verifying the
+stored provider and client. Use your application to test sign-in in either
+mode. The output excludes
 the operator token, login code, signing keys or private file paths.
 
 The run uses three separate `127.0.0.1` HTTPS origins: signed Cognito
@@ -45,6 +46,30 @@ management, Cognito hosted sign-in, and the Entra fixture. Use that run's
 client and browser trust stores. Do not install the CA in system or daily
 browser trust, disable certificate verification, or forward the ports. The
 test app brings its own trusted HTTPS listener at the selected callback.
+
+## Automatic registration
+
+Add these options to the startup command to authorize a specific set of
+scopes for one disposable client.
+
+```sh
+--register-provider --client-scopes "openid email profile files/read"
+```
+
+The launcher submits the current fixture's inline metadata through signed
+`CreateIdentityProvider`, checks `DescribeIdentityProvider`, attaches it with
+`UpdateUserPoolClient` and checks `DescribeUserPoolClient`. A mismatch stops
+startup. Skip the manual registration section and [sign in](#sign-in-and-stop).
+
+The default is `openid email`. Keep both scopes and separate each entry with
+a single space. The list allows up to 16 distinct entries including optional
+`profile` (a signed synthetic display name) and explicit resource scopes.
+Each side of the slash in `files/read` must start with an ASCII letter and
+contain at most 48 letters, digits, dots, underscores or hyphens. Management
+requests cannot expand this set. The access token contains only the scopes
+requested and allowed by the client. Use separate runs for different trust
+boundaries. Ordinary startup and manual registration retain their existing
+scope restrictions.
 
 ## Optional local integrations
 
@@ -64,7 +89,7 @@ test app brings its own trusted HTTPS listener at the selected callback.
   a reply over 32 KiB or a timeout of five seconds prevents token issuance.
   The simulator never calls a user-supplied URL or command for this hook.
 
-## Register Entra and attach the existing client
+## Register Entra and attach the existing client manually
 
 The examples use the default provider name `Entra`. If you select a named
 registration, use the returned `identityProvider` consistently when saving
@@ -199,7 +224,7 @@ IdP with the SP's exact logout endpoint, and adds an explicit `LogoutURLs`
 list to the same dormant client. The readiness descriptor then includes
 `logoutUrl`. Regular startup and `local-sso` do not enable this mode.
 
-Save the provider with inline metadata and `ProviderDetails.IDPSignout: "true"`;
+For manual setup, save the provider with inline metadata and `ProviderDetails.IDPSignout: "true"`;
 an authorized local administrator supplies pinned inline metadata with a
 same-origin Redirect logout endpoint. The managed command supplies checked
 metadata for the built-in fixture without remote discovery. Keep the exact

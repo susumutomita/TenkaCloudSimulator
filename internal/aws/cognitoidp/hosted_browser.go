@@ -256,7 +256,7 @@ func hostedCanonicalNonce(s string) bool {
 // authority, and all three numeric-loopback HTTPS hosts must be the same IP.
 func (b *hostedBrowser) binding(cfg federationConfig, clientID, provider, callback string, scopes []string, now time.Time) (federationProvider, *url.URL, *url.URL, error) {
 	i, j := cfg.clientIndex(clientID), cfg.providerIndex(provider)
-	if i < 0 || j < 0 || !b.store.acceptsFederationProvider(provider) || !validFederationScopes(scopes) {
+	if i < 0 || j < 0 || !b.store.acceptsFederationProvider(provider) || !b.store.acceptsFederationScopes(scopes) {
 		return federationProvider{}, nil, nil, errInvalid
 	}
 	c, v := cfg.Clients[i], cfg.Providers[j]
