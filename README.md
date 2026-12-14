@@ -89,11 +89,11 @@ without changing trust. Certificate rotation is not supported by this API.
 ### Optional: set up local SAML for your own test app
 
 Use [`local-saml-setup`](docs/local-saml-setup.md) with your own local HTTPS
-callback. The default lets an operator register the built-in Entra fixture
-and attach the new Cognito client through the signed management API.
-Pass `--register-provider` to perform and verify those steps before startup
-completes. Select the client's allowed scopes with `--client-scopes` when
-using automatic registration. Each run uses disposable loopback endpoints.
+callback. The command starts a disposable loopback environment with a
+new Cognito pool and an inactive app client. Use the signed management API
+to register the built-in Entra fixture and attach it to that client.
+The optional `--client-scopes` argument sets the client's allowed scopes
+at creation. The client stays inactive until the caller completes both steps.
 Ordinary Simulator startup is unchanged. Add an explicit
 `--logout-url` on the callback's HTTPS origin to test the synthetic Entra
 fixture's signed Cognito single logout. Existing JWTs retain their own expiry.
