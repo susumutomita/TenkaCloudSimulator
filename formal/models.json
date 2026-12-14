@@ -58778,6 +58778,63 @@
           "expect_invariant": "DeleteClearsPermissions"
         }
       ]
+    },
+    {
+      "id": "IAMTrainingInventory",
+      "model": "formal/IAMTrainingInventory.tla",
+      "config": "formal/IAMTrainingInventory.cfg",
+      "bounds": "Two isolated stores with two preseeded inert IDs, two owner labels, activation status and a caller authorization decision.",
+      "properties": [
+        "TypeOK",
+        "ExactTarget",
+        "AuthorizedOwner",
+        "RetirementMonotonic",
+        "RestartPreservesInventory"
+      ],
+      "limits": "This finite model abstracts native request validation, pagination, CLI loopback/authentication, SQL errors and initial seeding. These need native tests; this is not a refinement proof.",
+      "source_scope": [
+        "cmd/simulator/main.go",
+        "internal/aws/iam_query.go",
+        "internal/aws/iam_training_keys.go",
+        "internal/aws/s3.go",
+        "internal/server/sakura_provider.go",
+        "internal/server/server.go"
+      ],
+      "mutants": [
+        {
+          "id": "IgnoreCaller",
+          "edits": [
+            {
+              "old": "IF cmd.kind = \"disable\" /\\ cmd.allowed /\\ cmd.user = Owner(cmd.key)",
+              "new": "IF cmd.kind = \"disable\" /\\ cmd.user = Owner(cmd.key)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AuthorizedOwner"
+        },
+        {
+          "id": "RetireWrongTeam",
+          "edits": [
+            {
+              "old": "![cmd.team][cmd.key] = \"inactive\"",
+              "new": "![\"A\"][cmd.key] = \"inactive\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExactTarget"
+        },
+        {
+          "id": "ReenableOnRepeatedDisable",
+          "edits": [
+            {
+              "old": "THEN [inventory EXCEPT ![cmd.team][cmd.key] = \"inactive\"]",
+              "new": "THEN [inventory EXCEPT ![cmd.team][cmd.key] = IF @ = \"inactive\" THEN \"active\" ELSE \"inactive\"]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RetirementMonotonic"
+        }
+      ]
     }
   ]
 }
