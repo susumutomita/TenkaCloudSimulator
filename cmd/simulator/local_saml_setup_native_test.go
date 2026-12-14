@@ -264,6 +264,18 @@ func testLocalSAMLSetupNativeProfile(t *testing.T, label, logout string, paramet
 			t.Fatal("the same client did not enter the real signed Entra flow")
 		}
 	}
+	defer func() {
+		stop()
+		if _, err := os.Stat(args[3]); !errors.Is(err, os.ErrNotExist) {
+			t.Fatal("native fixture directory not cleaned")
+		}
+		if b, err := os.ReadFile(args[1]); err != nil || string(b) != token {
+			t.Fatal("cleanup changed existing operator token")
+		}
+		if b, err := os.ReadFile(ordinaryPath); err != nil || !bytes.Equal(b, ordinaryBefore) {
+			t.Fatal("managed setup changed the existing ordinary SQLite database", err)
+		}
+	}()
 	if descriptor.Registered {
 		want := localSAMLSetupWitnessDormant(descriptor)
 		want.Providers = []string{descriptor.Provider}
@@ -317,16 +329,6 @@ func testLocalSAMLSetupNativeProfile(t *testing.T, label, logout string, paramet
 	clientReply("UpdateUserPoolClient", update, attached)
 	clientReply("DescribeUserPoolClient", read, attached)
 	begin(false)
-	stop()
-	if _, err := os.Stat(args[3]); !errors.Is(err, os.ErrNotExist) {
-		t.Fatal("native fixture directory not cleaned")
-	}
-	if b, err := os.ReadFile(args[1]); err != nil || string(b) != token {
-		t.Fatal("cleanup changed existing operator token")
-	}
-	if b, err := os.ReadFile(ordinaryPath); err != nil || !bytes.Equal(b, ordinaryBefore) {
-		t.Fatal("managed setup changed the existing ordinary SQLite database", err)
-	}
 	t.Log("managed native setup: dormant and saved-only login refused; manual native provider and same-ID attach accepted; exact signed hosted redirect; credential separation and cleanup passed")
 }
 
