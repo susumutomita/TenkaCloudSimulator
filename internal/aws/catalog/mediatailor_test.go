@@ -102,6 +102,16 @@ func (l *mtLab) master(asset string) reply {
 	return l.play("GET", "/v1/master/"+l.hash+"/vod/"+asset, "us-east-1", nil)
 }
 
+// follow plays the session manifest that a new media-playlist session
+// redirects to, and returns any other reply unchanged.
+func (l *mtLab) follow(r reply) reply {
+	l.t.Helper()
+	if r.status != 302 {
+		return r
+	}
+	return l.play("GET", r.header.Get("Location"), "us-east-1", nil)
+}
+
 func (l *mtLab) sessions() int {
 	l.t.Helper()
 	var n int
@@ -190,10 +200,26 @@ func TestMediaTailorPlaybackSessionsRewriteManifestsLocally(t *testing.T) {
 	if l.sessions() != 1 {
 		t.Fatalf("sessions %d", l.sessions())
 	}
-	// A media playlist at the asset path is served as the only rendition.
+	// A media playlist at the asset path is the only rendition. The new
+	// session redirects to its own manifest, and reloads of that manifest
+	// keep the one session instead of starting another per reload.
+	before := l.sessions()
 	single := l.master("single.m3u8")
-	if single.status != 200 || strings.Join(mtURIs(single.raw), "|") != mtTestOrigin+"only.ts" {
-		t.Fatalf("single %d %s", single.status, single.raw)
+	location := single.header.Get("Location")
+	if single.status != 302 || !strings.HasPrefix(location, mtEndpointBase+"/v1/manifest/"+l.hash+"/vod/") || !strings.HasSuffix(location, "/0.m3u8") || single.raw != "" {
+		t.Fatalf("single %d %q %s", single.status, location, single.raw)
+	}
+	if l.sessions() != before+1 {
+		t.Fatalf("single sessions %d, want %d", l.sessions(), before+1)
+	}
+	for reload := 0; reload < 3; reload++ {
+		media := l.play("GET", location, "us-east-1", nil)
+		if media.status != 200 || strings.Join(mtURIs(media.raw), "|") != mtTestOrigin+"only.ts" {
+			t.Fatalf("single reload %d %s", media.status, media.raw)
+		}
+	}
+	if l.sessions() != before+1 {
+		t.Fatalf("reloads started sessions: %d, want %d", l.sessions(), before+1)
 	}
 }
 
@@ -211,7 +237,7 @@ func TestMediaTailorEscapedAssetNamesReadTheExactS3Key(t *testing.T) {
 		asset := url.PathEscape(name)
 		start := l.play("POST", "/v1/session/"+l.hash+"/vod/"+asset, "us-east-1", []byte("{} \n"))
 		expect(t, start, 200, "")
-		for _, r := range []reply{l.master(asset), l.play("GET", str(start.body["manifestUrl"]), "us-east-1", nil)} {
+		for _, r := range []reply{l.follow(l.master(asset)), l.play("GET", str(start.body["manifestUrl"]), "us-east-1", nil)} {
 			expect(t, r, 200, "")
 			if got := strings.Join(mtURIs(r.raw), "|"); got != mtTestOrigin+"clip.ts" {
 				t.Fatalf("asset %q returned %q", name, got)
@@ -245,7 +271,7 @@ func TestMediaTailorCDNPrefixAndAdMarkerPassthrough(t *testing.T) {
 	}
 	// A segment outside the content origin keeps its absolute URL.
 	l.put(map[string]any{"Name": "vod", "VideoContentSourceUrl": "https://media.s3.us-east-1.amazonaws.com/vod/low/"})
-	r := l.play("GET", "/v1/master/"+l.hash+"/vod/index.m3u8", "us-east-1", nil)
+	r := l.follow(l.play("GET", "/v1/master/"+l.hash+"/vod/index.m3u8", "us-east-1", nil))
 	if got := mtURIs(r.raw)[1]; got != "https://media.s3.us-east-1.amazonaws.com/vod/keys/k1" {
 		t.Fatalf("outside the prefix %s", got)
 	}
@@ -376,7 +402,7 @@ func TestMediaTailorPlaybackRefusals(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			l.t = t
 			before := l.sessions()
-			r := l.play(tc.method, tc.path, "us-east-1", nil)
+			r := l.follow(l.play(tc.method, tc.path, "us-east-1", nil))
 			if r.status != tc.status || tc.code != "" && r.code() != tc.code {
 				t.Fatalf("%d %s", r.status, r.raw)
 			}

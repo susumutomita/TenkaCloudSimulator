@@ -416,7 +416,7 @@ func (q *request) mtMaster(w http.ResponseWriter, r *http.Request, config row, e
 	// mtOrigin parses the URL and decodes the S3 key. Keep reserved
 	// characters in the asset escaped until that point.
 	originURL := source + escaped
-	var body string
+	var body, redirect string
 	err = q.commit(func(tx *sql.Tx) error {
 		text, err := q.mtReadOrigin(tx, originURL)
 		if err != nil {
@@ -433,14 +433,24 @@ func (q *request) mtMaster(w http.ResponseWriter, r *http.Request, config row, e
 			}
 		}
 		if !mtIsMultivariant(lines) {
-			// A media playlist at the asset path is the only variant.
-			if session.ID == "" {
+			// A media playlist at the asset path is the only variant. It is
+			// checked here so a refused playlist stores no session; a new
+			// session then redirects to its session manifest so that
+			// playlist reloads refresh that session instead of starting
+			// another.
+			fresh := session.ID == ""
+			if fresh {
 				if session, err = q.mtNewSession(tx, config, asset, "server", []string{originURL}); err != nil {
 					return err
 				}
 			}
-			body, err = q.mtMedia(tx, config, session, lines, originURL, source)
-			return err
+			if body, err = q.mtMedia(tx, config, session, lines, originURL, source); err != nil {
+				return err
+			}
+			if fresh {
+				redirect = q.mtVariantURL(config, session.ID, 0)
+			}
+			return nil
 		}
 		var variants []string
 		var out []string
@@ -496,6 +506,11 @@ func (q *request) mtMaster(w http.ResponseWriter, r *http.Request, config row, e
 	})
 	if err != nil {
 		return err
+	}
+	if redirect != "" {
+		w.Header().Set("Location", redirect)
+		w.WriteHeader(http.StatusFound)
+		return nil
 	}
 	mtPlaylist(w, body)
 	return nil
