@@ -25,8 +25,12 @@ type sdkSignature struct {
 }
 
 func parseSDKSignature(r *http.Request) (sdkSignature, error) {
+	return parseRequestSignature(r, nil)
+}
+
+func parseRequestSignature(r *http.Request, routes *ServiceRoutes) (sdkSignature, error) {
 	fail := func() (sdkSignature, error) { return sdkSignature{}, fmt.Errorf("invalid local SigV4 authentication") }
-	if len(r.Header.Values("Authorization")) != 1 || r.URL.RawQuery != "" {
+	if len(r.Header.Values("Authorization")) != 1 {
 		return fail()
 	}
 	authorization := r.Header.Get("Authorization")
@@ -62,10 +66,14 @@ func parseSDKSignature(r *http.Request) (sdkSignature, error) {
 	for _, service := range NativeSDKServices {
 		serviceSupported = serviceSupported || service == parts[3]
 	}
+	routed := routes.enabled(parts[3]) && parts[0] == "TCSIMOPERATOR"
+	if r.URL.RawQuery != "" && (!routed || parts[3] != "s3") {
+		return fail()
+	}
 	if parts[3] == "kms" && !kmsSignedDescribeRequest(r, parts[0]) {
 		return fail()
 	}
-	if !serviceSupported {
+	if !serviceSupported && !routed {
 		return fail()
 	}
 	decoded, err := hex.DecodeString(fields["Signature"])
@@ -81,14 +89,22 @@ func sdkHMAC(key []byte, value string) []byte {
 	return h.Sum(nil)
 }
 
-func verifySDKSignature(r *http.Request, s sdkSignature, secret string, now time.Time) error {
+func verifyRequestSignature(r *http.Request, s sdkSignature, secret string, now time.Time, routes *ServiceRoutes) error {
 	fail := func() error { return fmt.Errorf("local SigV4 signature verification failed") }
 	handoff := (r.URL.Path == "/_simulator/v1/console-handoffs" || r.URL.Path == "/_simulator/v1/terminal-handoffs") && s.service == "sts"
 	lambdaREST := s.service == "lambda"
 	if secret == "" || r.URL.RawPath != "" || r.URL.User != nil {
 		return fail()
 	}
+	routed := routes.enabled(s.service) && s.key == "TCSIMOPERATOR"
+	query := ""
 	switch {
+	case routed:
+		var ok bool
+		query, ok = routedRequest(r, s.service)
+		if !ok {
+			return fail()
+		}
 	case lambdaREST:
 		// The REST method and path decide the operation; there is no target header.
 		if !lambdaSDKPath(r.Method, r.URL.Path) || r.Header.Get("X-Amz-Target") != "" {
@@ -140,7 +156,6 @@ func verifySDKSignature(r *http.Request, s sdkSignature, secret string, now time
 	if len(names) < 2 || len(names) > 64 || !sort.StringsAreSorted(names) {
 		return fail()
 	}
-	var canonical strings.Builder
 	seen := map[string]bool{}
 	for _, name := range names {
 		if name == "" || name != strings.ToLower(name) || seen[name] {
@@ -152,18 +167,9 @@ func verifySDKSignature(r *http.Request, s sdkSignature, secret string, now time
 			}
 		}
 		seen[name] = true
-		value := r.Host
-		if name != "host" {
-			values := append([]string(nil), r.Header.Values(name)...)
-			if len(values) == 0 {
-				return fail()
-			}
-			for i := range values {
-				values[i] = strings.Join(strings.Fields(values[i]), " ")
-			}
-			value = strings.Join(values, ",")
+		if name != "host" && !(routed && name == "content-length" && r.ContentLength >= 0) && len(r.Header.Values(name)) == 0 {
+			return fail()
 		}
-		canonical.WriteString(name + ":" + value + "\n")
 	}
 	if !seen["host"] || !seen["x-amz-date"] || r.Header.Get("X-Amz-Security-Token") != "" && !seen["x-amz-security-token"] {
 		return fail()
@@ -177,9 +183,22 @@ func verifySDKSignature(r *http.Request, s sdkSignature, secret string, now time
 			return fail()
 		}
 	}
+	if routed {
+		if s.service != "s3" && !seen["content-type"] {
+			return fail()
+		}
+		for name := range r.Header {
+			lower := strings.ToLower(name)
+			if strings.HasPrefix(lower, "x-amz-") && !seen[lower] && lower != "x-amz-content-sha256" {
+				return fail()
+			}
+		}
+	}
 	// UpdateFunctionCode carries a base64 ZIP; Lambda itself caps that body at 384 KiB.
 	limit := int64(256 << 10)
-	if lambdaREST {
+	if routed && (routes.external[s.service] || s.service == "s3") {
+		limit = routedLimit(s.service)
+	} else if lambdaREST {
 		limit = 384 << 10
 	} else if s.service == cognitoUserPoolsSigningName {
 		limit = cognitoidp.RequestLimitForTarget(r.Header.Get("X-Amz-Target"))
@@ -192,28 +211,56 @@ func verifySDKSignature(r *http.Request, s sdkSignature, secret string, now time
 			return fail()
 		}
 	}
+	if err := r.Context().Err(); err != nil {
+		return err
+	}
+	if version := routeVersions[s.service]; routed && version != "" {
+		values, err := url.ParseQuery(string(body))
+		if err != nil || len(values["Action"]) != 1 || !routeAction.MatchString(values.Get("Action")) || len(values["Version"]) != 1 || values.Get("Version") != version {
+			return fail()
+		}
+	}
 	r.Body = io.NopCloser(bytes.NewReader(body))
 	payload := sha256.Sum256(body)
 	payloadHash := hex.EncodeToString(payload[:])
 	if supplied := r.Header.Get("X-Amz-Content-Sha256"); supplied != "" && supplied != payloadHash {
 		return fail()
 	}
-	// Only root control-plane POSTs, the exact STS console-handoff POST and the
-	// Lambda function REST paths are in scope. Canonical escaping stays explicit;
-	// raw paths are refused, and Lambda paths admit only unescaped function names.
-	path := (&url.URL{Path: r.URL.Path}).EscapedPath()
-	request := r.Method + "\n" + path + "\n\n" + canonical.String() + "\n" + s.headers + "\n" + payloadHash
-	digest := sha256.Sum256([]byte(request))
-	toSign := "AWS4-HMAC-SHA256\n" + stamp + "\n" + s.scope + "\n" + hex.EncodeToString(digest[:])
-	dateKey := sdkHMAC([]byte("AWS4"+secret), s.date)
-	regionKey := sdkHMAC(dateKey, s.region)
-	serviceKey := sdkHMAC(regionKey, s.service)
-	expected := sdkHMAC(sdkHMAC(serviceKey, "aws4_request"), toSign)
+	expected := signatureMAC(s, secret, stamp, r.Method, r.URL.EscapedPath(), query, signedHeaderBlock(r, names), payloadHash)
 	provided, _ := hex.DecodeString(s.signature)
 	if !hmac.Equal(provided, expected) {
 		return fail()
 	}
 	return nil
+}
+
+func signedHeaderBlock(r *http.Request, names []string) string {
+	var canonical strings.Builder
+	for _, name := range names {
+		value := r.Host
+		if name == "content-length" && r.ContentLength >= 0 {
+			value = fmt.Sprint(r.ContentLength)
+		} else if name != "host" {
+			values := append([]string(nil), r.Header.Values(name)...)
+			for i := range values {
+				values[i] = strings.Join(strings.Fields(values[i]), " ")
+			}
+			value = strings.Join(values, ",")
+		}
+		canonical.WriteString(name + ":" + value + "\n")
+	}
+	return canonical.String()
+}
+
+func signatureMAC(s sdkSignature, secret, stamp, method, path, query, headers, payloadHash string) []byte {
+	request := method + "\n" + path + "\n" + query + "\n" + headers + "\n" + s.headers + "\n" + payloadHash
+	digest := sha256.Sum256([]byte(request))
+	toSign := "AWS4-HMAC-SHA256\n" + stamp + "\n" + s.scope + "\n" + hex.EncodeToString(digest[:])
+	dateKey := sdkHMAC([]byte("AWS4"+secret), s.date)
+	regionKey := sdkHMAC(dateKey, s.region)
+	serviceKey := sdkHMAC(regionKey, s.service)
+	return sdkHMAC(sdkHMAC(serviceKey, "aws4_request"), toSign)
+
 }
 
 // lambdaSDKPath admits the Lambda REST operations a signed SDK session may call:

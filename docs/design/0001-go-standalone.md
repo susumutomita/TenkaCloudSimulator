@@ -112,6 +112,10 @@ Amazon Data Lifecycle Manager は、ポリシーをリージョンごとにカ�
 
 Amazon Comprehend Medical は、5種類の非同期分析ジョブ（EntitiesDetectionV2、PHIDetection、ICD10CMInference、RxNormInference、SNOMEDCTInference）の Start、Describe、List だけをチームごとの SQLite の専用テーブルにリージョン別に保存する。臨床言語モデルを持たないため、開始したジョブは理由を Message に記録した FAILED として保存し、S3 の読み書き、ロールの引き受け、出力やマニフェストの作成は行わない。実行中のジョブが存在しないため Stop は常に拒否し、DetectEntitiesV2、DetectPHI、InferICD10CM などの同期抽出は HTTP 501 のままにする。Start は comprehendmedical の操作と DataAccessRoleArn への iam:PassRole を状態を読む前に評価し、ClientRequestToken の再送は同じジョブを返す。エンドポイントのないリージョンへの要求は拒否する。抽出結果を一切返さないため Issue #167 の一部にとどまる。[仕様](../aws-comprehend-medical.md)
 
+[AWS CodeBuild](../aws-codebuild.md) は `NO_SOURCE` の限定コマンドを内蔵の時計で評価する。`--aws-route codebuild=tenka` を指定すると、ローカル IAM ロールの信頼関係と `s3:GetObject` の許可を検証した上で、設定した S3 から ZIP を取得できる。展開はメモリ内だけで行い、履歴には判定結果を保存する。Go バイナリはホストのコマンドやコンテナを起動しない。通常起動ではランタイムが必要なビルドは失敗する。
+
+運営者は合成テスト専用に、別プロセスの [Node.js 24 ワーカー](../aws-codebuild.md#optional-nodejs-24-worker) を明示的に接続できる。認証付きループバックで署名を検証した運営者の要求のみを受け付ける。継承した Unix ソケットからワーカーへ検証済みの入力を送り、要求 ID が一致する終了ステータスだけを受け取る。外部ツールを使うのはこの検証用ランチャーだけで、通常の起動には不要。ビルド環境にホストのファイル、認証情報やネットワークを渡さない。
+
 Amazon Polly は発音レキシコン（PutLexicon、GetLexicon、ListLexicons、DeleteLexicon）だけを、チームごとの SQLite の専用テーブルに保存する。PLS 文書は検証し、Alphabet、LanguageCode、LexemesCount、Size を保存時に導出する。音声エンジンを持たないため、SynthesizeSpeech、音声合成タスク、DescribeVoices は HTTP 501 で拒否し、音声の生成、S3 への書き込み、完了済みタスクの報告は行わない。[仕様](../aws-polly.md)
 
 [AWS Shield](../aws-shield.md) は、Shield Advanced のサブスクリプション、保護、保護グループ、対応チームのアクセス設定、緊急連絡先をチームの SQLite に保存する。サブスクリプションは1年のコミットメントをエンジンの時計で数え、AutoRenew の変更は期間の最後の30日に限り、削除はコミットメントの完了後に限る。保護の対象は、シミュレーター自身のストアで存在を確認できる CloudFront ディストリビューション、Route 53 ホストゾーン、Application Load Balancer、Global Accelerator の標準アクセラレーターだけで、それ以外の種類と存在しないリソースは InvalidResourceException で拒否する。保護グループのメンバーは読み取り時に存在する保護から計算する。攻撃は一度も発生せず、攻撃の一覧は空、統計はゼロ、DescribeAttack は仕様どおり AccessDeniedException を返す。対応チームのロールやバケット、連絡先は保存するだけで、誰にも連絡せず何も引き受けない。ヘルスチェックや Web ACL に依存する操作は検証できないため HTTP 501 で拒否する。各操作は状態を読む前に `shield:` アクションを評価し、拒否や失敗した要求は状態を変えない。
@@ -360,6 +364,10 @@ CloudFormationのSSM値パラメータは生成済みStack ARNと全source GetPa
 
 CFNの[native IAM role/profile構成](../cloudformation-iam-profiles.md)はactive profile参照または新規zero-inline role形で選択する。従来の1-inline metadata-only roleと保存済legacy stackは暗黙移行しない。canonical external roleの認可・generation確認・作成は同一write transaction内で行う。保存したgeneration/fingerprintと最後のevent/history書込後のretirement・child不在を照合し、drift・外部依存・ignored writeで全体をrollbackする。profile CFN対応はEC2/SSM実行や元Battle対応を意味しない。
 
+
+### AWS 署名サービス別の接続先
+
+[サービス別ルーティング](../aws-service-routing.md)は認証付きの単独起動で明示的に有効にする。AWS プロバイダーがローカルの SigV4 署名とプロトコルを検証し、署名対象サービスごとに起動時の設定を適用する。未指定時の動作は従来どおり。ローカル運営者の要求だけを別プロセスの AWS Emulator に委譲できる。転送先は専用ディレクトリのポート番号から決まる `127.0.0.1` の HTTPS に固定し、そこで生成された CA とテスト用認証情報を使う。転送エラー時は処理を終了する。データの複製やフォールバック、別プロセス内部の呼び出しの転送は行わない。
 
 ### Detached native EC2 security group rule configuration
 

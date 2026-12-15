@@ -1,0 +1,209 @@
+package catalog
+
+import (
+	"archive/tar"
+	"bytes"
+	"context"
+	"database/sql"
+	"errors"
+	"io"
+	"strings"
+	"testing"
+	"time"
+)
+
+const cbNodeSpec = `version: 0.2
+phases:
+  install:
+    runtime-versions:
+      nodejs: 24
+  build:
+    commands:
+      - cd dist
+      - node bundle.js
+`
+
+func nodeProject(t *testing.T, runner BuildRunner) *cbTest {
+	t.Helper()
+	c := newCBTest(t)
+	source := sourceArchive(t, "nested/spec.yml", cbNodeSpec, "dist/bundle.js", "process.exit(7)", "build.sh", "source")
+	c.engine.cfg.CodeBuildSource = func(context.Context, *sql.Tx, string, string, string, string) ([]byte, bool, error) {
+		return source, true, nil
+	}
+	c.engine.cfg.BuildRunner = runner
+	p := cbProject("worker-test", "", func(p map[string]any) {
+		p["source"] = map[string]any{"type": "S3", "location": "example/source.zip", "buildspec": "nested/spec.yml"}
+		p["environment"].(map[string]any)["environmentVariables"] = []any{map[string]any{"name": "LABEL", "value": "default"}}
+	})
+	expect(t, c.call("CreateProject", p), 200, "")
+	return c
+}
+
+func TestCodeBuildWorkerAdmissionAndHistory(t *testing.T) {
+	calls := 0
+	c := nodeProject(t, func(ctx context.Context, archive []byte) (int, error) {
+		calls++
+		if _, ok := ctx.Deadline(); !ok {
+			t.Fatal("unbounded job")
+		}
+		files := map[string]string{}
+		tr := tar.NewReader(bytes.NewReader(archive))
+		for {
+			hdr, err := tr.Next()
+			if err == io.EOF {
+				break
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			data, err := io.ReadAll(tr)
+			if err != nil || hdr.Mode != 0600 || hdr.Typeflag != tar.TypeReg {
+				t.Fatal("unexpected tar entry")
+			}
+			files[hdr.Name] = string(data)
+		}
+		script := files["build.sh"]
+		if files["src/build.sh"] != "source" || files["src/dist/bundle.js"] != "process.exit(7)" ||
+			!strings.Contains(script, `export LABEL='quoted'"'"' $HOME'`) ||
+			!strings.Contains(script, "CODEBUILD_BUILD_ARN='arn:aws:codebuild:us-east-1:000000000000:build/worker-test:") ||
+			!strings.HasSuffix(script, "cd dist\nnode bundle.js\n") {
+			t.Fatal("worker received the wrong source, environment or commands")
+		}
+		return 7, nil
+	})
+	args := map[string]any{"idempotencyToken": "run-once", "environmentVariablesOverride": []any{map[string]any{"name": "LABEL", "value": "quoted' $HOME"}}}
+	b := c.start("worker-test", args)
+	id := str(b["id"])
+	if b["buildStatus"] != "FAILED" || !strings.Contains(cbPhases(b), "BUILD=FAILED") || !strings.Contains(c.dump(), "exit 7") {
+		t.Fatal(cbPhases(b))
+	}
+	if strings.Contains(c.dump(), "quoted") || strings.Contains(c.dump(), "process.exit") {
+		t.Fatal("job leaked into build history")
+	}
+	if c.start("worker-test", args)["id"] != id || calls != 1 {
+		t.Fatal("duplicate execution")
+	}
+	c.restart()
+	if c.get(id)["buildStatus"] != "FAILED" {
+		t.Fatal("lost result on restart")
+	}
+}
+
+func TestCodeBuildWorkerFailureAndStop(t *testing.T) {
+	for _, name := range []string{"error", "invalid", "late", "stop", "success"} {
+		t.Run(name, func(t *testing.T) {
+			var c *cbTest
+			args := map[string]any{"idempotencyToken": "same-request"}
+			c = nodeProject(t, func(ctx context.Context, _ []byte) (int, error) {
+				switch name {
+				case "error":
+					return 0, errors.New("internal failure")
+				case "invalid":
+					return 256, nil
+				case "late":
+					c.advance(21 * time.Second)
+				case "stop":
+					b := c.start("worker-test", args)
+					if b["buildStatus"] != "IN_PROGRESS" {
+						t.Fatal("admission was not committed")
+					}
+					expect(t, c.call("StopBuild", map[string]any{"id": b["id"]}), 200, "")
+				}
+				return 0, nil
+			})
+			b := c.start("worker-test", args)
+			want := "FAILED"
+			if name == "stop" {
+				want = "STOPPED"
+			}
+			if name == "success" {
+				want = "SUCCEEDED"
+			}
+			if b["buildStatus"] != want || c.get(str(b["id"]))["buildStatus"] != want {
+				t.Fatal(cbPhases(b))
+			}
+			if want == "FAILED" && (!strings.Contains(c.dump(), cbWorkerFailure) || strings.Contains(c.dump(), "internal failure")) {
+				t.Fatal("worker failure was not redacted")
+			}
+		})
+	}
+}
+
+func TestCodeBuildWorkerRejectsUnsupportedInputs(t *testing.T) {
+	c := nodeProject(t, func(context.Context, []byte) (int, error) { t.Fatal("ran refused job"); return 0, nil })
+	for _, s := range []string{
+		strings.Replace(cbNodeSpec, "nodejs: 24", "nodejs: 22", 1),
+		cbNodeSpec + "  post_build:\n    commands: [echo]\n",
+		cbNodeSpec + "artifacts: {}\n",
+		strings.Replace(cbNodeSpec, "cd dist", "&alias abc", 1),
+		strings.Replace(cbNodeSpec, "cd dist", "false", 1),
+	} {
+		expect(t, c.call("StartBuild", map[string]any{"projectName": "worker-test", "buildspecOverride": s}), 400, "InvalidInputException")
+	}
+	// Duplicate keys fail as malformed source documents, before runtime selection.
+	invalid := c.start("worker-test", map[string]any{"buildspecOverride": cbNodeSpec + "version: 0.2\n"})
+	if !strings.Contains(cbPhases(invalid), "DOWNLOAD_SOURCE=FAILED") {
+		t.Fatal(cbPhases(invalid))
+	}
+	for _, key := range []string{"CODEBUILD_SRC_DIR", "AWS_REGION", "AWS_SECRET_ACCESS_KEY", "LD_PRELOAD", "PATH", "NODE_OPTIONS", "BASH_ENV", "bad-key"} {
+		expect(t, c.call("StartBuild", map[string]any{"projectName": "worker-test", "environmentVariablesOverride": []any{map[string]any{"name": key, "value": "blocked"}}}), 400, "InvalidInputException")
+	}
+	expect(t, c.call("StartBuild", map[string]any{"projectName": "worker-test", "environmentVariablesOverride": []any{map[string]any{"type": "PARAMETER_STORE", "name": "OPTION", "value": "test"}}}), 400, "InvalidInputException")
+}
+
+func TestCodeBuildWorkerReorderedPhases(t *testing.T) {
+	calls := 0
+	c := nodeProject(t, func(context.Context, []byte) (int, error) { calls++; return 0, nil })
+	spec := `version: 0.2
+phases:
+  build:
+    commands: ["node dist/bundle.js"]
+  install:
+    runtime-versions: {nodejs: 24}
+`
+	b := c.start("worker-test", map[string]any{"buildspecOverride": spec})
+	if calls != 1 || b["buildStatus"] != "SUCCEEDED" {
+		t.Fatal(cbPhases(b))
+	}
+}
+
+func TestCodeBuildWorkerDeletedTokenExpiresAtOriginalDeadline(t *testing.T) {
+	calls := 0
+	c := nodeProject(t, func(context.Context, []byte) (int, error) { calls++; return 0, nil })
+	args := map[string]any{"projectName": "worker-test", "idempotencyToken": "deleted"}
+	id := str(c.start("worker-test", args)["id"])
+	c.advance(2 * time.Minute)
+	expect(t, c.call("BatchDeleteBuilds", map[string]any{"ids": []any{id}}), 200, "")
+	c.restart()
+	c.advance(3*time.Minute - time.Millisecond)
+	expect(t, c.call("StartBuild", args), 400, "InvalidInputException")
+	expect(t, c.call("StartBuild", map[string]any{"projectName": "worker-test", "idempotencyToken": "deleted", "timeoutInMinutesOverride": 10}), 400, "InvalidInputException")
+	if calls != 1 {
+		t.Fatal("repeated an already deleted job")
+	}
+	c.advance(time.Millisecond)
+	if c.start("worker-test", args)["id"] == id || calls != 2 {
+		t.Fatal("token did not expire five minutes after start")
+	}
+}
+
+func TestCodeBuildWorkerStoppedAndDeletedBeforeReply(t *testing.T) {
+	var c *cbTest
+	calls := 0
+	args := map[string]any{"projectName": "worker-test", "idempotencyToken": "stopped-and-deleted"}
+	c = nodeProject(t, func(context.Context, []byte) (int, error) {
+		calls++
+		id := str(c.start("worker-test", args)["id"])
+		expect(t, c.call("StopBuild", map[string]any{"id": id}), 200, "")
+		expect(t, c.call("BatchDeleteBuilds", map[string]any{"ids": []any{id}}), 200, "")
+		return 0, nil
+	})
+	expect(t, c.call("StartBuild", args), 400, "ResourceNotFoundException")
+	expect(t, c.call("StartBuild", args), 400, "InvalidInputException")
+	if calls != 1 {
+		t.Fatal("reissued a stopped job")
+	}
+	if ids := cbStrings(c.call("ListBuilds", map[string]any{}).body["ids"]); len(ids) != 0 {
+		t.Fatal("late result restored a deleted build")
+	}
+}

@@ -112,6 +112,15 @@ default run still allows one sign-in and lasts ten minutes.
 
 With `--firehose-s3-delivery`, verified DirectPut streams buffer producer bytes and deliver them to the team's native S3 bucket under an existing Firehose IAM role. [Firehose delivery](docs/firehose-delivery.md)
 
+### Route AWS CLI and SDK requests through one endpoint
+
+[Select services at startup](docs/aws-service-routing.md) with `--aws-route`.
+For example, `--aws-route '*=aws-emulator' --aws-route ssm=tenka` keeps SSM
+in this process and delegates the other supported signing services to a
+separately started local AWS Emulator. An explicit `--aws-emulator-dir`
+supplies the local port and TLS configuration. Clients keep one
+`AWS_ENDPOINT_URL`. The default startup requires no second process.
+
 ## Try it: run a Python Lambda and read its output
 
 Prefer the browser? In the local console, open **Lambda → Create function**, choose an existing execution role, edit the Python sample in CodeMirror, and create it. Use **Code → Deploy code**, then **Test** to run it without making a ZIP yourself. Deployed handler source can be reopened after reload, including existing Python ZIP functions. Deploy preserves the other ZIP files. Reading source requires `lambda:GetFunction`; editing also requires `lambda:UpdateFunctionCode`. Unsaved drafts remain in memory; download them before leaving. See [console limits](docs/lambda.md).
@@ -301,6 +310,8 @@ console, CloudFormation adapter or Challenge integration.
 - **Amazon Data Lifecycle Manager.** Lifecycle policies are stored and validated, and the console shows when each schedule of an enabled policy is next due. No snapshot is ever created. [Policies and schedules](docs/aws-dlm.md)
 - **AWS CodeArtifact generic packages.** Publish a generic package version with its SHA-256, download exactly the stored bytes, list, archive, dispose and delete versions, within simulator size and count limits. Repository endpoints, authorization tokens, upstreams and external connections are refused, so no package manager or public registry is involved. [Package workflow and limits](docs/aws-codeartifact.md)
 - **Amazon Comprehend Medical analysis jobs.** Start, describe and list the five asynchronous job types with the documented validation, filters, paging, client request tokens and `iam:PassRole` check. The simulator has no clinical language model, so every job is recorded as FAILED with the reason, stopping is refused and the Detect and Infer operations return HTTP 501. [Job lifecycle and limits](docs/aws-comprehend-medical.md)
+
+- **[AWS CodeBuild builds](docs/aws-codebuild.md).** Start, read, list, stop and delete bounded builds. Run inline `NO_SOURCE` commands or enable a local IAM-authorized S3 ZIP with `--aws-route codebuild=tenka`. Source checks run inside the simulator. An [optional offline worker](docs/aws-codebuild.md#optional-nodejs-24-worker) runs Node.js 24 in a disposable container for trusted test projects. Artifact uploads are unsupported.
 - **Amazon Polly lexicons.** The console and SDK store, read, list and delete PLS pronunciation lexicons with the attributes the service derives. Speech synthesis, synthesis tasks and voices are refused; the simulator has no speech engine. [Polly operations](docs/aws-polly.md)
 - **Configuration-only catalogs:** [AWS](docs/aws-catalog.md),
   [Google Cloud](docs/gcp-catalog.md), [Azure Resource Manager](docs/azure-catalog.md)
