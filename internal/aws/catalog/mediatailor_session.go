@@ -498,6 +498,16 @@ func (q *request) mtMaster(w http.ResponseWriter, r *http.Request, config row, e
 					return err
 				}
 				out = append(out, updated)
+			case strings.HasPrefix(line, "#EXT-X-SESSION-KEY:"), strings.HasPrefix(line, "#EXT-X-SESSION-DATA:"):
+				// Session-level keys and data name content of the origin.
+				// Their URI is optional (METHOD=NONE, or a VALUE instead).
+				updated, err := mtRewriteURI(originURL, line, false, func(resolved string) string {
+					return q.mtContentURL(config, resolved, source)
+				})
+				if err != nil {
+					return err
+				}
+				out = append(out, updated)
 			case expectURI && line != "" && !strings.HasPrefix(line, "#"):
 				resolved, err := mtResolve(originURL, line)
 				if err != nil {

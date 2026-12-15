@@ -30,31 +30,33 @@ https://media.s3.us-east-1.amazonaws.com/vod/high/index.m3u8
 	"media/vod/low/index.m3u8": "#EXTM3U\r\n#EXT-X-TARGETDURATION:6\r\n#EXT-X-MAP:URI=\"init.mp4\"\r\n#EXT-X-KEY:METHOD=AES-128,URI=\"../keys/k1\"\r\n" +
 		"#EXTINF:6.0,\r\nseg0.ts\r\n#EXT-X-CUE-OUT:30\r\n#EXTINF:6.0,\r\nseg1.ts\r\n#EXT-X-CUE-OUT-CONT:6/30\r\n#EXTINF:6.0,\r\nseg2.ts\r\n" +
 		"#EXT-X-CUE-IN\r\n#EXT-X-SPLICEPOINT-SCTE35:/DAgAAA=\r\n#EXT-X-DATERANGE:ID=\"1\",SCTE35-OUT=0xFC\r\n#EXTINF:6.0,\r\n../shared/seg3.ts\r\n#EXT-X-ENDLIST\r\n",
-	"media/vod/high/index.m3u8": "#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4,\nh0.ts\n#EXT-X-ENDLIST\n",
-	"media/vod/audio/en.m3u8":   "#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4,\na0.aac\n#EXT-X-ENDLIST\n",
-	"media/vod/single.m3u8":     "\ufeff#EXTM3U\n#EXT-X-TARGETDURATION:10\n#EXTINF:10,\nonly.ts\n#EXT-X-ENDLIST\n",
-	"media/vod/clip#?.m3u8":     "#EXTM3U\n#EXTINF:1,\nclip.ts\n",
-	"media/vod/clip%2F.m3u8":    "#EXTM3U\n#EXTINF:1,\nclip.ts\n",
-	"media/vod/badheader.m3u8":  "#EXTM3Utypo\n#EXTINF:1,\nx.ts\n",
-	"media/vod/twice.m3u8":      "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\n#EXT-X-STREAM-INF:BANDWIDTH=2\nlow/index.m3u8\n",
-	"media/vod/named.m3u8":      "#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"aac\",NAME=\"URI=en\"\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"aac\",NAME=\"French,URI=fr\",URI=\"audio/en.m3u8\"\n#EXT-X-STREAM-INF:BANDWIDTH=1,AUDIO=\"aac\"\nlow/index.m3u8\n",
-	"media/vod/partial.m3u8":    "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=2\n",
-	"media/vod/openmedia.m3u8":  "#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,URI=\"audio.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n",
-	"media/vod/openiframe.m3u8": "#EXTM3U\n#EXT-X-I-FRAME-STREAM-INF:BANDWIDTH=1,URI=\"iframe.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n",
-	"media/vod/openkey.m3u8":    "#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI=\"key\n#EXTINF:1,\nx.ts\n",
-	"media/vod/openmap.m3u8":    "#EXTM3U\n#EXT-X-MAP:URI=\"init.mp4\n#EXTINF:1,\nx.ts\n",
-	"media/vod/text.m3u8":       "hello",
-	"media/vod/nested.m3u8":     "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nmain.m3u8\n",
-	"media/vod/empty.m3u8":      "#EXTM3U\n#EXT-X-VERSION:3\n",
-	"media/vod/badinf.m3u8":     "#EXTM3U\n#EXTINF:abc,\nx.ts\n",
-	"media/vod/baduri.m3u8":     "#EXTM3U\n#EXTINF:1,\n%zz\n",
-	"tokyo/vod/main.m3u8":       "#EXTM3U\n#EXTINF:1,\nx.ts\n",
-	"media/vod/novariant.m3u8":  "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\n",
-	"media/vod/many.m3u8":       "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n",
-	"media/vod/badmedia.m3u8":   "#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,URI=\"%zz\"\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n",
-	"media/vod/badiframe.m3u8":  "#EXTM3U\n#EXT-X-I-FRAME-STREAM-INF:BANDWIDTH=1,URI=\"%zz\"\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n",
-	"media/vod/badvariant.m3u8": "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\n%zz\n",
-	"media/vod/badkey.m3u8":     "#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI=\"%zz\"\n#EXTINF:1,\nx.ts\n",
+	"media/vod/high/index.m3u8":  "#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4,\nh0.ts\n#EXT-X-ENDLIST\n",
+	"media/vod/audio/en.m3u8":    "#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4,\na0.aac\n#EXT-X-ENDLIST\n",
+	"media/vod/single.m3u8":      "\ufeff#EXTM3U\n#EXT-X-TARGETDURATION:10\n#EXTINF:10,\nonly.ts\n#EXT-X-ENDLIST\n",
+	"media/vod/clip#?.m3u8":      "#EXTM3U\n#EXTINF:1,\nclip.ts\n",
+	"media/vod/clip%2F.m3u8":     "#EXTM3U\n#EXTINF:1,\nclip.ts\n",
+	"media/vod/badheader.m3u8":   "#EXTM3Utypo\n#EXTINF:1,\nx.ts\n",
+	"media/vod/twice.m3u8":       "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\n#EXT-X-STREAM-INF:BANDWIDTH=2\nlow/index.m3u8\n",
+	"media/vod/named.m3u8":       "#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"aac\",NAME=\"URI=en\"\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"aac\",NAME=\"French,URI=fr\",URI=\"audio/en.m3u8\"\n#EXT-X-STREAM-INF:BANDWIDTH=1,AUDIO=\"aac\"\nlow/index.m3u8\n",
+	"media/vod/partial.m3u8":     "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=2\n",
+	"media/vod/openmedia.m3u8":   "#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,URI=\"audio.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n",
+	"media/vod/openiframe.m3u8":  "#EXTM3U\n#EXT-X-I-FRAME-STREAM-INF:BANDWIDTH=1,URI=\"iframe.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n",
+	"media/vod/openkey.m3u8":     "#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI=\"key\n#EXTINF:1,\nx.ts\n",
+	"media/vod/openmap.m3u8":     "#EXTM3U\n#EXT-X-MAP:URI=\"init.mp4\n#EXTINF:1,\nx.ts\n",
+	"media/vod/text.m3u8":        "hello",
+	"media/vod/nested.m3u8":      "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nmain.m3u8\n",
+	"media/vod/empty.m3u8":       "#EXTM3U\n#EXT-X-VERSION:3\n",
+	"media/vod/badinf.m3u8":      "#EXTM3U\n#EXTINF:abc,\nx.ts\n",
+	"media/vod/baduri.m3u8":      "#EXTM3U\n#EXTINF:1,\n%zz\n",
+	"tokyo/vod/main.m3u8":        "#EXTM3U\n#EXTINF:1,\nx.ts\n",
+	"media/vod/novariant.m3u8":   "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\n",
+	"media/vod/many.m3u8":        "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n",
+	"media/vod/badmedia.m3u8":    "#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,URI=\"%zz\"\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n",
+	"media/vod/badiframe.m3u8":   "#EXTM3U\n#EXT-X-I-FRAME-STREAM-INF:BANDWIDTH=1,URI=\"%zz\"\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n",
+	"media/vod/badvariant.m3u8":  "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\n%zz\n",
+	"media/vod/sessiontags.m3u8": "#EXTM3U\n#EXT-X-SESSION-KEY:METHOD=AES-128,URI=\"keys/k1\"\n#EXT-X-SESSION-KEY:METHOD=NONE\n#EXT-X-SESSION-DATA:DATA-ID=\"com.example.title\",URI=\"data/title.json\"\n#EXT-X-SESSION-DATA:DATA-ID=\"com.example.lang\",VALUE=\"en\"\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n",
+	"media/vod/opensession.m3u8": "#EXTM3U\n#EXT-X-SESSION-KEY:METHOD=AES-128,URI=\"keys/k1\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8\n",
+	"media/vod/badkey.m3u8":      "#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI=\"%zz\"\n#EXTINF:1,\nx.ts\n",
 }
 
 type mtLab struct {
@@ -868,5 +870,35 @@ func TestMediaTailorPlaybackNeedsAPolicySnapshot(t *testing.T) {
 		if l.sessions() != before {
 			t.Fatalf("%s snapshot stored a session", name)
 		}
+	}
+}
+
+// Session-level keys and data of a multivariant playlist keep pointing at
+// the origin (or the CDN content prefix); entries without a URI are kept.
+func TestMediaTailorSessionKeyAndDataURIs(t *testing.T) {
+	l := newMTLab(t)
+	for _, cdn := range []string{"", "https://cdn.example.com/content/"} {
+		input := map[string]any{"Name": "vod", "VideoContentSourceUrl": mtTestOrigin}
+		if cdn != "" {
+			input["CdnConfiguration"] = map[string]any{"ContentSegmentUrlPrefix": cdn}
+		}
+		l.put(input)
+		base := mtTestOrigin
+		if cdn != "" {
+			base = cdn
+		}
+		r := l.master("sessiontags.m3u8")
+		expect(t, r, 200, "")
+		for _, want := range []string{`#EXT-X-SESSION-KEY:METHOD=AES-128,URI="` + base + `keys/k1"`, "#EXT-X-SESSION-KEY:METHOD=NONE\n",
+			`#EXT-X-SESSION-DATA:DATA-ID="com.example.title",URI="` + base + `data/title.json"`, `#EXT-X-SESSION-DATA:DATA-ID="com.example.lang",VALUE="en"` + "\n"} {
+			if !strings.Contains(r.raw, want) {
+				t.Fatalf("cdn %q: missing %s in\n%s", cdn, want, r.raw)
+			}
+		}
+	}
+	before := l.sessions()
+	expect(t, l.master("opensession.m3u8"), 502, "BadGatewayException")
+	if l.sessions() != before {
+		t.Fatal("a refused playlist stored a session")
 	}
 }
