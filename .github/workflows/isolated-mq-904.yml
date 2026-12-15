@@ -47,4 +47,22 @@ jobs:
           "$RUNNER_TEMP/simulator-tests/bin/playwright" install-deps chromium
           "$RUNNER_TEMP/simulator-tests/bin/playwright" install chromium
           "$RUNNER_TEMP/simulator-tests/bin/python" scripts/get-audit-tools.py "$RUNNER_TEMP/audit"
-          AXE_SCRIPT="$RUNNER_TEMP/audit/axe.min.js" "$RUNNER_TEMP/simulator-tests/bin/python" test/e2e/aws_catalog_console.py
+          export AXE_SCRIPT="$RUNNER_TEMP/audit/axe.min.js"
+          "$RUNNER_TEMP/simulator-tests/bin/python" - <<'PYTHON'
+          import runpy
+          import sys
+          from pathlib import Path
+          path = Path("test/e2e/aws_catalog_console.py").resolve()
+          sys.path.insert(0, str(path.parent))
+          def trace_sweep(frame, event, arg):
+              if event == "line" and frame.f_lineno == 701:
+                  described = frame.f_locals["described"]
+                  print(f'Catalog sweep {described["model"]}', flush=True)
+              return trace_sweep
+          def trace_test(frame, event, arg):
+              if event == "call" and frame.f_code.co_name == "run" and frame.f_code.co_filename == str(path):
+                  return trace_sweep
+              return None
+          sys.settrace(trace_test)
+          runpy.run_path(str(path), run_name="__main__")
+          PYTHON
