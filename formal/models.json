@@ -55228,6 +55228,94 @@
           "expect_invariant": "StopOnlyWhileRunning"
         }
       ]
+    },
+    {
+      "id": "AWSServiceRouting",
+      "model": "formal/AWSServiceRouting.tla",
+      "config": "formal/AWSServiceRouting.cfg",
+      "bounds": "One local request or build source read, two backends, independent verification, operator, trust and permission inputs, one terminal response.",
+      "properties": [
+        "TypeOK",
+        "Authenticated",
+        "OperatorDelegation",
+        "AuthorizedSource",
+        "SelectedOnce"
+      ],
+      "limits": "Abstract admission and single-destination safety only. Assumes the configured target, protocol, identity and IAM decisions. Excludes signature math, HTTP, TLS, ZIP processing, build commands, scheduling and client retries.",
+      "source_scope": [
+        "cmd/simulator/main.go",
+        "cmd/simulator/main_test.go",
+        "internal/aws/service_routes.go",
+        "internal/aws/service_routes_test.go",
+        "internal/aws/sts_credentials.go",
+        "internal/aws/sts_signature.go",
+        "internal/server/access.go",
+        "internal/server/access_sdk.go",
+        "internal/server/aws_routes_test.go",
+        "internal/server/sakura_provider.go",
+        "internal/server/server.go",
+        "internal/aws/catalog/codebuild_source.go",
+        "internal/aws/catalog/codebuild_source_test.go",
+        "internal/aws/codebuild_source.go",
+        "test/e2e/codebuild_service_routes.py"
+      ],
+      "mutants": [
+        {
+          "id": "SkipVerification",
+          "edits": [
+            {
+              "old": "accepted == verified",
+              "new": "accepted == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Authenticated"
+        },
+        {
+          "id": "AllowParticipant",
+          "edits": [
+            {
+              "old": "(target = \"tenka\" \\/ operatorKey)",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OperatorDelegation"
+        },
+        {
+          "id": "OmitTrust",
+          "edits": [
+            {
+              "old": "(~sourceRead \\/ (trusted /\\ permitted))",
+              "new": "(~sourceRead \\/ permitted)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AuthorizedSource"
+        },
+        {
+          "id": "OmitPermission",
+          "edits": [
+            {
+              "old": "(~sourceRead \\/ (trusted /\\ permitted))",
+              "new": "(~sourceRead \\/ trusted)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AuthorizedSource"
+        },
+        {
+          "id": "RetryLocally",
+          "edits": [
+            {
+              "old": "attempts' = attempts",
+              "new": "attempts' = IF stage' = \"failed\" THEN Append(attempts, \"tenka\") ELSE attempts",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SelectedOnce"
+        }
+      ]
     }
   ]
 }

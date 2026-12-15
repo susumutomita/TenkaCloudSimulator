@@ -9868,3 +9868,36 @@ REQUIRED_SOURCE_SCOPES['CodeBuildBuildLifecycle'] = {
     'test/e2e/catalog_fixtures/codebuild.json',
     'test/e2e/codebuild_builds.py',
 }
+
+BASE_MODELS.add('AWSServiceRouting')
+BASE_INVARIANTS['AWSServiceRouting'] = {
+    'TypeOK',
+    'Authenticated',
+    'OperatorDelegation',
+    'AuthorizedSource',
+    'SelectedOnce',
+}
+REQUIRED_MUTANTS['AWSServiceRouting'] = {
+    'SkipVerification',
+    'AllowParticipant',
+    'OmitTrust',
+    'OmitPermission',
+    'RetryLocally',
+}
+REQUIRED_SOURCE_SCOPES['AWSServiceRouting'] = {
+    'cmd/simulator/main.go',
+    'cmd/simulator/main_test.go',
+    'internal/aws/service_routes.go',
+    'internal/aws/service_routes_test.go',
+    'internal/aws/sts_credentials.go',
+    'internal/aws/sts_signature.go',
+    'internal/server/access.go',
+    'internal/server/access_sdk.go',
+    'internal/server/aws_routes_test.go',
+    'internal/server/sakura_provider.go',
+    'internal/server/server.go',
+    'internal/aws/catalog/codebuild_source.go',
+    'internal/aws/catalog/codebuild_source_test.go',
+    'internal/aws/codebuild_source.go',
+    'test/e2e/codebuild_service_routes.py',
+}
