@@ -41316,12 +41316,12 @@
       "format": "esm"
     },
     "src/codebuild-builds.mjs": {
-      "bytes": 5645,
+      "bytes": 5496,
       "imports": [],
       "format": "esm"
     },
     "src/codebuild-builds.jsx": {
-      "bytes": 7207,
+      "bytes": 7292,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -49918,7 +49918,7 @@
           "bytesInOutput": 712
         },
         "src/codebuild-builds.jsx": {
-          "bytesInOutput": 5313
+          "bytesInOutput": 5413
         },
         "src/codebuild-builds.mjs": {
           "bytesInOutput": 2459
@@ -50233,7 +50233,7 @@
           "bytesInOutput": 10094
         }
       },
-      "bytes": 4042257
+      "bytes": 4042357
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

@@ -3424,7 +3424,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "e1e19abc048eac327a60b52d4a12704da37f2ee9ea640b47b18cbeec72142223",
+      "sha256": "1b1a18049682ed21ec641c5713420247acba6aff3e4368c0e8ed8ce36f85235a",
       "disposition": "modeled",
       "reason": "#136: Shared file changed only for CodeBuild (schema registration, bound operations, selection, generated bundle or panel registration); bound to every model whose scope contains it.",
       "models": [
@@ -4820,7 +4820,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "8652394416eb05a145fb93fbad56a09cbf271f446370b000289fe4df03e57969",
+      "sha256": "15c29a2466197c6afd9622bbac3ec87ac3973f17a58a9796c50f83efdf29ff71",
       "disposition": "modeled",
       "reason": "#136: Shared file changed only for CodeBuild (schema registration, bound operations, selection, generated bundle or panel registration); bound to every model whose scope contains it.",
       "models": [
@@ -5389,7 +5389,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "2f8d607bf945a7fde49230d1b9cb4a06b409959bee9fb16fa915f91200908e85",
+      "sha256": "b6410b593f7554047b69e7cb1c2facf96bb06b9d1c95ec36ce83785e285ce927",
       "disposition": "modeled",
       "reason": "#136: Shared file changed only for CodeBuild (schema registration, bound operations, selection, generated bundle or panel registration); bound to every model whose scope contains it.",
       "models": [
@@ -6613,14 +6613,14 @@
     },
     {
       "path": "tools/console/src/codebuild-builds.jsx",
-      "sha256": "b11bfb5cfc69282767325beca9328ad58661a26ed13c4aed83731060647d1f1d",
+      "sha256": "8618572971f97dd1ae4955a0313ee3ad79e8e0ee66c6af992b7e86fe19136b7e",
       "disposition": "presentation",
       "reason": "#136: Console panel that lists, starts, stops and deletes builds through the same HTTP API.",
       "models": []
     },
     {
       "path": "tools/console/src/codebuild-builds.mjs",
-      "sha256": "0d7bbee66983f92ca5dc538bba1f61fc87c94935b74c9b76f24c489ae9c29202",
+      "sha256": "347a56a2827061edb76505c6a8c4728f7c494b7d20de19a70d690861b4cbb9ad",
       "disposition": "presentation",
       "reason": "#136: Request, paging and selection helpers of the CodeBuild builds panel.",
       "models": []

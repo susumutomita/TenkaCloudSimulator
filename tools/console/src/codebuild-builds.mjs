@@ -1,7 +1,5 @@
-// Native AWS CodeBuild build calls. The simulator runs one build fixture: the
-// inline buildspec of a NO_SOURCE project whose commands are only true, false
-// and sleep, evaluated on the simulator clock. The panel lists what the API
-// lists and offers StartBuild, StopBuild and BatchDeleteBuilds.
+// The panel reads projects and builds from CodeBuild. The service evaluates
+// the selected project's source and buildspec when StartBuild is called.
 export const codeBuildTarget = 'CodeBuild_20161006';
 export const codeBuildOperations = ['ListProjects', 'ListBuildsForProject', 'BatchGetBuilds', 'StartBuild', 'StopBuild', 'BatchDeleteBuilds'];
 const maxPages = 200;
