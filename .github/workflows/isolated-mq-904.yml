@@ -78,22 +78,29 @@ jobs:
           PATCH_SCALING_TEST
           test "$(git hash-object test/e2e/aws_catalog_console.py)" = '7c006a95abfa8cd3e8bd81fe586684fbeb0532f7'
           test "$(git diff --name-only)" = 'test/e2e/aws_catalog_console.py'
-          export AXE_SCRIPT="$RUNNER_TEMP/audit/axe.min.js"
-          "$RUNNER_TEMP/simulator-tests/bin/python" - <<'PYTHON'
-          import runpy
-          import sys
+          # Diagnostic only: execute the same assertions for each service,
+          # recover navigation after a failure, and still fail the overall run.
+          python3 - <<'COLLECT_SWEEP_FAILURES'
           from pathlib import Path
-          path = Path("test/e2e/aws_catalog_console.py").resolve()
-          sys.path.insert(0, str(path.parent))
-          def trace_sweep(frame, event, arg):
-              if event == "line" and frame.f_lineno == 768:
-                  described = frame.f_locals["described"]
-                  print(f'Catalog sweep {described["model"]}', flush=True)
-              return trace_sweep
-          def trace_test(frame, event, arg):
-              if event == "call" and frame.f_code.co_name == "run" and frame.f_code.co_filename == str(path):
-                  return trace_sweep
-              return None
-          sys.settrace(trace_test)
-          runpy.run_path(str(path), run_name="__main__")
-          PYTHON
+          import ast
+          path = Path('test/e2e/aws_catalog_console.py')
+          original = path.read_text()
+          start = '                for described in descriptors:\n'
+          stop = '                assert not failures, failures\n'
+          before, rest = original.split(start)
+          body, after = rest.split(stop)
+          wrapped = before + start + '                    try:\n'
+          wrapped += ''.join('    ' + line for line in body.splitlines(keepends=True))
+          wrapped += '''                    except Exception as error:
+                          lines = str(error).splitlines()
+                          record = (described['model'], type(error).__name__, lines[:5])
+                          failures.append(record)
+                          print('INVENTORY FAILURE', record, flush=True)
+                          page.get_by_role('button', name='Services', exact=True).click()
+                          page.get_by_role('menuitem', name='Service catalog', exact=True).click()
+                print('INVENTORY RESULT', swept, len(descriptors), failures, flush=True)
+          '''
+          ast.parse(wrapped + stop + after)
+          path.write_text(wrapped + stop + after)
+          COLLECT_SWEEP_FAILURES
+          AXE_SCRIPT="$RUNNER_TEMP/audit/axe.min.js" "$RUNNER_TEMP/simulator-tests/bin/python" test/e2e/aws_catalog_console.py
