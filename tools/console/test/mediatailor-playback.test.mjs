@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import fs from 'node:fs';
-import {mtAssetPath, mtErrorMessages, mtErrorState, mtInitialize, mtKeep, mtList, mtLocalPath, mtPageLimit, mtPlay, mtRows} from '../src/mediatailor-playback.mjs';
+import {mtAssetPath, mtErrorMessages, mtErrorState, mtInitialize, mtKeep, mtList, mtLocalPath, mtPageLimit, mtPlay, mtRows, mtSessionManifest} from '../src/mediatailor-playback.mjs';
 
 const hls = '/_simulator/providers/aws/v1/master/abc/vod/';
 const session = '/_simulator/providers/aws/v1/session/abc/vod/';
@@ -47,6 +47,7 @@ test('playback uses the returned prefixes and only local ones', async () => {
   assert.deepEqual(await mtInitialize(request, 'us-east-1', row, 'index.m3u8'), {manifestUrl: '/m', trackingUrl: '/t'});
   assert.equal(calls[0].path, '/v1/master/abc/vod/hd/index%201.m3u8');
   assert.equal(calls[0].options.method, 'GET');
+  assert.equal(calls[0].options.redirect, 'follow');
   assert.equal(calls[1].path, '/v1/session/abc/vod/index.m3u8');
   assert.equal(calls[1].options.method, 'POST');
   assert.deepEqual(JSON.parse(calls[1].options.body), {reportingMode: 'client'});
@@ -86,3 +87,17 @@ test('a list read and a playback request are cancelled when the selection change
   const catalog = fs.readFileSync(new URL('../src/catalog.jsx', import.meta.url), 'utf8');
   assert.match(catalog, /service\.model==='mediatailor' && mtOperations\.every\(op=>service\.operations\.includes\(op\)\) && <MediaTailorPlayback key=\{region\}/);
 });
+
+test('a media playlist asset follows only the redirect to its local session manifest', async () => {
+  const row = mtRows([item])[0];
+  const origin = 'http://127.0.0.1:8080';
+  const manifest = origin + '/_simulator/providers/aws/v1/manifest/abc/vod/0123/0.m3u8';
+  const redirected = url => async () => ({ok: true, status: 200, redirected: true, url, text: async () => '#EXTM3U\n#EXTINF:10,\nonly.ts\n'});
+  assert.equal(await mtPlay(redirected(manifest), 'us-east-1', row, 'single.m3u8', undefined, origin), '#EXTM3U\n#EXTINF:10,\nonly.ts\n');
+  for (const elsewhere of ['https://example.com/_simulator/providers/aws/v1/manifest/abc/vod/0123/0.m3u8', origin + '/_simulator/login', origin + '/v1/manifest/abc/vod/0123/0.m3u8']) {
+    await assert.rejects(mtPlay(redirected(elsewhere), 'us-east-1', row, 'single.m3u8', undefined, origin), /away from a local session manifest/, elsewhere);
+  }
+  assert.equal(mtSessionManifest(manifest, origin), true);
+  assert.equal(mtSessionManifest('http://[', origin), false);
+});
+

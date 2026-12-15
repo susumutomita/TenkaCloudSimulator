@@ -39925,7 +39925,7 @@
       "format": "esm"
     },
     "src/mediatailor-playback.mjs": {
-      "bytes": 4909,
+      "bytes": 5658,
       "imports": [],
       "format": "esm"
     },
@@ -49946,7 +49946,7 @@
           "bytesInOutput": 5159
         },
         "src/mediatailor-playback.mjs": {
-          "bytesInOutput": 2728
+          "bytesInOutput": 2998
         },
         "src/firewall-manager.jsx": {
           "bytesInOutput": 9216
@@ -50384,7 +50384,7 @@
           "bytesInOutput": 10094
         }
       },
-      "bytes": 4053590
+      "bytes": 4053860
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

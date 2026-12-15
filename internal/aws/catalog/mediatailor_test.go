@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http/httptest"
 	"net/url"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -64,6 +65,25 @@ type mtLab struct {
 func newMTLab(t *testing.T) *mtLab {
 	t.Helper()
 	h := newHarness(t, mediaTailor)
+	h.engine.cfg.AuthorizeSnapshot = func(ctx context.Context, principal string) (func(string, string) string, error) {
+		h.policy.mu.Lock()
+		err := h.policy.err
+		h.policy.mu.Unlock()
+		if err != nil {
+			return nil, err
+		}
+		return func(action, resource string) string {
+			decision, _ := h.policy.authorize(ctx, principal, action, resource)
+			return decision
+		}, nil
+	}
+	return seedMTLab(t, h)
+}
+
+// seedMTLab stores the origin buckets and objects and the "vod"
+// configuration in a harness.
+func seedMTLab(t *testing.T, h *harness) *mtLab {
+	t.Helper()
 	h.engine.cfg.MediaTailorOrigin = core.ReadObjectSnapshot
 	for _, b := range [][2]string{{"media", "us-east-1"}, {"tokyo", "ap-northeast-1"}} {
 		if _, err := h.db.Exec("INSERT INTO buckets(name,region,created) VALUES(?,?,?)", b[0], b[1], "2026-11-06T12:00:00Z"); err != nil {
@@ -764,5 +784,89 @@ func TestMediaTailorConcurrentSessionStarts(t *testing.T) {
 	}
 	if served != 3 || l.sessions() != 3 {
 		t.Fatalf("served %d, stored %d", served, l.sessions())
+	}
+}
+
+// The composed server evaluates a participant through the stored policy,
+// which reads the team database. That database has one connection, so the
+// origin read must not authorize while the playback transaction holds it:
+// a participant allowed s3:GetObject plays, and one without it is refused,
+// for a multivariant playlist, a rendition and a direct media playlist.
+func TestMediaTailorParticipantPlaybackUsesTheStoredPolicy(t *testing.T) {
+	store, err := core.New(filepath.Join(t.TempDir(), "team.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	ids := core.NewIdentities(store)
+	engine, err := New(store.Database(), Config{Regions: []string{"us-east-1", "ap-northeast-1"}, Account: "000000000000", DefaultPrincipal: core.Administrator,
+		Authorize: ids.DecisionContext, AuthorizeSnapshot: ids.DecisionSnapshot}, []*Service{mediaTailor})
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := seedMTLab(t, &harness{t: t, db: store.Database(), engine: engine})
+	allow := func(actions ...string) core.Policy {
+		return core.Policy{Version: "2012-10-17", Statement: core.Statements{{Effect: "Allow", Action: core.StringList(actions), Resource: core.StringList{"*"}}}}
+	}
+	if err := ids.Set("viewer", allow("s3:GetObject")); err != nil {
+		t.Fatal(err)
+	}
+	if err := ids.Set("stranger", allow("mediatailor:GetPlaybackConfiguration")); err != nil {
+		t.Fatal(err)
+	}
+	as := func(principal, path string) reply {
+		t.Helper()
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		req := httptest.NewRequest("GET", strings.TrimPrefix(path, mtEndpointBase), nil).WithContext(ctx)
+		sign(req, "mediatailor", "us-east-1")
+		req.Header.Set("X-Simulator-Principal", principal)
+		return l.do(req)
+	}
+	master := as("viewer", "/v1/master/"+l.hash+"/vod/main.m3u8")
+	expect(t, master, 200, "")
+	if master.header.Get("X-Simulator-IAM-Decision") != "allowed" {
+		t.Fatalf("decision %q", master.header.Get("X-Simulator-IAM-Decision"))
+	}
+	expect(t, as("viewer", mtURIs(master.raw)[1]), 200, "")
+	single := as("viewer", "/v1/master/"+l.hash+"/vod/single.m3u8")
+	if single.status != 302 {
+		t.Fatalf("single %d %s", single.status, single.raw)
+	}
+	expect(t, as("viewer", single.header.Get("Location")), 200, "")
+	before := l.sessions()
+	for _, path := range []string{"/v1/master/" + l.hash + "/vod/main.m3u8", "/v1/master/" + l.hash + "/vod/single.m3u8", mtURIs(master.raw)[1]} {
+		denied := as("stranger", path)
+		expect(t, denied, 403, "AccessDeniedException")
+		if denied.header.Get("X-Simulator-IAM-Decision") != "implicitDeny" {
+			t.Fatalf("decision %q", denied.header.Get("X-Simulator-IAM-Decision"))
+		}
+	}
+	if l.sessions() != before {
+		t.Fatal("a refused participant stored a session")
+	}
+}
+
+// Playback without a usable policy view is refused before any state changes.
+func TestMediaTailorPlaybackNeedsAPolicySnapshot(t *testing.T) {
+	l := newMTLab(t)
+	master := l.master("main.m3u8")
+	expect(t, master, 200, "")
+	rendition := mtURIs(master.raw)[1]
+	before := l.sessions()
+	for name, snapshot := range map[string]func(context.Context, string) (func(string, string) string, error){
+		"missing": nil,
+		"empty":   func(context.Context, string) (func(string, string) string, error) { return nil, nil },
+		"failed": func(context.Context, string) (func(string, string) string, error) {
+			return nil, fmt.Errorf("policy store unavailable")
+		},
+	} {
+		l.engine.cfg.AuthorizeSnapshot = snapshot
+		for _, path := range []string{"/v1/master/" + l.hash + "/vod/main.m3u8", rendition} {
+			expect(t, l.play("GET", path, "us-east-1", nil), 500, "InternalServerError")
+		}
+		if l.sessions() != before {
+			t.Fatalf("%s snapshot stored a session", name)
+		}
 	}
 }

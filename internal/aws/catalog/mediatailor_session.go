@@ -281,15 +281,33 @@ func (q *request) mtOrigin(raw string) (bucket, key string, err error) {
 	return bucket, key, nil
 }
 
+// mtPolicy takes one view of the caller's policy before the playback
+// transaction opens. The stored policy is read from the team database, whose
+// only connection the transaction would hold, so origin reads are decided
+// from this view and never query the policy inside the transaction.
+func (q *request) mtPolicy() (func(action, resource string) string, error) {
+	if q.e.cfg.AuthorizeSnapshot == nil {
+		return nil, errors.New("MediaTailor playback requires a policy snapshot")
+	}
+	decide, err := q.e.cfg.AuthorizeSnapshot(q.ctx, q.principal)
+	if err != nil {
+		return nil, err
+	}
+	if decide == nil {
+		return nil, errors.New("MediaTailor playback received an empty policy snapshot")
+	}
+	return decide, nil
+}
+
 // mtReadOrigin authorizes s3:GetObject for the caller and reads one origin
 // manifest. Authorization comes first, so a denied caller learns nothing
 // about the object.
-func (q *request) mtReadOrigin(tx *sql.Tx, raw string) (string, error) {
+func (q *request) mtReadOrigin(tx *sql.Tx, decide func(action, resource string) string, raw string) (string, error) {
 	bucket, key, err := q.mtOrigin(raw)
 	if err != nil {
 		return "", err
 	}
-	if err := q.authorizeAction("s3:GetObject", "arn:aws:s3:::"+bucket+"/"+key); err != nil {
+	if err := q.checkDecision(decide("s3:GetObject", "arn:aws:s3:::"+bucket+"/"+key)); err != nil {
 		return "", err
 	}
 	if q.e.cfg.MediaTailorOrigin == nil {
@@ -416,9 +434,13 @@ func (q *request) mtMaster(w http.ResponseWriter, r *http.Request, config row, e
 	// mtOrigin parses the URL and decodes the S3 key. Keep reserved
 	// characters in the asset escaped until that point.
 	originURL := source + escaped
+	decide, err := q.mtPolicy()
+	if err != nil {
+		return err
+	}
 	var body, redirect string
 	err = q.commit(func(tx *sql.Tx) error {
-		text, err := q.mtReadOrigin(tx, originURL)
+		text, err := q.mtReadOrigin(tx, decide, originURL)
 		if err != nil {
 			return err
 		}
@@ -560,6 +582,10 @@ func (q *request) mtVariant(w http.ResponseWriter, r *http.Request, config row, 
 		return err
 	}
 	index, _ := strconv.Atoi(match[2])
+	decide, err := q.mtPolicy()
+	if err != nil {
+		return err
+	}
 	var body string
 	err = q.commit(func(tx *sql.Tx) error {
 		session, err := q.mtLoadSession(tx, config, match[1])
@@ -569,7 +595,7 @@ func (q *request) mtVariant(w http.ResponseWriter, r *http.Request, config row, 
 		if index >= len(session.Variants) {
 			return mtFail(http.StatusNotFound, "NotFoundException", "Session %s has no rendition %d.", session.ID, index)
 		}
-		text, err := q.mtReadOrigin(tx, session.Variants[index])
+		text, err := q.mtReadOrigin(tx, decide, session.Variants[index])
 		if err != nil {
 			return err
 		}

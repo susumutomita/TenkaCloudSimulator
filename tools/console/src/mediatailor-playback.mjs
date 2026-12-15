@@ -59,11 +59,24 @@ export function mtAssetPath(asset) {
   return value.split('/').map(encodeURIComponent).join('/');
 }
 
+// mtSessionManifest reports whether a URL is a session manifest of this
+// simulator: same origin, under the local endpoint prefix.
+export function mtSessionManifest(address, origin) {
+  let parsed;
+  try { parsed = new URL(address, origin); } catch { return false; }
+  return parsed.origin === origin && parsed.pathname.startsWith(mtEndpointBase + '/v1/manifest/');
+}
+
 // mtPlay starts a server-side session on the HLS prefix and returns the
-// rewritten multivariant playlist.
-export async function mtPlay(request, region, row, asset, signal) {
+// rewritten playlist. A media playlist asset answers with a redirect to its
+// session manifest; the panel follows only a redirect to such a manifest of
+// this simulator, so reloads would reuse that session.
+export async function mtPlay(request, region, row, asset, signal, origin = globalThis.location?.origin) {
   const path = mtLocalPath(row.hls) + mtAssetPath(asset);
-  const response = await request(path, {method: 'GET', redirect: 'error', headers: headers(region), signal});
+  const response = await request(path, {method: 'GET', redirect: 'follow', headers: headers(region), signal});
+  if (response.redirected && !mtSessionManifest(response.url, origin)) {
+    throw Error('MediaTailor redirected playback away from a local session manifest.');
+  }
   const {text, body} = await parse(response);
   if (!response.ok) throw Error(body?.message || 'MediaTailor returned HTTP ' + response.status + '.');
   return text;
