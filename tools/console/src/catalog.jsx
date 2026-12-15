@@ -328,6 +328,9 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
  // service when its advertised investigation group no longer exists.
  const resource=legacyAIOpsSelected?legacyAIOpsGroup&&(selectedResource||legacyAIOpsGroup):(namedTable?selectedResource:catalogResource(service,kind));
  const legacyAIOpsReady=!!legacyAIOpsGroup;
+ const mqBrokers=service?.model==='mq'&&service.operations.includes('ListBrokers');
+ const mqConfigurations=mqBrokers&&service.resources.some(r=>r.kind==='configuration'&&r.operations?.list);
+ const mqBrokerView=mqBrokers&&(!mqConfigurations||kind!=='configuration');
  // Bind the derived view to the existing native list and detail reads,
  // including transport/identity changes before passive list refresh.
  const pipelineScope=useMemo(()=>codePipelineStagesAvailable(service,resource)?{}:null,
@@ -462,7 +465,7 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
   }catch(e){if(valid(epoch)){setItems([]);setNext('');setLoadError(e.message)}}finally{if(valid(epoch))setLoading(false)}
  }
  useEffect(()=>{const values=scopeDefaults();setScope(values);setFilter('');setError('');setNotice('');setDeregisterTarget(null);
-  if(!namedReady||(legacyAIOpsSelected&&!legacyAIOpsReady)){fresh();setLoading(false);return}
+  if(!namedReady||mqBrokerView||(legacyAIOpsSelected&&!legacyAIOpsReady)){fresh();setLoading(false);return}
   load('',parent,values)},[model,kind,region,namedReady,legacyAIOpsReady]);
  // Service tokens page forward; earlier pages are reached by their tokens.
  function turnPage(index){
@@ -961,6 +964,9 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
    actions={<Link external href="/_simulator/docs/catalog.html">{t('API reference','API リファレンス')}</Link>}>{named&&model===initialTimestreamModel?service.title:t('AWS service catalog','AWS サービスカタログ')}</Header>}>
   <SpaceBetween size="l">
    {named?namedCatalogNav():<FormField label={t('Catalog service','カタログサービス')}><Select selectedOption={{value:model,label:service?.title}} filteringType="auto" disabled={busy} onChange={e=>{setModel(e.detail.selectedOption.value);setKind('');setParent('');setParents([])}} options={services.map(s=>({value:s.model,label:s.title,description:s.operations.length+' / '+s.officialOperations+' '+t('official operations','公式操作')}))}/></FormField>}
+   {mqConfigurations&&<Tabs ariaLabel={t('Amazon MQ resources','Amazon MQ リソース')} activeTabId={mqBrokerView?'broker':'configuration'}
+    onChange={e=>{if(!busy&&!writer.current){setKind(e.detail.activeTabId);setParent('')}}}
+    tabs={[{id:'broker',label:t('Brokers','ブローカー')},{id:'configuration',label:t('Configurations','設定')}]} />}
    {service.model==='ce' && service.queries?.GetCostAndUsage && <CostExplorer key={region} call={call} queries={service.queries} t={t}/>}
    {['mgh','discovery'].includes(service.model)&&<MigrationHub key={region+'|'+service.model} request={request} region={region} discovery={service.model==='discovery'} t={t}
      write={()=>{if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);
@@ -1028,7 +1034,7 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
     <LaunchWizard key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> :
     service.model==='polly' && ['PutLexicon','GetLexicon','ListLexicons','DeleteLexicon'].every(op=>service.operations.includes(op)) ?
     <PollyLexicons key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> : service.model==='lightsail' && ['GetDisks','GetStaticIps','CreateDisk','AllocateStaticIp'].every(op=>service.operations.includes(op)) ?
-    <LightsailRecords key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> : service.model==='mq' && service.operations.includes('ListBrokers') ?
+    <LightsailRecords key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> : mqBrokerView ?
     <MQBrokers key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> : service.model==='datapipeline' && service.operations.includes('ListPipelines') ?
     <DataPipelinePanel key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> : flinkPanel(service) ?
     <FlinkApplications key={region} region={region} request={request} t={t}/> :
@@ -1039,7 +1045,7 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
     <ComprehendMedicalJobs key={region} region={region} request={request} t={t}/> : evsPanel(service) ?
     <EVSEnvironments key={region} region={region} request={request} t={t}/> : service.model!=='discovery'&&resource&&<>
    {appBlock&&crumbs()}
-   {!named&&<Tabs activeTabId={resource.kind} onChange={e=>{if(!busy){setKind(e.detail.activeTabId);setParent('')}}} tabs={service.resources.map(r=>({id:r.kind,label:plural(kindName(r))}))}/>}
+   {!named&&!mqConfigurations&&<Tabs activeTabId={resource.kind} onChange={e=>{if(!busy){setKind(e.detail.activeTabId);setParent('')}}} tabs={service.resources.map(r=>({id:r.kind,label:plural(kindName(r))}))}/>}
    {ancestry&&<FormField label={humanize(ancestry.resource.kind)}><Select selectedOption={grandparent?{value:grandparent,label:grandparent}:null} placeholder={t('Create a parent resource first','先に親リソースを作成してください')} disabled={busy||!grandparents.length}
      onChange={e=>{const value=e.detail.selectedOption.value;setGrandparent(value);setParent('');load('','',scope,value)}} options={grandparents.map(p=>{const v=rowId(ancestry.resource,p);return {value:v,label:p[rowKeys(ancestry.resource).name]||v}})}/></FormField>}
    {parentResource&&!(service.model==='elasticbeanstalk'&&resource.kind==='environment')&&<FormField label={humanize(parentResource.kind)}><Select selectedOption={parent?{value:parent,label:parent}:null} placeholder={t('Create a parent resource first','先に親リソースを作成してください')} disabled={busy||!parents.length}

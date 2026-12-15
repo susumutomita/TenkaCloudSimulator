@@ -80,6 +80,32 @@ func (l *mqLab) running(id string) {
 	}
 }
 
+func TestMQConsoleConfigurationDescriptorUsesNativeProtocol(t *testing.T) {
+	l := newMQLab(t)
+	for _, resource := range l.engine.Describe()[0].Resources {
+		if resource.Kind != "configuration" {
+			continue
+		}
+		list, create, read := resource.Ops["list"], resource.Ops["create"], resource.Ops["read"]
+		if list.Name != "ListConfigurations" || list.Method != "GET" || list.URI != "/v1/configurations" ||
+			list.Items != "configurations" || list.ItemName != "name" || list.ItemID != "id" {
+			t.Fatalf("list descriptor does not match native MQ data: %+v", list)
+		}
+		if create.Name != "CreateConfiguration" || create.Method != "POST" || create.URI != list.URI {
+			t.Fatalf("create descriptor does not match native MQ: %+v", create)
+		}
+		if read.Name != "DescribeConfiguration" || read.Method != "GET" || read.URI != "/v1/configurations/{configuration-id}" ||
+			read.Lookup != "ConfigurationId" || read.LookupKey != "id" {
+			t.Fatalf("read descriptor does not match native MQ: %+v", read)
+		}
+		if _, exists := resource.Ops["delete"]; exists {
+			t.Fatal("AWS console does not expose DeleteConfiguration")
+		}
+		return
+	}
+	t.Fatal("MQ configuration resource is missing from the descriptor")
+}
+
 func TestMQBrokerLifecycleIsEvaluatedAgainstTheClock(t *testing.T) {
 	l := newMQLab(t)
 	id, arn := l.broker("orders", map[string]any{"tags": map[string]any{"team": "a"}})

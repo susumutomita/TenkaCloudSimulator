@@ -302,6 +302,8 @@ def run():
                 broker.create_configuration(Name='sdk-config', EngineType='ACTIVEMQ', EngineVersion='5.18')
                 page.get_by_role('button', name=re.compile('^Catalog service')).click()
                 page.get_by_role('option', name=re.compile('^Amazon MQ')).click()
+                expect(page.get_by_role('heading', name='Amazon MQ brokers')).to_be_visible()
+                page.get_by_role('tab', name='Configurations', exact=True).click()
                 expect(page.get_by_role('link', name='sdk-config')).to_be_visible()
                 open_create()
                 field('Name').fill('console-config')
