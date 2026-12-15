@@ -48,6 +48,44 @@ Use a clean client configuration without pre-existing service endpoint overrides
 An SDK that does not support `AWS_ENDPOINT_URL` can use that same URL as an
 explicit client endpoint. For S3 select path-style addressing.
 
+## Temporary HTTPS SDK profile
+
+To launch an authenticated listener with its own local CA, choose a fresh
+directory for `--aws-sdk-dir` on each run. For example, run this from the
+repository root. Use an owner-only directory outside version control.
+
+```sh
+umask 077
+state="$HOME/.local/state/tenka-test"
+mkdir -p "$state"
+dist/tenkacloud-simulator --listen 127.0.0.1:0 \
+  --token-file "$state/operator" --state "$state/state.db" \
+  --aws-sdk-dir "$state/sdk" --ssm-key-file "$state/ssm.key"
+```
+
+In a second terminal, use the same working directory. This example supplies
+only the temporary operator profile to the CLI.
+
+```sh
+sdk="$HOME/.local/state/tenka-test/sdk"
+env -i PATH="$PATH" AWS_EC2_METADATA_DISABLED=true AWS_REGION=us-east-1 \
+  AWS_CONFIG_FILE="$sdk/config" \
+  AWS_SHARED_CREDENTIALS_FILE="$sdk/emulator_credentials" \
+  AWS_CA_BUNDLE="$sdk/ca.pem" \
+  AWS_ENDPOINT_URL="$(cat "$sdk/endpoint")" aws ssm describe-parameters
+```
+
+For a Node.js SDK client, pass the same CA file via `NODE_EXTRA_CA_CERTS`.
+The listener binds to `127.0.0.1`. Its certificate lasts 24 hours. The
+directory must be absent at startup. Files are private and removed at clean
+shutdown. Protect the directory after an interrupted run. Never commit the
+profile, operator token, key or database. Keep the profile outside any
+application bundle or guest filesystem.
+
+Add `--aws-emulator-dir` and `--aws-route` as above to delegate services.
+Keep `ssm=tenka` to use [native encrypted parameters](ssm-parameters.md#securestring).
+Only the selected native backend uses the key.
+
 ## Dispatch rules
 
 - `--aws-route` accepts one assignment per signing service. Exact assignments

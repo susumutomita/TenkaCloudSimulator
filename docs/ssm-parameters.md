@@ -5,11 +5,35 @@ regional root endpoint. The existing console edits individual parameters. The
 SDK/API also supports `DeleteParameters` for bounded batch cleanup; there is no
 batch-delete console control.
 
+## SecureString
+
+The native API accepts `PutParameter` with `Type=SecureString` when the
+authenticated standalone listener starts with `--ssm-key-file PATH` on
+`127.0.0.1`. See the [SDK example](aws-service-routing.md#temporary-https-sdk-profile).
+Use a separate service key per test environment. The simulator creates the
+key once in a private file. Reuse its path with the same `--state` database.
+Reopening encrypted records without the original key fails. The SDK profile
+can be regenerated independently.
+
+- The Standard tier accepts UTF-8 values of 1–4096 bytes. Only the local
+  service key is supported. Omit `KeyId`. Custom KMS keys, advanced
+  parameters, labels and parameter history are outside this implementation.
+- `GetParameter`, `GetParameters` and `GetParametersByPath` return base64
+  ciphertext by default. An authorized call with `WithDecryption=true` reads
+  the clear value. `DescribeParameters` returns metadata only.
+- Each write encrypts the value with AES-256-GCM and a fresh nonce, bound to
+  its region, name and version. The ciphertext format is simulator-specific.
+  Overwriting an encrypted parameter with a plaintext type is rejected.
+  Names and descriptions remain readable. Never put secrets there.
+- The key file grants access to data encrypted in the matching database.
+  Keep both private. Use disposable test values. CloudFormation's SSM value
+  resolver continues to accept only its documented plaintext types.
+
 ## Batch deletion
 
 [DeleteParameters](https://docs.aws.amazon.com/systems-manager/latest/APIReference/API_DeleteParameters.html)
 accepts `Names`, an array of 1–10 names. This simulator retains its existing
-Standard Parameter Store subset: String/StringList values, supported simulator
+Standard Parameter Store subset with the supported simulator
 regions, parameter names of at most 1011 characters and 15 slashes, no reserved
 `aws`/`ssm` prefix (case-insensitive), and no ARN, label or version selectors.
 Names cannot contain spaces. A leading slash is part of the stored name.
@@ -38,5 +62,5 @@ that delay. A repeated batch reports already-deleted names as missing.
 Use disposable parameter names when executing the API reference's destructive
 example. Local host-token authentication is still required; dummy SDK signing
 keys do not grant host access. Browser sessions restricted to a single parameter
-cannot use the batch API. Service credentials, SecureString, parameter history,
+cannot use the batch API. Service credentials, parameter history,
 labels and broad SSM command/session support are outside this increment.

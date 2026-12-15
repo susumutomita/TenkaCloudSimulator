@@ -51,6 +51,8 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	flags := flag.NewFlagSet("simulator", flag.ContinueOnError)
 	flags.SetOutput(output)
 	listen := flags.String("listen", "127.0.0.1:4566", "HTTP listen address (console: /_simulator/console/)")
+	profileDir := flags.String("aws-sdk-dir", "", "Create a temporary HTTPS loopback AWS SDK profile in a new private directory")
+	ssmKeyFile := flags.String("ssm-key-file", "", "Enable Standard SecureString with a private local key file (created once, retain with state)")
 	var routeFlags []string
 	flags.Func("aws-route", "Route signed AWS SDK requests (service=tenka or service=aws-emulator, repeatable)", func(v string) error { routeFlags = append(routeFlags, v); return nil })
 	emulatorDir := flags.String("aws-emulator-dir", "", "AWS Emulator private local port directory for explicitly delegated services")
@@ -182,6 +184,9 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 		return err
 	}
 	ip := net.ParseIP(host)
+	if (*ssmKeyFile != "" || *profileDir != "") && (*remote || *unsafe || host != "127.0.0.1" || *battleRuntime != "" || *showToken) {
+		return errors.New("private AWS SDK and SSM options require authenticated standalone 127.0.0.1 without token display")
+	}
 	if *cognitoConfig && (*remote || *unsafe || ip == nil || !ip.IsLoopback()) {
 		return errors.New("--cognito-local-federation-config requires authenticated numeric loopback")
 	}
@@ -211,6 +216,12 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	options := server.ProviderConfig{AWSRoutes: routes, OrganizationsMembers: orgMembers, CostExplorerMicrosPerByteDay: *billingRate, SavingsPlans: savingsPlans, Artifact: artifactDocuments, ComputeOptimizer: computeOptimizer, TrustedAdvisor: trustedAdvisor, HealthEvents: healthEvents, LaunchWizard: launchWizard, ControlCatalog: controlCatalog, FirehoseS3Delivery: *firehoseDelivery, CloudStorage: cloudConfig, SakuraDisks: sakuraScope, SakuraServerConsole: sakuraOptions.serverConsole,
 		BedrockRuntime: bedrockRuntime, RDSPrivatePostgresTopology: *rdsTopology,
 		CognitoLocalFederationConfig: *cognitoConfig}
+	if *ssmKeyFile != "" {
+		options.SSMKey, err = loadSSMKey(*ssmKeyFile, *tokenFile, *statePath)
+		if err != nil {
+			return err
+		}
+	}
 	if *workerFD != 0 {
 		if *workerFD < 3 || *workerFD > 1023 || *remote || *unsafe || *battleRuntime != "" || *clockFD != 0 || routes.CodeBuildSource() == nil {
 			return errors.New("isolated worker requires authenticated local CodeBuild and IAM routes")
@@ -264,6 +275,7 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 		return err
 	}
 	defer func() { result = errors.Join(result, closeState()) }()
+	scheme := "http"
 	if !*unsafe {
 		token, err := operatorToken(*tokenFile)
 		if err != nil {
@@ -274,6 +286,16 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 		if err != nil {
 			_ = l.Close()
 			return err
+		}
+		if *profileDir != "" {
+			wrapped, cleanup, err := localSDKListener(l, *profileDir, token)
+			if err != nil {
+				_ = l.Close()
+				return err
+			}
+			defer func() { result = errors.Join(result, cleanup()) }()
+			l = wrapped
+			scheme = "https"
 		}
 		fmt.Fprintf(output, "Operator token file: %s (never share with participants)\n", *tokenFile)
 		if *showToken && interactiveTokenOutput(output) {
@@ -289,7 +311,7 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	}
 	done := make(chan error, 1)
 	go func() { done <- srv.Serve(l) }()
-	fmt.Fprintf(output, "TenkaCloud Simulator · independent local simulation\nConsole http://%s/_simulator/console/\nAWS simulation endpoint http://%s\n", l.Addr(), l.Addr())
+	fmt.Fprintf(output, "TenkaCloud Simulator · independent local simulation\nConsole %s://%s/_simulator/console/\nAWS simulation endpoint %s://%s\n", scheme, l.Addr(), scheme, l.Addr())
 	if bedrockRuntime != nil {
 		fmt.Fprintf(output, "Bedrock Runtime: local %s backend, %d mapped model(s); no cloud or synthetic fallback\n", bedrockRuntime.BackendName(), len(bedrockRuntime.ModelIDs()))
 	}
