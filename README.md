@@ -28,7 +28,7 @@ AWS Serverless Application Repository also lists the nested applications a versi
 
 AWS Resilience Hub stores resiliency policies and applications, takes a topology template as the draft of an application, and publishes and lists numbered versions of it; it resolves no resources and runs no assessment. [Operations and limits](docs/aws-resilience-hub.md)
 
-AWS Well-Architected Tool can import a custom lens, publish it, review a workload, and compare the current answers with recorded milestones. [Custom lens workflow](docs/wellarchitected-custom-lenses.md)
+AWS Well-Architected Tool can import a custom lens, publish it, review a workload, and compare the current answers with recorded milestones. Reattaching the same custom lens restores its saved review. [Custom lens workflow](docs/wellarchitected-custom-lenses.md)
 
 Amazon GuardDuty generates sample findings of seven documented types, archives new findings that match suppression rules, queries them with finding criteria, and stores member accounts; nothing is detected from real data sources. [Findings and members](docs/aws-guardduty.md)
 
@@ -89,14 +89,21 @@ without changing trust. Certificate rotation is not supported by this API.
 
 ### Optional: set up local SAML for your own test app
 
-Use [`local-saml-setup`](docs/local-saml-setup.md) to start with a new Cognito
-pool and an app client that cannot sign in yet. Register the built-in local
-Entra fixture through the signed management API, then attach it to that same
-client ID. This separate command uses a disposable HTTPS loopback environment
-and requires your own local application callback. It does not preconfigure
-the provider for you or change ordinary Simulator startup. Add an explicit
+Use [`local-saml-setup`](docs/local-saml-setup.md) with your own local HTTPS
+callback. The command starts a disposable loopback environment with a
+new Cognito pool and an inactive app client. Use the signed management API
+to register the built-in Entra fixture and attach it to that client.
+The optional `--client-scopes` argument sets the client's allowed scopes
+at creation. The client stays inactive until the caller completes both steps.
+Ordinary Simulator startup is unchanged. Add an explicit
 `--logout-url` on the callback's HTTPS origin to test the synthetic Entra
 fixture's signed Cognito single logout. Existing JWTs retain their own expiry.
+The exact app root `/` is a valid sign-out target. Direct SAML sign-in
+accepts Cognito's optional `lang` parameter. The ID token carries the verified
+federated identity in `identities`. Use `--provider-name` to name the local
+Entra registration and `--pre-token-generation` to opt in to an application
+trigger over an inherited private socket. Add `--parameter-store` only if the
+application needs signed `GetParameter` and `PutParameter` for this run.
 For repeated manual tests, add `--interactive` together with `--logout-url`.
 The test sign-in page links to the running Entra fixture's read-only SAML
 settings. Sign out before signing back in, or opt in to independent sessions

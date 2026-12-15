@@ -1,12 +1,11 @@
 # Set up local SAML for a test application
 
-Use `local-saml-setup` to test setting up sign-in, not just signing in. The
-command creates a new Cognito user pool and a public app client before the
-pool has a SAML provider. An operator registers the built-in Entra test
-identity provider, then attaches it to the existing client. Your test app
-owns the HTTPS callback. Unlike the [local SSO sample](local-sso.md), this
-command does not start a sample app or register the provider in Cognito for
-you. It does not start or contact the callback app.
+Use `local-saml-setup` with your own application's HTTPS callback.
+The command creates a new Cognito user pool and a public app client.
+Use a separate operator client or provisioning script to register the
+built-in Entra test identity provider and attach it to that app client
+through the signed management API. The simulator never starts or contacts
+the callback application.
 
 ## Start an isolated run
 
@@ -34,10 +33,13 @@ required inputs. For example, replacing these paths and callback as needed:
 Wait for one JSON object on stdout. It contains `managementUrl`, `issuer`,
 `userPoolId`, `clientId`, `clientName`, `callbackUrl`, `identityProvider`,
 `scope`, `spMetadataUrl`, `entraMetadataUrl`, and `attributeMapping`.
-Readiness confirms the stored, inactive client and that both metadata
-endpoints respond. It does **not** confirm that an IdP was saved, that the
-app can be reached, or that sign-in succeeded. The output does not include
-the operator token, login code, signing keys or private file paths.
+At readiness both metadata endpoints have responded and the stored client
+has no identity providers. The returned `identityProvider` is the name to
+use when registering Entra. Sign-in requires both registration and attachment.
+With `--client-scopes` or `--pre-token-generation`, the descriptor also
+includes the fixture's synthetic `subject` (SAML NameID) and `email` for
+provisioning. The output excludes the operator token, login code, signing
+keys and private file paths.
 
 The run uses three separate `127.0.0.1` HTTPS origins: signed Cognito
 management, Cognito hosted sign-in, and the Entra fixture. Use that run's
@@ -46,7 +48,49 @@ client and browser trust stores. Do not install the CA in system or daily
 browser trust, disable certificate verification, or forward the ports. The
 test app brings its own trusted HTTPS listener at the selected callback.
 
-## Register Entra and attach the existing client
+## Client scopes
+
+The default client allows `openid email`. To set a different scope list on
+the inactive client, add this option to the startup command.
+
+```sh
+--client-scopes "openid email profile files/read"
+```
+
+Include both `openid` and `email` and separate each entry with a single space.
+The list allows up to 16 distinct scopes. Adding `profile` includes a signed
+synthetic display name and a `name` entry in `attributeMapping`. Each side
+of the slash in resource scopes such as `files/read` must start with an ASCII
+letter and contain at most 48 letters, digits, dots, underscores or hyphens.
+
+An explicit list bounds the grants that the signed management API can
+configure for this run. Resource scopes require an explicit list. Retain
+the exact scope order when attaching the provider. The access token contains
+only the scopes requested and allowed by the client. Use separate runs for
+different trust boundaries.
+
+## Optional local integrations
+
+- Use `--provider-name` to select a single Entra registration for the run.
+  Use the returned name for both configuration and sign-in.
+- `--parameter-store` enables signed SSM `GetParameter` and `PutParameter`
+  on the same disposable management endpoint. Sign with service `ssm`.
+- `--pre-token-generation` requires a connected private Unix stream socket
+  inherited from the launcher as file descriptor 3.
+  The launcher handles one newline-delimited JSON
+  [Cognito V1 pre-token event](https://docs.aws.amazon.com/cognito/latest/developerguide/user-pool-lambda-pre-token-generation.html)
+  at a time, with source `TokenGeneration_HostedAuth`. Return the same event
+  with `response.claimsOverrideDetails.claimsToAddOrOverride` set to a map
+  of up to 16 new `custom:` claims (nonempty strings of at most 256 bytes).
+  Only the ID token receives them. An invalid reply, an unavailable socket,
+  a reply over 32 KiB or a timeout of five seconds prevents token issuance.
+  The simulator never calls a user-supplied URL or command for this hook.
+
+## Register Entra and attach the existing client manually
+
+The examples use the default provider name `Entra`. If you select a named
+registration, use the returned `identityProvider` consistently when saving
+the IdP, attaching it to the client and starting sign-in.
 
 Use direct, header-signed SigV4 `POST /` requests to `managementUrl` for the
 [bounded Cognito configuration API](design/cognito-federation-configuration.md).
@@ -64,13 +108,16 @@ are not accepted by the management listener.
    `ProviderType: "SAML"`, `ProviderDetails.MetadataFile` containing the
    inline XML (not the URL), and the returned `attributeMapping`. The
    `spMetadataUrl` is the other side's public metadata; do not use it as IdP
-   input. Check the saved provider with `DescribeIdentityProvider`.
+   input. For signed logout, also set `ProviderDetails.IDPSignout` to
+   `"true"`. Read the provider with `DescribeIdentityProvider` and check the
+   name, type, attribute mapping and redirect endpoints.
 3. Send signed `UpdateUserPoolClient` with the **same** pool and client ID.
-   Keep the name and exact callback from Describe, with
-   `AllowedOAuthFlowsUserPoolClient: true`, `AllowedOAuthFlows: ["code"]`,
-   and `AllowedOAuthScopes: ["openid", "email"]`. Replace
-   `SupportedIdentityProviders` with `["Entra"]`. Read the client back and
-   confirm that the ID is unchanged and now lists `Entra`.
+   Keep the exact client name, callbacks, logout URLs and `AllowedOAuthScopes`
+   from `DescribeUserPoolClient`. Retain `AllowedOAuthFlowsUserPoolClient: true`
+   and `AllowedOAuthFlows: ["code"]`. Replace only
+   `SupportedIdentityProviders` with `["Entra"]` for the default name.
+4. Read the client again with `DescribeUserPoolClient`. Confirm that it
+   lists the selected provider and all other settings are unchanged.
 
 If you save the same provider again using `UpdateIdentityProvider`, send the
 original approved inline metadata and explicit unchanged mapping; omit
@@ -83,12 +130,21 @@ return the inline XML needed for the re-save.
 ## Sign in and stop
 
 Configure the test app with the returned issuer, client ID, exact callback,
-scope and `Entra` provider. Use authorization code with PKCE S256. The issuer's
+scope and registered provider name. Use authorization code with PKCE S256. The issuer's
 explicit endpoints are `/oauth2/authorize`, `/oauth2/token`, and
 `/.well-known/jwks.json` appended to the issuer URL. Your app still checks
 state, nonce, and token signature, issuer, audience and expiry. Requesting
 `openid email` includes the mapped synthetic email in the ID token, not a
 verified mailbox.
+
+The authorize endpoint accepts a single optional [managed login language](https://docs.aws.amazon.com/cognito/latest/developerguide/cognito-user-pools-managed-login.html)
+such as `lang=ja` or `lang=en`. The direct SAML flow has no Cognito language
+selection screen. It leaves the IdP's language and cookies unchanged.
+The signed [ID token](https://docs.aws.amazon.com/cognito/latest/developerguide/amazon-cognito-user-pools-using-the-id-token.html)
+includes one `identities` entry for the registered provider and the verified
+persistent [SAML NameID](https://docs.aws.amazon.com/cognito/latest/developerguide/cognito-user-pools-saml-idp.html).
+For this disposable link, `dateCreated` is the authentication time in Unix
+milliseconds encoded as a string. The access token omits this array.
 
 Start sign-in from your app. Enter the value of the private `login-code`
 file only on that run's Entra sign-in form. The fixture represents one
@@ -159,16 +215,19 @@ return to the registered application and start a new sign-in.
 
 For the managed fixture only, add an exact app return address on the same
 numeric-loopback HTTPS origin as the login callback, for example
-`--logout-url https://127.0.0.1:18443/signed-out`. It must be a distinct
-path. This opt-in enables the Cognito logout endpoints, enrolls the synthetic
+`--logout-url https://127.0.0.1:18443/signed-out` or
+`--logout-url https://127.0.0.1:18443/`. The [sign-out destination](https://docs.aws.amazon.com/cognito/latest/developerguide/logout-endpoint.html)
+must match the registered URL exactly, including the slash for a root path.
+The login callback must have a different, nonempty path.
+This opt-in enables the Cognito logout endpoints, enrolls the synthetic
 IdP with the SP's exact logout endpoint, and adds an explicit `LogoutURLs`
 list to the same dormant client. The readiness descriptor then includes
 `logoutUrl`. Regular startup and `local-sso` do not enable this mode.
 
-Save the provider with inline metadata and `ProviderDetails.IDPSignout: "true"`;
-an authorized local administrator supplies pinned inline metadata with a
-same-origin Redirect logout endpoint. The managed command supplies checked
-metadata for the built-in fixture without remote discovery. Keep the exact
+Save the provider with inline metadata and `ProviderDetails.IDPSignout: "true"`.
+The metadata must include a same-origin Redirect logout endpoint. The
+managed command supplies checked metadata for the built-in fixture
+without remote discovery. Keep the exact
 saved `LogoutURLs` during both attachment and later updates to the
 existing client. Start sign-out in the browser at the issuer's `/logout`
 with the client ID and exact registered `logout_uri`. The signed SAML

@@ -30230,6 +30230,7 @@
       "limits": "Symbolic separately opted-in launch and post-ready application setup. Includes confirmed dormant profile, withheld credential values, direct signed operator/peer/listener separation, explicit provider registration and same-client first attachment, one eligibility observation, and normal owned cleanup. Ordinary and pre-enrolled demo resources are outside this mode. The management listener used internally during bootstrap is not modeled as an observable external route before readiness. No filesystem or sockets refinement, timing/crash/cleanup race, native parsers, SigV4/IAM proof, TLS, SAML/ACS/token/browser execution, network or Go proof; the existing native and demo lifecycle models stay separate.",
       "source_scope": [
         "cmd/simulator/local_saml_setup.go",
+        "cmd/simulator/local_saml_trigger.go",
         "cmd/simulator/local_saml_interactive.go",
         "cmd/simulator/main.go",
         "internal/azure/entraidp/interactive.html",
@@ -30470,6 +30471,7 @@
         "internal/aws/cognitoidp/hosted_profile.go",
         "internal/aws/cognitoidp/hosted_saml.go",
         "internal/aws/cognitoidp/hosted_state.go",
+        "internal/aws/cognitoidp/hosted_trigger.go",
         "internal/azure/entraidp/directory.go",
         "internal/azure/entraidp/fixture.go",
         "internal/azure/entraidp/interactive.go",
@@ -48727,10 +48729,11 @@
         "FirstSnapshot",
         "DistinctMilestones",
         "CleanReassociation",
+        "RestoreReassociation",
         "Cleanup",
         "PositiveOperations"
       ],
-      "limits": "The model represents the successful operation sequence and refused local commits. SQLite constraints, actual IAM, risk expression parsing, concurrent interleavings within a team, paging, exact wire shapes, quotas, and restart require native or external client tests.",
+      "limits": "The model represents the successful operation sequence, atomic moves between current and detached answers, and refused local commits. SQLite constraints, actual IAM, risk expression parsing, concurrent interleavings within a team, paging, exact wire shapes, quotas, and restart require native or external client tests.",
       "source_scope": [
         "internal/aws/catalog/engine.go",
         "internal/aws/catalog/semantics.go",
@@ -48875,19 +48878,41 @@
           "id": "PreserveDetachedAnswers",
           "edits": [
             {
-              "old": "k=9 -> [x EXCEPT !.attached=FALSE, !.answer=Blank]",
-              "new": "k=9 -> [x EXCEPT !.attached=FALSE]",
+              "old": "k=9 -> [x EXCEPT !.attached=FALSE, !.answer=Blank, !.saved=x.answer]",
+              "new": "k=9 -> [x EXCEPT !.attached=FALSE, !.saved=x.answer]",
               "count": 1
             }
           ],
           "expect_invariant": "CleanReassociation"
         },
         {
+          "id": "DropDetachedAnswers",
+          "edits": [
+            {
+              "old": "k=9 -> [x EXCEPT !.attached=FALSE, !.answer=Blank, !.saved=x.answer]",
+              "new": "k=9 -> [x EXCEPT !.attached=FALSE, !.answer=Blank, !.saved=Blank]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RestoreReassociation"
+        },
+        {
+          "id": "RestoreEmptyAnswers",
+          "edits": [
+            {
+              "old": "k=10 -> [x EXCEPT !.attached=TRUE, !.answer=x.saved, !.saved=Blank]",
+              "new": "k=10 -> [x EXCEPT !.attached=TRUE, !.answer=Blank, !.saved=Blank]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RestoreReassociation"
+        },
+        {
           "id": "EraseHistoryOnLensRemoval",
           "edits": [
             {
-              "old": "k=12 -> [x EXCEPT !.lens=\"none\"]",
-              "new": "k=12 -> [x EXCEPT !.lens=\"none\", !.marks= <<>>]",
+              "old": "k=12 -> [x EXCEPT !.lens=\"none\", !.saved=Blank]",
+              "new": "k=12 -> [x EXCEPT !.lens=\"none\", !.saved=Blank, !.marks= <<>>]",
               "count": 1
             }
           ],

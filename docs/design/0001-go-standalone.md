@@ -220,7 +220,17 @@ Cognito の ID トークンにメールを載せるのは、属性マッピン�
 別アプリを検証する場合は、単一の固定 HTTPS ループバック callback を明示登録する。
 この構成では内蔵アプリを起動せず、外部アプリへの接続や検証の代行もしない。
 
-別サブコマンド [`local-saml-setup`](../local-saml-setup.md) は、署名付き管理 API、Cognito の認証フロー、Entra SAML のテスト用 IdP を、それぞれ別の `127.0.0.1` HTTPS オリジンで起動する。Cognito の管理 API と認証フローは使い捨ての SQLite を共有する。起動時には新規プールと IdP 未割当のアプリクライアントだけを作る。管理リスナーは準備完了後も稼働し、運用者は署名付き API で IdP を登録して同じクライアント ID に紐づける。IdP の再保存は現行の同一設定を確認するだけで、保存内容や信頼は変更しない。管理トークンと合成ユーザーの一度限りのログインコードは別の資格情報で、どちらも起動出力には含めない。アプリは起動せず、指定されたコールバックにも接続しない。既定では 10 分で終了し、通常終了時はこの実行の状態を削除する。通常起動と `local-sso` は変更しない。任意の `--logout-url` を指定すると、同じアプリの HTTPS オリジンへの戻り先を払い出し時に固定し、合成 Entra IdP との署名付き Cognito シングルログアウトを検証できる。実 Entra との相互運用や発行済み JWT の失効は対象外。
+別サブコマンド [`local-saml-setup`](../local-saml-setup.md) は、署名付き管理 API、Cognito の認証フロー、Entra SAML のテスト用 IdP を、それぞれ別の `127.0.0.1` HTTPS オリジンで起動する。Cognito の管理 API と認証フローは使い捨ての SQLite を共有する。起動時に新規プールと IdP 未割当のアプリクライアントを作る。管理リスナーは準備完了後も稼働し、運用者は署名付き API で IdP を登録して同じクライアント ID に紐づける。IdP の再保存は現行の同一設定を確認するだけで、保存内容や信頼は変更しない。管理トークンと合成ユーザーの一度限りのログインコードは別の資格情報で、どちらも起動出力には含めない。アプリは起動せず、指定されたコールバックにも接続しない。既定では 10 分で終了し、通常終了時はこの実行の状態を削除する。通常起動と `local-sso` は変更しない。任意の `--logout-url` を指定すると、同じアプリの HTTPS オリジンへの戻り先を払い出し時に固定し、合成 Entra IdP との署名付き Cognito シングルログアウトを検証できる。実 Entra との相互運用や発行済み JWT の失効は対象外。
+
+認可要求の `lang` は Cognito 側で検証し、署名付き SAML 要求には転送しない。ログアウト先は明示登録した同一オリジンの `/` も選べる。ログインのコールバックには引き続きルート以外のパスを指定する。
+
+`--client-scopes` は、IdP 未割当のクライアントを作成するときに許可するスコープを指定する。必須の `openid` と `email`、任意の `profile` と明示したリソーススコープを合わせて最大 16 件とする。管理 API からこの上限を広げることはできない。`profile` を指定すると署名対象に合成の表示名を含め、属性マッピングに `name` を追加する。`--client-scopes` または `--pre-token-generation` を指定すると、起動結果に合成ユーザーの `subject` と `email` を含める。
+
+IdP の登録と割り当ては起動後に外部の運用者または設定スクリプトが署名付き管理 API で行う。プロバイダーを保存しただけではサインインできない。既存のクライアントに割り当てた後、プロバイダーとクライアントを読み戻して設定を確認する。
+
+`--provider-name` で指定した Entra 登録ごとに信頼設定とクライアントの紐づけを分離する。合成 Entra の署名済み NameID とオブジェクト ID の一致を確認し、ID トークンの `identities` に登録名と識別子を含める。
+`--pre-token-generation` を指定した場合のみ、認可コードと PKCE の照合後に継承した専用ソケットで V1 トリガーを呼び出す。トリガーによる追加は ID トークンの `custom:*` 属性に限定し、失敗時はトークンを発行しない。
+`--parameter-store` を指定した場合は、同じ実行の署名付き管理 API に SSM の `GetParameter` と `PutParameter` だけを追加する。
 
 `--interactive` は `--logout-url` との併用時だけ受け付ける。手動試験用プロセス、TLS 証明書、IdP メタデータは最長 8 時間の試験に対応する。合成 Entra のサインイン画面から、同じ IdP の `/{tenant}/saml2/settings` で接続先、属性名、署名証明書の指紋を確認できる。読み取り専用で、ユーザー情報やコードは表示しない。
 
@@ -437,7 +447,7 @@ AWS catalog は Resilience Hub のポリシー行とアプリケーション行�
 
 ### Well-Architected workload reviews
 
-The AWS catalog binds regional custom lens ARNs and its existing workload rows in SQLite. Import validates the supplied schema and ordered risk rules, publication enables attachment, and each answer updates its workload risk counts inside the same transaction. A milestone copies the historical workload, lens definition and answers. Later edits, disassociation and lens removal preserve that copy. [Scope and API workflow](../wellarchitected-custom-lenses.md)
+The AWS catalog binds regional custom lens ARNs and its existing workload rows in SQLite. Import validates the supplied schema and ordered risk rules, publication enables attachment, and each answer updates its workload risk counts inside the same transaction. A milestone copies the historical workload, lens definition and answers. Later edits, disassociation and lens removal preserve that copy. Disassociation moves the current review to a bounded detached store in the same transaction, outside active risk calculations. Reattaching the same lens restores it. [Scope and API workflow](../wellarchitected-custom-lenses.md)
 
 ### re:Post Private のアクセス記録
 
