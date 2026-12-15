@@ -133,7 +133,7 @@ func (job *cbNodeJob) archive(region, arn string, b *cbBuild) ([]byte, error) {
 	}
 	script.WriteString(strings.Join(job.commands, "\n") + "\n")
 	// cbUnpack validated these exact immutable bytes including path conflicts,
-	// entry types, CRCs and expansion bounds. Copy only regular members.
+	// entry types, CRCs and expansion bounds. Keep explicit empty directories.
 	source, err := zip.NewReader(bytes.NewReader(job.source), int64(len(job.source)))
 	if err != nil {
 		return nil, err
@@ -148,6 +148,13 @@ func (job *cbNodeJob) archive(region, arn string, b *cbBuild) ([]byte, error) {
 	}
 	for _, f := range source.File {
 		if f.FileInfo().IsDir() {
+			name := "src/" + strings.TrimSuffix(f.Name, "/") + "/"
+			if err := w.WriteHeader(&tar.Header{Name: name, Typeflag: tar.TypeDir, Mode: 0700}); err != nil {
+				return nil, err
+			}
+			if buf.Len() > MaxBuildJobBytes {
+				return nil, cbInvalid("Worker archive too large.")
+			}
 			continue
 		}
 		size := int64(f.UncompressedSize64)

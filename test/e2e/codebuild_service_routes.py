@@ -6,14 +6,17 @@ port directory. The simulator starts with ephemeral state and a test-only key.
 
 import argparse
 import contextlib
+import io
 import json
 import os
 from pathlib import Path
 import re
+import runpy
 import secrets
 import subprocess
 import sys
 import tempfile
+from unittest.mock import patch
 import zipfile
 
 
@@ -24,6 +27,7 @@ phases:
       nodejs: 24
   build:
     commands:
+      - test -d "$CODEBUILD_SRC_DIR/empty"
       - cd "$CODEBUILD_SRC_DIR/dist"
       - test -s bundle.js || exit 3
       - export INPUT_PATH="$CODEBUILD_SRC_DIR/dist/file"
@@ -43,6 +47,21 @@ process.exit(Number(e.EXIT_CODE));
 """
 
 
+def check_cleanup_failure():
+    # Keep the simulator available even when both the job and cleanup time out.
+    worker = runpy.run_path("tools/codebuild-node/launch.py")
+    for cleanup in [subprocess.TimeoutExpired("rm", 3), OSError("unavailable")]:
+        outcomes = [subprocess.TimeoutExpired("run", 10), cleanup, subprocess.CompletedProcess([], 0)]
+        with patch("subprocess.run", side_effect=outcomes) as invoke:
+            with contextlib.redirect_stderr(io.StringIO()) as warning:
+                assert worker["execute"](["docker"], {}, b"archive") == worker["UNAVAILABLE"]
+            assert "cleanup was not confirmed" in warning.getvalue()
+            start, remove = invoke.call_args_list
+            args = start.args[0]
+            assert remove.args[0] == ["docker", "rm", "-f", args[args.index("--name") + 1]]
+            assert worker["execute"](["docker"], {}, b"next") == 0
+
+
 def run(emulator_dir: Path, node_worker: bool):
     with tempfile.TemporaryDirectory() as tmp, contextlib.ExitStack() as cleanup:
         token = secrets.token_hex(32)
@@ -53,6 +72,7 @@ def run(emulator_dir: Path, node_worker: bool):
         launcher = []
         server_env = env.copy()
         if node_worker:
+            check_cleanup_failure()
             launcher = [sys.executable, "tools/codebuild-node/launch.py"]
             server_env["DOCKER_HOST"] = os.environ["DOCKER_HOST"]
         simulator = subprocess.Popen(
@@ -89,6 +109,7 @@ def run(emulator_dir: Path, node_worker: bool):
         archive = Path(tmp, key)
         with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_STORED) as z:
             if node_worker:
+                z.writestr("empty/", b"")
                 z.writestr("dist/bundle.js", NODE_SCRIPT)
             z.writestr("dist/file", bytes(10 << 20))
             z.writestr("buildspec.yml", "version: 0.2\nphases:\n  build:\n    commands:\n      - test -s dist/file\n")

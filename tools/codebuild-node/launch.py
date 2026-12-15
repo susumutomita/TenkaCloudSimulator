@@ -23,7 +23,7 @@ BOOT = """
 test "$(/usr/local/bin/node --version)" = v24.19.0
 /usr/bin/tar -xf -
 cd /job/src
-exec /usr/bin/env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/job TMPDIR=/job /bin/sh -e /job/build.sh
+exec /usr/bin/timeout -k 1s 11s /usr/bin/env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/job TMPDIR=/job /bin/sh -e /job/build.sh
 """
 
 
@@ -47,7 +47,11 @@ def execute(docker, clean, archive):
     except (OSError, subprocess.TimeoutExpired):
         pass
     # A killed CLI may leave a container running. Remove only this job.
-    subprocess.run([*docker, "rm", "-f", name], timeout=3, **silent)
+    # The guest also has a wall clock backstop if the engine becomes unavailable.
+    try:
+        subprocess.run([*docker, "rm", "-f", name], timeout=3, **silent)
+    except (OSError, subprocess.TimeoutExpired):
+        print("CodeBuild cleanup was not confirmed for " + name, file=sys.stderr)
     return UNAVAILABLE
 
 

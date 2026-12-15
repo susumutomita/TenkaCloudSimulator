@@ -114,7 +114,9 @@ The only response is that ID and a two-byte big-endian exit status. Each job
 runs as a non-root user with a read-only root, no network or host mounts,
 128 MiB of temporary storage, 256 MiB memory, one CPU and at most 32 processes.
 The worker discards guest output. It has one execution slot and a ten-second
-wall limit. A busy or unavailable worker, mismatched reply, deadline, or Docker
+wall limit. The guest also has a secondary 11-second timeout with a one-second
+kill grace period in case the engine stops responding to cleanup. A cleanup
+timeout fails that job and leaves the simulator available. A busy or unavailable worker, mismatched reply, deadline, or Docker
 status 125–127 fails the build. There is no fallback.
 
 `StartBuild` waits for the worker after committing admission. Other requests

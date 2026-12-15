@@ -51,7 +51,7 @@
     },
     {
       "path": "docs/aws-codebuild.md",
-      "sha256": "0862b3a30f39489de00930a937b6a630424795c1e1a8f1c51ea0e5f97845452a",
+      "sha256": "9473255bc518444a79a021ce2481f84ba8d0f6d086ed7324810df708eb6b4f62",
       "disposition": "documentation",
       "reason": "Record role checks, source bounds, runtime limits and the disposable integration test.",
       "models": []
@@ -166,7 +166,7 @@
     },
     {
       "path": "internal/aws/catalog/codebuild_node.go",
-      "sha256": "d73fda9a7981e7ddaaf291402161e05f040e6567c97e7dd24c04c4b4d7ba884a",
+      "sha256": "18c3236bfdd089fe8d96fe97bec3415f3ae6daa48d7e849bae281c0754192117",
       "disposition": "modeled",
       "reason": "Prepare the admitted job and persist only the on-time matching result, preserving a concurrent stop.",
       "models": [
@@ -539,7 +539,7 @@
     },
     {
       "path": "test/e2e/codebuild_service_routes.py",
-      "sha256": "407a5b68e78da93cca34ed200b75e228133ef7d78ef085385cbc2381cb09f168",
+      "sha256": "47e41fc6ea15e3806b749f5d63d7cf29c39dee26e88fc9c9fcbe450072fc8878",
       "disposition": "modeled",
       "reason": "Exercise routed S3, IAM denial, replay, Node success, nonzero exit and worker timeout.",
       "models": [
@@ -559,7 +559,7 @@
     },
     {
       "path": "tools/codebuild-node/launch.py",
-      "sha256": "fef5082819537836db837854484bb48e954376f892d0d823ad01b9519e7bbe07",
+      "sha256": "412bd24c6c64bc70c5201e954d61f302f9a6dd10af805e39d88627064e7f78c8",
       "disposition": "modeled",
       "reason": "Run a bounded offline job and return a correlated exit status on an inherited channel.",
       "models": [
