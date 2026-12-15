@@ -1,0 +1,30 @@
+name: Isolated ACM acceptance for PR 903
+on:
+  push:
+    branches: ['verify/903-acm-fixtures']
+permissions:
+  contents: read
+jobs:
+  acm-fixtures:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: 'b7067b6b702b9edacacbfb4d5a5fcbdbc417e0b3'
+          persist-credentials: false
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version: '1.26.12'
+          cache: false
+      - name: Exercise the existing ACM and ACM Private CA fixtures together
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 'b7067b6b702b9edacacbfb4d5a5fcbdbc417e0b3'
+          test "$(git rev-parse HEAD^{tree})" = '69c3782723f482b02ca5ee48693cedf159ab08d3'
+          test -z "$(git status --porcelain)"
+          python3 -m venv "$RUNNER_TEMP/simulator-tests"
+          "$RUNNER_TEMP/simulator-tests/bin/pip" install -r scripts/requirements-test.txt
+          make build
+          "$RUNNER_TEMP/simulator-tests/bin/python" test/e2e/aws_catalog_fixtures.py acm acm-pca
