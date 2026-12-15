@@ -1,0 +1,48 @@
+name: Isolated Amazon MQ browser acceptance for issue 904
+on:
+  push:
+    branches: ['verify/904-mq-browser']
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: 'bac46feab60e5c649faa8fcbac5ed28975d76adc'
+          persist-credentials: false
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version: '1.26.12'
+          cache: false
+      - name: Build the reviewed console tree and real simulator
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 'bac46feab60e5c649faa8fcbac5ed28975d76adc'
+          test "$(git rev-parse HEAD^{tree})" = '37f155518af2c381f6ab50c3afc3fd935afa1373'
+          test -z "$(git status --porcelain)"
+          npm ci --prefix tools/console --ignore-scripts --no-audit --no-fund
+          node tools/console/build.mjs
+          git add internal/server/web/app.js tools/console/bundle-inputs.json tools/console/bundle-digests.json
+          test "$(git write-tree)" = 'e16bb523865961afd7c03d0b068160a97bc18b9d'
+          test -z "$(git diff --name-only)"
+          verified=$(git -c user.name='Verification' -c user.email='verification@example.com' commit-tree 'e16bb523865961afd7c03d0b068160a97bc18b9d' -p 'bac46feab60e5c649faa8fcbac5ed28975d76adc' -m 'Materialize the candidate for verification')
+          git checkout --detach "$verified"
+          test -z "$(git status --porcelain)"
+          git show -s --format='%H %T'
+          python3 -B scripts/check-formal-applicability.py check --base 4e8a2242512cc4292d927cb8e06b6930b6a3a6c1
+          go test -race -v ./internal/aws/catalog -run '^TestMQConsoleConfigurationDescriptorUsesNativeProtocol$'
+          make build
+      - name: Exercise signed local SDK and real browser through the existing test
+        run: |
+          set -euo pipefail
+          python="$RUNNER_TOOL_CACHE/Python/3.12.16/x64/bin/python3.12"
+          "$python" -c 'import sys; assert sys.version_info[:3] == (3, 12, 16)'
+          "$python" -m venv "$RUNNER_TEMP/simulator-tests"
+          "$RUNNER_TEMP/simulator-tests/bin/pip" install -r scripts/requirements-test.txt
+          "$RUNNER_TEMP/simulator-tests/bin/playwright" install-deps chromium
+          "$RUNNER_TEMP/simulator-tests/bin/playwright" install chromium
+          "$RUNNER_TEMP/simulator-tests/bin/python" scripts/get-audit-tools.py "$RUNNER_TEMP/audit"
+          AXE_SCRIPT="$RUNNER_TEMP/audit/axe.min.js" "$RUNNER_TEMP/simulator-tests/bin/python" test/e2e/aws_catalog_console.py
