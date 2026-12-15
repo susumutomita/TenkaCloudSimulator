@@ -47,6 +47,22 @@ jobs:
           "$RUNNER_TEMP/simulator-tests/bin/playwright" install-deps chromium
           "$RUNNER_TEMP/simulator-tests/bin/playwright" install chromium
           "$RUNNER_TEMP/simulator-tests/bin/python" scripts/get-audit-tools.py "$RUNNER_TEMP/audit"
+          test "$(git hash-object test/e2e/aws_catalog_console.py)" = '2a2242a49ffb0b8a6e366cb656c1491e6759ad73'
+          python3 - <<'PATCH_ACCOUNT_TEST'
+          from pathlib import Path
+          import ast
+          path = Path("test/e2e/aws_catalog_console.py")
+          source = path.read_text()
+          helper = "def check_account_catalog_view(page, team, described):\n    \"\"\"AWS Account Management exposes native sections, not generic CRUD tabs.\"\"\"\n    assert {kind['kind'] for kind in described['resources']} == {'account', 'alternateContact'}\n    api = team.client('account')\n    name = 'Catalog fixture account'\n    primary_name = 'Catalog fixture primary contact'\n    alternate_email = 'catalog-fixture@example.invalid'\n    api.put_account_name(AccountName=name)\n    api.put_contact_information(ContactInformation={\n        'FullName': primary_name, 'AddressLine1': '1 Fixture Road', 'City': 'Example',\n        'CountryCode': 'US', 'PhoneNumber': '+1 202 555 0101', 'PostalCode': '20001',\n    })\n    api.put_alternate_contact(\n        AlternateContactType='OPERATIONS', Name='Fixture operations', Title='Fixture contact',\n        EmailAddress=alternate_email, PhoneNumber='+1 202 555 0102',\n    )\n\n    expect(page.get_by_role('heading', name='Account settings', exact=True)).to_be_visible()\n    tabs = page.get_by_role('tab')\n    expect(tabs).to_have_text(['Account', 'Primary contact', 'Alternate contacts'])\n    for tab, label, expected in (\n        ('Account', 'Account name', name),\n        ('Primary contact', 'Full name', primary_name),\n        ('Alternate contacts', 'Email address', alternate_email),\n    ):\n        page.get_by_role('tab', name=tab, exact=True).click()\n        field = page.get_by_role('textbox', name=label, exact=True)\n        expect(field).to_be_editable()\n        page.get_by_role('button', name='Load saved settings', exact=True).click()\n        expect(field).to_have_value(expected)\n\n\n"
+          match = "                    tabs = page.get_by_role('tab')\n                    expect(tabs).to_have_count(len(described['resources']))"
+          route = "                    if described['model'] == 'account':\n                        check_account_catalog_view(page, team, described)\n                        swept += len(described['resources'])\n                        continue\n"
+          assert source.count('def run():\n') == source.count(match) == 1
+          source = source.replace('def run():\n', helper + 'def run():\n').replace(match, route + match)
+          ast.parse(source)
+          path.write_text(source)
+          PATCH_ACCOUNT_TEST
+          test "$(git hash-object test/e2e/aws_catalog_console.py)" = '0b90ccb9eb43a5b1900a550274a169fcec6053cf'
+          test "$(git diff --name-only)" = 'test/e2e/aws_catalog_console.py'
           export AXE_SCRIPT="$RUNNER_TEMP/audit/axe.min.js"
           "$RUNNER_TEMP/simulator-tests/bin/python" - <<'PYTHON'
           import runpy
@@ -55,7 +71,7 @@ jobs:
           path = Path("test/e2e/aws_catalog_console.py").resolve()
           sys.path.insert(0, str(path.parent))
           def trace_sweep(frame, event, arg):
-              if event == "line" and frame.f_lineno == 701:
+              if event == "line" and frame.f_lineno == 737:
                   described = frame.f_locals["described"]
                   print(f'Catalog sweep {described["model"]}', flush=True)
               return trace_sweep
