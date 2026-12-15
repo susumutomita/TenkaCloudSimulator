@@ -17,6 +17,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/server"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/workload/guestprocess"
@@ -50,6 +51,10 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	flags := flag.NewFlagSet("simulator", flag.ContinueOnError)
 	flags.SetOutput(output)
 	listen := flags.String("listen", "127.0.0.1:4566", "HTTP listen address (console: /_simulator/console/)")
+	var routeFlags []string
+	flags.Func("aws-route", "Route signed AWS SDK requests (service=tenka or service=aws-emulator, repeatable)", func(v string) error { routeFlags = append(routeFlags, v); return nil })
+	emulatorDir := flags.String("aws-emulator-dir", "", "AWS Emulator private local port directory for explicitly delegated services")
+	workerFD := flags.Int("codebuild-worker-fd", 0, "Inherited local stream socket for an isolated Node.js 24 worker (requires codebuild=tenka and native IAM)")
 	clockFD := flags.Int("battle-clock-proof-fd", 0, "Managed Linux launcher private clock pipe (only 3)")
 	battleRuntime := flags.String("battle-runtime-config", "", "Explicit private pinned Battle runtime configuration for Linux or macOS on amd64/arm64 (does not qualify Host clocks)")
 	var orgMembers []string
@@ -116,6 +121,16 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 			return err
 		}
 	}
+	if (len(routeFlags) > 0 || *emulatorDir != "") && (*unsafe || *remote || *battleRuntime != "") {
+		return fmt.Errorf("AWS service routing requires authenticated standalone loopback")
+	}
+	routes, err := aws.NewServiceRoutes(routeFlags, *emulatorDir)
+	if err != nil {
+		return err
+	}
+	if routes != nil {
+		defer routes.Close()
+	}
 	host, _, err := net.SplitHostPort(*listen)
 	if err != nil {
 		return err
@@ -147,9 +162,25 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 			return err
 		}
 	}
-	options := server.ProviderConfig{OrganizationsMembers: orgMembers, CostExplorerMicrosPerByteDay: *billingRate, SavingsPlans: savingsPlans, FirehoseS3Delivery: *firehoseDelivery, CloudStorage: cloudConfig, SakuraDisks: sakuraScope, SakuraServerConsole: sakuraOptions.serverConsole,
+	options := server.ProviderConfig{AWSRoutes: routes, OrganizationsMembers: orgMembers, CostExplorerMicrosPerByteDay: *billingRate, SavingsPlans: savingsPlans, FirehoseS3Delivery: *firehoseDelivery, CloudStorage: cloudConfig, SakuraDisks: sakuraScope, SakuraServerConsole: sakuraOptions.serverConsole,
 		BedrockRuntime: bedrockRuntime, RDSPrivatePostgresTopology: *rdsTopology,
 		CognitoLocalFederationConfig: *cognitoConfig}
+	if *workerFD != 0 {
+		if *workerFD < 3 || *workerFD > 1023 || *remote || *unsafe || *battleRuntime != "" || *clockFD != 0 || routes.CodeBuildSource() == nil {
+			return errors.New("isolated worker requires authenticated local CodeBuild and IAM routes")
+		}
+		file := os.NewFile(uintptr(*workerFD), "codebuild-worker")
+		if file == nil {
+			return errors.New("unavailable CodeBuild worker descriptor")
+		}
+		worker, e := aws.NewBuildWorker(file)
+		_ = file.Close()
+		if e != nil {
+			return e
+		}
+		defer worker.Close()
+		options.BuildWorker = worker
+	}
 	options, err = configureOwnedPostgres(options, *rdsOwned, *statePath, ip, *unsafe, *remote)
 	if err != nil {
 		return err
@@ -193,7 +224,7 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 			_ = l.Close()
 			return err
 		}
-		handler, err = server.NewAccess(handler, token, *remote)
+		handler, err = server.NewAccessWithRoutes(handler, token, *remote, routes)
 		if err != nil {
 			_ = l.Close()
 			return err

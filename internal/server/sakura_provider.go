@@ -13,6 +13,8 @@ import (
 // ProviderConfig preserves the existing cloud storage configuration and enables
 // Sakura IaaS metadata only with an explicit nonnil, fully specified scope.
 type ProviderConfig struct {
+	BuildWorker          *aws.BuildWorker
+	AWSRoutes            *aws.ServiceRoutes
 	OrganizationsMembers []string
 
 	// CostExplorerMicrosPerByteDay enables locally priced S3 observations on native CUR delivery.

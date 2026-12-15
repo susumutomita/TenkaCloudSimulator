@@ -9868,3 +9868,47 @@ REQUIRED_SOURCE_SCOPES['CodeBuildBuildLifecycle'] = {
     'test/e2e/catalog_fixtures/codebuild.json',
     'test/e2e/codebuild_builds.py',
 }
+
+BASE_MODELS.add('AWSServiceRouting')
+BASE_INVARIANTS['AWSServiceRouting'] = {
+    'TypeOK',
+    'Authenticated',
+    'OperatorDelegation',
+    'AuthorizedSource',
+    'SelectedOnce',
+    'WorkerAdmitted',
+    'OnlyWorkerSuccess',
+}
+REQUIRED_MUTANTS['AWSServiceRouting'] = {
+    'SkipVerification',
+    'AllowParticipant',
+    'OmitTrust',
+    'OmitPermission',
+    'RetryLocally',
+    'RunWithoutOperator',
+    'AcceptForeignResult',
+}
+REQUIRED_SOURCE_SCOPES['AWSServiceRouting'] = {
+    'cmd/simulator/main.go',
+    'cmd/simulator/main_test.go',
+    'internal/aws/service_routes.go',
+    'internal/aws/service_routes_test.go',
+    'internal/aws/sts_credentials.go',
+    'internal/aws/sts_signature.go',
+    'internal/server/access.go',
+    'internal/server/access_sdk.go',
+    'internal/server/aws_routes_test.go',
+    'internal/server/sakura_provider.go',
+    'internal/server/server.go',
+    'internal/aws/catalog/codebuild_source.go',
+    'internal/aws/catalog/codebuild_source_test.go',
+    'internal/aws/codebuild_source.go',
+    'test/e2e/codebuild_service_routes.py',
+    'internal/aws/codebuild_worker.go',
+    'internal/aws/codebuild_worker_test.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/codebuild_builds.go',
+    'internal/aws/catalog/codebuild_node.go',
+    'internal/aws/catalog/codebuild_node_test.go',
+    'tools/codebuild-node/launch.py',
+}

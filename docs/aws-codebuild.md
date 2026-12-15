@@ -1,6 +1,6 @@
 # AWS CodeBuild
 
-The simulator stores CodeBuild projects and report groups as control-plane metadata and runs **one bounded build fixture**: the inline buildspec of a `NO_SOURCE` project whose commands are only `true`, `false` and `sleep <seconds>`. The simulator interprets that buildspec itself and evaluates the build against its own clock when the build is read. It starts no container, shell or image pull, downloads no source, uploads no artifact and delivers no log; every project or buildspec outside the fixture is refused when a build is started. This page records what the pinned official model (botocore 1.41.6, service `codebuild`, API version 2016-10-06, JSON 1.1, target prefix `CodeBuild_20161006`) and the AWS documentation fix, and what the simulator decides for itself. The upstream issue (#136) asks for "projects and builds; create/start/batch-get/stop/delete with one bounded local build fixture".
+The simulator stores projects and report groups. It interprets a bounded buildspec and evaluates the build against its own clock. The default mode supports `NO_SOURCE`. With service routing enabled, a project can also read a ZIP from the selected S3 backend. The simulator starts no shell or container and uploads no artifacts or logs.
 
 ## Operations
 
@@ -19,7 +19,119 @@ The IAM prefix is `codebuild`. A project ARN is `arn:aws:codebuild:<region>:<acc
 
 IAM actions follow the [service authorization reference](https://servicereference.us-east-1.amazonaws.com/v1/codebuild/codebuild.json), exactly the actions it lists per operation: `StartBuild`, `StopBuild`, `BatchGetBuilds`, `BatchDeleteBuilds` and `ListBuildsForProject` on the **project** ARN (the reference lists the `project` resource type for them, not `build`), and `ListBuilds` and `ListProjects` on `*`. A batch operation evaluates the project of every requested build ID before it reads anything, and one denial refuses the whole call. Authorization happens before any lookup, so a denied caller cannot tell an existing project or build from a missing one. The reference lists `iam:PassRole` (condition `iam:PassedToService` `codebuild.amazonaws.com`) as a dependent action of `CreateProject`, `UpdateProject` and `StartBuild`, and `secretsmanager:DescribeSecret` as one of `CreateProject` and `UpdateProject`. `CreateProject` and `UpdateProject` check `iam:PassRole` on the `serviceRole` they name (a role name is the account's role ARN) before anything is stored; an update that names no role checks none. The condition `iam:PassedToService` is not evaluated, and the role is never assumed. `StartBuild` checks no `iam:PassRole`, because `serviceRoleOverride`, the only member that passes a role to it, is refused. `secretsmanager:DescribeSecret` is not checked: a project that names a Secrets Manager secret (a `SECRETS_MANAGER` environment variable, a `registryCredential`, or a `source.auth` of type `SECRETS_MANAGER`) is stored but cannot run a build. Condition keys (`codebuild:buildspec` and the others, `aws:RequestTag`, `aws:ResourceTag`) are not evaluated. `AccessDeniedException` is HTTP 403 and every modeled exception HTTP 400, as the API reference pages and "Common Error Types" state.
 
-## The build fixture
+## Optional S3 input
+
+Enable [service routing](aws-service-routing.md) with `--aws-route codebuild=tenka`
+and keep IAM in Tenka. To use S3 in AWS Emulator, select `--aws-route s3=aws-emulator`
+with the private emulator port directory. The simulator checks the project role's
+trust for `codebuild.amazonaws.com` and `s3:GetObject` permission on the exact
+object before reading it. Delegated reads require a signed local operator request.
+The router never retries a denied or missing object against a different store.
+
+Set `source.type` to `S3` and `source.location` to `bucket/key.zip`. Use the
+latest object and the same environment, logs and artifact limits as the default
+build. There is no version selection, source override or secondary source.
+The reader checks a ZIP of up to 16 MiB with up to 8192 members and 64 MiB of
+expanded data. Each backend's own storage limit still applies. Only regular
+files and directories with unambiguous relative paths are admitted.
+A build reads `buildspec.yml` or an explicit YAML path in the ZIP. Inline
+`source.buildspec` and `buildspecOverride` are also accepted.
+
+In addition to the default commands, `test -f path` and `test -s path` inspect
+ZIP members. An optional `|| exit N` or standalone `exit N` supports failure
+statuses 1 to 255. These commands have no host filesystem access. A missing
+object, invalid archive or invalid spec fails `DOWNLOAD_SOURCE`. Without a worker, a buildspec
+requiring `runtime-versions` fails `INSTALL`. History retains the phase result
+and the project snapshot. Idempotent retries do not fetch the source again.
+
+### Repeat the cross-service check
+
+Start a disposable AWS Emulator on numeric loopback and set `EMULATOR_DIR`
+to its absolute port directory. From the repository root with AWS CLI v2
+and Python 3 available, run the following commands.
+
+```sh
+make build
+python3 -B test/e2e/codebuild_service_routes.py "$EMULATOR_DIR"
+```
+
+The test starts a new simulator, uses a temporary operator token and assigns
+a single endpoint to every CLI command. It uploads a synthetic 10 MiB ZIP,
+checks success, a failing command and revoked read permission, then removes
+the object and bucket and stops its simulator. The supplied emulator stays up.
+
+### Optional Node.js 24 worker
+
+Use this mode only with trusted synthetic inputs, a disposable local Docker
+engine and a private simulator instance. It executes build commands. The Go
+binary alone has no runtime dependency and never launches a host shell.
+On a Unix host, set `DOCKER_HOST` to the engine's local `unix:///...` socket.
+Preload the pinned Node 24.19.0 image specified by `tools/codebuild-node/launch.py`
+through your approved distribution process. The launcher never pulls images.
+Set `EMULATOR_DIR` as above. Run the integration test or launch a private instance.
+
+```sh
+make build
+python3 -B test/e2e/codebuild_service_routes.py "$EMULATOR_DIR" --node-worker
+
+python3 -B tools/codebuild-node/launch.py dist/tenkacloud-simulator \
+  --listen 127.0.0.1:4566 --state :memory: --token-file ./simulator-token \
+  --aws-emulator-dir "$EMULATOR_DIR" --aws-route '*=aws-emulator' \
+  --aws-route iam=tenka --aws-route codebuild=tenka
+```
+
+Use an unprivileged `LINUX_CONTAINER` project with `aws/codebuild/standard:7.0`,
+disabled logs and `NO_ARTIFACTS`. That name selects the local Node profile.
+Only Node and a POSIX shell from the pinned image are guaranteed. A supported
+[version 0.2 buildspec](https://docs.aws.amazon.com/codebuild/latest/userguide/build-spec-ref.html)
+has precisely these phases and fields.
+
+```yaml
+version: 0.2
+phases:
+  install:
+    runtime-versions:
+      nodejs: 24
+  build:
+    commands:
+      - cd "$CODEBUILD_SRC_DIR/dist"
+      - test -s bundle.js
+      - node bundle.js
+```
+
+The commands share one `/bin/sh -e` in the disposable guest. Up to 100 commands
+and 16 KiB of YAML are accepted. `PLAINTEXT` entries of `environmentVariablesOverride`
+take precedence over project variables. Use only test values. Supply up to
+128 variables per list and 64 KiB combined. `CODEBUILD_*`, `AWS_*`, `LD_*` and
+shell/runtime controls are reserved. The worker supplies build ID, ARN, number,
+source directory and region. No AWS credentials or SDK access are provided
+inside the job.
+
+The launcher passes an inherited Unix stream via `--codebuild-worker-fd`.
+Only a verified local operator can dispatch a job. Each request carries a
+random 16-byte ID, four-byte big-endian length and a bounded tar (80 MiB).
+The only response is that ID and a two-byte big-endian exit status. Each job
+runs as a non-root user with a read-only root, no network or host mounts,
+128 MiB of temporary storage, 256 MiB memory, one CPU and at most 32 processes.
+The worker discards guest output. It has one execution slot and a ten-second
+wall limit. The guest also has a secondary 11-second timeout with a one-second
+kill grace period in case the engine stops responding to cleanup. A cleanup
+timeout fails that job and leaves the simulator available. A busy or unavailable worker, mismatched reply, deadline, or Docker
+status 125–127 fails the build. There is no fallback.
+
+`StartBuild` waits for the worker after committing admission. Other requests
+can read the running build. A stop wins over a late result. An already running
+container may continue until its bounded deadline. An interrupted build expires
+as failed after 20 seconds. Replaying a token never reruns the job within its
+five-minute validity window. If a completed build is deleted during this window,
+the simulator retains only a token digest and its original expiry. A retry then
+returns `InvalidInputException` until expiry. A deletion during execution after
+`StopBuild` gives the waiting caller `ResourceNotFoundException`. These error
+choices are simulator behavior. The regional limit is 1000 active tokens.
+No logs or artifacts are delivered. The test checks
+real Node exits 0 and 7, environment precedence, replay, worker timeout and denied source reads.
+
+## Default NO_SOURCE build
 
 `StartBuild` runs a build only when all of the following hold. Otherwise it answers `InvalidInputException`, names the member and stores nothing.
 
@@ -40,7 +152,7 @@ IAM actions follow the [service authorization reference](https://servicereferenc
 | Rule | Source |
 | --- | --- |
 | Phases run in the order SUBMITTED, INSTALL, PRE_BUILD, BUILD, POST_BUILD, COMPLETED. A failed INSTALL or PRE_BUILD ends the buildspec phases; a failed BUILD still runs POST_BUILD; any failed phase makes the build `FAILED` | user guide, [Build phase transitions](https://docs.aws.amazon.com/codebuild/latest/userguide/view-build-details-phases.html) (the diagram) |
-| QUEUED, PROVISIONING, DOWNLOAD_SOURCE, UPLOAD_ARTIFACTS and FINALIZING are never reported, because nothing is queued, provisioned, downloaded, uploaded or finalized. A build is never `FAULT` | simulator |
+| QUEUED, PROVISIONING, UPLOAD_ARTIFACTS and FINALIZING are omitted. Only S3 builds report DOWNLOAD_SOURCE. A build is never `FAULT` | simulator |
 | A command that fails ends its phase; the commands after it are skipped ("If any command in a phase fails, the phase fails") | buildspec reference |
 | A failed phase carries the context `COMMAND_EXECUTION_ERROR` with the message `Error while executing command: false. Reason: exit status 1`. This is what AWS builds show; no reference page read for this change states the code or the text | unverified |
 | A finished phase reports `phaseStatus`, `startTime`, `endTime` and `durationInSeconds`; the running phase reports `IN_PROGRESS` and `startTime`; COMPLETED reports only `startTime` | BuildPhase reference for the members; which members each state carries is a simulator choice |

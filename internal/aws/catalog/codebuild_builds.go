@@ -1,6 +1,8 @@
 package catalog
 
 import (
+	"context"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
@@ -25,6 +27,9 @@ const codeBuildSchema = `CREATE TABLE IF NOT EXISTS aws_codebuild_builds(
  token TEXT NOT NULL, fingerprint TEXT NOT NULL,
  PRIMARY KEY(region, id), UNIQUE(region, project_seq, number));
 CREATE INDEX IF NOT EXISTS aws_codebuild_builds_token ON aws_codebuild_builds(region, token);
+CREATE TABLE IF NOT EXISTS aws_codebuild_deleted_tokens(
+ region TEXT NOT NULL, token_hash BLOB NOT NULL, expires_ms INTEGER NOT NULL,
+ PRIMARY KEY(region, token_hash));
 CREATE TABLE IF NOT EXISTS aws_codebuild_numbers(
  region TEXT NOT NULL, project_seq INTEGER NOT NULL, next INTEGER NOT NULL,
  PRIMARY KEY(region, project_seq));`
@@ -48,7 +53,7 @@ var (
 	// cbBuildID is a build ID: the project name, a colon and a UUID.
 	cbBuildID = regexp.MustCompile(`^([A-Za-z0-9][A-Za-z0-9\-_]{1,149}):([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$`)
 	// cbStartMembers are the StartBuild members the fixture honours.
-	cbStartMembers = []string{"projectName", "buildspecOverride", "timeoutInMinutesOverride", "idempotencyToken", "logsConfigOverride"}
+	cbStartMembers = []string{"projectName", "buildspecOverride", "timeoutInMinutesOverride", "idempotencyToken", "logsConfigOverride", "environmentVariablesOverride"}
 	// cbEnvironmentMembers are the environment members a fixture build may carry.
 	cbEnvironmentMembers = []string{"type", "image", "computeType", "environmentVariables", "privilegedMode", "imagePullCredentialsType"}
 )
@@ -125,12 +130,18 @@ func cbControl(text string, buildspec bool) bool {
 
 // cbControlMember names the first member below value whose text holds a
 // control character. The accepted StartBuild members hold only text and
-// structures of text (logsConfigOverride).
+// structures of text (logsConfigOverride) or lists of variables.
 func cbControlMember(path string, value any) string {
 	switch v := value.(type) {
 	case string:
 		if cbControl(v, path == "buildspecOverride") {
 			return path
+		}
+	case []any:
+		for _, item := range v {
+			if found := cbControlMember(path, item); found != "" {
+				return found
+			}
 		}
 	case map[string]any:
 		keys := make([]string, 0, len(v))
@@ -144,7 +155,7 @@ func cbControlMember(path string, value any) string {
 			}
 		}
 	}
-	// No accepted StartBuild member holds a list.
+
 	return ""
 }
 
@@ -159,7 +170,7 @@ func cbStartCheck(input map[string]any) error {
 	}
 	if len(unsupported) > 0 {
 		sort.Strings(unsupported)
-		return cbInvalid("%s is not supported by the simulator: a build runs the project's inline buildspec, and only buildspecOverride, timeoutInMinutesOverride, logsConfigOverride and idempotencyToken change one build.", strings.Join(unsupported, ", "))
+		return cbInvalid("%s is not supported by the simulator: only buildspecOverride, timeoutInMinutesOverride, logsConfigOverride, idempotencyToken and the worker's environmentVariablesOverride are supported.", strings.Join(unsupported, ", "))
 	}
 	for _, member := range cbStartMembers {
 		if found := cbControlMember(member, input[member]); found != "" {
@@ -202,7 +213,18 @@ func (b *cbBuild) view(now int64) cbView {
 	if b.stop.Valid {
 		stop = b.stop.Int64
 	}
-	return cbTimeline(b.start, b.plan, b.timeout, stop, now)
+	v := cbTimeline(b.start, b.plan, b.timeout, stop, now)
+	if source, ok := b.snapshot["source"].(map[string]any); ok && dataText(source["type"]) == "S3" {
+		phase := cbPhaseView{kind: "DOWNLOAD_SOURCE", status: "SUCCEEDED", start: b.start, end: b.start}
+		if b.plan[0].SourceError != "" {
+			phase.status = "FAILED"
+			phase.failed = b.plan[0].SourceError
+			v.phases = v.phases[:1]
+			v.status = "FAILED"
+		}
+		v.phases = slices.Insert(v.phases, 1, phase)
+	}
+	return v
 }
 
 func cbScan(s scanner) (*cbBuild, error) {
@@ -264,7 +286,11 @@ func (q *request) cbRender(b *cbBuild, now int64) map[string]any {
 			item["durationInSeconds"] = (phase.end - phase.start) / 1000
 		}
 		if phase.failed != "" {
-			item["contexts"] = []any{map[string]any{"statusCode": "COMMAND_EXECUTION_ERROR", "message": "Error while executing command: " + phase.failed + ". Reason: exit status 1"}}
+			code, msg := "COMMAND_EXECUTION_ERROR", "Error while executing command: "+phase.failed+". Reason: exit status "+cbExitStatus(phase.failed)
+			if phase.failed == cbWorkerFailure || phase.kind == "DOWNLOAD_SOURCE" || phase.kind == "INSTALL" && phase.failed == errBuildRuntime.Error() {
+				code, msg = "CLIENT_ERROR", phase.failed
+			}
+			item["contexts"] = []any{map[string]any{"statusCode": code, "message": msg}}
 		}
 		phases = append(phases, item)
 	}
@@ -306,6 +332,7 @@ func (q *request) cbWrite(change func(*sql.Tx) error) error {
 
 // cbSettings is what one build takes from its project and its request.
 type cbSettings struct {
+	guest    *cbNodeJob
 	plan     cbPlan
 	timeout  int64
 	limit    int64 // concurrentBuildLimit, 0 when the project has none
@@ -329,12 +356,22 @@ func cbFilled(value any) bool {
 // cbFixture checks that the stored project and the request describe a build
 // the simulator can really run, and returns that build's settings. A project
 // outside the fixture is refused by naming the member that puts it there.
-func cbFixture(project, input map[string]any) (*cbSettings, error) {
+func cbFixture(project, input map[string]any, allowS3 bool) (*cbSettings, error) {
 	refuse := func(member, reason string) (*cbSettings, error) {
 		return nil, cbInvalid("The simulator cannot run a build of this project: %s %s.", member, reason)
 	}
 	source, _ := project["source"].(map[string]any)
-	if dataText(source["type"]) != "NO_SOURCE" {
+	s3 := dataText(source["type"]) == "S3" && allowS3
+	if s3 {
+		if !cbSourceLocation(dataText(source["location"])) {
+			return refuse("source.location", "must name a supported bucket/object key")
+		}
+		for member := range source {
+			if member != "type" && member != "location" && member != "buildspec" {
+				return refuse("source."+member, "is unsupported for S3")
+			}
+		}
+	} else if dataText(source["type"]) != "NO_SOURCE" {
 		return refuse("source.type", "must be NO_SOURCE, because no source is downloaded")
 	}
 	if auth, _ := source["auth"].(map[string]any); dataText(auth["type"]) == "SECRETS_MANAGER" {
@@ -390,9 +427,13 @@ func cbFixture(project, input map[string]any) (*cbSettings, error) {
 	if override := dataText(input["buildspecOverride"]); override != "" {
 		buildspec = override
 	}
-	plan, err := cbParseBuildspec(buildspec)
-	if err != nil {
-		return refuse("the buildspec", "is outside what the simulator runs: "+err.Error())
+	var plan cbPlan
+	if !s3 {
+		var err error
+		plan, err = cbParseBuildspec(buildspec)
+		if err != nil {
+			return refuse("the buildspec", "is outside what the simulator runs: "+err.Error())
+		}
 	}
 	settings := &cbSettings{plan: plan}
 	// The documented default is 60 minutes; the model bounds the timeout to
@@ -437,6 +478,7 @@ func cbStartBuild(q *request) (map[string]any, error) {
 	token := dataText(q.input["idempotencyToken"])
 	sum := fingerprint(q.input, "idempotencyToken")
 	var build *cbBuild
+	var job *cbNodeJob
 	err := q.cbWrite(func(tx *sql.Tx) error {
 		if token != "" {
 			replayed, err := cbScan(tx.QueryRow("SELECT "+cbColumns+" FROM aws_codebuild_builds WHERE region=? AND token=? AND start_ms > ? ORDER BY start_ms DESC, id LIMIT 1", q.region, token, now-cbToken.Milliseconds()))
@@ -451,6 +493,29 @@ func cbStartBuild(q *request) (map[string]any, error) {
 				return err
 			}
 		}
+		// A history deletion removes the payload, not the original five-minute
+		// deduplication window. Do not fetch S3 or run a job on a deleted token.
+		if _, err := tx.Exec("DELETE FROM aws_codebuild_deleted_tokens WHERE region=? AND expires_ms<=?", q.region, now); err != nil {
+			return err
+		}
+		if token != "" {
+			hash := sha256.Sum256([]byte(token))
+			var deleted bool
+			if err := tx.QueryRow("SELECT EXISTS(SELECT 1 FROM aws_codebuild_deleted_tokens WHERE region=? AND token_hash=?)", q.region, hash[:]).Scan(&deleted); err != nil {
+				return err
+			}
+			if deleted {
+				return cbInvalid("The idempotencyToken refers to a deleted build and is still within its 5 minute validity window.")
+			}
+			var reservations int
+			if err := tx.QueryRow(`SELECT (SELECT count(*) FROM aws_codebuild_deleted_tokens WHERE region=?)
+                  + (SELECT count(*) FROM aws_codebuild_builds WHERE region=? AND token<>'' AND start_ms>?)`, q.region, q.region, now-cbToken.Milliseconds()).Scan(&reservations); err != nil {
+				return err
+			}
+			if reservations >= cbMaxBuilds {
+				return &fault{kind: "limit", code: "AccountLimitExceededException", message: "The simulator allows up to 1000 active idempotency tokens per Region."}
+			}
+		}
 		project, err := findBy(tx, codeBuildModel, q.region, "project", "", name, "name")
 		if errors.Is(err, sql.ErrNoRows) {
 			return cbNotFound("The project %s does not exist.", name)
@@ -458,7 +523,10 @@ func cbStartBuild(q *request) (map[string]any, error) {
 		if err != nil {
 			return err
 		}
-		settings, err := cbFixture(project.Document, q.input)
+		if _, override := q.input["environmentVariablesOverride"]; override && q.e.cfg.BuildRunner == nil {
+			return cbInvalid("environmentVariablesOverride is not supported without a configured worker.")
+		}
+		settings, err := cbFixture(project.Document, q.input, q.e.cfg.CodeBuildSource != nil)
 		if err != nil {
 			return err
 		}
@@ -479,6 +547,13 @@ func cbStartBuild(q *request) (map[string]any, error) {
 		}
 		if kept >= cbMaxBuilds {
 			return &fault{kind: "limit", code: "AccountLimitExceededException", message: "The simulator stores at most 1000 builds per Region; delete builds with BatchDeleteBuilds."}
+		}
+		if err := q.cbDownload(tx, settings); err != nil {
+			return err
+		}
+		job = settings.guest
+		if _, override := q.input["environmentVariablesOverride"]; override && job == nil && settings.plan[0].SourceError == "" {
+			return cbInvalid("environmentVariablesOverride is not supported for this buildspec.")
 		}
 		uuid, err := newID("uuid", "")
 		if err != nil {
@@ -504,6 +579,16 @@ func cbStartBuild(q *request) (map[string]any, error) {
 	})
 	if err != nil {
 		return nil, err
+	}
+	if job != nil {
+		// Persist admission and release the SQLite transaction before guest work.
+		// Only the creating request has a job. Replays only see the stored row.
+		workerCtx, cancel := context.WithTimeout(context.WithoutCancel(q.ctx), 16*time.Second)
+		defer cancel()
+		if err := q.cbExecute(workerCtx, build, job); err != nil {
+			return nil, err
+		}
+		now = q.now().UnixMilli()
 	}
 	return q.cbOutput(map[string]any{"build": q.cbRender(build, now)})
 }
@@ -604,6 +689,12 @@ func cbBatchDeleteBuilds(q *request) (map[string]any, error) {
 			if !build.view(now).complete {
 				kept = append(kept, map[string]any{"id": q.cbBuildARN(id), "statusCode": "BUILD_IN_PROGRESS"})
 				continue
+			}
+			if expires := build.start + cbToken.Milliseconds(); build.token != "" && expires > now {
+				hash := sha256.Sum256([]byte(build.token))
+				if _, err := tx.Exec("INSERT INTO aws_codebuild_deleted_tokens(region,token_hash,expires_ms) VALUES(?,?,?)", q.region, hash[:], expires); err != nil {
+					return err
+				}
 			}
 			if err := exactlyOne(tx.Exec("DELETE FROM aws_codebuild_builds WHERE region=? AND id=?", q.region, id)); err != nil {
 				return err
