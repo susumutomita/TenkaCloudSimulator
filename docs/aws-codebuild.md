@@ -40,9 +40,8 @@ A build reads `buildspec.yml` or an explicit YAML path in the ZIP. Inline
 In addition to the default commands, `test -f path` and `test -s path` inspect
 ZIP members. An optional `|| exit N` or standalone `exit N` supports failure
 statuses 1 to 255. These commands have no host filesystem access. A missing
-object, invalid archive or invalid spec fails `DOWNLOAD_SOURCE`. An install
-phase requiring `runtime-versions` fails `INSTALL`. No guest runtime, arbitrary
-command execution or deployment is supplied. History retains the phase result
+object, invalid archive or invalid spec fails `DOWNLOAD_SOURCE`. Without a worker, a buildspec
+requiring `runtime-versions` fails `INSTALL`. History retains the phase result
 and the project snapshot. Idempotent retries do not fetch the source again.
 
 ### Repeat the cross-service check
@@ -60,6 +59,70 @@ The test starts a new simulator, uses a temporary operator token and assigns
 a single endpoint to every CLI command. It uploads a synthetic 10 MiB ZIP,
 checks success, a failing command and revoked read permission, then removes
 the object and bucket and stops its simulator. The supplied emulator stays up.
+
+### Optional Node.js 24 worker
+
+Use this mode only with trusted synthetic inputs, a disposable local Docker
+engine and a private simulator instance. It executes build commands. The Go
+binary alone has no runtime dependency and never launches a host shell.
+On a Unix host, set `DOCKER_HOST` to the engine's local `unix:///...` socket.
+Preload the pinned Node 24.19.0 image specified by `tools/codebuild-node/launch.py`
+through your approved distribution process. The launcher never pulls images.
+Set `EMULATOR_DIR` as above. Run the integration test or launch a private instance.
+
+```sh
+make build
+python3 -B test/e2e/codebuild_service_routes.py "$EMULATOR_DIR" --node-worker
+
+python3 -B tools/codebuild-node/launch.py dist/tenkacloud-simulator \
+  --listen 127.0.0.1:4566 --state :memory: --token-file ./simulator-token \
+  --aws-emulator-dir "$EMULATOR_DIR" --aws-route '*=aws-emulator' \
+  --aws-route iam=tenka --aws-route codebuild=tenka
+```
+
+Use an unprivileged `LINUX_CONTAINER` project with `aws/codebuild/standard:7.0`,
+disabled logs and `NO_ARTIFACTS`. That name selects the local Node profile.
+Only Node and a POSIX shell from the pinned image are guaranteed. A supported
+[version 0.2 buildspec](https://docs.aws.amazon.com/codebuild/latest/userguide/build-spec-ref.html)
+has precisely these phases and fields.
+
+```yaml
+version: 0.2
+phases:
+  install:
+    runtime-versions:
+      nodejs: 24
+  build:
+    commands:
+      - cd "$CODEBUILD_SRC_DIR/dist"
+      - test -s bundle.js
+      - node bundle.js
+```
+
+The commands share one `/bin/sh -e` in the disposable guest. Up to 100 commands
+and 16 KiB of YAML are accepted. `PLAINTEXT` entries of `environmentVariablesOverride`
+take precedence over project variables. Use only test values. Supply up to
+128 variables per list and 64 KiB combined. `CODEBUILD_*`, `AWS_*`, `LD_*` and
+shell/runtime controls are reserved. The worker supplies build ID, ARN, number,
+source directory and region. No AWS credentials or SDK access are provided
+inside the job.
+
+The launcher passes an inherited Unix stream via `--codebuild-worker-fd`.
+Only a verified local operator can dispatch a job. Each request carries a
+random 16-byte ID, four-byte big-endian length and a bounded tar (80 MiB).
+The only response is that ID and a two-byte big-endian exit status. Each job
+runs as a non-root user with a read-only root, no network or host mounts,
+128 MiB of temporary storage, 256 MiB memory, one CPU and at most 32 processes.
+The worker discards guest output. It has one execution slot and a ten-second
+wall limit. A busy or unavailable worker, mismatched reply, deadline, or Docker
+status 125–127 fails the build. There is no fallback.
+
+`StartBuild` waits for the worker after committing admission. Other requests
+can read the running build. A stop wins over a late result. An already running
+container may continue until its bounded deadline. An interrupted build expires
+as failed after 20 seconds. Replaying a token never reruns the job within its
+five-minute validity window. No logs or artifacts are delivered. The test checks
+real Node exits 0 and 7, environment precedence, replay, worker timeout and denied source reads.
 
 ## Default NO_SOURCE build
 

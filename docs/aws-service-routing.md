@@ -20,6 +20,12 @@ dist/tenkacloud-simulator --listen 127.0.0.1:4566 --state :memory: \
   --aws-route iam=tenka --aws-route codebuild=tenka
 ```
 
+With this route table, [CodeBuild](aws-codebuild.md) runs in Tenka and reads
+the project ZIP from AWS Emulator S3 under the native project role. For an
+offline Node.js 24 test, start the same command through the [optional worker
+launcher](aws-codebuild.md#optional-nodejs-24-worker). Only the operator selects
+the worker. The client keeps the same endpoint and project API.
+
 In a second terminal at the same working directory, use a disposable subshell.
 The client signs with the simulator's local operator identity. Keep the token
 private and shell tracing off. Set one endpoint for all calls.

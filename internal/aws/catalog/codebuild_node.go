@@ -1,0 +1,217 @@
+package catalog
+
+import (
+	"archive/tar"
+	"archive/zip"
+	"bytes"
+	"context"
+	"database/sql"
+	"encoding/json"
+	"io"
+	"maps"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"go.yaml.in/yaml/v3"
+)
+
+// BuildRunner receives a bounded, validated in-memory archive. Only the
+// operator's isolated worker may interpret the script inside it.
+type BuildRunner func(context.Context, []byte) (int, error)
+
+const cbWorkerFailure = "Isolated CodeBuild worker unavailable or timed out"
+const MaxBuildJobBytes = 80 << 20
+
+type cbNodeJob struct {
+	source   []byte
+	commands []string
+	env      map[string]string
+}
+
+// Accept exactly the supported shape, independent of YAML mapping order.
+// cbSourceBuildspec has already checked the document count and size.
+func cbFields(n *yaml.Node, names ...string) map[string]*yaml.Node {
+	if n == nil {
+		return nil
+	}
+	keys, err := cbMapping(n, "buildspec")
+	if err != nil || len(keys) != len(names) {
+		return nil
+	}
+	fields := make(map[string]*yaml.Node, len(keys))
+	for i, key := range keys {
+		if !slices.Contains(names, key) {
+			return nil
+		}
+		fields[key] = n.Content[2*i+1]
+	}
+	return fields
+}
+
+func cbNodeCommands(text string) []string {
+	var doc yaml.Node
+	if yaml.Unmarshal([]byte(text), &doc) != nil || len(doc.Content) != 1 {
+		return nil
+	}
+	root := cbFields(doc.Content[0], "version", "phases")
+	phases := cbFields(root["phases"], "install", "build")
+	install := cbFields(phases["install"], "runtime-versions")
+	node := cbFields(install["runtime-versions"], "nodejs")["nodejs"]
+	commands := cbFields(phases["build"], "commands")["commands"]
+	scalar := func(n *yaml.Node, v string) bool {
+		return n != nil && n.Kind == yaml.ScalarNode && n.Anchor == "" && n.Value == v
+	}
+	if !scalar(root["version"], "0.2") || !scalar(node, "24") || commands == nil || commands.Kind != yaml.SequenceNode || commands.Anchor != "" || len(commands.Content) > cbMaxCommands {
+		return nil
+	}
+	var lines []string
+	for _, n := range commands.Content {
+		if n.Kind != yaml.ScalarNode || n.Tag != "!!str" || n.Anchor != "" || strings.TrimSpace(n.Value) == "" || strings.ContainsRune(n.Value, 0) {
+			return nil
+		}
+		lines = append(lines, n.Value)
+	}
+	return lines
+}
+
+var cbEnvName = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_]{0,127}$`)
+
+func cbNodeBuild(data []byte, spec string, snapshot, input map[string]any) (*cbNodeJob, error) {
+	environment, _ := snapshot["environment"].(map[string]any)
+	if environment["privilegedMode"] == true || environment["type"] != "LINUX_CONTAINER" || environment["image"] != "aws/codebuild/standard:7.0" {
+		return nil, cbInvalid("The isolated worker requires the unprivileged standard:7.0 Linux profile.")
+	}
+	commands := cbNodeCommands(spec)
+	if len(commands) == 0 {
+		return nil, cbInvalid("The worker supports only version 0.2, install.runtime-versions.nodejs 24 and build.commands.")
+	}
+	env := map[string]string{}
+	total := 0
+	for _, raw := range []any{environment["environmentVariables"], input["environmentVariablesOverride"]} {
+		if raw == nil {
+			continue
+		}
+		variables, ok := raw.([]any)
+		if !ok || len(variables) > 128 {
+			return nil, cbInvalid("Invalid worker environment variables.")
+		}
+		seen := map[string]bool{}
+		for _, item := range variables {
+			v, _ := item.(map[string]any)
+			name := dataText(v["name"])
+			value, ok := v["value"].(string)
+			total += len(name) + len(value)
+			if !ok || !cbEnvName.MatchString(name) || seen[name] || total > 65536 || cbControl(value, false) ||
+				(v["type"] != nil && v["type"] != "PLAINTEXT") || strings.HasPrefix(name, "CODEBUILD_") || strings.HasPrefix(name, "AWS_") ||
+				strings.HasPrefix(name, "LD_") || slices.Contains([]string{"PATH", "HOME", "TMPDIR", "SHELL", "ENV", "BASH_ENV", "NODE_OPTIONS", "IFS"}, name) {
+				return nil, cbInvalid("Invalid, reserved or unsupported worker environment variable.")
+			}
+			seen[name] = true
+			env[name] = value
+		}
+	}
+	return &cbNodeJob{source: data, commands: commands, env: env}, nil
+}
+
+func (job *cbNodeJob) archive(region, arn string, b *cbBuild) ([]byte, error) {
+	env := maps.Clone(job.env)
+	env["AWS_REGION"] = region
+	env["AWS_DEFAULT_REGION"] = region
+	env["AWS_EC2_METADATA_DISABLED"] = "true"
+	env["CODEBUILD_BUILD_ID"] = b.id
+	env["CODEBUILD_BUILD_ARN"] = arn
+	env["CODEBUILD_BUILD_NUMBER"] = strconv.FormatInt(b.number, 10)
+	env["CODEBUILD_SRC_DIR"] = "/job/src"
+	var script strings.Builder
+	script.WriteString("set -e\n")
+	for _, k := range slices.Sorted(maps.Keys(env)) {
+		script.WriteString("export " + k + "='" + strings.ReplaceAll(env[k], "'", "'\"'\"'") + "'\n")
+	}
+	script.WriteString(strings.Join(job.commands, "\n") + "\n")
+	// cbUnpack validated these exact immutable bytes including path conflicts,
+	// entry types, CRCs and expansion bounds. Copy only regular members.
+	source, err := zip.NewReader(bytes.NewReader(job.source), int64(len(job.source)))
+	if err != nil {
+		return nil, err
+	}
+	var buf bytes.Buffer
+	w := tar.NewWriter(&buf)
+	if err := w.WriteHeader(&tar.Header{Name: "build.sh", Size: int64(script.Len()), Mode: 0600}); err != nil {
+		return nil, err
+	}
+	if _, err := io.WriteString(w, script.String()); err != nil {
+		return nil, err
+	}
+	for _, f := range source.File {
+		if f.FileInfo().IsDir() {
+			continue
+		}
+		size := int64(f.UncompressedSize64)
+		if err := w.WriteHeader(&tar.Header{Name: "src/" + f.Name, Size: size, Mode: 0600}); err != nil {
+			return nil, err
+		}
+		r, err := f.Open()
+		if err != nil {
+			return nil, err
+		}
+		_, err = io.Copy(w, io.LimitReader(r, size+1))
+		closeErr := r.Close()
+		if err != nil {
+			return nil, err
+		}
+		if closeErr != nil {
+			return nil, closeErr
+		}
+		if buf.Len() > MaxBuildJobBytes {
+			return nil, cbInvalid("Worker archive too large.")
+		}
+	}
+	if err := w.Close(); err != nil {
+		return nil, err
+	}
+	if buf.Len() > MaxBuildJobBytes {
+		return nil, cbInvalid("Worker archive too large.")
+	}
+	return buf.Bytes(), nil
+}
+
+// The admission row initially expires as a failed build. A late result cannot
+// reverse a StopBuild, resurrect a timed-out build or replay a worker request.
+func (q *request) cbExecute(ctx context.Context, b *cbBuild, job *cbNodeJob) error {
+	failure := cbWorkerFailure
+	data, err := job.archive(q.region, q.cbBuildARN(b.id), b)
+	if err == nil && q.now().UnixMilli() < b.end {
+		status, err := q.e.cfg.BuildRunner(ctx, data)
+		if err == nil && status >= 0 && status <= 255 {
+			failure = ""
+			if status != 0 {
+				failure = "exit " + strconv.Itoa(status)
+			}
+		}
+	}
+	finish, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+	defer cancel()
+	writer := &request{ctx: finish, e: q.e}
+	return writer.cbWrite(func(tx *sql.Tx) error {
+		now := q.now().UnixMilli()
+		plan := b.plan
+		plan[2] = cbPhase{Seconds: max(0, (now-b.start)/1000), Failed: failure}
+		encoded, err := json.Marshal(plan)
+		if err != nil {
+			return err
+		}
+		end := cbNaturalEnd(b.start, plan, b.timeout)
+		_, err = tx.ExecContext(finish, "UPDATE aws_codebuild_builds SET plan=?, end_ms=? WHERE region=? AND id=? AND end_ms=? AND end_ms>? AND stop_ms IS NULL", string(encoded), end, q.region, b.id, b.end, now)
+		if err != nil {
+			return err
+		}
+		current, err := cbFind(tx, q.region, b.id, now)
+		if err == nil {
+			*b = *current
+		}
+		return err
+	})
+}

@@ -55233,15 +55233,17 @@
       "id": "AWSServiceRouting",
       "model": "formal/AWSServiceRouting.tla",
       "config": "formal/AWSServiceRouting.cfg",
-      "bounds": "One local request or build source read, two backends, independent verification, operator, trust and permission inputs, one terminal response.",
+      "bounds": "One local request or build source read, two backends, independent verification, operator, trust and permission inputs, one optional worker with six outcomes.",
       "properties": [
         "TypeOK",
         "Authenticated",
         "OperatorDelegation",
         "AuthorizedSource",
-        "SelectedOnce"
+        "SelectedOnce",
+        "WorkerAdmitted",
+        "OnlyWorkerSuccess"
       ],
-      "limits": "Abstract admission and single-destination safety only. Assumes the configured target, protocol, identity and IAM decisions. Excludes signature math, HTTP, TLS, ZIP processing, build commands, scheduling and client retries.",
+      "limits": "Abstract admission, single-destination and worker result safety. Assumes configured routes, identity, IAM decisions and classified worker outcomes. Excludes transport, signature math, container isolation, archive contents, command parsing, scheduling and client retries.",
       "source_scope": [
         "cmd/simulator/main.go",
         "cmd/simulator/main_test.go",
@@ -55257,7 +55259,14 @@
         "internal/aws/catalog/codebuild_source.go",
         "internal/aws/catalog/codebuild_source_test.go",
         "internal/aws/codebuild_source.go",
-        "test/e2e/codebuild_service_routes.py"
+        "test/e2e/codebuild_service_routes.py",
+        "internal/aws/codebuild_worker.go",
+        "internal/aws/codebuild_worker_test.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/codebuild_builds.go",
+        "internal/aws/catalog/codebuild_node.go",
+        "internal/aws/catalog/codebuild_node_test.go",
+        "tools/codebuild-node/launch.py"
       ],
       "mutants": [
         {
@@ -55314,6 +55323,28 @@
             }
           ],
           "expect_invariant": "SelectedOnce"
+        },
+        {
+          "id": "RunWithoutOperator",
+          "edits": [
+            {
+              "old": "ran' = (worker # \"off\" /\\ operatorKey)",
+              "new": "ran' = (worker # \"off\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "WorkerAdmitted"
+        },
+        {
+          "id": "AcceptForeignResult",
+          "edits": [
+            {
+              "old": "(ran' /\\ worker = \"zero\")",
+              "new": "(ran' /\\ worker \\in {\"zero\",\"foreign\"})",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OnlyWorkerSuccess"
         }
       ]
     }

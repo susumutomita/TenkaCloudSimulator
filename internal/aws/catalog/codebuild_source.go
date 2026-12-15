@@ -141,6 +141,16 @@ func (q *request) cbDownload(tx *sql.Tx, settings *cbSettings) error {
 	}
 	plan, err := cbSourceBuildspec(spec, files)
 	if errors.Is(err, errBuildRuntime) {
+		if q.e.cfg.BuildRunner != nil {
+			job, err := cbNodeBuild(data, spec, settings.snapshot, q.input)
+			if err != nil {
+				return err
+			}
+			settings.guest = job
+			// An interrupted worker must never be reported as a success.
+			settings.plan[2] = cbPhase{Seconds: 20, Failed: cbWorkerFailure}
+			return nil
+		}
 		settings.plan[0].Failed = errBuildRuntime.Error()
 		return nil
 	}

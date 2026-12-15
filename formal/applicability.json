@@ -4,16 +4,16 @@
   "changes": [
     {
       "path": "README.md",
-      "sha256": "0d24622fe703e8b8957a921b8ac80727b5a723bcff776e4e1e2edc05a622d974",
+      "sha256": "b8efdc93608106d17b2f7861dd4bdb64adc0c08287525dc56d7104ffaa1dcda9",
       "disposition": "documentation",
       "reason": "Describe opt-in service routing and the build source guide.",
       "models": []
     },
     {
       "path": "cmd/simulator/main.go",
-      "sha256": "309528569a4dc390b17f1edbcc97739b2c447810110bba1f9ada4c055933458b",
+      "sha256": "db358454d5d6cae2aae4b83aa001b00fbdf14f74121a5deb2af64640f1af2a4c",
       "disposition": "modeled",
-      "reason": "Bind one route table at authenticated standalone startup and reject incompatible modes.",
+      "reason": "Bind explicit service routes and require authenticated local startup for the inherited channel.",
       "models": [
         {
           "id": "AWSServiceRouting",
@@ -21,17 +21,19 @@
             "Authenticated",
             "OperatorDelegation",
             "AuthorizedSource",
-            "SelectedOnce"
+            "SelectedOnce",
+            "WorkerAdmitted",
+            "OnlyWorkerSuccess"
           ],
-          "limits": "Abstract admission and single-destination safety only. Assumes the configured target, protocol, identity and IAM decisions. Excludes signature math, HTTP, TLS, ZIP processing, build commands, scheduling and client retries."
+          "limits": "Abstract admission, single-destination and worker result safety. Assumes configured routes, identity, IAM decisions and classified worker outcomes. Excludes transport, signature math, container isolation, archive contents, command parsing, scheduling and client retries."
         }
       ]
     },
     {
       "path": "cmd/simulator/main_test.go",
-      "sha256": "446b62e65fb614d474e64653377de55dcf551189400733728e8a65a7369d9d70",
+      "sha256": "86662b898beda88ac0da0c018862958c4dd5e5e766bedfce7f0ff5d318efa093",
       "disposition": "modeled",
-      "reason": "Exercise rejected routes and incompatible startup options.",
+      "reason": "Refuse worker descriptors without eligible local routing or outside the accepted descriptor range.",
       "models": [
         {
           "id": "AWSServiceRouting",
@@ -39,38 +41,40 @@
             "Authenticated",
             "OperatorDelegation",
             "AuthorizedSource",
-            "SelectedOnce"
+            "SelectedOnce",
+            "WorkerAdmitted",
+            "OnlyWorkerSuccess"
           ],
-          "limits": "Abstract admission and single-destination safety only. Assumes the configured target, protocol, identity and IAM decisions. Excludes signature math, HTTP, TLS, ZIP processing, build commands, scheduling and client retries."
+          "limits": "Abstract admission, single-destination and worker result safety. Assumes configured routes, identity, IAM decisions and classified worker outcomes. Excludes transport, signature math, container isolation, archive contents, command parsing, scheduling and client retries."
         }
       ]
     },
     {
       "path": "docs/aws-codebuild.md",
-      "sha256": "acea60badafdd76959c96055423dcfbf4db4cbbaa2da9058a235f1f0e02b05b7",
+      "sha256": "ba4e61995da04a8b5f5212f5d3fcb08338d3944efe0fa9dbe5811d106c4bf790",
       "disposition": "documentation",
       "reason": "Record role checks, source bounds, runtime limits and the disposable integration test.",
       "models": []
     },
     {
       "path": "docs/aws-service-routing.md",
-      "sha256": "8524357a52cdacf8be26a18cef9ae4c978a803d556cf9672f462b77917521e08",
+      "sha256": "bfc9ccab2b480eed1a414dd748eebdee224160290f4e2141589cc793e3f0bb63",
       "disposition": "documentation",
       "reason": "Document signing services, configuration, independent stores and terminal backend errors.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "4b4cef00e115ef115d04948ab7431cf6ff0caf0935ad50305e134d94ea23cb56",
+      "sha256": "239539978e0977bf14406b8c07159d80631308af305fff128506b21f16b365d8",
       "disposition": "documentation",
       "reason": "Describe the new local operator boundary and optional S3 reader.",
       "models": []
     },
     {
       "path": "formal/AWSServiceRouting.cfg",
-      "sha256": "b04ce682de1f44d4c35267aa14a5068025e687ff5632798498bcaa6d6d5f6452",
+      "sha256": "7988e45aa68a66df30fa4ea285e82569a83eea06f8591ced956d7f497a3390bb",
       "disposition": "modeled",
-      "reason": "Select the routing invariants for one request and one terminal response.",
+      "reason": "Select the routing and worker invariants for bounded checking.",
       "models": [
         {
           "id": "AWSServiceRouting",
@@ -78,17 +82,19 @@
             "Authenticated",
             "OperatorDelegation",
             "AuthorizedSource",
-            "SelectedOnce"
+            "SelectedOnce",
+            "WorkerAdmitted",
+            "OnlyWorkerSuccess"
           ],
-          "limits": "Abstract admission and single-destination safety only. Assumes the configured target, protocol, identity and IAM decisions. Excludes signature math, HTTP, TLS, ZIP processing, build commands, scheduling and client retries."
+          "limits": "Abstract admission, single-destination and worker result safety. Assumes configured routes, identity, IAM decisions and classified worker outcomes. Excludes transport, signature math, container isolation, archive contents, command parsing, scheduling and client retries."
         }
       ]
     },
     {
       "path": "formal/AWSServiceRouting.tla",
-      "sha256": "45a217102dbc6beeace58c7618216acb896428c454e05008a6c4ae4a93b19095",
+      "sha256": "44c02dcc1c5cdd382b212ac96c53ce821088af5354776c66a45e2b70d27131d0",
       "disposition": "modeled",
-      "reason": "Describe verified dispatch, operator delegation, authorized reads and failure without redispatch.",
+      "reason": "Model single dispatch, operator-only job admission and matched worker completion.",
       "models": [
         {
           "id": "AWSServiceRouting",
@@ -96,24 +102,26 @@
             "Authenticated",
             "OperatorDelegation",
             "AuthorizedSource",
-            "SelectedOnce"
+            "SelectedOnce",
+            "WorkerAdmitted",
+            "OnlyWorkerSuccess"
           ],
-          "limits": "Abstract admission and single-destination safety only. Assumes the configured target, protocol, identity and IAM decisions. Excludes signature math, HTTP, TLS, ZIP processing, build commands, scheduling and client retries."
+          "limits": "Abstract admission, single-destination and worker result safety. Assumes configured routes, identity, IAM decisions and classified worker outcomes. Excludes transport, signature math, container isolation, archive contents, command parsing, scheduling and client retries."
         }
       ]
     },
     {
       "path": "formal/models.json",
-      "sha256": "86dc68ef836cc9397fa08e28cee4498aeaeae57dbd461ca8379366c6fbcc0904",
+      "sha256": "4536b4885bd631785e68410efa3ca3eea41009d5c32e1e4a0fc3712e2995dd9c",
       "disposition": "formal-infrastructure",
       "reason": "Register the finite service routing model, inputs and counterexample controls.",
       "models": []
     },
     {
       "path": "internal/aws/catalog/codebuild_builds.go",
-      "sha256": "d625e99fb3fa31dacbd3eb8806df1af177c511c7f78e6371ae312f27d5b3c38b",
+      "sha256": "d72ac3fc87b1a4eb1a92252969dcba3a820fe021ec6d469de864d736cdb1f58b",
       "disposition": "modeled",
-      "reason": "Persist the source outcome with the first build. Return the same build on idempotent replay.",
+      "reason": "Commit admission before guest work and replay a stored build without dispatching again.",
       "models": [
         {
           "id": "CodeBuildBuildLifecycle",
@@ -123,6 +131,18 @@
             "NumbersNeverReused"
           ],
           "limits": "The clock and terminal-state abstraction excludes archive validation, runtime support, downloads and concrete database transactions."
+        },
+        {
+          "id": "AWSServiceRouting",
+          "properties": [
+            "Authenticated",
+            "OperatorDelegation",
+            "AuthorizedSource",
+            "SelectedOnce",
+            "WorkerAdmitted",
+            "OnlyWorkerSuccess"
+          ],
+          "limits": "Abstract admission, single-destination and worker result safety. Assumes configured routes, identity, IAM decisions and classified worker outcomes. Excludes transport, signature math, container isolation, archive contents, command parsing, scheduling and client retries."
         }
       ]
     },
@@ -144,10 +164,10 @@
       ]
     },
     {
-      "path": "internal/aws/catalog/codebuild_source.go",
-      "sha256": "64b0364439be48e4459c378d36f7b07526294b0171d4338f6e1c187be9936d4c",
+      "path": "internal/aws/catalog/codebuild_node.go",
+      "sha256": "116b0489c78564af26d66514a3a9f6f25fdcb38efd219ce95bb86b28bcd71af8",
       "disposition": "modeled",
-      "reason": "Read one authorized source after admission and before committing the result.",
+      "reason": "Prepare the admitted job and persist only the on-time matching result, preserving a concurrent stop.",
       "models": [
         {
           "id": "AWSServiceRouting",
@@ -155,9 +175,51 @@
             "Authenticated",
             "OperatorDelegation",
             "AuthorizedSource",
-            "SelectedOnce"
+            "SelectedOnce",
+            "WorkerAdmitted",
+            "OnlyWorkerSuccess"
           ],
-          "limits": "Abstract admission and single-destination safety only. Assumes the configured target, protocol, identity and IAM decisions. Excludes signature math, HTTP, TLS, ZIP processing, build commands, scheduling and client retries."
+          "limits": "Abstract admission, single-destination and worker result safety. Assumes configured routes, identity, IAM decisions and classified worker outcomes. Excludes transport, signature math, container isolation, archive contents, command parsing, scheduling and client retries."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/codebuild_node_test.go",
+      "sha256": "ded66b27ef619c771c1478b8309877c503456c06d3d8671c22f00972ed43bb6c",
+      "disposition": "modeled",
+      "reason": "Check that admission is single use, terminal stops win and a failed worker cannot succeed.",
+      "models": [
+        {
+          "id": "AWSServiceRouting",
+          "properties": [
+            "Authenticated",
+            "OperatorDelegation",
+            "AuthorizedSource",
+            "SelectedOnce",
+            "WorkerAdmitted",
+            "OnlyWorkerSuccess"
+          ],
+          "limits": "Abstract admission, single-destination and worker result safety. Assumes configured routes, identity, IAM decisions and classified worker outcomes. Excludes transport, signature math, container isolation, archive contents, command parsing, scheduling and client retries."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/codebuild_source.go",
+      "sha256": "74007470cac92474c7a1f193b27ca804a9e72852bd67354cd1a4792838bb1c17",
+      "disposition": "modeled",
+      "reason": "Check the object before considering the optional worker and default interrupted jobs to failure.",
+      "models": [
+        {
+          "id": "AWSServiceRouting",
+          "properties": [
+            "Authenticated",
+            "OperatorDelegation",
+            "AuthorizedSource",
+            "SelectedOnce",
+            "WorkerAdmitted",
+            "OnlyWorkerSuccess"
+          ],
+          "limits": "Abstract admission, single-destination and worker result safety. Assumes configured routes, identity, IAM decisions and classified worker outcomes. Excludes transport, signature math, container isolation, archive contents, command parsing, scheduling and client retries."
         }
       ]
     },
@@ -181,9 +243,9 @@
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "5118134d4548c2053f19b1627842e914772f8a39bed18dd11213aff3316f8ab2",
+      "sha256": "09b08d34dcca107c6fd173b38d1b2aeb940f923e50c32bdef4e8d2bcaa51f7e6",
       "disposition": "modeled",
-      "reason": "Supply the optional source reader at engine construction for build admission.",
+      "reason": "Inject the optional source reader and job worker at engine construction.",
       "models": [
         {
           "id": "CodeBuildBuildLifecycle",
@@ -193,6 +255,18 @@
             "NumbersNeverReused"
           ],
           "limits": "The clock and terminal-state abstraction excludes archive validation, runtime support, downloads and concrete database transactions."
+        },
+        {
+          "id": "AWSServiceRouting",
+          "properties": [
+            "Authenticated",
+            "OperatorDelegation",
+            "AuthorizedSource",
+            "SelectedOnce",
+            "WorkerAdmitted",
+            "OnlyWorkerSuccess"
+          ],
+          "limits": "Abstract admission, single-destination and worker result safety. Assumes configured routes, identity, IAM decisions and classified worker outcomes. Excludes transport, signature math, container isolation, archive contents, command parsing, scheduling and client retries."
         }
       ]
     },
@@ -211,6 +285,46 @@
             "SelectedOnce"
           ],
           "limits": "Abstract admission and single-destination safety only. Assumes the configured target, protocol, identity and IAM decisions. Excludes signature math, HTTP, TLS, ZIP processing, build commands, scheduling and client retries."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/codebuild_worker.go",
+      "sha256": "2c3586168e331f6f6f756a56d8f2c3e1c640c40010ff4a870a0d7d8dac1197f2",
+      "disposition": "modeled",
+      "reason": "Gate dispatch on the verified operator and bind replies to the active request.",
+      "models": [
+        {
+          "id": "AWSServiceRouting",
+          "properties": [
+            "Authenticated",
+            "OperatorDelegation",
+            "AuthorizedSource",
+            "SelectedOnce",
+            "WorkerAdmitted",
+            "OnlyWorkerSuccess"
+          ],
+          "limits": "Abstract admission, single-destination and worker result safety. Assumes configured routes, identity, IAM decisions and classified worker outcomes. Excludes transport, signature math, container isolation, archive contents, command parsing, scheduling and client retries."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/codebuild_worker_test.go",
+      "sha256": "abf87e16e979808c008023493e108484f333beb63d9743933aa6a38e309da03d",
+      "disposition": "modeled",
+      "reason": "Refuse missing identities and mismatched replies and check exit status propagation.",
+      "models": [
+        {
+          "id": "AWSServiceRouting",
+          "properties": [
+            "Authenticated",
+            "OperatorDelegation",
+            "AuthorizedSource",
+            "SelectedOnce",
+            "WorkerAdmitted",
+            "OnlyWorkerSuccess"
+          ],
+          "limits": "Abstract admission, single-destination and worker result safety. Assumes configured routes, identity, IAM decisions and classified worker outcomes. Excludes transport, signature math, container isolation, archive contents, command parsing, scheduling and client retries."
         }
       ]
     },
@@ -370,9 +484,9 @@
     },
     {
       "path": "internal/server/sakura_provider.go",
-      "sha256": "59748a8cab38a91b5bf2acda8c4fdfe3f1bbd0aa754a608240a9ced7f3081d7d",
+      "sha256": "636f15b8b9ed560453de4bf63d0b0bba3a43d809c2c188480a202c22c4ba7477",
       "disposition": "modeled",
-      "reason": "Carry the trusted routing input in the shared provider configuration.",
+      "reason": "Carry the operator-selected route table and optional inherited channel at startup.",
       "models": [
         {
           "id": "AWSServiceRouting",
@@ -380,17 +494,19 @@
             "Authenticated",
             "OperatorDelegation",
             "AuthorizedSource",
-            "SelectedOnce"
+            "SelectedOnce",
+            "WorkerAdmitted",
+            "OnlyWorkerSuccess"
           ],
-          "limits": "Abstract admission and single-destination safety only. Assumes the configured target, protocol, identity and IAM decisions. Excludes signature math, HTTP, TLS, ZIP processing, build commands, scheduling and client retries."
+          "limits": "Abstract admission, single-destination and worker result safety. Assumes configured routes, identity, IAM decisions and classified worker outcomes. Excludes transport, signature math, container isolation, archive contents, command parsing, scheduling and client retries."
         }
       ]
     },
     {
       "path": "internal/server/server.go",
-      "sha256": "6b92ce59d06890b8a5923359548cb14186786a923d5dc2d7ed4798b3b4962d07",
+      "sha256": "901b5cec9f6701154ea59e9fe8fc77148a76f6c84e4c4d3e2e28f312429ba3c1",
       "disposition": "modeled",
-      "reason": "Connect the selected source reader to the catalog.",
+      "reason": "Pass the configured source reader and isolated job runner to the catalog.",
       "models": [
         {
           "id": "AWSServiceRouting",
@@ -398,15 +514,17 @@
             "Authenticated",
             "OperatorDelegation",
             "AuthorizedSource",
-            "SelectedOnce"
+            "SelectedOnce",
+            "WorkerAdmitted",
+            "OnlyWorkerSuccess"
           ],
-          "limits": "Abstract admission and single-destination safety only. Assumes the configured target, protocol, identity and IAM decisions. Excludes signature math, HTTP, TLS, ZIP processing, build commands, scheduling and client retries."
+          "limits": "Abstract admission, single-destination and worker result safety. Assumes configured routes, identity, IAM decisions and classified worker outcomes. Excludes transport, signature math, container isolation, archive contents, command parsing, scheduling and client retries."
         }
       ]
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "53d9a2a96586a206553428cf30851c098a1734ce80267f3d1dcd9d0f0e7af764",
+      "sha256": "6cd708c972e9f7afec9f732cc5ae9bf54f123a4ba5f2e01446e594ad03f1ee71",
       "disposition": "formal-infrastructure",
       "reason": "Register required invariants, sensitivity checks and the exact routing source set.",
       "models": []
@@ -420,9 +538,9 @@
     },
     {
       "path": "test/e2e/codebuild_service_routes.py",
-      "sha256": "f5af33996ec1c958b327a08448d7d3c53bedc466e9880ccc06e64f59fd971e64",
+      "sha256": "407a5b68e78da93cca34ed200b75e228133ef7d78ef085385cbc2381cb09f168",
       "disposition": "modeled",
-      "reason": "Exercise authorized cross-service reads and denial after IAM permission removal.",
+      "reason": "Exercise routed S3, IAM denial, replay, Node success, nonzero exit and worker timeout.",
       "models": [
         {
           "id": "AWSServiceRouting",
@@ -430,9 +548,31 @@
             "Authenticated",
             "OperatorDelegation",
             "AuthorizedSource",
-            "SelectedOnce"
+            "SelectedOnce",
+            "WorkerAdmitted",
+            "OnlyWorkerSuccess"
           ],
-          "limits": "Abstract admission and single-destination safety only. Assumes the configured target, protocol, identity and IAM decisions. Excludes signature math, HTTP, TLS, ZIP processing, build commands, scheduling and client retries."
+          "limits": "Abstract admission, single-destination and worker result safety. Assumes configured routes, identity, IAM decisions and classified worker outcomes. Excludes transport, signature math, container isolation, archive contents, command parsing, scheduling and client retries."
+        }
+      ]
+    },
+    {
+      "path": "tools/codebuild-node/launch.py",
+      "sha256": "fef5082819537836db837854484bb48e954376f892d0d823ad01b9519e7bbe07",
+      "disposition": "modeled",
+      "reason": "Run a bounded offline job and return a correlated exit status on an inherited channel.",
+      "models": [
+        {
+          "id": "AWSServiceRouting",
+          "properties": [
+            "Authenticated",
+            "OperatorDelegation",
+            "AuthorizedSource",
+            "SelectedOnce",
+            "WorkerAdmitted",
+            "OnlyWorkerSuccess"
+          ],
+          "limits": "Abstract admission, single-destination and worker result safety. Assumes configured routes, identity, IAM decisions and classified worker outcomes. Excludes transport, signature math, container isolation, archive contents, command parsing, scheduling and client retries."
         }
       ]
     }

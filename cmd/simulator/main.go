@@ -54,6 +54,7 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	var routeFlags []string
 	flags.Func("aws-route", "Route signed AWS SDK requests (service=tenka or service=aws-emulator, repeatable)", func(v string) error { routeFlags = append(routeFlags, v); return nil })
 	emulatorDir := flags.String("aws-emulator-dir", "", "AWS Emulator private local port directory for explicitly delegated services")
+	workerFD := flags.Int("codebuild-worker-fd", 0, "Inherited local stream socket for an isolated Node.js 24 worker (requires codebuild=tenka and native IAM)")
 	clockFD := flags.Int("battle-clock-proof-fd", 0, "Managed Linux launcher private clock pipe (only 3)")
 	battleRuntime := flags.String("battle-runtime-config", "", "Explicit private pinned Battle runtime configuration for Linux or macOS on amd64/arm64 (does not qualify Host clocks)")
 	var orgMembers []string
@@ -164,6 +165,22 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	options := server.ProviderConfig{AWSRoutes: routes, OrganizationsMembers: orgMembers, CostExplorerMicrosPerByteDay: *billingRate, SavingsPlans: savingsPlans, FirehoseS3Delivery: *firehoseDelivery, CloudStorage: cloudConfig, SakuraDisks: sakuraScope, SakuraServerConsole: sakuraOptions.serverConsole,
 		BedrockRuntime: bedrockRuntime, RDSPrivatePostgresTopology: *rdsTopology,
 		CognitoLocalFederationConfig: *cognitoConfig}
+	if *workerFD != 0 {
+		if *workerFD < 3 || *workerFD > 1023 || *remote || *unsafe || *battleRuntime != "" || *clockFD != 0 || routes.CodeBuildSource() == nil {
+			return errors.New("isolated worker requires authenticated local CodeBuild and IAM routes")
+		}
+		file := os.NewFile(uintptr(*workerFD), "codebuild-worker")
+		if file == nil {
+			return errors.New("unavailable CodeBuild worker descriptor")
+		}
+		worker, e := aws.NewBuildWorker(file)
+		_ = file.Close()
+		if e != nil {
+			return e
+		}
+		defer worker.Close()
+		options.BuildWorker = worker
+	}
 	options, err = configureOwnedPostgres(options, *rdsOwned, *statePath, ip, *unsafe, *remote)
 	if err != nil {
 		return err

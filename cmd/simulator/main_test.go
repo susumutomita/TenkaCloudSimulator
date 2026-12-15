@@ -102,7 +102,12 @@ func testLocalLifecycle(t *testing.T, firehoseEnabled bool) {
 	}
 }
 func TestInvalidConfigurationDoesNotStartAListener(t *testing.T) {
-	for _, args := range [][]string{{"--aws-route", "s3=tenka", "--unsafe-no-auth"}, {"--allow-remote", "--aws-route", "s3=tenka"}, {"--aws-route", "s3=unknown"}, {"--aws-route", "s3=aws-emulator"}, {"--unknown-option"}, {"unexpected"}, {"--listen", "invalid"}, {"--listen", "0.0.0.0:0"}, {"--listen", "localhost:0"}} {
+	for _, args := range [][]string{
+		{"--codebuild-worker-fd", "3"},
+		{"--aws-route", "codebuild=tenka", "--codebuild-worker-fd", "2"},
+		{"--aws-route", "codebuild=tenka", "--codebuild-worker-fd", "1024"},
+		{"--aws-route", "codebuild=tenka", "--codebuild-worker-fd", "3", "--unsafe-no-auth"},
+		{"--aws-route", "s3=tenka", "--unsafe-no-auth"}, {"--allow-remote", "--aws-route", "s3=tenka"}, {"--aws-route", "s3=unknown"}, {"--aws-route", "s3=aws-emulator"}, {"--unknown-option"}, {"unexpected"}, {"--listen", "invalid"}, {"--listen", "0.0.0.0:0"}, {"--listen", "localhost:0"}} {
 		if err := run(context.Background(), args, io.Discard); err == nil {
 			t.Fatalf("invalid arguments succeeded: %v", args)
 		}

@@ -9876,6 +9876,8 @@ BASE_INVARIANTS['AWSServiceRouting'] = {
     'OperatorDelegation',
     'AuthorizedSource',
     'SelectedOnce',
+    'WorkerAdmitted',
+    'OnlyWorkerSuccess',
 }
 REQUIRED_MUTANTS['AWSServiceRouting'] = {
     'SkipVerification',
@@ -9883,6 +9885,8 @@ REQUIRED_MUTANTS['AWSServiceRouting'] = {
     'OmitTrust',
     'OmitPermission',
     'RetryLocally',
+    'RunWithoutOperator',
+    'AcceptForeignResult',
 }
 REQUIRED_SOURCE_SCOPES['AWSServiceRouting'] = {
     'cmd/simulator/main.go',
@@ -9900,4 +9904,11 @@ REQUIRED_SOURCE_SCOPES['AWSServiceRouting'] = {
     'internal/aws/catalog/codebuild_source_test.go',
     'internal/aws/codebuild_source.go',
     'test/e2e/codebuild_service_routes.py',
+    'internal/aws/codebuild_worker.go',
+    'internal/aws/codebuild_worker_test.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/codebuild_builds.go',
+    'internal/aws/catalog/codebuild_node.go',
+    'internal/aws/catalog/codebuild_node_test.go',
+    'tools/codebuild-node/launch.py',
 }

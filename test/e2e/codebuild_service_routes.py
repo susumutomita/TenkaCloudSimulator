@@ -12,24 +12,56 @@ from pathlib import Path
 import re
 import secrets
 import subprocess
+import sys
 import tempfile
 import zipfile
 
 
-def run(emulator_dir: Path):
+NODE_SPEC = """version: 0.2
+phases:
+  install:
+    runtime-versions:
+      nodejs: 24
+  build:
+    commands:
+      - cd "$CODEBUILD_SRC_DIR/dist"
+      - test -s bundle.js || exit 3
+      - export INPUT_PATH="$CODEBUILD_SRC_DIR/dist/file"
+      - node bundle.js
+"""
+NODE_SCRIPT = """
+const fs = require('node:fs'), os = require('node:os');
+const e = process.env;
+if (!process.versions.node.startsWith('24.') || process.getuid() !== 1000 ||
+    fs.statSync(e.INPUT_PATH).size !== 10 * 1024 * 1024 ||
+    Object.keys(os.networkInterfaces()).some(name => name !== 'lo') ||
+    e.AWS_SECRET_ACCESS_KEY || e.AWS_ACCESS_KEY_ID || e.AWS_SESSION_TOKEN ||
+    e.DOCKER_HOST || e.HOME !== '/job' || !e.CODEBUILD_BUILD_ARN ||
+    e.LABEL !== "it's $HOME" || e.AWS_REGION !== 'us-east-1') process.exit(31);
+fs.writeFileSync('result', e.CODEBUILD_BUILD_ID);
+process.exit(Number(e.EXIT_CODE));
+"""
+
+
+def run(emulator_dir: Path, node_worker: bool):
     with tempfile.TemporaryDirectory() as tmp, contextlib.ExitStack() as cleanup:
         token = secrets.token_hex(32)
         token_path = Path(tmp, "local-operator")
         token_path.touch(mode=0o600)
         token_path.write_text(token)
         env = {"PATH": os.environ["PATH"], "HOME": tmp}
+        launcher = []
+        server_env = env.copy()
+        if node_worker:
+            launcher = [sys.executable, "tools/codebuild-node/launch.py"]
+            server_env["DOCKER_HOST"] = os.environ["DOCKER_HOST"]
         simulator = subprocess.Popen(
-            ["dist/tenkacloud-simulator", "--listen", "127.0.0.1:0",
+            [*launcher, "dist/tenkacloud-simulator", "--listen", "127.0.0.1:0",
              "--state", ":memory:", "--token-file", str(token_path),
              "--aws-emulator-dir", str(emulator_dir),
              "--aws-route", "*=aws-emulator", "--aws-route", "codebuild=tenka",
              "--aws-route", "iam=tenka"],
-            env=env, text=True, stdout=subprocess.PIPE,
+            env=server_env, text=True, stdout=subprocess.PIPE,
         )
         cleanup.enter_context(simulator)
         cleanup.callback(simulator.terminate)
@@ -56,6 +88,8 @@ def run(emulator_dir: Path):
         key = "input.zip"
         archive = Path(tmp, key)
         with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_STORED) as z:
+            if node_worker:
+                z.writestr("dist/bundle.js", NODE_SCRIPT)
             z.writestr("dist/file", bytes(10 << 20))
             z.writestr("buildspec.yml", "version: 0.2\nphases:\n  build:\n    commands:\n      - test -s dist/file\n")
         assert archive.stat().st_size > 10 << 20
@@ -76,7 +110,8 @@ def run(emulator_dir: Path):
         aws("codebuild", "create-project", name="zip-project", service_role=role["Arn"],
             artifacts={"type": "NO_ARTIFACTS"}, source={"type": "S3", "location": f"{bucket}/{key}"},
             environment={"type": "LINUX_CONTAINER", "computeType": "BUILD_GENERAL1_SMALL",
-                         "image": "aws/codebuild/standard:7.0"},
+                         "image": "aws/codebuild/standard:7.0",
+                         "environmentVariables": [{"name": "EXIT_CODE", "value": "31"}]},
             logs_config={"cloudWatchLogs": {"status": "DISABLED"}})
 
         def build(**args):
@@ -89,14 +124,39 @@ def run(emulator_dir: Path):
         assert success["DOWNLOAD_SOURCE"] == success["BUILD"] == "SUCCEEDED"
         failed = build(buildspec_override="version: 0.2\nphases:\n  build:\n    commands:\n      - exit 7\n")
         assert failed["DOWNLOAD_SOURCE"] == "SUCCEEDED" and failed["BUILD"] == "FAILED"
+        if node_worker:
+            for code in (0, 7):
+                args = dict(project_name="zip-project", buildspec_override=NODE_SPEC,
+                            environment_variables_override=[
+                                {"name": "EXIT_CODE", "value": str(code)},
+                                {"name": "LABEL", "value": "it's $HOME", "type": "PLAINTEXT"}],
+                            idempotency_token=secrets.token_hex(16))
+                started = aws("codebuild", "start-build", **args)["build"]
+                assert aws("codebuild", "start-build", **args)["build"]["id"] == started["id"]
+                result = aws("codebuild", "batch-get-builds", ids=[started["id"]])["builds"][0]
+                phases = {p["phaseType"]: p for p in result["phases"]}
+                assert phases["DOWNLOAD_SOURCE"]["phaseStatus"] == "SUCCEEDED"
+                status = "FAILED" if code else "SUCCEEDED"
+                assert result["buildStatus"] == phases["BUILD"]["phaseStatus"] == status, phases["BUILD"]
+                if code:
+                    assert "exit status 7" in phases["BUILD"]["contexts"][0]["message"]
+            timed = aws("codebuild", "start-build", project_name="zip-project",
+                        buildspec_override=NODE_SPEC.replace("node bundle.js", "sleep 30"))["build"]
+            history = aws("codebuild", "batch-get-builds", ids=[timed["id"]])["builds"][0]
+            phase = next(p for p in history["phases"] if p["phaseType"] == "BUILD")
+            assert history["buildStatus"] == phase["phaseStatus"] == "FAILED"
+            assert phase["contexts"][0]["statusCode"] == "CLIENT_ERROR"
+            print("Isolated Node 24, 10 MiB input, exits 0 and 7, replay and timeout: passed")
         aws("iam", "delete-role-policy", role_name=role["RoleName"], policy_name="read")
-        denied = build()
+        denied = build(buildspec_override=NODE_SPEC) if node_worker else build()
         assert denied["DOWNLOAD_SOURCE"] == "FAILED" and "BUILD" not in denied
-        assert len(aws("codebuild", "list-builds-for-project", project_name="zip-project")["ids"]) == 3
+        assert len(aws("codebuild", "list-builds-for-project", project_name="zip-project")["ids"]) == (6 if node_worker else 3)
     print("One endpoint, S3 in AWS Emulator, native IAM and CodeBuild: passed")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("emulator_dir", type=Path)
-    run(parser.parse_args().emulator_dir)
+    parser.add_argument("--node-worker", action="store_true")
+    args = parser.parse_args()
+    run(args.emulator_dir, args.node_worker)
