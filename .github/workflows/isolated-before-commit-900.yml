@@ -1,0 +1,29 @@
+name: Isolated pre-commit acceptance for PR 900
+on:
+  push:
+    branches: ['verify/900-before-commit']
+permissions:
+  contents: read
+jobs:
+  before-commit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: '1b6fcc0567cd8126802ac39f7b87017b93f1eca9'
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version: '1.26.12'
+          cache: false
+      - name: Run the unchanged pre-commit target from the exact PR commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = '1b6fcc0567cd8126802ac39f7b87017b93f1eca9'
+          test "$(git rev-parse HEAD^{tree})" = 'bca7a4710607a5044f23a14a9774c75f592389bf'
+          test -z "$(git status --porcelain)"
+          go mod download
+          make before-commit
