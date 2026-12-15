@@ -1,0 +1,28 @@
+name: Isolated full module gate for PR 906
+on:
+  push:
+    branches: ['verify/906-full-module']
+permissions:
+  contents: read
+jobs:
+  before-commit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 105
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: 'fbe9a9215d2a8d5c050b3bbd738109fa6f50e72c'
+          persist-credentials: false
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version: '1.26.12'
+          cache: false
+      - name: Run the standard full gate on the exact evidence tree
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 'fbe9a9215d2a8d5c050b3bbd738109fa6f50e72c'
+          test "$(git rev-parse HEAD^{tree})" = 'c5cab3dfd93870c8aaec4dc9f547a59d148f7c2d'
+          test -z "$(git status --porcelain)"
+          go mod download
+          make before-commit
