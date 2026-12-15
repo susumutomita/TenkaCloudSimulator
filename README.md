@@ -192,7 +192,7 @@ console, CloudFormation adapter or Challenge integration.
   [IPv4 subnet lifecycle and saved subnet tag API](docs/ec2-native-subnet.md),
   [security groups: CloudFormation readback and detached TCP/IPv4 rules](docs/ec2-read-discovery.md#security-group-readback),
   [tags on EC2-managed security groups in SDK and Console](docs/ec2-read-discovery.md#native-security-group-tag-editing),
-  [detached network ACL workflow and bounded IPv4 rule API](docs/ec2-detached-network-acls.md),
+  [network ACL rules and saved native IPv4 subnet associations](docs/ec2-detached-network-acls.md),
   [VPC creation and the limited VPC-and-subnet option in the Console](docs/ec2-read-discovery.md#console-vpc-and-one-subnet),
   [regional VPC console pages and saved-resource links](docs/ec2-vpc-console.md),
   [VPC deletion with a review of its components in the Console](docs/ec2-vpc-console.md#delete-a-vpc-with-its-components),

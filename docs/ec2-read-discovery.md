@@ -260,15 +260,16 @@ same name, description and rules. While a tag change is in progress, the
 group's other controls are unavailable. CloudFormation-owned groups, and the
 **Resource details → Security groups** pane, show tags without an editor.
 
-### Detached network ACL discovery and metadata
+### Native network ACL discovery and metadata
 
-`CreateNetworkAcl`, `DescribeNetworkAcls` and `DeleteNetworkAcl` support the
-[explicit detached configuration contract](ec2-detached-network-acls.md) in an
-EC2-managed VPC. Group/ACL mutations and reads are refused in a single-instance
-handoff. The dedicated Network ACLs page and the native EC2 API share the
-same saved IPv4 rule configuration for detached custom ACLs. ACLs do not
-create a default ACL, bind a subnet, or filter traffic. See the
-[rule workflow and exact API limits](ec2-detached-network-acls.md#rule-profile-and-readback).
+The [ACL configuration contract](ec2-detached-network-acls.md) covers custom
+ACLs, rule configuration while detached, and stored defaults and subnet
+associations in newly created native VPCs. Neither a CloudFormation resource
+nor a legacy VPC is upgraded implicitly. An ordinary signed session can
+change an eligible subnet's saved association to another ACL in the same VPC;
+the provider verifies the selected association, both resource permissions and
+the saved readback. Single-instance handoffs cannot use these APIs. These
+saved settings do not filter traffic.
 
 To verify all three child kinds in one owned VPC, run
 `SIMULATOR_BINARY=/absolute/path/to/simulator python3 test/console/ec2_native_network_sdk.py`

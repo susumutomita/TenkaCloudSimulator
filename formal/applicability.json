@@ -1,69 +1,580 @@
 {
   "version": 1,
-  "base_sha": "229e17e62544998338c1296f6f01af504ac204b3",
+  "base_sha": "c4e64f4d51813b1ccaf3f447965aa2be4d98afd1",
   "changes": [
     {
-      "path": "README.md",
-      "sha256": "6c63111c44a8bdef5c5dcbd1bdefa36bc65c5575fe97375b8cc2f3313a8c78b5",
+      "path": "README.ja.md",
+      "sha256": "8d696ced45f19b0dcb17b640e9a5b6b56d55fafa6b0c092e1c09132029a7171e",
       "disposition": "documentation",
-      "reason": "Describes provisioning the dormant client through the signed management API and selecting its scopes at creation.",
+      "reason": "Document the bounded native IPv4 association, enrolled/legacy boundaries and downgrade requirements; do not claim packet filtering.",
       "models": []
     },
     {
-      "path": "cmd/simulator/local_saml_setup.go",
-      "sha256": "c7fdd7435950b98660f6ae4ca95a036ebf6843de633bc1b6250cbc9adb129345",
-      "disposition": "modeled",
-      "reason": "The managed launcher publishes the verified dormant client and its metadata. Only external signed provider registration followed by same-client attachment enables the hosted flow.",
-      "models": [
-        {
-          "id": "LocalSAMLManagedSetup",
-          "properties": [
-            "ExplicitManagedOnly",
-            "ReadyFromVerifiedSetup",
-            "PrivateDescriptor",
-            "SeparateManagementAuthority",
-            "NativeActionFrame",
-            "OriginalClientRequiresAttachment",
-            "HostedRequiresAttached",
-            "CleanupOnlyOwnedRun"
-          ],
-          "limits": "The model abstracts signed requests, readiness and attachment. Native tests cover exact scope order, descriptor fields, API projections, redirects and file cleanup."
-        }
-      ]
-    },
-    {
-      "path": "cmd/simulator/local_saml_setup_native_test.go",
-      "sha256": "4ea0a5ed919afc9edc7e55fd45e2aea7ccf17fa9e9a97da45594a4b7b44d2274",
-      "disposition": "test-support",
-      "reason": "Checks external registration and exact readback, refusal before attachment, signed redirects and cleanup with default and explicit scopes.",
-      "models": []
-    },
-    {
-      "path": "cmd/simulator/local_saml_setup_test.go",
-      "sha256": "69101d2741660e9097c5b6bc1ecdc097cfa9dbc6b6a02744f82baee7cd772d68",
-      "disposition": "test-support",
-      "reason": "Exercises client scope bounds with optional pre-token integration and rejects the removed registration option.",
+      "path": "README.md",
+      "sha256": "613c1891fcd6b4a753173f6cac37496b679d8982ecee113e796c6cecbdb19c36",
+      "disposition": "documentation",
+      "reason": "Document the bounded native IPv4 association, enrolled/legacy boundaries and downgrade requirements; do not claim packet filtering.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "0ef8cccce3212d01ea35f2325aa8474df4bc7a798e21172a2e736555d8bc94ef",
+      "sha256": "fce74db522ebb89379a1d795273684e146a03c1efe5cfad860385c170b2c0646",
       "disposition": "documentation",
-      "reason": "Records caller ownership of registration, provisioning fields and allowed scopes for the dormant client.",
+      "reason": "Document the bounded native IPv4 association, enrolled/legacy boundaries and downgrade requirements; do not claim packet filtering.",
       "models": []
     },
     {
-      "path": "docs/design/cognito-federation-configuration.md",
-      "sha256": "4a52b49712171cd5ec3af51bb451a5b034e12d202de7dd719541dd4cb27e9d68",
+      "path": "docs/ec2-detached-network-acls.md",
+      "sha256": "4a6a7c15b1887c3db893955eb117150de0c958ea87863c54e3f32845a4a76670",
       "disposition": "documentation",
-      "reason": "Links the CreateUserPoolClient scope policy to the explicit client scope option.",
+      "reason": "Document the bounded native IPv4 association, enrolled/legacy boundaries and downgrade requirements; do not claim packet filtering.",
       "models": []
     },
     {
-      "path": "docs/local-saml-setup.md",
-      "sha256": "5f4ed701e67c44e584121a3a800335b19a1b86ae476b4f586168f68fba6f1d6d",
+      "path": "docs/ec2-native-subnet.md",
+      "sha256": "15baae2d13e5dbf4ee352809125cb3f04b80cd5092f88ca6bf70f57f319842fe",
       "disposition": "documentation",
-      "reason": "Explains the readiness descriptor, external signed provider registration, client attachment and verification.",
+      "reason": "Document the bounded native IPv4 association, enrolled/legacy boundaries and downgrade requirements; do not claim packet filtering.",
+      "models": []
+    },
+    {
+      "path": "docs/ec2-read-discovery.md",
+      "sha256": "f5942207d67e8503fb7904ad6c79c1bdfe1a3d294ff92b3ba4fd3bdb954c70ad",
+      "disposition": "documentation",
+      "reason": "Document the bounded native IPv4 association, enrolled/legacy boundaries and downgrade requirements; do not claim packet filtering.",
+      "models": []
+    },
+    {
+      "path": "docs/ec2-vpc-console.md",
+      "sha256": "530035d51736bd745906928c502697c9fa996ed2f2631f40d34bfb4dc04401ec",
+      "disposition": "documentation",
+      "reason": "Document the bounded native IPv4 association, enrolled/legacy boundaries and downgrade requirements; do not claim packet filtering.",
+      "models": []
+    },
+    {
+      "path": "formal/EC2NativeNetworkACLAssociation.cfg",
+      "sha256": "81b25843397302058c836ea0a1c02e8a55f9a7eda08749d8f2b826ccb9b06fd8",
+      "disposition": "modeled",
+      "reason": "Check the bounded default, association lifecycle and Console conditions with the exact named negative controls.",
+      "models": [
+        {
+          "id": "EC2NativeNetworkACLAssociation",
+          "properties": [
+            "ExactSavedDefault",
+            "ExactAssociationReceipt",
+            "DetachedRuleAndDeleteFence",
+            "UnchangedNetworkFrame",
+            "ExactStoredACLProjection",
+            "ExactSelectedUI",
+            "ReadbackDoesNotUndo"
+          ],
+          "limits": "Bounded persisted ACL configuration only, including normalized same-VPC refusal and replacement receipts. Does not prove the CreateNetworkAcl ClientToken/fingerprint/attached-replay projection, exact Query/XML/HTTP scope error priority or codes, hash collision/64-bit arithmetic, raw IAM/SQL, all multi-subnet/cohort concurrency, existing route lifecycle, real browser/network/packet behavior or Go/JavaScript refinement. A late or unverified readback does not reverse a committed binding."
+        }
+      ]
+    },
+    {
+      "path": "formal/EC2NativeNetworkACLAssociation.tla",
+      "sha256": "6325ea5c88a62f69f75c34613ac2f5fcb075a6ec36dba6cbf81dc096c76e41b1",
+      "disposition": "modeled",
+      "reason": "Check the bounded default, association lifecycle and Console conditions with the exact named negative controls.",
+      "models": [
+        {
+          "id": "EC2NativeNetworkACLAssociation",
+          "properties": [
+            "ExactSavedDefault",
+            "ExactAssociationReceipt",
+            "DetachedRuleAndDeleteFence",
+            "UnchangedNetworkFrame",
+            "ExactStoredACLProjection",
+            "ExactSelectedUI",
+            "ReadbackDoesNotUndo"
+          ],
+          "limits": "Bounded persisted ACL configuration only, including normalized same-VPC refusal and replacement receipts. Does not prove the CreateNetworkAcl ClientToken/fingerprint/attached-replay projection, exact Query/XML/HTTP scope error priority or codes, hash collision/64-bit arithmetic, raw IAM/SQL, all multi-subnet/cohort concurrency, existing route lifecycle, real browser/network/packet behavior or Go/JavaScript refinement. A late or unverified readback does not reverse a committed binding."
+        }
+      ]
+    },
+    {
+      "path": "formal/models.json",
+      "sha256": "3ad46e9c62811629c9b893624f0ac8755c0532bcf236fedb0bddd2d0bbd9a77b",
+      "disposition": "formal-infrastructure",
+      "reason": "Register and detect changes to the bounded association model without removing any earlier required checks.",
+      "models": []
+    },
+    {
+      "path": "internal/aws/cloudformation.go",
+      "sha256": "9f174a22a7f1e3ac8e130f09bc8d34b2f742712bfd60253b013fb6d659f95c18",
+      "disposition": "modeled",
+      "reason": "Initialize the separate ACL relations without enrolling existing native or CloudFormation-owned VPCs on open.",
+      "models": [
+        {
+          "id": "EC2NativeNetworkACLAssociation",
+          "properties": [
+            "ExactSavedDefault",
+            "UnchangedNetworkFrame"
+          ],
+          "limits": "Bounded persisted ACL configuration only, including normalized same-VPC refusal and replacement receipts. Does not prove the CreateNetworkAcl ClientToken/fingerprint/attached-replay projection, exact Query/XML/HTTP scope error priority or codes, hash collision/64-bit arithmetic, raw IAM/SQL, all multi-subnet/cohort concurrency, existing route lifecycle, real browser/network/packet behavior or Go/JavaScript refinement. A late or unverified readback does not reverse a committed binding."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/ec2_native_nacl_line_regression_test.go",
+      "sha256": "b8689ccc3cf3d23283bc208c507527cb584dfc8473ea213134d46761669b1d98",
+      "disposition": "test-support",
+      "reason": "Exercise supported state, existing native and Console regressions, exact SDK scope and readback.",
+      "models": []
+    },
+    {
+      "path": "internal/aws/ec2_network_acl.go",
+      "sha256": "946ebba8dc8327d18084cb13383b09ca687e501ae41114cada97dde37b27c74d",
+      "disposition": "modeled",
+      "reason": "Expose the distinct detailed ACL projection and bounded replacement response; existing write-result semantics remain separately verified.",
+      "models": [
+        {
+          "id": "EC2NativeNetworkACLAssociation",
+          "properties": [
+            "ExactStoredACLProjection",
+            "ExactAssociationReceipt",
+            "DetachedRuleAndDeleteFence"
+          ],
+          "limits": "Bounded persisted ACL configuration only, including normalized same-VPC refusal and replacement receipts. Does not prove the CreateNetworkAcl ClientToken/fingerprint/attached-replay projection, exact Query/XML/HTTP scope error priority or codes, hash collision/64-bit arithmetic, raw IAM/SQL, all multi-subnet/cohort concurrency, existing route lifecycle, real browser/network/packet behavior or Go/JavaScript refinement. A late or unverified readback does not reverse a committed binding."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/ec2_network_acl_association_query.go",
+      "sha256": "fa742ff3cb305cdecdeec23d158d42205087baa6e5cd7b35f857e3124e70b79e",
+      "disposition": "modeled",
+      "reason": "Accept only the bounded replacement request using exact typed identifiers and response receipt.",
+      "models": [
+        {
+          "id": "EC2NativeNetworkACLAssociation",
+          "properties": [
+            "ExactAssociationReceipt",
+            "ExactSavedDefault"
+          ],
+          "limits": "Bounded persisted ACL configuration only, including normalized same-VPC refusal and replacement receipts. Does not prove the CreateNetworkAcl ClientToken/fingerprint/attached-replay projection, exact Query/XML/HTTP scope error priority or codes, hash collision/64-bit arithmetic, raw IAM/SQL, all multi-subnet/cohort concurrency, existing route lifecycle, real browser/network/packet behavior or Go/JavaScript refinement. A late or unverified readback does not reverse a committed binding."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/ec2_network_acl_association_sdk_test.go",
+      "sha256": "d922a1d274bebe8646c117084eadcb98b89509346041da052a977de77df820bd",
+      "disposition": "test-support",
+      "reason": "Exercise supported state, existing native and Console regressions, exact SDK scope and readback.",
+      "models": []
+    },
+    {
+      "path": "internal/aws/ec2_network_acl_association_state.go",
+      "sha256": "a2a72fef5bbd9aefe130ddc3a3482fe361cb44357b7132a4d33a289d08ad80d0",
+      "disposition": "modeled",
+      "reason": "Represent current typed defaults and verified native same-VPC subnet relationships without inferring legacy or CFN state.",
+      "models": [
+        {
+          "id": "EC2NativeNetworkACLAssociation",
+          "properties": [
+            "ExactSavedDefault",
+            "ExactAssociationReceipt",
+            "UnchangedNetworkFrame",
+            "ExactStoredACLProjection"
+          ],
+          "limits": "Bounded persisted ACL configuration only, including normalized same-VPC refusal and replacement receipts. Does not prove the CreateNetworkAcl ClientToken/fingerprint/attached-replay projection, exact Query/XML/HTTP scope error priority or codes, hash collision/64-bit arithmetic, raw IAM/SQL, all multi-subnet/cohort concurrency, existing route lifecycle, real browser/network/packet behavior or Go/JavaScript refinement. A late or unverified readback does not reverse a committed binding."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/ec2_network_acl_association_store.go",
+      "sha256": "a58e0c4042102837dd56d731fb69971372c5b3d29ccfd84251822a628fd5f93e",
+      "disposition": "modeled",
+      "reason": "Verify complete prior native state, two explicit permissions, one typed association update, route frame and matching saved readback.",
+      "models": [
+        {
+          "id": "EC2NativeNetworkACLAssociation",
+          "properties": [
+            "ExactSavedDefault",
+            "ExactAssociationReceipt",
+            "DetachedRuleAndDeleteFence",
+            "UnchangedNetworkFrame",
+            "ExactStoredACLProjection"
+          ],
+          "limits": "Bounded persisted ACL configuration only, including normalized same-VPC refusal and replacement receipts. Does not prove the CreateNetworkAcl ClientToken/fingerprint/attached-replay projection, exact Query/XML/HTTP scope error priority or codes, hash collision/64-bit arithmetic, raw IAM/SQL, all multi-subnet/cohort concurrency, existing route lifecycle, real browser/network/packet behavior or Go/JavaScript refinement. A late or unverified readback does not reverse a committed binding."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/ec2_network_acl_association_test.go",
+      "sha256": "144c7418a1f529f79df34cb3ec79d07b5f05e9201a4da9e5ac9070a96477c46d",
+      "disposition": "test-support",
+      "reason": "Exercise supported state, existing native and Console regressions, exact SDK scope and readback.",
+      "models": []
+    },
+    {
+      "path": "internal/aws/ec2_network_acl_association_wire_test.go",
+      "sha256": "605c2115986b4ac5c4a59cb3f7113117626b65d0accb253b0025beddbb001491",
+      "disposition": "test-support",
+      "reason": "Exercise supported state, existing native and Console regressions, exact SDK scope and readback.",
+      "models": []
+    },
+    {
+      "path": "internal/aws/ec2_network_acl_entry.go",
+      "sha256": "27d9f84926953cfa15eaacea4d7f28bf2012ff6ff5c096db3534c1599e06af08",
+      "disposition": "modeled",
+      "reason": "Refuse edits for default/attached ACLs within the rule transaction and preserve saved associations.",
+      "models": [
+        {
+          "id": "EC2NativeNetworkACLAssociation",
+          "properties": [
+            "DetachedRuleAndDeleteFence",
+            "UnchangedNetworkFrame"
+          ],
+          "limits": "Bounded persisted ACL configuration only, including normalized same-VPC refusal and replacement receipts. Does not prove the CreateNetworkAcl ClientToken/fingerprint/attached-replay projection, exact Query/XML/HTTP scope error priority or codes, hash collision/64-bit arithmetic, raw IAM/SQL, all multi-subnet/cohort concurrency, existing route lifecycle, real browser/network/packet behavior or Go/JavaScript refinement. A late or unverified readback does not reverse a committed binding."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/ec2_network_acl_entry_test.go",
+      "sha256": "2e6a60d3e45a4ea399789460505369295adb9e0ab8a352c394f372bb7ec94506",
+      "disposition": "test-support",
+      "reason": "Exercise supported state, existing native and Console regressions, exact SDK scope and readback.",
+      "models": []
+    },
+    {
+      "path": "internal/aws/ec2_network_acl_readback.go",
+      "sha256": "56672276696cd6f978d1fa0edff0fb1d95b22545fa69935311d17a3060daaa28",
+      "disposition": "modeled",
+      "reason": "Read actual typed default and custom records in the same snapshot, without labeling missing associations as success.",
+      "models": [
+        {
+          "id": "EC2NativeNetworkACLAssociation",
+          "properties": [
+            "ExactSavedDefault",
+            "ExactStoredACLProjection",
+            "DetachedRuleAndDeleteFence"
+          ],
+          "limits": "Bounded persisted ACL configuration only, including normalized same-VPC refusal and replacement receipts. Does not prove the CreateNetworkAcl ClientToken/fingerprint/attached-replay projection, exact Query/XML/HTTP scope error priority or codes, hash collision/64-bit arithmetic, raw IAM/SQL, all multi-subnet/cohort concurrency, existing route lifecycle, real browser/network/packet behavior or Go/JavaScript refinement. A late or unverified readback does not reverse a committed binding."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/ec2_network_acl_registration_test.go",
+      "sha256": "5e57b2a5f563969a0e9b12f7c5ada52af7980edb7e081bc75a2652ce0546455d",
+      "disposition": "test-support",
+      "reason": "Exercise supported state, existing native and Console regressions, exact SDK scope and readback.",
+      "models": []
+    },
+    {
+      "path": "internal/aws/ec2_network_acl_store.go",
+      "sha256": "e31c1c31b1ce85a48b36ffd5eb6ccdaf377880e2438ae4d0530ae8c17b84e145",
+      "disposition": "modeled",
+      "reason": "Keep mutation guards and projected custom state exact. Create token replay is established separately by Go and SDK tests.",
+      "models": [
+        {
+          "id": "EC2NativeNetworkACLAssociation",
+          "properties": [
+            "ExactSavedDefault",
+            "DetachedRuleAndDeleteFence",
+            "ExactStoredACLProjection",
+            "UnchangedNetworkFrame"
+          ],
+          "limits": "Bounded persisted ACL configuration only, including normalized same-VPC refusal and replacement receipts. Does not prove the CreateNetworkAcl ClientToken/fingerprint/attached-replay projection, exact Query/XML/HTTP scope error priority or codes, hash collision/64-bit arithmetic, raw IAM/SQL, all multi-subnet/cohort concurrency, existing route lifecycle, real browser/network/packet behavior or Go/JavaScript refinement. A late or unverified readback does not reverse a committed binding."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/ec2_network_acl_test.go",
+      "sha256": "f23da9ce268565850354496779b515075cef1dbbecdff1c671bb7d4ebffbbd53",
+      "disposition": "test-support",
+      "reason": "Exercise supported state, existing native and Console regressions, exact SDK scope and readback.",
+      "models": []
+    },
+    {
+      "path": "internal/aws/ec2_read.go",
+      "sha256": "f3b28cf351daef2da0965653011dcddc8e32f6202ea6d5cd62697d3e8c9ceb27",
+      "disposition": "modeled",
+      "reason": "Route the authenticated AWS operation and validated native reads without inferring default state.",
+      "models": [
+        {
+          "id": "EC2NativeNetworkACLAssociation",
+          "properties": [
+            "ExactSavedDefault",
+            "ExactAssociationReceipt",
+            "ExactStoredACLProjection"
+          ],
+          "limits": "Bounded persisted ACL configuration only, including normalized same-VPC refusal and replacement receipts. Does not prove the CreateNetworkAcl ClientToken/fingerprint/attached-replay projection, exact Query/XML/HTTP scope error priority or codes, hash collision/64-bit arithmetic, raw IAM/SQL, all multi-subnet/cohort concurrency, existing route lifecycle, real browser/network/packet behavior or Go/JavaScript refinement. A late or unverified readback does not reverse a committed binding."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/ec2_subnet_native.go",
+      "sha256": "9f0497579e46b85664d2244666abb3512af8914eb4322956dbbf793b9022e658",
+      "disposition": "modeled",
+      "reason": "Create or remove the exact saved subnet association with the same lifecycle transaction while retaining existing route and ownership checks.",
+      "models": [
+        {
+          "id": "EC2NativeNetworkACLAssociation",
+          "properties": [
+            "ExactSavedDefault",
+            "ExactAssociationReceipt",
+            "UnchangedNetworkFrame"
+          ],
+          "limits": "Bounded persisted ACL configuration only, including normalized same-VPC refusal and replacement receipts. Does not prove the CreateNetworkAcl ClientToken/fingerprint/attached-replay projection, exact Query/XML/HTTP scope error priority or codes, hash collision/64-bit arithmetic, raw IAM/SQL, all multi-subnet/cohort concurrency, existing route lifecycle, real browser/network/packet behavior or Go/JavaScript refinement. A late or unverified readback does not reverse a committed binding."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/ec2_vpc.go",
+      "sha256": "ebb4963fc8d90818cab7f7b10d4ec41bfff616098f63ad0f89a1d87363cef00e",
+      "disposition": "modeled",
+      "reason": "Apply the ACL side relation to the same exact native VPC lifecycle and preserve legacy/refusal paths.",
+      "models": [
+        {
+          "id": "EC2NativeNetworkACLAssociation",
+          "properties": [
+            "ExactSavedDefault",
+            "UnchangedNetworkFrame"
+          ],
+          "limits": "Bounded persisted ACL configuration only, including normalized same-VPC refusal and replacement receipts. Does not prove the CreateNetworkAcl ClientToken/fingerprint/attached-replay projection, exact Query/XML/HTTP scope error priority or codes, hash collision/64-bit arithmetic, raw IAM/SQL, all multi-subnet/cohort concurrency, existing route lifecycle, real browser/network/packet behavior or Go/JavaScript refinement. A late or unverified readback does not reverse a committed binding."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/ec2_vpc_test.go",
+      "sha256": "f2b52134cad765e58551bb829d18881416b7fcecb39226e17244c9bcb065df83",
+      "disposition": "test-support",
+      "reason": "Exercise supported state, existing native and Console regressions, exact SDK scope and readback.",
+      "models": []
+    },
+    {
+      "path": "internal/server/ec2_native_vpc_console_line_regression_test.go",
+      "sha256": "28a62c50d6aed7a07d3110c2090de17a263c8c3ae3cde5986a007511d3ea348a",
+      "disposition": "test-support",
+      "reason": "Exercise supported state, existing native and Console regressions, exact SDK scope and readback.",
+      "models": []
+    },
+    {
+      "path": "internal/server/ec2_read_access_test.go",
+      "sha256": "7a8640a78efae6d4ecae10cf80cbdd9805be9e685275503c29d0bb25471784ac",
+      "disposition": "test-support",
+      "reason": "Exercise supported state, existing native and Console regressions, exact SDK scope and readback.",
+      "models": []
+    },
+    {
+      "path": "internal/server/ec2_security_groups_console_test.go",
+      "sha256": "b92da88ded25fdae6be1074cbd21d7bd1fee5fc7782226b1d2a0e4d7a2f4b028",
+      "disposition": "test-support",
+      "reason": "Assert the exact additional authenticated native subnet ACL capability alongside the existing claims; unauthenticated and instance-scoped callers remain unchanged.",
+      "models": []
+    },
+    {
+      "path": "internal/server/server.go",
+      "sha256": "baee5877d45bba75f11fa68dec242ef90c6e6cc4aff18767ead950acaed73ffe",
+      "disposition": "modeled",
+      "reason": "Advertise the association operation only on eligible signed local management sessions.",
+      "models": [
+        {
+          "id": "EC2NativeNetworkACLAssociation",
+          "properties": [
+            "ExactAssociationReceipt",
+            "ExactSelectedUI"
+          ],
+          "limits": "Bounded persisted ACL configuration only, including normalized same-VPC refusal and replacement receipts. Does not prove the CreateNetworkAcl ClientToken/fingerprint/attached-replay projection, exact Query/XML/HTTP scope error priority or codes, hash collision/64-bit arithmetic, raw IAM/SQL, all multi-subnet/cohort concurrency, existing route lifecycle, real browser/network/packet behavior or Go/JavaScript refinement. A late or unverified readback does not reverse a committed binding."
+        }
+      ]
+    },
+    {
+      "path": "internal/server/web/app.js",
+      "sha256": "c6d9e657b22060f947a8b4fdb6e0170f3e0ec373fb9e3985432a30fc4f2cc5a7",
+      "disposition": "modeled",
+      "reason": "Serve the canonical Console bytes that render actual ACL records and submit one confirmed native association replacement.",
+      "models": [
+        {
+          "id": "EC2NativeNetworkACLAssociation",
+          "properties": [
+            "ExactSelectedUI",
+            "ReadbackDoesNotUndo",
+            "ExactStoredACLProjection"
+          ],
+          "limits": "Bounded persisted ACL configuration only, including normalized same-VPC refusal and replacement receipts. Does not prove the CreateNetworkAcl ClientToken/fingerprint/attached-replay projection, exact Query/XML/HTTP scope error priority or codes, hash collision/64-bit arithmetic, raw IAM/SQL, all multi-subnet/cohort concurrency, existing route lifecycle, real browser/network/packet behavior or Go/JavaScript refinement. A late or unverified readback does not reverse a committed binding."
+        }
+      ]
+    },
+    {
+      "path": "scripts/formal_model_gate.py",
+      "sha256": "6493290e7187ad40bce0a4bcff41d89284eb846e06190887109d95bc399eaa7f",
+      "disposition": "formal-infrastructure",
+      "reason": "Register and detect changes to the bounded association model without removing any earlier required checks.",
+      "models": []
+    },
+    {
+      "path": "scripts/test-formal-gate.py",
+      "sha256": "f26c543497bcb41f1ea08e5d6f170238c76d69ec2709538d13712bd9641b0bfa",
+      "disposition": "formal-infrastructure",
+      "reason": "Register and detect changes to the bounded association model without removing any earlier required checks.",
+      "models": []
+    },
+    {
+      "path": "test/e2e/ec2_detached_nacl.py",
+      "sha256": "ae261c502b1e033483152596af9dfcfadf4886d92cb7b7252696ddbb1cfe0c48",
+      "disposition": "test-support",
+      "reason": "Exercise supported state, existing native and Console regressions, exact SDK scope and readback.",
+      "models": []
+    },
+    {
+      "path": "tools/console/bundle-digests.json",
+      "sha256": "a1ddc2488fd930ff422f3f6cae93c23ae89de3a035a9fdc97d9eea6dd6654a84",
+      "disposition": "modeled",
+      "reason": "Rebuild the shared EC2 console artifacts with the ACL association panel while retaining the native VPC dependency review and separate deletion path.",
+      "models": [
+        {
+          "id": "EC2NativeVPCDeleteReview",
+          "properties": [
+            "ReviewedOnly",
+            "VpcDependency"
+          ],
+          "limits": "Bounds the existing VPC review and dependency decision only. It does not prove generated asset completeness or the ACL association panel; the build and focused console tests validate those separately."
+        }
+      ]
+    },
+    {
+      "path": "test/console/ec2_vpc_network_navigation_browser.cjs",
+      "sha256": "3f71757b4876778966ff1fb15d001a4e23171c53ec0c259aaa0cb219d053de49",
+      "disposition": "modeled",
+      "reason": "Check the current inventory view's localized empty state after its native ACL scope changes.",
+      "models": [
+        {
+          "id": "EC2VpcConsoleNavigation",
+          "properties": [
+            "VerifiedDisplay"
+          ],
+          "limits": "Models verified display in the active view, not Japanese wording, DOM layout, or API and database refinement."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/bundle-inputs.json",
+      "sha256": "9ace108cb64d6584356f46675bca9e072411eb8dbdd40eb649d521d55f0600b8",
+      "disposition": "modeled",
+      "reason": "Rebuild the shared EC2 console artifacts with the ACL association panel while retaining the native VPC dependency review and separate deletion path.",
+      "models": [
+        {
+          "id": "EC2NativeVPCDeleteReview",
+          "properties": [
+            "ReviewedOnly",
+            "VpcDependency"
+          ],
+          "limits": "Bounds the existing VPC review and dependency decision only. It does not prove generated asset completeness or the ACL association panel; the build and focused console tests validate those separately."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/src/ec2-network-acl-inventory.jsx",
+      "sha256": "253d8333853cbc9828a17d45befef98fb889077e2dffba28d97ebf44c452a5e6",
+      "disposition": "modeled",
+      "reason": "Display typed default, attached and detached state without offering writes forbidden by the native capability.",
+      "models": [
+        {
+          "id": "EC2NativeNetworkACLAssociation",
+          "properties": [
+            "ExactStoredACLProjection",
+            "DetachedRuleAndDeleteFence"
+          ],
+          "limits": "Bounded persisted ACL configuration only, including normalized same-VPC refusal and replacement receipts. Does not prove the CreateNetworkAcl ClientToken/fingerprint/attached-replay projection, exact Query/XML/HTTP scope error priority or codes, hash collision/64-bit arithmetic, raw IAM/SQL, all multi-subnet/cohort concurrency, existing route lifecycle, real browser/network/packet behavior or Go/JavaScript refinement. A late or unverified readback does not reverse a committed binding."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/src/ec2-network-acls.mjs",
+      "sha256": "4e7e184be6552e3acff42656cc884368a40caaf5026556fe01ed173b2a0b4a64",
+      "disposition": "modeled",
+      "reason": "Validate saved ACL/subnet state and exact native receipt readback, never infer success or undo on error.",
+      "models": [
+        {
+          "id": "EC2NativeNetworkACLAssociation",
+          "properties": [
+            "ExactAssociationReceipt",
+            "ExactStoredACLProjection",
+            "ExactSelectedUI",
+            "ReadbackDoesNotUndo"
+          ],
+          "limits": "Bounded persisted ACL configuration only, including normalized same-VPC refusal and replacement receipts. Does not prove the CreateNetworkAcl ClientToken/fingerprint/attached-replay projection, exact Query/XML/HTTP scope error priority or codes, hash collision/64-bit arithmetic, raw IAM/SQL, all multi-subnet/cohort concurrency, existing route lifecycle, real browser/network/packet behavior or Go/JavaScript refinement. A late or unverified readback does not reverse a committed binding."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/src/ec2-subnet-network-acl-panel.jsx",
+      "sha256": "f6a3beabbbfdc17a75ab043c963fd30e0e68a1c894a30c2047a74b6670169f77",
+      "disposition": "modeled",
+      "reason": "Keep the selected permitted scope and lease through the single write and live readback.",
+      "models": [
+        {
+          "id": "EC2NativeNetworkACLAssociation",
+          "properties": [
+            "ExactSelectedUI",
+            "ReadbackDoesNotUndo"
+          ],
+          "limits": "Bounded persisted ACL configuration only, including normalized same-VPC refusal and replacement receipts. Does not prove the CreateNetworkAcl ClientToken/fingerprint/attached-replay projection, exact Query/XML/HTTP scope error priority or codes, hash collision/64-bit arithmetic, raw IAM/SQL, all multi-subnet/cohort concurrency, existing route lifecycle, real browser/network/packet behavior or Go/JavaScript refinement. A late or unverified readback does not reverse a committed binding."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/src/ec2-subnets-console.jsx",
+      "sha256": "60b9a9a674fe828d9b4cd610bebcf0b017b3148ee1bf089f81fd28e444d703eb",
+      "disposition": "modeled",
+      "reason": "Keep the association panel attached only to the exact existing selected subnet and verified scoped lease.",
+      "models": [
+        {
+          "id": "EC2NativeNetworkACLAssociation",
+          "properties": [
+            "ExactSelectedUI",
+            "ReadbackDoesNotUndo"
+          ],
+          "limits": "Bounded persisted ACL configuration only, including normalized same-VPC refusal and replacement receipts. Does not prove the CreateNetworkAcl ClientToken/fingerprint/attached-replay projection, exact Query/XML/HTTP scope error priority or codes, hash collision/64-bit arithmetic, raw IAM/SQL, all multi-subnet/cohort concurrency, existing route lifecycle, real browser/network/packet behavior or Go/JavaScript refinement. A late or unverified readback does not reverse a committed binding."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/src/ec2-vpc-network-acls.jsx",
+      "sha256": "156b7576881273a5f845a7aa1ae6bf3cc8b6b0bae2e782ccc62a0d7a1af19f9e",
+      "disposition": "modeled",
+      "reason": "Preserve the detached writer and verified inline inventory; report an attached replay only after the actual matching readback.",
+      "models": [
+        {
+          "id": "EC2DetachedNetworkConsole",
+          "properties": [
+            "OnlyCurrentScope",
+            "VerifiedWriteOnly",
+            "LeaseUntilReadback"
+          ],
+          "limits": "Native UI admission, scoped completion and aggregate write leases only. No React event ordering, layout, serialized identity API, XML parsing, SQLite, packet behavior or implementation proof. Legacy CFN read-only behavior remains separately modeled."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/src/ec2-vpc-resource-view.jsx",
+      "sha256": "0d3982b032315e662fa11b13cad57394afd8b4b8d186416165819e62a3f5cfa7",
+      "disposition": "modeled",
+      "reason": "Connect authenticated capability selection and current regional VPC and subnet context.",
+      "models": [
+        {
+          "id": "EC2NativeNetworkACLAssociation",
+          "properties": [
+            "ExactSelectedUI"
+          ],
+          "limits": "Bounded persisted ACL configuration only, including normalized same-VPC refusal and replacement receipts. Does not prove the CreateNetworkAcl ClientToken/fingerprint/attached-replay projection, exact Query/XML/HTTP scope error priority or codes, hash collision/64-bit arithmetic, raw IAM/SQL, all multi-subnet/cohort concurrency, existing route lifecycle, real browser/network/packet behavior or Go/JavaScript refinement. A late or unverified readback does not reverse a committed binding."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/test/ec2-network-acl-associations.test.mjs",
+      "sha256": "05bd9e09a7d56ee2ad8d18b931ef41fe7772c055e7b0758d7c0f121c4d8acf24",
+      "disposition": "presentation",
+      "reason": "Bind the canonical generated Console assets to the unchanged build inputs and notices.",
+      "models": []
+    },
+    {
+      "path": "tools/console/test/ec2-network-acls.test.mjs",
+      "sha256": "b48a236b7639c572761cab5ec0414adeaaa53a3743b225a29426bc136f42c6fc",
+      "disposition": "presentation",
+      "reason": "Bind the canonical generated Console assets to the unchanged build inputs and notices.",
       "models": []
     }
   ]
