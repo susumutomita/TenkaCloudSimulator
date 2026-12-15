@@ -1,0 +1,31 @@
+name: Isolated native reference acceptance for PR 901
+on:
+  push:
+    branches: ['verify/901-reference-native']
+permissions:
+  contents: read
+jobs:
+  native-reference:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: 'caa82ae11f298ea40f560c2a6318c9d767a83877'
+          persist-credentials: false
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version: '1.26.12'
+          cache: false
+      - name: Run existing IAM and SSM native reference checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 'caa82ae11f298ea40f560c2a6318c9d767a83877'
+          test "$(git rev-parse HEAD^{tree})" = '94955075c87a507b8faedd7bca3b82138e9b77f0'
+          test -z "$(git status --porcelain)"
+          python3 -m venv "$RUNNER_TEMP/simulator-tests"
+          "$RUNNER_TEMP/simulator-tests/bin/pip" install -r scripts/requirements-test.txt
+          make build
+          "$RUNNER_TEMP/simulator-tests/bin/python" test/e2e/iam_managed_reference.py
+          "$RUNNER_TEMP/simulator-tests/bin/python" test/e2e/ssm_documents.py
