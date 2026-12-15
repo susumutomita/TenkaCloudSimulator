@@ -139,3 +139,46 @@ func TestSSMSecureStringIdentityAndBounds(t *testing.T) {
 		t.Fatal("maximum size failed")
 	}
 }
+
+func TestSSMSecureStringDefaultKeyDeny(t *testing.T) {
+	g := ssmBatchFixture(t)
+	store, err := NewParameterStoreWithKey(g.Store.Database(), make([]byte, 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	g.Parameters = store
+	const put = `{"Name":"/fixture/item","Value":"test-value","Type":"SecureString","KeyId":"alias/aws/ssm","Overwrite":true}`
+	call := func(principal, op, body string, code int) string {
+		t.Helper()
+		r := ssmBatchHTTP(g, context.Background(), "us-east-1", principal, op, body)
+		if r.Code != code || code != 200 && strings.Contains(r.Body.String(), "test-value") {
+			t.Fatal(op, r.Code)
+		}
+		return r.Body.String()
+	}
+	allowed := core.Statement{Effect: "Allow", Action: core.StringList{"ssm:*"}, Resource: core.StringList{"*"}}
+	for _, scope := range []string{"*", "arn:aws:kms:us-east-1:000000000000:key/*"} {
+		policy := core.Policy{Version: "2012-10-17", Statement: core.Statements{allowed, {Effect: "Deny", Action: core.StringList{"kms:Decrypt", "kms:Encrypt"}, Resource: core.StringList{scope}}}}
+		if err := g.Identities.Set("limited", policy); err != nil {
+			t.Fatal(err)
+		}
+		if err := g.Identities.Set("reader", core.Policy{Version: "2012-10-17", Statement: core.Statements{allowed}}); err != nil {
+			t.Fatal(err)
+		}
+		call("reader", "PutParameter", put, 200)
+		call("limited", "PutParameter", put, 403)
+		if got := call("limited", "GetParameter", `{"Name":"/fixture/item"}`, 200); strings.Contains(got, "test-value") {
+			t.Fatal("plaintext returned by default")
+		}
+		for _, req := range []struct{ op, input string }{
+			{"GetParameter", `{"Name":"/fixture/item","WithDecryption":true}`},
+			{"GetParameters", `{"Names":["/fixture/item"],"WithDecryption":true}`},
+			{"GetParametersByPath", `{"Path":"/fixture","WithDecryption":true}`},
+		} {
+			call("limited", req.op, req.input, 403)
+			if !strings.Contains(call("reader", req.op, req.input, 200), "test-value") {
+				t.Fatal("expected service key decryption", req.op)
+			}
+		}
+	}
+}

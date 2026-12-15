@@ -16,11 +16,15 @@ Reopening encrypted records without the original key fails. The SDK profile
 can be regenerated independently.
 
 - The Standard tier accepts UTF-8 values of 1–4096 bytes. Only the local
-  service key is supported. Omit `KeyId`. Custom KMS keys, advanced
+  service key is supported. Omit `KeyId` or use `alias/aws/ssm` or its
+  regional alias ARN. Custom KMS keys, advanced
   parameters, labels and parameter history are outside this implementation.
 - `GetParameter`, `GetParameters` and `GetParametersByPath` return base64
   ciphertext by default. An authorized call with `WithDecryption=true` reads
-  the clear value. `DescribeParameters` returns metadata only.
+  the clear value. `DescribeParameters` returns metadata only. The local
+  default key permits use by principals with the corresponding SSM permission.
+  An explicit denial of `kms:Encrypt` or `kms:Decrypt` on `*`, the local
+  `key/aws-ssm` resource or the default alias takes precedence.
 - Each write encrypts the value with AES-256-GCM and a fresh nonce, bound to
   its region, name and version. The ciphertext format is simulator-specific.
   Overwriting an encrypted parameter with a plaintext type is rejected.
@@ -28,6 +32,20 @@ can be regenerated independently.
 - The key file grants access to data encrypted in the matching database.
   Keep both private. Use disposable test values. CloudFormation's SSM value
   resolver continues to accept only its documented plaintext types.
+
+### Console
+
+In Systems Manager, open **Parameter Store → Create parameter**, select
+**SecureString**, enter the test value and save. The Overview page masks
+the value as `******`. **Show** requests decryption and **Hide** discards the
+displayed value. **Edit parameter** fetches the decrypted value for editing.
+A version change between opening the details and starting the edit requires a
+refresh. Saving only a description retains the plaintext. Saving a new value
+increments the version. The simulator retains only the latest version.
+
+See the AWS [console procedure](https://docs.aws.amazon.com/systems-manager/latest/userguide/parameter-create-console.html),
+[versioning guide](https://docs.aws.amazon.com/systems-manager/latest/userguide/sysman-paramstore-versions.html)
+and [decryption permissions](https://docs.aws.amazon.com/systems-manager/latest/userguide/ps-restrict-decryption.html).
 
 ## Batch deletion
 
