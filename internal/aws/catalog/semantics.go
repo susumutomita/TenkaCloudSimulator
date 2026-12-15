@@ -40,6 +40,7 @@ type request struct {
 	principal    string
 	input        map[string]any
 	ctx          context.Context
+	tls          bool
 	w            http.ResponseWriter
 	// header holds the request headers for a service handler that verifies a
 	// documented header outside the official input shape.

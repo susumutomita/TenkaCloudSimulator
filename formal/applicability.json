@@ -1,320 +1,441 @@
 {
   "version": 1,
-  "base_sha": "52f11f961ce5c9adb0b1b314bd0660356a6a0ab7",
+  "base_sha": "3420d7e19b31cf71cd89efddb62e93a51f8df379",
   "changes": [
     {
       "path": "README.md",
-      "sha256": "a19676062998c1a7a92a0cc3338c31d82ac188f4be8fc7472b8b0f38490c28f0",
+      "sha256": "26c9978b0a3bcbc312342e173c730b87a3321e0985c0e6d76b6d3c5339fc3348",
       "disposition": "documentation",
-      "reason": "Documents the limited metadata-only scope and explicitly denies authentication claims.",
+      "reason": "Describe the opt-in service key, HTTPS profile and SecureString limits.",
       "models": []
     },
     {
-      "path": "docs/design/0001-go-standalone.md",
-      "sha256": "152a822ff65633073ee65caf30a4ec04c934cfe7e5e52a21e6278875a88e3a71",
-      "disposition": "documentation",
-      "reason": "Documents the limited metadata-only scope and explicitly denies authentication claims.",
-      "models": []
-    },
-    {
-      "path": "docs/iam.md",
-      "sha256": "7ab7f301606a791bed905c495330db54951a9f6fef153eadcb501e5418e6db4f",
-      "disposition": "documentation",
-      "reason": "Documents the limited metadata-only scope and explicitly denies authentication claims.",
-      "models": []
-    },
-    {
-      "path": "formal/IAMAccessKeyMetadata.cfg",
-      "sha256": "ea1210e69199c10bff3539637e482d478baaa12f88d7a57bc2bfac576795b736",
+      "path": "cmd/simulator/local_sdk.go",
+      "sha256": "e5aeccdbd264ec54d40fbc7e370a98ea05acd53acd68a2c4d7df4d003ee2d578",
       "disposition": "modeled",
-      "reason": "Bounds and checked invariants for the IAM metadata transitions.",
+      "reason": "Prepare private key material and finish the profile before publishing its endpoint.",
       "models": [
         {
-          "id": "IAMAccessKeyMetadata",
+          "id": "SSMSecureString",
           "properties": [
-            "TypeOK",
-            "RefusalPreservesState",
-            "AuthorizationRequired",
-            "UpdateOwnKey",
-            "UserKeyQuota",
-            "OwnedKeyState"
+            "PrivateStartup",
+            "OriginalKey",
+            "PrivateEndpoint"
           ],
-          "limits": "Finite ownership and status transition model only. Client and bundle are projections of API operations: browser rendering and build identity are tested separately. No real credentials, AWS compatibility claim, SQLite concurrency, wire encoding, pagination or Go refinement."
+          "limits": "One symbolic record and completed action. File and ciphertext formats, IAM evaluation, TLS, React scheduling and generated asset identity require concrete checks."
         }
       ]
     },
     {
-      "path": "formal/IAMAccessKeyMetadata.tla",
-      "sha256": "577d0b50a22f81766c0cd8b7d3281dedeffda2163f0c4f551d52c190396c6d2a",
+      "path": "cmd/simulator/local_sdk_test.go",
+      "sha256": "40860a68cdd4fe5622512e8c516678c6b743cf9da6dd674e053cde76a0517731",
       "disposition": "modeled",
-      "reason": "Finite transition model of local user/key metadata ownership and status.",
+      "reason": "Exercise private startup, key reuse and profile lifetime with concrete files.",
       "models": [
         {
-          "id": "IAMAccessKeyMetadata",
+          "id": "SSMSecureString",
+          "properties": [
+            "PrivateStartup",
+            "OriginalKey",
+            "PrivateEndpoint"
+          ],
+          "limits": "One symbolic record and completed action. File and ciphertext formats, IAM evaluation, TLS, React scheduling and generated asset identity require concrete checks."
+        }
+      ]
+    },
+    {
+      "path": "cmd/simulator/main.go",
+      "sha256": "eea2a5a3d554aaee05f858591302aa6d91e1dd9c8d7599ad5cc102c0cba5c70d",
+      "disposition": "modeled",
+      "reason": "Reject incompatible listener modes and close the SDK profile with the listener.",
+      "models": [
+        {
+          "id": "SSMSecureString",
+          "properties": [
+            "PrivateStartup",
+            "OriginalKey",
+            "PrivateEndpoint"
+          ],
+          "limits": "One symbolic record and completed action. File and ciphertext formats, IAM evaluation, TLS, React scheduling and generated asset identity require concrete checks."
+        }
+      ]
+    },
+    {
+      "path": "docs/aws-cloudsearch.md",
+      "sha256": "73e250d3ac745c943ab5baeee29a0e6dc3ce08f76af1eb55e55ee6b56f47bd61",
+      "disposition": "documentation",
+      "reason": "Explain the loopback endpoint scheme for a TLS listener.",
+      "models": []
+    },
+    {
+      "path": "docs/aws-service-routing.md",
+      "sha256": "f1b8c158cc9949b76b1eb5326aff3a48a4d463cc89c95a7e6ec619c2b6066174",
+      "disposition": "documentation",
+      "reason": "Document the SDK profile lifetime and local route selection.",
+      "models": []
+    },
+    {
+      "path": "docs/console.md",
+      "sha256": "6bfab1a233f12af186c3f8b57d459da92cc421a6e8f950a3589efa99496e6c21",
+      "disposition": "documentation",
+      "reason": "Explain masking and explicit show and edit actions.",
+      "models": []
+    },
+    {
+      "path": "docs/design/0001-go-standalone.md",
+      "sha256": "04643deade05e243a4ae31244b47ebda909bf84453e502dfcad29052fdd55a94",
+      "disposition": "documentation",
+      "reason": "Record the operator profile and persistent key boundary.",
+      "models": []
+    },
+    {
+      "path": "docs/ssm-parameters.md",
+      "sha256": "13f9364a959643868c5d3bb384b83a53ef609beeed70945c41e34fd674abb9ba",
+      "disposition": "documentation",
+      "reason": "Describe Standard tier coverage, API behavior, console and recovery limits.",
+      "models": []
+    },
+    {
+      "path": "formal/SSMSecureString.cfg",
+      "sha256": "9f5d6c05498fb75d5afb413d08e14aebec821587a575b4c193d31e4a59c2b018",
+      "disposition": "modeled",
+      "reason": "Select the secure parameter transition relation and its checked safety predicates.",
+      "models": [
+        {
+          "id": "SSMSecureString",
           "properties": [
             "TypeOK",
-            "RefusalPreservesState",
-            "AuthorizationRequired",
-            "UpdateOwnKey",
-            "UserKeyQuota",
-            "OwnedKeyState"
+            "PrivateStartup",
+            "OriginalKey",
+            "PrivateEndpoint",
+            "SealedStorage",
+            "MaskedOverview",
+            "DefaultRead",
+            "AuthorizedPlaintext",
+            "CurrentSelection",
+            "EditablePlaintext"
           ],
-          "limits": "Finite ownership and status transition model only. Client and bundle are projections of API operations: browser rendering and build identity are tested separately. No real credentials, AWS compatibility claim, SQLite concurrency, wire encoding, pagination or Go refinement."
+          "limits": "One symbolic record and completed action. File and ciphertext formats, IAM evaluation, TLS, React scheduling and generated asset identity require concrete checks."
+        }
+      ]
+    },
+    {
+      "path": "formal/SSMSecureString.tla",
+      "sha256": "11cc53f916f7e87e68c79c5c227dc33c2a8416e3c23dc41a436b3e7cd59df35c",
+      "disposition": "modeled",
+      "reason": "Bound listener admission, secure storage and client read decisions.",
+      "models": [
+        {
+          "id": "SSMSecureString",
+          "properties": [
+            "TypeOK",
+            "PrivateStartup",
+            "OriginalKey",
+            "PrivateEndpoint",
+            "SealedStorage",
+            "MaskedOverview",
+            "DefaultRead",
+            "AuthorizedPlaintext",
+            "CurrentSelection",
+            "EditablePlaintext"
+          ],
+          "limits": "One symbolic record and completed action. File and ciphertext formats, IAM evaluation, TLS, React scheduling and generated asset identity require concrete checks."
         }
       ]
     },
     {
       "path": "formal/models.json",
-      "sha256": "e7bb8d1472f6e2b080eb41a59b41f6beafc27d2460ebc866a25e047b86f0d796",
+      "sha256": "de9da30caee3c2b19bddd47a944569b15ba24d3e3d55181a7de3d673f6c28b95",
       "disposition": "formal-infrastructure",
-      "reason": "Registers the bounded model and keeps the required inventory and sensitivity cases checked.",
+      "reason": "Register the additional secure parameter model, its source scope and sensitivity checks.",
       "models": []
     },
     {
-      "path": "internal/aws/iam_access_keys.go",
-      "sha256": "32bebb0cd9b5a63a8e7062ccc7bb79babb04aa6bf1fec816c8c13bc9be001a97",
+      "path": "internal/aws/catalog/cloudsearch.go",
+      "sha256": "4280b1f8718eafd7ac9051b1cba88cdb8fc06eb21205717905c1c7a515d69edc",
       "disposition": "modeled",
-      "reason": "Implements the owner-specific user/key metadata transitions, limits and authorization outcomes.",
+      "reason": "Preserve the current CloudSearch domain endpoint identity when projecting the request transport.",
       "models": [
         {
-          "id": "IAMAccessKeyMetadata",
+          "id": "CloudSearchIndex",
           "properties": [
-            "TypeOK",
-            "RefusalPreservesState",
-            "AuthorizationRequired",
-            "UpdateOwnKey",
-            "UserKeyQuota",
-            "OwnedKeyState"
+            "StaleEndpointRefused"
           ],
-          "limits": "Finite ownership and status transition model only. Client and bundle are projections of API operations: browser rendering and build identity are tested separately. No real credentials, AWS compatibility claim, SQLite concurrency, wire encoding, pagination or Go refinement."
+          "limits": "The existing index model bounds endpoint generation and authority. HTTP/HTTPS serialization is outside that abstraction and checked by transport tests."
         }
       ]
     },
     {
-      "path": "internal/aws/iam_access_keys_test.go",
-      "sha256": "8e1f9128c76bd7909c93d14167a7a978d0ee112312a77f2720e51bde4bb62571",
+      "path": "internal/aws/catalog/cloudsearch_test.go",
+      "sha256": "b1f383daf671052cd9ebe2c150dc085751e4c4302a8eca4f38004e5af20fabe0",
       "disposition": "modeled",
-      "reason": "Checks exact ownership, permission and status readback on the native route.",
+      "reason": "Preserve the current CloudSearch domain endpoint identity when projecting the request transport.",
       "models": [
         {
-          "id": "IAMAccessKeyMetadata",
+          "id": "CloudSearchIndex",
           "properties": [
-            "TypeOK",
-            "RefusalPreservesState",
-            "AuthorizationRequired",
-            "UpdateOwnKey",
-            "UserKeyQuota",
-            "OwnedKeyState"
+            "StaleEndpointRefused"
           ],
-          "limits": "Finite ownership and status transition model only. Client and bundle are projections of API operations: browser rendering and build identity are tested separately. No real credentials, AWS compatibility claim, SQLite concurrency, wire encoding, pagination or Go refinement."
+          "limits": "The existing index model bounds endpoint generation and authority. HTTP/HTTPS serialization is outside that abstraction and checked by transport tests."
         }
       ]
     },
     {
-      "path": "internal/aws/iam_query.go",
-      "sha256": "a69dfc98c00dfc6cf351017c44b581f9777f688b8ac77078fccc1a5fbb005fe0",
+      "path": "internal/aws/catalog/engine.go",
+      "sha256": "452f35372291d3449cf7b74ffa91bd92d447ad8928d217db918350e22c0e85b5",
       "disposition": "modeled",
-      "reason": "Routes the new IAM metadata operations; earlier role routing is unchanged.",
+      "reason": "Preserve the current CloudSearch domain endpoint identity when projecting the request transport.",
       "models": [
         {
-          "id": "IAMAccessKeyMetadata",
+          "id": "CloudSearchIndex",
           "properties": [
-            "TypeOK",
-            "RefusalPreservesState",
-            "AuthorizationRequired",
-            "UpdateOwnKey",
-            "UserKeyQuota",
-            "OwnedKeyState"
+            "StaleEndpointRefused"
           ],
-          "limits": "Finite ownership and status transition model only. Client and bundle are projections of API operations: browser rendering and build identity are tested separately. No real credentials, AWS compatibility claim, SQLite concurrency, wire encoding, pagination or Go refinement."
+          "limits": "The existing index model bounds endpoint generation and authority. HTTP/HTTPS serialization is outside that abstraction and checked by transport tests."
         }
       ]
     },
     {
-      "path": "internal/aws/iam_query_test.go",
-      "sha256": "e51ca3667206ec15ec83b352bc160d9b3721dd99577ebf4811d4052f55413c06",
+      "path": "internal/aws/catalog/semantics.go",
+      "sha256": "fb80050f8876828d0ad0ed3da892e098615eca45fd36240241b978495f4ca83a",
+      "disposition": "modeled",
+      "reason": "Preserve the current CloudSearch domain endpoint identity when projecting the request transport.",
+      "models": [
+        {
+          "id": "CloudSearchIndex",
+          "properties": [
+            "StaleEndpointRefused"
+          ],
+          "limits": "The existing index model bounds endpoint generation and authority. HTTP/HTTPS serialization is outside that abstraction and checked by transport tests."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/services_analytics2.go",
+      "sha256": "969c03be2d96bb1076f24993c33da3763b38918c32b3fb065ad087f03ec68e06",
+      "disposition": "modeled",
+      "reason": "Preserve the current CloudSearch domain endpoint identity when projecting the request transport.",
+      "models": [
+        {
+          "id": "CloudSearchIndex",
+          "properties": [
+            "StaleEndpointRefused"
+          ],
+          "limits": "The existing index model bounds endpoint generation and authority. HTTP/HTTPS serialization is outside that abstraction and checked by transport tests."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/cloudformation_ssm_parameters_test.go",
+      "sha256": "c91e004c9f17f0799a9f81bb635846b8b0a1274951b9ab59722e56e91e3054ea",
       "disposition": "test-support",
-      "reason": "Preserves protocol admission and unsupported-operation regression coverage after registering the new operations.",
+      "reason": "Preserve coverage of unsupported secure parameters in the CloudFormation resolver.",
       "models": []
     },
     {
-      "path": "internal/server/apidocs/openapi.json",
-      "sha256": "4eaead609a2369a155f93b7b6a9527bb0b0e8b7f644fbf07f07c4ff67946c463",
-      "disposition": "presentation",
-      "reason": "Static reference schemas expose the same local metadata operations; they add no separate state.",
-      "models": []
-    },
-    {
-      "path": "internal/server/iam_native_test.go",
-      "sha256": "c4358ce5efaccb5ad476a5b935b2e52a195ed5018857266d18aa2556875b53c6",
+      "path": "internal/aws/parameters.go",
+      "sha256": "49157b7c3483b422e45ee1464cb51a815d0e2d4e5bfb8a8b02c86b06c5ddf09b",
       "disposition": "modeled",
-      "reason": "Checks advertised operations via the existing HTTP paths against the saved state.",
+      "reason": "Check the key when opening persisted rows and seal each new version.",
       "models": [
         {
-          "id": "IAMAccessKeyMetadata",
+          "id": "SSMSecureString",
           "properties": [
-            "TypeOK",
-            "RefusalPreservesState",
-            "AuthorizationRequired",
-            "UpdateOwnKey",
-            "UserKeyQuota",
-            "OwnedKeyState"
+            "OriginalKey",
+            "SealedStorage"
           ],
-          "limits": "Finite ownership and status transition model only. Client and bundle are projections of API operations: browser rendering and build identity are tested separately. No real credentials, AWS compatibility claim, SQLite concurrency, wire encoding, pagination or Go refinement."
+          "limits": "One symbolic record and completed action. File and ciphertext formats, IAM evaluation, TLS, React scheduling and generated asset identity require concrete checks."
+        },
+        {
+          "id": "SSMParameterState",
+          "properties": [
+            "PutVersion",
+            "OverwriteRefusal",
+            "ReadIsolation"
+          ],
+          "limits": "The stored record is opaque here. Cryptography and the explicit decryption projection are outside the existing version model."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/ssm.go",
+      "sha256": "081b4a8026ce6fcb2381e41f28a14db4cd844fdd12a7c6e252b99c0c3ac311d3",
+      "disposition": "modeled",
+      "reason": "Authorize key use and distinguish encrypted reads from explicit decryption.",
+      "models": [
+        {
+          "id": "SSMSecureString",
+          "properties": [
+            "DefaultRead",
+            "AuthorizedPlaintext",
+            "SealedStorage"
+          ],
+          "limits": "One symbolic record and completed action. File and ciphertext formats, IAM evaluation, TLS, React scheduling and generated asset identity require concrete checks."
+        },
+        {
+          "id": "SSMParameterState",
+          "properties": [
+            "PutVersion",
+            "OverwriteRefusal",
+            "ReadIsolation"
+          ],
+          "limits": "The stored record is opaque here. Cryptography and the explicit decryption projection are outside the existing version model."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/ssm_secure.go",
+      "sha256": "a58cd37f74238e1958d6351daac0705d56be1bdf161a4e9cbf56bb3ae83f74b3",
+      "disposition": "modeled",
+      "reason": "Bind the stored representation to the original key and selected record.",
+      "models": [
+        {
+          "id": "SSMSecureString",
+          "properties": [
+            "OriginalKey",
+            "SealedStorage",
+            "DefaultRead"
+          ],
+          "limits": "One symbolic record and completed action. File and ciphertext formats, IAM evaluation, TLS, React scheduling and generated asset identity require concrete checks."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/ssm_secure_test.go",
+      "sha256": "90248da47c3d5c129bf3ac84fd636f347d3545a37e89f3968f85f34b202e5c9b",
+      "disposition": "modeled",
+      "reason": "Exercise encrypted writes, persisted key checks and explicit read decisions.",
+      "models": [
+        {
+          "id": "SSMSecureString",
+          "properties": [
+            "DefaultRead",
+            "AuthorizedPlaintext",
+            "OriginalKey",
+            "SealedStorage"
+          ],
+          "limits": "One symbolic record and completed action. File and ciphertext formats, IAM evaluation, TLS, React scheduling and generated asset identity require concrete checks."
+        }
+      ]
+    },
+    {
+      "path": "internal/server/sakura_provider.go",
+      "sha256": "1d3ae7523ccba95a271a3e1c7e035e6b455ae9d4c242267d7493fef16e81fcdc",
+      "disposition": "modeled",
+      "reason": "Carry the optional SSM key into server construction through the shared options struct.",
+      "models": [
+        {
+          "id": "SSMSecureString",
+          "properties": [
+            "OriginalKey"
+          ],
+          "limits": "One symbolic record and completed action. File and ciphertext formats, IAM evaluation, TLS, React scheduling and generated asset identity require concrete checks."
         }
       ]
     },
     {
       "path": "internal/server/server.go",
-      "sha256": "3a78a33a5c071918dfbfbc1765b96567994b19720b7e4dee7af1fa48a77687b8",
+      "sha256": "ce3d10f8164c0916a366b760bf66e82780ad1d986127b79089a41c8c2030cb49",
       "disposition": "modeled",
-      "reason": "Initializes the independent local IAM schema and advertises the same scoped operations.",
+      "reason": "Open the store with its key and surface supported parameter types to the console.",
       "models": [
         {
-          "id": "IAMAccessKeyMetadata",
+          "id": "SSMSecureString",
           "properties": [
-            "TypeOK",
-            "RefusalPreservesState",
-            "AuthorizationRequired",
-            "UpdateOwnKey",
-            "UserKeyQuota",
-            "OwnedKeyState"
+            "OriginalKey",
+            "SealedStorage"
           ],
-          "limits": "Finite ownership and status transition model only. Client and bundle are projections of API operations: browser rendering and build identity are tested separately. No real credentials, AWS compatibility claim, SQLite concurrency, wire encoding, pagination or Go refinement."
+          "limits": "One symbolic record and completed action. File and ciphertext formats, IAM evaluation, TLS, React scheduling and generated asset identity require concrete checks."
         }
       ]
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "a7adae83e4f77a859abfafa3cb94520b587e4bc5dbb3c2287761796847204cc8",
+      "sha256": "ca7173b40d1fcc34b85e4acf6b17865f9330481a8261b6a0104b682e6069f7dd",
       "disposition": "modeled",
-      "reason": "Native console projection of the same owner-scoped list and status-change operations. Browser and bundle verification are separate.",
+      "reason": "Embed the masked overview and selection-checked reveal and edit controls.",
       "models": [
         {
-          "id": "IAMAccessKeyMetadata",
+          "id": "SSMSecureString",
           "properties": [
-            "TypeOK",
-            "RefusalPreservesState",
-            "AuthorizationRequired",
-            "UpdateOwnKey",
-            "UserKeyQuota",
-            "OwnedKeyState"
+            "MaskedOverview",
+            "CurrentSelection",
+            "EditablePlaintext",
+            "AuthorizedPlaintext"
           ],
-          "limits": "Finite ownership and status transition model only. Client and bundle are projections of API operations: browser rendering and build identity are tested separately. No real credentials, AWS compatibility claim, SQLite concurrency, wire encoding, pagination or Go refinement."
+          "limits": "One symbolic record and completed action. File and ciphertext formats, IAM evaluation, TLS, React scheduling and generated asset identity require concrete checks."
         }
       ]
     },
     {
-      "path": "scripts/formal_model_gate.py",
-      "sha256": "8e682e40613c6e644bed634777ae629036390fab9365691ccac69702a8d59d80",
-      "disposition": "formal-infrastructure",
-      "reason": "Registers the bounded model and keeps the required inventory and sensitivity cases checked.",
-      "models": []
-    },
-    {
-      "path": "scripts/test-formal-gate.py",
-      "sha256": "b13ab29c47d0c3e902679a777f74148829bc93769f856d5dea779395b9532bfe",
-      "disposition": "formal-infrastructure",
-      "reason": "Registers the bounded model and keeps the required inventory and sensitivity cases checked.",
-      "models": []
+      "path": "test/e2e/check.py",
+      "sha256": "a79da0a6ee2cd2552bace1ad10a2657632682d83123c6eed209bb5b8ef305e8d",
+      "disposition": "modeled",
+      "reason": "Confirm the rendered mask and decrypted edit round trip in a browser.",
+      "models": [
+        {
+          "id": "SSMSecureString",
+          "properties": [
+            "MaskedOverview",
+            "CurrentSelection",
+            "EditablePlaintext",
+            "AuthorizedPlaintext"
+          ],
+          "limits": "One symbolic record and completed action. File and ciphertext formats, IAM evaluation, TLS, React scheduling and generated asset identity require concrete checks."
+        }
+      ]
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "93e91022e2aae6baacb310c47214437f931304b1480b198392614a4507605372",
+      "sha256": "444e19852f91b1503753eaf85cc8ba7fd20be39615405dd13b7e72b7c5b9e14b",
       "disposition": "modeled",
-      "reason": "Native console projection of the same owner-scoped list and status-change operations. Browser and bundle verification are separate.",
+      "reason": "Pin the built projection of SecureString display and editing.",
       "models": [
         {
-          "id": "IAMAccessKeyMetadata",
+          "id": "SSMSecureString",
           "properties": [
-            "TypeOK",
-            "RefusalPreservesState",
-            "AuthorizationRequired",
-            "UpdateOwnKey",
-            "UserKeyQuota",
-            "OwnedKeyState"
+            "MaskedOverview",
+            "CurrentSelection",
+            "EditablePlaintext",
+            "AuthorizedPlaintext"
           ],
-          "limits": "Finite ownership and status transition model only. Client and bundle are projections of API operations: browser rendering and build identity are tested separately. No real credentials, AWS compatibility claim, SQLite concurrency, wire encoding, pagination or Go refinement."
+          "limits": "One symbolic record and completed action. File and ciphertext formats, IAM evaluation, TLS, React scheduling and generated asset identity require concrete checks."
         }
       ]
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "124e8cc05246fde5324007a2e00c830e32b71cfed852b0d1465ef77e3e3f8e64",
+      "sha256": "215d637d15f981fcabf822e28ed75d5e4c5e1cf5a05df07e280086c0354e6933",
       "disposition": "modeled",
-      "reason": "Native console projection of the same owner-scoped list and status-change operations. Browser and bundle verification are separate.",
+      "reason": "Track the source inputs for the same console transitions.",
       "models": [
         {
-          "id": "IAMAccessKeyMetadata",
+          "id": "SSMSecureString",
           "properties": [
-            "TypeOK",
-            "RefusalPreservesState",
-            "AuthorizationRequired",
-            "UpdateOwnKey",
-            "UserKeyQuota",
-            "OwnedKeyState"
+            "MaskedOverview",
+            "CurrentSelection",
+            "EditablePlaintext",
+            "AuthorizedPlaintext"
           ],
-          "limits": "Finite ownership and status transition model only. Client and bundle are projections of API operations: browser rendering and build identity are tested separately. No real credentials, AWS compatibility claim, SQLite concurrency, wire encoding, pagination or Go refinement."
+          "limits": "One symbolic record and completed action. File and ciphertext formats, IAM evaluation, TLS, React scheduling and generated asset identity require concrete checks."
         }
       ]
     },
     {
-      "path": "tools/console/src/iam-access.jsx",
-      "sha256": "64444a43fb73887baf95a44966b7df41921694793dae9724ffe2b75925ea1252",
+      "path": "tools/console/src/main.jsx",
+      "sha256": "3e3e39cb35eafa87b6570edca63e10356c4c0bfc714d9e311460abea7078c198",
       "disposition": "modeled",
-      "reason": "Native console projection of the same owner-scoped list and status-change operations. Browser and bundle verification are separate.",
+      "reason": "Keep the overview masked and require a current, authorized read for Show and Edit.",
       "models": [
         {
-          "id": "IAMAccessKeyMetadata",
+          "id": "SSMSecureString",
           "properties": [
-            "TypeOK",
-            "RefusalPreservesState",
-            "AuthorizationRequired",
-            "UpdateOwnKey",
-            "UserKeyQuota",
-            "OwnedKeyState"
+            "MaskedOverview",
+            "CurrentSelection",
+            "EditablePlaintext",
+            "AuthorizedPlaintext"
           ],
-          "limits": "Finite ownership and status transition model only. Client and bundle are projections of API operations: browser rendering and build identity are tested separately. No real credentials, AWS compatibility claim, SQLite concurrency, wire encoding, pagination or Go refinement."
-        }
-      ]
-    },
-    {
-      "path": "tools/console/src/iam-client.js",
-      "sha256": "847f1875d9ded314be1b8aa3ec967d8558fda2808fdb9e3cc2779ca4b7270809",
-      "disposition": "modeled",
-      "reason": "Native console projection of the same owner-scoped list and status-change operations. Browser and bundle verification are separate.",
-      "models": [
-        {
-          "id": "IAMAccessKeyMetadata",
-          "properties": [
-            "TypeOK",
-            "RefusalPreservesState",
-            "AuthorizationRequired",
-            "UpdateOwnKey",
-            "UserKeyQuota",
-            "OwnedKeyState"
-          ],
-          "limits": "Finite ownership and status transition model only. Client and bundle are projections of API operations: browser rendering and build identity are tested separately. No real credentials, AWS compatibility claim, SQLite concurrency, wire encoding, pagination or Go refinement."
-        }
-      ]
-    },
-    {
-      "path": "tools/console/src/iam.jsx",
-      "sha256": "1ec272b8cd6b1e83d9eef60222e51e0a4b1810b444cfc40eefd2ae16510dd0d8",
-      "disposition": "modeled",
-      "reason": "Native console projection of the same owner-scoped list and status-change operations. Browser and bundle verification are separate.",
-      "models": [
-        {
-          "id": "IAMAccessKeyMetadata",
-          "properties": [
-            "TypeOK",
-            "RefusalPreservesState",
-            "AuthorizationRequired",
-            "UpdateOwnKey",
-            "UserKeyQuota",
-            "OwnedKeyState"
-          ],
-          "limits": "Finite ownership and status transition model only. Client and bundle are projections of API operations: browser rendering and build identity are tested separately. No real credentials, AWS compatibility claim, SQLite concurrency, wire encoding, pagination or Go refinement."
+          "limits": "One symbolic record and completed action. File and ciphertext formats, IAM evaluation, TLS, React scheduling and generated asset identity require concrete checks."
         }
       ]
     }

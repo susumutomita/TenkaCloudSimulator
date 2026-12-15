@@ -2,6 +2,7 @@ package aws
 
 import (
 	"context"
+	"crypto/cipher"
 	"database/sql"
 	"fmt"
 	"slices"
@@ -9,7 +10,10 @@ import (
 )
 
 // ParameterStore owns AWS SSM state; it never shares S3's resource namespace.
-type ParameterStore struct{ db *sql.DB }
+type ParameterStore struct {
+	db     *sql.DB
+	secure cipher.AEAD
+}
 type Parameter struct {
 	Name             string
 	Type             string
@@ -22,8 +26,27 @@ type Parameter struct {
 }
 
 func NewParameterStore(db *sql.DB) (*ParameterStore, error) {
+	return NewParameterStoreWithKey(db, nil)
+}
+
+// NewParameterStoreWithKey opts one parameter database into the default
+// regional SecureString key. Key material is never written to SQLite.
+func NewParameterStoreWithKey(db *sql.DB, key []byte) (*ParameterStore, error) {
 	_, err := db.Exec(`CREATE TABLE IF NOT EXISTS aws_ssm_parameters(region TEXT NOT NULL,name TEXT NOT NULL,type TEXT NOT NULL,value TEXT NOT NULL,description TEXT NOT NULL,version INTEGER NOT NULL CHECK(version>0),modified REAL NOT NULL,PRIMARY KEY(region,name));`)
-	return &ParameterStore{db}, err
+	if err != nil {
+		return nil, err
+	}
+	s := &ParameterStore{db: db}
+	if key != nil {
+		s.secure, err = kmsCipher(key)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if err := s.checkParameterKey(); err != nil {
+		return nil, err
+	}
+	return s, nil
 }
 func (s *ParameterStore) Put(region, name, kind, value string, description *string, overwrite bool) (int64, error) {
 	return s.PutContext(context.Background(), region, name, kind, value, description, overwrite)
@@ -34,7 +57,7 @@ func (s *ParameterStore) PutContext(ctx context.Context, region, name, kind, val
 		return 0, err
 	}
 	defer tx.Rollback()
-	version, err := putParameterTx(ctx, tx, region, name, kind, value, description, overwrite, time.Now())
+	version, err := writeParameterTx(ctx, tx, region, name, kind, value, description, overwrite, time.Now(), s.secure)
 	if err != nil {
 		return 0, err
 	}
@@ -55,8 +78,13 @@ func commitParameterTransaction(ctx context.Context, tx *sql.Tx) error {
 
 // putParameterTx lets a native write and its Cloud Control operation result commit together.
 func putParameterTx(ctx context.Context, tx *sql.Tx, region, name, kind, value string, description *string, overwrite bool, now time.Time) (int64, error) {
+	return writeParameterTx(ctx, tx, region, name, kind, value, description, overwrite, now, nil)
+}
+
+func writeParameterTx(ctx context.Context, tx *sql.Tx, region, name, kind, value string, description *string, overwrite bool, now time.Time, secure cipher.AEAD) (int64, error) {
 	var version int64
-	err := tx.QueryRowContext(ctx, "SELECT version FROM aws_ssm_parameters WHERE region=? AND name=?", region, name).Scan(&version)
+	var prior string
+	err := tx.QueryRowContext(ctx, "SELECT version,type FROM aws_ssm_parameters WHERE region=? AND name=?", region, name).Scan(&version, &prior)
 	if err != nil && err != sql.ErrNoRows {
 		return 0, err
 	}
@@ -72,7 +100,16 @@ func putParameterTx(ctx context.Context, tx *sql.Tx, region, name, kind, value s
 			return 0, ssmFailure{"ParameterLimitExceeded", "Simulator parameter limit reached."}
 		}
 	}
+	if prior == "SecureString" && kind != prior {
+		return 0, ssmFailure{"ValidationException", "A SecureString cannot be changed to a plaintext type."}
+	}
 	version++
+	if kind == "SecureString" {
+		value, err = sealParameter(secure, region, name, version, value)
+		if err != nil {
+			return 0, err
+		}
+	}
 	_, err = tx.ExecContext(ctx, `INSERT INTO aws_ssm_parameters VALUES(?,?,?,?,COALESCE(?,''),?,?) ON CONFLICT(region,name) DO UPDATE SET type=excluded.type,value=excluded.value,description=COALESCE(?,aws_ssm_parameters.description),version=excluded.version,modified=excluded.modified`, region, name, kind, value, description, version, float64(now.UnixMilli())/1000, description)
 	if err != nil {
 		return 0, err
