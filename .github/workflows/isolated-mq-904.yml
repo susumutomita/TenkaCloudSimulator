@@ -91,15 +91,7 @@ jobs:
           body, after = rest.split(stop)
           wrapped = before + start + '                    try:\n'
           wrapped += ''.join('    ' + line for line in body.splitlines(keepends=True))
-          wrapped += '''                    except Exception as error:
-                          lines = str(error).splitlines()
-                          record = (described['model'], type(error).__name__, lines[:5])
-                          failures.append(record)
-                          print('INVENTORY FAILURE', record, flush=True)
-                          page.get_by_role('button', name='Services', exact=True).click()
-                          page.get_by_role('menuitem', name='Service catalog', exact=True).click()
-                print('INVENTORY RESULT', swept, len(descriptors), failures, flush=True)
-          '''
+          wrapped += "                    except Exception as error:\n                        lines = str(error).splitlines()\n                        record = (described['model'], type(error).__name__, lines[:5])\n                        failures.append(record)\n                        print('INVENTORY FAILURE', record, flush=True)\n                        page.get_by_role('button', name='Services', exact=True).click()\n                        page.get_by_role('menuitem', name='Service catalog', exact=True).click()\n                print('INVENTORY RESULT', swept, len(descriptors), failures, flush=True)\n"
           ast.parse(wrapped + stop + after)
           path.write_text(wrapped + stop + after)
           COLLECT_SWEEP_FAILURES
