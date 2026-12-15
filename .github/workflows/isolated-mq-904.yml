@@ -62,6 +62,21 @@ jobs:
           path.write_text(source)
           PATCH_ACCOUNT_TEST
           test "$(git hash-object test/e2e/aws_catalog_console.py)" = '0b90ccb9eb43a5b1900a550274a169fcec6053cf'
+          python3 - <<'PATCH_SCALING_TEST'
+          from pathlib import Path
+          import ast
+          path = Path("test/e2e/aws_catalog_console.py")
+          source = path.read_text()
+          helper = "def check_application_autoscaling_catalog_view(page, team, described):\n    \"\"\"This dedicated console starts from a DynamoDB table, not resource tabs.\"\"\"\n    assert described['resources'] is None\n    dynamo = team.client('dynamodb')\n    name = 'catalog-sweep-scaling-target'\n    dynamo.create_table(\n        TableName=name, AttributeDefinitions=[{'AttributeName': 'id', 'AttributeType': 'S'}],\n        KeySchema=[{'AttributeName': 'id', 'KeyType': 'HASH'}],\n        ProvisionedThroughput={'ReadCapacityUnits': 2, 'WriteCapacityUnits': 7},\n    )\n    try:\n        expect(page.get_by_role('heading', name='Application Auto Scaling', exact=True)).to_be_visible()\n        page.get_by_label('DynamoDB table name', exact=True).fill(name)\n        with page.expect_response(lambda resp:\n                resp.request.headers.get('x-amz-target', '').endswith('.DescribeTable')) as native:\n            page.get_by_role('button', name='Load target', exact=True).click()\n        assert native.value.ok and native.value.url == team.endpoint + '/'\n        table = native.value.json()['Table']\n        assert table['TableName'] == name\n        capacity = table['ProvisionedThroughput']\n        assert (capacity['ReadCapacityUnits'], capacity['WriteCapacityUnits']) == (2, 7)\n        expect(page.get_by_role('heading', name='table/' + name, exact=True)).to_be_visible()\n        expect(page.get_by_text('Unregistered', exact=True)).to_be_visible()\n        expect(page.get_by_role('button', name='Register target', exact=True)).to_be_enabled()\n    finally:\n        dynamo.delete_table(TableName=name)\n\n\n"
+          match = "                    tabs = page.get_by_role('tab')\n                    expect(tabs).to_have_count(len(described['resources']))"
+          route = "                    if described['model'] == 'application-autoscaling':\n                        check_application_autoscaling_catalog_view(page, team, described)\n                        continue\n"
+          assert source.count('def run():\n') == source.count(match) == 1
+          source = source.replace('def run():\n', helper + 'def run():\n').replace(match, route + match)
+          source = source.replace("sum(len(d['resources']) for d in descriptors)", "sum(len(d['resources']) for d in descriptors if d['model'] != 'application-autoscaling')")
+          ast.parse(source)
+          path.write_text(source)
+          PATCH_SCALING_TEST
+          test "$(git hash-object test/e2e/aws_catalog_console.py)" = '7c006a95abfa8cd3e8bd81fe586684fbeb0532f7'
           test "$(git diff --name-only)" = 'test/e2e/aws_catalog_console.py'
           export AXE_SCRIPT="$RUNNER_TEMP/audit/axe.min.js"
           "$RUNNER_TEMP/simulator-tests/bin/python" - <<'PYTHON'
@@ -71,7 +86,7 @@ jobs:
           path = Path("test/e2e/aws_catalog_console.py").resolve()
           sys.path.insert(0, str(path.parent))
           def trace_sweep(frame, event, arg):
-              if event == "line" and frame.f_lineno == 737:
+              if event == "line" and frame.f_lineno == 768:
                   described = frame.f_locals["described"]
                   print(f'Catalog sweep {described["model"]}', flush=True)
               return trace_sweep
