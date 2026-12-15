@@ -134,9 +134,10 @@ every test but fails the coverage run for a package without tests with
 
 The default module sweep runs the server package in the same three inventory
 partitions as CI, with the existing 15-minute CI limit per partition. It
-verifies each named test ran and passed exactly once, runs the other packages
-with the race detector, then merges the coverage profiles with the existing
-full-module validator before applying the same statement coverage floor.
+verifies each named test ran and passed exactly once. The AWS catalog package
+also uses its existing 15-minute CI package limit. The remaining packages run
+with the race detector and their default deadlines. The existing validator
+merges every profile before applying the same full-module coverage floor.
 Focused CI invocations of `make test-go` retain their explicit package or
 test filter. No test or test-internal deadline is removed.
 

@@ -11,6 +11,7 @@ from tempfile import TemporaryDirectory
 FLAGS = ('test', '-p', '1', '-race', '-coverpkg=./...')
 PARTS = 3  # Same server partition count as the hosted race matrix.
 SERVER = './internal/server'
+CATALOG = './internal/aws/catalog'
 NAME = re.compile(r'(?:Test|Example|Fuzz)\w*')
 
 
@@ -50,10 +51,11 @@ def run_partition(command, expected, package):
 def run(go, output, scratch):
     head = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
     server, = subprocess.check_output([*go, 'list', SERVER], text=True).split()
+    catalog, = subprocess.check_output([*go, 'list', CATALOG], text=True).split()
     packages = subprocess.check_output([*go, 'list', './...'], text=True).split()
-    rest = [package for package in packages if package != server]
-    if len(rest) != len(packages) - 1 or not rest:
-        raise ValueError('expected one server package in the module')
+    rest = [package for package in packages if package not in (server, catalog)]
+    if server == catalog or len(rest) != len(packages) - 2 or not rest:
+        raise ValueError('expected distinct server and AWS catalog packages in the module')
     expected = scratch / 'packages.txt'
     expected.write_text('\n'.join(packages) + '\n')
     inventory = listed_tests(subprocess.check_output([*go, *FLAGS, '-list', '.*', SERVER], text=True))
@@ -76,6 +78,11 @@ def run(go, output, scratch):
                        f'-coverprofile={profile}', '-run', selector, SERVER], tests, server)
         manifest(f'server-{index}', [server], profile,
                  {'index': index, 'count': PARTS, 'listed': inventory, 'tests': tests})
+
+    # Hosted CI already runs this catalog package with a 15-minute limit.
+    profile = scratch / 'catalog.out'
+    subprocess.run([*go, *FLAGS, '-timeout=15m', '-count=1', f'-coverprofile={profile}', CATALOG], check=True)
+    manifest('catalog', [catalog], profile)
 
     profile = scratch / 'rest.out'
     subprocess.run([*go, *FLAGS, '-count=1', f'-coverprofile={profile}', *rest], check=True)

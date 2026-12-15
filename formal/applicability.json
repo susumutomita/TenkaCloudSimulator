@@ -19,10 +19,24 @@
       ]
     },
     {
+      "path": "docs/aws-catalog-services.md",
+      "sha256": "a564c4e95c600f6773617a57a3582b45b99123436f7900b129de874d9061fe7f",
+      "disposition": "documentation",
+      "reason": "Generated service table text only; copies the existing CloudSearch listener scheme description without a runtime change.",
+      "models": []
+    },
+    {
       "path": "docs/ci.md",
-      "sha256": "76a7a9556a3eb95f8099e901379dddd70b554826b36b4f9e25901d387b508878",
+      "sha256": "8c80b291d1ced9d8a52ddea40ebc146a3b372272a2d7109a85e171e41278f484",
       "disposition": "documentation",
       "reason": "Describe the audited partitions and retained coverage floor.",
+      "models": []
+    },
+    {
+      "path": "internal/server/apidocs/catalog/cloudsearch.json",
+      "sha256": "ce1f63d05db7a7c893c764886d824262b06fe1fcf2d655a8e15565ecc3a549e5",
+      "disposition": "presentation",
+      "reason": "Only generated description text changes in the API reference; paths, operations, schemas, and all runtime handlers are unchanged.",
       "models": []
     },
     {
@@ -34,7 +48,7 @@
     },
     {
       "path": "test/ci/run_module_go_tests.py",
-      "sha256": "d3442af16cdef1fb173b87a733e32d06c4e0d48150bfffff8b11b912f18bd01c",
+      "sha256": "a6829a895713d766a5b159be8108c262ae7ba0dc712b37d6c129637f2b0e5c68",
       "disposition": "test-support",
       "reason": "Run or check the existing module race test and coverage gates; no runtime behavior changes.",
       "models": []
