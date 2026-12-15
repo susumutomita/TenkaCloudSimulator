@@ -114,6 +114,10 @@ Amazon Data Lifecycle Manager は、ポリシーをリージョンごとにカ�
 
 Amazon Comprehend Medical は、5種類の非同期分析ジョブ（EntitiesDetectionV2、PHIDetection、ICD10CMInference、RxNormInference、SNOMEDCTInference）の Start、Describe、List だけをチームごとの SQLite の専用テーブルにリージョン別に保存する。臨床言語モデルを持たないため、開始したジョブは理由を Message に記録した FAILED として保存し、S3 の読み書き、ロールの引き受け、出力やマニフェストの作成は行わない。実行中のジョブが存在しないため Stop は常に拒否し、DetectEntitiesV2、DetectPHI、InferICD10CM などの同期抽出は HTTP 501 のままにする。Start は comprehendmedical の操作と DataAccessRoleArn への iam:PassRole を状態を読む前に評価し、ClientRequestToken の再送は同じジョブを返す。エンドポイントのないリージョンへの要求は拒否する。抽出結果を一切返さないため Issue #167 の一部にとどまる。[仕様](../aws-comprehend-medical.md)
 
+[AWS CodeBuild](../aws-codebuild.md) は `NO_SOURCE` の限定コマンドを内蔵の時計で評価する。`--aws-route codebuild=tenka` を指定すると、ローカル IAM ロールの信頼関係と `s3:GetObject` の許可を検証した上で、設定した S3 から ZIP を取得できる。展開はメモリ内だけで行い、履歴には判定結果を保存する。Go バイナリはホストのコマンドやコンテナを起動しない。通常起動ではランタイムが必要なビルドは失敗する。
+
+運営者は合成テスト専用に、別プロセスの [Node.js 24 ワーカー](../aws-codebuild.md#optional-nodejs-24-worker) を明示的に接続できる。認証付きループバックで署名を検証した運営者の要求のみを受け付ける。継承した Unix ソケットからワーカーへ検証済みの入力を送り、要求 ID が一致する終了ステータスだけを受け取る。外部ツールを使うのはこの検証用ランチャーだけで、通常の起動には不要。ビルド環境にホストのファイル、認証情報やネットワークを渡さない。
+
 Amazon Polly は発音レキシコン（PutLexicon、GetLexicon、ListLexicons、DeleteLexicon）だけを、チームごとの SQLite の専用テーブルに保存する。PLS 文書は検証し、Alphabet、LanguageCode、LexemesCount、Size を保存時に導出する。音声エンジンを持たないため、SynthesizeSpeech、音声合成タスク、DescribeVoices は HTTP 501 で拒否し、音声の生成、S3 への書き込み、完了済みタスクの報告は行わない。[仕様](../aws-polly.md)
 
 [AWS Shield](../aws-shield.md) は、Shield Advanced のサブスクリプション、保護、保護グループ、対応チームのアクセス設定、緊急連絡先をチームの SQLite に保存する。サブスクリプションは1年のコミットメントをエンジンの時計で数え、AutoRenew の変更は期間の最後の30日に限り、削除はコミットメントの完了後に限る。保護の対象は、シミュレーター自身のストアで存在を確認できる CloudFront ディストリビューション、Route 53 ホストゾーン、Application Load Balancer、Global Accelerator の標準アクセラレーターだけで、それ以外の種類と存在しないリソースは InvalidResourceException で拒否する。保護グループのメンバーは読み取り時に存在する保護から計算する。攻撃は一度も発生せず、攻撃の一覧は空、統計はゼロ、DescribeAttack は仕様どおり AccessDeniedException を返す。対応チームのロールやバケット、連絡先は保存するだけで、誰にも連絡せず何も引き受けない。ヘルスチェックや Web ACL に依存する操作は検証できないため HTTP 501 で拒否する。各操作は状態を読む前に `shield:` アクションを評価し、拒否や失敗した要求は状態を変えない。
@@ -222,9 +226,14 @@ Cognito の ID トークンにメールを載せるのは、属性マッピン�
 別アプリを検証する場合は、単一の固定 HTTPS ループバック callback を明示登録する。
 この構成では内蔵アプリを起動せず、外部アプリへの接続や検証の代行もしない。
 
-別サブコマンド [`local-saml-setup`](../local-saml-setup.md) は、署名付き管理 API、Cognito の認証フロー、Entra SAML のテスト用 IdP を、それぞれ別の `127.0.0.1` HTTPS オリジンで起動する。Cognito の管理 API と認証フローは使い捨ての SQLite を共有する。起動時には新規プールと IdP 未割当のアプリクライアントだけを作る。管理リスナーは準備完了後も稼働し、運用者は署名付き API で IdP を登録して同じクライアント ID に紐づける。IdP の再保存は現行の同一設定を確認するだけで、保存内容や信頼は変更しない。管理トークンと合成ユーザーの一度限りのログインコードは別の資格情報で、どちらも起動出力には含めない。アプリは起動せず、指定されたコールバックにも接続しない。既定では 10 分で終了し、通常終了時はこの実行の状態を削除する。通常起動と `local-sso` は変更しない。任意の `--logout-url` を指定すると、同じアプリの HTTPS オリジンへの戻り先を払い出し時に固定し、合成 Entra IdP との署名付き Cognito シングルログアウトを検証できる。実 Entra との相互運用や発行済み JWT の失効は対象外。
+別サブコマンド [`local-saml-setup`](../local-saml-setup.md) は、署名付き管理 API、Cognito の認証フロー、Entra SAML のテスト用 IdP を、それぞれ別の `127.0.0.1` HTTPS オリジンで起動する。Cognito の管理 API と認証フローは使い捨ての SQLite を共有する。起動時に新規プールと IdP 未割当のアプリクライアントを作る。管理リスナーは準備完了後も稼働し、運用者は署名付き API で IdP を登録して同じクライアント ID に紐づける。IdP の再保存は現行の同一設定を確認するだけで、保存内容や信頼は変更しない。管理トークンと合成ユーザーの一度限りのログインコードは別の資格情報で、どちらも起動出力には含めない。アプリは起動せず、指定されたコールバックにも接続しない。既定では 10 分で終了し、通常終了時はこの実行の状態を削除する。通常起動と `local-sso` は変更しない。任意の `--logout-url` を指定すると、同じアプリの HTTPS オリジンへの戻り先を払い出し時に固定し、合成 Entra IdP との署名付き Cognito シングルログアウトを検証できる。実 Entra との相互運用や発行済み JWT の失効は対象外。
 
 認可要求の `lang` は Cognito 側で検証し、署名付き SAML 要求には転送しない。ログアウト先は明示登録した同一オリジンの `/` も選べる。ログインのコールバックには引き続きルート以外のパスを指定する。
+
+`--client-scopes` は、IdP 未割当のクライアントを作成するときに許可するスコープを指定する。必須の `openid` と `email`、任意の `profile` と明示したリソーススコープを合わせて最大 16 件とする。管理 API からこの上限を広げることはできない。`profile` を指定すると署名対象に合成の表示名を含め、属性マッピングに `name` を追加する。`--client-scopes` または `--pre-token-generation` を指定すると、起動結果に合成ユーザーの `subject` と `email` を含める。
+
+IdP の登録と割り当ては起動後に外部の運用者または設定スクリプトが署名付き管理 API で行う。プロバイダーを保存しただけではサインインできない。既存のクライアントに割り当てた後、プロバイダーとクライアントを読み戻して設定を確認する。
+
 `--provider-name` で指定した Entra 登録ごとに信頼設定とクライアントの紐づけを分離する。合成 Entra の署名済み NameID とオブジェクト ID の一致を確認し、ID トークンの `identities` に登録名と識別子を含める。
 `--pre-token-generation` を指定した場合のみ、認可コードと PKCE の照合後に継承した専用ソケットで V1 トリガーを呼び出す。トリガーによる追加は ID トークンの `custom:*` 属性に限定し、失敗時はトークンを発行しない。
 `--parameter-store` を指定した場合は、同じ実行の署名付き管理 API に SSM の `GetParameter` と `PutParameter` だけを追加する。
@@ -282,9 +291,11 @@ EC2 管理のセキュリティグループも、[`CreateTags` / `DeleteTags`](.
 [既存 VPC のネイティブ IPv4 サブネット](../ec2-native-subnet.md)は、EC2 管理の親 VPC に対して追加・参照・削除できる。Console と SDK は同じ EC2 API と SQLite を使い、CloudFormation の所有権を変更しない。ルーティングやゲストの到達性は扱わない。
 [保存済みの EC2 管理サブネットの名前とタグ](../ec2-native-subnet.md#native-subnet-tag-editing)も、一つの ID と一つのタグを指定する。VPC タグと同じ Query 処理を使い、対象をサブネット ARN で認可する。サブネットと親 VPC の所有権・CloudFormation の宣言・正規化済みドキュメントを同じ SQLite トランザクション内で検証する。更新対象は既存のサブネット行のタグだけで、サブネットのリビジョン、パブリック IPv4 設定、親 VPC の DNS と経路を変更しない。エラー時は途中の変更を確定せず、既存の `DescribeSubnets` から保存済みのタグを取得する。作成時のタグ、スタック管理のサブネット、パケットの挙動は対象外。
 
-[ネイティブのセキュリティグループとネットワーク ACL](../ec2-read-discovery.md)は、同じ VPC に保存できる未接続の設定である。Console と SDK は同じ Query API で保存・再照会し、インスタンス・サブネットへの関連付けや通信の制御は扱わない。子が残る VPC の削除を拒否する。
+[ネイティブのセキュリティグループとネットワーク ACL](../ec2-read-discovery.md)は、同じ VPC に保存できる未接続の設定である。Console と SDK は同じ Query API で保存・再照会し、セキュリティグループのインスタンスへの関連付けや、通信の制御は扱わない。子が残る VPC の削除を拒否する。
 
-[未接続ネットワーク ACL の IPv4 ルール](../ec2-detached-network-acls.md)は、作成・置換・削除ごとに対象 ACL の ARN で認可し、同じリージョン内で ACL と親 VPC の所有権・CloudFormation の宣言・保存後の状態を照合する。ルールは ACL の既存 SQLite 行に保存し、ACL の削除とともに消える。方向ごとに 1〜32766 の番号で最大 20 件。最終の拒否ルールは変更できない。確認には同じ ACL の `DescribeNetworkAcls` を使う。既定 ACL、サブネットへの関連付け、パケットの許可・拒否は扱わない。
+[未接続ネットワーク ACL の IPv4 ルール](../ec2-detached-network-acls.md)は、作成・置換・削除ごとに対象 ACL の ARN で認可し、同じリージョン内で ACL と親 VPC の所有権・CloudFormation の宣言・保存後の状態を照合する。ルールは ACL の既存 SQLite 行に保存し、ACL の削除とともに消える。方向ごとに 1〜32766 の番号で最大 20 件。最終の拒否ルールは変更できない。確認には同じ ACL の `DescribeNetworkAcls` を使う。パケットの許可・拒否は扱わない。
+
+[ネイティブサブネットの ACL 関連付け](../ec2-detached-network-acls.md#change-a-subnets-saved-network-acl)は、新規の EC2 管理 VPC のデフォルト ACL と、そのサブネットの現在の関連付けを、VPC とサブネットのライフサイクルと同じ SQLite トランザクションで保存する。対象サブネットと同じ VPC の選択先 ACL の両方を認可し、一つの関連付けだけを更新する。SDK とコンソールは同じ保存済みの関連付けを再取得する。既存の未対応 VPC や CloudFormation は自動移行せず、経路や通信は変更しない。
 
 
 [VPC コンソールの個別ページ](../ec2-vpc-console.md)は、リージョン付きの VPC・サブネット・ルートテーブル・インターネットゲートウェイ・ネットワーク ACL・セキュリティグループの閲覧経路を提供する。ページの表示と操作は対応する API の通知、認証とセッション範囲、同じリージョンの再照会に基づく。リンクは API の認可を増やさない。応答を待つ間は画面内の移動を止め、ブラウザー履歴で離脱した場合は現在の画面用の照会を破棄する。既存の VPC からも個別設定を閲覧できる。実通信・インスタンスの配置要件は変えない。
@@ -355,6 +366,10 @@ CloudFormationのSSM値パラメータは生成済みStack ARNと全source GetPa
 
 CFNの[native IAM role/profile構成](../cloudformation-iam-profiles.md)はactive profile参照または新規zero-inline role形で選択する。従来の1-inline metadata-only roleと保存済legacy stackは暗黙移行しない。canonical external roleの認可・generation確認・作成は同一write transaction内で行う。保存したgeneration/fingerprintと最後のevent/history書込後のretirement・child不在を照合し、drift・外部依存・ignored writeで全体をrollbackする。profile CFN対応はEC2/SSM実行や元Battle対応を意味しない。
 
+
+### AWS 署名サービス別の接続先
+
+[サービス別ルーティング](../aws-service-routing.md)は認証付きの単独起動で明示的に有効にする。AWS プロバイダーがローカルの SigV4 署名とプロトコルを検証し、署名対象サービスごとに起動時の設定を適用する。未指定時の動作は従来どおり。ローカル運営者の要求だけを別プロセスの AWS Emulator に委譲できる。転送先は専用ディレクトリのポート番号から決まる `127.0.0.1` の HTTPS に固定し、そこで生成された CA とテスト用認証情報を使う。転送エラー時は処理を終了する。データの複製やフォールバック、別プロセス内部の呼び出しの転送は行わない。
 
 ### Detached native EC2 security group rule configuration
 
@@ -442,7 +457,7 @@ AWS catalog は Resilience Hub のポリシー行とアプリケーション行�
 
 ### Well-Architected workload reviews
 
-The AWS catalog binds regional custom lens ARNs and its existing workload rows in SQLite. Import validates the supplied schema and ordered risk rules, publication enables attachment, and each answer updates its workload risk counts inside the same transaction. A milestone copies the historical workload, lens definition and answers. Later edits, disassociation and lens removal preserve that copy. [Scope and API workflow](../wellarchitected-custom-lenses.md)
+The AWS catalog binds regional custom lens ARNs and its existing workload rows in SQLite. Import validates the supplied schema and ordered risk rules, publication enables attachment, and each answer updates its workload risk counts inside the same transaction. A milestone copies the historical workload, lens definition and answers. Later edits, disassociation and lens removal preserve that copy. Disassociation moves the current review to a bounded detached store in the same transaction, outside active risk calculations. Reattaching the same lens restores it. [Scope and API workflow](../wellarchitected-custom-lenses.md)
 
 ### re:Post Private のアクセス記録
 

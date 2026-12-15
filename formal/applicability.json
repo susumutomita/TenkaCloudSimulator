@@ -1,24 +1,24 @@
 {
   "version": 1,
-  "base_sha": "705a4cc2fa149cb2973f257b9ec24685870307ca",
+  "base_sha": "52f11f961ce5c9adb0b1b314bd0660356a6a0ab7",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "defeb5e734d3c6bdc807cce4c8ab931a9ba12613f071577a5e9695a9f898e14d",
+      "sha256": "e7e4d784443201fc502800f0be1156873938e4a28eefcde19639fe61157b0e60",
       "disposition": "formal-infrastructure",
       "reason": "Adds the MediaTailor console unit test to the existing native catalog panel step; no state transition.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "a9e298288d177c0e23979f2e39304f77e85c449b40112fb51fa3a26c4525935d",
+      "sha256": "6c480ba71317d011c407621d206eec1a4047086fa8e03521bc72cda2e4cbad5f",
       "disposition": "documentation",
       "reason": "One documentation line for MediaTailor; no state transition.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "741eb16c8765d20dada813fcf099cc0372a5a447ba98eff3184bd294a5eb98a5",
+      "sha256": "d86ef712ba6078685044ca0296740ed03f95b7bb7168c657585299987914e43d",
       "disposition": "documentation",
       "reason": "Regenerated service table text from the MediaTailor bounds; no state transition.",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "c0619a34ab0b3647fe44b05e07e2d10931419d31bf6e7a4a085580301d584db3",
+      "sha256": "df48239daa46b28a1f87989c739099780da007ca5a742657c25f5d97c6934c3e",
       "disposition": "documentation",
       "reason": "One design paragraph for MediaTailor; no state transition.",
       "models": []
@@ -79,14 +79,14 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "d3a8a5d0de3b87cd67aed97871ba9135aa0fe3d4881e31cec643b1709bc86698",
+      "sha256": "141492d7ec967a5e13e4a96836aa2d88a8668a65390018ee65bb8e413e192534",
       "disposition": "formal-infrastructure",
       "reason": "Registers the MediaTailor model, its properties, limits, source scope and mutants.",
       "models": []
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "71beee71e964933b1e8dedd4c3daae5f01f9946b1c47590b490a5830b7f83a94",
+      "sha256": "ca3ecbfe0deae40dd423c337ffed973298036d36911bc912248d039dbf4cff79",
       "disposition": "modeled",
       "reason": "Creates the MediaTailor session table, wires the origin reader into Config and routes playback paths; no change to existing transitions.",
       "models": [
@@ -1290,9 +1290,9 @@
     },
     {
       "path": "internal/aws/catalog/mediatailor_playback.go",
-      "sha256": "e441c8cf8f4e96a97a247018e07c8caddcd8873dbe227922a09a0926eac56acd",
+      "sha256": "fa348de8cda3531641687f85323240b2097b38b1455348de9ae7847beb74cade",
       "disposition": "modeled",
-      "reason": "Playback configuration handlers: endpoints, IAM resource, dependent TagResource and reserved tags around the generic store.",
+      "reason": "Playback configurations add endpoint metadata and require TagResource before updating tags on the resource snapshot the shared store will commit.",
       "models": [
         {
           "id": "MediaTailorSessions",
@@ -1538,6 +1538,23 @@
       ]
     },
     {
+      "path": "internal/aws/catalog/semantics.go",
+      "sha256": "ea62299f20be2439181f2175596f5c231125023ea966c93abf84121a452bf7ea",
+      "disposition": "modeled",
+      "reason": "A native operation can require a dependent policy action after its target lookup while keeping the existing generation-checked commit and create behavior.",
+      "models": [
+        {
+          "id": "CatalogResourceLifecycle",
+          "properties": [
+            "AuthorizationFirst",
+            "StaleWriteRejected",
+            "FailureFrame"
+          ],
+          "limits": "Finite authorization and generation-frame model; dependent action names, tag maps, SQL behavior and Go control flow are checked outside the model."
+        }
+      ]
+    },
+    {
       "path": "internal/aws/catalog/services_media.go",
       "sha256": "c8b9b0311040af586a25a6a11b349c41c25ad3ee6c53642297578e8f367fdf89",
       "disposition": "modeled",
@@ -1638,7 +1655,7 @@
     },
     {
       "path": "internal/server/server.go",
-      "sha256": "4e27fd0b64cd5799a622e62823f7b144cb2bd5feee65c4b332f93c361e09e8ee",
+      "sha256": "dba2b327350f66d01ee853abd45d2f035b663d09f0e8cec3de4b74d6d1d809c3",
       "disposition": "modeled",
       "reason": "Wires the local S3 object reader into the MediaTailor origin hook.",
       "models": [
@@ -3132,7 +3149,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "e6b85ebb85f616d561dc756bdd9de1ae298b1b782ff33e3e060208c10c7b913d",
+      "sha256": "947e164bef08297d62b4f45e74f6bfc2021eef2a53449d5439735be5f6fbca55",
       "disposition": "modeled",
       "reason": "Rebuilt console bundle including the MediaTailor panel.",
       "models": [
@@ -4663,14 +4680,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "718ae22aa77dea80bba55c6b5357554df6352705e63a9abeee9d8097f41799c9",
+      "sha256": "08657b783fe542f4885a736a3b198454de7ac2a8063ddfc77b893937b7e57eb2",
       "disposition": "formal-infrastructure",
       "reason": "Registers the MediaTailor model in the base models, invariants, mutants and source scopes.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "3fc0567e5c4cc782a20a20b30055cdd7bb7a7705c6bf9c520608b468eb780dbb",
+      "sha256": "7091209aa57fc1ed23917a5163b1bdb7075829972d055a1fb13eb9beb97df296",
       "disposition": "formal-infrastructure",
       "reason": "Adds the MediaTailor model id to the expected registry set.",
       "models": []
@@ -4717,7 +4734,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "62a87804106ee2271ef682d69328c96cf53926441bded0c9b2f2b2ebd8177115",
+      "sha256": "f57e5a2be86677e13e2fba26a3bb15c857b90dd54de677c51b9ff7dfd58a5a53",
       "disposition": "modeled",
       "reason": "Digests of the rebuilt console bundle.",
       "models": [
@@ -5519,7 +5536,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "da0cfcaddf1b74a0993af1b7c80fda61014860075cc43763b7ce4b02f8417cb5",
+      "sha256": "65218240cfd3925690ff92f097e3c700c17d52781f81f2fd84eea668305b869f",
       "disposition": "modeled",
       "reason": "Inputs of the rebuilt console bundle.",
       "models": [
@@ -6321,7 +6338,7 @@
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "a4e43a6a373b727e42e20b2007e911ec85719b2027edea39b2c57b71fbb9086c",
+      "sha256": "bff9d7c48750b123a97ca7ad2c18069d822f18629244337943864ff45c3670bf",
       "disposition": "modeled",
       "reason": "Registers the MediaTailor panel for the mediatailor catalog service.",
       "models": [

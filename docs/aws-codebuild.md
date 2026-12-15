@@ -1,0 +1,193 @@
+# AWS CodeBuild
+
+The simulator stores projects and report groups. It interprets a bounded buildspec and evaluates the build against its own clock. The default mode supports `NO_SOURCE`. With service routing enabled, a project can also read a ZIP from the selected S3 backend. Only the optional offline Node.js worker runs shell commands in a container. Neither mode uploads artifacts or logs.
+
+## Operations
+
+The IAM prefix is `codebuild`. A project ARN is `arn:aws:codebuild:<region>:<account>:project/<name>`, a build ID is `<project-name>:<uuid>` and a build ARN is `arn:aws:codebuild:<region>:<account>:build/<build-id>`.
+
+| Operation | Status | Notes |
+| --- | --- | --- |
+| [CreateProject](https://docs.aws.amazon.com/codebuild/latest/APIReference/API_CreateProject.html), BatchGetProjects, ListProjects, UpdateProject, [DeleteProject](https://docs.aws.amazon.com/codebuild/latest/APIReference/API_DeleteProject.html) | Served | Stored configuration. `BatchGetProjects` lists unknown names in `projectsNotFound`. `DeleteProject` keeps the project's builds, as documented. |
+| [StartBuild](https://docs.aws.amazon.com/codebuild/latest/APIReference/API_StartBuild.html) | Served for the fixture | Rules below. `InvalidInputException` for anything outside the fixture, `ResourceNotFoundException` for an unknown project, `AccountLimitExceededException` at a limit. |
+| [BatchGetBuilds](https://docs.aws.amazon.com/codebuild/latest/APIReference/API_BatchGetBuilds.html) | Served | 1 to 100 IDs (model). Each build once, in request order; unknown IDs in `buildsNotFound`. |
+| [StopBuild](https://docs.aws.amazon.com/codebuild/latest/APIReference/API_StopBuild.html) | Served | A running build becomes `STOPPED`; a finished build keeps its final status, as the user guide page "Stop builds in AWS CodeBuild" says. |
+| [BatchDeleteBuilds](https://docs.aws.amazon.com/codebuild/latest/APIReference/API_BatchDeleteBuilds.html) | Served | Deleted builds are reported by ARN and a running build in `buildsNotDeleted` with `statusCode` `BUILD_IN_PROGRESS`, as the user guide page "Delete builds in AWS CodeBuild" shows. |
+| [ListBuilds](https://docs.aws.amazon.com/codebuild/latest/APIReference/API_ListBuilds.html), [ListBuildsForProject](https://docs.aws.amazon.com/codebuild/latest/APIReference/API_ListBuildsForProject.html) | Served | Pages of 100 (documented). |
+| CreateReportGroup, BatchGetReportGroups, ListReportGroups, UpdateReportGroup, DeleteReportGroup | Served | Stored configuration; a report group never holds a report. |
+| RetryBuild, StartBuildBatch and the other batch build operations, sandboxes and command executions, reports, test cases and code coverage, webhooks, fleets, source credentials, resource policies, shared projects, InvalidateProjectCache, UpdateProjectVisibility, ListCuratedEnvironmentImages | HTTP 501 `UnknownOperationException` | No backend exists for them. An operation name that is not in the pinned model answers HTTP 400 `Unknown operation`, like in every catalog service. |
+
+IAM actions follow the [service authorization reference](https://servicereference.us-east-1.amazonaws.com/v1/codebuild/codebuild.json), exactly the actions it lists per operation: `StartBuild`, `StopBuild`, `BatchGetBuilds`, `BatchDeleteBuilds` and `ListBuildsForProject` on the **project** ARN (the reference lists the `project` resource type for them, not `build`), and `ListBuilds` and `ListProjects` on `*`. A batch operation evaluates the project of every requested build ID before it reads anything, and one denial refuses the whole call. Authorization happens before any lookup, so a denied caller cannot tell an existing project or build from a missing one. The reference lists `iam:PassRole` (condition `iam:PassedToService` `codebuild.amazonaws.com`) as a dependent action of `CreateProject`, `UpdateProject` and `StartBuild`, and `secretsmanager:DescribeSecret` as one of `CreateProject` and `UpdateProject`. `CreateProject` and `UpdateProject` check `iam:PassRole` on the `serviceRole` they name (a role name is the account's role ARN) before anything is stored; an update that names no role checks none. The condition `iam:PassedToService` is not evaluated, and the role is never assumed. `StartBuild` checks no `iam:PassRole`, because `serviceRoleOverride`, the only member that passes a role to it, is refused. `secretsmanager:DescribeSecret` is not checked: a project that names a Secrets Manager secret (a `SECRETS_MANAGER` environment variable, a `registryCredential`, or a `source.auth` of type `SECRETS_MANAGER`) is stored but cannot run a build. Condition keys (`codebuild:buildspec` and the others, `aws:RequestTag`, `aws:ResourceTag`) are not evaluated. `AccessDeniedException` is HTTP 403 and every modeled exception HTTP 400, as the API reference pages and "Common Error Types" state.
+
+## Optional S3 input
+
+Enable [service routing](aws-service-routing.md) with `--aws-route codebuild=tenka`
+and keep IAM in Tenka. To use S3 in AWS Emulator, select `--aws-route s3=aws-emulator`
+with the private emulator port directory. The simulator checks the project role's
+trust for `codebuild.amazonaws.com` and `s3:GetObject` permission on the exact
+object before reading it. Delegated reads require a signed local operator request.
+The router never retries a denied or missing object against a different store.
+
+Set `source.type` to `S3` and `source.location` to `bucket/key.zip`. Use the
+latest object and the same environment, logs and artifact limits as the default
+build. There is no version selection, source override or secondary source.
+The reader checks a ZIP of up to 16 MiB with up to 8192 members and 64 MiB of
+expanded data. Each backend's own storage limit still applies. Only regular
+files and directories with unambiguous relative paths are admitted.
+A build reads `buildspec.yml` or an explicit YAML path in the ZIP. Inline
+`source.buildspec` and `buildspecOverride` are also accepted.
+
+In addition to the default commands, `test -f path` and `test -s path` inspect
+ZIP members. An optional `|| exit N` or standalone `exit N` supports failure
+statuses 1 to 255. These commands have no host filesystem access. A missing
+object, invalid archive or invalid spec fails `DOWNLOAD_SOURCE`. Without a worker, a buildspec
+requiring `runtime-versions` fails `INSTALL`. History retains the phase result
+and the project snapshot. Idempotent retries do not fetch the source again.
+
+### Repeat the cross-service check
+
+Start a disposable AWS Emulator on numeric loopback and set `EMULATOR_DIR`
+to its absolute port directory. From the repository root with AWS CLI v2
+and Python 3 available, run the following commands.
+
+```sh
+make build
+python3 -B test/e2e/codebuild_service_routes.py "$EMULATOR_DIR"
+```
+
+The test starts a new simulator, uses a temporary operator token and assigns
+a single endpoint to every CLI command. It uploads a synthetic 10 MiB ZIP,
+checks success, a failing command and revoked read permission, then removes
+the object and bucket and stops its simulator. The supplied emulator stays up.
+
+### Optional Node.js 24 worker
+
+Use this mode only with trusted synthetic inputs, a disposable local Docker
+engine and a private simulator instance. It executes build commands. The Go
+binary alone has no runtime dependency and never launches a host shell.
+On a Unix host, set `DOCKER_HOST` to the engine's local `unix:///...` socket.
+Preload the pinned Node 24.19.0 image specified by `tools/codebuild-node/launch.py`
+through your approved distribution process. The launcher never pulls images.
+Set `EMULATOR_DIR` as above. Run the integration test or launch a private instance.
+
+```sh
+make build
+python3 -B test/e2e/codebuild_service_routes.py "$EMULATOR_DIR" --node-worker
+
+python3 -B tools/codebuild-node/launch.py dist/tenkacloud-simulator \
+  --listen 127.0.0.1:4566 --state :memory: --token-file ./simulator-token \
+  --aws-emulator-dir "$EMULATOR_DIR" --aws-route '*=aws-emulator' \
+  --aws-route iam=tenka --aws-route codebuild=tenka
+```
+
+Use an unprivileged `LINUX_CONTAINER` project with `aws/codebuild/standard:7.0`,
+disabled logs and `NO_ARTIFACTS`. That name selects the local Node profile.
+Only Node and a POSIX shell from the pinned image are guaranteed. A supported
+[version 0.2 buildspec](https://docs.aws.amazon.com/codebuild/latest/userguide/build-spec-ref.html)
+has precisely these phases and fields.
+
+```yaml
+version: 0.2
+phases:
+  install:
+    runtime-versions:
+      nodejs: 24
+  build:
+    commands:
+      - cd "$CODEBUILD_SRC_DIR/dist"
+      - test -s bundle.js
+      - node bundle.js
+```
+
+The commands share one `/bin/sh -e` in the disposable guest. Up to 100 commands
+and 16 KiB of YAML are accepted. `PLAINTEXT` entries of `environmentVariablesOverride`
+take precedence over project variables. Use only test values. Supply up to
+128 variables per list and 64 KiB combined. `CODEBUILD_*`, `AWS_*`, `LD_*` and
+shell/runtime controls are reserved. The worker supplies build ID, ARN, number,
+source directory and region. No AWS credentials or SDK access are provided
+inside the job.
+
+The launcher passes an inherited Unix stream via `--codebuild-worker-fd`.
+Only a verified local operator can dispatch a job. Each request carries a
+random 16-byte ID, four-byte big-endian length and a bounded tar (80 MiB).
+The only response is that ID and a two-byte big-endian exit status. Each job
+runs as a non-root user with a read-only root, no network or host mounts,
+128 MiB of temporary storage, 256 MiB memory, one CPU and at most 32 processes.
+The worker discards guest output. It has one execution slot and a ten-second
+wall limit. The guest also has a secondary 11-second timeout with a one-second
+kill grace period in case the engine stops responding to cleanup. A cleanup
+timeout fails that job and leaves the simulator available. A busy or unavailable worker, mismatched reply, deadline, or Docker
+status 125–127 fails the build. There is no fallback.
+
+`StartBuild` waits for the worker after committing admission. Other requests
+can read the running build. A stop wins over a late result. An already running
+container may continue until its bounded deadline. An interrupted build expires
+as failed after 20 seconds. Replaying a token never reruns the job within its
+five-minute validity window. If a completed build is deleted during this window,
+the simulator retains only a token digest and its original expiry. A retry then
+returns `InvalidInputException` until expiry. A deletion during execution after
+`StopBuild` gives the waiting caller `ResourceNotFoundException`. These error
+choices are simulator behavior. The regional limit is 1000 active tokens.
+No logs or artifacts are delivered. The test checks
+real Node exits 0 and 7, environment precedence, replay, worker timeout and denied source reads.
+
+## Default NO_SOURCE build
+
+`StartBuild` runs a build only when all of the following hold. Otherwise it answers `InvalidInputException`, names the member and stores nothing.
+
+| Member | Rule | Source |
+| --- | --- | --- |
+| `source.type` | `NO_SOURCE` ("The project does not have input source code"). Other `source` members are stored and echoed, because without a source they have nothing to act on, except a `source.auth` of type `SECRETS_MANAGER`, which is refused because no secret is resolved | model; simulator |
+| buildspec | inline YAML from `source.buildspec`, or from a non-empty `buildspecOverride` for one build. One document, `version: 0.2`, and `phases` with any of `install`, `pre_build`, `build`, `post_build`, each holding only `commands`. A path, an S3 ARN, `env`, `artifacts`, `reports`, `cache`, `proxy`, `batch`, `run-as`, `finally`, `on-failure`, `runtime-versions`, YAML anchors, aliases and repeated keys are refused. At most 16384 bytes and 100 commands per phase | [buildspec reference](https://docs.aws.amazon.com/codebuild/latest/userguide/build-spec-ref.html) for the syntax; the subset and both limits are simulator choices |
+| commands | exactly `true`, `false` or `sleep N` with N whole seconds of one to six digits, after trimming surrounding ASCII spaces. YAML itself drops white space around an unquoted command, so `- true<TAB>` runs; in a quoted command any other white space (a tab, a no-break space) is kept and the command is refused, and a C0 or C1 control (such as U+0085) or DEL anywhere in the buildspec, the project's own or `buildspecOverride`, refuses the build; line breaks and tabs are allowed. The project still stores its buildspec as given. `true` succeeds, `false` exits with status 1, `sleep` takes N seconds of the simulator clock. Everything else, `echo` included, is refused, because no shell and no log exist | simulator |
+| `artifacts.type` | `NO_ARTIFACTS` | simulator |
+| `cache` | absent or `NO_CACHE` | simulator |
+| `environment` | `type` `LINUX_CONTAINER` or `ARM_CONTAINER`; only `type`, `image`, `computeType`, `environmentVariables`, `privilegedMode` and `imagePullCredentialsType` may be set. The image is stored and never pulled or checked against the list of supported images; variables must be `PLAINTEXT` and no command can read them | simulator |
+| logs | `cloudWatchLogs.status` must be `DISABLED` (the model says "CloudWatch Logs are enabled by default", so a project without `logsConfig` is outside the fixture) and `s3Logs` absent or `DISABLED`; `logsConfigOverride` replaces the project's `logsConfig` for one build | model; simulator |
+| other project members | `secondarySources`, `secondarySourceVersions`, `secondaryArtifacts`, `sourceVersion`, `vpcConfig`, `fileSystemLocations` empty or absent; `autoRetryLimit` 0 or absent (builds are never retried) | simulator |
+| StartBuild members | only `projectName`, `buildspecOverride`, `timeoutInMinutesOverride` (5 to 2160, model), `logsConfigOverride` and `idempotencyToken`; every other override is refused, and so is a control character (U+0000 to U+001F, U+007F to U+009F) in any of their text, except line breaks and tabs in a buildspec. The model gives these members no pattern; refusing control characters is a simulator choice | simulator |
+
+## Lifecycle
+
+| Rule | Source |
+| --- | --- |
+| Phases run in the order SUBMITTED, INSTALL, PRE_BUILD, BUILD, POST_BUILD, COMPLETED. A failed INSTALL or PRE_BUILD ends the buildspec phases; a failed BUILD still runs POST_BUILD; any failed phase makes the build `FAILED` | user guide, [Build phase transitions](https://docs.aws.amazon.com/codebuild/latest/userguide/view-build-details-phases.html) (the diagram) |
+| QUEUED, PROVISIONING, UPLOAD_ARTIFACTS and FINALIZING are omitted. Only S3 builds report DOWNLOAD_SOURCE. A build is never `FAULT` | simulator |
+| A command that fails ends its phase; the commands after it are skipped ("If any command in a phase fails, the phase fails") | buildspec reference |
+| A failed phase carries the context `COMMAND_EXECUTION_ERROR` with the message `Error while executing command: false. Reason: exit status 1`. This is what AWS builds show; no reference page read for this change states the code or the text | unverified |
+| A finished phase reports `phaseStatus`, `startTime`, `endTime` and `durationInSeconds`; the running phase reports `IN_PROGRESS` and `startTime`; COMPLETED reports only `startTime` | BuildPhase reference for the members; which members each state carries is a simulator choice |
+| A build that would run longer than its timeout reads `TIMED_OUT` from start plus the timeout, and the phase running then is `TIMED_OUT`. A build exactly as long as its timeout finishes. The timeout is `timeoutInMinutesOverride` or the project's `timeoutInMinutes` (5 to 2160, default 60, also for a stored project without one); a stored value outside that range, which no write accepts, is refused with `InvalidInputException` naming `timeoutInMinutes` | model and [quotas](https://docs.aws.amazon.com/codebuild/latest/userguide/limits.html) for the range; the boundary is a simulator choice |
+| `StopBuild` makes a running build `STOPPED` at the request's instant, and the phase running then `STOPPED`. A recorded stop is final: if the engine clock steps back behind it, the build still reads `STOPPED` and another `StopBuild` changes nothing. A build is never read earlier than its start: behind its start it reads as it was when it started, so a build that takes no time stays ended and `StopBuild` leaves it as it is | user guide; the phase status is a simulator choice |
+| A build whose commands take no time (only `true` and `false`) has already ended when `StartBuild` answers, so that response reports it complete with its final status. In AWS a started build is always still in progress, because provisioning alone takes time | simulator difference |
+| The engine clock is assumed to move forward. After it steps back, a build that took time and ended on its own reads as of the earlier instant (but never earlier than its start): it can read `IN_PROGRESS` again, be stopped, and count against `concurrentBuildLimit` again. `StopBuild` answers with the build's state and never fails with an internal error because of it (tested for a stopped build, a build that takes no time and a running build read behind its start) | simulator limit |
+| `concurrentBuildLimit` counts the project's builds running at the simulator clock; a `StartBuild` beyond it returns an error ("builds return an error if the number of running builds reaches the concurrent build limit for the project", user guide page "Builds in AWS CodeBuild"). The code `AccountLimitExceededException` is unverified. The limit must be at least 1; `UpdateProject` takes `-1` to remove it (model). No account-level concurrency quota and no build queue exist, because no compute is used, so `queuedTimeoutInMinutes` has no effect | user guide, model; simulator |
+| `idempotencyToken` replays the build it started for 5 minutes in its Region, and answers `InvalidInputException` when another parameter differs ("valid for 5 minutes", "returns a parameter mismatch error") | model; the error code is unverified |
+| After `BatchDeleteBuilds` removes a build, its ID reads as missing. Reusing its token in that Region returns `InvalidInputException` until 5 minutes from the original start. Only the Region, token digest and expiry remain. The next new build in that Region removes expired entries | simulator choice |
+| `buildNumber` starts at 1 per project and grows by 1; deleting a build never changes another build's number or frees a number | model |
+| Build history is retained for 1 year ("You can access the history of a build for one year"); the simulator counts 365 days from the end of the build, after which the build is unknown to every operation. Its row is removed by the next `StartBuild` in the Region | user guide and quotas page; the counting is a simulator choice |
+| A Region stores at most 1000 builds; `StartBuild` answers `AccountLimitExceededException` beyond that | simulator limit, not an AWS quota |
+| After `DeleteProject` the builds stay readable, stoppable and deletable by ID. A new project with the same name numbers its builds from 1 and `ListBuildsForProject` lists only its own builds | DeleteProject reference for keeping the builds; the rest could not be checked against AWS |
+| `ListBuilds` orders by build ID, descending unless `sortOrder` is `ASCENDING`. `ListBuildsForProject` orders by build number, descending by default, and refuses `sortOrder` for a project with more than 100 builds | API reference; the default order of `ListBuilds` is not documented |
+| An ID that is not `<project-name>:<uuid>` (a build ARN included) is `InvalidInputException` in `BatchGetBuilds`, `BatchDeleteBuilds` and `StopBuild`. `BatchDeleteBuilds` with an ID that names no build answers `InvalidInputException` and deletes nothing, because AWS documents no status code for that case | simulator |
+
+A build reports `id`, `arn`, `buildNumber`, `projectName`, `startTime`, `endTime` once it ended, `currentPhase`, `buildStatus`, `buildComplete`, `phases`, `timeoutInMinutes` and the `source` (with the buildspec that ran), `environment`, `logs` (the two log configurations only), `serviceRole`, `encryptionKey`, `cache` and `queuedTimeoutInMinutes` it started with. It never reports `artifacts`, `initiator`, `resolvedSourceVersion`, `exportedEnvironmentVariables`, log group, stream or links, `networkInterface`, `reportArns` or `debugSession`.
+
+## Not verified
+
+- The exception code AWS returns at a project's concurrent build limit, for a mismatched idempotency token, for a malformed build ID and for deleting a build that does not exist.
+- The phase context code and message of a failed command, and which members a running, stopped or timed-out phase carries.
+- Whether builds of a deleted project appear again under a new project of the same name, and how AWS numbers the new project's builds.
+- The default order of `ListBuilds`.
+- No end-of-support or discontinuation notice for CodeBuild was found on the pages read (API reference pages of the bound operations, the buildspec reference, "Builds in AWS CodeBuild", the quotas page and the endpoints and quotas page of the general reference). Deprecations of single curated images were not checked, because the image is never pulled.
+
+## Storage, upgrade and restart
+
+Projects and report groups are rows of `aws_catalog_resources`, written exactly as the previous release wrote them, so its rows load unchanged. Builds live in `aws_codebuild_builds` and build number counters in `aws_codebuild_numbers`; both tables are created at start-up when missing, and start-up writes no row. A project stored by the previous release is never promoted into the fixture: `StartBuild` checks the stored project every time and says which member keeps it from running (for example `source.type`, the default CloudWatch logs, or a `concurrentBuildLimit` below 1 stored before the limit was validated). A build row whose plan or snapshot is damaged answers an internal error and is left unchanged, and start-up never fails on a stored row. A build stores when it started and what it will do; its status is computed on every read, so a restart changes nothing and no background work exists.
+
+## Console, finite model and tests
+
+The service catalog page for CodeBuild keeps the generic project and report group forms and adds a Builds panel: it lists projects with `ListProjects` and the builds of the chosen project with `ListBuildsForProject` and `BatchGetBuilds` (following every `nextToken`, 100 IDs per batch), and offers Start build, Stop build and Delete build through the same HTTP API as the SDK. The project list, the build list and the write buttons keep separate errors, and choosing another project aborts the earlier load. Builds of a deleted project are not shown, because the panel lists builds per existing project; `ListBuilds` and `BatchGetBuilds` through the API or the API reference still return them. `tools/console/test/codebuild-builds.test.mjs` covers the helpers.
+
+`formal/CodeBuildBuildLifecycle.tla` checks with two builds of one limited project that the limit holds when status is computed from the clock, that a build no longer runs at its timeout and reads `TIMED_OUT` only when it is longer, that a final status never changes while the clock moves forward and a stop stays final when the clock steps back, that a stop is recorded only for a running build, that only a finished build is deleted and that numbers are never reused. The phases that run after a failed phase are checked by the Go tests, not by the model. It is a bounded model, not a proof of the Go code.
+
+`internal/aws/catalog/codebuild_builds_test.go` drives the HTTP API. `test/e2e/catalog_fixtures/codebuild.json` runs in `test/e2e/aws_catalog_fixtures.py` with boto3 against the built binary, including a restart and a second team. `test/e2e/codebuild_builds.py` runs builds in real time with two teams, participants with allow, implicit deny and explicit deny, and a restart; no CI step runs that script, it is run by hand (`SIMULATOR_BINARY=dist/tenkacloud-simulator python3 -B test/e2e/codebuild_builds.py`). The build timeout, the retention year and the 1000-build cap are exercised only by the Go tests on the engine clock.

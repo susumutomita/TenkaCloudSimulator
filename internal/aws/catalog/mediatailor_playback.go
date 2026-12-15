@@ -52,12 +52,18 @@ func (q *request) mtWithEndpoints(config map[string]any) map[string]any {
 // mtPlayback serves the four playback configuration operations through the
 // generic store and adds the computed endpoints to every configuration.
 func (q *request) mtPlayback() (map[string]any, error) {
+	var out map[string]any
+	var err error
 	if q.op.Name == "PutPlaybackConfiguration" {
-		if err := q.mtTaggedUpdate(); err != nil {
-			return nil, err
-		}
+		out, err = q.putWithUpdateAuthorization(func(found row) error {
+			if tags, _ := q.input["Tags"].(map[string]any); len(tags) > 0 {
+				return q.authorizeAction("mediatailor:TagResource", found.ARN)
+			}
+			return nil
+		})
+	} else {
+		out, err = q.executeKind()
 	}
-	out, err := q.executeKind()
 	if err != nil {
 		return nil, err
 	}
@@ -70,23 +76,6 @@ func (q *request) mtPlayback() (map[string]any, error) {
 		return out, nil
 	}
 	return q.mtWithEndpoints(out), nil
-}
-
-// mtTaggedUpdate authorizes mediatailor:TagResource when a Put replaces an
-// existing configuration with tags: the generic store checks the dependent
-// action only when the configuration is created.
-func (q *request) mtTaggedUpdate() error {
-	tags, _ := q.input["Tags"].(map[string]any)
-	if len(tags) == 0 {
-		return nil
-	}
-	name, _ := q.input["Name"].(string)
-	found, err := find(q.e.store.db, mtModel, q.region, "playbackConfiguration", "", name)
-	if err != nil {
-		// A new configuration is checked by the generic create.
-		return nil
-	}
-	return q.authorizeAction("mediatailor:TagResource", found.ARN)
 }
 
 // mtTagResource refuses reserved tag keys before the generic tagging runs.

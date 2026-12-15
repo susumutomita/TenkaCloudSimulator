@@ -99,6 +99,11 @@ func (q *request) execute() (map[string]any, error) {
 			return nil, err
 		}
 	}
+	if q.b.spec.Model == codeBuildModel && (q.op.Name == "CreateProject" || q.op.Name == "UpdateProject") {
+		if err := q.cbPassRole(); err != nil {
+			return nil, err
+		}
+	}
 	if q.b.spec.Model == "glue" && (q.op.Name == "CreateJob" || q.op.Name == "UpdateJob") {
 		if err := q.gluePassRole(); err != nil {
 			return nil, err
@@ -226,6 +231,12 @@ func lookupPath(input map[string]any, path string) any {
 // put creates the identified resource or replaces the supplied members of
 // the existing one; generated identity members are preserved.
 func (q *request) put() (map[string]any, error) {
+	return q.putWithUpdateAuthorization(nil)
+}
+
+// putWithUpdateAuthorization lets a native handler enforce an additional
+// action on the same resource snapshot that updateRow will commit.
+func (q *request) putWithUpdateAuthorization(authorize func(row) error) (map[string]any, error) {
 	res := q.resource()
 	parent, err := q.parentRow(res)
 	if err != nil {
@@ -240,6 +251,11 @@ func (q *request) put() (map[string]any, error) {
 	}
 	if err := q.authorizeTarget(found.ARN, parent); err != nil {
 		return nil, err
+	}
+	if authorize != nil {
+		if err := authorize(found); err != nil {
+			return nil, err
+		}
 	}
 	if err := q.checkToken(res, found); err != nil {
 		return nil, err
@@ -1748,6 +1764,7 @@ func (q *request) remove() (map[string]any, error) {
 		if r.Service == "wellarchitected" && r.Kind == "workload" {
 			q.waWrites.expect("NOT EXISTS(SELECT 1 FROM aws_catalog_resources WHERE arn=?)", r.ARN)
 			q.waWrites.expect("NOT EXISTS(SELECT 1 FROM aws_wa_reviews WHERE workload=?)", r.ARN)
+			q.waWrites.expect("NOT EXISTS(SELECT 1 FROM aws_wa_detached_reviews WHERE workload=?)", r.ARN)
 			q.waWrites.expect("NOT EXISTS(SELECT 1 FROM aws_wa_milestones WHERE workload=?)", r.ARN)
 		}
 		return deleteRow(tx, r)

@@ -27,7 +27,7 @@ AWS Serverless Application Repository can publish, read and list application ver
 
 AWS Resilience Hub stores resiliency policies and applications, takes a topology template as the draft of an application, and publishes and lists numbered versions of it; it resolves no resources and runs no assessment. [Operations and limits](docs/aws-resilience-hub.md)
 
-AWS Well-Architected Tool can import a custom lens, publish it, review a workload, and compare the current answers with recorded milestones. [Custom lens workflow](docs/wellarchitected-custom-lenses.md)
+AWS Well-Architected Tool can import a custom lens, publish it, review a workload, and compare the current answers with recorded milestones. Reattaching the same custom lens restores its saved review. [Custom lens workflow](docs/wellarchitected-custom-lenses.md)
 
 Amazon GuardDuty generates sample findings of seven documented types, archives new findings that match suppression rules, queries them with finding criteria, and stores member accounts; nothing is detected from real data sources. [Findings and members](docs/aws-guardduty.md)
 
@@ -88,12 +88,13 @@ without changing trust. Certificate rotation is not supported by this API.
 
 ### Optional: set up local SAML for your own test app
 
-Use [`local-saml-setup`](docs/local-saml-setup.md) to start with a new Cognito
-pool and an app client that cannot sign in yet. Register the built-in local
-Entra fixture through the signed management API, then attach it to that same
-client ID. This separate command uses a disposable HTTPS loopback environment
-and requires your own local application callback. It does not preconfigure
-the provider for you or change ordinary Simulator startup. Add an explicit
+Use [`local-saml-setup`](docs/local-saml-setup.md) with your own local HTTPS
+callback. The command starts a disposable loopback environment with a
+new Cognito pool and an inactive app client. Use the signed management API
+to register the built-in Entra fixture and attach it to that client.
+The optional `--client-scopes` argument sets the client's allowed scopes
+at creation. The client stays inactive until the caller completes both steps.
+Ordinary Simulator startup is unchanged. Add an explicit
 `--logout-url` on the callback's HTTPS origin to test the synthetic Entra
 fixture's signed Cognito single logout. Existing JWTs retain their own expiry.
 The exact app root `/` is a valid sign-out target. Direct SAML sign-in
@@ -110,6 +111,15 @@ new private code. The interactive directory lasts up to eight hours. The
 default run still allows one sign-in and lasts ten minutes.
 
 With `--firehose-s3-delivery`, verified DirectPut streams buffer producer bytes and deliver them to the team's native S3 bucket under an existing Firehose IAM role. [Firehose delivery](docs/firehose-delivery.md)
+
+### Route AWS CLI and SDK requests through one endpoint
+
+[Select services at startup](docs/aws-service-routing.md) with `--aws-route`.
+For example, `--aws-route '*=aws-emulator' --aws-route ssm=tenka` keeps SSM
+in this process and delegates the other supported signing services to a
+separately started local AWS Emulator. An explicit `--aws-emulator-dir`
+supplies the local port and TLS configuration. Clients keep one
+`AWS_ENDPOINT_URL`. The default startup requires no second process.
 
 ## Try it: run a Python Lambda and read its output
 
@@ -191,7 +201,7 @@ console, CloudFormation adapter or Challenge integration.
   [IPv4 subnet lifecycle and saved subnet tag API](docs/ec2-native-subnet.md),
   [security groups: CloudFormation readback and detached TCP/IPv4 rules](docs/ec2-read-discovery.md#security-group-readback),
   [tags on EC2-managed security groups in SDK and Console](docs/ec2-read-discovery.md#native-security-group-tag-editing),
-  [detached network ACL workflow and bounded IPv4 rule API](docs/ec2-detached-network-acls.md),
+  [network ACL rules and saved native IPv4 subnet associations](docs/ec2-detached-network-acls.md),
   [VPC creation and the limited VPC-and-subnet option in the Console](docs/ec2-read-discovery.md#console-vpc-and-one-subnet),
   [regional VPC console pages and saved-resource links](docs/ec2-vpc-console.md),
   [VPC deletion with a review of its components in the Console](docs/ec2-vpc-console.md#delete-a-vpc-with-its-components),
@@ -301,6 +311,8 @@ console, CloudFormation adapter or Challenge integration.
 - **Amazon Data Lifecycle Manager.** Lifecycle policies are stored and validated, and the console shows when each schedule of an enabled policy is next due. No snapshot is ever created. [Policies and schedules](docs/aws-dlm.md)
 - **AWS CodeArtifact generic packages.** Publish a generic package version with its SHA-256, download exactly the stored bytes, list, archive, dispose and delete versions, within simulator size and count limits. Repository endpoints, authorization tokens, upstreams and external connections are refused, so no package manager or public registry is involved. [Package workflow and limits](docs/aws-codeartifact.md)
 - **Amazon Comprehend Medical analysis jobs.** Start, describe and list the five asynchronous job types with the documented validation, filters, paging, client request tokens and `iam:PassRole` check. The simulator has no clinical language model, so every job is recorded as FAILED with the reason, stopping is refused and the Detect and Infer operations return HTTP 501. [Job lifecycle and limits](docs/aws-comprehend-medical.md)
+
+- **[AWS CodeBuild builds](docs/aws-codebuild.md).** Start, read, list, stop and delete bounded builds. Run inline `NO_SOURCE` commands or enable a local IAM-authorized S3 ZIP with `--aws-route codebuild=tenka`. Source checks run inside the simulator. An [optional offline worker](docs/aws-codebuild.md#optional-nodejs-24-worker) runs Node.js 24 in a disposable container for trusted test projects. Artifact uploads are unsupported.
 - **Amazon Polly lexicons.** The console and SDK store, read, list and delete PLS pronunciation lexicons with the attributes the service derives. Speech synthesis, synthesis tasks and voices are refused; the simulator has no speech engine. [Polly operations](docs/aws-polly.md)
 - **Configuration-only catalogs:** [AWS](docs/aws-catalog.md),
   [Google Cloud](docs/gcp-catalog.md), [Azure Resource Manager](docs/azure-catalog.md)

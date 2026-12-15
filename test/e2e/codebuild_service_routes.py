@@ -1,0 +1,183 @@
+"""Offline, opt-in AWS CLI test against a disposable local AWS Emulator.
+
+Run from the repository root after make build. Supply the emulator's absolute
+port directory. The simulator starts with ephemeral state and a test-only key.
+"""
+
+import argparse
+import contextlib
+import io
+import json
+import os
+from pathlib import Path
+import re
+import runpy
+import secrets
+import subprocess
+import sys
+import tempfile
+from unittest.mock import patch
+import zipfile
+
+
+NODE_SPEC = """version: 0.2
+phases:
+  install:
+    runtime-versions:
+      nodejs: 24
+  build:
+    commands:
+      - test -d "$CODEBUILD_SRC_DIR/empty"
+      - cd "$CODEBUILD_SRC_DIR/dist"
+      - test -s bundle.js || exit 3
+      - export INPUT_PATH="$CODEBUILD_SRC_DIR/dist/file"
+      - node bundle.js
+"""
+NODE_SCRIPT = """
+const fs = require('node:fs'), os = require('node:os');
+const e = process.env;
+if (!process.versions.node.startsWith('24.') || process.getuid() !== 1000 ||
+    fs.statSync(e.INPUT_PATH).size !== 10 * 1024 * 1024 ||
+    Object.keys(os.networkInterfaces()).some(name => name !== 'lo') ||
+    e.AWS_SECRET_ACCESS_KEY || e.AWS_ACCESS_KEY_ID || e.AWS_SESSION_TOKEN ||
+    e.DOCKER_HOST || e.HOME !== '/job' || !e.CODEBUILD_BUILD_ARN ||
+    e.LABEL !== "it's $HOME" || e.AWS_REGION !== 'us-east-1') process.exit(31);
+fs.writeFileSync('result', e.CODEBUILD_BUILD_ID);
+process.exit(Number(e.EXIT_CODE));
+"""
+
+
+def check_cleanup_failure():
+    # Keep the simulator available even when both the job and cleanup time out.
+    worker = runpy.run_path("tools/codebuild-node/launch.py")
+    for cleanup in [subprocess.TimeoutExpired("rm", 3), OSError("unavailable")]:
+        outcomes = [subprocess.TimeoutExpired("run", 10), cleanup, subprocess.CompletedProcess([], 0)]
+        with patch("subprocess.run", side_effect=outcomes) as invoke:
+            with contextlib.redirect_stderr(io.StringIO()) as warning:
+                assert worker["execute"](["docker"], {}, b"archive") == worker["UNAVAILABLE"]
+            assert "cleanup was not confirmed" in warning.getvalue()
+            start, remove = invoke.call_args_list
+            args = start.args[0]
+            assert remove.args[0] == ["docker", "rm", "-f", args[args.index("--name") + 1]]
+            assert worker["execute"](["docker"], {}, b"next") == 0
+
+
+def run(emulator_dir: Path, node_worker: bool):
+    with tempfile.TemporaryDirectory() as tmp, contextlib.ExitStack() as cleanup:
+        token = secrets.token_hex(32)
+        token_path = Path(tmp, "local-operator")
+        token_path.touch(mode=0o600)
+        token_path.write_text(token)
+        env = {"PATH": os.environ["PATH"], "HOME": tmp}
+        launcher = []
+        server_env = env.copy()
+        if node_worker:
+            check_cleanup_failure()
+            launcher = [sys.executable, "tools/codebuild-node/launch.py"]
+            server_env["DOCKER_HOST"] = os.environ["DOCKER_HOST"]
+        simulator = subprocess.Popen(
+            [*launcher, "dist/tenkacloud-simulator", "--listen", "127.0.0.1:0",
+             "--state", ":memory:", "--token-file", str(token_path),
+             "--aws-emulator-dir", str(emulator_dir),
+             "--aws-route", "*=aws-emulator", "--aws-route", "codebuild=tenka",
+             "--aws-route", "iam=tenka"],
+            env=server_env, text=True, stdout=subprocess.PIPE,
+        )
+        cleanup.enter_context(simulator)
+        cleanup.callback(simulator.terminate)
+        for line in simulator.stdout:
+            m = re.fullmatch(r"AWS simulation endpoint (http://127\.0\.0\.1:\d+)", line.strip())
+            if m:
+                break
+        else:
+            raise RuntimeError("No local simulator listener")
+        endpoint = m.group(1)
+        env.update(AWS_ACCESS_KEY_ID="TCSIMOPERATOR", AWS_SECRET_ACCESS_KEY=token,
+                   AWS_EC2_METADATA_DISABLED="true", AWS_REGION="us-east-1",
+                   AWS_MAX_ATTEMPTS="1", AWS_PAGER="")
+
+        def aws(service, operation, **args):
+            cmd = ["aws", "--endpoint-url", endpoint, "--output", "json", service, operation]
+            for name, value in args.items():
+                cmd += ["--" + name.replace("_", "-"), value if isinstance(value, str) else json.dumps(value)]
+            result = subprocess.run(cmd, env=env, stdout=subprocess.PIPE, text=True,
+                                    check=True, timeout=30)
+            return json.loads(result.stdout or "{}")
+
+        bucket = "route-test-" + secrets.token_hex(8)
+        key = "input.zip"
+        archive = Path(tmp, key)
+        with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_STORED) as z:
+            if node_worker:
+                z.writestr("empty/", b"")
+                z.writestr("dist/bundle.js", NODE_SCRIPT)
+            z.writestr("dist/file", bytes(10 << 20))
+            z.writestr("buildspec.yml", "version: 0.2\nphases:\n  build:\n    commands:\n      - test -s dist/file\n")
+        assert archive.stat().st_size > 10 << 20
+        aws("s3api", "create-bucket", bucket=bucket)
+        cleanup.callback(aws, "s3api", "delete-bucket", bucket=bucket)
+        aws("s3api", "put-object", bucket=bucket, key=key, body=str(archive))
+        cleanup.callback(aws, "s3api", "delete-object", bucket=bucket, key=key)
+
+        trust = {"Version": "2012-10-17", "Statement": [{
+            "Effect": "Allow", "Action": "sts:AssumeRole",
+            "Principal": {"Service": "codebuild.amazonaws.com"},
+        }]}
+        role = aws("iam", "create-role", role_name="read-input", assume_role_policy_document=trust)["Role"]
+        policy = {"Version": "2012-10-17", "Statement": [{
+            "Effect": "Allow", "Action": "s3:GetObject", "Resource": f"arn:aws:s3:::{bucket}/{key}",
+        }]}
+        aws("iam", "put-role-policy", role_name=role["RoleName"], policy_name="read", policy_document=policy)
+        aws("codebuild", "create-project", name="zip-project", service_role=role["Arn"],
+            artifacts={"type": "NO_ARTIFACTS"}, source={"type": "S3", "location": f"{bucket}/{key}"},
+            environment={"type": "LINUX_CONTAINER", "computeType": "BUILD_GENERAL1_SMALL",
+                         "image": "aws/codebuild/standard:7.0",
+                         "environmentVariables": [{"name": "EXIT_CODE", "value": "31"}]},
+            logs_config={"cloudWatchLogs": {"status": "DISABLED"}})
+
+        def build(**args):
+            started = aws("codebuild", "start-build", project_name="zip-project", **args)["build"]
+            result = aws("codebuild", "batch-get-builds", ids=[started["id"]])["builds"][0]
+            assert result["buildComplete"]
+            return {p["phaseType"]: p.get("phaseStatus") for p in result["phases"]}
+
+        success = build()
+        assert success["DOWNLOAD_SOURCE"] == success["BUILD"] == "SUCCEEDED"
+        failed = build(buildspec_override="version: 0.2\nphases:\n  build:\n    commands:\n      - exit 7\n")
+        assert failed["DOWNLOAD_SOURCE"] == "SUCCEEDED" and failed["BUILD"] == "FAILED"
+        if node_worker:
+            for code in (0, 7):
+                args = dict(project_name="zip-project", buildspec_override=NODE_SPEC,
+                            environment_variables_override=[
+                                {"name": "EXIT_CODE", "value": str(code)},
+                                {"name": "LABEL", "value": "it's $HOME", "type": "PLAINTEXT"}],
+                            idempotency_token=secrets.token_hex(16))
+                started = aws("codebuild", "start-build", **args)["build"]
+                assert aws("codebuild", "start-build", **args)["build"]["id"] == started["id"]
+                result = aws("codebuild", "batch-get-builds", ids=[started["id"]])["builds"][0]
+                phases = {p["phaseType"]: p for p in result["phases"]}
+                assert phases["DOWNLOAD_SOURCE"]["phaseStatus"] == "SUCCEEDED"
+                status = "FAILED" if code else "SUCCEEDED"
+                assert result["buildStatus"] == phases["BUILD"]["phaseStatus"] == status, phases["BUILD"]
+                if code:
+                    assert "exit status 7" in phases["BUILD"]["contexts"][0]["message"]
+            timed = aws("codebuild", "start-build", project_name="zip-project",
+                        buildspec_override=NODE_SPEC.replace("node bundle.js", "sleep 30"))["build"]
+            history = aws("codebuild", "batch-get-builds", ids=[timed["id"]])["builds"][0]
+            phase = next(p for p in history["phases"] if p["phaseType"] == "BUILD")
+            assert history["buildStatus"] == phase["phaseStatus"] == "FAILED"
+            assert phase["contexts"][0]["statusCode"] == "CLIENT_ERROR"
+            print("Isolated Node 24, 10 MiB input, exits 0 and 7, replay and timeout: passed")
+        aws("iam", "delete-role-policy", role_name=role["RoleName"], policy_name="read")
+        denied = build(buildspec_override=NODE_SPEC) if node_worker else build()
+        assert denied["DOWNLOAD_SOURCE"] == "FAILED" and "BUILD" not in denied
+        assert len(aws("codebuild", "list-builds-for-project", project_name="zip-project")["ids"]) == (6 if node_worker else 3)
+    print("One endpoint, S3 in AWS Emulator, native IAM and CodeBuild: passed")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("emulator_dir", type=Path)
+    parser.add_argument("--node-worker", action="store_true")
+    args = parser.parse_args()
+    run(args.emulator_dir, args.node_worker)

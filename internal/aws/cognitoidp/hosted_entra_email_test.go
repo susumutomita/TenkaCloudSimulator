@@ -46,10 +46,20 @@ func hostedEntraSignIn(t *testing.T, provider, scopes string, mapping map[string
 	if err != nil {
 		t.Fatal(err)
 	}
-	if trigger != nil {
-		if err := ConfigureLocalEntraProvider(handler, provider); err != nil {
+	allowed := []string{"openid", "email"}
+	includeName := mapping["name"] == entraidp.NameClaimURI
+	if includeName {
+		allowed = append(allowed, "profile")
+		if strings.Contains(scopes, "files/read") {
+			allowed = append(allowed, "files/read")
+		}
+	}
+	if includeName || trigger != nil {
+		if err := ConfigureLocalEntraProvider(handler, provider, allowed...); err != nil {
 			t.Fatal(err)
 		}
+	}
+	if trigger != nil {
 		handler, err = WithPreTokenTrigger(handler, trigger)
 		if err != nil {
 			t.Fatal(err)
@@ -60,7 +70,7 @@ func hostedEntraSignIn(t *testing.T, provider, scopes string, mapping map[string
 	if err != nil {
 		t.Fatal(err)
 	}
-	f, code, err := entraidp.New(entraidp.Config{Origin: fixtureHostedIDP, ServiceProvider: entraidp.ServiceProvider{
+	f, code, err := entraidp.New(entraidp.Config{IncludeName: includeName, Origin: fixtureHostedIDP, ServiceProvider: entraidp.ServiceProvider{
 		EntityID: sp.EntityID, ACS: sp.ACS, SigningCertificateDER: sp.SigningCertificateDER,
 	}})
 	if err != nil {
@@ -112,7 +122,7 @@ func hostedEntraSignIn(t *testing.T, provider, scopes string, mapping map[string
 	}
 	client, err := pub.addClient(t.Context(), p.ID, federationClientInput{
 		Name: "first-party local test client", Callbacks: []string{hostedFixtureCallback},
-		Providers: []string{provider}, Scopes: []string{"openid", "email"},
+		Providers: []string{provider}, Scopes: allowed,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -213,7 +223,7 @@ func hostedEntraSignIn(t *testing.T, provider, scopes string, mapping map[string
 			t.Fatal("unexpected raw identity or mailbox-verification claim")
 		}
 	}
-	if _, exists := access["email"]; exists {
+	if _, exists := access["email"]; exists || access["name"] != nil {
 		t.Fatal("email was disclosed in the access token")
 	}
 	return identity, public.Email()
@@ -269,4 +279,43 @@ func TestHostedFirstPartyEntraEmailIsExplicitlyScopedAndNotMailboxVerification(t
 			"email": entraidp.EmailClaimURI, "email_verified": "email_verified",
 		}, http.StatusBadRequest)
 	})
+}
+
+func TestHostedEntraExplicitResourceScope(t *testing.T) {
+	mapping := map[string]string{"email": entraidp.EmailClaimURI, "name": entraidp.NameClaimURI}
+	claims, _ := hostedEntraSignIn(t, "team-entra", "openid email profile files/read", mapping, http.StatusOK, nil)
+	if claims["name"] != "Synthetic user" || claims["scope"] != nil {
+		t.Fatal("unexpected identity or access claims")
+	}
+}
+
+func TestHostedResourceScopeRequiresLaunchGrant(t *testing.T) {
+	var store Store
+	scopes := []string{"openid", "email", "files/read"}
+	if store.acceptsFederationScopes(scopes) {
+		t.Fatal("resource scope allowed by default")
+	}
+	browser := &hostedBrowser{store: &store}
+	if err := ConfigureLocalEntraProvider(browser, "Entra", scopes...); err != nil {
+		t.Fatal(err)
+	}
+	if !store.acceptsFederationScopes(scopes) {
+		t.Fatal("registered resource scope missing")
+	}
+	scopes[2] = "files/write"
+	if store.acceptsFederationScopes(scopes) || store.acceptsFederationScopes([]string{"openid", "profile"}) ||
+		ConfigureLocalEntraProvider(browser, "Entra", scopes...) == nil {
+		t.Fatal("launch scope allowlist changed")
+	}
+}
+
+func TestHostedEntraProfileWithTrigger(t *testing.T) {
+	mapping := map[string]string{"email": entraidp.EmailClaimURI, "name": entraidp.NameClaimURI}
+	trigger := func(_ context.Context, _ PreTokenEvent) (map[string]string, error) {
+		return map[string]string{"custom:team": "training"}, nil
+	}
+	claims, _ := hostedEntraSignIn(t, "team-entra", "openid email profile", mapping, http.StatusOK, trigger)
+	if claims["name"] != "Synthetic user" || claims["custom:team"] != "training" {
+		t.Fatal("profile and trigger claims missing")
+	}
 }
