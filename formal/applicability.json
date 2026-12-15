@@ -1,217 +1,70 @@
 {
   "version": 1,
-  "base_sha": "603a7be152f1bf5febc3dcb9bc8977f018470433",
+  "base_sha": "229e17e62544998338c1296f6f01af504ac204b3",
   "changes": [
     {
       "path": "README.md",
-      "sha256": "d3e6e4e89568f3573bc973ab5fb91caa265bdd0a232b7ccbceaa735ec735f06d",
+      "sha256": "6c63111c44a8bdef5c5dcbd1bdefa36bc65c5575fe97375b8cc2f3313a8c78b5",
       "disposition": "documentation",
-      "reason": "Lists the optional automatic setup command and the manual default for local SAML operators.",
-      "models": []
-    },
-    {
-      "path": "cmd/simulator/local_saml_parameters_test.go",
-      "sha256": "75c832ef41f6618efb2150413a40440a039ddb23e73ed45cf04a01fee09f78d4",
-      "disposition": "test-support",
-      "reason": "Exercises signed parameter operations with the extended managed setup argument list.",
+      "reason": "Describes provisioning the dormant client through the signed management API and selecting its scopes at creation.",
       "models": []
     },
     {
       "path": "cmd/simulator/local_saml_setup.go",
-      "sha256": "9329cf40b68e2550760286818b751efe03dfa53920b7f2b7b1f46ac1a11c67e3",
+      "sha256": "c7fdd7435950b98660f6ae4ca95a036ebf6843de633bc1b6250cbc9adb129345",
       "disposition": "modeled",
-      "reason": "The launcher explicitly requests the native provider write, verifies it and attaches the original client before publishing automatic readiness. Manual clients stay dormant until attachment.",
+      "reason": "The managed launcher publishes the verified dormant client and its metadata. Only external signed provider registration followed by same-client attachment enables the hosted flow.",
       "models": [
         {
           "id": "LocalSAMLManagedSetup",
           "properties": [
             "ExplicitManagedOnly",
             "ReadyFromVerifiedSetup",
+            "PrivateDescriptor",
+            "SeparateManagementAuthority",
+            "NativeActionFrame",
             "OriginalClientRequiresAttachment",
             "HostedRequiresAttached",
-            "SeparateManagementAuthority"
+            "CleanupOnlyOwnedRun"
           ],
-          "limits": "The model abstracts setup and client attachment. Exact field readback, process timing and signed transport require native tests."
+          "limits": "The model abstracts signed requests, readiness and attachment. Native tests cover exact scope order, descriptor fields, API projections, redirects and file cleanup."
         }
       ]
     },
     {
       "path": "cmd/simulator/local_saml_setup_native_test.go",
-      "sha256": "28c9d4c20747b35fffa4f52de22e031164ae02eabbe57d2304089003d85f2874",
+      "sha256": "4ea0a5ed919afc9edc7e55fd45e2aea7ccf17fa9e9a97da45594a4b7b44d2274",
       "disposition": "test-support",
-      "reason": "Exercises automatic registration, manual attachment, signed redirects, and cleanup of only the managed fixture.",
+      "reason": "Checks external registration and exact readback, refusal before attachment, signed redirects and cleanup with default and explicit scopes.",
       "models": []
     },
     {
       "path": "cmd/simulator/local_saml_setup_test.go",
-      "sha256": "01f70798e0cd8bcb382937cf04aa61731ffeaa9263405e73a7b35b3c73ed722b",
+      "sha256": "69101d2741660e9097c5b6bc1ecdc097cfa9dbc6b6a02744f82baee7cd772d68",
       "disposition": "test-support",
-      "reason": "Checks launcher option parsing, scope failures and the dormant client defaults.",
+      "reason": "Exercises client scope bounds with optional pre-token integration and rejects the removed registration option.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "8e58dfe253fa8d92a54b6919e1a8bb0594f460d5f5cfce7b4d87b6c290d3444d",
+      "sha256": "0ef8cccce3212d01ea35f2325aa8474df4bc7a798e21172a2e736555d8bc94ef",
       "disposition": "documentation",
-      "reason": "Records startup, verified attachment and the scope ceiling in the standalone design.",
+      "reason": "Records caller ownership of registration, provisioning fields and allowed scopes for the dormant client.",
       "models": []
     },
     {
       "path": "docs/design/cognito-federation-configuration.md",
-      "sha256": "33af8916fc86b82b9ced313299806b029d099739c420bf385d6ab61578b83f45",
+      "sha256": "4a52b49712171cd5ec3af51bb451a5b034e12d202de7dd719541dd4cb27e9d68",
       "disposition": "documentation",
-      "reason": "Documents the scope list on the native public user pool client contract.",
+      "reason": "Links the CreateUserPoolClient scope policy to the explicit client scope option.",
       "models": []
     },
     {
       "path": "docs/local-saml-setup.md",
-      "sha256": "6e5948b9dcc77eaf98a62b975d80e94e0579483f09a5d940e3c8bba39b4b8e8a",
+      "sha256": "5f4ed701e67c44e584121a3a800335b19a1b86ae476b4f586168f68fba6f1d6d",
       "disposition": "documentation",
-      "reason": "Explains command options, client scopes, readiness, manual setup and synthetic profile claims.",
+      "reason": "Explains the readiness descriptor, external signed provider registration, client attachment and verification.",
       "models": []
-    },
-    {
-      "path": "internal/aws/cognitoidp/federation_config.go",
-      "sha256": "f4b2616e791a52f0fb61246497d8f6e722a9de12e0e7bd41803890a42987889c",
-      "disposition": "modeled",
-      "reason": "The configured provider and effective scope set constrain accepted client grants for a local run.",
-      "models": [
-        {
-          "id": "CognitoFederationConfiguration",
-          "properties": [
-            "AuthorityFrame",
-            "ExactBinding",
-            "NoDanglingClient"
-          ],
-          "limits": "Finite grants abstract scope strings, cardinality and list syntax. Parser tests cover these details."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/cognitoidp/federation_publisher.go",
-      "sha256": "4d64db42b44867d1f8d2f617258130b0bf1908ca4cec39089e2fa1d0fa060d5d",
-      "disposition": "modeled",
-      "reason": "Creation, updates and hosted admission check the configured grant ceiling before a native client is used.",
-      "models": [
-        {
-          "id": "CognitoFederationNativeAdmission",
-          "properties": [
-            "ExactNativeAdmission",
-            "UpdateCommit",
-            "HostedCaptureGate"
-          ],
-          "limits": "The finite admission cases do not enumerate resource scope spellings or SDK encodings."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/cognitoidp/hosted_browser.go",
-      "sha256": "b2c7c9b95510b19925b3fa4e6229e34927b0c103bf4b183707a6f6935dd2d968",
-      "disposition": "modeled",
-      "reason": "A hosted sign-in requires an eligible provider, a matching client and a grant within the configured ceiling.",
-      "models": [
-        {
-          "id": "CognitoFederationNativeAdmission",
-          "properties": [
-            "HostedCaptureGate",
-            "HostedRevisionFence"
-          ],
-          "limits": "The model abstracts the browser request. Native tests exercise exact scopes and redirects."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/cognitoidp/hosted_entra_email_test.go",
-      "sha256": "2ec5c7db3ee84acc2d92b6544c6c591667909edd37ebe2aeb4168cea18133667",
-      "disposition": "test-support",
-      "reason": "Checks the scope ceiling, sign-in and the optional display name on the signed synthetic path.",
-      "models": []
-    },
-    {
-      "path": "internal/aws/cognitoidp/pools.go",
-      "sha256": "74638c7c3d9bb307ba93648b634db08def2c762ecba417bd6486e2db549685dc",
-      "disposition": "modeled",
-      "reason": "The pool store retains one immutable launch profile containing the provider and its allowed scopes.",
-      "models": [
-        {
-          "id": "CognitoFederationConfiguration",
-          "properties": [
-            "AuthorityFrame",
-            "MutationFrame"
-          ],
-          "limits": "The model abstracts store updates and omits Go pointer publication and slice copying."
-        }
-      ]
-    },
-    {
-      "path": "internal/azure/entraidp/fixture.go",
-      "sha256": "1da4f9eafc4043b1fc5de37557c7c1aa7e0fad2af1ff29a0602cf90f111b8d38",
-      "disposition": "modeled",
-      "reason": "The synthetic identity provider keeps an explicit run-local choice to release the display name.",
-      "models": [
-        {
-          "id": "LocalSSOSyntheticLifecycle",
-          "properties": [
-            "ExplicitOnly",
-            "NoPublicCredentialValues"
-          ],
-          "limits": "The lifecycle abstraction does not enumerate individual claim fields or XML. The profile tests check the optional mapping."
-        }
-      ]
-    },
-    {
-      "path": "internal/azure/entraidp/interactive.html",
-      "sha256": "edb435cdeb05079549d4fa1783a8674e5da86b56c4ee6dddbb0216ac1616a52e",
-      "disposition": "modeled",
-      "reason": "The settings template presents the optional public name claim identifier without rendering identity or sign-in values.",
-      "models": [
-        {
-          "id": "LocalSAMLManagedSetup",
-          "properties": [
-            "PrivateDescriptor"
-          ],
-          "limits": "The model tracks disclosure boundaries but does not interpret templates or browser layout. Native response tests cover markup."
-        }
-      ]
-    },
-    {
-      "path": "internal/azure/entraidp/interactive_view.go",
-      "sha256": "7c5ef0d791539288101f4a67da49ded50260d72eecb5e70163e2efb4babdf631",
-      "disposition": "modeled",
-      "reason": "The public projection includes a claim URI only when its mapping is present and never exposes the current sign-in code.",
-      "models": [
-        {
-          "id": "LocalSAMLManagedSetup",
-          "properties": [
-            "PrivateDescriptor",
-            "SeparateManagementAuthority"
-          ],
-          "limits": "A private setup descriptor is modeled abstractly. Settings projection and URI visibility are checked by HTTP tests."
-        }
-      ]
-    },
-    {
-      "path": "internal/azure/entraidp/interactive_view_test.go",
-      "sha256": "4852a77c22184f881e7003f7b566d1be30a3aa7a000ca9a3afd3a9d924317541",
-      "disposition": "test-support",
-      "reason": "Checks the public claim URI is visible only in the profile-enabled settings view.",
-      "models": []
-    },
-    {
-      "path": "internal/azure/entraidp/saml.go",
-      "sha256": "b81e07f85fa0906864f95df1449fb86a3fe8c600ef6e5d373c677ea442a07312",
-      "disposition": "modeled",
-      "reason": "The optional synthetic display name is part of the signed assertion created for the authorized browser request.",
-      "models": [
-        {
-          "id": "LocalSSOSyntheticLifecycle",
-          "properties": [
-            "IssuanceBoundToBrowserAndCode",
-            "ExactACSWitness"
-          ],
-          "limits": "The model abstracts the signed witness. XML attribute encoding, cryptography and display name contents require implementation tests."
-        }
-      ]
     }
   ]
 }

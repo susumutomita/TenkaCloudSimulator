@@ -2,9 +2,9 @@
 
 Use `local-saml-setup` with your own application's HTTPS callback.
 The command creates a new Cognito user pool and a public app client.
-By default an operator registers the built-in Entra test identity provider
-and then attaches it to the existing client. Add `--register-provider` to
-complete both steps during startup. The simulator never starts or contacts
+Use a separate operator client or provisioning script to register the
+built-in Entra test identity provider and attach it to that app client
+through the signed management API. The simulator never starts or contacts
 the callback application.
 
 ## Start an isolated run
@@ -33,12 +33,13 @@ required inputs. For example, replacing these paths and callback as needed:
 Wait for one JSON object on stdout. It contains `managementUrl`, `issuer`,
 `userPoolId`, `clientId`, `clientName`, `callbackUrl`, `identityProvider`,
 `scope`, `spMetadataUrl`, `entraMetadataUrl`, and `attributeMapping`.
-Both metadata endpoints are checked before readiness. In manual mode the
-client is still inactive. Automatic registration also reports
-`"registered": true`, the synthetic `subject` and `email`, after verifying the
-stored provider and client. Use your application to test sign-in in either
-mode. The output excludes
-the operator token, login code, signing keys or private file paths.
+At readiness both metadata endpoints have responded and the stored client
+has no identity providers. The returned `identityProvider` is the name to
+use when registering Entra. Sign-in requires both registration and attachment.
+With `--client-scopes` or `--pre-token-generation`, the descriptor also
+includes the fixture's synthetic `subject` (SAML NameID) and `email` for
+provisioning. The output excludes the operator token, login code, signing
+keys and private file paths.
 
 The run uses three separate `127.0.0.1` HTTPS origins: signed Cognito
 management, Cognito hosted sign-in, and the Entra fixture. Use that run's
@@ -47,29 +48,26 @@ client and browser trust stores. Do not install the CA in system or daily
 browser trust, disable certificate verification, or forward the ports. The
 test app brings its own trusted HTTPS listener at the selected callback.
 
-## Automatic registration
+## Client scopes
 
-Add these options to the startup command to authorize a specific set of
-scopes for one disposable client.
+The default client allows `openid email`. To set a different scope list on
+the inactive client, add this option to the startup command.
 
 ```sh
---register-provider --client-scopes "openid email profile files/read"
+--client-scopes "openid email profile files/read"
 ```
 
-The launcher submits the current fixture's inline metadata through signed
-`CreateIdentityProvider`, checks `DescribeIdentityProvider`, attaches it with
-`UpdateUserPoolClient` and checks `DescribeUserPoolClient`. A mismatch stops
-startup. Skip the manual registration section and [sign in](#sign-in-and-stop).
+Include both `openid` and `email` and separate each entry with a single space.
+The list allows up to 16 distinct scopes. Adding `profile` includes a signed
+synthetic display name and a `name` entry in `attributeMapping`. Each side
+of the slash in resource scopes such as `files/read` must start with an ASCII
+letter and contain at most 48 letters, digits, dots, underscores or hyphens.
 
-The default is `openid email`. Keep both scopes and separate each entry with
-a single space. The list allows up to 16 distinct entries including optional
-`profile` (a signed synthetic display name) and explicit resource scopes.
-Each side of the slash in `files/read` must start with an ASCII letter and
-contain at most 48 letters, digits, dots, underscores or hyphens. Management
-requests cannot expand this set. The access token contains only the scopes
-requested and allowed by the client. Use separate runs for different trust
-boundaries. Ordinary startup and manual registration retain their existing
-scope restrictions.
+An explicit list bounds the grants that the signed management API can
+configure for this run. Resource scopes require an explicit list. Retain
+the exact scope order when attaching the provider. The access token contains
+only the scopes requested and allowed by the client. Use separate runs for
+different trust boundaries.
 
 ## Optional local integrations
 
@@ -78,8 +76,7 @@ scope restrictions.
 - `--parameter-store` enables signed SSM `GetParameter` and `PutParameter`
   on the same disposable management endpoint. Sign with service `ssm`.
 - `--pre-token-generation` requires a connected private Unix stream socket
-  inherited from the launcher as file descriptor 3. Readiness also returns
-  the fixture's synthetic `subject` (SAML NameID) and `email` for provisioning.
+  inherited from the launcher as file descriptor 3.
   The launcher handles one newline-delimited JSON
   [Cognito V1 pre-token event](https://docs.aws.amazon.com/cognito/latest/developerguide/user-pool-lambda-pre-token-generation.html)
   at a time, with source `TokenGeneration_HostedAuth`. Return the same event
@@ -111,13 +108,16 @@ are not accepted by the management listener.
    `ProviderType: "SAML"`, `ProviderDetails.MetadataFile` containing the
    inline XML (not the URL), and the returned `attributeMapping`. The
    `spMetadataUrl` is the other side's public metadata; do not use it as IdP
-   input. Check the saved provider with `DescribeIdentityProvider`.
+   input. For signed logout, also set `ProviderDetails.IDPSignout` to
+   `"true"`. Read the provider with `DescribeIdentityProvider` and check the
+   name, type, attribute mapping and redirect endpoints.
 3. Send signed `UpdateUserPoolClient` with the **same** pool and client ID.
-   Keep the name and exact callback from Describe, with
-   `AllowedOAuthFlowsUserPoolClient: true`, `AllowedOAuthFlows: ["code"]`,
-   and `AllowedOAuthScopes: ["openid", "email"]`. Replace
-   `SupportedIdentityProviders` with `["Entra"]`. Read the client back and
-   confirm that the ID is unchanged and now lists `Entra`.
+   Keep the exact client name, callbacks, logout URLs and `AllowedOAuthScopes`
+   from `DescribeUserPoolClient`. Retain `AllowedOAuthFlowsUserPoolClient: true`
+   and `AllowedOAuthFlows: ["code"]`. Replace only
+   `SupportedIdentityProviders` with `["Entra"]` for the default name.
+4. Read the client again with `DescribeUserPoolClient`. Confirm that it
+   lists the selected provider and all other settings are unchanged.
 
 If you save the same provider again using `UpdateIdentityProvider`, send the
 original approved inline metadata and explicit unchanged mapping; omit
@@ -224,10 +224,10 @@ IdP with the SP's exact logout endpoint, and adds an explicit `LogoutURLs`
 list to the same dormant client. The readiness descriptor then includes
 `logoutUrl`. Regular startup and `local-sso` do not enable this mode.
 
-For manual setup, save the provider with inline metadata and `ProviderDetails.IDPSignout: "true"`;
-an authorized local administrator supplies pinned inline metadata with a
-same-origin Redirect logout endpoint. The managed command supplies checked
-metadata for the built-in fixture without remote discovery. Keep the exact
+Save the provider with inline metadata and `ProviderDetails.IDPSignout: "true"`.
+The metadata must include a same-origin Redirect logout endpoint. The
+managed command supplies checked metadata for the built-in fixture
+without remote discovery. Keep the exact
 saved `LogoutURLs` during both attachment and later updates to the
 existing client. Start sign-out in the browser at the issuer's `/logout`
 with the client ID and exact registered `logout_uri`. The signed SAML

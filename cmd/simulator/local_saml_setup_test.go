@@ -490,13 +490,32 @@ func TestLocalSAMLSetupRefusesDuplicateListenerOrigins(t *testing.T) {
 	}
 }
 
-func TestLocalSAMLSetupRejectsScopesOutsideRegisteredProfile(t *testing.T) {
+func TestLocalSAMLSetupClientScopesDoNotRegisterProviders(t *testing.T) {
 	args := localSAMLSetupTestArgs(localSAMLSetupTestRoot(t), "https://127.0.0.1:18443/callback")
-	if _, err := parseLocalSAMLSetup(append(args, "--client-scopes", "openid email"), io.Discard); err == nil {
-		t.Fatal("custom scopes accepted without registration")
+	if _, err := parseLocalSAMLSetup(append(args, "--register-provider"), io.Discard); err == nil {
+		t.Fatal("launcher accepted a request to register a provider")
 	}
-	for _, scopes := range []string{"", "openid", "email", "openid  email", "openid email email", "openid email files/*", "openid email /read", "openid email files/read/extra", "openid email offline_access"} {
-		if _, err := parseLocalSAMLSetup(append(args, "--register-provider", "--client-scopes", scopes), io.Discard); err == nil {
+	var help bytes.Buffer
+	if _, err := parseLocalSAMLSetup([]string{"--help"}, &help); !errors.Is(err, flag.ErrHelp) ||
+		!strings.Contains(help.String(), "--client-scopes") || strings.Contains(help.String(), "--register-provider") {
+		t.Fatal("help did not describe independent client scopes")
+	}
+	for _, preToken := range []bool{false, true} {
+		input := append(args, "--client-scopes", "openid email profile files/read")
+		if preToken {
+			input = append(input, "--pre-token-generation")
+		}
+		cfg, err := parseLocalSAMLSetup(input, io.Discard)
+		if err != nil || cfg.preToken != preToken || !slices.Equal(cfg.scopes, []string{"openid", "email", "profile", "files/read"}) {
+			t.Fatal("launcher failed to preserve the explicit client scopes")
+		}
+	}
+	for _, scopes := range []string{
+		"", "openid", "email", "openid  email", "openid email email", "openid email files/*",
+		"openid email /read", "openid email files/read/extra", "openid email offline_access",
+		"openid email a/a a/b a/c a/d a/e a/f a/g a/h a/i a/j a/k a/l a/m a/n a/o",
+	} {
+		if _, err := parseLocalSAMLSetup(append(args, "--client-scopes", scopes), io.Discard); err == nil {
 			t.Fatal("unsupported client scope configuration accepted")
 		}
 	}
