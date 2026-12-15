@@ -12,6 +12,7 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           ref: 'bac46feab60e5c649faa8fcbac5ed28975d76adc'
+          fetch-depth: 2
           persist-credentials: false
       - uses: actions/setup-go@v7.1.0
         with:
@@ -23,6 +24,7 @@ jobs:
           test "$(git rev-parse HEAD)" = 'bac46feab60e5c649faa8fcbac5ed28975d76adc'
           test "$(git rev-parse HEAD^{tree})" = '37f155518af2c381f6ab50c3afc3fd935afa1373'
           test -z "$(git status --porcelain)"
+          git cat-file -e '4e8a2242512cc4292d927cb8e06b6930b6a3a6c1^{tree}'
           npm ci --prefix tools/console --ignore-scripts --no-audit --no-fund
           node tools/console/build.mjs
           git add internal/server/web/app.js tools/console/bundle-inputs.json tools/console/bundle-digests.json
