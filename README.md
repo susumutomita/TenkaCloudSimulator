@@ -95,6 +95,15 @@ fixture's signed Cognito single logout; this does not revoke existing JWTs.
 
 With `--firehose-s3-delivery`, verified DirectPut streams buffer producer bytes and deliver them to the team's native S3 bucket under an existing Firehose IAM role. [Firehose delivery](docs/firehose-delivery.md)
 
+### Route AWS CLI and SDK requests through one endpoint
+
+[Select services at startup](docs/aws-service-routing.md) with `--aws-route`.
+For example, `--aws-route '*=aws-emulator' --aws-route ssm=tenka` keeps SSM
+in this process and delegates the other supported signing services to a
+separately started local AWS Emulator. An explicit `--aws-emulator-dir`
+supplies the local port and TLS configuration. Clients keep one
+`AWS_ENDPOINT_URL`. The default startup requires no second process.
+
 ## Try it: run a Python Lambda and read its output
 
 Prefer the browser? In the local console, open **Lambda → Create function**, choose an existing execution role, edit the Python sample in CodeMirror, and create it. Use **Code → Deploy code**, then **Test** to run it without making a ZIP yourself. Deployed handler source can be reopened after reload, including existing Python ZIP functions. Deploy preserves the other ZIP files. Reading source requires `lambda:GetFunction`; editing also requires `lambda:UpdateFunctionCode`. Unsaved drafts remain in memory; download them before leaving. See [console limits](docs/lambda.md).
