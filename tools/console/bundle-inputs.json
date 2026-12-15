@@ -45808,7 +45808,7 @@
       "format": "esm"
     },
     "src/main.jsx": {
-      "bytes": 79559,
+      "bytes": 81954,
       "imports": [
         {
           "path": "src/kinesis-data-streams.jsx",
@@ -48110,7 +48110,7 @@
           "bytesInOutput": 0
         },
         "src/main.jsx": {
-          "bytesInOutput": 60333
+          "bytesInOutput": 62255
         },
         "node_modules/@cloudscape-design/global-styles/index.css": {
           "bytesInOutput": 0
@@ -50384,7 +50384,7 @@
           "bytesInOutput": 10094
         }
       },
-      "bytes": 4053860
+      "bytes": 4055782
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

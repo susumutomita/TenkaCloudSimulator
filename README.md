@@ -121,6 +121,12 @@ separately started local AWS Emulator. An explicit `--aws-emulator-dir`
 supplies the local port and TLS configuration. Clients keep one
 `AWS_ENDPOINT_URL`. The default startup requires no second process.
 
+For an isolated [HTTPS SDK profile](docs/aws-service-routing.md#temporary-https-sdk-profile),
+add `--aws-sdk-dir` with a new directory path. A separate `--ssm-key-file`
+enables [Standard SecureString](docs/ssm-parameters.md#securestring) in the
+native Parameter Store. Keep that private key with the matching state across
+restarts. Use only test data.
+
 ## Try it: run a Python Lambda and read its output
 
 Prefer the browser? In the local console, open **Lambda → Create function**, choose an existing execution role, edit the Python sample in CodeMirror, and create it. Use **Code → Deploy code**, then **Test** to run it without making a ZIP yourself. Deployed handler source can be reopened after reload, including existing Python ZIP functions. Deploy preserves the other ZIP files. Reading source requires `lambda:GetFunction`; editing also requires `lambda:UpdateFunctionCode`. Unsaved drafts remain in memory; download them before leaving. See [console limits](docs/lambda.md).

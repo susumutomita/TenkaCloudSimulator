@@ -59750,6 +59750,142 @@
           "expect_invariant": "UserKeyQuota"
         }
       ]
+    },
+    {
+      "id": "SSMSecureString",
+      "model": "formal/SSMSecureString.tla",
+      "config": "formal/SSMSecureString.cfg",
+      "bounds": "One optional local SDK profile, fresh or persisted secure state, at most two versions, Boolean authorization and key decisions, matching or stale UI selection. Each read is a single completion.",
+      "properties": [
+        "TypeOK",
+        "PrivateStartup",
+        "OriginalKey",
+        "PrivateEndpoint",
+        "SealedStorage",
+        "MaskedOverview",
+        "DefaultRead",
+        "AuthorizedPlaintext",
+        "CurrentSelection",
+        "EditablePlaintext"
+      ],
+      "limits": "Symbolic sealing, listener admission and read projections only. Excludes AEAD, key and file contents, crash cleanup, IAM parsing, concurrent requests, browser scheduling, SQLite and wire encoding. Native and browser tests cover concrete behavior.",
+      "source_scope": [
+        "cmd/simulator/local_sdk.go",
+        "cmd/simulator/local_sdk_test.go",
+        "cmd/simulator/main.go",
+        "internal/aws/parameters.go",
+        "internal/aws/ssm.go",
+        "internal/aws/ssm_secure.go",
+        "internal/aws/ssm_secure_test.go",
+        "internal/server/sakura_provider.go",
+        "internal/server/server.go",
+        "internal/server/web/app.js",
+        "test/e2e/check.py",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json",
+        "tools/console/src/main.jsx"
+      ],
+      "mutants": [
+        {
+          "id": "AllowRemote",
+          "expect_invariant": "PrivateStartup",
+          "edits": [
+            {
+              "old": "admitted == boot.privateListener",
+              "new": "admitted == TRUE",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "id": "IgnoreStoredKey",
+          "expect_invariant": "OriginalKey",
+          "edits": [
+            {
+              "old": "(version = 0 \\/ boot.keyMatches)",
+              "new": "TRUE",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "id": "PublishEarly",
+          "expect_invariant": "PrivateEndpoint",
+          "edits": [
+            {
+              "old": "(~boot.sdk \\/ boot.filesReady)",
+              "new": "TRUE",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "id": "PlainWrite",
+          "expect_invariant": "SealedStorage",
+          "edits": [
+            {
+              "old": "stored' = \"sealed\"",
+              "new": "stored' = \"plain\"",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "id": "DisplayCiphertext",
+          "expect_invariant": "MaskedOverview",
+          "edits": [
+            {
+              "old": "{\"overview\",\"hide\"} THEN \"mask\"",
+              "new": "{\"overview\",\"hide\"} THEN stored",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "id": "ImplicitDecrypt",
+          "expect_invariant": "DefaultRead",
+          "edits": [
+            {
+              "old": "q.op = \"get\" THEN stored",
+              "new": "q.op = \"get\" THEN \"plain\"",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "id": "IgnoreKeyDenial",
+          "expect_invariant": "AuthorizedPlaintext",
+          "edits": [
+            {
+              "old": "~q.kms THEN \"denied\"",
+              "new": "FALSE THEN \"denied\"",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "id": "AcceptStale",
+          "expect_invariant": "CurrentSelection",
+          "edits": [
+            {
+              "old": "~q.current THEN \"stale\"",
+              "new": "FALSE THEN \"stale\"",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "id": "EditCiphertext",
+          "expect_invariant": "EditablePlaintext",
+          "edits": [
+            {
+              "old": "ELSE \"plain\"",
+              "new": "ELSE IF q.op = \"edit\" THEN stored ELSE \"plain\"",
+              "count": 1
+            }
+          ]
+        }
+      ]
     }
   ]
 }

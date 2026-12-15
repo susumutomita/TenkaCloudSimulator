@@ -100,4 +100,3 @@ test('a media playlist asset follows only the redirect to its local session mani
   assert.equal(mtSessionManifest(manifest, origin), true);
   assert.equal(mtSessionManifest('http://[', origin), false);
 });
-

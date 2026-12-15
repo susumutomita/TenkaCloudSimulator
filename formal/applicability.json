@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "base_sha": "3420d7e19b31cf71cd89efddb62e93a51f8df379",
+  "base_sha": "4e8a2242512cc4292d927cb8e06b6930b6a3a6c1",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
@@ -11,7 +11,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "8d16a4e3a247e7731424b9a8de0d998121563ad036cdcf2bd0f1e6f099b21ab8",
+      "sha256": "025c5810c118371f878eb9ba212886d87fc91d195ed0c00863d2baa83e14e200",
       "disposition": "documentation",
       "reason": "One documentation line for MediaTailor; no state transition.",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "577fb7bbd4345d12d5262771ace604ce725d144963fbc778bf5c1df18ce58efa",
+      "sha256": "9da361d1db204a01f09c88e59f884a7ceefec55086f1bfdc76074b7bb96850ec",
       "disposition": "documentation",
       "reason": "One design paragraph for MediaTailor; no state transition.",
       "models": []
@@ -79,14 +79,14 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "ed84b00941092ff09587202e5091d68ae338e1c8b4f2bf382bf8d888e5f02af0",
+      "sha256": "2a44289fadb27663ce6c2e175b5a1a315782c60d5311e65cef2c26e06c9239a5",
       "disposition": "formal-infrastructure",
       "reason": "Registers the MediaTailor model, its properties, limits, source scope and mutants.",
       "models": []
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "ca3ecbfe0deae40dd423c337ffed973298036d36911bc912248d039dbf4cff79",
+      "sha256": "64b8e0b9754acc42f9a2144a7f95e2ffae8b842cfff84278e199c1794409d3f2",
       "disposition": "modeled",
       "reason": "Creates the MediaTailor session table, wires the origin reader into Config and routes playback paths; no change to existing transitions.",
       "models": [
@@ -1539,7 +1539,7 @@
     },
     {
       "path": "internal/aws/catalog/semantics.go",
-      "sha256": "ea62299f20be2439181f2175596f5c231125023ea966c93abf84121a452bf7ea",
+      "sha256": "213255f50cb41b572956b3e80795b765c8fcf749d0a35bd1eae6fa67e583ed28",
       "disposition": "modeled",
       "reason": "A native operation can require a dependent policy action after its target lookup while keeping the existing generation-checked commit and create behavior.",
       "models": [
@@ -1655,7 +1655,7 @@
     },
     {
       "path": "internal/server/server.go",
-      "sha256": "bc05181611addb734238acab9145a4086211856f6e053b7f30f1dc4b2f020a40",
+      "sha256": "3022777db74c979090589efd8ada0af411c529c9413210b525aca396e5f35dfd",
       "disposition": "modeled",
       "reason": "Wires the local S3 object reader into the MediaTailor origin hook.",
       "models": [
@@ -3149,7 +3149,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "18c2d4ed3cb3880e614cf336b622767c30551ad445e361aff51cebbbc0bbc55f",
+      "sha256": "a33aede2906d6d3fdf8f58b9196f6533743c09dbfd4d15e94895b3450caebf3d",
       "disposition": "modeled",
       "reason": "Rebuilt console bundle including the MediaTailor panel.",
       "models": [
@@ -4734,7 +4734,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "2fcacd33d2bbacf86016c39e24bc6db546c15be9f7a2dcdfebebebd2cf20f208",
+      "sha256": "419423cab9e85586ae9dd64288441cfbf7ffae5eb13a563afb053eb8963557cc",
       "disposition": "modeled",
       "reason": "Digests of the rebuilt console bundle.",
       "models": [
@@ -5536,7 +5536,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "494f469aa94f5d88f10db344359251874d82468e8f2934c7d017aba771cab91a",
+      "sha256": "948b3088dba614de087964e578c0dc2b2941f5208669563872b8aeea97992249",
       "disposition": "modeled",
       "reason": "Inputs of the rebuilt console bundle.",
       "models": [
@@ -7266,7 +7266,7 @@
     },
     {
       "path": "tools/console/test/mediatailor-playback.test.mjs",
-      "sha256": "d4e093d5b26198806736cfb8507f7d0cb1a41e8c3b8e4f533575e264d8e19731",
+      "sha256": "d4d2746e9793a4f664aa3dc340d5ce5abcdc04ee9d24b0a0b9e516e1930f966d",
       "disposition": "modeled",
       "reason": "Unit tests of the MediaTailor panel helpers and cancellation.",
       "models": [
