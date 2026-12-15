@@ -1,0 +1,102 @@
+"""Offline, opt-in AWS CLI test against a disposable local AWS Emulator.
+
+Run from the repository root after make build. Supply the emulator's absolute
+port directory. The simulator starts with ephemeral state and a test-only key.
+"""
+
+import argparse
+import contextlib
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import subprocess
+import tempfile
+import zipfile
+
+
+def run(emulator_dir: Path):
+    with tempfile.TemporaryDirectory() as tmp, contextlib.ExitStack() as cleanup:
+        token = secrets.token_hex(32)
+        token_path = Path(tmp, "local-operator")
+        token_path.touch(mode=0o600)
+        token_path.write_text(token)
+        env = {"PATH": os.environ["PATH"], "HOME": tmp}
+        simulator = subprocess.Popen(
+            ["dist/tenkacloud-simulator", "--listen", "127.0.0.1:0",
+             "--state", ":memory:", "--token-file", str(token_path),
+             "--aws-emulator-dir", str(emulator_dir),
+             "--aws-route", "*=aws-emulator", "--aws-route", "codebuild=tenka",
+             "--aws-route", "iam=tenka"],
+            env=env, text=True, stdout=subprocess.PIPE,
+        )
+        cleanup.enter_context(simulator)
+        cleanup.callback(simulator.terminate)
+        for line in simulator.stdout:
+            m = re.fullmatch(r"AWS simulation endpoint (http://127\.0\.0\.1:\d+)", line.strip())
+            if m:
+                break
+        else:
+            raise RuntimeError("No local simulator listener")
+        endpoint = m.group(1)
+        env.update(AWS_ACCESS_KEY_ID="TCSIMOPERATOR", AWS_SECRET_ACCESS_KEY=token,
+                   AWS_EC2_METADATA_DISABLED="true", AWS_REGION="us-east-1",
+                   AWS_MAX_ATTEMPTS="1", AWS_PAGER="")
+
+        def aws(service, operation, **args):
+            cmd = ["aws", "--endpoint-url", endpoint, "--output", "json", service, operation]
+            for name, value in args.items():
+                cmd += ["--" + name.replace("_", "-"), value if isinstance(value, str) else json.dumps(value)]
+            result = subprocess.run(cmd, env=env, stdout=subprocess.PIPE, text=True,
+                                    check=True, timeout=30)
+            return json.loads(result.stdout or "{}")
+
+        bucket = "route-test-" + secrets.token_hex(8)
+        key = "input.zip"
+        archive = Path(tmp, key)
+        with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_STORED) as z:
+            z.writestr("dist/file", bytes(10 << 20))
+            z.writestr("buildspec.yml", "version: 0.2\nphases:\n  build:\n    commands:\n      - test -s dist/file\n")
+        assert archive.stat().st_size > 10 << 20
+        aws("s3api", "create-bucket", bucket=bucket)
+        cleanup.callback(aws, "s3api", "delete-bucket", bucket=bucket)
+        aws("s3api", "put-object", bucket=bucket, key=key, body=str(archive))
+        cleanup.callback(aws, "s3api", "delete-object", bucket=bucket, key=key)
+
+        trust = {"Version": "2012-10-17", "Statement": [{
+            "Effect": "Allow", "Action": "sts:AssumeRole",
+            "Principal": {"Service": "codebuild.amazonaws.com"},
+        }]}
+        role = aws("iam", "create-role", role_name="read-input", assume_role_policy_document=trust)["Role"]
+        policy = {"Version": "2012-10-17", "Statement": [{
+            "Effect": "Allow", "Action": "s3:GetObject", "Resource": f"arn:aws:s3:::{bucket}/{key}",
+        }]}
+        aws("iam", "put-role-policy", role_name=role["RoleName"], policy_name="read", policy_document=policy)
+        aws("codebuild", "create-project", name="zip-project", service_role=role["Arn"],
+            artifacts={"type": "NO_ARTIFACTS"}, source={"type": "S3", "location": f"{bucket}/{key}"},
+            environment={"type": "LINUX_CONTAINER", "computeType": "BUILD_GENERAL1_SMALL",
+                         "image": "aws/codebuild/standard:7.0"},
+            logs_config={"cloudWatchLogs": {"status": "DISABLED"}})
+
+        def build(**args):
+            started = aws("codebuild", "start-build", project_name="zip-project", **args)["build"]
+            result = aws("codebuild", "batch-get-builds", ids=[started["id"]])["builds"][0]
+            assert result["buildComplete"]
+            return {p["phaseType"]: p.get("phaseStatus") for p in result["phases"]}
+
+        success = build()
+        assert success["DOWNLOAD_SOURCE"] == success["BUILD"] == "SUCCEEDED"
+        failed = build(buildspec_override="version: 0.2\nphases:\n  build:\n    commands:\n      - exit 7\n")
+        assert failed["DOWNLOAD_SOURCE"] == "SUCCEEDED" and failed["BUILD"] == "FAILED"
+        aws("iam", "delete-role-policy", role_name=role["RoleName"], policy_name="read")
+        denied = build()
+        assert denied["DOWNLOAD_SOURCE"] == "FAILED" and "BUILD" not in denied
+        assert len(aws("codebuild", "list-builds-for-project", project_name="zip-project")["ids"]) == 3
+    print("One endpoint, S3 in AWS Emulator, native IAM and CodeBuild: passed")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("emulator_dir", type=Path)
+    run(parser.parse_args().emulator_dir)

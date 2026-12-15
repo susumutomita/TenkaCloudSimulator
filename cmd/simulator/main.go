@@ -161,7 +161,7 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 			return err
 		}
 	}
-	options := server.ProviderConfig{OrganizationsMembers: orgMembers, CostExplorerMicrosPerByteDay: *billingRate, SavingsPlans: savingsPlans, FirehoseS3Delivery: *firehoseDelivery, CloudStorage: cloudConfig, SakuraDisks: sakuraScope, SakuraServerConsole: sakuraOptions.serverConsole,
+	options := server.ProviderConfig{AWSRoutes: routes, OrganizationsMembers: orgMembers, CostExplorerMicrosPerByteDay: *billingRate, SavingsPlans: savingsPlans, FirehoseS3Delivery: *firehoseDelivery, CloudStorage: cloudConfig, SakuraDisks: sakuraScope, SakuraServerConsole: sakuraOptions.serverConsole,
 		BedrockRuntime: bedrockRuntime, RDSPrivatePostgresTopology: *rdsTopology,
 		CognitoLocalFederationConfig: *cognitoConfig}
 	options, err = configureOwnedPostgres(options, *rdsOwned, *statePath, ip, *unsafe, *remote)

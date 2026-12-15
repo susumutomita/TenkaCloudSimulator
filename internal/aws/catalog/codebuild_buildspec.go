@@ -35,8 +35,9 @@ var (
 // cbPhase is what one buildspec phase does: it takes Seconds of the engine
 // clock and then succeeds, or fails on the command named by Failed.
 type cbPhase struct {
-	Seconds int64  `json:"seconds"`
-	Failed  string `json:"failed,omitempty"`
+	Seconds     int64  `json:"seconds"`
+	Failed      string `json:"failed,omitempty"`
+	SourceError string `json:"sourceError,omitempty"`
 }
 
 // cbPlan is the stored outcome of interpreting a buildspec, one entry per
@@ -46,6 +47,9 @@ type cbPlan [4]cbPhase
 // cbParseBuildspec interprets an inline buildspec. Any key, value or command
 // outside the fixture is an error that names it.
 func cbParseBuildspec(text string) (cbPlan, error) {
+	return cbSourceBuildspec(text, nil)
+}
+func cbSourceBuildspec(text string, files cbSourceFiles) (cbPlan, error) {
 	var plan cbPlan
 	if strings.TrimSpace(text) == "" {
 		return plan, errors.New("a NO_SOURCE build needs an inline buildspec")
@@ -77,7 +81,7 @@ func cbParseBuildspec(text string) (cbPlan, error) {
 			}
 			sawVersion = true
 		case "phases":
-			if plan, err = cbParsePhases(value); err != nil {
+			if plan, err = cbParsePhases(value, files); err != nil {
 				return plan, err
 			}
 			sawPhases = true
@@ -113,7 +117,7 @@ func cbMapping(node *yaml.Node, what string) ([]string, error) {
 	return keys, nil
 }
 
-func cbParsePhases(node *yaml.Node) (cbPlan, error) {
+func cbParsePhases(node *yaml.Node, files cbSourceFiles) (cbPlan, error) {
 	var plan cbPlan
 	names, err := cbMapping(node, "phases")
 	if err != nil {
@@ -134,6 +138,13 @@ func cbParsePhases(node *yaml.Node) (cbPlan, error) {
 		if err != nil {
 			return plan, err
 		}
+		if files != nil && name == "install" {
+			for j, k := range keys {
+				if k == "runtime-versions" && phase.Content[2*j+1].Kind == yaml.MappingNode {
+					return plan, errBuildRuntime
+				}
+			}
+		}
 		if len(keys) != 1 || keys[0] != "commands" {
 			return plan, errors.New("phases/" + name + " may hold only commands in the simulator")
 		}
@@ -148,17 +159,13 @@ func cbParsePhases(node *yaml.Node) (cbPlan, error) {
 			if command.Kind != yaml.ScalarNode || command.Anchor != "" {
 				return plan, errors.New("phases/" + name + "/commands must hold plain scalars")
 			}
-			if plan[index].Failed != "" {
-				// CodeBuild skips the commands after a failed one; they are
-				// still checked so that a build never hides an unknown command.
-				if _, _, err := cbCommand(command.Value); err != nil {
-					return plan, err
-				}
-				continue
-			}
-			seconds, failed, err := cbCommand(command.Value)
+			seconds, failed, err := files.command(command.Value)
 			if err != nil {
 				return plan, err
+			}
+			// Validate skipped commands too, without adding their duration.
+			if plan[index].Failed != "" {
+				continue
 			}
 			plan[index].Seconds += seconds
 			if failed {

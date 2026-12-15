@@ -202,7 +202,18 @@ func (b *cbBuild) view(now int64) cbView {
 	if b.stop.Valid {
 		stop = b.stop.Int64
 	}
-	return cbTimeline(b.start, b.plan, b.timeout, stop, now)
+	v := cbTimeline(b.start, b.plan, b.timeout, stop, now)
+	if source, ok := b.snapshot["source"].(map[string]any); ok && dataText(source["type"]) == "S3" {
+		phase := cbPhaseView{kind: "DOWNLOAD_SOURCE", status: "SUCCEEDED", start: b.start, end: b.start}
+		if b.plan[0].SourceError != "" {
+			phase.status = "FAILED"
+			phase.failed = b.plan[0].SourceError
+			v.phases = v.phases[:1]
+			v.status = "FAILED"
+		}
+		v.phases = slices.Insert(v.phases, 1, phase)
+	}
+	return v
 }
 
 func cbScan(s scanner) (*cbBuild, error) {
@@ -264,7 +275,11 @@ func (q *request) cbRender(b *cbBuild, now int64) map[string]any {
 			item["durationInSeconds"] = (phase.end - phase.start) / 1000
 		}
 		if phase.failed != "" {
-			item["contexts"] = []any{map[string]any{"statusCode": "COMMAND_EXECUTION_ERROR", "message": "Error while executing command: " + phase.failed + ". Reason: exit status 1"}}
+			code, msg := "COMMAND_EXECUTION_ERROR", "Error while executing command: "+phase.failed+". Reason: exit status "+cbExitStatus(phase.failed)
+			if phase.kind == "DOWNLOAD_SOURCE" || phase.kind == "INSTALL" && phase.failed == errBuildRuntime.Error() {
+				code, msg = "CLIENT_ERROR", phase.failed
+			}
+			item["contexts"] = []any{map[string]any{"statusCode": code, "message": msg}}
 		}
 		phases = append(phases, item)
 	}
@@ -329,12 +344,22 @@ func cbFilled(value any) bool {
 // cbFixture checks that the stored project and the request describe a build
 // the simulator can really run, and returns that build's settings. A project
 // outside the fixture is refused by naming the member that puts it there.
-func cbFixture(project, input map[string]any) (*cbSettings, error) {
+func cbFixture(project, input map[string]any, allowS3 bool) (*cbSettings, error) {
 	refuse := func(member, reason string) (*cbSettings, error) {
 		return nil, cbInvalid("The simulator cannot run a build of this project: %s %s.", member, reason)
 	}
 	source, _ := project["source"].(map[string]any)
-	if dataText(source["type"]) != "NO_SOURCE" {
+	s3 := dataText(source["type"]) == "S3" && allowS3
+	if s3 {
+		if !cbSourceLocation(dataText(source["location"])) {
+			return refuse("source.location", "must name a supported bucket/object key")
+		}
+		for member := range source {
+			if member != "type" && member != "location" && member != "buildspec" {
+				return refuse("source."+member, "is unsupported for S3")
+			}
+		}
+	} else if dataText(source["type"]) != "NO_SOURCE" {
 		return refuse("source.type", "must be NO_SOURCE, because no source is downloaded")
 	}
 	if auth, _ := source["auth"].(map[string]any); dataText(auth["type"]) == "SECRETS_MANAGER" {
@@ -390,9 +415,13 @@ func cbFixture(project, input map[string]any) (*cbSettings, error) {
 	if override := dataText(input["buildspecOverride"]); override != "" {
 		buildspec = override
 	}
-	plan, err := cbParseBuildspec(buildspec)
-	if err != nil {
-		return refuse("the buildspec", "is outside what the simulator runs: "+err.Error())
+	var plan cbPlan
+	if !s3 {
+		var err error
+		plan, err = cbParseBuildspec(buildspec)
+		if err != nil {
+			return refuse("the buildspec", "is outside what the simulator runs: "+err.Error())
+		}
 	}
 	settings := &cbSettings{plan: plan}
 	// The documented default is 60 minutes; the model bounds the timeout to
@@ -458,7 +487,7 @@ func cbStartBuild(q *request) (map[string]any, error) {
 		if err != nil {
 			return err
 		}
-		settings, err := cbFixture(project.Document, q.input)
+		settings, err := cbFixture(project.Document, q.input, q.e.cfg.CodeBuildSource != nil)
 		if err != nil {
 			return err
 		}
@@ -479,6 +508,9 @@ func cbStartBuild(q *request) (map[string]any, error) {
 		}
 		if kept >= cbMaxBuilds {
 			return &fault{kind: "limit", code: "AccountLimitExceededException", message: "The simulator stores at most 1000 builds per Region; delete builds with BatchDeleteBuilds."}
+		}
+		if err := q.cbDownload(tx, settings); err != nil {
+			return err
 		}
 		uuid, err := newID("uuid", "")
 		if err != nil {
