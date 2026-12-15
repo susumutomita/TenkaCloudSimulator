@@ -123,6 +123,25 @@ func cbParsePhases(node *yaml.Node, files cbSourceFiles) (cbPlan, error) {
 	if err != nil {
 		return plan, err
 	}
+	// YAML mappings have no order. Select the runtime before interpreting
+	// the commands of any phase, even if build appears before install.
+	if files != nil {
+		for i, name := range names {
+			if name != "install" {
+				continue
+			}
+			install := node.Content[2*i+1]
+			keys, err := cbMapping(install, "phases/install")
+			if err != nil {
+				return plan, err
+			}
+			for j, key := range keys {
+				if key == "runtime-versions" && install.Content[2*j+1].Kind == yaml.MappingNode {
+					return plan, errBuildRuntime
+				}
+			}
+		}
+	}
 	for i, name := range names {
 		index := -1
 		for j, known := range cbBuildspecPhases {
@@ -137,13 +156,6 @@ func cbParsePhases(node *yaml.Node, files cbSourceFiles) (cbPlan, error) {
 		keys, err := cbMapping(phase, "phases/"+name)
 		if err != nil {
 			return plan, err
-		}
-		if files != nil && name == "install" {
-			for j, k := range keys {
-				if k == "runtime-versions" && phase.Content[2*j+1].Kind == yaml.MappingNode {
-					return plan, errBuildRuntime
-				}
-			}
 		}
 		if len(keys) != 1 || keys[0] != "commands" {
 			return plan, errors.New("phases/" + name + " may hold only commands in the simulator")

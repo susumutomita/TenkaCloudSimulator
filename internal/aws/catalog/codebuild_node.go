@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"io"
 	"maps"
 	"regexp"
@@ -209,6 +210,9 @@ func (q *request) cbExecute(ctx context.Context, b *cbBuild, job *cbNodeJob) err
 			return err
 		}
 		current, err := cbFind(tx, q.region, b.id, now)
+		if errors.Is(err, sql.ErrNoRows) {
+			return cbNotFound("The build %s was deleted before the worker replied.", b.id)
+		}
 		if err == nil {
 			*b = *current
 		}

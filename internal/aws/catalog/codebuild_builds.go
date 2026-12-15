@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
@@ -26,6 +27,9 @@ const codeBuildSchema = `CREATE TABLE IF NOT EXISTS aws_codebuild_builds(
  token TEXT NOT NULL, fingerprint TEXT NOT NULL,
  PRIMARY KEY(region, id), UNIQUE(region, project_seq, number));
 CREATE INDEX IF NOT EXISTS aws_codebuild_builds_token ON aws_codebuild_builds(region, token);
+CREATE TABLE IF NOT EXISTS aws_codebuild_deleted_tokens(
+ region TEXT NOT NULL, token_hash BLOB NOT NULL, expires_ms INTEGER NOT NULL,
+ PRIMARY KEY(region, token_hash));
 CREATE TABLE IF NOT EXISTS aws_codebuild_numbers(
  region TEXT NOT NULL, project_seq INTEGER NOT NULL, next INTEGER NOT NULL,
  PRIMARY KEY(region, project_seq));`
@@ -489,6 +493,29 @@ func cbStartBuild(q *request) (map[string]any, error) {
 				return err
 			}
 		}
+		// A history deletion removes the payload, not the original five-minute
+		// deduplication window. Do not fetch S3 or run a job on a deleted token.
+		if _, err := tx.Exec("DELETE FROM aws_codebuild_deleted_tokens WHERE region=? AND expires_ms<=?", q.region, now); err != nil {
+			return err
+		}
+		if token != "" {
+			hash := sha256.Sum256([]byte(token))
+			var deleted bool
+			if err := tx.QueryRow("SELECT EXISTS(SELECT 1 FROM aws_codebuild_deleted_tokens WHERE region=? AND token_hash=?)", q.region, hash[:]).Scan(&deleted); err != nil {
+				return err
+			}
+			if deleted {
+				return cbInvalid("The idempotencyToken refers to a deleted build and is still within its 5 minute validity window.")
+			}
+			var reservations int
+			if err := tx.QueryRow(`SELECT (SELECT count(*) FROM aws_codebuild_deleted_tokens WHERE region=?)
+                  + (SELECT count(*) FROM aws_codebuild_builds WHERE region=? AND token<>'' AND start_ms>?)`, q.region, q.region, now-cbToken.Milliseconds()).Scan(&reservations); err != nil {
+				return err
+			}
+			if reservations >= cbMaxBuilds {
+				return &fault{kind: "limit", code: "AccountLimitExceededException", message: "The simulator allows up to 1000 active idempotency tokens per Region."}
+			}
+		}
 		project, err := findBy(tx, codeBuildModel, q.region, "project", "", name, "name")
 		if errors.Is(err, sql.ErrNoRows) {
 			return cbNotFound("The project %s does not exist.", name)
@@ -662,6 +689,12 @@ func cbBatchDeleteBuilds(q *request) (map[string]any, error) {
 			if !build.view(now).complete {
 				kept = append(kept, map[string]any{"id": q.cbBuildARN(id), "statusCode": "BUILD_IN_PROGRESS"})
 				continue
+			}
+			if expires := build.start + cbToken.Milliseconds(); build.token != "" && expires > now {
+				hash := sha256.Sum256([]byte(build.token))
+				if _, err := tx.Exec("INSERT INTO aws_codebuild_deleted_tokens(region,token_hash,expires_ms) VALUES(?,?,?)", q.region, hash[:], expires); err != nil {
+					return err
+				}
 			}
 			if err := exactlyOne(tx.Exec("DELETE FROM aws_codebuild_builds WHERE region=? AND id=?", q.region, id)); err != nil {
 				return err

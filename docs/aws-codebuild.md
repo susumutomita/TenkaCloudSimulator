@@ -121,7 +121,12 @@ status 125–127 fails the build. There is no fallback.
 can read the running build. A stop wins over a late result. An already running
 container may continue until its bounded deadline. An interrupted build expires
 as failed after 20 seconds. Replaying a token never reruns the job within its
-five-minute validity window. No logs or artifacts are delivered. The test checks
+five-minute validity window. If a completed build is deleted during this window,
+the simulator retains only a token digest and its original expiry. A retry then
+returns `InvalidInputException` until expiry. A deletion during execution after
+`StopBuild` gives the waiting caller `ResourceNotFoundException`. These error
+choices are simulator behavior. The regional limit is 1000 active tokens.
+No logs or artifacts are delivered. The test checks
 real Node exits 0 and 7, environment precedence, replay, worker timeout and denied source reads.
 
 ## Default NO_SOURCE build

@@ -150,3 +150,60 @@ func TestCodeBuildWorkerRejectsUnsupportedInputs(t *testing.T) {
 	}
 	expect(t, c.call("StartBuild", map[string]any{"projectName": "worker-test", "environmentVariablesOverride": []any{map[string]any{"type": "PARAMETER_STORE", "name": "OPTION", "value": "test"}}}), 400, "InvalidInputException")
 }
+
+func TestCodeBuildWorkerReorderedPhases(t *testing.T) {
+	calls := 0
+	c := nodeProject(t, func(context.Context, []byte) (int, error) { calls++; return 0, nil })
+	spec := `version: 0.2
+phases:
+  build:
+    commands: ["node dist/bundle.js"]
+  install:
+    runtime-versions: {nodejs: 24}
+`
+	b := c.start("worker-test", map[string]any{"buildspecOverride": spec})
+	if calls != 1 || b["buildStatus"] != "SUCCEEDED" {
+		t.Fatal(cbPhases(b))
+	}
+}
+
+func TestCodeBuildWorkerDeletedTokenExpiresAtOriginalDeadline(t *testing.T) {
+	calls := 0
+	c := nodeProject(t, func(context.Context, []byte) (int, error) { calls++; return 0, nil })
+	args := map[string]any{"projectName": "worker-test", "idempotencyToken": "deleted"}
+	id := str(c.start("worker-test", args)["id"])
+	c.advance(2 * time.Minute)
+	expect(t, c.call("BatchDeleteBuilds", map[string]any{"ids": []any{id}}), 200, "")
+	c.restart()
+	c.advance(3*time.Minute - time.Millisecond)
+	expect(t, c.call("StartBuild", args), 400, "InvalidInputException")
+	expect(t, c.call("StartBuild", map[string]any{"projectName": "worker-test", "idempotencyToken": "deleted", "timeoutInMinutesOverride": 10}), 400, "InvalidInputException")
+	if calls != 1 {
+		t.Fatal("repeated an already deleted job")
+	}
+	c.advance(time.Millisecond)
+	if c.start("worker-test", args)["id"] == id || calls != 2 {
+		t.Fatal("token did not expire five minutes after start")
+	}
+}
+
+func TestCodeBuildWorkerStoppedAndDeletedBeforeReply(t *testing.T) {
+	var c *cbTest
+	calls := 0
+	args := map[string]any{"projectName": "worker-test", "idempotencyToken": "stopped-and-deleted"}
+	c = nodeProject(t, func(context.Context, []byte) (int, error) {
+		calls++
+		id := str(c.start("worker-test", args)["id"])
+		expect(t, c.call("StopBuild", map[string]any{"id": id}), 200, "")
+		expect(t, c.call("BatchDeleteBuilds", map[string]any{"ids": []any{id}}), 200, "")
+		return 0, nil
+	})
+	expect(t, c.call("StartBuild", args), 400, "ResourceNotFoundException")
+	expect(t, c.call("StartBuild", args), 400, "InvalidInputException")
+	if calls != 1 {
+		t.Fatal("reissued a stopped job")
+	}
+	if ids := cbStrings(c.call("ListBuilds", map[string]any{}).body["ids"]); len(ids) != 0 {
+		t.Fatal("late result restored a deleted build")
+	}
+}

@@ -51,7 +51,7 @@
     },
     {
       "path": "docs/aws-codebuild.md",
-      "sha256": "ba4e61995da04a8b5f5212f5d3fcb08338d3944efe0fa9dbe5811d106c4bf790",
+      "sha256": "0862b3a30f39489de00930a937b6a630424795c1e1a8f1c51ea0e5f97845452a",
       "disposition": "documentation",
       "reason": "Record role checks, source bounds, runtime limits and the disposable integration test.",
       "models": []
@@ -119,18 +119,19 @@
     },
     {
       "path": "internal/aws/catalog/codebuild_builds.go",
-      "sha256": "d72ac3fc87b1a4eb1a92252969dcba3a820fe021ec6d469de864d736cdb1f58b",
+      "sha256": "354ac2b58dccdb9e29a3e329c72a8895c362aaf61060475add7a48cb8da3ea3a",
       "disposition": "modeled",
-      "reason": "Commit admission before guest work and replay a stored build without dispatching again.",
+      "reason": "Protect an admitted build from repeat dispatch, including after history deletion within the token window.",
       "models": [
         {
           "id": "CodeBuildBuildLifecycle",
           "properties": [
             "LimitHolds",
             "TerminalIsFinal",
-            "NumbersNeverReused"
+            "NumbersNeverReused",
+            "DeletedWasComplete"
           ],
-          "limits": "The clock and terminal-state abstraction excludes archive validation, runtime support, downloads and concrete database transactions."
+          "limits": "The clock and terminal-state model excludes token storage and expiry, archive validation, runtime support, downloads and database transactions."
         },
         {
           "id": "AWSServiceRouting",
@@ -148,9 +149,9 @@
     },
     {
       "path": "internal/aws/catalog/codebuild_buildspec.go",
-      "sha256": "d36c00e57217cca3a7433a5f6f67ea051b13f619e725ff55548145ee8563a99e",
+      "sha256": "3f59588f5b91d51462a3ea5d24b371bf64b626e940249425477966cc556a774f",
       "disposition": "modeled",
-      "reason": "Interpret bounded file checks as phase outcomes on the existing build clock.",
+      "reason": "Select the runtime independently of phase key order before interpreting a build.",
       "models": [
         {
           "id": "CodeBuildBuildLifecycle",
@@ -165,7 +166,7 @@
     },
     {
       "path": "internal/aws/catalog/codebuild_node.go",
-      "sha256": "116b0489c78564af26d66514a3a9f6f25fdcb38efd219ce95bb86b28bcd71af8",
+      "sha256": "d73fda9a7981e7ddaaf291402161e05f040e6567c97e7dd24c04c4b4d7ba884a",
       "disposition": "modeled",
       "reason": "Prepare the admitted job and persist only the on-time matching result, preserving a concurrent stop.",
       "models": [
@@ -185,9 +186,9 @@
     },
     {
       "path": "internal/aws/catalog/codebuild_node_test.go",
-      "sha256": "ded66b27ef619c771c1478b8309877c503456c06d3d8671c22f00972ed43bb6c",
+      "sha256": "c9abbc5a59162319430bbe7809e09b90aeeddaef3f3fb16547d2c3f88ce9f50d",
       "disposition": "modeled",
-      "reason": "Check that admission is single use, terminal stops win and a failed worker cannot succeed.",
+      "reason": "Check phase ordering, deletion during worker execution, replay through token expiry, terminal stops and failed replies.",
       "models": [
         {
           "id": "AWSServiceRouting",
