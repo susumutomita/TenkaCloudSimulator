@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "base_sha": "52f11f961ce5c9adb0b1b314bd0660356a6a0ab7",
+  "base_sha": "3420d7e19b31cf71cd89efddb62e93a51f8df379",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
@@ -11,7 +11,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "6c480ba71317d011c407621d206eec1a4047086fa8e03521bc72cda2e4cbad5f",
+      "sha256": "8d16a4e3a247e7731424b9a8de0d998121563ad036cdcf2bd0f1e6f099b21ab8",
       "disposition": "documentation",
       "reason": "One documentation line for MediaTailor; no state transition.",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "df48239daa46b28a1f87989c739099780da007ca5a742657c25f5d97c6934c3e",
+      "sha256": "577fb7bbd4345d12d5262771ace604ce725d144963fbc778bf5c1df18ce58efa",
       "disposition": "documentation",
       "reason": "One design paragraph for MediaTailor; no state transition.",
       "models": []
@@ -79,7 +79,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "141492d7ec967a5e13e4a96836aa2d88a8668a65390018ee65bb8e413e192534",
+      "sha256": "ed84b00941092ff09587202e5091d68ae338e1c8b4f2bf382bf8d888e5f02af0",
       "disposition": "formal-infrastructure",
       "reason": "Registers the MediaTailor model, its properties, limits, source scope and mutants.",
       "models": []
@@ -1655,7 +1655,7 @@
     },
     {
       "path": "internal/server/server.go",
-      "sha256": "dba2b327350f66d01ee853abd45d2f035b663d09f0e8cec3de4b74d6d1d809c3",
+      "sha256": "bc05181611addb734238acab9145a4086211856f6e053b7f30f1dc4b2f020a40",
       "disposition": "modeled",
       "reason": "Wires the local S3 object reader into the MediaTailor origin hook.",
       "models": [
@@ -3149,7 +3149,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "947e164bef08297d62b4f45e74f6bfc2021eef2a53449d5439735be5f6fbca55",
+      "sha256": "db5ff99f65a1ba100321ebceaae2548f36c20ffc7a1ae3d5ee7bc9e43ced18e6",
       "disposition": "modeled",
       "reason": "Rebuilt console bundle including the MediaTailor panel.",
       "models": [
@@ -4680,14 +4680,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "08657b783fe542f4885a736a3b198454de7ac2a8063ddfc77b893937b7e57eb2",
+      "sha256": "d5485b0c343670e0858fe3e30ce0f03f51691cbd0b2a1eba7ac158b4fe17f34b",
       "disposition": "formal-infrastructure",
       "reason": "Registers the MediaTailor model in the base models, invariants, mutants and source scopes.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "7091209aa57fc1ed23917a5163b1bdb7075829972d055a1fb13eb9beb97df296",
+      "sha256": "160662d4415c0aab167d05725738823e836427ded23a4369baafa7ff5e22101d",
       "disposition": "formal-infrastructure",
       "reason": "Adds the MediaTailor model id to the expected registry set.",
       "models": []
@@ -4734,7 +4734,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "f57e5a2be86677e13e2fba26a3bb15c857b90dd54de677c51b9ff7dfd58a5a53",
+      "sha256": "ee79eb90ffe547d481ffc4a4106a641f31ce0b9097f1d01b2ac812a804c23502",
       "disposition": "modeled",
       "reason": "Digests of the rebuilt console bundle.",
       "models": [
@@ -5536,7 +5536,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "65218240cfd3925690ff92f097e3c700c17d52781f81f2fd84eea668305b869f",
+      "sha256": "fd5a07ad259c3110921e070074ac60f13add155655f004ecba97851da4cbdc39",
       "disposition": "modeled",
       "reason": "Inputs of the rebuilt console bundle.",
       "models": [

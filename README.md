@@ -186,6 +186,8 @@ console, CloudFormation adapter or Challenge integration.
 - [CodeCommit](docs/aws-codecommit.md) stores local Git files, commits and branch tips in the owning repository. Open its Console details to edit a file, inspect a parent commit or create a branch at that revision.
 - **Identity and secrets:** [IAM](docs/iam.md), [native SDK / STS](docs/sts-native.md),
   [Secrets Manager](docs/secrets-manager.md), [KMS](docs/kms.md), [WAFv2](docs/wafv2.md).
+  [IAM access-key metadata](docs/iam.md#ユーザーとアクセスキーのメタデータ) supports listing
+  keys and changing their saved status. It does not issue usable credentials.
   A [local KMS grant](docs/kms.md#grants-for-a-local-iam-role) can give an existing IAM role access to one key’s metadata. Create, list and revoke it with the KMS SDK. The SDK also supports [scheduling and canceling key deletion](docs/kms.md#scheduled-key-deletion).
   Manage role trust in the IAM Console, read the role in the API reference and
   assume it through the local STS SDK.

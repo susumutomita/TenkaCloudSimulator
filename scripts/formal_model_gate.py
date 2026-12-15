@@ -1438,6 +1438,7 @@ CFG_KEYWORDS = {'CONSTANT', 'CONSTANTS', 'CONSTRAINT', 'CONSTRAINTS',
 BASE_MODELS.add('IAMInstanceProfiles')
 BASE_INVARIANTS['IAMInstanceProfiles'] = {'AttachmentAuthority', 'SingleRole', 'ProfileGenerationGuard', 'TypeOK', 'FailureFrame', 'PassRoleRequired', 'FreshProfileIdentity', 'PeerFrame', 'RemovalExact', 'RoleGenerationGuard', 'AuthorizationRequired'}
 REQUIRED_MUTANTS['IAMInstanceProfiles'] = {'IgnorePassRole', 'RemovePeerMembership', 'DeletePopulatedProfile', 'BindWrongProfileGeneration', 'ReuseProfileIdentity', 'IgnoreProfileGeneration', 'DeleteAttachedRole', 'IgnoreRoleGeneration', 'AllowMultipleRoles', 'BindWrongRoleGeneration', 'IgnoreActionAuthorization', 'CommitStorageFailure'}
+REQUIRED_SOURCE_SCOPES['IAMAccessKeyMetadata'] = {'internal/aws/iam_access_keys.go', 'internal/aws/iam_access_keys_test.go', 'internal/aws/iam_query.go', 'internal/server/iam_native_test.go', 'internal/server/server.go', 'internal/server/web/app.js', 'tools/console/bundle-digests.json', 'tools/console/bundle-inputs.json', 'tools/console/src/iam-access.jsx', 'tools/console/src/iam-client.js', 'tools/console/src/iam.jsx'}
 REQUIRED_SOURCE_SCOPES['IAMInstanceProfiles'] = {'internal/aws/iam_query.go', 'internal/aws/iam_roles.go', 'internal/server/server.go', 'internal/aws/iam_instance_profiles_query.go', 'internal/aws/iam_instance_profiles.go'}
 
 # Bounded guest-command observation/ownership policy; no runtime refinement claim.

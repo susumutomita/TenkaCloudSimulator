@@ -59687,6 +59687,69 @@
           "expect_invariant": "OnlyWorkerSuccess"
         }
       ]
+    },
+    {
+      "id": "IAMAccessKeyMetadata",
+      "model": "formal/IAMAccessKeyMetadata.tla",
+      "config": "formal/IAMAccessKeyMetadata.cfg",
+      "bounds": "Two local user names, three inert key IDs, up to four transitions.",
+      "properties": [
+        "TypeOK",
+        "RefusalPreservesState",
+        "AuthorizationRequired",
+        "UpdateOwnKey",
+        "UserKeyQuota",
+        "OwnedKeyState"
+      ],
+      "limits": "Finite ownership and status transition model only. Client and bundle are projections of API operations: browser rendering and build identity are tested separately. No real credentials, AWS compatibility claim, SQLite concurrency, wire encoding, pagination or Go refinement.",
+      "source_scope": [
+        "internal/aws/iam_access_keys.go",
+        "internal/aws/iam_access_keys_test.go",
+        "internal/aws/iam_query.go",
+        "internal/server/iam_native_test.go",
+        "internal/server/server.go",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json",
+        "tools/console/src/iam-access.jsx",
+        "tools/console/src/iam-client.js",
+        "tools/console/src/iam.jsx"
+      ],
+      "mutants": [
+        {
+          "id": "WrongOwner",
+          "edits": [
+            {
+              "old": "u \\in users /\\ Present(u,k)",
+              "new": "u \\in users /\\ owner[k] # \"Absent\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UpdateOwnKey"
+        },
+        {
+          "id": "AuthorizationOmitted",
+          "edits": [
+            {
+              "old": "  /\\ a\n  /\\ CASE",
+              "new": "  /\\ TRUE\n  /\\ CASE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AuthorizationRequired"
+        },
+        {
+          "id": "KeyQuotaOmitted",
+          "edits": [
+            {
+              "old": " /\\ Count(u) < 2",
+              "new": "",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UserKeyQuota"
+        }
+      ]
     }
   ]
 }
