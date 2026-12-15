@@ -11,7 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          ref: 'fbe9a9215d2a8d5c050b3bbd738109fa6f50e72c'
+          ref: '31fd6def5c0e70adb95c9ef08ef1669da90c17ba'
           persist-credentials: false
       - uses: actions/setup-go@v7.1.0
         with:
@@ -21,8 +21,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 'fbe9a9215d2a8d5c050b3bbd738109fa6f50e72c'
-          test "$(git rev-parse HEAD^{tree})" = 'c5cab3dfd93870c8aaec4dc9f547a59d148f7c2d'
+          test "$(git rev-parse HEAD)" = '31fd6def5c0e70adb95c9ef08ef1669da90c17ba'
+          test "$(git rev-parse HEAD^{tree})" = 'f59fa6aadcaf2811f6d00ea77d97929cc66a9fc3'
           test -z "$(git status --porcelain)"
           go mod download
           make before-commit
