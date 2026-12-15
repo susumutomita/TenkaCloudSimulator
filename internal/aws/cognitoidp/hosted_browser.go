@@ -48,6 +48,7 @@ type hostedBrowser struct {
 	spCertificate    *x509.Certificate
 	idKey, accessKey *rsa.PrivateKey
 	signout          bool
+	trigger          PreTokenTrigger
 }
 
 func NewHostedBrowser(store *Store, account, origin string) (HostedBrowser, error) {
@@ -255,7 +256,7 @@ func hostedCanonicalNonce(s string) bool {
 // authority, and all three numeric-loopback HTTPS hosts must be the same IP.
 func (b *hostedBrowser) binding(cfg federationConfig, clientID, provider, callback string, scopes []string, now time.Time) (federationProvider, *url.URL, *url.URL, error) {
 	i, j := cfg.clientIndex(clientID), cfg.providerIndex(provider)
-	if i < 0 || j < 0 || !validFederationScopes(scopes) {
+	if i < 0 || j < 0 || !b.store.acceptsFederationProvider(provider) || !b.store.acceptsFederationScopes(scopes) {
 		return federationProvider{}, nil, nil, errInvalid
 	}
 	c, v := cfg.Clients[i], cfg.Providers[j]
@@ -313,8 +314,18 @@ func (b *hostedBrowser) authorize(w http.ResponseWriter, r *http.Request, scope 
 		return errInvalid
 	}
 	q, err := url.ParseQuery(r.URL.RawQuery)
-	const allowed = "response_type client_id redirect_uri scope state nonce code_challenge code_challenge_method identity_provider"
+	const allowed = "response_type client_id redirect_uri scope state nonce code_challenge code_challenge_method identity_provider lang"
 	requiredCount := 8
+	// The request goes directly to the IdP, so the managed-login locale
+	// stays here and never becomes a parameter on the signed SAML request.
+	if q.Has("lang") {
+		switch q.Get("lang") {
+		case "de", "en", "es", "fr", "id", "nl", "it", "ja", "ko", "pt-BR", "zh-CN", "zh-TW":
+			requiredCount++
+		default:
+			return errInvalid
+		}
+	}
 	hasNonce := q.Has("nonce")
 	if hasNonce {
 		requiredCount++
@@ -441,9 +452,15 @@ func (b *hostedBrowser) acs(w http.ResponseWriter, r *http.Request, scope Scope,
 				return false, err
 			}
 		}
-		s.Codes[hostedDigest(code)] = hostedGrant{Client: p.Client, Provider: p.Provider, Redirect: p.Redirect,
+		grant := hostedGrant{Client: p.Client, Provider: p.Provider, Redirect: p.Redirect,
 			Challenge: p.Challenge, Scope: p.Scope, Nonce: p.Nonce, Subject: sub, Attributes: verified.attributes,
 			AuthTime: assertion.AuthnStatements[0].AuthnInstant, Until: now.Add(hostedCodeTTL)}
+		// Legacy Entra fixtures can put a mutable UPN in NameID. Never
+		// expose it as a stable identity or an unscoped mailbox.
+		if assertion.Subject.NameID.Value == verified.principal {
+			grant.NameID, grant.Issuer = verified.principal, assertion.Issuer.Value
+		}
+		s.Codes[hostedDigest(code)] = grant
 		s.Replay[replay] = assertion.Conditions.NotOnOrAfter
 		delete(s.Pending, lookup)
 		return true, nil
@@ -489,11 +506,15 @@ func (b *hostedBrowser) token(w http.ResponseWriter, r *http.Request, scope Scop
 		if corsOrigin != "" && corsOrigin != hostedOrigin(redirect) || r.Header.Get("Sec-Fetch-Site") == "cross-site" {
 			return false, errInvalid
 		}
-		identity, err := b.sign(id, g, "id", now)
+		overrides, err := b.tokenOverrides(r.Context(), id, g)
+		if err != nil {
+			return false, errInvalid
+		}
+		identity, err := b.sign(id, g, "id", now, overrides)
 		if err != nil {
 			return false, err
 		}
-		access, err := b.sign(id, g, "access", now)
+		access, err := b.sign(id, g, "access", now, nil)
 		if err != nil {
 			return false, err
 		}
@@ -513,7 +534,7 @@ func (b *hostedBrowser) token(w http.ResponseWriter, r *http.Request, scope Scop
 	return nil
 }
 
-func (b *hostedBrowser) sign(id string, g hostedGrant, use string, now time.Time) (string, error) {
+func (b *hostedBrowser) sign(id string, g hostedGrant, use string, now time.Time, overrides map[string]string) (string, error) {
 	jti := hostedRandom()
 	c := jwt.MapClaims{"iss": b.root(id), "sub": g.Subject, "iat": now.Unix(), "exp": now.Add(hostedTokenTTL).Unix(),
 		"auth_time": g.AuthTime.Unix(), "token_use": use, "jti": jti}
@@ -521,6 +542,15 @@ func (b *hostedBrowser) sign(id string, g hostedGrant, use string, now time.Time
 	if use == "id" {
 		key = b.idKey
 		c["aud"], c["nonce"] = g.Client, g.Nonce
+		if identities := g.identities(); identities != nil {
+			c["identities"] = identities
+		}
+		for name, value := range overrides {
+			if !strings.HasPrefix(name, "custom:") || len(name) <= len("custom:") {
+				return "", errInvalid
+			}
+			c[name] = value
+		}
 		for name, value := range g.Attributes {
 			if !validAttribute(name, value) {
 				return "", errInvalid

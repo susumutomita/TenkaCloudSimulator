@@ -157,7 +157,9 @@ func TestShieldAutoRenewKeepsTheSubscriptionActiveAcrossTerms(t *testing.T) {
 func TestShieldProtectionChecksTheResourceAgainstNativeStores(t *testing.T) {
 	h := shieldHarness(t, shieldCF, shieldZone, shieldALB)
 	h.subscribe()
-	acc := h.json1("globalaccelerator", "CreateAccelerator", map[string]any{"Name": "a", "Enabled": false, "IdempotencyToken": "t"})
+	// Global Accelerator serves its API only in us-west-2.
+	h.engine.cfg.Regions = append(h.engine.cfg.Regions, gaRegion)
+	acc := gaIn(h, gaRegion, "CreateAccelerator", map[string]any{"Name": "a", "Enabled": false, "IdempotencyToken": "t"})
 	expect(t, acc, 200, "")
 	accARN := str(acc.body["Accelerator"].(map[string]any)["AcceleratorArn"])
 	for _, arn := range []string{shieldCF, shieldZone, shieldALB, accARN} {
@@ -186,7 +188,8 @@ func TestShieldProtectionChecksTheResourceAgainstNativeStores(t *testing.T) {
 func TestShieldGlobalAcceleratorMustBeStandard(t *testing.T) {
 	h := shieldHarness(t)
 	h.subscribe()
-	custom := h.json1("globalaccelerator", "CreateCustomRoutingAccelerator", map[string]any{"Name": "c", "Enabled": false, "IdempotencyToken": "t"})
+	h.engine.cfg.Regions = append(h.engine.cfg.Regions, gaRegion)
+	custom := gaIn(h, gaRegion, "CreateCustomRoutingAccelerator", map[string]any{"Name": "c", "Enabled": false, "IdempotencyToken": "t"})
 	expect(t, custom, 200, "")
 	arn := str(custom.body["Accelerator"].(map[string]any)["AcceleratorArn"])
 	expect(t, h.shield("CreateProtection", map[string]any{"Name": "c", "ResourceArn": arn}), 400, "InvalidResourceException")

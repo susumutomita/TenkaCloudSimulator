@@ -30,6 +30,7 @@ CREATE INDEX IF NOT EXISTS aws_codebuild_builds_token ON aws_codebuild_builds(re
 CREATE TABLE IF NOT EXISTS aws_codebuild_deleted_tokens(
  region TEXT NOT NULL, token_hash BLOB NOT NULL, expires_ms INTEGER NOT NULL,
  PRIMARY KEY(region, token_hash));
+CREATE INDEX IF NOT EXISTS aws_codebuild_deleted_expiry ON aws_codebuild_deleted_tokens(region, expires_ms);
 CREATE TABLE IF NOT EXISTS aws_codebuild_numbers(
  region TEXT NOT NULL, project_seq INTEGER NOT NULL, next INTEGER NOT NULL,
  PRIMARY KEY(region, project_seq));`
@@ -539,7 +540,7 @@ func cbStartBuild(q *request) (map[string]any, error) {
 			return err
 		}
 		var kept, running int64
-		if err := tx.QueryRow("SELECT count(*), COALESCE(sum(project_seq=? AND stop_ms IS NULL AND end_ms > ?), 0) FROM aws_codebuild_builds WHERE region=?", project.Seq, now, q.region).Scan(&kept, &running); err != nil {
+		if err := tx.QueryRow("SELECT count(*), COALESCE(sum(project_seq=? AND stop_ms IS NULL AND end_ms > max(start_ms, ?)), 0) FROM aws_codebuild_builds WHERE region=?", project.Seq, now, q.region).Scan(&kept, &running); err != nil {
 			return err
 		}
 		if settings.limit > 0 && running >= settings.limit {
@@ -692,7 +693,8 @@ func cbBatchDeleteBuilds(q *request) (map[string]any, error) {
 			}
 			if expires := build.start + cbToken.Milliseconds(); build.token != "" && expires > now {
 				hash := sha256.Sum256([]byte(build.token))
-				if _, err := tx.Exec("INSERT INTO aws_codebuild_deleted_tokens(region,token_hash,expires_ms) VALUES(?,?,?)", q.region, hash[:], expires); err != nil {
+				if err := exactlyOne(tx.Exec(`INSERT INTO aws_codebuild_deleted_tokens(region, token_hash, expires_ms) VALUES(?,?,?)
+					ON CONFLICT(region, token_hash) DO UPDATE SET expires_ms=max(expires_ms, excluded.expires_ms)`, q.region, hash[:], expires)); err != nil {
 					return err
 				}
 			}

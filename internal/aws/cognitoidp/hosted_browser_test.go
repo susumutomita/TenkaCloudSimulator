@@ -220,6 +220,29 @@ func TestHostedPKCEExactOriginAndOneUse(t *testing.T) {
 	}
 }
 
+func TestHostedAuthorizeManagedLoginLanguage(t *testing.T) {
+	b, _, _, id, client := newHostedFixture(t)
+	form := url.Values{
+		"response_type": {"code"}, "client_id": {client}, "redirect_uri": {hostedFixtureCallback},
+		"scope": {"openid"}, "state": {"opaque-state"}, "identity_provider": {"Entra"},
+		"code_challenge": {hostedDigest(strings.Repeat("n", 43))}, "code_challenge_method": {"S256"},
+	}
+	start := hostedPrefix + id + "/" + hostedAuthorize + "?" + form.Encode()
+	for _, lang := range []string{"ja", "en", "pt-BR", "zh-CN", "zh-TW"} {
+		w := hostedServe(b, hostedFixtureRequest(http.MethodGet, start+"&lang="+lang, nil))
+		target, err := url.Parse(w.Header().Get("Location"))
+		if w.Code != http.StatusFound || err != nil || target.Query().Has("lang") || target.Query().Get("Signature") == "" {
+			t.Fatal("direct SAML request did not keep language local", lang, w.Code)
+		}
+	}
+	for _, extra := range []string{"lang=", "lang=ja&lang=en", "lang=ja-JP", "lang=ja&unknown=value", "lang=JA", "lang=en&nonce="} {
+		w := hostedServe(b, hostedFixtureRequest(http.MethodGet, start+"&"+extra, nil))
+		if w.Code != http.StatusBadRequest || w.Header().Get("Location") != "" || w.Header().Get("Set-Cookie") != "" {
+			t.Fatal("malformed or unsupported parameters started a sign-in", extra)
+		}
+	}
+}
+
 func TestHostedAuthorizeOptionalNonce(t *testing.T) {
 	b, _, scope, id, client := newHostedFixture(t)
 	path := hostedPrefix + id + "/" + hostedAuthorize

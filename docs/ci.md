@@ -169,7 +169,7 @@ verification; it is not part of the runtime. SSM/CloudFormation/auth transaction
 and isolation tests belong to the full-module race/coverage gates. StackOwnership
 adds drift-reservation invariants and a required negative control to TLC.
 
-The real-platform catalog runner and participant browser run in CI: see test/platform/README.md. CI fetches immutable reviewed TenkaCloud/Challenge commits and installs only tools/platform/package-lock.json development dependencies; setup refuses to overwrite existing module directories. No catalog scripts or real AWS are run. A failed acquisition or lifecycle fails CI.
+The real-platform catalog runner and participant browser run only in a full run (a release tag or a manual run), in its `platform-audit` job: see test/platform/README.md. That job fetches immutable reviewed TenkaCloud/Challenge commits and installs only tools/platform/package-lock.json development dependencies; setup refuses to overwrite existing module directories. No catalog scripts or real AWS are run. A failed acquisition or lifecycle fails the full run. The quick run of a pull request or a main push starts neither the runner nor the browser, so it cannot fail on them.
 Remote checks remain authoritative only for their exact tested commit. Historical
 reports below predate this increment and do not certify the changed working tree.
 

@@ -1,0 +1,1232 @@
+{
+ "components": {
+  "schemas": {
+   "AmexCardSecurityCodeVersion1": {
+    "additionalProperties": false,
+    "properties": {
+     "CardExpiryDate": {
+      "maxLength": 4,
+      "minLength": 4,
+      "type": "string"
+     }
+    },
+    "required": [
+     "CardExpiryDate"
+    ],
+    "type": "object"
+   },
+   "AmexCardSecurityCodeVersion2": {
+    "additionalProperties": false,
+    "properties": {
+     "CardExpiryDate": {
+      "maxLength": 4,
+      "minLength": 4,
+      "type": "string"
+     },
+     "ServiceCode": {
+      "maxLength": 3,
+      "minLength": 3,
+      "type": "string"
+     }
+    },
+    "required": [
+     "CardExpiryDate",
+     "ServiceCode"
+    ],
+    "type": "object"
+   },
+   "AsymmetricEncryptionAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "PaddingType": {
+      "enum": [
+       "PKCS1",
+       "OAEP_SHA1",
+       "OAEP_SHA256",
+       "OAEP_SHA512"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "CardGenerationAttributes": {
+    "additionalProperties": false,
+    "maxProperties": 1,
+    "minProperties": 1,
+    "properties": {
+     "AmexCardSecurityCodeVersion1": {
+      "$ref": "#/components/schemas/AmexCardSecurityCodeVersion1"
+     },
+     "AmexCardSecurityCodeVersion2": {
+      "$ref": "#/components/schemas/AmexCardSecurityCodeVersion2"
+     },
+     "CardHolderVerificationValue": {
+      "$ref": "#/components/schemas/CardHolderVerificationValue"
+     },
+     "CardVerificationValue1": {
+      "$ref": "#/components/schemas/CardVerificationValue1"
+     },
+     "CardVerificationValue2": {
+      "$ref": "#/components/schemas/CardVerificationValue2"
+     },
+     "DynamicCardVerificationCode": {
+      "$ref": "#/components/schemas/DynamicCardVerificationCode"
+     },
+     "DynamicCardVerificationValue": {
+      "$ref": "#/components/schemas/DynamicCardVerificationValue"
+     }
+    },
+    "type": "object"
+   },
+   "CardHolderVerificationValue": {
+    "additionalProperties": false,
+    "properties": {
+     "ApplicationTransactionCounter": {
+      "maxLength": 4,
+      "minLength": 2,
+      "type": "string"
+     },
+     "PanSequenceNumber": {
+      "maxLength": 2,
+      "minLength": 2,
+      "type": "string"
+     },
+     "UnpredictableNumber": {
+      "maxLength": 8,
+      "minLength": 2,
+      "type": "string"
+     }
+    },
+    "required": [
+     "UnpredictableNumber",
+     "PanSequenceNumber",
+     "ApplicationTransactionCounter"
+    ],
+    "type": "object"
+   },
+   "CardVerificationAttributes": {
+    "additionalProperties": false,
+    "maxProperties": 1,
+    "minProperties": 1,
+    "properties": {
+     "AmexCardSecurityCodeVersion1": {
+      "$ref": "#/components/schemas/AmexCardSecurityCodeVersion1"
+     },
+     "AmexCardSecurityCodeVersion2": {
+      "$ref": "#/components/schemas/AmexCardSecurityCodeVersion2"
+     },
+     "CardHolderVerificationValue": {
+      "$ref": "#/components/schemas/CardHolderVerificationValue"
+     },
+     "CardVerificationValue1": {
+      "$ref": "#/components/schemas/CardVerificationValue1"
+     },
+     "CardVerificationValue2": {
+      "$ref": "#/components/schemas/CardVerificationValue2"
+     },
+     "DiscoverDynamicCardVerificationCode": {
+      "$ref": "#/components/schemas/DiscoverDynamicCardVerificationCode"
+     },
+     "DynamicCardVerificationCode": {
+      "$ref": "#/components/schemas/DynamicCardVerificationCode"
+     },
+     "DynamicCardVerificationValue": {
+      "$ref": "#/components/schemas/DynamicCardVerificationValue"
+     }
+    },
+    "type": "object"
+   },
+   "CardVerificationValue1": {
+    "additionalProperties": false,
+    "properties": {
+     "CardExpiryDate": {
+      "maxLength": 4,
+      "minLength": 4,
+      "type": "string"
+     },
+     "ServiceCode": {
+      "maxLength": 3,
+      "minLength": 3,
+      "type": "string"
+     }
+    },
+    "required": [
+     "CardExpiryDate",
+     "ServiceCode"
+    ],
+    "type": "object"
+   },
+   "CardVerificationValue2": {
+    "additionalProperties": false,
+    "properties": {
+     "CardExpiryDate": {
+      "maxLength": 4,
+      "minLength": 4,
+      "type": "string"
+     }
+    },
+    "required": [
+     "CardExpiryDate"
+    ],
+    "type": "object"
+   },
+   "DiscoverDynamicCardVerificationCode": {
+    "additionalProperties": false,
+    "properties": {
+     "ApplicationTransactionCounter": {
+      "maxLength": 4,
+      "minLength": 2,
+      "type": "string"
+     },
+     "CardExpiryDate": {
+      "maxLength": 4,
+      "minLength": 4,
+      "type": "string"
+     },
+     "UnpredictableNumber": {
+      "maxLength": 8,
+      "minLength": 2,
+      "type": "string"
+     }
+    },
+    "required": [
+     "CardExpiryDate",
+     "UnpredictableNumber",
+     "ApplicationTransactionCounter"
+    ],
+    "type": "object"
+   },
+   "DukptEncryptionAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "DukptKeyDerivationType": {
+      "enum": [
+       "TDES_2KEY",
+       "TDES_3KEY",
+       "AES_128",
+       "AES_192",
+       "AES_256"
+      ],
+      "type": "string"
+     },
+     "DukptKeyVariant": {
+      "enum": [
+       "BIDIRECTIONAL",
+       "REQUEST",
+       "RESPONSE"
+      ],
+      "type": "string"
+     },
+     "InitializationVector": {
+      "maxLength": 32,
+      "minLength": 16,
+      "type": "string"
+     },
+     "KeySerialNumber": {
+      "maxLength": 24,
+      "minLength": 16,
+      "type": "string"
+     },
+     "Mode": {
+      "enum": [
+       "ECB",
+       "CBC"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "KeySerialNumber"
+    ],
+    "type": "object"
+   },
+   "DynamicCardVerificationCode": {
+    "additionalProperties": false,
+    "properties": {
+     "ApplicationTransactionCounter": {
+      "maxLength": 4,
+      "minLength": 2,
+      "type": "string"
+     },
+     "PanSequenceNumber": {
+      "maxLength": 2,
+      "minLength": 2,
+      "type": "string"
+     },
+     "TrackData": {
+      "maxLength": 160,
+      "minLength": 2,
+      "type": "string"
+     },
+     "UnpredictableNumber": {
+      "maxLength": 8,
+      "minLength": 2,
+      "type": "string"
+     }
+    },
+    "required": [
+     "UnpredictableNumber",
+     "PanSequenceNumber",
+     "ApplicationTransactionCounter",
+     "TrackData"
+    ],
+    "type": "object"
+   },
+   "DynamicCardVerificationValue": {
+    "additionalProperties": false,
+    "properties": {
+     "ApplicationTransactionCounter": {
+      "maxLength": 4,
+      "minLength": 2,
+      "type": "string"
+     },
+     "CardExpiryDate": {
+      "maxLength": 4,
+      "minLength": 4,
+      "type": "string"
+     },
+     "PanSequenceNumber": {
+      "maxLength": 2,
+      "minLength": 2,
+      "type": "string"
+     },
+     "ServiceCode": {
+      "maxLength": 3,
+      "minLength": 3,
+      "type": "string"
+     }
+    },
+    "required": [
+     "PanSequenceNumber",
+     "CardExpiryDate",
+     "ServiceCode",
+     "ApplicationTransactionCounter"
+    ],
+    "type": "object"
+   },
+   "EcdhDerivationAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "CertificateAuthorityPublicKeyIdentifier": {
+      "maxLength": 322,
+      "minLength": 7,
+      "type": "string"
+     },
+     "KeyAlgorithm": {
+      "enum": [
+       "TDES_2KEY",
+       "TDES_3KEY",
+       "AES_128",
+       "AES_192",
+       "AES_256",
+       "HMAC_SHA256",
+       "HMAC_SHA384",
+       "HMAC_SHA512",
+       "HMAC_SHA224"
+      ],
+      "type": "string"
+     },
+     "KeyDerivationFunction": {
+      "enum": [
+       "NIST_SP800",
+       "ANSI_X963"
+      ],
+      "type": "string"
+     },
+     "KeyDerivationHashAlgorithm": {
+      "enum": [
+       "SHA_256",
+       "SHA_384",
+       "SHA_512"
+      ],
+      "type": "string"
+     },
+     "PublicKeyCertificate": {
+      "maxLength": 32768,
+      "minLength": 1,
+      "type": "string"
+     },
+     "SharedInformation": {
+      "maxLength": 2048,
+      "minLength": 2,
+      "type": "string"
+     }
+    },
+    "required": [
+     "CertificateAuthorityPublicKeyIdentifier",
+     "PublicKeyCertificate",
+     "KeyAlgorithm",
+     "KeyDerivationFunction",
+     "KeyDerivationHashAlgorithm",
+     "SharedInformation"
+    ],
+    "type": "object"
+   },
+   "EmvEncryptionAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "InitializationVector": {
+      "maxLength": 32,
+      "minLength": 16,
+      "type": "string"
+     },
+     "MajorKeyDerivationMode": {
+      "enum": [
+       "EMV_OPTION_A",
+       "EMV_OPTION_B"
+      ],
+      "type": "string"
+     },
+     "Mode": {
+      "enum": [
+       "ECB",
+       "CBC"
+      ],
+      "type": "string"
+     },
+     "PanSequenceNumber": {
+      "maxLength": 2,
+      "minLength": 2,
+      "type": "string"
+     },
+     "PrimaryAccountNumber": {
+      "maxLength": 19,
+      "minLength": 12,
+      "type": "string"
+     },
+     "SessionDerivationData": {
+      "maxLength": 16,
+      "minLength": 16,
+      "type": "string"
+     }
+    },
+    "required": [
+     "MajorKeyDerivationMode",
+     "PrimaryAccountNumber",
+     "PanSequenceNumber",
+     "SessionDerivationData"
+    ],
+    "type": "object"
+   },
+   "EncryptionDecryptionAttributes": {
+    "additionalProperties": false,
+    "maxProperties": 1,
+    "minProperties": 1,
+    "properties": {
+     "Asymmetric": {
+      "$ref": "#/components/schemas/AsymmetricEncryptionAttributes"
+     },
+     "Dukpt": {
+      "$ref": "#/components/schemas/DukptEncryptionAttributes"
+     },
+     "Emv": {
+      "$ref": "#/components/schemas/EmvEncryptionAttributes"
+     },
+     "Symmetric": {
+      "$ref": "#/components/schemas/SymmetricEncryptionAttributes"
+     }
+    },
+    "type": "object"
+   },
+   "MacAlgorithmDukpt": {
+    "additionalProperties": false,
+    "properties": {
+     "DukptDerivationType": {
+      "enum": [
+       "TDES_2KEY",
+       "TDES_3KEY",
+       "AES_128",
+       "AES_192",
+       "AES_256"
+      ],
+      "type": "string"
+     },
+     "DukptKeyVariant": {
+      "enum": [
+       "BIDIRECTIONAL",
+       "REQUEST",
+       "RESPONSE"
+      ],
+      "type": "string"
+     },
+     "KeySerialNumber": {
+      "maxLength": 24,
+      "minLength": 16,
+      "type": "string"
+     }
+    },
+    "required": [
+     "KeySerialNumber",
+     "DukptKeyVariant"
+    ],
+    "type": "object"
+   },
+   "MacAlgorithmEmv": {
+    "additionalProperties": false,
+    "properties": {
+     "MajorKeyDerivationMode": {
+      "enum": [
+       "EMV_OPTION_A",
+       "EMV_OPTION_B"
+      ],
+      "type": "string"
+     },
+     "PanSequenceNumber": {
+      "maxLength": 2,
+      "minLength": 2,
+      "type": "string"
+     },
+     "PrimaryAccountNumber": {
+      "maxLength": 19,
+      "minLength": 12,
+      "type": "string"
+     },
+     "SessionKeyDerivationMode": {
+      "enum": [
+       "EMV_COMMON_SESSION_KEY",
+       "EMV2000",
+       "AMEX",
+       "MASTERCARD_SESSION_KEY",
+       "VISA"
+      ],
+      "type": "string"
+     },
+     "SessionKeyDerivationValue": {
+      "$ref": "#/components/schemas/SessionKeyDerivationValue"
+     }
+    },
+    "required": [
+     "MajorKeyDerivationMode",
+     "PrimaryAccountNumber",
+     "PanSequenceNumber",
+     "SessionKeyDerivationMode",
+     "SessionKeyDerivationValue"
+    ],
+    "type": "object"
+   },
+   "MacAttributes": {
+    "additionalProperties": false,
+    "maxProperties": 1,
+    "minProperties": 1,
+    "properties": {
+     "Algorithm": {
+      "enum": [
+       "ISO9797_ALGORITHM1",
+       "ISO9797_ALGORITHM3",
+       "CMAC",
+       "HMAC",
+       "HMAC_SHA224",
+       "HMAC_SHA256",
+       "HMAC_SHA384",
+       "HMAC_SHA512"
+      ],
+      "type": "string"
+     },
+     "DukptCmac": {
+      "$ref": "#/components/schemas/MacAlgorithmDukpt"
+     },
+     "DukptIso9797Algorithm1": {
+      "$ref": "#/components/schemas/MacAlgorithmDukpt"
+     },
+     "DukptIso9797Algorithm3": {
+      "$ref": "#/components/schemas/MacAlgorithmDukpt"
+     },
+     "EmvMac": {
+      "$ref": "#/components/schemas/MacAlgorithmEmv"
+     }
+    },
+    "type": "object"
+   },
+   "SessionKeyDerivationValue": {
+    "additionalProperties": false,
+    "maxProperties": 1,
+    "minProperties": 1,
+    "properties": {
+     "ApplicationCryptogram": {
+      "maxLength": 16,
+      "minLength": 16,
+      "type": "string"
+     },
+     "ApplicationTransactionCounter": {
+      "maxLength": 4,
+      "minLength": 4,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "SymmetricEncryptionAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "InitializationVector": {
+      "maxLength": 32,
+      "minLength": 16,
+      "type": "string"
+     },
+     "Mode": {
+      "enum": [
+       "ECB",
+       "CBC",
+       "CFB",
+       "CFB1",
+       "CFB8",
+       "CFB64",
+       "CFB128",
+       "OFB"
+      ],
+      "type": "string"
+     },
+     "PaddingType": {
+      "enum": [
+       "PKCS1",
+       "OAEP_SHA1",
+       "OAEP_SHA256",
+       "OAEP_SHA512"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "Mode"
+    ],
+    "type": "object"
+   },
+   "WrappedKey": {
+    "additionalProperties": false,
+    "properties": {
+     "KeyCheckValueAlgorithm": {
+      "enum": [
+       "CMAC",
+       "ANSI_X9_24",
+       "HMAC",
+       "SHA_1"
+      ],
+      "type": "string"
+     },
+     "WrappedKeyMaterial": {
+      "$ref": "#/components/schemas/WrappedKeyMaterial"
+     }
+    },
+    "required": [
+     "WrappedKeyMaterial"
+    ],
+    "type": "object"
+   },
+   "WrappedKeyMaterial": {
+    "additionalProperties": false,
+    "maxProperties": 1,
+    "minProperties": 1,
+    "properties": {
+     "DiffieHellmanSymmetricKey": {
+      "$ref": "#/components/schemas/EcdhDerivationAttributes"
+     },
+     "Tr31KeyBlock": {
+      "maxLength": 9984,
+      "minLength": 56,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   }
+  }
+ },
+ "info": {
+  "description": "Bounded simulator subset of the official Payment Cryptography Data Plane API (2022-02-03). Every other official operation returns HTTP 501 UnknownOperationException. The operations compute real results with the keys that the AWS Payment Cryptography control plane of this simulator created, using published algorithms that have known-answer tests: TDES and AES in ECB and CBC mode (NIST SP 800-38A), CMAC (NIST SP 800-38B, RFC 4493), HMAC with SHA-224, SHA-256, SHA-384 and SHA-512 (RFC 4231) and the card verification value. No hardware security module is involved and no result is PCI evidence. The simulator stores and logs no request or response data. EncryptData and DecryptData serve the Symmetric member with Mode ECB or CBC and a TR31_D0_SYMMETRIC_DATA_ENCRYPTION_KEY (TDES_2KEY, TDES_3KEY, AES_128, AES_192, AES_256). The data must be whole blocks (8 bytes for TDES, 16 for AES), as the user guide requires the caller to pad; InitializationVector is one block and defaults to zero. The modes CFB, CFB1, CFB8, CFB64, CFB128 and OFB, the members Asymmetric, Dukpt and Emv, WrappedKey, PaddingType and an InitializationVector in ECB mode return ValidationException. GenerateMac and VerifyMac serve Algorithm HMAC with a TR31_M7_HMAC_KEY whose algorithm is HMAC_SHA224, HMAC_SHA256, HMAC_SHA384 or HMAC_SHA512, and Algorithm CMAC with a TR31_M6_ISO_9797_5_CMAC_KEY (TDES or AES). An HMAC is the whole hash output and MacLength has no effect on it, as \"Generate MAC\" states; a CMAC is the whole block or its leftmost MacLength hexadecimal characters, 8 or 16. VerifyMac compares the Mac with the value GenerateMac returns for the same MacLength. The algorithms ISO9797_ALGORITHM1, ISO9797_ALGORITHM3, HMAC_SHA224 to HMAC_SHA512 (for TDES or AES keys) and the members EmvMac, DukptCmac, DukptIso9797Algorithm1 and DukptIso9797Algorithm3 return ValidationException. GenerateCardValidationData and VerifyCardValidationData serve CardVerificationValue1 and CardVerificationValue2 (computed with service code 000) with a TDES_2KEY TR31_C0_CARD_VERIFICATION_KEY; ValidationDataLength is 3 to 5 and defaults to 3, and verification compares as many digits as ValidationData holds. The members AmexCardSecurityCodeVersion1, AmexCardSecurityCodeVersion2, CardHolderVerificationValue, DynamicCardVerificationCode, DynamicCardVerificationValue and DiscoverDynamicCardVerificationCode return ValidationException. Each operation accepts only the key usage, key algorithms and combinations of key modes of use that the user guide page \"Key types for specific data operations\" lists for it; as on that page, a MAC key with NoRestrictions is not accepted and VerifyCardValidationData needs Generate. A key that is disabled or pending deletion returns ValidationException, an error code the simulator chooses because AWS documents only that such a key cannot be used; a deleted or unknown key returns ResourceNotFoundException with HTTP 404. A failed verification returns VerificationFailedException with HTTP 400 and the Reason INVALID_MAC or INVALID_VALIDATION_DATA. Authorization uses the IAM prefix payment-cryptography, as the service authorization reference lists the data plane actions: the operation must be allowed on the key ARN and, when KeyIdentifier is an alias, on the alias ARN as well. AccessDeniedException uses HTTP 403. Condition keys and resource-based policies are not evaluated, and the request rate quotas are not simulated. ReEncryptData, TranslateKeyMaterial, GeneratePinData, TranslatePinData, VerifyPinData, GenerateMacEmvPinChange and VerifyAuthRequestCryptogram return UnknownOperationException with HTTP 501: PIN blocks, DUKPT and EMV key derivation and key translation are not implemented.",
+  "title": "AWS Payment Cryptography Data (simulator catalog)",
+  "version": "2022-02-03"
+ },
+ "openapi": "3.1.0",
+ "paths": {
+  "/cardvalidationdata/generate": {
+   "post": {
+    "operationId": "payment-cryptography-dataGenerateCardValidationData",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "payment-cryptography"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "GenerationAttributes": {
+          "$ref": "#/components/schemas/CardGenerationAttributes"
+         },
+         "KeyIdentifier": {
+          "maxLength": 322,
+          "minLength": 7,
+          "type": "string"
+         },
+         "PrimaryAccountNumber": {
+          "maxLength": 19,
+          "minLength": 12,
+          "type": "string"
+         },
+         "ValidationDataLength": {
+          "maximum": 5,
+          "minimum": 3,
+          "type": "integer"
+         }
+        },
+        "required": [
+         "GenerationAttributes",
+         "KeyIdentifier",
+         "PrimaryAccountNumber"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "KeyArn": {
+           "maxLength": 150,
+           "minLength": 70,
+           "type": "string"
+          },
+          "KeyCheckValue": {
+           "maxLength": 16,
+           "minLength": 4,
+           "type": "string"
+          },
+          "ValidationData": {
+           "maxLength": 5,
+           "minLength": 3,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GenerateCardValidationData",
+    "tags": [
+     "AWS Payment Cryptography Data"
+    ]
+   }
+  },
+  "/cardvalidationdata/verify": {
+   "post": {
+    "operationId": "payment-cryptography-dataVerifyCardValidationData",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "payment-cryptography"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "KeyIdentifier": {
+          "maxLength": 322,
+          "minLength": 7,
+          "type": "string"
+         },
+         "PrimaryAccountNumber": {
+          "maxLength": 19,
+          "minLength": 12,
+          "type": "string"
+         },
+         "ValidationData": {
+          "maxLength": 5,
+          "minLength": 3,
+          "type": "string"
+         },
+         "VerificationAttributes": {
+          "$ref": "#/components/schemas/CardVerificationAttributes"
+         }
+        },
+        "required": [
+         "KeyIdentifier",
+         "PrimaryAccountNumber",
+         "ValidationData",
+         "VerificationAttributes"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "KeyArn": {
+           "maxLength": 150,
+           "minLength": 70,
+           "type": "string"
+          },
+          "KeyCheckValue": {
+           "maxLength": 16,
+           "minLength": 4,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "VerifyCardValidationData",
+    "tags": [
+     "AWS Payment Cryptography Data"
+    ]
+   }
+  },
+  "/keys/{KeyIdentifier}/decrypt": {
+   "post": {
+    "operationId": "payment-cryptography-dataDecryptData",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "payment-cryptography"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "KeyIdentifier",
+      "required": true,
+      "schema": {
+       "maxLength": 322,
+       "minLength": 7,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "CipherText": {
+          "maxLength": 4224,
+          "minLength": 2,
+          "type": "string"
+         },
+         "DecryptionAttributes": {
+          "$ref": "#/components/schemas/EncryptionDecryptionAttributes"
+         },
+         "WrappedKey": {
+          "$ref": "#/components/schemas/WrappedKey"
+         }
+        },
+        "required": [
+         "CipherText",
+         "DecryptionAttributes"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "KeyArn": {
+           "maxLength": 150,
+           "minLength": 70,
+           "type": "string"
+          },
+          "KeyCheckValue": {
+           "maxLength": 16,
+           "minLength": 4,
+           "type": "string"
+          },
+          "PlainText": {
+           "maxLength": 4224,
+           "minLength": 2,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DecryptData",
+    "tags": [
+     "AWS Payment Cryptography Data"
+    ]
+   }
+  },
+  "/keys/{KeyIdentifier}/encrypt": {
+   "post": {
+    "operationId": "payment-cryptography-dataEncryptData",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "payment-cryptography"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "KeyIdentifier",
+      "required": true,
+      "schema": {
+       "maxLength": 322,
+       "minLength": 7,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "EncryptionAttributes": {
+          "$ref": "#/components/schemas/EncryptionDecryptionAttributes"
+         },
+         "PlainText": {
+          "maxLength": 4096,
+          "minLength": 2,
+          "type": "string"
+         },
+         "WrappedKey": {
+          "$ref": "#/components/schemas/WrappedKey"
+         }
+        },
+        "required": [
+         "EncryptionAttributes",
+         "PlainText"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "CipherText": {
+           "maxLength": 4224,
+           "minLength": 2,
+           "type": "string"
+          },
+          "KeyArn": {
+           "maxLength": 150,
+           "minLength": 70,
+           "type": "string"
+          },
+          "KeyCheckValue": {
+           "maxLength": 16,
+           "minLength": 4,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "EncryptData",
+    "tags": [
+     "AWS Payment Cryptography Data"
+    ]
+   }
+  },
+  "/mac/generate": {
+   "post": {
+    "operationId": "payment-cryptography-dataGenerateMac",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "payment-cryptography"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "GenerationAttributes": {
+          "$ref": "#/components/schemas/MacAttributes"
+         },
+         "KeyIdentifier": {
+          "maxLength": 322,
+          "minLength": 7,
+          "type": "string"
+         },
+         "MacLength": {
+          "maximum": 16,
+          "minimum": 4,
+          "type": "integer"
+         },
+         "MessageData": {
+          "maxLength": 8192,
+          "minLength": 2,
+          "type": "string"
+         }
+        },
+        "required": [
+         "GenerationAttributes",
+         "KeyIdentifier",
+         "MessageData"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "KeyArn": {
+           "maxLength": 150,
+           "minLength": 70,
+           "type": "string"
+          },
+          "KeyCheckValue": {
+           "maxLength": 16,
+           "minLength": 4,
+           "type": "string"
+          },
+          "Mac": {
+           "maxLength": 128,
+           "minLength": 4,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GenerateMac",
+    "tags": [
+     "AWS Payment Cryptography Data"
+    ]
+   }
+  },
+  "/mac/verify": {
+   "post": {
+    "operationId": "payment-cryptography-dataVerifyMac",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "payment-cryptography"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "KeyIdentifier": {
+          "maxLength": 322,
+          "minLength": 7,
+          "type": "string"
+         },
+         "Mac": {
+          "maxLength": 128,
+          "minLength": 4,
+          "type": "string"
+         },
+         "MacLength": {
+          "maximum": 16,
+          "minimum": 4,
+          "type": "integer"
+         },
+         "MessageData": {
+          "maxLength": 8192,
+          "minLength": 2,
+          "type": "string"
+         },
+         "VerificationAttributes": {
+          "$ref": "#/components/schemas/MacAttributes"
+         }
+        },
+        "required": [
+         "KeyIdentifier",
+         "Mac",
+         "MessageData",
+         "VerificationAttributes"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "KeyArn": {
+           "maxLength": 150,
+           "minLength": 70,
+           "type": "string"
+          },
+          "KeyCheckValue": {
+           "maxLength": 16,
+           "minLength": 4,
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "VerifyMac",
+    "tags": [
+     "AWS Payment Cryptography Data"
+    ]
+   }
+  }
+ },
+ "servers": [
+  {
+   "description": "This simulator only",
+   "url": "/"
+  }
+ ],
+ "tags": [
+  {
+   "description": "Bounded simulator subset of the official Payment Cryptography Data Plane API (2022-02-03). Every other official operation returns HTTP 501 UnknownOperationException. The operations compute real results with the keys that the AWS Payment Cryptography control plane of this simulator created, using published algorithms that have known-answer tests: TDES and AES in ECB and CBC mode (NIST SP 800-38A), CMAC (NIST SP 800-38B, RFC 4493), HMAC with SHA-224, SHA-256, SHA-384 and SHA-512 (RFC 4231) and the card verification value. No hardware security module is involved and no result is PCI evidence. The simulator stores and logs no request or response data. EncryptData and DecryptData serve the Symmetric member with Mode ECB or CBC and a TR31_D0_SYMMETRIC_DATA_ENCRYPTION_KEY (TDES_2KEY, TDES_3KEY, AES_128, AES_192, AES_256). The data must be whole blocks (8 bytes for TDES, 16 for AES), as the user guide requires the caller to pad; InitializationVector is one block and defaults to zero. The modes CFB, CFB1, CFB8, CFB64, CFB128 and OFB, the members Asymmetric, Dukpt and Emv, WrappedKey, PaddingType and an InitializationVector in ECB mode return ValidationException. GenerateMac and VerifyMac serve Algorithm HMAC with a TR31_M7_HMAC_KEY whose algorithm is HMAC_SHA224, HMAC_SHA256, HMAC_SHA384 or HMAC_SHA512, and Algorithm CMAC with a TR31_M6_ISO_9797_5_CMAC_KEY (TDES or AES). An HMAC is the whole hash output and MacLength has no effect on it, as \"Generate MAC\" states; a CMAC is the whole block or its leftmost MacLength hexadecimal characters, 8 or 16. VerifyMac compares the Mac with the value GenerateMac returns for the same MacLength. The algorithms ISO9797_ALGORITHM1, ISO9797_ALGORITHM3, HMAC_SHA224 to HMAC_SHA512 (for TDES or AES keys) and the members EmvMac, DukptCmac, DukptIso9797Algorithm1 and DukptIso9797Algorithm3 return ValidationException. GenerateCardValidationData and VerifyCardValidationData serve CardVerificationValue1 and CardVerificationValue2 (computed with service code 000) with a TDES_2KEY TR31_C0_CARD_VERIFICATION_KEY; ValidationDataLength is 3 to 5 and defaults to 3, and verification compares as many digits as ValidationData holds. The members AmexCardSecurityCodeVersion1, AmexCardSecurityCodeVersion2, CardHolderVerificationValue, DynamicCardVerificationCode, DynamicCardVerificationValue and DiscoverDynamicCardVerificationCode return ValidationException. Each operation accepts only the key usage, key algorithms and combinations of key modes of use that the user guide page \"Key types for specific data operations\" lists for it; as on that page, a MAC key with NoRestrictions is not accepted and VerifyCardValidationData needs Generate. A key that is disabled or pending deletion returns ValidationException, an error code the simulator chooses because AWS documents only that such a key cannot be used; a deleted or unknown key returns ResourceNotFoundException with HTTP 404. A failed verification returns VerificationFailedException with HTTP 400 and the Reason INVALID_MAC or INVALID_VALIDATION_DATA. Authorization uses the IAM prefix payment-cryptography, as the service authorization reference lists the data plane actions: the operation must be allowed on the key ARN and, when KeyIdentifier is an alias, on the alias ARN as well. AccessDeniedException uses HTTP 403. Condition keys and resource-based policies are not evaluated, and the request rate quotas are not simulated. ReEncryptData, TranslateKeyMaterial, GeneratePinData, TranslatePinData, VerifyPinData, GenerateMacEmvPinChange and VerifyAuthRequestCryptogram return UnknownOperationException with HTTP 501: PIN blocks, DUKPT and EMV key derivation and key translation are not implemented.",
+   "name": "AWS Payment Cryptography Data"
+  }
+ ],
+ "x-simulator-source": {
+  "package": "botocore",
+  "version": "1.41.6",
+  "file": "botocore/data/payment-cryptography-data/2022-02-03/service-2.json",
+  "sha256": "bd45367f12e5e4c5d8693ff3d634276298da6de3f0ada76e7231e943b8de6f55",
+  "license": "Apache-2.0"
+ }
+}
