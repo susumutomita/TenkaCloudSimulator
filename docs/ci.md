@@ -121,8 +121,8 @@ recovery tests exercise sanitized failures, unchanged owner/peer-region state,
 authorization before corrupted-state access, and repaired native operations.
 These injected SQLite faults test local persistence contracts, not behavior
 observed on real AWS. Focused coverage differences are diagnostic evidence;
-never merge them into a profile presented as a whole-suite result. The `ci` job's
-shard merge is the one exception, because `check-coverage.py merge` proves that
+never merge them into a profile presented as a whole-suite result. The validated
+shard merges in CI and the default module sweep are the exceptions, because `check-coverage.py merge` proves that
 the shards ran every package once at the same head.
 
 ## Reproducing the Go gate locally
@@ -131,6 +131,15 @@ Run `make before-commit` with a real Go 1.26 toolchain on `PATH` and
 `GOTOOLCHAIN=local`, as CI does. An older `go` that switches itself to 1.26 runs
 every test but fails the coverage run for a package without tests with
 `go: no such tool "covdata"`, so the gate exits 2 with all packages `ok`.
+
+The default module sweep runs the server package in the same three inventory
+partitions as CI, with the existing 15-minute CI limit per partition. It
+verifies each named test ran and passed exactly once, runs the other packages
+with the race detector, then merges the coverage profiles with the existing
+full-module validator before applying the same statement coverage floor.
+Focused CI invocations of `make test-go` retain their explicit package or
+test filter. No test or test-internal deadline is removed.
+
 
 ## Why Code Quality upload was replaced
 
