@@ -40,10 +40,24 @@
       "models": []
     },
     {
+      "path": "scripts/formal_model_gate.py",
+      "sha256": "62134350111413e9dcbef41a5e0450e8cdc0f6e301172a2375481a646bdcb06b",
+      "disposition": "formal-infrastructure",
+      "reason": "Pin previously reviewed formal controls in the gate; no model, console or simulator behavior changes.",
+      "models": []
+    },
+    {
       "path": "scripts/test-coverage-gate.py",
       "sha256": "cead1be7247ef34ed8f199ca6dfbeff714653225465fb7ef2a4712382de14a72",
       "disposition": "validation-tooling",
       "reason": "Run or check the existing module race test and coverage gates; no runtime behavior changes.",
+      "models": []
+    },
+    {
+      "path": "scripts/test-formal-gate.py",
+      "sha256": "eaa6d85ac7226cad53f4c61da1c045f1b9925e6658e9cf7d78ff7a0d2e3a82ac",
+      "disposition": "formal-infrastructure",
+      "reason": "Retain exact negative controls and select the named synthetic diagnostic fixture independently of registry ordering.",
       "models": []
     },
     {
