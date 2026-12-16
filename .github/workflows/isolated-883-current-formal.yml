@@ -1,0 +1,85 @@
+name: Read-only MediaTailor latest-base verification
+on:
+  push:
+    branches: ['verify/883-mediatailor-current-formal']
+permissions:
+  contents: read
+jobs:
+  reconcile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: 'f54fa4695bd12c0f0ca0a39bac58898d2145869f'
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version: '1.26.12'
+          cache: false
+      - name: Reconcile the reviewed patch without changing either source ref
+        shell: bash
+        run: |
+          set -euo pipefail
+          export EXACT_BASE='f54fa4695bd12c0f0ca0a39bac58898d2145869f' EXACT_PR='c671f247a0784e5cee742ca19ead46b5ec282eeb'
+          test "$(git rev-parse HEAD)" = "$EXACT_BASE"
+          git fetch --no-tags origin "$EXACT_PR"
+          test "$(git rev-parse FETCH_HEAD)" = "$EXACT_PR"
+          git -c user.name='Verification' -c user.email='verify@example.invalid' merge --no-ff --no-commit "$EXACT_PR" || test -f "$(git rev-parse --git-path MERGE_HEAD)"
+          python3 - <<'RECONCILE'
+          import hashlib, json, os, subprocess
+          from pathlib import Path
+          base, old = os.environ['EXACT_BASE'], os.environ['EXACT_PR']
+          def git(*args):
+              return subprocess.check_output(['git', *args])
+          def read_at(ref, p):
+              return git('show', f'{ref}:{p}').decode()
+          docs = 'docs/aws-catalog-services.md'
+          gate = 'scripts/formal_model_gate.py'
+          tests = 'scripts/test-formal-gate.py'
+          ledger = 'formal/applicability.json'
+          expected = {docs, gate, tests, ledger}
+          conflicts = set(git('diff', '--name-only', '--diff-filter=U').decode().splitlines())
+          assert conflicts and conflicts <= expected, conflicts
+          base_doc, old_doc = read_at(base, docs), read_at(old, docs)
+          prefix = '| AWS Elemental MediaTailor (`mediatailor`)'
+          old_row, = [line for line in old_doc.splitlines() if line.startswith(prefix)]
+          base_row, = [line for line in base_doc.splitlines() if line.startswith(prefix)]
+          common_doc = read_at(git('merge-base', base, old).decode().strip(), docs)
+          assert base_row in common_doc.splitlines()
+          Path(docs).write_text(base_doc.replace(base_row, old_row, 1))
+          base_gate, old_gate = read_at(base, gate), read_at(old, gate)
+          anchor = "BASE_MODELS.add('GuardDutyFindings')"
+          block_start = '# AWS Elemental MediaTailor ad insertion sessions:'
+          assert base_gate.count(anchor) == old_gate.count(anchor) == old_gate.count(block_start) == 1
+          assert block_start not in base_gate
+          addition = old_gate[old_gate.index(block_start):old_gate.index(anchor)]
+          assert "REQUIRED_MUTANTS['MediaTailorSessions']" in addition and len(addition.splitlines()) == 41
+          Path(gate).write_text(base_gate.replace(anchor, addition + anchor, 1))
+          lines = read_at(base, tests).splitlines(keepends=True)
+          pos, = [i for i, line in enumerate(lines) if 'assertEqual' in line and "model['id']" in line and 'IAMAccessKeyMetadata' in line]
+          assert 'SSMSecureString' in lines[pos] and 'MediaTailorSessions' not in lines[pos]
+          lines[pos] = lines[pos].replace("'IAMAccessKeyMetadata',", "'IAMAccessKeyMetadata', 'MediaTailorSessions',", 1)
+          Path(tests).write_text(''.join(lines))
+          subprocess.check_call(['git', 'add', '--', docs, gate, tests])
+          entries = json.loads(read_at(old, ledger))
+          modified = set(git('diff', '--cached', '--name-only', '--diff-filter=ACDMRTUXB', base).decode().splitlines()) - {ledger}
+          assert {entry['path'] for entry in entries['changes']} == modified, sorted(modified)
+          entries['base_sha'] = base
+          for entry in entries['changes']:
+              digest = hashlib.sha256(Path(entry['path']).read_bytes()).hexdigest()
+              if entry['path'] not in {docs, gate, tests}:
+                  assert digest == entry['sha256'], entry['path']
+              entry['sha256'] = digest
+          Path(ledger).write_text(json.dumps(entries, indent=2, ensure_ascii=False) + '\n')
+          subprocess.check_call(['git', 'add', '--', ledger])
+          RECONCILE
+          git diff --cached --check
+          git -c user.name='Verification' -c user.email='verify@example.invalid' -c commit.gpgsign=false commit -m 'Reconcile MediaTailor verification onto current main'
+          echo "EXACT_RECONCILED_TREE=$(git rev-parse 'HEAD^{tree}')"
+          python3 scripts/test-formal-gate.py
+          python3 scripts/test-formal-applicability.py
+          python3 scripts/check-formal-applicability.py check --base "$EXACT_BASE"
+          node --test tools/console/test/mediatailor-playback.test.mjs
+          go test -count=1 -run 'MediaTailor|TestServiceTableMatchesReviewedSpecifications' ./internal/aws/catalog
