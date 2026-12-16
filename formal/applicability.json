@@ -71,9 +71,17 @@
     {
       "path": "internal/server/console_handoff_test.go",
       "sha256": "d2219ef46dec328722bb0df59ff657f6dca8f0bf4c45b25f51d2663f19c5630c",
-      "disposition": "test-support",
-      "reason": "Retains the exact SDK capability inventory assertion and includes the newly supported S3 service; no production code or formal state changes.",
-      "models": []
+      "disposition": "modeled",
+      "reason": "Updates the exact global SDK capability inventory asserted beside the console handoff checks; no console handoff authorization behavior changes.",
+      "models": [
+        {
+          "id": "ConsoleHandoff",
+          "properties": [
+            "SDKAuthorityPreserved"
+          ],
+          "limits": "The finite model checks that a browser handoff cannot change separate SDK authority; its abstract SDK set is not the HTTP capability inventory and does not model the addition of an S3 capability advertisement. The Go test verifies the exact advertised list, not native S3 signing, cookie security, or enforcement."
+        }
+      ]
     },
     {
       "path": "scripts/formal_model_gate.py",
