@@ -69,6 +69,13 @@
       ]
     },
     {
+      "path": "internal/server/console_handoff_test.go",
+      "sha256": "d2219ef46dec328722bb0df59ff657f6dca8f0bf4c45b25f51d2663f19c5630c",
+      "disposition": "test-support",
+      "reason": "Retains the exact SDK capability inventory assertion and includes the newly supported S3 service; no production code or formal state changes.",
+      "models": []
+    },
+    {
       "path": "scripts/formal_model_gate.py",
       "sha256": "f6766a82524ec43cf075c17245e818db42f9954e170bf53c3d2ce1cc3dadc55e",
       "disposition": "formal-infrastructure",
