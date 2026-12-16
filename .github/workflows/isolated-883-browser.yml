@@ -75,7 +75,7 @@ jobs:
                       docs.goto(team.endpoint+'/_simulator/docs/catalog.html?api=mediatailor')
                       expect(docs.get_by_text('AWS Elemental MediaTailor (simulator catalog)').first).to_be_visible(timeout=20000)
                       spec=docs.evaluate("fetch('/_simulator/docs/catalog/mediatailor.json').then(r=>r.json())")
-                      assert spec['paths']['/playbackConfigurations']['get']['operationId']=='ListPlaybackConfigurations'
+                      assert spec['paths']['/playbackConfigurations']['get']['operationId']=='mediatailorListPlaybackConfigurations'
                       assert [row['Name'] for row in api.list_playback_configurations()['Items']]==['browser-test']
                       browser.close()
               finally:
