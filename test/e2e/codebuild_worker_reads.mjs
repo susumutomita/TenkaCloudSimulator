@@ -16,7 +16,21 @@ async function main() {
   const Key = { id: { S: "one" } };
   const read = (table, key = Key) => ddb.send(new GetItemCommand({ TableName: table, Key: key, ConsistentRead: true }));
   const denied = { name: "AccessDeniedException" };
-  if (EXPECT_READ === "yes") {
+  if (EXPECT_READ === "put" || EXPECT_READ === "put-denied") {
+    const put = (table) => ddb.send(new PutItemCommand({
+      TableName: table, Item: { ...Key, body: { S: "written" } },
+      ConditionExpression: "#body = :before", ExpressionAttributeNames: { "#body": "body" },
+      ExpressionAttributeValues: { ":before": { S: "read-only" } },
+    }));
+    await assert.rejects(put(TableName + "-other"), denied);
+    if (EXPECT_READ === "put") {
+      await put(TableName);
+      await assert.rejects(put(TableName), { name: "ConditionalCheckFailedException" });
+      assert.equal((await read(TableName)).Item.body.S, "written");
+    } else {
+      await assert.rejects(put(TableName), denied);
+    }
+  } else if (EXPECT_READ === "yes") {
     assert.notEqual((await parameter(path, false)).Parameter.Value, "test-value");
     assert.equal((await parameter(path)).Parameter.Value, "test-value");
     await assert.rejects(parameter(path + "-other"), denied);

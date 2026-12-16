@@ -28,7 +28,7 @@ type Config struct {
 	CodeBuildSource  BuildSourceReader
 	BuildProject     BuildProjectReader
 	CodeBuildLogs    BuildLogWriter
-	PrepareBuildRead PrepareBuildRead
+	PrepareBuildCall PrepareBuildCall
 	// DiscoveryImportObject reads an authorized, bounded S3 object from the transaction snapshot.
 	DiscoveryImportObject func(context.Context, *sql.Tx, string, string, string, int) ([]byte, error)
 

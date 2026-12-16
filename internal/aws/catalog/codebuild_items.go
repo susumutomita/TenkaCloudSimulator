@@ -8,11 +8,11 @@ import (
 
 // The server selects the operation and authenticates the caller. The guest
 // cannot supply a build ID, IAM identity, backend, or AWS session.
-type PrepareBuildRead func(context.Context, *sql.Tx, string, string) BuildRead
-type BuildRead func([]byte) (int, []byte)
+type PrepareBuildCall func(context.Context, *sql.Tx, string, string) BuildCall
+type BuildCall func([]byte) (int, []byte)
 
-func (q *request) cbBuildRead(ctx context.Context, id string) BuildRead {
-	if q.e.cfg.PrepareBuildRead == nil {
+func (q *request) cbBuildCall(ctx context.Context, id string) BuildCall {
+	if q.e.cfg.PrepareBuildCall == nil {
 		return nil
 	}
 	return func(input []byte) (int, []byte) {
@@ -29,7 +29,7 @@ func (q *request) cbBuildRead(ctx context.Context, id string) BuildRead {
 		if err != nil || current.view(now).complete {
 			return 403, denied
 		}
-		perform := q.e.cfg.PrepareBuildRead(check, tx, q.region, dataText(current.snapshot["serviceRole"]))
+		perform := q.e.cfg.PrepareBuildCall(check, tx, q.region, dataText(current.snapshot["serviceRole"]))
 		// No database snapshot is held open across an SDK operation.
 		if tx.Rollback() != nil || perform == nil {
 			return 403, denied

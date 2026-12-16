@@ -44,12 +44,12 @@ func (worker *BuildWorker) Runner() catalog.BuildRunner {
 	return worker.run
 }
 
-const maxWorkerReadResponse = 512 << 10
+const maxWorkerResponse = 512 << 10
 
 // The high length bit opts a single job into bounded GetItem requests.
-// A read frame uses the same request ID as the final exit status.
+// An SDK frame uses the same request ID as the final exit status.
 // Corrupt or late frames permanently close this channel, without a retry.
-func (worker *BuildWorker) run(ctx context.Context, archive []byte, read catalog.BuildRead) (int, error) {
+func (worker *BuildWorker) run(ctx context.Context, archive []byte, call catalog.BuildCall) (int, error) {
 	sig, ok := ctx.Value(routedSignatureKey{}).(sdkSignature)
 	if len(archive) == 0 || len(archive) > catalog.MaxBuildJobBytes || !ok || sig.key != "TCSIMOPERATOR" || sig.service != "codebuild" || ctx.Err() != nil || !worker.mu.TryLock() {
 		return -1, errors.New("local CodeBuild worker unavailable")
@@ -67,7 +67,7 @@ func (worker *BuildWorker) run(ctx context.Context, archive []byte, read catalog
 		return -1, err
 	}
 	binary.BigEndian.PutUint32(header[16:], uint32(len(archive)))
-	if read != nil {
+	if call != nil {
 		header[16] |= 0x80
 	}
 	var result [18]byte
@@ -77,11 +77,11 @@ func (worker *BuildWorker) run(ctx context.Context, archive []byte, read catalog
 		if err != nil || !bytes.Equal(result[:16], header[:16]) || binary.BigEndian.Uint16(result[16:]) != 257 {
 			break
 		}
-		if read == nil || count >= 8 {
-			err = errors.New("worker read unavailable")
+		if call == nil || count >= 8 {
+			err = errors.New("worker SDK unavailable")
 			break
 		}
-		err = worker.respondToRead(read)
+		err = worker.respondToCall(call)
 	}
 	if err != nil || !bytes.Equal(result[:16], header[:16]) {
 		worker.Close()
@@ -94,7 +94,7 @@ func (worker *BuildWorker) run(ctx context.Context, archive []byte, read catalog
 	return int(status), nil
 }
 
-func (worker *BuildWorker) respondToRead(read catalog.BuildRead) error {
+func (worker *BuildWorker) respondToCall(call catalog.BuildCall) error {
 	var size uint32
 	if binary.Read(worker.conn, binary.BigEndian, &size) != nil || size == 0 || size > 16<<10 {
 		return errors.New("bad worker request length")
@@ -103,9 +103,9 @@ func (worker *BuildWorker) respondToRead(read catalog.BuildRead) error {
 	if _, err := io.ReadFull(worker.conn, input); err != nil {
 		return err
 	}
-	status, body := read(input)
-	if status < 200 || status > 599 || len(body) == 0 || len(body) > maxWorkerReadResponse {
-		return errors.New("invalid worker read response")
+	status, body := call(input)
+	if status < 200 || status > 599 || len(body) == 0 || len(body) > maxWorkerResponse {
+		return errors.New("invalid worker SDK response")
 	}
 	var reply [6]byte
 	binary.BigEndian.PutUint16(reply[:], uint16(status))

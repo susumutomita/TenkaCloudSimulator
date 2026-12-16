@@ -1,6 +1,6 @@
 # AWS CodeBuild
 
-The simulator stores projects and report groups. It interprets a bounded buildspec and evaluates the build against its own clock. The default mode supports `NO_SOURCE`. With service routing enabled, a project can also read a ZIP from the selected S3 backend. Only the optional offline Node.js worker runs shell commands in a container. The worker can send build status to native CloudWatch Logs. Neither mode uploads artifacts.
+The simulator stores projects and report groups. It interprets a bounded buildspec and evaluates the build against its own clock. The default mode supports `NO_SOURCE`. With service routing enabled, a project can also read a ZIP from the selected S3 backend. Only the optional offline Node.js worker runs shell commands in a container. The worker can send build status to local CloudWatch Logs. Neither mode uploads artifacts.
 
 ## Operations
 
@@ -30,7 +30,7 @@ creation, project lookup, source upload, build execution and history.
 python3 -B tools/codebuild-node/launch.py dist/tenkacloud-simulator \
   --listen 127.0.0.1:0 --state :memory: --token-file "$state/operator" \
   --aws-sdk-dir "$state/sdk" --aws-emulator-dir "$EMULATOR_DIR" \
-  --aws-route '*=aws-emulator' --aws-route codebuild=tenka-worker --aws-route logs=tenka
+  --aws-route '*=aws-emulator' --aws-route codebuild=tenka-worker --aws-route logs=aws-emulator
 ```
 
 Use a fresh private `state` directory and the [temporary SDK profile](aws-service-routing.md#temporary-https-sdk-profile).
@@ -150,8 +150,11 @@ Use only non-secret synthetic identifiers. Selected values persist with the
 build and are visible to callers allowed to read its history. Removing the
 option affects future jobs only.
 
-With `--aws-route logs=tenka`, omit `logsConfig` on an S3 Node worker project
-to enable local build status events. Grant the service role
+Omit `logsConfig` on an S3 Node worker project to enable build status events
+with `--aws-route logs=tenka`. The `codebuild=tenka-worker` route also supports
+`logs=aws-emulator`. When Logs is delegated, delivery runs after commit and
+uses [PutLogEvents](https://docs.aws.amazon.com/AmazonCloudWatchLogs/latest/APIReference/API_PutLogEvents.html)
+on the selected backend. Grant the service role
 [`logs:CreateLogGroup` for the group and `logs:CreateLogStream` and `logs:PutLogEvents` for its streams](https://docs.aws.amazon.com/codebuild/latest/userguide/setting-up-service-role.html).
 Group creation permission is unnecessary if the group already exists.
 Read `build.logs.groupName` (`/aws/codebuild/<project>`) and `build.logs.streamName`
@@ -165,7 +168,7 @@ Custom log destinations are unsupported.
 The launcher passes an inherited Unix stream via `--codebuild-worker-fd`.
 Only a verified local operator can dispatch a job. Each request carries a
 random 16-byte ID, four-byte big-endian length and a bounded tar (80 MiB).
-Without local reads, only the same ID and a two-byte big-endian exit status can return. Each job
+Without local SDK access, only the same ID and a two-byte big-endian exit status can return. Each job
 runs as a non-root user with a read-only root, no network or host mounts,
 128 MiB of temporary storage, 256 MiB memory, one CPU and at most 32 processes.
 The worker discards guest output. It has one execution slot and a ten-second
@@ -186,10 +189,10 @@ choices are simulator behavior. The regional limit is 1000 active tokens.
 The test checks default log events and IAM denial as well as
 real Node exits 0 and 7, environment precedence, replay, worker timeout and denied source reads.
 
-### Optional SDK reads in a build
+### Optional SDK operations in a build
 
 Only use these switches on a disposable instance containing synthetic data.
-Every command in an admitted build can read values allowed by its project role.
+Every command in an admitted build can use the selected operations within its project role.
 Keep real credentials, repositories and parameters out of this instance.
 
 - `--codebuild-dynamodb-read` requires `--aws-route dynamodb=aws-emulator`.
@@ -197,22 +200,29 @@ Keep real credentials, repositories and parameters out of this instance.
   with a table name, key and optional `ConsistentRead`. Grant `dynamodb:GetItem`
   on the exact table ARN. The router constructs one fresh request for the
   configured emulator. Guest headers and credentials never leave the worker.
+- `--codebuild-dynamodb-put` separately enables
+  [PutItem](https://docs.aws.amazon.com/amazondynamodb/latest/APIReference/API_PutItem.html)
+  on AWS Emulator tables with `dynamodb:PutItem` permission. The request
+  accepts `TableName`, `Item`, `ConditionExpression`, `ExpressionAttributeNames`
+  and `ExpressionAttributeValues`. The table owner evaluates conditions
+  atomically. Return options are refused. A successful write persists even
+  if a later command fails. Use a dedicated disposable table.
 - `--codebuild-ssm-read` requires `--aws-route ssm=tenka`.
   It supports [GetParameter](https://docs.aws.amazon.com/systems-manager/latest/APIReference/API_GetParameter.html)
   through native Parameter Store. Grant `ssm:GetParameter` on the parameter ARN.
   [SecureString](ssm-parameters.md#securestring) uses the same local key,
   decryption option and KMS policy checks as the normal API.
 
-Both switches require the isolated worker. Neither enables writes, public
-networking, nested builds or repository downloads. A private HTTP listener
+All three switches require the isolated worker. Public networking, nested
+builds and repository downloads remain unavailable. A private HTTP listener
 inside the container supplies [SDK endpoints](https://docs.aws.amazon.com/sdkref/latest/guide/feature-ss-endpoints.html)
 and disposable signing material valid only for this test. It has no host
 port. The Go service checks the running build, region, service trust and
-current role policy on every call. Stop or revocation blocks subsequent reads.
+current role policy on every call. Stop or revocation blocks subsequent calls.
 Every operation uses a fresh snapshot. Responses never enter build history
 or CloudWatch Logs.
 
-The high bit of the job length enables up to eight synchronous reads before
+The high bit of the job length enables up to eight synchronous SDK calls before
 the final exit frame. The launcher sends the original job ID, status 257,
 a four-byte length and up to 16 KiB of region, target and JSON separated by
 newlines. The reply holds a two-byte HTTP status and a four-byte length
@@ -231,7 +241,10 @@ python3 -B test/e2e/codebuild_service_routes.py "$EMULATOR_DIR" --node-worker --
 
 The test creates a temporary table and native encrypted test parameter,
 checks permitted reads, absent items, out-of-scope resources, write denial
-and policy revocation, then tears down the test state.
+and policy revocation, then tears down the test state. Repeat the test with
+`--delegated-projects` on a fresh emulator to check CloudFormation project
+discovery, delegated Logs, a conditional write and an outdated write that
+must fail.
 
 ## Default NO_SOURCE build
 

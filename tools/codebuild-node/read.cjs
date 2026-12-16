@@ -35,7 +35,8 @@ const api = http.createServer(async (req, res) => {
   const ssm = target === "AmazonSSM.GetParameter";
   res.setHeader("Content-Type", ssm ? "application/x-amz-json-1.1" : "application/x-amz-json-1.0");
   if (!scope || req.method !== "POST" || req.url !== "/" || remaining <= 0 ||
-      !(ssm && scope[2] === "ssm" || target === "DynamoDB_20120810.GetItem" && scope[2] === "dynamodb")) {
+      !(ssm && scope[2] === "ssm" || scope[2] === "dynamodb" &&
+        (target === "DynamoDB_20120810.GetItem" || target === "DynamoDB_20120810.PutItem"))) {
     res.writeHead(403);
     return res.end('{"__type":"AccessDeniedException","message":"Local build operation unavailable."}');
   }

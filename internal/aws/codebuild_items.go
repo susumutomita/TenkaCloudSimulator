@@ -15,21 +15,21 @@ import (
 	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
 )
 
-// BuildReads are separate operator grants. Neither permits the guest to
+// BuildAccess holds separate operator grants. None permits the guest to
 // choose a destination or use the operator's identity.
-type BuildReads struct{ DynamoDB, SSM bool }
+type BuildAccess struct{ GetItem, PutItem, GetParameter bool }
 
-func (routes *ServiceRoutes) SupportsBuildReads(grants BuildReads) bool {
-	return routes.CodeBuildSource() != nil && (grants.DynamoDB || grants.SSM) &&
-		(!grants.DynamoDB || routes.external["dynamodb"] && routes.emulator != nil) &&
-		(!grants.SSM || routes.enabled("ssm") && !routes.external["ssm"])
+func (routes *ServiceRoutes) SupportsBuildAccess(grants BuildAccess) bool {
+	return routes.CodeBuildSource() != nil && (grants.GetItem || grants.PutItem || grants.GetParameter) &&
+		(!(grants.GetItem || grants.PutItem) || routes.external["dynamodb"] && routes.emulator != nil) &&
+		(!grants.GetParameter || routes.enabled("ssm") && !routes.external["ssm"])
 }
 
-func (routes *ServiceRoutes) PrepareBuildRead(grants BuildReads, g *Gateway) catalog.PrepareBuildRead {
-	if !routes.SupportsBuildReads(grants) {
+func (routes *ServiceRoutes) PrepareBuildCall(grants BuildAccess, g *Gateway) catalog.PrepareBuildCall {
+	if !routes.SupportsBuildAccess(grants) {
 		return nil
 	}
-	return func(ctx context.Context, tx *sql.Tx, region, role string) catalog.BuildRead {
+	return func(ctx context.Context, tx *sql.Tx, region, role string) catalog.BuildCall {
 		sig, ok := ctx.Value(routedSignatureKey{}).(sdkSignature)
 		if !ok || sig.key != "TCSIMOPERATOR" || sig.region != region || sig.service != "codebuild" {
 			return nil
@@ -39,7 +39,7 @@ func (routes *ServiceRoutes) PrepareBuildRead(grants BuildReads, g *Gateway) cat
 			return nil
 		}
 		return func(request []byte) (int, []byte) {
-			denied := []byte(`{"__type":"AccessDeniedException","message":"Local build read denied."}`)
+			denied := []byte(`{"__type":"AccessDeniedException","message":"Local build operation denied."}`)
 			requested, rest, _ := bytes.Cut(request, []byte{'\n'})
 			target, data, ok := bytes.Cut(rest, []byte{'\n'})
 			if !ok || string(requested) != region {
@@ -47,11 +47,15 @@ func (routes *ServiceRoutes) PrepareBuildRead(grants BuildReads, g *Gateway) cat
 			}
 			switch string(target) {
 			case "DynamoDB_20120810.GetItem":
-				if grants.DynamoDB {
-					return routes.getBuildItem(ctx, region, *policy, data)
+				if grants.GetItem {
+					return routes.buildItem(ctx, region, *policy, "GetItem", data)
+				}
+			case "DynamoDB_20120810.PutItem":
+				if grants.PutItem {
+					return routes.buildItem(ctx, region, *policy, "PutItem", data)
 				}
 			case "AmazonSSM.GetParameter":
-				if grants.SSM && g != nil && g.Parameters != nil {
+				if grants.GetParameter && g != nil && g.Parameters != nil {
 					// The usual SSM handler enforces exact parameter and
 					// KMS permissions with this fresh role policy snapshot.
 					call := context.WithValue(executionRoleContext{ctx}, sdkPolicyContextKey{}, *policy)
@@ -75,30 +79,49 @@ func (routes *ServiceRoutes) PrepareBuildRead(grants BuildReads, g *Gateway) cat
 	}
 }
 
-func buildItemTable(data []byte) string {
+func buildItemTable(data []byte, action string) string {
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.UseNumber()
 	if !utf8.Valid(data) || dynamoUniqueJSON(decoder, 0) != nil {
 		return ""
 	}
 	var input dynamoRequest
-	if json.Unmarshal(data, &input) != nil || !dynamoTableName.MatchString(input.TableName) || len(input.Key) == 0 {
+	if json.Unmarshal(data, &input) != nil || !dynamoTableName.MatchString(input.TableName) {
 		return ""
 	}
-	if dynamoExactFields(data, []string{"TableName", "Key"}) != nil &&
-		dynamoExactFields(data, []string{"TableName", "Key", "ConsistentRead"}) != nil {
+	switch action {
+	case "GetItem":
+		if len(input.Key) == 0 || (dynamoExactFields(data, []string{"TableName", "Key"}) != nil &&
+			dynamoExactFields(data, []string{"TableName", "Key", "ConsistentRead"}) != nil) {
+			return ""
+		}
+	case "PutItem":
+		// The owner evaluates the condition atomically. Do not admit return
+		// options that could expose the previous item to a write-only role.
+		var fields map[string]json.RawMessage
+		if len(input.Item) == 0 || json.Unmarshal(data, &fields) != nil || fields["TableName"] == nil || fields["Item"] == nil {
+			return ""
+		}
+		for key := range fields {
+			switch key {
+			case "TableName", "Item", "ConditionExpression", "ExpressionAttributeNames", "ExpressionAttributeValues":
+			default:
+				return ""
+			}
+		}
+	default:
 		return ""
 	}
 	return input.TableName
 }
 
-func (routes *ServiceRoutes) getBuildItem(ctx context.Context, region string, policy core.Policy, data []byte) (int, []byte) {
-	denied := []byte(`{"__type":"AccessDeniedException","message":"Build role cannot read this item."}`)
-	table := buildItemTable(data)
+func (routes *ServiceRoutes) buildItem(ctx context.Context, region string, policy core.Policy, action string, data []byte) (int, []byte) {
+	denied := []byte(`{"__type":"AccessDeniedException","message":"Build role cannot access this item."}`)
+	table := buildItemTable(data, action)
 	if table == "" {
-		return 400, []byte(`{"__type":"ValidationException","message":"Expected a GetItem request with table name and key."}`)
+		return 400, []byte(`{"__type":"ValidationException","message":"Unsupported build item request."}`)
 	}
-	if core.Evaluate(policy, "dynamodb:GetItem", "arn:aws:dynamodb:"+region+":000000000000:table/"+table) != "allowed" {
+	if core.Evaluate(policy, "dynamodb:"+action, "arn:aws:dynamodb:"+region+":000000000000:table/"+table) != "allowed" {
 		return 403, denied
 	}
 
@@ -108,8 +131,8 @@ func (routes *ServiceRoutes) getBuildItem(ctx context.Context, region string, po
 	h := make(http.Header)
 	h.Set("X-Amz-Date", now.Format("20060102T150405Z"))
 	h.Set("Content-Type", "application/x-amz-json-1.0")
-	h.Set("X-Amz-Target", "DynamoDB_20120810.GetItem")
-	failed := []byte(`{"__type":"InternalServerError","message":"Local DynamoDB read unavailable."}`)
+	h.Set("X-Amz-Target", routeTargets["dynamodb"]+action)
+	failed := []byte(`{"__type":"InternalServerError","message":"Local DynamoDB operation unavailable."}`)
 	resp, err := routes.emulator.send(ctx, scope, "POST", "/", "", h, data)
 	if err != nil {
 		return 502, failed
@@ -118,8 +141,8 @@ func (routes *ServiceRoutes) getBuildItem(ctx context.Context, region string, po
 	if resp.StatusCode != 200 && resp.StatusCode != 400 && resp.StatusCode != 403 {
 		return 502, failed
 	}
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxWorkerReadResponse+1))
-	if err != nil || len(body) > maxWorkerReadResponse || !json.Valid(body) {
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxWorkerResponse+1))
+	if err != nil || len(body) > maxWorkerResponse || !json.Valid(body) {
 		return 502, failed
 	}
 	return resp.StatusCode, body

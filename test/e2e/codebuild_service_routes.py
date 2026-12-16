@@ -138,10 +138,11 @@ def run(emulator_dir: Path, node_worker: bool, read_bundle=None, delegated=False
              "--state", ":memory:", "--token-file", str(token_path),
              "--aws-emulator-dir", str(emulator_dir),
              *(["--codebuild-history-env", "EXIT_CODE"] if node_worker else []),
+             *(["--codebuild-dynamodb-put"] if read_bundle and delegated else []),
              *(["--codebuild-dynamodb-read", "--codebuild-ssm-read", "--aws-route", "ssm=tenka",
                 "--ssm-key-file", str(Path(tmp, "parameters.key"))] if read_bundle else []),
              "--aws-route", "*=aws-emulator", "--aws-route", "codebuild=tenka-worker" if delegated else "codebuild=tenka",
-             "--aws-route", "iam=aws-emulator" if delegated else "iam=tenka", "--aws-route", "logs=tenka"],
+             "--aws-route", "iam=aws-emulator" if delegated else "iam=tenka", "--aws-route", "logs=aws-emulator" if delegated else "logs=tenka"],
             env=server_env, text=True, stdout=subprocess.PIPE,
         )
         cleanup.enter_context(simulator)
@@ -295,25 +296,33 @@ def run(emulator_dir: Path, node_worker: bool, read_bundle=None, delegated=False
 
                 aws("ssm", "put-parameter", name=f"/worker/{table}", value="test-value", type="SecureString")
 
-                def test_read(enabled):
+                def test_sdk(mode):
                     result = aws("codebuild", "start-build", project_name=log_project,
                                  buildspec_override=NODE_SPEC.replace("node bundle.js", "node read.cjs"),
                                  environment_variables_override=[
                                      {"name": "TEST_TABLE", "value": table},
-                                     {"name": "EXPECT_READ", "value": "yes" if enabled else "no"},
+                                     {"name": "EXPECT_READ", "value": mode},
                                  ])["build"]
                     assert result["buildStatus"] == "SUCCEEDED", result["phases"]
 
-                test_read(False)
+                test_sdk("no")
                 policy["Statement"].append({"Effect": "Allow", "Action": "dynamodb:GetItem",
                                             "Resource": f"arn:aws:dynamodb:us-east-1:000000000000:table/{table}"})
                 policy["Statement"].append({"Effect": "Allow", "Action": "ssm:GetParameter",
                                             "Resource": f"arn:aws:ssm:us-east-1:000000000000:parameter/worker/{table}"})
                 aws("iam", "put-role-policy", role_name=role["RoleName"], policy_name="read", policy_document=policy)
-                test_read(True)
+                test_sdk("yes")
+                policy["Statement"].append({"Effect": "Allow", "Action": "dynamodb:PutItem",
+                                            "Resource": f"arn:aws:dynamodb:us-east-1:000000000000:table/{table}"})
+                aws("iam", "put-role-policy", role_name=role["RoleName"], policy_name="read", policy_document=policy)
+                test_sdk("put" if delegated else "put-denied")
+                policy["Statement"].pop()
+                aws("iam", "put-role-policy", role_name=role["RoleName"], policy_name="read", policy_document=policy)
+                test_sdk("put-denied")
+                print("Conditional PutItem" if delegated else "Write disabled", "and revoked grant: passed")
                 del policy["Statement"][-2:]
                 aws("iam", "put-role-policy", role_name=role["RoleName"], policy_name="read", policy_document=policy)
-                test_read(False)
+                test_sdk("no")
                 print("Worker SDK GetItem, SSM SecureString, missing item, denied resources, writes and revocation: passed")
         aws("iam", "delete-role-policy", role_name=role["RoleName"], policy_name="read")
         denied = build(buildspec_override=NODE_SPEC) if node_worker else build()

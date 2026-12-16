@@ -105,6 +105,7 @@ func TestInvalidConfigurationDoesNotStartAListener(t *testing.T) {
 	for _, args := range [][]string{
 		{"--codebuild-worker-fd", "3"},
 		{"--codebuild-dynamodb-read"},
+		{"--codebuild-dynamodb-put"},
 		{"--codebuild-ssm-read"},
 		{"--codebuild-history-env", "JOB_ID"},
 		{"--codebuild-history-env", "JOB_ID", "--codebuild-history-env", "JOB_ID"},

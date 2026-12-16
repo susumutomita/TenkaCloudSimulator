@@ -22,7 +22,7 @@ import (
 )
 
 // Routes own entire services unless the operator explicitly selects the
-// CodeBuild worker with delegated project management. Only the local operator may delegate.
+// CodeBuild worker with delegated project management. Only the local operator may delegate
 // to the emulator's account. Absent routes retain the native authentication rules.
 type ServiceRoutes struct {
 	external          map[string]bool

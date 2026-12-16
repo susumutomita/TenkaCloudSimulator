@@ -148,7 +148,7 @@ func TestBuildItemInput(t *testing.T) {
 		`{"TableName":"demo","Key":{"key":{"S":"id"}}}`,
 		`{"TableName":"demo","Key":{"key":{"S":"id"}},"ConsistentRead":true}`,
 	} {
-		if buildItemTable([]byte(data)) != "demo" {
+		if buildItemTable([]byte(data), "GetItem") != "demo" {
 			t.Fatal("refused GetItem")
 		}
 	}
@@ -161,8 +161,31 @@ func TestBuildItemInput(t *testing.T) {
 		`{"TableName":"demo*","Key":{"id":{"S":"id"}}}`,
 		`{"TableName":"demo","Key":{"id":{"S":"id"}}}{}`,
 	} {
-		if buildItemTable([]byte(data)) != "" {
+		if buildItemTable([]byte(data), "GetItem") != "" {
 			t.Fatal("accepted ambiguous GetItem")
+		}
+	}
+}
+
+func TestCodeBuildWorkerPutItemFields(t *testing.T) {
+	for _, data := range []string{
+		`{"TableName":"demo","Item":{"id":{"S":"one"}}}`,
+		`{"Item":{"id":{"S":"two"}},"TableName":"demo","ConditionExpression":"#id = :id","ExpressionAttributeNames":{"#id":"id"},"ExpressionAttributeValues":{":id":{"S":"one"}}}`,
+	} {
+		if buildItemTable([]byte(data), "PutItem") != "demo" || buildItemTable([]byte(data), "GetItem") != "" {
+			t.Fatal("incorrect item operation")
+		}
+	}
+	for _, data := range []string{
+		`{"TableName":"demo","Item":{}}`,
+		`{"TableName":"demo","Key":{"id":{"S":"one"}}}`,
+		`{"TableName":"demo","Item":{"id":{"S":"one"}},"ReturnValues":"ALL_OLD"}`,
+		`{"TableName":"demo","Item":{"id":{"S":"one"}},"ReturnValuesOnConditionCheckFailure":"ALL_OLD"}`,
+		`{"TableName":"demo","Item":{"id":{"S":"one"}},"TableName":"alt"}`,
+		`{"TableName":"demo","Item":{"id":{"S":"one"}},"tableName":"alt"}`,
+	} {
+		if buildItemTable([]byte(data), "PutItem") != "" {
+			t.Fatal("accepted ambiguous or unsupported write")
 		}
 	}
 }

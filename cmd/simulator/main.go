@@ -58,6 +58,7 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	emulatorDir := flags.String("aws-emulator-dir", "", "AWS Emulator private local port directory for explicitly delegated services")
 	workerFD := flags.Int("codebuild-worker-fd", 0, "Inherited local stream socket for an isolated Node.js 24 worker (requires codebuild=tenka with native IAM, or codebuild=tenka-worker with delegated IAM)")
 	workerItem := flags.Bool("codebuild-dynamodb-read", false, "Allow the isolated worker to read AWS Emulator DynamoDB items under the project role")
+	workerPut := flags.Bool("codebuild-dynamodb-put", false, "Allow isolated worker PutItem requests to AWS Emulator under the project role")
 	workerParameter := flags.Bool("codebuild-ssm-read", false, "Allow the isolated worker to read native SSM parameters under the project role")
 	historyEnv := make(map[string]bool)
 	flags.Func("codebuild-history-env", "Include a non-secret plaintext identifier override in build history (repeatable)", func(name string) error {
@@ -232,7 +233,7 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 			return err
 		}
 	}
-	options.BuildReads = aws.BuildReads{DynamoDB: *workerItem, SSM: *workerParameter}
+	options.BuildAccess = aws.BuildAccess{GetItem: *workerItem, PutItem: *workerPut, GetParameter: *workerParameter}
 	if routes.BuildProjectReader() != nil && *workerFD == 0 {
 		return errors.New("codebuild=tenka-worker requires the isolated worker launcher")
 	}
@@ -240,8 +241,8 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 		return errors.New("CodeBuild history fields require an isolated worker")
 	}
 	options.BuildHistoryEnv = historyEnv
-	if (*workerItem || *workerParameter) && (*workerFD == 0 || !routes.SupportsBuildReads(options.BuildReads)) {
-		return errors.New("CodeBuild reads require an isolated worker with matching project and IAM routes, delegated DynamoDB for GetItem and native SSM for GetParameter")
+	if (*workerItem || *workerPut || *workerParameter) && (*workerFD == 0 || !routes.SupportsBuildAccess(options.BuildAccess)) {
+		return errors.New("CodeBuild SDK calls require an isolated worker with matching project and IAM routes, delegated DynamoDB for item operations and native SSM for GetParameter")
 	}
 	if *workerFD != 0 {
 		if *workerFD < 3 || *workerFD > 1023 || *remote || *unsafe || *battleRuntime != "" || *clockFD != 0 || routes.CodeBuildSource() == nil {
