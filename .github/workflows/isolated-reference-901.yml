@@ -11,7 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          ref: 'caa82ae11f298ea40f560c2a6318c9d767a83877'
+          ref: '3c48122e9f94d9d15cedf987923ce27773b80a32'
           persist-credentials: false
       - uses: actions/setup-go@v7.1.0
         with:
@@ -21,8 +21,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 'caa82ae11f298ea40f560c2a6318c9d767a83877'
-          test "$(git rev-parse HEAD^{tree})" = '94955075c87a507b8faedd7bca3b82138e9b77f0'
+          test "$(git rev-parse HEAD)" = '3c48122e9f94d9d15cedf987923ce27773b80a32'
+          test "$(git rev-parse HEAD^{tree})" = 'bc3a3cbceb56088176018e29b23440b4a7198f37'
           test -z "$(git status --porcelain)"
           python3 -m venv "$RUNNER_TEMP/simulator-tests"
           "$RUNNER_TEMP/simulator-tests/bin/pip" install -r scripts/requirements-test.txt
