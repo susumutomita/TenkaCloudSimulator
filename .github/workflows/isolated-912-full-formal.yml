@@ -4,8 +4,6 @@ on:
     branches: ['verify/912-full-formal']
 permissions:
   contents: read
-env:
-  PYTHONPYCACHEPREFIX: ${{ runner.temp }}/formal-python-cache
 jobs:
   regression:
     name: Confirm exact hosted capability and validate unchanged formal inputs
@@ -22,6 +20,7 @@ jobs:
           go-version-file: go.mod
           cache: true
       - run: |
+          export PYTHONPYCACHEPREFIX="$RUNNER_TEMP/formal-python-cache"
           test "$(git rev-parse HEAD)" = 'e09d784cd82f5745ec05beceb688717fe756ad71'
           test "$(git diff --name-only '7b55b77655360ad80005d56fb5f110d0e9bc4730' HEAD)" = "$(printf 'formal/applicability.json\ninternal/server/console_handoff_test.go')"
           test -z "$(gofmt -l internal/server/console_handoff_test.go)"
@@ -44,6 +43,7 @@ jobs:
           go-version-file: go.mod
           cache: true
       - run: |
+          export PYTHONPYCACHEPREFIX="$RUNNER_TEMP/formal-python-cache"
           test "$(git rev-parse HEAD)" = 'e09d784cd82f5745ec05beceb688717fe756ad71'
           make before-commit
           test -z "$(git status --short)"
