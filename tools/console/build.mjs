@@ -1,10 +1,19 @@
 import {build} from 'esbuild';
-import {readFile,writeFile,readdir} from 'node:fs/promises';
+import {readFile,writeFile,readdir,mkdir} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 const root=path.dirname(fileURLToPath(import.meta.url));
-const output=path.resolve(root,'../../internal/server/web');
+const args=process.argv.slice(2);
+const embedded=args.length===2&&args[0]==='--embedded-out'&&args[1].length>0;
+if (args.length&&!embedded) throw new Error('Usage: node build.mjs [--embedded-out directory]');
+const output=embedded?path.resolve(args[1]):path.resolve(root,'../../internal/server/web');
+if(embedded) {
+ const standalone=path.resolve(root,'../../internal/server/web');
+ if(output===standalone||output.startsWith(standalone+path.sep))throw new Error('Embedded build requires a separate output directory');
+ await mkdir(output,{recursive:true});
+}
+const filename=embedded?'embedded-console':'app';
 // Cloudscape 3.0.1408 emits aria-orientation on a <nav>; ARIA navigation
 // landmarks do not support it. Remove only that invalid attribute at build
 // time, retaining the official component, controls and original license.
@@ -13,10 +22,10 @@ const navigationAriaFix={name:'valid-navigation-aria',setup(b){b.onLoad({filter:
  if(source.split(invalid).length!==2)throw Error('Review Cloudscape navigation ARIA workaround against the new version');
  return {contents:source.replace(invalid,''),loader:'js'};
 })}};
-const result=await build({plugins:[navigationAriaFix],absWorkingDir:root,entryPoints:['src/main.jsx'],outfile:path.join(output,'app.js'),bundle:true,minify:true,format:'iife',platform:'browser',target:['es2022'],metafile:true,legalComments:'external',define:{'process.env.NODE_ENV':'"production"'},loader:{'.woff':'dataurl','.woff2':'dataurl','.ttf':'dataurl','.svg':'dataurl','.png':'dataurl'}});
+const result=await build({plugins:[navigationAriaFix],absWorkingDir:root,entryPoints:[embedded?'src/embed.jsx':'src/main.jsx'],outfile:path.join(output,filename+'.js'),bundle:true,minify:true,format:embedded?'esm':'iife',platform:'browser',target:['es2022'],metafile:true,legalComments:'external',define:{'process.env.NODE_ENV':'"production"',...(embedded?{TENKA_CONSOLE_EMBED_ONLY:'true'}:{})},loader:{'.woff':'dataurl','.woff2':'dataurl','.ttf':'dataurl','.svg':'dataurl','.png':'dataurl'}});
 const inputs=Object.keys(result.metafile.inputs);
 for(const required of ['node_modules/@cloudscape-design/components/app-layout/','node_modules/@cloudscape-design/components/table/','node_modules/@cloudscape-design/global-styles/'])if(!inputs.some(p=>p.includes(required)))throw Error('Missing actual Cloudscape input: '+required);
-await writeFile(path.join(root,'bundle-inputs.json'),JSON.stringify(result.metafile,null,2)+'\n');
+await writeFile(path.join(embedded?output:root,'bundle-inputs.json'),JSON.stringify(result.metafile,null,2)+'\n');
 const packages=new Map();
 for(const input of inputs){if(!input.includes('node_modules/'))continue;let dir=path.dirname(path.join(root,input));while(dir!==path.dirname(dir)){try{const pkg=JSON.parse(await readFile(path.join(dir,'package.json'),'utf8'));if(pkg.name){packages.set(pkg.name,{dir,pkg});break}}catch(e){if(e.code!=='ENOENT')throw e;}dir=path.dirname(dir);}}
 const inventory=[],notices=['Cloudscape console: original package licenses and notices for actual bundle inputs.\nBuild modification: @cloudscape-design/components 3.0.1408 app-layout/visual-refresh/mobile-toolbar.js has the invalid aria-orientation attribute removed from its nav landmark. See tools/console/build.mjs. Original component and license notices are retained.\n'];
@@ -26,8 +35,14 @@ for(const [name,{dir,pkg}] of [...packages].sort()){
  for(const file of files){const data=await readFile(path.join(dir,file),'utf8');notices.push('\n--- '+file+' ---\n'+data+'\n');evidence.push({file,sha256:createHash('sha256').update(data).digest('hex')});}
  inventory.push({name,version:pkg.version,license:pkg.license,evidence});
 }
-const text=notices.join('');for(const relative of ['third_party/CONSOLE-NOTICES.txt','internal/legal/assets/CONSOLE-NOTICES.txt'])await writeFile(path.resolve(root,'../..',relative),text);
-await writeFile(path.resolve(root,'../../third_party/console-packages.json'),JSON.stringify(inventory,null,2)+'\n');
-const assets={};for(const file of ['app.js','app.css','app.js.LEGAL.txt','app.css.LEGAL.txt']){try{assets[file]=createHash('sha256').update(await readFile(path.join(output,file))).digest('hex')}catch(e){if(e.code!=='ENOENT')throw e;}}
-await writeFile(path.join(root,'bundle-digests.json'),JSON.stringify(assets,null,2)+'\n');
+const text=notices.join('');
+if(embedded) {
+ await writeFile(path.join(output,'CONSOLE-NOTICES.txt'),text);
+ await writeFile(path.join(output,'console-packages.json'),JSON.stringify(inventory,null,2)+'\n');
+} else {
+ for(const relative of ['third_party/CONSOLE-NOTICES.txt','internal/legal/assets/CONSOLE-NOTICES.txt']) await writeFile(path.resolve(root,'../..',relative),text);
+ await writeFile(path.resolve(root,'../../third_party/console-packages.json'),JSON.stringify(inventory,null,2)+'\n');
+}
+const assets={};for(const file of ['.js','.css','.js.LEGAL.txt','.css.LEGAL.txt'].map(suffix=>filename+suffix)){try{assets[file]=createHash('sha256').update(await readFile(path.join(output,file))).digest('hex')}catch(e){if(e.code!=='ENOENT')throw e;}}
+await writeFile(path.join(embedded?output:root,'bundle-digests.json'),JSON.stringify(assets,null,2)+'\n');
 console.log('Verified real Cloudscape component inputs and original notices:',inventory.length,'packages',assets);

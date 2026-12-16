@@ -140,7 +140,7 @@ const standaloneTransport = Object.freeze({
 });
 
 export function Console({ transport = standaloneTransport } = {}){
-  const {request: wire, onAuthenticationRequired, onSignedOut, readOnlyLogs} = transport;
+  const {request: wire, onAuthenticationRequired, onSignedOut, readOnlyLogs, defaultRegion = 'us-east-1'} = transport;
   const {locale, t} = useLocale();
   // Only locally-created notices are translated; opaque server errors stay verbatim.
   const feedbackPairs = new Map([
@@ -171,10 +171,10 @@ export function Console({ transport = standaloneTransport } = {}){
   const [service,setService]=useState(initial),[bucket,setBucket]=useState(null),[items,setItems]=useState([]),[selected,setSelected]=useState([]),[filter,setFilter]=useState(''),[page,setPage]=useState(1),[sort,setSort]=useState({sortingField:'name'}),[descending,setDescending]=useState(false);
   const [selectedRegion,setRegion]=useState(()=>{
     const amplify=amplifyAppsRoute(location.hash);
-    if(amplify!==undefined)return amplify?.region??'us-east-1';
+    if(amplify!==undefined)return amplify?.region??defaultRegion;
     const kinesis = kinesisDataStreamsRoute(location.hash);
-    if(kinesis!==undefined)return kinesis?.region??'us-east-1';
-    return ((initial==='vpc'?vpcConsoleRoute(location.hash)?.region:(cloudWatchRouteRegion(location.hash)??systemsManagerRouteRegion(location.hash)??imageBuilderDefinitionsRoute(location.hash)?.region??cloudTrailTrailsRoute(location.hash)?.region??((cloudWatchAIOpsRoute(location.hash)===null||cloudWatchAIOpsLegacyCatalogRoute(location.hash)===null||imageBuilderDefinitionsRoute(location.hash)===null||cloudTrailTrailsRoute(location.hash)===null||appConfigApplicationsRoute(location.hash)===null||timestreamCatalogTableFromHash(location.hash)===null)?null:timestreamCatalogRegionFromHash(location.hash)??cloudWatchAIOpsLegacyCatalogRoute(location.hash)?.region??new URLSearchParams(location.hash.split('?')[1]||'').get('region'))))||'us-east-1');
+    if(kinesis!==undefined)return kinesis?.region??defaultRegion;
+    return ((initial==='vpc'?vpcConsoleRoute(location.hash)?.region:(cloudWatchRouteRegion(location.hash)??systemsManagerRouteRegion(location.hash)??imageBuilderDefinitionsRoute(location.hash)?.region??cloudTrailTrailsRoute(location.hash)?.region??((cloudWatchAIOpsRoute(location.hash)===null||cloudWatchAIOpsLegacyCatalogRoute(location.hash)===null||imageBuilderDefinitionsRoute(location.hash)===null||cloudTrailTrailsRoute(location.hash)===null||appConfigApplicationsRoute(location.hash)===null||timestreamCatalogTableFromHash(location.hash)===null)?null:timestreamCatalogRegionFromHash(location.hash)??cloudWatchAIOpsLegacyCatalogRoute(location.hash)?.region??new URLSearchParams(location.hash.split('?')[1]||'').get('region'))))||defaultRegion);
   }),[principal,setPrincipal]=useState('simulator-admin'),[persistent,setPersistent]=useState(false),[busy,setBusy]=useState(true),[ready,setReady]=useState(false),[identitySelection,setIdentitySelection]=useState(false),[error,setError]=useState(''),[message,setMessage]=useState(''),[modal,setModal]=useState(null),[form,setForm]=useState({}),[modalError,setModalError]=useState(''),[saving,setSaving]=useState(false),[navOpen,setNavOpen]=useState(innerWidth>900),[toolsOpen,setToolsOpen]=useState(false),[detail,setDetail]=useState(null);
   // A location hash updates the ordinary selection, not the server-bound handoff Region.
   const region=sessionCapabilities?.consoleScope?.region??selectedRegion;

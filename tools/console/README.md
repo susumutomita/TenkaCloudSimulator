@@ -14,3 +14,9 @@ build.mjs bundles self-contained app.js/app.css, data-URL fonts/images, verifies
 [Console flow and fidelity limits](../../docs/console.md). Use the development browser/SDK tests and accessibility audit; do not claim matching AWS solely from using Cloudscape.
 
 Cloudscape 3.0.1408's visual-refresh/mobile-toolbar.js places aria-orientation on a nav landmark, which fails axe aria-allowed-attr. A narrow, fail-closed esbuild onLoad removes that single unsupported attribute while preserving the official component and original copyright. It does not suppress an axe rule. Reassess this documented modification when upgrading Cloudscape; a changed source shape fails the build.
+
+## Optional browser embedding build
+
+Run `node build.mjs --embedded-out /absolute/path/to/staging` after the same pinned dependency install as the standalone build. The output contains `embedded-console.js` (ES module), `embedded-console.css`, the original package notices, and build-input and digest manifests. It does not write to the standalone asset directory.
+
+Load the stylesheet and module in a dedicated console iframe, then call `mountSimulatorConsole(element, {request, onAuthenticationRequired, onSignedOut, defaultRegion})`. The function returns an unmount callback. It does not start a server, issue a credential, change routes in the parent, or provide a network fallback. The host owns authentication and the operation allowlist, and must advertise only capabilities that its transport actually implements. Keep credential handling and authorization in the backend. CloudWatch Logs uses read-only controls by default in the embedded build.
