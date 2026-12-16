@@ -1,0 +1,43 @@
+name: MediaTailor exact-head runtime and full module checks
+on:
+  push:
+    branches: ['verify/883-current-runtime-and-module']
+permissions:
+  contents: read
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        stage: [module, hls]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 95
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: '4ef9ac1b0ad1183644470d61fd13cdcd7eda1c82'
+          persist-credentials: false
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version: '1.26.12'
+          cache: false
+      - name: Assert candidate exactly
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = '4ef9ac1b0ad1183644470d61fd13cdcd7eda1c82'
+          test "$(git rev-parse 'HEAD^{tree}')" = '32a74bc757cfa7a3004bb2e90239b42e33b005a0'
+          test -z "$(git status --porcelain)"
+      - name: Run the full pre-commit gate unchanged
+        if: matrix.stage == 'module'
+        run: make before-commit
+      - name: Run real local MediaTailor HLS and config lifecycles
+        if: matrix.stage == 'hls'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/simulator-tests"
+          "$RUNNER_TEMP/simulator-tests/bin/pip" install -r scripts/requirements-test.txt
+          make build
+          "$RUNNER_TEMP/simulator-tests/bin/python" test/e2e/mediatailor_playback.py
+          "$RUNNER_TEMP/simulator-tests/bin/python" test/e2e/aws_catalog_fixtures.py mediatailor
