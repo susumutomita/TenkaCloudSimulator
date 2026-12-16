@@ -38,7 +38,7 @@ const api = http.createServer(async (req, res) => {
     res.writeHead(200, { "Content-Type": "application/json" });
     return res.end(local);
   }
-  const scope = /Credential=[^/\s]+\/\d{8}\/([a-z0-9-]{1,32})\/(dynamodb|ssm|codebuild|s3)\/aws4_request/.exec(req.headers.authorization || "");
+  const scope = /^AWS4-HMAC-SHA256 Credential=[^/\s]{1,128}\/\d{8}\/([a-z0-9-]{1,32})\/(dynamodb|ssm|codebuild|s3)\/aws4_request,/.exec(req.headers.authorization || "");
   let target = req.headers["x-amz-target"];
   let prefix = "";
   const s3 = scope?.[2] === "s3";
