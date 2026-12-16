@@ -36,7 +36,7 @@ func TestBuildWorkerFrame(t *testing.T) {
 				binary.BigEndian.PutUint16(f[16:], map[string]uint16{"exit": 7, "unavailable": 256}[name])
 				_, _ = peer.Write(f[:18])
 			}()
-			status, err := w.Runner()(ctx, []byte("tar"))
+			status, err := w.Runner()(ctx, []byte("tar"), nil)
 			if name == "success" || name == "exit" {
 				if err != nil || status != map[string]int{"exit": 7}[name] {
 					t.Fatalf("status %d: %v", status, err)
@@ -65,8 +65,104 @@ func TestBuildWorkerRequiresOperatorAndSocket(t *testing.T) {
 	worker := &BuildWorker{}
 	for _, sig := range []sdkSignature{{}, {key: "participant", service: "codebuild"}, {key: "TCSIMOPERATOR", service: "s3"}} {
 		ctx := context.WithValue(context.Background(), routedSignatureKey{}, sig)
-		if _, err := worker.run(ctx, []byte("tar")); err == nil {
+		if _, err := worker.run(ctx, []byte("tar"), nil); err == nil {
 			t.Fatal("dispatched to worker")
+		}
+	}
+}
+
+func TestBuildWorkerReadProtocol(t *testing.T) {
+	for _, mode := range []string{"enabled", "disabled", "oversize", "wrong-id", "too-many"} {
+		t.Run(mode, func(t *testing.T) {
+			client, peer := net.Pipe()
+			defer client.Close()
+			defer peer.Close()
+			w := &BuildWorker{conn: client}
+			ctx := context.WithValue(context.Background(), routedSignatureKey{}, sdkSignature{key: "TCSIMOPERATOR", service: "codebuild", region: "us-east-1"})
+			ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+			defer cancel()
+			var calls int
+			read := func(data []byte) (int, []byte) {
+				if string(data) != "call" {
+					t.Fatal("invalid request")
+				}
+				calls++
+				return 200, []byte("{}")
+			}
+			if mode == "disabled" {
+				read = nil
+			}
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				defer peer.Close()
+				var job [23]byte
+				if _, err := io.ReadFull(peer, job[:]); err != nil || (job[16]&0x80 != 0) != (read != nil) {
+					t.Error("bad mode")
+					return
+				}
+				if mode == "wrong-id" {
+					job[0] ^= 1
+				}
+				for range 9 {
+					binary.BigEndian.PutUint16(job[16:], 257)
+					binary.BigEndian.PutUint32(job[18:], 4)
+					if mode == "oversize" {
+						binary.BigEndian.PutUint32(job[18:], 16385)
+					}
+					if _, err := peer.Write(job[:18]); err != nil {
+						return
+					}
+					if _, err := peer.Write(job[18:22]); err != nil {
+						return
+					}
+					if _, err := peer.Write([]byte("call")); err != nil {
+						return
+					}
+					var response [8]byte
+					if _, err := io.ReadFull(peer, response[:]); err != nil || binary.BigEndian.Uint16(response[:]) != 200 || binary.BigEndian.Uint32(response[2:]) != 2 || string(response[6:]) != "{}" {
+						t.Error("bad reply")
+						return
+					}
+					if mode == "enabled" {
+						binary.BigEndian.PutUint16(job[16:], 0)
+						_, _ = peer.Write(job[:18])
+						return
+					}
+				}
+			}()
+			exit, err := w.run(ctx, []byte("tar"), read)
+			<-done
+			if mode == "enabled" && (err != nil || exit != 0) || mode != "enabled" && err == nil {
+				t.Fatal("unexpected worker outcome")
+			}
+			if calls != map[string]int{"enabled": 1, "too-many": 8}[mode] {
+				t.Fatal("unexpected read count")
+			}
+		})
+	}
+}
+
+func TestBuildItemInput(t *testing.T) {
+	for _, data := range []string{
+		`{"TableName":"demo","Key":{"key":{"S":"id"}}}`,
+		`{"TableName":"demo","Key":{"key":{"S":"id"}},"ConsistentRead":true}`,
+	} {
+		if buildItemTable([]byte(data)) != "demo" {
+			t.Fatal("refused GetItem")
+		}
+	}
+	for _, data := range []string{
+		`{"TableName":"demo","TableName":"other","Key":{"id":{"S":"id"}}}`,
+		`{"TableName":"demo","tableName":"other","Key":{"id":{"S":"id"}}}`,
+		`{"TableName":"demo","Key":{}}`,
+		`{"TableName":"demo","Key":{"id":{"S":"id"}},"Item":{}}`,
+		`{"TableName":"demo","Key":{"id":{"S":"id"}},"ConsistentRead":null}`,
+		`{"TableName":"demo*","Key":{"id":{"S":"id"}}}`,
+		`{"TableName":"demo","Key":{"id":{"S":"id"}}}{}`,
+	} {
+		if buildItemTable([]byte(data)) != "" {
+			t.Fatal("accepted ambiguous GetItem")
 		}
 	}
 }

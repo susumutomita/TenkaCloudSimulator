@@ -15,6 +15,7 @@ import (
 type ProviderConfig struct {
 	SSMKey               []byte
 	BuildWorker          *aws.BuildWorker
+	BuildReads           aws.BuildReads
 	AWSRoutes            *aws.ServiceRoutes
 	OrganizationsMembers []string
 

@@ -44,10 +44,12 @@ func (worker *BuildWorker) Runner() catalog.BuildRunner {
 	return worker.run
 }
 
-// Each frame contains a 16-byte request ID and a four-byte big-endian length
-// followed by one tar stream. Only a matching ID and an exit status can return.
+const maxWorkerReadResponse = 512 << 10
+
+// The high length bit opts a single job into bounded GetItem requests.
+// A read frame uses the same request ID as the final exit status.
 // Corrupt or late frames permanently close this channel, without a retry.
-func (worker *BuildWorker) run(ctx context.Context, archive []byte) (int, error) {
+func (worker *BuildWorker) run(ctx context.Context, archive []byte, read catalog.BuildRead) (int, error) {
 	sig, ok := ctx.Value(routedSignatureKey{}).(sdkSignature)
 	if len(archive) == 0 || len(archive) > catalog.MaxBuildJobBytes || !ok || sig.key != "TCSIMOPERATOR" || sig.service != "codebuild" || ctx.Err() != nil || !worker.mu.TryLock() {
 		return -1, errors.New("local CodeBuild worker unavailable")
@@ -65,10 +67,21 @@ func (worker *BuildWorker) run(ctx context.Context, archive []byte) (int, error)
 		return -1, err
 	}
 	binary.BigEndian.PutUint32(header[16:], uint32(len(archive)))
+	if read != nil {
+		header[16] |= 0x80
+	}
 	var result [18]byte
 	_, err := io.Copy(worker.conn, io.MultiReader(bytes.NewReader(header[:]), bytes.NewReader(archive)))
-	if err == nil {
+	for count := 0; err == nil; count++ {
 		_, err = io.ReadFull(worker.conn, result[:])
+		if err != nil || !bytes.Equal(result[:16], header[:16]) || binary.BigEndian.Uint16(result[16:]) != 257 {
+			break
+		}
+		if read == nil || count >= 8 {
+			err = errors.New("worker read unavailable")
+			break
+		}
+		err = worker.respondToRead(read)
 	}
 	if err != nil || !bytes.Equal(result[:16], header[:16]) {
 		worker.Close()
@@ -79,4 +92,24 @@ func (worker *BuildWorker) run(ctx context.Context, archive []byte) (int, error)
 		return -1, errors.New("local CodeBuild worker failed")
 	}
 	return int(status), nil
+}
+
+func (worker *BuildWorker) respondToRead(read catalog.BuildRead) error {
+	var size uint32
+	if binary.Read(worker.conn, binary.BigEndian, &size) != nil || size == 0 || size > 16<<10 {
+		return errors.New("bad worker request length")
+	}
+	input := make([]byte, size)
+	if _, err := io.ReadFull(worker.conn, input); err != nil {
+		return err
+	}
+	status, body := read(input)
+	if status < 200 || status > 599 || len(body) == 0 || len(body) > maxWorkerReadResponse {
+		return errors.New("invalid worker read response")
+	}
+	var reply [6]byte
+	binary.BigEndian.PutUint16(reply[:], uint16(status))
+	binary.BigEndian.PutUint32(reply[2:], uint32(len(body)))
+	_, err := io.Copy(worker.conn, io.MultiReader(bytes.NewReader(reply[:]), bytes.NewReader(body)))
+	return err
 }

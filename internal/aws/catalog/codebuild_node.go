@@ -21,7 +21,7 @@ import (
 
 // BuildRunner receives a bounded, validated in-memory archive. Only the
 // operator's isolated worker may interpret the script inside it.
-type BuildRunner func(context.Context, []byte) (int, error)
+type BuildRunner func(context.Context, []byte, BuildRead) (int, error)
 
 const cbWorkerFailure = "Isolated CodeBuild worker unavailable or timed out"
 const MaxBuildJobBytes = 80 << 20
@@ -207,7 +207,7 @@ func (q *request) cbExecute(ctx context.Context, b *cbBuild, job *cbNodeJob) err
 	failure := cbWorkerFailure
 	data, err := job.archive(q.region, q.cbBuildARN(b.id), b)
 	if err == nil && q.now().UnixMilli() < b.end {
-		status, err := q.e.cfg.BuildRunner(ctx, data)
+		status, err := q.e.cfg.BuildRunner(ctx, data, q.cbBuildRead(ctx, b.id))
 		if err == nil && status >= 0 && status <= 255 {
 			failure = ""
 			if status != 0 {

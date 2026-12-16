@@ -23,9 +23,10 @@ type CodeCommitRefChange struct {
 
 // Config is trusted composition input supplied by the AWS provider.
 type Config struct {
-	BuildRunner     BuildRunner
-	CodeBuildSource BuildSourceReader
-	CodeBuildLogs   BuildLogWriter
+	BuildRunner      BuildRunner
+	CodeBuildSource  BuildSourceReader
+	CodeBuildLogs    BuildLogWriter
+	PrepareBuildRead PrepareBuildRead
 	// DiscoveryImportObject reads an authorized, bounded S3 object from the transaction snapshot.
 	DiscoveryImportObject func(context.Context, *sql.Tx, string, string, string, int) ([]byte, error)
 

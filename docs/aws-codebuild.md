@@ -107,8 +107,7 @@ the worker supplies both region variables. A project or override can repeat
 `AWS_REGION` or `AWS_DEFAULT_REGION` if the value matches the build region.
 `AWS_ACCOUNT_ID` accepts twelve decimal digits as [build input](https://docs.aws.amazon.com/codebuild/latest/userguide/change-project.html).
 It cannot change the IAM role. Other `AWS_*` names, `CODEBUILD_*`, `LD_*` and
-shell/runtime controls stay reserved. No credentials or SDK access are provided
-inside the job.
+shell/runtime controls stay reserved. The default worker has no SDK access. Optional local reads are described below.
 
 With `--aws-route logs=tenka`, omit `logsConfig` on an S3 Node worker project
 to enable local build status events. Grant the service role
@@ -125,7 +124,7 @@ Custom log destinations are unsupported.
 The launcher passes an inherited Unix stream via `--codebuild-worker-fd`.
 Only a verified local operator can dispatch a job. Each request carries a
 random 16-byte ID, four-byte big-endian length and a bounded tar (80 MiB).
-The only response is that ID and a two-byte big-endian exit status. Each job
+Without local reads, only the same ID and a two-byte big-endian exit status can return. Each job
 runs as a non-root user with a read-only root, no network or host mounts,
 128 MiB of temporary storage, 256 MiB memory, one CPU and at most 32 processes.
 The worker discards guest output. It has one execution slot and a ten-second
@@ -145,6 +144,53 @@ returns `InvalidInputException` until expiry. A deletion during execution after
 choices are simulator behavior. The regional limit is 1000 active tokens.
 The test checks default log events and IAM denial as well as
 real Node exits 0 and 7, environment precedence, replay, worker timeout and denied source reads.
+
+### Optional SDK reads in a build
+
+Only use these switches on a disposable instance containing synthetic data.
+Every command in an admitted build can read values allowed by its project role.
+Keep real credentials, repositories and parameters out of this instance.
+
+- `--codebuild-dynamodb-read` requires `--aws-route dynamodb=aws-emulator`.
+  It supports [GetItem](https://docs.aws.amazon.com/amazondynamodb/latest/APIReference/API_GetItem.html)
+  with a table name, key and optional `ConsistentRead`. Grant `dynamodb:GetItem`
+  on the exact table ARN. The router constructs one fresh request for the
+  configured emulator. Guest headers and credentials never leave the worker.
+- `--codebuild-ssm-read` requires `--aws-route ssm=tenka`.
+  It supports [GetParameter](https://docs.aws.amazon.com/systems-manager/latest/APIReference/API_GetParameter.html)
+  through native Parameter Store. Grant `ssm:GetParameter` on the parameter ARN.
+  [SecureString](ssm-parameters.md#securestring) uses the same local key,
+  decryption option and KMS policy checks as the normal API.
+
+Both switches require the isolated worker. Neither enables writes, public
+networking, nested builds or repository downloads. A private HTTP listener
+inside the container supplies [SDK endpoints](https://docs.aws.amazon.com/sdkref/latest/guide/feature-ss-endpoints.html)
+and disposable signing material valid only for this test. It has no host
+port. The Go service checks the running build, region, service trust and
+current role policy on every call. Stop or revocation blocks subsequent reads.
+Every operation uses a fresh snapshot. Responses never enter build history
+or CloudWatch Logs.
+
+The high bit of the job length enables up to eight synchronous reads before
+the final exit frame. The launcher sends the original job ID, status 257,
+a four-byte length and up to 16 KiB of region, target and JSON separated by
+newlines. The reply holds a two-byte HTTP status and a four-byte length
+followed by at most 512 KiB of JSON. Integers are big-endian. The application
+has no direct access to the host channel. The usual job deadline still applies.
+
+To verify both routes, use an approved local installation of the JavaScript
+AWS SDK v3 DynamoDB and SSM clients. Set `NODE_PATH` to the absolute directory
+holding those packages. Use the disposable emulator and pinned worker above.
+
+```sh
+scratch=$(mktemp -d)
+bun --no-env-file build --target=node --format=cjs --outfile="$scratch/read.cjs" test/e2e/codebuild_worker_reads.mjs
+python3 -B test/e2e/codebuild_service_routes.py "$EMULATOR_DIR" --node-worker --read-bundle "$scratch/read.cjs"
+```
+
+The test creates a temporary table and native encrypted test parameter,
+checks permitted reads, absent items, out-of-scope resources, write denial
+and policy revocation, then tears down the test state.
 
 ## Default NO_SOURCE build
 

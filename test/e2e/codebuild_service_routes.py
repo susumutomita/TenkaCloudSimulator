@@ -63,7 +63,7 @@ def check_cleanup_failure():
             assert worker["execute"](["docker"], {}, b"next") == 0
 
 
-def run(emulator_dir: Path, node_worker: bool):
+def run(emulator_dir: Path, node_worker: bool, read_bundle=None):
     with tempfile.TemporaryDirectory() as tmp, contextlib.ExitStack() as cleanup:
         token = secrets.token_hex(32)
         token_path = Path(tmp, "local-operator")
@@ -80,6 +80,8 @@ def run(emulator_dir: Path, node_worker: bool):
             [*launcher, "dist/tenkacloud-simulator", "--listen", "127.0.0.1:0",
              "--state", ":memory:", "--token-file", str(token_path),
              "--aws-emulator-dir", str(emulator_dir),
+             *(["--codebuild-dynamodb-read", "--codebuild-ssm-read", "--aws-route", "ssm=tenka",
+                "--ssm-key-file", str(Path(tmp, "parameters.key"))] if read_bundle else []),
              "--aws-route", "*=aws-emulator", "--aws-route", "codebuild=tenka",
              "--aws-route", "iam=tenka", "--aws-route", "logs=tenka"],
             env=server_env, text=True, stdout=subprocess.PIPE,
@@ -116,6 +118,8 @@ def run(emulator_dir: Path, node_worker: bool):
             if node_worker:
                 z.writestr("empty/", b"")
                 z.writestr("dist/bundle.js", NODE_SCRIPT)
+                if read_bundle:
+                    z.write(read_bundle, "dist/read.cjs")
             z.writestr("dist/file", bytes(10 << 20))
             z.writestr("buildspec.yml", "version: 0.2\nphases:\n  build:\n    commands:\n      - test -s dist/file\n")
         assert archive.stat().st_size > 10 << 20
@@ -208,6 +212,38 @@ def run(emulator_dir: Path, node_worker: bool):
                 events = aws("logs", "get-log-events", log_group_name=prefix, log_stream_name=logs["streamName"])
                 assert [e["message"] for e in events["events"]] == ["Build IN_PROGRESS", f"Build {expected}"]
             print("Default lifecycle logs, denied IAM, exit status and replay: passed")
+            if read_bundle:
+                table = "sdk-read-" + secrets.token_hex(8)
+                aws("dynamodb", "create-table", table_name=table, billing_mode="PAY_PER_REQUEST",
+                    attribute_definitions=[{"AttributeName": "id", "AttributeType": "S"}],
+                    key_schema=[{"AttributeName": "id", "KeyType": "HASH"}])
+                cleanup.callback(aws, "dynamodb", "delete-table", table_name=table)
+                subprocess.run(["aws", "--endpoint-url", endpoint, "dynamodb", "wait", "table-exists",
+                                "--table-name", table], env=env, check=True, timeout=60)
+                aws("dynamodb", "put-item", table_name=table, item={"id": {"S": "one"}, "body": {"S": "read-only"}})
+
+                aws("ssm", "put-parameter", name=f"/worker/{table}", value="test-value", type="SecureString")
+
+                def test_read(enabled):
+                    result = aws("codebuild", "start-build", project_name=log_project,
+                                 buildspec_override=NODE_SPEC.replace("node bundle.js", "node read.cjs"),
+                                 environment_variables_override=[
+                                     {"name": "TEST_TABLE", "value": table},
+                                     {"name": "EXPECT_READ", "value": "yes" if enabled else "no"},
+                                 ])["build"]
+                    assert result["buildStatus"] == "SUCCEEDED", result["phases"]
+
+                test_read(False)
+                policy["Statement"].append({"Effect": "Allow", "Action": "dynamodb:GetItem",
+                                            "Resource": f"arn:aws:dynamodb:us-east-1:000000000000:table/{table}"})
+                policy["Statement"].append({"Effect": "Allow", "Action": "ssm:GetParameter",
+                                            "Resource": f"arn:aws:ssm:us-east-1:000000000000:parameter/worker/{table}"})
+                aws("iam", "put-role-policy", role_name=role["RoleName"], policy_name="read", policy_document=policy)
+                test_read(True)
+                del policy["Statement"][-2:]
+                aws("iam", "put-role-policy", role_name=role["RoleName"], policy_name="read", policy_document=policy)
+                test_read(False)
+                print("Worker SDK GetItem, SSM SecureString, missing item, denied resources, writes and revocation: passed")
         aws("iam", "delete-role-policy", role_name=role["RoleName"], policy_name="read")
         denied = build(buildspec_override=NODE_SPEC) if node_worker else build()
         assert denied["DOWNLOAD_SOURCE"] == "FAILED" and "BUILD" not in denied
@@ -219,5 +255,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("emulator_dir", type=Path)
     parser.add_argument("--node-worker", action="store_true")
+    parser.add_argument("--read-bundle", type=Path)
     args = parser.parse_args()
-    run(args.emulator_dir, args.node_worker)
+    if args.read_bundle and not args.node_worker:
+        parser.error("--read-bundle requires --node-worker")
+    run(args.emulator_dir, args.node_worker, args.read_bundle)

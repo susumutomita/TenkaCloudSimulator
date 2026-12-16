@@ -15,6 +15,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import threading
 
 IMAGE = "node@sha256:a9f5f7c91a432850b2a8a7797adf5eadb6c733ceed61167806cee7ea7fbc29df"
 UNAVAILABLE = 256
@@ -27,7 +28,48 @@ exec /usr/bin/timeout -k 1s 11s /usr/bin/env -i PATH=/usr/local/bin:/usr/bin:/bi
 """
 
 
-def execute(docker, clean, archive):
+READ_BOOT = """
+test "$(/usr/local/bin/node --version)" = v24.19.0
+/usr/bin/head -c "$1" | /usr/bin/tar -xf -
+cd /job/src
+exec /usr/bin/timeout -k 1s 11s /usr/bin/env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/job TMPDIR=/job /usr/local/bin/node -e "$2"
+"""
+
+
+def read_job(args, clean, archive, channel, job_id):
+    script = Path(__file__).with_name("read.cjs").read_text()
+    args = [*args[:-1], READ_BOOT, "worker", str(len(archive)), script]
+    with subprocess.Popen(args, env=clean, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                          stderr=subprocess.DEVNULL) as child:
+        timer = threading.Timer(10, child.kill)
+        timer.start()
+        try:
+            child.stdin.write(archive)
+            child.stdin.flush()
+            for i in range(9):
+                header = child.stdout.read(4)
+                if not header:
+                    return child.wait(timeout=1)
+                size = int.from_bytes(header, "big")
+                if len(header) != 4 or not 0 < size <= 16384 or i == 8:
+                    raise OSError("Invalid local read request")
+                data = child.stdout.read(size)
+                if len(data) != size:
+                    raise OSError("Incomplete local read request")
+                channel.sendall(job_id + struct.pack("!H", 257) + header + data)
+                reply = receive(channel, 6)
+                n = int.from_bytes(reply[2:], "big")
+                if not 0 < n <= 524288:
+                    raise ValueError("Bad local read response length")
+                child.stdin.write(reply + receive(channel, n))
+                child.stdin.flush()
+        finally:
+            timer.cancel()
+            if child.poll() is None:
+                child.kill()
+
+
+def execute(docker, clean, archive, reader=None):
     name = "tc-node-" + secrets.token_hex(16)
     args = [
         *docker, "run", "--pull", "never", "--rm", "--name", name, "-i",
@@ -41,7 +83,10 @@ def execute(docker, clean, archive):
     ]
     silent = dict(env=clean, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
-        status = subprocess.run(args, input=archive, timeout=10, **silent).returncode
+        if reader:
+            status = read_job(args, clean, archive, *reader)
+        else:
+            status = subprocess.run(args, input=archive, timeout=10, **silent).returncode
         if 0 <= status <= 255 and status not in (125, 126, 127):
             return status
     except (OSError, subprocess.TimeoutExpired):
@@ -70,9 +115,11 @@ def serve(channel, docker, clean):
     while True:
         header = receive(channel, 20)
         size = struct.unpack("!I", header[16:])[0]
+        reader = (channel, header[:16]) if size & 0x80000000 else None
+        size &= 0x7fffffff
         if not 0 < size <= MAX_JOB_BYTES:
             raise ValueError("Invalid worker frame size")
-        status = execute(docker, clean, receive(channel, size))
+        status = execute(docker, clean, receive(channel, size), reader)
         channel.sendall(header[:16] + struct.pack("!H", status))
 
 

@@ -104,6 +104,10 @@ func testLocalLifecycle(t *testing.T, firehoseEnabled bool) {
 func TestInvalidConfigurationDoesNotStartAListener(t *testing.T) {
 	for _, args := range [][]string{
 		{"--codebuild-worker-fd", "3"},
+		{"--codebuild-dynamodb-read"},
+		{"--codebuild-ssm-read"},
+		{"--aws-route", "codebuild=tenka", "--codebuild-worker-fd", "3", "--codebuild-ssm-read"},
+		{"--aws-route", "codebuild=tenka", "--codebuild-worker-fd", "3", "--codebuild-dynamodb-read"},
 		{"--aws-route", "codebuild=tenka", "--codebuild-worker-fd", "2"},
 		{"--aws-route", "codebuild=tenka", "--codebuild-worker-fd", "1024"},
 		{"--aws-route", "codebuild=tenka", "--codebuild-worker-fd", "3", "--unsafe-no-auth"},

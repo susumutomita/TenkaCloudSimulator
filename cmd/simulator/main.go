@@ -57,6 +57,8 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	flags.Func("aws-route", "Route signed AWS SDK requests (service=tenka or service=aws-emulator, repeatable)", func(v string) error { routeFlags = append(routeFlags, v); return nil })
 	emulatorDir := flags.String("aws-emulator-dir", "", "AWS Emulator private local port directory for explicitly delegated services")
 	workerFD := flags.Int("codebuild-worker-fd", 0, "Inherited local stream socket for an isolated Node.js 24 worker (requires codebuild=tenka and native IAM)")
+	workerItem := flags.Bool("codebuild-dynamodb-read", false, "Allow the isolated worker to read AWS Emulator DynamoDB items under the project role")
+	workerParameter := flags.Bool("codebuild-ssm-read", false, "Allow the isolated worker to read native SSM parameters under the project role")
 	clockFD := flags.Int("battle-clock-proof-fd", 0, "Managed Linux launcher private clock pipe (only 3)")
 	battleRuntime := flags.String("battle-runtime-config", "", "Explicit private pinned Battle runtime configuration for Linux or macOS on amd64/arm64 (does not qualify Host clocks)")
 	var orgMembers []string
@@ -221,6 +223,10 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 		if err != nil {
 			return err
 		}
+	}
+	options.BuildReads = aws.BuildReads{DynamoDB: *workerItem, SSM: *workerParameter}
+	if (*workerItem || *workerParameter) && (*workerFD == 0 || !routes.SupportsBuildReads(options.BuildReads)) {
+		return errors.New("CodeBuild reads require an isolated worker with native CodeBuild and IAM, delegated DynamoDB for GetItem and native SSM for GetParameter")
 	}
 	if *workerFD != 0 {
 		if *workerFD < 3 || *workerFD > 1023 || *remote || *unsafe || *battleRuntime != "" || *clockFD != 0 || routes.CodeBuildSource() == nil {
