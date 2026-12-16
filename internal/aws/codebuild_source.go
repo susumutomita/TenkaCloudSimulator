@@ -13,21 +13,23 @@ import (
 	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
 )
 
-// CodeBuildSource is opt-in. A native CodeBuild project runs under a native
-// IAM role, even when the S3 object lives in AWS Emulator. Only one bounded
-// GetObject may cross this boundary, after trust and resource authorization.
+// CodeBuildSource is opt-in. The project and its role must have the same
+// owner. A delegated S3 read still requires trust and object authorization.
 func (routes *ServiceRoutes) CodeBuildSource() catalog.BuildSourceReader {
-	if !routes.enabled("codebuild") || routes.external["codebuild"] || routes.external["iam"] {
+	if !routes.enabled("codebuild") || routes.external["codebuild"] || routes.external["iam"] != routes.delegatedProjects {
 		return nil
 	}
 	return routes.buildSource
 }
 
-func codeBuildRolePolicy(ctx context.Context, tx *sql.Tx, role string) (*core.Policy, error) {
+func (routes *ServiceRoutes) codeBuildRolePolicy(ctx context.Context, tx *sql.Tx, region, role string) (*core.Policy, error) {
 	const prefix = "arn:aws:iam::000000000000:role/"
 	name := strings.TrimPrefix(role, prefix)
 	if !iamRoleName.MatchString(name) {
 		return nil, nil
+	}
+	if routes.delegatedProjects {
+		return routes.delegatedBuildPolicy(ctx, region, name)
 	}
 	record, err := iamReadRole(ctx, tx, name, false)
 	var missing ssmFailure
@@ -60,7 +62,7 @@ func (routes *ServiceRoutes) buildSource(ctx context.Context, tx *sql.Tx, region
 	if !validS3Key(key) {
 		return nil, false, nil
 	}
-	policy, err := codeBuildRolePolicy(ctx, tx, role)
+	policy, err := routes.codeBuildRolePolicy(ctx, tx, region, role)
 	if err != nil {
 		return nil, false, err
 	}

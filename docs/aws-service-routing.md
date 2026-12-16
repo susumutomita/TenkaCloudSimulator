@@ -26,6 +26,14 @@ offline Node.js 24 test, start the same command through the [optional worker
 launcher](aws-codebuild.md#optional-nodejs-24-worker). Only the operator selects
 the worker. The client keeps the same endpoint and project API.
 
+For a stack provisioned in AWS Emulator, use the worker launcher with
+`--aws-route '*=aws-emulator' --aws-route codebuild=tenka-worker --aws-route logs=tenka`.
+Keep IAM and S3 in AWS Emulator. This explicit split delegates CreateProject,
+UpdateProject, DeleteProject, BatchGetProjects and ListProjects. Tenka handles
+build execution and history. Both sets of calls require a signed local operator
+request. A missing project or failed permission check stops the operation.
+See [project ownership](aws-codebuild.md#projects-owned-by-aws-emulator).
+
 In a second terminal at the same working directory, use a disposable subshell.
 The client signs with the simulator's local operator identity. Keep the token
 private and shell tracing off. Set one endpoint for all calls.

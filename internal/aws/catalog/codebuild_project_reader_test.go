@@ -1,0 +1,58 @@
+package catalog
+
+import (
+	"context"
+	"database/sql"
+	"testing"
+)
+
+func TestCodeBuildDelegatedProjectGeneration(t *testing.T) {
+	c := newCBTest(t)
+	name := "external-project"
+	c.project(name, "version: 0.2\nphases:\n  build:\n    commands: ['false']\n")
+	version := 1
+	calls := 0
+	c.engine.cfg.BuildProject = func(ctx context.Context, region, project string) (map[string]any, error) {
+		calls++
+		if region != "us-east-1" || project != name {
+			t.Fatal("unexpected selector")
+		}
+		if version == 0 {
+			return nil, sql.ErrNoRows
+		}
+		p := cbProject(name, "version: 0.2\nphases:\n  build:\n    commands: ['true']\n", nil)
+		p["arn"] = "arn:aws:codebuild:us-east-1:000000000000:project/" + project
+		p["created"] = float64(version)
+		if version == 3 {
+			p["name"] = "unrelated"
+		}
+		return p, nil
+	}
+	request := map[string]any{"idempotencyToken": "external-1"}
+	first := c.start(name, request)
+	if c.start(name, request)["id"] != first["id"] || calls != 1 {
+		t.Fatal("a replay queried the owner again")
+	}
+	second := c.start(name, nil)
+	if n, _ := Number(second["buildNumber"]); n != 2 {
+		t.Fatal("build number did not advance")
+	}
+	version = 0
+	for _, op := range []string{"StartBuild", "ListBuildsForProject"} {
+		expect(t, c.call(op, map[string]any{"projectName": name}), 400, "ResourceNotFoundException")
+	}
+	version = 2
+	r := c.call("ListBuildsForProject", map[string]any{"projectName": name})
+	expect(t, r, 200, "")
+	if ids, _ := r.body["ids"].([]any); len(ids) > 0 {
+		t.Fatal("recreated project inherited old builds")
+	}
+	if n, _ := Number(c.start(name, nil)["buildNumber"]); n != 1 {
+		t.Fatal("recreated project reused the counter")
+	}
+	if c.get(str(first["id"]))["id"] != first["id"] {
+		t.Fatal("old history unavailable")
+	}
+	version = 3
+	expect(t, c.call("StartBuild", map[string]any{"projectName": name}), 400, "InvalidInputException")
+}

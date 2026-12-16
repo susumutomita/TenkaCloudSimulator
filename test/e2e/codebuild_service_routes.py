@@ -16,6 +16,7 @@ import secrets
 import subprocess
 import sys
 import tempfile
+import time
 from unittest.mock import patch
 import zipfile
 
@@ -63,7 +64,63 @@ def check_cleanup_failure():
             assert worker["execute"](["docker"], {}, b"next") == 0
 
 
-def run(emulator_dir: Path, node_worker: bool, read_bundle=None):
+def check_stack(aws, cleanup, bucket, key):
+    # CloudFormation provisions the role and project in its own backend.
+    name = "stack-" + secrets.token_hex(8)
+    trust = {"Version": "2012-10-17", "Statement": [{
+        "Effect": "Allow", "Principal": {"Service": "codebuild.amazonaws.com"}, "Action": "sts:AssumeRole",
+    }]}
+    resource = f"arn:aws:s3:::{bucket}/{key}"
+    policy = {"Version": "2012-10-17", "Statement": [{
+        "Effect": "Allow", "Action": "s3:GetObject", "Resource": resource,
+    }]}
+    template = {"Resources": {
+        "Role": {"Type": "AWS::IAM::Role", "Properties": {
+            "AssumeRolePolicyDocument": trust, "RoleName": name,
+        }},
+        "Read": {"Type": "AWS::IAM::ManagedPolicy", "Properties": {
+            "Roles": [{"Ref": "Role"}], "PolicyDocument": policy,
+        }},
+        "Project": {"Type": "AWS::CodeBuild::Project", "Properties": {
+            "Name": name, "ServiceRole": {"Fn::GetAtt": ["Role", "Arn"]},
+            "Source": {"Type": "S3", "Location": f"{bucket}/{key}"},
+            "Environment": {"Type": "LINUX_CONTAINER", "ComputeType": "BUILD_GENERAL1_SMALL",
+                            "Image": "aws/codebuild/standard:7.0"},
+            "Artifacts": {"Type": "NO_ARTIFACTS"},
+            "LogsConfig": {"CloudWatchLogs": {"Status": "DISABLED"}},
+        }},
+    }}
+    aws("cloudformation", "create-stack", stack_name=name, template_body=template,
+        capabilities="CAPABILITY_NAMED_IAM")
+    cleanup.callback(aws, "cloudformation", "delete-stack", stack_name=name)
+    for _ in range(30):
+        stack = aws("cloudformation", "describe-stacks", stack_name=name)["Stacks"][0]
+        if stack["StackStatus"] != "CREATE_IN_PROGRESS":
+            break
+        time.sleep(0.5)
+    assert stack["StackStatus"] == "CREATE_COMPLETE"
+    assert aws("codebuild", "batch-get-projects", names=[name])["projects"][0]["name"] == name
+    assert name in aws("codebuild", "list-projects")["projects"]
+    assert not aws("codebuild", "list-builds-for-project", project_name=name).get("ids")
+    spec = NODE_SPEC.replace("node bundle.js", "node --check bundle.js")
+    def run_build():
+        start = aws("codebuild", "start-build", project_name=name, buildspec_override=spec)["build"]
+        result = aws("codebuild", "batch-get-builds", ids=[start["id"]])["builds"][0]
+        assert result["id"] in aws("codebuild", "list-builds-for-project", project_name=name)["ids"]
+        return result["buildStatus"], {p["phaseType"]: p.get("phaseStatus") for p in result["phases"]}
+    status, phases = run_build()
+    assert status == phases["BUILD"] == "SUCCEEDED", phases
+    policy["Statement"][0]["Effect"] = "Deny"
+    aws("iam", "put-role-policy", role_name=name, policy_name="deny", policy_document=policy)
+    try:
+        status, phases = run_build()
+        assert status == phases["DOWNLOAD_SOURCE"] == "FAILED" and "BUILD" not in phases, phases
+    finally:
+        aws("iam", "delete-role-policy", role_name=name, policy_name="deny")
+    print("CloudFormation project, managed permission, worker execution, history and explicit denial: passed")
+
+
+def run(emulator_dir: Path, node_worker: bool, read_bundle=None, delegated=False):
     with tempfile.TemporaryDirectory() as tmp, contextlib.ExitStack() as cleanup:
         token = secrets.token_hex(32)
         token_path = Path(tmp, "local-operator")
@@ -83,8 +140,8 @@ def run(emulator_dir: Path, node_worker: bool, read_bundle=None):
              *(["--codebuild-history-env", "EXIT_CODE"] if node_worker else []),
              *(["--codebuild-dynamodb-read", "--codebuild-ssm-read", "--aws-route", "ssm=tenka",
                 "--ssm-key-file", str(Path(tmp, "parameters.key"))] if read_bundle else []),
-             "--aws-route", "*=aws-emulator", "--aws-route", "codebuild=tenka",
-             "--aws-route", "iam=tenka", "--aws-route", "logs=tenka"],
+             "--aws-route", "*=aws-emulator", "--aws-route", "codebuild=tenka-worker" if delegated else "codebuild=tenka",
+             "--aws-route", "iam=aws-emulator" if delegated else "iam=tenka", "--aws-route", "logs=tenka"],
             env=server_env, text=True, stdout=subprocess.PIPE,
         )
         cleanup.enter_context(simulator)
@@ -129,11 +186,16 @@ def run(emulator_dir: Path, node_worker: bool, read_bundle=None):
         aws("s3api", "put-object", bucket=bucket, key=key, body=str(archive))
         cleanup.callback(aws, "s3api", "delete-object", bucket=bucket, key=key)
 
+        if delegated:
+            check_stack(aws, cleanup, bucket, key)
+
         trust = {"Version": "2012-10-17", "Statement": [{
             "Effect": "Allow", "Action": "sts:AssumeRole",
             "Principal": {"Service": "codebuild.amazonaws.com"},
         }]}
         role = aws("iam", "create-role", role_name="read-input", assume_role_policy_document=trust)["Role"]
+        if delegated:
+            cleanup.callback(aws, "iam", "delete-role", role_name=role["RoleName"])
         policy = {"Version": "2012-10-17", "Statement": [{
             "Effect": "Allow", "Action": "s3:GetObject", "Resource": f"arn:aws:s3:::{bucket}/{key}",
         }]}
@@ -146,6 +208,9 @@ def run(emulator_dir: Path, node_worker: bool, read_bundle=None):
                                                   {"name": "AWS_REGION", "value": "us-east-1"},
                                                   {"name": "AWS_ACCOUNT_ID", "value": "000000000000"}]},
             logs_config={"cloudWatchLogs": {"status": "DISABLED"}})
+
+        if delegated:
+            cleanup.callback(aws, "codebuild", "delete-project", name="zip-project")
 
         def build(**args):
             started = aws("codebuild", "start-build", project_name="zip-project", **args)["build"]
@@ -194,6 +259,8 @@ def run(emulator_dir: Path, node_worker: bool, read_bundle=None):
                 source={"type": "S3", "location": f"{bucket}/{key}", "insecureSsl": False},
                 environment={"type": "LINUX_CONTAINER", "computeType": "BUILD_GENERAL1_SMALL",
                              "image": "aws/codebuild/standard:7.0"})
+            if delegated:
+                cleanup.callback(aws, "codebuild", "delete-project", name=log_project)
             request = dict(project_name=log_project, buildspec_override=NODE_SPEC,
                            environment_variables_override=node_variables(0))
             aws("codebuild", "start-build", expected_error="cannot deliver the default build log", **request)
@@ -252,7 +319,7 @@ def run(emulator_dir: Path, node_worker: bool, read_bundle=None):
         denied = build(buildspec_override=NODE_SPEC) if node_worker else build()
         assert denied["DOWNLOAD_SOURCE"] == "FAILED" and "BUILD" not in denied
         assert len(aws("codebuild", "list-builds-for-project", project_name="zip-project")["ids"]) == (6 if node_worker else 3)
-    print("One endpoint, S3 in AWS Emulator, native IAM and CodeBuild: passed")
+    print("One endpoint, S3 in AWS Emulator, CodeBuild execution in Tenka: passed")
 
 
 if __name__ == "__main__":
@@ -260,7 +327,10 @@ if __name__ == "__main__":
     parser.add_argument("emulator_dir", type=Path)
     parser.add_argument("--node-worker", action="store_true")
     parser.add_argument("--read-bundle", type=Path)
+    parser.add_argument("--delegated-projects", action="store_true")
     args = parser.parse_args()
+    if args.delegated_projects and not args.node_worker:
+        parser.error("--delegated-projects requires --node-worker")
     if args.read_bundle and not args.node_worker:
         parser.error("--read-bundle requires --node-worker")
-    run(args.emulator_dir, args.node_worker, args.read_bundle)
+    run(args.emulator_dir, args.node_worker, args.read_bundle, args.delegated_projects)

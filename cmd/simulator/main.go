@@ -54,9 +54,9 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	profileDir := flags.String("aws-sdk-dir", "", "Create a temporary HTTPS loopback AWS SDK profile in a new private directory")
 	ssmKeyFile := flags.String("ssm-key-file", "", "Enable Standard SecureString with a private local key file (created once, retain with state)")
 	var routeFlags []string
-	flags.Func("aws-route", "Route signed AWS SDK requests (service=tenka or service=aws-emulator, repeatable)", func(v string) error { routeFlags = append(routeFlags, v); return nil })
+	flags.Func("aws-route", "Route signed AWS SDK requests (service=tenka, service=aws-emulator, or codebuild=tenka-worker for AWS Emulator projects)", func(v string) error { routeFlags = append(routeFlags, v); return nil })
 	emulatorDir := flags.String("aws-emulator-dir", "", "AWS Emulator private local port directory for explicitly delegated services")
-	workerFD := flags.Int("codebuild-worker-fd", 0, "Inherited local stream socket for an isolated Node.js 24 worker (requires codebuild=tenka and native IAM)")
+	workerFD := flags.Int("codebuild-worker-fd", 0, "Inherited local stream socket for an isolated Node.js 24 worker (requires codebuild=tenka with native IAM, or codebuild=tenka-worker with delegated IAM)")
 	workerItem := flags.Bool("codebuild-dynamodb-read", false, "Allow the isolated worker to read AWS Emulator DynamoDB items under the project role")
 	workerParameter := flags.Bool("codebuild-ssm-read", false, "Allow the isolated worker to read native SSM parameters under the project role")
 	historyEnv := make(map[string]bool)
@@ -233,12 +233,15 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 		}
 	}
 	options.BuildReads = aws.BuildReads{DynamoDB: *workerItem, SSM: *workerParameter}
+	if routes.BuildProjectReader() != nil && *workerFD == 0 {
+		return errors.New("codebuild=tenka-worker requires the isolated worker launcher")
+	}
 	if len(historyEnv) != 0 && *workerFD == 0 {
 		return errors.New("CodeBuild history fields require an isolated worker")
 	}
 	options.BuildHistoryEnv = historyEnv
 	if (*workerItem || *workerParameter) && (*workerFD == 0 || !routes.SupportsBuildReads(options.BuildReads)) {
-		return errors.New("CodeBuild reads require an isolated worker with native CodeBuild and IAM, delegated DynamoDB for GetItem and native SSM for GetParameter")
+		return errors.New("CodeBuild reads require an isolated worker with matching project and IAM routes, delegated DynamoDB for GetItem and native SSM for GetParameter")
 	}
 	if *workerFD != 0 {
 		if *workerFD < 3 || *workerFD > 1023 || *remote || *unsafe || *battleRuntime != "" || *clockFD != 0 || routes.CodeBuildSource() == nil {

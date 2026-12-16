@@ -14,11 +14,13 @@ func (routes *ServiceRoutes) CodeBuildLogs(store *CloudWatchLogsStore) catalog.B
 	if routes.CodeBuildSource() == nil || !routes.enabled("logs") || routes.external["logs"] || store == nil {
 		return nil
 	}
-	return store.writeBuildLog
+	return func(ctx context.Context, tx *sql.Tx, event catalog.BuildLogEvent) (func(context.Context), error) {
+		return store.writeBuildLog(ctx, tx, event, routes)
+	}
 }
 
-func (s *CloudWatchLogsStore) writeBuildLog(ctx context.Context, tx *sql.Tx, event catalog.BuildLogEvent) (func(context.Context), error) {
-	policy, err := codeBuildRolePolicy(ctx, tx, event.Role)
+func (s *CloudWatchLogsStore) writeBuildLog(ctx context.Context, tx *sql.Tx, event catalog.BuildLogEvent, routes *ServiceRoutes) (func(context.Context), error) {
+	policy, err := routes.codeBuildRolePolicy(ctx, tx, event.Region, event.Role)
 	if err != nil || policy == nil {
 		return nil, err
 	}

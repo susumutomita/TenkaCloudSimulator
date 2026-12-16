@@ -26,6 +26,7 @@ type Config struct {
 	BuildRunner      BuildRunner
 	BuildHistoryEnv  map[string]bool
 	CodeBuildSource  BuildSourceReader
+	BuildProject     BuildProjectReader
 	CodeBuildLogs    BuildLogWriter
 	PrepareBuildRead PrepareBuildRead
 	// DiscoveryImportObject reads an authorized, bounded S3 object from the transaction snapshot.

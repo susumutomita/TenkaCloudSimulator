@@ -521,7 +521,7 @@ func cbStartBuild(q *request) (map[string]any, error) {
 				return &fault{kind: "limit", code: "AccountLimitExceededException", message: "The simulator allows up to 1000 active idempotency tokens per Region."}
 			}
 		}
-		project, err := findBy(tx, codeBuildModel, q.region, "project", "", name, "name")
+		project, err := q.cbLookupProject(tx, name)
 		if errors.Is(err, sql.ErrNoRows) {
 			return cbNotFound("The project %s does not exist.", name)
 		}
@@ -541,7 +541,10 @@ func cbStartBuild(q *request) (map[string]any, error) {
 		if _, err := tx.Exec("DELETE FROM aws_codebuild_builds WHERE region=? AND NOT ("+cbLive+")", q.region, cbRetention.Milliseconds(), now); err != nil {
 			return err
 		}
-		if _, err := tx.Exec("DELETE FROM aws_codebuild_numbers WHERE region=? AND project_seq NOT IN (SELECT seq FROM aws_catalog_resources WHERE service=? AND region=? AND kind='project')", q.region, codeBuildModel, q.region); err != nil {
+		if _, err := tx.Exec(`DELETE FROM aws_codebuild_numbers WHERE region=? AND (
+			(project_seq>0 AND project_seq NOT IN (SELECT seq FROM aws_catalog_resources WHERE service=? AND region=? AND kind='project'))
+			OR (project_seq<0 AND project_seq<>? AND project_seq NOT IN (SELECT project_seq FROM aws_codebuild_builds WHERE region=?)))`,
+			q.region, codeBuildModel, q.region, project.Seq, q.region); err != nil {
 			return err
 		}
 		var kept, running int64
@@ -821,15 +824,15 @@ func cbListBuildsForProject(q *request) (map[string]any, error) {
 		return nil, err
 	}
 	defer tx.Rollback()
-	project, err := findBy(tx, codeBuildModel, q.region, "project", "", name, "name")
+	project, err := q.cbLookupProject(tx, name)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, cbNotFound("The project %s does not exist.", name)
 	}
 	if err != nil {
 		return nil, err
 	}
-	where := " FROM aws_codebuild_builds WHERE region=? AND project_seq=? AND " + cbLive
-	args := []any{q.region, project.Seq, cbRetention.Milliseconds(), q.now().UnixMilli()}
+	where := " FROM aws_codebuild_builds WHERE region=? AND project_seq=? AND project=? AND " + cbLive
+	args := []any{q.region, project.Seq, name, cbRetention.Milliseconds(), q.now().UnixMilli()}
 	order, sorted := dataText(q.input["sortOrder"]), true
 	if order == "" {
 		order, sorted = "DESCENDING", false

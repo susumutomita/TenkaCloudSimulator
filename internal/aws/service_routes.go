@@ -21,12 +21,13 @@ import (
 	"time"
 )
 
-// A route applies to a complete signing service, including its reads, writes and
-// retries. Only the local operator may delegate. No other principal is mapped
+// Routes own entire services unless the operator explicitly selects the
+// CodeBuild worker with delegated project management. Only the local operator may delegate.
 // to the emulator's account. Absent routes retain the native authentication rules.
 type ServiceRoutes struct {
-	external map[string]bool
-	emulator *localEmulator
+	external          map[string]bool
+	emulator          *localEmulator
+	delegatedProjects bool
 }
 type routedSignatureKey struct{}
 
@@ -59,6 +60,10 @@ func NewServiceRoutes(flags []string, dir string) (*ServiceRoutes, error) {
 	r := &ServiceRoutes{external: map[string]bool{}}
 	for _, flag := range flags {
 		service, backend, ok := strings.Cut(flag, "=")
+		if service == "codebuild" && backend == "tenka-worker" {
+			r.delegatedProjects = true
+			backend = "tenka"
+		}
 		if !ok || (service != "*" && service != "s3" && routeTargets[service] == "" && routeVersions[service] == "") ||
 			(backend != "tenka" && backend != "aws-emulator") {
 			return nil, errors.New("invalid --aws-route signing service or backend")
@@ -82,6 +87,9 @@ func NewServiceRoutes(flags []string, dir string) (*ServiceRoutes, error) {
 			add(s)
 		}
 		add("s3")
+	}
+	if r.delegatedProjects && (!r.external["iam"] || !r.external["s3"]) {
+		return nil, errors.New("codebuild=tenka-worker requires AWS Emulator IAM and S3")
 	}
 	for _, external := range r.external {
 		if external {
@@ -283,7 +291,18 @@ func (routes *ServiceRoutes) Forward(w http.ResponseWriter, r *http.Request) boo
 	if !ok {
 		return false
 	}
-	if !routes.external[s.service] {
+	delegate := routes.external[s.service]
+	if routes.delegatedProjects && s.service == "codebuild" {
+		if _, valid := routedRequest(r, s.service); !valid || s.key != "TCSIMOPERATOR" || len(r.Header.Values("X-Amz-Target")) != 1 {
+			http.Error(w, "Invalid local CodeBuild request", http.StatusForbidden)
+			return true
+		}
+		switch strings.TrimPrefix(r.Header.Get("X-Amz-Target"), routeTargets["codebuild"]) {
+		case "CreateProject", "UpdateProject", "DeleteProject", "BatchGetProjects", "ListProjects":
+			delegate = true
+		}
+	}
+	if !delegate {
 		w.Header().Set("X-Simulator-AWS-Backend", "tenka")
 		return false
 	}

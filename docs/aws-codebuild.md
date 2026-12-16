@@ -19,6 +19,36 @@ The IAM prefix is `codebuild`. A project ARN is `arn:aws:codebuild:<region>:<acc
 
 IAM actions follow the [service authorization reference](https://servicereference.us-east-1.amazonaws.com/v1/codebuild/codebuild.json), exactly the actions it lists per operation: `StartBuild`, `StopBuild`, `BatchGetBuilds`, `BatchDeleteBuilds` and `ListBuildsForProject` on the **project** ARN (the reference lists the `project` resource type for them, not `build`), and `ListBuilds` and `ListProjects` on `*`. A batch operation evaluates the project of every requested build ID before it reads anything, and one denial refuses the whole call. Authorization happens before any lookup, so a denied caller cannot tell an existing project or build from a missing one. The reference lists `iam:PassRole` (condition `iam:PassedToService` `codebuild.amazonaws.com`) as a dependent action of `CreateProject`, `UpdateProject` and `StartBuild`, and `secretsmanager:DescribeSecret` as one of `CreateProject` and `UpdateProject`. `CreateProject` and `UpdateProject` check `iam:PassRole` on the `serviceRole` they name (a role name is the account's role ARN) before anything is stored; an update that names no role checks none. The condition `iam:PassedToService` is not evaluated, and the role is never assumed. `StartBuild` checks no `iam:PassRole`, because `serviceRoleOverride`, the only member that passes a role to it, is refused. `secretsmanager:DescribeSecret` is not checked: a project that names a Secrets Manager secret (a `SECRETS_MANAGER` environment variable, a `registryCredential`, or a `source.auth` of type `SECRETS_MANAGER`) is stored but cannot run a build. Condition keys (`codebuild:buildspec` and the others, `aws:RequestTag`, `aws:ResourceTag`) are not evaluated. `AccessDeniedException` is HTTP 403 and every modeled exception HTTP 400, as the API reference pages and "Common Error Types" state.
 
+## Projects owned by AWS Emulator
+
+A stack created by AWS Emulator CloudFormation creates its CodeBuild project
+inside that emulator. To use that project directly, start the optional Node
+worker with the following routes. Keep the same HTTPS SDK endpoint for stack
+creation, project lookup, source upload, build execution and history.
+
+```sh
+python3 -B tools/codebuild-node/launch.py dist/tenkacloud-simulator \
+  --listen 127.0.0.1:0 --state :memory: --token-file "$state/operator" \
+  --aws-sdk-dir "$state/sdk" --aws-emulator-dir "$EMULATOR_DIR" \
+  --aws-route '*=aws-emulator' --aws-route codebuild=tenka-worker --aws-route logs=tenka
+```
+
+Use a fresh private `state` directory and the [temporary SDK profile](aws-service-routing.md#temporary-https-sdk-profile).
+The [router](aws-service-routing.md#dispatch-rules) sends project operations
+to the project owner. On each new build and project history lookup Tenka
+reads [BatchGetProjects](https://docs.aws.amazon.com/codebuild/latest/APIReference/API_BatchGetProjects.html).
+The ARN and creation time identify the project generation. Recreating a
+project starts a new sequence. An earlier build remains readable by ID.
+An idempotent replay returns the original build.
+
+IAM and S3 must stay in AWS Emulator. Tenka checks service trust, inline
+policies and the default versions of attached customer policies on the
+local role. A conditional allow grants nothing. A conditional deny, incomplete
+policy list, permissions boundary or unsupported policy fails closed. Project
+and role lookups never use a local copy. The same input and worker limits
+apply. To exercise the path including a CloudFormation stack, add
+`--delegated-projects` to the `--node-worker` integration test below.
+
 ## Optional S3 input
 
 Enable [service routing](aws-service-routing.md) with `--aws-route codebuild=tenka`

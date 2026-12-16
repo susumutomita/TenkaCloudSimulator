@@ -34,7 +34,7 @@ func (routes *ServiceRoutes) PrepareBuildRead(grants BuildReads, g *Gateway) cat
 		if !ok || sig.key != "TCSIMOPERATOR" || sig.region != region || sig.service != "codebuild" {
 			return nil
 		}
-		policy, err := codeBuildRolePolicy(ctx, tx, role)
+		policy, err := routes.codeBuildRolePolicy(ctx, tx, region, role)
 		if err != nil || policy == nil {
 			return nil
 		}

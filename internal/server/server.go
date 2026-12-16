@@ -216,6 +216,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	}
 	catalogConfig.CodeBuildLogs = options.AWSRoutes.CodeBuildLogs(cloudWatchLogs)
 	catalogConfig.BuildHistoryEnv = options.BuildHistoryEnv
+	catalogConfig.BuildProject = options.AWSRoutes.BuildProjectReader()
 	catalogConfig.PrepareBuildRead = options.AWSRoutes.PrepareBuildRead(options.BuildReads, &aws.Gateway{Parameters: parameters, Identities: identities})
 	catalogConfig.CloudControl = cloudControl.InvokeCloudControl
 	organizationStore, err := organizations.New(store.Database(), catalogConfig.Account, options.OrganizationsMembers, identities.DecisionSnapshot)
