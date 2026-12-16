@@ -41,7 +41,8 @@ func nodeProject(t *testing.T, runner BuildRunner) *cbTest {
 
 func TestCodeBuildWorkerAdmissionAndHistory(t *testing.T) {
 	calls := 0
-	c := nodeProject(t, func(ctx context.Context, archive []byte, _ BuildSession) (int, error) {
+	c := nodeProject(t, func(ctx context.Context, job BuildJob) (int, error) {
+		archive := job.Archive
 		calls++
 		if _, ok := ctx.Deadline(); !ok {
 			t.Fatal("unbounded job")
@@ -106,7 +107,7 @@ func TestCodeBuildWorkerAdmissionAndHistory(t *testing.T) {
 }
 
 func TestCodeBuildDeclaredHistoryFields(t *testing.T) {
-	c := nodeProject(t, func(context.Context, []byte, BuildSession) (int, error) { return 7, nil })
+	c := nodeProject(t, func(context.Context, BuildJob) (int, error) { return 7, nil })
 	c.engine.cfg.BuildHistoryEnv = map[string]bool{"LABEL": true, "REQUEST_ID": true}
 	args := map[string]any{"idempotencyToken": "history", "environmentVariablesOverride": []any{
 		map[string]any{"name": "LABEL", "value": "job-12"},
@@ -144,7 +145,8 @@ func TestCodeBuildReadTiedToRunningBuild(t *testing.T) {
 	var c *cbTest
 	var calls int
 	args := map[string]any{"idempotencyToken": "one-build"}
-	c = nodeProject(t, func(ctx context.Context, _ []byte, session BuildSession) (int, error) {
+	c = nodeProject(t, func(ctx context.Context, job BuildJob) (int, error) {
+		session := job.Session
 		id := c.start("worker-test", args)["id"]
 		var snapshot *sql.Tx
 		check := func(tx *sql.Tx, who BuildIdentity) error {
@@ -177,7 +179,7 @@ func TestCodeBuildWorkerFailureAndStop(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			var c *cbTest
 			args := map[string]any{"idempotencyToken": "same-request"}
-			c = nodeProject(t, func(ctx context.Context, _ []byte, _ BuildSession) (int, error) {
+			c = nodeProject(t, func(ctx context.Context, _ BuildJob) (int, error) {
 				switch name {
 				case "error":
 					return 0, errors.New("internal failure")
@@ -213,7 +215,7 @@ func TestCodeBuildWorkerFailureAndStop(t *testing.T) {
 }
 
 func TestCodeBuildWorkerRejectsUnsupportedInputs(t *testing.T) {
-	c := nodeProject(t, func(context.Context, []byte, BuildSession) (int, error) { t.Fatal("ran refused job"); return 0, nil })
+	c := nodeProject(t, func(context.Context, BuildJob) (int, error) { t.Fatal("ran refused job"); return 0, nil })
 	for _, s := range []string{
 		strings.Replace(cbNodeSpec, "nodejs: 24", "nodejs: 22", 1),
 		cbNodeSpec + "  post_build:\n    commands: [echo]\n",
@@ -236,7 +238,8 @@ func TestCodeBuildWorkerRejectsUnsupportedInputs(t *testing.T) {
 
 func TestCodeBuildWorkerProjectRegionAndAccount(t *testing.T) {
 	calls := 0
-	c := nodeProject(t, func(_ context.Context, archive []byte, _ BuildSession) (int, error) {
+	c := nodeProject(t, func(_ context.Context, job BuildJob) (int, error) {
+		archive := job.Archive
 		calls++
 		tr := tar.NewReader(bytes.NewReader(archive))
 		h, err := tr.Next()
@@ -278,7 +281,7 @@ func TestCodeBuildWorkerProjectRegionAndAccount(t *testing.T) {
 
 func TestCodeBuildWorkerReorderedPhases(t *testing.T) {
 	calls := 0
-	c := nodeProject(t, func(context.Context, []byte, BuildSession) (int, error) { calls++; return 0, nil })
+	c := nodeProject(t, func(context.Context, BuildJob) (int, error) { calls++; return 0, nil })
 	spec := `version: 0.2
 phases:
   build:
@@ -294,7 +297,7 @@ phases:
 
 func TestCodeBuildWorkerDeletedTokenExpiresAtOriginalDeadline(t *testing.T) {
 	calls := 0
-	c := nodeProject(t, func(context.Context, []byte, BuildSession) (int, error) { calls++; return 0, nil })
+	c := nodeProject(t, func(context.Context, BuildJob) (int, error) { calls++; return 0, nil })
 	args := map[string]any{"projectName": "worker-test", "idempotencyToken": "deleted"}
 	id := str(c.start("worker-test", args)["id"])
 	c.advance(2 * time.Minute)
@@ -316,7 +319,7 @@ func TestCodeBuildWorkerStoppedAndDeletedBeforeReply(t *testing.T) {
 	var c *cbTest
 	calls := 0
 	args := map[string]any{"projectName": "worker-test", "idempotencyToken": "stopped-and-deleted"}
-	c = nodeProject(t, func(context.Context, []byte, BuildSession) (int, error) {
+	c = nodeProject(t, func(context.Context, BuildJob) (int, error) {
 		calls++
 		id := str(c.start("worker-test", args)["id"])
 		expect(t, c.call("StopBuild", map[string]any{"id": id}), 200, "")
@@ -336,7 +339,7 @@ func TestCodeBuildWorkerStoppedAndDeletedBeforeReply(t *testing.T) {
 func TestCodeBuildWorkerDefaultLogsStopWins(t *testing.T) {
 	var c *cbTest
 	var events []string
-	c = nodeProject(t, func(context.Context, []byte, BuildSession) (int, error) {
+	c = nodeProject(t, func(context.Context, BuildJob) (int, error) {
 		id := c.start("logged-test", map[string]any{"idempotencyToken": "test"})["id"]
 		expect(t, c.call("StopBuild", map[string]any{"id": id}), 200, "")
 		return 0, nil
@@ -365,8 +368,9 @@ func TestCodeBuildWorkerDefaultLogsStopWins(t *testing.T) {
 }
 
 func TestCodeBuildInstallCommands(t *testing.T) {
-	c := nodeProject(t, func(ctx context.Context, archive []byte, _ BuildSession) (int, error) {
-		if !BuildHasInstall(ctx) || !bytes.Contains(archive, []byte("export STEP=install\nexit 9\n: > /job/build.ready\ncd dist\n")) {
+	c := nodeProject(t, func(ctx context.Context, job BuildJob) (int, error) {
+		archive := job.Archive
+		if !job.HasInstall || !bytes.Contains(archive, []byte("export STEP=install\nexit 9\n: > /job/build.ready\ncd dist\n")) {
 			t.Fatal("missing ordered install actions")
 		}
 		return 9, ErrBuildInstall
@@ -381,5 +385,62 @@ func TestCodeBuildInstallCommands(t *testing.T) {
 	for _, invalid := range []string{"[]", "true", "[false]", "[null]", "[echo, {}]"} {
 		bad := strings.Replace(spec, "[export STEP=install, exit 9]", invalid, 1)
 		expect(t, c.call("StartBuild", map[string]any{"projectName": "worker-test", "buildspecOverride": bad}), 400, "InvalidInputException")
+	}
+}
+
+func TestCodeBuildInstallBelongsToOneJob(t *testing.T) {
+	var c *cbTest
+	calls := 0
+	c = nodeProject(t, func(ctx context.Context, job BuildJob) (int, error) {
+		calls++
+		if job.HasInstall != (calls == 1) {
+			t.Fatal("install phase crossed a job boundary")
+		}
+		if calls == 1 {
+			r := c.sendCtx(ctx, "us-east-1", "StartBuild", map[string]any{"projectName": "worker-test"})
+			expect(t, r, 200, "")
+		}
+		return 0, nil
+	})
+	spec := strings.Replace(cbNodeSpec, "nodejs: 24", "nodejs: 24\n    commands: [echo install]", 1)
+	c.start("worker-test", map[string]any{"buildspecOverride": spec})
+	if calls != 2 {
+		t.Fatal("missing nested worker invocation")
+	}
+}
+
+func TestCodeBuildLogFailurePreservesResult(t *testing.T) {
+	for _, want := range []string{"SUCCEEDED", "FAILED", "STOPPED"} {
+		t.Run(want, func(t *testing.T) {
+			var c *cbTest
+			args := map[string]any{"idempotencyToken": "log-error"}
+			c = nodeProject(t, func(context.Context, BuildJob) (int, error) {
+				if want == "STOPPED" {
+					id := c.start("logged-build", args)["id"]
+					expect(t, c.call("StopBuild", map[string]any{"id": id}), 200, "")
+				}
+				if want == "FAILED" {
+					return 1, nil
+				}
+				return 0, nil
+			})
+			p := cbProject("logged-build", "", func(p map[string]any) {
+				p["source"] = map[string]any{"type": "S3", "location": "example/source.zip", "buildspec": "nested/spec.yml"}
+				delete(p, "logsConfig")
+			})
+			expect(t, c.call("CreateProject", p), 200, "")
+			var checks []string
+			c.engine.cfg.CodeBuildLogs = func(_ context.Context, _ *sql.Tx, event BuildLogEvent) (func(context.Context), error) {
+				checks = append(checks, event.Status)
+				if event.Status == "IN_PROGRESS" {
+					return func(context.Context) {}, nil
+				}
+				return nil, context.DeadlineExceeded
+			}
+			b := c.start("logged-build", args)
+			if b["buildStatus"] != want || c.get(str(b["id"]))["buildStatus"] != want || strings.Join(checks, " ") != "IN_PROGRESS "+want {
+				t.Fatalf("terminal log error changed %s, checks = %v", want, checks)
+			}
+		})
 	}
 }

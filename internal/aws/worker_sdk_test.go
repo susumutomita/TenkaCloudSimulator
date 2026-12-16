@@ -8,6 +8,7 @@ import (
 	"go/parser"
 	"go/token"
 	"path/filepath"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -123,6 +124,21 @@ func TestCodeBuildCatalogHasNoWorkerProtocol(t *testing.T) {
 	if err != nil || len(files) == 0 {
 		t.Fatal("missing build catalog sources")
 	}
+	// Keep SDK callbacks out of the catalog composition API as well as
+	// the build handlers. The provider receives one job and its session.
+	cfg := reflect.TypeFor[catalog.Config]()
+	for i := 0; i < cfg.NumField(); i++ {
+		field := cfg.Field(i)
+		if !strings.Contains(field.Name, "Build") && !strings.Contains(field.Name, "Worker") {
+			continue
+		}
+		switch field.Name {
+		case "BuildRunner", "BuildHistoryEnv", "CodeBuildSource", "BuildProject", "CodeBuildLogs":
+		default:
+			t.Errorf("unexpected catalog dependency %s, bind SDK calls in the provider", field.Name)
+		}
+	}
+	files = append(files, "catalog/engine.go")
 	fset := token.NewFileSet()
 	for _, path := range files {
 		if strings.HasSuffix(path, "_test.go") {
@@ -138,9 +154,9 @@ func TestCodeBuildCatalogHasNoWorkerProtocol(t *testing.T) {
 				return true
 			}
 			value, _ := strconv.Unquote(lit.Value)
-			for target := range workerOperations {
-				if strings.Contains(value, target) {
-					t.Errorf("%s contains SDK target %s, use the worker adapter", fset.Position(lit.Pos()), target)
+			for target, op := range workerOperations {
+				if strings.Contains(value, target) || strings.EqualFold(value, op.action) {
+					t.Errorf("%s contains an SDK target or grant for %s, use the worker adapter", fset.Position(lit.Pos()), target)
 				}
 			}
 			return true

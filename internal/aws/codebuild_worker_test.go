@@ -8,6 +8,8 @@ import (
 	"os"
 	"testing"
 	"time"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
 )
 
 func TestBuildWorkerFrame(t *testing.T) {
@@ -36,7 +38,7 @@ func TestBuildWorkerFrame(t *testing.T) {
 				binary.BigEndian.PutUint16(f[16:], map[string]uint16{"exit": 7, "unavailable": 256}[name])
 				_, _ = peer.Write(f[:18])
 			}()
-			status, err := w.Runner()(ctx, []byte("tar"), nil)
+			status, err := w.Runner()(ctx, catalog.BuildJob{Archive: []byte("tar")})
 			if name == "success" || name == "exit" {
 				if err != nil || status != map[string]int{"exit": 7}[name] {
 					t.Fatalf("status %d: %v", status, err)
@@ -65,7 +67,7 @@ func TestBuildWorkerRequiresOperatorAndSocket(t *testing.T) {
 	worker := &BuildWorker{}
 	for _, sig := range []sdkSignature{{}, {key: "participant", service: "codebuild"}, {key: "TCSIMOPERATOR", service: "s3"}} {
 		ctx := context.WithValue(context.Background(), routedSignatureKey{}, sig)
-		if _, err := worker.run(ctx, []byte("tar"), nil); err == nil {
+		if _, err := worker.run(ctx, catalog.BuildJob{Archive: []byte("tar")}, nil); err == nil {
 			t.Fatal("dispatched to worker")
 		}
 	}
@@ -132,7 +134,7 @@ func TestBuildWorkerReadProtocol(t *testing.T) {
 					}
 				}
 			}()
-			exit, err := w.run(ctx, []byte("tar"), read)
+			exit, err := w.run(ctx, catalog.BuildJob{Archive: []byte("tar")}, read)
 			<-done
 			if mode == "enabled" && (err != nil || exit != 0) || mode != "enabled" && err == nil {
 				t.Fatal("unexpected worker outcome")

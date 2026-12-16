@@ -2,6 +2,7 @@ package aws
 
 import (
 	"context"
+	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"testing"
@@ -9,17 +10,53 @@ import (
 	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
 )
 
-func TestCodeBuildProjectOwnerRequiresOperator(t *testing.T) {
-	for _, flags := range [][]string{
-		{"codebuild.projects=aws-emulator"}, {"iam.projects=aws-emulator"},
-		{"codebuild.projects=tenka", "codebuild=tenka"},
-		{"codebuild.projects=aws-emulator", "codebuild=tenka", "iam=tenka"},
-		{"codebuild.projects=aws-emulator", "codebuild=aws-emulator", "iam=aws-emulator"},
+func TestCodeBuildProjectRoutes(t *testing.T) {
+	for _, tc := range []struct {
+		flags []string
+		want  string
+	}{
+		{[]string{"codebuild.projects=aws-emulator"}, "codebuild.projects requires codebuild=tenka"},
+		{[]string{"iam.projects=aws-emulator"}, "invalid --aws-route signing service or backend"},
+		{[]string{"codebuild.projects=tenka", "codebuild=tenka"}, "unsupported route group owner for codebuild.projects"},
+		{[]string{"codebuild.projects=aws-emulator", "codebuild=tenka", "iam=tenka"}, "delegated CodeBuild projects require delegated IAM"},
+		{[]string{"codebuild.projects=aws-emulator", "codebuild=aws-emulator", "iam=aws-emulator"}, "codebuild.projects requires codebuild=tenka"},
 	} {
-		if _, err := NewServiceRoutes(flags, ""); err == nil {
-			t.Fatalf("accepted %v", flags)
+		if _, err := NewServiceRoutes(tc.flags, ""); err == nil || err.Error() != tc.want {
+			t.Errorf("routes %v: got %v, want %s", tc.flags, err, tc.want)
 		}
 	}
+	// Echo the target from the selected owner. No other operation should
+	// reach that server even though they all have the same signing service.
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Amzn-RequestId", r.Header.Get("X-Amz-Target"))
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer server.Close()
+	r := &ServiceRoutes{external: map[string]bool{buildProjectGroup: true, "iam": true, "codebuild": false},
+		emulator: &localEmulator{host: server.Listener.Addr().String(), transport: server.Client().Transport.(*http.Transport)}}
+	defer r.Close()
+	sig := sdkSignature{service: "codebuild", region: "us-east-1", key: "TCSIMOPERATOR", headers: "content-type;x-amz-target"}
+	ctx := context.WithValue(context.Background(), routedSignatureKey{}, sig)
+	for _, tc := range []struct{ op, owner string }{
+		{"CreateProject", "aws-emulator"}, {"UpdateProject", "aws-emulator"}, {"DeleteProject", "aws-emulator"},
+		{"ListProjects", "aws-emulator"}, {"BatchGetProjects", "aws-emulator"},
+		{"StartBuild", "tenka"}, {"StopBuild", "tenka"}, {"BatchGetBuilds", "tenka"},
+		{"ListBuilds", "tenka"}, {"ListBuildsForProject", "tenka"}, {"BatchDeleteBuilds", "tenka"},
+	} {
+		request := httptest.NewRequestWithContext(ctx, "POST", "/", nil)
+		request.Header.Set("Content-Type", "application/x-amz-json-1.1")
+		target := "CodeBuild_20161006." + tc.op
+		request.Header.Set("X-Amz-Target", target)
+		reply := httptest.NewRecorder()
+		forwarded := r.Forward(reply, request)
+		if forwarded != (tc.owner == "aws-emulator") || reply.Header().Get("X-Simulator-AWS-Backend") != tc.owner ||
+			forwarded && (reply.Code != http.StatusOK || reply.Header().Get("X-Amzn-RequestId") != target) {
+			t.Errorf("%s: expected %s, got %s (%d)", tc.op, tc.owner, reply.Header().Get("X-Simulator-AWS-Backend"), reply.Code)
+		}
+	}
+}
+
+func TestCodeBuildProjectOwnerRequiresOperator(t *testing.T) {
 	r := &ServiceRoutes{external: map[string]bool{buildProjectGroup: true, "iam": true, "codebuild": false}}
 	ctx := context.Background()
 	if _, err := r.BuildProjectReader()(ctx, "us-east-1", "sample-project"); err == nil {

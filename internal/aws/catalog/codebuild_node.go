@@ -19,9 +19,16 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-// BuildRunner receives a bounded, validated in-memory archive. Only the
-// operator's isolated worker may interpret the script inside it.
-type BuildRunner func(context.Context, []byte, BuildSession) (int, error)
+// BuildJob contains only the admitted job's own state. A nested build
+// shares request context with its parent, never the parent's phase plan.
+type BuildJob struct {
+	Archive    []byte
+	HasInstall bool
+	Session    BuildSession
+}
+
+// Only the isolated worker may interpret the validated archive.
+type BuildRunner func(context.Context, BuildJob) (int, error)
 
 const cbWorkerFailure = "Isolated CodeBuild worker unavailable or timed out"
 const MaxBuildJobBytes = 80 << 20
@@ -29,13 +36,6 @@ const MaxBuildJobBytes = 80 << 20
 // The worker uses a distinct failure reply for a shell that never reached
 // the build phase. A missing phase signal cannot turn a failure into success.
 var ErrBuildInstall = errors.New("CodeBuild install command failed")
-
-type buildInstallKey struct{}
-
-func BuildHasInstall(ctx context.Context) bool {
-	install, _ := ctx.Value(buildInstallKey{}).(bool)
-	return install
-}
 
 type cbNodeJob struct {
 	install  []string
@@ -282,12 +282,9 @@ func (job *cbNodeJob) archive(region, arn string, b *cbBuild) ([]byte, error) {
 func (q *request) cbExecute(ctx context.Context, b *cbBuild, job *cbNodeJob) error {
 	failure := cbWorkerFailure
 	phase := 2
-	if len(job.install) != 0 {
-		ctx = context.WithValue(ctx, buildInstallKey{}, true)
-	}
 	data, err := job.archive(q.region, q.cbBuildARN(b.id), b)
 	if err == nil && q.now().UnixMilli() < b.end {
-		status, err := q.e.cfg.BuildRunner(ctx, data, q.cbSession(b.id))
+		status, err := q.e.cfg.BuildRunner(ctx, BuildJob{Archive: data, HasInstall: len(job.install) != 0, Session: q.cbSession(b.id)})
 		if errors.Is(err, ErrBuildInstall) && len(job.install) != 0 && status > 0 && status <= 255 {
 			phase = 0
 			failure = "exit " + strconv.Itoa(status)
@@ -301,7 +298,8 @@ func (q *request) cbExecute(ctx context.Context, b *cbBuild, job *cbNodeJob) err
 	finish, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
 	defer cancel()
 	writer := &request{ctx: finish, e: q.e}
-	return writer.cbWrite(func(tx *sql.Tx) error {
+	var terminal string
+	err = writer.cbWrite(func(tx *sql.Tx) error {
 		now := q.now().UnixMilli()
 		plan := cbPlan{}
 		plan[phase] = cbPhase{Seconds: max(0, (now-b.start)/1000), Failed: failure}
@@ -325,9 +323,13 @@ func (q *request) cbExecute(ctx context.Context, b *cbBuild, job *cbNodeJob) err
 		if err == nil {
 			*b = *current
 			if changed == 1 {
-				return q.cbWorkerLog(finish, tx, b, b.view(now).status)
+				terminal = b.view(now).status
 			}
 		}
 		return err
 	})
+	if err == nil && terminal != "" {
+		q.cbTerminalLog(ctx, b, terminal)
+	}
+	return err
 }

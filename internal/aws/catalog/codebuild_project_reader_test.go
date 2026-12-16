@@ -56,3 +56,27 @@ func TestCodeBuildDelegatedProjectGeneration(t *testing.T) {
 	version = 3
 	expect(t, c.call("StartBuild", map[string]any{"projectName": name}), 400, "InvalidInputException")
 }
+
+func TestCodeBuildDelegatedNumbersSurviveHistoryDeletion(t *testing.T) {
+	c := newCBTest(t)
+	c.engine.cfg.BuildProject = func(_ context.Context, region, name string) (map[string]any, error) {
+		p := cbProject(name, cbSpec("build", "'true'"), nil)
+		p["arn"] = "arn:aws:codebuild:" + region + ":000000000000:project/" + name
+		p["created"] = float64(1)
+		return p, nil
+	}
+	a := c.start("sample-alpha", nil)
+	expect(t, c.call("BatchDeleteBuilds", map[string]any{"ids": []any{a["id"]}}), 200, "")
+	c.start("sample-beta", nil)
+	if n, _ := Number(c.start("sample-alpha", nil)["buildNumber"]); n != 2 {
+		t.Fatalf("counter after deleting history and building another project = %v", n)
+	}
+	// Exhaust only the delegated counter budget, not the history budget.
+	if _, err := c.engine.store.db.Exec("WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n<?) INSERT INTO aws_codebuild_numbers(region,project_seq,next) SELECT 'us-east-1',-n,2 FROM seq", cbMaxDelegatedGenerations-2); err != nil {
+		t.Fatal(err)
+	}
+	expect(t, c.call("StartBuild", map[string]any{"projectName": "sample-gamma"}), 400, "AccountLimitExceededException")
+	if n, _ := Number(c.start("sample-beta", nil)["buildNumber"]); n != 2 {
+		t.Fatalf("existing generation at capacity = %v", n)
+	}
+}

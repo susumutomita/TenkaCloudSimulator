@@ -3,6 +3,7 @@ package catalog
 import (
 	"context"
 	"database/sql"
+	"time"
 )
 
 // BuildLogEvent carries only provider-generated metadata. Guest output,
@@ -13,28 +14,29 @@ type BuildLogEvent struct {
 
 type BuildLogWriter func(context.Context, *sql.Tx, BuildLogEvent) (func(context.Context), error)
 
-func (q *request) cbWorkerLog(ctx context.Context, tx *sql.Tx, b *cbBuild, status string) error {
+func (q *request) cbPrepareLog(ctx context.Context, tx *sql.Tx, b *cbBuild, status string) (func(context.Context), error) {
 	logs, _ := b.snapshot["logs"].(map[string]any)
-	if q.e.cfg.CodeBuildLogs == nil || dataText(logs["streamName"]) == "" {
-		return nil
-	}
-	emit, err := q.e.cfg.CodeBuildLogs(ctx, tx, BuildLogEvent{
+	return q.e.cfg.CodeBuildLogs(ctx, tx, BuildLogEvent{
 		Region: q.region, Role: dataText(b.snapshot["serviceRole"]), Group: dataText(logs["groupName"]),
 		Stream: dataText(logs["streamName"]), Status: status,
 	})
-	if err != nil {
-		return err
-	}
-	if emit == nil && status == "IN_PROGRESS" {
-		return cbInvalid("The service role cannot deliver the default build log to local CloudWatch Logs.")
-	}
-	b.emitLog = emit
-	return nil
 }
 
-func (b *cbBuild) deliverLog(ctx context.Context) {
-	if b.emitLog != nil {
-		b.emitLog(ctx)
-		b.emitLog = nil
+// Only the transaction winner reports a terminal event. Recheck permissions
+// in a separate snapshot after commit so a log failure cannot undo the result.
+func (q *request) cbTerminalLog(parent context.Context, b *cbBuild, status string) {
+	logs, _ := b.snapshot["logs"].(map[string]any)
+	if q.e.cfg.CodeBuildLogs == nil || dataText(logs["streamName"]) == "" {
+		return
+	}
+	ctx, cancel := context.WithTimeout(parent, 2*time.Second)
+	defer cancel()
+	tx, err := q.e.store.db.BeginTx(ctx, nil)
+	if err != nil {
+		return
+	}
+	emit, err := q.cbPrepareLog(ctx, tx, b, status)
+	if tx.Rollback() == nil && err == nil && emit != nil {
+		emit(ctx)
 	}
 }

@@ -45,15 +45,15 @@ func (worker *BuildWorker) Runner() catalog.BuildRunner {
 	if worker == nil {
 		return nil
 	}
-	return func(ctx context.Context, archive []byte, session catalog.BuildSession) (int, error) {
-		call := worker.sdk.bind(ctx, worker.Actions, session)
+	return func(ctx context.Context, job catalog.BuildJob) (int, error) {
+		call := worker.sdk.bind(ctx, worker.Actions, job.Session)
 		if ctx.Value(childBuildKey{}) != nil {
 			if worker.child == nil {
 				return -1, errors.New("local child worker unavailable")
 			}
-			return worker.child.run(ctx, archive, call)
+			return worker.child.run(ctx, job, call)
 		}
-		return worker.run(ctx, archive, call)
+		return worker.run(ctx, job, call)
 	}
 }
 
@@ -65,7 +65,8 @@ const maxWorkerResponse = 512 << 10
 // The high length bit opts a single job into bounded SDK requests.
 // An SDK frame uses the same request ID as the final exit status.
 // Corrupt or late frames permanently close this channel, without a retry.
-func (worker *BuildWorker) run(ctx context.Context, archive []byte, call workerCall) (int, error) {
+func (worker *BuildWorker) run(ctx context.Context, job catalog.BuildJob, call workerCall) (int, error) {
+	archive := job.Archive
 	sig, ok := ctx.Value(routedSignatureKey{}).(sdkSignature)
 	if len(archive) == 0 || len(archive) > catalog.MaxBuildJobBytes || !ok || sig.key != "TCSIMOPERATOR" || sig.service != "codebuild" || ctx.Err() != nil || !worker.mu.TryLock() {
 		return -1, errors.New("local CodeBuild worker unavailable")
@@ -86,7 +87,7 @@ func (worker *BuildWorker) run(ctx context.Context, archive []byte, call workerC
 	if call != nil {
 		header[16] |= 0x80
 	}
-	if catalog.BuildHasInstall(ctx) {
+	if job.HasInstall {
 		header[16] |= 0x40
 	}
 	var result [18]byte
@@ -107,7 +108,7 @@ func (worker *BuildWorker) run(ctx context.Context, archive []byte, call workerC
 		return -1, errors.New("local CodeBuild worker response unavailable")
 	}
 	status := binary.BigEndian.Uint16(result[16:])
-	if status > 512 && status <= 767 && catalog.BuildHasInstall(ctx) {
+	if status > 512 && status <= 767 && job.HasInstall {
 		return int(status - 512), catalog.ErrBuildInstall
 	}
 	if status > 255 {

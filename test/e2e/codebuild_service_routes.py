@@ -378,8 +378,10 @@ def run(emulator_dir: Path, node_worker: bool, read_bundle=None, delegated=False
                 aws("ssm", "put-parameter", name=f"/worker/{table}", value="test-value", type="SecureString")
 
                 def test_sdk(mode, value=table):
+                    # Exercise both directions of phase isolation in the two runs.
+                    parent_spec = INSTALL_SPEC if node_image and mode in ("parent", "cli-parent") else NODE_SPEC
                     result = aws("codebuild", "start-build", project_name=log_project,
-                                 buildspec_override=NODE_SPEC.replace("node bundle.js", "node read.cjs"),
+                                 buildspec_override=parent_spec.replace("node bundle.js", "node read.cjs"),
                                  environment_variables_override=[
                                      {"name": "TEST_TABLE", "value": value},
                                      {"name": "EXPECT_READ", "value": mode},
@@ -420,9 +422,10 @@ def run(emulator_dir: Path, node_worker: bool, read_bundle=None, delegated=False
                     ]}
                     aws("iam", "put-role-policy", role_name=child_role["RoleName"], policy_name="write", policy_document=child_policy)
                     cleanup.callback(aws, "iam", "delete-role-policy", role_name=child_role["RoleName"], policy_name="write")
+                    child_spec = NODE_SPEC if node_image else INSTALL_SPEC
                     aws("codebuild", "create-project", name=child, service_role=child_role["Arn"],
                         artifacts={"type": "NO_ARTIFACTS"}, source={"type": "S3", "location": f"{bucket}/{key}",
-                            "buildspec": INSTALL_SPEC.replace("node bundle.js", "node read.cjs")},
+                            "buildspec": child_spec.replace("node bundle.js", "node read.cjs")},
                         environment={"type": "LINUX_CONTAINER", "computeType": "BUILD_GENERAL1_SMALL",
                                      "image": "aws/codebuild/standard:7.0"},
                         logs_config={"cloudWatchLogs": {"status": "DISABLED"}})

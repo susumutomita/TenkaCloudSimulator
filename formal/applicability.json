@@ -50,7 +50,7 @@
     },
     {
       "path": "docs/aws-codebuild.md",
-      "sha256": "c7201dc1f46215aa778c4171cdd9e67649561f574397cfa6011f4eb008b56407",
+      "sha256": "2c8be983a5cac8ebd87a1e9ef9150be9bcf39260c73803ffe0535afa5aab2ab5",
       "disposition": "documentation",
       "reason": "Document project lookup, role checks, supported worker calls and limits.",
       "models": []
@@ -78,7 +78,7 @@
     },
     {
       "path": "internal/aws/catalog/codebuild_builds.go",
-      "sha256": "8f47c0af4522cbf48d37c63939e3ded4059d719694be6dae22dc80e0b8a4501c",
+      "sha256": "df8544eba9d90f920a94cf3f44443ad18b65ea5f712f272339035f6944f66e2b",
       "disposition": "modeled",
       "reason": "Admit the build through the selected project and retain the worker outcome when recording progress.",
       "models": [
@@ -102,7 +102,7 @@
     },
     {
       "path": "internal/aws/catalog/codebuild_logs.go",
-      "sha256": "a7532e9c610061a27dc2c52a7880afe32708d3edc635bb22094219ce38046c82",
+      "sha256": "e52ec170d7d69e903a1cdb0af6e40262cec1627b3bca6f225eec5ef1ef108ecc",
       "disposition": "modeled",
       "reason": "Send committed lifecycle status to the chosen log writer without inferring job success from log delivery.",
       "models": [
@@ -118,7 +118,7 @@
     },
     {
       "path": "internal/aws/catalog/codebuild_node.go",
-      "sha256": "05e716a8cfce9d6b3e3ffd585a36c5f68ab3d5fd6892ff349359c551d2e9a94c",
+      "sha256": "e76f393ee0230f33fece6212586a262c1f8d37ecac699583b512f178fb060854",
       "disposition": "modeled",
       "reason": "Start the configured worker and classify installation and command outcomes.",
       "models": [
@@ -134,7 +134,7 @@
     },
     {
       "path": "internal/aws/catalog/codebuild_node_test.go",
-      "sha256": "ab375cb10984268f563d4b60b7b41f53989cb1cb00984e9372b43ec63ec4216b",
+      "sha256": "3c95f9ae5d9966f08534b8f621d07d8ce8e2bf5db25d4f781a0f924ce442b9c3",
       "disposition": "modeled",
       "reason": "Exercise phase failures and outcomes of admitted commands.",
       "models": [
@@ -165,7 +165,7 @@
     },
     {
       "path": "internal/aws/catalog/codebuild_project_reader_test.go",
-      "sha256": "308403369c37907deab171c681003f190e713bf8aafb4ced3e2000766b7d1e2d",
+      "sha256": "999e26192c212651aadc3176523c245aadf1ea9cb388cb693f71cbbd8131b9de",
       "disposition": "test-support",
       "reason": "Check delegated project validation and refused reads in the catalog.",
       "models": []
@@ -274,7 +274,7 @@
     },
     {
       "path": "internal/aws/codebuild_delegated_test.go",
-      "sha256": "0a2b4580e95f50d485da36f4a9f7f7348f595e0aed5b391d216ca8be00775298",
+      "sha256": "a7590ebfa75070510caac951c55b9773504d4af2f00ceee3dbed85cfd69e06e3",
       "disposition": "test-support",
       "reason": "Exercise delegated project and IAM lookups with local responses.",
       "models": []
@@ -319,7 +319,7 @@
     },
     {
       "path": "internal/aws/codebuild_worker.go",
-      "sha256": "6ad73b67f51693431e51bdaa2474b0c5ea1e9a1ca724b50debb38494115a72a6",
+      "sha256": "6cc0ad43b7fcee794ce03270838dd30e5145797f5a9d6125ee55d3859c59a134",
       "disposition": "modeled",
       "reason": "Carry scoped service calls during worker execution and retain terminal failure on a failed run.",
       "models": [
@@ -335,7 +335,7 @@
     },
     {
       "path": "internal/aws/codebuild_worker_test.go",
-      "sha256": "2670220e18f1587c0820798b230ffe9c4151c77e82b6c0c99f26a791193d0da9",
+      "sha256": "f7df99dceb0ae2c414da81559c56e9acca8c95590e7404d9b9854a3a43a70c56",
       "disposition": "modeled",
       "reason": "Exercise worker call handling and failure outcomes.",
       "models": [
@@ -415,7 +415,7 @@
     },
     {
       "path": "internal/aws/worker_sdk_test.go",
-      "sha256": "3105d435d14a451afce9f6b3fbb41520c96488ee6ce6d4328cd37216a712dfde",
+      "sha256": "ae415a74669c2c63316caab5b3ded88439b60c5d0fee3426094298d9012df8f5",
       "disposition": "test-support",
       "reason": "Exercise independent grants, service selection, metadata bounds and catalog boundaries.",
       "models": []
@@ -461,7 +461,7 @@
     },
     {
       "path": "test/e2e/codebuild_service_routes.py",
-      "sha256": "40100a751103a88ca501d2cf3668dee713b976e460a21fc0d467441d91fbc69e",
+      "sha256": "067461082ed0a90d408277dc98fea78be49b797e0684a74a06cc5f376c2d6331",
       "disposition": "modeled",
       "reason": "Exercise owner selection, a single-action CSV export, role checks and independent worker runs.",
       "models": [

@@ -39,7 +39,10 @@ to the project owner. On each new build and project history lookup Tenka
 reads [BatchGetProjects](https://docs.aws.amazon.com/codebuild/latest/APIReference/API_BatchGetProjects.html).
 The ARN and creation time identify the project generation. Recreating a
 project starts a new sequence. An earlier build remains readable by ID.
-An idempotent replay returns the original build.
+Deleting history preserves the generation's counter. A Region retains up to
+1,000 delegated generations. At that limit, existing projects can still build
+and a new generation receives a limit error. An idempotent replay returns
+the original build.
 
 IAM must stay with the project owner. The source ZIP follows the selected
 S3 route independently. Tenka checks service trust, inline
@@ -175,7 +178,8 @@ Group creation permission is unnecessary if the group already exists.
 Read `build.logs.groupName` (`/aws/codebuild/<project>`) and `build.logs.streamName`
 (the build UUID) with `aws logs get-log-events` on the same endpoint.
 An admitted worker records its start and the result that wins the completion
-or stop transaction. A source failure before admission has no stream. Guest
+or stop transaction. The final log permission check runs after commit. A
+source failure before admission has no stream. Guest
 output stays private. Losing the stream, log permission or the simulator process
 can leave only the start event. Explicitly disabled logs still produce no events.
 Custom log destinations are unsupported.

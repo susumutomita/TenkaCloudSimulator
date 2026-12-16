@@ -47,7 +47,9 @@ const (
 	// cbMaxBuilds bounds the builds stored in one Region. It is a simulator
 	// limit, not an AWS quota.
 	cbMaxBuilds = 1000
-	cbColumns   = "id, project, project_seq, number, start_ms, end_ms, stop_ms, timeout_min, plan, snapshot, token, fingerprint"
+	// Delegated generations have a separate budget independent of retained history.
+	cbMaxDelegatedGenerations = 1000
+	cbColumns                 = "id, project, project_seq, number, start_ms, end_ms, stop_ms, timeout_min, plan, snapshot, token, fingerprint"
 )
 
 var (
@@ -197,7 +199,6 @@ func cbIDsCheck(input map[string]any) error {
 }
 
 type cbBuild struct {
-	emitLog     func(context.Context) // Only the transaction winner delivers a new status.
 	id, project string
 	projectSeq  int64
 	number      int64
@@ -484,6 +485,7 @@ func cbStartBuild(q *request) (map[string]any, error) {
 	sum := fingerprint(q.input, "idempotencyToken")
 	var build *cbBuild
 	var job *cbNodeJob
+	var startLog func(context.Context)
 	err := q.cbWrite(func(tx *sql.Tx) error {
 		if token != "" {
 			replayed, err := cbScan(tx.QueryRow("SELECT "+cbColumns+" FROM aws_codebuild_builds WHERE region=? AND token=? AND start_ms > ? ORDER BY start_ms DESC, id LIMIT 1", q.region, token, now-cbToken.Milliseconds()))
@@ -536,16 +538,23 @@ func cbStartBuild(q *request) (map[string]any, error) {
 		if err != nil {
 			return err
 		}
-		// Builds past their retention and the counters of deleted projects
-		// are this table's own garbage; nothing else is touched.
+		// A native project can be retired from its authoritative local row.
+		// An empty history says nothing about a delegated project's lifetime.
 		if _, err := tx.Exec("DELETE FROM aws_codebuild_builds WHERE region=? AND NOT ("+cbLive+")", q.region, cbRetention.Milliseconds(), now); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(`DELETE FROM aws_codebuild_numbers WHERE region=? AND (
-			(project_seq>0 AND project_seq NOT IN (SELECT seq FROM aws_catalog_resources WHERE service=? AND region=? AND kind='project'))
-			OR (project_seq<0 AND project_seq<>? AND project_seq NOT IN (SELECT project_seq FROM aws_codebuild_builds WHERE region=?)))`,
-			q.region, codeBuildModel, q.region, project.Seq, q.region); err != nil {
+		if _, err := tx.Exec("DELETE FROM aws_codebuild_numbers WHERE region=? AND project_seq>0 AND project_seq NOT IN (SELECT seq FROM aws_catalog_resources WHERE service=? AND region=? AND kind='project')",
+			q.region, codeBuildModel, q.region); err != nil {
 			return err
+		}
+		if project.Seq < 0 {
+			var others int
+			if err := tx.QueryRow("SELECT count(*) FROM aws_codebuild_numbers WHERE region=? AND project_seq<0 AND project_seq<>?", q.region, project.Seq).Scan(&others); err != nil {
+				return err
+			}
+			if others >= cbMaxDelegatedGenerations {
+				return &fault{kind: "limit", code: "AccountLimitExceededException", message: "The simulator retains counters for at most 1000 delegated project generations per Region."}
+			}
 		}
 		var kept, running int64
 		if err := tx.QueryRow("SELECT count(*), COALESCE(sum(project_seq=? AND stop_ms IS NULL AND end_ms > max(start_ms, ?)), 0) FROM aws_codebuild_builds WHERE region=?", project.Seq, now, q.region).Scan(&kept, &running); err != nil {
@@ -581,8 +590,12 @@ func cbStartBuild(q *request) (map[string]any, error) {
 					"groupName": "/aws/codebuild/" + name, "streamName": uuid,
 					"cloudWatchLogs": map[string]any{"status": "ENABLED"},
 				}
-				if err := q.cbWorkerLog(q.ctx, tx, build, "IN_PROGRESS"); err != nil {
+				startLog, err = q.cbPrepareLog(q.ctx, tx, build, "IN_PROGRESS")
+				if err != nil {
 					return err
+				}
+				if startLog == nil {
+					return cbInvalid("The service role cannot deliver the default build log to local CloudWatch Logs.")
 				}
 			}
 		}
@@ -609,11 +622,12 @@ func cbStartBuild(q *request) (map[string]any, error) {
 		// Only the creating request has a job. Replays only see the stored row.
 		workerCtx, cancel := context.WithTimeout(context.WithoutCancel(q.ctx), 16*time.Second)
 		defer cancel()
-		build.deliverLog(workerCtx)
+		if startLog != nil {
+			startLog(workerCtx)
+		}
 		if err := q.cbExecute(workerCtx, build, job); err != nil {
 			return nil, err
 		}
-		build.deliverLog(workerCtx)
 		now = q.now().UnixMilli()
 	}
 	return q.cbOutput(map[string]any{"build": q.cbRender(build, now)})
@@ -673,6 +687,7 @@ func cbStopBuild(q *request) (map[string]any, error) {
 	}
 	now := q.now().UnixMilli()
 	var build *cbBuild
+	stopped := false
 	err := q.cbWrite(func(tx *sql.Tx) error {
 		var err error
 		if build, err = cbFind(tx, q.region, id, now); errors.Is(err, sql.ErrNoRows) {
@@ -689,12 +704,15 @@ func cbStopBuild(q *request) (map[string]any, error) {
 		if err := exactlyOne(tx.Exec("UPDATE aws_codebuild_builds SET stop_ms=? WHERE region=? AND id=? AND stop_ms IS NULL", build.stop.Int64, q.region, id)); err != nil {
 			return err
 		}
-		return q.cbWorkerLog(q.ctx, tx, build, "STOPPED")
+		stopped = true
+		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
-	build.deliverLog(q.ctx)
+	if stopped {
+		q.cbTerminalLog(q.ctx, build, "STOPPED")
+	}
 	return q.cbOutput(map[string]any{"build": q.cbRender(build, now)})
 }
 
