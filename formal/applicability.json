@@ -1,48 +1,22 @@
 {
   "version": 1,
-  "base_sha": "96d2e3bc9ecf27ca0c71acd2d800f728eeb857db",
+  "base_sha": "9531272368331d3399eb40e89def197cbb5c21f7",
   "changes": [
     {
-      "path": "test/e2e/iam_key_reference_projection.py",
-      "sha256": "63a2fab542f7f23009295c91007c659a6ee9bb55bac917ffd9855f00455bae3a",
-      "disposition": "test-support",
-      "reason": "Validates exact reviewed native reference deltas and historical coverage without changing served documents, cloud behavior or authorization.",
-      "models": []
-    },
-    {
-      "path": "test/e2e/iam_managed_reference.py",
-      "sha256": "e5ab4405725d4fa6393a6ac695c80922f6a39ad4a5f3572cfb37cf1502a5277e",
-      "disposition": "test-support",
-      "reason": "Validates exact reviewed native reference deltas and historical coverage without changing served documents, cloud behavior or authorization.",
-      "models": []
-    },
-    {
-      "path": "test/e2e/s3_default_storage_reference_delta.json",
-      "sha256": "06d90303126f45aec55bce5d6c224a5a2a68ff88c777c64b888bba19b73111c4",
-      "disposition": "test-support",
-      "reason": "Validates exact reviewed native reference deltas and historical coverage without changing served documents, cloud behavior or authorization.",
-      "models": []
-    },
-    {
-      "path": "test/e2e/s3_default_storage_reference_projection.py",
-      "sha256": "1f3ab31c9aed4f390ebc8e7fa4362e51f4b7e8e419ea4c4eae86bb33d67e685b",
-      "disposition": "test-support",
-      "reason": "Validates exact reviewed native reference deltas and historical coverage without changing served documents, cloud behavior or authorization.",
-      "models": []
-    },
-    {
-      "path": "test/e2e/test_cloudwatch_monitoring_reference.py",
-      "sha256": "a788276b5705669c2e620f0ceba4ad8839faa44e3f941c98dad3487def83db92",
-      "disposition": "test-support",
-      "reason": "Validates exact reviewed native reference deltas and historical coverage without changing served documents, cloud behavior or authorization.",
-      "models": []
-    },
-    {
-      "path": "test/e2e/test_sakura_openapi.py",
-      "sha256": "7810aab6c051117bd3c636593ac03beadc9a05f12f9771e4d494be44ecdbad52",
-      "disposition": "test-support",
-      "reason": "Validates exact reviewed native reference deltas and historical coverage without changing served documents, cloud behavior or authorization.",
-      "models": []
+      "path": "test/e2e/aws_catalog_fixtures.py",
+      "sha256": "db14f5cb14c874803df00cacd40181b9ca005221cf4eedb1e1328b231f3f9f5e",
+      "disposition": "modeled",
+      "reason": "Keep ACM and ACM Private CA lifecycle tests in independent databases when both run; preserve ACM issuance through its own authority, all cleanup checks and production behavior.",
+      "models": [
+        {
+          "id": "ACMCertificates",
+          "properties": [
+            "PrivateNeedsActiveAuthority",
+            "DeleteRemovesKey"
+          ],
+          "limits": "These model properties cover the ACM issue and delete semantics; database grouping and interaction with the separate Private CA fixture require testing in the real simulator."
+        }
+      ]
     }
   ]
 }
