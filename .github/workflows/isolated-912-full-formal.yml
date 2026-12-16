@@ -4,6 +4,8 @@ on:
     branches: ['verify/912-full-formal']
 permissions:
   contents: read
+env:
+  PYTHONPYCACHEPREFIX: ${{ runner.temp }}/formal-python-cache
 jobs:
   regression:
     name: Confirm exact hosted capability and validate unchanged formal inputs
