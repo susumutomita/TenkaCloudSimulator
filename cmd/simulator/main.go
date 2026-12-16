@@ -56,7 +56,18 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	var routeFlags []string
 	flags.Func("aws-route", "Route signed AWS SDK requests (service=tenka or service=aws-emulator, repeatable)", func(v string) error { routeFlags = append(routeFlags, v); return nil })
 	emulatorDir := flags.String("aws-emulator-dir", "", "AWS Emulator private local port directory for explicitly delegated services")
-	workerFD := flags.Int("codebuild-worker-fd", 0, "Inherited local stream socket for an isolated Node.js 24 worker (requires codebuild=tenka and native IAM)")
+	childFD := flags.Int("codebuild-child-worker-fd", 0, "Second inherited worker socket for one level of IAM-authorized child builds")
+	workerFD := flags.Int("codebuild-worker-fd", 0, "Inherited local stream socket for an isolated Node.js 24 worker on the native CodeBuild route")
+	actions := make(aws.BuildActions)
+	flags.Func("codebuild-allow-action", "Bounded SDK action available to the isolated worker, subject to its project role (repeatable)", actions.Allow)
+	historyEnv := make(map[string]bool)
+	flags.Func("codebuild-history-env", "Include a non-secret plaintext identifier override in build history (repeatable)", func(name string) error {
+		if len(historyEnv) >= 16 || historyEnv[name] || !catalog.BuildApplicationVariable(name) {
+			return errors.New("expected up to 16 distinct non-reserved CodeBuild identifier names")
+		}
+		historyEnv[name] = true
+		return nil
+	})
 	clockFD := flags.Int("battle-clock-proof-fd", 0, "Managed Linux launcher private clock pipe (only 3)")
 	battleRuntime := flags.String("battle-runtime-config", "", "Explicit private pinned Battle runtime configuration for Linux or macOS on amd64/arm64 (does not qualify Host clocks)")
 	var orgMembers []string
@@ -222,6 +233,15 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 			return err
 		}
 	}
+	if *childFD != 0 && (*childFD < 3 || *childFD > 1023 || *childFD == *workerFD) {
+		return errors.New("child builds require a distinct inherited worker socket")
+	}
+	if *workerFD == 0 && (len(historyEnv) != 0 || len(actions) != 0 || *childFD != 0) {
+		return errors.New("CodeBuild worker options require an isolated worker")
+	}
+	if err := routes.CheckBuildActions(actions, *childFD != 0); err != nil {
+		return err
+	}
 	if *workerFD != 0 {
 		if *workerFD < 3 || *workerFD > 1023 || *remote || *unsafe || *battleRuntime != "" || *clockFD != 0 || routes.CodeBuildSource() == nil {
 			return errors.New("isolated worker requires authenticated local CodeBuild and IAM routes")
@@ -236,6 +256,20 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 			return e
 		}
 		defer worker.Close()
+		if *childFD != 0 {
+			childFile := os.NewFile(uintptr(*childFD), "codebuild-child-worker")
+			if childFile == nil {
+				return errors.New("unavailable CodeBuild child worker descriptor")
+			}
+			child, err := aws.NewBuildWorker(childFile)
+			_ = childFile.Close()
+			if err != nil {
+				return err
+			}
+			defer child.Close()
+			worker.SetChild(child)
+		}
+		worker.Actions, worker.HistoryEnv = actions, historyEnv
 		options.BuildWorker = worker
 	}
 	options, err = configureOwnedPostgres(options, *rdsOwned, *statePath, ip, *unsafe, *remote)

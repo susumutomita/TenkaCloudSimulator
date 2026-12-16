@@ -3,10 +3,14 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/pem"
 	"flag"
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -104,6 +108,23 @@ func testLocalLifecycle(t *testing.T, firehoseEnabled bool) {
 func TestInvalidConfigurationDoesNotStartAListener(t *testing.T) {
 	for _, args := range [][]string{
 		{"--codebuild-worker-fd", "3"},
+		{"--codebuild-allow-action", "s3:*"},
+		{"--codebuild-allow-action", "s3:GetObject", "--codebuild-allow-action", "s3:GetObject"},
+		{"--aws-route", "codebuild=tenka", "--codebuild-worker-fd", "3", "--codebuild-allow-action", "codebuild:StartBuild"},
+		{"--codebuild-allow-action", "dynamodb:GetItem"},
+		{"--codebuild-allow-action", "dynamodb:PutItem"},
+		{"--codebuild-allow-action", "ssm:GetParameter"},
+		{"--codebuild-history-env", "JOB_ID"},
+		{"--codebuild-history-env", "JOB_ID", "--codebuild-history-env", "JOB_ID"},
+		{"--codebuild-history-env", "AWS_SECRET_ACCESS_KEY"},
+		{"--codebuild-history-env", "*"},
+		{"--aws-route", "codebuild=tenka", "--codebuild-worker-fd", "3", "--codebuild-allow-action", "ssm:GetParameter"},
+		{"--aws-route", "codebuild=tenka", "--codebuild-worker-fd", "3", "--codebuild-allow-action", "dynamodb:GetItem"},
+		{"--codebuild-child-worker-fd", "3"},
+		{"--codebuild-allow-action", "s3:GetObject"},
+		{"--codebuild-allow-action", "s3:PutObject"},
+		{"--aws-route", "codebuild=tenka", "--codebuild-worker-fd", "3", "--codebuild-child-worker-fd", "3"},
+		{"--aws-route", "codebuild=tenka", "--codebuild-worker-fd", "3", "--codebuild-child-worker-fd", "1024"},
 		{"--aws-route", "codebuild=tenka", "--codebuild-worker-fd", "2"},
 		{"--aws-route", "codebuild=tenka", "--codebuild-worker-fd", "1024"},
 		{"--aws-route", "codebuild=tenka", "--codebuild-worker-fd", "3", "--unsafe-no-auth"},
@@ -137,4 +158,66 @@ func TestInvalidConfigurationDoesNotStartAListener(t *testing.T) {
 		t.Fatal("failed state initialization leaked its listener", err)
 	}
 	recovered.Close()
+}
+
+// New worker SDK operations use the common action option. Do not make
+// application or downstream service switches part of the simulator CLI.
+func TestCodeBuildWorkerCLIContract(t *testing.T) {
+	var usage bytes.Buffer
+	if err := run(context.Background(), []string{"-help"}, &usage); err != flag.ErrHelp {
+		t.Fatal(err)
+	}
+	want := map[string]bool{
+		"-codebuild-worker-fd": true, "-codebuild-child-worker-fd": true,
+		"-codebuild-allow-action": true, "-codebuild-history-env": true,
+	}
+	for line := range strings.SplitSeq(usage.String(), "\n") {
+		option, _, _ := strings.Cut(strings.TrimSpace(line), " ")
+		if !strings.HasPrefix(option, "-codebuild-") {
+			continue
+		}
+		if !want[option] {
+			t.Errorf("unexpected CodeBuild option %s, register SDK operations in the provider", option)
+		}
+		delete(want, option)
+	}
+	if len(want) != 0 {
+		t.Errorf("missing options: %v", want)
+	}
+}
+
+func TestCodeBuildProjectRoutingWithoutWorker(t *testing.T) {
+	backend := httptest.NewTLSServer(http.NotFoundHandler())
+	defer backend.Close()
+	root := t.TempDir()
+	_, port, err := net.SplitHostPort(backend.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(root, port)
+	if err := os.Mkdir(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	ca := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: backend.Certificate().Raw})
+	if err := os.WriteFile(filepath.Join(dir, "ca.pem"), ca, 0600); err != nil {
+		t.Fatal(err)
+	}
+	profile := "[default]\naws_access_key_id = TESTONLY\naws_secret_access_key = synthetic\n"
+	if err := os.WriteFile(filepath.Join(dir, "emulator_credentials"), []byte(profile), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	// Start the regular binary's listener and stop as soon as it is ready.
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	var output bytes.Buffer
+	args := []string{"--listen=127.0.0.1:0", "--state=:memory:", "--token-file", filepath.Join(root, "operator"),
+		"--aws-sdk-dir", filepath.Join(root, "sdk"), "--aws-emulator-dir", dir,
+		"--aws-route=*=aws-emulator", "--aws-route=codebuild=tenka", "--aws-route=codebuild.projects=aws-emulator"}
+	if err := run(ctx, args, &output); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(output.String(), "AWS simulation endpoint https://127.0.0.1:") {
+		t.Fatal("missing SDK endpoint")
+	}
 }

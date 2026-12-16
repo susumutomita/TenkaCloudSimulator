@@ -1,94 +1,520 @@
 {
   "version": 1,
-  "base_sha": "8d2bb8eeb8a8732b81dfb7ef0c05a4c92ca18c84",
+  "base_sha": "72ca4733283abad0e56ae3456d4cbe061199b178",
   "changes": [
     {
-      "path": "docs/design/native-s3-signed-role.md",
-      "sha256": "7cf4bbb93b17a168dde00ab81687cbe847c99350809348709887f2654820116b",
+      "path": "AGENTS.md",
+      "sha256": "5984dbdc419438a99ee9a4e1ec44a364b4d719eb6c1f2f0fe09edaf9aba68dc1",
       "disposition": "documentation",
-      "reason": "Documents the bounded native signed S3 contract; no implementation change.",
+      "reason": "Keep application workflows out of the simulator and require an independent worker scenario.",
+      "models": []
+    },
+    {
+      "path": "README.md",
+      "sha256": "3d1b3bc609339a3873d9d4ace5d777c20ea8a43b5229b8ad1f065cbf960df40c",
+      "disposition": "documentation",
+      "reason": "Describe opt-in workers and supported service routes.",
+      "models": []
+    },
+    {
+      "path": "cmd/simulator/main.go",
+      "sha256": "8941d43450a3d8da3b3ef4d816b2c97501d4d3936100fc9ffa94f2e8af0ab558",
+      "disposition": "modeled",
+      "reason": "Limit worker grants and select compatible configured service owners.",
+      "models": [
+        {
+          "id": "AWSServiceRouting",
+          "properties": [
+            "WorkerAdmitted",
+            "SelectedOnce"
+          ],
+          "limits": "One worker admission. IAM evaluation, role relationships, input parsing and container isolation are outside this abstraction."
+        }
+      ]
+    },
+    {
+      "path": "cmd/simulator/main_test.go",
+      "sha256": "bd4f792e96cd53b54e2ec8e1b2f3bc59db6a084f5898d84e11569d67f41f8e3d",
+      "disposition": "modeled",
+      "reason": "Check standalone project routing, isolated worker flags and the CLI boundary.",
+      "models": [
+        {
+          "id": "AWSServiceRouting",
+          "properties": [
+            "WorkerAdmitted",
+            "SelectedOnce"
+          ],
+          "limits": "One worker admission. IAM evaluation, role relationships, input parsing and container isolation are outside this abstraction."
+        }
+      ]
+    },
+    {
+      "path": "docs/aws-codebuild.md",
+      "sha256": "9d6c608b07adedfe4d1a1e58b0c0faa0e25527258ac35db9f18a86580a7993b6",
+      "disposition": "documentation",
+      "reason": "Document project lookup, role checks, supported worker calls and limits.",
+      "models": []
+    },
+    {
+      "path": "docs/aws-service-routing.md",
+      "sha256": "fcc4d059e4b69eb1af0efb0bdad6e6601297984d1a0ff604efac647d797cf569",
+      "disposition": "documentation",
+      "reason": "Describe single-backend routing and the split between project and job ownership.",
+      "models": []
+    },
+    {
+      "path": "docs/design/0001-go-standalone.md",
+      "sha256": "79d6df06ced3693ba2ce34c142c55c611b3dcd9bc8f4030fa4fdb42006fbcbcc",
+      "disposition": "documentation",
+      "reason": "Record worker boundaries and local service ownership.",
       "models": []
     },
     {
       "path": "formal/models.json",
-      "sha256": "871770e015bdeb6ed84f473f4a7abc0d3fb03f33fc73b5152150a9522f6d9c3c",
+      "sha256": "6605b80959f93dcc530aa18a293c8115c4c846eb22baf4260984c5767d4dee1f",
       "disposition": "formal-infrastructure",
-      "reason": "Declares the two new STS enforcement-consumer paths without changing any property or mutant.",
+      "reason": "List the new routing adapters in the existing AWSServiceRouting scope without changing the state machine or invariants.",
       "models": []
     },
     {
-      "path": "internal/aws/s3.go",
-      "sha256": "bba74efb76306524e2850e813b2aa9453714d199bac1aa499c548c0fe24709f7",
+      "path": "internal/aws/catalog/codebuild_builds.go",
+      "sha256": "df8544eba9d90f920a94cf3f44443ad18b65ea5f712f272339035f6944f66e2b",
       "disposition": "modeled",
-      "reason": "Extends bounded native request admission while preserving verified local STS session authority and policy evaluation.",
+      "reason": "Admit the build through the selected project and retain the worker outcome when recording progress.",
       "models": [
         {
-          "id": "STSSessionLifecycle",
+          "id": "AWSServiceRouting",
           "properties": [
-            "UseRequiresAllGuards"
+            "WorkerAdmitted",
+            "OnlyWorkerSuccess"
           ],
-          "limits": "The existing finite model abstracts session guards and authority. It does not model S3 canonical query spelling, HTTP parsing, real SigV4 bytes, exact S3 actions and resource resolution, provider routing, checksums, SQLite persistence, or the Go implementation. Those boundaries require executable SDK/CLI tests."
+          "limits": "One classified worker outcome. Command semantics, timing, transport and ordered log delivery are covered separately by tests."
+        },
+        {
+          "id": "CodeBuildBuildLifecycle",
+          "properties": [
+            "TerminalIsFinal",
+            "StopOnlyWhileRunning"
+          ],
+          "limits": "Forward-clock terminal state and stop constraints only. Log delivery and delegated project lookup are not modeled."
         }
       ]
     },
     {
-      "path": "internal/aws/s3_native_signature.go",
-      "sha256": "807d16b8981802f8b261a7516c45222eed04d18172f209d86545f508a47a266c",
+      "path": "internal/aws/catalog/codebuild_logs.go",
+      "sha256": "e52ec170d7d69e903a1cdb0af6e40262cec1627b3bca6f225eec5ef1ef108ecc",
       "disposition": "modeled",
-      "reason": "Extends bounded native request admission while preserving verified local STS session authority and policy evaluation.",
+      "reason": "Send committed lifecycle status to the chosen log writer without inferring job success from log delivery.",
       "models": [
         {
-          "id": "STSSessionLifecycle",
+          "id": "AWSServiceRouting",
           "properties": [
-            "UseRequiresAllGuards"
+            "SelectedOnce",
+            "OnlyWorkerSuccess"
           ],
-          "limits": "The existing finite model abstracts session guards and authority. It does not model S3 canonical query spelling, HTTP parsing, real SigV4 bytes, exact S3 actions and resource resolution, provider routing, checksums, SQLite persistence, or the Go implementation. Those boundaries require executable SDK/CLI tests."
+          "limits": "One classified worker outcome. Command semantics, timing, transport and ordered log delivery are covered separately by tests."
         }
       ]
     },
     {
-      "path": "internal/aws/s3_native_signature_test.go",
-      "sha256": "2934eadfa426f646ea21940009aed512d71d3b81dd96be8a1bf60252d3066984",
+      "path": "internal/aws/catalog/codebuild_node.go",
+      "sha256": "e76f393ee0230f33fece6212586a262c1f8d37ecac699583b512f178fb060854",
+      "disposition": "modeled",
+      "reason": "Start the configured worker and classify installation and command outcomes.",
+      "models": [
+        {
+          "id": "AWSServiceRouting",
+          "properties": [
+            "WorkerAdmitted",
+            "OnlyWorkerSuccess"
+          ],
+          "limits": "One classified worker outcome. Command semantics, timing, transport and ordered log delivery are covered separately by tests."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/codebuild_node_test.go",
+      "sha256": "3c95f9ae5d9966f08534b8f621d07d8ce8e2bf5db25d4f781a0f924ce442b9c3",
+      "disposition": "modeled",
+      "reason": "Exercise phase failures and outcomes of admitted commands.",
+      "models": [
+        {
+          "id": "AWSServiceRouting",
+          "properties": [
+            "WorkerAdmitted",
+            "OnlyWorkerSuccess"
+          ],
+          "limits": "One classified worker outcome. Command semantics, timing, transport and ordered log delivery are covered separately by tests."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/codebuild_project_reader.go",
+      "sha256": "c631e978717362e50c65832c35fe090ce10a98500a6d278479aede0307ddef3d",
+      "disposition": "modeled",
+      "reason": "Resolve the build project from its selected provider before running the worker.",
+      "models": [
+        {
+          "id": "AWSServiceRouting",
+          "properties": [
+            "SelectedOnce"
+          ],
+          "limits": "One dispatch. The projection excludes service payloads, persistence, provider protocol and delivery guarantees."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/codebuild_project_reader_test.go",
+      "sha256": "999e26192c212651aadc3176523c245aadf1ea9cb388cb693f71cbbd8131b9de",
       "disposition": "test-support",
-      "reason": "Checks the admitted native S3 HTTP request shapes; no production state.",
+      "reason": "Check delegated project validation and refused reads in the catalog.",
       "models": []
     },
     {
-      "path": "internal/aws/sts_signature.go",
-      "sha256": "d55b3baa2d40342326bd79d40cf701103e530557bc3e0198629c8971e9167d81",
+      "path": "internal/aws/catalog/codebuild_session.go",
+      "sha256": "cccb03a9aada97d632a218f54976e32e8d05890628c0d8aaf47a15890d6db9d2",
       "disposition": "modeled",
-      "reason": "Extends bounded native request admission while preserving verified local STS session authority and policy evaluation.",
+      "reason": "Read active build identity in a transaction and release it before dispatch.",
       "models": [
         {
-          "id": "STSSessionLifecycle",
+          "id": "AWSServiceRouting",
           "properties": [
-            "UseRequiresAllGuards"
+            "WorkerAdmitted"
           ],
-          "limits": "The existing finite model abstracts session guards and authority. It does not model S3 canonical query spelling, HTTP parsing, real SigV4 bytes, exact S3 actions and resource resolution, provider routing, checksums, SQLite persistence, or the Go implementation. Those boundaries require executable SDK/CLI tests."
+          "limits": "One worker admission. IAM evaluation, role relationships, input parsing and container isolation are outside this abstraction."
         }
       ]
     },
     {
-      "path": "internal/server/console_handoff_test.go",
-      "sha256": "d2219ef46dec328722bb0df59ff657f6dca8f0bf4c45b25f51d2663f19c5630c",
+      "path": "internal/aws/catalog/codebuild_source.go",
+      "sha256": "590e8809be3696562939cd3384af95d07d0644337b16d26c797512c3e14ec73a",
       "disposition": "modeled",
-      "reason": "Updates the exact global SDK capability inventory asserted beside the console handoff checks; no console handoff authorization behavior changes.",
+      "reason": "Keep downloaded inputs scoped to the admitted build and its authorized source.",
       "models": [
         {
-          "id": "ConsoleHandoff",
+          "id": "AWSServiceRouting",
           "properties": [
-            "SDKAuthorityPreserved"
+            "AuthorizedSource",
+            "WorkerAdmitted"
           ],
-          "limits": "The finite model checks that a browser handoff cannot change separate SDK authority; its abstract SDK set is not the HTTP capability inventory and does not model the addition of an S3 capability advertisement. The Go test verifies the exact advertised list, not native S3 signing, cookie security, or enforcement."
+          "limits": "One worker admission. IAM evaluation, role relationships, input parsing and container isolation are outside this abstraction."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/engine.go",
+      "sha256": "99c040c51617bf308de76bfd4841475ac3b0fe49cdc95702bf448734012cceed",
+      "disposition": "modeled",
+      "reason": "Bind worker, source and service callbacks to the configured owners.",
+      "models": [
+        {
+          "id": "AWSServiceRouting",
+          "properties": [
+            "SelectedOnce",
+            "WorkerAdmitted"
+          ],
+          "limits": "One dispatch. The projection excludes service payloads, persistence, provider protocol and delivery guarantees."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/codebuild_child.go",
+      "sha256": "a08b50a63c67856aad44b33a9a2c69aefeb7da8dc327da6172470c14dd7ea9ec",
+      "disposition": "modeled",
+      "reason": "Route a permitted child build through the catalog under its own worker admission.",
+      "models": [
+        {
+          "id": "AWSServiceRouting",
+          "properties": [
+            "WorkerAdmitted",
+            "SelectedOnce"
+          ],
+          "limits": "Models each build separately. Parent-child permissions, recursion bounds and polling are tested outside the model."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/codebuild_child_test.go",
+      "sha256": "88bf685a0c436ef8354b794869a45d08eb6806c9166886be466feee7ae406bce",
+      "disposition": "test-support",
+      "reason": "Exercise role checks and child invocation restrictions.",
+      "models": []
+    },
+    {
+      "path": "internal/aws/codebuild_delegated.go",
+      "sha256": "3c301b6eeb70d1aad66701fe9cf924bdb1bc96466b8bf050c093ab74fa8aa071",
+      "disposition": "modeled",
+      "reason": "Select the delegated project backend and use operator-authorized requests.",
+      "models": [
+        {
+          "id": "AWSServiceRouting",
+          "properties": [
+            "SelectedOnce",
+            "OperatorDelegation"
+          ],
+          "limits": "One dispatch. The projection excludes service payloads, persistence, provider protocol and delivery guarantees."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/codebuild_delegated_iam.go",
+      "sha256": "fa2f29554f59e7476721c91143b1d6276867461e1e3333ddab2dcc4e9414355c",
+      "disposition": "modeled",
+      "reason": "Obtain the role decisions used for delegated build admission and source access.",
+      "models": [
+        {
+          "id": "AWSServiceRouting",
+          "properties": [
+            "OperatorDelegation",
+            "AuthorizedSource"
+          ],
+          "limits": "One worker admission. IAM evaluation, role relationships, input parsing and container isolation are outside this abstraction."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/codebuild_delegated_test.go",
+      "sha256": "7b79363376adfad8865388d2405667ce567f607fbbfc5c201c2b1809ca54de77",
+      "disposition": "test-support",
+      "reason": "Exercise delegated project and IAM lookups with local responses.",
+      "models": []
+    },
+    {
+      "path": "internal/aws/codebuild_logs.go",
+      "sha256": "b56c119e04eae7db2d02e67dad0936936c91807f929d1e1a555ef1632ef0f767",
+      "disposition": "modeled",
+      "reason": "Resolve the configured backend for worker lifecycle logs.",
+      "models": [
+        {
+          "id": "AWSServiceRouting",
+          "properties": [
+            "SelectedOnce"
+          ],
+          "limits": "One dispatch. The projection excludes service payloads, persistence, provider protocol and delivery guarantees."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/codebuild_objects_test.go",
+      "sha256": "742c669894330abc386299434bdbb62cc0b50ad6d4034c00183351d97401bd4c",
+      "disposition": "test-support",
+      "reason": "Check worker S3 operations and unsupported request handling.",
+      "models": []
+    },
+    {
+      "path": "internal/aws/codebuild_source.go",
+      "sha256": "2e0342d035e0126a9901625c446e91f88cbe280ee0b73f689fd0fd2e8f0b5ba3",
+      "disposition": "modeled",
+      "reason": "Require source access under the selected role provider before fetching a build archive.",
+      "models": [
+        {
+          "id": "AWSServiceRouting",
+          "properties": [
+            "AuthorizedSource",
+            "OperatorDelegation"
+          ],
+          "limits": "One worker admission. IAM evaluation, role relationships, input parsing and container isolation are outside this abstraction."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/codebuild_worker.go",
+      "sha256": "6cc0ad43b7fcee794ce03270838dd30e5145797f5a9d6125ee55d3859c59a134",
+      "disposition": "modeled",
+      "reason": "Carry scoped service calls during worker execution and retain terminal failure on a failed run.",
+      "models": [
+        {
+          "id": "AWSServiceRouting",
+          "properties": [
+            "WorkerAdmitted",
+            "OnlyWorkerSuccess"
+          ],
+          "limits": "One classified worker outcome. Command semantics, timing, transport and ordered log delivery are covered separately by tests."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/codebuild_worker_test.go",
+      "sha256": "f7df99dceb0ae2c414da81559c56e9acca8c95590e7404d9b9854a3a43a70c56",
+      "disposition": "modeled",
+      "reason": "Exercise worker call handling and failure outcomes.",
+      "models": [
+        {
+          "id": "AWSServiceRouting",
+          "properties": [
+            "WorkerAdmitted",
+            "OnlyWorkerSuccess"
+          ],
+          "limits": "One classified worker outcome. Command semantics, timing, transport and ordered log delivery are covered separately by tests."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/service_routes.go",
+      "sha256": "9a1f2abf54e57629bc1556e615b2398334bde17cf04773a88f86314c7a5c7ab3",
+      "disposition": "modeled",
+      "reason": "Dispatch configured groups as a unit and transport requests to the selected owner.",
+      "models": [
+        {
+          "id": "AWSServiceRouting",
+          "properties": [
+            "SelectedOnce",
+            "OperatorDelegation"
+          ],
+          "limits": "One dispatch. The projection excludes service payloads, persistence, provider protocol and delivery guarantees."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/worker_dynamodb.go",
+      "sha256": "cc9c15233a21b4f5a0a9e7dbd370640c5dd7f3f9f759f10a29f71566ff2f3c81",
+      "disposition": "modeled",
+      "reason": "Dispatch bounded worker item operations under the current role to the selected table owner.",
+      "models": [
+        {
+          "id": "AWSServiceRouting",
+          "properties": [
+            "WorkerAdmitted",
+            "SelectedOnce"
+          ],
+          "limits": "One worker admission. IAM evaluation, role relationships, input parsing and container isolation are outside this abstraction."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/worker_s3.go",
+      "sha256": "cdd30fdddebe59f0bf023c0f0fc20644eb21a35c6364789005d742c63f7a96b2",
+      "disposition": "modeled",
+      "reason": "Resolve S3 transfers from the admitted job to the selected object provider.",
+      "models": [
+        {
+          "id": "AWSServiceRouting",
+          "properties": [
+            "SelectedOnce",
+            "WorkerAdmitted"
+          ],
+          "limits": "One dispatch only. Object policy details, checksum validation and transfer bounds are covered by tests."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/worker_sdk.go",
+      "sha256": "a8784cd2898312b85fca2651b9d58fbd2c120bf9d171c5dd20cc280c2c76a5f2",
+      "disposition": "modeled",
+      "reason": "Bind registered operations to declared grants and their selected owners after worker admission.",
+      "models": [
+        {
+          "id": "AWSServiceRouting",
+          "properties": [
+            "WorkerAdmitted",
+            "SelectedOnce"
+          ],
+          "limits": "One worker admission. IAM evaluation, role relationships, input parsing and container isolation are outside this abstraction."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/worker_sdk_test.go",
+      "sha256": "9f4d79851ae02500625cee08221d928b76fd3d712c5b953175ea5af89ad54a00",
+      "disposition": "test-support",
+      "reason": "Check independent project and log ownership, operator scope, SDK grants, metadata and catalog boundaries.",
+      "models": []
+    },
+    {
+      "path": "internal/aws/worker_ssm.go",
+      "sha256": "949d44c655b1e00c702f34ac75bf3c717789e719f8ccc5771d08c50dda4aa712",
+      "disposition": "modeled",
+      "reason": "Bind parameter reads to the existing native handler and current project role.",
+      "models": [
+        {
+          "id": "AWSServiceRouting",
+          "properties": [
+            "WorkerAdmitted",
+            "SelectedOnce"
+          ],
+          "limits": "One worker admission. IAM evaluation, role relationships, input parsing and container isolation are outside this abstraction."
+        }
+      ]
+    },
+    {
+      "path": "internal/server/server.go",
+      "sha256": "27891dc28d516dee963ed00e4dd23994e2d102f63bb6317daf23d8ebd73a2088",
+      "disposition": "modeled",
+      "reason": "Attach the worker to the configured service handlers during provider setup.",
+      "models": [
+        {
+          "id": "AWSServiceRouting",
+          "properties": [
+            "SelectedOnce",
+            "WorkerAdmitted"
+          ],
+          "limits": "One dispatch. The projection excludes service payloads, persistence, provider protocol and delivery guarantees."
         }
       ]
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "f6766a82524ec43cf075c17245e818db42f9954e170bf53c3d2ce1cc3dadc55e",
+      "sha256": "8874d44e9faa725bd7ae656c46e635f6a5c24d9df08487ba4cf1686aa30f3538",
       "disposition": "formal-infrastructure",
-      "reason": "Expands the independently required exact STS source scope to the native S3 role-use consumers without changing any invariant or mutant.",
+      "reason": "Pin each added routing source in the exact scope required for AWSServiceRouting. Retain all previous paths.",
       "models": []
+    },
+    {
+      "path": "test/e2e/codebuild_service_routes.py",
+      "sha256": "b5e6c2bd22414e4b14c140d99fd1516926a5c669e9f7b924fa962eda901f6bb9",
+      "disposition": "modeled",
+      "reason": "Exercise project and log routes independently, standalone builds, runtime rejection, scoped grants and role checks.",
+      "models": [
+        {
+          "id": "AWSServiceRouting",
+          "properties": [
+            "SelectedOnce",
+            "AuthorizedSource",
+            "WorkerAdmitted",
+            "OnlyWorkerSuccess"
+          ],
+          "limits": "One classified worker outcome. Command semantics, timing, transport and ordered log delivery are covered separately by tests."
+        }
+      ]
+    },
+    {
+      "path": "test/e2e/codebuild_worker_reads.mjs",
+      "sha256": "f5f1fdcff94af24ffe06452e18cabba9d9b28d6f5de9e0b00b7968a58cb45960",
+      "disposition": "test-support",
+      "reason": "Build the synthetic SDK client fixture for isolated worker integration tests.",
+      "models": []
+    },
+    {
+      "path": "tools/codebuild-node/launch.py",
+      "sha256": "08cddf99fabc9f151d601aa7ed1a96a634031c1c88571064d3a26417bda04e4c",
+      "disposition": "modeled",
+      "reason": "Run the admitted commands in an isolated job and report their exit outcome.",
+      "models": [
+        {
+          "id": "AWSServiceRouting",
+          "properties": [
+            "WorkerAdmitted",
+            "OnlyWorkerSuccess"
+          ],
+          "limits": "One classified worker outcome. Command semantics, timing, transport and ordered log delivery are covered separately by tests."
+        }
+      ]
+    },
+    {
+      "path": "tools/codebuild-node/read.cjs",
+      "sha256": "131135167d03dff29e88e910bf6129d400e2f71fc27c57ea04a2e0585b07f1cd",
+      "disposition": "modeled",
+      "reason": "Frame local SDK requests with region, signing service and target for provider checks.",
+      "models": [
+        {
+          "id": "AWSServiceRouting",
+          "properties": [
+            "WorkerAdmitted",
+            "SelectedOnce"
+          ],
+          "limits": "The worker protocol, header parsing and object bytes are implementation concerns. The model considers only admission and one dispatch."
+        }
+      ]
     }
   ]
 }

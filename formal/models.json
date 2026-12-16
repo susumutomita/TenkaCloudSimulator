@@ -59608,7 +59608,19 @@
         "internal/aws/catalog/codebuild_builds.go",
         "internal/aws/catalog/codebuild_node.go",
         "internal/aws/catalog/codebuild_node_test.go",
-        "tools/codebuild-node/launch.py"
+        "tools/codebuild-node/launch.py",
+        "internal/aws/catalog/codebuild_session.go",
+        "internal/aws/catalog/codebuild_logs.go",
+        "internal/aws/catalog/codebuild_project_reader.go",
+        "internal/aws/codebuild_child.go",
+        "internal/aws/codebuild_delegated.go",
+        "internal/aws/codebuild_delegated_iam.go",
+        "internal/aws/worker_dynamodb.go",
+        "internal/aws/codebuild_logs.go",
+        "internal/aws/worker_s3.go",
+        "internal/aws/worker_sdk.go",
+        "internal/aws/worker_ssm.go",
+        "tools/codebuild-node/read.cjs"
       ],
       "mutants": [
         {

@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"io"
-	"net/http"
 	"strings"
 	"time"
 
@@ -13,44 +12,60 @@ import (
 	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
 )
 
-// CodeBuildSource is opt-in. A native CodeBuild project runs under a native
-// IAM role, even when the S3 object lives in AWS Emulator. Only one bounded
-// GetObject may cross this boundary, after trust and resource authorization.
+// CodeBuildSource is opt-in. The project and its role must have the same
+// owner. A delegated S3 read still requires trust and object authorization.
 func (routes *ServiceRoutes) CodeBuildSource() catalog.BuildSourceReader {
-	if !routes.enabled("codebuild") || routes.external["codebuild"] || routes.external["iam"] {
+	if !routes.enabled("codebuild") || routes.external["codebuild"] || routes.external["iam"] != routes.external[buildProjectGroup] {
 		return nil
 	}
 	return routes.buildSource
 }
 
-func (routes *ServiceRoutes) buildSource(ctx context.Context, tx *sql.Tx, region, role, bucket, key string) ([]byte, bool, error) {
+func (routes *ServiceRoutes) codeBuildRolePolicy(ctx context.Context, tx *sql.Tx, region, role string) (*core.Policy, error) {
 	const prefix = "arn:aws:iam::000000000000:role/"
 	name := strings.TrimPrefix(role, prefix)
-	if !iamRoleName.MatchString(name) || !validS3Key(key) {
-		return nil, false, nil
+	if !iamRoleName.MatchString(name) {
+		return nil, nil
+	}
+	if routes.external[buildProjectGroup] {
+		return routes.delegatedBuildPolicy(ctx, region, name)
 	}
 	record, err := iamReadRole(ctx, tx, name, false)
 	var missing ssmFailure
 	if errors.As(err, &missing) {
-		return nil, false, nil
+		return nil, nil
 	}
 	if err != nil {
-		return nil, false, err
+		return nil, err
 	}
 	trust, err := iamTrustForService(record.AssumeRolePolicyDocument, "codebuild.amazonaws.com")
 	if err != nil || !trust {
-		return nil, false, nil
+		return nil, nil
 	}
 	var document string
 	err = tx.QueryRowContext(ctx, "SELECT document FROM identity_policies WHERE name=?", record.RoleName).Scan(&document)
 	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	policy, err := core.ParsePolicy([]byte(document))
+	if err != nil {
+		return nil, nil
+	}
+	return &policy, nil
+}
+
+func (routes *ServiceRoutes) buildSource(ctx context.Context, tx *sql.Tx, region, role, bucket, key string) ([]byte, bool, error) {
+	if !validS3Key(key) {
 		return nil, false, nil
 	}
+	policy, err := routes.codeBuildRolePolicy(ctx, tx, region, role)
 	if err != nil {
 		return nil, false, err
 	}
-	policy, err := core.ParsePolicy([]byte(document))
-	if err != nil || core.Evaluate(policy, "s3:GetObject", "arn:aws:s3:::"+bucket+"/"+key) != "allowed" {
+	if policy == nil || core.Evaluate(*policy, "s3:GetObject", "arn:aws:s3:::"+bucket+"/"+key) != "allowed" {
 		return nil, false, nil
 	}
 	if !routes.external["s3"] {
@@ -60,18 +75,12 @@ func (routes *ServiceRoutes) buildSource(ctx context.Context, tx *sql.Tx, region
 		}
 		return data, err == nil, err
 	}
-	auth, ok := ctx.Value(routedSignatureKey{}).(sdkSignature)
-	if !ok || auth.key != "TCSIMOPERATOR" || auth.service != "codebuild" || auth.region != region {
+	if !signedBuildOperator(ctx, region) {
 		return nil, false, nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	now := time.Now().UTC()
-	date := now.Format("20060102")
-	scope := sdkSignature{service: "s3", region: region, date: date, scope: date + "/" + region + "/s3/aws4_request", headers: "x-amz-date"}
-	headers := make(http.Header)
-	headers.Set("X-Amz-Date", now.Format("20060102T150405Z"))
-	resp, err := routes.emulator.send(ctx, scope, "GET", "/"+bucket+"/"+key, "", headers, nil)
+	resp, err := routes.emulator.invoke(ctx, region, "s3", "GET", "/"+bucket+"/"+key, "", "", nil)
 	if err != nil {
 		return nil, false, nil
 	}
