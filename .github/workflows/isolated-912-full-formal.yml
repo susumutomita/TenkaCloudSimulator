@@ -12,7 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          ref: '86e25d2a5972caa42f35fb459d578825a4fa435a'
+          ref: 'f770d11f369b65592ed8d4eb69bb4027d48fd432'
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-go@v6
@@ -20,8 +20,8 @@ jobs:
           go-version-file: go.mod
           cache: true
       - run: |
-          test "$(git rev-parse HEAD)" = '86e25d2a5972caa42f35fb459d578825a4fa435a'
-          test "$(git diff --name-only '7b55b77655360ad80005d56fb5f110d0e9bc4730' HEAD)" = 'internal/server/console_handoff_test.go'
+          test "$(git rev-parse HEAD)" = 'f770d11f369b65592ed8d4eb69bb4027d48fd432'
+          test "$(git diff --name-only '7b55b77655360ad80005d56fb5f110d0e9bc4730' HEAD)" = "$(printf 'formal/applicability.json\ninternal/server/console_handoff_test.go')"
           test -z "$(gofmt -l internal/server/console_handoff_test.go)"
           python3 scripts/check-formal-applicability.py check --base 8d2bb8eeb8a8732b81dfb7ef0c05a4c92ca18c84
           python3 scripts/test-formal-applicability.py
@@ -34,7 +34,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          ref: '86e25d2a5972caa42f35fb459d578825a4fa435a'
+          ref: 'f770d11f369b65592ed8d4eb69bb4027d48fd432'
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-go@v6
@@ -42,6 +42,6 @@ jobs:
           go-version-file: go.mod
           cache: true
       - run: |
-          test "$(git rev-parse HEAD)" = '86e25d2a5972caa42f35fb459d578825a4fa435a'
+          test "$(git rev-parse HEAD)" = 'f770d11f369b65592ed8d4eb69bb4027d48fd432'
           make before-commit
           test -z "$(git status --short)"
