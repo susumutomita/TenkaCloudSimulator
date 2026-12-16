@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "base_sha": "4e8a2242512cc4292d927cb8e06b6930b6a3a6c1",
+  "base_sha": "96d2e3bc9ecf27ca0c71acd2d800f728eeb857db",
   "changes": [
     {
       "path": "test/e2e/iam_key_reference_projection.py",
