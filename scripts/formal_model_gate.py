@@ -10084,6 +10084,47 @@ REQUIRED_SOURCE_SCOPES['GlobalAcceleratorListeners'] = {
     'tools/console/bundle-inputs.json',
 }
 
+# AWS Elemental MediaTailor ad insertion sessions: current sessions only, quota, fresh sequence numbers and refusal frames.
+BASE_MODELS.add('MediaTailorSessions')
+BASE_INVARIANTS['MediaTailorSessions'] = {
+    'TypeOK',
+    'ServedOnlyCurrent',
+    'WithinQuota',
+    'FreshSequence',
+    'RefusedFrame',
+    'ClockFrame',
+}
+REQUIRED_MUTANTS['MediaTailorSessions'] = {
+    'UnknownOutcome',
+    'PlayAfterExpiry',
+    'PlayForeignSession',
+    'SequenceNotAdvanced',
+    'QuotaIgnored',
+    'WriteWithoutPermission',
+    'TickEndsSessions',
+}
+REQUIRED_SOURCE_SCOPES['MediaTailorSessions'] = {
+    'internal/aws/catalog/mediatailor_playback.go',
+    'internal/aws/catalog/mediatailor_session.go',
+    'internal/aws/catalog/mediatailor_test.go',
+    'internal/aws/catalog/services_media.go',
+    'internal/aws/catalog/services_media_test.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/openapi.go',
+    'internal/server/server.go',
+    'internal/server/mediatailor_composition_test.go',
+    'internal/server/apidocs/catalog/mediatailor.json',
+    'test/e2e/catalog_fixtures/mediatailor.json',
+    'test/e2e/mediatailor_playback.py',
+    'tools/console/src/mediatailor-playback.jsx',
+    'tools/console/src/mediatailor-playback.mjs',
+    'tools/console/test/mediatailor-playback.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}
+
 BASE_MODELS.add('GuardDutyFindings')
 BASE_INVARIANTS['GuardDutyFindings'] = {
     'TypeOK',

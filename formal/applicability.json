@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "base_sha": "f54fa4695bd12c0f0ca0a39bac58898d2145869f",
+  "base_sha": "8d2bb8eeb8a8732b81dfb7ef0c05a4c92ca18c84",
   "changes": [
     {
       "path": "README.md",
-      "sha256": "ffd5ec8c8d9280978a3107412e628f4e14f2c2b50ad8d2cef7d2df520aba6882",
+      "sha256": "aa08d9230060d4d7aa380788d9787fd606fd9c4eae23345f42c337658ac4efc1",
       "disposition": "documentation",
       "reason": "Describe opt-in workers and supported service routes.",
       "models": []
@@ -57,14 +57,14 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "9e1b169f0acae851697fe8ef6a8094829bba083542c5aabbe23c2d65bea40ea9",
+      "sha256": "ac81d5b8f6307127fe37668dcdc54838a2239199381fb65e39ddd955d8e02bfd",
       "disposition": "documentation",
       "reason": "Record worker boundaries and local service ownership.",
       "models": []
     },
     {
       "path": "formal/models.json",
-      "sha256": "a8c796ca5a5513b6f597840e72aafa2f173d9bbccf1e21b50eb191c8f8f15e7d",
+      "sha256": "3906e2598146caa407fb1706a68ddda30f5f080818270b0914c785066549a49e",
       "disposition": "formal-infrastructure",
       "reason": "List the new routing adapters in the existing AWSServiceRouting scope without changing the state machine or invariants.",
       "models": []
@@ -196,7 +196,7 @@
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "4805bb4f75261f444d3b3fb45d806c04475b6cc3c30032c78ff25046f8873e2a",
+      "sha256": "c1f217cfb343d3a3945fff0202ebe824c08af9d69b4312faa945c81bdbd1d328",
       "disposition": "modeled",
       "reason": "Bind worker, source and service callbacks to the configured owners.",
       "models": [
@@ -408,7 +408,7 @@
     },
     {
       "path": "internal/server/server.go",
-      "sha256": "6458b6b1df7563ee9fa6fda477f7b7fbb1e7342b2bf0cb1adda80bf09e19db3d",
+      "sha256": "800c8edd3ba4f366fa830a49731b885850a413140cf78b18e5c194ae1a555404",
       "disposition": "modeled",
       "reason": "Wire project, access and log handlers to the routes chosen at startup.",
       "models": [
@@ -424,7 +424,7 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "67f7a64e8e464406233af3c70e17ea733e9c7494dee2810da39dd133799e90c9",
+      "sha256": "c701ea6dadf09be5490cc5fe0192290d3d8464691d936d84560b19489efed5bc",
       "disposition": "formal-infrastructure",
       "reason": "Pin each added routing source in the exact scope required for AWSServiceRouting. Retain all previous paths.",
       "models": []

@@ -255,6 +255,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	catalogConfig.ValidatePCS = aws.ValidatePCSReferences
 	catalogConfig.DeliverCURReport = aws.DeliverCURReport
 	catalogConfig.B2BI = aws.LocalB2BIObjects()
+	catalogConfig.MediaTailorOrigin = core.ReadObjectSnapshot
 	catalogConfig.EMR = aws.LocalEMR()
 	catalogConfig.DataPipelineRole = aws.DataPipelineRole
 	catalogConfig.DataPipelineCopy = aws.DataPipelineCopy
