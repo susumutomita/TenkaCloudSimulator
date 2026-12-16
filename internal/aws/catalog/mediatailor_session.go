@@ -328,6 +328,16 @@ func (q *request) mtReadOrigin(tx *sql.Tx, decide func(action, resource string) 
 	return text, nil
 }
 
+// mtRequireConfigGeneration confirms the detached lookup still identifies
+// the config inside the transaction that uses its playback state.
+func (q *request) mtRequireConfigGeneration(tx *sql.Tx, captured row) error {
+	current, err := find(tx, mtModel, q.region, "playbackConfiguration", "", captured.Name)
+	if errors.Is(err, sql.ErrNoRows) || err == nil && (current.Name != captured.Name || current.Seq != captured.Seq) {
+		return mtFail(http.StatusNotFound, "NotFoundException", "Playback configuration %s does not exist.", captured.Name)
+	}
+	return err
+}
+
 // mtSource is the content origin of a configuration.
 func mtSource(config row) (string, error) {
 	source, _ := config.Document["VideoContentSourceUrl"].(string)
@@ -336,6 +346,11 @@ func mtSource(config row) (string, error) {
 	}
 	if strings.ContainsAny(source, "[]") {
 		return "", mtFail(http.StatusBadRequest, "BadRequestException", "Dynamic variables in VideoContentSourceUrl are not supported by the simulator.")
+	}
+	// A valid origin may contain just the host. Treat it as a root directory,
+	// keeping the exact escaped form of any non-empty path.
+	if parsed, err := url.Parse(source); err == nil && parsed.Host != "" && parsed.EscapedPath() == "" && !parsed.ForceQuery && parsed.RawQuery == "" && parsed.Fragment == "" {
+		source += "/"
 	}
 	return source, nil
 }
@@ -440,6 +455,9 @@ func (q *request) mtMaster(w http.ResponseWriter, r *http.Request, config row, e
 	}
 	var body, redirect string
 	err = q.commit(func(tx *sql.Tx) error {
+		if err := q.mtRequireConfigGeneration(tx, config); err != nil {
+			return err
+		}
 		text, err := q.mtReadOrigin(tx, decide, originURL)
 		if err != nil {
 			return err
@@ -598,6 +616,9 @@ func (q *request) mtVariant(w http.ResponseWriter, r *http.Request, config row, 
 	}
 	var body string
 	err = q.commit(func(tx *sql.Tx) error {
+		if err := q.mtRequireConfigGeneration(tx, config); err != nil {
+			return err
+		}
 		session, err := q.mtLoadSession(tx, config, match[1])
 		if err != nil {
 			return err
@@ -735,6 +756,9 @@ func (q *request) mtInitialize(w http.ResponseWriter, r *http.Request, config ro
 	}
 	var session mtSession
 	err = q.commit(func(tx *sql.Tx) error {
+		if err := q.mtRequireConfigGeneration(tx, config); err != nil {
+			return err
+		}
 		session, err = q.mtNewSession(tx, config, asset, mode, []string{})
 		return err
 	})
@@ -761,12 +785,20 @@ func (q *request) mtTracking(w http.ResponseWriter, r *http.Request, config row,
 	if err := mtQuery(r); err != nil {
 		return err
 	}
-	session, err := q.mtLoadSession(q.e.store.db, config, match[1])
-	if err != nil {
+	if err := q.commit(func(tx *sql.Tx) error {
+		if err := q.mtRequireConfigGeneration(tx, config); err != nil {
+			return err
+		}
+		session, err := q.mtLoadSession(tx, config, match[1])
+		if err != nil {
+			return err
+		}
+		if session.Mode != "client" {
+			return mtFail(http.StatusNotFound, "NotFoundException", "Session %s uses server-side reporting and has no tracking URL.", session.ID)
+		}
+		return nil
+	}); err != nil {
 		return err
-	}
-	if session.Mode != "client" {
-		return mtFail(http.StatusNotFound, "NotFoundException", "Session %s uses server-side reporting and has no tracking URL.", session.ID)
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)

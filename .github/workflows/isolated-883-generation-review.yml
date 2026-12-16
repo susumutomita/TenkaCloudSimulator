@@ -1,0 +1,26 @@
+name: MediaTailor review regression check
+on:
+  push:
+    branches: ['verify/883-media-generation-review']
+permissions:
+  contents: read
+jobs:
+  reviewed-candidate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version: '1.26.12'
+          cache: false
+      - name: Check exact ancestry and run focused regressions
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = '4ef9ac1b0ad1183644470d61fd13cdcd7eda1c82'
+          test -z "$(gofmt -l internal/aws/catalog/mediatailor_session.go internal/aws/catalog/mediatailor_test.go)"
+          go test -count=1 -run 'TestMediaTailor(HostOnlyOriginReadsEscapedKey|ConfigGenerationIsRecheckedAfterPolicySnapshot|ConcurrentSessionStarts|EscapedAssetNamesReadTheExactS3Key|ParticipantPlaybackUsesTheStoredPolicy)$' ./internal/aws/catalog
