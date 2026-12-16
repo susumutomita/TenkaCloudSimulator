@@ -3,10 +3,14 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/pem"
 	"flag"
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -179,5 +183,41 @@ func TestCodeBuildWorkerCLIContract(t *testing.T) {
 	}
 	if len(want) != 0 {
 		t.Errorf("missing options: %v", want)
+	}
+}
+
+func TestCodeBuildProjectRoutingWithoutWorker(t *testing.T) {
+	backend := httptest.NewTLSServer(http.NotFoundHandler())
+	defer backend.Close()
+	root := t.TempDir()
+	_, port, err := net.SplitHostPort(backend.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(root, port)
+	if err := os.Mkdir(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	ca := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: backend.Certificate().Raw})
+	if err := os.WriteFile(filepath.Join(dir, "ca.pem"), ca, 0600); err != nil {
+		t.Fatal(err)
+	}
+	profile := "[default]\naws_access_key_id = TESTONLY\naws_secret_access_key = synthetic\n"
+	if err := os.WriteFile(filepath.Join(dir, "emulator_credentials"), []byte(profile), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	// Start the regular binary's listener and stop as soon as it is ready.
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	var output bytes.Buffer
+	args := []string{"--listen=127.0.0.1:0", "--state=:memory:", "--token-file", filepath.Join(root, "operator"),
+		"--aws-sdk-dir", filepath.Join(root, "sdk"), "--aws-emulator-dir", dir,
+		"--aws-route=*=aws-emulator", "--aws-route=codebuild=tenka", "--aws-route=codebuild.projects=aws-emulator"}
+	if err := run(ctx, args, &output); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(output.String(), "AWS simulation endpoint https://127.0.0.1:") {
+		t.Fatal("missing SDK endpoint")
 	}
 }

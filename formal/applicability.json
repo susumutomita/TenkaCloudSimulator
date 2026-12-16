@@ -4,21 +4,21 @@
   "changes": [
     {
       "path": "AGENTS.md",
-      "sha256": "09fd2457a353ec21a43f5a7b3b3d80953f63a72bcdf78556ca7955ac5d46463f",
+      "sha256": "5984dbdc419438a99ee9a4e1ec44a364b4d719eb6c1f2f0fe09edaf9aba68dc1",
       "disposition": "documentation",
       "reason": "Keep application workflows out of the simulator and require an independent worker scenario.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "286d4353b6a5b5184f990c910404258c721579a896778e5107c6708e2667aa61",
+      "sha256": "3d1b3bc609339a3873d9d4ace5d777c20ea8a43b5229b8ad1f065cbf960df40c",
       "disposition": "documentation",
       "reason": "Describe opt-in workers and supported service routes.",
       "models": []
     },
     {
       "path": "cmd/simulator/main.go",
-      "sha256": "bcadacc56c46e4990a7ef78f0505e33c914520d301303b50f91a440f901d74f2",
+      "sha256": "8941d43450a3d8da3b3ef4d816b2c97501d4d3936100fc9ffa94f2e8af0ab558",
       "disposition": "modeled",
       "reason": "Limit worker grants and select compatible configured service owners.",
       "models": [
@@ -34,9 +34,9 @@
     },
     {
       "path": "cmd/simulator/main_test.go",
-      "sha256": "448095e9bf8749c6b0be75eee98074a01fd1be6ee07f6c04dafc7ae10e3cb9e5",
+      "sha256": "bd4f792e96cd53b54e2ec8e1b2f3bc59db6a084f5898d84e11569d67f41f8e3d",
       "disposition": "modeled",
-      "reason": "Check independent grants, isolated worker setup and the CLI boundary.",
+      "reason": "Check standalone project routing, isolated worker flags and the CLI boundary.",
       "models": [
         {
           "id": "AWSServiceRouting",
@@ -50,21 +50,21 @@
     },
     {
       "path": "docs/aws-codebuild.md",
-      "sha256": "2c8be983a5cac8ebd87a1e9ef9150be9bcf39260c73803ffe0535afa5aab2ab5",
+      "sha256": "9d6c608b07adedfe4d1a1e58b0c0faa0e25527258ac35db9f18a86580a7993b6",
       "disposition": "documentation",
       "reason": "Document project lookup, role checks, supported worker calls and limits.",
       "models": []
     },
     {
       "path": "docs/aws-service-routing.md",
-      "sha256": "cb44bbb49e3ace10cb7221707231f7d2c68c90b208e62454ea1b9e309ef5057b",
+      "sha256": "fcc4d059e4b69eb1af0efb0bdad6e6601297984d1a0ff604efac647d797cf569",
       "disposition": "documentation",
       "reason": "Describe single-backend routing and the split between project and job ownership.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "282f66b4f7accc9d79085970847cf8bb2bfe381fd878de6b1bd5f7c611625c9a",
+      "sha256": "79d6df06ced3693ba2ce34c142c55c611b3dcd9bc8f4030fa4fdb42006fbcbcc",
       "disposition": "documentation",
       "reason": "Record worker boundaries and local service ownership.",
       "models": []
@@ -242,7 +242,7 @@
     },
     {
       "path": "internal/aws/codebuild_delegated.go",
-      "sha256": "ab97ae97e3f6aa1f9783518578db982a94eaf27db5f4db09b6052e97d3cf8172",
+      "sha256": "3c301b6eeb70d1aad66701fe9cf924bdb1bc96466b8bf050c093ab74fa8aa071",
       "disposition": "modeled",
       "reason": "Select the delegated project backend and use operator-authorized requests.",
       "models": [
@@ -274,14 +274,14 @@
     },
     {
       "path": "internal/aws/codebuild_delegated_test.go",
-      "sha256": "a7590ebfa75070510caac951c55b9773504d4af2f00ceee3dbed85cfd69e06e3",
+      "sha256": "7b79363376adfad8865388d2405667ce567f607fbbfc5c201c2b1809ca54de77",
       "disposition": "test-support",
       "reason": "Exercise delegated project and IAM lookups with local responses.",
       "models": []
     },
     {
       "path": "internal/aws/codebuild_logs.go",
-      "sha256": "f3d8a566af3184a49fb89028413142d0f894ae064b141be98e1b17c2580de1c4",
+      "sha256": "b56c119e04eae7db2d02e67dad0936936c91807f929d1e1a555ef1632ef0f767",
       "disposition": "modeled",
       "reason": "Resolve the configured backend for worker lifecycle logs.",
       "models": [
@@ -303,7 +303,7 @@
     },
     {
       "path": "internal/aws/codebuild_source.go",
-      "sha256": "7cf2ea2ec9d654169c18295cf53dbd8de4aae5a9af17f91819498e385221dc3a",
+      "sha256": "2e0342d035e0126a9901625c446e91f88cbe280ee0b73f689fd0fd2e8f0b5ba3",
       "disposition": "modeled",
       "reason": "Require source access under the selected role provider before fetching a build archive.",
       "models": [
@@ -399,7 +399,7 @@
     },
     {
       "path": "internal/aws/worker_sdk.go",
-      "sha256": "c631ab1aaff0c982a9be49e6841d9e107c5830782385a4fc3e198e16ae655ef0",
+      "sha256": "a8784cd2898312b85fca2651b9d58fbd2c120bf9d171c5dd20cc280c2c76a5f2",
       "disposition": "modeled",
       "reason": "Bind registered operations to declared grants and their selected owners after worker admission.",
       "models": [
@@ -415,9 +415,9 @@
     },
     {
       "path": "internal/aws/worker_sdk_test.go",
-      "sha256": "ae415a74669c2c63316caab5b3ded88439b60c5d0fee3426094298d9012df8f5",
+      "sha256": "9f4d79851ae02500625cee08221d928b76fd3d712c5b953175ea5af89ad54a00",
       "disposition": "test-support",
-      "reason": "Exercise independent grants, service selection, metadata bounds and catalog boundaries.",
+      "reason": "Check independent project and log ownership, operator scope, SDK grants, metadata and catalog boundaries.",
       "models": []
     },
     {
@@ -461,9 +461,9 @@
     },
     {
       "path": "test/e2e/codebuild_service_routes.py",
-      "sha256": "067461082ed0a90d408277dc98fea78be49b797e0684a74a06cc5f376c2d6331",
+      "sha256": "b5e6c2bd22414e4b14c140d99fd1516926a5c669e9f7b924fa962eda901f6bb9",
       "disposition": "modeled",
-      "reason": "Exercise owner selection, a single-action CSV export, role checks and independent worker runs.",
+      "reason": "Exercise project and log routes independently, standalone builds, runtime rejection, scoped grants and role checks.",
       "models": [
         {
           "id": "AWSServiceRouting",

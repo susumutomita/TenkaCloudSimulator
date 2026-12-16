@@ -236,7 +236,7 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	if *childFD != 0 && (*childFD < 3 || *childFD > 1023 || *childFD == *workerFD) {
 		return errors.New("child builds require a distinct inherited worker socket")
 	}
-	if *workerFD == 0 && (routes.BuildProjectReader() != nil || len(historyEnv) != 0 || len(actions) != 0 || *childFD != 0) {
+	if *workerFD == 0 && (len(historyEnv) != 0 || len(actions) != 0 || *childFD != 0) {
 		return errors.New("CodeBuild worker options require an isolated worker")
 	}
 	if err := routes.CheckBuildActions(actions, *childFD != 0); err != nil {

@@ -26,9 +26,10 @@ offline Node.js 24 test, start the same command through the [optional worker
 launcher](aws-codebuild.md#optional-nodejs-24-worker). Only the operator selects
 the worker. The client keeps the same endpoint and project API.
 
-For a stack provisioned in AWS Emulator, use the worker launcher with
+For a stack provisioned in AWS Emulator, start the standalone binary with
 `--aws-route '*=aws-emulator' --aws-route codebuild=tenka --aws-route codebuild.projects=aws-emulator`.
-Only the explicit `codebuild.projects` group changes project ownership. The
+The same routes work with the optional Node.js worker. Only the explicit
+`codebuild.projects` group changes project ownership. The
 wildcard never selects an operation group. Keep IAM with the project owner.
 Source ZIPs follow the S3 route. Build status events follow the Logs route.
 The project group delegates CreateProject,

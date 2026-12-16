@@ -90,7 +90,7 @@ def check_cleanup_failure():
             assert worker["execute"](["docker"], {}, b"next") == 0
 
 
-def check_stack(aws, cleanup, bucket, key):
+def check_stack(aws, cleanup, bucket, key, node_worker):
     # CloudFormation provisions the role and project in its own backend.
     name = "stack-" + secrets.token_hex(8)
     trust = {"Version": "2012-10-17", "Statement": [{
@@ -128,25 +128,35 @@ def check_stack(aws, cleanup, bucket, key):
     assert aws("codebuild", "batch-get-projects", names=[name])["projects"][0]["name"] == name
     assert name in aws("codebuild", "list-projects")["projects"]
     assert not aws("codebuild", "list-builds-for-project", project_name=name).get("ids")
-    spec = NODE_SPEC.replace("node bundle.js", "node --check bundle.js")
-    def run_build():
-        start = aws("codebuild", "start-build", project_name=name, buildspec_override=spec)["build"]
+
+    def run_build(**overrides):
+        start = aws("codebuild", "start-build", project_name=name, **overrides)["build"]
         result = aws("codebuild", "batch-get-builds", ids=[start["id"]])["builds"][0]
         assert result["id"] in aws("codebuild", "list-builds-for-project", project_name=name)["ids"]
         return result["buildStatus"], {p["phaseType"]: p.get("phaseStatus") for p in result["phases"]}
-    status, phases = run_build()
+
+    options = {}
+    if node_worker:
+        options["buildspec_override"] = NODE_SPEC.replace("node bundle.js", "node --check bundle.js")
+    status, phases = run_build(**options)
     assert status == phases["BUILD"] == "SUCCEEDED", phases
+    if not node_worker:
+        status, phases = run_build(buildspec_override=NODE_SPEC)
+        assert phases["DOWNLOAD_SOURCE"] == "SUCCEEDED", phases
+        assert status == phases["INSTALL"] == "FAILED" and "BUILD" not in phases, phases
+        print("Standalone build and missing runtime rejection: passed")
     policy["Statement"][0]["Effect"] = "Deny"
     aws("iam", "put-role-policy", role_name=name, policy_name="deny", policy_document=policy)
     try:
-        status, phases = run_build()
+        status, phases = run_build(**options)
         assert status == phases["DOWNLOAD_SOURCE"] == "FAILED" and "BUILD" not in phases, phases
     finally:
         aws("iam", "delete-role-policy", role_name=name, policy_name="deny")
-    print("CloudFormation project, managed permission, worker execution, history and explicit denial: passed")
+    print("CloudFormation project, managed permission, execution, history and explicit denial: passed")
 
 
-def run(emulator_dir: Path, node_worker: bool, read_bundle=None, delegated=False, node_image=None, report_only=False):
+def run(emulator_dir: Path, node_worker: bool, read_bundle=None, delegated=False, node_image=None,
+        report_only=False, *, logs_owner):
     with tempfile.TemporaryDirectory() as tmp, contextlib.ExitStack() as cleanup:
         token = secrets.token_hex(32)
         token_path = Path(tmp, "local-operator")
@@ -180,7 +190,8 @@ def run(emulator_dir: Path, node_worker: bool, read_bundle=None, delegated=False
                if "ssm:GetParameter" in actions else []),
              "--aws-route", "s3=aws-emulator" if report_only else "*=aws-emulator", "--aws-route", "codebuild=tenka",
              *(["--aws-route", "codebuild.projects=aws-emulator"] if delegated else []),
-             "--aws-route", "iam=aws-emulator" if delegated else "iam=tenka", "--aws-route", "logs=aws-emulator" if delegated else "logs=tenka"],
+             "--aws-route", "iam=aws-emulator" if delegated else "iam=tenka",
+             "--aws-route", f"logs={logs_owner}"],
             env=server_env, text=True, stdout=subprocess.PIPE,
         )
         cleanup.enter_context(simulator)
@@ -233,7 +244,7 @@ def run(emulator_dir: Path, node_worker: bool, read_bundle=None, delegated=False
         cleanup.callback(aws, "s3api", "delete-object", bucket=bucket, key=key)
 
         if delegated:
-            check_stack(aws, cleanup, bucket, key)
+            check_stack(aws, cleanup, bucket, key, node_worker)
 
         trust = {"Version": "2012-10-17", "Statement": [{
             "Effect": "Allow", "Action": "sts:AssumeRole",
@@ -349,7 +360,7 @@ def run(emulator_dir: Path, node_worker: bool, read_bundle=None, delegated=False
                 assert logs["groupName"] == prefix and logs["streamName"] == logged["id"].split(":")[1]
                 events = aws("logs", "get-log-events", log_group_name=prefix, log_stream_name=logs["streamName"])
                 assert [e["message"] for e in events["events"]] == ["Build IN_PROGRESS", f"Build {expected}"]
-            print("Default lifecycle logs, denied IAM, exit status and replay: passed")
+            print(f"Lifecycle logs ({logs_owner}), denied IAM, exit status and replay: passed")
             for install_code in (0, 9):
                 spec = INSTALL_SPEC
                 if install_code:
@@ -474,13 +485,13 @@ if __name__ == "__main__":
     parser.add_argument("--read-bundle", type=Path)
     parser.add_argument("--delegated-projects", action="store_true")
     parser.add_argument("--report-only", action="store_true", help="Run a single independent, write-only CSV export")
+    parser.add_argument("--logs-owner", choices=("tenka", "aws-emulator"), default="tenka")
     args = parser.parse_args()
     if args.report_only and (not args.read_bundle or args.delegated_projects):
         parser.error("--report-only requires --read-bundle and native projects")
-    if args.delegated_projects and not args.node_worker:
-        parser.error("--delegated-projects requires --node-worker")
     if args.read_bundle and not args.node_worker:
         parser.error("--read-bundle requires --node-worker")
     if args.node_image and not (args.delegated_projects and args.read_bundle):
         parser.error("--node-image requires --delegated-projects and --read-bundle")
-    run(args.emulator_dir, args.node_worker, args.read_bundle, args.delegated_projects, args.node_image, args.report_only)
+    run(args.emulator_dir, args.node_worker, args.read_bundle, args.delegated_projects, args.node_image,
+        args.report_only, logs_owner=args.logs_owner)

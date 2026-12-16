@@ -26,7 +26,7 @@ architecture:
   guest: deny host FS/env/process/network; maintain pinned runtime rights/provenance and negative containment tests; only trusted providers supply bounded capabilities and read-only modules; guests never select authority
   inference: only opt-in numeric-loopback Ollama or explicitly selected absolute-path Apple helper; no backend/cloud/synthetic fallback or prompt/response storage or logging
   bedrock: AWS owns wire shapes, bedrock:InvokeModel evaluation, and operator model mapping
-  worker_boundary: Keep application names, artifact keys, commands, and release sequences in caller input or test fixtures. Define SDK operations and their owners in the AWS provider. The build catalog owns lifecycle and role snapshots, the worker transports requests, and the CLI accepts explicit grants. Test one unrelated workload with the minimum grants and one denied operation before claiming compatibility.
+  worker_boundary: Keep application names, artifact keys, commands, and release sequences in caller input or test fixtures. Define SDK operations and their owners in the AWS provider. Verify project routing with the standalone binary and test Logs routing independently of project ownership. The build catalog owns lifecycle and role snapshots, the worker transports requests, and the CLI accepts explicit grants. Test one unrelated workload with the minimum grants and one denied operation before claiming compatibility.
   boundary: TenkaCloudChallenge owns questions/scenarios/scoring/required capabilities; TenkaCloud owns platform integration; no problem-specific simulator logic
 done:
   define_before_edit: official spec + issue -> operations, inputs, observable state, errors, cleanup, applicable entry points; evidence in existing issue, PR, or tests

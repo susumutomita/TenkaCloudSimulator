@@ -59,7 +59,7 @@ func TestCodeBuildProjectRoutes(t *testing.T) {
 func TestCodeBuildProjectOwnerRequiresOperator(t *testing.T) {
 	r := &ServiceRoutes{external: map[string]bool{buildProjectGroup: true, "iam": true, "codebuild": false}}
 	ctx := context.Background()
-	if _, err := r.BuildProjectReader()(ctx, "us-east-1", "sample-project"); err == nil {
+	if _, err := r.buildProjectReader()(ctx, "us-east-1", "sample-project"); err == nil {
 		t.Fatal("unsigned project read")
 	}
 	for _, key := range []string{"TCSIMOPERATOR", "participant"} {

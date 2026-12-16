@@ -15,10 +15,13 @@ import (
 
 // CodeBuildLogs never writes to a different backend from the one serving Logs.
 func (routes *ServiceRoutes) CodeBuildLogs(store *CloudWatchLogsStore) catalog.BuildLogWriter {
-	if routes.CodeBuildSource() == nil || !routes.enabled("logs") || store == nil || (routes.external["logs"] && !routes.external[buildProjectGroup]) {
+	if routes.CodeBuildSource() == nil || !routes.enabled("logs") || store == nil || (routes.external["logs"] && routes.emulator == nil) {
 		return nil
 	}
 	return func(ctx context.Context, tx *sql.Tx, event catalog.BuildLogEvent) (func(context.Context), error) {
+		if routes.external["logs"] && !signedBuildOperator(ctx, event.Region) {
+			return nil, nil
+		}
 		return store.writeBuildLog(ctx, tx, event, routes)
 	}
 }

@@ -22,12 +22,12 @@ IAM actions follow the [service authorization reference](https://servicereferenc
 ## Projects owned by AWS Emulator
 
 A stack created by AWS Emulator CloudFormation creates its CodeBuild project
-inside that emulator. To use that project directly, start the optional Node
-worker with the following routes. Keep the same HTTPS SDK endpoint for stack
+inside that emulator. To run the built-in commands on that project, start the
+standalone binary with these routes. Keep the same HTTPS SDK endpoint for stack
 creation, project lookup, source upload, build execution and history.
 
 ```sh
-python3 -B tools/codebuild-node/launch.py dist/tenkacloud-simulator \
+dist/tenkacloud-simulator \
   --listen 127.0.0.1:0 --state :memory: --token-file "$state/operator" \
   --aws-sdk-dir "$state/sdk" --aws-emulator-dir "$EMULATOR_DIR" \
   --aws-route '*=aws-emulator' --aws-route codebuild=tenka --aws-route codebuild.projects=aws-emulator
@@ -49,9 +49,10 @@ S3 route independently. Tenka checks service trust, inline
 policies and the default versions of attached customer policies on the
 local role. A conditional allow grants nothing. A conditional deny, incomplete
 policy list, permissions boundary or unsupported policy fails closed. Project
-and role lookups never use a local copy. The same input and worker limits
-apply. To exercise the path including a CloudFormation stack, add
-`--delegated-projects` to the `--node-worker` integration test below.
+and role lookups never use a local copy. For the built-in commands, explicitly
+disable CloudWatch Logs on the project. A buildspec that requires Node.js
+needs the [optional worker launcher](#optional-nodejs-24-worker) with the
+same routes. Without that worker the build fails at `INSTALL`.
 
 ## Optional S3 input
 
@@ -93,6 +94,8 @@ The test starts a new simulator, uses a temporary operator token and assigns
 a single endpoint to every CLI command. It uploads a synthetic 10 MiB ZIP,
 checks success, a failing command and revoked read permission, then removes
 the object and bucket and stops its simulator. The supplied emulator stays up.
+Repeat with `--delegated-projects` on a fresh emulator to create the project
+and role through CloudFormation and check runtime rejection without a worker.
 
 ### Optional Node.js 24 worker
 
@@ -169,8 +172,9 @@ build and are visible to callers allowed to read its history. Removing the
 option affects future jobs only.
 
 Omit `logsConfig` on an S3 Node worker project to enable build status events
-with `--aws-route logs=tenka`. The `codebuild.projects=aws-emulator` route also supports
-`logs=aws-emulator`. When Logs is delegated, delivery runs after commit and
+with `--aws-route logs=tenka` or `--aws-route logs=aws-emulator`. Either
+route works with either project store. Delegated delivery requires a signed
+local operator request in the build Region. It runs after commit and
 uses [PutLogEvents](https://docs.aws.amazon.com/AmazonCloudWatchLogs/latest/APIReference/API_PutLogEvents.html)
 on the selected backend. Grant the service role
 [`logs:CreateLogGroup` for the group and `logs:CreateLogStream` and `logs:PutLogEvents` for its streams](https://docs.aws.amazon.com/codebuild/latest/userguide/setting-up-service-role.html).
@@ -310,10 +314,11 @@ the job. It does not provision a table, parameter or second worker.
 The default test creates a temporary table and native encrypted test parameter,
 checks permitted reads, absent items, out-of-scope resources, write denial
 and policy revocation, then tears down the test state. Repeat the test with
-`--delegated-projects` on a fresh emulator to check CloudFormation project
-discovery, delegated Logs, conditional writes and revocation, a 10 MiB ZIP
+`--delegated-projects --logs-owner aws-emulator` on a fresh emulator to check
+CloudFormation project discovery, delegated Logs, conditional writes and revocation, a 10 MiB ZIP
 transferred between two projects with different roles and a result read back
-through both the SDK and the CLI.
+through both the SDK and the CLI. To test each route independently, repeat
+with just `--delegated-projects` or just `--logs-owner aws-emulator`.
 
 With Git, curl, zip, unzip and AWS CLI v2 available in a trusted image, run
 the following on a fresh emulator. The parent clones a repository inside its

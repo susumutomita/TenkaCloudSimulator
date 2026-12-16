@@ -30,12 +30,18 @@ var buildProjectRoutes = routeGroup{
 
 var errProjectOwner = errors.New("local CodeBuild project owner unavailable")
 
+// Delegation requires the verified local CodeBuild operator in the same
+// Region, regardless of where the project and its role are stored.
+func signedBuildOperator(ctx context.Context, region string) bool {
+	sig, ok := ctx.Value(routedSignatureKey{}).(sdkSignature)
+	return ok && sig.key == "TCSIMOPERATOR" && sig.service == "codebuild" && sig.region == region
+}
+
 // Only signed, local operator requests can ask the selected owner for project
 // configuration or IAM documents. No request headers or credentials flow from
 // a build or its caller to the other process.
 func (routes *ServiceRoutes) buildLookup(ctx context.Context, region, target string, query url.Values, body []byte) ([]byte, error) {
-	sig, ok := ctx.Value(routedSignatureKey{}).(sdkSignature)
-	if !ok || sig.service != "codebuild" || sig.key != "TCSIMOPERATOR" || sig.region != region ||
+	if !signedBuildOperator(ctx, region) ||
 		routes == nil || !routes.external[buildProjectGroup] || routes.emulator == nil {
 		return nil, errProjectOwner
 	}
@@ -62,7 +68,7 @@ func (routes *ServiceRoutes) buildLookup(ctx context.Context, region, target str
 	return out, nil
 }
 
-func (routes *ServiceRoutes) BuildProjectReader() catalog.BuildProjectReader {
+func (routes *ServiceRoutes) buildProjectReader() catalog.BuildProjectReader {
 	if routes == nil || !routes.external[buildProjectGroup] {
 		return nil
 	}

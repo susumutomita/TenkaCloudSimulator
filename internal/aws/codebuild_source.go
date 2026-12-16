@@ -75,8 +75,7 @@ func (routes *ServiceRoutes) buildSource(ctx context.Context, tx *sql.Tx, region
 		}
 		return data, err == nil, err
 	}
-	auth, ok := ctx.Value(routedSignatureKey{}).(sdkSignature)
-	if !ok || auth.key != "TCSIMOPERATOR" || auth.service != "codebuild" || auth.region != region {
+	if !signedBuildOperator(ctx, region) {
 		return nil, false, nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)

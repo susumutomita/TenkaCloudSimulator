@@ -112,8 +112,42 @@ func TestBuildProjectRouteIsIndependentOfSource(t *testing.T) {
 		t.Fatal(err)
 	}
 	native, err := NewServiceRoutes([]string{"*=tenka"}, "")
-	if err != nil || native.BuildProjectReader() != nil || native.CodeBuildSource() == nil {
+	if err != nil || native.buildProjectReader() != nil || native.CodeBuildSource() == nil {
 		t.Fatal("wildcard changed project ownership")
+	}
+}
+
+func TestBuildLogOwnerIndependentOfProjectOwner(t *testing.T) {
+	for _, delegated := range []bool{false, true} {
+		routes := &ServiceRoutes{external: map[string]bool{
+			"codebuild": false, buildProjectGroup: delegated, "iam": delegated,
+		}, emulator: &localEmulator{}}
+		store := &CloudWatchLogsStore{}
+		if routes.CodeBuildLogs(store) != nil {
+			t.Fatal("enabled Logs without a route")
+		}
+		for _, external := range []bool{false, true} {
+			routes.external["logs"] = external
+			writer := routes.CodeBuildLogs(store)
+			if writer == nil {
+				t.Fatalf("unavailable writer for delegated projects=%t, delegated logs=%t", delegated, external)
+			}
+			if !external {
+				continue
+			}
+			for _, sig := range []sdkSignature{
+				{},
+				{key: "participant", service: "codebuild", region: "us-east-1"},
+				{key: "TCSIMOPERATOR", service: "logs", region: "us-east-1"},
+				{key: "TCSIMOPERATOR", service: "codebuild", region: "us-west-2"},
+			} {
+				ctx := context.WithValue(t.Context(), routedSignatureKey{}, sig)
+				emit, err := writer(ctx, nil, catalog.BuildLogEvent{Region: "us-east-1", Role: "example"})
+				if emit != nil || err != nil {
+					t.Fatal("delegated writer must reject mismatched authority before any role lookup")
+				}
+			}
+		}
 	}
 }
 

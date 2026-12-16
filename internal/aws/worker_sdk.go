@@ -98,7 +98,7 @@ func (routes *ServiceRoutes) CheckBuildActions(actions BuildActions, child bool)
 // catalog has no knowledge of the SDK wire format or the enabled actions.
 func (routes *ServiceRoutes) ConfigureBuilds(cfg *catalog.Config, worker *BuildWorker, logs *CloudWatchLogsStore) {
 	cfg.CodeBuildSource = routes.CodeBuildSource()
-	cfg.BuildProject = routes.BuildProjectReader()
+	cfg.BuildProject = routes.buildProjectReader()
 	cfg.CodeBuildLogs = routes.CodeBuildLogs(logs)
 	if worker != nil {
 		cfg.BuildRunner = worker.Runner()
@@ -130,9 +130,8 @@ func (sdk workerSDK) bind(ctx context.Context, grants BuildActions, session cata
 	}
 	return func(frame workerFrame) (int, []byte) {
 		op := workerOperations[frame.target]
-		sig, signed := ctx.Value(routedSignatureKey{}).(sdkSignature)
 		owner, _, _ := strings.Cut(op.action, ":")
-		if op.dispatch == nil || owner != frame.service || !grants[op.action] || !signed || sig.key != "TCSIMOPERATOR" || sig.service != "codebuild" || sig.region != frame.region {
+		if op.dispatch == nil || owner != frame.service || !grants[op.action] || !signedBuildOperator(ctx, frame.region) {
 			return denyWorkerCall()
 		}
 		request := workerRequest{target: frame.target, action: op.action, data: frame.payload}
@@ -140,7 +139,7 @@ func (sdk workerSDK) bind(ctx context.Context, grants BuildActions, session cata
 		// a database transaction across the operation, including child builds.
 		check, cancel := context.WithTimeout(ctx, 1500*time.Millisecond)
 		err := session(check, func(tx *sql.Tx, who catalog.BuildIdentity) error {
-			if who.Region != sig.region {
+			if who.Region != frame.region {
 				return errors.New("invalid build region")
 			}
 			policy, err := sdk.routes.codeBuildRolePolicy(check, tx, who.Region, who.Role)
