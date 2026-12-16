@@ -1,6 +1,6 @@
 # AWS CodeBuild
 
-The simulator stores projects and report groups. It interprets a bounded buildspec and evaluates the build against its own clock. The default mode supports `NO_SOURCE`. With service routing enabled, a project can also read a ZIP from the selected S3 backend. Only the optional offline Node.js worker runs shell commands in a container. Neither mode uploads artifacts or logs.
+The simulator stores projects and report groups. It interprets a bounded buildspec and evaluates the build against its own clock. The default mode supports `NO_SOURCE`. With service routing enabled, a project can also read a ZIP from the selected S3 backend. Only the optional offline Node.js worker runs shell commands in a container. The worker can send build status to native CloudWatch Logs. Neither mode uploads artifacts.
 
 ## Operations
 
@@ -31,7 +31,7 @@ The router never retries a denied or missing object against a different store.
 Set `source.type` to `S3` and `source.location` to `bucket/key.zip`. Use the
 latest object and the same environment, logs and artifact limits as the default
 build. There is no version selection, source override or secondary source.
-The reader checks a ZIP of up to 16 MiB with up to 8192 members and 64 MiB of
+An explicit `insecureSsl: false` keeps certificate verification enabled. The reader checks a ZIP of up to 16 MiB with up to 8192 members and 64 MiB of
 expanded data. Each backend's own storage limit still applies. Only regular
 files and directories with unambiguous relative paths are admitted.
 A build reads `buildspec.yml` or an explicit YAML path in the ZIP. Inline
@@ -77,11 +77,11 @@ python3 -B test/e2e/codebuild_service_routes.py "$EMULATOR_DIR" --node-worker
 python3 -B tools/codebuild-node/launch.py dist/tenkacloud-simulator \
   --listen 127.0.0.1:4566 --state :memory: --token-file ./simulator-token \
   --aws-emulator-dir "$EMULATOR_DIR" --aws-route '*=aws-emulator' \
-  --aws-route iam=tenka --aws-route codebuild=tenka
+  --aws-route iam=tenka --aws-route codebuild=tenka --aws-route logs=tenka
 ```
 
 Use an unprivileged `LINUX_CONTAINER` project with `aws/codebuild/standard:7.0`,
-disabled logs and `NO_ARTIFACTS`. That name selects the local Node profile.
+disabled logs or the local default log stream, and `NO_ARTIFACTS`. That name selects the local Node profile.
 Only Node and a POSIX shell from the pinned image are guaranteed. A supported
 [version 0.2 buildspec](https://docs.aws.amazon.com/codebuild/latest/userguide/build-spec-ref.html)
 has precisely these phases and fields.
@@ -102,10 +102,25 @@ phases:
 The commands share one `/bin/sh -e` in the disposable guest. Up to 100 commands
 and 16 KiB of YAML are accepted. `PLAINTEXT` entries of `environmentVariablesOverride`
 take precedence over project variables. Use only test values. Supply up to
-128 variables per list and 64 KiB combined. `CODEBUILD_*`, `AWS_*`, `LD_*` and
-shell/runtime controls are reserved. The worker supplies build ID, ARN, number,
-source directory and region. No AWS credentials or SDK access are provided
+128 variables per list and 64 KiB combined. As in the [CodeBuild environment](https://docs.aws.amazon.com/codebuild/latest/userguide/build-env-ref-env-vars.html),
+the worker supplies both region variables. A project or override can repeat
+`AWS_REGION` or `AWS_DEFAULT_REGION` if the value matches the build region.
+`AWS_ACCOUNT_ID` accepts twelve decimal digits as [build input](https://docs.aws.amazon.com/codebuild/latest/userguide/change-project.html).
+It cannot change the IAM role. Other `AWS_*` names, `CODEBUILD_*`, `LD_*` and
+shell/runtime controls stay reserved. No credentials or SDK access are provided
 inside the job.
+
+With `--aws-route logs=tenka`, omit `logsConfig` on an S3 Node worker project
+to enable local build status events. Grant the service role
+[`logs:CreateLogGroup` for the group and `logs:CreateLogStream` and `logs:PutLogEvents` for its streams](https://docs.aws.amazon.com/codebuild/latest/userguide/setting-up-service-role.html).
+Group creation permission is unnecessary if the group already exists.
+Read `build.logs.groupName` (`/aws/codebuild/<project>`) and `build.logs.streamName`
+(the build UUID) with `aws logs get-log-events` on the same endpoint.
+An admitted worker records its start and the result that wins the completion
+or stop transaction. A source failure before admission has no stream. Guest
+output stays private. Losing the stream, log permission or the simulator process
+can leave only the start event. Explicitly disabled logs still produce no events.
+Custom log destinations are unsupported.
 
 The launcher passes an inherited Unix stream via `--codebuild-worker-fd`.
 Only a verified local operator can dispatch a job. Each request carries a
@@ -128,7 +143,7 @@ the simulator retains only a token digest and its original expiry. A retry then
 returns `InvalidInputException` until expiry. A deletion during execution after
 `StopBuild` gives the waiting caller `ResourceNotFoundException`. These error
 choices are simulator behavior. The regional limit is 1000 active tokens.
-No logs or artifacts are delivered. The test checks
+The test checks default log events and IAM denial as well as
 real Node exits 0 and 7, environment precedence, replay, worker timeout and denied source reads.
 
 ## Default NO_SOURCE build
@@ -170,7 +185,7 @@ real Node exits 0 and 7, environment precedence, replay, worker timeout and deni
 | `ListBuilds` orders by build ID, descending unless `sortOrder` is `ASCENDING`. `ListBuildsForProject` orders by build number, descending by default, and refuses `sortOrder` for a project with more than 100 builds | API reference; the default order of `ListBuilds` is not documented |
 | An ID that is not `<project-name>:<uuid>` (a build ARN included) is `InvalidInputException` in `BatchGetBuilds`, `BatchDeleteBuilds` and `StopBuild`. `BatchDeleteBuilds` with an ID that names no build answers `InvalidInputException` and deletes nothing, because AWS documents no status code for that case | simulator |
 
-A build reports `id`, `arn`, `buildNumber`, `projectName`, `startTime`, `endTime` once it ended, `currentPhase`, `buildStatus`, `buildComplete`, `phases`, `timeoutInMinutes` and the `source` (with the buildspec that ran), `environment`, `logs` (the two log configurations only), `serviceRole`, `encryptionKey`, `cache` and `queuedTimeoutInMinutes` it started with. It never reports `artifacts`, `initiator`, `resolvedSourceVersion`, `exportedEnvironmentVariables`, log group, stream or links, `networkInterface`, `reportArns` or `debugSession`.
+A build reports `id`, `arn`, `buildNumber`, `projectName`, `startTime`, `endTime` once it ended, `currentPhase`, `buildStatus`, `buildComplete`, `phases`, `timeoutInMinutes` and the `source` (with the buildspec that ran), `environment`, `logs` (the configured log settings and, for local worker logs, the group and stream names), `serviceRole`, `encryptionKey`, `cache` and `queuedTimeoutInMinutes` it started with. It never reports `artifacts`, `initiator`, `resolvedSourceVersion`, `exportedEnvironmentVariables`, log group, stream or links, `networkInterface`, `reportArns` or `debugSession`.
 
 ## Not verified
 

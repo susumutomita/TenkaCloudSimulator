@@ -1,0 +1,58 @@
+package aws
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
+)
+
+// CodeBuildLogs never writes to a different backend from the one serving Logs.
+func (routes *ServiceRoutes) CodeBuildLogs(store *CloudWatchLogsStore) catalog.BuildLogWriter {
+	if routes.CodeBuildSource() == nil || !routes.enabled("logs") || routes.external["logs"] || store == nil {
+		return nil
+	}
+	return store.writeBuildLog
+}
+
+func (s *CloudWatchLogsStore) writeBuildLog(ctx context.Context, tx *sql.Tx, event catalog.BuildLogEvent) (func(context.Context), error) {
+	policy, err := codeBuildRolePolicy(ctx, tx, event.Role)
+	if err != nil || policy == nil {
+		return nil, err
+	}
+	group := logsGroupARN(event.Region, event.Group)
+	stream := logsStreamARN(event.Region, event.Group, event.Stream)
+	if core.Evaluate(*policy, "logs:PutLogEvents", stream) != "allowed" {
+		return nil, nil
+	}
+	if event.Status == "IN_PROGRESS" {
+		if core.Evaluate(*policy, "logs:CreateLogStream", stream) != "allowed" {
+			return nil, nil
+		}
+		if core.Evaluate(*policy, "logs:CreateLogGroup", group) == "allowed" {
+			err := s.CreateGroupTx(ctx, tx, event.Region, event.Group)
+			var f logsFailure
+			if err != nil && !(errors.As(err, &f) && f.code == "ResourceAlreadyExistsException") {
+				return nil, err
+			}
+		}
+		if err := s.createCatalogEntry(ctx, tx, event.Region, event.Group, &event.Stream); err != nil {
+			var f logsFailure
+			if errors.As(err, &f) {
+				return nil, nil
+			}
+			return nil, err
+		}
+	}
+	// PutEvents owns its transaction. Deliver only once the build transaction
+	// has committed, using the same ingestion and quota checks as the API.
+	return func(ctx context.Context) {
+		// Delivery is best effort. Log deletion or exhausted quota cannot
+		// roll back an admitted build or rewrite the actual worker exit.
+		_, _ = s.PutEvents(ctx, event.Region, event.Group, event.Stream, []LogsInputEvent{{
+			Timestamp: s.now().UnixMilli(), Message: "Build " + event.Status,
+		}})
+	}, nil
+}

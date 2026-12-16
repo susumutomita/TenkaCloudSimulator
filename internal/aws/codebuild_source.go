@@ -23,34 +23,48 @@ func (routes *ServiceRoutes) CodeBuildSource() catalog.BuildSourceReader {
 	return routes.buildSource
 }
 
-func (routes *ServiceRoutes) buildSource(ctx context.Context, tx *sql.Tx, region, role, bucket, key string) ([]byte, bool, error) {
+func codeBuildRolePolicy(ctx context.Context, tx *sql.Tx, role string) (*core.Policy, error) {
 	const prefix = "arn:aws:iam::000000000000:role/"
 	name := strings.TrimPrefix(role, prefix)
-	if !iamRoleName.MatchString(name) || !validS3Key(key) {
-		return nil, false, nil
+	if !iamRoleName.MatchString(name) {
+		return nil, nil
 	}
 	record, err := iamReadRole(ctx, tx, name, false)
 	var missing ssmFailure
 	if errors.As(err, &missing) {
-		return nil, false, nil
+		return nil, nil
 	}
 	if err != nil {
-		return nil, false, err
+		return nil, err
 	}
 	trust, err := iamTrustForService(record.AssumeRolePolicyDocument, "codebuild.amazonaws.com")
 	if err != nil || !trust {
-		return nil, false, nil
+		return nil, nil
 	}
 	var document string
 	err = tx.QueryRowContext(ctx, "SELECT document FROM identity_policies WHERE name=?", record.RoleName).Scan(&document)
 	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	policy, err := core.ParsePolicy([]byte(document))
+	if err != nil {
+		return nil, nil
+	}
+	return &policy, nil
+}
+
+func (routes *ServiceRoutes) buildSource(ctx context.Context, tx *sql.Tx, region, role, bucket, key string) ([]byte, bool, error) {
+	if !validS3Key(key) {
 		return nil, false, nil
 	}
+	policy, err := codeBuildRolePolicy(ctx, tx, role)
 	if err != nil {
 		return nil, false, err
 	}
-	policy, err := core.ParsePolicy([]byte(document))
-	if err != nil || core.Evaluate(policy, "s3:GetObject", "arn:aws:s3:::"+bucket+"/"+key) != "allowed" {
+	if policy == nil || core.Evaluate(*policy, "s3:GetObject", "arn:aws:s3:::"+bucket+"/"+key) != "allowed" {
 		return nil, false, nil
 	}
 	if !routes.external["s3"] {

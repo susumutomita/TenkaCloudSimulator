@@ -151,6 +151,48 @@ func TestCodeBuildWorkerRejectsUnsupportedInputs(t *testing.T) {
 	expect(t, c.call("StartBuild", map[string]any{"projectName": "worker-test", "environmentVariablesOverride": []any{map[string]any{"type": "PARAMETER_STORE", "name": "OPTION", "value": "test"}}}), 400, "InvalidInputException")
 }
 
+func TestCodeBuildWorkerProjectRegionAndAccount(t *testing.T) {
+	calls := 0
+	c := nodeProject(t, func(_ context.Context, archive []byte) (int, error) {
+		calls++
+		tr := tar.NewReader(bytes.NewReader(archive))
+		h, err := tr.Next()
+		if err != nil || h.Name != "build.sh" {
+			t.Fatal("missing worker script")
+		}
+		script, err := io.ReadAll(tr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, line := range []string{"export AWS_REGION='us-east-1'", "export AWS_DEFAULT_REGION='us-east-1'", "export AWS_ACCOUNT_ID='012345678901'"} {
+			if bytes.Count(script, []byte(line+"\n")) != 1 {
+				t.Fatalf("expected exactly one %s", line)
+			}
+		}
+		return 0, nil
+	})
+	p := cbProject("worker-test", "", nil)
+	env := p["environment"].(map[string]any)
+	env["environmentVariables"] = []any{
+		map[string]any{"name": "AWS_REGION", "value": "us-east-1", "type": "PLAINTEXT"},
+		map[string]any{"name": "AWS_ACCOUNT_ID", "value": "012345678901"},
+	}
+	expect(t, c.call("UpdateProject", map[string]any{"name": "worker-test", "environment": env}), 200, "")
+	for key, value := range map[string]string{
+		"AWS_REGION": "eu-west-1", "AWS_DEFAULT_REGION": "eu-west-1",
+		"AWS_ACCOUNT_ID": "01234567890x", "AWS_ENDPOINT_URL": "https://example.invalid",
+		"AWS_ACCESS_KEY_ID": "not-a-key", "AWS_PROFILE": "test", "AWS_SESSION_TOKEN": "test",
+	} {
+		expect(t, c.call("StartBuild", map[string]any{
+			"projectName": "worker-test", "environmentVariablesOverride": []any{map[string]any{"name": key, "value": value}},
+		}), 400, "InvalidInputException")
+	}
+	b := c.start("worker-test", nil)
+	if calls != 1 || b["buildStatus"] != "SUCCEEDED" {
+		t.Fatal(cbPhases(b))
+	}
+}
+
 func TestCodeBuildWorkerReorderedPhases(t *testing.T) {
 	calls := 0
 	c := nodeProject(t, func(context.Context, []byte) (int, error) { calls++; return 0, nil })
@@ -206,4 +248,35 @@ func TestCodeBuildWorkerStoppedAndDeletedBeforeReply(t *testing.T) {
 	if ids := cbStrings(c.call("ListBuilds", map[string]any{}).body["ids"]); len(ids) != 0 {
 		t.Fatal("late result restored a deleted build")
 	}
+}
+
+func TestCodeBuildWorkerDefaultLogsStopWins(t *testing.T) {
+	var c *cbTest
+	var events []string
+	c = nodeProject(t, func(context.Context, []byte) (int, error) {
+		id := c.start("logged-test", map[string]any{"idempotencyToken": "test"})["id"]
+		expect(t, c.call("StopBuild", map[string]any{"id": id}), 200, "")
+		return 0, nil
+	})
+	p := cbProject("logged-test", "", func(p map[string]any) {
+		p["source"] = map[string]any{"type": "S3", "location": "example/source.zip", "buildspec": "nested/spec.yml", "insecureSsl": false}
+		delete(p, "logsConfig")
+	})
+	expect(t, c.call("CreateProject", p), 200, "")
+	args := map[string]any{"projectName": "logged-test", "idempotencyToken": "test"}
+	expect(t, c.call("StartBuild", args), 400, "InvalidInputException")
+	c.engine.cfg.CodeBuildLogs = func(_ context.Context, tx *sql.Tx, event BuildLogEvent) (func(context.Context), error) {
+		if tx == nil || event.Group != "/aws/codebuild/logged-test" || event.Role != cbRole || event.Region != "us-east-1" || event.Stream == "" {
+			t.Fatal("unexpected worker log destination")
+		}
+		return func(context.Context) { events = append(events, event.Status) }, nil
+	}
+	b := c.start("logged-test", args)
+	if b["buildStatus"] != "STOPPED" || strings.Join(events, " ") != "IN_PROGRESS STOPPED" {
+		t.Fatalf("stop lost: %v", events)
+	}
+	p["source"].(map[string]any)["insecureSsl"] = true
+	p["name"] = "invalid-tls"
+	expect(t, c.call("CreateProject", p), 200, "")
+	expect(t, c.call("StartBuild", map[string]any{"projectName": "invalid-tls"}), 400, "InvalidInputException")
 }

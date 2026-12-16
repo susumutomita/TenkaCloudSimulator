@@ -41,7 +41,8 @@ if (!process.versions.node.startsWith('24.') || process.getuid() !== 1000 ||
     Object.keys(os.networkInterfaces()).some(name => name !== 'lo') ||
     e.AWS_SECRET_ACCESS_KEY || e.AWS_ACCESS_KEY_ID || e.AWS_SESSION_TOKEN ||
     e.DOCKER_HOST || e.HOME !== '/job' || !e.CODEBUILD_BUILD_ARN ||
-    e.LABEL !== "it's $HOME" || e.AWS_REGION !== 'us-east-1') process.exit(31);
+    e.LABEL !== "it's $HOME" || e.AWS_REGION !== 'us-east-1' ||
+    e.AWS_DEFAULT_REGION !== 'us-east-1' || e.AWS_ACCOUNT_ID !== '012345678901') process.exit(31);
 fs.writeFileSync('result', e.CODEBUILD_BUILD_ID);
 process.exit(Number(e.EXIT_CODE));
 """
@@ -80,7 +81,7 @@ def run(emulator_dir: Path, node_worker: bool):
              "--state", ":memory:", "--token-file", str(token_path),
              "--aws-emulator-dir", str(emulator_dir),
              "--aws-route", "*=aws-emulator", "--aws-route", "codebuild=tenka",
-             "--aws-route", "iam=tenka"],
+             "--aws-route", "iam=tenka", "--aws-route", "logs=tenka"],
             env=server_env, text=True, stdout=subprocess.PIPE,
         )
         cleanup.enter_context(simulator)
@@ -96,12 +97,16 @@ def run(emulator_dir: Path, node_worker: bool):
                    AWS_EC2_METADATA_DISABLED="true", AWS_REGION="us-east-1",
                    AWS_MAX_ATTEMPTS="1", AWS_PAGER="")
 
-        def aws(service, operation, **args):
+        def aws(service, operation, *, expected_error=None, **args):
             cmd = ["aws", "--endpoint-url", endpoint, "--output", "json", service, operation]
             for name, value in args.items():
                 cmd += ["--" + name.replace("_", "-"), value if isinstance(value, str) else json.dumps(value)]
             result = subprocess.run(cmd, env=env, stdout=subprocess.PIPE, text=True,
-                                    check=True, timeout=30)
+                                    stderr=subprocess.PIPE if expected_error else None,
+                                    check=not expected_error, timeout=30)
+            if expected_error:
+                assert result.returncode != 0 and expected_error in result.stderr
+                return
             return json.loads(result.stdout or "{}")
 
         bucket = "route-test-" + secrets.token_hex(8)
@@ -132,7 +137,9 @@ def run(emulator_dir: Path, node_worker: bool):
             artifacts={"type": "NO_ARTIFACTS"}, source={"type": "S3", "location": f"{bucket}/{key}"},
             environment={"type": "LINUX_CONTAINER", "computeType": "BUILD_GENERAL1_SMALL",
                          "image": "aws/codebuild/standard:7.0",
-                         "environmentVariables": [{"name": "EXIT_CODE", "value": "31"}]},
+                         "environmentVariables": [{"name": "EXIT_CODE", "value": "31"},
+                                                  {"name": "AWS_REGION", "value": "us-east-1"},
+                                                  {"name": "AWS_ACCOUNT_ID", "value": "000000000000"}]},
             logs_config={"cloudWatchLogs": {"status": "DISABLED"}})
 
         def build(**args):
@@ -146,11 +153,14 @@ def run(emulator_dir: Path, node_worker: bool):
         failed = build(buildspec_override="version: 0.2\nphases:\n  build:\n    commands:\n      - exit 7\n")
         assert failed["DOWNLOAD_SOURCE"] == "SUCCEEDED" and failed["BUILD"] == "FAILED"
         if node_worker:
+            def node_variables(code):
+                return [{"name": "EXIT_CODE", "value": str(code)},
+                        {"name": "AWS_ACCOUNT_ID", "value": "012345678901"},
+                        {"name": "LABEL", "value": "it's $HOME", "type": "PLAINTEXT"}]
+
             for code in (0, 7):
                 args = dict(project_name="zip-project", buildspec_override=NODE_SPEC,
-                            environment_variables_override=[
-                                {"name": "EXIT_CODE", "value": str(code)},
-                                {"name": "LABEL", "value": "it's $HOME", "type": "PLAINTEXT"}],
+                            environment_variables_override=node_variables(code),
                             idempotency_token=secrets.token_hex(16))
                 started = aws("codebuild", "start-build", **args)["build"]
                 assert aws("codebuild", "start-build", **args)["build"]["id"] == started["id"]
@@ -168,6 +178,36 @@ def run(emulator_dir: Path, node_worker: bool):
             assert history["buildStatus"] == phase["phaseStatus"] == "FAILED"
             assert phase["contexts"][0]["statusCode"] == "CLIENT_ERROR"
             print("Isolated Node 24, 10 MiB input, exits 0 and 7, replay and timeout: passed")
+            # A project created from a stack can omit logsConfig and carry
+            # the secure TLS default explicitly in its S3 source.
+            log_project = "worker-logs"
+            aws("codebuild", "create-project", name=log_project, service_role=role["Arn"],
+                artifacts={"type": "NO_ARTIFACTS"},
+                source={"type": "S3", "location": f"{bucket}/{key}", "insecureSsl": False},
+                environment={"type": "LINUX_CONTAINER", "computeType": "BUILD_GENERAL1_SMALL",
+                             "image": "aws/codebuild/standard:7.0"})
+            request = dict(project_name=log_project, buildspec_override=NODE_SPEC,
+                           environment_variables_override=node_variables(0))
+            aws("codebuild", "start-build", expected_error="cannot deliver the default build log", **request)
+            assert not aws("codebuild", "list-builds-for-project", project_name=log_project).get("ids")
+            prefix = f"/aws/codebuild/{log_project}"
+            group = f"arn:aws:logs:us-east-1:000000000000:log-group:{prefix}"
+            policy["Statement"].append({
+                "Effect": "Allow", "Resource": [group, group + ":*"],
+                "Action": ["logs:CreateLogGroup", "logs:CreateLogStream", "logs:PutLogEvents"],
+            })
+            aws("iam", "put-role-policy", role_name=role["RoleName"], policy_name="read", policy_document=policy)
+            for code, expected in [(0, "SUCCEEDED"), (7, "FAILED")]:
+                request["idempotency_token"] = secrets.token_hex(16)
+                request["environment_variables_override"] = node_variables(code)
+                logged = aws("codebuild", "start-build", **request)["build"]
+                assert logged["buildStatus"] == expected
+                assert aws("codebuild", "start-build", **request)["build"]["id"] == logged["id"]
+                logs = logged["logs"]
+                assert logs["groupName"] == prefix and logs["streamName"] == logged["id"].split(":")[1]
+                events = aws("logs", "get-log-events", log_group_name=prefix, log_stream_name=logs["streamName"])
+                assert [e["message"] for e in events["events"]] == ["Build IN_PROGRESS", f"Build {expected}"]
+            print("Default lifecycle logs, denied IAM, exit status and replay: passed")
         aws("iam", "delete-role-policy", role_name=role["RoleName"], policy_name="read")
         denied = build(buildspec_override=NODE_SPEC) if node_worker else build()
         assert denied["DOWNLOAD_SOURCE"] == "FAILED" and "BUILD" not in denied

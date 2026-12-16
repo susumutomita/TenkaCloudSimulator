@@ -142,7 +142,7 @@ func (q *request) cbDownload(tx *sql.Tx, settings *cbSettings) error {
 	plan, err := cbSourceBuildspec(spec, files)
 	if errors.Is(err, errBuildRuntime) {
 		if q.e.cfg.BuildRunner != nil {
-			job, err := cbNodeBuild(data, spec, settings.snapshot, q.input)
+			job, err := q.cbNodeBuild(data, spec, settings.snapshot)
 			if err != nil {
 				return err
 			}

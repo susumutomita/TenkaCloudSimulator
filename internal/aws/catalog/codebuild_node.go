@@ -79,8 +79,23 @@ func cbNodeCommands(text string) []string {
 }
 
 var cbEnvName = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_]{0,127}$`)
+var cbAccountID = regexp.MustCompile(`^[0-9]{12}$`)
 
-func cbNodeBuild(data []byte, spec string, snapshot, input map[string]any) (*cbNodeJob, error) {
+// Build metadata is not an SDK configuration channel. Region declarations
+// must agree with the runtime. An account number is plain build input and
+// never selects the identity used for the S3 read.
+func cbWorkerAWSVariable(name, value, region string) bool {
+	switch name {
+	case "AWS_REGION", "AWS_DEFAULT_REGION":
+		return value == region
+	case "AWS_ACCOUNT_ID":
+		return cbAccountID.MatchString(value)
+	default:
+		return !strings.HasPrefix(name, "AWS_")
+	}
+}
+
+func (q *request) cbNodeBuild(data []byte, spec string, snapshot map[string]any) (*cbNodeJob, error) {
 	environment, _ := snapshot["environment"].(map[string]any)
 	if environment["privilegedMode"] == true || environment["type"] != "LINUX_CONTAINER" || environment["image"] != "aws/codebuild/standard:7.0" {
 		return nil, cbInvalid("The isolated worker requires the unprivileged standard:7.0 Linux profile.")
@@ -91,7 +106,7 @@ func cbNodeBuild(data []byte, spec string, snapshot, input map[string]any) (*cbN
 	}
 	env := map[string]string{}
 	total := 0
-	for _, raw := range []any{environment["environmentVariables"], input["environmentVariablesOverride"]} {
+	for _, raw := range []any{environment["environmentVariables"], q.input["environmentVariablesOverride"]} {
 		if raw == nil {
 			continue
 		}
@@ -106,7 +121,7 @@ func cbNodeBuild(data []byte, spec string, snapshot, input map[string]any) (*cbN
 			value, ok := v["value"].(string)
 			total += len(name) + len(value)
 			if !ok || !cbEnvName.MatchString(name) || seen[name] || total > 65536 || cbControl(value, false) ||
-				(v["type"] != nil && v["type"] != "PLAINTEXT") || strings.HasPrefix(name, "CODEBUILD_") || strings.HasPrefix(name, "AWS_") ||
+				(v["type"] != nil && v["type"] != "PLAINTEXT") || strings.HasPrefix(name, "CODEBUILD_") || !cbWorkerAWSVariable(name, value, q.region) ||
 				strings.HasPrefix(name, "LD_") || slices.Contains([]string{"PATH", "HOME", "TMPDIR", "SHELL", "ENV", "BASH_ENV", "NODE_OPTIONS", "IFS"}, name) {
 				return nil, cbInvalid("Invalid, reserved or unsupported worker environment variable.")
 			}
@@ -212,7 +227,11 @@ func (q *request) cbExecute(ctx context.Context, b *cbBuild, job *cbNodeJob) err
 			return err
 		}
 		end := cbNaturalEnd(b.start, plan, b.timeout)
-		_, err = tx.ExecContext(finish, "UPDATE aws_codebuild_builds SET plan=?, end_ms=? WHERE region=? AND id=? AND end_ms=? AND end_ms>? AND stop_ms IS NULL", string(encoded), end, q.region, b.id, b.end, now)
+		result, err := tx.ExecContext(finish, "UPDATE aws_codebuild_builds SET plan=?, end_ms=? WHERE region=? AND id=? AND end_ms=? AND end_ms>? AND stop_ms IS NULL", string(encoded), end, q.region, b.id, b.end, now)
+		if err != nil {
+			return err
+		}
+		changed, err := result.RowsAffected()
 		if err != nil {
 			return err
 		}
@@ -222,6 +241,9 @@ func (q *request) cbExecute(ctx context.Context, b *cbBuild, job *cbNodeJob) err
 		}
 		if err == nil {
 			*b = *current
+			if changed == 1 {
+				return q.cbWorkerLog(finish, tx, b, b.view(now).status)
+			}
 		}
 		return err
 	})

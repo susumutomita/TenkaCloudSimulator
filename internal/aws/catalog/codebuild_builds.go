@@ -197,6 +197,7 @@ func cbIDsCheck(input map[string]any) error {
 }
 
 type cbBuild struct {
+	emitLog     func(context.Context) // Only the transaction winner delivers a new status.
 	id, project string
 	projectSeq  int64
 	number      int64
@@ -357,7 +358,7 @@ func cbFilled(value any) bool {
 // cbFixture checks that the stored project and the request describe a build
 // the simulator can really run, and returns that build's settings. A project
 // outside the fixture is refused by naming the member that puts it there.
-func cbFixture(project, input map[string]any, allowS3 bool) (*cbSettings, error) {
+func cbFixture(project, input map[string]any, allowS3, workerLogs bool) (*cbSettings, error) {
 	refuse := func(member, reason string) (*cbSettings, error) {
 		return nil, cbInvalid("The simulator cannot run a build of this project: %s %s.", member, reason)
 	}
@@ -368,6 +369,9 @@ func cbFixture(project, input map[string]any, allowS3 bool) (*cbSettings, error)
 			return refuse("source.location", "must name a supported bucket/object key")
 		}
 		for member := range source {
+			if member == "insecureSsl" && source[member] == false {
+				continue
+			}
 			if member != "type" && member != "location" && member != "buildspec" {
 				return refuse("source."+member, "is unsupported for S3")
 			}
@@ -418,7 +422,7 @@ func cbFixture(project, input map[string]any, allowS3 bool) (*cbSettings, error)
 		logs = override
 	}
 	cloudWatch, _ := logs["cloudWatchLogs"].(map[string]any)
-	if dataText(cloudWatch["status"]) != "DISABLED" {
+	if dataText(cloudWatch["status"]) != "DISABLED" && !(workerLogs && s3 && logs == nil) {
 		return refuse("logsConfig.cloudWatchLogs.status", "must be DISABLED (CloudWatch Logs are enabled by default), because no build log is delivered")
 	}
 	if s3, set := logs["s3Logs"].(map[string]any); set && dataText(s3["status"]) != "DISABLED" {
@@ -527,7 +531,8 @@ func cbStartBuild(q *request) (map[string]any, error) {
 		if _, override := q.input["environmentVariablesOverride"]; override && q.e.cfg.BuildRunner == nil {
 			return cbInvalid("environmentVariablesOverride is not supported without a configured worker.")
 		}
-		settings, err := cbFixture(project.Document, q.input, q.e.cfg.CodeBuildSource != nil)
+		workerLogs := q.e.cfg.BuildRunner != nil && q.e.cfg.CodeBuildLogs != nil
+		settings, err := cbFixture(project.Document, q.input, q.e.cfg.CodeBuildSource != nil, workerLogs)
 		if err != nil {
 			return err
 		}
@@ -563,6 +568,21 @@ func cbStartBuild(q *request) (map[string]any, error) {
 		build = &cbBuild{id: name + ":" + uuid, project: name, projectSeq: project.Seq, start: now, timeout: settings.timeout,
 			plan: settings.plan, snapshot: settings.snapshot, token: token, fingerprint: sum}
 		build.end = cbNaturalEnd(now, build.plan, build.timeout)
+		if logs, _ := build.snapshot["logs"].(map[string]any); logs == nil {
+			if job == nil && settings.plan[0].SourceError == "" {
+				return cbInvalid("Default build logs require an isolated worker build.")
+			}
+			delete(build.snapshot, "logs")
+			if job != nil {
+				build.snapshot["logs"] = map[string]any{
+					"groupName": "/aws/codebuild/" + name, "streamName": uuid,
+					"cloudWatchLogs": map[string]any{"status": "ENABLED"},
+				}
+				if err := q.cbWorkerLog(q.ctx, tx, build, "IN_PROGRESS"); err != nil {
+					return err
+				}
+			}
+		}
 		if err := tx.QueryRow("INSERT INTO aws_codebuild_numbers(region, project_seq, next) VALUES(?,?,2) ON CONFLICT(region, project_seq) DO UPDATE SET next=next+1 RETURNING next-1", q.region, project.Seq).Scan(&build.number); err != nil {
 			return err
 		}
@@ -586,9 +606,11 @@ func cbStartBuild(q *request) (map[string]any, error) {
 		// Only the creating request has a job. Replays only see the stored row.
 		workerCtx, cancel := context.WithTimeout(context.WithoutCancel(q.ctx), 16*time.Second)
 		defer cancel()
+		build.deliverLog(workerCtx)
 		if err := q.cbExecute(workerCtx, build, job); err != nil {
 			return nil, err
 		}
+		build.deliverLog(workerCtx)
 		now = q.now().UnixMilli()
 	}
 	return q.cbOutput(map[string]any{"build": q.cbRender(build, now)})
@@ -661,11 +683,15 @@ func cbStopBuild(q *request) (map[string]any, error) {
 		// A build reads as running only before its end, at an instant no
 		// earlier than its start, so the stop falls inside the build.
 		build.stop = sql.NullInt64{Int64: max(now, build.start), Valid: true}
-		return exactlyOne(tx.Exec("UPDATE aws_codebuild_builds SET stop_ms=? WHERE region=? AND id=? AND stop_ms IS NULL", build.stop.Int64, q.region, id))
+		if err := exactlyOne(tx.Exec("UPDATE aws_codebuild_builds SET stop_ms=? WHERE region=? AND id=? AND stop_ms IS NULL", build.stop.Int64, q.region, id)); err != nil {
+			return err
+		}
+		return q.cbWorkerLog(q.ctx, tx, build, "STOPPED")
 	})
 	if err != nil {
 		return nil, err
 	}
+	build.deliverLog(q.ctx)
 	return q.cbOutput(map[string]any{"build": q.cbRender(build, now)})
 }
 
