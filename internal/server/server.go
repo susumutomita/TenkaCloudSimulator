@@ -217,7 +217,11 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	catalogConfig.CodeBuildLogs = options.AWSRoutes.CodeBuildLogs(cloudWatchLogs)
 	catalogConfig.BuildHistoryEnv = options.BuildHistoryEnv
 	catalogConfig.BuildProject = options.AWSRoutes.BuildProjectReader()
-	catalogConfig.PrepareBuildCall = options.AWSRoutes.PrepareBuildCall(options.BuildAccess, &aws.Gateway{Parameters: parameters, Identities: identities})
+	buildGateway := &aws.Gateway{Parameters: parameters, Identities: identities}
+	catalogConfig.PrepareBuildCall = options.AWSRoutes.PrepareBuildCall(options.BuildAccess, buildGateway)
+	if options.BuildAccess.Child {
+		catalogConfig.Authorize = aws.BuildAuthorizer(catalogConfig.Authorize)
+	}
 	catalogConfig.CloudControl = cloudControl.InvokeCloudControl
 	organizationStore, err := organizations.New(store.Database(), catalogConfig.Account, options.OrganizationsMembers, identities.DecisionSnapshot)
 	if err != nil {
@@ -282,6 +286,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 			_ = store.Close()
 			return nil, nil, err
 		}
+		buildGateway.Catalog = catalogEngine
 	}
 	newCognitoStore := cognitoidp.NewStore
 	if options.CognitoLocalFederationConfig {

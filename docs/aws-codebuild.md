@@ -1,6 +1,6 @@
 # AWS CodeBuild
 
-The simulator stores projects and report groups. It interprets a bounded buildspec and evaluates the build against its own clock. The default mode supports `NO_SOURCE`. With service routing enabled, a project can also read a ZIP from the selected S3 backend. Only the optional offline Node.js worker runs shell commands in a container. The worker can send build status to local CloudWatch Logs. Neither mode uploads artifacts.
+The simulator stores projects and report groups. It interprets a bounded buildspec and evaluates the build against its own clock. The default mode supports `NO_SOURCE`. With service routing enabled, a project can also read a ZIP from the selected S3 backend. Only the optional offline Node.js worker runs shell commands in a container. The worker can send build status to local CloudWatch Logs. Automatic uploads from a buildspec `artifacts` block are unsupported. An authorized worker can explicitly send an object to local S3.
 
 ## Operations
 
@@ -122,6 +122,8 @@ phases:
   install:
     runtime-versions:
       nodejs: 24
+    commands:
+      - node --version
   build:
     commands:
       - cd "$CODEBUILD_SRC_DIR/dist"
@@ -129,7 +131,9 @@ phases:
       - node bundle.js
 ```
 
-The commands share one `/bin/sh -e` in the disposable guest. Up to 100 commands
+The optional `install.commands` and required `build.commands` share one
+`/bin/sh -e` in the disposable guest. An install failure records its exit
+status in `INSTALL` and skips `BUILD`. Up to 100 commands per phase
 and 16 KiB of YAML are accepted. `PLAINTEXT` entries of `environmentVariablesOverride`
 take precedence over project variables. Use only test values. Supply up to
 128 variables per list and 64 KiB combined. As in the [CodeBuild environment](https://docs.aws.amazon.com/codebuild/latest/userguide/build-env-ref-env-vars.html),
@@ -171,8 +175,9 @@ random 16-byte ID, four-byte big-endian length and a bounded tar (80 MiB).
 Without local SDK access, only the same ID and a two-byte big-endian exit status can return. Each job
 runs as a non-root user with a read-only root, no network or host mounts,
 128 MiB of temporary storage, 256 MiB memory, one CPU and at most 32 processes.
-The worker discards guest output. It has one execution slot and a ten-second
-wall limit. The guest also has a secondary 11-second timeout with a one-second
+The worker discards guest output. Each channel has one execution slot and
+a ten-second wall limit. The second-highest job length bit signals an install
+phase. The launcher reports a failed install as 512 plus the shell exit code. The guest also has a secondary 11-second timeout with a one-second
 kill grace period in case the engine stops responding to cleanup. A cleanup
 timeout fails that job and leaves the simulator available. A busy or unavailable worker, mismatched reply, deadline, or Docker
 status 125–127 fails the build. There is no fallback.
@@ -213,8 +218,28 @@ Keep real credentials, repositories and parameters out of this instance.
   [SecureString](ssm-parameters.md#securestring) uses the same local key,
   decryption option and KMS policy checks as the normal API.
 
-All three switches require the isolated worker. Public networking, nested
-builds and repository downloads remain unavailable. A private HTTP listener
+- Pass `--codebuild-nested` to `tools/codebuild-node/launch.py` for a
+  dedicated child worker. The launcher owns both inherited sockets. Grant
+  [StartBuild](https://docs.aws.amazon.com/codebuild/latest/APIReference/API_StartBuild.html)
+  and [BatchGetBuilds](https://docs.aws.amazon.com/codebuild/latest/APIReference/API_BatchGetBuilds.html)
+  on the child project ARN to the parent role. The caller can provide
+  `projectName` and optional plaintext `environmentVariablesOverride`.
+  Read status with `ids`. The catalog authorizes every project in the batch.
+  The child uses the stored source, buildspec and its own service role.
+  The parent waits synchronously within its original deadline. A build
+  cannot start itself. A child cannot dispatch further CodeBuild calls.
+- `--codebuild-s3-get` and `--codebuild-s3-put` independently allow single
+  `GetObject` and `PutObject` operations with `--aws-route s3=aws-emulator`.
+  Grant `s3:GetObject` or `s3:PutObject` on the corresponding object ARN.
+  Use a path-style bucket and key with nonempty segments of ASCII letters,
+  digits, dots, underscores and hyphens. Dot segments are rejected.
+  Each object is limited to 16 MiB. Send JSON, ZIP or binary bytes as
+  `application/json`, `application/zip` or `application/octet-stream`.
+  The bridge returns the complete object body. It does not support ranges,
+  object metadata, version selection, multipart transfers or conditional writes.
+
+All switches require the isolated worker. Public networking, privileged
+containers and external repository downloads remain unavailable. A private HTTP listener
 inside the container supplies [SDK endpoints](https://docs.aws.amazon.com/sdkref/latest/guide/feature-ss-endpoints.html)
 and disposable signing material valid only for this test. It has no host
 port. The Go service checks the running build, region, service trust and
@@ -226,11 +251,15 @@ The high bit of the job length enables up to eight synchronous SDK calls before
 the final exit frame. The launcher sends the original job ID, status 257,
 a four-byte length and up to 16 KiB of region, target and JSON separated by
 newlines. The reply holds a two-byte HTTP status and a four-byte length
-followed by at most 512 KiB of JSON. Integers are big-endian. The application
+followed by at most 512 KiB of JSON. For S3 only, the request length's
+high bit selects binary framing. The region, operation, bucket/key and
+optional PUT content type precede the raw bytes. Header overhead is bounded
+to 2 KiB. A zero marker precedes a successful binary reply, including empty
+objects. Integers are big-endian. The application
 has no direct access to the host channel. The usual job deadline still applies.
 
 To verify both routes, use an approved local installation of the JavaScript
-AWS SDK v3 DynamoDB and SSM clients. Set `NODE_PATH` to the absolute directory
+AWS SDK v3 DynamoDB, SSM, CodeBuild and S3 clients. Set `NODE_PATH` to the absolute directory
 holding those packages. Use the disposable emulator and pinned worker above.
 
 ```sh
@@ -243,8 +272,9 @@ The test creates a temporary table and native encrypted test parameter,
 checks permitted reads, absent items, out-of-scope resources, write denial
 and policy revocation, then tears down the test state. Repeat the test with
 `--delegated-projects` on a fresh emulator to check CloudFormation project
-discovery, delegated Logs, a conditional write and an outdated write that
-must fail.
+discovery, delegated Logs, conditional writes and revocation, a 10 MiB ZIP
+transferred between two projects with different roles and a result read back
+through both the SDK and the CLI.
 
 ## Default NO_SOURCE build
 

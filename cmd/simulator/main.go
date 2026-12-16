@@ -56,6 +56,9 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	var routeFlags []string
 	flags.Func("aws-route", "Route signed AWS SDK requests (service=tenka, service=aws-emulator, or codebuild=tenka-worker for AWS Emulator projects)", func(v string) error { routeFlags = append(routeFlags, v); return nil })
 	emulatorDir := flags.String("aws-emulator-dir", "", "AWS Emulator private local port directory for explicitly delegated services")
+	childFD := flags.Int("codebuild-child-worker-fd", 0, "Second inherited worker socket for one level of IAM-authorized child builds")
+	workerGetObject := flags.Bool("codebuild-s3-get", false, "Allow bounded worker GetObject with delegated S3 and a project role grant")
+	workerPutObject := flags.Bool("codebuild-s3-put", false, "Allow bounded worker PutObject with delegated S3 and a project role grant")
 	workerFD := flags.Int("codebuild-worker-fd", 0, "Inherited local stream socket for an isolated Node.js 24 worker (requires codebuild=tenka with native IAM, or codebuild=tenka-worker with delegated IAM)")
 	workerItem := flags.Bool("codebuild-dynamodb-read", false, "Allow the isolated worker to read AWS Emulator DynamoDB items under the project role")
 	workerPut := flags.Bool("codebuild-dynamodb-put", false, "Allow isolated worker PutItem requests to AWS Emulator under the project role")
@@ -233,7 +236,11 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 			return err
 		}
 	}
-	options.BuildAccess = aws.BuildAccess{GetItem: *workerItem, PutItem: *workerPut, GetParameter: *workerParameter}
+	options.BuildAccess = aws.BuildAccess{GetItem: *workerItem, PutItem: *workerPut, GetParameter: *workerParameter,
+		Child: *childFD != 0, GetObject: *workerGetObject, PutObject: *workerPutObject}
+	if *childFD != 0 && (*childFD < 3 || *childFD > 1023 || *childFD == *workerFD) {
+		return errors.New("child builds require a distinct inherited worker socket")
+	}
 	if routes.BuildProjectReader() != nil && *workerFD == 0 {
 		return errors.New("codebuild=tenka-worker requires the isolated worker launcher")
 	}
@@ -241,8 +248,8 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 		return errors.New("CodeBuild history fields require an isolated worker")
 	}
 	options.BuildHistoryEnv = historyEnv
-	if (*workerItem || *workerPut || *workerParameter) && (*workerFD == 0 || !routes.SupportsBuildAccess(options.BuildAccess)) {
-		return errors.New("CodeBuild SDK calls require an isolated worker with matching project and IAM routes, delegated DynamoDB for item operations and native SSM for GetParameter")
+	if options.BuildAccess != (aws.BuildAccess{}) && (*workerFD == 0 || !routes.SupportsBuildAccess(options.BuildAccess)) {
+		return errors.New("CodeBuild SDK calls require an isolated worker with matching project and IAM routes, delegated DynamoDB for item operations native SSM for GetParameter, and delegated S3 for objects")
 	}
 	if *workerFD != 0 {
 		if *workerFD < 3 || *workerFD > 1023 || *remote || *unsafe || *battleRuntime != "" || *clockFD != 0 || routes.CodeBuildSource() == nil {
@@ -258,6 +265,19 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 			return e
 		}
 		defer worker.Close()
+		if *childFD != 0 {
+			childFile := os.NewFile(uintptr(*childFD), "codebuild-child-worker")
+			if childFile == nil {
+				return errors.New("unavailable CodeBuild child worker descriptor")
+			}
+			child, err := aws.NewBuildWorker(childFile)
+			_ = childFile.Close()
+			if err != nil {
+				return err
+			}
+			defer child.Close()
+			worker.SetChild(child)
+		}
 		options.BuildWorker = worker
 	}
 	options, err = configureOwnedPostgres(options, *rdsOwned, *statePath, ip, *unsafe, *remote)

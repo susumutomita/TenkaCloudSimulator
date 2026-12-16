@@ -34,6 +34,13 @@ phases:
       - export INPUT_PATH="$CODEBUILD_SRC_DIR/dist/file"
       - node bundle.js
 """
+INSTALL_SPEC = NODE_SPEC.replace("  build:\n    commands:\n", """    commands:
+      - export TEST_INSTALL_STATUS=installed
+  build:
+    commands:
+      - test "$TEST_INSTALL_STATUS" = installed
+""")
+
 NODE_SCRIPT = """
 const fs = require('node:fs'), os = require('node:os');
 const e = process.env;
@@ -138,7 +145,7 @@ def run(emulator_dir: Path, node_worker: bool, read_bundle=None, delegated=False
              "--state", ":memory:", "--token-file", str(token_path),
              "--aws-emulator-dir", str(emulator_dir),
              *(["--codebuild-history-env", "EXIT_CODE"] if node_worker else []),
-             *(["--codebuild-dynamodb-put"] if read_bundle and delegated else []),
+             *(["--codebuild-dynamodb-put", "--codebuild-nested", "--codebuild-s3-get", "--codebuild-s3-put"] if read_bundle and delegated else []),
              *(["--codebuild-dynamodb-read", "--codebuild-ssm-read", "--aws-route", "ssm=tenka",
                 "--ssm-key-file", str(Path(tmp, "parameters.key"))] if read_bundle else []),
              "--aws-route", "*=aws-emulator", "--aws-route", "codebuild=tenka-worker" if delegated else "codebuild=tenka",
@@ -179,7 +186,14 @@ def run(emulator_dir: Path, node_worker: bool, read_bundle=None, delegated=False
                 z.writestr("dist/bundle.js", NODE_SCRIPT)
                 if read_bundle:
                     z.write(read_bundle, "dist/read.cjs")
-            z.writestr("dist/file", bytes(10 << 20))
+            # A valid 10 MiB nested source ZIP, including its
+            # local file header, central directory and end record.
+            payload = io.BytesIO()
+            with zipfile.ZipFile(payload, "w", compression=zipfile.ZIP_STORED) as source:
+                filename = "source.bin"
+                source.writestr(zipfile.ZipInfo(filename), bytes((10 << 20) - 98 - 2 * len(filename)))
+            assert payload.tell() == 10 << 20
+            z.writestr("dist/file", payload.getvalue())
             z.writestr("buildspec.yml", "version: 0.2\nphases:\n  build:\n    commands:\n      - test -s dist/file\n")
         assert archive.stat().st_size > 10 << 20
         aws("s3api", "create-bucket", bucket=bucket)
@@ -201,6 +215,8 @@ def run(emulator_dir: Path, node_worker: bool, read_bundle=None, delegated=False
             "Effect": "Allow", "Action": "s3:GetObject", "Resource": f"arn:aws:s3:::{bucket}/{key}",
         }]}
         aws("iam", "put-role-policy", role_name=role["RoleName"], policy_name="read", policy_document=policy)
+        role_policy = cleanup.enter_context(contextlib.ExitStack())
+        role_policy.callback(aws, "iam", "delete-role-policy", role_name=role["RoleName"], policy_name="read")
         aws("codebuild", "create-project", name="zip-project", service_role=role["Arn"],
             artifacts={"type": "NO_ARTIFACTS"}, source={"type": "S3", "location": f"{bucket}/{key}"},
             environment={"type": "LINUX_CONTAINER", "computeType": "BUILD_GENERAL1_SMALL",
@@ -284,6 +300,21 @@ def run(emulator_dir: Path, node_worker: bool, read_bundle=None, delegated=False
                 events = aws("logs", "get-log-events", log_group_name=prefix, log_stream_name=logs["streamName"])
                 assert [e["message"] for e in events["events"]] == ["Build IN_PROGRESS", f"Build {expected}"]
             print("Default lifecycle logs, denied IAM, exit status and replay: passed")
+            for install_code in (0, 9):
+                spec = INSTALL_SPEC
+                if install_code:
+                    spec = spec.replace("export TEST_INSTALL_STATUS=installed", "exit 9")
+                actual = aws("codebuild", "start-build", project_name=log_project, buildspec_override=spec,
+                             environment_variables_override=node_variables(0))["build"]
+                by_phase = {p["phaseType"]: p for p in actual["phases"]}
+                if install_code:
+                    assert actual["buildStatus"] == "FAILED" and "BUILD" not in by_phase, by_phase
+                    assert by_phase["INSTALL"]["phaseStatus"] == "FAILED"
+                    assert "exit status 9" in by_phase["INSTALL"]["contexts"][0]["message"]
+                else:
+                    assert actual["buildStatus"] == "SUCCEEDED", by_phase
+                    assert by_phase["INSTALL"]["phaseStatus"] == by_phase["BUILD"]["phaseStatus"] == "SUCCEEDED"
+            print("Real install commands, shared shell and failure before BUILD: passed")
             if read_bundle:
                 table = "sdk-read-" + secrets.token_hex(8)
                 aws("dynamodb", "create-table", table_name=table, billing_mode="PAY_PER_REQUEST",
@@ -296,11 +327,11 @@ def run(emulator_dir: Path, node_worker: bool, read_bundle=None, delegated=False
 
                 aws("ssm", "put-parameter", name=f"/worker/{table}", value="test-value", type="SecureString")
 
-                def test_sdk(mode):
+                def test_sdk(mode, value=table):
                     result = aws("codebuild", "start-build", project_name=log_project,
                                  buildspec_override=NODE_SPEC.replace("node bundle.js", "node read.cjs"),
                                  environment_variables_override=[
-                                     {"name": "TEST_TABLE", "value": table},
+                                     {"name": "TEST_TABLE", "value": value},
                                      {"name": "EXPECT_READ", "value": mode},
                                  ])["build"]
                     assert result["buildStatus"] == "SUCCEEDED", result["phases"]
@@ -324,7 +355,51 @@ def run(emulator_dir: Path, node_worker: bool, read_bundle=None, delegated=False
                 aws("iam", "put-role-policy", role_name=role["RoleName"], policy_name="read", policy_document=policy)
                 test_sdk("no")
                 print("Worker SDK GetItem, SSM SecureString, missing item, denied resources, writes and revocation: passed")
-        aws("iam", "delete-role-policy", role_name=role["RoleName"], policy_name="read")
+                if delegated:
+                    child = "worker-child"
+                    child_role = aws("iam", "create-role", role_name="artifact-writer", assume_role_policy_document=trust)["Role"]
+                    cleanup.callback(aws, "iam", "delete-role", role_name=child_role["RoleName"])
+                    resource = f"arn:aws:s3:::{bucket}/artifacts/result.json"
+                    upload = f"arn:aws:s3:::{bucket}/artifacts/input.zip"
+                    project_arn = "arn:aws:codebuild:us-east-1:000000000000:project/"
+                    child_policy = {"Version": "2012-10-17", "Statement": [
+                        policy["Statement"][0],
+                        {"Effect": "Allow", "Action": "s3:PutObject", "Resource": resource},
+                        {"Effect": "Allow", "Action": "s3:GetObject", "Resource": upload},
+                        {"Effect": "Allow", "Action": "codebuild:StartBuild", "Resource": project_arn + log_project},
+                    ]}
+                    aws("iam", "put-role-policy", role_name=child_role["RoleName"], policy_name="write", policy_document=child_policy)
+                    cleanup.callback(aws, "iam", "delete-role-policy", role_name=child_role["RoleName"], policy_name="write")
+                    aws("codebuild", "create-project", name=child, service_role=child_role["Arn"],
+                        artifacts={"type": "NO_ARTIFACTS"}, source={"type": "S3", "location": f"{bucket}/{key}",
+                            "buildspec": INSTALL_SPEC.replace("node bundle.js", "node read.cjs")},
+                        environment={"type": "LINUX_CONTAINER", "computeType": "BUILD_GENERAL1_SMALL",
+                                     "image": "aws/codebuild/standard:7.0"},
+                        logs_config={"cloudWatchLogs": {"status": "DISABLED"}})
+                    cleanup.callback(aws, "codebuild", "delete-project", name=child)
+                    cleanup.callback(aws, "s3api", "delete-object", bucket=bucket, key="artifacts/result.json")
+                    cleanup.callback(aws, "s3api", "delete-object", bucket=bucket, key="artifacts/input.zip")
+                    policy["Statement"].extend([
+                        {"Effect": "Allow", "Action": ["codebuild:StartBuild", "codebuild:BatchGetBuilds"],
+                         "Resource": project_arn + child},
+                        {"Effect": "Allow", "Action": "s3:GetObject", "Resource": resource},
+                        {"Effect": "Allow", "Action": "s3:PutObject", "Resource": upload},
+                    ])
+                    aws("iam", "put-role-policy", role_name=role["RoleName"], policy_name="read", policy_document=policy)
+                    test_sdk("parent", bucket)
+                    result = Path(tmp, "result.json")
+                    subprocess.run(["aws", "--endpoint-url", endpoint, "s3api", "get-object", "--bucket", bucket,
+                                    "--key", "artifacts/result.json", str(result)], env=env, check=True,
+                                    stdout=subprocess.DEVNULL, timeout=10)
+                    assert json.loads(result.read_text()) == {"result": "built", "number": 123}
+                    del policy["Statement"][-3:]
+                    aws("iam", "put-role-policy", role_name=role["RoleName"], policy_name="read", policy_document=policy)
+                    test_sdk("revoked", bucket)
+                    ids = aws("codebuild", "list-builds-for-project", project_name=child)["ids"]
+                    assert len(ids) == 1
+                    assert aws("codebuild", "batch-get-builds", ids=ids)["builds"][0]["buildStatus"] == "SUCCEEDED"
+                    print("Nested StartBuild, BatchGetBuilds, 10 MiB S3 transfer, separate roles and revocation: passed")
+        role_policy.close()
         denied = build(buildspec_override=NODE_SPEC) if node_worker else build()
         assert denied["DOWNLOAD_SOURCE"] == "FAILED" and "BUILD" not in denied
         assert len(aws("codebuild", "list-builds-for-project", project_name="zip-project")["ids"]) == (6 if node_worker else 3)

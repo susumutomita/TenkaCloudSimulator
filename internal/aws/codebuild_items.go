@@ -17,10 +17,11 @@ import (
 
 // BuildAccess holds separate operator grants. None permits the guest to
 // choose a destination or use the operator's identity.
-type BuildAccess struct{ GetItem, PutItem, GetParameter bool }
+type BuildAccess struct{ GetItem, PutItem, GetParameter, Child, GetObject, PutObject bool }
 
 func (routes *ServiceRoutes) SupportsBuildAccess(grants BuildAccess) bool {
-	return routes.CodeBuildSource() != nil && (grants.GetItem || grants.PutItem || grants.GetParameter) &&
+	return routes.CodeBuildSource() != nil && (grants != BuildAccess{}) &&
+		(!(grants.GetObject || grants.PutObject) || routes.external["s3"] && routes.emulator != nil) &&
 		(!(grants.GetItem || grants.PutItem) || routes.external["dynamodb"] && routes.emulator != nil) &&
 		(!grants.GetParameter || routes.enabled("ssm") && !routes.external["ssm"])
 }
@@ -29,7 +30,7 @@ func (routes *ServiceRoutes) PrepareBuildCall(grants BuildAccess, g *Gateway) ca
 	if !routes.SupportsBuildAccess(grants) {
 		return nil
 	}
-	return func(ctx context.Context, tx *sql.Tx, region, role string) catalog.BuildCall {
+	return func(ctx context.Context, tx *sql.Tx, region, role, project string) catalog.BuildCall {
 		sig, ok := ctx.Value(routedSignatureKey{}).(sdkSignature)
 		if !ok || sig.key != "TCSIMOPERATOR" || sig.region != region || sig.service != "codebuild" {
 			return nil
@@ -46,6 +47,14 @@ func (routes *ServiceRoutes) PrepareBuildCall(grants BuildAccess, g *Gateway) ca
 				return 403, denied
 			}
 			switch string(target) {
+			case "CodeBuild_20161006.StartBuild", "CodeBuild_20161006.BatchGetBuilds":
+				if grants.Child && ctx.Value(childBuildKey{}) == nil && g != nil && g.Catalog != nil {
+					return callBuildProject(ctx, g.Catalog, *policy, project, region, role, string(target), data)
+				}
+			case "S3.GetObject", "S3.PutObject":
+				if string(target) == "S3.GetObject" && grants.GetObject || string(target) == "S3.PutObject" && grants.PutObject {
+					return routes.buildObject(ctx, region, *policy, string(target), data)
+				}
 			case "DynamoDB_20120810.GetItem":
 				if grants.GetItem {
 					return routes.buildItem(ctx, region, *policy, "GetItem", data)

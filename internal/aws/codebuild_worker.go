@@ -18,8 +18,9 @@ import (
 // The operator owns the isolated runner. The simulator never opens a listener
 // for workers, starts a host shell, or resolves an executable from project data.
 type BuildWorker struct {
-	conn net.Conn
-	mu   sync.Mutex
+	conn  net.Conn
+	child *BuildWorker
+	mu    sync.Mutex
 }
 
 func NewBuildWorker(file *os.File) (*BuildWorker, error) {
@@ -41,12 +42,23 @@ func (worker *BuildWorker) Runner() catalog.BuildRunner {
 	if worker == nil {
 		return nil
 	}
-	return worker.run
+	return func(ctx context.Context, archive []byte, call catalog.BuildCall) (int, error) {
+		if ctx.Value(childBuildKey{}) != nil {
+			if worker.child == nil {
+				return -1, errors.New("local child worker unavailable")
+			}
+			return worker.child.run(ctx, archive, call)
+		}
+		return worker.run(ctx, archive, call)
+	}
 }
+
+// SetChild attaches a second operator-owned channel before the server starts.
+func (worker *BuildWorker) SetChild(child *BuildWorker) { worker.child = child }
 
 const maxWorkerResponse = 512 << 10
 
-// The high length bit opts a single job into bounded GetItem requests.
+// The high length bit opts a single job into bounded SDK requests.
 // An SDK frame uses the same request ID as the final exit status.
 // Corrupt or late frames permanently close this channel, without a retry.
 func (worker *BuildWorker) run(ctx context.Context, archive []byte, call catalog.BuildCall) (int, error) {
@@ -70,6 +82,9 @@ func (worker *BuildWorker) run(ctx context.Context, archive []byte, call catalog
 	if call != nil {
 		header[16] |= 0x80
 	}
+	if catalog.BuildHasInstall(ctx) {
+		header[16] |= 0x40
+	}
 	var result [18]byte
 	_, err := io.Copy(worker.conn, io.MultiReader(bytes.NewReader(header[:]), bytes.NewReader(archive)))
 	for count := 0; err == nil; count++ {
@@ -88,6 +103,9 @@ func (worker *BuildWorker) run(ctx context.Context, archive []byte, call catalog
 		return -1, errors.New("local CodeBuild worker response unavailable")
 	}
 	status := binary.BigEndian.Uint16(result[16:])
+	if status > 512 && status <= 767 && catalog.BuildHasInstall(ctx) {
+		return int(status - 512), catalog.ErrBuildInstall
+	}
 	if status > 255 {
 		return -1, errors.New("local CodeBuild worker failed")
 	}
@@ -96,15 +114,31 @@ func (worker *BuildWorker) run(ctx context.Context, archive []byte, call catalog
 
 func (worker *BuildWorker) respondToCall(call catalog.BuildCall) error {
 	var size uint32
-	if binary.Read(worker.conn, binary.BigEndian, &size) != nil || size == 0 || size > 16<<10 {
+	if binary.Read(worker.conn, binary.BigEndian, &size) != nil {
+		return errors.New("missing worker request length")
+	}
+	// Only single-object S3 traffic gets the source ZIP budget. Keep the
+	// existing limits for JSON, and verify the tag independently of the guest.
+	object := size&0x80000000 != 0
+	size &= 0x7fffffff
+	requestLimit, responseLimit := 16<<10, maxWorkerResponse
+	if object {
+		requestLimit, responseLimit = catalog.MaxBuildSourceBytes+2048, catalog.MaxBuildSourceBytes+1
+	}
+	if size == 0 || size > uint32(requestLimit) {
 		return errors.New("bad worker request length")
 	}
 	input := make([]byte, size)
 	if _, err := io.ReadFull(worker.conn, input); err != nil {
 		return err
 	}
+	_, rest, _ := bytes.Cut(input, []byte{'\n'})
+	target, _, _ := bytes.Cut(rest, []byte{'\n'})
+	if object != (string(target) == "S3.GetObject" || string(target) == "S3.PutObject") {
+		return errors.New("mismatched worker request type")
+	}
 	status, body := call(input)
-	if status < 200 || status > 599 || len(body) == 0 || len(body) > maxWorkerResponse {
+	if status < 200 || status > 599 || len(body) == 0 || len(body) > responseLimit {
 		return errors.New("invalid worker SDK response")
 	}
 	var reply [6]byte

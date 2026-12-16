@@ -120,6 +120,10 @@ AWS Emulator の CloudFormation が作成したプロジェクトには、明示
 
 運営者は合成テスト専用に、別プロセスの [Node.js 24 ワーカー](../aws-codebuild.md#optional-nodejs-24-worker) を明示的に接続できる。認証付きループバックで署名を検証した運営者の要求のみを受け付ける。継承した Unix ソケットからワーカーへ検証済みの入力を送り、既定では要求 ID が一致する終了ステータスだけを受け取る。外部ツールを使うのはこの検証用ランチャーだけで、通常の起動には不要。ビルド環境にホストのファイル、認証情報やネットワークを渡さない。リージョン指定は実行先と照合し、12 桁のアカウント ID は入力データとして扱う。ロールはプロジェクトが指定する。`--aws-route logs=tenka` でログ設定を省略した場合は、ロールの権限を確認してローカル CloudWatch Logs にワーカーの開始と結果だけを記録する。`codebuild=tenka-worker` は `logs=aws-emulator` にも対応し、ビルドのトランザクション確定後に選択したログサービスへ送信する。
 
+`--codebuild-nested` を選ぶと、ランチャーは子ビルド用の Unix ソケットをもう一本用意する。親ロールで StartBuild と BatchGetBuilds をプロジェクト単位で認可し、子の実行にはそのプロジェクト自身のロールを使う。自己起動、孫の起動、ソースやビルド手順の上書きは受け付けない。親が待つ時間も実行上限に含む。Node.js 24 の install.commands と build.commands は同じ隔離シェルを使い、インストールに失敗した時点で停止する。
+
+S3 を AWS Emulator に委譲している場合、`--codebuild-s3-get` と `--codebuild-s3-put` を個別に選べる。プロジェクトの権限で一度に 16 MiB までの単一オブジェクトを扱う。外部ネットワークやホストの Docker ソケットは渡さない。
+
 運営者が明示的に許可した場合に限り、隔離したワーカーから AWS Emulator の DynamoDB GetItem、PutItem とネイティブ SSM の GetParameter を個別に利用できる。各要求で実行中のビルド、リージョン、ロールの信頼関係と権限を確認する。書き込みには独立した `--codebuild-dynamodb-put` が必要。条件式はテーブルを管理するサービスが評価する。更新前の値を取得する指定は拒否する。合成データのみを使用し、ワーカーの外部通信は禁止する。
 
 Amazon Polly は発音レキシコン（PutLexicon、GetLexicon、ListLexicons、DeleteLexicon）だけを、チームごとの SQLite の専用テーブルに保存する。PLS 文書は検証し、Alphabet、LanguageCode、LexemesCount、Size を保存時に導出する。音声エンジンを持たないため、SynthesizeSpeech、音声合成タスク、DescribeVoices は HTTP 501 で拒否し、音声の生成、S3 への書き込み、完了済みタスクの報告は行わない。[仕様](../aws-polly.md)

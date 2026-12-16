@@ -26,7 +26,19 @@ type BuildRunner func(context.Context, []byte, BuildCall) (int, error)
 const cbWorkerFailure = "Isolated CodeBuild worker unavailable or timed out"
 const MaxBuildJobBytes = 80 << 20
 
+// The worker uses a distinct failure reply for a shell that never reached
+// the build phase. A missing phase signal cannot turn a failure into success.
+var ErrBuildInstall = errors.New("CodeBuild install command failed")
+
+type buildInstallKey struct{}
+
+func BuildHasInstall(ctx context.Context) bool {
+	install, _ := ctx.Value(buildInstallKey{}).(bool)
+	return install
+}
+
 type cbNodeJob struct {
+	install  []string
 	source   []byte
 	commands []string
 	env      map[string]string
@@ -52,20 +64,34 @@ func cbFields(n *yaml.Node, names ...string) map[string]*yaml.Node {
 	return fields
 }
 
-func cbNodeCommands(text string) []string {
+func cbNodeCommands(text string) (installCommands, buildCommands []string) {
 	var doc yaml.Node
 	if yaml.Unmarshal([]byte(text), &doc) != nil || len(doc.Content) != 1 {
-		return nil
+		return nil, nil
 	}
 	root := cbFields(doc.Content[0], "version", "phases")
 	phases := cbFields(root["phases"], "install", "build")
 	install := cbFields(phases["install"], "runtime-versions")
+	if install == nil {
+		install = cbFields(phases["install"], "runtime-versions", "commands")
+		installCommands = cbNodeLines(install["commands"])
+		if len(installCommands) == 0 {
+			return nil, nil
+		}
+	}
 	node := cbFields(install["runtime-versions"], "nodejs")["nodejs"]
 	commands := cbFields(phases["build"], "commands")["commands"]
 	scalar := func(n *yaml.Node, v string) bool {
 		return n != nil && n.Kind == yaml.ScalarNode && n.Anchor == "" && n.Value == v
 	}
-	if !scalar(root["version"], "0.2") || !scalar(node, "24") || commands == nil || commands.Kind != yaml.SequenceNode || commands.Anchor != "" || len(commands.Content) > cbMaxCommands {
+	if !scalar(root["version"], "0.2") || !scalar(node, "24") {
+		return nil, nil
+	}
+	return installCommands, cbNodeLines(commands)
+}
+
+func cbNodeLines(commands *yaml.Node) []string {
+	if commands == nil || commands.Kind != yaml.SequenceNode || commands.Anchor != "" || len(commands.Content) > cbMaxCommands {
 		return nil
 	}
 	var lines []string
@@ -144,9 +170,9 @@ func (q *request) cbNodeBuild(data []byte, spec string, snapshot map[string]any)
 	if environment["privilegedMode"] == true || environment["type"] != "LINUX_CONTAINER" || environment["image"] != "aws/codebuild/standard:7.0" {
 		return nil, cbInvalid("The isolated worker requires the unprivileged standard:7.0 Linux profile.")
 	}
-	commands := cbNodeCommands(spec)
+	install, commands := cbNodeCommands(spec)
 	if len(commands) == 0 {
-		return nil, cbInvalid("The worker supports only version 0.2, install.runtime-versions.nodejs 24 and build.commands.")
+		return nil, cbInvalid("The worker supports only version 0.2, install.runtime-versions.nodejs 24, optional install.commands and build.commands.")
 	}
 	env := map[string]string{}
 	total := 0
@@ -175,7 +201,7 @@ func (q *request) cbNodeBuild(data []byte, spec string, snapshot map[string]any)
 	if err := q.cbRecordIdentifiers(snapshot); err != nil {
 		return nil, err
 	}
-	return &cbNodeJob{source: data, commands: commands, env: env}, nil
+	return &cbNodeJob{source: data, install: install, commands: commands, env: env}, nil
 }
 
 func (job *cbNodeJob) archive(region, arn string, b *cbBuild) ([]byte, error) {
@@ -191,6 +217,10 @@ func (job *cbNodeJob) archive(region, arn string, b *cbBuild) ([]byte, error) {
 	script.WriteString("set -e\n")
 	for _, k := range slices.Sorted(maps.Keys(env)) {
 		script.WriteString("export " + k + "='" + strings.ReplaceAll(env[k], "'", "'\"'\"'") + "'\n")
+	}
+	if len(job.install) != 0 {
+		script.WriteString(strings.Join(job.install, "\n") + "\n")
+		script.WriteString(": > /job/build.ready\n")
 	}
 	script.WriteString(strings.Join(job.commands, "\n") + "\n")
 	// cbUnpack validated these exact immutable bytes including path conflicts,
@@ -251,10 +281,17 @@ func (job *cbNodeJob) archive(region, arn string, b *cbBuild) ([]byte, error) {
 // reverse a StopBuild, resurrect a timed-out build or replay a worker request.
 func (q *request) cbExecute(ctx context.Context, b *cbBuild, job *cbNodeJob) error {
 	failure := cbWorkerFailure
+	phase := 2
+	if len(job.install) != 0 {
+		ctx = context.WithValue(ctx, buildInstallKey{}, true)
+	}
 	data, err := job.archive(q.region, q.cbBuildARN(b.id), b)
 	if err == nil && q.now().UnixMilli() < b.end {
 		status, err := q.e.cfg.BuildRunner(ctx, data, q.cbBuildCall(ctx, b.id))
-		if err == nil && status >= 0 && status <= 255 {
+		if errors.Is(err, ErrBuildInstall) && len(job.install) != 0 && status > 0 && status <= 255 {
+			phase = 0
+			failure = "exit " + strconv.Itoa(status)
+		} else if err == nil && status >= 0 && status <= 255 {
 			failure = ""
 			if status != 0 {
 				failure = "exit " + strconv.Itoa(status)
@@ -266,8 +303,8 @@ func (q *request) cbExecute(ctx context.Context, b *cbBuild, job *cbNodeJob) err
 	writer := &request{ctx: finish, e: q.e}
 	return writer.cbWrite(func(tx *sql.Tx) error {
 		now := q.now().UnixMilli()
-		plan := b.plan
-		plan[2] = cbPhase{Seconds: max(0, (now-b.start)/1000), Failed: failure}
+		plan := cbPlan{}
+		plan[phase] = cbPhase{Seconds: max(0, (now-b.start)/1000), Failed: failure}
 		encoded, err := json.Marshal(plan)
 		if err != nil {
 			return err

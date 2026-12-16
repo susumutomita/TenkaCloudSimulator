@@ -142,8 +142,8 @@ func TestCodeBuildReadTiedToRunningBuild(t *testing.T) {
 		}
 		return 0, nil
 	})
-	c.engine.cfg.PrepareBuildCall = func(ctx context.Context, tx *sql.Tx, region, role string) BuildCall {
-		if role != cbRole || region != "us-east-1" {
+	c.engine.cfg.PrepareBuildCall = func(ctx context.Context, tx *sql.Tx, region, role, project string) BuildCall {
+		if project == "" || role != cbRole || region != "us-east-1" {
 			t.Fatal("wrong execution authority")
 		}
 		return func(input []byte) (int, []byte) {
@@ -349,4 +349,24 @@ func TestCodeBuildWorkerDefaultLogsStopWins(t *testing.T) {
 	p["name"] = "invalid-tls"
 	expect(t, c.call("CreateProject", p), 200, "")
 	expect(t, c.call("StartBuild", map[string]any{"projectName": "invalid-tls"}), 400, "InvalidInputException")
+}
+
+func TestCodeBuildInstallCommands(t *testing.T) {
+	c := nodeProject(t, func(ctx context.Context, archive []byte, _ BuildCall) (int, error) {
+		if !BuildHasInstall(ctx) || !bytes.Contains(archive, []byte("export STEP=install\nexit 9\n: > /job/build.ready\ncd dist\n")) {
+			t.Fatal("missing ordered install actions")
+		}
+		return 9, ErrBuildInstall
+	})
+	spec := strings.Replace(cbNodeSpec, "nodejs: 24", "nodejs: 24\n    commands: [export STEP=install, exit 9]", 1)
+	b := c.start("worker-test", map[string]any{"buildspecOverride": spec})
+	for _, v := range []map[string]any{b, c.get(str(b["id"]))} {
+		if v["buildStatus"] != "FAILED" || !strings.Contains(cbPhases(v), "INSTALL=FAILED") || strings.Contains(cbPhases(v), "BUILD=") {
+			t.Fatal(cbPhases(v))
+		}
+	}
+	for _, invalid := range []string{"[]", "true", "[false]", "[null]", "[echo, {}]"} {
+		bad := strings.Replace(spec, "[export STEP=install, exit 9]", invalid, 1)
+		expect(t, c.call("StartBuild", map[string]any{"projectName": "worker-test", "buildspecOverride": bad}), 400, "InvalidInputException")
+	}
 }

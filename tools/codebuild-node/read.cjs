@@ -1,7 +1,15 @@
 // Runs only in the disposable, network-isolated job. The SDK's signing
 // material is generated here and has no authority outside the container.
 const { randomBytes } = require("node:crypto");
+const { crc32 } = require("node:zlib");
 const fs = require("node:fs");
+const maxObject = 16 << 20;
+
+function checksum(data) {
+  const result = Buffer.alloc(4);
+  result.writeUInt32BE(crc32(data));
+  return result.toString("base64");
+}
 const http = require("node:http");
 const { spawn } = require("node:child_process");
 
@@ -30,53 +38,101 @@ const api = http.createServer(async (req, res) => {
     res.writeHead(200, { "Content-Type": "application/json" });
     return res.end(local);
   }
-  const scope = /Credential=[^/\s]+\/\d{8}\/([a-z0-9-]{1,32})\/(dynamodb|ssm)\/aws4_request/.exec(req.headers.authorization || "");
-  const target = req.headers["x-amz-target"];
+  const scope = /Credential=[^/\s]+\/\d{8}\/([a-z0-9-]{1,32})\/(dynamodb|ssm|codebuild|s3)\/aws4_request/.exec(req.headers.authorization || "");
+  let target = req.headers["x-amz-target"];
+  let prefix = "";
+  const s3 = scope?.[2] === "s3";
+  if (s3) {
+    const action = req.method === "GET" ? "GetObject" : req.method === "PUT" ? "PutObject" : "";
+    const [path, query = "", ...extra] = req.url.split("?");
+    if (!action || extra.length || query && query !== "x-id=" + action ||
+        !/^\/[a-z0-9.-]+\/[a-zA-Z0-9_./-]+$/.test(path) || req.headers.range ||
+        req.headers["content-encoding"] || req.headers["if-match"] || req.headers["if-none-match"] ||
+        Object.keys(req.headers).some(k => k.startsWith("x-amz-") &&
+          !/^x-amz-(date|security-token|content-sha256|user-agent|checksum-mode|checksum-crc32|sdk-checksum-algorithm)$/.test(k))) {
+      res.writeHead(400);
+      return res.end("<Error><Code>InvalidRequest</Code></Error>");
+    }
+    target = "S3." + action;
+    prefix = path.slice(1) + "\n";
+    if (action === "PutObject") prefix += (req.headers["content-type"] || "application/octet-stream") + "\n";
+  }
+  const codebuild = scope?.[2] === "codebuild" &&
+    (target === "CodeBuild_20161006.StartBuild" || target === "CodeBuild_20161006.BatchGetBuilds");
   const ssm = target === "AmazonSSM.GetParameter";
-  res.setHeader("Content-Type", ssm ? "application/x-amz-json-1.1" : "application/x-amz-json-1.0");
-  if (!scope || req.method !== "POST" || req.url !== "/" || remaining <= 0 ||
-      !(ssm && scope[2] === "ssm" || scope[2] === "dynamodb" &&
-        (target === "DynamoDB_20120810.GetItem" || target === "DynamoDB_20120810.PutItem"))) {
+  if (!s3) res.setHeader("Content-Type", ssm || codebuild ? "application/x-amz-json-1.1" : "application/x-amz-json-1.0");
+  if (!scope || remaining <= 0 || !s3 && (req.method !== "POST" || req.url !== "/" ||
+      !(codebuild || ssm && scope[2] === "ssm" || scope[2] === "dynamodb" &&
+        (target === "DynamoDB_20120810.GetItem" || target === "DynamoDB_20120810.PutItem")))) {
     res.writeHead(403);
     return res.end('{"__type":"AccessDeniedException","message":"Local build operation unavailable."}');
   }
   remaining--;
   try {
-    let input = Buffer.from(scope[1] + "\n" + target + "\n");
+    const start = Buffer.from(scope[1] + "\n" + target + "\n" + prefix);
+    const chunks = [];
+    let size = 0;
     for await (const data of req) {
-      if (input.length + data.length > 16384) {
+      size += data.length;
+      if (s3 ? size > maxObject : start.length + size > 16384) {
         res.writeHead(400);
+        if (s3) return res.end("<Error><Code>EntityTooLarge</Code></Error>");
         return res.end('{"__type":"ValidationException","message":"Request too large."}');
       }
-      input = Buffer.concat([input, data]);
+      chunks.push(data);
     }
-    const frame = Buffer.alloc(4 + input.length);
-    frame.writeUInt32BE(input.length);
-    input.copy(frame, 4);
+    const frame = Buffer.concat([Buffer.alloc(4), start, ...chunks]);
+    if (s3 && (start.length > 2048 ||
+        req.headers["x-amz-sdk-checksum-algorithm"] && req.headers["x-amz-sdk-checksum-algorithm"] !== "CRC32" ||
+        req.headers["x-amz-checksum-crc32"] && req.headers["x-amz-checksum-crc32"] !== checksum(frame.subarray(4 + start.length)))) {
+      res.writeHead(400);
+      return res.end("<Error><Code>BadDigest</Code></Error>");
+    }
+    frame.writeUInt32BE((s3 ? 0x80000000 : 0) + frame.length - 4);
     for (let offset = 0; offset < frame.length;) {
       offset += fs.writeSync(1, frame, offset, frame.length - offset);
     }
     const header = read(6);
     const n = header.readUInt32BE(2);
-    if (n > 524288) process.exit(125);
-    res.writeHead(header.readUInt16BE(0));
-    res.end(read(n));
+    if (n > (s3 ? maxObject + 1 : 524288)) process.exit(125);
+    const status = header.readUInt16BE(0);
+    let body = read(n);
+    if (s3 && status === 200) {
+      if (body[0] !== 0) process.exit(125);
+      body = body.subarray(1);
+      if (req.method === "GET") {
+        res.setHeader("content-length", body.length);
+        if (req.headers["x-amz-checksum-mode"] === "ENABLED") res.setHeader("x-amz-checksum-crc32", checksum(body));
+      }
+    }
+    res.writeHead(status);
+    res.end(body);
   } catch {
     process.exit(125);
   }
 });
-api.listen(0, "127.0.0.1", () => {
-  const endpoint = "http://127.0.0.1:" + api.address().port;
+function run(endpoint) {
   const build = spawn("/bin/sh", ["-e", "/job/build.sh"], {
     stdio: "ignore",
-    env: {
+    env: endpoint ? {
       ...process.env,
       AWS_CONTAINER_CREDENTIALS_FULL_URI: endpoint + "/role",
       AWS_ENDPOINT_URL: endpoint,
       AWS_ENDPOINT_URL_DYNAMODB: endpoint,
       AWS_ENDPOINT_URL_SSM: endpoint,
-    },
+      AWS_ENDPOINT_URL_CODEBUILD: endpoint,
+      AWS_ENDPOINT_URL_S3: endpoint,
+    } : process.env,
   });
   build.on("error", () => process.exit(125));
-  build.on("exit", code => process.exit(code ?? 125));
-});
+  build.on("exit", code => {
+    if (process.argv[2] === "install" && !fs.existsSync("/job/build.ready")) {
+      fs.writeSync(1, Buffer.from([0x40, 0, 0, 0]));
+      process.exit(code || 125);
+    }
+    process.exit(code ?? 125);
+  });
+}
+
+if (process.argv[1] === "sdk") api.listen(0, "127.0.0.1", () => run("http://127.0.0.1:" + api.address().port));
+else run();
