@@ -18,7 +18,7 @@ import (
 
 // NativeSDKServices are the signing services a TCSIMOPERATOR or assumed-role
 // session may use. Hosts read the same list from the capability document.
-var NativeSDKServices = []string{"sts", "iam", "cloudformation", "ssm", "lambda", cognitoUserPoolsSigningName, "kms"}
+var NativeSDKServices = []string{"sts", "iam", "cloudformation", "ssm", "lambda", cognitoUserPoolsSigningName, "kms", "s3"}
 
 type sdkSignature struct {
 	key, date, region, service, scope, headers, signature string
@@ -67,7 +67,7 @@ func parseRequestSignature(r *http.Request, routes *ServiceRoutes) (sdkSignature
 		serviceSupported = serviceSupported || service == parts[3]
 	}
 	routed := routes.enabled(parts[3]) && parts[0] == "TCSIMOPERATOR"
-	if r.URL.RawQuery != "" && (!routed || parts[3] != "s3") {
+	if r.URL.RawQuery != "" && parts[3] != "s3" {
 		return fail()
 	}
 	if parts[3] == "kms" && !kmsSignedDescribeRequest(r, parts[0]) {
@@ -98,10 +98,17 @@ func verifyRequestSignature(r *http.Request, s sdkSignature, secret string, now 
 	}
 	routed := routes.enabled(s.service) && s.key == "TCSIMOPERATOR"
 	query := ""
+	nativeS3 := s.service == "s3" && !routed
 	switch {
 	case routed:
 		var ok bool
 		query, ok = routedRequest(r, s.service)
+		if !ok {
+			return fail()
+		}
+	case nativeS3:
+		var ok bool
+		query, ok = nativeSignedS3Request(r)
 		if !ok {
 			return fail()
 		}
@@ -167,7 +174,7 @@ func verifyRequestSignature(r *http.Request, s sdkSignature, secret string, now 
 			}
 		}
 		seen[name] = true
-		if name != "host" && !(routed && name == "content-length" && r.ContentLength >= 0) && len(r.Header.Values(name)) == 0 {
+		if name != "host" && !((routed || nativeS3) && name == "content-length" && r.ContentLength >= 0) && len(r.Header.Values(name)) == 0 {
 			return fail()
 		}
 	}
@@ -183,7 +190,7 @@ func verifyRequestSignature(r *http.Request, s sdkSignature, secret string, now 
 			return fail()
 		}
 	}
-	if routed {
+	if routed || nativeS3 {
 		if s.service != "s3" && !seen["content-type"] {
 			return fail()
 		}
@@ -210,6 +217,9 @@ func verifyRequestSignature(r *http.Request, s sdkSignature, secret string, now 
 		if err != nil || int64(len(body)) > limit {
 			return fail()
 		}
+	}
+	if nativeS3 && ((r.Method == http.MethodGet && len(body) != 0) || len(body) > 8<<10) {
+		return fail()
 	}
 	if err := r.Context().Err(); err != nil {
 		return err

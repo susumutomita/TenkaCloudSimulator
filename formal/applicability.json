@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "base_sha": "8d2bb8eeb8a8732b81dfb7ef0c05a4c92ca18c84",
+  "base_sha": "72ca4733283abad0e56ae3456d4cbe061199b178",
   "changes": [
     {
       "path": "AGENTS.md",
@@ -71,7 +71,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "1ce9e2c0b059f7fa4cffdb2f932c057bb0ddc9c036e8c721af20a3b7caca63cc",
+      "sha256": "6605b80959f93dcc530aa18a293c8115c4c846eb22baf4260984c5767d4dee1f",
       "disposition": "formal-infrastructure",
       "reason": "List the new routing adapters in the existing AWSServiceRouting scope without changing the state machine or invariants.",
       "models": []
@@ -454,7 +454,7 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "6d82d6736e936c303bfdab7200988aa2b04eb8595f346eb4dcea7f7e28e34dfb",
+      "sha256": "8874d44e9faa725bd7ae656c46e635f6a5c24d9df08487ba4cf1686aa30f3538",
       "disposition": "formal-infrastructure",
       "reason": "Pin each added routing source in the exact scope required for AWSServiceRouting. Retain all previous paths.",
       "models": []

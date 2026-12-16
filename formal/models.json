@@ -7355,7 +7355,9 @@
         "internal/aws/iam_managed_query.go",
         "internal/aws/cloudformation.go",
         "internal/server/access.go",
-        "internal/server/access_sdk.go"
+        "internal/server/access_sdk.go",
+        "internal/aws/s3.go",
+        "internal/aws/s3_native_signature.go"
       ],
       "mutants": [
         {
