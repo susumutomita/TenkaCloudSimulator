@@ -77,9 +77,20 @@ jobs:
           RECONCILE
           git diff --cached --check
           git -c user.name='Verification' -c user.email='verify@example.invalid' -c commit.gpgsign=false commit -m 'Reconcile MediaTailor verification onto current main'
-          echo "EXACT_RECONCILED_TREE=$(git rev-parse 'HEAD^{tree}')"
-          python3 scripts/test-formal-gate.py
-          python3 scripts/test-formal-applicability.py
+          candidate=$(git rev-parse 'HEAD^{tree}')
+          echo "EXACT_RECONCILED_TREE=$candidate"
+          test "$candidate" = '32a74bc757cfa7a3004bb2e90239b42e33b005a0'
+          git diff-tree --no-renames --no-commit-id --full-index -r "$EXACT_BASE" HEAD
           python3 scripts/check-formal-applicability.py check --base "$EXACT_BASE"
+      - name: Focused MediaTailor console and native API tests
+        run: |
           node --test tools/console/test/mediatailor-playback.test.mjs
           go test -count=1 -run 'MediaTailor|TestServiceTableMatchesReviewedSpecifications' ./internal/aws/catalog
+      - name: Exercise unchanged formal gate and applicability negative controls
+        env:
+          PYTHONPYCACHEPREFIX: ${{ runner.temp }}/formal-python-cache
+          FORMAL_GATE_TEST_WORKERS: '4'
+          PYTHONUNBUFFERED: '1'
+        run: |
+          python3 scripts/test-formal-gate.py
+          python3 scripts/test-formal-applicability.py
