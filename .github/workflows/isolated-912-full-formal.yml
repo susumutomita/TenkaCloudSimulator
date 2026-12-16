@@ -24,26 +24,7 @@ jobs:
           test "$(git diff --name-only '7b55b77655360ad80005d56fb5f110d0e9bc4730' HEAD)" = "$(printf 'formal/applicability.json\ninternal/server/console_handoff_test.go')"
           test -z "$(gofmt -l internal/server/console_handoff_test.go)"
           python3 scripts/check-formal-applicability.py check --base 8d2bb8eeb8a8732b81dfb7ef0c05a4c92ca18c84
-          go test -count=1 ./internal/server -run '^TestConsoleHandoffRequiresAccessCapability  full-module:
-    name: Exact standard before-commit
-    needs: regression
-    runs-on: ubuntu-latest
-    timeout-minutes: 105
-    steps:
-      - uses: actions/checkout@v7.0.1
-        with:
-          ref: 'e09d784cd82f5745ec05beceb688717fe756ad71'
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/setup-go@v6
-        with:
-          go-version-file: go.mod
-          cache: true
-      - run: |
-          test "$(git rev-parse HEAD)" = 'e09d784cd82f5745ec05beceb688717fe756ad71'
-          make before-commit
-          test -z "$(git status --short)"
-
+          go test -count=1 ./internal/server -run '^TestConsoleHandoffRequiresAccessCapability$'
           python3 scripts/test-formal-applicability.py
   full-module:
     name: Exact standard before-commit
