@@ -122,7 +122,9 @@ AWS Emulator の CloudFormation が作成したプロジェクトには、明示
 
 `--codebuild-nested` を選ぶと、ランチャーは子ビルド用の Unix ソケットをもう一本用意する。親ロールで StartBuild と BatchGetBuilds をプロジェクト単位で認可し、子の実行にはそのプロジェクト自身のロールを使う。自己起動、孫の起動、ソースやビルド手順の上書きは受け付けない。親が待つ時間も実行上限に含む。Node.js 24 の install.commands と build.commands は同じ隔離シェルを使い、インストールに失敗した時点で停止する。
 
-S3 を AWS Emulator に委譲している場合、`--codebuild-s3-get` と `--codebuild-s3-put` を個別に選べる。プロジェクトの権限で一度に 16 MiB までの単一オブジェクトを扱う。外部ネットワークやホストの Docker ソケットは渡さない。
+S3 を AWS Emulator に委譲している場合、`--codebuild-s3-get` と `--codebuild-s3-put` を個別に選べる。プロジェクトの権限で一度に 16 MiB までの単一オブジェクトを扱う。読み取りを許可すると、GetObject と同じ権限で HeadObject からサイズ、更新日時、ETag、コンテンツタイプを取得できる。書き込み時に CRC32 または CRC64NVME が指定された場合は、保存前に値を照合する。
+
+運営者はランチャーの `--codebuild-node-image=sha256:…` で事前に用意したローカルの Linux イメージを指定できる。完全なイメージ ID として検証し、ボリュームを宣言したイメージは拒否する。ビルド側はイメージを選択できない。AWS CLI 用の一時設定はジョブ内に作り、S3 の単一リクエストによる転送を使う。外部ネットワークやホストの Docker ソケットは渡さない。
 
 運営者が明示的に許可した場合に限り、隔離したワーカーから AWS Emulator の DynamoDB GetItem、PutItem とネイティブ SSM の GetParameter を個別に利用できる。各要求で実行中のビルド、リージョン、ロールの信頼関係と権限を確認する。書き込みには独立した `--codebuild-dynamodb-put` が必要。条件式はテーブルを管理するサービスが評価する。更新前の値を取得する指定は拒否する。合成データのみを使用し、ワーカーの外部通信は禁止する。
 

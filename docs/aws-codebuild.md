@@ -98,6 +98,16 @@ binary alone has no runtime dependency and never launches a host shell.
 On a Unix host, set `DOCKER_HOST` to the engine's local `unix:///...` socket.
 Preload the pinned Node 24.19.0 image specified by `tools/codebuild-node/launch.py`
 through your approved distribution process. The launcher never pulls images.
+
+For additional tools, the operator can pass `--codebuild-node-image="$IMAGE_ID"`
+to `launch.py` after the simulator path. Use a trusted local Linux image
+with the same Node 24.19.0 runtime, shell, tar and timeout binaries. Supply
+the full `sha256:` ID returned by `docker image inspect --format '{{.Id}}'`
+for that image. The launcher rejects mutable tags, shortened IDs, duplicate
+selectors and declared volumes. It disables health checks and uses the same
+unprivileged, read-only, network-isolated profile for both workers. The
+project cannot change the image or its launch options.
+
 Set `EMULATOR_DIR` as above. Run the integration test or launch a private instance.
 
 ```sh
@@ -229,14 +239,21 @@ Keep real credentials, repositories and parameters out of this instance.
   The parent waits synchronously within its original deadline. A build
   cannot start itself. A child cannot dispatch further CodeBuild calls.
 - `--codebuild-s3-get` and `--codebuild-s3-put` independently allow single
-  `GetObject` and `PutObject` operations with `--aws-route s3=aws-emulator`.
-  Grant `s3:GetObject` or `s3:PutObject` on the corresponding object ARN.
+  object reads and writes with `--aws-route s3=aws-emulator`.
+  Grant `s3:GetObject` for [HeadObject](https://docs.aws.amazon.com/AmazonS3/latest/API/API_HeadObject.html)
+  and `GetObject` or `s3:PutObject` for `PutObject` on the corresponding object ARN.
   Use a path-style bucket and key with nonempty segments of ASCII letters,
   digits, dots, underscores and hyphens. Dot segments are rejected.
   Each object is limited to 16 MiB. Send JSON, ZIP or binary bytes as
   `application/json`, `application/zip` or `application/octet-stream`.
-  The bridge returns the complete object body. It does not support ranges,
-  object metadata, version selection, multipart transfers or conditional writes.
+  The bridge checks any CRC32 or CRC64NVME supplied on upload before storing
+  the object. HEAD returns size and available last-modified, ETag and media type
+  headers. GET returns the complete body. Ranges, custom metadata, version
+  selection, multipart transfers and conditional writes are unsupported.
+  For [AWS CLI S3 transfers](https://docs.aws.amazon.com/cli/latest/topic/s3-config.html),
+  the guest writes a private configuration selecting path-style addressing
+  and the classic client with a 17 MB multipart threshold. The 16 MiB object
+  limit still applies. A download uses separate requests for HEAD and GET.
 
 All switches require the isolated worker. Public networking, privileged
 containers and external repository downloads remain unavailable. A private HTTP listener
@@ -253,7 +270,9 @@ a four-byte length and up to 16 KiB of region, target and JSON separated by
 newlines. The reply holds a two-byte HTTP status and a four-byte length
 followed by at most 512 KiB of JSON. For S3 only, the request length's
 high bit selects binary framing. The region, operation, bucket/key and
-optional PUT content type precede the raw bytes. Header overhead is bounded
+optional PUT content type precede the raw bytes. A tab after the content
+type introduces an optional base64 CRC64NVME. HEAD replies contain a JSON
+map of selected headers after the zero marker. Header overhead is bounded
 to 2 KiB. A zero marker precedes a successful binary reply, including empty
 objects. Integers are big-endian. The application
 has no direct access to the host channel. The usual job deadline still applies.
@@ -275,6 +294,18 @@ and policy revocation, then tears down the test state. Repeat the test with
 discovery, delegated Logs, conditional writes and revocation, a 10 MiB ZIP
 transferred between two projects with different roles and a result read back
 through both the SDK and the CLI.
+
+With Git, curl, zip, unzip and AWS CLI v2 available in a trusted image, run
+the following on a fresh emulator. The parent clones a repository inside its
+own job and uploads a 10 MiB ZIP. The child downloads it, compares the bytes,
+unpacks and repacks the files, and uploads the result. The test clears the
+previous SDK artifacts before running the CLI transfer.
+
+```sh
+python3 -B test/e2e/codebuild_service_routes.py "$EMULATOR_DIR" \
+  --node-worker --delegated-projects --read-bundle "$scratch/read.cjs" \
+  --node-image "$IMAGE_ID"
+```
 
 ## Default NO_SOURCE build
 

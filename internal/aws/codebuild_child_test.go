@@ -77,6 +77,8 @@ func TestBuildObjectScope(t *testing.T) {
 	for _, tc := range []struct{ target, frame string }{
 		{"S3.PutObject", "test-bucket/key\napplication/json\n{}"},
 		{"S3.PutObject", "test-bucket/key\ntext/html\nbody"},
+		{"S3.HeadObject", "test-bucket/key\n"},
+		{"S3.HeadObject", "test-bucket/key\nbody"},
 		{"S3.GetObject", "test-bucket/key\n"},
 		{"S3.GetObject", "test-bucket/key\nbody"},
 		{"S3.GetObject", "test-bucket/key"},

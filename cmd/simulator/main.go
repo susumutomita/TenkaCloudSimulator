@@ -57,7 +57,7 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	flags.Func("aws-route", "Route signed AWS SDK requests (service=tenka, service=aws-emulator, or codebuild=tenka-worker for AWS Emulator projects)", func(v string) error { routeFlags = append(routeFlags, v); return nil })
 	emulatorDir := flags.String("aws-emulator-dir", "", "AWS Emulator private local port directory for explicitly delegated services")
 	childFD := flags.Int("codebuild-child-worker-fd", 0, "Second inherited worker socket for one level of IAM-authorized child builds")
-	workerGetObject := flags.Bool("codebuild-s3-get", false, "Allow bounded worker GetObject with delegated S3 and a project role grant")
+	workerGetObject := flags.Bool("codebuild-s3-get", false, "Allow bounded worker HeadObject and GetObject with delegated S3 and a project role grant")
 	workerPutObject := flags.Bool("codebuild-s3-put", false, "Allow bounded worker PutObject with delegated S3 and a project role grant")
 	workerFD := flags.Int("codebuild-worker-fd", 0, "Inherited local stream socket for an isolated Node.js 24 worker (requires codebuild=tenka with native IAM, or codebuild=tenka-worker with delegated IAM)")
 	workerItem := flags.Bool("codebuild-dynamodb-read", false, "Allow the isolated worker to read AWS Emulator DynamoDB items under the project role")

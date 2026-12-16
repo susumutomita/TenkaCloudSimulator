@@ -51,8 +51,12 @@ func (routes *ServiceRoutes) PrepareBuildCall(grants BuildAccess, g *Gateway) ca
 				if grants.Child && ctx.Value(childBuildKey{}) == nil && g != nil && g.Catalog != nil {
 					return callBuildProject(ctx, g.Catalog, *policy, project, region, role, string(target), data)
 				}
-			case "S3.GetObject", "S3.PutObject":
-				if string(target) == "S3.GetObject" && grants.GetObject || string(target) == "S3.PutObject" && grants.PutObject {
+			case "S3.GetObject", "S3.HeadObject":
+				if grants.GetObject {
+					return routes.buildObject(ctx, region, *policy, string(target), data)
+				}
+			case "S3.PutObject":
+				if grants.PutObject {
 					return routes.buildObject(ctx, region, *policy, string(target), data)
 				}
 			case "DynamoDB_20120810.GetItem":

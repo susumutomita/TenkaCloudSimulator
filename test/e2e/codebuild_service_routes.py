@@ -56,6 +56,22 @@ process.exit(Number(e.EXIT_CODE));
 """
 
 
+def check_worker_image():
+    worker = runpy.run_path("tools/codebuild-node/launch.py")
+    choose = worker["worker_image"]
+    assert choose(["simulator"]) == worker["IMAGE"]
+    image = "sha256:" + "a" * 64
+    selector = "--codebuild-node-image="
+    args = ["simulator", selector + image, "--codebuild-nested"]
+    assert choose(args) == image and args == ["simulator", "--codebuild-nested"]
+    for values in [["node:latest"], [image[:-1]], [image, image]]:
+        try:
+            choose(["simulator", *(selector + v for v in values)])
+        except SystemExit:
+            continue
+        raise AssertionError("untrusted worker image selector")
+
+
 def check_cleanup_failure():
     # Keep the simulator available even when both the job and cleanup time out.
     worker = runpy.run_path("tools/codebuild-node/launch.py")
@@ -67,6 +83,9 @@ def check_cleanup_failure():
             assert "cleanup was not confirmed" in warning.getvalue()
             start, remove = invoke.call_args_list
             args = start.args[0]
+            assert "--no-healthcheck" in args and "--read-only" in args
+            assert args[args.index("--pull") + 1] == "never"
+            assert args[args.index("--network") + 1] == "none"
             assert remove.args[0] == ["docker", "rm", "-f", args[args.index("--name") + 1]]
             assert worker["execute"](["docker"], {}, b"next") == 0
 
@@ -127,7 +146,7 @@ def check_stack(aws, cleanup, bucket, key):
     print("CloudFormation project, managed permission, worker execution, history and explicit denial: passed")
 
 
-def run(emulator_dir: Path, node_worker: bool, read_bundle=None, delegated=False):
+def run(emulator_dir: Path, node_worker: bool, read_bundle=None, delegated=False, node_image=None):
     with tempfile.TemporaryDirectory() as tmp, contextlib.ExitStack() as cleanup:
         token = secrets.token_hex(32)
         token_path = Path(tmp, "local-operator")
@@ -137,6 +156,7 @@ def run(emulator_dir: Path, node_worker: bool, read_bundle=None, delegated=False
         launcher = []
         server_env = env.copy()
         if node_worker:
+            check_worker_image()
             check_cleanup_failure()
             launcher = [sys.executable, "tools/codebuild-node/launch.py"]
             server_env["DOCKER_HOST"] = os.environ["DOCKER_HOST"]
@@ -144,6 +164,7 @@ def run(emulator_dir: Path, node_worker: bool, read_bundle=None, delegated=False
             [*launcher, "dist/tenkacloud-simulator", "--listen", "127.0.0.1:0",
              "--state", ":memory:", "--token-file", str(token_path),
              "--aws-emulator-dir", str(emulator_dir),
+             *([f"--codebuild-node-image={node_image}"] if node_image else []),
              *(["--codebuild-history-env", "EXIT_CODE"] if node_worker else []),
              *(["--codebuild-dynamodb-put", "--codebuild-nested", "--codebuild-s3-get", "--codebuild-s3-put"] if read_bundle and delegated else []),
              *(["--codebuild-dynamodb-read", "--codebuild-ssm-read", "--aws-route", "ssm=tenka",
@@ -387,17 +408,24 @@ def run(emulator_dir: Path, node_worker: bool, read_bundle=None, delegated=False
                     ])
                     aws("iam", "put-role-policy", role_name=role["RoleName"], policy_name="read", policy_document=policy)
                     test_sdk("parent", bucket)
+                    if node_image:
+                        # A failed CLI transfer must not reuse the earlier SDK artifacts.
+                        for artifact_key in ("artifacts/result.json", "artifacts/input.zip"):
+                            aws("s3api", "delete-object", bucket=bucket, key=artifact_key)
+                        test_sdk("cli-parent", bucket)
+                        print("Offline Git clone, CLI upload and download, unzip and repack: passed")
                     result = Path(tmp, "result.json")
                     subprocess.run(["aws", "--endpoint-url", endpoint, "s3api", "get-object", "--bucket", bucket,
                                     "--key", "artifacts/result.json", str(result)], env=env, check=True,
                                     stdout=subprocess.DEVNULL, timeout=10)
-                    assert json.loads(result.read_text()) == {"result": "built", "number": 123}
+                    assert json.loads(result.read_text()) == {"result": "built", "number": 124 if node_image else 123}
                     del policy["Statement"][-3:]
                     aws("iam", "put-role-policy", role_name=role["RoleName"], policy_name="read", policy_document=policy)
                     test_sdk("revoked", bucket)
                     ids = aws("codebuild", "list-builds-for-project", project_name=child)["ids"]
-                    assert len(ids) == 1
-                    assert aws("codebuild", "batch-get-builds", ids=ids)["builds"][0]["buildStatus"] == "SUCCEEDED"
+                    assert len(ids) == (2 if node_image else 1)
+                    builds = aws("codebuild", "batch-get-builds", ids=ids)["builds"]
+                    assert len(builds) == len(ids) and all(b["buildStatus"] == "SUCCEEDED" for b in builds)
                     print("Nested StartBuild, BatchGetBuilds, 10 MiB S3 transfer, separate roles and revocation: passed")
         role_policy.close()
         denied = build(buildspec_override=NODE_SPEC) if node_worker else build()
@@ -410,6 +438,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("emulator_dir", type=Path)
     parser.add_argument("--node-worker", action="store_true")
+    parser.add_argument("--node-image", help="local sha256 ID of a Node 24 worker with Git, curl, zip, unzip and AWS CLI v2")
     parser.add_argument("--read-bundle", type=Path)
     parser.add_argument("--delegated-projects", action="store_true")
     args = parser.parse_args()
@@ -417,4 +446,6 @@ if __name__ == "__main__":
         parser.error("--delegated-projects requires --node-worker")
     if args.read_bundle and not args.node_worker:
         parser.error("--read-bundle requires --node-worker")
-    run(args.emulator_dir, args.node_worker, args.read_bundle, args.delegated_projects)
+    if args.node_image and not (args.delegated_projects and args.read_bundle):
+        parser.error("--node-image requires --delegated-projects and --read-bundle")
+    run(args.emulator_dir, args.node_worker, args.read_bundle, args.delegated_projects, args.node_image)

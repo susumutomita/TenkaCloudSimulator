@@ -134,7 +134,7 @@ func (worker *BuildWorker) respondToCall(call catalog.BuildCall) error {
 	}
 	_, rest, _ := bytes.Cut(input, []byte{'\n'})
 	target, _, _ := bytes.Cut(rest, []byte{'\n'})
-	if object != (string(target) == "S3.GetObject" || string(target) == "S3.PutObject") {
+	if object != buildObjectOperation(string(target)) {
 		return errors.New("mismatched worker request type")
 	}
 	status, body := call(input)

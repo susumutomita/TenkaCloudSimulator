@@ -43,19 +43,32 @@ const api = http.createServer(async (req, res) => {
   let prefix = "";
   const s3 = scope?.[2] === "s3";
   if (s3) {
-    const action = req.method === "GET" ? "GetObject" : req.method === "PUT" ? "PutObject" : "";
+    const action = { GET: "GetObject", HEAD: "HeadObject", PUT: "PutObject" }[req.method];
     const [path, query = "", ...extra] = req.url.split("?");
+    const crc64 = req.headers["x-amz-checksum-crc64nvme"];
+    const crc32Header = req.headers["x-amz-checksum-crc32"];
+    const algorithm = req.headers["x-amz-sdk-checksum-algorithm"];
     if (!action || extra.length || query && query !== "x-id=" + action ||
+        (crc64 || crc32Header || algorithm) && action !== "PutObject" ||
+        crc64 && crc32Header || algorithm && algorithm !== (crc64 ? "CRC64NVME" : "CRC32") ||
+        algorithm && !(crc32Header || crc64) ||
         !/^\/[a-z0-9.-]+\/[a-zA-Z0-9_./-]+$/.test(path) || req.headers.range ||
         req.headers["content-encoding"] || req.headers["if-match"] || req.headers["if-none-match"] ||
         Object.keys(req.headers).some(k => k.startsWith("x-amz-") &&
-          !/^x-amz-(date|security-token|content-sha256|user-agent|checksum-mode|checksum-crc32|sdk-checksum-algorithm)$/.test(k))) {
+          !/^x-amz-(date|security-token|content-sha256|user-agent|checksum-mode|checksum-crc32|checksum-crc64nvme|sdk-checksum-algorithm)$/.test(k))) {
       res.writeHead(400);
       return res.end("<Error><Code>InvalidRequest</Code></Error>");
     }
     target = "S3." + action;
     prefix = path.slice(1) + "\n";
-    if (action === "PutObject") prefix += (req.headers["content-type"] || "application/octet-stream") + "\n";
+    if (action === "PutObject") {
+      const mime = req.headers["content-type"] || "application/octet-stream";
+      if (mime.includes("\t") || crc64 && !/^[A-Za-z0-9+/]{11}=$/.test(crc64)) {
+        res.writeHead(400);
+        return res.end("<Error><Code>InvalidRequest</Code></Error>");
+      }
+      prefix += mime + (crc64 ? "\t" + crc64 : "") + "\n";
+    }
   }
   const codebuild = scope?.[2] === "codebuild" &&
     (target === "CodeBuild_20161006.StartBuild" || target === "CodeBuild_20161006.BatchGetBuilds");
@@ -83,7 +96,6 @@ const api = http.createServer(async (req, res) => {
     }
     const frame = Buffer.concat([Buffer.alloc(4), start, ...chunks]);
     if (s3 && (start.length > 2048 ||
-        req.headers["x-amz-sdk-checksum-algorithm"] && req.headers["x-amz-sdk-checksum-algorithm"] !== "CRC32" ||
         req.headers["x-amz-checksum-crc32"] && req.headers["x-amz-checksum-crc32"] !== checksum(frame.subarray(4 + start.length)))) {
       res.writeHead(400);
       return res.end("<Error><Code>BadDigest</Code></Error>");
@@ -100,7 +112,13 @@ const api = http.createServer(async (req, res) => {
     if (s3 && status === 200) {
       if (body[0] !== 0) process.exit(125);
       body = body.subarray(1);
-      if (req.method === "GET") {
+      if (req.method === "HEAD") {
+        const metadata = JSON.parse(body.toString());
+        for (const key of ["content-length", "last-modified", "etag", "content-type"]) {
+          if (metadata[key] !== undefined) res.setHeader(key, metadata[key]);
+        }
+        body = undefined;
+      } else if (req.method === "GET") {
         res.setHeader("content-length", body.length);
         if (req.headers["x-amz-checksum-mode"] === "ENABLED") res.setHeader("x-amz-checksum-crc32", checksum(body));
       }
@@ -112,11 +130,17 @@ const api = http.createServer(async (req, res) => {
   }
 });
 function run(endpoint) {
+  // Keep the CLI's transfer size in the single-operation range of the
+  // local service. No host profile or credential file enters the job.
+  if (endpoint) fs.writeFileSync("/job/cli-config",
+    "[default]\ns3 =\n    addressing_style = path\n    multipart_threshold = 17MB\n    preferred_transfer_client = classic\n",
+    { flag: "wx", mode: 0o600 });
   const build = spawn("/bin/sh", ["-e", "/job/build.sh"], {
     stdio: "ignore",
     env: endpoint ? {
       ...process.env,
       AWS_CONTAINER_CREDENTIALS_FULL_URI: endpoint + "/role",
+      AWS_CONFIG_FILE: "/job/cli-config",
       AWS_ENDPOINT_URL: endpoint,
       AWS_ENDPOINT_URL_DYNAMODB: endpoint,
       AWS_ENDPOINT_URL_SSM: endpoint,
