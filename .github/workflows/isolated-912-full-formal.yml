@@ -1,135 +1,47 @@
-name: Native signed S3 exact-head full formal proof
+name: Native signed S3 final regression and module gate
 on:
   push:
     branches: ['verify/912-full-formal']
 permissions:
   contents: read
 jobs:
-  full-module:
-    name: Exact standard before-commit
+  regression:
+    name: Confirm exact hosted capability and validate unchanged formal inputs
     runs-on: ubuntu-latest
-    timeout-minutes: 105
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          ref: '7b55b77655360ad80005d56fb5f110d0e9bc4730'
+          ref: '86e25d2a5972caa42f35fb459d578825a4fa435a'
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
           cache: true
-      - name: Verify exact candidate and run the standard gate
-        env:
-          GOFLAGS: -timeout=90m
-        run: |
-          test "$(git rev-parse HEAD)" = '7b55b77655360ad80005d56fb5f110d0e9bc4730'
-          test "$(git rev-parse 'HEAD^{tree}')" = '389f85ded4a9e9919dc7ed0e94f5a78341bede6a'
+      - run: |
+          test "$(git rev-parse HEAD)" = '86e25d2a5972caa42f35fb459d578825a4fa435a'
+          test "$(git diff --name-only '7b55b77655360ad80005d56fb5f110d0e9bc4730' HEAD)" = 'internal/server/console_handoff_test.go'
+          test -z "$(gofmt -l internal/server/console_handoff_test.go)"
+          python3 scripts/check-formal-applicability.py check --base 8d2bb8eeb8a8732b81dfb7ef0c05a4c92ca18c84
+          python3 scripts/test-formal-applicability.py
+          go test -count=1 ./internal/server -run '^TestConsoleHandoffRequiresAccessCapability$'
+  full-module:
+    name: Exact standard before-commit
+    needs: regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 105
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: '86e25d2a5972caa42f35fb459d578825a4fa435a'
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: true
+      - run: |
+          test "$(git rev-parse HEAD)" = '86e25d2a5972caa42f35fb459d578825a4fa435a'
           make before-commit
           test -z "$(git status --short)"
-  gate-tests:
-    name: Formal gate and applicability tests
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7.0.1
-        with:
-          ref: 7b55b77655360ad80005d56fb5f110d0e9bc4730
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Assert checked SHA and tree
-        run: |
-          test "$(git rev-parse HEAD)" = '7b55b77655360ad80005d56fb5f110d0e9bc4730'
-          test "$(git rev-parse 'HEAD^{tree}')" = '389f85ded4a9e9919dc7ed0e94f5a78341bede6a'
-      - name: Exercise applicability and gate negative controls
-        env:
-          PYTHONPYCACHEPREFIX: ${{ runner.temp }}/formal-python-cache
-          FORMAL_GATE_TEST_WORKERS: '4'
-        run: |
-          python3 scripts/test-formal-gate.py
-          python3 scripts/test-formal-applicability.py
-  tlc:
-    name: Formal TLC shard ${{ matrix.shard }}
-    runs-on: ubuntu-latest
-    # Each shard runs every tenth registered case serially with the unchanged 60s per-case cap.
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
-    steps:
-      - uses: actions/checkout@v7.0.1
-        with:
-          ref: 7b55b77655360ad80005d56fb5f110d0e9bc4730
-          persist-credentials: false
-      - name: Assert checked SHA and tree
-        run: |
-          test "$(git rev-parse HEAD)" = '7b55b77655360ad80005d56fb5f110d0e9bc4730'
-          test "$(git rev-parse 'HEAD^{tree}')" = '389f85ded4a9e9919dc7ed0e94f5a78341bede6a'
-      - name: Run this shard of the finite models and required invariant counterexamples
-        env:
-          PYTHONPYCACHEPREFIX: ${{ runner.temp }}/formal-python-cache
-          SHARD: ${{ matrix.shard }}
-        run: |
-          python3 test/ci/tla_download.py
-          timeout --kill-after=5s 95s curl --fail --location --retry 3 --retry-delay 2 --retry-max-time 60 --connect-timeout 10 --max-time 30 https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar --output /tmp/tla2tools.jar
-          TLA_JAR=/tmp/tla2tools.jar python3 scripts/check-formal.py --merge-gate --shard "$SHARD/10" --reports "reports/formal/shard-$SHARD"
-      - name: Retain this shard's formal evidence
-        if: always()
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: formal-shard-${{ matrix.shard }}-7b55b77655360ad80005d56fb5f110d0e9bc4730
-          path: reports/formal/shard-${{ matrix.shard }}/
-          if-no-files-found: error
-          retention-days: 14
-  formal:
-    name: Formal validation
-    needs: [gate-tests, tlc]
-    if: always()
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    env:
-      # Pull requests and main pushes check applicability only; releases and manual runs also run TLC.
-      FULL: 'true'
-    steps:
-      - uses: actions/checkout@v7.0.1
-        with:
-          ref: 7b55b77655360ad80005d56fb5f110d0e9bc4730
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Assert checked SHA and tree
-        run: |
-          test "$(git rev-parse HEAD)" = '7b55b77655360ad80005d56fb5f110d0e9bc4730'
-          test "$(git rev-parse 'HEAD^{tree}')" = '389f85ded4a9e9919dc7ed0e94f5a78341bede6a'
-      - name: Validate exact changed blobs and declared model applicability
-        env:
-          PYTHONPYCACHEPREFIX: ${{ runner.temp }}/formal-python-cache
-        run: |
-          base=8d2bb8eeb8a8732b81dfb7ef0c05a4c92ca18c84
-          python3 scripts/check-formal-applicability.py check --base "$base"
-      - name: Require the gate tests and every TLC shard to succeed
-        if: env.FULL == 'true'
-        env:
-          GATE_TESTS: ${{ needs.gate-tests.result }}
-          TLC: ${{ needs.tlc.result }}
-        run: |
-          echo "gate-tests=$GATE_TESTS tlc=$TLC"
-          test "$GATE_TESTS" = success && test "$TLC" = success
-      - if: env.FULL == 'true'
-        uses: actions/download-artifact@v8.0.2
-        with:
-          pattern: formal-shard-*-7b55b77655360ad80005d56fb5f110d0e9bc4730
-          path: reports/formal/shards
-      - name: Accept the shards only as one full merge-gate run of this head
-        if: env.FULL == 'true'
-        env:
-          PYTHONPYCACHEPREFIX: ${{ runner.temp }}/formal-python-cache
-        run: python3 scripts/check-formal.py --combine reports/formal/shards/*/evidence.json --reports reports/formal/combined
-      - name: Retain exact formal evidence
-        if: always()
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: formal-7b55b77655360ad80005d56fb5f110d0e9bc4730
-          path: reports/formal/
-          if-no-files-found: error
-          retention-days: 14
