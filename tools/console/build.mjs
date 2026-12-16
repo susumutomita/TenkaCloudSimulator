@@ -22,7 +22,10 @@ const navigationAriaFix={name:'valid-navigation-aria',setup(b){b.onLoad({filter:
  if(source.split(invalid).length!==2)throw Error('Review Cloudscape navigation ARIA workaround against the new version');
  return {contents:source.replace(invalid,''),loader:'js'};
 })}};
-const result=await build({plugins:[navigationAriaFix],absWorkingDir:root,entryPoints:[embedded?'src/embed.jsx':'src/main.jsx'],outfile:path.join(output,filename+'.js'),bundle:true,minify:true,format:embedded?'esm':'iife',platform:'browser',target:['es2022'],metafile:true,legalComments:'external',define:{'process.env.NODE_ENV':'"production"',...(embedded?{TENKA_CONSOLE_EMBED_ONLY:'true'}:{})},loader:{'.woff':'dataurl','.woff2':'dataurl','.ttf':'dataurl','.svg':'dataurl','.png':'dataurl'}});
+// Use a fixed virtual output path so embedded provenance is independent of the staging directory.
+const esbuildOutput=embedded?path.join(root,'embedded-dist'):output;
+const result=await build({plugins:[navigationAriaFix],absWorkingDir:root,entryPoints:[embedded?'src/embed.jsx':'src/main.jsx'],outfile:path.join(esbuildOutput,filename+'.js'),write:!embedded,bundle:true,minify:true,format:embedded?'esm':'iife',platform:'browser',target:['es2022'],metafile:true,legalComments:'external',define:{'process.env.NODE_ENV':'"production"',...(embedded?{TENKA_CONSOLE_EMBED_ONLY:'true'}:{})},loader:{'.woff':'dataurl','.woff2':'dataurl','.ttf':'dataurl','.svg':'dataurl','.png':'dataurl'}});
+if(embedded)for(const file of result.outputFiles)await writeFile(path.join(output,path.basename(file.path)),file.contents);
 const inputs=Object.keys(result.metafile.inputs);
 for(const required of ['node_modules/@cloudscape-design/components/app-layout/','node_modules/@cloudscape-design/components/table/','node_modules/@cloudscape-design/global-styles/'])if(!inputs.some(p=>p.includes(required)))throw Error('Missing actual Cloudscape input: '+required);
 await writeFile(path.join(embedded?output:root,'bundle-inputs.json'),JSON.stringify(result.metafile,null,2)+'\n');

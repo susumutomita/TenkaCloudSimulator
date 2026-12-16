@@ -88,6 +88,7 @@ import SakuraDisks from './sakura-disks.jsx';
 import SakuraServers from './sakura-servers.jsx';
 import GlobalNavigation from './global-navigation.jsx';
 import ConsoleHome from './console-home.jsx';
+import {embeddedConsoleCapabilities, embeddedConsoleRoute} from './embedded-scope.mjs';
 import CatalogView from './catalog.jsx';
 import GCPCatalogView from './gcp-catalog.jsx';
 import GCPAppEngineView from './gcp-appengine.jsx';
@@ -140,6 +141,7 @@ const standaloneTransport = Object.freeze({
 });
 
 export function Console({ transport = standaloneTransport } = {}){
+  const embedded = typeof TENKA_CONSOLE_EMBED_ONLY !== 'undefined';
   const {request: wire, onAuthenticationRequired, onSignedOut, readOnlyLogs, defaultRegion = 'us-east-1'} = transport;
   const {locale, t} = useLocale();
   // Only locally-created notices are translated; opaque server errors stay verbatim.
@@ -160,7 +162,10 @@ export function Console({ transport = standaloneTransport } = {}){
   }
   const dateTime=text=>text?new Date(text).toLocaleString(locale==='ja'?'ja-JP':'en-US'):'—';
 
-  const routeService=()=>serviceFromHash(location.hash);
+  const routeService=()=>{
+    const id=serviceFromHash(location.hash);
+    return embedded?embeddedConsoleRoute(id):id;
+  };
   const isVpcCreateRoute=()=>{
     const route=vpcConsoleRoute(location.hash);
     return route?.section==='vpcs'&&route.target==='create';
@@ -170,6 +175,7 @@ export function Console({ transport = standaloneTransport } = {}){
   const [cloudStorage,setCloudStorage]=useState({}),[sessionCapabilities,setCapabilities]=useState(null);
   const [service,setService]=useState(initial),[bucket,setBucket]=useState(null),[items,setItems]=useState([]),[selected,setSelected]=useState([]),[filter,setFilter]=useState(''),[page,setPage]=useState(1),[sort,setSort]=useState({sortingField:'name'}),[descending,setDescending]=useState(false);
   const [selectedRegion,setRegion]=useState(()=>{
+    if(embedded&&initial==='home')return defaultRegion;
     const amplify=amplifyAppsRoute(location.hash);
     if(amplify!==undefined)return amplify?.region??defaultRegion;
     const kinesis = kinesisDataStreamsRoute(location.hash);
@@ -330,7 +336,7 @@ export function Console({ transport = standaloneTransport } = {}){
       if(revision===generation.current){setItems(list);setPage(1)}
     }catch(e){if(revision===generation.current){setItems([]);setError(e.message)}}finally{if(revision===generation.current)setBusy(false)}
   }
-  useEffect(()=>{wire('/_simulator/v1/capabilities').then(async r=>{if(r.status===401){onAuthenticationRequired();return null}if(!r.ok)throw new Error('Could not load service capabilities.');setAuthenticationRequired(r.headers.get('X-Simulator-Authentication')==='required');return r.json()}).then(c=>{if(!c)return;setCapabilities(c);if(c.consoleScope?.region)setRegion(c.consoleScope.region);setPrincipal(c.principal||'simulator-admin');setIdentitySelection(c.identitySelection===true);setPersistent(c.persistence==='file');setCloudStorage(c.cloudStorage||{});setReady(true)}).catch(e=>{setError(e.message);setBusy(false)})},[]);
+  useEffect(()=>{wire('/_simulator/v1/capabilities').then(async r=>{if(r.status===401){onAuthenticationRequired();return null}if(!r.ok)throw new Error('Could not load service capabilities.');setAuthenticationRequired(r.headers.get('X-Simulator-Authentication')==='required');return r.json()}).then(c=>{if(!c)return;if(embedded)c=embeddedConsoleCapabilities(c);setCapabilities(c);if(c.consoleScope?.region)setRegion(c.consoleScope.region);setPrincipal(c.principal||'simulator-admin');setIdentitySelection(c.identitySelection===true);setPersistent(c.persistence==='file');setCloudStorage(c.cloudStorage||{});setReady(true)}).catch(e=>{setError(e.message);setBusy(false)})},[]);
   // Refresh owner-bound resource discovery when the effective identity changes.
   // The normal capabilities set retains the bootstrap session settings.
   useEffect(()=>{
@@ -352,7 +358,7 @@ export function Console({ transport = standaloneTransport } = {}){
       const amplify=amplifyAppsRoute(location.hash),kinesis=kinesisDataStreamsRoute(location.hash);
       const routedRegion=amplify!==undefined?amplify?.region:kinesis!==undefined?kinesis?.region:next==='vpc' ? vpcConsoleRoute(location.hash)?.region||'us-east-1' :
         cloudWatchRouteRegion(location.hash)??systemsManagerRouteRegion(location.hash)??imageBuilderDefinitionsRoute(location.hash)?.region??cloudTrailTrailsRoute(location.hash)?.region??((cloudWatchAIOpsRoute(location.hash)===null||cloudWatchAIOpsLegacyCatalogRoute(location.hash)===null||imageBuilderDefinitionsRoute(location.hash)===null||cloudTrailTrailsRoute(location.hash)===null||appConfigApplicationsRoute(location.hash)===null||timestreamCatalogTableFromHash(location.hash)===null)?null:timestreamCatalogRegionFromHash(location.hash)??cloudWatchAIOpsLegacyCatalogRoute(location.hash)?.region??new URLSearchParams(location.hash.split('?')[1]||'').get('region'));
-      if(routedRegion)setRegion(routedRegion);
+      if(routedRegion&&(!embedded||next!=='home'))setRegion(routedRegion);
       generation.current++;setNavigationVersion(v=>v+1);setService(next);
       setBucket(null);setShowVersions(false);setBucketTab('objects');setDetail(null);setFilter('');setSelected([]);dismissResourceForm();
     };
@@ -360,6 +366,7 @@ export function Console({ transport = standaloneTransport } = {}){
     return()=>removeEventListener('hashchange',change);
   },[]);
   function navigate(next){
+    if(embedded&&next!=='cloudwatch'&&embeddedConsoleRoute(next)!==next)return;
     if(next==='amplify'){
       if(saving||activeServiceWrite.current||!amplifyVisible)return;
       const href=amplifyAppsHref(region);

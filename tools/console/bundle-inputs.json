@@ -37242,6 +37242,11 @@
       ],
       "format": "esm"
     },
+    "src/embedded-scope.mjs": {
+      "bytes": 1106,
+      "imports": [],
+      "format": "esm"
+    },
     "src/ecr-tag-mutability.mjs": {
       "bytes": 14728,
       "imports": [],
@@ -45808,7 +45813,7 @@
       "format": "esm"
     },
     "src/main.jsx": {
-      "bytes": 82586,
+      "bytes": 83020,
       "imports": [
         {
           "path": "src/kinesis-data-streams.jsx",
@@ -46259,6 +46264,11 @@
           "path": "src/console-home.jsx",
           "kind": "import-statement",
           "original": "./console-home.jsx"
+        },
+        {
+          "path": "src/embedded-scope.mjs",
+          "kind": "import-statement",
+          "original": "./embedded-scope.mjs"
         },
         {
           "path": "src/catalog.jsx",
@@ -48110,7 +48120,7 @@
           "bytesInOutput": 0
         },
         "src/main.jsx": {
-          "bytesInOutput": 62576
+          "bytesInOutput": 62787
         },
         "node_modules/@cloudscape-design/global-styles/index.css": {
           "bytesInOutput": 0
@@ -49726,6 +49736,9 @@
         "src/console-favorites.mjs": {
           "bytesInOutput": 492
         },
+        "src/embedded-scope.mjs": {
+          "bytesInOutput": 469
+        },
         "src/ecr-tag-mutability.jsx": {
           "bytesInOutput": 8540
         },
@@ -49736,7 +49749,7 @@
           "bytesInOutput": 3263
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 65931
+          "bytesInOutput": 65932
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10340
@@ -49862,16 +49875,16 @@
           "bytesInOutput": 1286
         },
         "src/lightsail-records.jsx": {
-          "bytesInOutput": 7323
+          "bytesInOutput": 7324
         },
         "src/lightsail-records.mjs": {
           "bytesInOutput": 1048
         },
         "src/emr-clusters.jsx": {
-          "bytesInOutput": 8078
+          "bytesInOutput": 8080
         },
         "src/emr-clusters.mjs": {
-          "bytesInOutput": 2880
+          "bytesInOutput": 2881
         },
         "src/datapipeline.jsx": {
           "bytesInOutput": 7514
@@ -50384,7 +50397,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 4056125
+      "bytes": 4056810
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

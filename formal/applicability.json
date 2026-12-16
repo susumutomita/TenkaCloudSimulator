@@ -18,7 +18,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "0c7c40cff793c88168fc1acfd633a830e18f83ea3957f400874792af37221546",
+      "sha256": "8b1e97849760658719a5899cfdc5455075269f3cd271ccd86bff46c77a2eb73f",
       "disposition": "modeled",
       "reason": "Regenerated IIFE retains normal fetch and passes the same path/options through the ordinary request seam. Existing secret reveal guards still bind responses to selected identity and ARN; no new browser authority is added by the build artifact.",
       "models": [
@@ -34,21 +34,21 @@
     },
     {
       "path": "tools/console/README.md",
-      "sha256": "fa094c2d17c4bbc515c28e739f934ddfd899a1adab3981bcb0819d562e946d01",
+      "sha256": "50bda72a619de63e5f0e3c71b2e55ca247c5a64658a5e69e69c86264896b4525",
       "disposition": "presentation",
       "reason": "Documents the embedded API and how to build and distribute it.",
       "models": []
     },
     {
       "path": "tools/console/build.mjs",
-      "sha256": "53978fe1a88d5c67d6d9f0b34221c5d1f3e6ce4d043988384a669381be91c749",
+      "sha256": "8da63894263fb902e6494b15cb70da8628e75dc2a0ac8babf0aab321e131f478",
       "disposition": "presentation",
-      "reason": "Produces a separate ESM distribution and notices while retaining the usual IIFE artifact and pinning the same inputs. No session or service operation is implemented here.",
+      "reason": "Produces a separate ESM distribution and notices while retaining the usual IIFE artifact and pinning the same inputs. No session or service operation is implemented here. A fixed virtual output path prevents host staging locations changing provenance.",
       "models": []
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "37335b280b29201ba62af9216d2255f7448800b0d38a7a8980fc65c494d1b48e",
+      "sha256": "19454af4c270dc2d84e1c3c1fcd72e1dac85ae9a5e368547bd6dd69b195004ea",
       "disposition": "modeled",
       "reason": "Regenerated standalone console provenance for the same catalog implementation. The manifest identifies the bundle that contains the existing owner-epoch guard; it neither runs the guard nor changes its policy.",
       "models": [
@@ -64,7 +64,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "17adee46b03ab4a8c0ddfdd852ebe59b1bd17fbc17655381251c338b8a88c077",
+      "sha256": "03a27344c51d6c2bba0d946015b2e29728621e1d53ff19545d38b165061467d4",
       "disposition": "modeled",
       "reason": "Regenerated standalone console provenance for the same catalog implementation. The manifest identifies the bundle that contains the existing owner-epoch guard; it neither runs the guard nor changes its policy.",
       "models": [
@@ -102,10 +102,17 @@
       "models": []
     },
     {
+      "path": "tools/console/src/embedded-scope.mjs",
+      "sha256": "b8d5fc20ac64e7f25e78bc00159f3d51e2fcb1c94aa33c7590b1df75b8061da3",
+      "disposition": "presentation",
+      "reason": "Pure presentation of host-advertised services and explicit principal; never interprets roles, issues a token, or authorizes a request. Origin-bound views stay absent.",
+      "models": []
+    },
+    {
       "path": "tools/console/src/main.jsx",
-      "sha256": "104e85f2f9c16f46d6041114d1fdc13aca1e349e1c44d168e2c848b0073835f0",
+      "sha256": "671c9a5dab7e3ad09c8ad45d32ba1de63ab772a5e5c1647a7e733c79d550a8b6",
       "disposition": "modeled",
-      "reason": "Preserves standalone same-origin browser-session routing and response confirmation; the injectable transport carries view requests while CloudWatch still owns its response epochs.",
+      "reason": "Preserves standalone same-origin browser-session routing and response confirmation; the injectable transport carries view requests while CloudWatch still owns its response epochs. Embedding uses an explicit principal and only transported views; standalone browser-session and terminal mounting stay unchanged.",
       "models": [
         {
           "id": "BrowserSessions",
@@ -123,8 +130,23 @@
             "NoUnmountedResults"
           ],
           "limits": "The bounded view model covers abstract reply ownership. It does not execute React, a guest transport, region routing, IAM checks, or a browser."
+        },
+        {
+          "id": "TerminalClientEpoch",
+          "properties": [
+            "SingleOpen",
+            "DisposeNotRemoteTermination"
+          ],
+          "limits": "The native terminal remains separate; the model does not exercise routing or provider transport. Direct routes in the optional console are tested separately."
         }
       ]
+    },
+    {
+      "path": "tools/console/test/embedded-scope.test.mjs",
+      "sha256": "00c58a39f48e432941192dc5b75cbb2774f54a87c5a834939dcacc3b4adabe48",
+      "disposition": "presentation",
+      "reason": "Regression checks for projected home, supported and standalone-only direct routes, and no fallback identity.",
+      "models": []
     }
   ]
 }
