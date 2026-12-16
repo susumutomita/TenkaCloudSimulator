@@ -1438,8 +1438,38 @@ CFG_KEYWORDS = {'CONSTANT', 'CONSTANTS', 'CONSTRAINT', 'CONSTRAINTS',
 BASE_MODELS.add('IAMInstanceProfiles')
 BASE_INVARIANTS['IAMInstanceProfiles'] = {'AttachmentAuthority', 'SingleRole', 'ProfileGenerationGuard', 'TypeOK', 'FailureFrame', 'PassRoleRequired', 'FreshProfileIdentity', 'PeerFrame', 'RemovalExact', 'RoleGenerationGuard', 'AuthorizationRequired'}
 REQUIRED_MUTANTS['IAMInstanceProfiles'] = {'IgnorePassRole', 'RemovePeerMembership', 'DeletePopulatedProfile', 'BindWrongProfileGeneration', 'ReuseProfileIdentity', 'IgnoreProfileGeneration', 'DeleteAttachedRole', 'IgnoreRoleGeneration', 'AllowMultipleRoles', 'BindWrongRoleGeneration', 'IgnoreActionAuthorization', 'CommitStorageFailure'}
+# Pin the independently reviewed key-metadata obligations before reading the registry.
+BASE_MODELS.add('IAMAccessKeyMetadata')
+BASE_INVARIANTS['IAMAccessKeyMetadata'] = {
+    'TypeOK', 'RefusalPreservesState', 'AuthorizationRequired', 'UpdateOwnKey',
+    'UserKeyQuota', 'OwnedKeyState',
+}
+REQUIRED_MUTANTS['IAMAccessKeyMetadata'] = {
+    'WrongOwner', 'AuthorizationOmitted', 'KeyQuotaOmitted',
+}
 REQUIRED_SOURCE_SCOPES['IAMAccessKeyMetadata'] = {'internal/aws/iam_access_keys.go', 'internal/aws/iam_access_keys_test.go', 'internal/aws/iam_query.go', 'internal/server/iam_native_test.go', 'internal/server/server.go', 'internal/server/web/app.js', 'tools/console/bundle-digests.json', 'tools/console/bundle-inputs.json', 'tools/console/src/iam-access.jsx', 'tools/console/src/iam-client.js', 'tools/console/src/iam.jsx'}
 REQUIRED_SOURCE_SCOPES['IAMInstanceProfiles'] = {'internal/aws/iam_query.go', 'internal/aws/iam_roles.go', 'internal/server/server.go', 'internal/aws/iam_instance_profiles_query.go', 'internal/aws/iam_instance_profiles.go'}
+
+# Local SecureString storage and disclosure on the private SDK transport.
+BASE_MODELS.add('SSMSecureString')
+BASE_INVARIANTS['SSMSecureString'] = {
+    'TypeOK', 'PrivateStartup', 'OriginalKey', 'PrivateEndpoint', 'SealedStorage',
+    'MaskedOverview', 'DefaultRead', 'AuthorizedPlaintext', 'CurrentSelection',
+    'EditablePlaintext',
+}
+REQUIRED_MUTANTS['SSMSecureString'] = {
+    'AllowRemote', 'IgnoreStoredKey', 'PublishEarly', 'PlainWrite', 'DisplayCiphertext',
+    'ImplicitDecrypt', 'IgnoreKeyDenial', 'AcceptStale', 'EditCiphertext',
+}
+REQUIRED_SOURCE_SCOPES['SSMSecureString'] = {
+    'cmd/simulator/local_sdk.go', 'cmd/simulator/local_sdk_test.go', 'cmd/simulator/main.go',
+    'internal/aws/parameters.go', 'internal/aws/ssm.go', 'internal/aws/ssm_secure.go',
+    'internal/aws/ssm_secure_test.go', 'internal/server/sakura_provider.go',
+    'internal/server/server.go', 'internal/server/web/app.js', 'test/e2e/check.py',
+    'tools/console/bundle-digests.json', 'tools/console/bundle-inputs.json',
+    'tools/console/src/main.jsx',
+}
+
 
 # Bounded guest-command observation/ownership policy; no runtime refinement claim.
 BASE_MODELS.add('GuestCommandLifecycle')
@@ -7669,6 +7699,7 @@ BASE_INVARIANTS['WellArchitectedMilestones'] = {
     'FirstSnapshot',
     'DistinctMilestones',
     'CleanReassociation',
+    'RestoreReassociation',
     'Cleanup',
     'PositiveOperations',
 }
@@ -7685,6 +7716,8 @@ REQUIRED_MUTANTS['WellArchitectedMilestones'] = {
     'RewriteHistoryWithLiveAnswer',
     'CopyFirstIntoSecond',
     'PreserveDetachedAnswers',
+    'DropDetachedAnswers',
+    'RestoreEmptyAnswers',
     'EraseHistoryOnLensRemoval',
     'OrphanSnapshotsOnDelete',
 }

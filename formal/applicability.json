@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "base_sha": "4e8a2242512cc4292d927cb8e06b6930b6a3a6c1",
+  "base_sha": "f54fa4695bd12c0f0ca0a39bac58898d2145869f",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
@@ -18,7 +18,7 @@
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "d86ef712ba6078685044ca0296740ed03f95b7bb7168c657585299987914e43d",
+      "sha256": "b93d22ed8b6c22475078a9f866ebaa151293ce417539dfe3c17f5f76cc90b8a7",
       "disposition": "documentation",
       "reason": "Regenerated service table text from the MediaTailor bounds; no state transition.",
       "models": []
@@ -4680,14 +4680,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "d5485b0c343670e0858fe3e30ce0f03f51691cbd0b2a1eba7ac158b4fe17f34b",
+      "sha256": "a603374c219bf0f984115b58569c91e339ecd17397b569adbe17997e62b7cea5",
       "disposition": "formal-infrastructure",
       "reason": "Registers the MediaTailor model in the base models, invariants, mutants and source scopes.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "160662d4415c0aab167d05725738823e836427ded23a4369baafa7ff5e22101d",
+      "sha256": "a41b129fa948cab0eeeaf3c3b6317feb1a1e2e763be656c74d53e1c9544c102d",
       "disposition": "formal-infrastructure",
       "reason": "Adds the MediaTailor model id to the expected registry set.",
       "models": []
