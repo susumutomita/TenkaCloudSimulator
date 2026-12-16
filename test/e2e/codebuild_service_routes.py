@@ -80,6 +80,7 @@ def run(emulator_dir: Path, node_worker: bool, read_bundle=None):
             [*launcher, "dist/tenkacloud-simulator", "--listen", "127.0.0.1:0",
              "--state", ":memory:", "--token-file", str(token_path),
              "--aws-emulator-dir", str(emulator_dir),
+             *(["--codebuild-history-env", "EXIT_CODE"] if node_worker else []),
              *(["--codebuild-dynamodb-read", "--codebuild-ssm-read", "--aws-route", "ssm=tenka",
                 "--ssm-key-file", str(Path(tmp, "parameters.key"))] if read_bundle else []),
              "--aws-route", "*=aws-emulator", "--aws-route", "codebuild=tenka",
@@ -169,6 +170,9 @@ def run(emulator_dir: Path, node_worker: bool, read_bundle=None):
                 started = aws("codebuild", "start-build", **args)["build"]
                 assert aws("codebuild", "start-build", **args)["build"]["id"] == started["id"]
                 result = aws("codebuild", "batch-get-builds", ids=[started["id"]])["builds"][0]
+                fields = result["environment"]["environmentVariables"]
+                assert [f["value"] for f in fields if f["name"] == "EXIT_CODE"] == [str(code)]
+                assert not any(f["name"] == "LABEL" for f in fields)
                 phases = {p["phaseType"]: p for p in result["phases"]}
                 assert phases["DOWNLOAD_SOURCE"]["phaseStatus"] == "SUCCEEDED"
                 status = "FAILED" if code else "SUCCEEDED"

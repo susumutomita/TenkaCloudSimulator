@@ -109,6 +109,17 @@ the worker supplies both region variables. A project or override can repeat
 It cannot change the IAM role. Other `AWS_*` names, `CODEBUILD_*`, `LD_*` and
 shell/runtime controls stay reserved. The default worker has no SDK access. Optional local reads are described below.
 
+By default, build history includes the project's variables only. To identify
+jobs in [BatchGetBuilds](https://docs.aws.amazon.com/codebuild/latest/APIReference/API_BatchGetBuilds.html),
+an operator can pass `--codebuild-history-env JOB_ID` when starting the
+worker. Select up to 16 distinct application variable names by repeating the
+flag. For admitted jobs the chosen plaintext overrides replace or extend
+`build.environment.environmentVariables`, without changing the project.
+Values must be 1–128 ASCII letters, digits, dots, dashes or underscores.
+Use only non-secret synthetic identifiers. Selected values persist with the
+build and are visible to callers allowed to read its history. Removing the
+option affects future jobs only.
+
 With `--aws-route logs=tenka`, omit `logsConfig` on an S3 Node worker project
 to enable local build status events. Grant the service role
 [`logs:CreateLogGroup` for the group and `logs:CreateLogStream` and `logs:PutLogEvents` for its streams](https://docs.aws.amazon.com/codebuild/latest/userguide/setting-up-service-role.html).

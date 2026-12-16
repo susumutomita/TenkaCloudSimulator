@@ -24,6 +24,7 @@ type CodeCommitRefChange struct {
 // Config is trusted composition input supplied by the AWS provider.
 type Config struct {
 	BuildRunner      BuildRunner
+	BuildHistoryEnv  map[string]bool
 	CodeBuildSource  BuildSourceReader
 	CodeBuildLogs    BuildLogWriter
 	PrepareBuildRead PrepareBuildRead

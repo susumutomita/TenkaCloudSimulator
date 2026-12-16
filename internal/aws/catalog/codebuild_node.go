@@ -80,18 +80,62 @@ func cbNodeCommands(text string) []string {
 
 var cbEnvName = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_]{0,127}$`)
 var cbAccountID = regexp.MustCompile(`^[0-9]{12}$`)
+var cbHistoryID = regexp.MustCompile(`^[a-zA-Z0-9_.-]{1,128}$`)
+
+// BuildApplicationVariable restricts the operator's selection to individual
+// application variables. There is no wildcard or automatic export of inputs.
+func BuildApplicationVariable(name string) bool {
+	return cbEnvName.MatchString(name) && !strings.HasPrefix(name, "AWS_") &&
+		!strings.HasPrefix(name, "CODEBUILD_") && !strings.HasPrefix(name, "LD_") &&
+		!slices.Contains([]string{"PATH", "HOME", "TMPDIR", "SHELL", "ENV", "BASH_ENV", "NODE_OPTIONS", "IFS"}, name)
+}
+
+// Only admitted, validated PLAINTEXT overrides may affect the build copy.
+// Leave the original project and every unselected override untouched.
+func (q *request) cbRecordIdentifiers(snapshot map[string]any) error {
+	if len(q.e.cfg.BuildHistoryEnv) == 0 {
+		return nil
+	}
+	environment := maps.Clone(snapshot["environment"].(map[string]any))
+	base, _ := environment["environmentVariables"].([]any)
+	fields := slices.Clone(base)
+	overrides, _ := q.input["environmentVariablesOverride"].([]any)
+	for _, raw := range overrides {
+		v := raw.(map[string]any)
+		name := dataText(v["name"])
+		if !q.e.cfg.BuildHistoryEnv[name] {
+			continue
+		}
+		value := dataText(v["value"])
+		if !cbHistoryID.MatchString(value) {
+			return cbInvalid("Selected history fields must be 1 to 128 characters using only letters, digits, dot, dash or underscore.")
+		}
+		field := map[string]any{"name": name, "value": value, "type": "PLAINTEXT"}
+		i := slices.IndexFunc(fields, func(f any) bool { return f.(map[string]any)["name"] == name })
+		if i >= 0 {
+			fields[i] = field
+		} else {
+			fields = append(fields, field)
+		}
+	}
+	if len(fields) > 0 {
+		environment["environmentVariables"] = fields
+		snapshot["environment"] = environment
+	}
+	return nil
+}
 
 // Build metadata is not an SDK configuration channel. Region declarations
 // must agree with the runtime. An account number is plain build input and
 // never selects the identity used for the S3 read.
-func cbWorkerAWSVariable(name, value, region string) bool {
+func cbWorkerVariable(name, value, region string) bool {
 	switch name {
 	case "AWS_REGION", "AWS_DEFAULT_REGION":
 		return value == region
 	case "AWS_ACCOUNT_ID":
 		return cbAccountID.MatchString(value)
 	default:
-		return !strings.HasPrefix(name, "AWS_")
+		return BuildApplicationVariable(name)
 	}
 }
 
@@ -120,14 +164,16 @@ func (q *request) cbNodeBuild(data []byte, spec string, snapshot map[string]any)
 			name := dataText(v["name"])
 			value, ok := v["value"].(string)
 			total += len(name) + len(value)
-			if !ok || !cbEnvName.MatchString(name) || seen[name] || total > 65536 || cbControl(value, false) ||
-				(v["type"] != nil && v["type"] != "PLAINTEXT") || strings.HasPrefix(name, "CODEBUILD_") || !cbWorkerAWSVariable(name, value, q.region) ||
-				strings.HasPrefix(name, "LD_") || slices.Contains([]string{"PATH", "HOME", "TMPDIR", "SHELL", "ENV", "BASH_ENV", "NODE_OPTIONS", "IFS"}, name) {
+			if !ok || seen[name] || total > 65536 || cbControl(value, false) ||
+				(v["type"] != nil && v["type"] != "PLAINTEXT") || !cbWorkerVariable(name, value, q.region) {
 				return nil, cbInvalid("Invalid, reserved or unsupported worker environment variable.")
 			}
 			seen[name] = true
 			env[name] = value
 		}
+	}
+	if err := q.cbRecordIdentifiers(snapshot); err != nil {
+		return nil, err
 	}
 	return &cbNodeJob{source: data, commands: commands, env: env}, nil
 }

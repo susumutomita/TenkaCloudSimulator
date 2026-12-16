@@ -89,6 +89,41 @@ func TestCodeBuildWorkerAdmissionAndHistory(t *testing.T) {
 	}
 }
 
+func TestCodeBuildDeclaredHistoryFields(t *testing.T) {
+	c := nodeProject(t, func(context.Context, []byte, BuildRead) (int, error) { return 7, nil })
+	c.engine.cfg.BuildHistoryEnv = map[string]bool{"LABEL": true, "REQUEST_ID": true}
+	args := map[string]any{"idempotencyToken": "history", "environmentVariablesOverride": []any{
+		map[string]any{"name": "LABEL", "value": "job-12"},
+		map[string]any{"name": "REQUEST_ID", "value": "abc.12_3", "type": "PLAINTEXT"},
+		map[string]any{"name": "BODY", "value": "private-input"},
+	}}
+	check := func(b map[string]any) {
+		t.Helper()
+		values := b["environment"].(map[string]any)["environmentVariables"].([]any)
+		if len(values) != 2 || values[0].(map[string]any)["value"] != "job-12" ||
+			values[1].(map[string]any)["name"] != "REQUEST_ID" || values[1].(map[string]any)["value"] != "abc.12_3" ||
+			values[1].(map[string]any)["type"] != "PLAINTEXT" || strings.Contains(c.dump(), "private-input") {
+			t.Fatal("unexpected effective build fields")
+		}
+	}
+	first := c.start("worker-test", args)
+	check(first)
+	check(c.start("worker-test", args))
+	check(c.get(str(first["id"])))
+	baseline := c.start("worker-test", nil)
+	fields := baseline["environment"].(map[string]any)["environmentVariables"].([]any)
+	if len(fields) != 1 || fields[0].(map[string]any)["value"] != "default" {
+		t.Fatal("history override changed project defaults")
+	}
+	for _, value := range []string{"", "free text", strings.Repeat("a", 129)} {
+		expect(t, c.call("StartBuild", map[string]any{"projectName": "worker-test", "environmentVariablesOverride": []any{
+			map[string]any{"name": "REQUEST_ID", "value": value},
+		}}), 400, "InvalidInputException")
+	}
+	c.restart()
+	check(c.get(str(first["id"])))
+}
+
 func TestCodeBuildReadTiedToRunningBuild(t *testing.T) {
 	var c *cbTest
 	var calls int

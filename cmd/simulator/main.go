@@ -59,6 +59,14 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	workerFD := flags.Int("codebuild-worker-fd", 0, "Inherited local stream socket for an isolated Node.js 24 worker (requires codebuild=tenka and native IAM)")
 	workerItem := flags.Bool("codebuild-dynamodb-read", false, "Allow the isolated worker to read AWS Emulator DynamoDB items under the project role")
 	workerParameter := flags.Bool("codebuild-ssm-read", false, "Allow the isolated worker to read native SSM parameters under the project role")
+	historyEnv := make(map[string]bool)
+	flags.Func("codebuild-history-env", "Include a non-secret plaintext identifier override in build history (repeatable)", func(name string) error {
+		if len(historyEnv) >= 16 || historyEnv[name] || !catalog.BuildApplicationVariable(name) {
+			return errors.New("expected up to 16 distinct non-reserved CodeBuild identifier names")
+		}
+		historyEnv[name] = true
+		return nil
+	})
 	clockFD := flags.Int("battle-clock-proof-fd", 0, "Managed Linux launcher private clock pipe (only 3)")
 	battleRuntime := flags.String("battle-runtime-config", "", "Explicit private pinned Battle runtime configuration for Linux or macOS on amd64/arm64 (does not qualify Host clocks)")
 	var orgMembers []string
@@ -225,6 +233,10 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 		}
 	}
 	options.BuildReads = aws.BuildReads{DynamoDB: *workerItem, SSM: *workerParameter}
+	if len(historyEnv) != 0 && *workerFD == 0 {
+		return errors.New("CodeBuild history fields require an isolated worker")
+	}
+	options.BuildHistoryEnv = historyEnv
 	if (*workerItem || *workerParameter) && (*workerFD == 0 || !routes.SupportsBuildReads(options.BuildReads)) {
 		return errors.New("CodeBuild reads require an isolated worker with native CodeBuild and IAM, delegated DynamoDB for GetItem and native SSM for GetParameter")
 	}
