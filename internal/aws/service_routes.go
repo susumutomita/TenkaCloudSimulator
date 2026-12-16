@@ -21,14 +21,25 @@ import (
 	"time"
 )
 
-// Routes own entire services unless the operator explicitly selects the
-// CodeBuild worker with delegated project management. Only the local operator may delegate
-// to the emulator's account. Absent routes retain the native authentication rules.
+// A service has one owner unless an explicit, provider-defined operation
+// group is delegated. Wildcards select services only, never operation groups.
 type ServiceRoutes struct {
-	external          map[string]bool
-	emulator          *localEmulator
-	delegatedProjects bool
+	external map[string]bool
+	emulator *localEmulator
 }
+
+// Groups keep related reads and mutations together. Callers cannot supply
+// operation names or arbitrary destinations.
+type routeGroup struct {
+	service    string
+	operations map[string]bool
+	validate   func(*ServiceRoutes) error
+}
+
+var routeGroups = map[string]routeGroup{
+	buildProjectGroup: buildProjectRoutes,
+}
+
 type routedSignatureKey struct{}
 
 var routeTargets = map[string]string{
@@ -60,11 +71,11 @@ func NewServiceRoutes(flags []string, dir string) (*ServiceRoutes, error) {
 	r := &ServiceRoutes{external: map[string]bool{}}
 	for _, flag := range flags {
 		service, backend, ok := strings.Cut(flag, "=")
-		if service == "codebuild" && backend == "tenka-worker" {
-			r.delegatedProjects = true
-			backend = "tenka"
+		_, group := routeGroups[service]
+		if group && backend != "aws-emulator" {
+			return nil, fmt.Errorf("unsupported route group owner for %s", service)
 		}
-		if !ok || (service != "*" && service != "s3" && routeTargets[service] == "" && routeVersions[service] == "") ||
+		if !ok || (!group && service != "*" && service != "s3" && routeTargets[service] == "" && routeVersions[service] == "") ||
 			(backend != "tenka" && backend != "aws-emulator") {
 			return nil, errors.New("invalid --aws-route signing service or backend")
 		}
@@ -88,8 +99,15 @@ func NewServiceRoutes(flags []string, dir string) (*ServiceRoutes, error) {
 		}
 		add("s3")
 	}
-	if r.delegatedProjects && (!r.external["iam"] || !r.external["s3"]) {
-		return nil, errors.New("codebuild=tenka-worker requires AWS Emulator IAM and S3")
+	for name, group := range routeGroups {
+		if r.external[name] {
+			if !r.enabled(group.service) || r.external[group.service] {
+				return nil, fmt.Errorf("%s requires %s=tenka", name, group.service)
+			}
+			if err := group.validate(r); err != nil {
+				return nil, err
+			}
+		}
 	}
 	for _, external := range r.external {
 		if external {
@@ -292,13 +310,16 @@ func (routes *ServiceRoutes) Forward(w http.ResponseWriter, r *http.Request) boo
 		return false
 	}
 	delegate := routes.external[s.service]
-	if routes.delegatedProjects && s.service == "codebuild" {
+	for name, group := range routeGroups {
+		if s.service != group.service || !routes.external[name] {
+			continue
+		}
 		if _, valid := routedRequest(r, s.service); !valid || s.key != "TCSIMOPERATOR" || len(r.Header.Values("X-Amz-Target")) != 1 {
-			http.Error(w, "Invalid local CodeBuild request", http.StatusForbidden)
+			http.Error(w, "Invalid local AWS operation group request", http.StatusForbidden)
 			return true
 		}
-		switch strings.TrimPrefix(r.Header.Get("X-Amz-Target"), routeTargets["codebuild"]) {
-		case "CreateProject", "UpdateProject", "DeleteProject", "BatchGetProjects", "ListProjects":
+		operation := strings.TrimPrefix(r.Header.Get("X-Amz-Target"), routeTargets[s.service])
+		if group.operations[operation] {
 			delegate = true
 		}
 	}
@@ -350,6 +371,25 @@ func (routes *ServiceRoutes) Forward(w http.ResponseWriter, r *http.Request) boo
 		_, _ = w.Write(response)
 	}
 	return true
+}
+
+// invoke sends a new request composed by a local service adapter. No caller
+// headers, host, query or credentials are copied to the selected owner.
+func (e *localEmulator) invoke(ctx context.Context, region, service, method, path, media, target string, body []byte) (*http.Response, error) {
+	now := time.Now().UTC()
+	date := now.Format("20060102")
+	sig := sdkSignature{service: service, region: region, date: date, scope: date + "/" + region + "/" + service + "/aws4_request", headers: "x-amz-date"}
+	h := make(http.Header)
+	h.Set("X-Amz-Date", now.Format("20060102T150405Z"))
+	if media != "" {
+		h.Set("Content-Type", media)
+		sig.headers = "content-type;" + sig.headers
+	}
+	if target != "" {
+		h.Set("X-Amz-Target", target)
+		sig.headers += ";x-amz-target"
+	}
+	return e.send(ctx, sig, method, path, "", h, body)
 }
 
 func (e *localEmulator) send(ctx context.Context, s sdkSignature, method, path, query string, headers http.Header, body []byte) (*http.Response, error) {

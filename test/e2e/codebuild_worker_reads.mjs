@@ -88,7 +88,22 @@ async function main() {
   const { TEST_TABLE: TableName, EXPECT_READ } = process.env;
   assert.deepEqual(Object.keys(networkInterfaces()).filter(n => n !== "lo"), []);
   assert.equal(process.env.AWS_SECRET_ACCESS_KEY, undefined);
-  assert.match(process.env.AWS_ENDPOINT_URL_DYNAMODB, /^http:\/\/127\.0\.0\.1:\d+$/);
+  assert.match(process.env.AWS_ENDPOINT_URL, /^http:\/\/127\.0\.0\.1:\d+$/);
+  if (process.env.REPORT_BUCKET) {
+    const s3 = new S3Client({ maxAttempts: 1 });
+    const Bucket = process.env.REPORT_BUCKET;
+    try {
+      await assert.rejects(s3.send(new GetObjectCommand({ Bucket, Key: "input.zip" })),
+        e => e.$metadata?.httpStatusCode === 403);
+      await s3.send(new PutObjectCommand({
+        Bucket, Key: process.env.REPORT_KEY, ContentType: "text/csv; charset=utf-8",
+        Body: "name,count\nsample,42\n",
+      }));
+    } finally {
+      s3.destroy();
+    }
+    return;
+  }
   if (["parent", "child", "revoked", "cli-parent", "cli-child"].includes(EXPECT_READ)) return nested(EXPECT_READ, TableName);
   const ddb = new DynamoDBClient({ maxAttempts: 1 });
   const ssm = new SSMClient({ maxAttempts: 1 });

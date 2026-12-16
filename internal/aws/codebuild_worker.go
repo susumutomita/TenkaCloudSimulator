@@ -18,9 +18,12 @@ import (
 // The operator owns the isolated runner. The simulator never opens a listener
 // for workers, starts a host shell, or resolves an executable from project data.
 type BuildWorker struct {
-	conn  net.Conn
-	child *BuildWorker
-	mu    sync.Mutex
+	conn       net.Conn
+	child      *BuildWorker
+	Actions    BuildActions
+	HistoryEnv map[string]bool
+	sdk        workerSDK
+	mu         sync.Mutex
 }
 
 func NewBuildWorker(file *os.File) (*BuildWorker, error) {
@@ -42,7 +45,8 @@ func (worker *BuildWorker) Runner() catalog.BuildRunner {
 	if worker == nil {
 		return nil
 	}
-	return func(ctx context.Context, archive []byte, call catalog.BuildCall) (int, error) {
+	return func(ctx context.Context, archive []byte, session catalog.BuildSession) (int, error) {
+		call := worker.sdk.bind(ctx, worker.Actions, session)
 		if ctx.Value(childBuildKey{}) != nil {
 			if worker.child == nil {
 				return -1, errors.New("local child worker unavailable")
@@ -61,7 +65,7 @@ const maxWorkerResponse = 512 << 10
 // The high length bit opts a single job into bounded SDK requests.
 // An SDK frame uses the same request ID as the final exit status.
 // Corrupt or late frames permanently close this channel, without a retry.
-func (worker *BuildWorker) run(ctx context.Context, archive []byte, call catalog.BuildCall) (int, error) {
+func (worker *BuildWorker) run(ctx context.Context, archive []byte, call workerCall) (int, error) {
 	sig, ok := ctx.Value(routedSignatureKey{}).(sdkSignature)
 	if len(archive) == 0 || len(archive) > catalog.MaxBuildJobBytes || !ok || sig.key != "TCSIMOPERATOR" || sig.service != "codebuild" || ctx.Err() != nil || !worker.mu.TryLock() {
 		return -1, errors.New("local CodeBuild worker unavailable")
@@ -112,7 +116,7 @@ func (worker *BuildWorker) run(ctx context.Context, archive []byte, call catalog
 	return int(status), nil
 }
 
-func (worker *BuildWorker) respondToCall(call catalog.BuildCall) error {
+func (worker *BuildWorker) respondToCall(call workerCall) error {
 	var size uint32
 	if binary.Read(worker.conn, binary.BigEndian, &size) != nil {
 		return errors.New("missing worker request length")
@@ -132,18 +136,17 @@ func (worker *BuildWorker) respondToCall(call catalog.BuildCall) error {
 	if _, err := io.ReadFull(worker.conn, input); err != nil {
 		return err
 	}
-	_, rest, _ := bytes.Cut(input, []byte{'\n'})
-	target, _, _ := bytes.Cut(rest, []byte{'\n'})
-	if object != buildObjectOperation(string(target)) {
-		return errors.New("mismatched worker request type")
+	frame, err := decodeWorkerFrame(input, object)
+	if err != nil {
+		return err
 	}
-	status, body := call(input)
+	status, body := call(frame)
 	if status < 200 || status > 599 || len(body) == 0 || len(body) > responseLimit {
 		return errors.New("invalid worker SDK response")
 	}
 	var reply [6]byte
 	binary.BigEndian.PutUint16(reply[:], uint16(status))
 	binary.BigEndian.PutUint32(reply[2:], uint32(len(body)))
-	_, err := io.Copy(worker.conn, io.MultiReader(bytes.NewReader(reply[:]), bytes.NewReader(body)))
+	_, err = io.Copy(worker.conn, io.MultiReader(bytes.NewReader(reply[:]), bytes.NewReader(body)))
 	return err
 }

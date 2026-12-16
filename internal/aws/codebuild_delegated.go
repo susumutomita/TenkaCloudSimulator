@@ -13,6 +13,21 @@ import (
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
 )
 
+const buildProjectGroup = "codebuild.projects"
+
+var buildProjectRoutes = routeGroup{
+	service: "codebuild",
+	operations: map[string]bool{
+		"CreateProject": true, "UpdateProject": true, "DeleteProject": true, "BatchGetProjects": true, "ListProjects": true,
+	},
+	validate: func(r *ServiceRoutes) error {
+		if !r.external["iam"] {
+			return errors.New("delegated CodeBuild projects require delegated IAM")
+		}
+		return nil
+	},
+}
+
 var errProjectOwner = errors.New("local CodeBuild project owner unavailable")
 
 // Only signed, local operator requests can ask the selected owner for project
@@ -21,28 +36,17 @@ var errProjectOwner = errors.New("local CodeBuild project owner unavailable")
 func (routes *ServiceRoutes) buildLookup(ctx context.Context, region, target string, query url.Values, body []byte) ([]byte, error) {
 	sig, ok := ctx.Value(routedSignatureKey{}).(sdkSignature)
 	if !ok || sig.service != "codebuild" || sig.key != "TCSIMOPERATOR" || sig.region != region ||
-		routes == nil || !routes.delegatedProjects || routes.emulator == nil {
+		routes == nil || !routes.external[buildProjectGroup] || routes.emulator == nil {
 		return nil, errProjectOwner
 	}
-	now := time.Now().UTC()
-	date := now.Format("20060102")
-	h := make(http.Header)
-	h.Set("X-Amz-Date", now.Format("20060102T150405Z"))
-	scope := sdkSignature{region: region, date: date, headers: "content-type;x-amz-date"}
+	service, media, operation := "codebuild", "application/x-amz-json-1.1", routeTargets["codebuild"]+target
 	if query != nil {
-		scope.service = "iam"
-		h.Set("Content-Type", "application/x-www-form-urlencoded")
+		service, media, operation = "iam", "application/x-www-form-urlencoded", ""
 		query.Set("Action", target)
 		query.Set("Version", routeVersions["iam"])
 		body = []byte(query.Encode())
-	} else {
-		scope.service = "codebuild"
-		scope.headers += ";x-amz-target"
-		h.Set("Content-Type", "application/x-amz-json-1.1")
-		h.Set("X-Amz-Target", routeTargets["codebuild"]+target)
 	}
-	scope.scope = date + "/" + region + "/" + scope.service + "/aws4_request"
-	resp, err := routes.emulator.send(ctx, scope, "POST", "/", "", h, body)
+	resp, err := routes.emulator.invoke(ctx, region, service, "POST", "/", media, operation, body)
 	if err != nil {
 		return nil, errProjectOwner
 	}
@@ -59,7 +63,7 @@ func (routes *ServiceRoutes) buildLookup(ctx context.Context, region, target str
 }
 
 func (routes *ServiceRoutes) BuildProjectReader() catalog.BuildProjectReader {
-	if routes == nil || !routes.delegatedProjects {
+	if routes == nil || !routes.external[buildProjectGroup] {
 		return nil
 	}
 	return func(ctx context.Context, region, name string) (map[string]any, error) {

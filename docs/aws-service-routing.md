@@ -27,8 +27,11 @@ launcher](aws-codebuild.md#optional-nodejs-24-worker). Only the operator selects
 the worker. The client keeps the same endpoint and project API.
 
 For a stack provisioned in AWS Emulator, use the worker launcher with
-`--aws-route '*=aws-emulator' --aws-route codebuild=tenka-worker --aws-route logs=aws-emulator`.
-Keep IAM and S3 in AWS Emulator. Build status events follow the Logs route. This explicit split delegates CreateProject,
+`--aws-route '*=aws-emulator' --aws-route codebuild=tenka --aws-route codebuild.projects=aws-emulator`.
+Only the explicit `codebuild.projects` group changes project ownership. The
+wildcard never selects an operation group. Keep IAM with the project owner.
+Source ZIPs follow the S3 route. Build status events follow the Logs route.
+The project group delegates CreateProject,
 UpdateProject, DeleteProject, BatchGetProjects and ListProjects. Tenka handles
 build execution and history. Both sets of calls require a signed local operator
 request. A missing project or failed permission check stops the operation.

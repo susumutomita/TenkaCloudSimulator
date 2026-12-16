@@ -30,7 +30,7 @@ creation, project lookup, source upload, build execution and history.
 python3 -B tools/codebuild-node/launch.py dist/tenkacloud-simulator \
   --listen 127.0.0.1:0 --state :memory: --token-file "$state/operator" \
   --aws-sdk-dir "$state/sdk" --aws-emulator-dir "$EMULATOR_DIR" \
-  --aws-route '*=aws-emulator' --aws-route codebuild=tenka-worker --aws-route logs=aws-emulator
+  --aws-route '*=aws-emulator' --aws-route codebuild=tenka --aws-route codebuild.projects=aws-emulator
 ```
 
 Use a fresh private `state` directory and the [temporary SDK profile](aws-service-routing.md#temporary-https-sdk-profile).
@@ -41,7 +41,8 @@ The ARN and creation time identify the project generation. Recreating a
 project starts a new sequence. An earlier build remains readable by ID.
 An idempotent replay returns the original build.
 
-IAM and S3 must stay in AWS Emulator. Tenka checks service trust, inline
+IAM must stay with the project owner. The source ZIP follows the selected
+S3 route independently. Tenka checks service trust, inline
 policies and the default versions of attached customer policies on the
 local role. A conditional allow grants nothing. A conditional deny, incomplete
 policy list, permissions boundary or unsupported policy fails closed. Project
@@ -151,7 +152,7 @@ the worker supplies both region variables. A project or override can repeat
 `AWS_REGION` or `AWS_DEFAULT_REGION` if the value matches the build region.
 `AWS_ACCOUNT_ID` accepts twelve decimal digits as [build input](https://docs.aws.amazon.com/codebuild/latest/userguide/change-project.html).
 It cannot change the IAM role. Other `AWS_*` names, `CODEBUILD_*`, `LD_*` and
-shell/runtime controls stay reserved. The default worker has no SDK access. Optional local reads are described below.
+shell/runtime controls stay reserved. The default worker has no SDK access. Optional SDK actions are described below.
 
 By default, build history includes the project's variables only. To identify
 jobs in [BatchGetBuilds](https://docs.aws.amazon.com/codebuild/latest/APIReference/API_BatchGetBuilds.html),
@@ -165,7 +166,7 @@ build and are visible to callers allowed to read its history. Removing the
 option affects future jobs only.
 
 Omit `logsConfig` on an S3 Node worker project to enable build status events
-with `--aws-route logs=tenka`. The `codebuild=tenka-worker` route also supports
+with `--aws-route logs=tenka`. The `codebuild.projects=aws-emulator` route also supports
 `logs=aws-emulator`. When Logs is delegated, delivery runs after commit and
 uses [PutLogEvents](https://docs.aws.amazon.com/AmazonCloudWatchLogs/latest/APIReference/API_PutLogEvents.html)
 on the selected backend. Grant the service role
@@ -206,30 +207,39 @@ real Node exits 0 and 7, environment precedence, replay, worker timeout and deni
 
 ### Optional SDK operations in a build
 
+The worker has no SDK access by default. Repeat `--codebuild-allow-action` for
+each supported IAM action. An action requires both a compatible service
+route and authorization from the current project role. The CLI rejects
+unknown actions, wildcards and duplicates. For example, a job producing a
+CSV file can request only `--codebuild-allow-action s3:PutObject`. The worker
+cannot read the project source object through the SDK with that grant.
+
 Only use these switches on a disposable instance containing synthetic data.
 Every command in an admitted build can use the selected operations within its project role.
 Keep real credentials, repositories and parameters out of this instance.
 
-- `--codebuild-dynamodb-read` requires `--aws-route dynamodb=aws-emulator`.
+- `--codebuild-allow-action dynamodb:GetItem` requires `--aws-route dynamodb=aws-emulator`.
   It supports [GetItem](https://docs.aws.amazon.com/amazondynamodb/latest/APIReference/API_GetItem.html)
   with a table name, key and optional `ConsistentRead`. Grant `dynamodb:GetItem`
   on the exact table ARN. The router constructs one fresh request for the
   configured emulator. Guest headers and credentials never leave the worker.
-- `--codebuild-dynamodb-put` separately enables
+- `--codebuild-allow-action dynamodb:PutItem` separately enables
   [PutItem](https://docs.aws.amazon.com/amazondynamodb/latest/APIReference/API_PutItem.html)
   on AWS Emulator tables with `dynamodb:PutItem` permission. The request
   accepts `TableName`, `Item`, `ConditionExpression`, `ExpressionAttributeNames`
   and `ExpressionAttributeValues`. The table owner evaluates conditions
   atomically. Return options are refused. A successful write persists even
   if a later command fails. Use a dedicated disposable table.
-- `--codebuild-ssm-read` requires `--aws-route ssm=tenka`.
+- `--codebuild-allow-action ssm:GetParameter` requires `--aws-route ssm=tenka`.
   It supports [GetParameter](https://docs.aws.amazon.com/systems-manager/latest/APIReference/API_GetParameter.html)
   through native Parameter Store. Grant `ssm:GetParameter` on the parameter ARN.
   [SecureString](ssm-parameters.md#securestring) uses the same local key,
   decryption option and KMS policy checks as the normal API.
 
-- Pass `--codebuild-nested` to `tools/codebuild-node/launch.py` for a
-  dedicated child worker. The launcher owns both inherited sockets. Grant
+- Pass `--codebuild-nested` to `tools/codebuild-node/launch.py` together with
+  `--codebuild-allow-action codebuild:StartBuild` to dedicate a second worker.
+  Add `--codebuild-allow-action codebuild:BatchGetBuilds` for status reads.
+  Status reads can also be enabled alone. The launcher owns the sockets. Grant
   [StartBuild](https://docs.aws.amazon.com/codebuild/latest/APIReference/API_StartBuild.html)
   and [BatchGetBuilds](https://docs.aws.amazon.com/codebuild/latest/APIReference/API_BatchGetBuilds.html)
   on the child project ARN to the parent role. The caller can provide
@@ -238,14 +248,15 @@ Keep real credentials, repositories and parameters out of this instance.
   The child uses the stored source, buildspec and its own service role.
   The parent waits synchronously within its original deadline. A build
   cannot start itself. A child cannot dispatch further CodeBuild calls.
-- `--codebuild-s3-get` and `--codebuild-s3-put` independently allow single
+- `--codebuild-allow-action s3:GetObject` and `--codebuild-allow-action s3:PutObject` independently allow single
   object reads and writes with `--aws-route s3=aws-emulator`.
   Grant `s3:GetObject` for [HeadObject](https://docs.aws.amazon.com/AmazonS3/latest/API/API_HeadObject.html)
   and `GetObject` or `s3:PutObject` for `PutObject` on the corresponding object ARN.
   Use a path-style bucket and key with nonempty segments of ASCII letters,
   digits, dots, underscores and hyphens. Dot segments are rejected.
-  Each object is limited to 16 MiB. Send JSON, ZIP or binary bytes as
-  `application/json`, `application/zip` or `application/octet-stream`.
+  Each object is limited to 16 MiB. A PUT may include a concrete media type
+  with parameters, such as `text/csv; charset=utf-8` (up to 512 printable ASCII
+  bytes). The default is `application/octet-stream`.
   The bridge checks any CRC32 or CRC64NVME supplied on upload before storing
   the object. HEAD returns size and available last-modified, ETag and media type
   headers. GET returns the complete body. Ranges, custom metadata, version
@@ -266,10 +277,10 @@ or CloudWatch Logs.
 
 The high bit of the job length enables up to eight synchronous SDK calls before
 the final exit frame. The launcher sends the original job ID, status 257,
-a four-byte length and up to 16 KiB of region, target and JSON separated by
+a four-byte length and up to 16 KiB of region, signing service, target and JSON separated by
 newlines. The reply holds a two-byte HTTP status and a four-byte length
 followed by at most 512 KiB of JSON. For S3 only, the request length's
-high bit selects binary framing. The region, operation, bucket/key and
+high bit selects binary framing. The region, signing service, operation, bucket/key and
 optional PUT content type precede the raw bytes. A tab after the content
 type introduces an optional base64 CRC64NVME. HEAD replies contain a JSON
 map of selected headers after the zero marker. Header overhead is bounded
@@ -287,7 +298,12 @@ bun --no-env-file build --target=node --format=cjs --outfile="$scratch/read.cjs"
 python3 -B test/e2e/codebuild_service_routes.py "$EMULATOR_DIR" --node-worker --read-bundle "$scratch/read.cjs"
 ```
 
-The test creates a temporary table and native encrypted test parameter,
+For a separate workload, add `--report-only` to this command on a fresh
+emulator. This job opts into a single S3 write action and exports a CSV
+file. The test checks the stored bytes and refusal of a source read from
+the job. It does not provision a table, parameter or second worker.
+
+The default test creates a temporary table and native encrypted test parameter,
 checks permitted reads, absent items, out-of-scope resources, write denial
 and policy revocation, then tears down the test state. Repeat the test with
 `--delegated-projects` on a fresh emulator to check CloudFormation project

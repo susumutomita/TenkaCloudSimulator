@@ -11,14 +11,16 @@ import (
 
 func TestCodeBuildProjectOwnerRequiresOperator(t *testing.T) {
 	for _, flags := range [][]string{
-		{"codebuild=tenka-worker"}, {"iam=tenka-worker"}, {"codebuild=tenka-worker", "codebuild=tenka"},
-		{"codebuild=tenka-worker", "s3=aws-emulator", "iam=tenka"},
+		{"codebuild.projects=aws-emulator"}, {"iam.projects=aws-emulator"},
+		{"codebuild.projects=tenka", "codebuild=tenka"},
+		{"codebuild.projects=aws-emulator", "codebuild=tenka", "iam=tenka"},
+		{"codebuild.projects=aws-emulator", "codebuild=aws-emulator", "iam=aws-emulator"},
 	} {
 		if _, err := NewServiceRoutes(flags, ""); err == nil {
 			t.Fatalf("accepted %v", flags)
 		}
 	}
-	r := &ServiceRoutes{delegatedProjects: true}
+	r := &ServiceRoutes{external: map[string]bool{buildProjectGroup: true, "iam": true, "codebuild": false}}
 	ctx := context.Background()
 	if _, err := r.BuildProjectReader()(ctx, "us-east-1", "sample-project"); err == nil {
 		t.Fatal("unsigned project read")

@@ -8,11 +8,10 @@ import (
 	"encoding/json"
 	"hash/crc64"
 	"io"
-	"net/http"
+	"mime"
 	"regexp"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
@@ -23,8 +22,17 @@ var buildObjectSegment = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
 var buildHeaderValue = regexp.MustCompile(`^[ -~]+$`)
 var buildObjectCRC64 = crc64.MakeTable(0x9a6c9329ac4bc9b5)
 
-func buildObjectOperation(target string) bool {
-	return target == "S3.GetObject" || target == "S3.HeadObject" || target == "S3.PutObject"
+func (sdk workerSDK) object(ctx context.Context, op workerRequest) (int, []byte) {
+	return sdk.routes.buildObject(ctx, op.Region, op.policy, op.target, op.data)
+}
+
+func validObjectMediaType(value string) bool {
+	if len(value) > 512 || !buildHeaderValue.MatchString(value) {
+		return false
+	}
+	media, _, err := mime.ParseMediaType(value)
+	kind, sub, ok := strings.Cut(media, "/")
+	return err == nil && ok && kind != "" && sub != "" && !strings.Contains(media, "*")
 }
 
 // The CLI sends a base64-encoded CRC64NVME for single-part uploads.
@@ -67,31 +75,24 @@ func (routes *ServiceRoutes) buildObject(ctx context.Context, region string, pol
 	if core.Evaluate(policy, action, "arn:aws:s3:::"+string(path)) != "allowed" {
 		return 403, denied
 	}
-	headers := make(http.Header)
+	var contentType string
 	var body []byte
 	if method == "PUT" {
 		descriptor, payload, present := bytes.Cut(rest, []byte{'\n'})
 		mime, digest, check := strings.Cut(string(descriptor), "\t")
 		if !present || len(payload) > catalog.MaxBuildSourceBytes ||
-			mime != "application/json" && mime != "application/octet-stream" && mime != "application/zip" {
+			!validObjectMediaType(mime) {
 			return 403, denied
 		}
 		if check && digest != buildObjectDigest(payload) {
 			return 400, []byte("<Error><Code>BadDigest</Code></Error>")
 		}
-		headers.Set("Content-Type", mime)
+		contentType = mime
 		body = payload
 	} else if len(rest) != 0 {
 		return 403, denied
 	}
-	now := time.Now().UTC()
-	date := now.Format("20060102")
-	scope := sdkSignature{service: "s3", region: region, date: date, scope: date + "/" + region + "/s3/aws4_request", headers: "x-amz-date"}
-	if method == "PUT" {
-		scope.headers = "content-type;x-amz-date"
-	}
-	headers.Set("X-Amz-Date", now.Format("20060102T150405Z"))
-	resp, err := routes.emulator.send(ctx, scope, method, "/"+string(path), "", headers, body)
+	resp, err := routes.emulator.invoke(ctx, region, "s3", method, "/"+string(path), contentType, "", body)
 	if err != nil {
 		return 502, failed
 	}

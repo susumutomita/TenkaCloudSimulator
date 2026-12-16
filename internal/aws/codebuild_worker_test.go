@@ -82,8 +82,9 @@ func TestBuildWorkerReadProtocol(t *testing.T) {
 			ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 			defer cancel()
 			var calls int
-			read := func(data []byte) (int, []byte) {
-				if string(data) != "call" {
+			const payload = "us-east-1\nssm\nAmazonSSM.GetParameter\ncall"
+			read := func(frame workerFrame) (int, []byte) {
+				if string(frame.payload) != "call" || frame.service != "ssm" || frame.target != "AmazonSSM.GetParameter" {
 					t.Fatal("invalid request")
 				}
 				calls++
@@ -106,7 +107,7 @@ func TestBuildWorkerReadProtocol(t *testing.T) {
 				}
 				for range 9 {
 					binary.BigEndian.PutUint16(job[16:], 257)
-					binary.BigEndian.PutUint32(job[18:], 4)
+					binary.BigEndian.PutUint32(job[18:], uint32(len(payload)))
 					if mode == "oversize" {
 						binary.BigEndian.PutUint32(job[18:], 16385)
 					}
@@ -116,7 +117,7 @@ func TestBuildWorkerReadProtocol(t *testing.T) {
 					if _, err := peer.Write(job[18:22]); err != nil {
 						return
 					}
-					if _, err := peer.Write([]byte("call")); err != nil {
+					if _, err := peer.Write([]byte(payload)); err != nil {
 						return
 					}
 					var response [8]byte

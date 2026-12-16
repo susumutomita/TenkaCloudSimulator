@@ -15,8 +15,6 @@ import (
 type ProviderConfig struct {
 	SSMKey               []byte
 	BuildWorker          *aws.BuildWorker
-	BuildAccess          aws.BuildAccess
-	BuildHistoryEnv      map[string]bool
 	AWSRoutes            *aws.ServiceRoutes
 	OrganizationsMembers []string
 

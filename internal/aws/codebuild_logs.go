@@ -15,7 +15,7 @@ import (
 
 // CodeBuildLogs never writes to a different backend from the one serving Logs.
 func (routes *ServiceRoutes) CodeBuildLogs(store *CloudWatchLogsStore) catalog.BuildLogWriter {
-	if routes.CodeBuildSource() == nil || !routes.enabled("logs") || store == nil || (routes.external["logs"] && !routes.delegatedProjects) {
+	if routes.CodeBuildSource() == nil || !routes.enabled("logs") || store == nil || (routes.external["logs"] && !routes.external[buildProjectGroup]) {
 		return nil
 	}
 	return func(ctx context.Context, tx *sql.Tx, event catalog.BuildLogEvent) (func(context.Context), error) {
@@ -76,18 +76,11 @@ func (routes *ServiceRoutes) deliverBuildEvent(ctx context.Context, event catalo
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
 	send := func(operation string, data map[string]any) bool {
-		now := time.Now().UTC()
-		date := now.Format("20060102")
-		scope := sdkSignature{service: "logs", region: event.Region, date: date, scope: date + "/" + event.Region + "/logs/aws4_request", headers: "content-type;x-amz-date;x-amz-target"}
-		h := make(http.Header)
-		h.Set("X-Amz-Date", now.Format("20060102T150405Z"))
-		h.Set("Content-Type", "application/x-amz-json-1.1")
-		h.Set("X-Amz-Target", routeTargets["logs"]+operation)
 		body, err := json.Marshal(data)
 		if err != nil {
 			return false
 		}
-		resp, err := routes.emulator.send(ctx, scope, "POST", "/", "", h, body)
+		resp, err := routes.emulator.invoke(ctx, event.Region, "logs", "POST", "/", "application/x-amz-json-1.1", routeTargets["logs"]+operation, body)
 		if err != nil {
 			return false
 		}

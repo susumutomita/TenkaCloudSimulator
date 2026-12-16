@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"io"
-	"net/http"
 	"strings"
 	"time"
 
@@ -16,7 +15,7 @@ import (
 // CodeBuildSource is opt-in. The project and its role must have the same
 // owner. A delegated S3 read still requires trust and object authorization.
 func (routes *ServiceRoutes) CodeBuildSource() catalog.BuildSourceReader {
-	if !routes.enabled("codebuild") || routes.external["codebuild"] || routes.external["iam"] != routes.delegatedProjects {
+	if !routes.enabled("codebuild") || routes.external["codebuild"] || routes.external["iam"] != routes.external[buildProjectGroup] {
 		return nil
 	}
 	return routes.buildSource
@@ -28,7 +27,7 @@ func (routes *ServiceRoutes) codeBuildRolePolicy(ctx context.Context, tx *sql.Tx
 	if !iamRoleName.MatchString(name) {
 		return nil, nil
 	}
-	if routes.delegatedProjects {
+	if routes.external[buildProjectGroup] {
 		return routes.delegatedBuildPolicy(ctx, region, name)
 	}
 	record, err := iamReadRole(ctx, tx, name, false)
@@ -82,12 +81,7 @@ func (routes *ServiceRoutes) buildSource(ctx context.Context, tx *sql.Tx, region
 	}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	now := time.Now().UTC()
-	date := now.Format("20060102")
-	scope := sdkSignature{service: "s3", region: region, date: date, scope: date + "/" + region + "/s3/aws4_request", headers: "x-amz-date"}
-	headers := make(http.Header)
-	headers.Set("X-Amz-Date", now.Format("20060102T150405Z"))
-	resp, err := routes.emulator.send(ctx, scope, "GET", "/"+bucket+"/"+key, "", headers, nil)
+	resp, err := routes.emulator.invoke(ctx, region, "s3", "GET", "/"+bucket+"/"+key, "", "", nil)
 	if err != nil {
 		return nil, false, nil
 	}

@@ -41,7 +41,7 @@ func nodeProject(t *testing.T, runner BuildRunner) *cbTest {
 
 func TestCodeBuildWorkerAdmissionAndHistory(t *testing.T) {
 	calls := 0
-	c := nodeProject(t, func(ctx context.Context, archive []byte, _ BuildCall) (int, error) {
+	c := nodeProject(t, func(ctx context.Context, archive []byte, _ BuildSession) (int, error) {
 		calls++
 		if _, ok := ctx.Deadline(); !ok {
 			t.Fatal("unbounded job")
@@ -63,6 +63,22 @@ func TestCodeBuildWorkerAdmissionAndHistory(t *testing.T) {
 			files[hdr.Name] = string(data)
 		}
 		script := files["build.sh"]
+		// Only the runtime contract and the project-supplied LABEL belong
+		// here. Other workloads must not inherit application defaults.
+		allowed := map[string]bool{"AWS_REGION": true, "AWS_DEFAULT_REGION": true, "AWS_EC2_METADATA_DISABLED": true,
+			"CODEBUILD_BUILD_ID": true, "CODEBUILD_BUILD_ARN": true, "CODEBUILD_BUILD_NUMBER": true, "CODEBUILD_SRC_DIR": true, "LABEL": true}
+		for line := range strings.SplitSeq(script, "\n") {
+			if decl, ok := strings.CutPrefix(line, "export "); ok {
+				name, _, _ := strings.Cut(decl, "=")
+				if !allowed[name] {
+					t.Errorf("undeclared environment field %s", name)
+				}
+				delete(allowed, name)
+			}
+		}
+		if len(allowed) != 0 {
+			t.Errorf("missing fields %v", allowed)
+		}
 		if files["src/build.sh"] != "source" || files["src/dist/bundle.js"] != "process.exit(7)" ||
 			!strings.Contains(script, `export LABEL='quoted'"'"' $HOME'`) ||
 			!strings.Contains(script, "CODEBUILD_BUILD_ARN='arn:aws:codebuild:us-east-1:000000000000:build/worker-test:") ||
@@ -90,7 +106,7 @@ func TestCodeBuildWorkerAdmissionAndHistory(t *testing.T) {
 }
 
 func TestCodeBuildDeclaredHistoryFields(t *testing.T) {
-	c := nodeProject(t, func(context.Context, []byte, BuildCall) (int, error) { return 7, nil })
+	c := nodeProject(t, func(context.Context, []byte, BuildSession) (int, error) { return 7, nil })
 	c.engine.cfg.BuildHistoryEnv = map[string]bool{"LABEL": true, "REQUEST_ID": true}
 	args := map[string]any{"idempotencyToken": "history", "environmentVariablesOverride": []any{
 		map[string]any{"name": "LABEL", "value": "job-12"},
@@ -128,32 +144,29 @@ func TestCodeBuildReadTiedToRunningBuild(t *testing.T) {
 	var c *cbTest
 	var calls int
 	args := map[string]any{"idempotencyToken": "one-build"}
-	c = nodeProject(t, func(ctx context.Context, _ []byte, read BuildCall) (int, error) {
-		if read == nil {
-			t.Fatal("missing worker operation")
-		}
+	c = nodeProject(t, func(ctx context.Context, _ []byte, session BuildSession) (int, error) {
 		id := c.start("worker-test", args)["id"]
-		if status, body := read([]byte("input")); status != 200 || string(body) != "response" {
-			t.Fatal("read failed")
+		var snapshot *sql.Tx
+		check := func(tx *sql.Tx, who BuildIdentity) error {
+			calls++
+			snapshot = tx
+			if who.Project != "worker-test" || who.Role != cbRole || who.Region != "us-east-1" {
+				t.Fatal("wrong execution authority")
+			}
+			return nil
+		}
+		if err := session(ctx, check); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := snapshot.Exec("SELECT 1"); err != sql.ErrTxDone {
+			t.Fatal("snapshot outlived build check")
 		}
 		expect(t, c.call("StopBuild", map[string]any{"id": id}), 200, "")
-		if status, _ := read([]byte("input")); status != 403 {
+		if session(ctx, check) == nil {
 			t.Fatal("read after stop")
 		}
 		return 0, nil
 	})
-	c.engine.cfg.PrepareBuildCall = func(ctx context.Context, tx *sql.Tx, region, role, project string) BuildCall {
-		if project == "" || role != cbRole || region != "us-east-1" {
-			t.Fatal("wrong execution authority")
-		}
-		return func(input []byte) (int, []byte) {
-			calls++
-			if string(input) != "input" {
-				t.Fatal("wrong request")
-			}
-			return 200, []byte("response")
-		}
-	}
 	if c.start("worker-test", args)["buildStatus"] != "STOPPED" || calls != 1 {
 		t.Fatal("expected one authorized read")
 	}
@@ -164,7 +177,7 @@ func TestCodeBuildWorkerFailureAndStop(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			var c *cbTest
 			args := map[string]any{"idempotencyToken": "same-request"}
-			c = nodeProject(t, func(ctx context.Context, _ []byte, _ BuildCall) (int, error) {
+			c = nodeProject(t, func(ctx context.Context, _ []byte, _ BuildSession) (int, error) {
 				switch name {
 				case "error":
 					return 0, errors.New("internal failure")
@@ -200,7 +213,7 @@ func TestCodeBuildWorkerFailureAndStop(t *testing.T) {
 }
 
 func TestCodeBuildWorkerRejectsUnsupportedInputs(t *testing.T) {
-	c := nodeProject(t, func(context.Context, []byte, BuildCall) (int, error) { t.Fatal("ran refused job"); return 0, nil })
+	c := nodeProject(t, func(context.Context, []byte, BuildSession) (int, error) { t.Fatal("ran refused job"); return 0, nil })
 	for _, s := range []string{
 		strings.Replace(cbNodeSpec, "nodejs: 24", "nodejs: 22", 1),
 		cbNodeSpec + "  post_build:\n    commands: [echo]\n",
@@ -223,7 +236,7 @@ func TestCodeBuildWorkerRejectsUnsupportedInputs(t *testing.T) {
 
 func TestCodeBuildWorkerProjectRegionAndAccount(t *testing.T) {
 	calls := 0
-	c := nodeProject(t, func(_ context.Context, archive []byte, _ BuildCall) (int, error) {
+	c := nodeProject(t, func(_ context.Context, archive []byte, _ BuildSession) (int, error) {
 		calls++
 		tr := tar.NewReader(bytes.NewReader(archive))
 		h, err := tr.Next()
@@ -265,7 +278,7 @@ func TestCodeBuildWorkerProjectRegionAndAccount(t *testing.T) {
 
 func TestCodeBuildWorkerReorderedPhases(t *testing.T) {
 	calls := 0
-	c := nodeProject(t, func(context.Context, []byte, BuildCall) (int, error) { calls++; return 0, nil })
+	c := nodeProject(t, func(context.Context, []byte, BuildSession) (int, error) { calls++; return 0, nil })
 	spec := `version: 0.2
 phases:
   build:
@@ -281,7 +294,7 @@ phases:
 
 func TestCodeBuildWorkerDeletedTokenExpiresAtOriginalDeadline(t *testing.T) {
 	calls := 0
-	c := nodeProject(t, func(context.Context, []byte, BuildCall) (int, error) { calls++; return 0, nil })
+	c := nodeProject(t, func(context.Context, []byte, BuildSession) (int, error) { calls++; return 0, nil })
 	args := map[string]any{"projectName": "worker-test", "idempotencyToken": "deleted"}
 	id := str(c.start("worker-test", args)["id"])
 	c.advance(2 * time.Minute)
@@ -303,7 +316,7 @@ func TestCodeBuildWorkerStoppedAndDeletedBeforeReply(t *testing.T) {
 	var c *cbTest
 	calls := 0
 	args := map[string]any{"projectName": "worker-test", "idempotencyToken": "stopped-and-deleted"}
-	c = nodeProject(t, func(context.Context, []byte, BuildCall) (int, error) {
+	c = nodeProject(t, func(context.Context, []byte, BuildSession) (int, error) {
 		calls++
 		id := str(c.start("worker-test", args)["id"])
 		expect(t, c.call("StopBuild", map[string]any{"id": id}), 200, "")
@@ -323,7 +336,7 @@ func TestCodeBuildWorkerStoppedAndDeletedBeforeReply(t *testing.T) {
 func TestCodeBuildWorkerDefaultLogsStopWins(t *testing.T) {
 	var c *cbTest
 	var events []string
-	c = nodeProject(t, func(context.Context, []byte, BuildCall) (int, error) {
+	c = nodeProject(t, func(context.Context, []byte, BuildSession) (int, error) {
 		id := c.start("logged-test", map[string]any{"idempotencyToken": "test"})["id"]
 		expect(t, c.call("StopBuild", map[string]any{"id": id}), 200, "")
 		return 0, nil
@@ -352,7 +365,7 @@ func TestCodeBuildWorkerDefaultLogsStopWins(t *testing.T) {
 }
 
 func TestCodeBuildInstallCommands(t *testing.T) {
-	c := nodeProject(t, func(ctx context.Context, archive []byte, _ BuildCall) (int, error) {
+	c := nodeProject(t, func(ctx context.Context, archive []byte, _ BuildSession) (int, error) {
 		if !BuildHasInstall(ctx) || !bytes.Contains(archive, []byte("export STEP=install\nexit 9\n: > /job/build.ready\ncd dist\n")) {
 			t.Fatal("missing ordered install actions")
 		}

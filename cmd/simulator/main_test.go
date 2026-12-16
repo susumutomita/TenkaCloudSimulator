@@ -104,18 +104,21 @@ func testLocalLifecycle(t *testing.T, firehoseEnabled bool) {
 func TestInvalidConfigurationDoesNotStartAListener(t *testing.T) {
 	for _, args := range [][]string{
 		{"--codebuild-worker-fd", "3"},
-		{"--codebuild-dynamodb-read"},
-		{"--codebuild-dynamodb-put"},
-		{"--codebuild-ssm-read"},
+		{"--codebuild-allow-action", "s3:*"},
+		{"--codebuild-allow-action", "s3:GetObject", "--codebuild-allow-action", "s3:GetObject"},
+		{"--aws-route", "codebuild=tenka", "--codebuild-worker-fd", "3", "--codebuild-allow-action", "codebuild:StartBuild"},
+		{"--codebuild-allow-action", "dynamodb:GetItem"},
+		{"--codebuild-allow-action", "dynamodb:PutItem"},
+		{"--codebuild-allow-action", "ssm:GetParameter"},
 		{"--codebuild-history-env", "JOB_ID"},
 		{"--codebuild-history-env", "JOB_ID", "--codebuild-history-env", "JOB_ID"},
 		{"--codebuild-history-env", "AWS_SECRET_ACCESS_KEY"},
 		{"--codebuild-history-env", "*"},
-		{"--aws-route", "codebuild=tenka", "--codebuild-worker-fd", "3", "--codebuild-ssm-read"},
-		{"--aws-route", "codebuild=tenka", "--codebuild-worker-fd", "3", "--codebuild-dynamodb-read"},
+		{"--aws-route", "codebuild=tenka", "--codebuild-worker-fd", "3", "--codebuild-allow-action", "ssm:GetParameter"},
+		{"--aws-route", "codebuild=tenka", "--codebuild-worker-fd", "3", "--codebuild-allow-action", "dynamodb:GetItem"},
 		{"--codebuild-child-worker-fd", "3"},
-		{"--codebuild-s3-get"},
-		{"--codebuild-s3-put"},
+		{"--codebuild-allow-action", "s3:GetObject"},
+		{"--codebuild-allow-action", "s3:PutObject"},
 		{"--aws-route", "codebuild=tenka", "--codebuild-worker-fd", "3", "--codebuild-child-worker-fd", "3"},
 		{"--aws-route", "codebuild=tenka", "--codebuild-worker-fd", "3", "--codebuild-child-worker-fd", "1024"},
 		{"--aws-route", "codebuild=tenka", "--codebuild-worker-fd", "2"},
@@ -151,4 +154,30 @@ func TestInvalidConfigurationDoesNotStartAListener(t *testing.T) {
 		t.Fatal("failed state initialization leaked its listener", err)
 	}
 	recovered.Close()
+}
+
+// New worker SDK operations use the common action option. Do not make
+// application or downstream service switches part of the simulator CLI.
+func TestCodeBuildWorkerCLIContract(t *testing.T) {
+	var usage bytes.Buffer
+	if err := run(context.Background(), []string{"-help"}, &usage); err != flag.ErrHelp {
+		t.Fatal(err)
+	}
+	want := map[string]bool{
+		"-codebuild-worker-fd": true, "-codebuild-child-worker-fd": true,
+		"-codebuild-allow-action": true, "-codebuild-history-env": true,
+	}
+	for line := range strings.SplitSeq(usage.String(), "\n") {
+		option, _, _ := strings.Cut(strings.TrimSpace(line), " ")
+		if !strings.HasPrefix(option, "-codebuild-") {
+			continue
+		}
+		if !want[option] {
+			t.Errorf("unexpected CodeBuild option %s, register SDK operations in the provider", option)
+		}
+		delete(want, option)
+	}
+	if len(want) != 0 {
+		t.Errorf("missing options: %v", want)
+	}
 }

@@ -38,7 +38,7 @@ const api = http.createServer(async (req, res) => {
     res.writeHead(200, { "Content-Type": "application/json" });
     return res.end(local);
   }
-  const scope = /^AWS4-HMAC-SHA256 Credential=[^/\s]{1,128}\/\d{8}\/([a-z0-9-]{1,32})\/(dynamodb|ssm|codebuild|s3)\/aws4_request,/.exec(req.headers.authorization || "");
+  const scope = /^AWS4-HMAC-SHA256 Credential=[^/\s]{1,128}\/\d{8}\/([a-z0-9-]{1,32})\/([a-z0-9-]{1,64})\/aws4_request,/.exec(req.headers.authorization || "");
   let target = req.headers["x-amz-target"];
   let prefix = "";
   const s3 = scope?.[2] === "s3";
@@ -70,19 +70,19 @@ const api = http.createServer(async (req, res) => {
       prefix += mime + (crc64 ? "\t" + crc64 : "") + "\n";
     }
   }
-  const codebuild = scope?.[2] === "codebuild" &&
-    (target === "CodeBuild_20161006.StartBuild" || target === "CodeBuild_20161006.BatchGetBuilds");
-  const ssm = target === "AmazonSSM.GetParameter";
-  if (!s3) res.setHeader("Content-Type", ssm || codebuild ? "application/x-amz-json-1.1" : "application/x-amz-json-1.0");
+  // Marshal JSON protocol calls without keeping another operation list in
+  // the guest. The host matches the signing service, target and role.
+  const media = (req.headers["content-type"] || "").split(";", 1)[0].trim();
   if (!scope || remaining <= 0 || !s3 && (req.method !== "POST" || req.url !== "/" ||
-      !(codebuild || ssm && scope[2] === "ssm" || scope[2] === "dynamodb" &&
-        (target === "DynamoDB_20120810.GetItem" || target === "DynamoDB_20120810.PutItem")))) {
+      !/^application\/x-amz-json-1\.[01]$/.test(media) ||
+      !/^[a-zA-Z0-9_]{1,64}\.[a-zA-Z0-9]{1,64}$/.test(target || ""))) {
     res.writeHead(403);
     return res.end('{"__type":"AccessDeniedException","message":"Local build operation unavailable."}');
   }
+  if (!s3) res.setHeader("Content-Type", media);
   remaining--;
   try {
-    const start = Buffer.from(scope[1] + "\n" + target + "\n" + prefix);
+    const start = Buffer.from(scope[1] + "\n" + scope[2] + "\n" + target + "\n" + prefix);
     const chunks = [];
     let size = 0;
     for await (const data of req) {
@@ -142,10 +142,6 @@ function run(endpoint) {
       AWS_CONTAINER_CREDENTIALS_FULL_URI: endpoint + "/role",
       AWS_CONFIG_FILE: "/job/cli-config",
       AWS_ENDPOINT_URL: endpoint,
-      AWS_ENDPOINT_URL_DYNAMODB: endpoint,
-      AWS_ENDPOINT_URL_SSM: endpoint,
-      AWS_ENDPOINT_URL_CODEBUILD: endpoint,
-      AWS_ENDPOINT_URL_S3: endpoint,
     } : process.env,
   });
   build.on("error", () => process.exit(125));

@@ -32,6 +32,13 @@ func BuildAuthorizer(normal catalog.Authorizer) catalog.Authorizer {
 	}
 }
 
+func (sdk workerSDK) childBuild(ctx context.Context, op workerRequest) (int, []byte) {
+	if sdk.projects == nil || ctx.Value(childBuildKey{}) != nil {
+		return denyWorkerCall()
+	}
+	return callBuildProject(ctx, sdk.projects, op.policy, op.Project, op.Region, op.Role, op.target, op.data)
+}
+
 func callBuildProject(ctx context.Context, handler http.Handler, policy core.Policy, parent, region, role, target string, data []byte) (int, []byte) {
 	denied := []byte(`{"__type":"AccessDeniedException","message":"Local child build operation denied."}`)
 	// A parent can select a project and override plaintext environment

@@ -146,7 +146,7 @@ def check_stack(aws, cleanup, bucket, key):
     print("CloudFormation project, managed permission, worker execution, history and explicit denial: passed")
 
 
-def run(emulator_dir: Path, node_worker: bool, read_bundle=None, delegated=False, node_image=None):
+def run(emulator_dir: Path, node_worker: bool, read_bundle=None, delegated=False, node_image=None, report_only=False):
     with tempfile.TemporaryDirectory() as tmp, contextlib.ExitStack() as cleanup:
         token = secrets.token_hex(32)
         token_path = Path(tmp, "local-operator")
@@ -160,16 +160,26 @@ def run(emulator_dir: Path, node_worker: bool, read_bundle=None, delegated=False
             check_cleanup_failure()
             launcher = [sys.executable, "tools/codebuild-node/launch.py"]
             server_env["DOCKER_HOST"] = os.environ["DOCKER_HOST"]
+        actions = []
+        if report_only:
+            actions = ["s3:PutObject"]
+        elif read_bundle:
+            actions = ["dynamodb:GetItem", "ssm:GetParameter"]
+            if delegated:
+                actions.extend(["dynamodb:PutItem", "s3:GetObject", "s3:PutObject",
+                                "codebuild:StartBuild", "codebuild:BatchGetBuilds"])
         simulator = subprocess.Popen(
             [*launcher, "dist/tenkacloud-simulator", "--listen", "127.0.0.1:0",
              "--state", ":memory:", "--token-file", str(token_path),
              "--aws-emulator-dir", str(emulator_dir),
              *([f"--codebuild-node-image={node_image}"] if node_image else []),
-             *(["--codebuild-history-env", "EXIT_CODE"] if node_worker else []),
-             *(["--codebuild-dynamodb-put", "--codebuild-nested", "--codebuild-s3-get", "--codebuild-s3-put"] if read_bundle and delegated else []),
-             *(["--codebuild-dynamodb-read", "--codebuild-ssm-read", "--aws-route", "ssm=tenka",
-                "--ssm-key-file", str(Path(tmp, "parameters.key"))] if read_bundle else []),
-             "--aws-route", "*=aws-emulator", "--aws-route", "codebuild=tenka-worker" if delegated else "codebuild=tenka",
+             *(["--codebuild-history-env", "EXIT_CODE"] if node_worker and not report_only else []),
+             *[f"--codebuild-allow-action={action}" for action in actions],
+             *(["--codebuild-nested"] if "codebuild:StartBuild" in actions else []),
+             *(["--aws-route", "ssm=tenka", "--ssm-key-file", str(Path(tmp, "parameters.key"))]
+               if "ssm:GetParameter" in actions else []),
+             "--aws-route", "s3=aws-emulator" if report_only else "*=aws-emulator", "--aws-route", "codebuild=tenka",
+             *(["--aws-route", "codebuild.projects=aws-emulator"] if delegated else []),
              "--aws-route", "iam=aws-emulator" if delegated else "iam=tenka", "--aws-route", "logs=aws-emulator" if delegated else "logs=tenka"],
             env=server_env, text=True, stdout=subprocess.PIPE,
         )
@@ -255,6 +265,25 @@ def run(emulator_dir: Path, node_worker: bool, read_bundle=None, delegated=False
             result = aws("codebuild", "batch-get-builds", ids=[started["id"]])["builds"][0]
             assert result["buildComplete"]
             return {p["phaseType"]: p.get("phaseStatus") for p in result["phases"]}
+
+        if report_only:
+            # The worker has only PutObject, even though the project role
+            # can read the source. No nested job, table, parameter or log.
+            report = f"reports/{secrets.token_hex(6)}.csv"
+            policy["Statement"].append({"Effect": "Allow", "Action": "s3:PutObject",
+                                        "Resource": f"arn:aws:s3:::{bucket}/{report}"})
+            aws("iam", "put-role-policy", role_name=role["RoleName"], policy_name="read", policy_document=policy)
+            cleanup.callback(aws, "s3api", "delete-object", bucket=bucket, key=report)
+            spec = NODE_SPEC.replace("node bundle.js", "node read.cjs")
+            phases = build(buildspec_override=spec, environment_variables_override=[
+                {"name": "REPORT_BUCKET", "value": bucket}, {"name": "REPORT_KEY", "value": report}])
+            assert phases["BUILD"] == "SUCCEEDED", phases
+            csv = Path(tmp, "report.csv")
+            subprocess.run(["aws", "--endpoint-url", endpoint, "s3api", "get-object", "--bucket", bucket,
+                            "--key", report, str(csv)], env=env, check=True, stdout=subprocess.DEVNULL, timeout=10)
+            assert csv.read_bytes() == b"name,count\nsample,42\n"
+            print("Standalone CSV export with a write-only SDK action and no other worker services: passed")
+            return
 
         success = build()
         assert success["DOWNLOAD_SOURCE"] == success["BUILD"] == "SUCCEEDED"
@@ -441,11 +470,14 @@ if __name__ == "__main__":
     parser.add_argument("--node-image", help="local sha256 ID of a Node 24 worker with Git, curl, zip, unzip and AWS CLI v2")
     parser.add_argument("--read-bundle", type=Path)
     parser.add_argument("--delegated-projects", action="store_true")
+    parser.add_argument("--report-only", action="store_true", help="Run a single independent, write-only CSV export")
     args = parser.parse_args()
+    if args.report_only and (not args.read_bundle or args.delegated_projects):
+        parser.error("--report-only requires --read-bundle and native projects")
     if args.delegated_projects and not args.node_worker:
         parser.error("--delegated-projects requires --node-worker")
     if args.read_bundle and not args.node_worker:
         parser.error("--read-bundle requires --node-worker")
     if args.node_image and not (args.delegated_projects and args.read_bundle):
         parser.error("--node-image requires --delegated-projects and --read-bundle")
-    run(args.emulator_dir, args.node_worker, args.read_bundle, args.delegated_projects, args.node_image)
+    run(args.emulator_dir, args.node_worker, args.read_bundle, args.delegated_projects, args.node_image, args.report_only)

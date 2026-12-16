@@ -3,15 +3,22 @@
   "base_sha": "8d2bb8eeb8a8732b81dfb7ef0c05a4c92ca18c84",
   "changes": [
     {
+      "path": "AGENTS.md",
+      "sha256": "09fd2457a353ec21a43f5a7b3b3d80953f63a72bcdf78556ca7955ac5d46463f",
+      "disposition": "documentation",
+      "reason": "Keep application workflows out of the simulator and require an independent worker scenario.",
+      "models": []
+    },
+    {
       "path": "README.md",
-      "sha256": "aa08d9230060d4d7aa380788d9787fd606fd9c4eae23345f42c337658ac4efc1",
+      "sha256": "286d4353b6a5b5184f990c910404258c721579a896778e5107c6708e2667aa61",
       "disposition": "documentation",
       "reason": "Describe opt-in workers and supported service routes.",
       "models": []
     },
     {
       "path": "cmd/simulator/main.go",
-      "sha256": "7f7199fe333afa6ffaea62c945516cb44b0fdd66fb686432a049601b07ab0626",
+      "sha256": "bcadacc56c46e4990a7ef78f0505e33c914520d301303b50f91a440f901d74f2",
       "disposition": "modeled",
       "reason": "Limit worker grants and select compatible configured service owners.",
       "models": [
@@ -27,9 +34,9 @@
     },
     {
       "path": "cmd/simulator/main_test.go",
-      "sha256": "45cd0d59a18217a4615954f633b25de84a69804b81ba0276776a30d2f1477e10",
+      "sha256": "448095e9bf8749c6b0be75eee98074a01fd1be6ee07f6c04dafc7ae10e3cb9e5",
       "disposition": "modeled",
-      "reason": "Test which combinations of worker and route options are admitted.",
+      "reason": "Check independent grants, isolated worker setup and the CLI boundary.",
       "models": [
         {
           "id": "AWSServiceRouting",
@@ -43,28 +50,28 @@
     },
     {
       "path": "docs/aws-codebuild.md",
-      "sha256": "b91f5ab845ab427928996ebe98a828ca3a12c21cb2607d632d76dac325682cc6",
+      "sha256": "c7201dc1f46215aa778c4171cdd9e67649561f574397cfa6011f4eb008b56407",
       "disposition": "documentation",
       "reason": "Document project lookup, role checks, supported worker calls and limits.",
       "models": []
     },
     {
       "path": "docs/aws-service-routing.md",
-      "sha256": "319169914b5916f14f3075fea2f238491ff12b9dd9505700241e41cfd55679c7",
+      "sha256": "cb44bbb49e3ace10cb7221707231f7d2c68c90b208e62454ea1b9e309ef5057b",
       "disposition": "documentation",
       "reason": "Describe single-backend routing and the split between project and job ownership.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "ac81d5b8f6307127fe37668dcdc54838a2239199381fb65e39ddd955d8e02bfd",
+      "sha256": "282f66b4f7accc9d79085970847cf8bb2bfe381fd878de6b1bd5f7c611625c9a",
       "disposition": "documentation",
       "reason": "Record worker boundaries and local service ownership.",
       "models": []
     },
     {
       "path": "formal/models.json",
-      "sha256": "3906e2598146caa407fb1706a68ddda30f5f080818270b0914c785066549a49e",
+      "sha256": "1ce9e2c0b059f7fa4cffdb2f932c057bb0ddc9c036e8c721af20a3b7caca63cc",
       "disposition": "formal-infrastructure",
       "reason": "List the new routing adapters in the existing AWSServiceRouting scope without changing the state machine or invariants.",
       "models": []
@@ -94,21 +101,6 @@
       ]
     },
     {
-      "path": "internal/aws/catalog/codebuild_items.go",
-      "sha256": "24fa6a62b9329ab604d92644ec5eb095e56e945f66ae0db127534c37d5b3b889",
-      "disposition": "modeled",
-      "reason": "Prepare job calls within the admitted worker context.",
-      "models": [
-        {
-          "id": "AWSServiceRouting",
-          "properties": [
-            "WorkerAdmitted"
-          ],
-          "limits": "One worker admission. IAM evaluation, role relationships, input parsing and container isolation are outside this abstraction."
-        }
-      ]
-    },
-    {
       "path": "internal/aws/catalog/codebuild_logs.go",
       "sha256": "a7532e9c610061a27dc2c52a7880afe32708d3edc635bb22094219ce38046c82",
       "disposition": "modeled",
@@ -126,7 +118,7 @@
     },
     {
       "path": "internal/aws/catalog/codebuild_node.go",
-      "sha256": "103e230fd782d0f638280fcb223433c2513c1e904d30ad60d4dae068aa14c450",
+      "sha256": "05e716a8cfce9d6b3e3ffd585a36c5f68ab3d5fd6892ff349359c551d2e9a94c",
       "disposition": "modeled",
       "reason": "Start the configured worker and classify installation and command outcomes.",
       "models": [
@@ -142,7 +134,7 @@
     },
     {
       "path": "internal/aws/catalog/codebuild_node_test.go",
-      "sha256": "a7cf0db6af83605194146cc028eb87a5c699e5f65bf02a7d227ff80ad842f5c1",
+      "sha256": "ab375cb10984268f563d4b60b7b41f53989cb1cb00984e9372b43ec63ec4216b",
       "disposition": "modeled",
       "reason": "Exercise phase failures and outcomes of admitted commands.",
       "models": [
@@ -179,6 +171,21 @@
       "models": []
     },
     {
+      "path": "internal/aws/catalog/codebuild_session.go",
+      "sha256": "cccb03a9aada97d632a218f54976e32e8d05890628c0d8aaf47a15890d6db9d2",
+      "disposition": "modeled",
+      "reason": "Read active build identity in a transaction and release it before dispatch.",
+      "models": [
+        {
+          "id": "AWSServiceRouting",
+          "properties": [
+            "WorkerAdmitted"
+          ],
+          "limits": "One worker admission. IAM evaluation, role relationships, input parsing and container isolation are outside this abstraction."
+        }
+      ]
+    },
+    {
       "path": "internal/aws/catalog/codebuild_source.go",
       "sha256": "590e8809be3696562939cd3384af95d07d0644337b16d26c797512c3e14ec73a",
       "disposition": "modeled",
@@ -196,7 +203,7 @@
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "c1f217cfb343d3a3945fff0202ebe824c08af9d69b4312faa945c81bdbd1d328",
+      "sha256": "99c040c51617bf308de76bfd4841475ac3b0fe49cdc95702bf448734012cceed",
       "disposition": "modeled",
       "reason": "Bind worker, source and service callbacks to the configured owners.",
       "models": [
@@ -212,7 +219,7 @@
     },
     {
       "path": "internal/aws/codebuild_child.go",
-      "sha256": "4d1b82ba15e87578ecdacd2d6c7b5276f0fbab11e4288e94c2096d4c00b5a3f9",
+      "sha256": "a08b50a63c67856aad44b33a9a2c69aefeb7da8dc327da6172470c14dd7ea9ec",
       "disposition": "modeled",
       "reason": "Route a permitted child build through the catalog under its own worker admission.",
       "models": [
@@ -235,7 +242,7 @@
     },
     {
       "path": "internal/aws/codebuild_delegated.go",
-      "sha256": "924e02f3e7abff9c462628e36d72b9b9a59d2cbf80814cd222c5a1130213c236",
+      "sha256": "ab97ae97e3f6aa1f9783518578db982a94eaf27db5f4db09b6052e97d3cf8172",
       "disposition": "modeled",
       "reason": "Select the delegated project backend and use operator-authorized requests.",
       "models": [
@@ -267,30 +274,14 @@
     },
     {
       "path": "internal/aws/codebuild_delegated_test.go",
-      "sha256": "62bf3041ed4c16b70417678372070f68e09ef8f363f773faa417b6191dd9abe6",
+      "sha256": "0a2b4580e95f50d485da36f4a9f7f7348f595e0aed5b391d216ca8be00775298",
       "disposition": "test-support",
       "reason": "Exercise delegated project and IAM lookups with local responses.",
       "models": []
     },
     {
-      "path": "internal/aws/codebuild_items.go",
-      "sha256": "cd0eb8df56db71ffbea2987a623315feb8163cb1d181f2471d687b07af8abd7c",
-      "disposition": "modeled",
-      "reason": "Select allowed local service callbacks for an admitted worker.",
-      "models": [
-        {
-          "id": "AWSServiceRouting",
-          "properties": [
-            "WorkerAdmitted",
-            "SelectedOnce"
-          ],
-          "limits": "One worker admission. IAM evaluation, role relationships, input parsing and container isolation are outside this abstraction."
-        }
-      ]
-    },
-    {
       "path": "internal/aws/codebuild_logs.go",
-      "sha256": "b22026a26a83e481c39fc379bf905273fea669ab2f7b44985d7e7a56c2370096",
+      "sha256": "f3d8a566af3184a49fb89028413142d0f894ae064b141be98e1b17c2580de1c4",
       "disposition": "modeled",
       "reason": "Resolve the configured backend for worker lifecycle logs.",
       "models": [
@@ -304,22 +295,6 @@
       ]
     },
     {
-      "path": "internal/aws/codebuild_objects.go",
-      "sha256": "77a6fc0056f2521235a2f3150c91c928335399d71e022dc9659f792672ee01c9",
-      "disposition": "modeled",
-      "reason": "Resolve S3 transfers from the admitted job to the selected object provider.",
-      "models": [
-        {
-          "id": "AWSServiceRouting",
-          "properties": [
-            "SelectedOnce",
-            "WorkerAdmitted"
-          ],
-          "limits": "One dispatch only. Object policy details, checksum validation and transfer bounds are covered by tests."
-        }
-      ]
-    },
-    {
       "path": "internal/aws/codebuild_objects_test.go",
       "sha256": "742c669894330abc386299434bdbb62cc0b50ad6d4034c00183351d97401bd4c",
       "disposition": "test-support",
@@ -328,7 +303,7 @@
     },
     {
       "path": "internal/aws/codebuild_source.go",
-      "sha256": "99cefb8d8dd72dd4d28c79a883fae0fc81db9394e6a7524e1d057eaf3b020ea6",
+      "sha256": "7cf2ea2ec9d654169c18295cf53dbd8de4aae5a9af17f91819498e385221dc3a",
       "disposition": "modeled",
       "reason": "Require source access under the selected role provider before fetching a build archive.",
       "models": [
@@ -344,7 +319,7 @@
     },
     {
       "path": "internal/aws/codebuild_worker.go",
-      "sha256": "2fe116ff818400cf270f71e9331d6753c46855d8113750334b340e92301151f3",
+      "sha256": "6ad73b67f51693431e51bdaa2474b0c5ea1e9a1ca724b50debb38494115a72a6",
       "disposition": "modeled",
       "reason": "Carry scoped service calls during worker execution and retain terminal failure on a failed run.",
       "models": [
@@ -360,7 +335,7 @@
     },
     {
       "path": "internal/aws/codebuild_worker_test.go",
-      "sha256": "a4ecd33c0b28f136af0ef10c4609ac5d218a17fbeb131c85a7fd8f6fa1aed42f",
+      "sha256": "2670220e18f1587c0820798b230ffe9c4151c77e82b6c0c99f26a791193d0da9",
       "disposition": "modeled",
       "reason": "Exercise worker call handling and failure outcomes.",
       "models": [
@@ -376,9 +351,9 @@
     },
     {
       "path": "internal/aws/service_routes.go",
-      "sha256": "610cd8a24e483d2b9ff24105ced2b16f20aa608f37eed84ee78e8ae207605d10",
+      "sha256": "9a1f2abf54e57629bc1556e615b2398334bde17cf04773a88f86314c7a5c7ab3",
       "disposition": "modeled",
-      "reason": "Route project management to the delegated service while keeping build execution on its configured owner.",
+      "reason": "Dispatch configured groups as a unit and transport requests to the selected owner.",
       "models": [
         {
           "id": "AWSServiceRouting",
@@ -391,10 +366,26 @@
       ]
     },
     {
-      "path": "internal/server/sakura_provider.go",
-      "sha256": "acf44264e5fe2a5212a324c5fd551e1c95ac5c49ecd33c0811081e88dacbaeb9",
+      "path": "internal/aws/worker_dynamodb.go",
+      "sha256": "cc9c15233a21b4f5a0a9e7dbd370640c5dd7f3f9f759f10a29f71566ff2f3c81",
       "disposition": "modeled",
-      "reason": "Pass worker capability and history settings through the shared provider configuration.",
+      "reason": "Dispatch bounded worker item operations under the current role to the selected table owner.",
+      "models": [
+        {
+          "id": "AWSServiceRouting",
+          "properties": [
+            "WorkerAdmitted",
+            "SelectedOnce"
+          ],
+          "limits": "One worker admission. IAM evaluation, role relationships, input parsing and container isolation are outside this abstraction."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/worker_s3.go",
+      "sha256": "cdd30fdddebe59f0bf023c0f0fc20644eb21a35c6364789005d742c63f7a96b2",
+      "disposition": "modeled",
+      "reason": "Resolve S3 transfers from the admitted job to the selected object provider.",
       "models": [
         {
           "id": "AWSServiceRouting",
@@ -402,15 +393,54 @@
             "SelectedOnce",
             "WorkerAdmitted"
           ],
+          "limits": "One dispatch only. Object policy details, checksum validation and transfer bounds are covered by tests."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/worker_sdk.go",
+      "sha256": "c631ab1aaff0c982a9be49e6841d9e107c5830782385a4fc3e198e16ae655ef0",
+      "disposition": "modeled",
+      "reason": "Bind registered operations to declared grants and their selected owners after worker admission.",
+      "models": [
+        {
+          "id": "AWSServiceRouting",
+          "properties": [
+            "WorkerAdmitted",
+            "SelectedOnce"
+          ],
+          "limits": "One worker admission. IAM evaluation, role relationships, input parsing and container isolation are outside this abstraction."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/worker_sdk_test.go",
+      "sha256": "3105d435d14a451afce9f6b3fbb41520c96488ee6ce6d4328cd37216a712dfde",
+      "disposition": "test-support",
+      "reason": "Exercise independent grants, service selection, metadata bounds and catalog boundaries.",
+      "models": []
+    },
+    {
+      "path": "internal/aws/worker_ssm.go",
+      "sha256": "949d44c655b1e00c702f34ac75bf3c717789e719f8ccc5771d08c50dda4aa712",
+      "disposition": "modeled",
+      "reason": "Bind parameter reads to the existing native handler and current project role.",
+      "models": [
+        {
+          "id": "AWSServiceRouting",
+          "properties": [
+            "WorkerAdmitted",
+            "SelectedOnce"
+          ],
           "limits": "One worker admission. IAM evaluation, role relationships, input parsing and container isolation are outside this abstraction."
         }
       ]
     },
     {
       "path": "internal/server/server.go",
-      "sha256": "800c8edd3ba4f366fa830a49731b885850a413140cf78b18e5c194ae1a555404",
+      "sha256": "27891dc28d516dee963ed00e4dd23994e2d102f63bb6317daf23d8ebd73a2088",
       "disposition": "modeled",
-      "reason": "Wire project, access and log handlers to the routes chosen at startup.",
+      "reason": "Attach the worker to the configured service handlers during provider setup.",
       "models": [
         {
           "id": "AWSServiceRouting",
@@ -424,16 +454,16 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "c701ea6dadf09be5490cc5fe0192290d3d8464691d936d84560b19489efed5bc",
+      "sha256": "6d82d6736e936c303bfdab7200988aa2b04eb8595f346eb4dcea7f7e28e34dfb",
       "disposition": "formal-infrastructure",
       "reason": "Pin each added routing source in the exact scope required for AWSServiceRouting. Retain all previous paths.",
       "models": []
     },
     {
       "path": "test/e2e/codebuild_service_routes.py",
-      "sha256": "077db38d69fa7c4f953160100c8030a50a0ae4db462870784553d419af2aba0d",
+      "sha256": "40100a751103a88ca501d2cf3668dee713b976e460a21fc0d467441d91fbc69e",
       "disposition": "modeled",
-      "reason": "Exercise single-owner execution, denied requests and worker completion with local service backends.",
+      "reason": "Exercise owner selection, a single-action CSV export, role checks and independent worker runs.",
       "models": [
         {
           "id": "AWSServiceRouting",
@@ -449,7 +479,7 @@
     },
     {
       "path": "test/e2e/codebuild_worker_reads.mjs",
-      "sha256": "cdd468777c5c3cb67290502bfb790f4b8c7876d8126a0d01a6c1edbe6743387b",
+      "sha256": "f5f1fdcff94af24ffe06452e18cabba9d9b28d6f5de9e0b00b7968a58cb45960",
       "disposition": "test-support",
       "reason": "Build the synthetic SDK client fixture for isolated worker integration tests.",
       "models": []
@@ -472,9 +502,9 @@
     },
     {
       "path": "tools/codebuild-node/read.cjs",
-      "sha256": "c3cae7cba056a72dff2c4958283d0690620e48f15ffd24b1d9b312a42ac61a37",
+      "sha256": "131135167d03dff29e88e910bf6129d400e2f71fc27c57ea04a2e0585b07f1cd",
       "disposition": "modeled",
-      "reason": "Translate supported SDK and CLI operations inside an admitted job for dispatch by the configured service owner.",
+      "reason": "Frame local SDK requests with region, signing service and target for provider checks.",
       "models": [
         {
           "id": "AWSServiceRouting",
