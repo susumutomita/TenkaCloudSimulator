@@ -1273,7 +1273,9 @@ REQUIRED_SOURCE_SCOPES['STSSessionLifecycle'] = {'internal/aws/cloudformation.go
  'internal/aws/sts_roles.go',
  'internal/aws/sts_signature.go',
  'internal/server/access.go',
- 'internal/server/access_sdk.go'}
+ 'internal/server/access_sdk.go',
+ 'internal/aws/s3.go',
+ 'internal/aws/s3_native_signature.go'}
 
 
 # Synchronous local CloudFormation event/history requirements.

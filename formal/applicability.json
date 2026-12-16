@@ -17,11 +17,19 @@
       "models": []
     },
     {
-      "path": "internal/aws/s3_native_signature_test.go",
-      "sha256": "2934eadfa426f646ea21940009aed512d71d3b81dd96be8a1bf60252d3066984",
-      "disposition": "test-support",
-      "reason": "Checks the admitted native S3 HTTP request shapes; no production state.",
-      "models": []
+      "path": "internal/aws/s3.go",
+      "sha256": "bba74efb76306524e2850e813b2aa9453714d199bac1aa499c548c0fe24709f7",
+      "disposition": "modeled",
+      "reason": "Extends bounded native request admission while preserving verified local STS session authority and policy evaluation.",
+      "models": [
+        {
+          "id": "STSSessionLifecycle",
+          "properties": [
+            "UseRequiresAllGuards"
+          ],
+          "limits": "The existing finite model abstracts session guards and authority. It does not model S3 canonical query spelling, HTTP parsing, real SigV4 bytes, exact S3 actions and resource resolution, provider routing, checksums, SQLite persistence, or the Go implementation. Those boundaries require executable SDK/CLI tests."
+        }
+      ]
     },
     {
       "path": "internal/aws/s3_native_signature.go",
@@ -39,19 +47,11 @@
       ]
     },
     {
-      "path": "internal/aws/s3.go",
-      "sha256": "bba74efb76306524e2850e813b2aa9453714d199bac1aa499c548c0fe24709f7",
-      "disposition": "modeled",
-      "reason": "Extends bounded native request admission while preserving verified local STS session authority and policy evaluation.",
-      "models": [
-        {
-          "id": "STSSessionLifecycle",
-          "properties": [
-            "UseRequiresAllGuards"
-          ],
-          "limits": "The existing finite model abstracts session guards and authority. It does not model S3 canonical query spelling, HTTP parsing, real SigV4 bytes, exact S3 actions and resource resolution, provider routing, checksums, SQLite persistence, or the Go implementation. Those boundaries require executable SDK/CLI tests."
-        }
-      ]
+      "path": "internal/aws/s3_native_signature_test.go",
+      "sha256": "2934eadfa426f646ea21940009aed512d71d3b81dd96be8a1bf60252d3066984",
+      "disposition": "test-support",
+      "reason": "Checks the admitted native S3 HTTP request shapes; no production state.",
+      "models": []
     },
     {
       "path": "internal/aws/sts_signature.go",
@@ -67,6 +67,13 @@
           "limits": "The existing finite model abstracts session guards and authority. It does not model S3 canonical query spelling, HTTP parsing, real SigV4 bytes, exact S3 actions and resource resolution, provider routing, checksums, SQLite persistence, or the Go implementation. Those boundaries require executable SDK/CLI tests."
         }
       ]
+    },
+    {
+      "path": "scripts/formal_model_gate.py",
+      "sha256": "f6766a82524ec43cf075c17245e818db42f9954e170bf53c3d2ce1cc3dadc55e",
+      "disposition": "formal-infrastructure",
+      "reason": "Expands the independently required exact STS source scope to the native S3 role-use consumers without changing any invariant or mutant.",
+      "models": []
     }
   ]
 }
