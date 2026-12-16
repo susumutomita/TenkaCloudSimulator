@@ -492,3 +492,7 @@ AWS B2B Data Interchange の `StartTransformerJob` は、同じリージョン�
 ### GuardDuty の検出結果とメンバー
 
 Amazon GuardDuty の検出結果とメンバーアカウントは、検出器の行に外部キーで結び付いた専用テーブルに保存する。GuardDuty にはイベントを受け取る API がなく、シミュレーターはデータソースを読まないため、検出結果はすべて `CreateSampleFindings` が作るサンプル（`additionalInfo` に `{"sample":true}`）で、公式の種類別ページで重要度が固定されている 7 種類だけを生成する。アクションが ARCHIVE のフィルターは作成時点の新しい検出結果だけをアーカイブし、評価できない条件は保存時に拒否する。旧版で保存された評価できないフィルターは読めるまま残し、生成時に名前を示して拒否する。検出結果は作成から 90 日を読み取り時にエンジンの時計で判定し、アーカイブなどの一括変更はすべて成功するか何も変えない。メンバーは招待を送らない Created の状態で保存し、管理者自身は未処理として返す。[仕様と制限](../aws-guardduty.md)
+
+### Optional console artifact
+
+The optional browser embedding build reuses the same console source but writes a separate ES module, stylesheet and legal inventory. It runs in a dedicated browsing context with an injected authenticated request function. It does not change standalone routing or authentication and does not register a cross-origin route or proxy in the Simulator binary. Capability projection is a host presentation concern, not authorization; the backend must check every operation independently.
