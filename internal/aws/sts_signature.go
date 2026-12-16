@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -28,7 +29,7 @@ func parseSDKSignature(r *http.Request) (sdkSignature, error) {
 	return parseRequestSignature(r, nil)
 }
 
-func parseRequestSignature(r *http.Request, routes *ServiceRoutes) (sdkSignature, error) {
+func readSignature(r *http.Request) (sdkSignature, error) {
 	fail := func() (sdkSignature, error) { return sdkSignature{}, fmt.Errorf("invalid local SigV4 authentication") }
 	if len(r.Header.Values("Authorization")) != 1 {
 		return fail()
@@ -49,31 +50,10 @@ func parseRequestSignature(r *http.Request, routes *ServiceRoutes) (sdkSignature
 		return fail()
 	}
 	parts := strings.Split(fields["Credential"], "/")
-	if len(parts) != 5 || !strings.HasPrefix(parts[0], "TCSIM") || len(parts[1]) != 8 || parts[4] != "aws4_request" {
+	if len(parts) != 5 || parts[0] == "" || len(parts[1]) != 8 || parts[4] != "aws4_request" {
 		return fail()
 	}
-	regionSupported := false
-	for _, region := range Regions {
-		regionSupported = regionSupported || region == parts[2]
-	}
-	if !regionSupported {
-		return fail()
-	}
-	// This native credential surface is the exact subset needed by unchanged
-	// CloudFormation/SSM problems, the bounded Cognito metadata surface, and
-	// participants using a problem's own Lambda function. Other services fail closed.
-	serviceSupported := false
-	for _, service := range NativeSDKServices {
-		serviceSupported = serviceSupported || service == parts[3]
-	}
-	routed := routes.enabled(parts[3]) && parts[0] == "TCSIMOPERATOR"
-	if r.URL.RawQuery != "" && parts[3] != "s3" {
-		return fail()
-	}
-	if parts[3] == "kms" && !kmsSignedDescribeRequest(r, parts[0]) {
-		return fail()
-	}
-	if !serviceSupported && !routed {
+	if !slices.Contains(Regions, parts[2]) {
 		return fail()
 	}
 	decoded, err := hex.DecodeString(fields["Signature"])
@@ -81,6 +61,32 @@ func parseRequestSignature(r *http.Request, routes *ServiceRoutes) (sdkSignature
 		return fail()
 	}
 	return sdkSignature{parts[0], parts[1], parts[2], parts[3], strings.Join(parts[1:], "/"), fields["SignedHeaders"], fields["Signature"]}, nil
+}
+
+func parseRequestSignature(r *http.Request, routes *ServiceRoutes) (sdkSignature, error) {
+	fail := func() (sdkSignature, error) { return sdkSignature{}, fmt.Errorf("invalid local SigV4 authentication") }
+	sig, err := readSignature(r)
+	if err != nil || !strings.HasPrefix(sig.key, "TCSIM") {
+		return fail()
+	}
+	// This native credential surface is the exact subset needed by unchanged
+	// CloudFormation/SSM problems, the bounded Cognito metadata surface, and
+	// participants using a problem's own Lambda function. Other services fail closed.
+	serviceSupported := false
+	for _, service := range NativeSDKServices {
+		serviceSupported = serviceSupported || service == sig.service
+	}
+	routed := routes.enabled(sig.service) && sig.key == "TCSIMOPERATOR"
+	if r.URL.RawQuery != "" && sig.service != "s3" {
+		return fail()
+	}
+	if sig.service == "kms" && !kmsSignedDescribeRequest(r, sig.key) {
+		return fail()
+	}
+	if !serviceSupported && !routed {
+		return fail()
+	}
+	return sig, nil
 }
 
 func sdkHMAC(key []byte, value string) []byte {
@@ -231,6 +237,11 @@ func verifyRequestSignature(r *http.Request, s sdkSignature, secret string, now 
 		}
 	}
 	r.Body = io.NopCloser(bytes.NewReader(body))
+	return checkSignedPayload(r, s, secret, stamp, query, names, body)
+}
+
+func checkSignedPayload(r *http.Request, s sdkSignature, secret, stamp, query string, names []string, body []byte) error {
+	fail := func() error { return fmt.Errorf("local SigV4 signature verification failed") }
 	payload := sha256.Sum256(body)
 	payloadHash := hex.EncodeToString(payload[:])
 	if supplied := r.Header.Get("X-Amz-Content-Sha256"); supplied != "" && supplied != payloadHash {

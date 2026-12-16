@@ -221,3 +221,22 @@ func TestCodeBuildProjectRoutingWithoutWorker(t *testing.T) {
 		t.Fatal("missing SDK endpoint")
 	}
 }
+
+func TestLocalAPIStopsWithIdleInput(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	reader, writer := io.Pipe()
+	defer reader.Close()
+	defer writer.Close()
+	result := make(chan error, 1)
+	go func() { result <- runLocalAPI(ctx, nil, reader, io.Discard) }()
+	cancel()
+	select {
+	case err := <-result:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("local-api did not stop while waiting for input")
+	}
+}

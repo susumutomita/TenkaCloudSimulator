@@ -43,17 +43,7 @@ func (s *APIGatewayStore) ResolveStage(ctx context.Context, region, api, stage, 
 		if !matches {
 			continue
 		}
-		candidate := ""
-		for _, part := range apirouting.SplitPath(resource.Path) {
-			switch {
-			case strings.HasSuffix(part, "+}"):
-				candidate += "0"
-			case strings.HasPrefix(part, "{"):
-				candidate += "1"
-			default:
-				candidate += "2"
-			}
-		}
+		candidate := apirouting.Specificity(resource.Path)
 		if found && candidate <= rank {
 			continue
 		}

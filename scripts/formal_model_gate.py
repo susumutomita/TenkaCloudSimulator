@@ -11162,3 +11162,34 @@ REQUIRED_SOURCE_SCOPES['AWSServiceRouting'] = {
     'internal/aws/worker_ssm.go',
     'tools/codebuild-node/read.cjs',
 }
+
+BASE_MODELS.add('LocalGatewayAdmission')
+BASE_INVARIANTS['LocalGatewayAdmission'] = {
+    'TypeOK',
+    'SealedConfiguration',
+    'DeclaredRequest',
+    'BoundProof',
+    'RequiredGrant',
+    'ProjectOnlyClaims',
+    'ValidRequestDelivered',
+}
+REQUIRED_MUTANTS['LocalGatewayAdmission'] = {
+    'ReplaceConfiguration',
+    'AcceptUnmatched',
+    'IgnoreBinding',
+    'IgnoreScope',
+    'ProjectPublic',
+    'DropRequest',
+}
+REQUIRED_SOURCE_SCOPES['LocalGatewayAdmission'] = {
+    'cmd/simulator/main.go',
+    'cmd/simulator/main_test.go',
+    'internal/aws/apigateway_routing.go',
+    'internal/aws/apirouting/gateway.go',
+    'internal/aws/execute_api.go',
+    'internal/aws/execute_api_test.go',
+    'internal/aws/localapi/authorizer.go',
+    'internal/aws/localapi/stream.go',
+    'internal/aws/localapi/stream_test.go',
+    'internal/aws/sts_signature.go',
+}

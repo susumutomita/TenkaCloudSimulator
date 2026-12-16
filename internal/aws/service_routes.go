@@ -56,6 +56,46 @@ var routeVersions = map[string]string{
 	"iam": "2010-05-08", "sts": "2011-06-15", "cloudformation": "2010-05-15", "ec2": "2016-11-15",
 }
 
+// DelegatesTarget is only a protocol prefilter. Access still verifies the
+// corresponding SigV4 service and operator before Forward can delegate it.
+func (r *ServiceRoutes) DelegatesTarget(target string) bool {
+	if r == nil {
+		return false
+	}
+	for service, prefix := range routeTargets {
+		if r.external[service] && strings.HasPrefix(target, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+// NewSDKServiceRoutes connects a private management API to a single SDK
+// router. The router, not this listener, chooses each backend.
+func NewSDKServiceRoutes(services []string, dir string) (*ServiceRoutes, error) {
+	if len(services) == 0 && dir == "" {
+		return nil, nil
+	}
+	if len(services) == 0 || !filepath.IsAbs(dir) || filepath.Clean(dir) != dir {
+		return nil, errors.New("expected services and an absolute local SDK profile directory")
+	}
+	r := &ServiceRoutes{external: make(map[string]bool)}
+	for _, name := range services {
+		if !IsJSONService(name) || r.enabled(name) {
+			return nil, errors.New("invalid or duplicate SDK service")
+		}
+		r.external[name] = true
+	}
+	var err error
+	r.emulator, err = openLocalEndpoint(dir, 0)
+	if err != nil {
+		return nil, err
+	}
+	return r, nil
+}
+
+func IsJSONService(service string) bool { return routeTargets[service] != "" }
+
 func (r *ServiceRoutes) enabled(service string) bool {
 	if r == nil {
 		return false
@@ -211,6 +251,13 @@ func openLocalEmulator(dir string) (*localEmulator, error) {
 	if !filepath.IsAbs(dir) || err != nil || port == 0 || filepath.Base(dir) != strconv.FormatUint(port, 10) {
 		return nil, errors.New("--aws-emulator-dir must be an absolute AWS Emulator port directory")
 	}
+	return openLocalEndpoint(dir, port)
+}
+
+// A zero port selects the private SDK profile emitted by --aws-sdk-dir.
+// The original AWS Emulator format always takes its port from the directory.
+func openLocalEndpoint(dir string, port uint64) (*localEmulator, error) {
+	sdk := port == 0
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return nil, errors.New("cannot open local AWS Emulator directory")
@@ -236,6 +283,20 @@ func openLocalEmulator(dir string) (*localEmulator, error) {
 		}
 		return data, nil
 	}
+	if sdk {
+		info, err := root.Stat(".")
+		if err != nil || info.Mode().Perm()&0077 != 0 {
+			return nil, errors.New("expected a private SDK directory")
+		}
+		data, err := read("endpoint")
+		if err != nil {
+			return nil, err
+		}
+		port, err = strconv.ParseUint(strings.TrimPrefix(strings.TrimSuffix(string(data), "\n"), "https://127.0.0.1:"), 10, 16)
+		if err != nil || port == 0 || string(data) != "https://127.0.0.1:"+strconv.FormatUint(port, 10)+"\n" {
+			return nil, errors.New("expected an SDK HTTPS numeric loopback endpoint")
+		}
+	}
 	pem, err := read("ca.pem")
 	if err != nil {
 		return nil, err
@@ -248,7 +309,7 @@ func openLocalEmulator(dir string) (*localEmulator, error) {
 	if err != nil {
 		return nil, err
 	}
-	key, secret, err := emulatorKeys(string(data))
+	key, secret, err := localProfileKeys(string(data), sdk)
 	if err != nil {
 		return nil, err
 	}
@@ -259,8 +320,8 @@ func openLocalEmulator(dir string) (*localEmulator, error) {
 	}, nil
 }
 
-func emulatorKeys(data string) (string, string, error) {
-	invalid := errors.New("expected the AWS Emulator generated default profile")
+func localProfileKeys(data string, sdk bool) (string, string, error) {
+	invalid := errors.New("expected a generated local default SDK profile")
 	var profile bool
 	var key, secret string
 	for line := range strings.Lines(data) {
@@ -292,7 +353,7 @@ func emulatorKeys(data string) (string, string, error) {
 			return "", "", invalid
 		}
 	}
-	if key == "" || secret == "" || strings.ContainsAny(key, "/,=") || strings.HasPrefix(key, "TCSIM") {
+	if key == "" || secret == "" || strings.ContainsAny(key, "/,=") || (sdk && key != "TCSIMOPERATOR") || (!sdk && strings.HasPrefix(key, "TCSIM")) {
 		return "", "", invalid
 	}
 	return key, secret, nil
@@ -327,11 +388,15 @@ func (routes *ServiceRoutes) Forward(w http.ResponseWriter, r *http.Request) boo
 		w.Header().Set("X-Simulator-AWS-Backend", "tenka")
 		return false
 	}
-	w.Header().Set("X-Simulator-AWS-Backend", "aws-emulator")
 	if s.key != "TCSIMOPERATOR" || routes.emulator == nil {
 		http.Error(w, "Local AWS route denied", 403)
 		return true
 	}
+	backend := "aws-emulator"
+	if routes.emulator.key == "TCSIMOPERATOR" {
+		backend = "sdk-router"
+	}
+	w.Header().Set("X-Simulator-AWS-Backend", backend)
 	body, err := io.ReadAll(io.LimitReader(r.Body, routedLimit(s.service)+1))
 	if err != nil || int64(len(body)) > routedLimit(s.service) {
 		http.Error(w, "Invalid local request", 400)

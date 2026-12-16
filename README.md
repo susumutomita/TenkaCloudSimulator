@@ -86,6 +86,13 @@ attaches a registered provider in the same pool.
 Retrying an exact signed SAML provider save returns its existing settings
 without changing trust. Certificate rotation is not supported by this API.
 
+### Project API Gateway requests into local Lambda events
+
+[The local API adapter](docs/local-api.md) reads a fixed API contract and
+request data on private pipes. A trusted runtime owns the handlers. The
+simulator owns route selection, token or signed request verification and
+Lambda event formats. No host language runtime is required by the binary.
+
 ### Optional: set up local SAML for your own test app
 
 Use [`local-saml-setup`](docs/local-saml-setup.md) with your own local HTTPS

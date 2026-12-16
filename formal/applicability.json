@@ -1,152 +1,417 @@
 {
   "version": 1,
-  "base_sha": "6fc41735ac675cc8ba36822c3e7119c9acaad0c0",
+  "base_sha": "73c3c76513a78569fdc480809d770b14b923bb75",
   "changes": [
     {
       "path": "README.md",
-      "sha256": "606c12cef811de2a043957a489536d341ac67d3bc057a2be2ca7c435577d08a5",
+      "sha256": "d32cd447eb176838b1777088589a9f642e101656672ddccc3c5893227db76e59",
       "disposition": "documentation",
-      "reason": "Documents the optional distribution workflow and distinct standalone default.",
+      "reason": "Introduce the private gateway adapter and link its operator contract.",
+      "models": []
+    },
+    {
+      "path": "cmd/simulator/local_saml_setup.go",
+      "sha256": "527c3752e0487e416f830a90b39373fdcbe7ea1c53939c0aad2f8ecaab223dec",
+      "disposition": "modeled",
+      "reason": "Keep Cognito management local and accept delegation only for named SDK services through the private management endpoint.",
+      "models": [
+        {
+          "id": "LocalSAMLManagedSetup",
+          "properties": [
+            "SeparateManagementAuthority",
+            "NativeActionFrame"
+          ],
+          "limits": "Symbolic separately opted-in launch and post-ready application setup. Includes confirmed dormant profile, withheld credential values, direct signed operator/peer/listener separation, explicit provider registration and same-client first attachment, one eligibility observation, and normal owned cleanup. Ordinary and pre-enrolled demo resources are outside this mode. The management listener used internally during bootstrap is not modeled as an observable external route before readiness. No filesystem or sockets refinement, timing/crash/cleanup race, native parsers, SigV4/IAM proof, TLS, SAML/ACS/token/browser execution, network or Go proof; the existing native and demo lifecycle models stay separate."
+        }
+      ]
+    },
+    {
+      "path": "cmd/simulator/local_saml_setup_test.go",
+      "sha256": "f40612e25c874f45a1c72be107c337ce8e55beb51b8c076b6d5aba04ccaea4f5",
+      "disposition": "test-support",
+      "reason": "Check exclusive selection, native ownership and invalid combinations during local SAML setup.",
+      "models": []
+    },
+    {
+      "path": "cmd/simulator/local_sdk.go",
+      "sha256": "e9a476305b0dfd173e07c22f254fcd8cead6bbfdd809106ab34783edd5c6b700",
+      "disposition": "modeled",
+      "reason": "Emit a private SDK configuration for path-style S3 requests with signed payloads on a single HTTPS listener.",
+      "models": [
+        {
+          "id": "SSMSecureString",
+          "properties": [
+            "PrivateStartup",
+            "PrivateEndpoint"
+          ],
+          "limits": "Symbolic sealing, listener admission and read projections only. Excludes AEAD, key and file contents, crash cleanup, IAM parsing, concurrent requests, browser scheduling, SQLite and wire encoding. Native and browser tests cover concrete behavior."
+        }
+      ]
+    },
+    {
+      "path": "cmd/simulator/local_sdk_test.go",
+      "sha256": "18f457f79bd279c25f0980dd3c8b8bdc4d6435b6abaab5b6278be081edaf44fd",
+      "disposition": "modeled",
+      "reason": "Check that the temporary private profile selects the documented payload and addressing settings.",
+      "models": [
+        {
+          "id": "SSMSecureString",
+          "properties": [
+            "PrivateStartup",
+            "PrivateEndpoint"
+          ],
+          "limits": "Symbolic sealing, listener admission and read projections only. Excludes AEAD, key and file contents, crash cleanup, IAM parsing, concurrent requests, browser scheduling, SQLite and wire encoding. Native and browser tests cover concrete behavior."
+        }
+      ]
+    },
+    {
+      "path": "cmd/simulator/main.go",
+      "sha256": "049f381865b0159c0d8ade28a6ba4b93de4688d3c820a098253c1364f3a3cc15",
+      "disposition": "modeled",
+      "reason": "Bind the private gateway configuration before admitting requests and restrict IAM verification to an explicit SDK identity.",
+      "models": [
+        {
+          "id": "LocalGatewayAdmission",
+          "properties": [
+            "SealedConfiguration",
+            "DeclaredRequest",
+            "BoundProof",
+            "RequiredGrant",
+            "ProjectOnlyClaims",
+            "ValidRequestDelivered"
+          ],
+          "limits": "Models admission decisions and claim projection. Assumes correct signature, issuer, client, expiry, scope parsing, host binding and route matching. Does not model cryptography, process termination, stream framing or application handlers."
+        }
+      ]
+    },
+    {
+      "path": "cmd/simulator/main_test.go",
+      "sha256": "5d7dbd0738a533df43efd30161f4d88c039ad32bbfd31f792640e6fa6c752c11",
+      "disposition": "modeled",
+      "reason": "Check the lifecycle of the private input stream independently of request admission.",
+      "models": [
+        {
+          "id": "LocalGatewayAdmission",
+          "properties": [
+            "SealedConfiguration",
+            "DeclaredRequest",
+            "BoundProof",
+            "RequiredGrant",
+            "ProjectOnlyClaims",
+            "ValidRequestDelivered"
+          ],
+          "limits": "Models admission decisions and claim projection. Assumes correct signature, issuer, client, expiry, scope parsing, host binding and route matching. Does not model cryptography, process termination, stream framing or application handlers."
+        }
+      ]
+    },
+    {
+      "path": "docs/aws-service-routing.md",
+      "sha256": "cda0a9e898da01ca253e9814ec037e7daf77c74529af53434a6fc9fca6f45632",
+      "disposition": "documentation",
+      "reason": "Explain the temporary SDK configuration and the CLI test against its HTTPS endpoint.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "45617c19ae5659fd836804b818a889e7691dbafd956ad86db56f3a3677ac2404",
+      "sha256": "c64a279ed762ed70770fd51c8e1fb9157f9bb2c8f9511f8886fc7ec9c9e58425",
       "disposition": "documentation",
-      "reason": "Describes the host-owned request boundary; changes no native authority.",
+      "reason": "Describe runtime ownership, private event projection and the shared service router.",
       "models": []
     },
     {
-      "path": "internal/server/web/app.js",
-      "sha256": "8b1e97849760658719a5899cfdc5455075269f3cd271ccd86bff46c77a2eb73f",
+      "path": "docs/local-api.md",
+      "sha256": "c7c5beb1476f71ac97b7a5ca09cea10645f53b08ea1f323527a8f20657c1672a",
+      "disposition": "documentation",
+      "reason": "Define the private input and reply formats, supported grants and limits.",
+      "models": []
+    },
+    {
+      "path": "docs/local-saml-setup.md",
+      "sha256": "d26221b8731e896b985daee808aa911641135ff7d02045f1527b67c6f69e4cb2",
+      "disposition": "documentation",
+      "reason": "Describe explicit selection of shared management services.",
+      "models": []
+    },
+    {
+      "path": "formal/LocalGatewayAdmission.cfg",
+      "sha256": "7ffcf3ba964692881df9cb781cf526fe00c87f6ed1ebfd3ba831ac4123ad96f8",
       "disposition": "modeled",
-      "reason": "Regenerated IIFE retains normal fetch and passes the same path/options through the ordinary request seam. Existing secret reveal guards still bind responses to selected identity and ARN; no new browser authority is added by the build artifact.",
+      "reason": "Check every admission and projection invariant in the bounded model.",
       "models": [
         {
-          "id": "SecretsRevealEpoch",
+          "id": "LocalGatewayAdmission",
           "properties": [
-            "ReturnedARNMatches",
-            "VisibleContextMatches"
+            "SealedConfiguration",
+            "DeclaredRequest",
+            "BoundProof",
+            "RequiredGrant",
+            "ProjectOnlyClaims",
+            "ValidRequestDelivered"
           ],
-          "limits": "The generated standalone JS carries the existing Secrets reveal view and matched-context guards, but neither browser code nor a supplied transport executes in the model."
+          "limits": "Models admission decisions and claim projection. Assumes correct signature, issuer, client, expiry, scope parsing, host binding and route matching. Does not model cryptography, process termination, stream framing or application handlers."
         }
       ]
     },
     {
-      "path": "tools/console/README.md",
-      "sha256": "50bda72a619de63e5f0e3c71b2e55ca247c5a64658a5e69e69c86264896b4525",
-      "disposition": "presentation",
-      "reason": "Documents the embedded API and how to build and distribute it.",
-      "models": []
-    },
-    {
-      "path": "tools/console/build.mjs",
-      "sha256": "8da63894263fb902e6494b15cb70da8628e75dc2a0ac8babf0aab321e131f478",
-      "disposition": "presentation",
-      "reason": "Produces a separate ESM distribution and notices while retaining the usual IIFE artifact and pinning the same inputs. No session or service operation is implemented here. A fixed virtual output path prevents host staging locations changing provenance.",
-      "models": []
-    },
-    {
-      "path": "tools/console/bundle-digests.json",
-      "sha256": "19454af4c270dc2d84e1c3c1fcd72e1dac85ae9a5e368547bd6dd69b195004ea",
+      "path": "formal/LocalGatewayAdmission.tla",
+      "sha256": "a5596681895a23e0b5533546358ab7723fa13aa3bc85fb45e1a240e9ddfc18f9",
       "disposition": "modeled",
-      "reason": "Regenerated standalone console provenance for the same catalog implementation. The manifest identifies the bundle that contains the existing owner-epoch guard; it neither runs the guard nor changes its policy.",
+      "reason": "Check immutable configuration, method matching, route-bound grants and projection of verified claims.",
       "models": [
         {
-          "id": "CatalogConsoleEpoch",
+          "id": "LocalGatewayAdmission",
           "properties": [
-            "OnlyCurrentReplies",
-            "NoUnmountedAcceptance"
+            "SealedConfiguration",
+            "DeclaredRequest",
+            "BoundProof",
+            "RequiredGrant",
+            "ProjectOnlyClaims",
+            "ValidRequestDelivered"
           ],
-          "limits": "The finite model covers abstract active-view ownership. It does not validate dependency provenance, generated JS bytes, the embed transport, or React behavior."
+          "limits": "Models admission decisions and claim projection. Assumes correct signature, issuer, client, expiry, scope parsing, host binding and route matching. Does not model cryptography, process termination, stream framing or application handlers."
         }
       ]
     },
     {
-      "path": "tools/console/bundle-inputs.json",
-      "sha256": "03a27344c51d6c2bba0d946015b2e29728621e1d53ff19545d38b165061467d4",
+      "path": "formal/models.json",
+      "sha256": "d1edc4f1602440c644071d647e8bfc72ca626c5b3067886e92bf5227e79596cd",
+      "disposition": "formal-infrastructure",
+      "reason": "Register gateway admission, its finite bounds, source scope and mutation controls.",
+      "models": []
+    },
+    {
+      "path": "internal/aws/apigateway_routing.go",
+      "sha256": "a9f5ca75f34dc95b6382224012abd150e256eb1f9d7aaf48631c2c7a61feeeaf",
       "disposition": "modeled",
-      "reason": "Regenerated standalone console provenance for the same catalog implementation. The manifest identifies the bundle that contains the existing owner-epoch guard; it neither runs the guard nor changes its policy.",
+      "reason": "Share precedence ranking between the REST service and the adapter without adding a path fallback.",
       "models": [
         {
-          "id": "CatalogConsoleEpoch",
+          "id": "LocalGatewayAdmission",
           "properties": [
-            "OnlyCurrentReplies",
-            "NoUnmountedAcceptance"
+            "SealedConfiguration",
+            "DeclaredRequest",
+            "BoundProof",
+            "RequiredGrant",
+            "ProjectOnlyClaims",
+            "ValidRequestDelivered"
           ],
-          "limits": "The finite model covers abstract active-view ownership. It does not validate dependency provenance, generated JS bytes, the embed transport, or React behavior."
+          "limits": "Models admission decisions and claim projection. Assumes correct signature, issuer, client, expiry, scope parsing, host binding and route matching. Does not model cryptography, process termination, stream framing or application handlers."
         }
       ]
     },
     {
-      "path": "tools/console/src/cloudwatch-logs.jsx",
-      "sha256": "0f403ceed5a4b51f2217d1be66ac42d9e4002f7ea0c06dcce680e50c152b394f",
+      "path": "internal/aws/apirouting/gateway.go",
+      "sha256": "e263670efcf5f72763d1162079d25ecab7540b23b85b5fc396c6c95c10fcc871",
       "disposition": "modeled",
-      "reason": "Suppresses mutating controls in read-only mode and preserves the response epoch checks on the existing log readers.",
+      "reason": "Project matched requests into versioned events with claims from the selected authorizer.",
       "models": [
         {
-          "id": "CloudWatchLogsViewEpoch",
+          "id": "LocalGatewayAdmission",
           "properties": [
-            "FreshResults",
-            "NoUnmountedResults"
+            "SealedConfiguration",
+            "DeclaredRequest",
+            "BoundProof",
+            "RequiredGrant",
+            "ProjectOnlyClaims",
+            "ValidRequestDelivered"
           ],
-          "limits": "The bounded view model covers abstract reply ownership. It does not execute React, a guest transport, region routing, IAM checks, or a browser."
+          "limits": "Models admission decisions and claim projection. Assumes correct signature, issuer, client, expiry, scope parsing, host binding and route matching. Does not model cryptography, process termination, stream framing or application handlers."
         }
       ]
     },
     {
-      "path": "tools/console/src/embed.jsx",
-      "sha256": "aeed56dc92a2eea43ceaa5e68af781ff35e09b34151073f501231c02129aec0a",
-      "disposition": "presentation",
-      "reason": "Mounts the same console in a dedicated document with host-supplied request and lifecycle callbacks. The mount does not acquire or select authority, issue credentials, implement a wire request or construct a native session.",
-      "models": []
-    },
-    {
-      "path": "tools/console/src/embedded-scope.mjs",
-      "sha256": "b8d5fc20ac64e7f25e78bc00159f3d51e2fcb1c94aa33c7590b1df75b8061da3",
-      "disposition": "presentation",
-      "reason": "Pure presentation of host-advertised services and explicit principal; never interprets roles, issues a token, or authorizes a request. Origin-bound views stay absent.",
-      "models": []
-    },
-    {
-      "path": "tools/console/src/main.jsx",
-      "sha256": "671c9a5dab7e3ad09c8ad45d32ba1de63ab772a5e5c1647a7e733c79d550a8b6",
+      "path": "internal/aws/execute_api.go",
+      "sha256": "26d067602cd69dce1249fd7259c2f58956f92baca968b5c8330a123952dbd966",
       "disposition": "modeled",
-      "reason": "Preserves standalone same-origin browser-session routing and response confirmation; the injectable transport carries view requests while CloudWatch still owns its response epochs. Embedding uses an explicit principal and only transported views; standalone browser-session and terminal mounting stay unchanged.",
+      "reason": "Bind header-signed invocation proofs to the selected local authority and request.",
       "models": [
         {
-          "id": "BrowserSessions",
+          "id": "LocalGatewayAdmission",
           "properties": [
-            "RevokedCookiesDenied",
-            "NoRawSDKCookie",
-            "NoBrowserSDKAuthority"
+            "SealedConfiguration",
+            "DeclaredRequest",
+            "BoundProof",
+            "RequiredGrant",
+            "ProjectOnlyClaims",
+            "ValidRequestDelivered"
           ],
-          "limits": "The bounded model covers native session tenure and authority, not correctness of response handling, an embedding host, or cookies/HTTP in a real browser."
+          "limits": "Models admission decisions and claim projection. Assumes correct signature, issuer, client, expiry, scope parsing, host binding and route matching. Does not model cryptography, process termination, stream framing or application handlers."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/execute_api_test.go",
+      "sha256": "90bb28d10437cbc64dfd20d1351d65e753ea2d847f674123c6150cf65386f4b1",
+      "disposition": "modeled",
+      "reason": "Exercise the signed invocation boundary, including host, region, body and path binding.",
+      "models": [
+        {
+          "id": "LocalGatewayAdmission",
+          "properties": [
+            "SealedConfiguration",
+            "DeclaredRequest",
+            "BoundProof",
+            "RequiredGrant",
+            "ProjectOnlyClaims",
+            "ValidRequestDelivered"
+          ],
+          "limits": "Models admission decisions and claim projection. Assumes correct signature, issuer, client, expiry, scope parsing, host binding and route matching. Does not model cryptography, process termination, stream framing or application handlers."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/localapi/authorizer.go",
+      "sha256": "aa706250428a4f063c0141672fea6d41be4af02b3cdd2048b42491f059d9303e",
+      "disposition": "modeled",
+      "reason": "Separate user and client grants and require verified identity and required scopes before projecting claims.",
+      "models": [
+        {
+          "id": "LocalGatewayAdmission",
+          "properties": [
+            "SealedConfiguration",
+            "DeclaredRequest",
+            "BoundProof",
+            "RequiredGrant",
+            "ProjectOnlyClaims",
+            "ValidRequestDelivered"
+          ],
+          "limits": "Models admission decisions and claim projection. Assumes correct signature, issuer, client, expiry, scope parsing, host binding and route matching. Does not model cryptography, process termination, stream framing or application handlers."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/localapi/stream.go",
+      "sha256": "a44b2b73a82b2efb2391f0c1d1bef2387a9569143ef70d161779861b49943336",
+      "disposition": "modeled",
+      "reason": "Seal the configuration before processing subsequent request frames and dispatch only matched, authorized operations.",
+      "models": [
+        {
+          "id": "LocalGatewayAdmission",
+          "properties": [
+            "SealedConfiguration",
+            "DeclaredRequest",
+            "BoundProof",
+            "RequiredGrant",
+            "ProjectOnlyClaims",
+            "ValidRequestDelivered"
+          ],
+          "limits": "Models admission decisions and claim projection. Assumes correct signature, issuer, client, expiry, scope parsing, host binding and route matching. Does not model cryptography, process termination, stream framing or application handlers."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/localapi/stream_test.go",
+      "sha256": "47b29e044c7d187a7b8b14a55de54e9926674b8ebc6e8c3216d61b78e920df18",
+      "disposition": "modeled",
+      "reason": "Exercise bounded input, route precedence, distinct grants, required claims and rejected projections.",
+      "models": [
+        {
+          "id": "LocalGatewayAdmission",
+          "properties": [
+            "SealedConfiguration",
+            "DeclaredRequest",
+            "BoundProof",
+            "RequiredGrant",
+            "ProjectOnlyClaims",
+            "ValidRequestDelivered"
+          ],
+          "limits": "Models admission decisions and claim projection. Assumes correct signature, issuer, client, expiry, scope parsing, host binding and route matching. Does not model cryptography, process termination, stream framing or application handlers."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/service_routes.go",
+      "sha256": "7adb06997a6fe1b195b3fc7580c502f5307194ed025b19cdefeb12d93aa27323",
+      "disposition": "modeled",
+      "reason": "Send only explicitly selected signed services to the shared SDK listener using its own local profile.",
+      "models": [
+        {
+          "id": "AWSServiceRouting",
+          "properties": [
+            "Authenticated",
+            "OperatorDelegation",
+            "SelectedOnce"
+          ],
+          "limits": "Abstract admission, single-destination and worker result safety. Assumes configured routes, identity, IAM decisions and classified worker outcomes. Excludes transport, signature math, container isolation, archive contents, command parsing, scheduling and client retries."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/service_routes_test.go",
+      "sha256": "af18ab3c8eff8019d9b03f2b107c1250bf1dad3032cdce3521d5fa347a8cf966",
+      "disposition": "modeled",
+      "reason": "Check a single declared service target, supported SDK profiles and refusal of ambiguous selectors.",
+      "models": [
+        {
+          "id": "AWSServiceRouting",
+          "properties": [
+            "Authenticated",
+            "OperatorDelegation",
+            "SelectedOnce"
+          ],
+          "limits": "Abstract admission, single-destination and worker result safety. Assumes configured routes, identity, IAM decisions and classified worker outcomes. Excludes transport, signature math, container isolation, archive contents, command parsing, scheduling and client retries."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/sts_signature.go",
+      "sha256": "2008163614dfdfae560b15b0fc177b001e681e0a4a2f7fe23497ea7546b318d9",
+      "disposition": "modeled",
+      "reason": "Share signing syntax and payload validation while preserving selection of the signed SDK service.",
+      "models": [
+        {
+          "id": "AWSServiceRouting",
+          "properties": [
+            "Authenticated",
+            "OperatorDelegation",
+            "SelectedOnce"
+          ],
+          "limits": "Abstract admission, single-destination and worker result safety. Assumes configured routes, identity, IAM decisions and classified worker outcomes. Excludes transport, signature math, container isolation, archive contents, command parsing, scheduling and client retries."
         },
         {
-          "id": "CloudWatchLogsViewEpoch",
+          "id": "LocalGatewayAdmission",
           "properties": [
-            "FreshResults",
-            "NoUnmountedResults"
+            "SealedConfiguration",
+            "DeclaredRequest",
+            "BoundProof",
+            "RequiredGrant",
+            "ProjectOnlyClaims",
+            "ValidRequestDelivered"
           ],
-          "limits": "The bounded view model covers abstract reply ownership. It does not execute React, a guest transport, region routing, IAM checks, or a browser."
-        },
-        {
-          "id": "TerminalClientEpoch",
-          "properties": [
-            "SingleOpen",
-            "DisposeNotRemoteTermination"
-          ],
-          "limits": "The native terminal remains separate; the model does not exercise routing or provider transport. Direct routes in the optional console are tested separately."
+          "limits": "Models admission decisions and claim projection. Assumes correct signature, issuer, client, expiry, scope parsing, host binding and route matching. Does not model cryptography, process termination, stream framing or application handlers."
         }
       ]
     },
     {
-      "path": "tools/console/test/embedded-scope.test.mjs",
-      "sha256": "00c58a39f48e432941192dc5b75cbb2774f54a87c5a834939dcacc3b4adabe48",
-      "disposition": "presentation",
-      "reason": "Regression checks for projected home, supported and standalone-only direct routes, and no fallback identity.",
+      "path": "scripts/formal_model_gate.py",
+      "sha256": "14f1adff305ec0a9afc2839d396e5c5f6bf2b9940c592d04f99f8358be9d5f04",
+      "disposition": "formal-infrastructure",
+      "reason": "Require the added gateway model, all admission checks, exact reviewed paths and all six sensitivity controls.",
       "models": []
+    },
+    {
+      "path": "scripts/test-formal-gate.py",
+      "sha256": "294ed75b0cf0c1a89daf32a7103244f2e21a819d049ef294073582b5d2f79b74",
+      "disposition": "formal-infrastructure",
+      "reason": "Require LocalGatewayAdmission in the independently checked model inventory and exercise all its registered mutations.",
+      "models": []
+    },
+    {
+      "path": "test/e2e/codebuild_service_routes.py",
+      "sha256": "d71eb3c6bf374a1ffbb1b5b9a6e1309cdd2f12ff2ad679bb30cb96d77bf4a8ab",
+      "disposition": "modeled",
+      "reason": "Run the existing synthetic S3 and CodeBuild exercise using the temporary HTTPS SDK profile as an opt-in transport.",
+      "models": [
+        {
+          "id": "AWSServiceRouting",
+          "properties": [
+            "Authenticated",
+            "OperatorDelegation",
+            "SelectedOnce"
+          ],
+          "limits": "Abstract admission, single-destination and worker result safety. Assumes configured routes, identity, IAM decisions and classified worker outcomes. Excludes transport, signature math, container isolation, archive contents, command parsing, scheduling and client retries."
+        }
+      ]
     }
   ]
 }

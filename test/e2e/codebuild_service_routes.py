@@ -156,7 +156,7 @@ def check_stack(aws, cleanup, bucket, key, node_worker):
 
 
 def run(emulator_dir: Path, node_worker: bool, read_bundle=None, delegated=False, node_image=None,
-        report_only=False, *, logs_owner):
+        report_only=False, *, logs_owner, sdk_profile=False):
     with tempfile.TemporaryDirectory() as tmp, contextlib.ExitStack() as cleanup:
         token = secrets.token_hex(32)
         token_path = Path(tmp, "local-operator")
@@ -178,10 +178,12 @@ def run(emulator_dir: Path, node_worker: bool, read_bundle=None, delegated=False
             if delegated:
                 actions.extend(["dynamodb:PutItem", "s3:GetObject", "s3:PutObject",
                                 "codebuild:StartBuild", "codebuild:BatchGetBuilds"])
+        sdk = Path(tmp, "sdk")
         simulator = subprocess.Popen(
             [*launcher, "dist/tenkacloud-simulator", "--listen", "127.0.0.1:0",
              "--state", ":memory:", "--token-file", str(token_path),
              "--aws-emulator-dir", str(emulator_dir),
+             *(["--aws-sdk-dir", str(sdk)] if sdk_profile else []),
              *([f"--codebuild-node-image={node_image}"] if node_image else []),
              *(["--codebuild-history-env", "EXIT_CODE"] if node_worker and not report_only else []),
              *[f"--codebuild-allow-action={action}" for action in actions],
@@ -197,15 +199,21 @@ def run(emulator_dir: Path, node_worker: bool, read_bundle=None, delegated=False
         cleanup.enter_context(simulator)
         cleanup.callback(simulator.terminate)
         for line in simulator.stdout:
-            m = re.fullmatch(r"AWS simulation endpoint (http://127\.0\.0\.1:\d+)", line.strip())
+            m = re.fullmatch(r"AWS simulation endpoint (https?://127\.0\.0\.1:\d+)", line.strip())
             if m:
                 break
         else:
             raise RuntimeError("No local simulator listener")
         endpoint = m.group(1)
-        env.update(AWS_ACCESS_KEY_ID="TCSIMOPERATOR", AWS_SECRET_ACCESS_KEY=token,
-                   AWS_EC2_METADATA_DISABLED="true", AWS_REGION="us-east-1",
+        env.update(AWS_EC2_METADATA_DISABLED="true", AWS_REGION="us-east-1",
                    AWS_MAX_ATTEMPTS="1", AWS_PAGER="")
+        if sdk_profile:
+            assert endpoint.startswith("https://") and (sdk / "endpoint").read_text().strip() == endpoint
+            env.update(AWS_CONFIG_FILE=str(sdk / "config"), AWS_CA_BUNDLE=str(sdk / "ca.pem"),
+                       AWS_SHARED_CREDENTIALS_FILE=str(sdk / "emulator_credentials"))
+        else:
+            assert endpoint.startswith("http://")
+            env.update(AWS_ACCESS_KEY_ID="TCSIMOPERATOR", AWS_SECRET_ACCESS_KEY=token)
 
         def aws(service, operation, *, expected_error=None, **args):
             cmd = ["aws", "--endpoint-url", endpoint, "--output", "json", service, operation]
@@ -484,6 +492,7 @@ if __name__ == "__main__":
     parser.add_argument("--node-image", help="local sha256 ID of a Node 24 worker with Git, curl, zip, unzip and AWS CLI v2")
     parser.add_argument("--read-bundle", type=Path)
     parser.add_argument("--delegated-projects", action="store_true")
+    parser.add_argument("--sdk-profile", action="store_true", help="Run the same CLI workload on the generated HTTPS SDK profile")
     parser.add_argument("--report-only", action="store_true", help="Run a single independent, write-only CSV export")
     parser.add_argument("--logs-owner", choices=("tenka", "aws-emulator"), default="tenka")
     args = parser.parse_args()
@@ -494,4 +503,4 @@ if __name__ == "__main__":
     if args.node_image and not (args.delegated_projects and args.read_bundle):
         parser.error("--node-image requires --delegated-projects and --read-bundle")
     run(args.emulator_dir, args.node_worker, args.read_bundle, args.delegated_projects, args.node_image,
-        args.report_only, logs_owner=args.logs_owner)
+        args.report_only, logs_owner=args.logs_owner, sdk_profile=args.sdk_profile)

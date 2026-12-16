@@ -109,6 +109,11 @@ func TestLocalSDKListenerLifecycle(t *testing.T) {
 	if !strings.HasPrefix(endpoint, "https://127.0.0.1:") || strings.TrimSpace(read("endpoint")) != endpoint || !strings.Contains(read("config"), endpoint) || !strings.Contains(read("emulator_credentials"), "TCSIMOPERATOR") {
 		t.Fatal("incomplete SDK profile")
 	}
+	for _, setting := range []string{"request_checksum_calculation = when_required", "addressing_style = path", "payload_signing_enabled = true"} {
+		if !strings.Contains(read("config"), setting) {
+			t.Fatalf("missing S3 profile option %q", setting)
+		}
+	}
 	roots := x509.NewCertPool()
 	if !roots.AppendCertsFromPEM([]byte(read("ca.pem"))) {
 		t.Fatal("missing CA")

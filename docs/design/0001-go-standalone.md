@@ -389,6 +389,12 @@ CFNの[native IAM role/profile構成](../cloudformation-iam-profiles.md)はactiv
 
 [サービス別ルーティング](../aws-service-routing.md)は認証付きの単独起動で明示的に有効にする。AWS プロバイダーがローカルの SigV4 署名とプロトコルを検証し、署名対象サービスごとに起動時の設定を適用する。未指定時の動作は従来どおり。ローカル運営者の要求だけを別プロセスの AWS Emulator に委譲できる。転送先は専用ディレクトリのポート番号から決まる `127.0.0.1` の HTTPS に固定し、そこで生成された CA とテスト用認証情報を使う。転送エラー時は処理を終了する。データの複製やフォールバック、別プロセス内部の呼び出しの転送は行わない。
 
+### ローカル API Gateway と実行環境の境界
+
+[local-api](../local-api.md) は、呼び出し元が起動時に指定したルート表・信頼する公開鍵・権限要件を固定する。AWS プロバイダーがメソッド、パス、認証、Lambda イベントの形式を扱う。実行環境が HTTPS、接続先、関数の起動を管理する。プロセス間通信は専用の標準入出力に限定し、要求から実行ファイルや接続先を指定できない。個別のアプリ名、業務上の操作、権限名をプロバイダーに定義しない。
+
+`local-saml-setup` では Cognito を常に起動したプロセスが所有する。明示した AWS JSON サービスだけを既存の署名検証とルーティング機構に渡す。Parameter Store の所有先を二重に宣言した設定は起動時に拒否する。
+
 ### Detached native EC2 security group rule configuration
 
 Native security group TCP/IPv4 rules are persisted by direction and exact tuple
