@@ -20,6 +20,8 @@ jobs:
           cache: false
       - name: Reconcile the reviewed patch without changing either source ref
         shell: bash
+        env:
+          PYTHONPYCACHEPREFIX: ${{ runner.temp }}/formal-python-cache
         run: |
           set -euo pipefail
           export EXACT_BASE='f54fa4695bd12c0f0ca0a39bac58898d2145869f' EXACT_PR='c671f247a0784e5cee742ca19ead46b5ec282eeb'
