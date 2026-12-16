@@ -7,7 +7,7 @@ permissions:
 jobs:
   scalar-browser:
     name: Verify Data Exchange (${{ matrix.scope }})
-    runs-on: ubuntu-22.04
+    runs-on: ${{ matrix.scope == 'before-commit' && 'ubuntu-24.04' || 'ubuntu-22.04' }}
     timeout-minutes: 120
     strategy:
       fail-fast: false
@@ -23,6 +23,10 @@ jobs:
         with:
           go-version: '1.26.12'
           cache: false
+      - uses: actions/setup-python@v5.6.0
+        if: matrix.scope == 'scalar-browser'
+        with:
+          python-version: '3.12'
       - name: Construct the independently reviewed candidate tree
         shell: bash
         run: |
