@@ -1,70 +1,47 @@
 {
   "version": 1,
-  "base_sha": "4e8a2242512cc4292d927cb8e06b6930b6a3a6c1",
+  "base_sha": "96d2e3bc9ecf27ca0c71acd2d800f728eeb857db",
   "changes": [
     {
-      "path": "Makefile",
-      "sha256": "db49c76b28091e041816bd123ccecc5ddbc6ec34007a150740c678df1abdc4e4",
-      "disposition": "modeled",
-      "reason": "Partition the default Go test recipe. The start target and token behavior are unchanged.",
-      "models": [
-        {
-          "id": "StartupTokenVisibility",
-          "properties": [
-            "CreatedFilePrivate",
-            "InvalidFileNeverEmits"
-          ],
-          "limits": "This model does not cover Go test scheduling, package time limits, or coverage aggregation; the test runner separately verifies these."
-        }
-      ]
-    },
-    {
-      "path": "docs/aws-catalog-services.md",
-      "sha256": "a564c4e95c600f6773617a57a3582b45b99123436f7900b129de874d9061fe7f",
-      "disposition": "documentation",
-      "reason": "Generated service table text only; copies the existing CloudSearch listener scheme description without a runtime change.",
-      "models": []
-    },
-    {
-      "path": "docs/ci.md",
-      "sha256": "8c80b291d1ced9d8a52ddea40ebc146a3b372272a2d7109a85e171e41278f484",
-      "disposition": "documentation",
-      "reason": "Describe the audited partitions and retained coverage floor.",
-      "models": []
-    },
-    {
-      "path": "internal/server/apidocs/catalog/cloudsearch.json",
-      "sha256": "ce1f63d05db7a7c893c764886d824262b06fe1fcf2d655a8e15565ecc3a549e5",
-      "disposition": "presentation",
-      "reason": "Only generated description text changes in the API reference; paths, operations, schemas, and all runtime handlers are unchanged.",
-      "models": []
-    },
-    {
-      "path": "scripts/formal_model_gate.py",
-      "sha256": "62134350111413e9dcbef41a5e0450e8cdc0f6e301172a2375481a646bdcb06b",
-      "disposition": "formal-infrastructure",
-      "reason": "Pin previously reviewed formal controls in the gate; no model, console or simulator behavior changes.",
-      "models": []
-    },
-    {
-      "path": "scripts/test-coverage-gate.py",
-      "sha256": "cead1be7247ef34ed8f199ca6dfbeff714653225465fb7ef2a4712382de14a72",
-      "disposition": "validation-tooling",
-      "reason": "Run or check the existing module race test and coverage gates; no runtime behavior changes.",
-      "models": []
-    },
-    {
-      "path": "scripts/test-formal-gate.py",
-      "sha256": "eaa6d85ac7226cad53f4c61da1c045f1b9925e6658e9cf7d78ff7a0d2e3a82ac",
-      "disposition": "formal-infrastructure",
-      "reason": "Retain exact negative controls and select the named synthetic diagnostic fixture independently of registry ordering.",
-      "models": []
-    },
-    {
-      "path": "test/ci/run_module_go_tests.py",
-      "sha256": "a6829a895713d766a5b159be8108c262ae7ba0dc712b37d6c129637f2b0e5c68",
+      "path": "test/e2e/iam_key_reference_projection.py",
+      "sha256": "63a2fab542f7f23009295c91007c659a6ee9bb55bac917ffd9855f00455bae3a",
       "disposition": "test-support",
-      "reason": "Run or check the existing module race test and coverage gates; no runtime behavior changes.",
+      "reason": "Validates exact reviewed native reference deltas and historical coverage without changing served documents, cloud behavior or authorization.",
+      "models": []
+    },
+    {
+      "path": "test/e2e/iam_managed_reference.py",
+      "sha256": "e5ab4405725d4fa6393a6ac695c80922f6a39ad4a5f3572cfb37cf1502a5277e",
+      "disposition": "test-support",
+      "reason": "Validates exact reviewed native reference deltas and historical coverage without changing served documents, cloud behavior or authorization.",
+      "models": []
+    },
+    {
+      "path": "test/e2e/s3_default_storage_reference_delta.json",
+      "sha256": "06d90303126f45aec55bce5d6c224a5a2a68ff88c777c64b888bba19b73111c4",
+      "disposition": "test-support",
+      "reason": "Validates exact reviewed native reference deltas and historical coverage without changing served documents, cloud behavior or authorization.",
+      "models": []
+    },
+    {
+      "path": "test/e2e/s3_default_storage_reference_projection.py",
+      "sha256": "1f3ab31c9aed4f390ebc8e7fa4362e51f4b7e8e419ea4c4eae86bb33d67e685b",
+      "disposition": "test-support",
+      "reason": "Validates exact reviewed native reference deltas and historical coverage without changing served documents, cloud behavior or authorization.",
+      "models": []
+    },
+    {
+      "path": "test/e2e/test_cloudwatch_monitoring_reference.py",
+      "sha256": "a788276b5705669c2e620f0ceba4ad8839faa44e3f941c98dad3487def83db92",
+      "disposition": "test-support",
+      "reason": "Validates exact reviewed native reference deltas and historical coverage without changing served documents, cloud behavior or authorization.",
+      "models": []
+    },
+    {
+      "path": "test/e2e/test_sakura_openapi.py",
+      "sha256": "7810aab6c051117bd3c636593ac03beadc9a05f12f9771e4d494be44ecdbad52",
+      "disposition": "test-support",
+      "reason": "Validates exact reviewed native reference deltas and historical coverage without changing served documents, cloud behavior or authorization.",
       "models": []
     }
   ]
