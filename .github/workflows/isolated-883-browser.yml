@@ -1,0 +1,84 @@
+name: MediaTailor exact-head browser acceptance
+on:
+  push:
+    branches: ['verify/883-browser-94c3']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: '94c3e6c9b048be37c30ac313af08263eedea37c3'
+          persist-credentials: false
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version: '1.26.12'
+          cache: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Use the live local console and reference with SDK-created data
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = '94c3e6c9b048be37c30ac313af08263eedea37c3'
+          test "$(git rev-parse 'HEAD^{tree}')" = '6d493a66005e4b81d178374c7a8bd220d4498f50'
+          venv="$RUNNER_TEMP/media-browser"
+          python -m venv "$venv"
+          "$venv/bin/pip" install -r scripts/requirements-test.txt
+          "$venv/bin/python" -m playwright install chromium
+          make build
+          PYTHONPATH="$PWD/test/e2e" "$venv/bin/python" -B - <<'PY'
+          import re
+          import tempfile
+          from urllib.parse import urlsplit
+          from botocore.config import Config
+          from playwright.sync_api import expect, sync_playwright
+          from aws_catalog import Team
+          from mediatailor_playback import MAIN, HIGH, LOW
+
+          with tempfile.TemporaryDirectory() as root:
+              team = Team(root)
+              team.start()
+              try:
+                  s3 = team.client('s3', config=Config(request_checksum_calculation='when_required', response_checksum_validation='when_required'))
+                  s3.create_bucket(Bucket='media-origin')
+                  for key, body in {'index.m3u8':MAIN, 'low/index.m3u8':LOW,'high/index.m3u8':HIGH}.items():
+                      s3.put_object(Bucket='media-origin',Key=key,Body=body.encode())
+                  api = team.client('mediatailor')
+                  api.put_playback_configuration(Name='browser-test',VideoContentSourceUrl='https://media-origin.s3.us-east-1.amazonaws.com/')
+                  with sync_playwright() as pw:
+                      browser = pw.chromium.launch()
+                      context = browser.new_context(viewport={'width':1280,'height':900}, locale='en-US')
+                      context.route('**/*',lambda route: route.continue_() if route.request.url.startswith(team.endpoint+'/') else route.abort())
+                      page = context.new_page()
+                      page.goto(team.endpoint + '/_simulator/console/')
+                      page.get_by_label('Access token',exact=True).fill(team.token)
+                      page.get_by_role('button',name='Open sandbox',exact=True).click()
+                      page.get_by_role('button',name='Services',exact=True).click()
+                      page.get_by_role('menuitem',name='Service catalog',exact=True).click()
+                      page.get_by_role('button',name=re.compile('^Catalog service')).click()
+                      page.get_by_role('option',name=re.compile('^(AWS Elemental )?MediaTailor')).click()
+                      expect(page.get_by_role('heading',name='Playback sessions')).to_be_visible()
+                      expect(page.get_by_role('button',name='Play (server-side session)',exact=True)).to_be_enabled()
+                      with page.expect_response(lambda response: '/v1/master/' in urlsplit(response.url).path and response.status == 200) as proof:
+                          page.get_by_role('button',name='Play (server-side session)',exact=True).click()
+                      payload=proof.value.text()
+                      assert payload.startswith('#EXTM3U') and '/v1/manifest/' in payload
+                      expect(page.locator('pre').filter(has_text='#EXTM3U')).to_be_visible()
+                      page.get_by_role('button',name='Initialize client-side session',exact=True).click()
+                      expect(page.get_by_text('Tracking URL',exact=True)).to_be_visible()
+                      docs = context.new_page()
+                      docs.goto(team.endpoint+'/_simulator/docs/catalog.html?api=mediatailor')
+                      expect(docs.get_by_text('AWS Elemental MediaTailor (simulator catalog)').first).to_be_visible(timeout=20000)
+                      spec=docs.evaluate("fetch('/_simulator/docs/catalog/mediatailor.json').then(r=>r.json())")
+                      assert spec['paths']['/playbackConfigurations']['get']['operationId']=='ListPlaybackConfigurations'
+                      assert [row['Name'] for row in api.list_playback_configurations()['Items']]==['browser-test']
+                      browser.close()
+              finally:
+                  team.stop()
+          print('PASS native SDK state to stock console playback and served MediaTailor reference')
+          PY
