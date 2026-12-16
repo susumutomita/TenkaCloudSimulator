@@ -902,3 +902,37 @@ func TestMediaTailorSessionKeyAndDataURIs(t *testing.T) {
 		t.Fatal("a refused playlist stored a session")
 	}
 }
+
+func TestMediaTailorHostOnlyOriginReadsEscapedKey(t *testing.T) {
+	l := newMTLab(t)
+	l.put(map[string]any{"Name": "vod", "VideoContentSourceUrl": "https://media.s3.us-east-1.amazonaws.com"})
+	for _, key := range []string{"clip#?.m3u8", "clip%2F.m3u8"} {
+		r := l.follow(l.master("vod/" + url.PathEscape(key)))
+		expect(t, r, 200, "")
+		if got := strings.Join(mtURIs(r.raw), "|"); got != mtTestOrigin+"clip.ts" {
+			t.Fatalf("host-only origin read %q as %q", key, got)
+		}
+	}
+}
+
+func TestMediaTailorConfigGenerationIsRecheckedAfterPolicySnapshot(t *testing.T) {
+	l := newMTLab(t)
+	oldSnapshot := l.engine.cfg.AuthorizeSnapshot
+	called := false
+	l.engine.cfg.AuthorizeSnapshot = func(ctx context.Context, principal string) (func(string, string) string, error) {
+		if !called {
+			called = true
+			expect(t, l.rest("mediatailor", "DELETE", "/playbackConfiguration/vod", nil), 204, "")
+			l.put(map[string]any{"Name": "vod", "VideoContentSourceUrl": mtTestOrigin})
+		}
+		return oldSnapshot(ctx, principal)
+	}
+	expect(t, l.master("main.m3u8"), 404, "NotFoundException")
+	if !called || l.sessions() != 0 {
+		t.Fatal("superseded configuration generation produced a session")
+	}
+	expect(t, l.master("main.m3u8"), 200, "")
+	if l.sessions() != 1 {
+		t.Fatal("current configuration generation did not produce its session")
+	}
+}
