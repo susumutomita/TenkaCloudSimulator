@@ -1,152 +1,291 @@
 {
   "version": 1,
-  "base_sha": "6fc41735ac675cc8ba36822c3e7119c9acaad0c0",
+  "base_sha": "73c3c76513a78569fdc480809d770b14b923bb75",
   "changes": [
     {
       "path": "README.md",
-      "sha256": "606c12cef811de2a043957a489536d341ac67d3bc057a2be2ca7c435577d08a5",
+      "sha256": "d26937fe43e00780854a04082d0afc9169c31686f6218b33b3ce43135989d0b3",
       "disposition": "documentation",
-      "reason": "Documents the optional distribution workflow and distinct standalone default.",
+      "reason": "The AWS Data Exchange line says that the embedded API reference reads and changes the same state as the console and SDK.",
+      "models": []
+    },
+    {
+      "path": "docs/aws-data-exchange.md",
+      "sha256": "aa3786a5aa19f5e8c5d43faf451001b01f8c5b81c6e7c7a1ecdae00361de438b",
+      "disposition": "documentation",
+      "reason": "Documents why the reference requires X-Simulator-Service: dataexchange (without it an unsigned request goes to local S3, which answers InvalidBucketName), the behaviour on client disconnect or HTTP deadline during StartJob, and the hand-run Scalar and console browser scripts.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "45617c19ae5659fd836804b818a889e7691dbafd956ad86db56f3a3677ac2404",
+      "sha256": "05b8c0ee5e141b178f60b03a1a6ae1c50f8231827e165930f9b0f7ab4ec50f5e",
       "disposition": "documentation",
-      "reason": "Describes the host-owned request boundary; changes no native authority.",
+      "reason": "Two sentences in the AWS Data Exchange paragraph: a client disconnect or deadline leaves nothing written and the job WAITING, and the embedded reference sends the required routing header so Scalar Send reads and writes the same state as the SDK.",
       "models": []
     },
     {
-      "path": "internal/server/web/app.js",
-      "sha256": "8b1e97849760658719a5899cfdc5455075269f3cd271ccd86bff46c77a2eb73f",
+      "path": "formal/models.json",
+      "sha256": "f77592e3453d24307567751bcc22c897367fd1e9cc3a0109f85da3d8c7a18038",
+      "disposition": "formal-infrastructure",
+      "reason": "Adds test/e2e/dataexchange_scalar.py and test/console/dataexchange_assets_browser.cjs to the DataExchangeAssets source_scope; no model, property, mutant or limit changes.",
+      "models": []
+    },
+    {
+      "path": "internal/aws/catalog/dataexchange_assets_test.go",
+      "sha256": "3ef58fddba117565a16c54d45e2f2b95d065afc3053350a83a0cfc4c844fb28a",
       "disposition": "modeled",
-      "reason": "Regenerated IIFE retains normal fetch and passes the same path/options through the ordinary request seam. Existing secret reveal guards still bind responses to selected identity and ARN; no new browser authority is added by the build artifact.",
+      "reason": "Adds a test that every Data Exchange operation of the served reference requires the routing header with default dataexchange (fails without the openapi.go change), and a test that a client disconnect or HTTP deadline during StartJob, driven through a real HTTP server, stores no asset, leaves no export object and keeps the job WAITING, after which a retry completes once. No production state change.",
       "models": [
         {
-          "id": "SecretsRevealEpoch",
+          "id": "DataExchangeAssets",
           "properties": [
-            "ReturnedARNMatches",
-            "VisibleContextMatches"
+            "TypeOK",
+            "FailedJobStoresNothing",
+            "CompletedAddsOne",
+            "SnapshotKeepsBytes",
+            "FinalizedReadOnly",
+            "ExportAtomic",
+            "ExportCopiesAsset",
+            "DeniedExportWritesNothing"
           ],
-          "limits": "The generated standalone JS carries the existing Secrets reveal view and matched-context guards, but neither browser code nor a supplied transport executes in the model."
+          "limits": "The finite model checks that a failed or refused job stores nothing, that an import copies the bytes read once and keeps them when the source changes, that a finalized revision's assets do not change until it is de-finalized, and that an export writes every destination or none and only the asset's bytes. It abstracts the HTTP wire, SQLite, Regions and teams, pagination, retention, byte budgets and the console, which native tests, the SDK fixture and the boto3 round trip exercise; bounded model checking is not a proof of the implementation."
         }
       ]
     },
     {
-      "path": "tools/console/README.md",
-      "sha256": "50bda72a619de63e5f0e3c71b2e55ca247c5a64658a5e69e69c86264896b4525",
-      "disposition": "presentation",
-      "reason": "Documents the embedded API and how to build and distribute it.",
-      "models": []
-    },
-    {
-      "path": "tools/console/build.mjs",
-      "sha256": "8da63894263fb902e6494b15cb70da8628e75dc2a0ac8babf0aab321e131f478",
-      "disposition": "presentation",
-      "reason": "Produces a separate ESM distribution and notices while retaining the usual IIFE artifact and pinning the same inputs. No session or service operation is implemented here. A fixed virtual output path prevents host staging locations changing provenance.",
-      "models": []
-    },
-    {
-      "path": "tools/console/bundle-digests.json",
-      "sha256": "19454af4c270dc2d84e1c3c1fcd72e1dac85ae9a5e368547bd6dd69b195004ea",
+      "path": "internal/aws/catalog/openapi.go",
+      "sha256": "d9ed13201bde07b696e94de4667536fc8d59155aa02c71596d340ce1b1d769be",
       "disposition": "modeled",
-      "reason": "Regenerated standalone console provenance for the same catalog implementation. The manifest identifies the bundle that contains the existing owner-epoch guard; it neither runs the guard nor changes its policy.",
+      "reason": "The served reference marks the X-Simulator-Service routing header required with default dataexchange for AWS Data Exchange, as it already does for kafka, sesv2, wellarchitected, bedrock and entityresolution; no wire behaviour, state transition or other service changes. Bound to every model whose scope declares the file.",
       "models": [
         {
-          "id": "CatalogConsoleEpoch",
+          "id": "CatalogResourceLifecycle",
           "properties": [
-            "OnlyCurrentReplies",
-            "NoUnmountedAcceptance"
+            "TypeOK",
+            "AuthorizationFirst",
+            "ReplayNoDuplicate",
+            "FailureFrame",
+            "PeerFrame",
+            "QuotaBound",
+            "UniqueNames",
+            "FreshIDs",
+            "StaleWriteRejected",
+            "GenerationAdvances",
+            "ChildGuard",
+            "TokenBinding",
+            "TokenOnce"
           ],
-          "limits": "The finite model covers abstract active-view ownership. It does not validate dependency provenance, generated JS bytes, the embed transport, or React behavior."
-        }
-      ]
-    },
-    {
-      "path": "tools/console/bundle-inputs.json",
-      "sha256": "03a27344c51d6c2bba0d946015b2e29728621e1d53ff19545d38b165061467d4",
-      "disposition": "modeled",
-      "reason": "Regenerated standalone console provenance for the same catalog implementation. The manifest identifies the bundle that contains the existing owner-epoch guard; it neither runs the guard nor changes its policy.",
-      "models": [
-        {
-          "id": "CatalogConsoleEpoch",
-          "properties": [
-            "OnlyCurrentReplies",
-            "NoUnmountedAcceptance"
-          ],
-          "limits": "The finite model covers abstract active-view ownership. It does not validate dependency provenance, generated JS bytes, the embed transport, or React behavior."
-        }
-      ]
-    },
-    {
-      "path": "tools/console/src/cloudwatch-logs.jsx",
-      "sha256": "0f403ceed5a4b51f2217d1be66ac42d9e4002f7ea0c06dcce680e50c152b394f",
-      "disposition": "modeled",
-      "reason": "Suppresses mutating controls in read-only mode and preserves the response epoch checks on the existing log readers.",
-      "models": [
-        {
-          "id": "CloudWatchLogsViewEpoch",
-          "properties": [
-            "FreshResults",
-            "NoUnmountedResults"
-          ],
-          "limits": "The bounded view model covers abstract reply ownership. It does not execute React, a guest transport, region routing, IAM checks, or a browser."
-        }
-      ]
-    },
-    {
-      "path": "tools/console/src/embed.jsx",
-      "sha256": "aeed56dc92a2eea43ceaa5e68af781ff35e09b34151073f501231c02129aec0a",
-      "disposition": "presentation",
-      "reason": "Mounts the same console in a dedicated document with host-supplied request and lifecycle callbacks. The mount does not acquire or select authority, issue credentials, implement a wire request or construct a native session.",
-      "models": []
-    },
-    {
-      "path": "tools/console/src/embedded-scope.mjs",
-      "sha256": "b8d5fc20ac64e7f25e78bc00159f3d51e2fcb1c94aa33c7590b1df75b8061da3",
-      "disposition": "presentation",
-      "reason": "Pure presentation of host-advertised services and explicit principal; never interprets roles, issues a token, or authorizes a request. Origin-bound views stay absent.",
-      "models": []
-    },
-    {
-      "path": "tools/console/src/main.jsx",
-      "sha256": "671c9a5dab7e3ad09c8ad45d32ba1de63ab772a5e5c1647a7e733c79d550a8b6",
-      "disposition": "modeled",
-      "reason": "Preserves standalone same-origin browser-session routing and response confirmation; the injectable transport carries view requests while CloudWatch still owns its response epochs. Embedding uses an explicit principal and only transported views; standalone browser-session and terminal mounting stay unchanged.",
-      "models": [
-        {
-          "id": "BrowserSessions",
-          "properties": [
-            "RevokedCookiesDenied",
-            "NoRawSDKCookie",
-            "NoBrowserSDKAuthority"
-          ],
-          "limits": "The bounded model covers native session tenure and authority, not correctness of response handling, an embedding host, or cookies/HTTP in a real browser."
+          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
         },
         {
-          "id": "CloudWatchLogsViewEpoch",
+          "id": "Cloud9Memberships",
           "properties": [
-            "FreshResults",
-            "NoUnmountedResults"
+            "TypeOK",
+            "Admission",
+            "RefusalFrame",
+            "OwnerIdentity",
+            "DurableIdentity",
+            "Cleanup",
+            "LiveOperations"
           ],
-          "limits": "The bounded view model covers abstract reply ownership. It does not execute React, a guest transport, region routing, IAM checks, or a browser."
+          "limits": "Finite abstraction of stored identities, admission, actor decision and atomic commits. Excludes SigV4, IAM policy parsing, wall-clock expiry, SQL, pagination, transport and browser behavior."
         },
         {
-          "id": "TerminalClientEpoch",
+          "id": "BedrockFoundationCatalog",
           "properties": [
-            "SingleOpen",
-            "DisposeNotRemoteTermination"
+            "AuthorityFirst",
+            "ActionResource",
+            "LocalInventory",
+            "IdentityFields",
+            "ReadOutcome",
+            "NoGeneration"
           ],
-          "limits": "The native terminal remains separate; the model does not exercise routing or provider transport. Direct routes in the optional console are tested separately."
+          "limits": "Checks the admitted identity projection, authorization target, rejection and absence of inference. It abstracts Go decoding, URL/ARN spelling, SQLite guardrails, IAM policy evaluation, process restart, SDK and browser rendering."
+        },
+        {
+          "id": "CloudMapHTTPRegistry",
+          "properties": [
+            "TypeOK",
+            "InvisibleStage",
+            "PeerIdentity",
+            "RegisteredState",
+            "AtomicReceipt",
+            "DiscoveryRevision",
+            "ScopedDiscovery",
+            "ParentDeletion",
+            "DelayedHealth"
+          ],
+          "limits": "Models service membership, namespace/service grants, cancellation, delayed custom health, revision and atomic operation records. SDK serialization, SQL execution, real-time scheduling, IAM parsing, UI and DNS are outside the abstraction."
+        },
+        {
+          "id": "OrganizationsMembership",
+          "properties": [
+            "TypeOK",
+            "RefusalAtomic",
+            "OtherTeamPreserved",
+            "ActualDirectory",
+            "CreationReceipt",
+            "NativeGeneration",
+            "OneCorrectParent",
+            "MembershipHistory",
+            "NoOrphanAttachments"
+          ],
+          "limits": "Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks."
+        },
+        {
+          "id": "OrganizationsSCP",
+          "properties": [
+            "TypeOK",
+            "MemberDecision",
+            "ManagementDecision",
+            "UnknownPrincipalDenied"
+          ],
+          "limits": "The model abstracts per-level policy sets to their combined per-action outcomes. It does not parse JSON, authenticate a principal or enforce other AWS services. Models logical transitions only. SQLite triggers, clock granularity, ID generation, concurrency, IAM signatures, cursor encoding, HTTP/SDK shapes, browser rendering and protected CI require independent checks."
+        },
+        {
+          "id": "KinesisStreamRecords",
+          "properties": [
+            "TypeOK",
+            "BatchAgreement",
+            "IteratorAgreement",
+            "RestartKeepsPosition",
+            "RetentionAgreement",
+            "ScopedRecordView"
+          ],
+          "limits": "Models per-entry result ordering, typed authorization and transactional commit, correct record bytes, shard-specific iteration, stream deletion/recreation, stable authority on reopen, expiry and retention non-resurrection, and retirement of a mounted read result. MD5 ranges, HMAC, deadlines, numeric timestamps, SQLite storage and faults, SDK and wire schemas, browser settlement, IAM policy evaluation and actual physical quotas are checked separately. The finite write trial covers the prefix admitted at a count limit. A later small entry can still fit a byte budget after a larger entry is refused."
+        },
+        {
+          "id": "WellArchitectedMilestones",
+          "properties": [
+            "TypeOK",
+            "DeniedAtomic",
+            "PeerFrame",
+            "NoForeignRead",
+            "PublishedBeforeAttach",
+            "LiveSelection",
+            "FirstSnapshot",
+            "DistinctMilestones",
+            "CleanReassociation",
+            "Cleanup",
+            "PositiveOperations"
+          ],
+          "limits": "The model represents the successful operation sequence and refused local commits. SQLite constraints, actual IAM, risk expression parsing, concurrent interleavings within a team, paging, exact wire shapes, quotas, and restart require native or external client tests."
+        },
+        {
+          "id": "GlobalAcceleratorListeners",
+          "properties": [
+            "TypeOK",
+            "ListenerParent",
+            "GroupParent",
+            "OneGroupPerRegion",
+            "UniquePorts",
+            "EndpointQuota",
+            "OverridesOutsideListeners",
+            "FailedWriteFrame"
+          ],
+          "limits": "The finite model checks parent existence for listeners and endpoint groups, one endpoint group per listener and Region, port uniqueness per accelerator, the endpoint quota, endpoint ports of port overrides outside listener ports, and that a refused request changes nothing. It does not model the ListenerPort of a port override: the rule that it is a port of the group's listener, and the refusal of a listener update that would drop it, are checked by the Go tests only. It abstracts port ranges to single ports, the listener quota, health check settings, weights, traffic dials, idempotency tokens, paging, the HTTP wire and SQLite, which the native Go tests and the boto3 script exercise. No health check or route selection exists to model."
+        },
+        {
+          "id": "AWSLicenseManagerAssociations",
+          "properties": [
+            "TypeOK",
+            "FailedUpdateFrame",
+            "NoOrphanAssociation",
+            "SameRegion",
+            "CountableInstances",
+            "PerResourceQuota",
+            "HardLimitAdmission",
+            "DisabledServesNoInstance",
+            "DurableRestart"
+          ],
+          "limits": "The finite model checks all-or-nothing association updates, authorization and storage failures, the enforced license count at admission, Region isolation, countable instance associations, the per-resource quota, deactivation and deletion guards and restart durability. It abstracts the HTTP wire, SQLite, paging, the console and the real quotas (10 per resource, 25 configurations per Region), which native Go tests, the console unit test and the boto3 scripts exercise."
+        },
+        {
+          "id": "AutoScalingCapacity",
+          "properties": [
+            "TypeOK",
+            "DesiredWithinLimits",
+            "ReferenceHeld",
+            "RefusedFrame",
+            "HonoredCooldown",
+            "CooldownFollowsChange",
+            "SameCapacityFrame"
+          ],
+          "limits": "The finite model checks that the desired capacity of a group stays inside its minimum and maximum size through manual changes, policy executions and changes of the limits, that a group always references an existing launch configuration, that a refused or denied request changes nothing, that a request that honors the cooldown is never applied while the cooldown runs, that a change of the desired capacity starts a cooldown of the policy's own length or else the default length at the time of the change, and that a request for the capacity the group already has changes nothing. Each property is stated over variables the actions set, and each mutant edits an action. It abstracts the Query wire, SQLite, Regions, step adjustments, percentage rounding, tags, quotas, pagination and the console, which native tests and SDK clients exercise; it does not prove the implementation."
+        },
+        {
+          "id": "ComputeOptimizerEnrollment",
+          "properties": [
+            "TypeOK",
+            "RecommendationsNeedOptIn",
+            "ServedFromOwnRegionOnly",
+            "RefusedChangesNothing",
+            "DeniedLearnsNothing",
+            "RegionsAreIsolated",
+            "RepeatKeepsTimestamp",
+            "NeverOptedInHasNoTimestamp"
+          ],
+          "limits": "The finite model checks that recommendations are served only while the Region's stored status is Active and only from the file entries of that Region, that an invalid or denied update changes nothing, that a denied caller receives neither a recommendation nor the enrollment status, that an update of one Region leaves the other Region's status and timestamp unchanged, that repeating the current status keeps the timestamp, and that a Region without a timestamp is Inactive. It abstracts the HTTP wire, SQLite, the validation of the operator file, filters, paging and the Maximum statistic, which native tests and the SDK fixture exercise, and it does not prove the Go implementation."
         }
       ]
     },
     {
-      "path": "tools/console/test/embedded-scope.test.mjs",
-      "sha256": "00c58a39f48e432941192dc5b75cbb2774f54a87c5a834939dcacc3b4adabe48",
+      "path": "internal/server/apidocs/catalog/dataexchange.json",
+      "sha256": "6952697a59ae9d5280117d56e465abf57e4bc4354882b2c8bb4bdcec8b15d1a3",
       "disposition": "presentation",
-      "reason": "Regression checks for projected home, supported and standalone-only direct routes, and no fallback identity.",
+      "reason": "Regenerated served reference: every Data Exchange operation marks X-Simulator-Service required with example and default dataexchange.",
       "models": []
+    },
+    {
+      "path": "scripts/formal_model_gate.py",
+      "sha256": "d01487709456cefa6980b896a1f7824fd5c5f0be4a88244ccf4e53da7ca7fc2d",
+      "disposition": "formal-infrastructure",
+      "reason": "Adds test/e2e/dataexchange_scalar.py and test/console/dataexchange_assets_browser.cjs to REQUIRED_SOURCE_SCOPES for DataExchangeAssets, equal to the registry scope; nothing else changes.",
+      "models": []
+    },
+    {
+      "path": "test/console/dataexchange_assets_browser.cjs",
+      "sha256": "809b15ba14ac6b4a7c7df55f5a6a00df86abfd813714e854316d3f0067dee32e",
+      "disposition": "modeled",
+      "reason": "Hand-run browser acceptance of the Data Exchange console panel at 1440x960 (English) and 390x844 (Japanese): lists the data set, imports an object, renames the asset, cancels a waiting job and reads each change back through the API; checks no page overflow, no page errors and no outside requests. Drives the bound behaviour without changing it.",
+      "models": [
+        {
+          "id": "DataExchangeAssets",
+          "properties": [
+            "TypeOK",
+            "FailedJobStoresNothing",
+            "CompletedAddsOne",
+            "SnapshotKeepsBytes",
+            "FinalizedReadOnly",
+            "ExportAtomic",
+            "ExportCopiesAsset",
+            "DeniedExportWritesNothing"
+          ],
+          "limits": "The finite model checks that a failed or refused job stores nothing, that an import copies the bytes read once and keeps them when the source changes, that a finalized revision's assets do not change until it is de-finalized, and that an export writes every destination or none and only the asset's bytes. It abstracts the HTTP wire, SQLite, Regions and teams, pagination, retention, byte budgets and the console, which native tests, the SDK fixture and the boto3 round trip exercise; bounded model checking is not a proof of the implementation."
+        }
+      ]
+    },
+    {
+      "path": "test/e2e/dataexchange_scalar.py",
+      "sha256": "c24010bc85d3be01831ce9d1a70f9ea31a76cfa7d859c51f78955354aaa2e3ea",
+      "disposition": "modeled",
+      "reason": "Hand-run e2e script: boto3 creates Data Exchange state; real Scalar Sends list the same assets and sizes, read and list the jobs, and rename an asset that boto3 reads back; a GetJob-only participant is refused UpdateAsset with nothing changed and a second team gets 404. Drives the bound behaviour without changing it.",
+      "models": [
+        {
+          "id": "DataExchangeAssets",
+          "properties": [
+            "TypeOK",
+            "FailedJobStoresNothing",
+            "CompletedAddsOne",
+            "SnapshotKeepsBytes",
+            "FinalizedReadOnly",
+            "ExportAtomic",
+            "ExportCopiesAsset",
+            "DeniedExportWritesNothing"
+          ],
+          "limits": "The finite model checks that a failed or refused job stores nothing, that an import copies the bytes read once and keeps them when the source changes, that a finalized revision's assets do not change until it is de-finalized, and that an export writes every destination or none and only the asset's bytes. It abstracts the HTTP wire, SQLite, Regions and teams, pagination, retention, byte budgets and the console, which native tests, the SDK fixture and the boto3 round trip exercise; bounded model checking is not a proof of the implementation."
+        }
+      ]
     }
   ]
 }
