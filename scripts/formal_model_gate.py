@@ -11284,3 +11284,38 @@ REQUIRED_SOURCE_SCOPES['DelegatedRoleRouting'] = {
     'internal/aws/sts_signature.go',
     'internal/server/access_sdk.go',
 }
+
+
+BASE_MODELS.add('RoutedPoolMFA')
+BASE_INVARIANTS['RoutedPoolMFA'] = {
+    'TypeOK',
+    'ExplicitCreate',
+    'NewPoolOnly',
+    'EmptyInventory',
+    'AcknowledgedWrite',
+    'ExactReadback',
+    'RollbackFence',
+}
+REQUIRED_MUTANTS['RoutedPoolMFA'] = {
+    'AllowIndirectCreate',
+    'AdoptExistingPool',
+    'AcceptForeignStack',
+    'IgnorePhysicalID',
+    'CrossRegion',
+    'PermitAppClient',
+    'IgnoreNextPage',
+    'TrustDeniedWrite',
+    'PublishOnWrite',
+    'IgnoreReturnedMode',
+    'AcceptDisabledSoftware',
+    'AcceptExtraFactor',
+    'DeleteAnotherStack',
+    'ForgetFailedCleanup',
+}
+REQUIRED_SOURCE_SCOPES['RoutedPoolMFA'] = {
+    'internal/aws/routed_pool_mfa.go',
+    'internal/aws/routed_role.go',
+    'internal/aws/routed_stacks.go',
+    'internal/aws/routed_stack_resources.go',
+    'internal/aws/service_routes.go',
+}

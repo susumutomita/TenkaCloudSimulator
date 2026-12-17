@@ -4,7 +4,7 @@
   "changes": [
     {
       "path": "README.md",
-      "sha256": "039bd798befe968d828c21d553eff1563dac127bb0e9661fbf92d66951afb1d0",
+      "sha256": "9a460c6798fe62004244b803fea74166e4444b3383e2dd65e6f60370a743dd27",
       "disposition": "documentation",
       "reason": "Documents opt-in local service boundaries, prerequisites, restrictions and validation steps.",
       "models": []
@@ -110,7 +110,7 @@
     },
     {
       "path": "docs/aws-service-routing.md",
-      "sha256": "032059ad159d5c5d2e5471e1d00c160724c83829712a2af2a5c7d543926fbb48",
+      "sha256": "6d363e202acda1af4048b27226c95d10d268864efd5a141cfdb960104d566b8f",
       "disposition": "documentation",
       "reason": "Documents opt-in local service boundaries, prerequisites, restrictions and validation steps.",
       "models": []
@@ -124,7 +124,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "d049aa7a06b689cb91b19966460ddcb77f796fa155c903f7ff90198c1bda49b4",
+      "sha256": "869b50f73e3e84ddda79e4c0577b8d871ae03991afcab7e88acec51ded6539c4",
       "disposition": "documentation",
       "reason": "Documents opt-in local service boundaries, prerequisites, restrictions and validation steps.",
       "models": []
@@ -230,6 +230,48 @@
       ]
     },
     {
+      "path": "formal/RoutedPoolMFA.cfg",
+      "sha256": "add78a78a6cc3ee13a45aabeb99bff991692a95a5bec6732f0ee931b43f617a8",
+      "disposition": "modeled",
+      "reason": "New pools require a verified owner and empty client inventory before the requested software token policy can be written and confirmed.",
+      "models": [
+        {
+          "id": "RoutedPoolMFA",
+          "properties": [
+            "TypeOK",
+            "ExplicitCreate",
+            "NewPoolOnly",
+            "EmptyInventory",
+            "AcknowledgedWrite",
+            "ExactReadback",
+            "RollbackFence"
+          ],
+          "limits": "Finite safety checks for a serialized creation. Plan validation, pool ownership, client inventory and provider responses are symbolic. The model excludes concurrent changes, wire encoding, IAM, actual TOTP enrollment and sign-in, cleanup progress, restart recovery and equivalence to the Go implementation."
+        }
+      ]
+    },
+    {
+      "path": "formal/RoutedPoolMFA.tla",
+      "sha256": "4c495fdb5b00a02dfeceb1244d4347e37ec9fbd7c7caaf22a86d66367df28752",
+      "disposition": "modeled",
+      "reason": "New pools require a verified owner and empty client inventory before the requested software token policy can be written and confirmed.",
+      "models": [
+        {
+          "id": "RoutedPoolMFA",
+          "properties": [
+            "TypeOK",
+            "ExplicitCreate",
+            "NewPoolOnly",
+            "EmptyInventory",
+            "AcknowledgedWrite",
+            "ExactReadback",
+            "RollbackFence"
+          ],
+          "limits": "Finite safety checks for a serialized creation. Plan validation, pool ownership, client inventory and provider responses are symbolic. The model excludes concurrent changes, wire encoding, IAM, actual TOTP enrollment and sign-in, cleanup progress, restart recovery and equivalence to the Go implementation."
+        }
+      ]
+    },
+    {
       "path": "formal/RoutedStackOwnership.cfg",
       "sha256": "fd452bf0a8346dbddb6b9bc307ddbe3188b8aa8a247cc22721f91babb1953ca5",
       "disposition": "modeled",
@@ -277,7 +319,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "f54fa15e7880ef05f985c98252c48401e9238e398d6c6c590b471d49ebfcb4dc",
+      "sha256": "4c198cfd91620cead40a2e87d5b770de9f3e4a7a285b4ab588be60008911e404",
       "disposition": "formal-infrastructure",
       "reason": "Registers bounded invariants, model scopes and expected mutant failures in the verification gate.",
       "models": []
@@ -373,10 +415,38 @@
       "models": []
     },
     {
-      "path": "internal/aws/routed_role.go",
-      "sha256": "9f610acb7a6e11b5ef52c2c846581f5bda7d481aff8ada51cf8217a9cb705172",
+      "path": "internal/aws/routed_pool_mfa.go",
+      "sha256": "74332c385cd2a9e1f0aa0593db13b2eae54041285c7f098435e85fc1bb6b595c",
       "disposition": "modeled",
-      "reason": "Only live issuer-bound grants can reach the configured local issuer with their original role authority.",
+      "reason": "New pools require a verified owner and empty client inventory before the requested software token policy can be written and confirmed.",
+      "models": [
+        {
+          "id": "RoutedPoolMFA",
+          "properties": [
+            "TypeOK",
+            "ExplicitCreate",
+            "NewPoolOnly",
+            "EmptyInventory",
+            "AcknowledgedWrite",
+            "ExactReadback",
+            "RollbackFence"
+          ],
+          "limits": "Finite safety checks for a serialized creation. Plan validation, pool ownership, client inventory and provider responses are symbolic. The model excludes concurrent changes, wire encoding, IAM, actual TOTP enrollment and sign-in, cleanup progress, restart recovery and equivalence to the Go implementation."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/routed_pool_mfa_test.go",
+      "sha256": "d2ba674d11957bf3b0eac89c5fa264e8e167aeaf8b26eb72cfebff5b8e34fa91",
+      "disposition": "test-support",
+      "reason": "Exercises configuration, readback, rollback and cleanup failures using isolated TLS providers.",
+      "models": []
+    },
+    {
+      "path": "internal/aws/routed_role.go",
+      "sha256": "e143f05af7dfade54134a294eace4f671d544cc36e28b3b0bb6b4de356d4d4e7",
+      "disposition": "modeled",
+      "reason": "Only live issuer-bound grants can reach the configured local issuer with their original role authority. Requests share the pool verification barrier and respect failed cleanup.",
       "models": [
         {
           "id": "DelegatedRoleRouting",
@@ -395,6 +465,19 @@
             "IssuerDecides"
           ],
           "limits": "Role-only request admission and relay. Grant origin, valid STS response shape and lifetime, host and signed-header binding, wire validity, resource reservation, signature continuity and TLS outcomes are symbolic. The configured issuer is responsible for signature verification and IAM. Excludes token bytes, cryptographic proofs, concrete parsers, clock skew, cache saturation, in-flight expiry, general native and browser handling, concurrency, Go refinement and real cloud behavior."
+        },
+        {
+          "id": "RoutedPoolMFA",
+          "properties": [
+            "TypeOK",
+            "ExplicitCreate",
+            "NewPoolOnly",
+            "EmptyInventory",
+            "AcknowledgedWrite",
+            "ExactReadback",
+            "RollbackFence"
+          ],
+          "limits": "Finite safety checks for a serialized creation. Plan validation, pool ownership, client inventory and provider responses are symbolic. The model excludes concurrent changes, wire encoding, IAM, actual TOTP enrollment and sign-in, cleanup progress, restart recovery and equivalence to the Go implementation."
         }
       ]
     },
@@ -437,9 +520,9 @@
     },
     {
       "path": "internal/aws/routed_stack_resources.go",
-      "sha256": "0526466379ae890d079852109b9933d61cee6a5db5442f2c503c9b2b10f96cc5",
+      "sha256": "164c2ab4bd201c1408556be1e6019331a2524af51c0f0b29acb004965301f4d7",
       "disposition": "modeled",
-      "reason": "A single change set owns provisioning, observation and cleanup of bound stack resources.",
+      "reason": "A single change set owns provisioning, observation and cleanup of bound stack resources. New pools require a verified owner and empty client inventory before the requested software token policy can be written and confirmed.",
       "models": [
         {
           "id": "RoutedStackOwnership",
@@ -455,14 +538,27 @@
             "FencedStackDeletion"
           ],
           "limits": "A bounded safety model of serialized router decisions. Backend replies, policy validation and exact configuration matching are symbolic. It assumes a single router and distinguishes observable conflicting replacements. It does not prove parsing, HTTP or signing, provider consistency, atomicity against an independent writer between a fresh read and a mutation, indistinguishable replacements, crash recovery, progress, multiple concurrent plans or refinement of the Go implementation."
+        },
+        {
+          "id": "RoutedPoolMFA",
+          "properties": [
+            "TypeOK",
+            "ExplicitCreate",
+            "NewPoolOnly",
+            "EmptyInventory",
+            "AcknowledgedWrite",
+            "ExactReadback",
+            "RollbackFence"
+          ],
+          "limits": "Finite safety checks for a serialized creation. Plan validation, pool ownership, client inventory and provider responses are symbolic. The model excludes concurrent changes, wire encoding, IAM, actual TOTP enrollment and sign-in, cleanup progress, restart recovery and equivalence to the Go implementation."
         }
       ]
     },
     {
       "path": "internal/aws/routed_stacks.go",
-      "sha256": "f633c481ca6b86347c25961267e324d7de20281166981af346b8335a60a504b0",
+      "sha256": "dd6468bc918c0dd2e3b0596c651f44d8ab2ad6d8aa1fc1ab3f7d5287aa077304",
       "disposition": "modeled",
-      "reason": "A single change set owns provisioning, observation and cleanup of bound stack resources.",
+      "reason": "A single inline creation owns provisioning, observation and cleanup of bound stack resources. New pools require a verified owner and empty client inventory before the requested software token policy can be written and confirmed.",
       "models": [
         {
           "id": "RoutedStackOwnership",
@@ -478,6 +574,19 @@
             "FencedStackDeletion"
           ],
           "limits": "A bounded safety model of serialized router decisions. Backend replies, policy validation and exact configuration matching are symbolic. It assumes a single router and distinguishes observable conflicting replacements. It does not prove parsing, HTTP or signing, provider consistency, atomicity against an independent writer between a fresh read and a mutation, indistinguishable replacements, crash recovery, progress, multiple concurrent plans or refinement of the Go implementation."
+        },
+        {
+          "id": "RoutedPoolMFA",
+          "properties": [
+            "TypeOK",
+            "ExplicitCreate",
+            "NewPoolOnly",
+            "EmptyInventory",
+            "AcknowledgedWrite",
+            "ExactReadback",
+            "RollbackFence"
+          ],
+          "limits": "Finite safety checks for a serialized creation. Plan validation, pool ownership, client inventory and provider responses are symbolic. The model excludes concurrent changes, wire encoding, IAM, actual TOTP enrollment and sign-in, cleanup progress, restart recovery and equivalence to the Go implementation."
         }
       ]
     },
@@ -513,9 +622,9 @@
     },
     {
       "path": "internal/aws/service_routes.go",
-      "sha256": "5aa361fd58b508bdd760e6847652f252743877bd1254910eaaa6cd60860cea36",
+      "sha256": "c66ea3ddd98a0da9a77f1fc442ed9deba81bc3fe26dfe5072e3327a05c7fe3df",
       "disposition": "modeled",
-      "reason": "Signed SDK calls select a single service owner without fallback. Only live issuer-bound grants can reach the configured local issuer with their original role authority.",
+      "reason": "Signed SDK calls select a single service owner without fallback. Only live issuer-bound grants can reach the configured local issuer with their original role authority. Requests share the pool verification barrier and respect failed cleanup.",
       "models": [
         {
           "id": "AWSServiceRouting",
@@ -547,6 +656,19 @@
             "IssuerDecides"
           ],
           "limits": "Role-only request admission and relay. Grant origin, valid STS response shape and lifetime, host and signed-header binding, wire validity, resource reservation, signature continuity and TLS outcomes are symbolic. The configured issuer is responsible for signature verification and IAM. Excludes token bytes, cryptographic proofs, concrete parsers, clock skew, cache saturation, in-flight expiry, general native and browser handling, concurrency, Go refinement and real cloud behavior."
+        },
+        {
+          "id": "RoutedPoolMFA",
+          "properties": [
+            "TypeOK",
+            "ExplicitCreate",
+            "NewPoolOnly",
+            "EmptyInventory",
+            "AcknowledgedWrite",
+            "ExactReadback",
+            "RollbackFence"
+          ],
+          "limits": "Finite safety checks for a serialized creation. Plan validation, pool ownership, client inventory and provider responses are symbolic. The model excludes concurrent changes, wire encoding, IAM, actual TOTP enrollment and sign-in, cleanup progress, restart recovery and equivalence to the Go implementation."
         }
       ]
     },
@@ -706,7 +828,7 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "1b3471285093027ec46ce9d6c5b8a09d09cc3147e69090e0ce0aeb3adb640ddf",
+      "sha256": "afe4bd3aafc46915fdaf470e89ee9b1771afe5587db2855e9721e6250265aeb7",
       "disposition": "formal-infrastructure",
       "reason": "Registers bounded invariants, model scopes and expected mutant failures in the verification gate.",
       "models": []

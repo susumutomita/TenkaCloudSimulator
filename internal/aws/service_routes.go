@@ -135,8 +135,12 @@ func NewServiceRoutes(flags []string, dir string) (*ServiceRoutes, error) {
 		}
 		r.stacks.edge = true
 	}
-	if r.stacks != nil && (!r.external["cloudformation"] || !r.external["wafv2"] || !r.external["logs"]) {
-		return nil, errors.New("cloudformation.resources=tenka requires CloudFormation, WAFv2 and Logs in the same AWS Emulator")
+	if r.stacks != nil {
+		r.stacks.waf = r.external["wafv2"] && r.external["logs"]
+		r.stacks.poolMFA = r.external["cognito-idp"]
+		if !r.external["cloudformation"] || !r.stacks.waf && (edge || !r.stacks.poolMFA) {
+			return nil, errors.New("resource providers require CloudFormation and their service owners in the same AWS Emulator")
+		}
 	}
 	for name, group := range routeGroups {
 		if r.external[name] {
@@ -406,6 +410,14 @@ func (routes *ServiceRoutes) Forward(w http.ResponseWriter, r *http.Request) boo
 	}
 	if s.service == "cloudformation" && routes.stacks != nil && routes.stacks.serve(ctx, w, routes.emulator, s.region, body) {
 		return true
+	}
+	if s.service == "cognito-idp" && routes.stacks != nil && routes.stacks.poolMFA {
+		routes.stacks.mu.RLock()
+		defer routes.stacks.mu.RUnlock()
+		if !routes.stacks.poolAccess(s.region, r.Header.Values("X-Amz-Target"), body) {
+			http.Error(w, "User pool provisioning incomplete", http.StatusConflict)
+			return true
+		}
 	}
 	resp, err := routes.emulator.send(ctx, s, r.Method, r.URL.Path, q, r.Header, body)
 	if err != nil {

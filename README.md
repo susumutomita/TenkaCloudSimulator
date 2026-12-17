@@ -122,7 +122,8 @@ supplies the local port and TLS configuration. Clients keep one
 `AWS_ENDPOINT_URL`. The default startup requires no second process.
 
 The optional [CloudFormation resource providers](docs/aws-service-routing.md#cloudformation-resource-providers)
-compose local change sets with WAF control-plane resources. The separate
+support WAF control-plane resources and software-token MFA on new,
+pool-only stacks. The separate
 [Entra application directory](docs/azure-entra-graph.md) supports explicit
 application registration and read-only client credentials on loopback.
 

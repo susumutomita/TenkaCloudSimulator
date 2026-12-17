@@ -183,6 +183,43 @@ Deletion checks ownership and verifies removal before deleting the parent.
 Use one writer per exercise. WAF provides no conditional update token for
 logging configurations.
 
+The same CloudFormation route supports new, inline stacks of up to eight
+[Cognito user pools](https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-cognito-userpool.html).
+Use `CreateStack` or a CREATE change set with a local operator. Both
+`cloudformation` and `cognito-idp` must point at the same AWS Emulator.
+The WAF routes are optional for pools.
+
+```yaml
+Resources:
+  Members:
+    Type: AWS::Cognito::UserPool
+    Properties:
+      UserPoolName: survey-members
+      MfaConfiguration: 'ON'
+      EnabledMfas: [SOFTWARE_TOKEN_MFA]
+```
+
+The backend creates the pool. The provider checks the stack ID, region,
+resource type, physical ID and empty client list before calling
+[SetUserPoolMfaConfig](https://docs.aws.amazon.com/cognito-user-identity-pools/latest/APIReference/API_SetUserPoolMfaConfig.html).
+It reads the policy back with `GetUserPoolMfaConfig` and requires the exact
+requested mode (`ON` or `OPTIONAL`) with software tokens enabled. Create
+clients only after the stack completes. Check the MFA configuration with
+`aws cognito-idp get-user-pool-mfa-config --user-pool-id "$POOL_ID"`.
+The original MFA properties remain available through `GetTemplate`.
+
+Use a single writer and a disposable backend accessible only through the
+router. In-process coordination ends when the router stops. Avoid external
+writers and direct access to the backend during provisioning. A failed
+verification triggers stack deletion. The router checks for `DELETE_COMPLETE`
+on the original stack ID. If deletion fails, retry `DeleteStack` before
+reusing the directory. If the creation response cannot establish ownership,
+the router cannot safely delete by name. It refuses new client attachments in
+that region until you discard the isolated backend and restart both processes. Mixed resources, retention, transforms,
+updates, multiple factors, template URLs and role-based provisioning are
+outside this mode. Calls inside delegated CloudFormation never pass through
+the router. MFA configuration alone does not test enrollment or sign-in.
+
 The second extension assigns CloudFront Web ACLs to Tenka in us-east-1.
 A supported template must also have delegated resources. The stack owns
 the policy, managed rule version choices, rate settings and log configuration.

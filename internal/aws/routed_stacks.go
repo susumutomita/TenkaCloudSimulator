@@ -12,16 +12,19 @@ import (
 )
 
 // Explicit, disposable extension of delegated CloudFormation. The backend
-// assigns both ARNs. Keep the original plan until deletion, and serialize the
+// assigns resource identifiers. Keep the original plan until deletion, and serialize the
 // commit barrier with reads so callers never see partial success.
 type routedStacks struct {
-	mu    sync.Mutex
-	edge  bool
-	plans map[string]*routedPlan
+	mu      sync.RWMutex
+	edge    bool
+	poolMFA bool
+	waf     bool
+	plans   map[string]*routedPlan
 }
 
 type routedPlan struct {
 	delegates                      map[string]delegatedResource
+	poolMFA                        map[string]string
 	aclSpecs                       []routedStackLeaf
 	outputSpecs                    map[string]any
 	acls                           map[string]*stackEdgeACL
@@ -40,8 +43,14 @@ func (rs *routedStacks) lookup(region, stack, change string) (*routedPlan, error
 		if p.region != region {
 			continue
 		}
-		matchStack := stack == p.id || stack == p.name
-		matchChange := change == p.changeID || change == p.change && matchStack
+		matchStack := stack != "" && (stack == p.id || stack == p.name)
+		matchChange := change != "" && (change == p.changeID || change == p.change && matchStack)
+		if p.id == "" {
+			// An unconfirmed creation has no authority over an ARN. Fence
+			// references by either name or ARN without adopting the ARN.
+			matchStack = matchStack || strings.Contains(stack, ":stack/"+p.name+"/")
+			matchChange = matchChange || p.change != "" && strings.Contains(change, ":changeSet/"+p.change+"/")
+		}
 		if !matchStack && !matchChange {
 			continue
 		}
@@ -122,23 +131,40 @@ func (rs *routedStacks) serve(ctx context.Context, w http.ResponseWriter, e *loc
 				return reject("Unsupported edge policy resource plan.")
 			}
 		}
-		if len(leaves) == 0 && len(edge) == 0 {
+		var pools map[string]string
+		if rs.poolMFA {
+			rest, pools, err = planRoutedPoolMFA(rest)
+			if err != nil {
+				return reject("Unsupported software token MFA stack.")
+			}
+		}
+		hasWAF := len(leaves) != 0 || len(edge) != 0
+		if !hasWAF && len(pools) == 0 {
 			return false
 		}
-		if action != "CreateChangeSet" || len(rs.plans) >= 128 || stack == "" || change == "" || fields.Get("ChangeSetType") != "CREATE" ||
+		if hasWAF && (!rs.waf && !rs.edge || len(pools) != 0) {
+			return reject("Incompatible resource providers.")
+		}
+		direct := action == "CreateStack" && len(pools) > 0 && change == "" && !fields.Has("ClientRequestToken") &&
+			!fields.Has("DisableRollback") && !fields.Has("OnFailure") && !fields.Has("EnableTerminationProtection")
+		create := action == "CreateChangeSet" && change != "" && fields.Get("ChangeSetType") == "CREATE"
+		if (!direct && !create) || len(rs.plans) >= 128 || stack == "" ||
 			fields.Has("TemplateURL") || fields.Has("RoleARN") || fields.Has("UsePreviousTemplate") ||
 			fields.Has("OnStackFailure") || fields.Get("IncludeNestedStacks") == "true" {
-			return reject("Resource extensions require a new inline CREATE change set in a disposable account.")
+			return reject("Resource extensions require a new inline creation in a disposable account.")
 		}
 		delegates, err := routedDelegates(rest)
 		if err != nil {
 			return reject("Invalid delegated resources.")
 		}
-		p = &routedPlan{region: region, name: stack, change: change, template: template, leaves: leaves, aclSpecs: edge, outputSpecs: outputs, delegates: delegates, physical: make(map[string]string)}
+		p = &routedPlan{region: region, name: stack, change: change, template: template, poolMFA: pools, leaves: leaves, aclSpecs: edge, outputSpecs: outputs, delegates: delegates, physical: make(map[string]string)}
 		fields.Set("TemplateBody", rest)
 	} else {
 		// Only the backend-assigned ARNs can authorize subsequent lifecycle
 		// calls. A recycled display name must not redirect a mutation.
+		if p.id == "" {
+			return reject("Cannot establish stack ownership. Discard the isolated backend before retrying.")
+		}
 		if p.failed && action != "DeleteStack" {
 			return reject("Resource extension failed. Delete the stack before trying again.")
 		}
@@ -147,7 +173,7 @@ func (rs *routedStacks) serve(ctx context.Context, w http.ResponseWriter, e *loc
 		}
 		switch action {
 		case "ExecuteChangeSet", "DeleteChangeSet", "DescribeChangeSet":
-			if change == "" || (action != "DescribeChangeSet" && p.created != "") || fields.Get("DisableRollback") == "true" {
+			if p.changeID == "" || change == "" || (action != "DescribeChangeSet" && p.created != "") || fields.Get("DisableRollback") == "true" {
 				return reject("This change set cannot be modified.")
 			}
 			fields.Set("ChangeSetName", p.changeID)
@@ -190,6 +216,12 @@ func (rs *routedStacks) serve(ctx context.Context, w http.ResponseWriter, e *loc
 	if err == nil && status == http.StatusOK {
 		result, err = routedResponse(action, data)
 	}
+	if status > 200 && status < 300 && len(p.poolMFA) > 0 {
+		err = errors.New("unconfirmed pool stack operation")
+	}
+	if err != nil || status >= 500 {
+		rs.holdUnconfirmed(p, action)
+	}
 	if err != nil {
 		if action == "ExecuteChangeSet" {
 			p.failed = true
@@ -199,14 +231,17 @@ func (rs *routedStacks) serve(ctx context.Context, w http.ResponseWriter, e *loc
 	}
 	if status == http.StatusOK {
 		switch action {
-		case "CreateChangeSet":
+		case "CreateChangeSet", "CreateStack":
 			existing, conflict := rs.lookup(region, result.StackID, result.ID)
-			if !p.accept(result.StackID, result.ID) || existing != nil || conflict != nil {
+			if existing != nil || conflict != nil || !p.accept(result.StackID, result.ID) {
+				rs.holdUnconfirmed(p, action)
 				return reject("Cannot establish stack ownership.")
 			}
 			rs.plans[p.id] = p
-		case "DeleteChangeSet", "DeleteStack":
-			delete(rs.plans, p.id)
+			if action == "CreateChangeSet" {
+				break
+			}
+			fallthrough
 		case "ExecuteChangeSet":
 			if provisionErr := rs.provision(ctx, e, p); provisionErr != nil {
 				p.failed = true
@@ -216,13 +251,18 @@ func (rs *routedStacks) serve(ctx context.Context, w http.ResponseWriter, e *loc
 				// A failed verification and cleanup already attempted rollback.
 				// Leave the parent fenced until an explicit DeleteStack can resolve it.
 				if !errors.Is(provisionErr, errRoutedWAFLogPending) && p.cleanup(rollback, e) == nil {
-					if _, err := p.query(rollback, e, "DeleteStack"); err == nil {
+					if _, err := p.query(rollback, e, "DeleteStack"); err == nil && p.confirmPoolDeletion(rollback, e) {
 						delete(rs.plans, p.id)
 						return reject("Resource provisioning failed (" + provisionErr.Error() + "). Stack rollback requested.")
 					}
 				}
 				return reject("Resource provisioning failed. Stack cleanup remains pending.")
 			}
+		case "DeleteChangeSet", "DeleteStack":
+			if action == "DeleteStack" && !p.confirmPoolDeletion(ctx, e) {
+				return reject("Pool stack deletion is unconfirmed. Retry DeleteStack.")
+			}
+			delete(rs.plans, p.id)
 		case "DescribeStacks", "DescribeChangeSet", "DescribeStackResources", "ListStackResources", "DescribeStackEvents":
 			data, err = p.include(action, data, result)
 			if err != nil {
@@ -245,7 +285,8 @@ func (p *routedPlan) accept(stack, change string) bool {
 	base := "arn:aws:cloudformation:" + p.region + ":" + parts[4] + ":"
 	stackSuffix, okStack := strings.CutPrefix(stack, base+"stack/"+p.name+"/")
 	changeSuffix, okChange := strings.CutPrefix(change, base+"changeSet/"+p.change+"/")
-	if !okStack || !okChange || stackSuffix == "" || changeSuffix == "" || strings.ContainsAny(stackSuffix+changeSuffix, "/: \t\n") {
+	direct := len(p.poolMFA) > 0 && p.change == "" && change == ""
+	if !okStack || stackSuffix == "" || (!direct && (!okChange || changeSuffix == "")) || strings.ContainsAny(stackSuffix+changeSuffix, "/: \t\n") {
 		return false
 	}
 	p.id, p.changeID = stack, change
@@ -307,7 +348,7 @@ func (p *routedPlan) include(action string, data []byte, result *routedResult) (
 		return p.includeOutputs(data)
 	}
 	container := map[string]string{"DescribeChangeSet": "Changes", "DescribeStackResources": "StackResources", "ListStackResources": "StackResourceSummaries", "DescribeStackEvents": "StackEvents"}[action]
-	if action != "DescribeChangeSet" && p.created == "" {
+	if len(p.poolMFA) > 0 || action != "DescribeChangeSet" && p.created == "" {
 		return data, nil
 	}
 	var added strings.Builder

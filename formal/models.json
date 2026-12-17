@@ -60495,6 +60495,185 @@
           "expect_invariant": "IssuerDecides"
         }
       ]
+    },
+    {
+      "id": "RoutedPoolMFA",
+      "model": "formal/RoutedPoolMFA.tla",
+      "config": "formal/RoutedPoolMFA.cfg",
+      "bounds": "One opted-in inline user pool CREATE, two requested MFA modes, five plan and five binding classes, three client inventory outcomes, one policy write and twelve possible readback configurations. Read failure, parent rollback and failed cleanup can occur.",
+      "properties": [
+        "TypeOK",
+        "ExplicitCreate",
+        "NewPoolOnly",
+        "EmptyInventory",
+        "AcknowledgedWrite",
+        "ExactReadback",
+        "RollbackFence"
+      ],
+      "limits": "Finite safety checks for a serialized creation. Plan validation, pool ownership, client inventory and provider responses are symbolic. The model excludes concurrent changes, wire encoding, IAM, actual TOTP enrollment and sign-in, cleanup progress, restart recovery and equivalence to the Go implementation.",
+      "source_scope": [
+        "internal/aws/routed_pool_mfa.go",
+        "internal/aws/routed_role.go",
+        "internal/aws/routed_stacks.go",
+        "internal/aws/routed_stack_resources.go",
+        "internal/aws/service_routes.go"
+      ],
+      "mutants": [
+        {
+          "id": "AllowIndirectCreate",
+          "expect_invariant": "ExplicitCreate",
+          "edits": [
+            {
+              "old": "/\\ plan = \"eligible\"",
+              "new": "/\\ plan \\in Plans",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "id": "AdoptExistingPool",
+          "expect_invariant": "NewPoolOnly",
+          "edits": [
+            {
+              "old": "IF pool = \"new\"",
+              "new": "IF pool \\in {\"new\", \"existing\"}",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "id": "AcceptForeignStack",
+          "expect_invariant": "NewPoolOnly",
+          "edits": [
+            {
+              "old": "IF pool = \"new\"",
+              "new": "IF pool \\in {\"new\", \"foreign-stack\"}",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "id": "IgnorePhysicalID",
+          "expect_invariant": "NewPoolOnly",
+          "edits": [
+            {
+              "old": "IF pool = \"new\"",
+              "new": "IF pool \\in {\"new\", \"wrong-pool\"}",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "id": "CrossRegion",
+          "expect_invariant": "NewPoolOnly",
+          "edits": [
+            {
+              "old": "IF pool = \"new\"",
+              "new": "IF pool \\in {\"new\", \"wrong-region\"}",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "id": "PermitAppClient",
+          "expect_invariant": "EmptyInventory",
+          "edits": [
+            {
+              "old": "IF clients = \"empty\"",
+              "new": "IF clients # \"incomplete\"",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "id": "IgnoreNextPage",
+          "expect_invariant": "EmptyInventory",
+          "edits": [
+            {
+              "old": "IF clients = \"empty\"",
+              "new": "IF clients # \"occupied\"",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "id": "TrustDeniedWrite",
+          "expect_invariant": "AcknowledgedWrite",
+          "edits": [
+            {
+              "old": "IF ack = \"accepted\"",
+              "new": "IF TRUE",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "id": "PublishOnWrite",
+          "expect_invariant": "ExactReadback",
+          "edits": [
+            {
+              "old": "!.write = ack, !.phase = \"reading\"",
+              "new": "!.write = ack, !.phase = \"reading\", !.visible = TRUE",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "id": "IgnoreReturnedMode",
+          "expect_invariant": "ExactReadback",
+          "edits": [
+            {
+              "old": "IF reply.mode = s.mode",
+              "new": "IF reply.mode \\in Modes",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "id": "AcceptDisabledSoftware",
+          "expect_invariant": "ExactReadback",
+          "edits": [
+            {
+              "old": "/\\ reply.software /\\ ~reply.extra",
+              "new": "/\\ ~reply.extra",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "id": "AcceptExtraFactor",
+          "expect_invariant": "ExactReadback",
+          "edits": [
+            {
+              "old": "/\\ reply.software /\\ ~reply.extra",
+              "new": "/\\ reply.software",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "id": "DeleteAnotherStack",
+          "expect_invariant": "RollbackFence",
+          "edits": [
+            {
+              "old": "!.parent = \"created-stack\"",
+              "new": "!.parent = \"other-stack\"",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "id": "ForgetFailedCleanup",
+          "expect_invariant": "RollbackFence",
+          "edits": [
+            {
+              "old": "!.phase = \"removed\"] ELSE s",
+              "new": "!.phase = \"removed\"] ELSE [s EXCEPT !.parent = None]",
+              "count": 1
+            }
+          ]
+        }
+      ]
     }
   ]
 }

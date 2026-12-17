@@ -126,6 +126,13 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 			request.Header[name] = values
 		}
 	}
+	if sig.service == "cognito-idp" && routes.stacks != nil && routes.stacks.poolMFA {
+		routes.stacks.mu.RLock()
+		defer routes.stacks.mu.RUnlock()
+		if !routes.stacks.poolAccess(sig.region, r.Header.Values("X-Amz-Target"), body) {
+			return deny()
+		}
+	}
 	resp, err := routes.emulator.transport.RoundTrip(request)
 	if err != nil {
 		http.Error(w, "Local AWS Emulator unavailable", http.StatusBadGateway)

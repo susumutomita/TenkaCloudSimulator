@@ -206,6 +206,13 @@ func (rs *routedStacks) provision(ctx context.Context, e *localEmulator, p *rout
 		}
 		refs[param.Key] = param.Value
 	}
+	if len(p.poolMFA) > 0 {
+		if err := p.configureMFA(ctx, e); err != nil {
+			return err
+		}
+		p.created = time.Now().UTC().Format(time.RFC3339)
+		return nil
+	}
 	if len(p.aclSpecs) > 0 {
 		if err := rs.prepareEdge(p, refs, attrs); err != nil {
 			return err
