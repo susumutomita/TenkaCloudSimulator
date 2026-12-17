@@ -129,7 +129,7 @@ func TestRoutedPoolMFAOwnership(t *testing.T) {
 				w.WriteHeader(step.status)
 				io.WriteString(w, step.reply)
 			}))
-			e := &localEmulator{host: srv.Listener.Addr().String(), transport: srv.Client().Transport.(*http.Transport), key: rand.Text(), secret: rand.Text()}
+			e := &localEmulator{host: srv.Listener.Addr().String(), transport: srv.Client().Transport.(*http.Transport), key: "TEST" + rand.Text(), secret: rand.Text()}
 			p := &routedPlan{region: region, id: stack, poolMFA: map[string]string{"Survey": "ON"}, physical: map[string]string{"Survey": tc.id}}
 			err := p.configureMFA(t.Context(), e)
 			e.transport.CloseIdleConnections()
@@ -234,7 +234,7 @@ func TestRoutedPoolMFAStack(t *testing.T) {
 				fmt.Fprintf(w, "<%[1]sResponse><%[1]sResult>%[2]s</%[1]sResult></%[1]sResponse>", action, result)
 			}))
 			defer srv.Close()
-			e := &localEmulator{host: srv.Listener.Addr().String(), transport: srv.Client().Transport.(*http.Transport), key: rand.Text(), secret: rand.Text()}
+			e := &localEmulator{host: srv.Listener.Addr().String(), transport: srv.Client().Transport.(*http.Transport), key: "TEST" + rand.Text(), secret: rand.Text()}
 			defer e.transport.CloseIdleConnections()
 			call := func(action string, extra ...[2]string) *httptest.ResponseRecorder {
 				t.Helper()
