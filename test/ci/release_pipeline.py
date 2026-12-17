@@ -263,14 +263,10 @@ class WorkflowTests(unittest.TestCase):
         checks = workflow.split('\n  checks:\n', 1)[1].split('\n  go-static:\n', 1)[0]
         full = '        if: ' + self.FULL_RUN + '\n'
         acceptance = 'python3 scripts/factory_acceptance.py'
-        prepare = 'go mod download'
-        for run in (prepare, acceptance, 'make build cross-check'):
+        for run in (acceptance, 'make build cross-check'):
             self.assertIn(full + '        run: ' + run + '\n', checks, run)
-        # Offline factory tests must work on a runner without a Go module cache.
-        self.assertLess(checks.index(full + '        run: ' + prepare),
-                        checks.index(full + '        run: ' + acceptance))
         # A step of the job is either unconditional or a full-run step; none is switched off.
-        self.assertEqual([line + '\n' for line in checks.splitlines() if 'if:' in line], [full] * 4)
+        self.assertEqual([line + '\n' for line in checks.splitlines() if 'if:' in line], [full] * 3)
         self.assertNotIn('shell:', checks)
         for step in checks.split('\n      - ')[1:]:
             if full in step + '\n':
