@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "base_sha": "181c472767c7985a9ffb0bc746f6d0ecd0164beb",
+  "base_sha": "25287ff6d94d69cf755f4c6383aaf38ea368a773",
   "changes": [
     {
       "path": "README.md",
-      "sha256": "d97026013774a2df0e20ebdc83e7eb4de4fbe4d601b4935b2addfdad18a3cc57",
+      "sha256": "d126f60fc58bb46d17e3934c981af6b94c537e357975a2c899f5444c1db2f920",
       "disposition": "documentation",
       "reason": "Document how the generated local SDK profile uses path-style S3 and signed payloads.",
       "models": []
@@ -50,7 +50,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "c315bb3696f294aad341347eef5cafc198db09d292e961a99daf6f7a43b49846",
+      "sha256": "8c95ebe6b655fa860e58ab9a3c169eeee320bcdc71d18888dc0874297be8a3fb",
       "disposition": "documentation",
       "reason": "Document how the generated local SDK profile uses path-style S3 and signed payloads.",
       "models": []
