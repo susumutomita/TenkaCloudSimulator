@@ -1,76 +1,20 @@
 {
   "version": 1,
-  "base_sha": "25287ff6d94d69cf755f4c6383aaf38ea368a773",
+  "base_sha": "3dda2d98e83883d5d63f5c04b01695f57bc15cdc",
   "changes": [
     {
-      "path": "README.md",
-      "sha256": "d126f60fc58bb46d17e3934c981af6b94c537e357975a2c899f5444c1db2f920",
-      "disposition": "documentation",
-      "reason": "Document how the generated local SDK profile uses path-style S3 and signed payloads.",
+      "path": ".github/workflows/ci.yml",
+      "sha256": "46b51e31386d3c029e884420062df70d78ee124e4f101f9177adbadd49d75b0d",
+      "disposition": "formal-infrastructure",
+      "reason": "Populate the Go module cache before the existing release-tag/manual offline acceptance step without changing runtime code, models, or the validation scope.",
       "models": []
     },
     {
-      "path": "cmd/simulator/local_sdk.go",
-      "sha256": "e9a476305b0dfd173e07c22f254fcd8cead6bbfdd809106ab34783edd5c6b700",
-      "disposition": "modeled",
-      "reason": "Emit a private SDK configuration for path-style S3 requests with signed payloads on a single HTTPS listener.",
-      "models": [
-        {
-          "id": "SSMSecureString",
-          "properties": [
-            "PrivateStartup",
-            "PrivateEndpoint"
-          ],
-          "limits": "Symbolic sealing, listener admission and read projections only. Excludes AEAD, key and file contents, crash cleanup, IAM parsing, concurrent requests, browser scheduling, SQLite and wire encoding. Native and browser tests cover concrete behavior."
-        }
-      ]
-    },
-    {
-      "path": "cmd/simulator/local_sdk_test.go",
-      "sha256": "18f457f79bd279c25f0980dd3c8b8bdc4d6435b6abaab5b6278be081edaf44fd",
-      "disposition": "modeled",
-      "reason": "Check that the temporary private profile selects the documented payload and addressing settings.",
-      "models": [
-        {
-          "id": "SSMSecureString",
-          "properties": [
-            "PrivateStartup",
-            "PrivateEndpoint"
-          ],
-          "limits": "Symbolic sealing, listener admission and read projections only. Excludes AEAD, key and file contents, crash cleanup, IAM parsing, concurrent requests, browser scheduling, SQLite and wire encoding. Native and browser tests cover concrete behavior."
-        }
-      ]
-    },
-    {
-      "path": "docs/aws-service-routing.md",
-      "sha256": "cda0a9e898da01ca253e9814ec037e7daf77c74529af53434a6fc9fca6f45632",
-      "disposition": "documentation",
-      "reason": "Explain the temporary SDK configuration and the CLI test against its HTTPS endpoint.",
+      "path": "test/ci/release_pipeline.py",
+      "sha256": "73cb389c563a1bb293f0767ed9795cfb47c5b1cfc23ce18424eb1840ae71a5f4",
+      "disposition": "test-support",
+      "reason": "Assert the dependency hydration order and existing release-only condition without changing runtime behavior.",
       "models": []
-    },
-    {
-      "path": "docs/design/0001-go-standalone.md",
-      "sha256": "8c95ebe6b655fa860e58ab9a3c169eeee320bcdc71d18888dc0874297be8a3fb",
-      "disposition": "documentation",
-      "reason": "Document how the generated local SDK profile uses path-style S3 and signed payloads.",
-      "models": []
-    },
-    {
-      "path": "test/e2e/codebuild_service_routes.py",
-      "sha256": "d71eb3c6bf374a1ffbb1b5b9a6e1309cdd2f12ff2ad679bb30cb96d77bf4a8ab",
-      "disposition": "modeled",
-      "reason": "Run the existing synthetic S3 and CodeBuild exercise using the temporary HTTPS SDK profile as an opt-in transport.",
-      "models": [
-        {
-          "id": "AWSServiceRouting",
-          "properties": [
-            "Authenticated",
-            "OperatorDelegation",
-            "SelectedOnce"
-          ],
-          "limits": "Abstract admission, single-destination and worker result safety. Assumes configured routes, identity, IAM decisions and classified worker outcomes. Excludes transport, signature math, container isolation, archive contents, command parsing, scheduling and client retries."
-        }
-      ]
     }
   ]
 }
