@@ -3,6 +3,13 @@
   "base_sha": "3db2a08c04175af48f28bb7baeb2adcd7fea255f",
   "changes": [
     {
+      "path": ".github/workflows/ci.yml",
+      "sha256": "84fbb3af9c92289ebfb5c14aa86de37cac2a88e98c6373330d6a2723c04390a3",
+      "disposition": "formal-infrastructure",
+      "reason": "Full CI prepares pinned modules before the existing offline factory tests. No runtime or model semantics change.",
+      "models": []
+    },
+    {
       "path": "README.md",
       "sha256": "9a460c6798fe62004244b803fea74166e4444b3383e2dd65e6f60370a743dd27",
       "disposition": "documentation",
@@ -838,6 +845,13 @@
       "sha256": "4d21ebb8a172ba0674bfe3eefed019142414cc95e58bca3d531af7ad45ef7d07",
       "disposition": "formal-infrastructure",
       "reason": "The independent gate inventory names all four new models and retains the exact mutation checks.",
+      "models": []
+    },
+    {
+      "path": "test/ci/release_pipeline.py",
+      "sha256": "45eae5ae08f9ab352777c81b304fe2ae0e3c21386869ed551b087b1abad6d1e1",
+      "disposition": "test-support",
+      "reason": "The workflow regression checks that the module download is full-run only and precedes offline acceptance.",
       "models": []
     }
   ]

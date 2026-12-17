@@ -169,6 +169,9 @@ jobs:
           python3 scripts/test-software-factory.py
           python3 scripts/test-factory-acceptance.py
           python3 scripts/test-coverage-gate.py
+      - name: Download pinned Go modules before offline acceptance
+        if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
+        run: go mod download
       - name: Run the registered factory acceptance suites
         if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
         run: python3 scripts/factory_acceptance.py
