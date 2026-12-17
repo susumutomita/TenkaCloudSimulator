@@ -122,7 +122,8 @@ supplies the local port and TLS configuration. Clients keep one
 `AWS_ENDPOINT_URL`. The default startup requires no second process.
 
 For an isolated [HTTPS SDK profile](docs/aws-service-routing.md#temporary-https-sdk-profile),
-add `--aws-sdk-dir` with a new directory path. A separate `--ssm-key-file`
+add `--aws-sdk-dir` with a new directory path. The generated profile uses
+path-style S3 URLs and signs request bodies. A separate `--ssm-key-file`
 enables [Standard SecureString](docs/ssm-parameters.md#securestring) in the
 native Parameter Store. Keep that private key with the matching state across
 restarts. Use only test data.

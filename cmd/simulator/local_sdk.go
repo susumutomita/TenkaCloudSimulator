@@ -90,7 +90,7 @@ func localSDKListener(l net.Listener, dir, token string) (net.Listener, func() e
 	}{
 		{"ca.pem", ca},
 		{"emulator_credentials", []byte("[default]\naws_access_key_id = TCSIMOPERATOR\naws_secret_access_key = " + token + "\n")},
-		{"config", []byte(fmt.Sprintf("[default]\nregion = us-east-1\nendpoint_url = %s\n", endpoint))},
+		{"config", []byte(fmt.Sprintf("[default]\nregion = us-east-1\nendpoint_url = %s\nrequest_checksum_calculation = when_required\ns3 =\n    addressing_style = path\n    payload_signing_enabled = true\n", endpoint))},
 		{"endpoint", []byte(endpoint + "\n")},
 	} {
 		file := filepath.Join(dir, entry.name)

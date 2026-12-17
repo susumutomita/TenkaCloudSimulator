@@ -87,6 +87,14 @@ env -i PATH="$PATH" AWS_EC2_METADATA_DISABLED=true AWS_REGION=us-east-1 \
   AWS_ENDPOINT_URL="$(cat "$sdk/endpoint")" aws ssm describe-parameters
 ```
 
+The generated profile selects path-style S3 addressing and payload signing.
+For CLI clients that would otherwise stream optional request checksums over
+HTTPS, it sets `request_checksum_calculation = when_required`. This keeps the
+payload hash in the signed request. Required checksums, explicit checksums,
+response validation and TLS verification stay enabled. The settings apply
+only to the generated temporary profile. To check an upload and build using
+that profile, add `--sdk-profile` to the [cross-service test](aws-codebuild.md#repeat-the-cross-service-check).
+
 For a Node.js SDK client, pass the same CA file via `NODE_EXTRA_CA_CERTS`.
 The listener binds to `127.0.0.1`. Its certificate lasts 24 hours. The
 directory must be absent at startup. Files are private and removed at clean
