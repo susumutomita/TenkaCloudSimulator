@@ -832,6 +832,13 @@
       "disposition": "formal-infrastructure",
       "reason": "Registers bounded invariants, model scopes and expected mutant failures in the verification gate.",
       "models": []
+    },
+    {
+      "path": "scripts/test-formal-gate.py",
+      "sha256": "4d21ebb8a172ba0674bfe3eefed019142414cc95e58bca3d531af7ad45ef7d07",
+      "disposition": "formal-infrastructure",
+      "reason": "The independent gate inventory names all four new models and retains the exact mutation checks.",
+      "models": []
     }
   ]
 }
