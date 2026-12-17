@@ -59903,6 +59903,777 @@
           ]
         }
       ]
+    },
+    {
+      "id": "RoutedStackOwnership",
+      "model": "formal/RoutedStackOwnership.tla",
+      "config": "formal/RoutedStackOwnership.cfg",
+      "bounds": "One opted-in inline CREATE, two same-name stack and change generations, one composite delegated readiness and physical binding check, one edge policy, one external logging receipt, and four publication facets. Checks include an invalid version, name conflict, bad destination or output, later provider failure, and replacement or disappearance of a logging configuration.",
+      "properties": [
+        "TypeOK",
+        "BoundChangeIdentity",
+        "ReadyPhysicalBindings",
+        "PrevalidatedPolicy",
+        "NoCrossAdoption",
+        "VerifiedLoggingOwner",
+        "AtomicPublication",
+        "OwnLogRemoval",
+        "FencedStackDeletion"
+      ],
+      "limits": "A bounded safety model of serialized router decisions. Backend replies, policy validation and exact configuration matching are symbolic. It assumes a single router and distinguishes observable conflicting replacements. It does not prove parsing, HTTP or signing, provider consistency, atomicity against an independent writer between a fresh read and a mutation, indistinguishable replacements, crash recovery, progress, multiple concurrent plans or refinement of the Go implementation.",
+      "source_scope": [
+        "internal/aws/routed_stack_plan.go",
+        "internal/aws/routed_stacks.go",
+        "internal/aws/routed_stack_resources.go",
+        "internal/aws/routed_edge.go",
+        "internal/aws/routed_edge_plan.go",
+        "internal/aws/routed_waf_logging.go",
+        "internal/aws/edge_waf_policy.go"
+      ],
+      "mutants": [
+        {
+          "id": "AcceptForeignChangeSet",
+          "expect_invariant": "BoundChangeIdentity",
+          "edits": [
+            {
+              "old": "/\\ pair = Local",
+              "new": "/\\ pair.stack = Local.stack",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "id": "ExecuteForeignStack",
+          "expect_invariant": "BoundChangeIdentity",
+          "edits": [
+            {
+              "old": "/\\ request = s.plan",
+              "new": "/\\ request.change = s.plan.change",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "id": "SkipPhysicalBinding",
+          "expect_invariant": "ReadyPhysicalBindings",
+          "edits": [
+            {
+              "old": "reply.stack = s.plan.stack /\\ reply.resource = s.plan.stack /\\ reply.ready /\\ reply.complete",
+              "new": "reply.stack = s.plan.stack /\\ reply.ready /\\ reply.complete",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "id": "CommitBeforeReady",
+          "expect_invariant": "ReadyPhysicalBindings",
+          "edits": [
+            {
+              "old": "reply.ready /\\ reply.complete",
+              "new": "reply.complete",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "id": "AcceptInvalidPolicy",
+          "expect_invariant": "PrevalidatedPolicy",
+          "edits": [
+            {
+              "old": "IF policy = \"valid\"",
+              "new": "IF policy \\in {\"valid\", \"bad-version\"}",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "id": "OverwriteExistingMatch",
+          "expect_invariant": "NoCrossAdoption",
+          "edits": [
+            {
+              "old": "IF s.log = None",
+              "new": "IF s.log \\in {None, \"same\"}",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "id": "TrustConflictingRead",
+          "expect_invariant": "VerifiedLoggingOwner",
+          "edits": [
+            {
+              "old": "IF s.log = \"ours\"",
+              "new": "IF s.log # None",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "id": "PublishBeforeVerification",
+          "expect_invariant": "AtomicPublication",
+          "edits": [
+            {
+              "old": "!.phase = \"written\", !.log = \"ours\", !.wrote = TRUE",
+              "new": "!.phase = \"written\", !.log = \"ours\", !.wrote = TRUE, !.visible = {\"edge-acl\"}",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "id": "RemoveReplacedLog",
+          "expect_invariant": "OwnLogRemoval",
+          "edits": [
+            {
+              "old": "/\\ s.log \\in {None, \"ours\"}",
+              "new": "/\\ s.log \\in {None, \"ours\", \"other\"}",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "id": "DeleteForeignStack",
+          "expect_invariant": "FencedStackDeletion",
+          "edits": [
+            {
+              "old": "/\\ target = s.plan.stack",
+              "new": "/\\ target \\in Stacks",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "id": "DeleteWithLiveReceipt",
+          "expect_invariant": "FencedStackDeletion",
+          "edits": [
+            {
+              "old": "/\\ ~s.owned\n    /\\ s' = [s EXCEPT !.phase = \"deleted\"",
+              "new": "/\\ TRUE\n    /\\ s' = [s EXCEPT !.phase = \"deleted\"",
+              "count": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "EntraApplicationGrant",
+      "model": "formal/EntraApplicationGrant.tla",
+      "config": "formal/EntraApplicationGrant.cfg",
+      "bounds": "One disposable directory, two non-reused application identities, one principal, password and representative reader token per identity, expiry and reissue, one successful output per registration. All interleavings of finite operator, application and unknown caller choices, local admission, binding, client proof, returned identity and output readiness.",
+      "properties": [
+        "TypeOK",
+        "LocalDirectoryOnly",
+        "OperatorOnlyChanges",
+        "BoundReaderGrant",
+        "GrantBeforeToken",
+        "ClientCredentialsRequired",
+        "RemovalRevokes",
+        "ReadAuthority",
+        "ExactReadback",
+        "VerifiedBeforeOutput"
+      ],
+      "limits": "Models successful control operations, token expiry and grant revocation through application removal. Rejections stutter. The peer and caller identities, role assignment, credentials, read-back and private exclusive write are symbolic. Excludes transport and filesystem details, concurrency within a request, token bytes and cryptography, wall clocks, cardinality limits, reliable rollback, standalone role revocation, live cloud behavior and Go refinement.",
+      "source_scope": [
+        "internal/azure/entragraph/directory.go",
+        "internal/azure/entragraph/graph.go",
+        "cmd/simulator/main.go",
+        "cmd/simulator/entra_graph.go",
+        "cmd/simulator/entra_graph_register.go"
+      ],
+      "mutants": [
+        {
+          "id": "AdmitOtherListener",
+          "edits": [
+            {
+              "old": "LocalRequest(private) == private",
+              "new": "LocalRequest(private) == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "LocalDirectoryOnly"
+        },
+        {
+          "id": "ApplicationMayManage",
+          "edits": [
+            {
+              "old": "CanManage(actor) == actor = \"operator\"",
+              "new": "CanManage(actor) == actor = \"operator\" \\/ (actor = \"application\" /\\ live # {})",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OperatorOnlyChanges"
+        },
+        {
+          "id": "GrantWithoutPrincipal",
+          "edits": [
+            {
+              "old": "HasPrincipal(c) == c \\in principals",
+              "new": "HasPrincipal(c) == c \\in apps",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "BoundReaderGrant"
+        },
+        {
+          "id": "AcceptUnboundRole",
+          "edits": [
+            {
+              "old": "CorrectAssignment(bound) == bound",
+              "new": "CorrectAssignment(bound) == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "BoundReaderGrant"
+        },
+        {
+          "id": "SkipRoleGrant",
+          "edits": [
+            {
+              "old": "ReadGranted(c) == c \\in grants",
+              "new": "ReadGranted(c) == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "GrantBeforeToken"
+        },
+        {
+          "id": "SkipPassword",
+          "edits": [
+            {
+              "old": "HasPassword(c) == c \\in passwords",
+              "new": "HasPassword(c) == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ClientCredentialsRequired"
+        },
+        {
+          "id": "AcceptMismatchedClient",
+          "edits": [
+            {
+              "old": "ClientProof(proof) == proof = \"matched\"",
+              "new": "ClientProof(proof) == proof \\in {\"matched\", \"wrong-client\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ClientCredentialsRequired"
+        },
+        {
+          "id": "RetainRemovedToken",
+          "edits": [
+            {
+              "old": "issued' = issued \\ {c}",
+              "new": "issued' = issued",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RemovalRevokes"
+        },
+        {
+          "id": "RevokePeerTokens",
+          "edits": [
+            {
+              "old": "issued' = issued \\ {c} /\\ live' = live \\ {c}",
+              "new": "issued' = issued \\ {c} /\\ live' = {}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RemovalRevokes"
+        },
+        {
+          "id": "AcceptExpiredBearer",
+          "edits": [
+            {
+              "old": "CurrentToken(c) == c \\in live",
+              "new": "CurrentToken(c) == c \\in issued",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReadAuthority"
+        },
+        {
+          "id": "AllowOtherObject",
+          "edits": [
+            {
+              "old": "ExactObject(c, target, same) == c = target /\\ same",
+              "new": "ExactObject(c, target, same) == same",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExactReadback"
+        },
+        {
+          "id": "SkipRecordMatch",
+          "edits": [
+            {
+              "old": "ExactObject(c, target, same) == c = target /\\ same",
+              "new": "ExactObject(c, target, same) == c = target",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExactReadback"
+        },
+        {
+          "id": "SkipVerification",
+          "edits": [
+            {
+              "old": "CheckedBeforeWrite(c) == c \\in checked",
+              "new": "CheckedBeforeWrite(c) == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "VerifiedBeforeOutput"
+        },
+        {
+          "id": "IgnorePrivateOutput",
+          "edits": [
+            {
+              "old": "CanPublish(ready) == ready",
+              "new": "CanPublish(ready) == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "VerifiedBeforeOutput"
+        }
+      ]
+    },
+    {
+      "id": "DelegatedRoleRouting",
+      "model": "formal/DelegatedRoleRouting.tla",
+      "config": "formal/DelegatedRoleRouting.cfg",
+      "bounds": "One configured listener in five startup modes, two distinct issuer grants recorded at most once in either order, independent expiration, and one never-issued pair. One SDK attempt over all nine key/session combinations, two delegated service classes and one native class, clean input or one of eight admission faults, and six possible issuer or transport outcomes.",
+      "properties": [
+        "TypeOK",
+        "ExplicitIssuer",
+        "OnlyIssuedGrants",
+        "ExactLiveGrant",
+        "LocalSignedRequest",
+        "ServiceBoundary",
+        "NoBrowserControls",
+        "OriginalIdentity",
+        "PinnedDestination",
+        "NoNativePrincipal",
+        "NoFallback",
+        "IssuerDecides"
+      ],
+      "limits": "Role-only request admission and relay. Grant origin, valid STS response shape and lifetime, host and signed-header binding, wire validity, resource reservation, signature continuity and TLS outcomes are symbolic. The configured issuer is responsible for signature verification and IAM. Excludes token bytes, cryptographic proofs, concrete parsers, clock skew, cache saturation, in-flight expiry, general native and browser handling, concurrency, Go refinement and real cloud behavior.",
+      "source_scope": [
+        "internal/aws/routed_role.go",
+        "internal/aws/service_routes.go",
+        "internal/aws/sts_signature.go",
+        "internal/server/access_sdk.go"
+      ],
+      "mutants": [
+        {
+          "id": "EnableByWildcard",
+          "edits": [
+            {
+              "old": "ExplicitOptIn == mode # \"wildcard\"",
+              "new": "ExplicitOptIn == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExplicitIssuer"
+        },
+        {
+          "id": "SeparateIAMOwner",
+          "edits": [
+            {
+              "old": "PinnedOwners == mode \\in {\"enabled\", \"wildcard\"}",
+              "new": "PinnedOwners == mode \\in {\"enabled\", \"wildcard\", \"nativeIAM\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExplicitIssuer"
+        },
+        {
+          "id": "RememberForeignGrant",
+          "edits": [
+            {
+              "old": "EligibleResponse(source) == source = \"issuerSTS\"",
+              "new": "EligibleResponse(source) == source \\in {\"issuerSTS\", \"foreign\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OnlyIssuedGrants"
+        },
+        {
+          "id": "UnissuedRole",
+          "edits": [
+            {
+              "old": "Recorded(r) == r.key \\in known",
+              "new": "Recorded(r) == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExactLiveGrant"
+        },
+        {
+          "id": "WrongSession",
+          "edits": [
+            {
+              "old": "Paired(r) == r.key = r.session",
+              "new": "Paired(r) == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExactLiveGrant"
+        },
+        {
+          "id": "RetainExpired",
+          "edits": [
+            {
+              "old": "Fresh(r) == r.key \\notin expired",
+              "new": "Fresh(r) == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExactLiveGrant"
+        },
+        {
+          "id": "IgnoreLocalTLS",
+          "edits": [
+            {
+              "old": "LoopbackTLS(r) == r.fault \\notin {\"plaintext\", \"foreignHost\"}",
+              "new": "LoopbackTLS(r) == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "LocalSignedRequest"
+        },
+        {
+          "id": "UnsignedBinding",
+          "edits": [
+            {
+              "old": "SignedBinding(r) == r.fault # \"unsignedBinding\"",
+              "new": "SignedBinding(r) == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "LocalSignedRequest"
+        },
+        {
+          "id": "AllowNativeService",
+          "edits": [
+            {
+              "old": "Delegated(r) == r.service \\in {\"object\", \"json\"}",
+              "new": "Delegated(r) == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ServiceBoundary"
+        },
+        {
+          "id": "IgnoreServiceMismatch",
+          "edits": [
+            {
+              "old": "ProtocolMatches(r) == r.fault \\notin {\"invalidProtocol\", \"scopeMismatch\"}",
+              "new": "ProtocolMatches(r) == r.fault # \"invalidProtocol\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ServiceBoundary"
+        },
+        {
+          "id": "AllowReservedExtension",
+          "edits": [
+            {
+              "old": "OrdinaryResource(r) == r.fault # \"reservedExtension\"",
+              "new": "OrdinaryResource(r) == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ServiceBoundary"
+        },
+        {
+          "id": "AdmitBrowserControls",
+          "edits": [
+            {
+              "old": "NoControls(r) == r.fault \\notin {\"cookie\", \"simulatorSelector\"}",
+              "new": "NoControls(r) == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoBrowserControls"
+        },
+        {
+          "id": "ResignAsOperator",
+          "edits": [
+            {
+              "old": "signer |-> \"original\"",
+              "new": "signer |-> \"operator\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OriginalIdentity"
+        },
+        {
+          "id": "SwitchSignedService",
+          "edits": [
+            {
+              "old": "payload |-> r, native",
+              "new": "payload |-> [r EXCEPT !.service = \"json\"], native",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OriginalIdentity"
+        },
+        {
+          "id": "ChangeTLSPeer",
+          "edits": [
+            {
+              "old": "destination |-> \"pinnedTLS\"",
+              "new": "destination |-> \"other\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PinnedDestination"
+        },
+        {
+          "id": "PromoteRole",
+          "edits": [
+            {
+              "old": "payload |-> r, native |-> FALSE",
+              "new": "payload |-> r, native |-> TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoNativePrincipal"
+        },
+        {
+          "id": "FallbackOnRefusal",
+          "edits": [
+            {
+              "old": "THEN Send(r) ELSE NoWire",
+              "new": "THEN Send(r) ELSE Send(r)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoFallback"
+        },
+        {
+          "id": "VerifyInRouter",
+          "edits": [
+            {
+              "old": "THEN \"issuer\" ELSE \"none\"\nSucceeded",
+              "new": "THEN \"router\" ELSE \"none\"\nSucceeded",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "IssuerDecides"
+        },
+        {
+          "id": "TrustBadSignature",
+          "edits": [
+            {
+              "old": "Succeeded(reply) == reply = \"accepted\"",
+              "new": "Succeeded(reply) == reply \\in {\"accepted\", \"invalidSignature\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "IssuerDecides"
+        },
+        {
+          "id": "OverrideIAMDenial",
+          "edits": [
+            {
+              "old": "Succeeded(reply) == reply = \"accepted\"",
+              "new": "Succeeded(reply) == reply \\in {\"accepted\", \"deniedIAM\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "IssuerDecides"
+        },
+        {
+          "id": "AcceptUntrustedTLS",
+          "edits": [
+            {
+              "old": "Succeeded(reply) == reply = \"accepted\"",
+              "new": "Succeeded(reply) == reply \\in {\"accepted\", \"wrongCA\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "IssuerDecides"
+        }
+      ]
+    },
+    {
+      "id": "RoutedPoolMFA",
+      "model": "formal/RoutedPoolMFA.tla",
+      "config": "formal/RoutedPoolMFA.cfg",
+      "bounds": "One opted-in inline user pool CREATE, two requested MFA modes, five plan and five binding classes, three client inventory outcomes, one policy write and twelve possible readback configurations. Read failure, parent rollback and failed cleanup can occur.",
+      "properties": [
+        "TypeOK",
+        "ExplicitCreate",
+        "NewPoolOnly",
+        "EmptyInventory",
+        "AcknowledgedWrite",
+        "ExactReadback",
+        "RollbackFence"
+      ],
+      "limits": "Finite safety checks for a serialized creation. Plan validation, pool ownership, client inventory and provider responses are symbolic. The model excludes concurrent changes, wire encoding, IAM, actual TOTP enrollment and sign-in, cleanup progress, restart recovery and equivalence to the Go implementation.",
+      "source_scope": [
+        "internal/aws/routed_pool_mfa.go",
+        "internal/aws/routed_role.go",
+        "internal/aws/routed_stacks.go",
+        "internal/aws/routed_stack_resources.go",
+        "internal/aws/service_routes.go"
+      ],
+      "mutants": [
+        {
+          "id": "AllowIndirectCreate",
+          "expect_invariant": "ExplicitCreate",
+          "edits": [
+            {
+              "old": "/\\ plan = \"eligible\"",
+              "new": "/\\ plan \\in Plans",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "id": "AdoptExistingPool",
+          "expect_invariant": "NewPoolOnly",
+          "edits": [
+            {
+              "old": "IF pool = \"new\"",
+              "new": "IF pool \\in {\"new\", \"existing\"}",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "id": "AcceptForeignStack",
+          "expect_invariant": "NewPoolOnly",
+          "edits": [
+            {
+              "old": "IF pool = \"new\"",
+              "new": "IF pool \\in {\"new\", \"foreign-stack\"}",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "id": "IgnorePhysicalID",
+          "expect_invariant": "NewPoolOnly",
+          "edits": [
+            {
+              "old": "IF pool = \"new\"",
+              "new": "IF pool \\in {\"new\", \"wrong-pool\"}",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "id": "CrossRegion",
+          "expect_invariant": "NewPoolOnly",
+          "edits": [
+            {
+              "old": "IF pool = \"new\"",
+              "new": "IF pool \\in {\"new\", \"wrong-region\"}",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "id": "PermitAppClient",
+          "expect_invariant": "EmptyInventory",
+          "edits": [
+            {
+              "old": "IF clients = \"empty\"",
+              "new": "IF clients # \"incomplete\"",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "id": "IgnoreNextPage",
+          "expect_invariant": "EmptyInventory",
+          "edits": [
+            {
+              "old": "IF clients = \"empty\"",
+              "new": "IF clients # \"occupied\"",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "id": "TrustDeniedWrite",
+          "expect_invariant": "AcknowledgedWrite",
+          "edits": [
+            {
+              "old": "IF ack = \"accepted\"",
+              "new": "IF TRUE",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "id": "PublishOnWrite",
+          "expect_invariant": "ExactReadback",
+          "edits": [
+            {
+              "old": "!.write = ack, !.phase = \"reading\"",
+              "new": "!.write = ack, !.phase = \"reading\", !.visible = TRUE",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "id": "IgnoreReturnedMode",
+          "expect_invariant": "ExactReadback",
+          "edits": [
+            {
+              "old": "IF reply.mode = s.mode",
+              "new": "IF reply.mode \\in Modes",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "id": "AcceptDisabledSoftware",
+          "expect_invariant": "ExactReadback",
+          "edits": [
+            {
+              "old": "/\\ reply.software /\\ ~reply.extra",
+              "new": "/\\ ~reply.extra",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "id": "AcceptExtraFactor",
+          "expect_invariant": "ExactReadback",
+          "edits": [
+            {
+              "old": "/\\ reply.software /\\ ~reply.extra",
+              "new": "/\\ reply.software",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "id": "DeleteAnotherStack",
+          "expect_invariant": "RollbackFence",
+          "edits": [
+            {
+              "old": "!.parent = \"created-stack\"",
+              "new": "!.parent = \"other-stack\"",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "id": "ForgetFailedCleanup",
+          "expect_invariant": "RollbackFence",
+          "edits": [
+            {
+              "old": "!.phase = \"removed\"] ELSE s",
+              "new": "!.phase = \"removed\"] ELSE [s EXCEPT !.parent = None]",
+              "count": 1
+            }
+          ]
+        }
+      ]
     }
   ]
 }

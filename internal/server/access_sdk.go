@@ -15,6 +15,9 @@ type sdkAuthority = aws.STSAuthority
 // SDK mode is opt-in through reserved local access-key names. Existing browser
 // sessions and documented dummy SDK + local-header clients retain their paths.
 func (a *Access) sdkAuthentication(w http.ResponseWriter, r *http.Request) (*http.Request, string, bool) {
+	if a.routes.ForwardEmulatorRole(w, r) {
+		return r, "", true
+	}
 	authorization := r.Header.Get("Authorization")
 	if !strings.Contains(authorization, "Credential=TCSIMOPERATOR/") && !strings.Contains(authorization, "Credential=TCSIMASIA") {
 		return r, "", false
