@@ -131,8 +131,9 @@ Only the selected native backend uses the key.
 
 | Protocol | Supported signing names |
 | --- | --- |
-| AWS JSON | `codebuild`, `cognito-idp`, `dynamodb`, `events`, `logs`, `secretsmanager`, `sqs`, `ssm` |
+| AWS JSON | `codebuild`, `cognito-idp`, `dynamodb`, `ecr`, `events`, `logs`, `secretsmanager`, `sqs`, `ssm`, `wafv2` |
 | AWS Query | `cloudformation`, `ec2`, `iam`, `sts` |
+| Lambda REST | `lambda` for GET /2016-08-19/account-settings |
 | S3 REST | `s3` with GET, PUT, HEAD and DELETE, simple path-style bucket and key paths |
 
 Use header SigV4 and a hashed payload in a simulator-supported region.
@@ -140,3 +141,61 @@ Delegation limits are 1 MiB per control request and 16 MiB per S3 request
 or response. Native operations retain their own size and operation limits.
 The S3 subset excludes multipart uploads, streaming signatures, presigned
 URLs and paths requiring escaping. No operation falls back to real AWS.
+
+
+Bucket public access block requests support GET, PUT and DELETE on the
+bucket subresource. An object path or an unrelated query is refused.
+
+## Assumed roles
+
+Add `--aws-route sts.assumed-roles=aws-emulator` only when both STS and IAM
+use the same local AWS Emulator. A successful AssumeRole response binds a
+digest of the issued key identifier and session token to the grant expiry.
+The process retains at most 1,024 bindings and no signing keys for these roles.
+Restarting discards the bindings.
+
+A subsequent signed request must use TLS on numeric loopback and a service
+assigned to that emulator. The router forwards the original signed request
+to the pinned issuer for signature verification and IAM evaluation. It never
+signs these calls as the operator. Mixed identities, expired or unknown
+grants and access to the router's reserved resources are rejected. Calls
+inside the delegated backend still use its own service implementations.
+
+## CloudFormation resource providers
+
+Use an isolated, fresh local AWS Emulator with an in-memory simulator. Keep
+both processes running together for the full lifetime of each stack. The
+wildcard delegates ordinary services. Two more routes explicitly select
+resource ownership.
+
+```sh
+--aws-route '*=aws-emulator' \
+--aws-route cloudformation.resources=tenka \
+--aws-route wafv2.cloudfront=tenka
+```
+
+The first extension handles [WAF logging configurations](https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-wafv2-loggingconfiguration.html)
+in new inline CREATE change sets. The local AWS Emulator retains the
+Web ACL and log group. Both must belong to the same stack. Tenka resolves
+their physical identities after creation. It uses the delegated WAF API to
+check for existing configuration, write the settings and read them back.
+Deletion checks ownership and verifies removal before deleting the parent.
+Use one writer per exercise. WAF provides no conditional update token for
+logging configurations.
+
+The second extension assigns CloudFront Web ACLs to Tenka in us-east-1.
+A supported template must also have delegated resources. The stack owns
+the policy, managed rule version choices, rate settings and log configuration.
+Read them through ListWebACLs, GetWebACL and GetLoggingConfiguration on
+the same signed endpoint. The owner rejects direct WAF changes. This tests
+control-plane configuration only. No CloudFront request processing, managed
+inspection engine or log delivery is provided.
+
+Use a named stack with DescribeStacks, DescribeChangeSet, GetTemplate,
+DescribeStackResources, ListStackResources and DescribeStackEvents.
+The resource group uses backend-issued identities for mutations. Unsupported
+policies, references and updates fail. A provisioning error initiates cleanup
+of owned resources. Template retention policies still apply to the delegated
+stack. Inspect the owning backend if cleanup fails. Delete stacks before
+stopping the simulator. Change-set ownership and local policy state expire
+with the process.

@@ -1,0 +1,358 @@
+package aws
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"net/http"
+	"net/url"
+	"strings"
+	"sync"
+	"time"
+)
+
+// Explicit, disposable extension of delegated CloudFormation. The backend
+// assigns both ARNs. Keep the original plan until deletion, and serialize the
+// commit barrier with reads so callers never see partial success.
+type routedStacks struct {
+	mu    sync.Mutex
+	edge  bool
+	plans map[string]*routedPlan
+}
+
+type routedPlan struct {
+	delegates                      map[string]delegatedResource
+	aclSpecs                       []routedStackLeaf
+	outputSpecs                    map[string]any
+	acls                           map[string]*stackEdgeACL
+	physical, outputs              map[string]string
+	region, name, change, template string
+	id, changeID                   string
+	leaves                         []routedStackLeaf
+	owned                          []map[string]any
+	created                        string
+	failed                         bool
+}
+
+func (rs *routedStacks) lookup(region, stack, change string) (*routedPlan, error) {
+	var found *routedPlan
+	for _, p := range rs.plans {
+		if p.region != region {
+			continue
+		}
+		matchStack := stack == p.id || stack == p.name
+		matchChange := change == p.changeID || change == p.change && matchStack
+		if !matchStack && !matchChange {
+			continue
+		}
+		if found != nil || (stack != "" && !matchStack) || (change != "" && !matchChange) {
+			return nil, errors.New("unmatched stack or change set")
+		}
+		found = p
+	}
+	return found, nil
+}
+
+// Caller holds rs.mu. The delegated stack alone cannot describe a
+// composite stack while provisioning or cleanup is pending.
+func (rs *routedStacks) partialRead(region string, fields url.Values) bool {
+	for _, held := range rs.plans {
+		if held.region != region {
+			continue
+		}
+		switch fields.Get("Action") {
+		case "DescribeStacks":
+			if fields.Get("StackName") == "" {
+				return true
+			}
+		case "ListStacks":
+			if held.failed {
+				return true
+			}
+		case "DescribeStackResources":
+			for _, id := range held.physical {
+				if id != "" && id == fields.Get("PhysicalResourceId") {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+func (rs *routedStacks) serve(ctx context.Context, w http.ResponseWriter, e *localEmulator, region string, body []byte) bool {
+	reject := func(message string) bool { cfnError(w, ssmFailure{"ValidationError", message}); return true }
+	fields, err := url.ParseQuery(string(body))
+	if err != nil || fields.Get("Version") != routeVersions["cloudformation"] || !routeAction.MatchString(fields.Get("Action")) {
+		return reject("Invalid CloudFormation query.")
+	}
+	for _, values := range fields {
+		if len(values) != 1 {
+			return reject("Ambiguous CloudFormation query.")
+		}
+	}
+	action, stack, change := fields.Get("Action"), fields.Get("StackName"), fields.Get("ChangeSetName")
+	rs.mu.Lock()
+	defer rs.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		cfnError(w, err)
+		return true
+	}
+	p, err := rs.lookup(region, stack, change)
+	if err != nil {
+		return reject("Stack and change set identities must match.")
+	}
+	if p == nil {
+		if rs.partialRead(region, fields) {
+			return reject("Specify the owning stack for composite reads.")
+		}
+		template := fields.Get("TemplateBody")
+		if template == "" || (action != "CreateChangeSet" && action != "CreateStack" && action != "UpdateStack") {
+			return false
+		}
+		rest, leaves, err := planRoutedStack(template)
+		if err != nil {
+			return reject("Unsupported or invalid resource provider plan.")
+		}
+		var edge []routedStackLeaf
+		var outputs map[string]any
+		if rs.edge {
+			rest, edge, outputs, err = planRoutedEdge(rest)
+			if err != nil || (len(edge) > 0 && region != "us-east-1") {
+				return reject("Unsupported edge policy resource plan.")
+			}
+		}
+		if len(leaves) == 0 && len(edge) == 0 {
+			return false
+		}
+		if action != "CreateChangeSet" || len(rs.plans) >= 128 || stack == "" || change == "" || fields.Get("ChangeSetType") != "CREATE" ||
+			fields.Has("TemplateURL") || fields.Has("RoleARN") || fields.Has("UsePreviousTemplate") ||
+			fields.Has("OnStackFailure") || fields.Get("IncludeNestedStacks") == "true" {
+			return reject("Resource extensions require a new inline CREATE change set in a disposable account.")
+		}
+		delegates, err := routedDelegates(rest)
+		if err != nil {
+			return reject("Invalid delegated resources.")
+		}
+		p = &routedPlan{region: region, name: stack, change: change, template: template, leaves: leaves, aclSpecs: edge, outputSpecs: outputs, delegates: delegates, physical: make(map[string]string)}
+		fields.Set("TemplateBody", rest)
+	} else {
+		// Only the backend-assigned ARNs can authorize subsequent lifecycle
+		// calls. A recycled display name must not redirect a mutation.
+		if p.failed && action != "DeleteStack" {
+			return reject("Resource extension failed. Delete the stack before trying again.")
+		}
+		if fields.Has("NextToken") || fields.Has("LogicalResourceId") || fields.Has("PhysicalResourceId") {
+			return reject("Filtered or paged composite reads are unsupported.")
+		}
+		switch action {
+		case "ExecuteChangeSet", "DeleteChangeSet", "DescribeChangeSet":
+			if change == "" || (action != "DescribeChangeSet" && p.created != "") || fields.Get("DisableRollback") == "true" {
+				return reject("This change set cannot be modified.")
+			}
+			fields.Set("ChangeSetName", p.changeID)
+		case "DescribeStacks", "DescribeStackResources", "ListStackResources", "DescribeStackEvents":
+			if stack == "" || change != "" {
+				return reject("Expected a named stack request.")
+			}
+		case "GetTemplate":
+			if fields.Get("TemplateStage") == "Processed" {
+				return reject("Processed template unavailable.")
+			}
+			cfnResponse(w, action, "<TemplateBody>"+xmlText(p.template)+"</TemplateBody>")
+			return true
+		case "DeleteStack":
+			if fields.Has("RoleARN") || fields.Has("DeletionMode") || len(fields) > 4 {
+				return reject("Use standard stack deletion.")
+			}
+			for k := range fields {
+				if k != "Action" && k != "Version" && k != "StackName" && k != "ClientRequestToken" {
+					return reject("Unsupported deletion option.")
+				}
+			}
+			// Fence native reads before any destructive call, including a
+			// backend-only delete whose acknowledgement might be lost.
+			p.failed = true
+			if err := p.cleanup(ctx, e); err != nil {
+				return reject("Unable to release owned resources.")
+			}
+		default:
+			cfnError(w, ssmFailure{"NotImplemented", "Operation not supported for stacks with resource extensions."})
+			return true
+		}
+		if stack != "" {
+			fields.Set("StackName", p.id)
+		}
+	}
+	w.Header().Set("X-Simulator-AWS-Backend", "tenka+aws-emulator")
+	data, status, err := e.stackQuery(ctx, region, fields)
+	var result *routedResult
+	if err == nil && status == http.StatusOK {
+		result, err = routedResponse(action, data)
+	}
+	if err != nil {
+		if action == "ExecuteChangeSet" {
+			p.failed = true
+		}
+		cfnError(w, err)
+		return true
+	}
+	if status == http.StatusOK {
+		switch action {
+		case "CreateChangeSet":
+			existing, conflict := rs.lookup(region, result.StackID, result.ID)
+			if !p.accept(result.StackID, result.ID) || existing != nil || conflict != nil {
+				return reject("Cannot establish stack ownership.")
+			}
+			rs.plans[p.id] = p
+		case "DeleteChangeSet", "DeleteStack":
+			delete(rs.plans, p.id)
+		case "ExecuteChangeSet":
+			if provisionErr := rs.provision(ctx, e, p); provisionErr != nil {
+				p.failed = true
+				// Roll back only this CREATE by its immutable backend ID.
+				rollback, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+				defer cancel()
+				// A failed verification and cleanup already attempted rollback.
+				// Leave the parent fenced until an explicit DeleteStack can resolve it.
+				if !errors.Is(provisionErr, errRoutedWAFLogPending) && p.cleanup(rollback, e) == nil {
+					if _, err := p.query(rollback, e, "DeleteStack"); err == nil {
+						delete(rs.plans, p.id)
+						return reject("Resource provisioning failed (" + provisionErr.Error() + "). Stack rollback requested.")
+					}
+				}
+				return reject("Resource provisioning failed. Stack cleanup remains pending.")
+			}
+		case "DescribeStacks", "DescribeChangeSet", "DescribeStackResources", "ListStackResources", "DescribeStackEvents":
+			data, err = p.include(action, data, result)
+			if err != nil {
+				cfnError(w, err)
+				return true
+			}
+		}
+	}
+	w.Header().Set("Content-Type", "text/xml")
+	w.WriteHeader(status)
+	_, _ = w.Write(data)
+	return true
+}
+
+func (p *routedPlan) accept(stack, change string) bool {
+	parts := strings.SplitN(stack, ":", 6)
+	if len(parts) != 6 || parts[3] != p.region || !stsAccount.MatchString(parts[4]) {
+		return false
+	}
+	base := "arn:aws:cloudformation:" + p.region + ":" + parts[4] + ":"
+	stackSuffix, okStack := strings.CutPrefix(stack, base+"stack/"+p.name+"/")
+	changeSuffix, okChange := strings.CutPrefix(change, base+"changeSet/"+p.change+"/")
+	if !okStack || !okChange || stackSuffix == "" || changeSuffix == "" || strings.ContainsAny(stackSuffix+changeSuffix, "/: \t\n") {
+		return false
+	}
+	p.id, p.changeID = stack, change
+	return true
+}
+
+func (p *routedPlan) verifyRead(action string, result *routedResult) error {
+	invalid := errors.New("unexpected delegated response owner")
+	switch action {
+	case "DescribeChangeSet":
+		if result.ChangeID == "" && result.StackID == "" ||
+			result.ChangeID != "" && result.ChangeID != p.changeID ||
+			result.StackID != "" && result.StackID != p.id ||
+			result.ChangeSetName != "" && result.ChangeSetName != p.change && result.ChangeSetName != p.changeID ||
+			result.StackName != "" && result.StackName != p.name && result.StackName != p.id {
+			return invalid
+		}
+		for _, change := range result.Changes {
+			if spec, ok := p.delegates[change.ID]; !ok || spec.kind != change.Kind || change.StackID != "" && change.StackID != p.id {
+				return invalid
+			}
+		}
+	case "DescribeStacks":
+		if len(result.Stacks) != 1 || result.Stacks[0].ID != p.id ||
+			(result.Stacks[0].Status == "CREATE_COMPLETE") != (p.created != "") {
+			return invalid
+		}
+		for _, key := range result.Stacks[0].OutputKeys {
+			if _, exists := p.outputs[key]; exists {
+				return invalid
+			}
+		}
+	case "DescribeStackResources", "ListStackResources":
+		items := result.Resources
+		if action == "ListStackResources" {
+			items = result.Summaries
+		}
+		if len(items) > 0 || p.created != "" {
+			_, _, err := p.bindings(items, action == "ListStackResources")
+			return err
+		}
+	case "DescribeStackEvents":
+		for _, event := range result.Events {
+			if event.StackID != p.id {
+				return invalid
+			}
+		}
+	}
+	return nil
+}
+
+// Keep the backend's Query response, including its request ID and fields
+// that this simulator does not interpret. Append to the selected XML array.
+func (p *routedPlan) include(action string, data []byte, result *routedResult) ([]byte, error) {
+	if err := p.verifyRead(action, result); err != nil {
+		return nil, err
+	}
+	if action == "DescribeStacks" {
+		return p.includeOutputs(data)
+	}
+	container := map[string]string{"DescribeChangeSet": "Changes", "DescribeStackResources": "StackResources", "ListStackResources": "StackResourceSummaries", "DescribeStackEvents": "StackEvents"}[action]
+	if action != "DescribeChangeSet" && p.created == "" {
+		return data, nil
+	}
+	var added strings.Builder
+	for _, leaf := range append(p.aclSpecs[:len(p.aclSpecs):len(p.aclSpecs)], p.leaves...) {
+		id := xmlText(leaf.LogicalID)
+		item := "<LogicalResourceId>" + id + "</LogicalResourceId><ResourceType>" + xmlText(leaf.Type) + "</ResourceType>"
+		if action == "DescribeChangeSet" {
+			added.WriteString("<member><Type>Resource</Type><ResourceChange><Action>Add</Action>" + item + "</ResourceChange></member>")
+			continue
+		}
+		item += "<PhysicalResourceId>" + xmlText(p.physical[leaf.LogicalID]) + "</PhysicalResourceId><ResourceStatus>CREATE_COMPLETE</ResourceStatus>"
+		if action == "ListStackResources" {
+			item += "<LastUpdatedTimestamp>" + p.created + "</LastUpdatedTimestamp>"
+		} else {
+			item += "<Timestamp>" + p.created + "</Timestamp><StackName>" + xmlText(p.name) + "</StackName><StackId>" + xmlText(p.id) + "</StackId>"
+			if action == "DescribeStackEvents" {
+				item += "<EventId>" + xmlText(p.changeID) + "-" + id + "</EventId>"
+			}
+		}
+		added.WriteString("<member>" + item + "</member>")
+	}
+	return appendRoutedCollection(data, container, added.String(), "</"+action+"Result>")
+}
+
+func appendRoutedCollection(data []byte, container, items, fallback string) ([]byte, error) {
+	closing := "</" + container + ">"
+	target := closing
+	if !bytes.Contains(data, []byte(closing)) {
+		target = fallback
+		for _, blank := range []string{"<" + container + "/>", "<" + container + " />"} {
+			if bytes.Contains(data, []byte(blank)) {
+				target = blank
+				break
+			}
+		}
+		items = "<" + container + ">" + items + closing
+	}
+	if bytes.Count(data, []byte(target)) != 1 {
+		return nil, errors.New("invalid stack collection")
+	}
+	if target == closing || target == fallback {
+		items += target
+	}
+	if len(data)+len(items)-len(target) > routeObjectLimit {
+		return nil, errors.New("stack response limit exceeded")
+	}
+	return bytes.Replace(data, []byte(target), []byte(items), 1), nil
+}

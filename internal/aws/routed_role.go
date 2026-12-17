@@ -1,0 +1,162 @@
+package aws
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/xml"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+// Only record the binding and expiry of grants issued by this process's
+// pinned STS backend. The router has no role signing key and cannot mint
+// operations on behalf of a role. The issuer authenticates the original
+// signature and evaluates its own IAM policy.
+type emulatorRoleGrants struct {
+	mu    sync.Mutex
+	until map[[32]byte]time.Time
+}
+
+func roleGrantID(key, token string) [32]byte {
+	return sha256.Sum256([]byte(key + "\x00" + token))
+}
+
+func (g *emulatorRoleGrants) remember(data []byte, now time.Time) bool {
+	var doc struct {
+		XMLName xml.Name `xml:"AssumeRoleResponse"`
+		Results []struct {
+			Credentials []struct {
+				AccessKeyId, SessionToken, Expiration []string
+			} `xml:"Credentials"`
+		} `xml:"AssumeRoleResult"`
+	}
+	if len(data) > 128<<10 || xml.Unmarshal(data, &doc) != nil || len(doc.Results) != 1 || len(doc.Results[0].Credentials) != 1 {
+		return false
+	}
+	c := doc.Results[0].Credentials[0]
+	if len(c.AccessKeyId) != 1 || len(c.SessionToken) != 1 || len(c.Expiration) != 1 {
+		return false
+	}
+	key, token := c.AccessKeyId[0], c.SessionToken[0]
+	exp, err := time.Parse(time.RFC3339Nano, c.Expiration[0])
+	if err != nil || !exp.After(now) || exp.After(now.Add(12*time.Hour+time.Minute)) ||
+		len(key) < 8 || len(key) > 128 || strings.HasPrefix(key, "TCSIM") ||
+		len(token) < 8 || len(token) > 16384 {
+		return false
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	for hash, end := range g.until {
+		if !now.Before(end) {
+			delete(g.until, hash)
+		}
+	}
+	id := roleGrantID(key, token)
+	if _, duplicate := g.until[id]; duplicate || len(g.until) >= 1024 {
+		return false
+	}
+	g.until[id] = exp
+	return true
+}
+
+func (g *emulatorRoleGrants) issued(key, token string, now time.Time) bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return now.Before(g.until[roleGrantID(key, token)])
+}
+
+// ForwardEmulatorRole has no access to the operator signer, native
+// handlers, or resource extensions. Retain the signed numeric loopback
+// host, while selecting the actual TLS peer exclusively from configuration.
+func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.Request) bool {
+	if routes == nil || routes.roles == nil || routes.emulator == nil || r.Header.Get("X-Amz-Security-Token") == "" || strings.Contains(r.Header.Get("Authorization"), "Credential=TCSIM") {
+		return false
+	}
+	deny := func() bool {
+		cfnError(w, ssmFailure{"AccessDenied", "Invalid local role request."})
+		return true
+	}
+	ip, port, err := net.SplitHostPort(r.Host)
+	portNum, portErr := strconv.ParseUint(port, 10, 16)
+	if err != nil || ip != "127.0.0.1" || portErr != nil || portNum == 0 || r.TLS == nil ||
+		len(r.Header.Values("X-Amz-Security-Token")) != 1 || len(r.Header.Values("X-Amz-Date")) != 1 || len(r.Header.Values("X-Amz-Target")) > 1 || len(r.Header.Values("Content-Type")) > 1 {
+		return deny()
+	}
+	sig, err := parseScopedSignature(r, routes, true)
+	if err != nil || !routes.external[sig.service] || !routes.roles.issued(sig.key, r.Header.Get("X-Amz-Security-Token"), time.Now()) {
+		return deny()
+	}
+	signed := ";" + sig.headers + ";"
+	for _, name := range []string{"x-amz-security-token", "host", "x-amz-date"} {
+		if !strings.Contains(signed, ";"+name+";") {
+			return deny()
+		}
+	}
+	check := r.Clone(r.Context())
+	check.Header.Del("X-Amz-Security-Token")
+	if _, ok := routedRequest(check, sig.service); !ok {
+		return deny()
+	}
+	limit := routedLimit(sig.service)
+	body, err := io.ReadAll(io.LimitReader(r.Body, limit+1))
+	if err != nil || int64(len(body)) > limit {
+		return deny()
+	}
+	if routes.stacks != nil && routes.stacks.reserved(sig.service, sig.region, body) {
+		return deny()
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
+	defer cancel()
+	ep := url.URL{Scheme: "https", Host: routes.emulator.host, Path: r.URL.Path, RawQuery: r.URL.RawQuery}
+	request, err := http.NewRequestWithContext(ctx, r.Method, ep.String(), bytes.NewReader(body))
+	if err != nil {
+		return deny()
+	}
+	request.Host = r.Host
+	for name, values := range r.Header {
+		lower := strings.ToLower(name)
+		if strings.HasPrefix(lower, "x-amz-") || lower == "authorization" || lower == "content-type" || lower == "content-md5" || lower == "content-encoding" || lower == "range" || lower == "if-match" || lower == "if-none-match" || lower == "amz-sdk-invocation-id" || lower == "amz-sdk-request" {
+			request.Header[name] = values
+		}
+	}
+	resp, err := routes.emulator.transport.RoundTrip(request)
+	if err != nil {
+		http.Error(w, "Local AWS Emulator unavailable", http.StatusBadGateway)
+		return true
+	}
+	w.Header().Set("X-Simulator-AWS-Backend", "aws-emulator")
+	return routes.relayResponse(w, r, resp, sig.service, body)
+}
+
+// Resource extensions are operator-only. Role calls cannot mutate the
+// delegated portion of a composite stack independently of its owner.
+func (rs *routedStacks) reserved(service, region string, body []byte) bool {
+	switch service {
+	case "cloudformation":
+		fields, err := url.ParseQuery(string(body))
+		if err != nil {
+			return true
+		}
+		for _, values := range fields {
+			if len(values) != 1 {
+				return true
+			}
+		}
+		rs.mu.Lock()
+		defer rs.mu.Unlock()
+		p, err := rs.lookup(region, fields.Get("StackName"), fields.Get("ChangeSetName"))
+		return err != nil || p != nil || rs.partialRead(region, fields)
+	case "wafv2":
+		if rs.edge {
+			return true
+		}
+	}
+	return false
+}
