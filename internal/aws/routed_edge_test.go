@@ -49,7 +49,10 @@ Outputs:
 `
 
 func TestRoutedEdgeLifecycle(t *testing.T) {
-	for _, name := range []string{"commit", "rollback", "cancel", "retry-delete", "missing-resources"} {
+	for _, name := range []string{
+		"commit", "rollback", "cancel", "retry-delete", "missing-resources",
+		"wrong-stack", "rolled-back", "masked-parameter", "missing-parameter", "bad-resources",
+	} {
 		t.Run(name, func(t *testing.T) {
 			const stack = "arn:aws:cloudformation:us-east-1:123456789012:stack/ArchiveStack/abc"
 			const change = "arn:aws:cloudformation:us-east-1:123456789012:changeSet/Provision/abc"
@@ -94,8 +97,23 @@ func TestRoutedEdgeLifecycle(t *testing.T) {
 				case "ExecuteChangeSet":
 					io.WriteString(w, "<ExecuteChangeSetResponse/>")
 				case "DescribeStacks":
-					io.WriteString(w, desc)
+					response := desc
+					switch name {
+					case "wrong-stack":
+						response = strings.Replace(desc, stack, stack+"-other", 1)
+					case "rolled-back":
+						response = strings.Replace(desc, "CREATE_COMPLETE", "ROLLBACK_COMPLETE", 1)
+					case "masked-parameter":
+						response = strings.Replace(desc, ">train<", ">****<", 1)
+					case "missing-parameter":
+						response = strings.Replace(desc, ">Network<", ">Other<", 1)
+					}
+					io.WriteString(w, response)
 				case "DescribeStackResources":
+					if name == "bad-resources" {
+						w.WriteHeader(http.StatusServiceUnavailable)
+						return
+					}
 					owner := stack
 					if name == "rollback" {
 						owner += "-different"
@@ -160,8 +178,10 @@ func TestRoutedEdgeLifecycle(t *testing.T) {
 			switch name {
 			case "cancel":
 				call("DeleteChangeSet", 200)
-			case "rollback", "missing-resources":
-				call("ExecuteChangeSet", 400)
+			case "rollback", "missing-resources", "wrong-stack", "rolled-back", "masked-parameter", "missing-parameter", "bad-resources":
+				if !strings.Contains(call("ExecuteChangeSet", 400), "Stack rollback requested") {
+					t.Fatal("expected rollback of the original stack")
+				}
 			default:
 				call("ExecuteChangeSet", 200)
 				call("ExecuteChangeSet", 400)
@@ -289,6 +309,8 @@ func TestRoutedStackReadOwnership(t *testing.T) {
 		valid        bool
 	}{
 		{"DescribeStacks", "<Stacks>" + stack + "</Stacks>", true},
+		{"DescribeStacks", "<Stacks>" + strings.Replace(stack, "</member>", "<Outputs><member><OutputKey>Policy</OutputKey></member></Outputs></member>", 1) + "</Stacks>", false},
+		{"DescribeChangeSet", "<ChangeSetId>change</ChangeSetId><Changes><member><ResourceChange><LogicalResourceId>Unknown</LogicalResourceId></ResourceChange></member></Changes>", false},
 		{"DescribeStacks", "<Stacks>" + foreign + stack + "</Stacks>", false},
 		{"DescribeStacks", "<Stacks>" + foreign + "</Stacks>", false},
 		{"DescribeChangeSet", "<ChangeSetId>change</ChangeSetId><Changes/>", true},
@@ -337,5 +359,64 @@ func TestRoutedStackBindingMembership(t *testing.T) {
 	p.physical = map[string]string{"Bucket": "another", "Archive": "archive"}
 	if _, _, err := p.bindings([]routedResource{row, archive}, true); err == nil {
 		t.Fatal("accepted reassigned physical resource")
+	}
+}
+
+func TestRoutedStackRefusesAmbiguousLifecycleRequests(t *testing.T) {
+	p := &routedPlan{region: "us-east-1", name: "Alpha", id: "one", change: "New", changeID: "first"}
+	s := &routedStacks{plans: map[string]*routedPlan{p.id: p}}
+	for _, tc := range []struct{ action, field, value string }{
+		{"DeleteStack", "Version", "unsupported"},
+		{"DeleteStack", "DeletionMode", "FORCE_DELETE_STACK"},
+		{"DeleteStack", "RetainResources.member.1", "Archive"},
+		{"DescribeStacks", "ChangeSetName", p.changeID},
+		{"GetTemplate", "TemplateStage", "Processed"},
+		{"DescribeChangeSet", "ChangeSetName", "unrelated"},
+	} {
+		fields := cfnFields(tc.action, p.name)
+		fields.Set(tc.field, tc.value)
+		w := httptest.NewRecorder()
+		if !s.serve(t.Context(), w, nil, p.region, []byte(fields.Encode())) || w.Code != 400 || p.failed || s.plans[p.id] != p {
+			t.Errorf("%s with %s must be rejected without retiring the plan", tc.action, tc.field)
+		}
+	}
+}
+
+func TestRoutedWebACLBindings(t *testing.T) {
+	p := &routedPlan{region: "us-east-1", id: "arn:aws:cloudformation:us-east-1:123456789012:stack/Filter/one"}
+	var err error
+	p.delegates, err = routedDelegates("Resources: {Edge: {Type: AWS::WAFv2::WebACL}}")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for scope, owner := range map[string]string{"CLOUDFRONT": "global", "REGIONAL": "regional", "OTHER": ""} {
+		row := routedResource{StackID: p.id, ID: "Edge", Kind: stackWebACL, Physical: "Filter|key|" + scope, Status: "CREATE_COMPLETE"}
+		refs, attrs, err := p.bindings([]routedResource{row}, false)
+		if owner == "" {
+			if err == nil {
+				t.Fatal("accepted unsupported WebACL scope")
+			}
+			continue
+		}
+		want := "arn:aws:wafv2:us-east-1:123456789012:" + owner + "/webacl/Filter/key"
+		if err != nil || refs["Edge"] != row.Physical || attrs["Edge.Arn"] != want {
+			t.Errorf("wrong reference or ARN for %s", scope)
+		}
+	}
+}
+
+func TestRoutedEdgeRefusesUnsupportedReads(t *testing.T) {
+	s := &routedStacks{edge: true}
+	for _, tc := range []struct{ region, operation, body string }{
+		{"us-east-1", "ListWebACLs", "null"},
+		{"us-west-2", "ListWebACLs", `{"Scope":"CLOUDFRONT"}`},
+		{"us-east-1", "ListWebACLs", `{"Scope":"CLOUDFRONT","Limit":1}`},
+		{"us-east-1", "GetWebACL", `{"Scope":"CLOUDFRONT","Name":"Example"}`},
+		{"us-east-1", "GetLoggingConfiguration", `{"Scope":"CLOUDFRONT"}`},
+	} {
+		w := httptest.NewRecorder()
+		if !s.serveEdge(w, tc.region, tc.operation, []byte(tc.body)) || w.Code != 400 {
+			t.Errorf("%s in %s was not refused by the edge owner", tc.operation, tc.region)
+		}
 	}
 }

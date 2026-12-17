@@ -66,7 +66,7 @@
     },
     {
       "path": "cmd/simulator/entra_graph_register_test.go",
-      "sha256": "0e699a9df3b74910450dc5946362f1c9a651fad52c732b89666887086acb90e4",
+      "sha256": "0ac05b6e55c45985b3fe8145b8652f8b41d856ae8b44291296e505becf39c0f6",
       "disposition": "test-support",
       "reason": "Exercises supported operations and rejected requests in isolated test fixtures.",
       "models": []
@@ -416,7 +416,7 @@
     },
     {
       "path": "internal/aws/routed_edge_test.go",
-      "sha256": "6517f8a918516b19f48674ce594b24ea70d12ecc6acfdfab8b15ff4bb72a0a95",
+      "sha256": "e554e1601c916b527dc4060d588e75bf99f762916a7bed7098734f68db93b16b",
       "disposition": "test-support",
       "reason": "Exercises supported operations and rejected requests in isolated test fixtures.",
       "models": []
@@ -789,7 +789,7 @@
     },
     {
       "path": "internal/azure/entragraph/graph_test.go",
-      "sha256": "867df99179f5b46464a1684e4d76fe687be695d4c932047b677067b2a65a6161",
+      "sha256": "b0dc413c51277e5cebb820705cb9229f5790f9067c779df986487c2a4f7c2500",
       "disposition": "test-support",
       "reason": "Exercises supported operations and rejected requests in isolated test fixtures.",
       "models": []

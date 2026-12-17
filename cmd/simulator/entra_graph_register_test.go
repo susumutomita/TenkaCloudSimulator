@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/tls"
 	"encoding/json"
+	"errors"
 	"io"
 	"log"
 	"net/http"
@@ -291,5 +292,62 @@ func TestEntraGraphRegisterHelp(t *testing.T) {
 	var output bytes.Buffer
 	if runEntraGraphRegister(context.Background(), []string{"--help"}, &output) == nil || !strings.Contains(output.String(), "entra-graph register-application ") {
 		t.Fatal("registration help missing")
+	}
+}
+
+func TestEntraGraphDirectoryInputs(t *testing.T) {
+	var help bytes.Buffer
+	if err := run(t.Context(), []string{"entra-graph", "--help"}, &help); err != nil ||
+		!strings.Contains(help.String(), "entra-graph serve") || !strings.Contains(help.String(), "register-application") {
+		t.Fatal("missing directory CLI commands")
+	}
+	dir, out, args := registerTestFiles(t, nil)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err := runEntraGraphRegister(ctx, args, io.Discard); !errors.Is(err, context.Canceled) {
+		t.Fatal("registration did not honor cancellation")
+	}
+	for _, path := range []string{"relative", filepath.Join(dir, "absent", "directory")} {
+		if run(ctx, []string{"entra-graph", "serve", "--directory", path}, io.Discard) == nil {
+			t.Fatal("accepted invalid directory")
+		}
+	}
+	for _, tc := range []struct{ file, value string }{
+		{"graph-id", registerTestGraph},
+		{"tenant-id", "invalid\n"},
+		{"ca.pem", "not a certificate\n"},
+		{"ca.pem", "-----BEGIN CERTIFICATE-----\nAQID\n-----END CERTIFICATE-----\n"},
+	} {
+		path := filepath.Join(dir, tc.file)
+		saved, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(tc.value), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if registerTestRun(t, args) == nil {
+			t.Errorf("accepted malformed %s", tc.file)
+		}
+		if err := os.WriteFile(path, saved, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := os.Lstat(out); !os.IsNotExist(err) {
+		t.Fatal("invalid input produced a registration")
+	}
+}
+
+func TestEntraGraphRegisterReportsCleanupFailure(t *testing.T) {
+	plan := registerTestPlan()[:1]
+	plan[0].reply = map[string]string{"id": registerTestApp, "appId": registerTestClient, "displayName": "Unexpected"}
+	plan = append(plan, registerTestCall{"DELETE", registerTestPath, registerTestAdmin, nil, 500, "private-response-marker"})
+	_, out, args := registerTestFiles(t, plan)
+	err := registerTestRun(t, args)
+	if err == nil || !strings.Contains(err.Error(), "invalid synthetic Entra application") || !strings.Contains(err.Error(), "cleanup failed") {
+		t.Fatal("expected registration and cleanup failures")
+	}
+	if _, err := os.Lstat(out); !os.IsNotExist(err) {
+		t.Fatal("incomplete application published")
 	}
 }
