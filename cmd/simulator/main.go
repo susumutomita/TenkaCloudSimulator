@@ -19,7 +19,6 @@ import (
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
-	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/localapi"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/server"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/workload/guestprocess"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/workload/probeclock"
@@ -37,9 +36,6 @@ func main() {
 	}
 }
 func run(ctx context.Context, args []string, output io.Writer) (result error) {
-	if len(args) != 0 && args[0] == "local-api" {
-		return runLocalAPI(ctx, args[1:], os.Stdin, output)
-	}
 	if len(args) != 0 && args[0] == localSSOCommand {
 		return runLocalSSO(ctx, args[1:], output)
 	}
@@ -400,35 +396,4 @@ func operatorToken(path string) (string, error) {
 		return "", fmt.Errorf("invalid operator token file length")
 	}
 	return token, nil
-}
-
-// The API adapter shares only the explicitly selected ephemeral SDK identity.
-// It has no access to application code, sessions or ambient SDK profiles.
-func runLocalAPI(ctx context.Context, args []string, input io.ReadCloser, output io.Writer) error {
-	if len(args) == 1 && (args[0] == "--help" || args[0] == "-h") {
-		_, err := fmt.Fprintln(output, "Usage: tenkacloud-simulator local-api [--token-file PRIVATE_SDK_TOKEN] (JSON lines over stdin/stdout; Lambda payloads 1.0 and 2.0)")
-		return err
-	}
-	var token string
-	if len(args) != 0 {
-		if len(args) != 2 || args[0] != "--token-file" {
-			return errors.New("invalid local API arguments")
-		}
-		var err error
-		token, err = readPrivateManagementToken(args[1])
-		if err != nil || token == "" {
-			return errors.New("expected a private local SDK identity")
-		}
-	}
-	// A blocking read on inherited stdin can outlive Close on Darwin. The
-	// adapter owns no persistent state and its private process exits on cancel.
-	result := make(chan error, 1)
-	go func() { result <- localapi.Run(input, output, token) }()
-	select {
-	case <-ctx.Done():
-		go input.Close()
-		return nil
-	case err := <-result:
-		return err
-	}
 }

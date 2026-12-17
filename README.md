@@ -86,13 +86,6 @@ attaches a registered provider in the same pool.
 Retrying an exact signed SAML provider save returns its existing settings
 without changing trust. Certificate rotation is not supported by this API.
 
-### Project API Gateway requests into local Lambda events
-
-[The local API adapter](docs/local-api.md) reads a fixed API contract and
-request data on private pipes. A trusted runtime owns the handlers. The
-simulator owns route selection, token or signed request verification and
-Lambda event formats. No host language runtime is required by the binary.
-
 ### Optional: set up local SAML for your own test app
 
 Use [`local-saml-setup`](docs/local-saml-setup.md) with your own local HTTPS
@@ -129,7 +122,8 @@ supplies the local port and TLS configuration. Clients keep one
 `AWS_ENDPOINT_URL`. The default startup requires no second process.
 
 For an isolated [HTTPS SDK profile](docs/aws-service-routing.md#temporary-https-sdk-profile),
-add `--aws-sdk-dir` with a new directory path. A separate `--ssm-key-file`
+add `--aws-sdk-dir` with a new directory path. The generated profile uses
+path-style S3 URLs and signs request bodies. A separate `--ssm-key-file`
 enables [Standard SecureString](docs/ssm-parameters.md#securestring) in the
 native Parameter Store. Keep that private key with the matching state across
 restarts. Use only test data.
@@ -281,7 +275,7 @@ console, CloudFormation adapter or Challenge integration.
 - **AWS License Manager.** The console and SDK can associate license configurations with named EC2 instances and AMIs, read consumption and usage, and have an enforced license count refuse one more instance association. Associations are synthetic: nothing is discovered or launched, and they are not connected to EC2 instance launches. [License associations](docs/aws-license-manager.md)
 - **Amazon CloudSearch.** The SDK defines text index fields, deploys them with IndexDocuments, uploads JSON document batches and runs simple one-word searches through local endpoints; the console manages the index fields. Each team keeps its own domains and documents. [CloudSearch operations](docs/aws-cloudsearch.md)
 - **AWS Entity Resolution.** Schema mappings, rule-based matching workflows and deterministic local record matching through `GenerateMatchId`; no Glue table is read and no matching job runs. [Entity Resolution](docs/aws-entityresolution.md)
-- **AWS Data Exchange.** The console and SDK import local S3 objects into owned data set revisions as assets, list and rename them, and export them to another local bucket; jobs complete when started. Each team keeps its own data. [Asset jobs](docs/aws-data-exchange.md)
+- **AWS Data Exchange.** The console and SDK import local S3 objects into owned data set revisions as assets, list and rename them, and export them to another local bucket; jobs complete when started. The embedded API reference reads and changes the same state. Each team keeps its own data. [Asset jobs](docs/aws-data-exchange.md)
 - **AWS Savings Plans (part of the service).** Record plans from synthetic offerings that you supply in a file with `--savingsplans-offerings-file` (they are not AWS prices; without the file there are none), queue, delete and return them, and tag them. No payment or utilization report exists. [Savings Plans](docs/aws-savings-plans.md)
 - **AWS Launch Wizard (part of the service).** Validate deployment specifications against local workload definitions that you supply in a file with `--launchwizard-workloads-file` (they are not AWS content; without the file there are none), dry-run, record, list, tag and delete deployments with their events. Nothing is provisioned, so every recorded deployment is `FAILED`. [Launch Wizard](docs/aws-launch-wizard.md)
 - **AWS Control Tower and AWS Control Catalog (part of the service).** Enable, update, list and disable controls on organizational units of the local AWS Organizations store, with operation history and tags, using synthetic controls that you supply in a file with `--controlcatalog-controls-file` (they are not AWS control definitions; without the file there are none). Enabling stores a record only: nothing is deployed or enforced, and landing zones and baselines are not served. [Control Tower](docs/aws-control-tower.md)

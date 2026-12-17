@@ -34,7 +34,7 @@ Amazon CloudSearch は、ドメインのテキスト索引フィールド（最�
 
 AWS Entity Resolution は、スキーママッピングとルールベースのマッチングワークフローをチームごとの SQLite に保存する。`GenerateMatchId` は送信された 1 件のレコードを、同じワークフローが保持済みのレコードとマッチングキーの完全一致で照合し、グループ化と併合の結果とレコードをワークフローと共に保存する。Glue テーブルと S3 は存在しないため、マッチングジョブ、`GetMatchId`、ID マッピング、ML・プロバイダーのワークフローは 501 または検証エラーで拒否する。[仕様と制限](../aws-entityresolution.md)
 
-AWS Data Exchange は、所有する S3_SNAPSHOT データセットのリビジョンにアセットを保持し、IMPORT_ASSETS_FROM_S3 と EXPORT_ASSETS_TO_S3 のジョブで同一チーム・同一リージョンのローカル S3 とバイトをコピーする。ジョブは StartJob の一つのトランザクションで完了または ERROR になり、失敗時は S3 にもアセットにも何も残さない。確定済みリビジョンは de-finalize（Finalized=false）するまで読み取り専用で、ジョブは公式どおり作成から 90 日で参照できなくなる。AWS の上限（1 ジョブ 100 アセット等）とは別に、1 ジョブ 1〜4 アセット、1 アセット 1 MiB、1 リビジョン 32 アセット・64 ジョブ、リージョンごとにアセットとジョブ記録の合計 32 MiB をシミュレーター固有の上限とする。署名 URL、暗号化指定、他のジョブ種別、商品・購読・データ付与は未対応で HTTP 501 または ValidationException を返す。[仕様と上限](../aws-data-exchange.md)
+AWS Data Exchange は、所有する S3_SNAPSHOT データセットのリビジョンにアセットを保持し、IMPORT_ASSETS_FROM_S3 と EXPORT_ASSETS_TO_S3 のジョブで同一チーム・同一リージョンのローカル S3 とバイトをコピーする。ジョブは StartJob で完了する。転送元・転送先の不備や S3 オブジェクトへの権限拒否ではアセットや S3 に書かず ERROR を記録する。Data Exchange 操作自体の権限拒否は HTTP 403 で、ジョブを変更しない。転送中、コミット前にサーバーが要求の中断を検知したときは書き込みをロールバックし、ジョブは WAITING のままになる。確定済みリビジョンは de-finalize（Finalized=false）するまで読み取り専用で、ジョブは公式どおり作成から 90 日で参照できなくなる。AWS の上限（1 ジョブ 100 アセット等）とは別に、1 ジョブ 1〜4 アセット、1 アセット 1 MiB、1 リビジョン 32 アセット・64 ジョブ、リージョンごとにアセットとジョブ記録の合計 32 MiB をシミュレーター固有の上限とする。署名 URL、暗号化指定、他のジョブ種別、商品・購読・データ付与は未対応で HTTP 501 または ValidationException を返す。署名のない要求は X-Simulator-Service がないとローカル S3 に振り分けられ、`v1` はバケット名として不正なため InvalidBucketName になる。そのため組込 API リファレンスは X-Simulator-Service を必須・既定値 dataexchange として送り、Scalar の Send で SDK と同じ状態を読み書きする。[仕様と上限](../aws-data-exchange.md)
 
 AWS Savings Plans は、プランと状態・タグ・clientToken を、チームごとの SQLite に保存する。AWS の価格データである提供内容（オファリング）と料金は公式 API で作成できないため、本体は何も持たず、オペレーターが `--savingsplans-offerings-file` で渡す合成データの JSON だけを起動時に厳密に検証して読み込む（不正なファイルは起動を止め、一部だけ読むことはない）。購入は記録のみで支払い・請求・割引・利用率は扱わず、状態は常にエンジンの時計で読み取り時に評価する。公式モデルの 10 操作を提供し、グローバルサービスとして us-east-1 の署名のみ受け付ける。[仕様](../aws-savings-plans.md)
 
@@ -389,11 +389,7 @@ CFNの[native IAM role/profile構成](../cloudformation-iam-profiles.md)はactiv
 
 [サービス別ルーティング](../aws-service-routing.md)は認証付きの単独起動で明示的に有効にする。AWS プロバイダーがローカルの SigV4 署名とプロトコルを検証し、署名対象サービスごとに起動時の設定を適用する。未指定時の動作は従来どおり。ローカル運営者の要求だけを別プロセスの AWS Emulator に委譲できる。転送先は専用ディレクトリのポート番号から決まる `127.0.0.1` の HTTPS に固定し、そこで生成された CA とテスト用認証情報を使う。転送エラー時は処理を終了する。データの複製やフォールバック、別プロセス内部の呼び出しの転送は行わない。
 
-### ローカル API Gateway と実行環境の境界
-
-[local-api](../local-api.md) は、呼び出し元が起動時に指定したルート表・信頼する公開鍵・権限要件を固定する。AWS プロバイダーがメソッド、パス、認証、Lambda イベントの形式を扱う。実行環境が HTTPS、接続先、関数の起動を管理する。プロセス間通信は専用の標準入出力に限定し、要求から実行ファイルや接続先を指定できない。個別のアプリ名、業務上の操作、権限名をプロバイダーに定義しない。
-
-`local-saml-setup` では Cognito を常に起動したプロセスが所有する。明示した AWS JSON サービスだけを既存の署名検証とルーティング機構に渡す。Parameter Store の所有先を二重に宣言した設定は起動時に拒否する。
+`--aws-sdk-dir` が生成する一時プロファイルは S3 のパス形式とペイロード署名を有効にする。任意のチェックサムによるストリーミングを避けるため `request_checksum_calculation = when_required` を指定する。利用者が指定したチェックサムと必須のチェックサムは維持する。
 
 ### Detached native EC2 security group rule configuration
 

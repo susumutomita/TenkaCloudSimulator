@@ -74,7 +74,7 @@ func TestLocalSAMLSetupSeparatePrivateFilesAndCleanup(t *testing.T) {
 	token := filepath.Join(dir, "operator")
 	fixture := filepath.Join(dir, "fixture")
 	const secret = "test-fixture-only-abcdefghijklmnopqrstuvwxyz"
-	if _, err := readPrivateManagementToken(token); err == nil {
+	if _, err := readLocalSAMLSetupToken(token); err == nil {
 		t.Fatal("would initialize a missing management token")
 	}
 	if _, err := os.Stat(token); !errors.Is(err, os.ErrNotExist) {
@@ -83,13 +83,13 @@ func TestLocalSAMLSetupSeparatePrivateFilesAndCleanup(t *testing.T) {
 	if err := os.WriteFile(token, []byte(secret+"\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if actual, err := readPrivateManagementToken(token); err != nil || actual != secret {
+	if actual, err := readLocalSAMLSetupToken(token); err != nil || actual != secret {
 		t.Fatal("did not read existing private management credential", err)
 	}
 	if err := os.Chmod(token, 0644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := readPrivateManagementToken(token); err == nil {
+	if _, err := readLocalSAMLSetupToken(token); err == nil {
 		t.Fatal("would use nonprivate token")
 	}
 	if err := os.Chmod(token, 0600); err != nil {
@@ -99,7 +99,7 @@ func TestLocalSAMLSetupSeparatePrivateFilesAndCleanup(t *testing.T) {
 	if err := os.Symlink(token, link); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := readPrivateManagementToken(link); err == nil {
+	if _, err := readLocalSAMLSetupToken(link); err == nil {
 		t.Fatal("would use linked token")
 	}
 	root, cleanup, err := localSAMLSetupWorkspace(fixture)
@@ -132,7 +132,7 @@ func TestLocalSAMLSetupSeparatePrivateFilesAndCleanup(t *testing.T) {
 	if _, err := os.Stat(fixture); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("did not retire owned fixture directory")
 	}
-	if actual, err := readPrivateManagementToken(token); err != nil || actual != secret {
+	if actual, err := readLocalSAMLSetupToken(token); err != nil || actual != secret {
 		t.Fatal("fixture cleanup modified the caller's management token", err)
 	}
 }
@@ -517,29 +517,6 @@ func TestLocalSAMLSetupClientScopesDoNotRegisterProviders(t *testing.T) {
 	} {
 		if _, err := parseLocalSAMLSetup(append(args, "--client-scopes", scopes), io.Discard); err == nil {
 			t.Fatal("unsupported client scope configuration accepted")
-		}
-	}
-}
-
-func TestLocalSAMLSetupServiceOwnership(t *testing.T) {
-	root := localSAMLSetupTestRoot(t)
-	args := localSAMLSetupTestArgs(root, "https://127.0.0.1:18333/login")
-	parse := func(flags ...string) error {
-		_, err := parseLocalSAMLSetup(append(args, flags...), io.Discard)
-		return err
-	}
-	if parse("--parameter-store", "--aws-upstream-sdk-dir", root, "--aws-service=dynamodb") != nil {
-		t.Fatal("explicit non-overlapping JSON delegation")
-	}
-	for _, flags := range [][]string{
-		{"--parameter-store", "--aws-upstream-sdk-dir", root, "--aws-service=ssm"},
-		{"--aws-upstream-sdk-dir", root, "--aws-service=cognito-idp"},
-		{"--aws-upstream-sdk-dir", root, "--aws-service=*"},
-		{"--aws-upstream-sdk-dir", root, "--aws-service=ssm", "--aws-service=ssm"},
-		{"--aws-service=ssm"},
-	} {
-		if parse(flags...) == nil {
-			t.Fatal("invalid service delegation", flags)
 		}
 	}
 }

@@ -241,19 +241,3 @@ This disposable synthetic IdP intentionally returns the signed logout
 response using HTTP POST, as Cognito requires. Microsoft's real Entra
 SAML sign-out documentation describes Redirect-only behavior; this
 mode is not a claim that real Entra can use Cognito's POST callback.
-
-### Optional SDK service delegation
-
-An operator can share services across disposable management endpoints.
-Start a local simulator with `--aws-sdk-dir`, then pass its directory to
-`local-saml-setup --aws-upstream-sdk-dir DIR` and repeat `--aws-service NAME`
-for each AWS JSON service to share. For example, `--aws-service ssm`
-routes signed Parameter Store requests through the SDK listener. That
-listener chooses the backend. It can own the service or select AWS Emulator.
-No cloud credentials or arbitrary URLs are accepted. The SDK listener must
-outlive the management endpoint. Keep this private profile within a single
-trusted workspace. The two listeners retain distinct signing credentials.
-
-Cognito stays native. Wildcards and duplicate owners are refused. Choose
-just one of native `--parameter-store` and delegated `--aws-service ssm`.
-No delegation is enabled by default.

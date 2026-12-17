@@ -18,7 +18,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/susumutomita/TenkaCloudSimulator/internal/aws"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/cognitoidp"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/azure/entraidp"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/server"
@@ -45,8 +44,6 @@ type localSAMLSetupOptions struct {
 	scopes          []string
 	preToken        bool
 	parameterStore  bool
-	upstreamDir     string
-	services        []string
 }
 
 func parseLocalSAMLSetup(args []string, output io.Writer) (localSAMLSetupOptions, error) {
@@ -68,14 +65,6 @@ func parseLocalSAMLSetup(args []string, output io.Writer) (localSAMLSetupOptions
 		cfg.scopes = scopes
 		return nil
 	})
-	flags.StringVar(&cfg.upstreamDir, "aws-upstream-sdk-dir", "", "private local SDK router profile directory")
-	flags.Func("aws-service", "explicit AWS JSON service delegation", func(service string) error {
-		if !aws.IsJSONService(service) || service == "cognito-idp" || slices.Contains(cfg.services, service) {
-			return errors.New("invalid delegated service")
-		}
-		cfg.services = append(cfg.services, service)
-		return nil
-	})
 	flags.BoolVar(&cfg.parameterStore, "parameter-store", false, "enable signed GetParameter and PutParameter in this disposable management endpoint")
 	flags.BoolVar(&cfg.preToken, "pre-token-generation", false, "invoke a V1 ID token trigger over inherited private socket 3")
 	flags.StringVar(&cfg.logoutURL, "logout-url", "", "optional exact local HTTPS sign-out return on the same app")
@@ -83,7 +72,6 @@ func parseLocalSAMLSetup(args []string, output io.Writer) (localSAMLSetupOptions
 		if errors.Is(err, flag.ErrHelp) {
 			fmt.Fprintln(output, "Usage: tenkacloud-simulator local-saml-setup --token-file ABSOLUTE_FILE --fixture-dir NEW_ABSOLUTE_DIRECTORY --callback-url https://127.0.0.1:PORT/PATH [--logout-url https://127.0.0.1:PORT/PATH [--interactive [--parallel-sign-ins]]]")
 			fmt.Fprintln(output, "--client-scopes sets the dormant client's allowed scopes (default: openid email, both required). Register and attach the provider through the signed management API.")
-			fmt.Fprintln(output, "--aws-service NAME (repeatable) with --aws-upstream-sdk-dir delegates signed AWS JSON calls to a local SDK router. Cognito remains native.")
 			fmt.Fprintln(output, "--parameter-store also exposes signed GetParameter and PutParameter for this run.")
 			fmt.Fprintln(output, "--provider-name selects the Entra registration name. --pre-token-generation requires a private socket on descriptor 3.")
 			fmt.Fprintln(output, "Interactive forms link to read-only Entra SAML settings. --parallel-sign-ins allows a fresh sign-in before the last session expires.")
@@ -92,9 +80,6 @@ func parseLocalSAMLSetup(args []string, output io.Writer) (localSAMLSetupOptions
 			return cfg, err
 		}
 		return cfg, errors.New("invalid local SAML setup arguments")
-	}
-	if (len(cfg.services) > 0) != (cfg.upstreamDir != "") || cfg.parameterStore && slices.Contains(cfg.services, "ssm") {
-		return cfg, errors.New("inconsistent service delegation")
 	}
 	for _, path := range []string{cfg.tokenFile, cfg.fixtureDir} {
 		if !filepath.IsAbs(path) || filepath.Clean(path) != path || filepath.Dir(path) == path {
@@ -159,7 +144,7 @@ func openLocalSAMLSetupPrivateDir(path string) (*os.Root, error) {
 	return root, nil
 }
 
-func readPrivateManagementToken(path string) (string, error) {
+func readLocalSAMLSetupToken(path string) (string, error) {
 	const refusal = "local SAML setup requires an existing private management token file"
 	parent, err := openLocalSAMLSetupPrivateDir(filepath.Dir(path))
 	if err != nil {
@@ -258,10 +243,10 @@ func localSAMLSetupHost(l net.Listener) (string, error) {
 // bearer-token login. NewAccess and the provider, not this presentation
 // guard, verify the actual signature and authorize the selected action.
 func localSAMLSetupManagement(host string, next http.Handler) http.Handler {
-	return localSAMLManagementServices(host, next, false, nil)
+	return localSAMLManagementServices(host, next, false)
 }
 
-func localSAMLManagementServices(host string, next http.Handler, parameters bool, routes *aws.ServiceRoutes) http.Handler {
+func localSAMLManagementServices(host string, next http.Handler, parameters bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		peer, err := netip.ParseAddrPort(r.RemoteAddr)
@@ -285,7 +270,7 @@ func localSAMLManagementServices(host string, next http.Handler, parameters bool
 			http.Error(w, "Direct signed management required", http.StatusForbidden)
 			return
 		}
-		if routes.DelegatesTarget(target[0]) || parameters && (target[0] == "AmazonSSM.GetParameter" || target[0] == "AmazonSSM.PutParameter") {
+		if parameters && (target[0] == "AmazonSSM.GetParameter" || target[0] == "AmazonSSM.PutParameter") {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -397,19 +382,14 @@ func runLocalSAMLSetupWithListener(parent context.Context, args []string, output
 		}
 		defer socket.Close()
 	}
-	token, err := readPrivateManagementToken(cfg.tokenFile)
+	token, err := readLocalSAMLSetupToken(cfg.tokenFile)
 	if err != nil {
 		return err
 	}
 	var management http.Handler
-	routes, err := aws.NewSDKServiceRoutes(cfg.services, cfg.upstreamDir)
-	if err != nil {
-		return err
-	}
-	defer routes.Close()
-	access, err := server.NewAccessWithRoutes(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	access, err := server.NewAccess(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		management.ServeHTTP(w, r)
-	}), token, false, routes)
+	}), token, false)
 	if err != nil {
 		return errors.New("invalid local SAML setup management token")
 	}
@@ -479,7 +459,7 @@ func runLocalSAMLSetupWithListener(parent context.Context, args []string, output
 		return err
 	}
 	management = pair.AWS // assigned once before starting the serving goroutine
-	aws.serve(localSAMLManagementServices(aws.Addr().String(), access, cfg.parameterStore, routes), leaves[0])
+	aws.serve(localSAMLManagementServices(aws.Addr().String(), access, cfg.parameterStore), leaves[0])
 	call := func(ctx context.Context, op string, input, output any) error {
 		return localSSOAWS(ctx, httpClient, aws.origin(), token, op, input, output)
 	}

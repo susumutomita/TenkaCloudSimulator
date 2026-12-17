@@ -1,11 +1,7 @@
 package aws
 
 import (
-	"encoding/pem"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
-	"strings"
 	"testing"
 )
 
@@ -45,51 +41,5 @@ func TestServiceRoutesS3CanonicalQuery(t *testing.T) {
 		if q, ok := routedRequest(r, "s3"); ok != tc.valid || q != tc.want {
 			t.Errorf("%q: %q %t", tc.url, q, ok)
 		}
-	}
-}
-
-func TestSDKServiceRoutesUseOnlyExplicitSharedServices(t *testing.T) {
-	server := httptest.NewTLSServer(nil)
-	defer server.Close()
-	dir := filepath.Join(t.TempDir(), "profile")
-	if err := os.Mkdir(dir, 0700); err != nil {
-		t.Fatal(err)
-	}
-	write := func(name, value string) {
-		t.Helper()
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(value), 0600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	write("ca.pem", string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw})))
-	const generated = "[default]\naws_access_key_id = TCSIMOPERATOR\naws_secret_access_key = synthetic-test-only\n"
-	write("emulator_credentials", generated)
-	services := []string{"dynamodb", "logs"}
-	for _, endpoint := range []string{"http://127.0.0.1:8000", "https://localhost:4566", "https://127.0.0.1:0", "https://127.0.0.1:65600", server.URL + "/"} {
-		write("endpoint", endpoint+"\n")
-		if _, err := NewSDKServiceRoutes(services, dir); err == nil {
-			t.Fatal("noncanonical SDK endpoint accepted")
-		}
-	}
-	write("endpoint", server.URL+"\n")
-	for _, values := range [][]string{nil, {"*"}, {"unknown"}, {"logs", "logs"}} {
-		if _, err := NewSDKServiceRoutes(values, dir); err == nil {
-			t.Fatalf("unexpected service selection: %v", values)
-		}
-	}
-	r, err := NewSDKServiceRoutes(services, dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer r.Close()
-	if !r.DelegatesTarget("DynamoDB_20120810.GetItem") || r.DelegatesTarget("AmazonSSM.GetParameter") || r.DelegatesTarget("AWSCognitoIdentityProviderService.ListUserPools") {
-		t.Fatal("service selection not preserved")
-	}
-	if _, _, err := localProfileKeys(generated, false); err == nil {
-		t.Fatal("SDK credentials accepted for direct AWS Emulator transport")
-	}
-	write("emulator_credentials", strings.ReplaceAll(generated, "TCSIMOPERATOR", "TEST-EMULATOR"))
-	if _, err := NewSDKServiceRoutes(services, dir); err == nil {
-		t.Fatal("wrong profile type accepted")
 	}
 }

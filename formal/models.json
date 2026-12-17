@@ -54204,6 +54204,8 @@
         "tools/console/bundle-digests.json",
         "tools/console/bundle-inputs.json",
         "test/e2e/dataexchange_assets.py",
+        "test/e2e/dataexchange_scalar.py",
+        "test/console/dataexchange_assets_browser.cjs",
         "test/e2e/catalog_fixtures/dataexchange.json"
       ],
       "mutants": [
@@ -59898,102 +59900,6 @@
               "count": 1
             }
           ]
-        }
-      ]
-    },
-    {
-      "id": "LocalGatewayAdmission",
-      "model": "formal/LocalGatewayAdmission.tla",
-      "config": "formal/LocalGatewayAdmission.cfg",
-      "bounds": "One fixed route, four authorization modes, three frame classes, four proof types, Boolean binding and scope checks, one projection.",
-      "properties": [
-        "TypeOK",
-        "SealedConfiguration",
-        "DeclaredRequest",
-        "BoundProof",
-        "RequiredGrant",
-        "ProjectOnlyClaims",
-        "ValidRequestDelivered"
-      ],
-      "limits": "Models admission decisions and claim projection. Assumes correct signature, issuer, client, expiry, scope parsing, host binding and route matching. Does not model cryptography, process termination, stream framing or application handlers.",
-      "source_scope": [
-        "cmd/simulator/main.go",
-        "cmd/simulator/main_test.go",
-        "internal/aws/apigateway_routing.go",
-        "internal/aws/apirouting/gateway.go",
-        "internal/aws/execute_api.go",
-        "internal/aws/execute_api_test.go",
-        "internal/aws/localapi/authorizer.go",
-        "internal/aws/localapi/stream.go",
-        "internal/aws/localapi/stream_test.go",
-        "internal/aws/sts_signature.go"
-      ],
-      "mutants": [
-        {
-          "id": "ReplaceConfiguration",
-          "edits": [
-            {
-              "old": "owned' = owned",
-              "new": "owned' = (frame # \"configuration\")",
-              "count": 1
-            }
-          ],
-          "expect_invariant": "SealedConfiguration"
-        },
-        {
-          "id": "AcceptUnmatched",
-          "edits": [
-            {
-              "old": "matches == frame = \"request\"",
-              "new": "matches == TRUE",
-              "count": 1
-            }
-          ],
-          "expect_invariant": "DeclaredRequest"
-        },
-        {
-          "id": "IgnoreBinding",
-          "edits": [
-            {
-              "old": "valid == mode = \"public\" \\/ (bound /\\ proof = mode)",
-              "new": "valid == mode = \"public\" \\/ (proof = mode)",
-              "count": 1
-            }
-          ],
-          "expect_invariant": "BoundProof"
-        },
-        {
-          "id": "IgnoreScope",
-          "edits": [
-            {
-              "old": "grant == mode \\notin {\"user\", \"client\"} \\/ scoped",
-              "new": "grant == TRUE",
-              "count": 1
-            }
-          ],
-          "expect_invariant": "RequiredGrant"
-        },
-        {
-          "id": "ProjectPublic",
-          "edits": [
-            {
-              "old": "projected' = (accept /\\ mode \\in {\"user\", \"client\"})",
-              "new": "projected' = accept",
-              "count": 1
-            }
-          ],
-          "expect_invariant": "ProjectOnlyClaims"
-        },
-        {
-          "id": "DropRequest",
-          "edits": [
-            {
-              "old": "accept == matches /\\ valid /\\ grant",
-              "new": "accept == FALSE",
-              "count": 1
-            }
-          ],
-          "expect_invariant": "ValidRequestDelivered"
         }
       ]
     }
