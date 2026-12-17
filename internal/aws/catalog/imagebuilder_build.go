@@ -126,6 +126,12 @@ func ibCheckPipeline(input map[string]any) error {
 	if err := imageBuilderName(input); err != nil {
 		return err
 	}
+	return ibCheckPipelineUpdate(input)
+}
+
+// ibCheckPipelineUpdate refuses what CreateImagePipeline refuses; the name
+// cannot change, so only its check is left out.
+func ibCheckPipelineUpdate(input map[string]any) error {
 	if err := ibCheckBuildInput(input); err != nil {
 		return err
 	}

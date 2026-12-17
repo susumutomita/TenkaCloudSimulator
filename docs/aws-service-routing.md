@@ -26,6 +26,18 @@ offline Node.js 24 test, start the same command through the [optional worker
 launcher](aws-codebuild.md#optional-nodejs-24-worker). Only the operator selects
 the worker. The client keeps the same endpoint and project API.
 
+For a stack provisioned in AWS Emulator, start the standalone binary with
+`--aws-route '*=aws-emulator' --aws-route codebuild=tenka --aws-route codebuild.projects=aws-emulator`.
+The same routes work with the optional Node.js worker. Only the explicit
+`codebuild.projects` group changes project ownership. The
+wildcard never selects an operation group. Keep IAM with the project owner.
+Source ZIPs follow the S3 route. Build status events follow the Logs route.
+The project group delegates CreateProject,
+UpdateProject, DeleteProject, BatchGetProjects and ListProjects. Tenka handles
+build execution and history. Both sets of calls require a signed local operator
+request. A missing project or failed permission check stops the operation.
+See [project ownership](aws-codebuild.md#projects-owned-by-aws-emulator).
+
 In a second terminal at the same working directory, use a disposable subshell.
 The client signs with the simulator's local operator identity. Keep the token
 private and shell tracing off. Set one endpoint for all calls.
@@ -74,6 +86,14 @@ env -i PATH="$PATH" AWS_EC2_METADATA_DISABLED=true AWS_REGION=us-east-1 \
   AWS_CA_BUNDLE="$sdk/ca.pem" \
   AWS_ENDPOINT_URL="$(cat "$sdk/endpoint")" aws ssm describe-parameters
 ```
+
+The generated profile selects path-style S3 addressing and payload signing.
+For CLI clients that would otherwise stream optional request checksums over
+HTTPS, it sets `request_checksum_calculation = when_required`. This keeps the
+payload hash in the signed request. Required checksums, explicit checksums,
+response validation and TLS verification stay enabled. The settings apply
+only to the generated temporary profile. To check an upload and build using
+that profile, add `--sdk-profile` to the [cross-service test](aws-codebuild.md#repeat-the-cross-service-check).
 
 For a Node.js SDK client, pass the same CA file via `NODE_EXTRA_CA_CERTS`.
 The listener binds to `127.0.0.1`. Its certificate lasts 24 hours. The

@@ -207,13 +207,14 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		_ = store.Close()
 		return nil, nil, err
 	}
-	catalogConfig := catalog.Config{BuildRunner: options.BuildWorker.Runner(), CodeBuildSource: options.AWSRoutes.CodeBuildSource(), DiscoveryImportObject: core.ReadObjectSnapshot, GlueObject: aws.LocalGlueObject, Regions: aws.Regions, Account: "000000000000", DefaultPrincipal: core.Administrator, Authorize: identities.DecisionContext, AuthorizeSnapshot: identities.DecisionSnapshot}
+	catalogConfig := catalog.Config{DiscoveryImportObject: core.ReadObjectSnapshot, GlueObject: aws.LocalGlueObject, Regions: aws.Regions, Account: "000000000000", DefaultPrincipal: core.Administrator, Authorize: identities.DecisionContext, AuthorizeSnapshot: identities.DecisionSnapshot}
 	cloudControl, err := aws.NewCloudControl(store.Database(), identities.DecisionSnapshot)
 	if err != nil {
 		_ = lambdas.Close()
 		_ = store.Close()
 		return nil, nil, err
 	}
+	options.AWSRoutes.ConfigureBuilds(&catalogConfig, options.BuildWorker, cloudWatchLogs)
 	catalogConfig.CloudControl = cloudControl.InvokeCloudControl
 	organizationStore, err := organizations.New(store.Database(), catalogConfig.Account, options.OrganizationsMembers, identities.DecisionSnapshot)
 	if err != nil {
@@ -247,6 +248,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	catalogConfig.ValidatePCS = aws.ValidatePCSReferences
 	catalogConfig.DeliverCURReport = aws.DeliverCURReport
 	catalogConfig.B2BI = aws.LocalB2BIObjects()
+	catalogConfig.MediaTailorOrigin = core.ReadObjectSnapshot
 	catalogConfig.EMR = aws.LocalEMR()
 	catalogConfig.DataPipelineRole = aws.DataPipelineRole
 	catalogConfig.DataPipelineCopy = aws.DataPipelineCopy
@@ -339,6 +341,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		}
 	}
 	gateway.Catalog, gateway.CatalogOwns = catalogEngine, catalogEngine.Owns
+	gateway.BindBuildWorker(options.BuildWorker, options.AWSRoutes)
 	ecrSettings := standaloneECRSettings(catalogEngine, ecrListener)
 	mux := http.NewServeMux()
 	if ecrSettings != nil {
