@@ -96,9 +96,9 @@
     },
     {
       "path": "tools/console/test/iam-navigation-render.test.mjs",
-      "sha256": "a146efdbeadbc366d64a143308d6c95b80d5badbd0f5b38a6880459482de96df",
+      "sha256": "805e50649929648f0bc51ce0660548e43e9ba0da3d3332802a1cc809761ec9aa",
       "disposition": "presentation",
-      "reason": "The actual Roles table renders exactly one Users button before selection of any role. The offline rendering test performs no API call.",
+      "reason": "Offline static render asserts the unmodified markup contains one Users button before a role is selected. It does not transform HTML or make requests.",
       "models": []
     }
   ]

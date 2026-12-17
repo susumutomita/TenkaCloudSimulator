@@ -21,7 +21,7 @@ test('IAM Users is available from the stock roles table without choosing a role'
     onSaving: () => {},
   }));
   assert.match(markup, /aria-label="IAM roles"/);
-  const buttons = Array.from(markup.matchAll(/<button\b[^>]*>([\s\S]*?)<\/button>/g),
-    ([, content]) => content.replace(/<[^>]*>/g, '').trim());
-  assert.equal(buttons.filter(label => label === 'Users').length, 1);
+  const users = [...markup.matchAll(/<button\b[^>]*>([\s\S]*?)<\/button>/g)]
+    .filter(([, content]) => content === 'Users' || content.includes('>Users<'));
+  assert.equal(users.length, 1);
 });
