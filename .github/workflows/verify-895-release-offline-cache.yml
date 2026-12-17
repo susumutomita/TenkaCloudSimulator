@@ -17,7 +17,7 @@ jobs:
         with:
           go-version: '1.26.12'
           cache: false
-      - name: Hydrate clean cache, then verify an offline registered lifecycle suite
+      - name: Hydrate clean cache, then verify an offline registered acceptance defaults
         shell: bash
         run: |
           set -euo pipefail
@@ -26,5 +26,5 @@ jobs:
           export GOMODCACHE="$RUNNER_TEMP/isolated-modcache"
           export GOCACHE="$RUNNER_TEMP/isolated-buildcache"
           go mod download
-          GOPROXY=off GOSUMDB=off python3 scripts/factory_acceptance.py --suite gcp-dns-atomic-lifecycle
+          GOPROXY=off GOSUMDB=off python3 scripts/factory_acceptance.py
           git diff --exit-code -- go.mod go.sum
