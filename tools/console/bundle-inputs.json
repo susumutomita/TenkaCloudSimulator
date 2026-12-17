@@ -32813,7 +32813,7 @@
       "format": "esm"
     },
     "src/iam.jsx": {
-      "bytes": 23136,
+      "bytes": 23183,
       "imports": [
         {
           "path": "src/i18n.jsx",
@@ -49293,7 +49293,7 @@
           "bytesInOutput": 304
         },
         "src/iam.jsx": {
-          "bytesInOutput": 22672
+          "bytesInOutput": 22681
         },
         "node_modules/@cloudscape-design/components/wizard/index.js": {
           "bytesInOutput": 844
@@ -50397,7 +50397,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 4056810
+      "bytes": 4056819
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
