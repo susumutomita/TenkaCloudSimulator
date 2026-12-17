@@ -1,0 +1,30 @@
+name: Verify release-only Go hydration without publishing
+on:
+  push:
+    branches: ['verify/895-release-offline-cache']
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: '49f1ba973cd7324f4dd46dde9e67bbfb6322e537'
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version: '1.26.12'
+          cache: false
+      - name: Hydrate clean cache, then verify an offline registered lifecycle suite
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 49f1ba973cd7324f4dd46dde9e67bbfb6322e537
+          test "$(git rev-parse 'HEAD^{tree}')" = 5d6a6963d700de572b2f8ad4d15bcf5cda719593
+          export GOMODCACHE="$RUNNER_TEMP/isolated-modcache"
+          export GOCACHE="$RUNNER_TEMP/isolated-buildcache"
+          go mod download
+          GOPROXY=off GOSUMDB=off python3 scripts/factory_acceptance.py --suite gcp-dns-atomic-lifecycle
+          git diff --exit-code -- go.mod go.sum
