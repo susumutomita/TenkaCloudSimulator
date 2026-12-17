@@ -1,38 +1,38 @@
 {
   "version": 1,
-  "base_sha": "705a4cc2fa149cb2973f257b9ec24685870307ca",
+  "base_sha": "181c472767c7985a9ffb0bc746f6d0ecd0164beb",
   "changes": [
     {
       "path": "README.md",
-      "sha256": "5c1461d5a59693e5b7aae68551333b6a7d4735bb5795f7586a21461cd55550ae",
+      "sha256": "00ad9762f2b80a1b86d140d80f33f8aa386a86fd45b38d6f9aee5b4ec1d57190",
       "disposition": "documentation",
       "reason": "Describes supported Image Builder configuration updates and the local manual run without claiming real builds.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "6861be0c4ed869c507c3c687fa1482c65940e10180342e742bcfb1358965de82",
+      "sha256": "24d3a927c1556336a56c596c257da67dfa2b4637802f817e21d79a8c11ec65e9",
       "disposition": "documentation",
       "reason": "#106: Regenerated service table with the new Image Builder operations and Bounds.",
       "models": []
     },
     {
       "path": "docs/aws-imagebuilder.md",
-      "sha256": "98ba80c10817e1c9d3b464878de949d16bbac027d4b03820145ff2beef33e216",
+      "sha256": "1d2db928282d308060ede4dc06962432906e1f9431b09f680facade3a46bc94a",
       "disposition": "documentation",
       "reason": "#106: Documents the two Update operations (replacement, references, client tokens, concurrent changes), the scope of the issue, the two-team e2e script and how to run the hand-run scripts.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "2fbd5f72c498d715988bb9847ce3c5ed7005f0070de5c87f899fa1faf8387253",
+      "sha256": "0584ee265fbd452a310f2e3516b1ae08edc1f47ab6e71f8cea1a8f722a4e2458",
       "disposition": "documentation",
       "reason": "Describes supported Image Builder configuration updates and the local manual run without claiming real builds.",
       "models": []
     },
     {
       "path": "formal/models.json",
-      "sha256": "b2123aa3ab265a30a547132b4583bad204c4385b57f01478f0b3ca971d13eb97",
+      "sha256": "e49850c942be468c5e2ea83abc40b06c38c9332881e81c2c9da02952ea0d18f3",
       "disposition": "formal-infrastructure",
       "reason": "#106: Adds test/e2e/imagebuilder_teams.py to the ImageBuilderLifecycle source scope and states that configuration updates are covered by native tests, not by the model.",
       "models": []
@@ -60,7 +60,7 @@
     },
     {
       "path": "internal/aws/catalog/imagebuilder_build_test.go",
-      "sha256": "272f0db30482e9e9dc0f84fc0102d37fb049fedaba0e4c362785c57a44041f34",
+      "sha256": "860cafc1d8898b8d93dca716ae27594046011a9d4d8cb971c3b49a01755bb719",
       "disposition": "modeled",
       "reason": "#106: UpdateImagePipeline and UpdateInfrastructureConfiguration replace the stored configuration (updatable members left out are removed; name, ARN, creation time and tags stay), check referenced resources, refuse what Create refuses, record client tokens and refuse a row changed concurrently, with native tests, fixture steps and regenerated model, selection and reference. The finite model does not cover configuration updates; native tests do. Adds the documented disabled-pipeline manual start and unchanged same-token receipt to the tested local workflow.",
       "models": [
@@ -81,7 +81,7 @@
     },
     {
       "path": "internal/aws/catalog/imagebuilder_image.go",
-      "sha256": "a1f0a276c1fb2c50f1d8aeb196cea653b0351370236f3bea60ad16add5c57c6c",
+      "sha256": "58139bffe0715e83aeb499c0eeb36fff339afc1e7833f030816aaed8986fccf7",
       "disposition": "modeled",
       "reason": "#106: UpdateImagePipeline and UpdateInfrastructureConfiguration replace the stored configuration (updatable members left out are removed; name, ARN, creation time and tags stay), check referenced resources, refuse what Create refuses, record client tokens and refuse a row changed concurrently, with native tests, fixture steps and regenerated model, selection and reference. The finite model does not cover configuration updates; native tests do. A manual start now permits a disabled pipeline; its original receipt checks and transactional generation checks remain unchanged.",
       "models": [
@@ -142,7 +142,7 @@
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "b5431edc968fc6d86f0c021d2a9f9862447c6750f3b6bf3bea33341229a96454",
+      "sha256": "79832c9d7c71a5e8755af464f9cf6a921ae0d4b7405cbdcbb2d0fcfb1a61382c",
       "disposition": "modeled",
       "reason": "#106: UpdateImagePipeline and UpdateInfrastructureConfiguration replace the stored configuration (updatable members left out are removed; name, ARN, creation time and tags stay), check referenced resources, refuse what Create refuses, record client tokens and refuse a row changed concurrently, with native tests, fixture steps and regenerated model, selection and reference. The finite model does not cover configuration updates; native tests do.",
       "models": [
@@ -1157,7 +1157,7 @@
     },
     {
       "path": "internal/aws/catalog/services_compute.go",
-      "sha256": "1f225b22b8cc19529dba0db81dcff2b9b88b9261dc19763c86735c785b87ca43",
+      "sha256": "7c12d81be4ef0e6d454bb52b646083b4c3856f7bd397d30c6e1b5cac151fada8",
       "disposition": "modeled",
       "reason": "#106: UpdateImagePipeline and UpdateInfrastructureConfiguration replace the stored configuration (updatable members left out are removed; name, ARN, creation time and tags stay), check referenced resources, refuse what Create refuses, record client tokens and refuse a row changed concurrently, with native tests, fixture steps and regenerated model, selection and reference. The finite model does not cover configuration updates; native tests do.",
       "models": [
@@ -1259,7 +1259,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "be393bb0508f1db508a778d5f5d9299840d9cb42e8b892933a65e2997414faa9",
+      "sha256": "829576effeb070d88ca799d9fb4a1ffe67def23b9e87ff92768054a59b62fcad",
       "disposition": "modeled",
       "reason": "#106: UpdateImagePipeline and UpdateInfrastructureConfiguration replace the stored configuration (updatable members left out are removed; name, ARN, creation time and tags stay), check referenced resources, refuse what Create refuses, record client tokens and refuse a row changed concurrently, with native tests, fixture steps and regenerated model, selection and reference. The finite model does not cover configuration updates; native tests do.",
       "models": [
@@ -1533,7 +1533,7 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "81e4d26a05a144f4d977d6f449bf7f0f6d25e352a6ee8cb3eec5571c43970375",
+      "sha256": "c2c1fb67e7349920b92afa468ecf6ed001aa9eda865e311f3a1e8a27f79a0979",
       "disposition": "formal-infrastructure",
       "reason": "#106: Adds test/e2e/imagebuilder_teams.py to the required ImageBuilderLifecycle source scope.",
       "models": []

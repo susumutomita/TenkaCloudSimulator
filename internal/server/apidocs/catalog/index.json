@@ -282,7 +282,7 @@
  {
   "model": "codebuild",
   "official": 59,
-  "operations": 10,
+  "operations": 16,
   "protocol": "json",
   "title": "AWS CodeBuild"
  },

@@ -1273,7 +1273,9 @@ REQUIRED_SOURCE_SCOPES['STSSessionLifecycle'] = {'internal/aws/cloudformation.go
  'internal/aws/sts_roles.go',
  'internal/aws/sts_signature.go',
  'internal/server/access.go',
- 'internal/server/access_sdk.go'}
+ 'internal/server/access_sdk.go',
+ 'internal/aws/s3.go',
+ 'internal/aws/s3_native_signature.go'}
 
 
 # Synchronous local CloudFormation event/history requirements.
@@ -1438,7 +1440,38 @@ CFG_KEYWORDS = {'CONSTANT', 'CONSTANTS', 'CONSTRAINT', 'CONSTRAINTS',
 BASE_MODELS.add('IAMInstanceProfiles')
 BASE_INVARIANTS['IAMInstanceProfiles'] = {'AttachmentAuthority', 'SingleRole', 'ProfileGenerationGuard', 'TypeOK', 'FailureFrame', 'PassRoleRequired', 'FreshProfileIdentity', 'PeerFrame', 'RemovalExact', 'RoleGenerationGuard', 'AuthorizationRequired'}
 REQUIRED_MUTANTS['IAMInstanceProfiles'] = {'IgnorePassRole', 'RemovePeerMembership', 'DeletePopulatedProfile', 'BindWrongProfileGeneration', 'ReuseProfileIdentity', 'IgnoreProfileGeneration', 'DeleteAttachedRole', 'IgnoreRoleGeneration', 'AllowMultipleRoles', 'BindWrongRoleGeneration', 'IgnoreActionAuthorization', 'CommitStorageFailure'}
+# Pin the independently reviewed key-metadata obligations before reading the registry.
+BASE_MODELS.add('IAMAccessKeyMetadata')
+BASE_INVARIANTS['IAMAccessKeyMetadata'] = {
+    'TypeOK', 'RefusalPreservesState', 'AuthorizationRequired', 'UpdateOwnKey',
+    'UserKeyQuota', 'OwnedKeyState',
+}
+REQUIRED_MUTANTS['IAMAccessKeyMetadata'] = {
+    'WrongOwner', 'AuthorizationOmitted', 'KeyQuotaOmitted',
+}
+REQUIRED_SOURCE_SCOPES['IAMAccessKeyMetadata'] = {'internal/aws/iam_access_keys.go', 'internal/aws/iam_access_keys_test.go', 'internal/aws/iam_query.go', 'internal/server/iam_native_test.go', 'internal/server/server.go', 'internal/server/web/app.js', 'tools/console/bundle-digests.json', 'tools/console/bundle-inputs.json', 'tools/console/src/iam-access.jsx', 'tools/console/src/iam-client.js', 'tools/console/src/iam.jsx'}
 REQUIRED_SOURCE_SCOPES['IAMInstanceProfiles'] = {'internal/aws/iam_query.go', 'internal/aws/iam_roles.go', 'internal/server/server.go', 'internal/aws/iam_instance_profiles_query.go', 'internal/aws/iam_instance_profiles.go'}
+
+# Local SecureString storage and disclosure on the private SDK transport.
+BASE_MODELS.add('SSMSecureString')
+BASE_INVARIANTS['SSMSecureString'] = {
+    'TypeOK', 'PrivateStartup', 'OriginalKey', 'PrivateEndpoint', 'SealedStorage',
+    'MaskedOverview', 'DefaultRead', 'AuthorizedPlaintext', 'CurrentSelection',
+    'EditablePlaintext',
+}
+REQUIRED_MUTANTS['SSMSecureString'] = {
+    'AllowRemote', 'IgnoreStoredKey', 'PublishEarly', 'PlainWrite', 'DisplayCiphertext',
+    'ImplicitDecrypt', 'IgnoreKeyDenial', 'AcceptStale', 'EditCiphertext',
+}
+REQUIRED_SOURCE_SCOPES['SSMSecureString'] = {
+    'cmd/simulator/local_sdk.go', 'cmd/simulator/local_sdk_test.go', 'cmd/simulator/main.go',
+    'internal/aws/parameters.go', 'internal/aws/ssm.go', 'internal/aws/ssm_secure.go',
+    'internal/aws/ssm_secure_test.go', 'internal/server/sakura_provider.go',
+    'internal/server/server.go', 'internal/server/web/app.js', 'test/e2e/check.py',
+    'tools/console/bundle-digests.json', 'tools/console/bundle-inputs.json',
+    'tools/console/src/main.jsx',
+}
+
 
 # Bounded guest-command observation/ownership policy; no runtime refinement claim.
 BASE_MODELS.add('GuestCommandLifecycle')
@@ -5441,6 +5474,87 @@ REQUIRED_SOURCE_SCOPES['EC2NativeSubnetTags'] = {
     'tools/console/src/ec2-vpc-tags-panel.jsx',
 }
 
+# Exact native ACL association/default lifecycle and selected readback; no traffic or CreateNetworkAcl token proof.
+BASE_MODELS.add('EC2NativeNetworkACLAssociation')
+BASE_INVARIANTS['EC2NativeNetworkACLAssociation'] = {
+    'TypeOK',
+    'ExactSavedDefault',
+    'ExactAssociationReceipt',
+    'DetachedRuleAndDeleteFence',
+    'UnchangedNetworkFrame',
+    'ExactStoredACLProjection',
+    'ExactSelectedUI',
+    'ReadbackDoesNotUndo',
+}
+REQUIRED_MUTANTS['EC2NativeNetworkACLAssociation'] = {
+    'DefaultNotStoredOnNativeCreate',
+    'SkipInitialSubnetBinding',
+    'EnrollLegacySubnetOnCreate',
+    'CommitChildWithoutStoreReceipt',
+    'AcceptNativeChildOfStack',
+    'EnrollDuringAssociationReplacement',
+    'LinkOutsideSelectedVPC',
+    'ForgetImmediatePredecessor',
+    'IgnoreRequestedACLGrant',
+    'IgnoreResolvedSubnetGrant',
+    'ResolveOutsideRequestedRegion',
+    'RevealMissingOrdinaryIdentity',
+    'IgnoreIncompleteCohort',
+    'IgnoreOutsideCohortReference',
+    'IgnoreAssociationCFNDeclaration',
+    'IgnoreAssociationCFNClaim',
+    'AcceptSecondPreviousReceipt',
+    'ChangeDifferentDestinationOnImmediateReplay',
+    'AdvanceSameDestinationGeneration',
+    'ReportPreviousInsteadOfCurrent',
+    'ReuseReservedNewAssociationID',
+    'IgnoreExactPriorAssociationRow',
+    'IgnoreExtraAssociationWrite',
+    'IgnorePostwriteCohort',
+    'ReportUncommittedAssociation',
+    'PermitDefaultACLMutation',
+    'PermitAttachedACLRuleEdit',
+    'DeleteCustomACLWithSavedBinding',
+    'AlterPeerNetworkFrame',
+    'InventLegacyBindingOnDescribe',
+    'InventStackBindingOnDescribe',
+    'CallAttachedACLDetached',
+    'OmitDefaultTerminalRules',
+    'IgnoreUnverifiedAssociationRead',
+    'AllowScopedHandoffPane',
+    'AllowBackgroundACLWrite',
+    'UseCatalogWithoutStoredDefault',
+    'UseStaleCatalogAssociation',
+    'SkipFreshCurrentAssociation',
+    'PublishRetiredAssociation',
+    'ReadbackIgnoresVPC',
+    'ReadbackIgnoresSubnet',
+    'ReadbackIgnoresDestination',
+    'ReadbackIgnoresReturnedAssociation',
+    'PublishWithoutAcknowledgedWrite',
+    'RevertCommitOnUnconfirmedACLRead',
+}
+REQUIRED_SOURCE_SCOPES['EC2NativeNetworkACLAssociation'] = {
+    'internal/aws/cloudformation.go',
+    'internal/aws/ec2_network_acl.go',
+    'internal/aws/ec2_network_acl_association_query.go',
+    'internal/aws/ec2_network_acl_association_state.go',
+    'internal/aws/ec2_network_acl_association_store.go',
+    'internal/aws/ec2_network_acl_entry.go',
+    'internal/aws/ec2_network_acl_readback.go',
+    'internal/aws/ec2_network_acl_store.go',
+    'internal/aws/ec2_read.go',
+    'internal/aws/ec2_subnet_native.go',
+    'internal/aws/ec2_vpc.go',
+    'internal/server/server.go',
+    'internal/server/web/app.js',
+    'tools/console/src/ec2-network-acl-inventory.jsx',
+    'tools/console/src/ec2-network-acls.mjs',
+    'tools/console/src/ec2-subnet-network-acl-panel.jsx',
+    'tools/console/src/ec2-subnets-console.jsx',
+    'tools/console/src/ec2-vpc-resource-view.jsx',
+}
+
 
 # Local SSO is deliberately separate from management-only Cognito and verifier-only Entra.
 BASE_MODELS.add('LocalSAMLManagedSetup')
@@ -7587,6 +7701,7 @@ BASE_INVARIANTS['WellArchitectedMilestones'] = {
     'FirstSnapshot',
     'DistinctMilestones',
     'CleanReassociation',
+    'RestoreReassociation',
     'Cleanup',
     'PositiveOperations',
 }
@@ -7603,6 +7718,8 @@ REQUIRED_MUTANTS['WellArchitectedMilestones'] = {
     'RewriteHistoryWithLiveAnswer',
     'CopyFirstIntoSecond',
     'PreserveDetachedAnswers',
+    'DropDetachedAnswers',
+    'RestoreEmptyAnswers',
     'EraseHistoryOnLensRemoval',
     'OrphanSnapshotsOnDelete',
 }
@@ -8173,6 +8290,8 @@ REQUIRED_SOURCE_SCOPES['DataExchangeAssets'] = {
     'tools/console/bundle-digests.json',
     'tools/console/bundle-inputs.json',
     'test/e2e/dataexchange_assets.py',
+    'test/e2e/dataexchange_scalar.py',
+    'test/console/dataexchange_assets_browser.cjs',
     'test/e2e/catalog_fixtures/dataexchange.json',
 }
 
@@ -9970,6 +10089,47 @@ REQUIRED_SOURCE_SCOPES['GlobalAcceleratorListeners'] = {
     'tools/console/bundle-inputs.json',
 }
 
+# AWS Elemental MediaTailor ad insertion sessions: current sessions only, quota, fresh sequence numbers and refusal frames.
+BASE_MODELS.add('MediaTailorSessions')
+BASE_INVARIANTS['MediaTailorSessions'] = {
+    'TypeOK',
+    'ServedOnlyCurrent',
+    'WithinQuota',
+    'FreshSequence',
+    'RefusedFrame',
+    'ClockFrame',
+}
+REQUIRED_MUTANTS['MediaTailorSessions'] = {
+    'UnknownOutcome',
+    'PlayAfterExpiry',
+    'PlayForeignSession',
+    'SequenceNotAdvanced',
+    'QuotaIgnored',
+    'WriteWithoutPermission',
+    'TickEndsSessions',
+}
+REQUIRED_SOURCE_SCOPES['MediaTailorSessions'] = {
+    'internal/aws/catalog/mediatailor_playback.go',
+    'internal/aws/catalog/mediatailor_session.go',
+    'internal/aws/catalog/mediatailor_test.go',
+    'internal/aws/catalog/services_media.go',
+    'internal/aws/catalog/services_media_test.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/openapi.go',
+    'internal/server/server.go',
+    'internal/server/mediatailor_composition_test.go',
+    'internal/server/apidocs/catalog/mediatailor.json',
+    'test/e2e/catalog_fixtures/mediatailor.json',
+    'test/e2e/mediatailor_playback.py',
+    'tools/console/src/mediatailor-playback.jsx',
+    'tools/console/src/mediatailor-playback.mjs',
+    'tools/console/test/mediatailor-playback.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}
+
 BASE_MODELS.add('GuardDutyFindings')
 BASE_INVARIANTS['GuardDutyFindings'] = {
     'TypeOK',
@@ -10913,4 +11073,95 @@ REQUIRED_SOURCE_SCOPES['GrafanaWorkspacePermissions'] = {
     'internal/aws/catalog/engine.go',
     'test/e2e/catalog_fixtures/grafana.json',
     'test/e2e/grafana_workspace.py',
+}
+
+BASE_MODELS.add('CodeBuildBuildLifecycle')
+BASE_INVARIANTS['CodeBuildBuildLifecycle'] = {
+    'TypeOK',
+    'LimitHolds',
+    'TimeoutEnds',
+    'TimedOutOnlyWhenLonger',
+    'TerminalIsFinal',
+    'StopOnlyWhileRunning',
+    'DeletedWasComplete',
+    'NumbersNeverReused',
+}
+REQUIRED_MUTANTS['CodeBuildBuildLifecycle'] = {
+    'StartBeyondLimit',
+    'RunPastTimeout',
+    'TimeOutAtExactLength',
+    'StoppedBuildResumes',
+    'StopFinishedBuild',
+    'DeleteRunningBuild',
+    'ReuseNumberAfterDelete',
+    'StopReadBehindClock',
+    'ReadBeforeStart',
+}
+REQUIRED_SOURCE_SCOPES['CodeBuildBuildLifecycle'] = {
+    'internal/aws/catalog/codebuild_builds.go',
+    'internal/aws/catalog/codebuild_buildspec.go',
+    'internal/aws/catalog/codebuild_builds_test.go',
+    'internal/aws/catalog/services_compute.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/models/codebuild.json',
+    'internal/aws/catalog/selection.json',
+    'test/e2e/catalog_fixtures/codebuild.json',
+    'test/e2e/codebuild_builds.py',
+}
+
+BASE_MODELS.add('AWSServiceRouting')
+BASE_INVARIANTS['AWSServiceRouting'] = {
+    'TypeOK',
+    'Authenticated',
+    'OperatorDelegation',
+    'AuthorizedSource',
+    'SelectedOnce',
+    'WorkerAdmitted',
+    'OnlyWorkerSuccess',
+}
+REQUIRED_MUTANTS['AWSServiceRouting'] = {
+    'SkipVerification',
+    'AllowParticipant',
+    'OmitTrust',
+    'OmitPermission',
+    'RetryLocally',
+    'RunWithoutOperator',
+    'AcceptForeignResult',
+}
+REQUIRED_SOURCE_SCOPES['AWSServiceRouting'] = {
+    'cmd/simulator/main.go',
+    'cmd/simulator/main_test.go',
+    'internal/aws/service_routes.go',
+    'internal/aws/service_routes_test.go',
+    'internal/aws/sts_credentials.go',
+    'internal/aws/sts_signature.go',
+    'internal/server/access.go',
+    'internal/server/access_sdk.go',
+    'internal/server/aws_routes_test.go',
+    'internal/server/sakura_provider.go',
+    'internal/server/server.go',
+    'internal/aws/catalog/codebuild_source.go',
+    'internal/aws/catalog/codebuild_source_test.go',
+    'internal/aws/codebuild_source.go',
+    'test/e2e/codebuild_service_routes.py',
+    'internal/aws/codebuild_worker.go',
+    'internal/aws/codebuild_worker_test.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/codebuild_builds.go',
+    'internal/aws/catalog/codebuild_node.go',
+    'internal/aws/catalog/codebuild_node_test.go',
+    'tools/codebuild-node/launch.py',
+    'internal/aws/catalog/codebuild_session.go',
+    'internal/aws/catalog/codebuild_logs.go',
+    'internal/aws/catalog/codebuild_project_reader.go',
+    'internal/aws/codebuild_child.go',
+    'internal/aws/codebuild_delegated.go',
+    'internal/aws/codebuild_delegated_iam.go',
+    'internal/aws/worker_dynamodb.go',
+    'internal/aws/codebuild_logs.go',
+    'internal/aws/worker_s3.go',
+    'internal/aws/worker_sdk.go',
+    'internal/aws/worker_ssm.go',
+    'tools/codebuild-node/read.cjs',
 }

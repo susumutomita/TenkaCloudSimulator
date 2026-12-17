@@ -334,8 +334,23 @@ func ibUpdatePipeline(q *request) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	recipe := q.input["imageRecipeArn"].(string)
+	infrastructure := q.input["infrastructureConfigurationArn"].(string)
+	distribution := dataText(q.input["distributionConfigurationArn"])
+	// Check referenced ARNs before resolving them or looking up a replay token.
+	for _, dependency := range []struct{ action, arn string }{
+		{"imagebuilder:GetImageRecipe", recipe},
+		{"imagebuilder:GetInfrastructureConfiguration", infrastructure},
+		{"imagebuilder:GetDistributionConfiguration", distribution},
+	} {
+		if dependency.arn != "" {
+			if err := q.authorizeAction(dependency.action, dependency.arn); err != nil {
+				return nil, err
+			}
+		}
+	}
 	arn, err := q.ibUpdate(p, func(tx *sql.Tx, doc map[string]any) error {
-		source, err := q.ibLoadSource(tx, q.input["imageRecipeArn"].(string), q.input["infrastructureConfigurationArn"].(string), dataText(q.input["distributionConfigurationArn"]))
+		source, err := q.ibLoadSource(tx, recipe, infrastructure, distribution)
 		if err != nil {
 			return err
 		}

@@ -1161,3 +1161,54 @@ func TestImageBuilderUpdateRefusesAPipelineChangedDuringTheRequest(t *testing.T)
 		t.Fatal("the stale update was stored:", g.raw)
 	}
 }
+
+// A configuration update requires permission on the exact resources it
+// references, even when the write would otherwise be a replay.
+func TestImageBuilderUpdateRequiresReferencePermissions(t *testing.T) {
+	h := newHarness(t, imageBuilder)
+	_, recipe, infra := ibFixture(t, h)
+	pl := h.ib("CreateImagePipeline", map[string]any{"name": "checked", "imageRecipeArn": recipe, "infrastructureConfigurationArn": infra, "clientToken": "p"})
+	expect(t, pl, 200, "")
+	d := h.ib("CreateDistributionConfiguration", map[string]any{"name": "distcfg", "distributions": []any{map[string]any{"region": "us-east-1"}}, "clientToken": "d"})
+	expect(t, d, 200, "")
+	pipeline, distribution := str(pl.body["imagePipelineArn"]), str(d.body["distributionConfigurationArn"])
+	update := map[string]any{"imagePipelineArn": pipeline, "imageRecipeArn": recipe, "infrastructureConfigurationArn": infra, "distributionConfigurationArn": distribution, "status": "DISABLED", "clientToken": "u"}
+	read := func() string {
+		res := h.ib("GetImagePipeline", map[string]any{"imagePipelineArn": pipeline})
+		expect(t, res, 200, "")
+		return res.raw
+	}
+	deny := func(key string, in map[string]any) {
+		t.Helper()
+		h.policy.deny[key] = true
+		defer delete(h.policy.deny, key)
+		res := h.ib("UpdateImagePipeline", in)
+		if !strings.Contains(res.raw, "IAM evaluation") || (res.status != 400 && res.status != 403) {
+			t.Fatalf("%s: want IAM denial, got %d %s", key, res.status, res.raw)
+		}
+	}
+	before := read()
+	for _, key := range []string{
+		"imagebuilder:GetImageRecipe " + recipe,
+		"imagebuilder:GetInfrastructureConfiguration " + infra,
+		"imagebuilder:GetDistributionConfiguration " + distribution,
+	} {
+		deny(key, update)
+		if got := read(); got != before {
+			t.Fatal("denied update changed the pipeline:", got)
+		}
+	}
+	missing := "arn:aws:imagebuilder:us-east-1:000000000000:distribution-configuration/missing"
+	noAccess := map[string]any{"imagePipelineArn": pipeline, "imageRecipeArn": recipe, "infrastructureConfigurationArn": infra, "distributionConfigurationArn": missing, "clientToken": "u"}
+	deny("imagebuilder:GetDistributionConfiguration "+missing, noAccess)
+	expect(t, h.ib("UpdateImagePipeline", update), 200, "")
+	after := read()
+	if after == before || !strings.Contains(after, distribution) {
+		t.Fatal("allowed update not stored:", after)
+	}
+	h.now = h.now.Add(time.Second)
+	deny("imagebuilder:GetImageRecipe "+recipe, update)
+	if got := read(); got != after {
+		t.Fatal("denied retry changed the pipeline:", got)
+	}
+}
