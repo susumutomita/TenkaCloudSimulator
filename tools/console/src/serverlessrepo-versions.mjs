@@ -49,3 +49,32 @@ export async function listVersions(request, region, application, signal) {
     tokens.add(token);
   }
 }
+
+// Nested applications of the latest version, from ListApplicationDependencies.
+export const serverlessRepoDependencyOperation = 'ListApplicationDependencies';
+const nestedApplicationId = /^arn:aws(-[a-z]+)*:serverlessrepo:[a-z]{2}(-[a-z]+)+-[0-9]:[0-9]{12}:applications\/[a-zA-Z0-9-]{1,140}$/;
+// A version holds at most 500 resources, listed 100 per page.
+const maxDependencyPages = 6;
+
+export function dependencyRow(item) {
+  if (!item || typeof item !== 'object' || typeof item.applicationId !== 'string' || !nestedApplicationId.test(item.applicationId) ||
+      typeof item.semanticVersion !== 'string' || !item.semanticVersion || item.semanticVersion.length > 255) throw Error('Invalid nested application.');
+  return {key: item.applicationId + '@' + item.semanticVersion, application: item.applicationId, version: item.semanticVersion};
+}
+
+// Reads every page of ListApplicationDependencies for the latest version,
+// following each token once.
+export async function listDependencies(request, region, application, signal) {
+  const rows = [], tokens = new Set(), base = '/applications/' + encodeURIComponent(application.id) + '/dependencies';
+  let token = '';
+  for (let page = 0; ; page++) {
+    if (page === maxDependencyPages) throw Error('The version returned more pages than it can hold.');
+    const output = await get(request, region, token ? base + '?nextToken=' + encodeURIComponent(token) : base, signal);
+    if (!Array.isArray(output?.dependencies)) throw Error('Invalid nested application list.');
+    for (const item of output.dependencies) rows.push(dependencyRow(item));
+    token = output.nextToken;
+    if (token === undefined || token === null) return rows;
+    if (typeof token !== 'string' || !token || tokens.has(token) || !output.dependencies.length) throw Error('Invalid nested application page token.');
+    tokens.add(token);
+  }
+}

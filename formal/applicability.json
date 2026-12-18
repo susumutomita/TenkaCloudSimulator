@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "base_sha": "705a4cc2fa149cb2973f257b9ec24685870307ca",
+  "base_sha": "26f4ba4de228a9fb5c2e849105caffd63aeff477",
   "changes": [
     {
       "path": "docs/aws-glue.md",
@@ -11,14 +11,14 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "71cc1ea5c133b06e512366de7e4c3c2f1723edaac3e771de9789faebd59c39d1",
+      "sha256": "38034fdb02ddb49cf70b25e0ca7a49a0d0d2c3ae2efafdf12600a576f0c1bcf3",
       "disposition": "formal-infrastructure",
       "reason": "#70: Adds test/e2e/glue_teams.py to the source_scope of GlueVisualJobRun; no property, limit, mutant or other model changes.",
       "models": []
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "8b4785688af41338343f73fa1f5ab2b9c2193a7113df5b7aaf342603fc5013fe",
+      "sha256": "6a8c931abae762c2a8eefd5c401fc563ceef5a5d2ccffa6b531cb3b9661a2415",
       "disposition": "formal-infrastructure",
       "reason": "#70: Adds test/e2e/glue_teams.py to REQUIRED_SOURCE_SCOPES of GlueVisualJobRun, matching the registry.",
       "models": []

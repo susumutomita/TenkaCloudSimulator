@@ -20,6 +20,9 @@ import (
 	dsig "github.com/russellhaering/goxmldsig"
 )
 
+// NameClaimURI is the optional synthetic display name for the profile scope.
+const NameClaimURI = "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/name"
+
 // EmailClaimURI is the SAML attribute a relying party maps to its email
 // field. It is not NameID and does not attest to mailbox verification.
 const EmailClaimURI = "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress"
@@ -230,6 +233,13 @@ func (f *Fixture) response(req *saml.IdpAuthnRequest, now time.Time) (saml.IdpAu
 			{Name: EmailClaimURI, NameFormat: "urn:oasis:names:tc:SAML:2.0:attrname-format:uri",
 				Values: []saml.AttributeValue{{Value: f.public.Email()}}},
 		}}},
+	}
+	if f.includeName {
+		attributes := &req.Assertion.AttributeStatements[0].Attributes
+		*attributes = append(*attributes, saml.Attribute{
+			Name: NameClaimURI, NameFormat: "urn:oasis:names:tc:SAML:2.0:attrname-format:uri",
+			Values: []saml.AttributeValue{{Value: "Synthetic user"}},
+		})
 	}
 	// Generic XMLDSig signs both the assertion and the response. No
 	// hand-built signed XML or implicit redirect destination.
