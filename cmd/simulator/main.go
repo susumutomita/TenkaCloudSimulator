@@ -42,6 +42,12 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	if len(args) != 0 && args[0] == localSAMLSetupCommand {
 		return runLocalSAMLSetup(ctx, args[1:], output)
 	}
+	if len(args) != 0 && args[0] == "entra-saml" {
+		return runEntraSAML(ctx, args[1:], output)
+	}
+	if len(args) != 0 && args[0] == "entra-graph" {
+		return runEntraGraph(ctx, args[1:], output)
+	}
 	if len(args) != 0 && args[0] == entraFixtureCommand {
 		return runEntraVerificationFixture(ctx, args[1:], output)
 	}
@@ -51,6 +57,23 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	flags := flag.NewFlagSet("simulator", flag.ContinueOnError)
 	flags.SetOutput(output)
 	listen := flags.String("listen", "127.0.0.1:4566", "HTTP listen address (console: /_simulator/console/)")
+	profileDir := flags.String("aws-sdk-dir", "", "Create a temporary HTTPS loopback AWS SDK profile in a new private directory")
+	ssmKeyFile := flags.String("ssm-key-file", "", "Enable Standard SecureString with a private local key file (created once, retain with state)")
+	var routeFlags []string
+	flags.Func("aws-route", "Route signed AWS SDK requests (service=tenka or service=aws-emulator, repeatable)", func(v string) error { routeFlags = append(routeFlags, v); return nil })
+	emulatorDir := flags.String("aws-emulator-dir", "", "AWS Emulator private local port directory for explicitly delegated services")
+	childFD := flags.Int("codebuild-child-worker-fd", 0, "Second inherited worker socket for one level of IAM-authorized child builds")
+	workerFD := flags.Int("codebuild-worker-fd", 0, "Inherited local stream socket for an isolated Node.js 24 worker on the native CodeBuild route")
+	actions := make(aws.BuildActions)
+	flags.Func("codebuild-allow-action", "Bounded SDK action available to the isolated worker, subject to its project role (repeatable)", actions.Allow)
+	historyEnv := make(map[string]bool)
+	flags.Func("codebuild-history-env", "Include a non-secret plaintext identifier override in build history (repeatable)", func(name string) error {
+		if len(historyEnv) >= 16 || historyEnv[name] || !catalog.BuildApplicationVariable(name) {
+			return errors.New("expected up to 16 distinct non-reserved CodeBuild identifier names")
+		}
+		historyEnv[name] = true
+		return nil
+	})
 	clockFD := flags.Int("battle-clock-proof-fd", 0, "Managed Linux launcher private clock pipe (only 3)")
 	battleRuntime := flags.String("battle-runtime-config", "", "Explicit private pinned Battle runtime configuration for Linux or macOS on amd64/arm64 (does not qualify Host clocks)")
 	var orgMembers []string
@@ -139,6 +162,24 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 			return err
 		}
 	}
+	if (len(routeFlags) > 0 || *emulatorDir != "") && (*unsafe || *remote || *battleRuntime != "") {
+		return fmt.Errorf("AWS service routing requires authenticated standalone loopback")
+	}
+	for _, route := range routeFlags {
+		if route == "cloudfront.viewers=aws-emulator" && (*profileDir == "" || *statePath != ":memory:") {
+			return errors.New("local CloudFront viewers require an ephemeral simulator with --aws-sdk-dir")
+		}
+		if route == "cloudformation.resources=tenka" && *statePath != ":memory:" {
+			return fmt.Errorf("delegated CloudFormation extensions require an ephemeral simulator")
+		}
+	}
+	routes, err := aws.NewServiceRoutes(routeFlags, *emulatorDir)
+	if err != nil {
+		return err
+	}
+	if routes != nil {
+		defer routes.Close()
+	}
 	var launchWizard *catalog.LaunchWizardCatalog
 	if *launchWizardFile != "" {
 		if launchWizard, err = catalog.LoadLaunchWizardCatalog(*launchWizardFile); err != nil {
@@ -175,6 +216,9 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 		return err
 	}
 	ip := net.ParseIP(host)
+	if (*ssmKeyFile != "" || *profileDir != "") && (*remote || *unsafe || host != "127.0.0.1" || *battleRuntime != "" || *showToken) {
+		return errors.New("private AWS SDK and SSM options require authenticated standalone 127.0.0.1 without token display")
+	}
 	if *cognitoConfig && (*remote || *unsafe || ip == nil || !ip.IsLoopback()) {
 		return errors.New("--cognito-local-federation-config requires authenticated numeric loopback")
 	}
@@ -201,9 +245,54 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 			return err
 		}
 	}
-	options := server.ProviderConfig{OrganizationsMembers: orgMembers, CostExplorerMicrosPerByteDay: *billingRate, SavingsPlans: savingsPlans, DevOpsGuru: devOpsGuru, Artifact: artifactDocuments, ComputeOptimizer: computeOptimizer, TrustedAdvisor: trustedAdvisor, HealthEvents: healthEvents, LaunchWizard: launchWizard, ControlCatalog: controlCatalog, FirehoseS3Delivery: *firehoseDelivery, CloudStorage: cloudConfig, SakuraDisks: sakuraScope, SakuraServerConsole: sakuraOptions.serverConsole,
+	options := server.ProviderConfig{AWSRoutes: routes, OrganizationsMembers: orgMembers, CostExplorerMicrosPerByteDay: *billingRate, SavingsPlans: savingsPlans, DevOpsGuru: devOpsGuru, Artifact: artifactDocuments, ComputeOptimizer: computeOptimizer, TrustedAdvisor: trustedAdvisor, HealthEvents: healthEvents, LaunchWizard: launchWizard, ControlCatalog: controlCatalog, FirehoseS3Delivery: *firehoseDelivery, CloudStorage: cloudConfig, SakuraDisks: sakuraScope, SakuraServerConsole: sakuraOptions.serverConsole,
 		BedrockRuntime: bedrockRuntime, RDSPrivatePostgresTopology: *rdsTopology,
 		CognitoLocalFederationConfig: *cognitoConfig}
+	if *ssmKeyFile != "" {
+		options.SSMKey, err = loadSSMKey(*ssmKeyFile, *tokenFile, *statePath)
+		if err != nil {
+			return err
+		}
+	}
+	if *childFD != 0 && (*childFD < 3 || *childFD > 1023 || *childFD == *workerFD) {
+		return errors.New("child builds require a distinct inherited worker socket")
+	}
+	if *workerFD == 0 && (len(historyEnv) != 0 || len(actions) != 0 || *childFD != 0) {
+		return errors.New("CodeBuild worker options require an isolated worker")
+	}
+	if err := routes.CheckBuildActions(actions, *childFD != 0); err != nil {
+		return err
+	}
+	if *workerFD != 0 {
+		if *workerFD < 3 || *workerFD > 1023 || *remote || *unsafe || *battleRuntime != "" || *clockFD != 0 || routes.CodeBuildSource() == nil {
+			return errors.New("isolated worker requires authenticated local CodeBuild and IAM routes")
+		}
+		file := os.NewFile(uintptr(*workerFD), "codebuild-worker")
+		if file == nil {
+			return errors.New("unavailable CodeBuild worker descriptor")
+		}
+		worker, e := aws.NewBuildWorker(file)
+		_ = file.Close()
+		if e != nil {
+			return e
+		}
+		defer worker.Close()
+		if *childFD != 0 {
+			childFile := os.NewFile(uintptr(*childFD), "codebuild-child-worker")
+			if childFile == nil {
+				return errors.New("unavailable CodeBuild child worker descriptor")
+			}
+			child, err := aws.NewBuildWorker(childFile)
+			_ = childFile.Close()
+			if err != nil {
+				return err
+			}
+			defer child.Close()
+			worker.SetChild(child)
+		}
+		worker.Actions, worker.HistoryEnv = actions, historyEnv
+		options.BuildWorker = worker
+	}
 	options, err = configureOwnedPostgres(options, *rdsOwned, *statePath, ip, *unsafe, *remote)
 	if err != nil {
 		return err
@@ -241,16 +330,27 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 		return err
 	}
 	defer func() { result = errors.Join(result, closeState()) }()
+	scheme := "http"
 	if !*unsafe {
 		token, err := operatorToken(*tokenFile)
 		if err != nil {
 			_ = l.Close()
 			return err
 		}
-		handler, err = server.NewAccess(handler, token, *remote)
+		handler, err = server.NewAccessWithRoutes(handler, token, *remote, routes)
 		if err != nil {
 			_ = l.Close()
 			return err
+		}
+		if *profileDir != "" {
+			wrapped, cleanup, err := localSDKListener(l, *profileDir, token, routes)
+			if err != nil {
+				_ = l.Close()
+				return err
+			}
+			defer func() { result = errors.Join(result, cleanup()) }()
+			l = wrapped
+			scheme = "https"
 		}
 		fmt.Fprintf(output, "Operator token file: %s (never share with participants)\n", *tokenFile)
 		if *showToken && interactiveTokenOutput(output) {
@@ -266,7 +366,7 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	}
 	done := make(chan error, 1)
 	go func() { done <- srv.Serve(l) }()
-	fmt.Fprintf(output, "TenkaCloud Simulator · independent local simulation\nConsole http://%s/_simulator/console/\nAWS simulation endpoint http://%s\n", l.Addr(), l.Addr())
+	fmt.Fprintf(output, "TenkaCloud Simulator · independent local simulation\nConsole %s://%s/_simulator/console/\nAWS simulation endpoint %s://%s\n", scheme, l.Addr(), scheme, l.Addr())
 	if bedrockRuntime != nil {
 		fmt.Fprintf(output, "Bedrock Runtime: local %s backend, %d mapped model(s); no cloud or synthetic fallback\n", bedrockRuntime.BackendName(), len(bedrockRuntime.ModelIDs()))
 	}

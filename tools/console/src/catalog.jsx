@@ -59,6 +59,8 @@ import IncidentManager from './incident-manager.jsx';
 import ShieldSubscription from './shield-subscription.jsx';
 import GlobalAcceleratorListeners from './global-accelerator.jsx';
 import {gaOperations, gaRegion} from './global-accelerator.mjs';
+import MediaTailorPlayback from './mediatailor-playback.jsx';
+import {mtOperations} from './mediatailor-playback.mjs';
 import FirewallManager from './firewall-manager.jsx';
 import SecurityHubFindings from './securityhub-findings.jsx';
 import EventDeliveries from './event-deliveries.jsx';
@@ -138,6 +140,8 @@ import {glacierVault} from './glacier-jobs.mjs';
 import PrivateCAAuthority from './private-ca.jsx';
 import AcmCertificate from './acm-certificate.jsx';
 import AppFlowRuns from './appflow-runs.jsx';
+import FleetWiseCampaign from './fleetwise-campaigns.jsx';
+import {campaignNamed,fleetWiseCampaignOperations} from './fleetwise-campaigns.mjs';
 import {acmCertificateOperations,acmListInput} from './acm-certificate.mjs';
 import {privateCAOperations} from './private-ca.mjs';
 import MigrationHub from './migration-hub.jsx';
@@ -904,7 +908,7 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
     {!loading&&page==='detail'&&codeArtifactRepository(service,resource,detail,region)&&<CodeArtifactPackages key={region+'|'+detail.arn}
       repository={codeArtifactRepository(service,resource,detail,region)} region={region} request={request} t={t}/>}
     {!loading&&page==='detail'&&serverlessRepoApplication(service,resource,detail,region)&&<ServerlessRepoVersions key={region+'|'+detail.applicationId}
-      application={serverlessRepoApplication(service,resource,detail,region)} region={region} request={request} t={t}/>}
+      application={serverlessRepoApplication(service,resource,detail,region)} operations={service.operations} region={region} request={request} t={t}/>}
     {!loading&&page==='detail'&&resilienceHubApp(service,resource,detail,region)&&<ResilienceHubVersions key={region+'|'+detail.appArn}
       app={resilienceHubApp(service,resource,detail,region)} region={region} request={request} t={t} busy={busy}
       write={()=>{if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);
@@ -945,6 +949,11 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
           return ()=>{endCatalogWrite(owner);if(alive.current)setBusy(false)}}}/>}
     {!loading&&page==='detail'&&service.model==='appflow'&&resource.kind==='flow'&&detail?.flowName&&
       <AppFlowRuns key={region+'-'+detail.flowName} request={request} region={region} detail={detail} t={t} busy={busy}/>}
+    {!loading&&page==='detail'&&service.model==='iotfleetwise'&&resource.kind==='campaign'&&campaignNamed(detail)&&fleetWiseCampaignOperations.every(op=>service.operations.includes(op))&&
+      <FleetWiseCampaign key={region+'|'+detail.name} name={detail.name} request={request} region={region} busy={busy}
+        onCampaign={latest=>setDetail(current=>current?.name===latest.name?latest:current)}
+        write={()=>{if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);
+          return ()=>{endCatalogWrite(owner);if(alive.current)setBusy(false)}}}/>}
     {!loading&&page==='detail'&&service.model==='dsql'&&resource.kind==='cluster'&&detail?.identifier&&dsqlPanelOperations.every(op=>service.operations.includes(op))&&
       <DSQLCluster key={region+'|'+detail.identifier} identifier={detail.identifier} request={request} region={region} busy={busy}
         onCluster={latest=>setDetail(current=>current?.identifier===latest.identifier?latest:current)}
@@ -1034,6 +1043,7 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
    {service.model==='emr' && emrOperations.every(op=>service.operations.includes(op)) && <EmrClusters key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='shield' && ['GetSubscriptionState','DescribeSubscription','ListProtections'].every(op=>service.operations.includes(op)) && <ShieldSubscription key={region} region={region} request={request}/>}
    {service.model==='globalaccelerator' && gaOperations.every(op=>service.operations.includes(op)) && <GlobalAcceleratorListeners key="globalaccelerator" request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
+   {service.model==='mediatailor' && mtOperations.every(op=>service.operations.includes(op)) && <MediaTailorPlayback key={region} region={region} request={request}/>}
    {service.model==='fms' && ['GetAdminAccount','ListPolicies','PutPolicy','ListComplianceStatus','GetComplianceDetail'].every(op=>service.operations.includes(op)) && <FirewallManager key={region} region={region} account={service.account} request={request} onSaving={onSaving}/>}
    {service.model==='securityhub' && ['DescribeHub','GetFindings','BatchUpdateFindings','ListMembers','DescribeStandards'].every(op=>service.operations.includes(op)) && <SecurityHubFindings key={region} region={region} request={request}/>}
    {service.model==='events' && service.operations.includes('PutEvents') && <EventDeliveries key={region} region={region} request={request}/>}

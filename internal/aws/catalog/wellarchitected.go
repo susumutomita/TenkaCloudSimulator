@@ -19,6 +19,8 @@ const waSchema = `
 CREATE TABLE IF NOT EXISTS aws_wa_lenses(arn TEXT PRIMARY KEY, region TEXT NOT NULL, spec TEXT NOT NULL, version TEXT NOT NULL, tags TEXT NOT NULL, created TEXT NOT NULL, updated TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS aws_wa_reviews(workload TEXT NOT NULL REFERENCES aws_catalog_resources(arn) ON DELETE CASCADE, lens TEXT NOT NULL REFERENCES aws_wa_lenses(arn) ON DELETE RESTRICT, answers TEXT NOT NULL, updated TEXT NOT NULL, PRIMARY KEY(workload,lens));
 CREATE INDEX IF NOT EXISTS aws_wa_by_lens ON aws_wa_reviews(lens);
+CREATE TABLE IF NOT EXISTS aws_wa_detached_reviews(workload TEXT NOT NULL REFERENCES aws_catalog_resources(arn) ON DELETE CASCADE, lens TEXT NOT NULL REFERENCES aws_wa_lenses(arn) ON DELETE CASCADE, answers TEXT NOT NULL, updated TEXT NOT NULL, PRIMARY KEY(workload,lens));
+CREATE INDEX IF NOT EXISTS aws_wa_detached_by_lens ON aws_wa_detached_reviews(lens);
 CREATE TABLE IF NOT EXISTS aws_wa_milestones(workload TEXT NOT NULL REFERENCES aws_catalog_resources(arn) ON DELETE CASCADE, number INTEGER NOT NULL, name TEXT NOT NULL, recorded TEXT NOT NULL, snapshot TEXT NOT NULL, PRIMARY KEY(workload,number), UNIQUE(workload,name));
 CREATE TABLE IF NOT EXISTS aws_wa_tokens(region TEXT NOT NULL, operation TEXT NOT NULL, token TEXT NOT NULL, fingerprint TEXT NOT NULL, result TEXT NOT NULL, created INTEGER NOT NULL, PRIMARY KEY(region,operation,token));
 CREATE TRIGGER IF NOT EXISTS aws_wa_delete_workload AFTER DELETE ON aws_catalog_resources WHEN OLD.service='wellarchitected' AND OLD.kind='workload' BEGIN
@@ -163,7 +165,7 @@ func (q *request) waOperation() (map[string]any, error) {
 
 func (q *request) waBudget(tx *sql.Tx) error {
 	var used int64
-	if err := tx.QueryRowContext(q.ctx, `SELECT (SELECT COALESCE(sum(length(CAST(spec AS BLOB))+length(CAST(tags AS BLOB))),0) FROM aws_wa_lenses)+(SELECT COALESCE(sum(length(CAST(answers AS BLOB))),0) FROM aws_wa_reviews)+(SELECT COALESCE(sum(length(CAST(snapshot AS BLOB))),0) FROM aws_wa_milestones)`).Scan(&used); err != nil {
+	if err := tx.QueryRowContext(q.ctx, `SELECT (SELECT COALESCE(sum(length(CAST(spec AS BLOB))+length(CAST(tags AS BLOB))),0) FROM aws_wa_lenses)+(SELECT COALESCE(sum(length(CAST(answers AS BLOB))),0) FROM aws_wa_reviews)+(SELECT COALESCE(sum(length(CAST(answers AS BLOB))),0) FROM aws_wa_detached_reviews)+(SELECT COALESCE(sum(length(CAST(snapshot AS BLOB))),0) FROM aws_wa_milestones)`).Scan(&used); err != nil {
 		return err
 	}
 	if used > 16<<20 {
@@ -342,6 +344,7 @@ func (q *request) waLensOp(tx *sql.Tx) (map[string]any, error) {
 			return nil, waConflict("Disassociate the custom lens from its current workloads before deletion.")
 		}
 		q.waWrites.expect("NOT EXISTS(SELECT 1 FROM aws_wa_lenses WHERE arn=?)", arn)
+		q.waWrites.expect("NOT EXISTS(SELECT 1 FROM aws_wa_detached_reviews WHERE lens=?)", arn)
 		return map[string]any{}, exactlyOne(tx.ExecContext(q.ctx, "DELETE FROM aws_wa_lenses WHERE arn=?", arn))
 	}
 	return nil, errors.New("unbound custom lens operation")

@@ -54,8 +54,8 @@ export default function CodeBuildBuilds({region, request, t}) {
   const target = writeTarget(builds, project, buildId);
   const names = projects.items || [];
   return <Container header={<Header variant="h2" counter={builds.key === project && builds.items ? '(' + builds.items.length + ')' : undefined}
-    description={t('A build runs only the inline buildspec of a NO_SOURCE project with the commands true, false and sleep, on the simulator clock. No container, source, artifact or log exists.',
-      'ビルドは NO_SOURCE プロジェクトのインライン buildspec を、true・false・sleep コマンドだけでシミュレーターの時計に沿って実行します。コンテナー、ソース、アーティファクト、ログはありません。')}
+    description={t('By default, NO_SOURCE builds interpret true, false and sleep in an inline buildspec. Enable service routing for CodeBuild to read a ZIP from S3. Running Node.js 24 requires a separately configured offline worker.',
+      '既定の NO_SOURCE ビルドでは、インラインの buildspec に書いた true、false、sleep を実行します。CodeBuild のサービスルーティングを有効にすると、S3 の ZIP を読み込めます。Node.js 24 の実行には、オフラインワーカーの設定も必要です。')}
     actions={<SpaceBetween direction="horizontal" size="xs">
       <Button disabled={projects.loading} onClick={() => loadProjects()}>{t('Refresh projects', 'プロジェクトを再読み込み')}</Button>
       <Button disabled={!project || builds.loading} onClick={() => loadBuilds(project)}>{t('Refresh builds', 'ビルドを再読み込み')}</Button>

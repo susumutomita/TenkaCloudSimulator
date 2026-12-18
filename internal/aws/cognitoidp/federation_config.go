@@ -21,7 +21,7 @@ const (
 	maxFederationCallbacks      = 5
 	maxFederationLogoutURLs     = 5
 	maxFederationMapping        = 5
-	maxFederationScopes         = 3
+	maxFederationScopes         = 16
 	maxFederationURL            = 1024
 	federationPKCE              = "S256"
 )
@@ -124,20 +124,26 @@ func ValidLocalEntraProviderName(name string) bool {
 
 func providerName(name string) bool { return name == "Keycloak" || ValidLocalEntraProviderName(name) }
 
-// ConfigureLocalEntraProvider pins one label before the disposable launcher
+type localEntraProfile struct {
+	name   string
+	scopes []string
+}
+
+// ConfigureLocalEntraProvider pins the label and optional scope allowlist before the disposable launcher
 // starts either listener. An SDK request cannot change this choice.
-func ConfigureLocalEntraProvider(browser HostedBrowser, name string) error {
+func ConfigureLocalEntraProvider(browser HostedBrowser, name string, scopes ...string) error {
 	b, ok := browser.(*hostedBrowser)
 	if !ok || b == nil || b.store == nil || !ValidLocalEntraProviderName(name) ||
-		!b.store.localEntraName.CompareAndSwap(nil, &name) {
+		(len(scopes) != 0 && !ValidLocalEntraScopes(scopes)) ||
+		!b.store.localEntra.CompareAndSwap(nil, &localEntraProfile{name, slices.Clone(scopes)}) {
 		return errInvalid
 	}
 	return nil
 }
 
 func (s *Store) acceptsFederationProvider(name string) bool {
-	if configured := s.localEntraName.Load(); configured != nil {
-		return name == *configured
+	if configured := s.localEntra.Load(); configured != nil {
+		return name == configured.name
 	}
 	return name == "Entra" || name == "Keycloak"
 }
@@ -251,12 +257,38 @@ func federationLowerHex(s string, length int) bool {
 	return true
 }
 
+var resourceScope = regexp.MustCompile("^[A-Za-z][A-Za-z0-9_.-]{0,47}/[A-Za-z][A-Za-z0-9_.-]{0,47}$")
+
+// ValidLocalEntraScopes checks the explicit launcher's scope set.
+func ValidLocalEntraScopes(scopes []string) bool {
+	return validFederationScopes(scopes) && slices.Contains(scopes, "email")
+}
+
+// Only a launcher can authorize resource scopes. The management API and the
+// browser must independently respect that ceiling and the client's own grant.
+func (s *Store) acceptsFederationScopes(scopes []string) bool {
+	if !validFederationScopes(scopes) {
+		return false
+	}
+	configured := s.localEntra.Load()
+	for _, scope := range scopes {
+		if configured != nil && len(configured.scopes) != 0 {
+			if !slices.Contains(configured.scopes, scope) {
+				return false
+			}
+		} else if strings.Contains(scope, "/") {
+			return false
+		}
+	}
+	return true
+}
+
 func validFederationScopes(scopes []string) bool {
 	if !uniqueBoundedStrings(scopes, maxFederationScopes) || !slices.Contains(scopes, "openid") {
 		return false
 	}
 	for _, scope := range scopes {
-		if scope != "openid" && scope != "email" && scope != "profile" {
+		if scope != "openid" && scope != "email" && scope != "profile" && !resourceScope.MatchString(scope) {
 			return false
 		}
 	}

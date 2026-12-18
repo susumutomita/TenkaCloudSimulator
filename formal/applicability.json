@@ -1,17 +1,17 @@
 {
   "version": 1,
-  "base_sha": "705a4cc2fa149cb2973f257b9ec24685870307ca",
+  "base_sha": "2730a3d88e8e11243b8b3061971cccd0cd95aaaa",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "305e1ba4ed7379c681e14bbbdab5d5fefcbee19d5557ad3c5cbc51af9234fd81",
+      "sha256": "170089f40bbf5624240174ec42ae5e4b321d05929e780a20213b64c0c6f4179d",
       "disposition": "formal-infrastructure",
       "reason": "Appends the Amazon Macie panel unit test to the existing step \"Check native catalog service panels\"; nothing else changes. Appends the CodePipeline executions panel unit test to the existing step \"Check native catalog service panels\"; nothing else changes. #138: Appends the CodeDeploy panel unit test to the existing step \"Check native catalog service panels\"; no other step changes. #249: appends the VPC Lattice console view-model test to the existing step \"Check native catalog service panels\"; no other step changes. Appends the Audit Manager panel unit test to the existing step \"Check native catalog service panels\"; nothing else changes. #125: Appends the Amazon ElastiCache panel unit test to the existing step \"Check native catalog service panels\"; nothing else changes. Appends the Amazon Fraud Detector panel unit test to the existing step \"Check native catalog service panels\"; no other step changes. Appends the CloudTrail event history console unit test to the existing step \"Check native catalog service panels\"; no other step changes. Appends the Service Catalog panel unit test to the existing native catalog service panels step; nothing else changes. Appends the Security Hub panel unit test to the existing step \"Check native catalog service panels\"; nothing else changes. #95: appends tools/console/test/sms-messaging.test.mjs to the command line of the existing step \"Check native catalog service panels\"; no other step changes. #148: Appends the AWS AppSync console helper test to the existing step \"Check native catalog service panels\"; no other step changes. Appends the Transfer Family panel unit test to the existing step \"Check native catalog service panels\"; nothing else changes. Amazon Keyspaces (#126): Appends the Keyspaces panel unit test to the existing step \"Check native catalog service panels\"; nothing else changes. Appends the Athena query panel unit test to the existing step \"Check native catalog service panels\"; nothing else changes. #136: Appends the CodeBuild builds panel unit test to the existing step \"Check native catalog service panels\"; no other step changes. Appends the DevOps Guru console helper test to the existing step \"Check native catalog service panels\"; no other step changes. Appends the MemoryDB console helper test to the existing step \"Check native catalog service panels\"; no other step changes. Appends the Amazon EFS console helper test to the existing step \"Check native catalog service panels\"; no other step changes. Integration: the native catalog service panels step runs the nineteen new panel tests on its one command line, after the tests already there; no other line changes.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "f80b68d0398182f7eb3747db077f9a0103034aedc10ac53eeb06e20749c4609f",
+      "sha256": "5cab717a346d81469a9a9859b37ae6e423a62a5259a64c745c3d81ceae43977c",
       "disposition": "documentation",
       "reason": "Adds one bullet for Amazon Macie that links the operations page. One line for AWS CodePipeline with a link to its page. #138: Adds one bullet linking the AWS CodeDeploy operations page. #249: adds one line that links the Amazon VPC Lattice document. Adds one bullet linking the AWS Audit Manager page. #125: Adds one bullet linking the Amazon ElastiCache operations page. Adds one bullet that links the Amazon Fraud Detector operations page. Adds one line linking the AWS CloudTrail event history page. Adds one bullet linking the AWS Service Catalog products and provisioning page. One line describing the Security Hub scope and linking its page. #95: adds one line that links the AWS End User Messaging SMS document. #148: Adds one line linking the AWS AppSync document. Adds one bullet for AWS Transfer Family users and accesses that links the operations page. Amazon Keyspaces (#126): Adds one bullet that links the Amazon Keyspaces operations page. Adds one bullet for Amazon Athena query executions linking docs/aws-athena.md. #136: Adds one bullet linking the CodeBuild builds page. One bullet describing the served DevOps Guru operations, the synthetic insights file and the enforced end-of-support dates, linking docs/aws-devops-guru.md. Adds one line linking the Amazon MemoryDB document. Adds one line linking the Amazon EFS document. Integration: keeps the nineteen service bullets as their pull requests wrote them; none replaces another and no line of the base is removed.",
       "models": []
@@ -42,7 +42,7 @@
     },
     {
       "path": "cmd/simulator/main.go",
-      "sha256": "fc5dd0ea85409966f4150213ec230b4208e7b3fa7ad500a1ba71f66d8d3478b8",
+      "sha256": "9dd54eb4cd4997358a56ed2ccabbaae4f9aca4420f66ce5a12843be3565e66a3",
       "disposition": "modeled",
       "reason": "Adds the --devopsguru-insights-file flag: the operator file is loaded and validated before any state is opened and handed to the catalog through the provider configuration. Integration: keeps the --devopsguru-insights-file flag, its load block and the DevOpsGuru provider field beside the Compute Optimizer and Artifact files main added after the pull request was cut.",
       "models": [
@@ -471,7 +471,7 @@
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "978736d2a53429578821da1f3b57b414a182731f8ae884ba799048a53a54daba",
+      "sha256": "46ee9160c4e2f748ca581570060eeb7b4f278dc7e4a349215114e2418f2038e2",
       "disposition": "documentation",
       "reason": "Regenerated service table: the Amazon Macie row lists the new operations and bounds. Regenerated service table: CodePipeline operations and Bounds. #138: Regenerated service table for the new CodeDeploy operations and bounds. #249: regenerated service table with the new VPC Lattice operations and Bounds. Generated service table row for the new Audit Manager operations and Bounds. #125: Regenerated service table for the edited Amazon ElastiCache bounds and operations. Regenerated service table: the Amazon Fraud Detector row lists the newly bound operations and the rewritten bounds. Regenerated service table: the AWS CloudTrail row lists ten operations and the new bounds. Regenerated service table with the new AWS Service Catalog operations and bounds. Regenerated service table: the Security Hub row lists 27 bound operations and the new bounds. #95: regenerated service table with the new operations and Bounds of AWS End User Messaging SMS. #148: Regenerated service table for the AWS AppSync bounds and operations. Regenerated service table: the AWS Transfer Family row lists the twelve new operations and the rewritten bounds. Amazon Keyspaces (#126): Regenerated service table: the Keyspaces row lists UntagResource and the rewritten bounds. Generated service table: the Athena row lists the five query operations and the rewritten Bounds. #136: Regenerated service table for the new CodeBuild operations and bounds. Regenerated service table with the DevOps Guru row and Bounds. Regenerated service table for the new MemoryDB bound operations and Bounds. Regenerated service table from the Amazon EFS specification and Bounds. Integration: regenerated after the merges and after the bounds of Audit Manager, CloudTrail, CodeDeploy, CodePipeline, DataSync, Fraud Detector, Service Catalog, AppSync, CodeBuild, EFS, Keyspaces, MemoryDB and Security Hub were edited.",
       "models": []
@@ -488,13 +488,6 @@
       "sha256": "0296bff161d769ebf7b27fa96dc7fb1e578cf69d48faeb39304809507e926b50",
       "disposition": "documentation",
       "reason": "New page: recorded events, LookupEvents rules, trail logging state, authorization and limits of AWS CloudTrail. Integration: says that a handler that panics after writing the response status has stored its event, that the Managed Service for Prometheus workspace and VPC Lattice traffic endpoints are not recorded, and that the first event a process stores in a Region prunes, so the bound holds across restarts.",
-      "models": []
-    },
-    {
-      "path": "docs/aws-codebuild.md",
-      "sha256": "36b866522248f87a66f561996b00b234a8b26a3b8b40f180e2e2af2b01a8ddf5",
-      "disposition": "documentation",
-      "reason": "#136: New page recording the CodeBuild operations, the build fixture, the lifecycle rules, their sources and what is unverified. Integration: says that a C0 or C1 control or DEL anywhere in the buildspec, the project's own or buildspecOverride, refuses the build, while line breaks and tabs are allowed and the project stores its buildspec as given.",
       "models": []
     },
     {
@@ -625,14 +618,14 @@
     },
     {
       "path": "docs/console.md",
-      "sha256": "66ed14656249a20f840fba1a1c7ce1e604d7a862401300ece2ac5e547dc29ace",
+      "sha256": "74db233e84d80e4690bbe363fea70561eb3cfb786cdb2bac39efd463d1959c86",
       "disposition": "documentation",
       "reason": "Corrects the CloudTrail paragraph: the page shows and changes the logging state and shows the event history.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "ce5facfd29b6c187e69c71b5f5b2f669022a2389986241f7300e9874ffe9ad83",
+      "sha256": "973887b1b4f603b7c41d11b8a7ae55ca81002978f31fde784dedf946946903a3",
       "disposition": "documentation",
       "reason": "Adds one paragraph on the Amazon Macie classification job design. One paragraph on the CodePipeline execution engine and its limits. #138: Adds one paragraph on the CodeDeploy deployment record and its limits. #249: one paragraph on the VPC Lattice associations, auth policies and local request path. Adds one paragraph on the Audit Manager storage and report design. #125: Adds one paragraph on the Amazon ElastiCache lifecycle and snapshot records. Adds one paragraph on the stored Fraud Detector records, local rule evaluation and what stays unsupported. Adds one Japanese paragraph on the AWS CloudTrail event history. Adds one Japanese paragraph on Service Catalog provisioning through the local CloudFormation engine. One paragraph describing the Security Hub scope. #95: adds one paragraph on the AWS End User Messaging SMS local sink. #148: Adds one paragraph on the AWS AppSync schema and resolver record and why no query runs. Adds one Japanese paragraph on Transfer Family users and accesses and what stays refused. Amazon Keyspaces (#126): Adds one Japanese paragraph on the Keyspaces records and the absent CQL endpoint. Adds one paragraph on Athena query executions against the built-in table. #136: Adds one paragraph on the CodeBuild build fixture. One Japanese paragraph on the DevOps Guru design: synthetic operator insights, clock-evaluated state, SQLite state per Region and the end-of-support gates. Adds one Japanese paragraph on the MemoryDB scope and limits. Adds one Japanese paragraph on the Amazon EFS file system, access point and mount target state. Integration: keeps the paragraphs of the nineteen pull requests as written, each separated from its neighbours by one blank line; no line of the base is removed.",
       "models": []
@@ -823,50 +816,6 @@
             "LoggingRegionFrame"
           ],
           "limits": "The finite model checks which requests store an event and where, the per-Region bound and frame, the Region and retention filters of a lookup, and that a refused StartLogging or StopLogging changes no trail. It abstracts the HTTP wire, the event record, lookup attributes, page tokens, SQLite and the console, which are exercised by native tests and a boto3 script. It is not a proof of the Go code."
-        }
-      ]
-    },
-    {
-      "path": "formal/CodeBuildBuildLifecycle.cfg",
-      "sha256": "c8870b83e589ac5a3039d9b3917f8971f9f05c0b1d175c4af2baaacafefe5682",
-      "disposition": "modeled",
-      "reason": "#136: Implements, tests or generates the CodeBuild build lifecycle checked by CodeBuildBuildLifecycle (project limit on clock-computed status, timeout, final statuses, stop, delete, build numbers, stop final after a backward clock step).",
-      "models": [
-        {
-          "id": "CodeBuildBuildLifecycle",
-          "properties": [
-            "TypeOK",
-            "LimitHolds",
-            "TimeoutEnds",
-            "TimedOutOnlyWhenLonger",
-            "TerminalIsFinal",
-            "StopOnlyWhileRunning",
-            "DeletedWasComplete",
-            "NumbersNeverReused"
-          ],
-          "limits": "The finite model checks that the running builds of a project never exceed its limit when status is computed from a forward clock, that a build no longer runs at its timeout and reads TIMED_OUT only when it is longer than the timeout, that a status once read as final never changes while the clock moves forward and that a stop stays final even after the clock steps back, that a stop is recorded only for a running build (a build read while the clock is behind its start is read at its start, so a build that takes no time is never stopped), that only a finished build is deleted, and that a build number is never reused after a delete. After a backward clock step a build that ended on its own reads as of the earlier instant and the limit is not claimed. It abstracts the HTTP wire, SQLite, the buildspec parser and the phase transitions after a failed phase, idempotency tokens, retention, pagination, Regions and authorization, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code."
-        }
-      ]
-    },
-    {
-      "path": "formal/CodeBuildBuildLifecycle.tla",
-      "sha256": "006eceaa1468b8555a33d4a7e931bf859baced6d16cbe65703df926b303f351e",
-      "disposition": "modeled",
-      "reason": "#136: Implements, tests or generates the CodeBuild build lifecycle checked by CodeBuildBuildLifecycle (project limit on clock-computed status, timeout, final statuses, stop, delete, build numbers, stop final after a backward clock step).",
-      "models": [
-        {
-          "id": "CodeBuildBuildLifecycle",
-          "properties": [
-            "TypeOK",
-            "LimitHolds",
-            "TimeoutEnds",
-            "TimedOutOnlyWhenLonger",
-            "TerminalIsFinal",
-            "StopOnlyWhileRunning",
-            "DeletedWasComplete",
-            "NumbersNeverReused"
-          ],
-          "limits": "The finite model checks that the running builds of a project never exceed its limit when status is computed from a forward clock, that a build no longer runs at its timeout and reads TIMED_OUT only when it is longer than the timeout, that a status once read as final never changes while the clock moves forward and that a stop stays final even after the clock steps back, that a stop is recorded only for a running build (a build read while the clock is behind its start is read at its start, so a build that takes no time is never stopped), that only a finished build is deleted, and that a build number is never reused after a delete. After a backward clock step a build that ended on its own reads as of the earlier instant and the limit is not claimed. It abstracts the HTTP wire, SQLite, the buildspec parser and the phase transitions after a failed phase, idempotency tokens, retention, pagination, Regions and authorization, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code."
         }
       ]
     },
@@ -1510,7 +1459,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "5e7945d7b872217805956f222d809642cea57c2ac3538c665f6392b3bdc9f492",
+      "sha256": "fd2706ae589ac2819b68a0b1fee77e6c977ad1e3142b1904a3762b439ec3a9bd",
       "disposition": "formal-infrastructure",
       "reason": "Registers the MacieClassificationJob model with its properties, limits, source scope and mutants. Registers CodePipelineExecutions with its properties, limits, source scope and eleven mutants; no other entry changes. #138: Registers the CodeDeployDeployments model with its properties, limits, source scope and mutants; no other entry changes. #249: registers the VPCLatticeRequestPath model with its properties, limits, source scope and mutants. Registers AuditManagerAssessmentReport with its properties, limits, source scope and thirteen mutants. #125: Registers ElastiCacheSnapshotLifecycle with its properties, limits, source scope and mutants; no other entry changes. Registers the FraudDetectorVersions model with its properties, limits, source scope and ten mutants; no other entry changes. Registers the CloudTrailEventHistory model with its properties, limits, source scope and thirteen mutants; no other entry changes. Registers the ServiceCatalogProvisioning model with its properties, limits, source scope and mutants. Registers the SecurityHubFindings model with its properties, limits, source scope and fourteen mutants; no other entry changes. #95: registers the SMSLocalSink model, its properties, limits, source scope and 17 mutants; no other entry changes. #148: Registers the AppSyncResolverPath model, its properties, limits, source scope and mutants. Registers TransferServerPrincipals with its properties, limits, source scope and 17 mutants; no other entry changes. Amazon Keyspaces (#126): Registers KeyspacesTypeUse with its nine properties, limits, source scope and fifteen mutants; no existing model changes. Registers AthenaQueryExecutions with its properties, limits, source scope and thirteen mutants; no other entry changes. #136: Registers CodeBuildBuildLifecycle with its properties, limits, source scope and eight mutants. Registers DevOpsGuruInsights with its bounds, properties, limits, source scope and mutants; other models are unchanged. Registers the MemoryDBClusterACL model, its properties, limits, source scope and mutants. Registers the EFSMountTargets model, its properties, limits, source scope and mutants. Integration: the union of the nineteen registrations (306 to 325 models); none of the models registered before changes.",
       "models": []
@@ -2003,72 +1952,6 @@
             "LoggingRegionFrame"
           ],
           "limits": "The finite model checks which requests store an event and where, the per-Region bound and frame, the Region and retention filters of a lookup, and that a refused StartLogging or StopLogging changes no trail. It abstracts the HTTP wire, the event record, lookup attributes, page tokens, SQLite and the console, which are exercised by native tests and a boto3 script. It is not a proof of the Go code."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/catalog/codebuild_builds.go",
-      "sha256": "7a3a8b39f9ffe68c859ed3e4d271085394355fdf98ff9f2b565e1cce22544aa3",
-      "disposition": "modeled",
-      "reason": "#136: Implements, tests or generates the CodeBuild build lifecycle checked by CodeBuildBuildLifecycle (project limit on clock-computed status, timeout, final statuses, stop, delete, build numbers, stop final after a backward clock step).",
-      "models": [
-        {
-          "id": "CodeBuildBuildLifecycle",
-          "properties": [
-            "TypeOK",
-            "LimitHolds",
-            "TimeoutEnds",
-            "TimedOutOnlyWhenLonger",
-            "TerminalIsFinal",
-            "StopOnlyWhileRunning",
-            "DeletedWasComplete",
-            "NumbersNeverReused"
-          ],
-          "limits": "The finite model checks that the running builds of a project never exceed its limit when status is computed from a forward clock, that a build no longer runs at its timeout and reads TIMED_OUT only when it is longer than the timeout, that a status once read as final never changes while the clock moves forward and that a stop stays final even after the clock steps back, that a stop is recorded only for a running build (a build read while the clock is behind its start is read at its start, so a build that takes no time is never stopped), that only a finished build is deleted, and that a build number is never reused after a delete. After a backward clock step a build that ended on its own reads as of the earlier instant and the limit is not claimed. It abstracts the HTTP wire, SQLite, the buildspec parser and the phase transitions after a failed phase, idempotency tokens, retention, pagination, Regions and authorization, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/catalog/codebuild_builds_test.go",
-      "sha256": "0c9d64dd9de1b6440fd32f40348e15ddfc44f4a365f1e782173ae69ea69d0616",
-      "disposition": "modeled",
-      "reason": "#136: Implements, tests or generates the CodeBuild build lifecycle checked by CodeBuildBuildLifecycle (project limit on clock-computed status, timeout, final statuses, stop, delete, build numbers, stop final after a backward clock step). Integration: TestCodeBuildStartRefusesControlsInTheProjectBuildspec requires StartBuild to refuse a project whose own buildspec holds a control character.",
-      "models": [
-        {
-          "id": "CodeBuildBuildLifecycle",
-          "properties": [
-            "TypeOK",
-            "LimitHolds",
-            "TimeoutEnds",
-            "TimedOutOnlyWhenLonger",
-            "TerminalIsFinal",
-            "StopOnlyWhileRunning",
-            "DeletedWasComplete",
-            "NumbersNeverReused"
-          ],
-          "limits": "The finite model checks that the running builds of a project never exceed its limit when status is computed from a forward clock, that a build no longer runs at its timeout and reads TIMED_OUT only when it is longer than the timeout, that a status once read as final never changes while the clock moves forward and that a stop stays final even after the clock steps back, that a stop is recorded only for a running build (a build read while the clock is behind its start is read at its start, so a build that takes no time is never stopped), that only a finished build is deleted, and that a build number is never reused after a delete. After a backward clock step a build that ended on its own reads as of the earlier instant and the limit is not claimed. It abstracts the HTTP wire, SQLite, the buildspec parser and the phase transitions after a failed phase, idempotency tokens, retention, pagination, Regions and authorization, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/catalog/codebuild_buildspec.go",
-      "sha256": "b5f733cf1c6f7a486f43b5e4f425f6cdce39c58aeb3a0f689f6990c0aa8f9958",
-      "disposition": "modeled",
-      "reason": "#136: Implements, tests or generates the CodeBuild build lifecycle checked by CodeBuildBuildLifecycle (project limit on clock-computed status, timeout, final statuses, stop, delete, build numbers, stop final after a backward clock step). Integration: cbParseBuildspec refuses control characters other than line breaks and tabs, so the project's own buildspec is checked like buildspecOverride.",
-      "models": [
-        {
-          "id": "CodeBuildBuildLifecycle",
-          "properties": [
-            "TypeOK",
-            "LimitHolds",
-            "TimeoutEnds",
-            "TimedOutOnlyWhenLonger",
-            "TerminalIsFinal",
-            "StopOnlyWhileRunning",
-            "DeletedWasComplete",
-            "NumbersNeverReused"
-          ],
-          "limits": "The finite model checks that the running builds of a project never exceed its limit when status is computed from a forward clock, that a build no longer runs at its timeout and reads TIMED_OUT only when it is longer than the timeout, that a status once read as final never changes while the clock moves forward and that a stop stays final even after the clock steps back, that a stop is recorded only for a running build (a build read while the clock is behind its start is read at its start, so a build that takes no time is never stopped), that only a finished build is deleted, and that a build number is never reused after a delete. After a backward clock step a build that ended on its own reads as of the earlier instant and the limit is not claimed. It abstracts the HTTP wire, SQLite, the buildspec parser and the phase transitions after a failed phase, idempotency tokens, retention, pagination, Regions and authorization, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code."
         }
       ]
     },
@@ -2574,7 +2457,7 @@
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "6071c869c9d86a9f103751d7bf59ef6c54d30f7e13a85d8127400e951e8729a0",
+      "sha256": "03a6c75d15f1beeec1ae12082abb31b072a182fe3230e19e5e8114d5f7891c71",
       "disposition": "modeled",
       "reason": "Adds the Macie object source to the engine configuration and creates the findings table when the Macie service is bound; no other service changes. The bound models list this shared file in their scope; the transitions of the models of other services are unchanged. AWS CodePipeline pipeline versions, executions, approvals and real S3 artifacts (#139); the stage lock, superseding and queue order, stop, cancel and approval timeouts are checked by CodePipelineExecutions, the rest by native tests and the boto3 flows. #138: Implements, tests, fixes the model subset or drives the CodeDeploy deployment group and deployment workflow checked by CodeDeployDeployments (refused calls change nothing, one live deployment per group, deleting a group removes its deployments, a completed deployment keeps its status, a stop records its rollback flag). #138: Shared file that other models scope; this change only adds the CodeDeploy lines (schema creation in engine.go, the codedeploy operations in selection.json, the CodeDeploy specification and bounds in services_compute.go, the panel in the console sources and bundle) and leaves the behaviour those models describe unchanged. #249: serves the VPC Lattice request path before the catalog operations, and gives VPC Lattice failures and service outputs their modeled members. Adds the AuditManagerS3 object bridge to Config and creates the Audit Manager tables at start-up; nothing else changes. The other bound models share this file and the behavior they model is unchanged. Answers AccessDeniedException of Amazon Fraud Detector with HTTP 400 as its API reference documents; no shared lifecycle, routing or storage rule of the bound models changes. Adds the CloudTrailEventHistory configuration switch and the per-Region counter of events stored since the last pruning, creates the event table when AWS CloudTrail is bound, wraps the response of an executed request so its event is stored, and gives a refused LookupEvents input the exception the API reference names; no other service path changes. AWS Service Catalog products, versions, launch access and provisioning into local CloudFormation stacks, with tests, fixture, console panel, model and generated files (#208). AWS Security Hub CSPM hub, standards, controls, member records and findings (#268): shared file changed only by the Security Hub binding, schema, selection, panel registration or regenerated bundle. #95: creates the two tables of AWS End User Messaging SMS at start-up and answers AccessDeniedException of the model with HTTP 400; no other service changes. #148: Creates the AWS AppSync tables at start-up and lets a mapping template span lines; nothing else changes. Answers AccessDeniedException with HTTP 400 on the Transfer Family operations that model it; no other service path changes. The other bound models cover code this change does not alter; their properties are unaffected. Amazon Keyspaces (#126): Answers the Keyspaces AccessDeniedException with HTTP 400 as its API reference documents; nothing else changes. Other models declare this shared file in their scope and are bound here; the Keyspaces change does not alter the behaviour they check. #61: Implements, tests, generates or registers the Amazon Athena query execution workflow checked by AthenaQueryExecutions (admission of a start, the active-query quota, result visibility, terminal states and workgroup deletion). SQL evaluation, authorization of reads, idempotency, pagination, lifetimes, the wire, SQLite and the console are covered by native tests and boto3 flows, not by the model. For a shared file the change only adds the Athena lines. #136: Shared file changed only for CodeBuild (schema registration, bound operations, selection, generated bundle or panel registration); bound to every model whose scope contains it. Adds the DevOpsGuru configuration field, creates the DevOps Guru tables and refuses an operator file naming a Region the simulator does not serve; other services are unchanged. Creates the EFS mount target table and adds the EFSNetwork composition hook. Integration: keeps the configuration fields, state fields and start-up schema setup of the merged services side by side; the CloudTrail hook records at the top of run with the principal read once, the VPC Lattice traffic handler joins the data-plane handlers, and the End User Messaging SMS, Fraud Detector and Keyspaces models are in the accessDeniedIsBadRequest list, the last two in place of the status branches their pull requests added, while the Transfer Family rule is applied per operation in binding.denial. The review fixes add the macieMatching seam, called once the read transaction is released, and say in the comment on the CloudTrail counter that a Region without an entry has stored no event in this process.",
       "models": [
@@ -4726,47 +4609,6 @@
       ]
     },
     {
-      "path": "internal/aws/catalog/models/codebuild.json",
-      "sha256": "83bfa691968905823dc2e18691b0f356fb3fea9511f490cb7ae96f59e88c9396",
-      "disposition": "modeled",
-      "reason": "#136: Shared file changed only for CodeBuild (schema registration, bound operations, selection, generated bundle or panel registration); bound to every model whose scope contains it.",
-      "models": [
-        {
-          "id": "CatalogResourceLifecycle",
-          "properties": [
-            "TypeOK",
-            "AuthorizationFirst",
-            "ReplayNoDuplicate",
-            "FailureFrame",
-            "PeerFrame",
-            "QuotaBound",
-            "UniqueNames",
-            "FreshIDs",
-            "StaleWriteRejected",
-            "GenerationAdvances",
-            "ChildGuard",
-            "TokenBinding",
-            "TokenOnce"
-          ],
-          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
-        },
-        {
-          "id": "CodeBuildBuildLifecycle",
-          "properties": [
-            "TypeOK",
-            "LimitHolds",
-            "TimeoutEnds",
-            "TimedOutOnlyWhenLonger",
-            "TerminalIsFinal",
-            "StopOnlyWhileRunning",
-            "DeletedWasComplete",
-            "NumbersNeverReused"
-          ],
-          "limits": "The finite model checks that the running builds of a project never exceed its limit when status is computed from a forward clock, that a build no longer runs at its timeout and reads TIMED_OUT only when it is longer than the timeout, that a status once read as final never changes while the clock moves forward and that a stop stays final even after the clock steps back, that a stop is recorded only for a running build (a build read while the clock is behind its start is read at its start, so a build that takes no time is never stopped), that only a finished build is deleted, and that a build number is never reused after a delete. After a backward clock step a build that ended on its own reads as of the earlier instant and the limit is not claimed. It abstracts the HTTP wire, SQLite, the buildspec parser and the phase transitions after a failed phase, idempotency tokens, retention, pagination, Regions and authorization, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code."
-        }
-      ]
-    },
-    {
       "path": "internal/aws/catalog/models/codedeploy.json",
       "sha256": "d3b0eb14c832f71e380f19c05df19137baf38dc62db9e39908be3682bfd435ba",
       "disposition": "modeled",
@@ -5334,7 +5176,7 @@
     },
     {
       "path": "internal/aws/catalog/openapi.go",
-      "sha256": "21e4be61074c4cc7918057eeab97d3b2ca6aa6a17aa09e8000c5c216f9093dff",
+      "sha256": "6442e7af89f4bc3a2ea391715b45fa530db01684b2ccb586196ff2fb352716f3",
       "disposition": "modeled",
       "reason": "Publishes HTTP 400 instead of 403 for Amazon Fraud Detector errors in the served reference, matching the wire; other services are unchanged. AWS Security Hub CSPM (#268): the served reference of Security Hub alone lists the HTTP status of every exception the model gives an operation (401, 409 and 429); no other service's reference changes. States the 400/403 AccessDeniedException split in the served Transfer Family reference; no other service changes. The other bound models cover code this change does not alter; their properties are unaffected. Amazon Keyspaces (#126): The served Keyspaces reference documents HTTP 400 for AccessDeniedException instead of the default 403. Other models declare this shared file in their scope and are bound here; the Keyspaces change does not alter the behaviour they check. Integration: keeps the Fraud Detector and Keyspaces descriptions of a denial under HTTP 400 and the Security Hub block of modeled statuses side by side; the Fraud Detector and Keyspaces blocks do not delete the 403 entry, and the Transfer Family block is left out because the per-operation denial descriptions that binding.denial gives already document its HTTP 400 and 403.",
       "models": [
@@ -5542,7 +5384,7 @@
     },
     {
       "path": "internal/aws/catalog/openapi_test.go",
-      "sha256": "4ef7a1b64f1eba6d602ef18e5a93018a70eec83d782c55f650e0bea095191051",
+      "sha256": "049ff8b9be5e4e8e4c1bf7846dbe5edb354205846247647eb84f9fb6640d1661",
       "disposition": "modeled",
       "reason": "#95: adds the model to the expected list of services whose denial status is HTTP 400 in the engine and in the served reference. Integration: the expected list of the denial test, as main has it, also holds the Fraud Detector, Keyspaces, End User Messaging SMS and Transfer Family models.",
       "models": [
@@ -5869,7 +5711,7 @@
     },
     {
       "path": "internal/aws/catalog/securityir.go",
-      "sha256": "37220495b7d21e14000a78f0ee6b591fc80c0c3864d25e2b70e98d8265d4cde7",
+      "sha256": "0ff971017efaaec327d30b48b35152eccd25cdfbae400f6c5ee9ff372fcf32a3",
       "disposition": "modeled",
       "reason": "#249: selects the modeled exception members for VPC Lattice failures; other services are unchanged. Lets Audit Manager faults carry the modeled resourceId and resourceType members; one condition. The other bound models share this file and the behavior they model is unchanged. #95: lets faults of the model carry the modeled Reason, ResourceType and ResourceId members; no other service changes. Lets Transfer Family faults carry the modeled Resource and ResourceType members; the other services keep their members. Implements, tests, generates or exercises the Transfer Family user, SSH public key and access operations that TransferServerPrincipals abstracts (refusal frames, Region isolation, stored user count, quotas, provider match and cascade on server deletion). The other bound models cover code this change does not alter; their properties are unaffected. Lets DevOps Guru errors carry their modeled members (ResourceId and ResourceType on ResourceNotFoundException); the other models in the list are unchanged. Fills ErrorCode and modeled identifiers on EFS errors. Integration: the VPC Lattice and EFS branches for error members come first, and the Transfer Family, End User Messaging SMS, Audit Manager and DevOps Guru models join the models whose modeled error members are sent, beside those main already lists.",
       "models": [
@@ -6022,7 +5864,7 @@
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "26b9c109f8848d1914dd54c46af2741256422bd3bc832fe7cef8afc6a3581a40",
+      "sha256": "ea9bc576643959dd449fc7388b9e8389be1a7dd0dd880b7ef1cbb8570fdadf6b",
       "disposition": "modeled",
       "reason": "Generated: adds the Macie operations that are now bound. The bound models list this shared file in their scope; the transitions of the models of other services are unchanged. AWS CodePipeline pipeline versions, executions, approvals and real S3 artifacts (#139); the stage lock, superseding and queue order, stop, cancel and approval timeouts are checked by CodePipelineExecutions, the rest by native tests and the boto3 flows. #138: Implements, tests, fixes the model subset or drives the CodeDeploy deployment group and deployment workflow checked by CodeDeployDeployments (refused calls change nothing, one live deployment per group, deleting a group removes its deployments, a completed deployment keeps its status, a stop records its rollback flag). #138: Shared file that other models scope; this change only adds the CodeDeploy lines (schema creation in engine.go, the codedeploy operations in selection.json, the CodeDeploy specification and bounds in services_compute.go, the panel in the console sources and bundle) and leaves the behaviour those models describe unchanged. #249: adds the twelve association and auth policy operations of VPC Lattice. Generated: adds the 24 Audit Manager operations to the reviewed selection. The other bound models share this file and the behavior they model is unchanged. #125: Generated selection gains CreateSnapshot, DescribeSnapshots and DeleteSnapshot of Amazon ElastiCache; other services are unchanged. Adds the newly bound Amazon Fraud Detector operations to the selection; no other service changes. Selects StartLogging, StopLogging, GetTrailStatus and LookupEvents of the cloudtrail model; no other service changes. AWS Service Catalog products, versions, launch access and provisioning into local CloudFormation stacks, with tests, fixture, console panel, model and generated files (#208). AWS Security Hub CSPM hub, standards, controls, member records and findings (#268): shared file changed only by the Security Hub binding, schema, selection, panel registration or regenerated bundle. #95: selects the eleven newly bound operations for extraction. #148: Adds the newly bound AWS AppSync operations to the selection. Selects the twelve Transfer Family user, SSH public key and access operations; no other service changes. Implements, tests, generates or exercises the Transfer Family user, SSH public key and access operations that TransferServerPrincipals abstracts (refusal frames, Region isolation, stored user count, quotas, provider match and cascade on server deletion). The other bound models cover code this change does not alter; their properties are unaffected. Amazon Keyspaces (#126): Generated selection: adds UntagResource to the bound Keyspaces operations. Other models declare this shared file in their scope and are bound here; the Keyspaces change does not alter the behaviour they check. #61: Implements, tests, generates or registers the Amazon Athena query execution workflow checked by AthenaQueryExecutions (admission of a start, the active-query quota, result visibility, terminal states and workgroup deletion). SQL evaluation, authorization of reads, idempotency, pagination, lifetimes, the wire, SQLite and the console are covered by native tests and boto3 flows, not by the model. For a shared file the change only adds the Athena lines. #136: Shared file changed only for CodeBuild (schema registration, bound operations, selection, generated bundle or panel registration); bound to every model whose scope contains it. Adds the ten bound DevOps Guru operations; other services are unchanged. #127 Amazon MemoryDB: adds the newly bound MemoryDB operations to the generated selection; no other service changes Regenerated selection with the newly bound EFS operations. Integration: selects the operations of the nineteen pull requests (one new service entry, devops-guru, 198 to 199, and more operations for eighteen existing ones); no other selection changes.",
       "models": [
@@ -7317,7 +7159,7 @@
     },
     {
       "path": "internal/aws/catalog/semantics.go",
-      "sha256": "26ff431398eb34ae53b253089c3e6dad2e0052d8b2ea885f18cdb0b7b9551444",
+      "sha256": "54c0a6d71cd04f9e449e5180a642e10f97b02347bb7e9dff77ad71674874c68c",
       "disposition": "modeled",
       "reason": "Runs a new Macie classification job inside the generic create transaction before the job row is inserted; no other service changes. The bound models list this shared file in their scope; the transitions of the models of other services are unchanged. #125: Adds the request field that records an unreadable ElastiCache lifecycle and the call that writes the clock-evaluated status into ElastiCache responses; other services are unchanged. AWS Service Catalog products, versions, launch access and provisioning into local CloudFormation stacks, with tests, fixture, console panel, model and generated files (#208). #148: Runs the AWS AppSync preflight (iam:PassRole on passed roles, U+0000 and TagKey refusals) before an AppSync operation touches the store; no other service changes. #136: Shared file changed only for CodeBuild: CreateProject and UpdateProject check iam:PassRole on the project serviceRole before the write; bound to every model whose scope contains it. Integration: keeps the ElastiCache error field and view, the AppSync preflight, the CodeBuild PassRole check and the Macie analysis and commit steps side by side, servicecatalog joins the model lists of beginMutation and commitMutation, and a lost AppSync write race answers ConcurrentModificationException.",
       "models": [
@@ -8777,7 +8619,7 @@
     },
     {
       "path": "internal/aws/catalog/services_analytics.go",
-      "sha256": "73d39e67ed67011b3407a15304b56f0dcae3bc87a191a933f5a314ea39344421",
+      "sha256": "64b8e6049da17c0679f07b45e352e45f3819a52931b8a59e502d7578d6585641",
       "disposition": "modeled",
       "reason": "#61: Implements, tests, generates or registers the Amazon Athena query execution workflow checked by AthenaQueryExecutions (admission of a start, the active-query quota, result visibility, terminal states and workgroup deletion). SQL evaluation, authorization of reads, idempotency, pagination, lifetimes, the wire, SQLite and the console are covered by native tests and boto3 flows, not by the model. For a shared file the change only adds the Athena lines. Integration: the Athena change is applied to the file as main has it, with the Glue job run operations main added after the pull request was cut.",
       "models": [
@@ -8877,7 +8719,7 @@
     },
     {
       "path": "internal/aws/catalog/services_compute.go",
-      "sha256": "4f2612de78d9fae6257afacee7e541ea42fccd34fbf47d2ee4b67a233fbefdca",
+      "sha256": "aeae2292f976387b3ef5d5e0197ecc09964711bfe753e32284f072dcd1a7cb6a",
       "disposition": "modeled",
       "reason": "AWS CodePipeline pipeline versions, executions, approvals and real S3 artifacts (#139); the stage lock, superseding and queue order, stop, cancel and approval timeouts are checked by CodePipelineExecutions, the rest by native tests and the boto3 flows. #138: Implements, tests, fixes the model subset or drives the CodeDeploy deployment group and deployment workflow checked by CodeDeployDeployments (refused calls change nothing, one live deployment per group, deleting a group removes its deployments, a completed deployment keeps its status, a stop records its rollback flag). #138: Shared file that other models scope; this change only adds the CodeDeploy lines (schema creation in engine.go, the codedeploy operations in selection.json, the CodeDeploy specification and bounds in services_compute.go, the panel in the console sources and bundle) and leaves the behaviour those models describe unchanged. #136: Shared file changed only for CodeBuild (schema registration, bound operations, selection, generated bundle or panel registration); bound to every model whose scope contains it. Integration: keeps the CodePipeline, CodeDeploy and CodeBuild specifications side by side; CreateApplication and TagResource of CodeDeploy check their tags with codeDeployTags and the bounds say so, and the CodeBuild bounds name the project's inline buildspec among the texts that refuse control characters.",
       "models": [
@@ -10618,13 +10460,6 @@
       "models": []
     },
     {
-      "path": "internal/server/apidocs/catalog/codebuild.json",
-      "sha256": "e3f1e742a31b4e42276ec894f31357f9609580b75392d4b85c5c0d56778b9e5f",
-      "disposition": "presentation",
-      "reason": "#136: Generated local API reference for the CodeBuild build operations and the edited bounds. Integration: regenerated for the edited CodeBuild bounds.",
-      "models": []
-    },
-    {
       "path": "internal/server/apidocs/catalog/codedeploy.json",
       "sha256": "4e3ac22b68d2023c78e326ee58d4b7c6af0ad179ea81bb952d7c21f78d7bcc7e",
       "disposition": "presentation",
@@ -10675,7 +10510,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "cdf51f01a009dc169315d4fba3105ce5f820efc43fda277f75f02a26edeaaf2c",
+      "sha256": "81429295c12990a80952591cb041238f72f7d5e7a04aea7a39f8672458adce96",
       "disposition": "modeled",
       "reason": "Generated API reference index: the Amazon Macie entry lists the new operations. The bound models list this shared file in their scope; the transitions of the models of other services are unchanged. Registers the CodePipeline executions panel and regenerates the console bundle for it (#139); the models bound here keep their scope over this shared file, and the panel itself is covered by its unit test and a browser check. #138: Generated index entry for CodeDeploy with its new operation count. #138: Shared file that other models scope; this change only adds the CodeDeploy lines (schema creation in engine.go, the codedeploy operations in selection.json, the CodeDeploy specification and bounds in services_compute.go, the panel in the console sources and bundle) and leaves the behaviour those models describe unchanged. #249: regenerated index of the served reference with the new VPC Lattice operation count. Generated API reference index for the new Audit Manager operation count. The other bound models share this file and the behavior they model is unchanged. #125: Regenerated local API reference index for the Amazon ElastiCache snapshot operations. Regenerated index entry of the Amazon Fraud Detector reference; other entries are unchanged. Generated API reference index: the AWS CloudTrail entry lists ten operations. AWS Service Catalog products, versions, launch access and provisioning into local CloudFormation stacks, with tests, fixture, console panel, model and generated files (#208). AWS Security Hub CSPM hub, standards, controls, member records and findings (#268): shared file changed only by the Security Hub binding, schema, selection, panel registration or regenerated bundle. #95: regenerated index of the local API reference with the new operation count of AWS End User Messaging SMS. #148: Generated reference index after the AWS AppSync operations were bound. Regenerated API reference index: the AWS Transfer Family entry reflects the new operations. The bound models cover entries this change does not alter; their properties are unaffected. Amazon Keyspaces (#126): Regenerated reference index: Keyspaces now binds 16 operations. Other models declare this shared file in their scope and are bound here; the Keyspaces change does not alter the behaviour they check. #61: Generated or shared file in the scope of other models; the change adds the Athena query panel, its registration or the Athena entry and alters no behaviour those models describe. #136: Shared file changed only for CodeBuild (schema registration, bound operations, selection, generated bundle or panel registration); bound to every model whose scope contains it. Generated API reference index with the DevOps Guru entry. #127 Amazon MemoryDB: Regenerated API reference index for the MemoryDB operation count. Generated reference index digest for the regenerated Amazon EFS reference. Integration: regenerated after the merges.",
       "models": [
@@ -11050,7 +10885,7 @@
     },
     {
       "path": "internal/server/sakura_provider.go",
-      "sha256": "59947059350042ba5f4769715e8c511aa4af67ef6664f8fb1eb96055c982fdf9",
+      "sha256": "5f7499b2f50dd619c016e9992c8fbf54df7690774d13490f1cbb5e7f6414f021",
       "disposition": "modeled",
       "reason": "Adds the DevOpsGuru field to the provider configuration; nothing else changes. Integration: the provider configuration carries the DevOps Guru file beside the Artifact and Compute Optimizer files main added after the pull request was cut.",
       "models": [
@@ -11355,7 +11190,7 @@
     },
     {
       "path": "internal/server/server.go",
-      "sha256": "1e288382b41fafc892d5aea5e2fb733fc71ecfaea994a5a9d7aed63e3596ab7a",
+      "sha256": "8c288047498e6b60e17cd0bf43a61c032b972a0ef34614792eafe714cde5322b",
       "disposition": "modeled",
       "reason": "Supplies the native S3 bridge to the catalog configuration for Amazon Macie; one line. The bound models list this shared file in their scope; the transitions of the models of other services are unchanged. AWS CodePipeline pipeline versions, executions, approvals and real S3 artifacts (#139); the stage lock, superseding and queue order, stop, cancel and approval timeouts are checked by CodePipelineExecutions, the rest by native tests and the boto3 flows. One line: connects the Audit Manager object bridge to the native S3 store. The other bound models share this file and the behavior they model is unchanged. Sets CloudTrailEventHistory in the catalog configuration of the server composition; one line. AWS Service Catalog products, versions, launch access and provisioning into local CloudFormation stacks, with tests, fixture, console panel, model and generated files (#208). #95: registers the operator-only local SMS sink endpoint; no other route changes. Passes the validated DevOps Guru insights file from the provider configuration to the catalog engine; nothing else changes. Connects the EFS mount target bridge to the native EC2 store. Integration: the catalog configuration receives the CodePipeline S3 bridge, the CloudTrail event history switch, the Service Catalog stacks, the EFS network, the Macie objects, the Audit Manager S3 bridge and the DevOps Guru file together, and the server keeps the End User Messaging SMS sink route, beside the bridges and files already there.",
       "models": [
@@ -13024,7 +12859,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "bee9ac25afc636c240bb0e416466d3ac23875d43f34d518b154e5eca419ea535",
+      "sha256": "cc7d7812751cbbdb86032c52ee43cb8eebab237fa5a23a4bc1e47683db0187de",
       "disposition": "modeled",
       "reason": "Generated console bundle with the Amazon Macie panel. The bound models list this shared file in their scope; the transitions of the models of other services are unchanged. Registers the CodePipeline executions panel and regenerates the console bundle for it (#139); the models bound here keep their scope over this shared file, and the panel itself is covered by its unit test and a browser check. #138: Generated console bundle that includes the CodeDeploy deployment panel. #138: Shared file that other models scope; this change only adds the CodeDeploy lines (schema creation in engine.go, the codedeploy operations in selection.json, the CodeDeploy specification and bounds in services_compute.go, the panel in the console sources and bundle) and leaves the behaviour those models describe unchanged. #249: rebuilt console bundle with the VPC Lattice panel. Generated bundle with the Audit Manager panel. The other bound models share this file and the behavior they model is unchanged. #125: Generated console bundle with the Amazon ElastiCache lifecycle panel. Rebuilt console bundle that adds the Fraud Detector panel; no other panel source changed. Generated console bundle with the CloudTrail event history and logging state panels. AWS Service Catalog products, versions, launch access and provisioning into local CloudFormation stacks, with tests, fixture, console panel, model and generated files (#208). AWS Security Hub CSPM hub, standards, controls, member records and findings (#268): shared file changed only by the Security Hub binding, schema, selection, panel registration or regenerated bundle. #95: generated console bundle with the AWS End User Messaging SMS panel. #148: Regenerated console bundle with the AWS AppSync panel. Regenerated console bundle containing the Transfer Family panel. The other bound models cover code this change does not alter; their properties are unaffected. Amazon Keyspaces (#126): Rebuilt console bundle with the Keyspaces panel. Other models declare this shared file in their scope and are bound here; the Keyspaces change does not alter the behaviour they check. #61: Generated or shared file in the scope of other models; the change adds the Athena query panel, its registration or the Athena entry and alters no behaviour those models describe. #136: Shared file changed only for CodeBuild (schema registration, bound operations, selection, generated bundle or panel registration); bound to every model whose scope contains it. Rebuilt console bundle including the DevOps Guru panel. #127 Amazon MemoryDB: rebuilt console bundle with the MemoryDB clusters and ACLs panel; no other panel changes Rebuilt console bundle with the Amazon EFS panel. Integration: rebuilt from the merged console sources of the nineteen pull requests, including the panel fixes of the review (VPC Lattice, Service Catalog, Keyspaces and EFS) and of batch 10's review (Detective and EC2 Auto Scaling).",
       "models": [
@@ -14677,14 +14512,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "f7ade314108fd60d1f85fe0cc0afbad832f6679a41b39dea157ffdb7fdce9e91",
+      "sha256": "60f5fee3d05dfc6b7101041a22cb19073feeb3f4c732e94883fbb2b5eacdb379",
       "disposition": "formal-infrastructure",
       "reason": "Registers the MacieClassificationJob invariants, mutants and source scope in the gate. Appends the CodePipelineExecutions base model, invariants, mutants and source scope. #138: Appends the CodeDeployDeployments base model, invariants, required mutants and source scope to the gate; nothing else changes. #249: gates the VPCLatticeRequestPath model, its invariants, mutants and source scope. Registers the base invariants, required mutants and source scope of AuditManagerAssessmentReport. #125: Appends the ElastiCacheSnapshotLifecycle invariants, mutants and source scope to the gate; nothing else changes. Pins the FraudDetectorVersions invariants, mutants and source scope in the gate; nothing else changes. Appends the CloudTrailEventHistory base model, invariants, required mutants and source scope; nothing else changes. Adds the ServiceCatalogProvisioning base invariants, required mutants and source scope. Appends the SecurityHubFindings base model, invariants, required mutants and source scope; nothing else changes. #95: gates the SMSLocalSink model: its invariants, required mutants and source scope; nothing else changes. #148: Requires the AppSyncResolverPath model, its invariants, mutants and source scope in the gate. Appends the TransferServerPrincipals base model, invariants, required mutants and source scope to the gate. Amazon Keyspaces (#126): Appends the KeyspacesTypeUse base model, invariants, required mutants and source scope to the gate. Inventories the AthenaQueryExecutions invariants, mutants and source scope; no existing model changes. #136: Requires the CodeBuildBuildLifecycle model, its invariants, mutants and source scope. Registers DevOpsGuruInsights with its invariants, required mutants and source scope in the gate. Registers the MemoryDBClusterACL invariants, mutants and source scope in the gate. Registers EFSMountTargets in the gate: base invariants, required mutants and source scope. Integration: keeps the nineteen gate registrations side by side; none replaces another.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "eddc5d7f394b007d85fb981654e85f9803b1fd3cbbaeb85ed4392f7fad9d30fb",
+      "sha256": "a5b4d757f5fd614c6e60738971bc3d7acdfe1508e40f44afe9174841cfabae17",
       "disposition": "formal-infrastructure",
       "reason": "Adds MacieClassificationJob to the expected set of registry ids. Adds CodePipelineExecutions to the expected registry ids. #138: Adds CodeDeployDeployments to the expected set of registry ids. #249: adds VPCLatticeRequestPath to the expected set of registry ids. Adds AuditManagerAssessmentReport to the expected registry identifiers. #125: Adds ElastiCacheSnapshotLifecycle to the expected set of registry ids. Adds FraudDetectorVersions to the expected set of registry ids. Adds CloudTrailEventHistory to the expected set of registry ids; nothing else changes. Adds ServiceCatalogProvisioning to the expected registry ids. Adds SecurityHubFindings to the expected set of registry ids; nothing else changes. #95: adds SMSLocalSink to the expected set of registry ids. #148: Adds AppSyncResolverPath to the expected set of registry ids. Adds TransferServerPrincipals to the expected set of registry ids. Amazon Keyspaces (#126): Adds KeyspacesTypeUse to the expected registry ids. Adds AthenaQueryExecutions to the expected set of registry ids. #136: Adds CodeBuildBuildLifecycle to the expected registry ids. Adds DevOpsGuruInsights to the expected registry ids. Adds MemoryDBClusterACL to the expected registry ids. Adds EFSMountTargets to the expected set of registry ids. Integration: the expected registry ids list all nineteen new models.",
       "models": []
@@ -14759,7 +14594,7 @@
     },
     {
       "path": "test/e2e/aws_catalog_fixtures.py",
-      "sha256": "343202cdb11c1970ea80afd06cded7b1c544ee7f05f3717081ed584f280812d3",
+      "sha256": "7843a1bed2bb12b4a0862153b195d151c54a589108d5b58110a725b486f315ca",
       "disposition": "modeled",
       "reason": "AWS Service Catalog products, versions, launch access and provisioning into local CloudFormation stacks, with tests, fixture, console panel, model and generated files (#208). Runs the devops-guru fixture in its own group started with the synthetic insights file; other groups are unchanged. Creates a native EC2 VPC, subnet and security group before the EFS fixture runs. Integration: the DevOps Guru fixture runs in its own group with its insights file beside the groups main already has, the EFS fixture runs with its native network and the Service Catalog fixture with its staged template.",
       "models": [
@@ -15144,28 +14979,6 @@
       ]
     },
     {
-      "path": "test/e2e/catalog_fixtures/codebuild.json",
-      "sha256": "7fc041be2468d813d1683769912597a50c1b48def93af00c987bd27b2bf84378",
-      "disposition": "modeled",
-      "reason": "#136: Implements, tests or generates the CodeBuild build lifecycle checked by CodeBuildBuildLifecycle (project limit on clock-computed status, timeout, final statuses, stop, delete, build numbers, stop final after a backward clock step).",
-      "models": [
-        {
-          "id": "CodeBuildBuildLifecycle",
-          "properties": [
-            "TypeOK",
-            "LimitHolds",
-            "TimeoutEnds",
-            "TimedOutOnlyWhenLonger",
-            "TerminalIsFinal",
-            "StopOnlyWhileRunning",
-            "DeletedWasComplete",
-            "NumbersNeverReused"
-          ],
-          "limits": "The finite model checks that the running builds of a project never exceed its limit when status is computed from a forward clock, that a build no longer runs at its timeout and reads TIMED_OUT only when it is longer than the timeout, that a status once read as final never changes while the clock moves forward and that a stop stays final even after the clock steps back, that a stop is recorded only for a running build (a build read while the clock is behind its start is read at its start, so a build that takes no time is never stopped), that only a finished build is deleted, and that a build number is never reused after a delete. After a backward clock step a build that ended on its own reads as of the earlier instant and the limit is not claimed. It abstracts the HTTP wire, SQLite, the buildspec parser and the phase transitions after a failed phase, idempotency tokens, retention, pagination, Regions and authorization, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code."
-        }
-      ]
-    },
-    {
       "path": "test/e2e/catalog_fixtures/codedeploy.json",
       "sha256": "4c2e36ac774d0d0e5d0dd0008881ed575b114af0e4e1a6e12b329cb4d37e32ba",
       "disposition": "modeled",
@@ -15504,28 +15317,6 @@
             "LoggingRegionFrame"
           ],
           "limits": "The finite model checks which requests store an event and where, the per-Region bound and frame, the Region and retention filters of a lookup, and that a refused StartLogging or StopLogging changes no trail. It abstracts the HTTP wire, the event record, lookup attributes, page tokens, SQLite and the console, which are exercised by native tests and a boto3 script. It is not a proof of the Go code."
-        }
-      ]
-    },
-    {
-      "path": "test/e2e/codebuild_builds.py",
-      "sha256": "a6a19868e20b826dbb409afcfd58560e42eea69b9709464effee4279c993b610",
-      "disposition": "modeled",
-      "reason": "#136: Implements, tests or generates the CodeBuild build lifecycle checked by CodeBuildBuildLifecycle (project limit on clock-computed status, timeout, final statuses, stop, delete, build numbers, stop final after a backward clock step).",
-      "models": [
-        {
-          "id": "CodeBuildBuildLifecycle",
-          "properties": [
-            "TypeOK",
-            "LimitHolds",
-            "TimeoutEnds",
-            "TimedOutOnlyWhenLonger",
-            "TerminalIsFinal",
-            "StopOnlyWhileRunning",
-            "DeletedWasComplete",
-            "NumbersNeverReused"
-          ],
-          "limits": "The finite model checks that the running builds of a project never exceed its limit when status is computed from a forward clock, that a build no longer runs at its timeout and reads TIMED_OUT only when it is longer than the timeout, that a status once read as final never changes while the clock moves forward and that a stop stays final even after the clock steps back, that a stop is recorded only for a running build (a build read while the clock is behind its start is read at its start, so a build that takes no time is never stopped), that only a finished build is deleted, and that a build number is never reused after a delete. After a backward clock step a build that ended on its own reads as of the earlier instant and the limit is not claimed. It abstracts the HTTP wire, SQLite, the buildspec parser and the phase transitions after a failed phase, idempotency tokens, retention, pagination, Regions and authorization, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code."
         }
       ]
     },
@@ -15874,7 +15665,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "5584aa949882bf27bbe003b22e087c9228e55cb3d61a52237defdd526e6e8c20",
+      "sha256": "967ee347be8d7082fc70ac1ed95823767cb807099e5bedb0140020c8e0098af5",
       "disposition": "modeled",
       "reason": "Generated digests of the console bundle with the Amazon Macie panel. The bound models list this shared file in their scope; the transitions of the models of other services are unchanged. Registers the CodePipeline executions panel and regenerates the console bundle for it (#139); the models bound here keep their scope over this shared file, and the panel itself is covered by its unit test and a browser check. #138: Generated digest of the console bundle with the CodeDeploy panel. #138: Shared file that other models scope; this change only adds the CodeDeploy lines (schema creation in engine.go, the codedeploy operations in selection.json, the CodeDeploy specification and bounds in services_compute.go, the panel in the console sources and bundle) and leaves the behaviour those models describe unchanged. #249: digests of the rebuilt console bundle. Generated digest of the rebuilt bundle. The other bound models share this file and the behavior they model is unchanged. #125: Generated bundle digest for the Amazon ElastiCache lifecycle panel. Regenerated digests of the rebuilt console bundle. Generated digest of the rebuilt console bundle. AWS Service Catalog products, versions, launch access and provisioning into local CloudFormation stacks, with tests, fixture, console panel, model and generated files (#208). AWS Security Hub CSPM hub, standards, controls, member records and findings (#268): shared file changed only by the Security Hub binding, schema, selection, panel registration or regenerated bundle. #95: generated digests of the rebuilt console bundle. #148: Regenerated bundle digests. Regenerated digests of the console bundle with the Transfer Family panel. The other bound models cover code this change does not alter; their properties are unaffected. Amazon Keyspaces (#126): Rebuilt console bundle digests for the Keyspaces panel. Other models declare this shared file in their scope and are bound here; the Keyspaces change does not alter the behaviour they check. #61: Generated or shared file in the scope of other models; the change adds the Athena query panel, its registration or the Athena entry and alters no behaviour those models describe. #136: Shared file changed only for CodeBuild (schema registration, bound operations, selection, generated bundle or panel registration); bound to every model whose scope contains it. Rebuilt bundle digests. #127 Amazon MemoryDB: rebuilt console bundle digests for the MemoryDB panel Rebuilt console bundle digests. Integration: rebuilt from the merged console sources of the nineteen pull requests, including the panel fixes of the review (VPC Lattice, Service Catalog, Keyspaces and EFS) and of batch 10's review (Detective and EC2 Auto Scaling).",
       "models": [
@@ -16798,7 +16589,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "6c48b1eb8bcecd8557c60b5341f954aa5b33572f912ddc194336a2545abd91bf",
+      "sha256": "e9331777868e56b22b776331d8e1166c59a0581a4fa4bc04c5c5dcbe79abdaba",
       "disposition": "modeled",
       "reason": "Generated input list of the console bundle with the Amazon Macie panel. The bound models list this shared file in their scope; the transitions of the models of other services are unchanged. Registers the CodePipeline executions panel and regenerates the console bundle for it (#139); the models bound here keep their scope over this shared file, and the panel itself is covered by its unit test and a browser check. #138: Generated input list of the console bundle with the CodeDeploy panel sources. #138: Shared file that other models scope; this change only adds the CodeDeploy lines (schema creation in engine.go, the codedeploy operations in selection.json, the CodeDeploy specification and bounds in services_compute.go, the panel in the console sources and bundle) and leaves the behaviour those models describe unchanged. #249: inputs of the rebuilt console bundle, with the VPC Lattice panel sources. Generated input list of the rebuilt bundle. The other bound models share this file and the behavior they model is unchanged. #125: Generated bundle inputs for the Amazon ElastiCache lifecycle panel. Regenerated input list of the console bundle, with the two Fraud Detector panel sources. Generated input list of the rebuilt console bundle with the two new CloudTrail sources. AWS Service Catalog products, versions, launch access and provisioning into local CloudFormation stacks, with tests, fixture, console panel, model and generated files (#208). AWS Security Hub CSPM hub, standards, controls, member records and findings (#268): shared file changed only by the Security Hub binding, schema, selection, panel registration or regenerated bundle. #95: generated input list of the rebuilt console bundle with the new panel sources. #148: Regenerated bundle inputs. Regenerated input list of the console bundle with the Transfer Family panel sources. The other bound models cover code this change does not alter; their properties are unaffected. Amazon Keyspaces (#126): Rebuilt console bundle inputs for the Keyspaces panel. Other models declare this shared file in their scope and are bound here; the Keyspaces change does not alter the behaviour they check. #61: Generated or shared file in the scope of other models; the change adds the Athena query panel, its registration or the Athena entry and alters no behaviour those models describe. #136: Shared file changed only for CodeBuild (schema registration, bound operations, selection, generated bundle or panel registration); bound to every model whose scope contains it. Rebuilt bundle inputs including the DevOps Guru panel sources. #127 Amazon MemoryDB: rebuilt console bundle inputs for the MemoryDB panel Rebuilt console bundle inputs. Integration: rebuilt from the merged console sources of the nineteen pull requests, including the panel fixes of the review (VPC Lattice, Service Catalog, Keyspaces and EFS) and of batch 10's review (Detective and EC2 Auto Scaling).",
       "models": [
@@ -17921,7 +17712,7 @@
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "63d7e4a0bd270f0ef5c7451bdc322a23c6a99419aac2e4b86f0f41524cae353a",
+      "sha256": "72cbbc60581614312ea28b79039ebd8a98c99e538b96b22e3f5ed892712e410d",
       "disposition": "modeled",
       "reason": "Registers the Amazon Macie panel for the macie2 service; three lines. The bound models list this shared file in their scope; the transitions of the models of other services are unchanged. Registers the CodePipeline executions panel and regenerates the console bundle for it (#139); the models bound here keep their scope over this shared file, and the panel itself is covered by its unit test and a browser check. #138: Imports the CodeDeploy panel and mounts it for the codedeploy service; no other panel changes. #138: Shared file that other models scope; this change only adds the CodeDeploy lines (schema creation in engine.go, the codedeploy operations in selection.json, the CodeDeploy specification and bounds in services_compute.go, the panel in the console sources and bundle) and leaves the behaviour those models describe unchanged. #249: mounts the VPC Lattice panel on service network and service details; nothing else changes. Registers the Audit Manager panel; three lines. The other bound models share this file and the behavior they model is unchanged. #125: Registers the Amazon ElastiCache lifecycle panel for the elasticache model; other services are unchanged. Registers the Fraud Detector panels on the detector and event type detail pages; no existing registration changes. AWS Service Catalog products, versions, launch access and provisioning into local CloudFormation stacks, with tests, fixture, console panel, model and generated files (#208). AWS Security Hub CSPM hub, standards, controls, member records and findings (#268): shared file changed only by the Security Hub binding, schema, selection, panel registration or regenerated bundle. #95: registers the AWS End User Messaging SMS panel; no other panel changes. #148: Registers the AWS AppSync panel on the GraphQL API detail page; nothing else changes. Registers the Transfer Family panel on the server detail page; nothing else changes. The other bound models cover code this change does not alter; their properties are unaffected. Amazon Keyspaces (#126): Registers the Keyspaces panel in the catalog view; no other panel changes. Other models declare this shared file in their scope and are bound here; the Keyspaces change does not alter the behaviour they check. #61: Generated or shared file in the scope of other models; the change adds the Athena query panel, its registration or the Athena entry and alters no behaviour those models describe. #136: Shared file changed only for CodeBuild (schema registration, bound operations, selection, generated bundle or panel registration); bound to every model whose scope contains it. Shows the DevOps Guru panel when its operations are bound; other panels are unchanged. #127 Amazon MemoryDB: registers the MemoryDB clusters and ACLs panel; no other panel changes Registers the Amazon EFS panel. Integration: mounts all the new panels and keeps each pull request's imports; the EFS and DevOps Guru panels both join the panel chain.",
       "models": [
@@ -18951,20 +18742,6 @@
       "models": []
     },
     {
-      "path": "tools/console/src/codebuild-builds.jsx",
-      "sha256": "b11bfb5cfc69282767325beca9328ad58661a26ed13c4aed83731060647d1f1d",
-      "disposition": "presentation",
-      "reason": "#136: Console panel that lists, starts, stops and deletes builds through the same HTTP API.",
-      "models": []
-    },
-    {
-      "path": "tools/console/src/codebuild-builds.mjs",
-      "sha256": "0d7bbee66983f92ca5dc538bba1f61fc87c94935b74c9b76f24c489ae9c29202",
-      "disposition": "presentation",
-      "reason": "#136: Request, paging and selection helpers of the CodeBuild builds panel.",
-      "models": []
-    },
-    {
       "path": "tools/console/src/codedeploy-deployments.jsx",
       "sha256": "bf8a5fba9121babf88b828a97cefc238edfc4c8f1de45de176a3eb3920852db3",
       "disposition": "presentation",
@@ -19463,13 +19240,6 @@
       "sha256": "4c409d63940d83685619407a8a1302a850b300b2ddf64c71e8897ab0c48b849a",
       "disposition": "presentation",
       "reason": "Unit test of the CloudTrail event history and logging state console helpers: lookup input, response validation, page tokens, stale responses and an empty success body.",
-      "models": []
-    },
-    {
-      "path": "tools/console/test/codebuild-builds.test.mjs",
-      "sha256": "adba05b95c3ca4b01216ec9a1c03880fd19c73142dd3599c9cc9877cbde51181",
-      "disposition": "presentation",
-      "reason": "#136: Unit test of the CodeBuild panel helpers: paging, batches, empty bodies, stale selections and write targets.",
       "models": []
     },
     {
