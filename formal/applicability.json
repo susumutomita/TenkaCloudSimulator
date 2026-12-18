@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "base_sha": "1805474f0ff20a7dd8afddde29c1f8c795dd74c6",
+  "base_sha": "68527d3a972d8ab8ebca283f513c1e2eaa3beda5",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "2779a0eb802e60733e5d5c70e0089c213803b1621ecd3f5fa85e8e9da2b50854",
+      "sha256": "3c961b0ed5a38fba882c27dd2051374df6afd33c52eb133acffe3473ed00529e",
       "disposition": "formal-infrastructure",
       "reason": "Appends the Athena query panel unit test to the existing step \"Check native catalog service panels\"; nothing else changes.",
       "models": []
