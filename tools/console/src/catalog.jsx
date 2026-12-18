@@ -8,6 +8,7 @@ import SESTemplatePreview from './ses-template-preview.jsx';
 import AccountProfile from './account-profile.jsx';
 import RamSharing from './ram-sharing.jsx';
 import LicenseAssociations from './license-associations.jsx';
+import ArtifactDocuments from './artifact-documents.jsx';
 import B2BIJobs from './b2bi-jobs.jsx';
 import DataSyncTransfers from './datasync-transfers.jsx';
 import SavingsPlans from './savings-plans.jsx';
@@ -16,6 +17,7 @@ import BackupRecovery from './backup-recovery.jsx';
 import ControlTower from './control-tower.jsx';
 import HealthEvents from './health-events.jsx';
 import TrustedAdvisor from './trusted-advisor.jsx';
+import ComputeOptimizer from './compute-optimizer.jsx';
 import ManagedBlockchainFabric from './managedblockchain-fabric.jsx';
 import {fabricOperations} from './managedblockchain-fabric.mjs';
 import SimpleWorkflow from './swf-workflows.jsx';
@@ -23,6 +25,8 @@ import LaunchWizard from './launch-wizard.jsx';
 import {lwPanel} from './launch-wizard.mjs';
 import MarketplaceCatalog from './marketplace-catalog.jsx';
 const marketplaceOperations=['ListEntities','ListChangeSets','StartChangeSet','CancelChangeSet'];
+import SocialMessaging from './social-messaging.jsx';
+const socialOperations=['ListLinkedWhatsAppBusinessAccounts','GetLinkedWhatsAppBusinessAccount'];
 const swfOperations=['ListDomains','ListOpenWorkflowExecutions','ListClosedWorkflowExecutions','GetWorkflowExecutionHistory','RegisterDomain','StartWorkflowExecution','TerminateWorkflowExecution'];
 import LightsailRecords from './lightsail-records.jsx';
 import EmrClusters from './emr-clusters.jsx';
@@ -42,6 +46,9 @@ import IncidentManager from './incident-manager.jsx';
 import ShieldSubscription from './shield-subscription.jsx';
 import GlobalAcceleratorListeners from './global-accelerator.jsx';
 import {gaOperations, gaRegion} from './global-accelerator.mjs';
+import MediaTailorPlayback from './mediatailor-playback.jsx';
+import {mtOperations} from './mediatailor-playback.mjs';
+import FirewallManager from './firewall-manager.jsx';
 import EventDeliveries from './event-deliveries.jsx';
 import UserNotifications from './user-notifications.jsx';
 import DSQLCluster from './dsql-cluster.jsx';
@@ -49,6 +56,8 @@ import {dsqlPanelOperations} from './dsql-cluster.mjs';
 import PCSCluster from './pcs-cluster.jsx';
 import {pcsPanelOperations} from './pcs-cluster.mjs';
 import DlmSchedules from './dlm-schedules.jsx';
+import AutoScalingGroups from './autoscaling-groups.jsx';
+import {groupOperations as autoScalingGroupOperations} from './autoscaling-groups.mjs';
 import GlueJobRuns from './glue-job-runs.jsx';
 import ImageBuilderBuilds from './imagebuilder-builds.jsx';
 import {imageBuilderService} from './imagebuilder-builds.mjs';
@@ -56,11 +65,18 @@ import EntityResolution from './entity-resolution.jsx';
 import PollyLexicons from './polly-lexicons.jsx';
 import GuardDutyFindings from './guardduty-findings.jsx';
 import OutpostsSites from './outposts-sites.jsx';
+import DetectiveMembers from './detective-members.jsx';
+import PaymentCryptography, {PaymentCryptographyData} from './payment-cryptography.jsx';
+import {PAYMENT_OPERATIONS} from './payment-cryptography.mjs';
 import SageMakerStudio from './sagemaker-studio.jsx';
+import CodeBuildBuilds from './codebuild-builds.jsx';
+import {codeBuildPanel} from './codebuild-builds.mjs';
 import FlinkApplications from './flink-applications.jsx';
 import {flinkPanel} from './flink-applications.mjs';
 import ComprehendMedicalJobs from './comprehendmedical-jobs.jsx';
 import {medicalPanel} from './comprehendmedical-jobs.mjs';
+import EVSEnvironments from './evs-environments.jsx';
+import {evsPanel} from './evs-environments.mjs';
 import {LensLibrary,WorkloadReview} from './wellarchitected-review.jsx';
 import AppStreamAppBlockForm from './appstream-app-block.jsx';
 import ResourceGroupMembers from './resource-group-members.jsx';
@@ -80,9 +96,13 @@ import {appFabricIngestion} from './appfabric-destinations.mjs';
 import CodeArtifactPackages from './codeartifact-packages.jsx';
 import ServerlessRepoVersions from './serverlessrepo-versions.jsx';
 import {serverlessRepoApplication} from './serverlessrepo-versions.mjs';
+import ResilienceHubVersions from './resiliencehub-versions.jsx';
+import {resilienceHubApp} from './resiliencehub-versions.mjs';
 import {codeArtifactRepository} from './codeartifact-packages.mjs';
 import VerifiedPermissionsCheck from './verified-permissions.jsx';
 import MwaaCapacity from './mwaa-environment.jsx';
+import GrafanaWorkspace from './grafana-workspace.jsx';
+import {grafanaWorkspace} from './grafana-workspace.mjs';
 import {mwaaEnvironment} from './mwaa-environment.mjs';
 import SecurityIRCaseActions from './security-ir-cases.jsx';
 import {caseOperations} from './security-ir-cases.mjs';
@@ -92,6 +112,7 @@ import {signerProfile} from './signer-jobs.mjs';
 import {glacierVault} from './glacier-jobs.mjs';
 import PrivateCAAuthority from './private-ca.jsx';
 import AcmCertificate from './acm-certificate.jsx';
+import AppFlowRuns from './appflow-runs.jsx';
 import {acmCertificateOperations,acmListInput} from './acm-certificate.mjs';
 import {privateCAOperations} from './private-ca.mjs';
 import MigrationHub from './migration-hub.jsx';
@@ -848,7 +869,13 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
     {!loading&&page==='detail'&&codeArtifactRepository(service,resource,detail,region)&&<CodeArtifactPackages key={region+'|'+detail.arn}
       repository={codeArtifactRepository(service,resource,detail,region)} region={region} request={request} t={t}/>}
     {!loading&&page==='detail'&&serverlessRepoApplication(service,resource,detail,region)&&<ServerlessRepoVersions key={region+'|'+detail.applicationId}
-      application={serverlessRepoApplication(service,resource,detail,region)} region={region} request={request} t={t}/>}
+      application={serverlessRepoApplication(service,resource,detail,region)} operations={service.operations} region={region} request={request} t={t}/>}
+    {!loading&&page==='detail'&&resilienceHubApp(service,resource,detail,region)&&<ResilienceHubVersions key={region+'|'+detail.appArn}
+      app={resilienceHubApp(service,resource,detail,region)} region={region} request={request} t={t} busy={busy}
+      write={()=>{if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);
+        return ()=>{endCatalogWrite(owner);if(alive.current)setBusy(false)}}}/>}
+    {!loading&&page==='detail'&&grafanaWorkspace(service,resource,detail)&&<GrafanaWorkspace key={region+'|'+detail.id}
+      id={detail.id} region={region} request={request} t={t} busy={busy} write={lockCustomReview}/>}
     {!loading&&page==='detail'&&mwaaEnvironment(service,resource,detail,region)&&<MwaaCapacity key={region+'|'+detail.Arn}
       environment={mwaaEnvironment(service,resource,detail,region)} current={detail} region={region} request={request} t={t} busy={busy}
       write={()=>{if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);
@@ -877,6 +904,8 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
       <PCSCluster key={region+'|'+detail.id} identifier={detail.id} request={request} region={region} busy={busy}
         write={()=>{if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);
           return ()=>{endCatalogWrite(owner);if(alive.current)setBusy(false)}}}/>}
+    {!loading&&page==='detail'&&service.model==='appflow'&&resource.kind==='flow'&&detail?.flowName&&
+      <AppFlowRuns key={region+'-'+detail.flowName} request={request} region={region} detail={detail} t={t} busy={busy}/>}
     {!loading&&page==='detail'&&service.model==='dsql'&&resource.kind==='cluster'&&detail?.identifier&&dsqlPanelOperations.every(op=>service.operations.includes(op))&&
       <DSQLCluster key={region+'|'+detail.identifier} identifier={detail.identifier} request={request} region={region} busy={busy}
         onCluster={latest=>setDetail(current=>current?.identifier===latest.identifier?latest:current)}
@@ -942,10 +971,12 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
    {service.model==='b2bi' && ['StartTransformerJob','GetTransformerJob'].every(op=>service.operations.includes(op)) && <B2BIJobs key={region} region={region} request={request}/>}
    {service.model==='managedblockchain' && fabricOperations.every(op=>service.operations.includes(op)) && <ManagedBlockchainFabric key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='dlm' && <DlmSchedules key={region} region={region} request={request}/>}
+   {service.model==='autoscaling' && autoScalingGroupOperations.every(op=>service.operations.includes(op)) && <AutoScalingGroups key={region} region={region} request={request}/>}
    {service.model==='glue' && ['StartJobRun','GetJobRun','GetJobRuns'].every(op=>service.operations.includes(op)) && <GlueJobRuns key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='license-manager' && ['UpdateLicenseSpecificationsForResource','ListAssociationsForLicenseConfiguration','ListUsageForLicenseConfiguration','ListLicenseSpecificationsForResource'].every(op=>service.operations.includes(op)) &&
     <LicenseAssociations key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='outposts' && ['GetSiteAddress','UpdateSiteAddress'].every(op=>service.operations.includes(op)) && <OutpostsSites key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
+   {service.model==='detective' && ['CreateMembers','ListMembers','DeleteMembers'].every(op=>service.operations.includes(op)) && <DetectiveMembers key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='apprunner'&&appRunnerOperations.every(op=>service.operations.includes(op))&&
     <AppRunnerServices key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='sagemaker' && (()=>{const project=service.resources.find(r=>r.kind==='project'),domain=service.resources.find(r=>r.kind==='domain');
@@ -959,11 +990,15 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
    {service.model==='emr' && emrOperations.every(op=>service.operations.includes(op)) && <EmrClusters key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='shield' && ['GetSubscriptionState','DescribeSubscription','ListProtections'].every(op=>service.operations.includes(op)) && <ShieldSubscription key={region} region={region} request={request}/>}
    {service.model==='globalaccelerator' && gaOperations.every(op=>service.operations.includes(op)) && <GlobalAcceleratorListeners key="globalaccelerator" request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
+   {service.model==='mediatailor' && mtOperations.every(op=>service.operations.includes(op)) && <MediaTailorPlayback key={region} region={region} request={request}/>}
+   {service.model==='fms' && ['GetAdminAccount','ListPolicies','PutPolicy','ListComplianceStatus','GetComplianceDetail'].every(op=>service.operations.includes(op)) && <FirewallManager key={region} region={region} account={service.account} request={request} onSaving={onSaving}/>}
    {service.model==='events' && service.operations.includes('PutEvents') && <EventDeliveries key={region} region={region} request={request}/>}
    {service.model==='guardduty' && ['ListDetectors','ListFindings','GetFindings','CreateSampleFindings','ArchiveFindings','UnarchiveFindings','ListMembers','CreateMembers','DeleteMembers'].every(op=>service.operations.includes(op)) && <GuardDutyFindings key={region} region={region} request={request}/>}
    {service.model==='amp' && ['ListWorkspaces','CreateAlertManagerDefinition','DescribeAlertManagerDefinition','PutAlertManagerDefinition','DeleteAlertManagerDefinition'].every(op=>service.operations.includes(op)) && <ManagedPrometheus key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='backup' && ['ListBackupVaults','ListRecoveryPointsByBackupVault','StartBackupJob','StartRestoreJob','DescribeRestoreJob','DeleteRecoveryPoint','ListBackupJobs','ListRestoreJobs'].every(op=>service.operations.includes(op)) &&
     <BackupRecovery key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
+   {service.model==='artifact' && ['ListReports','GetReportMetadata','ListCustomerAgreements'].every(op=>service.operations.includes(op)) && <ArtifactDocuments key="artifact" request={request}/>}
+   {codeBuildPanel(service) && <CodeBuildBuilds key={region} region={region} request={request} t={t}/>}
    {/* Bounds stay complete but collapsed, so they do not push the list down. */}
    <ExpandableSection variant="container" headerText={t('Simulator scope','シミュレーターの範囲')} headerDescription={service.bounds.length+' '+t('notes on what this service implements and refuses','件の実装範囲と拒否する操作についての注記')}>
     <ul className="catalog-bounds">{service.bounds.map(b=><li key={b}>{b}</li>)}</ul>
@@ -983,6 +1018,13 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
     <MarketplaceCatalog key="marketplace-catalog" request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> :
     service.model==='trustedadvisor' && ['ListRecommendations','GetRecommendation','ListRecommendationResources','ListChecks','UpdateRecommendationLifecycle','BatchUpdateRecommendationResourceExclusion'].every(op=>service.operations.includes(op)) ?
     <TrustedAdvisor key="trustedadvisor" request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> :
+    service.model==='socialmessaging' && socialOperations.every(op=>service.operations.includes(op)) ?
+    <SocialMessaging key={region} region={region} request={request}/> :
+    service.model==='compute-optimizer' && ['GetEnrollmentStatus','UpdateEnrollmentStatus','GetEC2InstanceRecommendations'].every(op=>service.operations.includes(op)) ?
+    <ComputeOptimizer key={region} region={region} request={request}/> :
+    service.model==='payment-cryptography' && PAYMENT_OPERATIONS.every(op=>service.operations.includes(op)) ?
+    <PaymentCryptography key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> :
+    service.model==='payment-cryptography-data' ? <PaymentCryptographyData/> :
     service.model==='swf' && swfOperations.every(op=>service.operations.includes(op)) ?
     <SimpleWorkflow key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> :
     lwPanel(service) ?
@@ -997,7 +1039,8 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
     <UserNotifications key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> :
     service.model==='datasync' && ['ListLocations','ListTasks','ListTaskExecutions','DescribeTaskExecution'].every(op=>service.operations.includes(op)) ?
     <DataSyncTransfers key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> : medicalPanel(service) ?
-    <ComprehendMedicalJobs key={region} region={region} request={request} t={t}/> : service.model!=='discovery'&&<>
+    <ComprehendMedicalJobs key={region} region={region} request={request} t={t}/> : evsPanel(service) ?
+    <EVSEnvironments key={region} region={region} request={request} t={t}/> : service.model!=='discovery'&&resource&&<>
    {appBlock&&crumbs()}
    {!named&&<Tabs activeTabId={resource.kind} onChange={e=>{if(!busy){setKind(e.detail.activeTabId);setParent('')}}} tabs={service.resources.map(r=>({id:r.kind,label:plural(kindName(r))}))}/>}
    {ancestry&&<FormField label={humanize(ancestry.resource.kind)}><Select selectedOption={grandparent?{value:grandparent,label:grandparent}:null} placeholder={t('Create a parent resource first','先に親リソースを作成してください')} disabled={busy||!grandparents.length}

@@ -115,6 +115,14 @@ func (b *binding) openAPI() map[string]any {
 			responses["400"] = map[string]any{"description": "Modeled License Manager exception in __type, including AccessDeniedException for local identity policy refusals, InvalidParameterValueException, LicenseUsageException, FilterLimitExceededException and ResourceLimitExceededException."}
 			responses["500"] = map[string]any{"description": "ServerInternalException when the local license transaction or storage fails."}
 		}
+		if b.spec.Model == coModel {
+			responses["403"] = map[string]any{"description": "AccessDeniedException from local identity policy evaluation, or OptInRequiredException when the Region is not opted in."}
+		}
+		if b.spec.Model == pcModel {
+			delete(responses, "403")
+			responses["400"] = map[string]any{"description": "Modeled Payment Cryptography exception in __type: AccessDeniedException, ValidationException, ResourceNotFoundException, ConflictException or ServiceQuotaExceededException."}
+			responses["500"] = map[string]any{"description": "InternalServerException when the local key store cannot complete the operation."}
+		}
 		if b.spec.Model == "service-quotas" {
 			responses["400"] = map[string]any{"description": "Modeled Service Quotas exception in __type, including AccessDeniedException, IllegalArgumentException, NoSuchResourceException, InvalidPaginationTokenException, ResourceAlreadyExistsException and QuotaExceededException."}
 			responses["500"] = map[string]any{"description": "ServiceException when the local quota operation cannot complete."}
@@ -154,7 +162,7 @@ func (b *binding) openAPI() map[string]any {
 		routeSchema := map[string]any{"type": "string", "enum": []any{service}}
 		routeHeader := map[string]any{"name": "X-Simulator-Service", "in": "header", "required": false,
 			"description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.", "schema": routeSchema}
-		if b.spec.Model == "kafka" || b.spec.Model == "sesv2" || b.spec.Model == "wellarchitected" || b.spec.Model == "bedrock" || b.spec.Model == erModel {
+		if b.spec.Model == "kafka" || b.spec.Model == "sesv2" || b.spec.Model == "wellarchitected" || b.spec.Model == "bedrock" || b.spec.Model == erModel || b.spec.Model == mtModel || b.spec.Model == "dataexchange" {
 			// Unsigned requests need the signing service on these shared REST paths.
 			routeHeader["required"] = true
 			routeHeader["example"] = service
@@ -449,7 +457,7 @@ func (b *binding) queryPaths(ops []Op, schemas map[string]any, tag string) map[s
 				"schema": map[string]any{"$ref": "#/components/schemas/" + op.Name + "Request"}, "example": example}}},
 			"responses": map[string]any{
 				"200": map[string]any{"description": "XML " + op.Name + "Response with the projected official output shape.", "content": map[string]any{"text/xml": map[string]any{"schema": map[string]any{"$ref": "#/components/schemas/" + op.Name + "Response"}}}},
-				"400": failure("Modeled fault or common Query error (InvalidParameterValue, InvalidAction, MissingAction, MissingParameter, MalformedQueryString)."),
+				"400": failure("Modeled fault or common Query error (" + queryCommonErrors(b.spec.Model) + "InvalidParameterValue, InvalidAction, MissingAction, MissingParameter, MalformedQueryString)."),
 				"403": failure("AccessDenied from local identity policy evaluation."),
 				"404": failure("Modeled not-found fault."),
 				"501": failure("UnknownOperationException: official operation not implemented by the simulator."),
@@ -621,4 +629,13 @@ func (b *binding) denialResponses(name, modeled string, responses map[string]any
 		}
 	}
 	return responses
+}
+
+// queryCommonErrors names the documented common Query errors a service's
+// native operations return beside the ones every Query service uses.
+func queryCommonErrors(model string) string {
+	if model == "autoscaling" {
+		return "ValidationError, "
+	}
+	return ""
 }

@@ -50,6 +50,7 @@ type ServiceProvider struct {
 
 // Config has no ambient environment, network discovery, or HTTP mutation.
 type Config struct {
+	IncludeName     bool // include a synthetic display name in the signed assertion
 	Origin          string
 	ServiceProvider ServiceProvider
 }
@@ -74,21 +75,24 @@ type pending struct {
 // Fixture is safe for concurrent loopback use; the launcher owns the HTTPS
 // listener, temporary TLS trust files/credentials, and calls Close on teardown.
 type Fixture struct {
-	origin    string
-	acsOrigin string
-	acs       string
-	logoutACS string
-	cookie    string
-	public    Publication
-	idp       *saml.IdentityProvider
-	metadata  []byte
-	expires   time.Time
+	includeName bool
+	origin      string
+	acsOrigin   string
+	acs         string
+	logoutACS   string
+	cookie      string
+	public      Publication
+	idp         *saml.IdentityProvider
+	metadata    []byte
+	expires     time.Time
+	view        *interactiveView // immutable, contains public configuration only
 
 	mu              sync.Mutex
 	closed, used    bool
 	attempts        int
 	bootstrapDigest [sha256.Size]byte
 	pending         map[string]pending
+	interactive     *interactiveLogin
 	logoutSession   *logoutSession
 	logoutPinFrom   time.Time
 	logoutPinUntil  time.Time
@@ -98,6 +102,10 @@ type Fixture struct {
 // trusted caller exactly once. The caller must deliver it via a private
 // per-run file/channel; it must never be placed in argv, URLs, or logs.
 func New(config Config) (*Fixture, string, error) {
+	return newFixture(config, nil)
+}
+
+func newFixture(config Config, interactive *interactiveLogin) (*Fixture, string, error) {
 	origin, err := exactLoopbackURL(config.Origin, false)
 	if err != nil {
 		return nil, "", err
@@ -120,9 +128,15 @@ func New(config Config) (*Fixture, string, error) {
 		return nil, "", err
 	}
 	now := time.Now().UTC()
-	code := randomOpaque()
-	f := &Fixture{origin: config.Origin, acs: config.ServiceProvider.ACS, acsOrigin: "https://" + acs.Host, logoutACS: config.ServiceProvider.LogoutACS,
-		expires: now.Add(runLifetime), cookie: "__Host-tcsim-entra-" + dir.TenantID,
+	lifetime := runLifetime
+	var code string
+	if interactive != nil {
+		lifetime = InteractiveLifetime
+	} else {
+		code = randomOpaque()
+	}
+	f := &Fixture{includeName: config.IncludeName, origin: config.Origin, acs: config.ServiceProvider.ACS, acsOrigin: "https://" + acs.Host, logoutACS: config.ServiceProvider.LogoutACS,
+		expires: now.Add(lifetime), interactive: interactive, cookie: "__Host-tcsim-entra-" + dir.TenantID,
 		pending: make(map[string]pending), bootstrapDigest: sha256.Sum256([]byte(code))}
 	f.public = Publication{Directory: dir, SSOURL: f.origin + "/" + dir.TenantID + "/saml2",
 		MetadataURL: f.origin + "/" + dir.TenantID + "/federationmetadata/2007-06/federationmetadata.xml"}
@@ -151,6 +165,7 @@ func (f *Fixture) Close() {
 	f.closed = true
 	f.bootstrapDigest = [sha256.Size]byte{}
 	clear(f.pending)
+	f.interactive = nil
 	f.logoutSession = nil
 }
 
@@ -252,6 +267,14 @@ func (f *Fixture) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		refused(w, http.StatusGone)
 		return
 	}
+	if f.view != nil && "https://"+r.Host+r.URL.Path == f.view.SettingsURL {
+		if r.Method != http.MethodGet || r.ContentLength != 0 || len(r.TransferEncoding) != 0 || r.URL.RawQuery != "" {
+			refused(w, http.StatusBadRequest)
+			return
+		}
+		f.interactivePage(w, "settings", "", http.StatusOK)
+		return
+	}
 	switch "https://" + r.Host + r.URL.Path {
 	case f.public.MetadataURL:
 		if r.Method != http.MethodGet || r.ContentLength != 0 || r.URL.RawQuery != "" || len(r.TransferEncoding) != 0 {
@@ -287,7 +310,7 @@ func (f *Fixture) begin(w http.ResponseWriter, r *http.Request) {
 	}
 	req, err := f.signedRequest(r)
 	if err != nil {
-		refused(w, http.StatusBadRequest)
+		f.signInRefused(w)
 		return
 	}
 	browser, flow := randomOpaque(), randomOpaque()
@@ -299,10 +322,17 @@ func (f *Fixture) begin(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	expires := earlier(req.Request.IssueInstant.Add(AuthnRequestLifetime), f.expires)
-	ok := f.current(now) && f.logoutPinCurrent(now) && now.Before(expires) && !f.used && len(f.pending) < maxPending
+	ok := f.current(now) && f.logoutPinCurrent(now) && now.Before(expires) && len(f.pending) < maxPending
 	for _, known := range f.pending {
 		if known.request.Request.ID == req.Request.ID {
 			ok = false
+		}
+	}
+	if ok {
+		if f.interactive != nil {
+			ok = f.beginInteractive(req.Request.ID, expires, now)
+		} else {
+			ok = !f.used
 		}
 	}
 	if ok {
@@ -310,10 +340,14 @@ func (f *Fixture) begin(w http.ResponseWriter, r *http.Request) {
 	}
 	f.mu.Unlock()
 	if !ok {
-		refused(w, http.StatusBadRequest)
+		f.signInRefused(w)
 		return
 	}
 	http.SetCookie(w, f.cookieFor(browser, int(AuthnRequestLifetime.Seconds())))
+	if f.view != nil {
+		f.interactivePage(w, "login", flow, http.StatusOK)
+		return
+	}
 	renderForm(w, loginPage, struct{ Action, Flow string }{f.public.SSOURL, flow}, f.origin, "")
 }
 
@@ -332,7 +366,7 @@ func (f *Fixture) finish(w http.ResponseWriter, r *http.Request) {
 	flow, code := r.PostForm.Get("flow"), r.PostForm.Get("code")
 	cookies := r.CookiesNamed(f.cookie)
 	if len(cookies) != 1 || !canonicalOpaque(flow) || !canonicalOpaque(cookies[0].Value) {
-		refused(w, http.StatusBadRequest)
+		f.signInRefused(w)
 		return
 	}
 	f.mu.Lock()
@@ -342,19 +376,20 @@ func (f *Fixture) finish(w http.ResponseWriter, r *http.Request) {
 	if !known || !f.current(now) || !f.logoutPinCurrent(now) || f.used || !now.Before(item.expires) ||
 		subtle.ConstantTimeCompare(browser[:], item.browser[:]) != 1 || f.attempts >= maxCodeAttempts {
 		f.mu.Unlock()
-		refused(w, http.StatusBadRequest)
+		f.signInRefused(w)
 		return
 	}
 	f.attempts++
 	digest := sha256.Sum256([]byte(code))
 	if !canonicalOpaque(code) || subtle.ConstantTimeCompare(digest[:], f.bootstrapDigest[:]) != 1 {
 		f.mu.Unlock()
-		refused(w, http.StatusBadRequest)
+		f.signInRefused(w)
 		return
 	}
 	// Consume before signing, including on internal errors. A concurrent
 	// request cannot sign a second assertion using the same credential.
 	f.used = true
+	f.attempts = 0
 	f.bootstrapDigest = [sha256.Size]byte{}
 	clear(f.pending)
 	p, err := f.response(item.request, now)
