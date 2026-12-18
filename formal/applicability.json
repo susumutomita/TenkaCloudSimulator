@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "base_sha": "54ae852a09ade94317d1248febdc7b6025472173",
+  "base_sha": "2730a3d88e8e11243b8b3061971cccd0cd95aaaa",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
