@@ -1,17 +1,17 @@
 {
   "version": 1,
-  "base_sha": "26f4ba4de228a9fb5c2e849105caffd63aeff477",
+  "base_sha": "84c2b5cbab586b4a0747c56c7d5bef138fa0b549",
   "changes": [
     {
       "path": "README.md",
-      "sha256": "2c685d6b1380b8575b09896d38e15e146633417518be456efb9af1e10567f165",
+      "sha256": "32c4f6f01281aa31fb9107ee581fe8257690e5d564b6005c7a79096ec0b5f1fa",
       "disposition": "documentation",
       "reason": "Entity Resolution (#69): the README bullet now names matching jobs, GetMatchId and BatchDeleteUniqueId.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "e3a4b2624d54f37ac7a96ad7c2aaee1969794801c40b757c44cdd46f45e20c46",
+      "sha256": "a0d55e175f2a08f8e95cbb95a5028d55e154441df1b3c511d21f9ed187212776",
       "disposition": "documentation",
       "reason": "Entity Resolution (#69): regenerated service table for the new operations and Bounds.",
       "models": []
@@ -25,7 +25,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "290f89e9fdec6c7e144e7d3a55dae3fd6398c4cc7ea605f509c6b3adf0f421f2",
+      "sha256": "3eea15f4e14622eca738db11f20d294a6839e9d123bf9e411f4e6206c7a60c2c",
       "disposition": "documentation",
       "reason": "Entity Resolution (#69): the Japanese paragraph now describes matching jobs, GetMatchId and BatchDeleteUniqueId.",
       "models": []
@@ -80,14 +80,14 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "83216640b83fea71a35bdf7ac4736a83342d96c3ac9622538226dfd7dcfcedf0",
+      "sha256": "594cb189736ab57b5bc460986ef269102c0aa7916d6e25837b21977142f0c87c",
       "disposition": "formal-infrastructure",
       "reason": "Entity Resolution (#69): the EntityResolutionMatching entry gains the job and deletion mutants and source scope and keeps every registered property; no other entry changes.",
       "models": []
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "ad821bf0d20fc7452c2fcec4b5d51ddc3551d1b30476b0711b0b5dd087baa940",
+      "sha256": "3f092c22296cb5e94e4adb4766231e11ebaab1ce866191b6ca4a57cf39314a53",
       "disposition": "modeled",
       "reason": "Entity Resolution (#69): adds the EntityResolutionObject hook to Config and creates the job table with the service's tables.",
       "models": [
@@ -4034,7 +4034,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "8c882cb45e66d90b9741284581e0227c60d01487537c17d561d8a23befe8bd86",
+      "sha256": "baf64f084b740afee756a7c2ed7c9cf091dc1805258b3a9af496cddf580f7892",
       "disposition": "modeled",
       "reason": "Entity Resolution (#69): rebuilt console bundle with the matching jobs section.",
       "models": [
@@ -5486,7 +5486,7 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "903299dfb9d23c8d59ee3454fee15cbf5af33b3474e7af0fe2d096297dcbdc38",
+      "sha256": "d2cbeb8d7499eeac53cea1909d32306051eb4b1d88a86411f211f77612d3fc9e",
       "disposition": "formal-infrastructure",
       "reason": "Entity Resolution (#69): the EntityResolutionMatching invariants, mutants and source scope follow the registry; no other model changes.",
       "models": []
@@ -5541,7 +5541,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "ce4bc56bea5fbb4fd02b09b8cefa0d81ca4d9a4ed627c6bb8967bbf7b4bbdcba",
+      "sha256": "57b4c39884bd388fb3bc496142a23a8ab692a36a434594764a9d205a94d92f57",
       "disposition": "modeled",
       "reason": "Entity Resolution (#69): rebuilt bundle digests.",
       "models": [
@@ -6264,7 +6264,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "76e1d0a9e64c9edca8e535c7c3e9df9bdc44854d4688365765996d4ba02eac21",
+      "sha256": "f9f484244d952e241fc9b48d66e51c86dc255a529af558c383fd282889197085",
       "disposition": "modeled",
       "reason": "Entity Resolution (#69): rebuilt bundle inputs.",
       "models": [
