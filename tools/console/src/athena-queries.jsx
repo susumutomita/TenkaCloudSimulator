@@ -44,7 +44,7 @@ export default function AthenaQueries({region, request}) {
         empty={t('No query executions on this page.', 'このページにクエリ実行はありません。')}
         columnDefinitions={[
           {id: 'id', header: t('Query execution ID', 'クエリ実行 ID'), minWidth: 300, cell: r => <Button variant="inline-link" onClick={() => queries.open(r.id)}>{r.id}</Button>},
-          {id: 'state', header: t('State', '状態'), minWidth: 120, cell: r => r.state},
+          {id: 'state', header: t('State', '状態'), minWidth: 120, cell: r => r.error || r.state},
           {id: 'submitted', header: t('Submitted', '送信日時'), minWidth: 220, cell: r => r.submitted},
           {id: 'query', header: t('Statement', 'SQL 文'), minWidth: 320, cell: r => <code style={{overflowWrap: 'anywhere'}}>{r.query}</code>}]}/>}
       {detail.id && <Container header={<Header variant="h3" actions={<SpaceBetween direction="horizontal" size="xs">
@@ -53,7 +53,7 @@ export default function AthenaQueries({region, request}) {
       </SpaceBetween>}>{t('Query execution ', 'クエリ実行 ') + detail.id}</Header>}>
         <SpaceBetween size="s">
           {detail.loading && <Box>{t('Loading', '読み込み中')}</Box>}
-          {detail.error && <Alert type="error" header={t('The query execution could not be loaded', 'クエリ実行を読み込めませんでした')}>{detail.error}</Alert>}
+          {detail.error && <Alert type="error" header={detail.execution ? t('The query results could not be loaded', 'クエリ結果を読み込めませんでした') : t('The query execution could not be loaded', 'クエリ実行を読み込めませんでした')}>{detail.error}</Alert>}
           {stop.error && <Alert type="error" header={t('The query was not stopped', 'クエリを停止できませんでした')}>{stop.error}</Alert>}
           {detail.execution && <Box>{t('State: ', '状態: ') + detail.execution.state + (detail.execution.completed ? ' (' + detail.execution.completed + ')' : '')}</Box>}
           {detail.execution?.reason && <Alert type="warning">{detail.execution.reason}</Alert>}

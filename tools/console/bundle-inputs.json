@@ -37624,12 +37624,12 @@
       "format": "esm"
     },
     "src/athena-queries.mjs": {
-      "bytes": 8303,
+      "bytes": 8583,
       "imports": [],
       "format": "esm"
     },
     "src/athena-queries.jsx": {
-      "bytes": 6520,
+      "bytes": 6647,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -49922,10 +49922,10 @@
           "bytesInOutput": 5435
         },
         "src/athena-queries.jsx": {
-          "bytesInOutput": 5629
+          "bytesInOutput": 5792
         },
         "src/athena-queries.mjs": {
-          "bytesInOutput": 4247
+          "bytesInOutput": 4371
         },
         "src/ram-sharing.jsx": {
           "bytesInOutput": 5424
@@ -50015,10 +50015,10 @@
           "bytesInOutput": 1463
         },
         "src/launch-wizard.jsx": {
-          "bytesInOutput": 11854
+          "bytesInOutput": 11856
         },
         "src/launch-wizard.mjs": {
-          "bytesInOutput": 2878
+          "bytesInOutput": 2879
         },
         "src/marketplace-catalog.jsx": {
           "bytesInOutput": 6049
@@ -50561,7 +50561,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 4082135
+      "bytes": 4082425
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

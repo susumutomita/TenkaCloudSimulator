@@ -101,7 +101,7 @@
     },
     {
       "path": "internal/aws/catalog/athena_auth_test.go",
-      "sha256": "c4f02d5f39a85cbc83853040e74d47c28b9cb933772b62d0c945c7d55e16736c",
+      "sha256": "b4505f1667cf44bb669877dfa41fb25ae85a42ce8f561d761de1505eac88d234",
       "disposition": "modeled",
       "reason": "#61: Implements, tests, generates or registers the Amazon Athena query execution workflow checked by AthenaQueryExecutions (admission of a start, the active-query quota, result visibility, terminal states and workgroup deletion). SQL evaluation, authorization of reads, idempotency, pagination, lifetimes, the wire, SQLite and the console are covered by native tests and boto3 flows, not by the model. For a shared file the change only adds the Athena lines.",
       "models": [
@@ -125,7 +125,7 @@
     },
     {
       "path": "internal/aws/catalog/athena_queries.go",
-      "sha256": "255d3b27d57540db9d38536693930d57609b587002b70440f89d127012c8849d",
+      "sha256": "9078420e92a6639969d3f0d899bc0290d6d4eeb03bbe3028cf7f45e853e54065",
       "disposition": "modeled",
       "reason": "#61: Implements, tests, generates or registers the Amazon Athena query execution workflow checked by AthenaQueryExecutions (admission of a start, the active-query quota, result visibility, terminal states and workgroup deletion). SQL evaluation, authorization of reads, idempotency, pagination, lifetimes, the wire, SQLite and the console are covered by native tests and boto3 flows, not by the model. For a shared file the change only adds the Athena lines.",
       "models": [
@@ -149,7 +149,7 @@
     },
     {
       "path": "internal/aws/catalog/athena_queries_test.go",
-      "sha256": "5336ae8408d2875cb9defc2d1e0ba5387b921e9913747c1a91ed9c226ab08357",
+      "sha256": "1adfb44b4ba70f72b0393784b8f69300f290066c3374b28235cf55bf9b574255",
       "disposition": "modeled",
       "reason": "#61: Implements, tests, generates or registers the Amazon Athena query execution workflow checked by AthenaQueryExecutions (admission of a start, the active-query quota, result visibility, terminal states and workgroup deletion). SQL evaluation, authorization of reads, idempotency, pagination, lifetimes, the wire, SQLite and the console are covered by native tests and boto3 flows, not by the model. For a shared file the change only adds the Athena lines.",
       "models": [
@@ -2985,7 +2985,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "d57bf515f5279a13b8b16e1ae9df43756b7c16333b16ac2df8c9d8eedd60f6aa",
+      "sha256": "d39650f94b543b44d958d12ff5dd01e5e9dda6a398609ea3d6df72080ce6dcec",
       "disposition": "modeled",
       "reason": "#61: Generated or shared file in the scope of other models; the change adds the Athena query panel, its registration or the Athena entry and alters no behaviour those models describe.",
       "models": [
@@ -4639,7 +4639,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "e6ea28e9eb59b5fa4664169f72a5d64e8a1c638d4af2d5897bba3e1c668e97ba",
+      "sha256": "9fa6b4db3011c8526bd0ef5048962828ae55d1fb9b153d51e9c430226444fe62",
       "disposition": "modeled",
       "reason": "#61: Generated or shared file in the scope of other models; the change adds the Athena query panel, its registration or the Athena entry and alters no behaviour those models describe.",
       "models": [
@@ -5488,7 +5488,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "41210ef9cf440b18c9904a5688c0927060aaf4d8143cc050e534c076ec759921",
+      "sha256": "0a9f9745035ec7774001b97157a6133e6961757891ec55c696bb89e77122c3ef",
       "disposition": "modeled",
       "reason": "#61: Generated or shared file in the scope of other models; the change adds the Athena query panel, its registration or the Athena entry and alters no behaviour those models describe.",
       "models": [
@@ -6337,14 +6337,14 @@
     },
     {
       "path": "tools/console/src/athena-queries.jsx",
-      "sha256": "d2b34d6e9232d726b5ee0e77d0a241c13eef395cfc2f083349b275eb88d457ee",
+      "sha256": "2e73a8f14e327898560c5d069bf68fcace6d1048e0685289871d657992a814cc",
       "disposition": "presentation",
       "reason": "Cloudscape panel for Athena query executions.",
       "models": []
     },
     {
       "path": "tools/console/src/athena-queries.mjs",
-      "sha256": "ac03a9dc79a2af864af5acd9547001a446094094700c20be3108842ffccc57b7",
+      "sha256": "09511887dbe6da021d0b6da4b9f2e8c23155d5ad084ca36371d5ac2e5db35e32",
       "disposition": "presentation",
       "reason": "Request helpers and view state of the Athena query panel.",
       "models": []
@@ -7334,7 +7334,7 @@
     },
     {
       "path": "tools/console/test/athena-queries.test.mjs",
-      "sha256": "c8bb1372a346581559e02fd02384a97decb685a2c44228fc79b412fcfab2866c",
+      "sha256": "e54dde9e2666d26e5465f744261574ddd027fd3f51a92a6b2d12099dfc6c310c",
       "disposition": "presentation",
       "reason": "Unit test of the Athena query panel helpers and state.",
       "models": []

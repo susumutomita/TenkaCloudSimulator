@@ -167,3 +167,17 @@ func TestAthenaStartAnswersNotFoundWhenTheWorkGroupLeavesDuringAuthorization(t *
 		t.Fatalf("executions %d %v", n, err)
 	}
 }
+
+func TestAthenaStopPreservesResultsWhenExecutionFinishesDuringAuthorization(t *testing.T) {
+	var h *harness
+	h = athenaDecisions(t, func(action, resource string) string {
+		if action == "athena:StopQueryExecution" {
+			h.wait(time.Minute)
+		}
+		return "allowed"
+	})
+	h.athenaGroup("us-east-1", "wg")
+	id := h.athenaStarted("wg", athenaTestSQL)
+	expect(t, h.athena("StopQueryExecution", map[string]any{"QueryExecutionId": id}), 200, "")
+	expect(t, h.athena("GetQueryResults", map[string]any{"QueryExecutionId": id}), 200, "")
+}

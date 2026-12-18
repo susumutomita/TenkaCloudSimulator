@@ -73,7 +73,13 @@ export function createQueries({request, region, onChange = () => {}}) {
       const listed = await call(request, region, 'ListQueryExecutions', input, run.signal);
       const items = [];
       for (const id of listed.QueryExecutionIds || []) {
-        items.push(executionRow((await call(request, region, 'GetQueryExecution', {QueryExecutionId: id}, run.signal)).QueryExecution || {QueryExecutionId: id}));
+        try {
+          const detail = await call(request, region, 'GetQueryExecution', {QueryExecutionId: id}, run.signal);
+          items.push(executionRow(detail.QueryExecution || {QueryExecutionId: id}));
+        } catch (error) {
+          if (!failed(error) || listRun !== run) return;
+          items.push({...executionRow({QueryExecutionId: id}), error: error.message});
+        }
       }
       if (listRun !== run || state.group !== group) return;
       const tokens = state.list.tokens.slice(0, page + 1);
@@ -92,8 +98,10 @@ export function createQueries({request, region, onChange = () => {}}) {
     state.detail = {...emptyDetail(), id, loading: true};
     state.stop = {error: '', busy: false};
     emit();
+    let row = null;
     try {
       const execution = (await call(request, region, 'GetQueryExecution', {QueryExecutionId: id}, run.signal)).QueryExecution;
+      row = executionRow(execution || {QueryExecutionId: id});
       let table = null;
       if (execution?.Status?.State === 'SUCCEEDED') {
         const pages = [];
@@ -108,10 +116,10 @@ export function createQueries({request, region, onChange = () => {}}) {
         table = resultTable(pages);
       }
       if (detailRun !== run || state.detail.id !== id) return;
-      state.detail = {id, execution: executionRow(execution || {QueryExecutionId: id}), table, error: '', loading: false};
+      state.detail = {id, execution: row, table, error: '', loading: false};
     } catch (error) {
       if (detailRun !== run || state.detail.id !== id || !failed(error)) return;
-      state.detail = {...emptyDetail(), id, error: error.message};
+      state.detail = {...emptyDetail(), id, execution: row, error: error.message};
     }
     emit();
   }

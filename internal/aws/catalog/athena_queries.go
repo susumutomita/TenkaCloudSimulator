@@ -302,9 +302,6 @@ func (q *request) athenaStart() (map[string]any, error) {
 		if err != nil {
 			return err
 		}
-		if err := athenaRunnable(workgroup); err != nil {
-			return err
-		}
 		// History and results past their documented lifetime leave the store here.
 		if _, err := tx.ExecContext(q.ctx, "DELETE FROM aws_athena_executions WHERE region=? AND submitted_ms<=?", q.region, nowMS-athenaHistoryMS); err != nil {
 			return err
@@ -324,6 +321,9 @@ func (q *request) athenaStart() (map[string]any, error) {
 			if !errors.Is(err, sql.ErrNoRows) {
 				return err
 			}
+		}
+		if err := athenaRunnable(workgroup); err != nil {
+			return err
 		}
 		var kept, active int
 		if err := tx.QueryRowContext(q.ctx, "SELECT count(*), coalesce(sum(cancelled_ms IS NULL AND submitted_ms>?),0) FROM aws_athena_executions WHERE region=?", nowMS-athenaQueueMS-athenaRunMS, q.region).Scan(&kept, &active); err != nil {
@@ -423,12 +423,12 @@ func (q *request) athenaGet() (map[string]any, error) {
 }
 
 func (q *request) athenaStop() (map[string]any, error) {
-	nowMS := q.now().UnixMilli()
-	authorized, err := q.athenaAuthorized(nowMS)
+	authorized, err := q.athenaAuthorized(q.now().UnixMilli())
 	if err != nil {
 		return nil, err
 	}
 	err = q.athenaWrite(func(tx *sql.Tx) error {
+		nowMS := q.now().UnixMilli()
 		// The execution authorized above may have left with its workgroup.
 		x, err := athenaLoad(q.ctx, tx, q.region, "seq=?", nowMS, authorized.Seq)
 		if errors.Is(err, sql.ErrNoRows) {
