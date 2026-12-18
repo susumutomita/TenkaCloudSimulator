@@ -101,7 +101,7 @@
     },
     {
       "path": "internal/aws/catalog/athena_auth_test.go",
-      "sha256": "3b01f55c2b7f2db8f0cf023a71d8adf78d3bd4e5087aa02bee7887c4e3be3a6a",
+      "sha256": "a66d6b80461dbb387173286b020fe50b7932fb0054aae29bcb355a81c527bcce",
       "disposition": "modeled",
       "reason": "#61: Implements, tests, generates or registers the Amazon Athena query execution workflow checked by AthenaQueryExecutions (admission of a start, the active-query quota, result visibility, terminal states and workgroup deletion). SQL evaluation, authorization of reads, idempotency, pagination, lifetimes, the wire, SQLite and the console are covered by native tests and boto3 flows, not by the model. For a shared file the change only adds the Athena lines.",
       "models": [
@@ -125,7 +125,7 @@
     },
     {
       "path": "internal/aws/catalog/athena_queries.go",
-      "sha256": "afea4555ab11fe9fceae3f938cf055e8deaedf6813e568e9f0ad3a2e0c5f16bf",
+      "sha256": "9d0cf71aeadb29606f30413f2d2e8e10f5cea35e579ec377c02727136aa897cc",
       "disposition": "modeled",
       "reason": "#61: Implements, tests, generates or registers the Amazon Athena query execution workflow checked by AthenaQueryExecutions (admission of a start, the active-query quota, result visibility, terminal states and workgroup deletion). SQL evaluation, authorization of reads, idempotency, pagination, lifetimes, the wire, SQLite and the console are covered by native tests and boto3 flows, not by the model. For a shared file the change only adds the Athena lines.",
       "models": [

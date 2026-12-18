@@ -369,17 +369,32 @@ func athenaNotFound(id string) error {
 // must have the same response, including the IAM decision header.
 func (q *request) athenaAuthorized(nowMS int64) (athenaExecution, error) {
 	id := q.input["QueryExecutionId"].(string)
-	x, err := athenaLoad(q.ctx, q.e.store.db, q.region, "id=?", nowMS, id)
-	if err == nil {
-		err = q.authorize(x.WorkGroup)
-		if err == nil {
-			return x, nil
-		}
+	// Look up only the authorization target. Neither an absent ID nor a
+	// denied ID loads query text, stored JSON or result data. Both perform
+	// a concrete workgroup check followed by the wildcard error decision.
+	var seq int64
+	var group string
+	db := q.e.store.db
+	err := db.QueryRowContext(q.ctx, "SELECT seq, workgroup FROM aws_athena_executions WHERE region=? AND submitted_ms>? AND id=?",
+		q.region, nowMS-athenaHistoryMS, id).Scan(&seq, &group)
+	if errors.Is(err, sql.ErrNoRows) {
+		group = q.athenaWorkGroupARN(id)
+	}
+	if err == nil || errors.Is(err, sql.ErrNoRows) {
+		access := q.authorize(group)
 		var refusal *fault
-		if !errors.As(err, &refusal) || refusal.kind != "denied" {
-			return athenaExecution{}, err
+		if access != nil && (!errors.As(access, &refusal) || refusal.kind != "denied") {
+			return athenaExecution{}, access
 		}
-		err = sql.ErrNoRows
+		if err == nil && access == nil {
+			x, loadErr := athenaLoad(q.ctx, db, q.region, "seq=? AND workgroup=?", nowMS, seq, group)
+			if loadErr == nil {
+				return x, nil
+			}
+			err = loadErr
+		} else {
+			err = sql.ErrNoRows
+		}
 	}
 	// The wildcard decision only selects the error response. It cannot
 	// override a specific deny or grant access to the execution.
