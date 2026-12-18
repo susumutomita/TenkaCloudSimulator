@@ -23,8 +23,18 @@ type CodeCommitRefChange struct {
 
 // Config is trusted composition input supplied by the AWS provider.
 type Config struct {
+	BuildRunner     BuildRunner
+	BuildHistoryEnv map[string]bool
+	CodeBuildSource BuildSourceReader
+	BuildProject    BuildProjectReader
+	CodeBuildLogs   BuildLogWriter
 	// DiscoveryImportObject reads an authorized, bounded S3 object from the transaction snapshot.
 	DiscoveryImportObject func(context.Context, *sql.Tx, string, string, string, int) ([]byte, error)
+
+	// MediaTailorOrigin reads a complete same-Region object of at most max
+	// bytes from the local S3 store for the MediaTailor playback data plane,
+	// or returns sql.ErrNoRows.
+	MediaTailorOrigin func(ctx context.Context, tx *sql.Tx, region, bucket, key string, max int) ([]byte, error)
 
 	// B2BI reads the input and writes the output of a B2B Data Interchange
 	// transformer job inside the job's transaction.
@@ -61,6 +71,10 @@ type Config struct {
 	HealthEvents *HealthEventsCatalog
 	// TrustedAdvisor holds the operator-supplied synthetic checks, recommendations and resources. nil means none.
 	TrustedAdvisor *TrustedAdvisorData
+	// ComputeOptimizer holds the operator-supplied synthetic recommendations. nil means none.
+	ComputeOptimizer *ComputeOptimizerFixture
+	// Artifact holds the operator-supplied synthetic reports and customer agreements. nil means none.
+	Artifact *ArtifactCatalog
 	// DeliverCURReport writes the native S3 usage report in the definition transaction.
 	DeliverCURReport    func(context.Context, *sql.Tx, CURDelivery) error
 	BudgetActionTargets func(context.Context, *sql.Tx, string, string, string) (BudgetTargetIdentity, error)
@@ -84,7 +98,13 @@ type Config struct {
 	// ShieldResource reports whether a CloudFront distribution, Route 53 hosted
 	// zone or Application Load Balancer named by ARN exists in the native store.
 	ShieldResource func(ctx context.Context, tx *sql.Tx, kind, arn string) (bool, error)
-	KMSKey         func(ctx context.Context, tx *sql.Tx, region, key string) (arn string, exists, enabled bool, err error)
+	// FirewallManagerResources lists the ARNs of the native load balancers of a
+	// Region, or of the native CloudFront distributions, that a Firewall
+	// Manager policy of that resource type covers.
+	FirewallManagerResources func(ctx context.Context, tx *sql.Tx, resourceType, region string) ([]string, error)
+	KMSKey                   func(ctx context.Context, tx *sql.Tx, region, key string) (arn string, exists, enabled bool, err error)
+	// AppFlowTransfer copies S3 objects for an on-demand AppFlow run inside the caller's transaction.
+	AppFlowTransfer func(context.Context, *sql.Tx, AppFlowCopy) (AppFlowCopied, error)
 	// ValidateRDSPrivatePostgres is optional trusted native EC2 composition.
 	// Run only for authorized, explicitly private standalone PostgreSQL writes.
 	ValidateRDSPrivatePostgres func(context.Context, *sql.Tx, RDSPrivatePostgresRefs) error
@@ -123,6 +143,7 @@ type Engine struct {
 	cePageKey        [32]byte
 	waPageKey        [32]byte
 	bkPageKey        [32]byte
+	smPageKey        [32]byte
 	spCatalog        *SavingsPlansCatalog
 	spDigest         string
 	lwCatalog        *LaunchWizardCatalog
@@ -130,6 +151,7 @@ type Engine struct {
 	health           *healthState
 	taData           *TrustedAdvisorData
 	taDigest         string
+	artifact         *ArtifactCatalog
 	ownedPrivateRDS  privateRDSLifecycle // installed only by trusted native composition
 	// reOnce guards the Resource Explorer inventory description derived from
 	// the bound specifications.
@@ -167,6 +189,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 	for _, spec := range services {
 		if spec != nil && spec.Model == "budgets" {
 			if _, err := db.Exec(budgetSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec != nil && spec.Model == mtModel {
+			if _, err := db.Exec(mtSessionSchema); err != nil {
 				return nil, err
 			}
 		}
@@ -244,6 +271,16 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == "detective" {
+			if _, err := db.Exec(detectiveSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == "grafana" {
+			if _, err := db.Exec(grafanaSchema); err != nil {
+				return nil, err
+			}
+		}
 		if spec.Model == reModel {
 			if _, err := db.Exec(reDefaultsSchema); err != nil {
 				return nil, err
@@ -259,6 +296,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == codeBuildModel {
+			if _, err := db.Exec(codeBuildSchema); err != nil {
+				return nil, err
+			}
+		}
 		if spec.Model == arcConfigModel || spec.Model == arcClusterModel {
 			if _, err := db.Exec(arcSchema); err != nil {
 				return nil, err
@@ -271,6 +313,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == "acm" {
 			if _, err := db.Exec(acmSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == pcModel || spec.Model == pcDataModel {
+			if err := initPaymentCryptography(db); err != nil {
 				return nil, err
 			}
 		}
@@ -309,6 +356,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == "resiliencehub" {
+			if _, err := db.Exec(rhSchema); err != nil {
+				return nil, err
+			}
+		}
 		if spec.Model == "wellarchitected" {
 			if err := e.initWellArchitected(); err != nil {
 				return nil, err
@@ -336,6 +388,21 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == "trustedadvisor" {
 			if err := e.initTrustedAdvisor(); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == coModel {
+			if err := e.initComputeOptimizer(); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == "appflow" {
+			if err := e.initAppFlow(); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == "artifact" {
+			if err := e.initArtifact(); err != nil {
 				return nil, err
 			}
 		}
@@ -375,8 +442,14 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == "fms" {
+			// A Shield Advanced policy reads the Shield Advanced subscription.
+			if _, err := db.Exec(fmsSchema + shieldSchema); err != nil {
+				return nil, err
+			}
+		}
 		if spec.Model == "serverlessrepo" {
-			if _, err := db.Exec(sarSchema); err != nil {
+			if err := sarMigrate(db); err != nil {
 				return nil, err
 			}
 		}
@@ -417,6 +490,16 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == medicalModel {
 			if _, err := db.Exec(medicalSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == evsModel {
+			if _, err := db.Exec(evsSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == "socialmessaging" {
+			if err := e.initSocialMessaging(db); err != nil {
 				return nil, err
 			}
 		}
@@ -727,7 +810,7 @@ func credentialService(r *http.Request) string {
 
 // ServeHTTP decodes, authorizes, executes and encodes one catalog request.
 func (e *Engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if e.serveKinesisVideoMedia(w, r) || e.serveCloudSearchDomain(w, r) || e.serveManagedPrometheus(w, r) {
+	if e.serveKinesisVideoMedia(w, r) || e.serveCloudSearchDomain(w, r) || e.serveManagedPrometheus(w, r) || e.serveMediaTailorPlayback(w, r) {
 		return
 	}
 	if b := e.queryBinding(r); b != nil {
@@ -817,7 +900,7 @@ func (e *Engine) run(w http.ResponseWriter, r *http.Request, b *binding, op *Op,
 	if principal == "" {
 		principal = e.cfg.DefaultPrincipal
 	}
-	q := &request{e: e, b: b, op: op, official: official, region: region, callerRegion: callerRegion(r), principal: principal, input: input, ctx: r.Context(), w: w, header: r.Header}
+	q := &request{e: e, b: b, op: op, official: official, region: region, callerRegion: callerRegion(r), principal: principal, input: input, ctx: r.Context(), tls: r.TLS != nil, w: w, header: r.Header}
 	output, err := q.execute()
 	if err == nil && q.useErr != nil {
 		err = q.useErr
@@ -1179,6 +1262,10 @@ func (b *binding) status(code, kind string) int {
 	if code == "AccessDeniedException" && accessDeniedIsBadRequest(b.spec.Model) {
 		return http.StatusBadRequest
 	}
+	// The Compute Optimizer API reference documents OptInRequiredException as HTTP 403.
+	if b.spec.Model == coModel && code == "OptInRequiredException" {
+		return http.StatusForbidden
+	}
 	// The Cloud Control API documents this named exception as HTTP 500.
 	if b.spec.Model == "cloudcontrol" && code == "ConcurrentModificationException" {
 		return http.StatusInternalServerError
@@ -1200,7 +1287,7 @@ func (b *binding) status(code, kind string) int {
 // its denial status from status too, so the two cannot differ.
 func accessDeniedIsBadRequest(model string) bool {
 	switch model {
-	case "service-quotas", "organizations", "lightsail", "license-manager", arcClusterModel, gaModel:
+	case "service-quotas", "organizations", "lightsail", pcModel, "license-manager", arcClusterModel, gaModel:
 		return true
 	}
 	return false

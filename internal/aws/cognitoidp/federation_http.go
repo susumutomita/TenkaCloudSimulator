@@ -80,6 +80,10 @@ func serveLocalFederationConfig(w http.ResponseWriter, ctx context.Context, stor
 		operationError(w, errInvalid)
 		return
 	}
+	if name, present := fields["ProviderName"]; present && !store.acceptsFederationProvider(clientString(name)) {
+		operationError(w, errInvalid)
+		return
+	}
 	p, err := newFederationPublisher(store, scope, actor, authorize)
 	if err != nil {
 		RejectAuthentication(w)

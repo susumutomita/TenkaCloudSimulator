@@ -20,6 +20,9 @@ import (
 	dsig "github.com/russellhaering/goxmldsig"
 )
 
+// NameClaimURI is the optional synthetic display name for the profile scope.
+const NameClaimURI = "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/name"
+
 // EmailClaimURI is the SAML attribute a relying party maps to its email
 // field. It is not NameID and does not attest to mailbox verification.
 const EmailClaimURI = "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress"
@@ -231,13 +234,25 @@ func (f *Fixture) response(req *saml.IdpAuthnRequest, now time.Time) (saml.IdpAu
 				Values: []saml.AttributeValue{{Value: f.public.Email()}}},
 		}}},
 	}
+	if f.includeName {
+		attributes := &req.Assertion.AttributeStatements[0].Attributes
+		*attributes = append(*attributes, saml.Attribute{
+			Name: NameClaimURI, NameFormat: "urn:oasis:names:tc:SAML:2.0:attrname-format:uri",
+			Values: []saml.AttributeValue{{Value: "Synthetic user"}},
+		})
+	}
 	// Generic XMLDSig signs both the assertion and the response. No
 	// hand-built signed XML or implicit redirect destination.
 	form, err := req.PostBinding()
 	if err == nil && f.logoutACS != "" && now.Before(sessionUntil) {
-		// finish holds f.mu. Store only the exact issued identity and the
-		// one synthetic session, never the browser request or assertion.
-		f.logoutSession = &logoutSession{*req.Assertion.Subject.NameID, req.Assertion.AuthnStatements[0].SessionIndex, sessionUntil}
+		// finish holds f.mu. Retain only the identity and index needed
+		// for a signed logout, never the browser request or assertion.
+		session := &logoutSession{*req.Assertion.Subject.NameID, req.Assertion.AuthnStatements[0].SessionIndex, sessionUntil}
+		if f.interactive != nil && f.interactive.sessions != nil {
+			f.interactive.sessions[session.index] = session
+		} else {
+			f.logoutSession = session
+		}
 	}
 	return form, err
 }

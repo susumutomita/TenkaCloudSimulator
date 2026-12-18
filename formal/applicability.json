@@ -1,17 +1,17 @@
 {
   "version": 1,
-  "base_sha": "93cc32aa1797fdad240f7648053fab5a9efe9f81",
+  "base_sha": "26f4ba4de228a9fb5c2e849105caffd63aeff477",
   "changes": [
     {
       "path": "README.md",
-      "sha256": "87c34966af2ba05f9711ebfb2a578b10e6c982cd83023787da7c9c5ed3461af0",
+      "sha256": "f9bffa4bfb1569057de3df271ec6736e55ff48aeaf1c8ff086eb379d1d2f21ae",
       "disposition": "documentation",
       "reason": "#73: the Managed Flink line says a READY application's runtime can be upgraded in place to another Flink runtime.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "4dd621800b3191e2931a4715c2fbcb88c4fe744e0fe338573944008297622875",
+      "sha256": "51117334b03407c6871185a39d2ecaa7447ca8a557eadc56811077390db47b8f",
       "disposition": "documentation",
       "reason": "#73: regenerated service table after the Managed Flink Bounds gained the in-place runtime upgrade.",
       "models": []
@@ -25,7 +25,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "a8829bcf4657b014f24761eeeb2a1078435ed5c28a4aaa79dd2ecb5acf8bd7c2",
+      "sha256": "9dd39ff2722d04a2b7f6447d39d55b6924e279a694471c960bffed4c4a8e58d3",
       "disposition": "documentation",
       "reason": "#73: the Managed Flink paragraph describes the runtime upgrade rules and the two new model checks.",
       "models": []
@@ -84,14 +84,14 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "4d2b49dc8645d0efd7f5b0f2f8b3ab34108c994acbbd7fecd248df0f38a75764",
+      "sha256": "cf1a9302e80fe2b7050499f3ab7ce3a3c5f1b41319c32b69da160b56c5e8a070",
       "disposition": "formal-infrastructure",
       "reason": "#73: ManagedFlinkApplications gains three properties, three mutants (UpgradeAcrossFamilies, RewriteEarlierVersionRuntimes, UpgradeKeepsOldRuntime), runtimes in its bounds and the upgrade in its limits; no other model changes.",
       "models": []
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "dc8c5ec4e638040916ce60314e309520bcd9efe7adf31060c37497edfa645905",
+      "sha256": "7152af2eb456ab8006e6f892c00b7880d87244329dcb1425731f14a4906c8975",
       "disposition": "modeled",
       "reason": "#73: the Managed Flink start-up call is flinkPrepare, which creates the tables and adds the runtime column of aws_flink_versions to an older database; it writes no row and no other service changes.",
       "models": [
@@ -1228,7 +1228,7 @@
     },
     {
       "path": "internal/aws/catalog/services_analytics2.go",
-      "sha256": "cb115ed95fcd7a56a969be7490219dd92128c721b66b1c36bd8e77a8af630b93",
+      "sha256": "a06425193500c49290a2ed18f41bded371e5aa116c896263e1df1b23dd41097d",
       "disposition": "modeled",
       "reason": "#73: the Managed Flink Bounds describe the in-place runtime upgrade and its refusals; the operations are unchanged.",
       "models": [
@@ -1307,7 +1307,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "536c38490fe912a9772b46a39e1ac6f4c939f3ac4a6f5100c871d77fd837cd95",
+      "sha256": "6b5ef1febdd7b7c6748d29c8688b2734ec46612d31227a2c5f805fe1e61a08b3",
       "disposition": "modeled",
       "reason": "#73: rebuilt console bundle with the Managed Flink runtime upgrade control; no other panel changes.",
       "models": [
@@ -2759,7 +2759,7 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "c9cc20fefc9e4942a270d4bda11888be2dfe2b2c4392fbaa19a0b0101b64bef6",
+      "sha256": "f58c34c17d54efaa4de8e9be918e484de30e9f73b212bdb751b5ebd27c8182fe",
       "disposition": "formal-infrastructure",
       "reason": "#73: requires the three new ManagedFlinkApplications invariants and mutants; nothing else changes.",
       "models": []
@@ -2806,7 +2806,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "a0da30ec83a7c0daf205b3bd0957a5e752c0b06d288e334a82767226cbcfdd24",
+      "sha256": "83ba0d6ea15bcdf4307ce6c3d62ff4ba65ca5524667396a58ce93f3c41e80a9c",
       "disposition": "modeled",
       "reason": "#73: digests of the rebuilt console bundle.",
       "models": [
@@ -3529,7 +3529,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "9aa1f54c686f6eb3ea732220ce58049ef2b6c26020ac4b95858156b403aa6570",
+      "sha256": "8cc1ab0a718fb434d084adb38844ed0d307f1b125e11633b3488a9531f368597",
       "disposition": "modeled",
       "reason": "#73: inputs of the rebuilt console bundle.",
       "models": [
