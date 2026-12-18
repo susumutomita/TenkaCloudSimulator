@@ -432,6 +432,8 @@ func TestRoutedStackSnapshot(t *testing.T) {
 	}
 	plain, first, second := member("Plain"), member("First"), member("Second")
 	original := prefix + plain + first + second + suffix
+	var status atomic.Int32
+	status.Store(http.StatusOK)
 	var response atomic.Value
 	response.Store(original)
 	backend := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -440,6 +442,7 @@ func TestRoutedStackSnapshot(t *testing.T) {
 			w.WriteHeader(403)
 			return
 		}
+		w.WriteHeader(int(status.Load()))
 		io.WriteString(w, response.Load().(string))
 	}))
 	defer backend.Close()
@@ -461,7 +464,7 @@ func TestRoutedStackSnapshot(t *testing.T) {
 	}
 	reject := func(query string) {
 		t.Helper()
-		if w := call(query); w.Code < 400 || strings.Contains(w.Body.String(), "OutputValue") {
+		if w := call(query); w.Code < 400 || strings.Contains(w.Body.String(), "OutputValue") || strings.Contains(w.Body.String(), "<StackId>") {
 			t.Errorf("published inconsistent snapshot %d", w.Code)
 		}
 	}
@@ -475,6 +478,10 @@ func TestRoutedStackSnapshot(t *testing.T) {
 		response.Store(prefix + bad + suffix)
 		reject("")
 	}
+	response.Store(prefix + plain + first + suffix)
+	status.Store(http.StatusPartialContent)
+	reject("")
+	status.Store(http.StatusOK)
 	response.Store(original)
 	a.failed = true
 	reject("")

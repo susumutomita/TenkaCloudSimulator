@@ -134,6 +134,14 @@ check_callback_wait() {
 }
 check_callback_wait ordinary ""
 check_callback_wait brief 2
+# Fail well before the generic 90-second window even with CLI startup jitter.
+brief_deadline=$((SECONDS + 30))
+while :; do
+  sdk_call cloudformation describe-stacks --stack-name brief > brief-status.json
+  (( SECONDS < brief_deadline )) || { echo "Explicit callback timeout was not enforced promptly" >&2; exit 1; }
+  if jq -e '.Stacks[0].StackStatus=="CREATE_FAILED"' brief-status.json >/dev/null; then break; fi
+  sleep 1
+done
 check_callback_wait excessive 3601
 for _ in {1..45}; do
   sdk_call cloudformation describe-stack-events --stack-name ordinary > ordinary-events.json

@@ -160,9 +160,9 @@
     },
     {
       "path": "internal/aws/routed_edge_test.go",
-      "sha256": "e6243c099fad0af6c6d45d94b883cddf55ffdac93ed6a286139ca16086d9e713",
+      "sha256": "e0bfc429c04d4a7b90cdce414226f2767afcc3a522cdd2b54abb8b4be3ff64fe",
       "disposition": "test-support",
-      "reason": "Check signed aggregate queries, sibling preservation, missing or ambiguous records and failed or pending plans.",
+      "reason": "Check signed aggregate queries, sibling preservation, missing or ambiguous records and failed or pending plans. Reject partial responses before publishing any composite snapshot.",
       "models": []
     },
     {
@@ -183,9 +183,9 @@
     },
     {
       "path": "internal/aws/routed_stacks.go",
-      "sha256": "becdc76c8b911c652036e3094f005f4f86f44aa9e2e4778c18b5c8b9f3e9cbcc",
+      "sha256": "e24df3ea4552137bd7b678c235c07498a8ab5ea9b44c261bbddf3c4444bedc26",
       "disposition": "modeled",
-      "reason": "Return aggregate outputs only after binding each published stack by ID, name, uniqueness, ownership and readiness.",
+      "reason": "Return aggregate outputs only after binding each published stack by ID, name, uniqueness, ownership and readiness. Reject partial responses before publishing any composite snapshot.",
       "models": [
         {
           "id": "RoutedStackOwnership",
@@ -222,9 +222,9 @@
     },
     {
       "path": "tools/aws-emulator-provider/check-stack.sh",
-      "sha256": "f15d0e07403a6644f164922e2f5f34c1d9f706c528df18ae25297e0aa33487aa",
+      "sha256": "534a2f1a0a0e42bdeeff3fc30963f02118d7d608de180282ef193e55cc63dc28",
       "disposition": "modeled",
-      "reason": "Tests the default wait past 90 seconds, an explicit two-second failure and an invalid 3601-second declaration in a disposable provider.",
+      "reason": "Tests the default wait past 90 seconds, an explicit two-second failure and an invalid 3601-second declaration in a disposable provider. Check the brief deadline before the generic window.",
       "models": [
         {
           "id": "DelegatedProviderLifecycle",
