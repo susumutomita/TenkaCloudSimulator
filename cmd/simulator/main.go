@@ -42,6 +42,9 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	if len(args) != 0 && args[0] == localSAMLSetupCommand {
 		return runLocalSAMLSetup(ctx, args[1:], output)
 	}
+	if len(args) != 0 && args[0] == "entra-saml" {
+		return runEntraSAML(ctx, args[1:], output)
+	}
 	if len(args) != 0 && args[0] == "entra-graph" {
 		return runEntraGraph(ctx, args[1:], output)
 	}
@@ -156,6 +159,9 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 		return fmt.Errorf("AWS service routing requires authenticated standalone loopback")
 	}
 	for _, route := range routeFlags {
+		if route == "cloudfront.viewers=aws-emulator" && (*profileDir == "" || *statePath != ":memory:") {
+			return errors.New("local CloudFront viewers require an ephemeral simulator with --aws-sdk-dir")
+		}
 		if route == "cloudformation.resources=tenka" && *statePath != ":memory:" {
 			return fmt.Errorf("delegated CloudFormation extensions require an ephemeral simulator")
 		}
@@ -330,7 +336,7 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 			return err
 		}
 		if *profileDir != "" {
-			wrapped, cleanup, err := localSDKListener(l, *profileDir, token)
+			wrapped, cleanup, err := localSDKListener(l, *profileDir, token, routes)
 			if err != nil {
 				_ = l.Close()
 				return err

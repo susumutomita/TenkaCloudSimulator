@@ -25244,6 +25244,7 @@
         "internal/aws/cognitoidp/federation_publisher.go",
         "internal/aws/cognitoidp/federation_store.go",
         "internal/aws/cognitoidp/hosted_browser.go",
+        "internal/aws/cognitoidp/hosted_managed_login.go",
         "internal/aws/cognitoidp/hosted_state.go",
         "internal/aws/cognitoidp/http.go",
         "internal/aws/cognitoidp/pools.go",
@@ -31005,6 +31006,7 @@
       ],
       "limits": "Symbolic correspondence only: not cryptography, parsers, OAuth/SAML platform parity, concrete time/quotas, cross-run subject stability, general Keycloak compatibility, TLS/browser/Linux/macOS execution, SQL/crash races, disclosure beyond modeled stdout fields, Battle dependency compatibility, or a Go refinement proof. An independent successful callback is not an app or operator session.",
       "source_scope": [
+        "cmd/simulator/entra_saml.go",
         "cmd/simulator/local_sso.go",
         "cmd/simulator/local_sso_relying_party.go",
         "cmd/simulator/main.go",
@@ -31014,6 +31016,7 @@
         "internal/aws/cognitoidp/federation_metadata.go",
         "internal/aws/cognitoidp/federation_publisher.go",
         "internal/aws/cognitoidp/hosted_browser.go",
+        "internal/aws/cognitoidp/hosted_managed_login.go",
         "internal/aws/cognitoidp/hosted_completion.go",
         "internal/aws/cognitoidp/hosted_profile.go",
         "internal/aws/cognitoidp/hosted_saml.go",
@@ -60672,6 +60675,87 @@
               "count": 1
             }
           ]
+        }
+      ]
+    },
+    {
+      "id": "CloudFrontViewerRouting",
+      "model": "formal/CloudFrontViewerRouting.tla",
+      "config": "formal/CloudFrontViewerRouting.cfg",
+      "bounds": "One listener, two eligible S3 distribution IDs, four unavailable inventory classes, nondeterministic bind failure, five request classes and stop.",
+      "properties": [
+        "TypeOK",
+        "ExplicitOptIn",
+        "CurrentInventory",
+        "ReadOnly",
+        "ExactDistribution",
+        "NoViewerCredentials"
+      ],
+      "limits": "Checks observed inventory, local opt-in and forwarding at discrete reconciliation boundaries. Assumes parsed inputs and classified requests. Excludes XML, TLS, socket scheduling, concurrent in-flight requests, polling delay and origin authorization.",
+      "source_scope": [
+        "cmd/simulator/main.go",
+        "cmd/simulator/local_sdk.go",
+        "cmd/simulator/local_sdk_test.go",
+        "internal/aws/service_routes.go",
+        "internal/aws/service_routes_test.go",
+        "internal/aws/cloudfront_viewers.go",
+        "internal/aws/cloudfront_viewers_test.go"
+      ],
+      "mutants": [
+        {
+          "id": "IgnoreOptIn",
+          "edits": [
+            {
+              "old": "IF enabled /\\ inventory'",
+              "new": "IF inventory'",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExplicitOptIn"
+        },
+        {
+          "id": "KeepStaleListener",
+          "edits": [
+            {
+              "old": "ELSE listener' = \"none\"",
+              "new": "ELSE listener' = listener",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CurrentInventory"
+        },
+        {
+          "id": "AcceptWrite",
+          "edits": [
+            {
+              "old": "IF request' \\in {\"GET\", \"HEAD\"}",
+              "new": "IF TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReadOnly"
+        },
+        {
+          "id": "SwitchDistribution",
+          "edits": [
+            {
+              "old": "THEN listener ELSE",
+              "new": "THEN \"B\" ELSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExactDistribution"
+        },
+        {
+          "id": "ForwardCredentials",
+          "edits": [
+            {
+              "old": "    /\\ carriesAuth' = FALSE\n\nStop",
+              "new": "    /\\ carriesAuth' = TRUE\n\nStop",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoViewerCredentials"
         }
       ]
     }

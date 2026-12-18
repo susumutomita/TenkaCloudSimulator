@@ -60,6 +60,31 @@ Use a clean client configuration without pre-existing service endpoint overrides
 An SDK that does not support `AWS_ENDPOINT_URL` can use that same URL as an
 explicit client endpoint. For S3 select path-style addressing.
 
+## Loopback CloudFront viewers
+
+AWS Emulator can report a distribution address that only listens inside
+its container. To serve that address on the host, add these flags to a
+standalone invocation with `--aws-emulator-dir` and a new `--aws-sdk-dir`.
+
+```sh
+--state :memory: --aws-route s3=aws-emulator --aws-route cloudfront.viewers=aws-emulator
+```
+
+A wildcard route alone leaves viewers off. The simulator polls the local emulator with
+[`ListDistributions`](https://docs.aws.amazon.com/cloudfront/latest/APIReference/API_ListDistributions.html)
+once a second. It binds available `127.0.0.1` ports above 1023 reported by
+enabled distributions with S3 origins only. Aliases, custom origins and
+stack outputs cannot select a listener. A deleted or disabled distribution
+loses its listener. An unavailable, truncated, conflicting or oversized
+inventory (more than 64 distributions or 2 MiB) closes all listeners.
+
+Use the temporary SDK directory's `ca.pem` to verify HTTPS. Any local
+process can access the viewer. Use synthetic data in an isolated session.
+Each listener forwards GET and HEAD to one distribution's data plane.
+AWS Emulator enforces origin access. The simulator drops cookies, does
+not attach SDK credentials, refuses redirects and limits responses to
+16 MiB. No DNS settings or system trust stores are changed.
+
 ## Temporary HTTPS SDK profile
 
 To launch an authenticated listener with its own local CA, choose a fresh
@@ -131,16 +156,32 @@ Only the selected native backend uses the key.
 
 | Protocol | Supported signing names |
 | --- | --- |
-| AWS JSON | `codebuild`, `cognito-idp`, `dynamodb`, `ecr`, `events`, `logs`, `secretsmanager`, `sqs`, `ssm`, `wafv2` |
+| AWS JSON | `application-autoscaling`, `codebuild`, `codepipeline`, `cognito-idp`, `dynamodb`, `ecr`, `events`, `logs`, `secretsmanager`, `sqs`, `ssm`, `wafv2` |
 | AWS Query | `cloudformation`, `ec2`, `iam`, `sts` |
 | Lambda REST | `lambda` for GET /2016-08-19/account-settings |
-| S3 REST | `s3` with GET, PUT, HEAD and DELETE, simple path-style bucket and key paths |
+| S3 REST | `s3` with GET, PUT, HEAD, DELETE and multipart POST, simple path-style bucket and key paths |
 
 Use header SigV4 and a hashed payload in a simulator-supported region.
 Delegation limits are 1 MiB per control request and 16 MiB per S3 request
 or response. Native operations retain their own size and operation limits.
-The S3 subset excludes multipart uploads, streaming signatures, presigned
-URLs and paths requiring escaping. No operation falls back to real AWS.
+When S3 is delegated, the same endpoint supports
+[GetBucketEncryption](https://docs.aws.amazon.com/AmazonS3/latest/API/API_GetBucketEncryption.html)
+on a bucket and four operations on an object.
+
+| Operation | Method | Required query |
+| --- | --- | --- |
+| [CreateMultipartUpload](https://docs.aws.amazon.com/AmazonS3/latest/API/API_CreateMultipartUpload.html) | POST | `uploads` |
+| [UploadPart](https://docs.aws.amazon.com/AmazonS3/latest/API/API_UploadPart.html) | PUT | `uploadId` and `partNumber` from 1 through 10,000 |
+| [CompleteMultipartUpload](https://docs.aws.amazon.com/AmazonS3/latest/API/API_CompleteMultipartUpload.html) | POST | `uploadId` |
+| [AbortMultipartUpload](https://docs.aws.amazon.com/AmazonS3/latest/API/API_AbortMultipartUpload.html) | DELETE | `uploadId` |
+
+The optional SDK `x-id` must match the operation. Send each part to the
+same backend and keep it within the request limit. The backend evaluates
+IAM policy, returns part ETags and owns completion and cleanup. A client
+that cancels an upload should abort it with the original upload ID.
+The delegated subset excludes listing parts or open uploads, streaming
+signatures, presigned URLs and paths requiring escaping. No operation
+falls back to real AWS.
 
 
 Bucket public access block requests support GET, PUT and DELETE on the

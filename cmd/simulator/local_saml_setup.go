@@ -475,6 +475,10 @@ func runLocalSAMLSetupWithListener(parent context.Context, args []string, output
 	idpCfg := entraidp.Config{IncludeName: slices.Contains(cfg.scopes, "profile"), Origin: entra.origin(), ServiceProvider: entraidp.ServiceProvider{
 		EntityID: sp.EntityID, ACS: sp.ACS, LogoutACS: sp.LogoutACS, SigningCertificateDER: sp.SigningCertificateDER}}
 	if cfg.interactive {
+		pair.Browser, err = cognitoidp.WithManagedLogin(pair.Browser)
+		if err != nil {
+			return err
+		}
 		idp, err = entraidp.NewInteractiveWithOptions(idpCfg, localSAMLCodePublisher(workspace), entraidp.InteractiveOptions{
 			ApplicationOrigin: "https://" + callback.Host,
 			ParallelSignIns:   cfg.parallelSignIns,

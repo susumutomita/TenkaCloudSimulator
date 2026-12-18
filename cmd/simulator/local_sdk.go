@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"time"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws"
 )
 
 func writePrivate(path string, data []byte) error {
@@ -62,19 +64,21 @@ func loadSSMKey(path, token, state string) ([]byte, error) {
 
 // Files are scoped to this listener. Publish the endpoint only after the
 // CA and default SDK profile are complete. Never replace existing files.
-func localSDKListener(l net.Listener, dir, token string) (net.Listener, func() error, error) {
+func localSDKListener(l net.Listener, dir, token string, routes *aws.ServiceRoutes) (net.Listener, func() error, error) {
 	if !regexp.MustCompile(`^[a-zA-Z0-9_-]{32,256}$`).MatchString(token) {
 		return nil, nil, errors.New("SDK profile requires a URL-safe operator token")
 	}
-	ca, _, leaves, err := localSSOTLSFor(1, time.Now(), 24*time.Hour)
+	ca, _, leaves, err := localSSOTLSFor(2, time.Now(), 24*time.Hour)
 	if err != nil {
 		return nil, nil, err
 	}
 	if err = os.Mkdir(dir, 0700); err != nil {
 		return nil, nil, err
 	}
+	stopViewers := routes.StartCloudFrontViewers(leaves[1])
 	var files []string
 	cleanup := func() error {
+		stopViewers()
 		var failure error
 		for i := len(files) - 1; i >= 0; i-- {
 			if e := os.Remove(files[i]); e != nil && !errors.Is(e, os.ErrNotExist) {
@@ -99,5 +103,5 @@ func localSDKListener(l net.Listener, dir, token string) (net.Listener, func() e
 		}
 		files = append(files, file)
 	}
-	return tls.NewListener(l, &tls.Config{MinVersion: tls.VersionTLS12, Certificates: leaves}), cleanup, nil
+	return tls.NewListener(l, &tls.Config{MinVersion: tls.VersionTLS12, Certificates: leaves[:1]}), cleanup, nil
 }

@@ -50,7 +50,14 @@ test app brings its own trusted HTTPS listener at the selected callback.
 
 ## Client scopes
 
-The default client allows `openid email`. To set a different scope list on
+The default client allows `openid email`. An active registered
+callback origin can fetch `<issuer>/.well-known/jwks.json` over HTTPS
+using CORS with credentials omitted. The hosted listener checks the
+current client and provider binding on each request. A different port,
+a removed registration or a cross-site request cannot read this document.
+This permission applies only to the public keys.
+
+To set a different scope list on
 the inactive client, add this option to the startup command.
 
 ```sh
@@ -136,6 +143,16 @@ explicit endpoints are `/oauth2/authorize`, `/oauth2/token`, and
 state, nonce, and token signature, issuer, audience and expiry. Requesting
 `openid email` includes the mapped synthetic email in the ID token, not a
 verified mailbox.
+
+With `--interactive`, omit `identity_provider` to use the [managed login
+redirect](https://docs.aws.amazon.com/cognito/latest/developerguide/authorization-endpoint.html).
+Cognito checks the client, exact callback, requested scopes and PKCE challenge
+before redirecting to the issuer's [login page](https://docs.aws.amazon.com/cognito/latest/developerguide/login-endpoint.html).
+Select a registered SAML provider to continue. Cognito checks the live
+assignment again before issuing the signed request. An empty or repeated
+provider parameter is invalid. The page supports Japanese (`lang=ja`) and
+English. Local password sign-in and provider aliases are outside this SAML
+fixture. Without interactive mode, specify the provider name as before.
 
 The authorize endpoint accepts a single optional [managed login language](https://docs.aws.amazon.com/cognito/latest/developerguide/cognito-user-pools-managed-login.html)
 such as `lang=ja` or `lang=en`. The direct SAML flow has no Cognito language
