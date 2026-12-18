@@ -1,0 +1,86 @@
+[package]
+name = "tenka-service-set"
+version = "0.1.0"
+edition = "2021"
+publish = false
+license = "CC0-1.0"
+[lib]
+name = "aws_emulator_router"
+[[bin]]
+name = "aws-emulator"
+path = "../aws-provider/core/router/src/main.rs"
+[profile.dev]
+debug = 0
+incremental = false
+[dependencies]
+engine = { path = "../aws-provider/vendor/engine", package = "aws-emulator-engine" }
+emulator-server = { path = "../aws-provider/vendor/server", package = "aws-emulator-server" }
+emulator-telemetry = { path = "../aws-provider/vendor/emulator-telemetry", package = "aws-emulator-emulator-telemetry" }
+smithy-server-runtime = { path = "../aws-provider/vendor/smithy-server-runtime", package = "aws-emulator-smithy-server-runtime" }
+aws-smithy-runtime-api = { version = "1", features = ["client", "http-1x"] }
+aws-smithy-types = "1"
+tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread"] }
+http = "1"
+bytes = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["json", "env-filter"] }
+service-com-amazonaws-acm-certificatemanager = { path = "../aws-provider/services/service-com-amazonaws-acm-certificatemanager" }
+service-com-amazonaws-apigateway-backplanecontrolservice = { path = "../aws-provider/services/service-com-amazonaws-apigateway-backplanecontrolservice" }
+service-com-amazonaws-apigatewayv2-apigatewayv2 = { path = "../aws-provider/services/service-com-amazonaws-apigatewayv2-apigatewayv2" }
+service-com-amazonaws-applicationautoscaling-anyscalefrontendservice = { path = "../aws-provider/services/service-com-amazonaws-applicationautoscaling-anyscalefrontendservice" }
+service-com-amazonaws-autoscaling-autoscaling-2011-01-01 = { path = "../aws-provider/services/service-com-amazonaws-autoscaling-autoscaling-2011-01-01" }
+service-com-amazonaws-budgets-awsbudgetservicegateway = { path = "../aws-provider/services/service-com-amazonaws-budgets-awsbudgetservicegateway" }
+service-com-amazonaws-cloudformation-cloudformation = { path = "../aws-provider/services/service-com-amazonaws-cloudformation-cloudformation" }
+service-com-amazonaws-cloudfront-cloudfront2020-05-31 = { path = "../aws-provider/services/service-com-amazonaws-cloudfront-cloudfront2020-05-31" }
+service-com-amazonaws-cloudwatch-graniteserviceversion20100801 = { path = "../aws-provider/services/service-com-amazonaws-cloudwatch-graniteserviceversion20100801" }
+service-com-amazonaws-cloudwatchevents-awsevents = { path = "../aws-provider/services/service-com-amazonaws-cloudwatchevents-awsevents" }
+service-com-amazonaws-cloudwatchlogs-logs-20140328 = { path = "../aws-provider/services/service-com-amazonaws-cloudwatchlogs-logs-20140328" }
+service-com-amazonaws-codebuild-codebuild-20161006 = { path = "../aws-provider/services/service-com-amazonaws-codebuild-codebuild-20161006" }
+service-com-amazonaws-codepipeline-codepipeline-20150709 = { path = "../aws-provider/services/service-com-amazonaws-codepipeline-codepipeline-20150709" }
+service-com-amazonaws-cognitoidentityprovider-awscognitoidentityproviderservice = { path = "../aws-provider/services/service-com-amazonaws-cognitoidentityprovider-awscognitoidentityproviderservice" }
+service-com-amazonaws-dynamodb-dynamodb-20120810 = { path = "../aws-provider/services/service-com-amazonaws-dynamodb-dynamodb-20120810" }
+service-com-amazonaws-ec2-amazonec2 = { path = "../aws-provider/services/service-com-amazonaws-ec2-amazonec2" }
+service-com-amazonaws-ecr-amazonec2containerregistry-v20150921 = { path = "../aws-provider/services/service-com-amazonaws-ecr-amazonec2containerregistry-v20150921" }
+service-com-amazonaws-eventbridge-awsevents = { path = "../aws-provider/services/service-com-amazonaws-eventbridge-awsevents" }
+service-com-amazonaws-iam-awsidentitymanagementv20100508 = { path = "../aws-provider/services/service-com-amazonaws-iam-awsidentitymanagementv20100508" }
+service-com-amazonaws-kms-trentservice = { path = "../aws-provider/services/service-com-amazonaws-kms-trentservice" }
+service-com-amazonaws-lambda-awsgirapiservice = { path = "../aws-provider/services/service-com-amazonaws-lambda-awsgirapiservice" }
+service-com-amazonaws-organizations-awsorganizationsv20161128 = { path = "../aws-provider/services/service-com-amazonaws-organizations-awsorganizationsv20161128" }
+service-com-amazonaws-route53-awsdnsv20130401 = { path = "../aws-provider/services/service-com-amazonaws-route53-awsdnsv20130401" }
+service-com-amazonaws-s3-amazons3 = { path = "../aws-provider/services/service-com-amazonaws-s3-amazons3" }
+service-com-amazonaws-scheduler-awschronosservice = { path = "../aws-provider/services/service-com-amazonaws-scheduler-awschronosservice" }
+service-com-amazonaws-secretsmanager-secretsmanager = { path = "../aws-provider/services/service-com-amazonaws-secretsmanager-secretsmanager" }
+service-com-amazonaws-sfn-awsstepfunctions = { path = "../aws-provider/services/service-com-amazonaws-sfn-awsstepfunctions" }
+service-com-amazonaws-shield-awsshield-20160616 = { path = "../aws-provider/services/service-com-amazonaws-shield-awsshield-20160616" }
+service-com-amazonaws-sns-amazonsimplenotificationservice = { path = "../aws-provider/services/service-com-amazonaws-sns-amazonsimplenotificationservice" }
+service-com-amazonaws-sqs-amazonsqs = { path = "../aws-provider/services/service-com-amazonaws-sqs-amazonsqs" }
+service-com-amazonaws-ssm-amazonssm = { path = "../aws-provider/services/service-com-amazonaws-ssm-amazonssm" }
+service-com-amazonaws-sts-awssecuritytokenservicev20110615 = { path = "../aws-provider/services/service-com-amazonaws-sts-awssecuritytokenservicev20110615" }
+service-com-amazonaws-wafv2-awswaf-20190729 = { path = "../aws-provider/services/service-com-amazonaws-wafv2-awswaf-20190729" }
+
+[profile.dev.package."rustpython-vm"]
+opt-level = 2
+
+[profile.dev.package."rustpython-common"]
+opt-level = 2
+
+[profile.dev.package."rustpython-compiler"]
+opt-level = 2
+
+[profile.dev.package."rustpython-compiler-core"]
+opt-level = 2
+
+[profile.dev.package."rustpython-codegen"]
+opt-level = 2
+
+[profile.dev.package."rustpython-sre_engine"]
+opt-level = 2
+
+[profile.dev.package."rustpython-ruff_python_ast"]
+opt-level = 2
+
+[profile.dev.package."rustpython-ruff_python_parser"]
+opt-level = 2
+
+[profile.dev.package."rustpython-stdlib"]
+opt-level = 2

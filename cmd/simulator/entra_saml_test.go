@@ -103,3 +103,64 @@ func TestExternalSAMLProvider(t *testing.T) {
 		t.Fatal("expected clean shutdown")
 	}
 }
+
+func TestDeferredRegistrationFromPrivateFile(t *testing.T) {
+	parent := t.TempDir()
+	if err := os.Chmod(parent, 0700); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(parent, "fixture")
+	args := []string{"entra-saml", "--fixture-dir", dir, "--wait-for-sp"}
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	input, out := io.Pipe()
+	defer input.Close()
+	done := make(chan error, 1)
+	go func() { err := run(ctx, args, out); out.CloseWithError(err); done <- err }()
+	dec := json.NewDecoder(input)
+	var ready map[string]string
+	if err := dec.Decode(&ready); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "login-code")); !os.IsNotExist(err) {
+		t.Fatal("unexpected code before registration")
+	}
+	roots := x509.NewCertPool()
+	ca, err := os.ReadFile(filepath.Join(dir, "local-ca.pem"))
+	if err != nil || !roots.AppendCertsFromPEM(ca) {
+		t.Fatal("missing CA")
+	}
+	client := localSAMLSetupNativeClient(t, roots, ready["entraMetadataUrl"])
+	res, err := client.Get(ready["entraMetadataUrl"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != 200 {
+		t.Fatal("metadata must be available before SP registration")
+	}
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cert := &x509.Certificate{SerialNumber: big.NewInt(10), NotBefore: time.Now().Add(-time.Minute), NotAfter: time.Now().Add(time.Hour), KeyUsage: x509.KeyUsageDigitalSignature}
+	der, err := x509.CreateCertificate(rand.Reader, cert, cert, &key.PublicKey, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := json.Marshal(map[string]any{"EntityID": "urn:library:shelf", "ACS": "https://127.0.0.1:24567/login", "LogoutACS": "https://127.0.0.1:24567/logout", "SigningCertificateDER": der})
+	if err != nil || os.WriteFile(dir+".tmp", data, 0600) != nil || os.Rename(dir+".tmp", dir+".sp.json") != nil {
+		t.Fatal("could not enroll")
+	}
+	var reply map[string]bool
+	if dec.Decode(&reply) != nil || !reply["registered"] {
+		t.Fatal("SP was not registered")
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if err := run(t.Context(), args, io.Discard); err == nil {
+		t.Fatal("stale registration accepted")
+	}
+}

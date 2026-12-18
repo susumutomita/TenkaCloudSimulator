@@ -1,0 +1,776 @@
+diff --git a/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/execution/bootstrap.rs b/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/execution/bootstrap.rs
+index e9c183fac9b1f4a13028ad7c33ba9945c9930f71..3bdd477c5f4e7bfb37903390b05afd29b243bed7 100644
+--- a/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/execution/bootstrap.rs
++++ b/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/execution/bootstrap.rs
+@@ -972,0 +973,21 @@
++class _LayerPathEntry:
++    """An importlib path entry that can only resolve sources in this layer."""
++
++    def __init__(self, directory, sources, spec_from_loader):
++        self._root = directory[len(_LAYER_ROOT) + 1:]
++        self._sources = sources
++        self._spec_from_loader = spec_from_loader
++
++    def find_spec(self, name, target=None):
++        key = self._root + "/" + name.rpartition(".")[2]
++        for path, package in ((key + "/__init__.py", True), (key + ".py", False)):
++            if path not in self._sources:
++                continue
++            loader = _PackageLoader(path, self._sources, _LAYER_ROOT)
++            spec = self._spec_from_loader(name, loader, is_package=package)
++            if package:
++                spec.submodule_search_locations = [_LAYER_ROOT + "/" + key]
++            return spec
++        return None
++
++
+@@ -990,0 +1012,5 @@
++
++    def _layer_script_path(self, directory):
++        if not directory.startswith(_LAYER_ROOT + "/"):
++            raise ImportError(directory)
++        return _LayerPathEntry(directory, self._sources, self._spec_from_loader)
+diff --git a/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/execution/guest_endpoint_identity.rs b/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/execution/guest_endpoint_identity.rs
+index 60cdb39f3f8db8a11a41851c25d207690dc12f20..40496170275f2e26b156b59fd464a33b38598e16 100644
+--- a/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/execution/guest_endpoint_identity.rs
++++ b/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/execution/guest_endpoint_identity.rs
+@@ -92,0 +93,12 @@ pub fn trust_anchor() -> Option<::rustls::pki_types::CertificateDer<'static>> {
++/// The public roots for this process's local endpoints, as a guest PEM file.
++/// These are the same two issuers used by the in-process socket transport.
++#[must_use]
++pub(super) fn public_ca_bundle() -> String {
++    let mut bundle = ::emulator_server::TlsCertificateAuthority::for_this_process().pem();
++    if let Some(endpoints) = authority() {
++        bundle.push('\n');
++        bundle.push_str(&endpoints.certificate.pem());
++    }
++    bundle
++}
++
+diff --git a/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/execution/guest_http.rs b/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/execution/guest_http.rs
+index 5562ec2620d569b7ea170bb0e9d702f8e726e119..34c3b9d4261a2f911480e47cfd8e5868e285c757 100644
+--- a/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/execution/guest_http.rs
++++ b/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/execution/guest_http.rs
+@@ -1747,0 +1748,30 @@ class HTTPResponse(io.BytesIO):
++def _transfer_body(wire):
++    """Remove HTTP chunk framing exactly once. Content codings belong to the service."""
++    start = 0
++    result = bytearray()
++    while True:
++        end = wire.find(b"\r\n", start, start + 8192)
++        if end == -1:
++            raise HTTPException("missing chunk size")
++        length = wire[start:end].split(b";", 1)[0].rstrip(b" \t")
++        if not 1 <= len(length) <= 16 or any(c not in b"0123456789abcdefABCDEF" for c in length):
++            raise HTTPException("invalid chunk size")
++        count = int(length, 16)
++        start = end + 2
++        if count == 0:
++            break
++        end = start + count
++        if end > len(wire) or wire[end:end + 2] != b"\r\n":
++            raise HTTPException("incomplete chunk")
++        result.extend(wire[start:end])
++        start = end + 2
++    # Trailers on this connection are not application data.
++    while True:
++        end = wire.find(b"\r\n", start, start + 8192)
++        if end == start and end + 2 == len(wire):
++            return bytes(result)
++        if end <= start or wire.find(b":", start, end) <= start:
++            raise HTTPException("invalid chunk trailer")
++        start = end + 2
++
++
+@@ -1786,0 +1817 @@ class HTTPConnection:
++        self._encode_chunked = False
+@@ -1848,0 +1880 @@ class HTTPConnection:
++        self._encode_chunked = encode_chunked
+@@ -1859 +1891,12 @@ class HTTPConnection:
+-        self.endheaders(body)
++        self.endheaders(body, encode_chunked=encode_chunked)
++
++    def _request_body(self):
++        codings = [value.strip().lower() for name, value in self._headers
++                   if name.lower() == "transfer-encoding"]
++        if not codings:
++            return self._body
++        if codings != ["chunked"] or any(name.lower() == "content-length" for name, _ in self._headers):
++            raise HTTPException("ambiguous or unsupported transfer encoding")
++        # With encode_chunked=True the client owns framing. The in-process
++        # transport needs no framing. Low-level send() callers supply it.
++        return self._body if self._encode_chunked else _transfer_body(self._body)
+@@ -1870 +1913 @@ class HTTPConnection:
+-                base64.b64encode(self._body).decode("ascii"),
++                base64.b64encode(self._request_body()).decode("ascii"),
+diff --git a/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/execution/guest_interpreter_child.rs b/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/execution/guest_interpreter_child.rs
+index 592bda3699ba93c80626bb3899c86b890baa3529..d7308de69ad824a5ad2b6673bb9c7624e6338064 100644
+--- a/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/execution/guest_interpreter_child.rs
++++ b/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/execution/guest_interpreter_child.rs
+@@ -259,0 +260,7 @@ fn performed(vm: &VirtualMachine, call: &InterpreterCall, err: &PyObjectRef) ->
++    if call.origin.starts_with('/') {
++        scope.globals.set_item(
++            "__file__",
++            vm.ctx.new_str(call.origin.clone()).into(),
++            vm,
++        )?;
++    }
+diff --git a/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/execution/guest_mount.rs b/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/execution/guest_mount.rs
+index 0a9003c205be0808222d4f263e07112288e8f61e..24242be8b8fdac876196e99156faf3543d26eb03 100644
+--- a/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/execution/guest_mount.rs
++++ b/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/execution/guest_mount.rs
+@@ -86,0 +87,3 @@ _MOUNT_DIRECTORIES = set()
++# A child walking a deployment should visit each mounted entry once, even
++# when a layer has thousands of directories. Build this index on first use.
++_MOUNT_CHILDREN = {}
+@@ -136,0 +140 @@ def _mount_install(mounts, mounted_at):
++    _MOUNT_CHILDREN.clear()
+@@ -169,0 +174 @@ def _mount_publish(published):
++    _MOUNT_CHILDREN.clear()
+@@ -309,9 +314,7 @@ def _mount_names(resolved):
+-    under = resolved + "/" if resolved != "/" else "/"
+-    named = set()
+-    for held in list(_MOUNT_FILES) + list(_MOUNT_DIRECTORIES):
+-        if not held.startswith(under):
+-            continue
+-        name = held[len(under):].partition("/")[0]
+-        if name:
+-            named.add(name)
+-    return sorted(named)
++    if not _MOUNT_CHILDREN:
++        for entries in (_MOUNT_DIRECTORIES, _MOUNT_FILES):
++            for held in entries:
++                parent, _, name = held.rpartition("/")
++                if name:
++                    _MOUNT_CHILDREN.setdefault(parent or "/", set()).add(name)
++    return sorted(_MOUNT_CHILDREN.get(resolved, ()))
+diff --git a/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/execution/guest_process.rs b/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/execution/guest_process.rs
+index 124bb31e8709a27978f241da32be3c580d74be97..5886b36f9f0aab10b06b3a41904ddec54cbc8e14 100644
+--- a/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/execution/guest_process.rs
++++ b/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/execution/guest_process.rs
+@@ -617,0 +618,75 @@ def _not_started(failure):
++def _layer_program(argv, line, executable):
++    """Find an absolute Python entry point on the read-only layer mount.
++
++    The managed interpreter already sees this mount. Hand it only the script
++    it will run, without materialising a second copy of the filesystem.
++    Shell invocations and other interpreters still use the shell's resolver.
++    """
++    if line is not None or executable or not argv:
++        return None
++    path = _resolved(argv[0])
++    if path is None or not path.startswith(_LAYER_ROOT + "/"):
++        return None
++    runtime = getattr(sys, "executable", "")
++    if not runtime.startswith("/var/lang/bin/python3."):
++        return None
++    try:
++        with open(path, "rb") as script:
++            header = script.readline(128).rstrip(b"\n")
++    except (OSError, ValueError):
++        return None
++    if header not in (b"#!/var/lang/bin/python", b"#!/var/lang/bin/python3",
++                      b"#!" + runtime.encode("ascii")):
++        return None
++    source = _file_carried(path)
++    if source is None:
++        return None
++    directory = path.rsplit("/", 1)[0]
++    return runtime, path, source, directory
++
++
++def _run_layer_script(asked, directory):
++    """Keep sibling imports scoped to the interpreter child."""
++    from importlib import _bootstrap, _bootstrap_external
++    from importlib.machinery import PathFinder
++    bootstrap = _bootstrap_external._bootstrap
++    before = sys.meta_path[:]
++    paths = sys.path[:]
++    hooks = sys.path_hooks[:]
++    cache = sys.path_importer_cache.copy()
++    modules = sys.modules.copy()
++    try:
++        # A frozen-only interpreter does not install external importers.
++        # Supply the module-spec factory without installing their file hooks.
++        if bootstrap is None:
++            _bootstrap_external._set_bootstrap_module(_bootstrap)
++        # Use the interpreter's normal path search, constrained to an in-memory
++        # path entry. Never register a filesystem or native extension loader.
++        for finder in before:
++            resolve = getattr(finder, "_layer_script_path", None)
++            if resolve is not None:
++                sys.path_importer_cache.clear()
++                sys.path_hooks[:] = [resolve]
++                sys.meta_path.insert(0, PathFinder)
++                break
++        sys.path.insert(0, directory)
++        # The child may carry a different copy of a package already imported
++        # by the handler, including dependencies of the runtime SDK.
++        for name, module in modules.items():
++            path = getattr(module, "__file__", None)
++            if isinstance(path, str) and path.startswith(("/var/runtime/", "/var/task/", "/opt/")):
++                del sys.modules[name]
++        return json.loads(_host.child(json.dumps(asked)))
++    finally:
++        _bootstrap_external._bootstrap = bootstrap
++        sys.meta_path[:] = before
++        sys.path[:] = paths
++        sys.path_hooks[:] = hooks
++        sys.path_importer_cache.clear()
++        sys.path_importer_cache.update(cache)
++        for name in list(sys.modules):
++            if name not in modules:
++                del sys.modules[name]
++        sys.modules.update(modules)
++
++
+@@ -624 +699,7 @@ def _performed(argv, line, executable, cwd, env, fed):
+-    files, directories = _environment_tree()
++    script = _layer_program(argv, line, executable)
++    if script is None:
++        files, directories = _environment_tree()
++    else:
++        interpreter, path, source, directory = script
++        argv = [interpreter, path] + list(argv[1:])
++        files, directories = {path: source}, [directory]
+@@ -642 +723,4 @@ def _performed(argv, line, executable, cwd, env, fed):
+-    answered = json.loads(_host.child(json.dumps(asked)))
++    if script is None:
++        answered = json.loads(_host.child(json.dumps(asked)))
++    else:
++        answered = _run_layer_script(asked, directory)
+diff --git a/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/execution/guest_resolver.rs b/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/execution/guest_resolver.rs
+index 595669d7973e822ed79ae0941199c1d787d70afa..e71f0fb1f0af5c19b5c34125358e849519bd61d4 100644
+--- a/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/execution/guest_resolver.rs
++++ b/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/execution/guest_resolver.rs
+@@ -176,4 +176,3 @@ pub fn resolution_of(
+-    // answers a connection opened there). A RESOURCE's own host is not one of them: what a
+-    // control plane publishes for a resource is the address of the listener the core opened
+-    // for it, which resolves through the register of those planes instead.
+-    if super::guest_service_endpoint::names_a_service_endpoint(&named) {
++    // answers a connection opened there). A virtual-hosted S3 bucket also uses that API.
++    // Resources served by separate listeners still resolve through their own register.
++    if super::guest_service_endpoint::names_an_api_host(&named) {
+diff --git a/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/execution/guest_select.rs b/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/execution/guest_select.rs
+index 407e8bd0b60e7192a4e6befd4e08b259c72982c6..22a64a3cb51ec37802110da6de6d439169cee9ab 100644
+--- a/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/execution/guest_select.rs
++++ b/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/execution/guest_select.rs
+@@ -196,0 +197,4 @@ def _waited(seconds, watched=()):
++    # The caller has already sampled readiness. A zero timeout is a probe,
++    # never a request to enter a blocking wait on the host.
++    if seconds == 0:
++        return
+diff --git a/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/execution/guest_service_endpoint.rs b/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/execution/guest_service_endpoint.rs
+index c32d647cc953b18246c01cb8da90f83c0f36832f..a5c8b94350ca9ec18adbaced2288840b5eca8c32 100644
+--- a/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/execution/guest_service_endpoint.rs
++++ b/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/execution/guest_service_endpoint.rs
+@@ -16,2 +16,2 @@
+-//! * a host that names a service's OWN endpoint of AWS's naming
+-//!   ([`names_a_service_endpoint`]) resolves to this machine's loopback address
++//! * a host served by the API, including virtual-hosted S3 requests,
++//!   ([`names_an_api_host`]) resolves to this machine's loopback address
+@@ -88,4 +88,2 @@ const CONNECTION_FRAMING: &str = "transfer-encoding";
+-/// labels than that names a RESOURCE rather than a service — a search domain, a database
+-/// cluster, a virtual-hosted bucket — and what a control plane publishes for a resource of
+-/// this emulator is the address of the listener the core opened for it, so such a host names
+-/// no endpoint here and resolves through that register instead.
++/// labels names a resource. Its service decides whether the API serves it directly
++/// ([`names_an_api_host`]) or a separate listener answers for that resource.
+@@ -111,0 +110,36 @@ pub fn names_a_service_endpoint(host: &str) -> bool {
++/// A virtual-hosted bucket selects the resource in the Host header of an ordinary S3
++/// request. Keep the original authority for TLS, signature verification and routing.
++#[must_use]
++pub fn names_an_api_host(host: &str) -> bool {
++    if names_a_service_endpoint(host) {
++        return true;
++    }
++    let lowered = ::service_common::data_plane_addressing::host_only(host.trim())
++        .trim_end_matches('.')
++        .to_ascii_lowercase();
++    let Some(name) = lowered
++        .strip_suffix(".amazonaws.com")
++        .or_else(|| lowered.strip_suffix(".amazonaws.com.cn"))
++    else {
++        return false;
++    };
++    let Some((prefix, last)) = name.rsplit_once('.') else {
++        return false;
++    };
++    let bucket = if last == "s3" {
++        prefix
++    } else if super::guest_http::region_shaped(last) {
++        let Some(bucket) = prefix.strip_suffix(".s3") else {
++            return false;
++        };
++        bucket
++    } else {
++        return false;
++    };
++    (3..=63).contains(&bucket.len())
++        && bucket.parse::<::std::net::Ipv4Addr>().is_err()
++        && bucket.split('.').all(|label| {
++            endpoint_prefix(label) && !label.starts_with('-') && !label.ends_with('-')
++        })
++}
++
+@@ -130 +164 @@ pub fn addresses_the_api(host: &str, port: u16) -> bool {
+-    names_a_service_endpoint(host) || resolves_here(host)
++    names_an_api_host(host) || resolves_here(host)
+@@ -388,0 +423,6 @@ mod tests {
++            ("global bucket", "release-archive.s3.amazonaws.com", 443, true),
++            ("regional bucket", "a.b.s3.us-east-2.amazonaws.com", 80, true),
++            ("bucket on another port", "archive.s3.amazonaws.com", 5432, false),
++            ("empty bucket label", "a..b.s3.amazonaws.com", 443, false),
++            ("invalid region", "archive.s3.fake.amazonaws.com", 443, false),
++            ("another zone", "archive.s3.amazonaws.com.invalid", 443, false),
+diff --git a/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/execution/guest_thread.rs b/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/execution/guest_thread.rs
+index df5a32f70405347a506e766d071f9d3a132532af..6178839b0b5794159d252f961ab39b1f47aed179 100644
+--- a/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/execution/guest_thread.rs
++++ b/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/execution/guest_thread.rs
+@@ -119,0 +120,8 @@ pub(super) struct RunAccess {
++/// The interpreter drops its tracing callback when that callback raises.
++/// Keep the original accessors private to the host, before guest setup.
++#[derive(Clone)]
++struct ThreadTrace {
++    read: PyObjectRef,
++    set: PyObjectRef,
++}
++
+@@ -137,0 +146,4 @@ pub(super) fn install(vm: &VirtualMachine, run: RunAccess) -> PyResult<()> {
++    let trace = ThreadTrace {
++        read: vm.sys_module.as_object().get_attr("gettrace", vm)?,
++        set: vm.sys_module.as_object().get_attr("settrace", vm)?,
++    };
+@@ -142,0 +155 @@ pub(super) fn install(vm: &VirtualMachine, run: RunAccess) -> PyResult<()> {
++        let trace = trace.clone();
+@@ -145 +158 @@ pub(super) fn install(vm: &VirtualMachine, run: RunAccess) -> PyResult<()> {
+-            let ident = ran(vm, &started, &body, call, main_ident)?;
++            let ident = ran(vm, &started, &trace, &body, call, main_ident)?;
+@@ -169 +182 @@ pub(super) fn install(vm: &VirtualMachine, run: RunAccess) -> PyResult<()> {
+-            let ident = ran(vm, &started, &body, FuncArgs::default(), main_ident)?;
++            let ident = ran(vm, &started, &trace, &body, FuncArgs::default(), main_ident)?;
+@@ -329,0 +343 @@ fn ran(
++    trace: &ThreadTrace,
+@@ -333,0 +348 @@ fn ran(
++    let caller_trace = trace.read.call((), vm)?;
+@@ -340,0 +356,3 @@ fn ran(
++        // Restore after the exception has unwound the child. The parent's
++        // remaining work and every later thread must still spend their budgets.
++        trace.set.call((caller_trace,), vm)?;
+diff --git a/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/execution/host_posix.rs b/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/execution/host_posix.rs
+index 3f9472a22d193371bdc5f80f2c0e633c2465e953..280d700786dd8254635971108cc70e6ff5ff66ed 100644
+--- a/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/execution/host_posix.rs
++++ b/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/execution/host_posix.rs
+@@ -133,0 +134,9 @@ pub(crate) mod module {
++    /// Python's os.environ reads the POSIX mapping as bytes, including
++    /// entries created through direct calls to os.putenv with text.
++    fn environment_bytes(value: PyObjectRef, vm: &VirtualMachine) -> PyResult<PyObjectRef> {
++        if value.downcast_ref::<::rustpython_vm::builtins::PyBytes>().is_some() {
++            return Ok(value);
++        }
++        vm.import("os", 0)?.get_attr("fsencode", vm)?.call((value,), vm)
++    }
++
+@@ -138,0 +148,2 @@ pub(crate) mod module {
++        let key = environment_bytes(key, vm)?;
++        let value = environment_bytes(value, vm)?;
+@@ -145,0 +157 @@ pub(crate) mod module {
++        let key = environment_bytes(key, vm)?;
+@@ -251,0 +264,20 @@ const POSIX_FLAGS: &[(&str, i32)] = &[
++/// Return type for terminal geometry, including shutil's non-TTY fallback.
++/// No terminal descriptor or host environment is consulted.
++const TERMINAL_SIZE_SOURCE: &str = r#"
++class terminal_size(tuple):
++    __module__ = "os"
++    __slots__ = ()
++
++    def __new__(cls, sequence):
++        size = tuple.__new__(cls, sequence)
++        if len(size) != 2:
++            raise TypeError("terminal_size() requires a 2-sequence")
++        return size
++
++    columns = property(lambda size: size[0])
++    lines = property(lambda size: size[1])
++
++    def __repr__(self):
++        return "os.terminal_size(columns=%r, lines=%r)" % self
++"#;
++
+@@ -437 +469 @@ pub(crate) fn machine_of(architecture: &str) -> &str {
+-/// [`STAT_RESULT_SOURCE`], [`UNAME_RESULT_SOURCE`] and [`STATVFS_RESULT_SOURCE`] types and
++/// [`TERMINAL_SIZE_SOURCE`], [`STAT_RESULT_SOURCE`], [`UNAME_RESULT_SOURCE`] and [`STATVFS_RESULT_SOURCE`] types and
+@@ -451,0 +484,2 @@ pub(crate) fn install_data_surface(
++        ("error", "error = OSError"),
++        ("terminal_size", TERMINAL_SIZE_SOURCE),
+diff --git a/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/execution/package.rs b/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/execution/package.rs
+index 7009f5a4dfbf4205dd70d533af3fce6d8885981b..45fd2ad1bd7c849806da4991f138ad9df5221aaf 100644
+--- a/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/execution/package.rs
++++ b/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/execution/package.rs
+@@ -10 +10 @@
+-//! Three bounds are applied while reading, all of them on what this process holds rather
++//! These bounds are applied while reading, all of them on what this process holds rather
+@@ -13,2 +13,2 @@
+-//! * [`MAX_PACKAGE_ENTRIES`] entries of an archive are EXAMINED by one read, so an archive
+-//!   with a very large directory cannot make a very large read, and the same figure bounds how
++//! * [`MAX_ARCHIVE_RECORDS`] limits metadata scans, including explicit directory records.
++//! * [`MAX_PACKAGE_ENTRIES`] files are examined by one read, and the same figure bounds how
+@@ -67 +67,5 @@ pub enum PackageFault {
+-/// How many entries of one archive one read EXAMINES, and how many entries the mounts of one
++/// Limit header processing separately. A ZIP may carry an explicit directory
++/// record for each file as well as the file itself.
++const MAX_ARCHIVE_RECORDS: usize = MAX_PACKAGE_ENTRIES * 2;
++
++/// How many files of one archive one read EXAMINES, and how many entries the mounts of one
+@@ -294,2 +298,2 @@ fn entries_within(
+-    let examined = archive.len().min(MAX_PACKAGE_ENTRIES);
+-    for index in 0..examined {
++    let mut remaining_files = MAX_PACKAGE_ENTRIES;
++    for index in 0..archive.len().min(MAX_ARCHIVE_RECORDS) {
+@@ -298 +302 @@ fn entries_within(
+-        if budget.entries == 0 {
++        if budget.entries == 0 || remaining_files == 0 {
+@@ -306,0 +311 @@ fn entries_within(
++        remaining_files -= 1;
+@@ -503,0 +509,22 @@ mod tests {
++    #[test]
++    fn directory_records_do_not_hide_files_but_the_scan_is_bounded() {
++        for (directories, expected) in [(MAX_PACKAGE_ENTRIES, 1), (MAX_ARCHIVE_RECORDS, 0)] {
++            let mut buffer = ::std::io::Cursor::new(Vec::new());
++            {
++                let mut writer = ::zip::ZipWriter::new(&mut buffer);
++                let options: ::zip::write::FileOptions<'_, '_, ()> =
++                    ::zip::write::FileOptions::default();
++                for index in 0..directories {
++                    writer
++                        .add_directory(format!("lib/{index}/"), options)
++                        .expect("a directory");
++                }
++                writer.start_file("main.py", options).expect("a module");
++                ::std::io::Write::write_all(&mut writer, b"x = 1\n").expect("source");
++                writer.finish().expect("a complete archive");
++            }
++            let files = python_modules(Some(buffer.get_ref())).expect("a readable archive");
++            assert_eq!(files.len(), expected, "directory records: {directories}");
++        }
++    }
++
+diff --git a/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/execution/python.rs b/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/execution/python.rs
+index b9bc98d78a789cb66ad7dbdb73dd7a208343013f..f64666a6782ad22f20fb9cfac8692c2ecd80390a 100644
+--- a/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/execution/python.rs
++++ b/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/execution/python.rs
+@@ -2468,0 +2469,4 @@ fn runtime_input(
++            // The Amazon Linux system trust bundle. Publish only the
++            // guest's public issuers, never a directory of the host.
++            "/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem":
++                super::guest_endpoint_identity::public_ca_bundle(),
+@@ -4199 +4203,12 @@ impl Bounds {
+-        let really = held.min(remaining).min(host_left);
++        // A late sleep can otherwise spend the entire host deadline even
++        // though the function still has time to finish. For a run clamped
++        // by the host, keep the same fraction of the remaining host time
++        // for work as at entry. Charge the full wait to the function below.
++        let wait_window = if self.wall_clock > self.host_span() {
++            remaining.mul_f64(
++                super::GUEST_WAIT_HOST_SPAN.div_duration_f64(super::HOST_WAIT_CEILING),
++            )
++        } else {
++            remaining
++        };
++        let really = held.min(wait_window).min(host_left);
+diff --git a/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/execution/python/tests.rs b/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/execution/python/tests.rs
+index f1af3af7e0d61e54fc90a9280384cb41d06a4c99..0a78085893402bd6df86796a1472866a0be2afef 100644
+--- a/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/execution/python/tests.rs
++++ b/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/execution/python/tests.rs
+@@ -1714,0 +1715,27 @@ fn the_ephemeral_pool_grants_no_more_than_its_ceiling_however_many_runs_claim()
++
++/// A long guest timeout may be compressed on the host. Waiting late in
++/// that run must still leave the handler time to observe the result.
++#[test]
++fn a_late_wait_still_spends_the_full_guest_interval() {
++    let mut whole = budget();
++    whole.wall_clock = Duration::from_secs(120);
++    let clock = Clock::still().holding_a_run_to(Duration::from_secs(30));
++    let bounds = Bounds::new(&whole, clock.clone());
++    bounds.start();
++    clock.wait(Duration::from_secs(18));
++    bounds.wait(Duration::from_secs(20));
++    assert_eq!(bounds.remaining(), Duration::from_secs(4));
++    assert_eq!(bounds.spent_against_the_timeout(), Duration::from_secs(38));
++    assert_eq!(bounds.step(), None);
++
++    // An ordinary short run waits in full and expires on its own deadline.
++    whole.wall_clock = Duration::from_secs(5);
++    let clock = Clock::still();
++    let bounds = Bounds::new(&whole, clock.clone());
++    bounds.start();
++    clock.wait(Duration::from_secs(2));
++    bounds.wait(Duration::from_secs(4));
++    assert_eq!(bounds.remaining(), Duration::ZERO);
++    assert_eq!(bounds.unwaited(), Duration::ZERO);
++    assert_eq!(bounds.step(), Some(Stop::Deadline));
++}
+diff --git a/services/service-com-amazonaws-lambda-awsgirapiservice/tests/all/python_child_process.rs b/services/service-com-amazonaws-lambda-awsgirapiservice/tests/all/python_child_process.rs
+index db776213fd5fa4c43b538afab6903abe2ea37dd9..307b101a62fefcb704d4cea3aabf20673f8eb019 100644
+--- a/services/service-com-amazonaws-lambda-awsgirapiservice/tests/all/python_child_process.rs
++++ b/services/service-com-amazonaws-lambda-awsgirapiservice/tests/all/python_child_process.rs
+@@ -493,0 +494,163 @@ def handler(event, context):
++
++/// A Python command shipped in a layer can import its sibling and exit with
++/// its own status. The handler keeps its original imports and search path.
++#[tokio::test]
++async fn layer_script_uses_the_managed_interpreter_and_restores_imports() {
++    let _stream = one_invocation_stream_at_a_time().await;
++    let engine = Arc::new(engine::InMemoryEngine::new());
++    let router = router_on(&engine);
++    let command = b"#!/var/lang/bin/python\nimport sys, label\nprint(label.name, __file__, sys.argv[1])\nsys.exit(7)\n";
++    let layer = publish_layer(
++        &router,
++        "layer-tools",
++        &[
++            ("tools/label", command),
++            ("tools/label.py", b"name = 'child'\n"),
++            ("tools/other", b"#!/var/lang/bin/python3.99\nprint('unused')\n"),
++        ],
++    )
++    .await;
++    let source = r##"
++import os, subprocess, sys, label
++
++def handler(event, context):
++    import shutil
++    assert os.error is OSError
++    try:
++        os.listdir("/tmp/absent-directory")
++    except os.error as error:
++        assert isinstance(error, FileNotFoundError)
++    else:
++        raise AssertionError("missing directory was listed")
++    size = shutil.get_terminal_size((95, 37))
++    assert (size.columns, size.lines) == (95, 37)
++    assert size == os.terminal_size((95, 37))
++    try:
++        os.terminal_size((1,))
++    except TypeError:
++        pass
++    else:
++        raise AssertionError("terminal size requires both dimensions")
++    os.putenv("TOOL_MODE", "report")
++    assert dict(os.environ)["TOOL_MODE"] == "report"
++    os.unsetenv("TOOL_MODE")
++    assert "TOOL_MODE" not in os.environ
++    os.putenv(b"TOOL_MODE", b"archive")
++    assert dict(os.environ)["TOOL_MODE"] == "archive"
++    original = (sys.path[:], sys.meta_path[:], sys.argv[:])
++    result = subprocess.run(["/opt/tools/label", "two words"], capture_output=True, text=True)
++    try:
++        subprocess.run(["/opt/tools/other"], check=True)
++    except OSError as error:
++        other = error.errno
++    else:
++        other = 0
++    import label as restored
++    return [result.returncode, result.stdout, result.stderr, restored.name,
++            restored is label, original == (sys.path, sys.meta_path, sys.argv), other]
++"##;
++    let name = "layer-entry-point";
++    create_function(
++        &router,
++        name,
++        &[("index.py", source), ("label.py", "name = 'parent'\n")],
++        &[layer],
++    )
++    .await;
++    let result = answered(&router, name, "layer script", &json!({}))
++        .await
++        .expect("the invocation must complete");
++    assert_eq!(
++        result,
++        json!([7, "child /opt/tools/label two words\n", "", "parent", true, true, UNSUPPORTED_ERRNO])
++    );
++}
++
++/// A tool bundled with the function sees the same service names as its parent.
++/// Bucket addressing must not make unrelated resource names resolve to the API.
++#[tokio::test]
++async fn layer_script_resolves_virtual_hosted_buckets_inside_the_sandbox() {
++    let _stream = one_invocation_stream_at_a_time().await;
++    let engine = Arc::new(engine::InMemoryEngine::new());
++    let router = router_on(&engine);
++    let command = br##"#!/var/lang/bin/python
++import socket, sys
++for host in sys.argv[1:]:
++    try:
++        print(socket.gethostbyname(host))
++    except socket.gaierror:
++        print("unresolved")
++"##;
++    let layer = publish_layer(&router, "client", &[("tools/resolve", command)]).await;
++    let source = r##"
++import subprocess
++def handler(event, context):
++    result = subprocess.run(["/opt/tools/resolve", *event["hosts"]], capture_output=True, text=True)
++    return [result.returncode, result.stdout.splitlines()]
++"##;
++    let name = "client-names";
++    create_function(&router, name, &[("index.py", source)], &[layer]).await;
++    let event = json!({"hosts": [
++        "assets.s3.amazonaws.com", "images.s3.us-west-2.amazonaws.com",
++        "logs.s3.cn-north-1.amazonaws.com.cn", "assets.s3.amazonaws.com.invalid",
++        "cluster.db.us-west-2.docdb.amazonaws.com", "empty..label.s3.amazonaws.com"
++    ]});
++    let result = answered(&router, name, "client DNS", &event)
++        .await
++        .expect("the invocation must complete");
++    assert_eq!(
++        result,
++        json!([0, ["127.0.0.1", "127.0.0.1", "127.0.0.1", "unresolved", "unresolved", "unresolved"]])
++    );
++}
++
++/// A command-line client can reuse an idle connection and send a chunked
++/// body in several writes. A content coding can itself look like framing.
++#[tokio::test]
++async fn python_client_probes_and_transfers_only_the_entity() {
++    let _stream = one_invocation_stream_at_a_time().await;
++    let engine = Arc::new(engine::InMemoryEngine::new());
++    let router = router_on(&engine);
++    let source = r##"
++import http.client as client
++import select, socket
++
++def handler(event, context):
++    with socket.create_connection(("assets.s3.amazonaws.com", 80)) as idle:
++        poller = select.poll()
++        poller.register(idle, select.POLLIN)
++        assert poller.poll(0) == []
++        assert select.select([idle], [], [], 0) == ([], [], [])
++
++    conn = client.HTTPConnection("assets.s3.amazonaws.com")
++    def request(parts, encode=False, conflict=False):
++        conn.putrequest("PUT", "/object")
++        conn.putheader("Transfer-Encoding", "Chunked")
++        if conflict:
++            conn.putheader("Content-Length", "0")
++        conn.endheaders(encode_chunked=encode)
++        for part in parts:
++            conn.send(part)
++        return conn._request_body()
++
++    inner = b"1\r\nx\r\n0\r\n\r\n"
++    assert request([b"4;id=2\r", b"\n1\r\nx\r\n7\r\n", inner[4:],
++                    b"\r\n0\r\nChecksum: ok\r\n\r\n"]) == inner
++    assert request([inner], True) == inner
++    assert request([b"0\r\n\r\n"]) == b""
++    for wire, conflict in [(b"0\r\n\r\n", True), (b"4\r\nx\r\n", False),
++                           (b"-1\r\nx\r\n", False), (b"0\r\n\r\na", False)]:
++        try:
++            request([wire], conflict=conflict)
++        except client.HTTPException:
++            continue
++        raise AssertionError("invalid framing accepted")
++    return "ok"
++"##;
++    let name = "http-client";
++    create_function(&router, name, &[("index.py", source)], &[]).await;
++    let result = answered(&router, name, "HTTP framing", &json!({}))
++        .await
++        .expect("the invocation must complete");
++    assert_eq!(result, json!("ok"));
++}
+diff --git a/services/service-com-amazonaws-lambda-awsgirapiservice/tests/all/python_guest_threads.rs b/services/service-com-amazonaws-lambda-awsgirapiservice/tests/all/python_guest_threads.rs
+index 71f705722510a3dd0376e33078d72c69b92627ee..a41b58e9b2db21a60288d46ff64c473ac1501a26 100644
+--- a/services/service-com-amazonaws-lambda-awsgirapiservice/tests/all/python_guest_threads.rs
++++ b/services/service-com-amazonaws-lambda-awsgirapiservice/tests/all/python_guest_threads.rs
+@@ -589,0 +590,31 @@ def handler(event, context):
++
++/// Stopping one waiting worker must not drop accounting for later workers
++/// or prevent the handler from finishing a short task.
++#[tokio::test]
++async fn successive_waiting_workers_keep_their_own_limits() {
++    let _stream = one_invocation_stream_at_a_time().await;
++    let engine = Arc::new(engine::InMemoryEngine::new());
++    let router = router_on(&engine);
++    let name = "waiting-workers";
++    let source = r#"
++import threading, time
++
++def handler(event, context):
++    history = []
++    def worker(number):
++        history.append(number)
++        time.sleep(2)
++        history.append("late")
++    for i in range(2):
++        thread = threading.Thread(target=worker, args=(i,))
++        thread.start()
++        thread.join()
++    threading.Thread(target=history.append, args=("done",)).start()
++    return history
++"#;
++    create_function(&router, name, source).await;
++    let answer = answered(&router, name, "successive waits", &json!({}))
++        .await
++        .expect("the handler must complete");
++    assert_eq!(answer, json!([0, 1, "done"]));
++}
+diff --git a/services/service-com-amazonaws-lambda-awsgirapiservice/tests/all/python_thread_pool_executor.rs b/services/service-com-amazonaws-lambda-awsgirapiservice/tests/all/python_thread_pool_executor.rs
+index cedfa2ecf494fc7bbe7b878e1f689a43ec758f03..8c130def447cbaee4bed4cbc313424259a9c9ee2 100644
+--- a/services/service-com-amazonaws-lambda-awsgirapiservice/tests/all/python_thread_pool_executor.rs
++++ b/services/service-com-amazonaws-lambda-awsgirapiservice/tests/all/python_thread_pool_executor.rs
+@@ -506,0 +507,36 @@ def handler(event, context):
++
++/// A watchdog must be cancellable by its caller. Waiting on a different
++/// timer must still execute that timer once, within this invocation.
++#[tokio::test]
++async fn a_cancelled_timer_never_fires_and_a_joined_timer_runs_once() {
++    let _stream = one_invocation_stream_at_a_time().await;
++    let engine = Arc::new(engine::InMemoryEngine::new());
++    let router = router_on(&engine);
++    let probe = "timer-lifecycle";
++    let source = r#"
++import threading
++import time
++
++def handler(event, context):
++    fired = []
++    watchdog = threading.Timer(30, fired.append, args=['cancelled'])
++    watchdog.start()
++    pending = watchdog.is_alive()
++    watchdog.cancel()
++    watchdog.join()
++    first = threading.Timer(0.02, fired.append, args=['joined'])
++    first.start()
++    first.join()
++    second = threading.Timer(0.01, fired.append, args=['slept'])
++    second.start()
++    time.sleep(0.02)
++    return [pending, watchdog.is_alive(), first.is_alive(), second.is_alive(), fired]
++"#;
++    create_function(&router, probe, &[("index.py", source)], "index.handler").await;
++    poll_until_active(&router, probe).await;
++    let actual = answered(&router, probe, "timer lifecycle", &json!({})).await;
++    assert_eq!(
++        actual,
++        Some(json!([true, false, false, false, ["joined", "slept"]]))
++    );
++}
+diff --git a/services/service-com-amazonaws-lambda-awsgirapiservice/tests/all/python_tls_surface.rs b/services/service-com-amazonaws-lambda-awsgirapiservice/tests/all/python_tls_surface.rs
+index c0b7bb22987196f92ad57ae1dd41239e972c06e4..5a4c5a0c2e5c061ec0d7195ec8672791cc0a7272 100644
+--- a/services/service-com-amazonaws-lambda-awsgirapiservice/tests/all/python_tls_surface.rs
++++ b/services/service-com-amazonaws-lambda-awsgirapiservice/tests/all/python_tls_surface.rs
+@@ -390,0 +391,4 @@ async fn a_certificate_store_takes_data_and_refuses_a_host_file(
++        "platform_roots": 2,
++        "public_only": true,
++        "adjacent": "OSError",
++        "write": "OSError",
+@@ -663,0 +668,4 @@ def _store(event):
++    store = "/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem"
++    platform = ssl.create_default_context(cafile=store)
++    with open(store, "rb") as reading:
++        bundle = reading.read()
+@@ -669,0 +678,4 @@ def _store(event):
++        "platform_roots": len(set(platform.get_ca_certs(binary_form=True))),
++        "public_only": bundle.count(b"BEGIN CERTIFICATE") == 2 and b"PRIVATE KEY" not in bundle,
++        "adjacent": _refused(lambda: open(store + ".other", "rb")),
++        "write": _refused(lambda: open(store, "wb")),

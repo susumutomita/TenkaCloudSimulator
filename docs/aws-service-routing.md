@@ -277,3 +277,29 @@ of owned resources. Template retention policies still apply to the delegated
 stack. Inspect the owning backend if cleanup fails. Delete stacks before
 stopping the simulator. Change-set ownership and local policy state expire
 with the process.
+
+## Isolated browser endpoints
+
+Add `--aws-route=browser.endpoints=aws-emulator` alongside delegated
+Cognito and [CloudFront viewers](#loopback-cloudfront-viewers) on an
+in-memory deployment. Only the local provider is contacted. The optional
+listener binds to numeric loopback on a random port. It uses the local
+REST API and user pool inventories for us-east-1. Missing, incomplete
+or oversized inventories disable routing. The initial implementation
+supports up to 32 pools and a single page of REST APIs.
+
+Use the private SDK directory as CURL_HOME and its `browser.pem` as
+CURL_CA_BUNDLE in a disposable test process. Wait for the resource names
+in `browser-rules`. For Chromium use an empty temporary user data directory,
+disable background networking and proxies, and pass `browser-rules` as
+the value of `--host-resolver-rules` and `browser-pins` as the value of
+`--ignore-certificate-errors-spki-list`. Use the contents of the files.
+Do not use real accounts, a shared browser profile, system trust changes
+or system DNS changes. Delete the temporary browser directory on exit.
+Use a separate application-level network allowlist for automated tests.
+
+The listener supports anonymous GET and preflight on inventoried REST
+APIs, a GET of discovery metadata for an existing pool and navigation
+from the authorization endpoint to the local hosted service. No credential
+or cookie forwarding is enabled. This does not add federation to a
+delegated provider or establish a complete authenticated browser session.

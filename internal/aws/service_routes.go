@@ -29,6 +29,7 @@ type ServiceRoutes struct {
 	stacks   *routedStacks
 	roles    *emulatorRoleGrants
 	viewers  bool
+	browser  bool
 }
 
 // Groups keep related reads and mutations together. Callers cannot supply
@@ -79,6 +80,13 @@ func NewServiceRoutes(flags []string, dir string) (*ServiceRoutes, error) {
 	edge := false
 	for _, flag := range flags {
 		service, backend, ok := strings.Cut(flag, "=")
+		if service == "browser.endpoints" {
+			if backend != "aws-emulator" || r.browser {
+				return nil, errors.New("expected one browser.endpoints=aws-emulator route")
+			}
+			r.browser = true
+			continue
+		}
 		if service == "cloudfront.viewers" {
 			if backend != "aws-emulator" || r.viewers {
 				return nil, errors.New("expected one cloudfront.viewers=aws-emulator route")
@@ -135,6 +143,9 @@ func NewServiceRoutes(flags []string, dir string) (*ServiceRoutes, error) {
 		}
 		add("s3")
 		add("lambda")
+	}
+	if r.browser && (!r.viewers || !r.external["cognito-idp"]) {
+		return nil, errors.New("browser endpoints require delegated viewers and Cognito")
 	}
 	if r.viewers && !r.external["s3"] {
 		return nil, errors.New("CloudFront viewers require S3 in the same AWS Emulator")
