@@ -417,7 +417,8 @@ func fwUpdateCatalog(q *request) (map[string]any, error) {
 
 // fwUsedNodes maps each node that a model manifest of the catalog uses, or
 // that a campaign of the catalog names as a signal to collect or an extra
-// dimension, to a description of that user. Wildcard signal names match no
+// dimension, to the kind of that user. Refusals never name the user, which
+// the caller may not be allowed to read. Wildcard signal names match no
 // single node and are not counted.
 func fwUsedNodes(tx querier, region, catalogARN string) (map[string]string, error) {
 	used, err := fwModelUsedNodes(tx, region, catalogARN)
@@ -452,7 +453,7 @@ func fwUsedNodes(tx querier, region, catalogARN string) (map[string]string, erro
 		}
 		for _, fqn := range names {
 			if used[fqn] == "" {
-				used[fqn] = "the campaign " + name
+				used[fqn] = "a campaign"
 			}
 		}
 	}
@@ -472,7 +473,7 @@ func fwModelUsedNodes(tx querier, region, catalogARN string) (map[string]string,
 		if err := rows.Scan(&fqn, &name); err != nil {
 			return nil, err
 		}
-		used[fqn] = "the vehicle model " + name
+		used[fqn] = "a vehicle model"
 	}
 	return used, rows.Err()
 }
@@ -501,7 +502,7 @@ func fwCheckTargetDelete(tx querier, r row) error {
 	if err != nil {
 		return err
 	}
-	return fwInvalid("The %s %s is the target of the campaign %s; delete the campaign first.", r.Kind, r.Name, campaign)
+	return fwInvalid("The %s %s is the target of a campaign; delete the campaign first.", r.Kind, r.Name)
 }
 
 // fwPage slices items by a signed position token.
@@ -678,7 +679,7 @@ func fwUpdateModel(q *request) (map[string]any, error) {
 			err := tx.QueryRow(`SELECT r.name FROM aws_fleetwise_decoders d JOIN aws_catalog_resources r ON r.service='iotfleetwise' AND r.kind='decoderManifest' AND r.id=d.owner
 				WHERE r.region=? AND json_extract(r.document, '$.modelManifestArn')=? AND d.fqn=? LIMIT 1`, q.region, r.ARN, dataText(path)).Scan(&decoder)
 			if err == nil {
-				return fwInvalidSignals("The node is decoded by the decoder manifest "+decoder+".", dataText(path))
+				return fwInvalidSignals("The node is decoded by a decoder manifest of the model.", dataText(path))
 			}
 			if !errors.Is(err, sql.ErrNoRows) {
 				return err

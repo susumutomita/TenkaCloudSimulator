@@ -1305,7 +1305,7 @@
     },
     {
       "path": "internal/aws/catalog/fleetwise.go",
-      "sha256": "9c18c64bcb6544e9a333b5a4d19faf792a8c4c2808f639e02f78660d0c32def1",
+      "sha256": "82f8f8ab354dfff4cbbe5b97709cf8b8974f081ca1e1b38fedcd679ccb43170e",
       "disposition": "modeled",
       "reason": "#156: Implements, tests, generates, registers or presents the AWS IoT FleetWise signal catalogs, manifests, vehicles, fleets and campaigns checked by FleetWiseVehicles; shared files gain only the FleetWise lines, and the wire, SQLite and console are covered by native Go tests, the SDK fixture, the boto3 and browser script and the console unit tests.",
       "models": [
@@ -1330,7 +1330,7 @@
     },
     {
       "path": "internal/aws/catalog/fleetwise_test.go",
-      "sha256": "fdf297cc82d65eaaaf1d269b6a3359629891f1c5d7f6434193a53a6238530b58",
+      "sha256": "447505eeabe1d30c3d165985240dcabcc66d4c4c6618cfb80ce0820bd4122224",
       "disposition": "modeled",
       "reason": "#156: Implements, tests, generates, registers or presents the AWS IoT FleetWise signal catalogs, manifests, vehicles, fleets and campaigns checked by FleetWiseVehicles; shared files gain only the FleetWise lines, and the wire, SQLite and console are covered by native Go tests, the SDK fixture, the boto3 and browser script and the console unit tests.",
       "models": [

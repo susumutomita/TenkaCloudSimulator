@@ -910,8 +910,14 @@ func TestFleetWiseCampaignsHoldTheirTargetsAndSignals(t *testing.T) {
 	expect(t, h.fw("CreateCampaign", only("fleet-c", fwPrefix+"fleet/north", []any{map[string]any{"name": "Vehicle.Brake"}, map[string]any{"name": "Vehicle.*"}}, []any{"Vehicle.Trim"})), 200, "")
 	expect(t, h.fw("CreateCampaign", only("car-c", fwPrefix+"vehicle/car-1", []any{map[string]any{"name": "Vehicle.Brake"}}, []any{})), 200, "")
 
+	// Refusals never name the campaign, which the caller may not read.
+	named := func(r reply) bool { return strings.Contains(r.raw, "fleet-c") || strings.Contains(r.raw, "car-c") }
 	for _, target := range []struct{ op, member, id string }{{"DeleteFleet", "fleetId", "north"}, {"DeleteVehicle", "vehicleName", "car-1"}} {
-		expect(t, h.fw(target.op, map[string]any{target.member: target.id}), 400, "ValidationException")
+		got := h.fw(target.op, map[string]any{target.member: target.id})
+		expect(t, got, 400, "ValidationException")
+		if named(got) {
+			t.Fatalf("%s names the campaign: %s", target.op, got.raw)
+		}
 	}
 	expect(t, h.fw("GetFleet", map[string]any{"fleetId": "north"}), 200, "")
 	expect(t, h.fw("GetVehicle", map[string]any{"vehicleName": "car-1"}), 200, "")
@@ -924,7 +930,7 @@ func TestFleetWiseCampaignsHoldTheirTargetsAndSignals(t *testing.T) {
 	for _, in := range refused {
 		got := h.fw("UpdateSignalCatalog", in)
 		expect(t, got, 400, "InvalidNodeException")
-		if !strings.Contains(str(got.body["message"]), "campaign") {
+		if !strings.Contains(str(got.body["message"]), "campaign") || named(got) {
 			t.Fatalf("message %s", got.raw)
 		}
 	}
