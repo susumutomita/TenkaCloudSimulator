@@ -5544,7 +5544,7 @@
       "disposition": "formal-infrastructure",
       "reason": "Include both registered models introduced on main by #918 in the independent inventory checked by the formal gate.",
       "models": [],
-      "sha256": "499f2d4182eac51e91e9ad830041dda723fe462fe6b749dce4e21176fbc5c659"
+      "sha256": "194f4fbbaf16db48e7ec28f03ecd4c6982ef235f6ff4e86c6c93f9905562ffb8"
     },
     {
       "path": "test/e2e/catalog_fixtures/entityresolution.json",
