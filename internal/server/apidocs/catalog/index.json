@@ -282,7 +282,7 @@
  {
   "model": "codebuild",
   "official": 59,
-  "operations": 10,
+  "operations": 16,
   "protocol": "json",
   "title": "AWS CodeBuild"
  },
@@ -674,7 +674,7 @@
  {
   "model": "imagebuilder",
   "official": 77,
-  "operations": 38,
+  "operations": 40,
   "protocol": "rest-json",
   "title": "EC2 Image Builder"
  },
@@ -1185,7 +1185,7 @@
  {
   "model": "serverlessrepo",
   "official": 14,
-  "operations": 9,
+  "operations": 11,
   "protocol": "rest-json",
   "title": "AWS Serverless Application Repository"
  },

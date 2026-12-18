@@ -678,14 +678,20 @@
     "UpdateRepository"
   ],
   "codebuild": [
+    "BatchDeleteBuilds",
+    "BatchGetBuilds",
     "BatchGetProjects",
     "BatchGetReportGroups",
     "CreateProject",
     "CreateReportGroup",
     "DeleteProject",
     "DeleteReportGroup",
+    "ListBuilds",
+    "ListBuildsForProject",
     "ListProjects",
     "ListReportGroups",
+    "StartBuild",
+    "StopBuild",
     "UpdateProject",
     "UpdateReportGroup"
   ],
@@ -1575,6 +1581,8 @@
     "TagResource",
     "UntagResource",
     "UpdateDistributionConfiguration",
+    "UpdateImagePipeline",
+    "UpdateInfrastructureConfiguration",
     "UpdateLifecyclePolicy"
   ],
   "inspector2": [
@@ -2795,9 +2803,11 @@
     "DeleteApplication",
     "GetApplication",
     "GetApplicationPolicy",
+    "ListApplicationDependencies",
     "ListApplicationVersions",
     "ListApplications",
     "PutApplicationPolicy",
+    "UnshareApplication",
     "UpdateApplication"
   ],
   "service-quotas": [

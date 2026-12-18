@@ -23,8 +23,18 @@ type CodeCommitRefChange struct {
 
 // Config is trusted composition input supplied by the AWS provider.
 type Config struct {
+	BuildRunner     BuildRunner
+	BuildHistoryEnv map[string]bool
+	CodeBuildSource BuildSourceReader
+	BuildProject    BuildProjectReader
+	CodeBuildLogs   BuildLogWriter
 	// DiscoveryImportObject reads an authorized, bounded S3 object from the transaction snapshot.
 	DiscoveryImportObject func(context.Context, *sql.Tx, string, string, string, int) ([]byte, error)
+
+	// MediaTailorOrigin reads a complete same-Region object of at most max
+	// bytes from the local S3 store for the MediaTailor playback data plane,
+	// or returns sql.ErrNoRows.
+	MediaTailorOrigin func(ctx context.Context, tx *sql.Tx, region, bucket, key string, max int) ([]byte, error)
 
 	// B2BI reads the input and writes the output of a B2B Data Interchange
 	// transformer job inside the job's transaction.
@@ -182,6 +192,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec != nil && spec.Model == mtModel {
+			if _, err := db.Exec(mtSessionSchema); err != nil {
+				return nil, err
+			}
+		}
 		if spec != nil && spec.Model == "b2bi" {
 			if _, err := db.Exec(b2biJobSchema); err != nil {
 				return nil, err
@@ -277,7 +292,12 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 			}
 		}
 		if spec.Model == flinkModel {
-			if _, err := db.Exec(flinkSchema); err != nil {
+			if err := flinkPrepare(db); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == codeBuildModel {
+			if _, err := db.Exec(codeBuildSchema); err != nil {
 				return nil, err
 			}
 		}
@@ -434,7 +454,7 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 			}
 		}
 		if spec.Model == "serverlessrepo" {
-			if _, err := db.Exec(sarSchema); err != nil {
+			if err := sarMigrate(db); err != nil {
 				return nil, err
 			}
 		}
@@ -795,7 +815,7 @@ func credentialService(r *http.Request) string {
 
 // ServeHTTP decodes, authorizes, executes and encodes one catalog request.
 func (e *Engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if e.serveKinesisVideoMedia(w, r) || e.serveCloudSearchDomain(w, r) || e.serveManagedPrometheus(w, r) {
+	if e.serveKinesisVideoMedia(w, r) || e.serveCloudSearchDomain(w, r) || e.serveManagedPrometheus(w, r) || e.serveMediaTailorPlayback(w, r) {
 		return
 	}
 	if b := e.queryBinding(r); b != nil {
@@ -885,7 +905,7 @@ func (e *Engine) run(w http.ResponseWriter, r *http.Request, b *binding, op *Op,
 	if principal == "" {
 		principal = e.cfg.DefaultPrincipal
 	}
-	q := &request{e: e, b: b, op: op, official: official, region: region, callerRegion: callerRegion(r), principal: principal, input: input, ctx: r.Context(), w: w, header: r.Header}
+	q := &request{e: e, b: b, op: op, official: official, region: region, callerRegion: callerRegion(r), principal: principal, input: input, ctx: r.Context(), tls: r.TLS != nil, w: w, header: r.Header}
 	output, err := q.execute()
 	if err == nil && q.useErr != nil {
 		err = q.useErr
