@@ -1,6 +1,6 @@
 # AWS CodeBuild
 
-The simulator stores projects and report groups. It interprets a bounded buildspec and evaluates the build against its own clock. The default mode supports `NO_SOURCE`. With service routing enabled, a project can also read a ZIP from the selected S3 backend. Only the optional offline Node.js worker runs shell commands in a container. Neither mode uploads artifacts or logs.
+The simulator stores projects and report groups. It interprets a bounded buildspec and evaluates the build against its own clock. The default mode supports `NO_SOURCE`. With service routing enabled, a project can also read a ZIP from the selected S3 backend. Only the optional offline Node.js worker runs shell commands in a container. The worker can send build status to local CloudWatch Logs. Automatic uploads from a buildspec `artifacts` block are unsupported. An authorized worker can explicitly send an object to local S3.
 
 ## Operations
 
@@ -19,6 +19,41 @@ The IAM prefix is `codebuild`. A project ARN is `arn:aws:codebuild:<region>:<acc
 
 IAM actions follow the [service authorization reference](https://servicereference.us-east-1.amazonaws.com/v1/codebuild/codebuild.json), exactly the actions it lists per operation: `StartBuild`, `StopBuild`, `BatchGetBuilds`, `BatchDeleteBuilds` and `ListBuildsForProject` on the **project** ARN (the reference lists the `project` resource type for them, not `build`), and `ListBuilds` and `ListProjects` on `*`. A batch operation evaluates the project of every requested build ID before it reads anything, and one denial refuses the whole call. Authorization happens before any lookup, so a denied caller cannot tell an existing project or build from a missing one. The reference lists `iam:PassRole` (condition `iam:PassedToService` `codebuild.amazonaws.com`) as a dependent action of `CreateProject`, `UpdateProject` and `StartBuild`, and `secretsmanager:DescribeSecret` as one of `CreateProject` and `UpdateProject`. `CreateProject` and `UpdateProject` check `iam:PassRole` on the `serviceRole` they name (a role name is the account's role ARN) before anything is stored; an update that names no role checks none. The condition `iam:PassedToService` is not evaluated, and the role is never assumed. `StartBuild` checks no `iam:PassRole`, because `serviceRoleOverride`, the only member that passes a role to it, is refused. `secretsmanager:DescribeSecret` is not checked: a project that names a Secrets Manager secret (a `SECRETS_MANAGER` environment variable, a `registryCredential`, or a `source.auth` of type `SECRETS_MANAGER`) is stored but cannot run a build. Condition keys (`codebuild:buildspec` and the others, `aws:RequestTag`, `aws:ResourceTag`) are not evaluated. `AccessDeniedException` is HTTP 403 and every modeled exception HTTP 400, as the API reference pages and "Common Error Types" state.
 
+## Projects owned by AWS Emulator
+
+A stack created by AWS Emulator CloudFormation creates its CodeBuild project
+inside that emulator. To run the built-in commands on that project, start the
+standalone binary with these routes. Keep the same HTTPS SDK endpoint for stack
+creation, project lookup, source upload, build execution and history.
+
+```sh
+dist/tenkacloud-simulator \
+  --listen 127.0.0.1:0 --state :memory: --token-file "$state/operator" \
+  --aws-sdk-dir "$state/sdk" --aws-emulator-dir "$EMULATOR_DIR" \
+  --aws-route '*=aws-emulator' --aws-route codebuild=tenka --aws-route codebuild.projects=aws-emulator
+```
+
+Use a fresh private `state` directory and the [temporary SDK profile](aws-service-routing.md#temporary-https-sdk-profile).
+The [router](aws-service-routing.md#dispatch-rules) sends project operations
+to the project owner. On each new build and project history lookup Tenka
+reads [BatchGetProjects](https://docs.aws.amazon.com/codebuild/latest/APIReference/API_BatchGetProjects.html).
+The ARN and creation time identify the project generation. Recreating a
+project starts a new sequence. An earlier build remains readable by ID.
+Deleting history preserves the generation's counter. A Region retains up to
+1,000 delegated generations. At that limit, existing projects can still build
+and a new generation receives a limit error. An idempotent replay returns
+the original build.
+
+IAM must stay with the project owner. The source ZIP follows the selected
+S3 route independently. Tenka checks service trust, inline
+policies and the default versions of attached customer policies on the
+local role. A conditional allow grants nothing. A conditional deny, incomplete
+policy list, permissions boundary or unsupported policy fails closed. Project
+and role lookups never use a local copy. For the built-in commands, explicitly
+disable CloudWatch Logs on the project. A buildspec that requires Node.js
+needs the [optional worker launcher](#optional-nodejs-24-worker) with the
+same routes. Without that worker the build fails at `INSTALL`.
+
 ## Optional S3 input
 
 Enable [service routing](aws-service-routing.md) with `--aws-route codebuild=tenka`
@@ -31,7 +66,7 @@ The router never retries a denied or missing object against a different store.
 Set `source.type` to `S3` and `source.location` to `bucket/key.zip`. Use the
 latest object and the same environment, logs and artifact limits as the default
 build. There is no version selection, source override or secondary source.
-The reader checks a ZIP of up to 16 MiB with up to 8192 members and 64 MiB of
+An explicit `insecureSsl: false` keeps certificate verification enabled. The reader checks a ZIP of up to 16 MiB with up to 8192 members and 64 MiB of
 expanded data. Each backend's own storage limit still applies. Only regular
 files and directories with unambiguous relative paths are admitted.
 A build reads `buildspec.yml` or an explicit YAML path in the ZIP. Inline
@@ -59,6 +94,8 @@ The test starts a new simulator, uses a temporary operator token and assigns
 a single endpoint to every CLI command. It uploads a synthetic 10 MiB ZIP,
 checks success, a failing command and revoked read permission, then removes
 the object and bucket and stops its simulator. The supplied emulator stays up.
+Repeat with `--delegated-projects` on a fresh emulator to create the project
+and role through CloudFormation and check runtime rejection without a worker.
 
 ### Optional Node.js 24 worker
 
@@ -68,6 +105,16 @@ binary alone has no runtime dependency and never launches a host shell.
 On a Unix host, set `DOCKER_HOST` to the engine's local `unix:///...` socket.
 Preload the pinned Node 24.19.0 image specified by `tools/codebuild-node/launch.py`
 through your approved distribution process. The launcher never pulls images.
+
+For additional tools, the operator can pass `--codebuild-node-image="$IMAGE_ID"`
+to `launch.py` after the simulator path. Use a trusted local Linux image
+with the same Node 24.19.0 runtime, shell, tar and timeout binaries. Supply
+the full `sha256:` ID returned by `docker image inspect --format '{{.Id}}'`
+for that image. The launcher rejects mutable tags, shortened IDs, duplicate
+selectors and declared volumes. It disables health checks and uses the same
+unprivileged, read-only, network-isolated profile for both workers. The
+project cannot change the image or its launch options.
+
 Set `EMULATOR_DIR` as above. Run the integration test or launch a private instance.
 
 ```sh
@@ -77,11 +124,11 @@ python3 -B test/e2e/codebuild_service_routes.py "$EMULATOR_DIR" --node-worker
 python3 -B tools/codebuild-node/launch.py dist/tenkacloud-simulator \
   --listen 127.0.0.1:4566 --state :memory: --token-file ./simulator-token \
   --aws-emulator-dir "$EMULATOR_DIR" --aws-route '*=aws-emulator' \
-  --aws-route iam=tenka --aws-route codebuild=tenka
+  --aws-route iam=tenka --aws-route codebuild=tenka --aws-route logs=tenka
 ```
 
 Use an unprivileged `LINUX_CONTAINER` project with `aws/codebuild/standard:7.0`,
-disabled logs and `NO_ARTIFACTS`. That name selects the local Node profile.
+disabled logs or the local default log stream, and `NO_ARTIFACTS`. That name selects the local Node profile.
 Only Node and a POSIX shell from the pinned image are guaranteed. A supported
 [version 0.2 buildspec](https://docs.aws.amazon.com/codebuild/latest/userguide/build-spec-ref.html)
 has precisely these phases and fields.
@@ -92,6 +139,8 @@ phases:
   install:
     runtime-versions:
       nodejs: 24
+    commands:
+      - node --version
   build:
     commands:
       - cd "$CODEBUILD_SRC_DIR/dist"
@@ -99,22 +148,55 @@ phases:
       - node bundle.js
 ```
 
-The commands share one `/bin/sh -e` in the disposable guest. Up to 100 commands
+The optional `install.commands` and required `build.commands` share one
+`/bin/sh -e` in the disposable guest. An install failure records its exit
+status in `INSTALL` and skips `BUILD`. Up to 100 commands per phase
 and 16 KiB of YAML are accepted. `PLAINTEXT` entries of `environmentVariablesOverride`
 take precedence over project variables. Use only test values. Supply up to
-128 variables per list and 64 KiB combined. `CODEBUILD_*`, `AWS_*`, `LD_*` and
-shell/runtime controls are reserved. The worker supplies build ID, ARN, number,
-source directory and region. No AWS credentials or SDK access are provided
-inside the job.
+128 variables per list and 64 KiB combined. As in the [CodeBuild environment](https://docs.aws.amazon.com/codebuild/latest/userguide/build-env-ref-env-vars.html),
+the worker supplies both region variables. A project or override can repeat
+`AWS_REGION` or `AWS_DEFAULT_REGION` if the value matches the build region.
+`AWS_ACCOUNT_ID` accepts twelve decimal digits as [build input](https://docs.aws.amazon.com/codebuild/latest/userguide/change-project.html).
+It cannot change the IAM role. Other `AWS_*` names, `CODEBUILD_*`, `LD_*` and
+shell/runtime controls stay reserved. The default worker has no SDK access. Optional SDK actions are described below.
+
+By default, build history includes the project's variables only. To identify
+jobs in [BatchGetBuilds](https://docs.aws.amazon.com/codebuild/latest/APIReference/API_BatchGetBuilds.html),
+an operator can pass `--codebuild-history-env JOB_ID` when starting the
+worker. Select up to 16 distinct application variable names by repeating the
+flag. For admitted jobs the chosen plaintext overrides replace or extend
+`build.environment.environmentVariables`, without changing the project.
+Values must be 1–128 ASCII letters, digits, dots, dashes or underscores.
+Use only non-secret synthetic identifiers. Selected values persist with the
+build and are visible to callers allowed to read its history. Removing the
+option affects future jobs only.
+
+Omit `logsConfig` on an S3 Node worker project to enable build status events
+with `--aws-route logs=tenka` or `--aws-route logs=aws-emulator`. Either
+route works with either project store. Delegated delivery requires a signed
+local operator request in the build Region. It runs after commit and
+uses [PutLogEvents](https://docs.aws.amazon.com/AmazonCloudWatchLogs/latest/APIReference/API_PutLogEvents.html)
+on the selected backend. Grant the service role
+[`logs:CreateLogGroup` for the group and `logs:CreateLogStream` and `logs:PutLogEvents` for its streams](https://docs.aws.amazon.com/codebuild/latest/userguide/setting-up-service-role.html).
+Group creation permission is unnecessary if the group already exists.
+Read `build.logs.groupName` (`/aws/codebuild/<project>`) and `build.logs.streamName`
+(the build UUID) with `aws logs get-log-events` on the same endpoint.
+An admitted worker records its start and the result that wins the completion
+or stop transaction. The final log permission check runs after commit. A
+source failure before admission has no stream. Guest
+output stays private. Losing the stream, log permission or the simulator process
+can leave only the start event. Explicitly disabled logs still produce no events.
+Custom log destinations are unsupported.
 
 The launcher passes an inherited Unix stream via `--codebuild-worker-fd`.
 Only a verified local operator can dispatch a job. Each request carries a
 random 16-byte ID, four-byte big-endian length and a bounded tar (80 MiB).
-The only response is that ID and a two-byte big-endian exit status. Each job
+Without local SDK access, only the same ID and a two-byte big-endian exit status can return. Each job
 runs as a non-root user with a read-only root, no network or host mounts,
 128 MiB of temporary storage, 256 MiB memory, one CPU and at most 32 processes.
-The worker discards guest output. It has one execution slot and a ten-second
-wall limit. The guest also has a secondary 11-second timeout with a one-second
+The worker discards guest output. Each channel has one execution slot and
+a ten-second wall limit. The second-highest job length bit signals an install
+phase. The launcher reports a failed install as 512 plus the shell exit code. The guest also has a secondary 11-second timeout with a one-second
 kill grace period in case the engine stops responding to cleanup. A cleanup
 timeout fails that job and leaves the simulator available. A busy or unavailable worker, mismatched reply, deadline, or Docker
 status 125–127 fails the build. There is no fallback.
@@ -128,8 +210,127 @@ the simulator retains only a token digest and its original expiry. A retry then
 returns `InvalidInputException` until expiry. A deletion during execution after
 `StopBuild` gives the waiting caller `ResourceNotFoundException`. These error
 choices are simulator behavior. The regional limit is 1000 active tokens.
-No logs or artifacts are delivered. The test checks
+The test checks default log events and IAM denial as well as
 real Node exits 0 and 7, environment precedence, replay, worker timeout and denied source reads.
+
+### Optional SDK operations in a build
+
+The worker has no SDK access by default. Repeat `--codebuild-allow-action` for
+each supported IAM action. An action requires both a compatible service
+route and authorization from the current project role. The CLI rejects
+unknown actions, wildcards and duplicates. For example, a job producing a
+CSV file can request only `--codebuild-allow-action s3:PutObject`. The worker
+cannot read the project source object through the SDK with that grant.
+
+Only use these switches on a disposable instance containing synthetic data.
+Every command in an admitted build can use the selected operations within its project role.
+Keep real credentials, repositories and parameters out of this instance.
+
+- `--codebuild-allow-action dynamodb:GetItem` requires `--aws-route dynamodb=aws-emulator`.
+  It supports [GetItem](https://docs.aws.amazon.com/amazondynamodb/latest/APIReference/API_GetItem.html)
+  with a table name, key and optional `ConsistentRead`. Grant `dynamodb:GetItem`
+  on the exact table ARN. The router constructs one fresh request for the
+  configured emulator. Guest headers and credentials never leave the worker.
+- `--codebuild-allow-action dynamodb:PutItem` separately enables
+  [PutItem](https://docs.aws.amazon.com/amazondynamodb/latest/APIReference/API_PutItem.html)
+  on AWS Emulator tables with `dynamodb:PutItem` permission. The request
+  accepts `TableName`, `Item`, `ConditionExpression`, `ExpressionAttributeNames`
+  and `ExpressionAttributeValues`. The table owner evaluates conditions
+  atomically. Return options are refused. A successful write persists even
+  if a later command fails. Use a dedicated disposable table.
+- `--codebuild-allow-action ssm:GetParameter` requires `--aws-route ssm=tenka`.
+  It supports [GetParameter](https://docs.aws.amazon.com/systems-manager/latest/APIReference/API_GetParameter.html)
+  through native Parameter Store. Grant `ssm:GetParameter` on the parameter ARN.
+  [SecureString](ssm-parameters.md#securestring) uses the same local key,
+  decryption option and KMS policy checks as the normal API.
+
+- Pass `--codebuild-nested` to `tools/codebuild-node/launch.py` together with
+  `--codebuild-allow-action codebuild:StartBuild` to dedicate a second worker.
+  Add `--codebuild-allow-action codebuild:BatchGetBuilds` for status reads.
+  Status reads can also be enabled alone. The launcher owns the sockets. Grant
+  [StartBuild](https://docs.aws.amazon.com/codebuild/latest/APIReference/API_StartBuild.html)
+  and [BatchGetBuilds](https://docs.aws.amazon.com/codebuild/latest/APIReference/API_BatchGetBuilds.html)
+  on the child project ARN to the parent role. The caller can provide
+  `projectName` and optional plaintext `environmentVariablesOverride`.
+  Read status with `ids`. The catalog authorizes every project in the batch.
+  The child uses the stored source, buildspec and its own service role.
+  The parent waits synchronously within its original deadline. A build
+  cannot start itself. A child cannot dispatch further CodeBuild calls.
+- `--codebuild-allow-action s3:GetObject` and `--codebuild-allow-action s3:PutObject` independently allow single
+  object reads and writes with `--aws-route s3=aws-emulator`.
+  Grant `s3:GetObject` for [HeadObject](https://docs.aws.amazon.com/AmazonS3/latest/API/API_HeadObject.html)
+  and `GetObject` or `s3:PutObject` for `PutObject` on the corresponding object ARN.
+  Use a path-style bucket and key with nonempty segments of ASCII letters,
+  digits, dots, underscores and hyphens. Dot segments are rejected.
+  Each object is limited to 16 MiB. A PUT may include a concrete media type
+  with parameters, such as `text/csv; charset=utf-8` (up to 512 printable ASCII
+  bytes). The default is `application/octet-stream`.
+  The bridge checks any CRC32 or CRC64NVME supplied on upload before storing
+  the object. HEAD returns size and available last-modified, ETag and media type
+  headers. GET returns the complete body. Ranges, custom metadata, version
+  selection, multipart transfers and conditional writes are unsupported.
+  For [AWS CLI S3 transfers](https://docs.aws.amazon.com/cli/latest/topic/s3-config.html),
+  the guest writes a private configuration selecting path-style addressing
+  and the classic client with a 17 MB multipart threshold. The 16 MiB object
+  limit still applies. A download uses separate requests for HEAD and GET.
+
+All switches require the isolated worker. Public networking, privileged
+containers and external repository downloads remain unavailable. A private HTTP listener
+inside the container supplies [SDK endpoints](https://docs.aws.amazon.com/sdkref/latest/guide/feature-ss-endpoints.html)
+and disposable signing material valid only for this test. It has no host
+port. The Go service checks the running build, region, service trust and
+current role policy on every call. Stop or revocation blocks subsequent calls.
+Every operation uses a fresh snapshot. Responses never enter build history
+or CloudWatch Logs.
+
+The high bit of the job length enables up to eight synchronous SDK calls before
+the final exit frame. The launcher sends the original job ID, status 257,
+a four-byte length and up to 16 KiB of region, signing service, target and JSON separated by
+newlines. The reply holds a two-byte HTTP status and a four-byte length
+followed by at most 512 KiB of JSON. For S3 only, the request length's
+high bit selects binary framing. The region, signing service, operation, bucket/key and
+optional PUT content type precede the raw bytes. A tab after the content
+type introduces an optional base64 CRC64NVME. HEAD replies contain a JSON
+map of selected headers after the zero marker. Header overhead is bounded
+to 2 KiB. A zero marker precedes a successful binary reply, including empty
+objects. Integers are big-endian. The application
+has no direct access to the host channel. The usual job deadline still applies.
+
+To verify both routes, use an approved local installation of the JavaScript
+AWS SDK v3 DynamoDB, SSM, CodeBuild and S3 clients. Set `NODE_PATH` to the absolute directory
+holding those packages. Use the disposable emulator and pinned worker above.
+
+```sh
+scratch=$(mktemp -d)
+bun --no-env-file build --target=node --format=cjs --outfile="$scratch/read.cjs" test/e2e/codebuild_worker_reads.mjs
+python3 -B test/e2e/codebuild_service_routes.py "$EMULATOR_DIR" --node-worker --read-bundle "$scratch/read.cjs"
+```
+
+For a separate workload, add `--report-only` to this command on a fresh
+emulator. This job opts into a single S3 write action and exports a CSV
+file. The test checks the stored bytes and refusal of a source read from
+the job. It does not provision a table, parameter or second worker.
+
+The default test creates a temporary table and native encrypted test parameter,
+checks permitted reads, absent items, out-of-scope resources, write denial
+and policy revocation, then tears down the test state. Repeat the test with
+`--delegated-projects --logs-owner aws-emulator` on a fresh emulator to check
+CloudFormation project discovery, delegated Logs, conditional writes and revocation, a 10 MiB ZIP
+transferred between two projects with different roles and a result read back
+through both the SDK and the CLI. To test each route independently, repeat
+with just `--delegated-projects` or just `--logs-owner aws-emulator`.
+
+With Git, curl, zip, unzip and AWS CLI v2 available in a trusted image, run
+the following on a fresh emulator. The parent clones a repository inside its
+own job and uploads a 10 MiB ZIP. The child downloads it, compares the bytes,
+unpacks and repacks the files, and uploads the result. The test clears the
+previous SDK artifacts before running the CLI transfer.
+
+```sh
+python3 -B test/e2e/codebuild_service_routes.py "$EMULATOR_DIR" \
+  --node-worker --delegated-projects --read-bundle "$scratch/read.cjs" \
+  --node-image "$IMAGE_ID"
+```
 
 ## Default NO_SOURCE build
 
@@ -170,7 +371,7 @@ real Node exits 0 and 7, environment precedence, replay, worker timeout and deni
 | `ListBuilds` orders by build ID, descending unless `sortOrder` is `ASCENDING`. `ListBuildsForProject` orders by build number, descending by default, and refuses `sortOrder` for a project with more than 100 builds | API reference; the default order of `ListBuilds` is not documented |
 | An ID that is not `<project-name>:<uuid>` (a build ARN included) is `InvalidInputException` in `BatchGetBuilds`, `BatchDeleteBuilds` and `StopBuild`. `BatchDeleteBuilds` with an ID that names no build answers `InvalidInputException` and deletes nothing, because AWS documents no status code for that case | simulator |
 
-A build reports `id`, `arn`, `buildNumber`, `projectName`, `startTime`, `endTime` once it ended, `currentPhase`, `buildStatus`, `buildComplete`, `phases`, `timeoutInMinutes` and the `source` (with the buildspec that ran), `environment`, `logs` (the two log configurations only), `serviceRole`, `encryptionKey`, `cache` and `queuedTimeoutInMinutes` it started with. It never reports `artifacts`, `initiator`, `resolvedSourceVersion`, `exportedEnvironmentVariables`, log group, stream or links, `networkInterface`, `reportArns` or `debugSession`.
+A build reports `id`, `arn`, `buildNumber`, `projectName`, `startTime`, `endTime` once it ended, `currentPhase`, `buildStatus`, `buildComplete`, `phases`, `timeoutInMinutes` and the `source` (with the buildspec that ran), `environment`, `logs` (the configured log settings and, for local worker logs, the group and stream names), `serviceRole`, `encryptionKey`, `cache` and `queuedTimeoutInMinutes` it started with. It never reports `artifacts`, `initiator`, `resolvedSourceVersion`, `exportedEnvironmentVariables`, log group, stream or links, `networkInterface`, `reportArns` or `debugSession`.
 
 ## Not verified
 

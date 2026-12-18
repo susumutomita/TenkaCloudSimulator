@@ -1,8 +1,12 @@
 package aws
 
 import (
+	"io"
+	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
+	"time"
 )
 
 func TestServiceRoutesConfiguration(t *testing.T) {
@@ -23,6 +27,12 @@ func TestServiceRoutesConfiguration(t *testing.T) {
 	if err != nil || !r.enabled("s3") || r.enabled("codebuild") {
 		t.Fatal("unexpected service map")
 	}
+	for _, flags := range [][]string{{"ecr=tenka", "lambda=tenka"}, {"*=tenka"}} {
+		r, err := NewServiceRoutes(flags, "")
+		if err != nil || !r.enabled("ecr") || !r.enabled("lambda") || r.external["ecr"] || r.external["lambda"] {
+			t.Fatalf("unexpected ECR/Lambda routes for %v", flags)
+		}
+	}
 }
 
 func TestServiceRoutesS3CanonicalQuery(t *testing.T) {
@@ -40,6 +50,143 @@ func TestServiceRoutesS3CanonicalQuery(t *testing.T) {
 		r := httptest.NewRequest("GET", tc.url, nil)
 		if q, ok := routedRequest(r, "s3"); ok != tc.valid || q != tc.want {
 			t.Errorf("%q: %q %t", tc.url, q, ok)
+		}
+	}
+}
+
+func TestServiceRoutesS3PublicAccessBlock(t *testing.T) {
+	for _, tc := range []struct {
+		method, path string
+		valid        bool
+	}{
+		{"PUT", "/example-bucket?publicAccessBlock", true},
+		{"GET", "/example-bucket?publicAccessBlock=", true},
+		{"DELETE", "/example-bucket?publicAccessBlock", true},
+		{"HEAD", "/example-bucket?publicAccessBlock", false},
+		{"POST", "/example-bucket?publicAccessBlock", false},
+		{"GET", "/?publicAccessBlock", false},
+		{"GET", "/example-bucket/object?publicAccessBlock", false},
+		{"PUT", "/example-bucket?publicAccessBlock=true", false},
+		{"DELETE", "/example-bucket?publicAccessBlock&publicAccessBlock", false},
+		{"GET", "/example-bucket?publicAccessBlock&versioning", false},
+		{"GET", "/example-bucket?publicAccessBlock&prefix=test", false},
+		{"GET", "/example-bucket?publicAccessBlock&x-id=DeletePublicAccessBlock", false},
+		{"GET", "/example-bucket?publicAccessBlock&x-id=GetPublicAccessBlock&x-id=GetPublicAccessBlock", false},
+	} {
+		r := httptest.NewRequest(tc.method, tc.path, nil)
+		if q, ok := routedRequest(r, "s3"); ok != tc.valid || ok && q != "publicAccessBlock=" {
+			t.Errorf("%s %s: %q %t", tc.method, tc.path, q, ok)
+		}
+	}
+	r := httptest.NewRequest("PUT", "/example-bucket?x-id=PutPublicAccessBlock&publicAccessBlock", nil)
+	if q, ok := routedRequest(r, "s3"); !ok || q != "publicAccessBlock=&x-id=PutPublicAccessBlock" {
+		t.Errorf("SDK operation identifier: %q %t", q, ok)
+	}
+}
+
+func TestServiceRoutesSignedControlRequests(t *testing.T) {
+	const ecr = "AmazonEC2ContainerRegistry_V20150921.DescribeRepositories"
+	const settings = "/2016-08-19/account-settings"
+	for _, tc := range []struct{ service, method, path, media, target, body string }{
+		{"ecr", "POST", "/", "application/x-amz-json-1.1", ecr, `{"maxResults":1}`},
+		{"lambda", "GET", settings, "", "", ""},
+	} {
+		t.Run(tc.service, func(t *testing.T) {
+			owner := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				auth := r.Header.Get("Authorization")
+				body, err := io.ReadAll(r.Body)
+				if err != nil || string(body) != tc.body || r.Method != tc.method || r.RequestURI != tc.path ||
+					r.Header.Get("Content-Type") != tc.media || r.Header.Get("X-Amz-Target") != tc.target ||
+					!strings.Contains(auth, "Credential=EMULATORONLY/") || !strings.Contains(auth, "/us-east-1/"+tc.service+"/aws4_request") ||
+					strings.Contains(auth, "TCSIM") {
+					t.Error("owner received a different operation or identity")
+				}
+				http.Error(w, "owner refusal", http.StatusForbidden)
+			}))
+			defer owner.Close()
+			routes := &ServiceRoutes{external: map[string]bool{tc.service: true}, emulator: &localEmulator{
+				host: owner.Listener.Addr().String(), transport: owner.Client().Transport.(*http.Transport),
+				key: "EMULATORONLY", secret: "synthetic-owner",
+			}}
+			defer routes.Close()
+			a := NewSTSAuthority(strings.Repeat("s", 40))
+			listener := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				request, _, err := a.AuthenticateRouted(r, routes)
+				if err != nil || !routes.Forward(w, request) {
+					t.Error("signed operator request did not reach its owner")
+				}
+			}))
+			defer listener.Close()
+			operator := localEmulator{host: listener.Listener.Addr().String(), transport: listener.Client().Transport.(*http.Transport),
+				key: "TCSIMOPERATOR", secret: a.operator}
+			resp, err := operator.invoke(t.Context(), "us-east-1", tc.service, tc.method, tc.path, tc.media, tc.target, []byte(tc.body))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer resp.Body.Close()
+			body, err := io.ReadAll(resp.Body)
+			if err != nil || resp.StatusCode != http.StatusForbidden || string(body) != "owner refusal\n" || resp.Header.Get("X-Simulator-AWS-Backend") != "aws-emulator" {
+				t.Error("delegated error lost or replaced")
+			}
+		})
+	}
+}
+
+func TestServiceRoutesControlProtocolBounds(t *testing.T) {
+	const settings = "/2016-08-19/account-settings"
+	const ecr = "AmazonEC2ContainerRegistry_V20150921.DescribeRepositories"
+	for _, tc := range []struct{ service, method, path, target, media string }{
+		{"ecr", "POST", "/", ecr, "application/x-amz-json-1.0"},
+		{"ecr", "POST", "/", "AmazonSSM.GetParameter", "application/x-amz-json-1.1"},
+		{"ecr", "POST", "/", ecr + ".Other", "application/x-amz-json-1.1"},
+		{"ecr", "POST", settings, ecr, "application/x-amz-json-1.1"},
+		{"lambda", "POST", settings, "", ""},
+		{"lambda", "GET", settings + "?Qualifier=1", "", ""},
+		{"lambda", "GET", settings + "/", "", ""},
+		{"lambda", "GET", settings, ecr, ""},
+		{"lambda", "GET", settings, "", "application/x-amz-json-1.1"},
+		{"lambda", "GET", "/2015-03-31/functions", "", ""},
+	} {
+		r := httptest.NewRequest(tc.method, tc.path, nil)
+		if tc.target != "" {
+			r.Header.Set("X-Amz-Target", tc.target)
+		}
+		if tc.media != "" {
+			r.Header.Set("Content-Type", tc.media)
+		}
+		if _, valid := routedRequest(r, tc.service); valid {
+			t.Errorf("accepted invalid route %+v", tc)
+		}
+	}
+}
+
+func TestServiceRoutesLambdaKeepsNativeScope(t *testing.T) {
+	const settings = "/2016-08-19/account-settings"
+	a := NewSTSAuthority(strings.Repeat("l", 40))
+	sign := func(path, media, body string) *http.Request {
+		r := signedLambdaRequest("TCSIMOPERATOR", a.operator, "", "GET", path, media, []byte(body), time.Now())
+		r.URL.Scheme, r.URL.Host, r.RequestURI = "", "", path
+		return r
+	}
+	native, err := NewServiceRoutes([]string{"lambda=tenka"}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := a.AuthenticateRouted(sign("/2015-03-31/functions", "", ""), native); err != nil {
+		t.Fatal("native function request rejected", err)
+	}
+	if _, _, err := a.AuthenticateRouted(sign(settings, "", ""), native); err == nil {
+		t.Fatal("delegated operation accepted as native")
+	}
+	external := &ServiceRoutes{external: map[string]bool{"lambda": true}}
+	if _, _, err := a.AuthenticateRouted(sign(settings, "application/json", ""), external); err != nil {
+		t.Fatal("signed optional content type rejected", err)
+	}
+	unsigned := sign(settings, "", "")
+	unsigned.Header.Set("Content-Type", "application/json")
+	for _, bad := range []*http.Request{unsigned, sign(settings, "", "{}"), sign("/2015-03-31/functions", "", "")} {
+		if _, _, err := a.AuthenticateRouted(bad, external); err == nil {
+			t.Fatal("accepted invalid delegated operation")
 		}
 	}
 }

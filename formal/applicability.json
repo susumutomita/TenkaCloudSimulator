@@ -1,20 +1,5 @@
 {
   "version": 1,
-  "base_sha": "4e8a2242512cc4292d927cb8e06b6930b6a3a6c1",
-  "changes": [
-    {
-      "path": "scripts/formal_model_gate.py",
-      "sha256": "62134350111413e9dcbef41a5e0450e8cdc0f6e301172a2375481a646bdcb06b",
-      "disposition": "formal-infrastructure",
-      "reason": "Pin previously reviewed formal controls in the gate; no model, console or simulator behavior changes.",
-      "models": []
-    },
-    {
-      "path": "scripts/test-formal-gate.py",
-      "sha256": "eaa6d85ac7226cad53f4c61da1c045f1b9925e6658e9cf7d78ff7a0d2e3a82ac",
-      "disposition": "formal-infrastructure",
-      "reason": "Retain exact negative controls and select the named synthetic diagnostic fixture independently of registry ordering.",
-      "models": []
-    }
-  ]
+  "base_sha": "fa102e756d9f18e84dec3ee0bf84549770766112",
+  "changes": []
 }

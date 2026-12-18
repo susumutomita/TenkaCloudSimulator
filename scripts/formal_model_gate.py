@@ -1273,7 +1273,9 @@ REQUIRED_SOURCE_SCOPES['STSSessionLifecycle'] = {'internal/aws/cloudformation.go
  'internal/aws/sts_roles.go',
  'internal/aws/sts_signature.go',
  'internal/server/access.go',
- 'internal/server/access_sdk.go'}
+ 'internal/server/access_sdk.go',
+ 'internal/aws/s3.go',
+ 'internal/aws/s3_native_signature.go'}
 
 
 # Synchronous local CloudFormation event/history requirements.
@@ -8288,6 +8290,8 @@ REQUIRED_SOURCE_SCOPES['DataExchangeAssets'] = {
     'tools/console/bundle-digests.json',
     'tools/console/bundle-inputs.json',
     'test/e2e/dataexchange_assets.py',
+    'test/e2e/dataexchange_scalar.py',
+    'test/console/dataexchange_assets_browser.cjs',
     'test/e2e/catalog_fixtures/dataexchange.json',
 }
 
@@ -8813,6 +8817,7 @@ REQUIRED_SOURCE_SCOPES['ImageBuilderLifecycle'] = {
     'formal/ImageBuilderLifecycle.cfg',
     'test/e2e/catalog_fixtures/imagebuilder.json',
     'test/e2e/imagebuilder_build.py',
+    'test/e2e/imagebuilder_teams.py',
 }
 
 BASE_MODELS.add('VerifiedPermissionsDecision')
@@ -10084,6 +10089,47 @@ REQUIRED_SOURCE_SCOPES['GlobalAcceleratorListeners'] = {
     'tools/console/bundle-inputs.json',
 }
 
+# AWS Elemental MediaTailor ad insertion sessions: current sessions only, quota, fresh sequence numbers and refusal frames.
+BASE_MODELS.add('MediaTailorSessions')
+BASE_INVARIANTS['MediaTailorSessions'] = {
+    'TypeOK',
+    'ServedOnlyCurrent',
+    'WithinQuota',
+    'FreshSequence',
+    'RefusedFrame',
+    'ClockFrame',
+}
+REQUIRED_MUTANTS['MediaTailorSessions'] = {
+    'UnknownOutcome',
+    'PlayAfterExpiry',
+    'PlayForeignSession',
+    'SequenceNotAdvanced',
+    'QuotaIgnored',
+    'WriteWithoutPermission',
+    'TickEndsSessions',
+}
+REQUIRED_SOURCE_SCOPES['MediaTailorSessions'] = {
+    'internal/aws/catalog/mediatailor_playback.go',
+    'internal/aws/catalog/mediatailor_session.go',
+    'internal/aws/catalog/mediatailor_test.go',
+    'internal/aws/catalog/services_media.go',
+    'internal/aws/catalog/services_media_test.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/openapi.go',
+    'internal/server/server.go',
+    'internal/server/mediatailor_composition_test.go',
+    'internal/server/apidocs/catalog/mediatailor.json',
+    'test/e2e/catalog_fixtures/mediatailor.json',
+    'test/e2e/mediatailor_playback.py',
+    'tools/console/src/mediatailor-playback.jsx',
+    'tools/console/src/mediatailor-playback.mjs',
+    'tools/console/test/mediatailor-playback.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}
+
 BASE_MODELS.add('GuardDutyFindings')
 BASE_INVARIANTS['GuardDutyFindings'] = {
     'TypeOK',
@@ -11106,4 +11152,170 @@ REQUIRED_SOURCE_SCOPES['AWSServiceRouting'] = {
     'internal/aws/catalog/codebuild_node.go',
     'internal/aws/catalog/codebuild_node_test.go',
     'tools/codebuild-node/launch.py',
+    'internal/aws/catalog/codebuild_session.go',
+    'internal/aws/catalog/codebuild_logs.go',
+    'internal/aws/catalog/codebuild_project_reader.go',
+    'internal/aws/codebuild_child.go',
+    'internal/aws/codebuild_delegated.go',
+    'internal/aws/codebuild_delegated_iam.go',
+    'internal/aws/worker_dynamodb.go',
+    'internal/aws/codebuild_logs.go',
+    'internal/aws/worker_s3.go',
+    'internal/aws/worker_sdk.go',
+    'internal/aws/worker_ssm.go',
+    'tools/codebuild-node/read.cjs',
+}
+
+BASE_MODELS.add('RoutedStackOwnership')
+BASE_INVARIANTS['RoutedStackOwnership'] = {
+    'TypeOK',
+    'BoundChangeIdentity',
+    'ReadyPhysicalBindings',
+    'PrevalidatedPolicy',
+    'NoCrossAdoption',
+    'VerifiedLoggingOwner',
+    'AtomicPublication',
+    'OwnLogRemoval',
+    'FencedStackDeletion',
+}
+REQUIRED_MUTANTS['RoutedStackOwnership'] = {
+    'AcceptForeignChangeSet',
+    'ExecuteForeignStack',
+    'SkipPhysicalBinding',
+    'CommitBeforeReady',
+    'AcceptInvalidPolicy',
+    'OverwriteExistingMatch',
+    'TrustConflictingRead',
+    'PublishBeforeVerification',
+    'RemoveReplacedLog',
+    'DeleteForeignStack',
+    'DeleteWithLiveReceipt',
+}
+REQUIRED_SOURCE_SCOPES['RoutedStackOwnership'] = {
+    'internal/aws/routed_stack_plan.go',
+    'internal/aws/routed_stacks.go',
+    'internal/aws/routed_stack_resources.go',
+    'internal/aws/routed_edge.go',
+    'internal/aws/routed_edge_plan.go',
+    'internal/aws/routed_waf_logging.go',
+    'internal/aws/edge_waf_policy.go',
+}
+
+
+BASE_MODELS.add('EntraApplicationGrant')
+BASE_INVARIANTS['EntraApplicationGrant'] = {
+    'TypeOK',
+    'LocalDirectoryOnly',
+    'OperatorOnlyChanges',
+    'BoundReaderGrant',
+    'GrantBeforeToken',
+    'ClientCredentialsRequired',
+    'RemovalRevokes',
+    'ReadAuthority',
+    'ExactReadback',
+    'VerifiedBeforeOutput',
+}
+REQUIRED_MUTANTS['EntraApplicationGrant'] = {
+    'AdmitOtherListener',
+    'ApplicationMayManage',
+    'GrantWithoutPrincipal',
+    'AcceptUnboundRole',
+    'SkipRoleGrant',
+    'SkipPassword',
+    'AcceptMismatchedClient',
+    'RetainRemovedToken',
+    'RevokePeerTokens',
+    'AcceptExpiredBearer',
+    'AllowOtherObject',
+    'SkipRecordMatch',
+    'SkipVerification',
+    'IgnorePrivateOutput',
+}
+REQUIRED_SOURCE_SCOPES['EntraApplicationGrant'] = {
+    'internal/azure/entragraph/directory.go',
+    'internal/azure/entragraph/graph.go',
+    'cmd/simulator/main.go',
+    'cmd/simulator/entra_graph.go',
+    'cmd/simulator/entra_graph_register.go',
+}
+
+
+BASE_MODELS.add('DelegatedRoleRouting')
+BASE_INVARIANTS['DelegatedRoleRouting'] = {
+    'TypeOK',
+    'ExplicitIssuer',
+    'OnlyIssuedGrants',
+    'ExactLiveGrant',
+    'LocalSignedRequest',
+    'ServiceBoundary',
+    'NoBrowserControls',
+    'OriginalIdentity',
+    'PinnedDestination',
+    'NoNativePrincipal',
+    'NoFallback',
+    'IssuerDecides',
+}
+REQUIRED_MUTANTS['DelegatedRoleRouting'] = {
+    'EnableByWildcard',
+    'SeparateIAMOwner',
+    'RememberForeignGrant',
+    'UnissuedRole',
+    'WrongSession',
+    'RetainExpired',
+    'IgnoreLocalTLS',
+    'UnsignedBinding',
+    'AllowNativeService',
+    'IgnoreServiceMismatch',
+    'AllowReservedExtension',
+    'AdmitBrowserControls',
+    'ResignAsOperator',
+    'SwitchSignedService',
+    'ChangeTLSPeer',
+    'PromoteRole',
+    'FallbackOnRefusal',
+    'VerifyInRouter',
+    'TrustBadSignature',
+    'OverrideIAMDenial',
+    'AcceptUntrustedTLS',
+}
+REQUIRED_SOURCE_SCOPES['DelegatedRoleRouting'] = {
+    'internal/aws/routed_role.go',
+    'internal/aws/service_routes.go',
+    'internal/aws/sts_signature.go',
+    'internal/server/access_sdk.go',
+}
+
+
+BASE_MODELS.add('RoutedPoolMFA')
+BASE_INVARIANTS['RoutedPoolMFA'] = {
+    'TypeOK',
+    'ExplicitCreate',
+    'NewPoolOnly',
+    'EmptyInventory',
+    'AcknowledgedWrite',
+    'ExactReadback',
+    'RollbackFence',
+}
+REQUIRED_MUTANTS['RoutedPoolMFA'] = {
+    'AllowIndirectCreate',
+    'AdoptExistingPool',
+    'AcceptForeignStack',
+    'IgnorePhysicalID',
+    'CrossRegion',
+    'PermitAppClient',
+    'IgnoreNextPage',
+    'TrustDeniedWrite',
+    'PublishOnWrite',
+    'IgnoreReturnedMode',
+    'AcceptDisabledSoftware',
+    'AcceptExtraFactor',
+    'DeleteAnotherStack',
+    'ForgetFailedCleanup',
+}
+REQUIRED_SOURCE_SCOPES['RoutedPoolMFA'] = {
+    'internal/aws/routed_pool_mfa.go',
+    'internal/aws/routed_role.go',
+    'internal/aws/routed_stacks.go',
+    'internal/aws/routed_stack_resources.go',
+    'internal/aws/service_routes.go',
 }

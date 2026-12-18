@@ -18,7 +18,7 @@ import (
 
 // NativeSDKServices are the signing services a TCSIMOPERATOR or assumed-role
 // session may use. Hosts read the same list from the capability document.
-var NativeSDKServices = []string{"sts", "iam", "cloudformation", "ssm", "lambda", cognitoUserPoolsSigningName, "kms"}
+var NativeSDKServices = []string{"sts", "iam", "cloudformation", "ssm", "lambda", cognitoUserPoolsSigningName, "kms", "s3"}
 
 type sdkSignature struct {
 	key, date, region, service, scope, headers, signature string
@@ -29,6 +29,10 @@ func parseSDKSignature(r *http.Request) (sdkSignature, error) {
 }
 
 func parseRequestSignature(r *http.Request, routes *ServiceRoutes) (sdkSignature, error) {
+	return parseScopedSignature(r, routes, false)
+}
+
+func parseScopedSignature(r *http.Request, routes *ServiceRoutes, emulatorRole bool) (sdkSignature, error) {
 	fail := func() (sdkSignature, error) { return sdkSignature{}, fmt.Errorf("invalid local SigV4 authentication") }
 	if len(r.Header.Values("Authorization")) != 1 {
 		return fail()
@@ -49,7 +53,7 @@ func parseRequestSignature(r *http.Request, routes *ServiceRoutes) (sdkSignature
 		return fail()
 	}
 	parts := strings.Split(fields["Credential"], "/")
-	if len(parts) != 5 || !strings.HasPrefix(parts[0], "TCSIM") || len(parts[1]) != 8 || parts[4] != "aws4_request" {
+	if len(parts) != 5 || strings.HasPrefix(parts[0], "TCSIM") == emulatorRole || len(parts[1]) != 8 || parts[4] != "aws4_request" {
 		return fail()
 	}
 	regionSupported := false
@@ -66,8 +70,8 @@ func parseRequestSignature(r *http.Request, routes *ServiceRoutes) (sdkSignature
 	for _, service := range NativeSDKServices {
 		serviceSupported = serviceSupported || service == parts[3]
 	}
-	routed := routes.enabled(parts[3]) && parts[0] == "TCSIMOPERATOR"
-	if r.URL.RawQuery != "" && (!routed || parts[3] != "s3") {
+	routed := routes.enabled(parts[3]) && (parts[0] == "TCSIMOPERATOR" || emulatorRole && routes.external[parts[3]])
+	if r.URL.RawQuery != "" && parts[3] != "s3" {
 		return fail()
 	}
 	if parts[3] == "kms" && !kmsSignedDescribeRequest(r, parts[0]) {
@@ -96,12 +100,20 @@ func verifyRequestSignature(r *http.Request, s sdkSignature, secret string, now 
 	if secret == "" || r.URL.RawPath != "" || r.URL.User != nil {
 		return fail()
 	}
-	routed := routes.enabled(s.service) && s.key == "TCSIMOPERATOR"
+	// A native Lambda route keeps the existing function REST paths and limits.
+	routed := routes.enabled(s.service) && s.key == "TCSIMOPERATOR" && (!lambdaREST || routes.external[s.service])
 	query := ""
+	nativeS3 := s.service == "s3" && !routed
 	switch {
 	case routed:
 		var ok bool
 		query, ok = routedRequest(r, s.service)
+		if !ok {
+			return fail()
+		}
+	case nativeS3:
+		var ok bool
+		query, ok = nativeSignedS3Request(r)
 		if !ok {
 			return fail()
 		}
@@ -167,7 +179,7 @@ func verifyRequestSignature(r *http.Request, s sdkSignature, secret string, now 
 			}
 		}
 		seen[name] = true
-		if name != "host" && !(routed && name == "content-length" && r.ContentLength >= 0) && len(r.Header.Values(name)) == 0 {
+		if name != "host" && !((routed || nativeS3) && name == "content-length" && r.ContentLength >= 0) && len(r.Header.Values(name)) == 0 {
 			return fail()
 		}
 	}
@@ -183,8 +195,9 @@ func verifyRequestSignature(r *http.Request, s sdkSignature, secret string, now 
 			return fail()
 		}
 	}
-	if routed {
-		if s.service != "s3" && !seen["content-type"] {
+	if routed || nativeS3 {
+		// A bodyless Lambda GET can omit Content-Type. If supplied it must be signed.
+		if s.service != "s3" && !seen["content-type"] && (!lambdaREST || len(r.Header.Values("Content-Type")) != 0) {
 			return fail()
 		}
 		for name := range r.Header {
@@ -210,6 +223,9 @@ func verifyRequestSignature(r *http.Request, s sdkSignature, secret string, now 
 		if err != nil || int64(len(body)) > limit {
 			return fail()
 		}
+	}
+	if nativeS3 && ((r.Method == http.MethodGet && len(body) != 0) || len(body) > 8<<10) {
+		return fail()
 	}
 	if err := r.Context().Err(); err != nil {
 		return err
