@@ -21,24 +21,40 @@ import (
 	"time"
 )
 
-// A route applies to a complete signing service, including its reads, writes and
-// retries. Only the local operator may delegate. No other principal is mapped
-// to the emulator's account. Absent routes retain the native authentication rules.
+// A service has one owner unless an explicit, provider-defined operation
+// group is delegated. Wildcards select services only, never operation groups.
 type ServiceRoutes struct {
 	external map[string]bool
 	emulator *localEmulator
+	stacks   *routedStacks
+	roles    *emulatorRoleGrants
 }
+
+// Groups keep related reads and mutations together. Callers cannot supply
+// operation names or arbitrary destinations.
+type routeGroup struct {
+	service    string
+	operations map[string]bool
+	validate   func(*ServiceRoutes) error
+}
+
+var routeGroups = map[string]routeGroup{
+	buildProjectGroup: buildProjectRoutes,
+}
+
 type routedSignatureKey struct{}
 
 var routeTargets = map[string]string{
 	"codebuild":      "CodeBuild_20161006.",
 	"cognito-idp":    "AWSCognitoIdentityProviderService.",
 	"dynamodb":       "DynamoDB_20120810.",
+	"ecr":            "AmazonEC2ContainerRegistry_V20150921.",
 	"events":         "AWSEvents.",
 	"logs":           "Logs_20140328.",
 	"secretsmanager": "secretsmanager.",
 	"ssm":            "AmazonSSM.",
 	"sqs":            "AmazonSQS.",
+	"wafv2":          "AWSWAF_20190729.",
 }
 var routeVersions = map[string]string{
 	"iam": "2010-05-08", "sts": "2011-06-15", "cloudformation": "2010-05-15", "ec2": "2016-11-15",
@@ -57,9 +73,35 @@ func NewServiceRoutes(flags []string, dir string) (*ServiceRoutes, error) {
 		return nil, nil
 	}
 	r := &ServiceRoutes{external: map[string]bool{}}
+	edge := false
 	for _, flag := range flags {
 		service, backend, ok := strings.Cut(flag, "=")
-		if !ok || (service != "*" && service != "s3" && routeTargets[service] == "" && routeVersions[service] == "") ||
+		if service == "sts.assumed-roles" {
+			if backend != "aws-emulator" || r.roles != nil {
+				return nil, errors.New("expected a single sts.assumed-roles=aws-emulator route")
+			}
+			r.roles = &emulatorRoleGrants{until: make(map[[32]byte]time.Time)}
+			continue
+		}
+		if service == "wafv2.cloudfront" {
+			if backend != "tenka" || edge {
+				return nil, errors.New("expected one wafv2.cloudfront=tenka route")
+			}
+			edge = true
+			continue
+		}
+		if service == "cloudformation.resources" {
+			if backend != "tenka" || r.stacks != nil {
+				return nil, errors.New("expected a single cloudformation.resources=tenka route")
+			}
+			r.stacks = &routedStacks{plans: make(map[string]*routedPlan)}
+			continue
+		}
+		_, group := routeGroups[service]
+		if group && backend != "aws-emulator" {
+			return nil, fmt.Errorf("unsupported route group owner for %s", service)
+		}
+		if !ok || (!group && service != "*" && service != "s3" && service != "lambda" && routeTargets[service] == "" && routeVersions[service] == "") ||
 			(backend != "tenka" && backend != "aws-emulator") {
 			return nil, errors.New("invalid --aws-route signing service or backend")
 		}
@@ -82,6 +124,33 @@ func NewServiceRoutes(flags []string, dir string) (*ServiceRoutes, error) {
 			add(s)
 		}
 		add("s3")
+		add("lambda")
+	}
+	if r.roles != nil && (!r.external["sts"] || !r.external["iam"]) {
+		return nil, errors.New("delegated role requests require STS and IAM in the same AWS Emulator")
+	}
+	if edge {
+		if r.stacks == nil {
+			return nil, errors.New("wafv2.cloudfront=tenka requires cloudformation.resources=tenka")
+		}
+		r.stacks.edge = true
+	}
+	if r.stacks != nil {
+		r.stacks.waf = r.external["wafv2"] && r.external["logs"]
+		r.stacks.poolMFA = r.external["cognito-idp"]
+		if !r.external["cloudformation"] || !r.stacks.waf && (edge || !r.stacks.poolMFA) {
+			return nil, errors.New("resource providers require CloudFormation and their service owners in the same AWS Emulator")
+		}
+	}
+	for name, group := range routeGroups {
+		if r.external[name] {
+			if !r.enabled(group.service) || r.external[group.service] {
+				return nil, fmt.Errorf("%s requires %s=tenka", name, group.service)
+			}
+			if err := group.validate(r); err != nil {
+				return nil, err
+			}
+		}
 	}
 	for _, external := range r.external {
 		if external {
@@ -108,8 +177,11 @@ func (r *ServiceRoutes) Close() {
 const routeObjectLimit = 16 << 20
 
 func routedLimit(service string) int64 {
-	if service == "s3" {
+	switch service {
+	case "s3":
 		return routeObjectLimit
+	case "lambda":
+		return 0 // GetAccountSettings has no request body.
 	}
 	return 1 << 20
 }
@@ -130,6 +202,12 @@ func routedRequest(r *http.Request, service string) (string, bool) {
 		}
 	}
 	target := r.Header.Get("X-Amz-Target")
+	if service == "lambda" {
+		media := r.Header.Get("Content-Type")
+		return "", r.Method == http.MethodGet && r.URL.Path == "/2016-08-19/account-settings" &&
+			r.URL.RawQuery == "" && len(r.Header.Values("X-Amz-Target")) == 0 &&
+			(media == "" || media == "application/json") && r.ContentLength == 0
+	}
 	if service == "s3" {
 		switch r.Method {
 		case "GET", "PUT", "HEAD", "DELETE":
@@ -147,6 +225,15 @@ func routedRequest(r *http.Request, service string) (string, bool) {
 		q, err := url.ParseQuery(r.URL.RawQuery)
 		if err != nil {
 			return "", false
+		}
+		if values, ok := q["publicAccessBlock"]; ok {
+			// This is a bucket subresource, never an object or a list filter.
+			action := map[string]string{"GET": "GetPublicAccessBlock", "PUT": "PutPublicAccessBlock", "DELETE": "DeletePublicAccessBlock"}[r.Method]
+			validID := len(q) == 1 || len(q) == 2 && len(q["x-id"]) == 1 && q.Get("x-id") == action
+			if !ValidBucket(strings.TrimPrefix(r.URL.Path, "/")) || action == "" || len(values) != 1 || values[0] != "" || !validID {
+				return "", false
+			}
+			return q.Encode(), true
 		}
 		for k, v := range q {
 			switch k {
@@ -283,7 +370,21 @@ func (routes *ServiceRoutes) Forward(w http.ResponseWriter, r *http.Request) boo
 	if !ok {
 		return false
 	}
-	if !routes.external[s.service] {
+	delegate := routes.external[s.service]
+	for name, group := range routeGroups {
+		if s.service != group.service || !routes.external[name] {
+			continue
+		}
+		if _, valid := routedRequest(r, s.service); !valid || s.key != "TCSIMOPERATOR" || len(r.Header.Values("X-Amz-Target")) != 1 {
+			http.Error(w, "Invalid local AWS operation group request", http.StatusForbidden)
+			return true
+		}
+		operation := strings.TrimPrefix(r.Header.Get("X-Amz-Target"), routeTargets[s.service])
+		if group.operations[operation] {
+			delegate = true
+		}
+	}
+	if !delegate {
 		w.Header().Set("X-Simulator-AWS-Backend", "tenka")
 		return false
 	}
@@ -304,11 +405,29 @@ func (routes *ServiceRoutes) Forward(w http.ResponseWriter, r *http.Request) boo
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
 	defer cancel()
+	if s.service == "wafv2" && routes.stacks != nil && routes.stacks.edge && routes.stacks.serveEdge(w, s.region, strings.TrimPrefix(r.Header.Get("X-Amz-Target"), routeTargets["wafv2"]), body) {
+		return true
+	}
+	if s.service == "cloudformation" && routes.stacks != nil && routes.stacks.serve(ctx, w, routes.emulator, s.region, body) {
+		return true
+	}
+	if s.service == "cognito-idp" && routes.stacks != nil && routes.stacks.poolMFA {
+		routes.stacks.mu.RLock()
+		defer routes.stacks.mu.RUnlock()
+		if !routes.stacks.poolAccess(s.region, r.Header.Values("X-Amz-Target"), body) {
+			http.Error(w, "User pool provisioning incomplete", http.StatusConflict)
+			return true
+		}
+	}
 	resp, err := routes.emulator.send(ctx, s, r.Method, r.URL.Path, q, r.Header, body)
 	if err != nil {
 		http.Error(w, "Local AWS Emulator unavailable", 502)
 		return true
 	}
+	return routes.relayResponse(w, r, resp, s.service, body)
+}
+
+func (routes *ServiceRoutes) relayResponse(w http.ResponseWriter, r *http.Request, resp *http.Response, service string, body []byte) bool {
 	defer resp.Body.Close()
 	if resp.StatusCode >= 300 && resp.StatusCode < 400 && resp.StatusCode != 304 {
 		http.Error(w, "Local AWS Emulator redirect refused", 502)
@@ -318,6 +437,12 @@ func (routes *ServiceRoutes) Forward(w http.ResponseWriter, r *http.Request) boo
 	if err != nil || len(response) > routeObjectLimit {
 		http.Error(w, "Invalid local AWS Emulator response", 502)
 		return true
+	}
+	if service == "sts" && routes.roles != nil && resp.StatusCode == http.StatusOK {
+		if fields, err := url.ParseQuery(string(body)); err == nil && fields.Get("Action") == "AssumeRole" && !routes.roles.remember(response, time.Now()) {
+			http.Error(w, "Invalid local STS grant", 502)
+			return true
+		}
 	}
 	for k, vs := range resp.Header {
 		lower := strings.ToLower(k)
@@ -331,6 +456,25 @@ func (routes *ServiceRoutes) Forward(w http.ResponseWriter, r *http.Request) boo
 		_, _ = w.Write(response)
 	}
 	return true
+}
+
+// invoke sends a new request composed by a local service adapter. No caller
+// headers, host, query or credentials are copied to the selected owner.
+func (e *localEmulator) invoke(ctx context.Context, region, service, method, path, media, target string, body []byte) (*http.Response, error) {
+	now := time.Now().UTC()
+	date := now.Format("20060102")
+	sig := sdkSignature{service: service, region: region, date: date, scope: date + "/" + region + "/" + service + "/aws4_request", headers: "x-amz-date"}
+	h := make(http.Header)
+	h.Set("X-Amz-Date", now.Format("20060102T150405Z"))
+	if media != "" {
+		h.Set("Content-Type", media)
+		sig.headers = "content-type;" + sig.headers
+	}
+	if target != "" {
+		h.Set("X-Amz-Target", target)
+		sig.headers += ";x-amz-target"
+	}
+	return e.send(ctx, sig, method, path, "", h, body)
 }
 
 func (e *localEmulator) send(ctx context.Context, s sdkSignature, method, path, query string, headers http.Header, body []byte) (*http.Response, error) {

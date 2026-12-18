@@ -18,8 +18,12 @@ import (
 // The operator owns the isolated runner. The simulator never opens a listener
 // for workers, starts a host shell, or resolves an executable from project data.
 type BuildWorker struct {
-	conn net.Conn
-	mu   sync.Mutex
+	conn       net.Conn
+	child      *BuildWorker
+	Actions    BuildActions
+	HistoryEnv map[string]bool
+	sdk        workerSDK
+	mu         sync.Mutex
 }
 
 func NewBuildWorker(file *os.File) (*BuildWorker, error) {
@@ -41,13 +45,28 @@ func (worker *BuildWorker) Runner() catalog.BuildRunner {
 	if worker == nil {
 		return nil
 	}
-	return worker.run
+	return func(ctx context.Context, job catalog.BuildJob) (int, error) {
+		call := worker.sdk.bind(ctx, worker.Actions, job.Session)
+		if ctx.Value(childBuildKey{}) != nil {
+			if worker.child == nil {
+				return -1, errors.New("local child worker unavailable")
+			}
+			return worker.child.run(ctx, job, call)
+		}
+		return worker.run(ctx, job, call)
+	}
 }
 
-// Each frame contains a 16-byte request ID and a four-byte big-endian length
-// followed by one tar stream. Only a matching ID and an exit status can return.
+// SetChild attaches a second operator-owned channel before the server starts.
+func (worker *BuildWorker) SetChild(child *BuildWorker) { worker.child = child }
+
+const maxWorkerResponse = 512 << 10
+
+// The high length bit opts a single job into bounded SDK requests.
+// An SDK frame uses the same request ID as the final exit status.
 // Corrupt or late frames permanently close this channel, without a retry.
-func (worker *BuildWorker) run(ctx context.Context, archive []byte) (int, error) {
+func (worker *BuildWorker) run(ctx context.Context, job catalog.BuildJob, call workerCall) (int, error) {
+	archive := job.Archive
 	sig, ok := ctx.Value(routedSignatureKey{}).(sdkSignature)
 	if len(archive) == 0 || len(archive) > catalog.MaxBuildJobBytes || !ok || sig.key != "TCSIMOPERATOR" || sig.service != "codebuild" || ctx.Err() != nil || !worker.mu.TryLock() {
 		return -1, errors.New("local CodeBuild worker unavailable")
@@ -65,18 +84,70 @@ func (worker *BuildWorker) run(ctx context.Context, archive []byte) (int, error)
 		return -1, err
 	}
 	binary.BigEndian.PutUint32(header[16:], uint32(len(archive)))
+	if call != nil {
+		header[16] |= 0x80
+	}
+	if job.HasInstall {
+		header[16] |= 0x40
+	}
 	var result [18]byte
 	_, err := io.Copy(worker.conn, io.MultiReader(bytes.NewReader(header[:]), bytes.NewReader(archive)))
-	if err == nil {
+	for count := 0; err == nil; count++ {
 		_, err = io.ReadFull(worker.conn, result[:])
+		if err != nil || !bytes.Equal(result[:16], header[:16]) || binary.BigEndian.Uint16(result[16:]) != 257 {
+			break
+		}
+		if call == nil || count >= 8 {
+			err = errors.New("worker SDK unavailable")
+			break
+		}
+		err = worker.respondToCall(call)
 	}
 	if err != nil || !bytes.Equal(result[:16], header[:16]) {
 		worker.Close()
 		return -1, errors.New("local CodeBuild worker response unavailable")
 	}
 	status := binary.BigEndian.Uint16(result[16:])
+	if status > 512 && status <= 767 && job.HasInstall {
+		return int(status - 512), catalog.ErrBuildInstall
+	}
 	if status > 255 {
 		return -1, errors.New("local CodeBuild worker failed")
 	}
 	return int(status), nil
+}
+
+func (worker *BuildWorker) respondToCall(call workerCall) error {
+	var size uint32
+	if binary.Read(worker.conn, binary.BigEndian, &size) != nil {
+		return errors.New("missing worker request length")
+	}
+	// Only single-object S3 traffic gets the source ZIP budget. Keep the
+	// existing limits for JSON, and verify the tag independently of the guest.
+	object := size&0x80000000 != 0
+	size &= 0x7fffffff
+	requestLimit, responseLimit := 16<<10, maxWorkerResponse
+	if object {
+		requestLimit, responseLimit = catalog.MaxBuildSourceBytes+2048, catalog.MaxBuildSourceBytes+1
+	}
+	if size == 0 || size > uint32(requestLimit) {
+		return errors.New("bad worker request length")
+	}
+	input := make([]byte, size)
+	if _, err := io.ReadFull(worker.conn, input); err != nil {
+		return err
+	}
+	frame, err := decodeWorkerFrame(input, object)
+	if err != nil {
+		return err
+	}
+	status, body := call(frame)
+	if status < 200 || status > 599 || len(body) == 0 || len(body) > responseLimit {
+		return errors.New("invalid worker SDK response")
+	}
+	var reply [6]byte
+	binary.BigEndian.PutUint16(reply[:], uint16(status))
+	binary.BigEndian.PutUint32(reply[2:], uint32(len(body)))
+	_, err = io.Copy(worker.conn, io.MultiReader(bytes.NewReader(reply[:]), bytes.NewReader(body)))
+	return err
 }
