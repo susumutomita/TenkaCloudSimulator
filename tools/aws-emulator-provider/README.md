@@ -28,6 +28,13 @@ table of stack results or additional operator credentials is required.
 * CloudFormation records a dispatched custom resource request before
   invocation. An early, verified response can be delivered to its pending
   barrier once. The existing signature and request checks still apply.
+  Custom resources wait up to 3,600 seconds for a callback by default.
+  An explicit [ServiceTimeout](https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-cloudformation-customresource.html)
+  must be between 1 and 3,600 seconds. The 90-second window for ordinary
+  resource stabilisation and Lambda function deadlines are independent.
+  Deferred resources start their own 90-second window when claimed for
+  creation. Waiting for a predecessor does not consume that window.
+  Polling cannot extend a claim or dispatch the same creation twice.
 * Node guests use an invocation-scoped store for bundled SDKs and the
   existing guest timer queue for AbortSignal.timeout. Python timers are
   cooperative. A caller may cancel a timer before it runs. This is not
@@ -63,6 +70,11 @@ docker build --network=none --pull=false --build-arg BASE="$LOCAL_BASE" \
   -f Dockerfile -t "$TAG" "$WORK/image"
 ```
 
+Size the test container for the live set of services and guest workloads.
+A deployment with several Python layer consumers can exceed 2 GiB even
+with one asynchronous worker. Check the container memory limit and
+`State.OOMKilled` separately from CloudFormation callback deadlines.
+
 Use a matching, already cached Linux base. Publish only to numeric loopback
 on an isolated Docker network. Follow the [routing guide](../../docs/aws-service-routing.md)
 for the emulator home and SDK profile. Delegate the relevant services to
@@ -84,7 +96,9 @@ bash "$TOOLS/check-stack.sh" "$SIMULATOR" "$TAG" "$DESCRIPTOR"
 The check starts both processes with fresh state and tests the policy
 document and attachment, mandatory and optional TOTP, a dependent client,
 Lambda function creation and rollback for an unknown layer. It also checks
-that an unknown policy and direct MFA without a factor still fail. It
+that an unknown policy and direct MFA without a factor still fail. A final
+callback test waits 95 seconds to distinguish the provider default from
+the ordinary resource window and checks short and invalid timeouts. It
 does not claim that a particular Lambda runtime can import a specific ZIP.
 
 ### Guest layer tools

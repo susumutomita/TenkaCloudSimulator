@@ -149,7 +149,8 @@ Lambda layers inside the process that creates the resources.
 
 The optional [CloudFormation resource providers](docs/aws-service-routing.md#cloudformation-resource-providers)
 support WAF control-plane resources and software-token MFA on new,
-pool-only stacks. The separate
+pool-only stacks. Unfiltered `DescribeStacks` includes composite outputs when
+all routed stacks in the region are ready and fit in one response. The separate
 [Entra application directory](docs/azure-entra-graph.md) supports explicit
 application registration and read-only client credentials on loopback.
 
@@ -484,4 +485,4 @@ AWS Cloud Map supports regional HTTP namespaces, services, instance registration
 
 The normal browser console is built into the standalone binary. An opt-in [embedding build](tools/console/README.md#optional-browser-embedding-build) is also available for hosts that provide their own scoped authenticated transport.
 
-[Isolated browser endpoints](docs/aws-service-routing.md#isolated-browser-endpoints) support read-only local service discovery and navigation in a disposable test profile.
+[Isolated browser endpoints](docs/aws-service-routing.md#isolated-browser-endpoints) support read-only local service discovery and navigation in a disposable test profile. API Gateway REST and HTTP APIs share the same endpoint inventory.

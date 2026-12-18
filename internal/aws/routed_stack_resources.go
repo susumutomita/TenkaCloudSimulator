@@ -118,24 +118,41 @@ type resolvedParameter struct {
 	Value string `xml:"ParameterValue"`
 }
 
+// Record member boundaries so aggregate reads can preserve unknown fields,
+// sibling stacks and response metadata without re-encoding the provider XML.
+type routedStackMember struct {
+	Name       string `xml:"StackName"`
+	start, end int64
+
+	ID         string              `xml:"StackId"`
+	Status     string              `xml:"StackStatus"`
+	Parameters []resolvedParameter `xml:"Parameters>member"`
+	OutputKeys []string            `xml:"Outputs>member>OutputKey"`
+}
+
+func (m *routedStackMember) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
+	type member routedStackMember
+	m.start = d.InputOffset()
+	if err := d.DecodeElement((*member)(m), &start); err != nil {
+		return err
+	}
+	m.end = d.InputOffset()
+	return nil
+}
+
 type routedResult struct {
 	XMLName       xml.Name
 	NextToken     string
 	ChangeSetName string
 	StackName     string
-	ID            string `xml:"Id"`
-	ChangeID      string `xml:"ChangeSetId"`
-	StackID       string `xml:"StackId"`
-	Stacks        []struct {
-		ID         string              `xml:"StackId"`
-		Status     string              `xml:"StackStatus"`
-		Parameters []resolvedParameter `xml:"Parameters>member"`
-		OutputKeys []string            `xml:"Outputs>member>OutputKey"`
-	} `xml:"Stacks>member"`
-	Resources []routedResource `xml:"StackResources>member"`
-	Summaries []routedResource `xml:"StackResourceSummaries>member"`
-	Events    []routedResource `xml:"StackEvents>member"`
-	Changes   []routedResource `xml:"Changes>member>ResourceChange"`
+	ID            string              `xml:"Id"`
+	ChangeID      string              `xml:"ChangeSetId"`
+	StackID       string              `xml:"StackId"`
+	Stacks        []routedStackMember `xml:"Stacks>member"`
+	Resources     []routedResource    `xml:"StackResources>member"`
+	Summaries     []routedResource    `xml:"StackResourceSummaries>member"`
+	Events        []routedResource    `xml:"StackEvents>member"`
+	Changes       []routedResource    `xml:"Changes>member>ResourceChange"`
 }
 
 // A successful HTTP status is not proof of a particular Query operation.

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "base_sha": "c6d4ca09cb73c20542c9eaf4a40b41b7926a084f",
+  "base_sha": "1805474f0ff20a7dd8afddde29c1f8c795dd74c6",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
@@ -11,7 +11,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "e000bd707491b65bf193b77d0fc98b6180c65b664bd1ed0395383b43fd6b4177",
+      "sha256": "422b1a5d5950f8f368e118ef3f5c3a97b34cea2ffba896400d2cd0216b0a9172",
       "disposition": "documentation",
       "reason": "Adds one bullet for Amazon Athena query executions linking docs/aws-athena.md.",
       "models": []
@@ -39,7 +39,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "537433902d684c224fca404f0b052f5759193b553cab104729ff69d671254f84",
+      "sha256": "4d69f5097d91e6972e1021af01d14742c7c0c95e9d870863f24ffe7bfbf97902",
       "disposition": "documentation",
       "reason": "Adds one paragraph on Athena query executions against the built-in table.",
       "models": []
@@ -94,7 +94,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "635829aec82d8d5247e5f8341a78aa308ce03fd2b77628fe61970a50fa3240e5",
+      "sha256": "b7c90004a1dd65833950cfa8ebc6ea0616fdf255bb8f87e9d3e09f58ad1d7e63",
       "disposition": "formal-infrastructure",
       "reason": "Registers AthenaQueryExecutions with its properties, limits, source scope and thirteen mutants; no other entry changes.",
       "models": []
@@ -4577,7 +4577,7 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "b3c99fcc2b710f8aca12e2cc0cfab7bb552616b2215655b3692021fbf451b253",
+      "sha256": "26423a408bc7f28465f7173c3a7737c1702ef3939a12beae820c03a3462a44f5",
       "disposition": "formal-infrastructure",
       "reason": "Inventories the AthenaQueryExecutions invariants, mutants and source scope; no existing model changes.",
       "models": []

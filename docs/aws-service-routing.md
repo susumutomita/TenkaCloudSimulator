@@ -269,7 +269,12 @@ the same signed endpoint. The owner rejects direct WAF changes. This tests
 control-plane configuration only. No CloudFront request processing, managed
 inspection engine or log delivery is provided.
 
-Use a named stack with DescribeStacks, DescribeChangeSet, GetTemplate,
+An unfiltered DescribeStacks can return a single complete inventory.
+Every composite stack in the region must have finished provisioning and
+match its backend ID, name and status exactly once. The router adds outputs
+only to their owner. Missing or conflicting records, pending cleanup and
+pagination fail the aggregate read. Individual DescribeStacks calls remain
+available by name or ID. Use a named stack with DescribeChangeSet, GetTemplate,
 DescribeStackResources, ListStackResources and DescribeStackEvents.
 The resource group uses backend-issued identities for mutations. Unsupported
 policies, references and updates fail. A provisioning error initiates cleanup
@@ -284,9 +289,12 @@ Add `--aws-route=browser.endpoints=aws-emulator` alongside delegated
 Cognito and [CloudFront viewers](#loopback-cloudfront-viewers) on an
 in-memory deployment. Only the local provider is contacted. The optional
 listener binds to numeric loopback on a random port. It uses the local
-REST API and user pool inventories for us-east-1. Missing, incomplete
+REST API, HTTP API and user pool inventories for us-east-1. Missing, incomplete
 or oversized inventories disable routing. The initial implementation
-supports up to 32 pools and a single page of REST APIs.
+supports up to 32 pools and 32 APIs in total, with one page per inventory.
+Only REST and HTTP APIs with an enabled default endpoint are mapped.
+A duplicate API ID across inventories invalidates the snapshot. WebSocket
+endpoints are excluded.
 
 Use the private SDK directory as CURL_HOME and its `browser.pem` as
 CURL_CA_BUNDLE in a disposable test process. Wait for the resource names
@@ -299,7 +307,7 @@ or system DNS changes. Delete the temporary browser directory on exit.
 Use a separate application-level network allowlist for automated tests.
 
 The listener supports anonymous GET and preflight on inventoried REST
-APIs, a GET of discovery metadata for an existing pool and navigation
+and HTTP APIs, a GET of discovery metadata for an existing pool and navigation
 from the authorization endpoint to the local hosted service. No credential
 or cookie forwarding is enabled. This does not add federation to a
 delegated provider or establish a complete authenticated browser session.
