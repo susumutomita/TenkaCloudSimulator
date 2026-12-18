@@ -186,9 +186,9 @@
     },
     {
       "path": "internal/aws/browser_endpoints.go",
-      "sha256": "3d295f831af4c285c86e9ab348058e6b4fec93aeb4d93b2cf8fdb93c2ac76662",
+      "sha256": "40b5cf4815fd8f66a2645061d94526ac578a3e67920f74d835c62fac604b1641",
       "disposition": "modeled",
-      "reason": "Maps eligible local inventory into an opt-in profile. Only classified anonymous reads, preflight and local authorization redirects are admitted.",
+      "reason": "Only complete bounded REST and pool lists may populate the browser profile. Concrete missing, malformed and oversized input cases are tested separately from modeled request admission.",
       "models": [
         {
           "id": "LocalBrowserAdmission",
@@ -201,9 +201,9 @@
     },
     {
       "path": "internal/aws/browser_endpoints_test.go",
-      "sha256": "31786be9743b4dc18738bc72100d034aff14341e282850a420e44bef373ed7f5",
+      "sha256": "52ca021391499c35b5e2b7d66b6f351881b3435a7054fe3b52524199f852b667",
       "disposition": "modeled",
-      "reason": "Regression coverage for the isolated browser inventory or deferred SP registration. No runtime entry point.",
+      "reason": "Only complete bounded REST and pool lists may populate the browser profile. Concrete missing, malformed and oversized input cases are tested separately from modeled request admission.",
       "models": [
         {
           "id": "LocalBrowserAdmission",

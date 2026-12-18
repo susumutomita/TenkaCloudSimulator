@@ -2,8 +2,10 @@ package aws
 
 import (
 	"crypto/tls"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -39,5 +41,50 @@ func TestBrowserEndpointBoundaries(t *testing.T) {
 		if w.Code == http.StatusTemporaryRedirect && w.Header().Get("Location") != "https://127.0.0.1:23456/books"+dest {
 			t.Fatal("redirect did not use inventory")
 		}
+	}
+}
+
+func TestBrowserEndpointInventoryCompleteness(t *testing.T) {
+	const emptyAPIs = `{"item":[]}`
+	const emptyPools = `{"UserPools":[]}`
+	pools := `{"UserPools":[` + strings.Repeat(`{"Id":"us-east-1_Test"},`, 32) + `{"Id":"us-east-1_Test"}]}`
+	for _, tc := range []struct {
+		name, rest, pools string
+		valid             bool
+	}{
+		{"empty", emptyAPIs, emptyPools, true},
+		{"missing APIs", `{}`, emptyPools, false},
+		{"null APIs", `{"item":null}`, emptyPools, false},
+		{"wrong API type", `{"item":{}}`, emptyPools, false},
+		{"missing pools", emptyAPIs, `{}`, false},
+		{"null pools", emptyAPIs, `{"UserPools":null}`, false},
+		{"wrong pool type", emptyAPIs, `{"UserPools":{}}`, false},
+		{"too many pools", emptyAPIs, pools, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			backend := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case viewerListPath:
+					io.WriteString(w, inventoryFixture)
+				case "/restapis":
+					io.WriteString(w, tc.rest)
+				case "/":
+					if !strings.HasSuffix(r.Header.Get("X-Amz-Target"), ".ListUserPools") {
+						t.Error("unexpected pool lookup")
+					}
+					io.WriteString(w, tc.pools)
+				default:
+					t.Error("unexpected inventory operation")
+					w.WriteHeader(404)
+				}
+			}))
+			defer backend.Close()
+			emu := &localEmulator{host: backend.Listener.Addr().String(), key: "example", secret: "synthetic", transport: backend.Client().Transport.(*http.Transport)}
+			routes := &ServiceRoutes{emulator: emu, viewers: true, browser: true}
+			inv, err := routes.BrowserInventory(t.Context())
+			if tc.valid && (err != nil || inv == nil) || !tc.valid && (err != errInventory || inv != nil) {
+				t.Errorf("valid=%v, inventory present=%v, error=%v", tc.valid, inv != nil, err)
+			}
+		})
 	}
 }

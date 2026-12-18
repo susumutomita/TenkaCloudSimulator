@@ -53,7 +53,7 @@ func (r *ServiceRoutes) BrowserInventory(ctx context.Context) (*BrowserEndpoints
 		Position string
 	}
 	data, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-	if err != nil || resp.StatusCode != 200 || len(data) == 1<<20 || json.Unmarshal(data, &rest) != nil || rest.Position != "" || len(rest.Item) > 32 {
+	if err != nil || resp.StatusCode != 200 || len(data) == 1<<20 || json.Unmarshal(data, &rest) != nil || rest.Position != "" || rest.Item == nil || len(rest.Item) > 32 {
 		return nil, errInventory
 	}
 	for _, v := range rest.Item {
@@ -66,7 +66,10 @@ func (r *ServiceRoutes) BrowserInventory(ctx context.Context) (*BrowserEndpoints
 	if err != nil || pools["NextToken"] != nil {
 		return nil, errInventory
 	}
-	items, _ := pools["UserPools"].([]any)
+	items, ok := pools["UserPools"].([]any)
+	if !ok || len(items) > 32 {
+		return nil, errInventory
+	}
 	for _, v := range items {
 		item, _ := v.(map[string]any)
 		id, _ := item["Id"].(string)
