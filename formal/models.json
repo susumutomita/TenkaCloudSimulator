@@ -60830,6 +60830,185 @@
           "expect_invariant": "NoViewerCredentials"
         }
       ]
+    },
+    {
+      "id": "LocalBrowserAdmission",
+      "model": "formal/LocalBrowserAdmission.tla",
+      "config": "formal/LocalBrowserAdmission.cfg",
+      "bounds": "Two eligible service providers, one deferred enrollment, eight classified requests and two opt-in states.",
+      "properties": [
+        "TypeOK",
+        "OneBinding",
+        "ScopedNavigation",
+        "EnrolledSigner"
+      ],
+      "limits": "Assumes validated signatures, canonical endpoint inventory and request classification. Excludes parsing, TLS, file races, concurrency, session issuance and implementation refinement.",
+      "source_scope": [
+        "cmd/simulator/entra_saml.go",
+        "cmd/simulator/entra_saml_test.go",
+        "cmd/simulator/local_browser.go",
+        "cmd/simulator/local_browser_test.go",
+        "cmd/simulator/local_sdk.go",
+        "internal/aws/browser_endpoints.go",
+        "internal/aws/browser_endpoints_test.go",
+        "internal/aws/service_routes.go",
+        "internal/azure/entraidp/fixture.go",
+        "internal/azure/entraidp/interactive.go",
+        "internal/azure/entraidp/interactive_test.go",
+        "internal/azure/entraidp/saml.go"
+      ],
+      "mutants": [
+        {
+          "id": "ReplaceBinding",
+          "edits": [
+            {
+              "old": "/\\ bound = \"none\"\n    /\\ bound'",
+              "new": "/\\ TRUE\n    /\\ bound'",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OneBinding"
+        },
+        {
+          "id": "IgnoreOptIn",
+          "edits": [
+            {
+              "old": "enabled /\\ request' \\in Reads",
+              "new": "request' \\in Reads",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ScopedNavigation"
+        },
+        {
+          "id": "AcceptOffsiteReturn",
+          "edits": [
+            {
+              "old": "request' \\in Reads",
+              "new": "request' \\in (Reads \\cup {\"offsiteReturn\"})",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ScopedNavigation"
+        },
+        {
+          "id": "AllowUnbound",
+          "edits": [
+            {
+              "old": "bound # \"none\" /\\ signer",
+              "new": "TRUE /\\ signer",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "EnrolledSigner"
+        },
+        {
+          "id": "IgnoreSigner",
+          "edits": [
+            {
+              "old": "signer' = bound",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "EnrolledSigner"
+        }
+      ]
+    },
+    {
+      "id": "DelegatedProviderLifecycle",
+      "model": "formal/DelegatedProviderLifecycle.tla",
+      "config": "formal/DelegatedProviderLifecycle.cfg",
+      "bounds": "One optional versioned layer, one invocation, two deadline classes, three response classes, one provisioning barrier and up to two deliveries.",
+      "properties": [
+        "TypeOK",
+        "ExactLayer",
+        "VerifiedReply",
+        "SingleDelivery",
+        "FunctionDeadline"
+      ],
+      "limits": "Abstracts the optional provider build as a pinned layer invocation with a pending response. Excludes dependency resolution, guest execution, clocks, transport, IAM catalog contents, MFA and other CloudFormation property conversions, and Rust refinement.",
+      "source_scope": [
+        "tools/aws-emulator-provider/Cargo.toml",
+        "tools/aws-emulator-provider/Dockerfile",
+        "tools/aws-emulator-provider/README.md",
+        "tools/aws-emulator-provider/check-stack.sh",
+        "tools/aws-emulator-provider/dependencies.txt",
+        "tools/aws-emulator-provider/guest/compiler.patch",
+        "tools/aws-emulator-provider/guest/guest-waiters.patch",
+        "tools/aws-emulator-provider/guest/host-budget.patch",
+        "tools/aws-emulator-provider/guest/origin-transport.patch",
+        "tools/aws-emulator-provider/guest/python-guest.patch",
+        "tools/aws-emulator-provider/guest/worker-limits.patch",
+        "tools/aws-emulator-provider/insights-policy.patch",
+        "tools/aws-emulator-provider/layers.patch",
+        "tools/aws-emulator-provider/node-invocation.patch",
+        "tools/aws-emulator-provider/prepare.py",
+        "tools/aws-emulator-provider/provider-details.patch",
+        "tools/aws-emulator-provider/provider-responses.patch",
+        "tools/aws-emulator-provider/python-timers.patch",
+        "tools/aws-emulator-provider/scalable-target-tags.patch",
+        "tools/aws-emulator-provider/software-mfa.patch",
+        "tools/aws-emulator-provider/test_prepare.py",
+        "tools/aws-emulator-provider/verify-lock.py"
+      ],
+      "mutants": [
+        {
+          "id": "SubstituteLayer",
+          "edits": [
+            {
+              "old": "published = FALSE /\\ selection = \"pinned\"",
+              "new": "published = FALSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExactLayer"
+        },
+        {
+          "id": "AcceptUnverified",
+          "edits": [
+            {
+              "old": "IF input = \"verified\"",
+              "new": "IF TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "VerifiedReply"
+        },
+        {
+          "id": "SkipBarrier",
+          "edits": [
+            {
+              "old": "    /\\ barrier /\\ reply =",
+              "new": "    /\\ TRUE /\\ reply =",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SingleDelivery"
+        },
+        {
+          "id": "Redeliver",
+          "edits": [
+            {
+              "old": "/\\ delivered = 0\n    /\\ delivered",
+              "new": "/\\ delivered < 2\n    /\\ delivered",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SingleDelivery"
+        },
+        {
+          "id": "IgnoreTimeout",
+          "edits": [
+            {
+              "old": "elapsed' < limit",
+              "new": "elapsed' <= limit",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FunctionDeadline"
+        }
+      ]
     }
   ]
 }

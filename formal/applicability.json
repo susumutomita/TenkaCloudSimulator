@@ -1,48 +1,669 @@
 {
   "version": 1,
-  "base_sha": "26f4ba4de228a9fb5c2e849105caffd63aeff477",
+  "base_sha": "af9fa0bc6bc27faeccbbdd22fac6c06d4c2c5928",
   "changes": [
     {
-      "path": "docs/aws-glue.md",
-      "sha256": "9c18878be4feb04745d41d654775dfc85033a905453aa689a37ebbb02fa827ac",
+      "path": "README.md",
+      "sha256": "4c579e2412c8695df9633f653f2c7e2a2c37ce73a3dcd38a93ffa9c737d98ad4",
       "disposition": "documentation",
-      "reason": "#70: Documents the Glue two-team run script and records the operation pages, error statuses, Regions, quotas and dependencies read for P0.",
+      "reason": "Describes local endpoint isolation, deferred registration or the separate provider build. No executable routing behavior.",
       "models": []
+    },
+    {
+      "path": "cmd/simulator/entra_saml.go",
+      "sha256": "fe5757a9a41c3fc5331a0a390f46feec78fb43a6c08d665c1ddb90e98d682dd3",
+      "disposition": "modeled",
+      "reason": "Metadata may precede SP registration. Only one binding can admit an interactive request matching its signing identity.",
+      "models": [
+        {
+          "id": "LocalBrowserAdmission",
+          "properties": [
+            "OneBinding",
+            "EnrolledSigner"
+          ],
+          "limits": "Assumes validated signatures, canonical endpoint inventory and request classification. Excludes parsing, TLS, file races, concurrency, session issuance and implementation refinement."
+        }
+      ]
+    },
+    {
+      "path": "cmd/simulator/entra_saml_test.go",
+      "sha256": "bced6392a7c07ad39c08ceae20567814020ab8594dcf66daf62fc2beff21cca2",
+      "disposition": "modeled",
+      "reason": "Regression coverage for the isolated browser inventory or deferred SP registration. No runtime entry point.",
+      "models": [
+        {
+          "id": "LocalBrowserAdmission",
+          "properties": [
+            "OneBinding",
+            "EnrolledSigner"
+          ],
+          "limits": "Assumes validated signatures, canonical endpoint inventory and request classification. Excludes parsing, TLS, file races, concurrency, session issuance and implementation refinement."
+        }
+      ]
+    },
+    {
+      "path": "cmd/simulator/local_browser.go",
+      "sha256": "00d3ed35453906dda8402e6481e3b4f1c48e643646b39ad1a55d1b0b683a33f5",
+      "disposition": "modeled",
+      "reason": "Maps eligible local inventory into an opt-in profile. Only classified anonymous reads, preflight and local authorization redirects are admitted.",
+      "models": [
+        {
+          "id": "LocalBrowserAdmission",
+          "properties": [
+            "ScopedNavigation"
+          ],
+          "limits": "Assumes validated signatures, canonical endpoint inventory and request classification. Excludes parsing, TLS, file races, concurrency, session issuance and implementation refinement."
+        }
+      ]
+    },
+    {
+      "path": "cmd/simulator/local_browser_test.go",
+      "sha256": "da101a71189fd453c2463f4edc479f40f9df33b7947d37cc677badf19429a519",
+      "disposition": "modeled",
+      "reason": "Regression coverage for the isolated browser inventory or deferred SP registration. No runtime entry point.",
+      "models": [
+        {
+          "id": "LocalBrowserAdmission",
+          "properties": [
+            "ScopedNavigation"
+          ],
+          "limits": "Assumes validated signatures, canonical endpoint inventory and request classification. Excludes parsing, TLS, file races, concurrency, session issuance and implementation refinement."
+        }
+      ]
+    },
+    {
+      "path": "cmd/simulator/local_sdk.go",
+      "sha256": "30b2ba5c0f81565f490630aa67c119d45d8ca906a07bdc6514e2b4f6a0817d2e",
+      "disposition": "modeled",
+      "reason": "Maps eligible local inventory into an opt-in profile. Only classified anonymous reads, preflight and local authorization redirects are admitted.",
+      "models": [
+        {
+          "id": "LocalBrowserAdmission",
+          "properties": [
+            "ScopedNavigation"
+          ],
+          "limits": "Assumes validated signatures, canonical endpoint inventory and request classification. Excludes parsing, TLS, file races, concurrency, session issuance and implementation refinement."
+        }
+      ]
+    },
+    {
+      "path": "docs/aws-service-routing.md",
+      "sha256": "78471cda39d233f890d1068f289c4c5ba03ccd2bea3b92dcc19a651457c27338",
+      "disposition": "documentation",
+      "reason": "Describes local endpoint isolation, deferred registration or the separate provider build. No executable routing behavior.",
+      "models": []
+    },
+    {
+      "path": "docs/azure-entra-local-saml.md",
+      "sha256": "fdd56eeb8f9cac1f04c65aee9b86ceac9655752bb2fd0290690f14a47e05c45f",
+      "disposition": "documentation",
+      "reason": "Describes local endpoint isolation, deferred registration or the separate provider build. No executable routing behavior.",
+      "models": []
+    },
+    {
+      "path": "docs/design/0001-go-standalone.md",
+      "sha256": "86dbf90f88eeda6fc44da9ebe7be7c396b6053adbf6305ba33a2a7b6f3187c45",
+      "disposition": "documentation",
+      "reason": "Describes local endpoint isolation, deferred registration or the separate provider build. No executable routing behavior.",
+      "models": []
+    },
+    {
+      "path": "formal/DelegatedProviderLifecycle.cfg",
+      "sha256": "2195bb0b1b7f0d73010bde0f41dc390bdacfa3d0365e0eecfa0c150a60dd0fa0",
+      "disposition": "modeled",
+      "reason": "Checks bounded transitions and the selected invariants for DelegatedProviderLifecycle.",
+      "models": [
+        {
+          "id": "DelegatedProviderLifecycle",
+          "properties": [
+            "ExactLayer",
+            "VerifiedReply",
+            "SingleDelivery",
+            "FunctionDeadline"
+          ],
+          "limits": "Abstracts the optional provider build as a pinned layer invocation with a pending response. Excludes dependency resolution, guest execution, clocks, transport, IAM catalog contents, MFA and other CloudFormation property conversions, and Rust refinement."
+        }
+      ]
+    },
+    {
+      "path": "formal/DelegatedProviderLifecycle.tla",
+      "sha256": "e1c63bc202ef1725cd3b3e246af5bf9613a2e9a6466c2b804058477762310d0c",
+      "disposition": "modeled",
+      "reason": "Checks bounded transitions and the selected invariants for DelegatedProviderLifecycle.",
+      "models": [
+        {
+          "id": "DelegatedProviderLifecycle",
+          "properties": [
+            "ExactLayer",
+            "VerifiedReply",
+            "SingleDelivery",
+            "FunctionDeadline"
+          ],
+          "limits": "Abstracts the optional provider build as a pinned layer invocation with a pending response. Excludes dependency resolution, guest execution, clocks, transport, IAM catalog contents, MFA and other CloudFormation property conversions, and Rust refinement."
+        }
+      ]
+    },
+    {
+      "path": "formal/LocalBrowserAdmission.cfg",
+      "sha256": "1bd0048459507d3cf45ca35844b9e61305d1de49d3dfeb01b9c2a59337eaedc7",
+      "disposition": "modeled",
+      "reason": "Checks bounded transitions and the selected invariants for LocalBrowserAdmission.",
+      "models": [
+        {
+          "id": "LocalBrowserAdmission",
+          "properties": [
+            "OneBinding",
+            "ScopedNavigation",
+            "EnrolledSigner"
+          ],
+          "limits": "Assumes validated signatures, canonical endpoint inventory and request classification. Excludes parsing, TLS, file races, concurrency, session issuance and implementation refinement."
+        }
+      ]
+    },
+    {
+      "path": "formal/LocalBrowserAdmission.tla",
+      "sha256": "32c83fc41ce96e7ca4e7ae8dffbedec5fb81d9e73b557b9d2b1f254f194e1500",
+      "disposition": "modeled",
+      "reason": "Checks bounded transitions and the selected invariants for LocalBrowserAdmission.",
+      "models": [
+        {
+          "id": "LocalBrowserAdmission",
+          "properties": [
+            "OneBinding",
+            "ScopedNavigation",
+            "EnrolledSigner"
+          ],
+          "limits": "Assumes validated signatures, canonical endpoint inventory and request classification. Excludes parsing, TLS, file races, concurrency, session issuance and implementation refinement."
+        }
+      ]
     },
     {
       "path": "formal/models.json",
-      "sha256": "38034fdb02ddb49cf70b25e0ca7a49a0d0d2c3ae2efafdf12600a576f0c1bcf3",
+      "sha256": "fc81a7b5d88377863b4657ae9399b11a3470367210bde440e862ad40fa77b34b",
       "disposition": "formal-infrastructure",
-      "reason": "#70: Adds test/e2e/glue_teams.py to the source_scope of GlueVisualJobRun; no property, limit, mutant or other model changes.",
+      "reason": "Registers and pins both new model contracts, exact source scopes and negative controls without changing prior obligations.",
       "models": []
+    },
+    {
+      "path": "internal/aws/browser_endpoints.go",
+      "sha256": "3d295f831af4c285c86e9ab348058e6b4fec93aeb4d93b2cf8fdb93c2ac76662",
+      "disposition": "modeled",
+      "reason": "Maps eligible local inventory into an opt-in profile. Only classified anonymous reads, preflight and local authorization redirects are admitted.",
+      "models": [
+        {
+          "id": "LocalBrowserAdmission",
+          "properties": [
+            "ScopedNavigation"
+          ],
+          "limits": "Assumes validated signatures, canonical endpoint inventory and request classification. Excludes parsing, TLS, file races, concurrency, session issuance and implementation refinement."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/browser_endpoints_test.go",
+      "sha256": "31786be9743b4dc18738bc72100d034aff14341e282850a420e44bef373ed7f5",
+      "disposition": "modeled",
+      "reason": "Regression coverage for the isolated browser inventory or deferred SP registration. No runtime entry point.",
+      "models": [
+        {
+          "id": "LocalBrowserAdmission",
+          "properties": [
+            "ScopedNavigation"
+          ],
+          "limits": "Assumes validated signatures, canonical endpoint inventory and request classification. Excludes parsing, TLS, file races, concurrency, session issuance and implementation refinement."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/service_routes.go",
+      "sha256": "96c58131a918d93dad0603d133787fa6557ab78a4c1c93712f13c519e5feb96a",
+      "disposition": "modeled",
+      "reason": "Maps eligible local inventory into an opt-in profile. Only classified anonymous reads, preflight and local authorization redirects are admitted.",
+      "models": [
+        {
+          "id": "LocalBrowserAdmission",
+          "properties": [
+            "ScopedNavigation"
+          ],
+          "limits": "Assumes validated signatures, canonical endpoint inventory and request classification. Excludes parsing, TLS, file races, concurrency, session issuance and implementation refinement."
+        }
+      ]
+    },
+    {
+      "path": "internal/azure/entraidp/fixture.go",
+      "sha256": "309844d78ead3ac59336ace41dd293a7bd5a2697641a51441b1b8e0666cb90ec",
+      "disposition": "modeled",
+      "reason": "Metadata may precede SP registration. Only one binding can admit an interactive request matching its signing identity.",
+      "models": [
+        {
+          "id": "LocalBrowserAdmission",
+          "properties": [
+            "OneBinding",
+            "EnrolledSigner"
+          ],
+          "limits": "Assumes validated signatures, canonical endpoint inventory and request classification. Excludes parsing, TLS, file races, concurrency, session issuance and implementation refinement."
+        }
+      ]
+    },
+    {
+      "path": "internal/azure/entraidp/interactive.go",
+      "sha256": "e35c44022b233aad73da3aba9ce4a75b30e749fe7c84ea70ceca64801e436ed8",
+      "disposition": "modeled",
+      "reason": "Metadata may precede SP registration. Only one binding can admit an interactive request matching its signing identity.",
+      "models": [
+        {
+          "id": "LocalBrowserAdmission",
+          "properties": [
+            "OneBinding",
+            "EnrolledSigner"
+          ],
+          "limits": "Assumes validated signatures, canonical endpoint inventory and request classification. Excludes parsing, TLS, file races, concurrency, session issuance and implementation refinement."
+        }
+      ]
+    },
+    {
+      "path": "internal/azure/entraidp/interactive_test.go",
+      "sha256": "a59595051afc4cbe55eb8b21666508ef262099a74a175e5f76f231396dc217d9",
+      "disposition": "modeled",
+      "reason": "Regression coverage for the isolated browser inventory or deferred SP registration. No runtime entry point.",
+      "models": [
+        {
+          "id": "LocalBrowserAdmission",
+          "properties": [
+            "OneBinding",
+            "EnrolledSigner"
+          ],
+          "limits": "Assumes validated signatures, canonical endpoint inventory and request classification. Excludes parsing, TLS, file races, concurrency, session issuance and implementation refinement."
+        }
+      ]
+    },
+    {
+      "path": "internal/azure/entraidp/saml.go",
+      "sha256": "3e1ab16118ee4b40e03ba8d069d1cc3ec0716e34fe79e3112f343439af268783",
+      "disposition": "modeled",
+      "reason": "Metadata may precede SP registration. Only one binding can admit an interactive request matching its signing identity.",
+      "models": [
+        {
+          "id": "LocalBrowserAdmission",
+          "properties": [
+            "OneBinding",
+            "EnrolledSigner"
+          ],
+          "limits": "Assumes validated signatures, canonical endpoint inventory and request classification. Excludes parsing, TLS, file races, concurrency, session issuance and implementation refinement."
+        }
+      ]
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "6a8c931abae762c2a8eefd5c401fc563ceef5a5d2ccffa6b531cb3b9661a2415",
+      "sha256": "596acb4cacb1533ec4c4508416741201d32f9090a6d276dfa546891fd318748c",
       "disposition": "formal-infrastructure",
-      "reason": "#70: Adds test/e2e/glue_teams.py to REQUIRED_SOURCE_SCOPES of GlueVisualJobRun, matching the registry.",
+      "reason": "Registers and pins both new model contracts, exact source scopes and negative controls without changing prior obligations.",
       "models": []
     },
     {
-      "path": "test/e2e/glue_teams.py",
-      "sha256": "ee600c5a1da97b47a7c1e404eede39f5c2dae7f3e558d642f1f4cafd1c342dbe",
+      "path": "tools/aws-emulator-provider/Cargo.toml",
+      "sha256": "0c494a43cf6d6e8beeb23c0b0cb5e77fd3fd44f92c4f6d2ce80ff161d43598f9",
       "disposition": "modeled",
-      "reason": "#70: Runs the visual Glue job for two teams with a participant denial, a dropped StartJobRun, a restart, the console and a Scalar Send readback against the built binary; the model abstracts the denied, refused, failed and successful start frames this run exercises.",
+      "reason": "Part of the separate provider build or its stack verification. The model bounds the layer, execution and callback contract of that build. This file’s individual build and resource semantics require concrete checks.",
       "models": [
         {
-          "id": "GlueVisualJobRun",
+          "id": "DelegatedProviderLifecycle",
           "properties": [
-            "TypeOK",
-            "DeniedStartFrame",
-            "DeniedNoLookup",
-            "RefusedStartFrame",
-            "SuccessWritesOneObject",
-            "FailedRunWritesNothing",
-            "RunsFollowJob",
-            "HistoryCap",
-            "CreateNeedsPassRole"
+            "ExactLayer",
+            "VerifiedReply",
+            "SingleDelivery",
+            "FunctionDeadline"
           ],
-          "limits": "The finite model checks that a denied StartJobRun looks nothing up, reads nothing and writes nothing, that a refused start changes nothing, that a run which fails writes no output and one that succeeds writes exactly one, that runs follow their job incarnation, that the per-job run cap holds, and that a CreateJob refused for iam:PassRole stores no job. It does not check Region scoping or the 365-day retention, which only the Go tests cover, and it abstracts CSV parsing, the mapping, IAM policy evaluation, S3 and SQLite; bounded model checking is not a proof of the implementation."
+          "limits": "Abstracts the optional provider build as a pinned layer invocation with a pending response. Excludes dependency resolution, guest execution, clocks, transport, IAM catalog contents, MFA and other CloudFormation property conversions, and Rust refinement."
+        }
+      ]
+    },
+    {
+      "path": "tools/aws-emulator-provider/Dockerfile",
+      "sha256": "2f283ddc1d546f3a9a0649303c4e075ffd9124eaa0b2144347144bdcb0043c87",
+      "disposition": "modeled",
+      "reason": "Part of the separate provider build or its stack verification. The model bounds the layer, execution and callback contract of that build. This file’s individual build and resource semantics require concrete checks.",
+      "models": [
+        {
+          "id": "DelegatedProviderLifecycle",
+          "properties": [
+            "ExactLayer",
+            "VerifiedReply",
+            "SingleDelivery",
+            "FunctionDeadline"
+          ],
+          "limits": "Abstracts the optional provider build as a pinned layer invocation with a pending response. Excludes dependency resolution, guest execution, clocks, transport, IAM catalog contents, MFA and other CloudFormation property conversions, and Rust refinement."
+        }
+      ]
+    },
+    {
+      "path": "tools/aws-emulator-provider/README.md",
+      "sha256": "1912bb9c6cc965833f11392a5f3c5d737df990e85d1d6f86e39122a84c412324",
+      "disposition": "modeled",
+      "reason": "Part of the separate provider build or its stack verification. The model bounds the layer, execution and callback contract of that build. This file’s individual build and resource semantics require concrete checks.",
+      "models": [
+        {
+          "id": "DelegatedProviderLifecycle",
+          "properties": [
+            "ExactLayer",
+            "VerifiedReply",
+            "SingleDelivery",
+            "FunctionDeadline"
+          ],
+          "limits": "Abstracts the optional provider build as a pinned layer invocation with a pending response. Excludes dependency resolution, guest execution, clocks, transport, IAM catalog contents, MFA and other CloudFormation property conversions, and Rust refinement."
+        }
+      ]
+    },
+    {
+      "path": "tools/aws-emulator-provider/check-stack.sh",
+      "sha256": "b089de9601b980176f42e0b1da693d731b09fded9a30e6dc54e6a7779a0d7a8c",
+      "disposition": "modeled",
+      "reason": "Part of the separate provider build or its stack verification. The model bounds the layer, execution and callback contract of that build. This file’s individual build and resource semantics require concrete checks.",
+      "models": [
+        {
+          "id": "DelegatedProviderLifecycle",
+          "properties": [
+            "ExactLayer",
+            "VerifiedReply",
+            "SingleDelivery",
+            "FunctionDeadline"
+          ],
+          "limits": "Abstracts the optional provider build as a pinned layer invocation with a pending response. Excludes dependency resolution, guest execution, clocks, transport, IAM catalog contents, MFA and other CloudFormation property conversions, and Rust refinement."
+        }
+      ]
+    },
+    {
+      "path": "tools/aws-emulator-provider/dependencies.txt",
+      "sha256": "3b90978b52960cfca211a510faa41eed01621bf718d380a97e832ff40647f5bd",
+      "disposition": "modeled",
+      "reason": "Part of the separate provider build or its stack verification. The model bounds the layer, execution and callback contract of that build. This file’s individual build and resource semantics require concrete checks.",
+      "models": [
+        {
+          "id": "DelegatedProviderLifecycle",
+          "properties": [
+            "ExactLayer",
+            "VerifiedReply",
+            "SingleDelivery",
+            "FunctionDeadline"
+          ],
+          "limits": "Abstracts the optional provider build as a pinned layer invocation with a pending response. Excludes dependency resolution, guest execution, clocks, transport, IAM catalog contents, MFA and other CloudFormation property conversions, and Rust refinement."
+        }
+      ]
+    },
+    {
+      "path": "tools/aws-emulator-provider/guest/compiler.patch",
+      "sha256": "01d5dde9d397c2a7a74c38fc093e2aee4445cb2d4b1e1f4f20fa694a3d7b98ff",
+      "disposition": "modeled",
+      "reason": "Interpreted invocation support executes within the declared function deadline even when the host budget differs. Scheduling and compiler behavior remain outside the clock abstraction.",
+      "models": [
+        {
+          "id": "DelegatedProviderLifecycle",
+          "properties": [
+            "FunctionDeadline"
+          ],
+          "limits": "Abstracts the optional provider build as a pinned layer invocation with a pending response. Excludes dependency resolution, guest execution, clocks, transport, IAM catalog contents, MFA and other CloudFormation property conversions, and Rust refinement."
+        }
+      ]
+    },
+    {
+      "path": "tools/aws-emulator-provider/guest/guest-waiters.patch",
+      "sha256": "2b12d576867936c3c39a3c1253136043904c2f65a8d439b33ca2df664ea5a850",
+      "disposition": "modeled",
+      "reason": "Interpreted invocation support executes within the declared function deadline even when the host budget differs. Scheduling and compiler behavior remain outside the clock abstraction.",
+      "models": [
+        {
+          "id": "DelegatedProviderLifecycle",
+          "properties": [
+            "FunctionDeadline"
+          ],
+          "limits": "Abstracts the optional provider build as a pinned layer invocation with a pending response. Excludes dependency resolution, guest execution, clocks, transport, IAM catalog contents, MFA and other CloudFormation property conversions, and Rust refinement."
+        }
+      ]
+    },
+    {
+      "path": "tools/aws-emulator-provider/guest/host-budget.patch",
+      "sha256": "2404d3fbeda4ef504acae7db896433af550cfc24ad906f222c649fe7a2f9d0f9",
+      "disposition": "modeled",
+      "reason": "Interpreted invocation support executes within the declared function deadline even when the host budget differs. Scheduling and compiler behavior remain outside the clock abstraction.",
+      "models": [
+        {
+          "id": "DelegatedProviderLifecycle",
+          "properties": [
+            "FunctionDeadline"
+          ],
+          "limits": "Abstracts the optional provider build as a pinned layer invocation with a pending response. Excludes dependency resolution, guest execution, clocks, transport, IAM catalog contents, MFA and other CloudFormation property conversions, and Rust refinement."
+        }
+      ]
+    },
+    {
+      "path": "tools/aws-emulator-provider/guest/origin-transport.patch",
+      "sha256": "95c867965f77927aad390d4f066374f15627e88b11b6bdbd806a284596594599",
+      "disposition": "modeled",
+      "reason": "Interpreted invocation support executes within the declared function deadline even when the host budget differs. Scheduling and compiler behavior remain outside the clock abstraction.",
+      "models": [
+        {
+          "id": "DelegatedProviderLifecycle",
+          "properties": [
+            "FunctionDeadline"
+          ],
+          "limits": "Abstracts the optional provider build as a pinned layer invocation with a pending response. Excludes dependency resolution, guest execution, clocks, transport, IAM catalog contents, MFA and other CloudFormation property conversions, and Rust refinement."
+        }
+      ]
+    },
+    {
+      "path": "tools/aws-emulator-provider/guest/python-guest.patch",
+      "sha256": "1add5b525e80ac69bab6ceb6553077d9d6ffcc65243a477391b2ed3a61a85c72",
+      "disposition": "modeled",
+      "reason": "Interpreted invocation support executes within the declared function deadline even when the host budget differs. Scheduling and compiler behavior remain outside the clock abstraction.",
+      "models": [
+        {
+          "id": "DelegatedProviderLifecycle",
+          "properties": [
+            "FunctionDeadline"
+          ],
+          "limits": "Abstracts the optional provider build as a pinned layer invocation with a pending response. Excludes dependency resolution, guest execution, clocks, transport, IAM catalog contents, MFA and other CloudFormation property conversions, and Rust refinement."
+        }
+      ]
+    },
+    {
+      "path": "tools/aws-emulator-provider/guest/worker-limits.patch",
+      "sha256": "4b05a108f729c42067d72c841cea571a0b039a8661a79ef96584077c912c0cca",
+      "disposition": "modeled",
+      "reason": "Interpreted invocation support executes within the declared function deadline even when the host budget differs. Scheduling and compiler behavior remain outside the clock abstraction.",
+      "models": [
+        {
+          "id": "DelegatedProviderLifecycle",
+          "properties": [
+            "FunctionDeadline"
+          ],
+          "limits": "Abstracts the optional provider build as a pinned layer invocation with a pending response. Excludes dependency resolution, guest execution, clocks, transport, IAM catalog contents, MFA and other CloudFormation property conversions, and Rust refinement."
+        }
+      ]
+    },
+    {
+      "path": "tools/aws-emulator-provider/insights-policy.patch",
+      "sha256": "3fd79936d91c8f1794150b3b6c79e771bec8a7401d9bb7cb01eb050f310c27c9",
+      "disposition": "modeled",
+      "reason": "Part of the separate provider build or its stack verification. The model bounds the layer, execution and callback contract of that build. This file’s individual build and resource semantics require concrete checks.",
+      "models": [
+        {
+          "id": "DelegatedProviderLifecycle",
+          "properties": [
+            "ExactLayer",
+            "VerifiedReply",
+            "SingleDelivery",
+            "FunctionDeadline"
+          ],
+          "limits": "Abstracts the optional provider build as a pinned layer invocation with a pending response. Excludes dependency resolution, guest execution, clocks, transport, IAM catalog contents, MFA and other CloudFormation property conversions, and Rust refinement."
+        }
+      ]
+    },
+    {
+      "path": "tools/aws-emulator-provider/layers.patch",
+      "sha256": "51d8ddb0c4065e302116947758b37f8dbb915f7f61607f8b2a346546ab9d2dc6",
+      "disposition": "modeled",
+      "reason": "A configured external layer must match the exact operator-selected version.",
+      "models": [
+        {
+          "id": "DelegatedProviderLifecycle",
+          "properties": [
+            "ExactLayer"
+          ],
+          "limits": "Abstracts the optional provider build as a pinned layer invocation with a pending response. Excludes dependency resolution, guest execution, clocks, transport, IAM catalog contents, MFA and other CloudFormation property conversions, and Rust refinement."
+        }
+      ]
+    },
+    {
+      "path": "tools/aws-emulator-provider/node-invocation.patch",
+      "sha256": "8e05f1066b107fed01b52dc55e586f02aa3b41ceab0c39749d00802f9758576d",
+      "disposition": "modeled",
+      "reason": "Interpreted invocation support executes within the declared function deadline even when the host budget differs. Scheduling and compiler behavior remain outside the clock abstraction.",
+      "models": [
+        {
+          "id": "DelegatedProviderLifecycle",
+          "properties": [
+            "FunctionDeadline"
+          ],
+          "limits": "Abstracts the optional provider build as a pinned layer invocation with a pending response. Excludes dependency resolution, guest execution, clocks, transport, IAM catalog contents, MFA and other CloudFormation property conversions, and Rust refinement."
+        }
+      ]
+    },
+    {
+      "path": "tools/aws-emulator-provider/prepare.py",
+      "sha256": "019deb6e8d991f18ceb6672b8a159ba9049a66e4d3096ee9d80db26468df6e31",
+      "disposition": "modeled",
+      "reason": "Part of the separate provider build or its stack verification. The model bounds the layer, execution and callback contract of that build. This file’s individual build and resource semantics require concrete checks.",
+      "models": [
+        {
+          "id": "DelegatedProviderLifecycle",
+          "properties": [
+            "ExactLayer",
+            "VerifiedReply",
+            "SingleDelivery",
+            "FunctionDeadline"
+          ],
+          "limits": "Abstracts the optional provider build as a pinned layer invocation with a pending response. Excludes dependency resolution, guest execution, clocks, transport, IAM catalog contents, MFA and other CloudFormation property conversions, and Rust refinement."
+        }
+      ]
+    },
+    {
+      "path": "tools/aws-emulator-provider/provider-details.patch",
+      "sha256": "8b8dc1c7a4ca67c342b26d782c440822803c811708bcc26fe7a59ba9323725fa",
+      "disposition": "modeled",
+      "reason": "Part of the separate provider build or its stack verification. The model bounds the layer, execution and callback contract of that build. This file’s individual build and resource semantics require concrete checks.",
+      "models": [
+        {
+          "id": "DelegatedProviderLifecycle",
+          "properties": [
+            "ExactLayer",
+            "VerifiedReply",
+            "SingleDelivery",
+            "FunctionDeadline"
+          ],
+          "limits": "Abstracts the optional provider build as a pinned layer invocation with a pending response. Excludes dependency resolution, guest execution, clocks, transport, IAM catalog contents, MFA and other CloudFormation property conversions, and Rust refinement."
+        }
+      ]
+    },
+    {
+      "path": "tools/aws-emulator-provider/provider-responses.patch",
+      "sha256": "adf1f82230e84ee3b98f97255887cab436eda762096c8b96a1b09b8fa1f17ba0",
+      "disposition": "modeled",
+      "reason": "A dispatched request can retain a verified early response until the pending barrier consumes it once.",
+      "models": [
+        {
+          "id": "DelegatedProviderLifecycle",
+          "properties": [
+            "VerifiedReply",
+            "SingleDelivery"
+          ],
+          "limits": "Abstracts the optional provider build as a pinned layer invocation with a pending response. Excludes dependency resolution, guest execution, clocks, transport, IAM catalog contents, MFA and other CloudFormation property conversions, and Rust refinement."
+        }
+      ]
+    },
+    {
+      "path": "tools/aws-emulator-provider/python-timers.patch",
+      "sha256": "7f0a8c33ad654824ecf6e407ee74b54af8d3d3678a3f378586110f341508ede0",
+      "disposition": "modeled",
+      "reason": "Interpreted invocation support executes within the declared function deadline even when the host budget differs. Scheduling and compiler behavior remain outside the clock abstraction.",
+      "models": [
+        {
+          "id": "DelegatedProviderLifecycle",
+          "properties": [
+            "FunctionDeadline"
+          ],
+          "limits": "Abstracts the optional provider build as a pinned layer invocation with a pending response. Excludes dependency resolution, guest execution, clocks, transport, IAM catalog contents, MFA and other CloudFormation property conversions, and Rust refinement."
+        }
+      ]
+    },
+    {
+      "path": "tools/aws-emulator-provider/scalable-target-tags.patch",
+      "sha256": "308b089ec70eeee742049a111ab6fe277c249f59f13ac75678aaf21611f2660b",
+      "disposition": "modeled",
+      "reason": "Part of the separate provider build or its stack verification. The model bounds the layer, execution and callback contract of that build. This file’s individual build and resource semantics require concrete checks.",
+      "models": [
+        {
+          "id": "DelegatedProviderLifecycle",
+          "properties": [
+            "ExactLayer",
+            "VerifiedReply",
+            "SingleDelivery",
+            "FunctionDeadline"
+          ],
+          "limits": "Abstracts the optional provider build as a pinned layer invocation with a pending response. Excludes dependency resolution, guest execution, clocks, transport, IAM catalog contents, MFA and other CloudFormation property conversions, and Rust refinement."
+        }
+      ]
+    },
+    {
+      "path": "tools/aws-emulator-provider/software-mfa.patch",
+      "sha256": "fd549cf523c8336a205b4bb66790e7a2119605217d70370affbde8a103d608b3",
+      "disposition": "modeled",
+      "reason": "Part of the separate provider build or its stack verification. The model bounds the layer, execution and callback contract of that build. This file’s individual build and resource semantics require concrete checks.",
+      "models": [
+        {
+          "id": "DelegatedProviderLifecycle",
+          "properties": [
+            "ExactLayer",
+            "VerifiedReply",
+            "SingleDelivery",
+            "FunctionDeadline"
+          ],
+          "limits": "Abstracts the optional provider build as a pinned layer invocation with a pending response. Excludes dependency resolution, guest execution, clocks, transport, IAM catalog contents, MFA and other CloudFormation property conversions, and Rust refinement."
+        }
+      ]
+    },
+    {
+      "path": "tools/aws-emulator-provider/test_prepare.py",
+      "sha256": "0c20fceaa5b599dd76fab9470722c53519584ac484c9c63d9d850062c1c80eb2",
+      "disposition": "modeled",
+      "reason": "Part of the separate provider build or its stack verification. The model bounds the layer, execution and callback contract of that build. This file’s individual build and resource semantics require concrete checks.",
+      "models": [
+        {
+          "id": "DelegatedProviderLifecycle",
+          "properties": [
+            "ExactLayer",
+            "VerifiedReply",
+            "SingleDelivery",
+            "FunctionDeadline"
+          ],
+          "limits": "Abstracts the optional provider build as a pinned layer invocation with a pending response. Excludes dependency resolution, guest execution, clocks, transport, IAM catalog contents, MFA and other CloudFormation property conversions, and Rust refinement."
+        }
+      ]
+    },
+    {
+      "path": "tools/aws-emulator-provider/verify-lock.py",
+      "sha256": "f291e7845917428f1539bf78de46dd644e0986c8a8cfccdd5f7fa1c123f6f29c",
+      "disposition": "modeled",
+      "reason": "Part of the separate provider build or its stack verification. The model bounds the layer, execution and callback contract of that build. This file’s individual build and resource semantics require concrete checks.",
+      "models": [
+        {
+          "id": "DelegatedProviderLifecycle",
+          "properties": [
+            "ExactLayer",
+            "VerifiedReply",
+            "SingleDelivery",
+            "FunctionDeadline"
+          ],
+          "limits": "Abstracts the optional provider build as a pinned layer invocation with a pending response. Excludes dependency resolution, guest execution, clocks, transport, IAM catalog contents, MFA and other CloudFormation property conversions, and Rust refinement."
         }
       ]
     }

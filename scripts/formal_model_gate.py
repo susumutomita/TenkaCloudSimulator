@@ -11360,3 +11360,72 @@ REQUIRED_SOURCE_SCOPES['RoutedPoolMFA'] = {
     'internal/aws/routed_stack_resources.go',
     'internal/aws/service_routes.go',
 }
+
+BASE_MODELS.add('LocalBrowserAdmission')
+BASE_INVARIANTS['LocalBrowserAdmission'] = {
+    'TypeOK',
+    'OneBinding',
+    'ScopedNavigation',
+    'EnrolledSigner',
+}
+REQUIRED_MUTANTS['LocalBrowserAdmission'] = {
+    'ReplaceBinding',
+    'IgnoreOptIn',
+    'AcceptOffsiteReturn',
+    'AllowUnbound',
+    'IgnoreSigner',
+}
+REQUIRED_SOURCE_SCOPES['LocalBrowserAdmission'] = {
+    'cmd/simulator/entra_saml.go',
+    'cmd/simulator/entra_saml_test.go',
+    'cmd/simulator/local_browser.go',
+    'cmd/simulator/local_browser_test.go',
+    'cmd/simulator/local_sdk.go',
+    'internal/aws/browser_endpoints.go',
+    'internal/aws/browser_endpoints_test.go',
+    'internal/aws/service_routes.go',
+    'internal/azure/entraidp/fixture.go',
+    'internal/azure/entraidp/interactive.go',
+    'internal/azure/entraidp/interactive_test.go',
+    'internal/azure/entraidp/saml.go',
+}
+
+BASE_MODELS.add('DelegatedProviderLifecycle')
+BASE_INVARIANTS['DelegatedProviderLifecycle'] = {
+    'TypeOK',
+    'ExactLayer',
+    'VerifiedReply',
+    'SingleDelivery',
+    'FunctionDeadline',
+}
+REQUIRED_MUTANTS['DelegatedProviderLifecycle'] = {
+    'SubstituteLayer',
+    'AcceptUnverified',
+    'SkipBarrier',
+    'Redeliver',
+    'IgnoreTimeout',
+}
+REQUIRED_SOURCE_SCOPES['DelegatedProviderLifecycle'] = {
+    'tools/aws-emulator-provider/Cargo.toml',
+    'tools/aws-emulator-provider/Dockerfile',
+    'tools/aws-emulator-provider/README.md',
+    'tools/aws-emulator-provider/check-stack.sh',
+    'tools/aws-emulator-provider/dependencies.txt',
+    'tools/aws-emulator-provider/guest/compiler.patch',
+    'tools/aws-emulator-provider/guest/guest-waiters.patch',
+    'tools/aws-emulator-provider/guest/host-budget.patch',
+    'tools/aws-emulator-provider/guest/origin-transport.patch',
+    'tools/aws-emulator-provider/guest/python-guest.patch',
+    'tools/aws-emulator-provider/guest/worker-limits.patch',
+    'tools/aws-emulator-provider/insights-policy.patch',
+    'tools/aws-emulator-provider/layers.patch',
+    'tools/aws-emulator-provider/node-invocation.patch',
+    'tools/aws-emulator-provider/prepare.py',
+    'tools/aws-emulator-provider/provider-details.patch',
+    'tools/aws-emulator-provider/provider-responses.patch',
+    'tools/aws-emulator-provider/python-timers.patch',
+    'tools/aws-emulator-provider/scalable-target-tags.patch',
+    'tools/aws-emulator-provider/software-mfa.patch',
+    'tools/aws-emulator-provider/test_prepare.py',
+    'tools/aws-emulator-provider/verify-lock.py',
+}
