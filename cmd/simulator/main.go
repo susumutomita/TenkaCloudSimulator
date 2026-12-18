@@ -42,6 +42,9 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	if len(args) != 0 && args[0] == localSAMLSetupCommand {
 		return runLocalSAMLSetup(ctx, args[1:], output)
 	}
+	if len(args) != 0 && args[0] == "entra-graph" {
+		return runEntraGraph(ctx, args[1:], output)
+	}
 	if len(args) != 0 && args[0] == entraFixtureCommand {
 		return runEntraVerificationFixture(ctx, args[1:], output)
 	}
@@ -151,6 +154,11 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	}
 	if (len(routeFlags) > 0 || *emulatorDir != "") && (*unsafe || *remote || *battleRuntime != "") {
 		return fmt.Errorf("AWS service routing requires authenticated standalone loopback")
+	}
+	for _, route := range routeFlags {
+		if route == "cloudformation.resources=tenka" && *statePath != ":memory:" {
+			return fmt.Errorf("delegated CloudFormation extensions require an ephemeral simulator")
+		}
 	}
 	routes, err := aws.NewServiceRoutes(routeFlags, *emulatorDir)
 	if err != nil {

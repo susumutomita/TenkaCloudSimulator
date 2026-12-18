@@ -11165,3 +11165,157 @@ REQUIRED_SOURCE_SCOPES['AWSServiceRouting'] = {
     'internal/aws/worker_ssm.go',
     'tools/codebuild-node/read.cjs',
 }
+
+BASE_MODELS.add('RoutedStackOwnership')
+BASE_INVARIANTS['RoutedStackOwnership'] = {
+    'TypeOK',
+    'BoundChangeIdentity',
+    'ReadyPhysicalBindings',
+    'PrevalidatedPolicy',
+    'NoCrossAdoption',
+    'VerifiedLoggingOwner',
+    'AtomicPublication',
+    'OwnLogRemoval',
+    'FencedStackDeletion',
+}
+REQUIRED_MUTANTS['RoutedStackOwnership'] = {
+    'AcceptForeignChangeSet',
+    'ExecuteForeignStack',
+    'SkipPhysicalBinding',
+    'CommitBeforeReady',
+    'AcceptInvalidPolicy',
+    'OverwriteExistingMatch',
+    'TrustConflictingRead',
+    'PublishBeforeVerification',
+    'RemoveReplacedLog',
+    'DeleteForeignStack',
+    'DeleteWithLiveReceipt',
+}
+REQUIRED_SOURCE_SCOPES['RoutedStackOwnership'] = {
+    'internal/aws/routed_stack_plan.go',
+    'internal/aws/routed_stacks.go',
+    'internal/aws/routed_stack_resources.go',
+    'internal/aws/routed_edge.go',
+    'internal/aws/routed_edge_plan.go',
+    'internal/aws/routed_waf_logging.go',
+    'internal/aws/edge_waf_policy.go',
+}
+
+
+BASE_MODELS.add('EntraApplicationGrant')
+BASE_INVARIANTS['EntraApplicationGrant'] = {
+    'TypeOK',
+    'LocalDirectoryOnly',
+    'OperatorOnlyChanges',
+    'BoundReaderGrant',
+    'GrantBeforeToken',
+    'ClientCredentialsRequired',
+    'RemovalRevokes',
+    'ReadAuthority',
+    'ExactReadback',
+    'VerifiedBeforeOutput',
+}
+REQUIRED_MUTANTS['EntraApplicationGrant'] = {
+    'AdmitOtherListener',
+    'ApplicationMayManage',
+    'GrantWithoutPrincipal',
+    'AcceptUnboundRole',
+    'SkipRoleGrant',
+    'SkipPassword',
+    'AcceptMismatchedClient',
+    'RetainRemovedToken',
+    'RevokePeerTokens',
+    'AcceptExpiredBearer',
+    'AllowOtherObject',
+    'SkipRecordMatch',
+    'SkipVerification',
+    'IgnorePrivateOutput',
+}
+REQUIRED_SOURCE_SCOPES['EntraApplicationGrant'] = {
+    'internal/azure/entragraph/directory.go',
+    'internal/azure/entragraph/graph.go',
+    'cmd/simulator/main.go',
+    'cmd/simulator/entra_graph.go',
+    'cmd/simulator/entra_graph_register.go',
+}
+
+
+BASE_MODELS.add('DelegatedRoleRouting')
+BASE_INVARIANTS['DelegatedRoleRouting'] = {
+    'TypeOK',
+    'ExplicitIssuer',
+    'OnlyIssuedGrants',
+    'ExactLiveGrant',
+    'LocalSignedRequest',
+    'ServiceBoundary',
+    'NoBrowserControls',
+    'OriginalIdentity',
+    'PinnedDestination',
+    'NoNativePrincipal',
+    'NoFallback',
+    'IssuerDecides',
+}
+REQUIRED_MUTANTS['DelegatedRoleRouting'] = {
+    'EnableByWildcard',
+    'SeparateIAMOwner',
+    'RememberForeignGrant',
+    'UnissuedRole',
+    'WrongSession',
+    'RetainExpired',
+    'IgnoreLocalTLS',
+    'UnsignedBinding',
+    'AllowNativeService',
+    'IgnoreServiceMismatch',
+    'AllowReservedExtension',
+    'AdmitBrowserControls',
+    'ResignAsOperator',
+    'SwitchSignedService',
+    'ChangeTLSPeer',
+    'PromoteRole',
+    'FallbackOnRefusal',
+    'VerifyInRouter',
+    'TrustBadSignature',
+    'OverrideIAMDenial',
+    'AcceptUntrustedTLS',
+}
+REQUIRED_SOURCE_SCOPES['DelegatedRoleRouting'] = {
+    'internal/aws/routed_role.go',
+    'internal/aws/service_routes.go',
+    'internal/aws/sts_signature.go',
+    'internal/server/access_sdk.go',
+}
+
+
+BASE_MODELS.add('RoutedPoolMFA')
+BASE_INVARIANTS['RoutedPoolMFA'] = {
+    'TypeOK',
+    'ExplicitCreate',
+    'NewPoolOnly',
+    'EmptyInventory',
+    'AcknowledgedWrite',
+    'ExactReadback',
+    'RollbackFence',
+}
+REQUIRED_MUTANTS['RoutedPoolMFA'] = {
+    'AllowIndirectCreate',
+    'AdoptExistingPool',
+    'AcceptForeignStack',
+    'IgnorePhysicalID',
+    'CrossRegion',
+    'PermitAppClient',
+    'IgnoreNextPage',
+    'TrustDeniedWrite',
+    'PublishOnWrite',
+    'IgnoreReturnedMode',
+    'AcceptDisabledSoftware',
+    'AcceptExtraFactor',
+    'DeleteAnotherStack',
+    'ForgetFailedCleanup',
+}
+REQUIRED_SOURCE_SCOPES['RoutedPoolMFA'] = {
+    'internal/aws/routed_pool_mfa.go',
+    'internal/aws/routed_role.go',
+    'internal/aws/routed_stacks.go',
+    'internal/aws/routed_stack_resources.go',
+    'internal/aws/service_routes.go',
+}
