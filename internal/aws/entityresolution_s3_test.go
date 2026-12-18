@@ -79,6 +79,12 @@ func TestLocalEntityResolutionObjectUsesTheWorkflowRole(t *testing.T) {
 	if out, err := call(list); err != nil || !slices.Equal(out.Keys, []string{"in/a.csv"}) {
 		t.Fatalf("exact location %v %v", out.Keys, err)
 	}
+	if _, err := s3.Put("versions-test", "in/a.csv/", "text/csv", nil, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := call(list); !refused(err) {
+		t.Fatalf("same-named empty folder: %v", err)
+	}
 	list.Key = "in"
 	list.Max = 1
 	if out, err := call(list); err != nil || len(out.Keys) != 2 {

@@ -67,8 +67,8 @@ func LocalEntityResolutionObject(ctx context.Context, tx *sql.Tx, req catalog.En
 		// One key more than Max shows the caller that the prefix holds too many.
 		prefix := req.ListPrefix()
 		rows, err := tx.QueryContext(ctx, `SELECT key FROM objects
- WHERE bucket=? AND (key=? OR substr(key,1,length(?))=?)
- AND substr(key,-1) <> '/' ORDER BY key LIMIT ?`, req.Bucket, req.Key, prefix, prefix, req.Max+1)
+			WHERE bucket=? AND (key=? OR substr(key,1,length(?))=?)
+			AND substr(key,-1) <> '/' ORDER BY key LIMIT ?`, req.Bucket, req.Key, prefix, prefix, req.Max+1)
 		if err != nil {
 			return none, err
 		}
@@ -81,7 +81,22 @@ func LocalEntityResolutionObject(ctx context.Context, tx *sql.Tx, req catalog.En
 			}
 			out.Keys = append(out.Keys, key)
 		}
-		return out, rows.Err()
+		if err := rows.Err(); err != nil {
+			return none, err
+		}
+		// Markers do not count against the CSV limit, but even an empty folder
+		// makes a same-named file ambiguous.
+		if len(out.Keys) == 1 && out.Keys[0] == req.Key {
+			var folder bool
+			if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM objects
+    WHERE bucket=? AND substr(key,1,length(?))=?)`, req.Bucket, prefix, prefix).Scan(&folder); err != nil {
+				return none, err
+			}
+			if folder {
+				return deny("The input location identifies both an object and a folder. Add a trailing slash to select the folder.")
+			}
+		}
+		return out, nil
 	}
 	resource := "arn:aws:s3:::" + req.Bucket + "/" + req.Key
 	if req.Write {

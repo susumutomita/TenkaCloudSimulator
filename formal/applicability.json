@@ -2308,7 +2308,7 @@
     },
     {
       "path": "internal/aws/entityresolution_s3.go",
-      "sha256": "590244422b53ad2f7f3f07c020dbbac7ea0e7eff911c85f5e080a63825004a30",
+      "sha256": "b5dbc3e53a7cb2fe708d635162500b5134c9af09eb4291ed4ce488a38265fe42",
       "disposition": "modeled",
       "reason": "Entity Resolution (#69): the workflow role's local S3 access for matching jobs (list, read, write), checked against the role's trust and identity policy.",
       "models": [
@@ -2332,7 +2332,7 @@
     },
     {
       "path": "internal/aws/entityresolution_s3_test.go",
-      "sha256": "1c6f9abf10468d9d7bb9e25e4783326693d2245732d2e2a2bbb5e78fcefa1461",
+      "sha256": "6a2e927eaa2538dc22c763234c74022130333d8a7ea00faa566d15d1bf204a37",
       "disposition": "modeled",
       "reason": "Entity Resolution (#69): role, trust, policy, bucket Region, listing, size and write refusals of the job's S3 access.",
       "models": [
