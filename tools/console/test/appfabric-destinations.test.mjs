@@ -198,3 +198,40 @@ test('the ingestion list of the catalog takes the bundle as its parent and offer
   assert.equal(ui.nodes().filter(n=>n.type==='form-field'&&n.props.label==='App bundle').length,1);
   assert.deepEqual(ui.table().props.items,[{arn}]);
 });
+
+test('a slower answer for an earlier app bundle does not replace the destinations of the bundle chosen after it',async()=>{
+  const {readFileSync} = await import('node:fs');
+  const descriptor=JSON.parse(readFileSync(new URL('../tests/fixtures/catalog-descriptors.json',import.meta.url),'utf8')).services.find(s=>s.model==='appfabric');
+  const base='arn:aws:appfabric:us-east-1:000000000000:appbundle/';
+  const b1=base+bundle, b2=base+'55555555-5555-4555-8555-555555555555';
+  const i1=b1+'/ingestion/'+id, i2=b2+'/ingestion/66666666-6666-4666-8666-666666666666';
+  const owned={[b1]:[i1],[b2]:[i2]};
+  const destinations={[i1]:[i1+'/ingestiondestination/33333333-3333-4333-8333-333333333333'],[i2]:[i2+'/ingestiondestination/44444444-4444-4444-8444-444444444444']};
+  // The first destination list of the first bundle's ingestion answers only when released.
+  let release, slow=true;
+  const held=new Promise(resolve=>{release=resolve});
+  const request=async(path,options)=>{
+    if(path==='/descriptors')return {ok:true,json:async()=>({services:[descriptor]})};
+    const segments=path.split('?')[0].split('/').slice(1).map(decodeURIComponent);
+    const json=value=>({ok:true,status:200,text:async()=>JSON.stringify(value)});
+    const [root,bundleArn,ingestions,ingestion,list,destination]=segments;
+    if(root==='appbundles'&&segments.length===1)return json({appBundleSummaryList:[{arn:b1},{arn:b2}]});
+    if(root==='appbundles'&&ingestions==='ingestions'&&segments.length===3&&owned[bundleArn])return json({ingestions:owned[bundleArn].map(arn=>({arn}))});
+    if(root==='appbundles'&&list==='ingestiondestinations'&&!destination&&options.method==='GET'&&owned[bundleArn]?.includes(ingestion)){
+      const answer=json({ingestionDestinations:destinations[ingestion].map(arn=>({arn}))});
+      if(ingestion===i1&&slow){slow=false;await held}
+      return answer;
+    }
+    throw Error('Request failed for '+options.method+' '+path);
+  };
+  const ui=await mountCatalog(request);
+  await ui.tab('ingestionDestination');
+  assert.equal(ui.select('App bundle').props.selectedOption.value,b1);
+  await ui.choose('App bundle',b2);
+  assert.deepEqual(ui.table().props.items,[{arn:destinations[i2][0]}]);
+  release();await ui.settle();
+  assert.equal(ui.select('App bundle').props.selectedOption.value,b2);
+  assert.equal(ui.select('Ingestion').props.selectedOption.value,i2);
+  assert.deepEqual(ui.table().props.items,[{arn:destinations[i2][0]}]);
+  assert.equal(ui.nodes().some(n=>n.type==='alert'),false);
+});

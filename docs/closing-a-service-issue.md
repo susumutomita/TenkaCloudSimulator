@@ -85,7 +85,7 @@ $PY -B test/e2e/<service>_*.py
 - Test harness: `newHarness(t, <service>)` gives `h.db`, `h.now` (settable clock), `h.policy.deny["<prefix>:<Operation>"]`, `h.policy.calls`. `newHarness(t)` without a service binds all services.
 - Storage faults: `sweepFaultsMode(t, mode, setup)` in `sqlfault_test.go` reruns the operation on a fresh database once per driver operation, failing a different one each time. `faultAtomic` requires every table unchanged after a failed run, `faultRecover` requires a fault-free retry to succeed, `faultReported` only requires the error to surface. The callback must return an error for a failed request.
 - Damaged rows: `inject(t, h.db, "<SQL>")`, then assert HTTP 500 and that the row is left as it was.
-- Hosted CI requires 90% line coverage of the whole module (`scripts/check-coverage.py`). Remove a branch no request can reach instead of testing it for the number.
+- A full hosted run (release tag or manual run) requires 90% line coverage of the whole module (`scripts/check-coverage.py`). The quick run of a pull request runs no Go test and measures no coverage (see [CI](ci.md)). `make before-commit` on the exact head runs the race tests and checks the 90% statement floor; the line floor is checked only by a full run, so measure the lines of the files you add. Remove a branch no request can reach instead of testing it for the number.
 - Console unit tests are listed one by one in `.github/workflows/ci.yml`; a new test file runs in CI only after it is added there.
 - A standalone `test/e2e/<service>_*.py` is not run by `test/e2e/check.py` or CI unless wired in. `aws_catalog_fixtures.py` runs every fixture under `test/e2e/catalog_fixtures/`.
 - A fixture that needs run-time values (current trace IDs, time windows) gets them through a hook in `test/e2e/aws_catalog_fixtures.py` keyed on the model name.
@@ -108,3 +108,50 @@ $PY -B test/e2e/<service>_*.py
 - `pip download` writes into the current directory. The shell's working directory is reset between calls and can be another worktree; pass absolute paths and `-d <scratch>`.
 - The pinned virtualenv has no Python Playwright. Browser checks can use Node Playwright with a Chromium binary. Log in with `POST /_simulator/login` (form field `token`, answer 303), then open `/_simulator/console/#/catalog`.
 - `make before-commit`, `make e2e`, `make formal` and `go test ./...` take all four cores for a long time; run them only when the machine is free.
+
+## 7. Review findings that blocked a merge
+
+- State machines, transition tables, enums and limits come from the pinned botocore model's documentation strings or an official page you read; never widen or guess them. A transition table that allowed two transitions the reference does not list, while its docs called them documented, was rejected. Version upgrades and downgrades follow the documented upgrade paths, not only the list of valid values.
+- After any change to a service's Bounds, run the regeneration in section 3, then the whole catalog package (`go test -count=1 ./internal/aws/catalog/`, about 3 minutes) before every push.
+- `make before-commit`: put the Go toolchain of `go.mod` first on `PATH` as well as passing `GO=`; `scripts/factory_acceptance.py` calls plain `go` and fails on an older one.
+- Run `gofmt -l` on changed Go files before committing. Remove `__pycache__` directories under `scripts/` and `formal/` before the applicability check; it refuses ignored files there. It does not look at `test/`, but remove them there too so that nothing stale is left.
+- Console unit tests go on the command line of the existing ci.yml step "Check native catalog service panels"; add no step and change nothing else. A model the console navigation does not know needs an entry in `tools/console/src/aws-navigation-coverage.mjs`, or the step "Check new AWS console coverage dispositions" fails with `Unreviewed model:<id>`.
+- The console must list what the API lists. The generic catalog descriptors (`internal/aws/catalog/describe.go`) leave out operations bound to a custom `Handle`, so a native list operation needs a panel that calls it, follows its `NextToken`, and a test that drives it. A console that showed "(0)" while the API returned rows was blocked.
+- Start-up writes no row into `aws_catalog_resources` (see section 6).
+- Upgrades: rows stored by the previous release of the service must still load, and start-up must never fail on a stored row. Test with rows written exactly as the previous code wrote them. Do not silently promote an old row to a state the new rules refuse; validate it on read or report it.
+- IAM actions per operation come from the service authorization reference (`https://servicereference.us-east-1.amazonaws.com/v1/<service>/<service>.json`): check exactly the actions it lists, no more and no fewer. An extra `TagResource` check on a create operation was blocked.
+- Where an operation takes a role the service will assume (`RoleArn`, `ServiceRoleArn`, `ExecutionRoleArn` and the like), the reference lists `iam:PassRole` as a dependent action. Check it on that role, as `internal/aws/catalog/firehose_delivery.go` does, with allow, deny and explicit-deny tests.
+- The HTTP status of each error comes from the API reference's Errors section. Some services answer `AccessDeniedException` with 400, not 403: add the model to `accessDeniedIsBadRequest` in `internal/aws/catalog/engine.go`. The engine and the served reference both take the status from it.
+- Error codes in Bounds and docs are the ones the code returns; reviewers compare them.
+- Concurrency: a value read outside the write transaction must not decide what that transaction writes (next revision numbers, counters, "first export"). Do the generation-checked update first or read again inside the transaction, and test the operation from many goroutines expecting no 500. Two reviews blocked on HTTP 500 from concurrent updates.
+- An operation that authorizes a row it read outside the write transaction checks, inside the transaction, that the row is still the same one (compare its id) and answers NotFound if it was replaced. Test it by swapping the row from the authorizer hook.
+- Never call the authorizer, a decision snapshot or anything else that reads the store from inside a write transaction: the store has one connection, so the request deadlocks and every other request stalls. Take the snapshot before the transaction, as the pcs, ce and ses handlers do, and test with a real participant identity through the server, not only an in-memory snapshot.
+- A limit that counts live resources counts them inside the write transaction, from stored state evaluated at the engine clock, without doing other resources' work as a side effect (see `emrLive` in `internal/aws/catalog/emr_cluster.go`).
+- Validate at write time what you later depend on: values a later operation cannot handle are refused with 400 `ValidationException` when stored, not 500 when used.
+- A run that fails or is cancelled leaves the destination as it was (a `SAVEPOINT`, or a staging key moved at the end), with a test that fills the store or forces the failure midway.
+- Test fixtures must not look like real credentials (private keys, passwords, tokens); generate them at run time. A secret scanner flagged literal test keys and the history had to be squashed.
+- Caps and default page sizes only where the model or the API reference states them; otherwise label the simulator's choice as such in Bounds and docs. Never stop a paginated list at a cap without a `NextToken` or a documented truncation.
+- A documented quota (the service's endpoints and quotas page) is not a simulator choice; check that page and cite it before calling a limit unverified.
+- Return the documented default of an optional member the caller omitted.
+- Do not be stricter than AWS: when the model or docs say a member "is only applicable" to a mode, accept and echo it in the other modes. What Describe returns must round-trip through Update. Validate what the model does constrain (required members, length, patterns such as TagKey `^(?!aws:).+`, cross-member rules in the docs).
+- Look a resource up only by the identifier the operation documents (a DomainId by id, a ProjectName by name, an ARN by ARN). A generic "arn or name or id" match deleted the wrong resource.
+- Time-dependent rules (terms, renewals, waits) must hold after a renewal or a second period; test the clock well past one period.
+- Tests that compare stored timestamps use a clock with non-zero milliseconds, or a revert to millisecond comparison goes unnoticed.
+- Arithmetic and parsing edge cases: overflow at the minimum integer, every element of a set type-checked before short-circuiting, a byte-order mark or text before an XML root.
+- A JSON value read with `json.Decoder` is complete only when a second `Decode` returns `io.EOF`; `More()` does not prove the input ended (`{"a":1}]` was accepted).
+- Check that a parsed node exists before dereferencing it (a template parameter without Type crashed a handler).
+- A list built from a join must not repeat a row (two targets with one ARN listed a rule twice and used up page slots); deduplicate before paging.
+- Every Native output goes through the protocol projection (`enc.project` of the official output shape): a rest-json timestamp written as an ISO string broke the console, which expected epoch seconds. Test the wire type of each timestamp.
+- Name only operations the pinned model has. An operation absent from the model gets 400 "Unknown operation", not 501; a doc that promised 501 for absent operations was blocked.
+- Check the service's end-of-support, discontinuation and version deprecation pages: refuse what AWS no longer lets customers create, and record the official dates in the docs page.
+- Each hand-written validation rule (regular expression, character class, length rule) needs a test that fails when the rule is loosened.
+- The console handles every documented response, including 204 with an empty body, and its test drives that path.
+- Console paging: keep the first page tokenless, store each returned `NextToken` at the next page's index, and test Next twice.
+- Deleted rows kept for Describe need a retention bound stated in Bounds, or they are removed.
+- A claim that something "is covered by tests" (in `formal/models.json` limits, Bounds, docs or the PR body) needs a test that fails when that behaviour breaks; a claim whose only test looked at a different state was blocked.
+- Formal model: each property listed in `formal/models.json` is checked by an invariant that a registered mutant breaks; a mutant that drops the property must fail TLC.
+- A formal invariant that every action keeps `UNCHANGED` (for example a peer Region frame) is vacuous: give an action a way to break it, with a mutant, or do not claim the property.
+- The formal gate (`run_suite` in `scripts/formal_model_gate.py`) gives every TLC case 60 seconds with `-workers 1`, and `formal.yml` runs TLC only on tags or by hand, so a slow model passes the pull request's CI and breaks the release. Keep the base model and every mutant well under 60 s (aim for under 20 s) and record the times in the PR body. A model that took 11 minutes was blocked.
+- An e2e script that no CI step runs is stated as run by hand in the docs and the PR body.
+- Record `make before-commit` on the final head in the PR body (commit and result), not in a comment.
+- "Closes #N" only when the issue's own contract and comments are met in full, including its P3 evidence; otherwise "Part of #N" with the reason.

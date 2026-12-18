@@ -34,10 +34,14 @@ AWS Organizations manages the team’s local organization tree and member identi
 AWS Application Auto Scaling owns registered read or write capacity on existing provisioned DynamoDB tables. Real custom CloudWatch data and due UTC schedules can change that capacity. [Targets, policies and scaling activities](aws-application-auto-scaling.md)
 
 Services whose official API needs behavior the engine cannot express truthfully
-remain unimplemented rather than approximated, for example Managed Service for
-Apache Flink, AWS Data Pipeline, Amazon SWF, Amazon Managed Grafana,
-Amazon Cognito, AWS Control
-Tower, AWS Launch Wizard, Amazon Keyspaces and Amazon Comprehend Medical.
+remain unimplemented rather than approximated. The generated
+[service table](aws-catalog-services.md) lists every service and operation the
+catalog serves; every other official operation of a listed service answers
+HTTP 501 `UnknownOperationException`, and a service that is not listed is not
+served by the catalog (Cognito user pools have a separate
+[native implementation](design/cognito-user-pools.md)). Amazon Comprehend Medical serves only its
+analysis job lifecycle, with every job FAILED because no analysis engine exists
+([job lifecycle](aws-comprehend-medical.md)).
 Amazon RDS, Amazon ElastiCache, Amazon Redshift, Amazon EC2 Auto Scaling and
 AWS Elastic Beanstalk are served over the Query protocol. Services that use the
 EC2 or REST-XML protocols are not served by the catalog yet.

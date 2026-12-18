@@ -8,27 +8,27 @@ func Services() []*Service {
 		// Analytics.
 		athena, dataExchange, entityResolution, glue, kinesis, managedFlink, openSearch,
 		// Application integration and messaging.
-		appFabric, eventBridge, managedBlockchain, mwaa, pinpoint, sesV2, smsVoice,
+		appFabric, eventBridge, managedBlockchain, mwaa, pinpoint, sesV2, smsVoice, socialMessaging,
 		// Compute, containers and developer tools.
 		appRunner, applicationScaling, autoScaling, codeArtifact, codeBuild, codeCommit, codeDeploy, codePipeline, ecs, eks, elasticBeanstalk, imageBuilder,
 		// Management and governance.
 		appConfig, awsConfig, cloudControl, cloudTrail, dataLifecycleManager, managedPrometheus, resourceGroups, serviceCatalog, serviceQuotas,
 		// Security, identity and compliance.
 		acm, acmPCA, detective, ram, securityHub, shield, signer, verifiedPermissions,
-		auditManager, cloudDirectory, firewallManager, guardDuty, identityCenter, inspector, macie, paymentCryptography,
+		auditManager, cloudDirectory, firewallManager, guardDuty, identityCenter, inspector, macie, paymentCryptography, paymentCryptographyData,
 		securityIncidentResponse, securityLake,
 		// Networking and content delivery, front-end web and mobile, and location.
 		appMesh, appSync, cloudMap, deviceFarm, globalAccelerator, location, networkManager, recoveryControl, recoveryCluster, rtbFabric, vpcLattice,
 		// Databases, storage, backup, archive, streaming and messaging.
-		auroraDSQL, awsBackup, efs, firehose, fsx, glacier, amazonMQ, elastiCache, memoryDB, msk, oracleDatabaseAtAWS, rds, redshift, storageGateway, timestreamWrite, timestreamQuery,
+		auroraDSQL, awsBackup, dataSync, efs, firehose, fsx, glacier, amazonMQ, elastiCache, memoryDB, msk, oracleDatabaseAtAWS, rds, redshift, storageGateway, timestreamWrite, timestreamQuery,
 		// Machine learning and AI.
-		bedrock, bedrockAgentCore, comprehend, kendra, lexModels, polly, rekognition, sageMaker, textract, transcribe, translate,
+		bedrock, bedrockAgentCore, comprehend, comprehendMedical, kendra, lexModels, polly, rekognition, sageMaker, textract, transcribe, translate,
 		// End-user computing, game technology and IoT.
 		appStream, gameLift, gameLiftStreams, greengrassV2, iotCore, iotFleetWise, iotSiteWise, iotTwinMaker, iotWireless,
 		secureBrowser, thinClient, workSpaces,
 		// Operations, governance, billing configuration and resilience.
-		awsOrganizations, accountManagement, billingConductor, budgets, chatbot, cloud9, costUsageReports, faultInjection, incidentManager, licenseManager,
-		proton, resilienceHub, resourceExplorer, savingsPlans, telcoNetworkBuilder, userNotifications, wellArchitected, xray,
+		awsOrganizations, accountManagement, controlTower, controlCatalog, billingConductor, budgets, chatbot, health, cloud9, costUsageReports, faultInjection, incidentManager, licenseManager,
+		proton, resilienceHub, resourceExplorer, savingsPlans, computeOptimizer, telcoNetworkBuilder, trustedAdvisor, userNotifications, wellArchitected, xray,
 		// Further services from the per-service backlog.
 		directConnect, groundStation, kinesisVideo, forecast, fraudDetector, personalize, codeGuruProfiler,
 		mainframeModernization, migrationHub, discoveryImport, transferFamily, applicationMigration, elasticDisasterRecovery,
@@ -39,6 +39,6 @@ func Services() []*Service {
 		batch, outposts, pcs, serverlessRepo,
 		healthImaging, healthLake, omics, keyspaces, grafana,
 		b2bi, qBusiness, connect, chimeVoice, chimeIdentity, chimeMediaPipelines, workMail, rePostPrivate,
-		networkFirewall, simpleWorkflow,
+		networkFirewall, simpleWorkflow, lightsail, dataPipeline, launchWizard, marketplaceCatalog, elasticVMware,
 	}
 }

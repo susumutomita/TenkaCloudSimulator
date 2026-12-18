@@ -30,9 +30,15 @@ export default function ManagedBlockchainFabric({region, request, onPending}) {
   const [feedback, setFeedback] = useState(null);
   const [busy, setBusy] = useState(false);
   const active = useRef(null);
-  const run = useCallback(async (work, done) => {
-    if (active.current) return;
+  // One piece of work runs at a time. Only the member and node load of a chosen
+  // network is replaceable: choosing another network aborts it and loads that one.
+  const run = useCallback(async (work, done, replaceable = false) => {
+    if (active.current) {
+      if (!replaceable || !active.current.replaceable) return;
+      active.current.abort();
+    }
     const controller = new AbortController();
+    controller.replaceable = replaceable;
     active.current = controller; setBusy(true); onPending(true); setFeedback(null);
     try {
       await work(controller.signal);
@@ -58,11 +64,15 @@ export default function ManagedBlockchainFabric({region, request, onPending}) {
       } while (cursor);
       return all;
     };
+    // An aborted load was replaced by another network's: it publishes nothing.
     const detail = await send(request, region, base + '/' + network, 'GET', undefined, signal);
+    if (signal.aborted) return;
     setEdition(detail.Network?.FrameworkAttributes?.Fabric?.Edition || 'STARTER'); setType('');
     const found = await collect(base + '/' + network + '/members', 'Members', {});
+    if (signal.aborted) return;
     setMembers(found);
-    setNodes(found[0] ? await collect(base + '/' + network + '/nodes', 'Nodes', {memberId: found[0].Id}) : []);
+    const list = found[0] ? await collect(base + '/' + network + '/nodes', 'Nodes', {memberId: found[0].Id}) : [];
+    if (!signal.aborted) setNodes(list);
   }
   useEffect(() => {run(signal => loadNetworks(0, [''], signal)); return () => {if (active.current) {active.current.abort(); active.current = null; onPending(false);}};}, []);
   const member = members[0];
@@ -70,7 +80,13 @@ export default function ManagedBlockchainFabric({region, request, onPending}) {
     <Container header={<Header variant="h2" description={t('Hyperledger Fabric control plane only. No ledger or peer runs, so no transaction exists.', 'Hyperledger Fabric のコントロールプレーンのみです。台帳やピアは動作せず、トランザクションは存在しません。')}>{t('Fabric networks', 'Fabric ネットワーク')}</Header>}>
       <SpaceBetween size="m">
         <Table items={networks} trackBy="Id" selectionType="single" selectedItems={networks.filter(n => n.Id === chosen)}
-          onSelectionChange={({detail}) => {const id = detail.selectedItems[0]?.Id || null; setChosen(id); setMembers([]); setNodes([]); if (id) run(signal => loadChildren(id, signal));}}
+          onSelectionChange={({detail}) => {
+            // A write or a page load in flight keeps the current choice until it ends.
+            if (active.current && !active.current.replaceable) return;
+            const id = detail.selectedItems[0]?.Id || null; setChosen(id); setMembers([]); setNodes([]);
+            if (id) run(signal => loadChildren(id, signal), undefined, true);
+            else if (active.current) {active.current.abort(); active.current = null; setBusy(false); onPending(false);}
+          }}
           loading={busy && !networks.length} loadingText={t('Loading', '読み込み中')}
           empty={<Box textAlign="center">{t('No networks', 'ネットワークがありません')}</Box>}
           header={<Header counter={'(' + networks.length + (next ? '+' : '') + ')'}>{t('Networks', 'ネットワーク')}</Header>}

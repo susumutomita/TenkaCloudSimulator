@@ -112,8 +112,9 @@ Refresh rejects active, ready, closed or blocked entries and stale fingerprints.
 It cannot clear a denial or reset a fixer's attempt budget. Close and refresh
 store before/after snapshots, actor, reason and timestamp in the local audit table.
 This is a cooperative local record, not tamper-resistant authorization.
-`make test` (and therefore `make before-commit`/CI) runs the lightweight controller
-tests before the existing Go gates.
+`make test` (and therefore `make before-commit`) runs the lightweight controller
+tests before the existing Go gates. Hosted CI runs them in the `checks` job of
+every run.
 
 No automatic expiry, reopening, publication, schedule or merge is installed.
 Only the integration owner reconciles terminal entries and remote status. Before
@@ -177,8 +178,10 @@ The executor disables Go module downloads and strips cloud credential/proxy
 variables, enforces a timeout, captures JSON test events, and requires the exact
 expected test and package completion. Empty output, skip, exit failure and timeout
 fail closed. Missing Go/modules are blocked, not skipped. Logs bind to HEAD,
-source checksums and test identities. `make test` runs the gate; existing CI calls
-`make before-commit`, so a failure makes that CI job fail. **No branch protection
+source checksums and test identities. `make test` runs the gate, and so does
+`make before-commit`. Hosted CI runs it in the `checks` job of a full run (a
+release tag or a manual run), where a failure fails that job; the quick run of a
+pull request or a main push does not run it. **No branch protection
 or GitHub required-check configuration has been changed**: this does not prevent
 a privileged user bypassing CI. Likewise local receipts and reviewer names are
 not authenticated attestations; they are reproducible evidence checked by CI,

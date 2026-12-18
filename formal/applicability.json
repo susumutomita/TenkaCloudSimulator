@@ -1,17 +1,17 @@
 {
   "version": 1,
-  "base_sha": "185db82fe2bbf66503df4bb5ecf9f86f9cd671cc",
+  "base_sha": "c16c843ad83b1c602150ad72c9c359a99f7de385",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "16173fe0a5854939ac5c7b989bab3412739b5accb3a98098b8062a34b3c1f251",
+      "sha256": "389b87f89781303c40104bb0ab8bcd0c72f80ac763582a44ff725dc043c17be9",
       "disposition": "formal-infrastructure",
       "reason": "Appends the Athena query panel unit test to the existing step \"Check native catalog service panels\"; nothing else changes.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "c63d67090bc239581d8d615d99d537c18f028f2ff6a2f0ef795b6873969c5a3e",
+      "sha256": "2644f829f0abb3bb44278c38de9ed3cb688adb64411a20e33fa68e87cb0e6669",
       "disposition": "documentation",
       "reason": "Adds one bullet for Amazon Athena query executions linking docs/aws-athena.md.",
       "models": []
@@ -25,21 +25,21 @@
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "5e64cdd9b01969186e6c5982a5779a7145c43b90fc43a479c35f158276553f28",
+      "sha256": "0e76cf6a39085464bbc632fded7270464b660b58fafffd2ffb5525f0ac3100d0",
       "disposition": "documentation",
       "reason": "Generated service table: the Athena row lists the five query operations and the rewritten Bounds.",
       "models": []
     },
     {
       "path": "docs/aws-console-navigation-coverage.md",
-      "sha256": "d096887224b3c0f22a7f84792124b7518692a6b73bfe64cdceb1f0a6e5a405a3",
+      "sha256": "90bebc7a38db2092fe5ff1c5d5dbd2f29474ea27adc02bbf707f644c327b5a28",
       "disposition": "documentation",
       "reason": "The not-selected example for Athena is now StartCalculationExecution, because StartQueryExecution is bound.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "7db12b4f318d08e7ea6acdbe333d1e8eefe27bb3687f46d25ab6d9d02bd5a7e4",
+      "sha256": "8e38561d20b215ba729ab1946358a1f87e037a52985fbd8c366f29935bf876b3",
       "disposition": "documentation",
       "reason": "Adds one paragraph on Athena query executions against the built-in table.",
       "models": []
@@ -94,7 +94,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "91da269c3d41010d1ede55524c2d61b6b411d692f597012d31246512139f29bf",
+      "sha256": "e6b5382df8472269e9529ada61e2b2ed27da1f43a919ca6cf04b143c487af700",
       "disposition": "formal-infrastructure",
       "reason": "Registers AthenaQueryExecutions with its properties, limits, source scope and thirteen mutants; no other entry changes.",
       "models": []
@@ -221,7 +221,7 @@
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "3d0746e6a79fba12df4e49af03782522c45c0e90aa712330bb342a1c70289575",
+      "sha256": "840a1f365994938345b311fe4cb5918bf177cf58c43188069edb8325d1e71078",
       "disposition": "modeled",
       "reason": "#61: Implements, tests, generates or registers the Amazon Athena query execution workflow checked by AthenaQueryExecutions (admission of a start, the active-query quota, result visibility, terminal states and workgroup deletion). SQL evaluation, authorization of reads, idempotency, pagination, lifetimes, the wire, SQLite and the console are covered by native tests and boto3 flows, not by the model. For a shared file the change only adds the Athena lines.",
       "models": [
@@ -1137,7 +1137,7 @@
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "a114a7c948581b2f6df632586627bd92c3228cf8ea22667184bfc1dae40fef79",
+      "sha256": "de75b5f45b5e1de5d1129fe7bbae0746f2815ebb6226a253032830636a124be2",
       "disposition": "modeled",
       "reason": "#61: Implements, tests, generates or registers the Amazon Athena query execution workflow checked by AthenaQueryExecutions (admission of a start, the active-query quota, result visibility, terminal states and workgroup deletion). SQL evaluation, authorization of reads, idempotency, pagination, lifetimes, the wire, SQLite and the console are covered by native tests and boto3 flows, not by the model. For a shared file the change only adds the Athena lines.",
       "models": [
@@ -1834,7 +1834,7 @@
     },
     {
       "path": "internal/aws/catalog/services_analytics.go",
-      "sha256": "4252f92a68b8d5793eb9c059029ae19d8d896cc3020fa701ebd0bacab7299cbd",
+      "sha256": "64b8e6049da17c0679f07b45e352e45f3819a52931b8a59e502d7578d6585641",
       "disposition": "modeled",
       "reason": "#61: Implements, tests, generates or registers the Amazon Athena query execution workflow checked by AthenaQueryExecutions (admission of a start, the active-query quota, result visibility, terminal states and workgroup deletion). SQL evaluation, authorization of reads, idempotency, pagination, lifetimes, the wire, SQLite and the console are covered by native tests and boto3 flows, not by the model. For a shared file the change only adds the Athena lines.",
       "models": [
@@ -1926,7 +1926,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "bf17a6791317bcda2ecc89ed97708914286662217ff4e9708c0d98494e4c0fe2",
+      "sha256": "b15d1e1a4faaca8595aa2a364eca5f6b6d4e2996d2e7f0dab8b3c952d124a439",
       "disposition": "modeled",
       "reason": "#61: Generated or shared file in the scope of other models; the change adds the Athena query panel, its registration or the Athena entry and alters no behaviour those models describe.",
       "models": [
@@ -2187,7 +2187,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "a09e6e1bd81d2e687b0200c8e317773aab483e1bd4b077e2398630ac432b078d",
+      "sha256": "b5392950c9b2fa06c65250ebd2266c72991a7396d64767d2541b32fe3b813e21",
       "disposition": "modeled",
       "reason": "#61: Generated or shared file in the scope of other models; the change adds the Athena query panel, its registration or the Athena entry and alters no behaviour those models describe.",
       "models": [
@@ -3456,14 +3456,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "5e79456b3d39d883033b39041e434efceb3c1dbe221b7f7872e68074977dbeec",
+      "sha256": "3e574b164cf23b7bc0bd8cc4470d19ef1d912a300c616a5638243c6dfd6470e0",
       "disposition": "formal-infrastructure",
       "reason": "Inventories the AthenaQueryExecutions invariants, mutants and source scope; no existing model changes.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "923d354b49dcfabdcab04c9e226168de3d8996eea4f35bb7e7bd9cf468310a70",
+      "sha256": "7725532ff3773e018bebc22dbbb0c214e3890227212cb174387d0927e79bee8d",
       "disposition": "formal-infrastructure",
       "reason": "Adds AthenaQueryExecutions to the expected set of registry ids.",
       "models": []
@@ -3518,7 +3518,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "7407fff1b9e9d4a440d7f664729c076107263649b126a529ad904dc44f651641",
+      "sha256": "29987c72b505be4ba4234606b0bc2b7eaca2b3750583ec0c80ec7c5b6a112f4b",
       "disposition": "modeled",
       "reason": "#61: Generated or shared file in the scope of other models; the change adds the Athena query panel, its registration or the Athena entry and alters no behaviour those models describe.",
       "models": [
@@ -4058,7 +4058,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "e063102604abc833aa1d360aafe58d22421dd491fd26bd1a1bc1f40a264e2ec2",
+      "sha256": "5588878815cc943ce453b9011906b88754b48a8895519ffe45008a475bf95efe",
       "disposition": "modeled",
       "reason": "#61: Generated or shared file in the scope of other models; the change adds the Athena query panel, its registration or the Athena entry and alters no behaviour those models describe.",
       "models": [
@@ -4612,14 +4612,14 @@
     },
     {
       "path": "tools/console/src/aws-navigation-coverage.mjs",
-      "sha256": "822085bb9282d36891ab356ac1564dd7225a8b5384ff6f173b01b59d4663ef29",
+      "sha256": "37922c62a0e7ecc47500864670e3bbcbeef68b58d828bbfd4ffb2b951a88e928",
       "disposition": "presentation",
       "reason": "The navigation ledger names StartCalculationExecution as the unselected Athena example, because StartQueryExecution is now bound.",
       "models": []
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "34e04a5f931cf32d59b00732c5a29be623c4a3951a92faad84b9b0689439a85e",
+      "sha256": "2b10390df4c30136898f5ddef6b306ca5c8f70c943a7a4f08063d47dd70eab9d",
       "disposition": "modeled",
       "reason": "#61: Generated or shared file in the scope of other models; the change adds the Athena query panel, its registration or the Athena entry and alters no behaviour those models describe.",
       "models": [

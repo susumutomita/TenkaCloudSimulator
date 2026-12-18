@@ -50,16 +50,28 @@ export default function SimpleWorkflow({region,request,onPending}) {
     } catch(error) {if(live.current) setFeedback({type:'error',message:error.message});}
     finally {if(live.current) setLoading(false);}
   },[call]);
+  // Each execution load takes a generation; only the latest one publishes, so a
+  // slower answer for a domain no longer selected cannot replace the rows.
+  const generation = useRef(0);
+  // An action can answer after another domain or execution is selected. Its
+  // reload must not take a generation, and its history must not be shown.
+  const shownDomain = useRef(domain);
+  shownDomain.current = domain;
+  const shownExecution = useRef(null);
+  shownExecution.current = selected?.key??null;
   const loadExecutions = useCallback(async ()=>{
+    if(domain!==shownDomain.current) return;
+    const mine = ++generation.current;
+    const current = ()=>live.current&&generation.current===mine;
     if(!domain) {setExecutions([]);return;}
     setLoading(true);
     try {
       const filter = {oldestDate:0};
       const open = await collectPages(token=>call('ListOpenWorkflowExecutions',{domain,startTimeFilter:filter,...(token?{nextPageToken:token}:{})}),r=>r.executionInfos);
       const closed = await collectPages(token=>call('ListClosedWorkflowExecutions',{domain,startTimeFilter:filter,...(token?{nextPageToken:token}:{})}),r=>r.executionInfos);
-      if(live.current) setExecutions(executionRows(open.items,closed.items));
-    } catch(error) {if(live.current) setFeedback({type:'error',message:error.message});}
-    finally {if(live.current) setLoading(false);}
+      if(current()) setExecutions(executionRows(open.items,closed.items));
+    } catch(error) {if(current()) setFeedback({type:'error',message:error.message});}
+    finally {if(current()) setLoading(false);}
   },[call,domain]);
   useEffect(()=>{loadDomains();},[loadDomains]);
   useEffect(()=>{setSelected(null);setEvents([]);loadExecutions();},[loadExecutions]);
@@ -91,7 +103,7 @@ export default function SimpleWorkflow({region,request,onPending}) {
         header={<Header counter={'('+executions.length+')'} actions={<SpaceBetween direction="horizontal" size="xs">
           <Button disabled={busy||!selected} onClick={()=>run(t('History loaded','履歴を読み込みました'),async()=>{
             const page = await collectPages(token=>call('GetWorkflowExecutionHistory',{domain,execution:{workflowId:selected.workflowId,runId:selected.runId},...(token?{nextPageToken:token}:{})}),r=>r.events);
-            setEvents(page.items);})}>{t('Show history','履歴を表示')}</Button>
+            if(shownDomain.current===domain&&shownExecution.current===selected.key) setEvents(page.items);})}>{t('Show history','履歴を表示')}</Button>
           <Button disabled={busy||selected?.status!=='OPEN'} onClick={()=>run(t('Execution terminated','実行を終了しました'),async()=>{
             await call('TerminateWorkflowExecution',{domain,workflowId:selected.workflowId,runId:selected.runId,reason:'console'});await loadExecutions();})}>{t('Terminate','終了')}</Button></SpaceBetween>}>{t('Executions','実行')}</Header>}
         empty={<Box textAlign="center">{t('No executions','実行がありません')}</Box>}

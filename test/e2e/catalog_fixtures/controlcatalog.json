@@ -1,0 +1,19 @@
+{
+ "client": "controlcatalog",
+ "steps": [
+  {"op": "list_controls", "args": {}, "expect": {"Controls#count": 2, "Controls[0].Arn": "arn:aws:controlcatalog:::control/fixtureglobal1"}},
+  {"op": "list_controls", "args": {"Filter": {"Implementations": {"Types": ["AWS::Config::ConfigRule"]}}}, "expect": {"Controls#count": 1, "Controls[0].Name": "Synthetic regional fixture control"}},
+  {"op": "list_controls", "args": {"MaxResults": 1}, "expect": {"Controls#count": 1}, "save": {"next": "NextToken"}},
+  {"op": "list_controls", "args": {"MaxResults": 1, "NextToken": "${next}"}, "expect": {"Controls#count": 1, "Controls[0].Arn": "arn:aws:controlcatalog:::control/fixtureregional1"}},
+  {"op": "get_control", "args": {"ControlArn": "arn:aws:controlcatalog:::control/fixtureregional1"}, "expect": {"RegionConfiguration.Scope": "REGIONAL", "RegionConfiguration.DeployableRegions": ["us-east-1"], "Behavior": "DETECTIVE"}},
+  {"op": "get_control", "args": {"ControlArn": "arn:aws:controlcatalog:::control/missing1"}, "error": "ResourceNotFoundException", "status": 404},
+  {"op": "get_control", "args": {"ControlArn": "arn:aws:controltower:us-east-1::control/AWS-GR_FIXTURE"}, "error": "ValidationException", "status": 400}
+ ],
+ "isolation": [
+  {"op": "list_controls", "args": {}, "expect": {"Controls#count": 0}},
+  {"op": "get_control", "args": {"ControlArn": "arn:aws:controlcatalog:::control/fixtureglobal1"}, "error": "ResourceNotFoundException", "status": 404}
+ ],
+ "after_restart": [
+  {"op": "get_control", "args": {"ControlArn": "arn:aws:controlcatalog:::control/fixtureglobal1"}, "expect": {"Name": "Synthetic fixture control", "Parameters[0].Name": "AllowedRegions"}}
+ ]
+}

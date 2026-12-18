@@ -34,20 +34,33 @@ var guardDuty = &Service{
 		{Name: "UpdateDetector", Kind: Update, Resource: "detector", Lookup: "DetectorId", Accept: []string{"Enable"}, Check: enabledDetector,
 			Fields: []string{"FindingPublishingFrequency"}, Touch: []string{"UpdatedAt"}},
 		{Name: "DeleteDetector", Kind: Delete, Resource: "detector", Lookup: "DetectorId"},
-		{Name: "CreateFilter", Kind: Create, Resource: "filter", Parent: "DetectorId"},
+		{Name: "CreateFilter", Kind: Create, Resource: "filter", Parent: "DetectorId", Check: guardDutyFilterCriteria},
 		{Name: "GetFilter", Kind: Read, Resource: "filter", Parent: "DetectorId", Lookup: "FilterName"},
 		{Name: "ListFilters", Kind: List, Resource: "filter", Parent: "DetectorId", ListValue: "Name"},
-		{Name: "UpdateFilter", Kind: Update, Resource: "filter", Parent: "DetectorId", Lookup: "FilterName", Fields: []string{"Description", "Action", "Rank", "FindingCriteria"}},
+		{Name: "UpdateFilter", Kind: Update, Resource: "filter", Parent: "DetectorId", Lookup: "FilterName", Check: guardDutyFilterCriteria, Fields: []string{"Description", "Action", "Rank", "FindingCriteria"}},
 		{Name: "DeleteFilter", Kind: Delete, Resource: "filter", Parent: "DetectorId", Lookup: "FilterName"},
+		{Name: "CreateSampleFindings", Kind: Native, Handle: guardDutyFindingSample},
+		{Name: "ListFindings", Kind: Native, Handle: guardDutyListFindings},
+		{Name: "GetFindings", Kind: Native, Handle: guardDutyGetFindings},
+		{Name: "ArchiveFindings", Kind: Native, Handle: guardDutyUpdateFindings},
+		{Name: "UnarchiveFindings", Kind: Native, Handle: guardDutyUpdateFindings},
+		{Name: "UpdateFindingsFeedback", Kind: Native, Handle: guardDutyUpdateFindings},
+		{Name: "CreateMembers", Kind: Native, Handle: guardDutyCreateMembers},
+		{Name: "GetMembers", Kind: Native, Handle: guardDutyGetMembers},
+		{Name: "ListMembers", Kind: Native, Handle: guardDutyListMembers},
+		{Name: "DeleteMembers", Kind: Native, Handle: guardDutyDeleteMembers},
 		{Name: "TagResource", Kind: Tag, Lookup: "ResourceArn"},
 		{Name: "UntagResource", Kind: Untag, Lookup: "ResourceArn"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "ResourceArn"},
 	},
 	Bounds: []string{
-		"Detectors and findings filters are configuration metadata: no CloudTrail, VPC Flow Logs, DNS, runtime or other data source is read, no finding is generated, archived or published, and no service-linked role is created.",
-		"Each Region holds one enabled detector: a second CreateDetector is refused with LimitExceededException rather than BadRequestException, disabling (Enable false), DataSources and Features are refused, and deleting a detector deletes its filters.",
-		"Missing detectors and filters are reported as BadRequestException, the only client error the official model defines. Filter Rank is stored only when supplied and never renumbered, and Action defaults to NOOP.",
-		"Findings, sample findings, IP sets, threat intel and threat entity sets, malware protection plans and scans, publishing destinations, members, invitations, coverage, usage statistics and organization APIs return UnknownOperationException with HTTP 501.",
+		"No CloudTrail, VPC Flow Logs, DNS, runtime or other data source is read and nothing is detected: every finding is a sample finding created by CreateSampleFindings, marked by Service.AdditionalInfo.Value {\"sample\":true}, and nothing is published to EventBridge, Security Hub or S3. No service-linked role is created.",
+		"CreateSampleFindings needs FindingTypes and serves only Policy:IAMUser/RootCredentialUsage, Stealth:IAMUser/CloudTrailLoggingDisabled, UnauthorizedAccess:IAMUser/ConsoleLoginSuccess.B, Policy:S3/BucketBlockPublicAccessDisabled, Policy:S3/BucketAnonymousAccessGranted, Policy:S3/BucketPublicAccessGranted and Stealth:S3/ServerAccessLoggingDisabled, one finding per listed type, with resource type AccessKey and the documented default severity level as the simulator value 2 (Low), 5 (Medium) or 8 (High); other or omitted types are refused with BadRequestException. A detector keeps at most 1000 findings (a simulator budget).",
+		"Filters with Action ARCHIVE archive matching new findings when they are created; existing findings are not changed. FindingCriteria of filters and ListFindings accept only accountId, region, id, type, resource.resourceType, service.archived (Eq/Neq true or false), severity (Eq/Neq whole numbers 1 to 10 compared with the integer part, or the greater-than and less-than operators) and updatedAt (epoch milliseconds, the greater-than and less-than operators); Gt, Gte, Lt and Lte take 32-bit integers as the model types them, GreaterThan, GreaterThanOrEqual, LessThan and LessThanOrEqual 64-bit ones; SortCriteria accepts the same attributes. A stored ARCHIVE filter that the simulator cannot evaluate makes CreateSampleFindings fail with BadRequestException until it is updated.",
+		"Findings are retained for the documented 90 days from creation, evaluated against the engine clock on every read; expired rows are deleted by the next CreateSampleFindings on the detector or with the detector. ArchiveFindings, UnarchiveFindings and UpdateFindingsFeedback change every listed finding or, when one ID is not a retained finding of the detector, none, with BadRequestException; feedback Comments are stored and returned by no operation.",
+		"CreateMembers stores accounts with RelationshipStatus Created and sends no invitation; the administrator's own account and existing members are returned in UnprocessedAccounts, invalid account IDs or emails refuse the request, and the documented quota of 5000 members is applied to every stored member, although AWS counts associated members and no simulator member is ever associated. GetMembers and DeleteMembers refuse IDs that are not 12 digits, and OnlyAssociated accepts only the lowercase text true or false. ListMembers treats an omitted OnlyAssociated as true (a simulator choice), so it returns Created members only with OnlyAssociated false. Deleting a detector deletes its filters, findings and members.",
+		"Each Region holds one enabled detector: a second CreateDetector is refused with BadRequestException, and disabling (Enable false), DataSources and Features are refused. Missing detectors and filters are reported as BadRequestException, the only client error the official model defines. Filter Rank is stored only when supplied and never renumbered, and Action defaults to NOOP. CreateDetector and CreateFilter check only their own action, not the guardduty:TagResource that the service authorization reference also lists for them; CreateDetector, ListDetectors and ListFilters, for which the reference lists no resource type, are checked against the detector ARN, detector/* and detector/<id>/filter/* respectively.",
+		"GetFindingsStatistics, IP sets, threat intel, threat entity and trusted entity sets, malware protection plans and scans, publishing destinations, InviteMembers, DisassociateMembers, member detectors and monitoring, invitations, coverage, usage statistics and organization APIs return UnknownOperationException with HTTP 501.",
 	},
 }
 
@@ -270,35 +283,6 @@ func macieFindingsFilter(input map[string]any) error {
 	return nil
 }
 
-var paymentCryptography = &Service{
-	Model: "payment-cryptography", Title: "AWS Payment Cryptography", IAMPrefix: "payment-cryptography", Issues: []int{264},
-	Resources: []*Resource{
-		{Kind: "alias", Shape: "Alias", ID: "name", ARN: "arn:{partition}:payment-cryptography:{region}:{account}:{name}",
-			NameMember: "AliasName", Unique: true, Limit: 100},
-	},
-	Ops: []Op{
-		{Name: "CreateAlias", Kind: Create, Resource: "alias", Check: noPaymentKey},
-		{Name: "GetAlias", Kind: Read, Resource: "alias", Lookup: "AliasName"},
-		{Name: "ListAliases", Kind: List, Resource: "alias", Check: noPaymentKey},
-		{Name: "UpdateAlias", Kind: Update, Resource: "alias", Lookup: "AliasName", Check: noPaymentKey},
-		{Name: "DeleteAlias", Kind: Delete, Resource: "alias", Lookup: "AliasName"},
-	},
-	Bounds: []string{
-		"Aliases are configuration metadata that never name a key: creating, importing or exporting a key generates or carries key material, so CreateKey, ImportKey, ExportKey, GetParametersForImport, GetParametersForExport, certificates, key usage, replication and every other key operation return UnknownOperationException with HTTP 501.",
-		"KeyArn is refused with ResourceNotFoundException on CreateAlias, UpdateAlias and ListAliases because no key exists; UpdateAlias without KeyArn keeps the alias unassociated.",
-		"Tagging applies to keys only and returns UnknownOperationException with HTTP 501; the separate data-plane service (encryption, PIN, MAC and card data operations) is not served.",
-	},
-}
-
-// noPaymentKey reports every key ARN as missing: the simulator never
-// creates payment keys because doing so would generate key material.
-func noPaymentKey(input map[string]any) error {
-	if _, ok := input["KeyArn"]; ok {
-		return Failure("ResourceNotFoundException", "The simulator stores no AWS Payment Cryptography keys, so no key can be associated with an alias.")
-	}
-	return nil
-}
-
 var securityIncidentResponse = &Service{
 	Model: "security-ir", Title: "AWS Security Incident Response", IAMPrefix: "security-ir", Issues: []int{269},
 	Resources: []*Resource{
@@ -384,47 +368,69 @@ var firewallManager = &Service{
 	Resources: []*Resource{
 		{Kind: "appsList", Shape: "AppsListData", Summary: "AppsListDataSummary", ID: "uuid",
 			ARN:       "arn:{partition}:fms:{region}:{account}:applications-list/{id}",
-			ARNMember: "AppsListArn", IDMember: "ListId", NameMember: "ListName", Limit: 100,
+			ARNMember: "AppsListArn", IDMember: "ListId", NameMember: "ListName", Limit: 10, TagOnCreate: "TagResource",
 			Generate: map[string]any{"ListArn": "$arn", "CreateTime": "$now", "LastUpdateTime": "$now", "DefaultList": false}},
 		{Kind: "protocolsList", Shape: "ProtocolsListData", Summary: "ProtocolsListDataSummary", ID: "uuid",
 			ARN:       "arn:{partition}:fms:{region}:{account}:protocols-list/{id}",
-			ARNMember: "ProtocolsListArn", IDMember: "ListId", NameMember: "ListName", Limit: 100,
+			ARNMember: "ProtocolsListArn", IDMember: "ListId", NameMember: "ListName", Limit: 10, TagOnCreate: "TagResource",
 			Generate: map[string]any{"ListArn": "$arn", "CreateTime": "$now", "LastUpdateTime": "$now", "DefaultList": false}},
 		{Kind: "resourceSet", Shape: "ResourceSet", Summary: "ResourceSetSummary", ID: "alnum:22",
 			ARN:       "arn:{partition}:fms:{region}:{account}:resource-set/{id}",
-			ARNMember: "ResourceSetArn", IDMember: "Id", NameMember: "Name", Limit: 100,
+			ARNMember: "ResourceSetArn", IDMember: "Id", NameMember: "Name", Limit: 20, TagOnCreate: "TagResource",
 			Generate: map[string]any{"LastUpdateTime": "$now", "ResourceSetStatus": "ACTIVE"}},
+		// The documented quota is 50 policies per organization per Region.
+		{Kind: "policy", Shape: "Policy", Summary: "PolicySummary", ID: "uuid",
+			ARN:      "arn:{partition}:fms:{region}:{account}:policy/{id}",
+			IDMember: "PolicyId", NameMember: "PolicyName", Limit: 50, TagOnCreate: "TagResource"},
 	},
 	Ops: []Op{
-		{Name: "PutAppsList", Kind: Create, Resource: "appsList", From: "AppsList", Check: newFirewallResource("AppsList", "ListId", "ListUpdateToken", "PreviousAppsList")},
+		{Name: "AssociateAdminAccount", Kind: Native, Handle: fmsAssociateAdminAccount},
+		{Name: "GetAdminAccount", Kind: Native, Handle: fmsGetAdminAccount},
+		{Name: "DisassociateAdminAccount", Kind: Native, Handle: fmsDisassociateAdminAccount},
+		{Name: "PutPolicy", Kind: Create, Resource: "policy", Handle: fmsPutPolicy, Check: fmsCheckPolicy},
+		{Name: "GetPolicy", Kind: Read, Resource: "policy", Lookup: "PolicyId", Handle: fmsGetPolicy},
+		{Name: "ListPolicies", Kind: List, Resource: "policy", Handle: fmsListPolicies, Described: true},
+		{Name: "DeletePolicy", Kind: Delete, Resource: "policy", Lookup: "PolicyId", Handle: fmsDeletePolicy},
+		{Name: "ListComplianceStatus", Kind: Native, Handle: fmsListComplianceStatus},
+		{Name: "GetComplianceDetail", Kind: Native, Handle: fmsGetComplianceDetail},
+		{Name: "PutAppsList", Kind: Create, Resource: "appsList", From: "AppsList", Check: newFirewallResource("AppsList", 50, "ListId", "ListUpdateToken", "PreviousAppsList")},
 		{Name: "GetAppsList", Kind: Read, Resource: "appsList", Lookup: "ListId", Accept: []string{"DefaultList"}, Check: noDefaultList},
 		{Name: "ListAppsLists", Kind: List, Resource: "appsList", Filters: map[string]string{"DefaultLists": "DefaultList"}},
 		{Name: "DeleteAppsList", Kind: Delete, Resource: "appsList", Lookup: "ListId"},
-		{Name: "PutProtocolsList", Kind: Create, Resource: "protocolsList", From: "ProtocolsList", Check: newFirewallResource("ProtocolsList", "ListId", "ListUpdateToken", "PreviousProtocolsList")},
+		{Name: "PutProtocolsList", Kind: Create, Resource: "protocolsList", From: "ProtocolsList", Check: newFirewallResource("ProtocolsList", 5, "ListId", "ListUpdateToken", "PreviousProtocolsList")},
 		{Name: "GetProtocolsList", Kind: Read, Resource: "protocolsList", Lookup: "ListId", Accept: []string{"DefaultList"}, Check: noDefaultList},
 		{Name: "ListProtocolsLists", Kind: List, Resource: "protocolsList", Filters: map[string]string{"DefaultLists": "DefaultList"}},
 		{Name: "DeleteProtocolsList", Kind: Delete, Resource: "protocolsList", Lookup: "ListId"},
-		{Name: "PutResourceSet", Kind: Create, Resource: "resourceSet", From: "ResourceSet", Check: newFirewallResource("ResourceSet", "Id", "UpdateToken", "ResourceSetStatus")},
+		{Name: "PutResourceSet", Kind: Create, Resource: "resourceSet", From: "ResourceSet", Check: newFirewallResource("ResourceSet", 0, "Id", "UpdateToken", "ResourceSetStatus")},
 		{Name: "GetResourceSet", Kind: Read, Resource: "resourceSet", Lookup: "Identifier"},
 		{Name: "ListResourceSets", Kind: List, Resource: "resourceSet"},
 		{Name: "DeleteResourceSet", Kind: Delete, Resource: "resourceSet", Lookup: "Identifier"},
-		{Name: "TagResource", Kind: Tag, Lookup: "ResourceArn"},
-		{Name: "UntagResource", Kind: Untag, Lookup: "ResourceArn"},
-		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "ResourceArn"},
+		{Name: "TagResource", Kind: Tag, Lookup: "ResourceArn", Handle: fmsTagging},
+		{Name: "UntagResource", Kind: Untag, Lookup: "ResourceArn", Handle: fmsTagging},
+		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "ResourceArn", Handle: fmsTagging},
 	},
 	Bounds: []string{
-		"Applications lists, protocols lists and resource sets are configuration metadata that need no Firewall Manager administrator account or AWS Organizations: no policy, AWS WAF rule, security group, network firewall or DNS firewall is created or applied to any account.",
-		"PutAppsList, PutProtocolsList and PutResourceSet only create new resources: ListId, Id, update tokens, previous list versions and ResourceSetStatus are refused, so delete and recreate a list or resource set to change it.",
-		"Managed default lists are not served: ListAppsLists and ListProtocolsLists with DefaultLists true return no lists, and GetAppsList or GetProtocolsList with DefaultList true reports ResourceNotFoundException.",
-		"Policies, compliance, violations, protection status, notification channels, administrator accounts and scopes, resource set associations, discovered resources and third-party firewalls return UnknownOperationException with HTTP 501.",
+		"AssociateAdminAccount, GetAdminAccount and DisassociateAdminAccount keep one default administrator for the team account in every Region. AssociateAdminAccount needs a local AWS Organizations organization and accepts only its management account 000000000000, the one account local callers act as: an active member account is refused with InvalidOperationException because no local caller is in it, any other account ID with InvalidInputException, and a repeated association with InvalidOperationException. The API reference says the administrator must be a member account of the organization; whether AWS refuses the management account was not checked. RoleStatus is READY at once. PutAdminAccount, administrative scopes and the lists of administrators and member accounts are not served.",
+		"An association belongs to the organization it was made in: after that organization is deleted GetAdminAccount and DisassociateAdminAccount report ResourceNotFoundException, and the next AssociateAdminAccount removes the policies left from it. DisassociateAdminAccount deletes every policy of the account in all Regions and leaves Shield Advanced protections in place.",
+		"PutPolicy, GetPolicy, ListPolicies and DeletePolicy serve SHIELD_ADVANCED policies whose ResourceType is AWS::ElasticLoadBalancingV2::LoadBalancer (the Application Load Balancers of the Region) or AWS::CloudFront::Distribution (us-east-1 only). Refused with InvalidInputException before anything is stored: every other policy type and resource type, ResourceTypeList, ResourceTags, ResourceSetIds, PolicyOption, ORG_UNIT scope keys, DeleteUnusedFMManagedResources true, PolicyStatus OUT_OF_ADMIN_SCOPE and any ManagedServiceData other than a SHIELD_ADVANCED object with automaticResponseStatus IGNORED and both web ACL options false. An IncludeMap or ExcludeMap naming more than 200 accounts and a 51st policy in a Region report LimitExceededException.",
+		"Policy operations need the default administrator, otherwise InvalidOperationException (ListComplianceStatus, which does not model it, reports ResourceNotFoundException). PutPolicy also needs an active local Shield Advanced subscription, otherwise InvalidOperationException. An update sends PolicyId with the current PolicyUpdateToken; another token is refused with InvalidInputException, and TagList adds to the stored tags. The error codes AWS uses for these three refusals were not checked. Policy names need not be unique. ListPolicies pages by MaxResults with a simulator default of 100, and reports an unknown NextToken, like an out-of-range MaxResults, as ValidationException.",
+		"With RemediationEnabled true, PutPolicy creates a Shield Advanced protection named FMManagedShieldProtection-<PolicyId> (a simulator name) for each in-scope local resource that has none, in the transaction that stores the policy, up to the Shield Advanced quota of 1,000 protected resources per type. Nothing runs later: a resource created afterwards stays noncompliant until the next PutPolicy. No web ACL is created or associated, no member account is subscribed to Shield Advanced, and DeletePolicy removes only the policy, whatever DeleteAllPolicyResources says.",
+		"ListComplianceStatus and GetComplianceDetail evaluate on every read, against the engine clock and without AWS Config: a local resource is a violator with RESOURCE_MISSING_SHIELD_PROTECTION when no Shield Advanced protection names it, and every in-scope resource is one, with an AWSSHIELD_ADVANCED entry in IssueInfoMap, while the subscription is not in force. Only the account 000000000000 holds resources, so it is the only account reported, and only while it is in the policy scope: outside the scope ListComplianceStatus is empty, and GetComplianceDetail reports ResourceNotFoundException then and for any other account. ListComplianceStatus never returns a NextToken, and refuses one that is sent with ValidationException. ResourceId is the resource ARN (unverified against AWS), Violators holds at most 100 entries, and ExpiredAt is never returned.",
+		"Applications lists, protocols lists and resource sets are configuration metadata that no policy uses, held to the documented quotas of 10 lists of each kind and 20 resource sets per Region, 50 applications per list and 5 protocols per list (LimitExceededException beyond them). PutAppsList, PutProtocolsList and PutResourceSet only create new resources: ListId, Id, update tokens, previous list versions and ResourceSetStatus are refused, so delete and recreate a list or resource set to change it. Managed default lists are not served: ListAppsLists and ListProtocolsLists with DefaultLists true return no lists, and GetAppsList or GetProtocolsList with DefaultList true reports ResourceNotFoundException.",
+		"Every local caller acts as account 000000000000, including an identity that AWS Organizations binds to a member account. PutAdminAccount, GetAdminScope, ListAdminAccountsForOrganization, ListAdminsManagingAccount, ListMemberAccounts, GetViolationDetails, GetProtectionStatus, notification channels, resource set associations, discovered resources and third-party firewalls return UnknownOperationException with HTTP 501.",
 	},
 }
 
 // newFirewallResource refuses the members that update an existing list or
-// resource set: the bounded Put operations only create.
-func newFirewallResource(member string, refused ...string) func(map[string]any) error {
+// resource set: the bounded Put operations only create. entries is the
+// documented quota of applications per application list or of protocols per
+// protocol list, held in the member of the same name; 0 checks none.
+func newFirewallResource(member string, entries int, refused ...string) func(map[string]any) error {
 	return func(input map[string]any) error {
 		data, _ := input[member].(map[string]any)
+		if list, _ := data[member].([]any); entries > 0 && len(list) > entries {
+			return &fault{kind: "limit", code: "LimitExceededException", message: sprintf("%s holds more than %d entries.", member, entries)}
+		}
 		for _, key := range refused {
 			if _, ok := data[key]; ok {
 				return Failure("InvalidInputException", key+" is not supported: the simulator only creates new Firewall Manager lists and resource sets.")

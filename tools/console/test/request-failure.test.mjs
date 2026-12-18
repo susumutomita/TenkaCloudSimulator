@@ -18,6 +18,16 @@ test('a JSON body without resourceType leaves it unset', () => {
   assert.equal('resourceType' in requestFailure({status: 400, text: JSON.stringify({message: 'x', resourceType: 3})}), false);
 });
 
+test('a JSON body keeps a string reason on the error', () => {
+  const text = JSON.stringify({message: 'Environment env-a is still initializing.', reason: 'other'});
+  const failure = requestFailure({status: 400, text, errorType: 'ValidationException'});
+  assert.equal(failure.code, 'ValidationException');
+  assert.equal(failure.reason, 'other');
+  assert.equal('reason' in requestFailure({status: 400, text: JSON.stringify({message: 'x'})}), false);
+  assert.equal('reason' in requestFailure({status: 400, text: JSON.stringify({message: 'x', reason: 7})}), false);
+  assert.equal('reason' in requestFailure({status: 502, text: 'upstream down'}), false);
+});
+
 test('a body that is not JSON uses the XML fields or the text', () => {
   const plain = requestFailure({status: 502, text: 'upstream down'});
   assert.equal(plain.message, '502: upstream down');

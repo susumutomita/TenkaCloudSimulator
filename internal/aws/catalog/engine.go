@@ -23,8 +23,18 @@ type CodeCommitRefChange struct {
 
 // Config is trusted composition input supplied by the AWS provider.
 type Config struct {
+	BuildRunner     BuildRunner
+	BuildHistoryEnv map[string]bool
+	CodeBuildSource BuildSourceReader
+	BuildProject    BuildProjectReader
+	CodeBuildLogs   BuildLogWriter
 	// DiscoveryImportObject reads an authorized, bounded S3 object from the transaction snapshot.
 	DiscoveryImportObject func(context.Context, *sql.Tx, string, string, string, int) ([]byte, error)
+
+	// MediaTailorOrigin reads a complete same-Region object of at most max
+	// bytes from the local S3 store for the MediaTailor playback data plane,
+	// or returns sql.ErrNoRows.
+	MediaTailorOrigin func(ctx context.Context, tx *sql.Tx, region, bucket, key string, max int) ([]byte, error)
 
 	// B2BI reads the input and writes the output of a B2B Data Interchange
 	// transformer job inside the job's transaction.
@@ -36,6 +46,17 @@ type Config struct {
 	FirehoseS3   FirehoseSink
 	// DataExchangeS3 is the trusted local S3 bridge for Data Exchange jobs.
 	DataExchangeS3 *DataExchangeObjects
+	// GlueObject reads or writes one local S3 object for a Glue job run with
+	// the job's IAM role, inside the caller's transaction. Refusals the run
+	// reports as FAILED are *GlueObjectError.
+	GlueObject func(context.Context, *sql.Tx, GlueObjectRequest) ([]byte, error)
+	// EntityResolutionObject lists, reads or writes local S3 objects for an
+	// Entity Resolution matching job with the workflow's IAM role, inside the
+	// caller's transaction. Refusals the job reports as FAILED are
+	// *EntityResolutionObjectError.
+	EntityResolutionObject func(context.Context, *sql.Tx, EntityResolutionObjectRequest) (EntityResolutionObjectResult, error)
+	// DataSyncS3 is the trusted local S3 and IAM bridge for DataSync executions.
+	DataSyncS3 *DataSyncObjects
 	// EventQueueSend writes one EventBridge delivery into a Standard SQS queue
 	// of the simulator account inside the caller's transaction and returns the
 	// message ID. A queue that cannot take the message is an *EventDeliveryFailure.
@@ -47,6 +68,18 @@ type Config struct {
 	CostExplorerMicrosPerByteDay int64
 	// SavingsPlans holds the operator-supplied synthetic offerings and rates. nil means none.
 	SavingsPlans *SavingsPlansCatalog
+	// LaunchWizard holds the operator-supplied local workload definitions. nil means none.
+	LaunchWizard *LaunchWizardCatalog
+	// ControlCatalog holds the operator-supplied synthetic Control Catalog controls. nil means none.
+	ControlCatalog *ControlCatalog
+	// HealthEvents holds the operator-supplied synthetic AWS Health events. nil means none.
+	HealthEvents *HealthEventsCatalog
+	// TrustedAdvisor holds the operator-supplied synthetic checks, recommendations and resources. nil means none.
+	TrustedAdvisor *TrustedAdvisorData
+	// ComputeOptimizer holds the operator-supplied synthetic recommendations. nil means none.
+	ComputeOptimizer *ComputeOptimizerFixture
+	// Artifact holds the operator-supplied synthetic reports and customer agreements. nil means none.
+	Artifact *ArtifactCatalog
 	// DeliverCURReport writes the native S3 usage report in the definition transaction.
 	DeliverCURReport    func(context.Context, *sql.Tx, CURDelivery) error
 	BudgetActionTargets func(context.Context, *sql.Tx, string, string, string) (BudgetTargetIdentity, error)
@@ -70,13 +103,27 @@ type Config struct {
 	// ShieldResource reports whether a CloudFront distribution, Route 53 hosted
 	// zone or Application Load Balancer named by ARN exists in the native store.
 	ShieldResource func(ctx context.Context, tx *sql.Tx, kind, arn string) (bool, error)
-	KMSKey         func(ctx context.Context, tx *sql.Tx, region, key string) (arn string, exists, enabled bool, err error)
+	// FirewallManagerResources lists the ARNs of the native load balancers of a
+	// Region, or of the native CloudFront distributions, that a Firewall
+	// Manager policy of that resource type covers.
+	FirewallManagerResources func(ctx context.Context, tx *sql.Tx, resourceType, region string) ([]string, error)
+	KMSKey                   func(ctx context.Context, tx *sql.Tx, region, key string) (arn string, exists, enabled bool, err error)
+	// AppFlowTransfer copies S3 objects for an on-demand AppFlow run inside the caller's transaction.
+	AppFlowTransfer func(context.Context, *sql.Tx, AppFlowCopy) (AppFlowCopied, error)
 	// ValidateRDSPrivatePostgres is optional trusted native EC2 composition.
 	// Run only for authorized, explicitly private standalone PostgreSQL writes.
 	ValidateRDSPrivatePostgres func(context.Context, *sql.Tx, RDSPrivatePostgresRefs) error
+	// EMR is trusted native IAM and S3 composition for EMR clusters and S3DistCp steps.
+	EMR *EMRBridge
 	// ValidatePCS checks the subnets, security groups and instance profile of a
 	// PCS write in the native EC2 and IAM stores, inside the writing transaction.
 	ValidatePCS func(context.Context, *sql.Tx, PCSReferences) error
+	// DataPipelineRole resolves a local native IAM role that trusts
+	// datapipeline.amazonaws.com. A *DataPipelineProblem reports why it cannot serve.
+	DataPipelineRole func(context.Context, *sql.Tx, string) (DataPipelineRole, error)
+	// DataPipelineCopy copies one bounded local S3 object under the pipeline
+	// role's permissions inside the caller's transaction.
+	DataPipelineCopy func(context.Context, *sql.Tx, DataPipelineCopyRequest) (DataPipelineCopyResult, error)
 }
 
 // binding joins one reviewed specification with its official model.
@@ -100,14 +147,25 @@ type Engine struct {
 	kinesisCursorKey [32]byte
 	cePageKey        [32]byte
 	waPageKey        [32]byte
+	bkPageKey        [32]byte
+	smPageKey        [32]byte
 	spCatalog        *SavingsPlansCatalog
 	spDigest         string
+	lwCatalog        *LaunchWizardCatalog
+	lwDigest         string
+	health           *healthState
+	taData           *TrustedAdvisorData
+	taDigest         string
+	artifact         *ArtifactCatalog
 	ownedPrivateRDS  privateRDSLifecycle // installed only by trusted native composition
 	// reOnce guards the Resource Explorer inventory description derived from
 	// the bound specifications.
 	reOnce  sync.Once
 	reKinds map[[2]string]string
 	reTypes []reTypeEntry
+	// notifications is set when AWS User Notifications is served, so actual
+	// service events are matched against its event rules.
+	notifications bool
 }
 
 // New validates every reviewed specification against its embedded official
@@ -139,6 +197,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec != nil && spec.Model == mtModel {
+			if _, err := db.Exec(mtSessionSchema); err != nil {
+				return nil, err
+			}
+		}
 		if spec != nil && spec.Model == "b2bi" {
 			if _, err := db.Exec(b2biJobSchema); err != nil {
 				return nil, err
@@ -156,6 +219,16 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec != nil && spec.Model == "events" {
 			if _, err := db.Exec(eventsSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec != nil && spec.Model == "emr" {
+			if _, err := db.Exec(emrSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec != nil && spec.Model == "guardduty" {
+			if _, err := db.Exec(guardDutySchema); err != nil {
 				return nil, err
 			}
 		}
@@ -203,13 +276,33 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == "detective" {
+			if _, err := db.Exec(detectiveSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == "grafana" {
+			if _, err := db.Exec(grafanaSchema); err != nil {
+				return nil, err
+			}
+		}
 		if spec.Model == reModel {
 			if _, err := db.Exec(reDefaultsSchema); err != nil {
 				return nil, err
 			}
 		}
+		if spec.Model == gaModel {
+			if _, err := db.Exec(gaSchema); err != nil {
+				return nil, err
+			}
+		}
 		if spec.Model == flinkModel {
-			if _, err := db.Exec(flinkSchema); err != nil {
+			if err := flinkPrepare(db); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == codeBuildModel {
+			if _, err := db.Exec(codeBuildSchema); err != nil {
 				return nil, err
 			}
 		}
@@ -228,6 +321,16 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == pcModel || spec.Model == pcDataModel {
+			if err := initPaymentCryptography(db); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == "glue" {
+			if _, err := db.Exec(glueJobRunSchema); err != nil {
+				return nil, err
+			}
+		}
 		if spec.Model == "signer" {
 			if _, err := db.Exec(signerSchema); err != nil {
 				return nil, err
@@ -238,8 +341,31 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == "ram" {
+			if err := e.initRAM(); err != nil {
+				return nil, err
+			}
+		}
 		if spec.Model == erModel {
 			if _, err := db.Exec(erSchemaSQL); err != nil {
+				return nil, err
+			}
+			if _, err := db.Exec(erJobSQL); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == "amp" {
+			if err := e.initManagedPrometheus(); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == "backup" {
+			if err := e.initBackup(); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == "resiliencehub" {
+			if _, err := db.Exec(rhSchema); err != nil {
 				return nil, err
 			}
 		}
@@ -253,10 +379,51 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == lwModel {
+			if err := e.initLaunchWizard(); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == "controltower" {
+			if _, err := db.Exec(ctSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == "health" {
+			if err := e.initHealth(); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == "trustedadvisor" {
+			if err := e.initTrustedAdvisor(); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == coModel {
+			if err := e.initComputeOptimizer(); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == "appflow" {
+			if err := e.initAppFlow(); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == "artifact" {
+			if err := e.initArtifact(); err != nil {
+				return nil, err
+			}
+		}
 		if spec.Model == "verifiedpermissions" {
 			if _, err := db.Exec(vpSchemaSQL); err != nil {
 				return nil, err
 			}
+		}
+		if spec.Model == "notifications" {
+			if _, err := db.Exec(notificationsSchema); err != nil {
+				return nil, err
+			}
+			e.notifications = true
 		}
 		if spec.Model == "codecommit" {
 			if _, err := db.Exec(gitSchema); err != nil {
@@ -283,13 +450,34 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == "fms" {
+			// A Shield Advanced policy reads the Shield Advanced subscription.
+			if _, err := db.Exec(fmsSchema + shieldSchema); err != nil {
+				return nil, err
+			}
+		}
 		if spec.Model == "serverlessrepo" {
-			if _, err := db.Exec(sarSchema); err != nil {
+			if err := sarMigrate(db); err != nil {
 				return nil, err
 			}
 		}
 		if spec.Model == "mq" {
 			if _, err := db.Exec(mqSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == "lightsail" {
+			if err := e.lightsailInit(); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == "license-manager" {
+			if _, err := db.Exec(lmSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == dsModel {
+			if _, err := db.Exec(dataSyncSchema); err != nil {
 				return nil, err
 			}
 		}
@@ -305,6 +493,26 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == "swf" {
 			if _, err := db.Exec(swfSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == mpcModel {
+			if _, err := db.Exec(marketplaceCatalogSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == medicalModel {
+			if _, err := db.Exec(medicalSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == evsModel {
+			if _, err := db.Exec(evsSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == "socialmessaging" {
+			if err := e.initSocialMessaging(db); err != nil {
 				return nil, err
 			}
 		}
@@ -328,6 +536,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 	}
 	if seen["servicediscovery"] {
 		if _, err := db.Exec(cloudMapSchema); err != nil {
+			return nil, err
+		}
+	}
+	if seen["datapipeline"] {
+		if _, err := db.Exec(dataPipelineSchema); err != nil {
 			return nil, err
 		}
 	}
@@ -414,6 +627,9 @@ func bind(spec *Service) (*binding, error) {
 	model, err := loadModel(spec.Model)
 	if err == nil && spec.Model == "managedblockchain" {
 		relaxManagedBlockchainARNPattern(model)
+	}
+	if err == nil && spec.Model == mpcModel {
+		relaxMarketplaceCatalogPatterns(model)
 	}
 	if err != nil {
 		return nil, err
@@ -607,7 +823,7 @@ func credentialService(r *http.Request) string {
 
 // ServeHTTP decodes, authorizes, executes and encodes one catalog request.
 func (e *Engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if e.serveKinesisVideoMedia(w, r) || e.serveCloudSearchDomain(w, r) {
+	if e.serveKinesisVideoMedia(w, r) || e.serveCloudSearchDomain(w, r) || e.serveManagedPrometheus(w, r) || e.serveMediaTailorPlayback(w, r) {
 		return
 	}
 	if b := e.queryBinding(r); b != nil {
@@ -697,7 +913,7 @@ func (e *Engine) run(w http.ResponseWriter, r *http.Request, b *binding, op *Op,
 	if principal == "" {
 		principal = e.cfg.DefaultPrincipal
 	}
-	q := &request{e: e, b: b, op: op, official: official, region: region, principal: principal, input: input, ctx: r.Context(), w: w, header: r.Header}
+	q := &request{e: e, b: b, op: op, official: official, region: region, callerRegion: callerRegion(r), principal: principal, input: input, ctx: r.Context(), tls: r.TLS != nil, w: w, header: r.Header}
 	output, err := q.execute()
 	if err == nil && q.useErr != nil {
 		err = q.useErr
@@ -793,11 +1009,27 @@ func (e *Engine) region(r *http.Request, b *binding) (string, error) {
 				if b.spec.Model == "savingsplans" && region != "us-east-1" {
 					return "", invalid("The Savings Plans endpoint is in us-east-1.")
 				}
+				// AWS runs every Global Accelerator API operation in US West (Oregon) only.
+				if b.spec.Model == gaModel && region != gaRegion {
+					return "", invalid("All Global Accelerator API operations run in US West (Oregon) us-west-2.")
+				}
+				if b.spec.Model == "health" && region != "us-east-1" && region != "us-east-2" {
+					return "", invalid("The AWS Health endpoints sign for us-east-1 (active) and us-east-2 (passive).")
+				}
+				if b.spec.Model == "trustedadvisor" && !slices.Contains(taEndpoints, region) {
+					return "", invalid("The Trusted Advisor API has no endpoint in %s.", region)
+				}
 				_, name, _ := strings.Cut(r.Header.Get("X-Amz-Target"), ".")
 				if op := b.ops[name]; b.spec.Model == "ce" && op != nil && op.Kind == Query && region != "us-east-1" {
 					return "", invalid("The Cost Explorer query endpoint is in us-east-1.")
 				}
 				return "aws-global", nil
+			}
+			if b.spec.Model == mpcModel && region != mpcRegion {
+				return "", invalid("The AWS Marketplace Catalog API endpoint is in us-east-1.")
+			}
+			if b.spec.Model == medicalModel && !medicalRegions[region] {
+				return "", invalid("Amazon Comprehend Medical has no endpoint in %s.", region)
 			}
 			return region, nil
 		}
@@ -808,6 +1040,50 @@ func (e *Engine) region(r *http.Request, b *binding) (string, error) {
 func (b *binding) usesModeledForbidden(name string) bool {
 	official := b.model.Operations[name]
 	return (b.spec.Model == "resource-groups" || b.spec.Model == "kafka" || b.spec.Model == "mq") && official != nil && slices.Contains(official.Errors, "ForbiddenException")
+}
+
+// denial is the code and status an identity policy refusal of op is answered
+// with. The served reference documents denials with the same choice.
+func (b *binding) denial(op *Op) (string, int) {
+	name := ""
+	if op != nil {
+		name = op.Name
+	}
+	code, status := b.errorCode(name, "denied")
+	if b.spec.Model == "cloud9" && strings.Contains(name, "Membership") {
+		code, status = "ForbiddenException", http.StatusBadRequest
+	}
+	if b.spec.Model == "mgh" {
+		code, status = "AccessDeniedException", http.StatusBadRequest
+	}
+	if b.spec.Model == "discovery" {
+		code, status = "AuthorizationErrorException", http.StatusBadRequest
+	}
+	// The six Kinesis record/shard APIs document AccessDeniedException as HTTP 400.
+	if b.spec.Model == "kinesis" && op != nil && op.Kind == Native {
+		code, status = "AccessDeniedException", http.StatusBadRequest
+	}
+	// Every SWF operation models OperationNotPermittedFault for a caller without
+	// sufficient permissions. Use that fault; the API reference lists HTTP 400 for it.
+	if b.spec.Model == "swf" {
+		code, status = "OperationNotPermittedFault", http.StatusBadRequest
+		if shape := b.model.Shapes[code]; shape != nil && shape.Error != nil && shape.Error.HTTPStatus != 0 {
+			status = shape.Error.HTTPStatus
+		}
+	}
+	if b.usesModeledForbidden(name) {
+		code, status = "ForbiddenException", http.StatusForbidden
+	}
+	if b.liveAnalyticsBadRequest(name) {
+		status = http.StatusBadRequest
+	}
+	return code, status
+}
+
+// liveAnalyticsBadRequest reports whether the LiveAnalytics API reference
+// gives the named operation's modeled client exceptions HTTP 400.
+func (b *binding) liveAnalyticsBadRequest(name string) bool {
+	return b.spec.Model == "timestream-query" || b.spec.Model == "timestream-write" && (name == "WriteRecords" || name == "DescribeEndpoints")
 }
 
 // fail maps a typed failure onto the operation's modeled exception. A nil
@@ -843,29 +1119,12 @@ func (e *Engine) fail(w http.ResponseWriter, b *binding, op *Op, err error) {
 		name = op.Name
 	}
 	code, status := b.errorCode(name, f.kind)
-	if f.kind == "denied" && b.spec.Model == "cloud9" && strings.Contains(name, "Membership") {
-		code, status = "ForbiddenException", http.StatusBadRequest
+	if f.kind == "denied" {
+		code, status = b.denial(op)
 	}
-	if f.kind == "denied" && b.spec.Model == "mgh" {
-		code, status = "AccessDeniedException", http.StatusBadRequest
-	}
-	if f.kind == "denied" && b.spec.Model == "discovery" {
-		code, status = "AuthorizationErrorException", http.StatusBadRequest
-	}
-	// The six Kinesis record/shard APIs document AccessDeniedException as HTTP 400.
-	if f.kind == "denied" && b.spec.Model == "kinesis" && op != nil && op.Kind == Native {
-		code, status = "AccessDeniedException", http.StatusBadRequest
-	}
-	// Every SWF operation models OperationNotPermittedFault for a caller without
-	// sufficient permissions. Use that fault; the API reference lists HTTP 400 for it.
-	if f.kind == "denied" && b.spec.Model == "swf" {
-		code, status = "OperationNotPermittedFault", http.StatusBadRequest
-		if shape := b.model.Shapes[code]; shape != nil && shape.Error != nil && shape.Error.HTTPStatus != 0 {
-			status = shape.Error.HTTPStatus
-		}
-	}
-	if f.kind == "denied" && b.usesModeledForbidden(name) {
-		code, status = "ForbiddenException", http.StatusForbidden
+	// The License Manager API reference documents ServerInternalException (HTTP 500) for internal failures.
+	if b.spec.Model == "license-manager" && f.kind == "internal" {
+		code, status = "ServerInternalException", http.StatusInternalServerError
 	}
 	if b.spec.Model == "budgets" && f.kind == "internal" && b.model.Operations[name] != nil && slices.Contains(b.model.Operations[name].Errors, "InternalErrorException") {
 		code, status = "InternalErrorException", http.StatusInternalServerError
@@ -879,7 +1138,7 @@ func (e *Engine) fail(w http.ResponseWriter, b *binding, op *Op, err error) {
 	}
 	// The LiveAnalytics API reference gives HTTP 400 to its modeled client
 	// exceptions. Query also documents HTTP 400 for InternalServerException.
-	if b.spec.Model == "timestream-query" || b.spec.Model == "timestream-write" && (name == "WriteRecords" || name == "DescribeEndpoints") {
+	if b.liveAnalyticsBadRequest(name) {
 		if code != "InternalServerException" || b.spec.Model == "timestream-query" && name == "Query" {
 			status = http.StatusBadRequest
 		}
@@ -1004,17 +1263,21 @@ func pick(errors, candidates []string, kind string) (string, bool) {
 }
 
 func (b *binding) status(code, kind string) int {
-	// Service Quotas documents AccessDeniedException as HTTP 400. The JSON 1.1
-	// model names the exception without recording its HTTP status.
 	if b.spec.Model == "firehose" && code == "ServiceUnavailableException" {
 		return http.StatusInternalServerError
 	}
-	// The Recovery Cluster API reference documents every modeled client error as HTTP 400.
-	if b.spec.Model == arcClusterModel && code == "AccessDeniedException" {
+	// The AWS Backup API reference documents every modeled client exception
+	// as HTTP 400. ServiceUnavailableException (HTTP 500) is never chosen: an
+	// internal failure answers the internal family.
+	if b.spec.Model == "backup" && kind != "denied" && kind != "internal" {
 		return http.StatusBadRequest
 	}
-	if (b.spec.Model == "service-quotas" || b.spec.Model == "organizations") && code == "AccessDeniedException" {
+	if code == "AccessDeniedException" && accessDeniedIsBadRequest(b.spec.Model) {
 		return http.StatusBadRequest
+	}
+	// The Compute Optimizer API reference documents OptInRequiredException as HTTP 403.
+	if b.spec.Model == coModel && code == "OptInRequiredException" {
+		return http.StatusForbidden
 	}
 	// The Cloud Control API documents this named exception as HTTP 500.
 	if b.spec.Model == "cloudcontrol" && code == "ConcurrentModificationException" {
@@ -1027,6 +1290,20 @@ func (b *binding) status(code, kind string) int {
 		return 400
 	}
 	return familyDefaults[kind][1].(int)
+}
+
+// accessDeniedIsBadRequest reports the models whose API references document
+// AccessDeniedException as HTTP 400. Their JSON models name the exception
+// without recording its HTTP status. The Recovery Cluster reference documents
+// every modeled client error as HTTP 400. The engine answers a denial of these
+// models with 400 through status, and the served reference (openapi.go) takes
+// its denial status from status too, so the two cannot differ.
+func accessDeniedIsBadRequest(model string) bool {
+	switch model {
+	case "service-quotas", "organizations", "lightsail", pcModel, "license-manager", arcClusterModel, gaModel:
+		return true
+	}
+	return false
 }
 
 // bindStorage checks the concurrency token and the members kept beside

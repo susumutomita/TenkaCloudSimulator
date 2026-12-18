@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-REQUIRED_CI_JOBS = 'needs: [console-acceptance, checks, go-test, platform-audit, ssm-documents-browser]'
+REQUIRED_CI_JOBS = 'needs: [console-acceptance, checks, go-static, go-test, platform-audit, ssm-documents-browser]'
 spec = importlib.util.spec_from_file_location('s3_paging_launcher', HERE / 'run_s3_multipart_paging.py')
 launcher = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(launcher)
