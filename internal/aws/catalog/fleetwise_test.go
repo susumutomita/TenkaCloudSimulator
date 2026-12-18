@@ -998,3 +998,47 @@ func TestFleetWiseConsoleEditsTheCatalogDescription(t *testing.T) {
 	}
 	t.Fatal("no signal catalog descriptor")
 }
+
+// Creating or repointing a resource also needs the action on every resource
+// it references, as the service authorization reference lists them; a
+// denial on any of them refuses the request and stores nothing.
+func TestFleetWiseAuthorizesReferencedResources(t *testing.T) {
+	h := fwHarness(t)
+	catalog, model, decoder := h.fwVehicleSetup()
+	cases := []struct {
+		action, arn string
+		request     func() reply
+		read        func() reply
+	}{
+		{"iotfleetwise:CreateFleet", catalog, func() reply { return h.fw("CreateFleet", map[string]any{"fleetId": "f9", "signalCatalogArn": catalog}) },
+			func() reply { return h.fw("GetFleet", map[string]any{"fleetId": "f9"}) }},
+		{"iotfleetwise:CreateModelManifest", catalog, func() reply {
+			return h.fw("CreateModelManifest", map[string]any{"name": "m9", "signalCatalogArn": catalog, "nodes": []any{"Vehicle.Speed"}})
+		}, func() reply { return h.fw("GetModelManifest", map[string]any{"name": "m9"}) }},
+		{"iotfleetwise:CreateDecoderManifest", model, func() reply {
+			return h.fw("CreateDecoderManifest", map[string]any{"name": "d9", "modelManifestArn": model, "networkInterfaces": []any{fwCANInterface},
+				"signalDecoders": []any{fwCAN("Vehicle.Speed", 1), fwCAN("Vehicle.Rpm", 2)}})
+		}, func() reply { return h.fw("GetDecoderManifest", map[string]any{"name": "d9"}) }},
+		{"iotfleetwise:CreateVehicle", model, func() reply {
+			return h.fw("CreateVehicle", map[string]any{"vehicleName": "v9", "modelManifestArn": model, "decoderManifestArn": decoder})
+		}, func() reply { return h.fw("GetVehicle", map[string]any{"vehicleName": "v9"}) }},
+		{"iotfleetwise:CreateVehicle", decoder, func() reply {
+			return h.fw("CreateVehicle", map[string]any{"vehicleName": "v8", "modelManifestArn": model, "decoderManifestArn": decoder})
+		}, func() reply { return h.fw("GetVehicle", map[string]any{"vehicleName": "v8"}) }},
+	}
+	for _, c := range cases {
+		h.policy.deny = map[string]bool{c.action + " " + c.arn: true}
+		fwCode(t, c.request(), 400, "AccessDeniedException")
+		h.policy.deny = map[string]bool{}
+		fwCode(t, c.read(), 400, "ResourceNotFoundException")
+		expect(t, c.request(), 200, "")
+	}
+	// UpdateVehicle checks the manifests only when the request names them.
+	for _, arn := range []string{model, decoder} {
+		h.policy.deny = map[string]bool{"iotfleetwise:UpdateVehicle " + arn: true}
+		fwCode(t, h.fw("UpdateVehicle", map[string]any{"vehicleName": "v9", "modelManifestArn": model, "decoderManifestArn": decoder}), 400, "AccessDeniedException")
+		expect(t, h.fw("UpdateVehicle", map[string]any{"vehicleName": "v9", "attributes": map[string]any{"Vehicle.Make": "Other"}, "attributeUpdateMode": "Merge"}), 200, "")
+	}
+	h.policy.deny = map[string]bool{}
+	expect(t, h.fw("UpdateVehicle", map[string]any{"vehicleName": "v9", "modelManifestArn": model, "decoderManifestArn": decoder}), 200, "")
+}

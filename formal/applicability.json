@@ -11,28 +11,28 @@
     },
     {
       "path": "README.md",
-      "sha256": "5f3b4dd38fef2bfafbd849d6b31c450fd0dd05c651fc5d7c044ffe12a8ea3b71",
+      "sha256": "02ed40044c3dae7e4be1e20c89d40c4ec811d707994c66bcb79a42c665e74b97",
       "disposition": "documentation",
       "reason": "#156: Documents AWS IoT FleetWise signal catalogs, manifests, vehicles, fleets, campaigns and their limits, including the missing telemetry ingestion operation.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "4bb28b729092fd655936ab012c7092e06bba5be54f2bfbee5f6d4434359a9a26",
+      "sha256": "c0c789b01f25957d4e64fc3268fe27c99c884f0fd0321b23ad2d352654ce089f",
       "disposition": "documentation",
       "reason": "#156: Documents AWS IoT FleetWise signal catalogs, manifests, vehicles, fleets, campaigns and their limits, including the missing telemetry ingestion operation.",
       "models": []
     },
     {
       "path": "docs/aws-iot-fleetwise.md",
-      "sha256": "268b3668066c0471c23806bdeccf6d6bc90cf7073d68924955be2560abf6f3df",
+      "sha256": "c03a13ce96a04362b95df35187b819a7eee3096c22c498c19ea3ce9c61c282fb",
       "disposition": "documentation",
       "reason": "#156: Documents AWS IoT FleetWise signal catalogs, manifests, vehicles, fleets, campaigns and their limits, including the missing telemetry ingestion operation.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "c812055d3e0328f06bc8fb1e0616113d8a8bbe987e6e5984e6c7c1a248950f44",
+      "sha256": "992e0dfa7bcf62c820b99b5d03574efb4f2958300d9a2c7be736a562d0ea16fe",
       "disposition": "documentation",
       "reason": "#156: Documents AWS IoT FleetWise signal catalogs, manifests, vehicles, fleets, campaigns and their limits, including the missing telemetry ingestion operation.",
       "models": []
@@ -1305,7 +1305,7 @@
     },
     {
       "path": "internal/aws/catalog/fleetwise.go",
-      "sha256": "36b7cd9844b9c236a17f93a221f7839e91cbc796532be758d94efc75c400856a",
+      "sha256": "7f3a3e512feb8f1eec305d63f2ae589f3b3a2c3b31acbda01d864af84d1d240d",
       "disposition": "modeled",
       "reason": "#156: Implements, tests, generates, registers or presents the AWS IoT FleetWise signal catalogs, manifests, vehicles, fleets and campaigns checked by FleetWiseVehicles; shared files gain only the FleetWise lines, and the wire, SQLite and console are covered by native Go tests, the SDK fixture, the boto3 and browser script and the console unit tests.",
       "models": [
@@ -1330,7 +1330,7 @@
     },
     {
       "path": "internal/aws/catalog/fleetwise_test.go",
-      "sha256": "7334feb693dd57ae9fdd743027420055633f15d4906ef29e9ee93b85c1b2e593",
+      "sha256": "30dc0266d925103dec7ed7c5a38740503117a4002c0aacda11dc3b26ce61b8e3",
       "disposition": "modeled",
       "reason": "#156: Implements, tests, generates, registers or presents the AWS IoT FleetWise signal catalogs, manifests, vehicles, fleets and campaigns checked by FleetWiseVehicles; shared files gain only the FleetWise lines, and the wire, SQLite and console are covered by native Go tests, the SDK fixture, the boto3 and browser script and the console unit tests.",
       "models": [
@@ -2855,7 +2855,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/iotfleetwise.json",
-      "sha256": "c7cff0e9d9c9e2e2f48c89f7c217f37b8afefaa66831d64c041338673fe7b01d",
+      "sha256": "6afeb22fbf7a1b3b977c8cfa8292a8873330acf0d99cdb97ffb98c0bcc4918a7",
       "disposition": "presentation",
       "reason": "#156: Console panel, generated API reference or bundle for the AWS IoT FleetWise operations; it presents the native API and holds no state.",
       "models": []

@@ -1548,14 +1548,24 @@ func fwDimensions(known map[string]bool, dimensions []any) error {
 	return nil
 }
 
-func fwCreateCampaign(q *request) (map[string]any, error) {
-	// The FleetWise service authorization reference lists the target
-	// and signal catalog alongside the campaign authorized by fwCreate.
-	for _, field := range []string{"targetArn", "signalCatalogArn"} {
-		if err := q.authorize(dataText(q.input[field])); err != nil {
-			return nil, err
+// fwAuthorizeRefs authorizes the request's action on the resources that
+// the named members reference, before run. The service authorization
+// reference lists those resource types for the action next to the
+// resource the action creates or updates; an absent member is skipped.
+func fwAuthorizeRefs(run func(*request) (map[string]any, error), members ...string) func(*request) (map[string]any, error) {
+	return func(q *request) (map[string]any, error) {
+		for _, member := range members {
+			if arn := dataText(q.input[member]); arn != "" {
+				if err := q.authorize(arn); err != nil {
+					return nil, err
+				}
+			}
 		}
+		return run(q)
 	}
+}
+
+func fwCreateCampaign(q *request) (map[string]any, error) {
 	// iam:PassRole is a dependent action of CreateCampaign (service
 	// authorization reference); the Timestream destination names the role.
 	destinations, _ := q.input["dataDestinationConfigs"].([]any)
@@ -1720,7 +1730,7 @@ var iotFleetWise = &Service{
 		{Name: "UpdateSignalCatalog", Kind: Update, Resource: "signalCatalog", Lookup: "name", By: "name", Fields: []string{"description"}, Handle: fwUpdateCatalog, Check: fwCheckUpdateCatalog, Described: true},
 		{Name: "DeleteSignalCatalog", Kind: Delete, Resource: "signalCatalog", Lookup: "name", By: "name", IdempotentDelete: true, Handle: fwDelete, Described: true},
 		{Name: "ListSignalCatalogNodes", Kind: Native, Handle: fwListCatalogNodes},
-		{Name: "CreateFleet", Kind: Create, Resource: "fleet", Handle: fwCreate, Described: true},
+		{Name: "CreateFleet", Kind: Create, Resource: "fleet", Handle: fwAuthorizeRefs(fwCreate, "signalCatalogArn"), Described: true},
 		{Name: "GetFleet", Kind: Read, Resource: "fleet", Lookup: "fleetId", By: "name", Handle: fwRead, Described: true},
 		{Name: "ListFleets", Kind: List, Resource: "fleet", Handle: fwList, Described: true, Check: fwRefuseScope},
 		{Name: "UpdateFleet", Kind: Update, Resource: "fleet", Lookup: "fleetId", By: "name", Fields: []string{"description"}, Touch: []string{"lastModificationTime"}, Handle: fwUpdate, Described: true},
@@ -1729,26 +1739,26 @@ var iotFleetWise = &Service{
 		{Name: "DisassociateVehicleFleet", Kind: Native, Handle: fwMembership},
 		{Name: "ListVehiclesInFleet", Kind: Native, Handle: fwListMembership},
 		{Name: "ListFleetsForVehicle", Kind: Native, Handle: fwListMembership},
-		{Name: "CreateModelManifest", Kind: Create, Resource: "modelManifest", Handle: fwCreate, Described: true, Check: fwCheckModel},
+		{Name: "CreateModelManifest", Kind: Create, Resource: "modelManifest", Handle: fwAuthorizeRefs(fwCreate, "signalCatalogArn"), Described: true, Check: fwCheckModel},
 		{Name: "GetModelManifest", Kind: Read, Resource: "modelManifest", Lookup: "name", By: "name", Handle: fwRead, Described: true},
 		{Name: "ListModelManifests", Kind: List, Resource: "modelManifest", Filters: map[string]string{"signalCatalogArn": "signalCatalogArn"}, Handle: fwList, Described: true, Check: fwRefuseScope},
 		{Name: "UpdateModelManifest", Kind: Native, Handle: fwUpdateModel, Check: fwCheckModel},
 		{Name: "DeleteModelManifest", Kind: Delete, Resource: "modelManifest", Lookup: "name", By: "name", IdempotentDelete: true, Handle: fwDelete, Described: true},
 		{Name: "ListModelManifestNodes", Kind: Native, Handle: fwListModelNodes},
-		{Name: "CreateDecoderManifest", Kind: Create, Resource: "decoderManifest", Handle: fwCreate, Described: true, Check: fwCheckDecoders},
+		{Name: "CreateDecoderManifest", Kind: Create, Resource: "decoderManifest", Handle: fwAuthorizeRefs(fwCreate, "modelManifestArn"), Described: true, Check: fwCheckDecoders},
 		{Name: "GetDecoderManifest", Kind: Read, Resource: "decoderManifest", Lookup: "name", By: "name", Handle: fwRead, Described: true},
 		{Name: "ListDecoderManifests", Kind: List, Resource: "decoderManifest", Filters: map[string]string{"modelManifestArn": "modelManifestArn"}, Handle: fwList, Described: true, Check: fwRefuseScope},
 		{Name: "UpdateDecoderManifest", Kind: Native, Handle: fwUpdateDecoder, Check: fwCheckDecoders},
 		{Name: "DeleteDecoderManifest", Kind: Delete, Resource: "decoderManifest", Lookup: "name", By: "name", IdempotentDelete: true, Handle: fwDelete, Described: true},
 		{Name: "ListDecoderManifestSignals", Kind: Native, Handle: fwListDecoderParts},
 		{Name: "ListDecoderManifestNetworkInterfaces", Kind: Native, Handle: fwListDecoderParts},
-		{Name: "CreateVehicle", Kind: Create, Resource: "vehicle", Handle: fwCreate, Described: true, Check: fwCheckVehicle},
+		{Name: "CreateVehicle", Kind: Create, Resource: "vehicle", Handle: fwAuthorizeRefs(fwCreate, "modelManifestArn", "decoderManifestArn"), Described: true, Check: fwCheckVehicle},
 		{Name: "GetVehicle", Kind: Read, Resource: "vehicle", Lookup: "vehicleName", By: "name", Handle: fwRead, Described: true},
 		{Name: "ListVehicles", Kind: List, Resource: "vehicle", Filters: map[string]string{"modelManifestArn": "modelManifestArn"}, Handle: fwList, Described: true, Check: fwRefuseScope},
-		{Name: "UpdateVehicle", Kind: Native, Handle: fwUpdateVehicle, Check: fwCheckUpdateVehicle},
+		{Name: "UpdateVehicle", Kind: Native, Handle: fwAuthorizeRefs(fwUpdateVehicle, "modelManifestArn", "decoderManifestArn"), Check: fwCheckUpdateVehicle},
 		{Name: "DeleteVehicle", Kind: Delete, Resource: "vehicle", Lookup: "vehicleName", By: "name", IdempotentDelete: true, CheckDelete: fwCheckTargetDelete, Handle: fwDelete, Described: true},
 		{Name: "GetVehicleStatus", Kind: Native, Handle: fwVehicleStatus},
-		{Name: "CreateCampaign", Kind: Create, Resource: "campaign", Handle: fwCreateCampaign, Described: true, Check: fwCheckCampaign},
+		{Name: "CreateCampaign", Kind: Create, Resource: "campaign", Handle: fwAuthorizeRefs(fwCreateCampaign, "targetArn", "signalCatalogArn"), Described: true, Check: fwCheckCampaign},
 		{Name: "GetCampaign", Kind: Read, Resource: "campaign", Lookup: "name", By: "name", Handle: fwRead, Described: true},
 		{Name: "ListCampaigns", Kind: List, Resource: "campaign", Filters: map[string]string{"status": "status"}, Handle: fwList, Described: true, Check: fwRefuseScope},
 		{Name: "UpdateCampaign", Kind: Native, Handle: fwUpdateCampaign},
@@ -1765,6 +1775,6 @@ var iotFleetWise = &Service{
 		"CreateVehicle needs an ACTIVE vehicle model and an ACTIVE decoder manifest of that model that decodes every sensor and actuator of the model (the model may have gained nodes after the decoder manifest became ACTIVE), and attributes that are attribute nodes of the model. associationBehavior CreateIotThing (the default here) creates the AWS IoT thing of the same name in the iot model, within its thing limit, and answers ConflictException when that thing exists; ValidateIotThingExists requires it. DeleteVehicle leaves the thing. UpdateVehicle replaces or merges attributes as attributeUpdateMode says (required with attributes) and checks the manifests again. State templates and ListVehicles attribute filters are refused.",
 		"AssociateVehicleFleet and DisassociateVehicleFleet are authorized on the fleet and vehicle ARNs; a fleet holds at most 2000 vehicles (documented quota), and associating twice or disassociating a vehicle that is not a member succeeds without change (a simulator choice). ListVehiclesInFleet and ListFleetsForVehicle list in creation order.",
 		"CreateCampaign targets a vehicle or fleet of the Region and collects signals that are sensors, actuators or attributes of its signal catalog (wildcard names are stored unchecked); at most 500 signals per campaign and 20 campaigns per Region (documented quotas). Destinations are Amazon S3 buckets, which are not checked, or Amazon Timestream tables, whose execution role needs iam:PassRole; MQTT destinations, data partitions and signal fetching (gated features) are refused. Omitted members take the API reference defaults (compression SNAPPY, diagnosticsMode and spoolingMode OFF, priority 0, postTriggerCollectionDuration 0, startTime 0 and expiryTime 9999-12-31). A campaign is WAITING_FOR_APPROVAL at once (CREATING is never reported); UpdateCampaign APPROVE moves it to RUNNING, SUSPEND from RUNNING to SUSPENDED, RESUME back to RUNNING, and UPDATE changes description and dataExtraDimensions in any status; other moves answer ValidationException (a simulator choice). Expiry is not evaluated. GetVehicleStatus reports CREATED for a campaign awaiting approval, READY for a RUNNING one (no vehicle checks in) and SUSPENDED.",
-		"Lists return 100 entries when maxResults is absent (a simulator choice) and signed nextToken values; listResponseScope is refused. Requests whose strings carry control characters are refused with ValidationException. A referenced signal catalog, vehicle model, decoder manifest or fleet must be in the request's Region; another Region's ARN answers ResourceNotFoundException.",
+		"Lists return 100 entries when maxResults is absent (a simulator choice) and signed nextToken values; listResponseScope is refused. Requests whose strings carry control characters are refused with ValidationException. A referenced signal catalog, vehicle model, decoder manifest or fleet must be in the request's Region; another Region's ARN answers ResourceNotFoundException. As the service authorization reference lists, CreateFleet, CreateModelManifest, CreateDecoderManifest, CreateVehicle, CreateCampaign and UpdateVehicle also authorize their action on each resource the request references (signal catalog, model and decoder manifests, campaign target).",
 	},
 }

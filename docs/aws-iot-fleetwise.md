@@ -18,7 +18,7 @@ The full list of bounds, and of the operations that return HTTP 501 `UnknownOper
 
 ## Authorization and errors
 
-IAM actions are `iotfleetwise:<Operation>` on the resource ARNs the service authorization reference gives. Authorization happens before the simulator reveals whether a resource exists. A denial answers HTTP 400 `AccessDeniedException`, as the Errors sections of the API reference give it. `ResourceNotFoundException`, `ConflictException` and `LimitExceededException` carry the members the model requires. A referenced catalog, model, decoder manifest or fleet must be in the request's Region; another Region's ARN answers `ResourceNotFoundException`.
+IAM actions are `iotfleetwise:<Operation>` on the resource ARNs the [service authorization reference](https://servicereference.us-east-1.amazonaws.com/v1/iotfleetwise/iotfleetwise.json) gives. A create also checks its action on every resource the request references: `CreateFleet` and `CreateModelManifest` on the signal catalog, `CreateDecoderManifest` on the model manifest, `CreateVehicle` on the model and decoder manifests, and `CreateCampaign` on the target and the signal catalog. `UpdateVehicle` checks the manifests it names. Authorization happens before the simulator reveals whether a resource exists. A denial answers HTTP 400 `AccessDeniedException`, as the Errors sections of the API reference give it. `ResourceNotFoundException`, `ConflictException` and `LimitExceededException` carry the members the model requires. A referenced catalog, model, decoder manifest or fleet must be in the request's Region; another Region's ARN answers `ResourceNotFoundException`.
 
 ## Console and checks
 
