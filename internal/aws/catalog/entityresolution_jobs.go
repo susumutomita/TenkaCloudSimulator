@@ -346,6 +346,9 @@ func (r *erJobRun) readSource(source erSource, remaining int) ([]erRecord, error
 	if err != nil {
 		return nil, err
 	}
+	if len(listed.Keys) > 1 && slices.Contains(listed.Keys, table.prefix) {
+		return nil, erJobFailure("The location of %s identifies both an object and a folder. Add a trailing slash to select the folder.", source.arn)
+	}
 	if len(listed.Keys) > erJobObjects {
 		return nil, erJobFailure("The location of %s holds more than %d objects; the simulator reads at most %d per input source.", source.arn, erJobObjects, erJobObjects)
 	}

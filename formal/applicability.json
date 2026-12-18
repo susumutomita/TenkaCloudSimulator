@@ -18,7 +18,7 @@
     },
     {
       "path": "docs/aws-entityresolution.md",
-      "sha256": "411f70c9b10a6cff95c335bc2a923681dfc8f4ca57f3125d309945f2ea0d1bd9",
+      "sha256": "9a780b6d4f0a9e7f33d9cf045ff8d0d9d6d1f25c6afc73e7b358f872540e2d22",
       "disposition": "documentation",
       "reason": "Entity Resolution (#69): documents matching jobs, GetMatchId, BatchDeleteUniqueId, the sources read, the simulator's choices and the limits.",
       "models": []
@@ -1193,7 +1193,7 @@
     },
     {
       "path": "internal/aws/catalog/entityresolution_jobs.go",
-      "sha256": "67dcbcf90a78818a23e8d316c463b747c27bef8c1b0e3c144f28a4a3c39e1afe",
+      "sha256": "9344a04d6e760d186be31bd7e4937c4436f2e3354b6a3f92c9642c966a9e442c",
       "disposition": "modeled",
       "reason": "Entity Resolution (#69): StartMatchingJob, GetMatchingJob, ListMatchingJobs, GetMatchId and BatchDeleteUniqueId, and the regrouping of a workflow's records.",
       "models": [
@@ -1217,7 +1217,7 @@
     },
     {
       "path": "internal/aws/catalog/entityresolution_jobs_test.go",
-      "sha256": "07d59e9b35f337f4542e945ea5b19bc1345a9a18b55611da42d8e26e44de7628",
+      "sha256": "f7e95b41c221f1f6f8132e80af71b34deda21f163340a22cb4938d000a6845bc",
       "disposition": "modeled",
       "reason": "Entity Resolution (#69): wire shapes, failed jobs leaving no change, table formats, unique ID rules, paging and retention, Region and workflow scoping, authorization before disclosure, rows of the previous release, concurrency and storage faults.",
       "models": [
@@ -5538,6 +5538,13 @@
       "disposition": "formal-infrastructure",
       "reason": "Entity Resolution (#69): the EntityResolutionMatching invariants, mutants and source scope follow the registry; no other model changes.",
       "models": []
+    },
+    {
+      "path": "scripts/test-formal-gate.py",
+      "disposition": "formal-infrastructure",
+      "reason": "Include both registered models introduced on main by #918 in the independent inventory checked by the formal gate.",
+      "models": [],
+      "sha256": "499f2d4182eac51e91e9ad830041dda723fe462fe6b749dce4e21176fbc5c659"
     },
     {
       "path": "test/e2e/catalog_fixtures/entityresolution.json",

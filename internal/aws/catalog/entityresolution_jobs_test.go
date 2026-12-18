@@ -273,6 +273,7 @@ func TestEntityResolutionFailedJobsChangeNothing(t *testing.T) {
 		{"bad text", func(h erJobTest) {
 			h.s3.objects["data/customers/part-1.csv"] = []byte("id,email,phone,name\nr1,\x00,,\n")
 		}, "not valid text"},
+		{"ambiguous location", func(h erJobTest) { h.s3.objects["data/customers"] = []byte(erCustomers) }, "both an object and a folder"},
 		{"too many objects", func(h erJobTest) {
 			for i := range erJobObjects + 1 {
 				h.s3.objects[fmt.Sprintf("data/customers/x%03d.csv", i)] = []byte("")
