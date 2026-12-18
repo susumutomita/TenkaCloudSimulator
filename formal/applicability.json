@@ -5540,6 +5540,13 @@
       "models": []
     },
     {
+      "path": "scripts/test-formal-gate.py",
+      "sha256": "194f4fbbaf16db48e7ec28f03ecd4c6982ef235f6ff4e86c6c93f9905562ffb8",
+      "disposition": "formal-infrastructure",
+      "reason": "Entity Resolution (#69): the registry inventory names LocalBrowserAdmission and DelegatedProviderLifecycle, which #918 registered on main; the test failed on this branch after main was merged.",
+      "models": []
+    },
+    {
       "path": "test/e2e/catalog_fixtures/entityresolution.json",
       "sha256": "954a32d286aadab6df01f2b96259bad22b5077fbb0220b407ef13469cbebf3bd",
       "disposition": "modeled",
