@@ -40,6 +40,7 @@ type request struct {
 	principal    string
 	input        map[string]any
 	ctx          context.Context
+	tls          bool
 	w            http.ResponseWriter
 	// header holds the request headers for a service handler that verifies a
 	// documented header outside the official input shape.
@@ -96,6 +97,11 @@ func (q *request) execute() (map[string]any, error) {
 	}
 	if q.op.Check != nil {
 		if err := q.op.Check(q.input); err != nil {
+			return nil, err
+		}
+	}
+	if q.b.spec.Model == codeBuildModel && (q.op.Name == "CreateProject" || q.op.Name == "UpdateProject") {
+		if err := q.cbPassRole(); err != nil {
 			return nil, err
 		}
 	}
@@ -226,6 +232,12 @@ func lookupPath(input map[string]any, path string) any {
 // put creates the identified resource or replaces the supplied members of
 // the existing one; generated identity members are preserved.
 func (q *request) put() (map[string]any, error) {
+	return q.putWithUpdateAuthorization(nil)
+}
+
+// putWithUpdateAuthorization lets a native handler enforce an additional
+// action on the same resource snapshot that updateRow will commit.
+func (q *request) putWithUpdateAuthorization(authorize func(row) error) (map[string]any, error) {
 	res := q.resource()
 	parent, err := q.parentRow(res)
 	if err != nil {
@@ -240,6 +252,11 @@ func (q *request) put() (map[string]any, error) {
 	}
 	if err := q.authorizeTarget(found.ARN, parent); err != nil {
 		return nil, err
+	}
+	if authorize != nil {
+		if err := authorize(found); err != nil {
+			return nil, err
+		}
 	}
 	if err := q.checkToken(res, found); err != nil {
 		return nil, err

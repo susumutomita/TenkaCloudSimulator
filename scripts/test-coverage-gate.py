@@ -1,4 +1,5 @@
 """Exercise the actual coverage CLI: missing or low reports must fail CI."""
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -153,6 +154,47 @@ class ShardMerge(unittest.TestCase):
                 code, merged = self.run_merge(shards)
                 self.assertNotEqual(code, 0)
                 self.assertIsNone(merged)
+
+
+MODULE_RUNNER = Path(__file__).resolve().parents[1] / 'test' / 'ci' / 'run_module_go_tests.py'
+module_spec = importlib.util.spec_from_file_location('run_module_go_tests', MODULE_RUNNER)
+runner = importlib.util.module_from_spec(module_spec)
+module_spec.loader.exec_module(runner)
+
+
+class ModuleGoTests(unittest.TestCase):
+    def test_inventory_retains_examples_and_fuzz_seeds(self):
+        self.assertEqual(
+            runner.listed_tests('TestOne\nExample\nFuzzExample\nTestÉ\nok example/server 0.1s\n'),
+            ['Example', 'FuzzExample', 'TestOne', 'TestÉ'],
+        )
+
+    def test_invalid_inventory_does_not_split(self):
+        for text in ('', 'TestOne\n', 'TestA\nTestA\nTestB\n'):
+            with self.subTest(text=text), self.assertRaises(ValueError):
+                runner.listed_tests(text)
+
+    def invoke(self, events, expected=('TestA',), code=0):
+        payload = '\n'.join(json.dumps({'Package': package, 'Action': action, 'Test': test})
+                            for package, action, test in events)
+        runner.run_partition([sys.executable, '-c', f'import sys; print({payload!r}); sys.exit({code})'],
+                             list(expected), 'example/server')
+
+    def test_one_run_and_pass_per_named_test_ignores_nested_events(self):
+        self.invoke([('example/server', a, t) for t in ('TestA', 'TestA/sub')
+                     for a in ('run', 'pass')] + [('example/other', 'run', 'TestOther')])
+
+    def test_green_process_does_not_hide_skips_missing_or_duplicate_runs(self):
+        a = ('example/server', 'run', 'TestA')
+        b = ('example/server', 'pass', 'TestA')
+        for events in ([], [a], [a, ('example/server', 'skip', 'TestA')], [a, b, a, b],
+                       [a, ('example/other', 'pass', 'TestA')]):
+            with self.subTest(events=events), self.assertRaises(ValueError):
+                self.invoke(events)
+
+    def test_nonzero_process_rejects_even_complete_events(self):
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.invoke([('example/server', 'run', 'TestA'), ('example/server', 'pass', 'TestA')], code=2)
 
 
 if __name__ == '__main__':

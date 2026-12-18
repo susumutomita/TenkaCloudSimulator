@@ -1,17 +1,17 @@
 {
   "version": 1,
-  "base_sha": "c4e64f4d51813b1ccaf3f447965aa2be4d98afd1",
+  "base_sha": "679b26adb2faf05a0db1e2a53c9090f8fb03fec8",
   "changes": [
     {
       "path": "README.md",
-      "sha256": "72763135942d4c4e4252a17bae469b8b848e27c7f9fa5b0d725daf97a81bada1",
+      "sha256": "ab564a12168d3d10564a1068e5421f06544035844b6c7b16b6691cf098bcb6b5",
       "disposition": "documentation",
       "reason": "#110: One line for nested applications and unsharing in the Serverless Application Repository.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "fe1a6255e516382bc1c5df0114167c528a0087191c96affc875979d482313b18",
+      "sha256": "de944b437361510369addc8428d098ce677ef12a1448152f5dca1b4672b74f12",
       "disposition": "documentation",
       "reason": "#110: Regenerated service table with the new Serverless Application Repository Bounds and bound operations.",
       "models": []
@@ -25,7 +25,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "1d402fa03720f4e699f08de714e1a521bf4d88a32f8b07761faf58fd6e5fce81",
+      "sha256": "3f4d991b154ba20ce907835d25c05846af8aa418379f1c992b8af438d6252818",
       "disposition": "documentation",
       "reason": "#110: One Japanese paragraph on nested applications and unsharing.",
       "models": []
@@ -78,14 +78,14 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "d8863e1b31453c8ac1312d9e09c8b4c2a61c58b80173e7859d40b33813ed68d0",
+      "sha256": "4c1717404f02a73786c74a6e1fa511ee4a6e25fe4afb71197a718ee2e2d2720d",
       "disposition": "formal-infrastructure",
       "reason": "#110: Extends ServerlessRepoVersions with UnshareRecorded and NoReshare, six mutants, new bounds and limits, and the new sharing sources in its source_scope; no other model changes.",
       "models": []
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "b7a7f90ce4f55f807fde9984fb7ec8d6e59f6bdd9de33f025201c235772052f9",
+      "sha256": "1ca90d65d4ea25fb460592b0aab0fe84954c524a067375c415ce5ed8014afdae",
       "disposition": "modeled",
       "reason": "#110: Runs the Serverless Application Repository migration (version column and unshare table) at start-up.",
       "models": [
@@ -1322,7 +1322,7 @@
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "b9ce9a2ecea0d49d7234cb0225737c9ba72c8188d9041c9a1d96fe4897d4f747",
+      "sha256": "642eb3b0a67c4517df124bf66e5e9574e43d519eb85929353a2b646dae69a349",
       "disposition": "modeled",
       "reason": "#110: Generated: binds ListApplicationDependencies and UnshareApplication.",
       "models": [
@@ -2340,7 +2340,7 @@
     },
     {
       "path": "internal/aws/catalog/semantics.go",
-      "sha256": "866e3b6cb88df17b100e855d976d1989c364d6a243fe000866aa7ec86e3f6ae0",
+      "sha256": "444e9bb1af548a3ca49768b533770976649b4f3585d110a37e2409a82eaf57e4",
       "disposition": "modeled",
       "reason": "#110: PutApplicationPolicy refuses an organization the application was unshared from inside its write transaction.",
       "models": [
@@ -3483,7 +3483,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "876adc96e4040d6dd921a1aaaf767e7b6a9d4ed507ae28543b17915882d86e76",
+      "sha256": "31689a27f19f899847f6f78b1d7ed3d92452b7e8ad1d0d665c67c0f649170210",
       "disposition": "modeled",
       "reason": "#110: Regenerated API reference index for the newly bound operations.",
       "models": [
@@ -3782,7 +3782,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "01c0a59cb90d3bf3126ce8a54d210f8302202ffb46e3cc90fcfc7a6756a64fc0",
+      "sha256": "9b068e5481efd808e37a8c693299f36c6a4faa83789dc647158007230f58011f",
       "disposition": "modeled",
       "reason": "#110: Regenerated console bundle with the nested applications table.",
       "models": [
@@ -5303,7 +5303,7 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "73d9a9747289325817563091f4773431045720b5dcd84fd3b874b071436b74d9",
+      "sha256": "1f0947c82c6bdb73e5199bf3ded578b7b199c1a8613351e1aaec86d6214d4d31",
       "disposition": "formal-infrastructure",
       "reason": "#110: Registers the new ServerlessRepoVersions invariants, mutants and source scope; no other model changes.",
       "models": []
@@ -5379,7 +5379,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "0a45a60538f94bdb6f9704fee76353d7c316cfb281d4738c202090f4acbaaecb",
+      "sha256": "b25a198a502552054af60c8ce81cd6513dfc06af405d3199adff71543d25a60f",
       "disposition": "modeled",
       "reason": "#110: Regenerated bundle digests for the console panel change.",
       "models": [
@@ -6171,7 +6171,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "8e1d84a3ce122371389c12df632b5998278b8c0f87f73284e18dae484d8d7ee5",
+      "sha256": "c7d93dead93cc8a8f47a165237c5e28d3923d1c7a5031603f3c08f9e91119c25",
       "disposition": "modeled",
       "reason": "#110: Regenerated bundle inputs for the console panel change.",
       "models": [
@@ -6963,7 +6963,7 @@
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "11adea910f7caf1f6c75d0b3bf97cafec03896b2286069dedb5c78a0e0537aa0",
+      "sha256": "cac70f9bd102608e0ae80a5565a4b2c07d778de3143c3451ed0bdd9ec447e98e",
       "disposition": "modeled",
       "reason": "#110: Passes the bound operations to the Serverless Application Repository panel.",
       "models": [
