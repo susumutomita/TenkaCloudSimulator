@@ -43276,6 +43276,67 @@
       ],
       "format": "esm"
     },
+    "src/fleetwise-campaigns.mjs": {
+      "bytes": 3585,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/fleetwise-campaigns.jsx": {
+      "bytes": 4256,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/key-value-pairs/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/key-value-pairs"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/status-indicator/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/status-indicator"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/fleetwise-campaigns.mjs",
+          "kind": "import-statement",
+          "original": "./fleetwise-campaigns.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/migration-hub.jsx": {
       "bytes": 12348,
       "imports": [
@@ -43963,7 +44024,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 98830,
+      "bytes": 99559,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -44524,6 +44585,16 @@
           "path": "src/appflow-runs.jsx",
           "kind": "import-statement",
           "original": "./appflow-runs.jsx"
+        },
+        {
+          "path": "src/fleetwise-campaigns.jsx",
+          "kind": "import-statement",
+          "original": "./fleetwise-campaigns.jsx"
+        },
+        {
+          "path": "src/fleetwise-campaigns.mjs",
+          "kind": "import-statement",
+          "original": "./fleetwise-campaigns.mjs"
         },
         {
           "path": "src/acm-certificate.mjs",
@@ -49749,7 +49820,7 @@
           "bytesInOutput": 3263
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 65958
+          "bytesInOutput": 66309
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10340
@@ -49869,10 +49940,10 @@
           "bytesInOutput": 1289
         },
         "src/social-messaging.jsx": {
-          "bytesInOutput": 4447
+          "bytesInOutput": 4449
         },
         "src/social-messaging.mjs": {
-          "bytesInOutput": 1286
+          "bytesInOutput": 1287
         },
         "src/lightsail-records.jsx": {
           "bytesInOutput": 7328
@@ -50237,6 +50308,12 @@
         "src/appflow-runs.mjs": {
           "bytesInOutput": 1858
         },
+        "src/fleetwise-campaigns.jsx": {
+          "bytesInOutput": 2683
+        },
+        "src/fleetwise-campaigns.mjs": {
+          "bytesInOutput": 1825
+        },
         "src/migration-hub.jsx": {
           "bytesInOutput": 10118
         },
@@ -50397,7 +50474,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 4067166
+      "bytes": 4072028
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

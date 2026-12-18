@@ -391,6 +391,13 @@ console, CloudFormation adapter or Challenge integration.
   schedule expression. `StartFlow` runs an `OnDemand` flow once, between two
   local S3 buckets, and `DescribeFlowExecutionRecords` lists its runs; there is
   no scheduler, connector profile or other transfer. [AppFlow](docs/aws-appflow.md)
+  AWS IoT FleetWise stores signal catalogs, vehicle models, decoder manifests,
+  vehicles with their AWS IoT things, fleets and campaigns, and checks each
+  against the others; campaigns move between approval, running and suspended,
+  but nothing is collected because the API has no ingestion operation.
+  Creating a resource, and UpdateVehicle, also check the action on every
+  resource the request references, as the service authorization reference lists.
+  [IoT FleetWise](docs/aws-iot-fleetwise.md)
   AWS Batch validates job-queue time-limit actions against the queue family
   and allows time limits from 600 to 86,400 seconds; it does not execute them.
   A scheduling policy cannot be deleted while a saved job queue references it.

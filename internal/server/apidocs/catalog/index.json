@@ -695,7 +695,7 @@
  {
   "model": "iotfleetwise",
   "official": 57,
-  "operations": 13,
+  "operations": 42,
   "protocol": "json",
   "title": "AWS IoT FleetWise"
  },
