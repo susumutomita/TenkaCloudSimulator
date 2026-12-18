@@ -68,7 +68,7 @@ jq -n --arg policy "$policy" --arg layer "$layer" '{
     Client:{Type:"AWS::Cognito::UserPoolClient",Properties:{UserPoolId:{Ref:"Members"}}},
     Guests:{Type:"AWS::Cognito::UserPool",Properties:{MfaConfiguration:"OPTIONAL",EnabledMfas:["SOFTWARE_TOKEN_MFA"]}},
     Short:{Type:"AWS::Lambda::Function",Properties:{Role:{"Fn::GetAtt":["Execution","Arn"]},
-      Timeout:1,Runtime:"python3.13",Handler:"index.handler",Code:{ZipFile:"import time\\ndef handler(event, context):\\n    time.sleep(4)\\n    return 1"}}},
+      Timeout:1,Runtime:"python3.13",Handler:"index.handler",Code:{ZipFile:"import time\ndef handler(event, context):\n    time.sleep(4)\n    return 1"}}},
     Lookup:{Type:"AWS::Lambda::Function",Properties:{Role:{"Fn::GetAtt":["Execution","Arn"]},Layers:[$layer],
       Runtime:"python3.13",Handler:"index.handler",Code:{ZipFile:"def handler(event, context): return len(event)"}}}
   }
