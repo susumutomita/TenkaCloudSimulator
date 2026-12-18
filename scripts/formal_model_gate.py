@@ -4191,6 +4191,7 @@ REQUIRED_SOURCE_SCOPES['CognitoFederationNativeAdmission'] = {
     'internal/aws/cognitoidp/federation_config.go',
     'internal/aws/cognitoidp/federation_provider_resave.go',
     'internal/aws/cognitoidp/federation_publisher.go', 'internal/aws/cognitoidp/federation_store.go',
+    'internal/aws/cognitoidp/hosted_managed_login.go',
     'internal/aws/cognitoidp/hosted_browser.go', 'internal/aws/cognitoidp/hosted_state.go', 'internal/aws/cognitoidp/http.go',
     'internal/aws/cognitoidp/pools.go', 'internal/server/cognito_user_pools_capabilities.go',
     'internal/server/sakura_provider.go', 'internal/server/server.go',
@@ -5679,6 +5680,7 @@ REQUIRED_MUTANTS['LocalSSOSyntheticLifecycle'] = {
     'AcceptInvalidAppTokenSignature',
 }
 REQUIRED_SOURCE_SCOPES['LocalSSOSyntheticLifecycle'] = {
+    'cmd/simulator/entra_saml.go',
     'cmd/simulator/local_sso.go',
     'cmd/simulator/local_sso_relying_party.go',
     'cmd/simulator/main.go',
@@ -5687,6 +5689,7 @@ REQUIRED_SOURCE_SCOPES['LocalSSOSyntheticLifecycle'] = {
     'internal/aws/cognitoidp/federation_config.go',
     'internal/aws/cognitoidp/federation_metadata.go',
     'internal/aws/cognitoidp/federation_publisher.go',
+    'internal/aws/cognitoidp/hosted_managed_login.go',
     'internal/aws/cognitoidp/hosted_browser.go',
     'internal/aws/cognitoidp/hosted_completion.go',
     'internal/aws/cognitoidp/hosted_profile.go',
@@ -11108,6 +11111,32 @@ REQUIRED_SOURCE_SCOPES['CodeBuildBuildLifecycle'] = {
     'internal/aws/catalog/selection.json',
     'test/e2e/catalog_fixtures/codebuild.json',
     'test/e2e/codebuild_builds.py',
+}
+
+BASE_MODELS.add('CloudFrontViewerRouting')
+BASE_INVARIANTS['CloudFrontViewerRouting'] = {
+    'TypeOK',
+    'ExplicitOptIn',
+    'CurrentInventory',
+    'ReadOnly',
+    'ExactDistribution',
+    'NoViewerCredentials',
+}
+REQUIRED_MUTANTS['CloudFrontViewerRouting'] = {
+    'IgnoreOptIn',
+    'KeepStaleListener',
+    'AcceptWrite',
+    'SwitchDistribution',
+    'ForwardCredentials',
+}
+REQUIRED_SOURCE_SCOPES['CloudFrontViewerRouting'] = {
+    'cmd/simulator/main.go',
+    'cmd/simulator/local_sdk.go',
+    'cmd/simulator/local_sdk_test.go',
+    'internal/aws/service_routes.go',
+    'internal/aws/service_routes_test.go',
+    'internal/aws/cloudfront_viewers.go',
+    'internal/aws/cloudfront_viewers_test.go',
 }
 
 BASE_MODELS.add('AWSServiceRouting')

@@ -88,6 +88,8 @@ func TestServiceRoutesSignedControlRequests(t *testing.T) {
 	const ecr = "AmazonEC2ContainerRegistry_V20150921.DescribeRepositories"
 	const settings = "/2016-08-19/account-settings"
 	for _, tc := range []struct{ service, method, path, media, target, body string }{
+		{"application-autoscaling", "POST", "/", "application/x-amz-json-1.1", "AnyScaleFrontendService.DescribeScalableTargets", `{"ServiceNamespace":"dynamodb"}`},
+		{"codepipeline", "POST", "/", "application/x-amz-json-1.1", "CodePipeline_20150709.ListPipelines", `{}`},
 		{"ecr", "POST", "/", "application/x-amz-json-1.1", ecr, `{"maxResults":1}`},
 		{"lambda", "GET", settings, "", "", ""},
 	} {
@@ -136,6 +138,8 @@ func TestServiceRoutesControlProtocolBounds(t *testing.T) {
 	const settings = "/2016-08-19/account-settings"
 	const ecr = "AmazonEC2ContainerRegistry_V20150921.DescribeRepositories"
 	for _, tc := range []struct{ service, method, path, target, media string }{
+		{"application-autoscaling", "POST", "/", "CodePipeline_20150709.ListPipelines", "application/x-amz-json-1.1"},
+		{"codepipeline", "POST", "/", "AnyScaleFrontendService.DescribeScalableTargets", "application/x-amz-json-1.1"},
 		{"ecr", "POST", "/", ecr, "application/x-amz-json-1.0"},
 		{"ecr", "POST", "/", "AmazonSSM.GetParameter", "application/x-amz-json-1.1"},
 		{"ecr", "POST", "/", ecr + ".Other", "application/x-amz-json-1.1"},
@@ -187,6 +191,51 @@ func TestServiceRoutesLambdaKeepsNativeScope(t *testing.T) {
 	for _, bad := range []*http.Request{unsigned, sign(settings, "", "{}"), sign("/2015-03-31/functions", "", "")} {
 		if _, _, err := a.AuthenticateRouted(bad, external); err == nil {
 			t.Fatal("accepted invalid delegated operation")
+		}
+	}
+}
+
+func TestServiceRoutesS3TransferOperations(t *testing.T) {
+	for _, suffix := range []string{"", "&x-id=UploadPart", "&x-id=UploadPartCopy"} {
+		r := httptest.NewRequest("PUT", "/maps-data/day.tif?partNumber=1&uploadId=first"+suffix, nil)
+		r.Header.Set("X-Amz-Copy-Source", "/maps-data/previous.tif")
+		if _, ok := routedRequest(r, "s3"); ok {
+			t.Errorf("accepted UploadPartCopy as UploadPart with suffix %q", suffix)
+		}
+	}
+	for _, tc := range []struct{ method, path, query string }{
+		{"GET", "/maps-data?encryption", "encryption="},
+		{"GET", "/maps-data?x-id=GetBucketEncryption&encryption=", "encryption=&x-id=GetBucketEncryption"},
+		{"POST", "/maps-data/layers/day.tif?uploads", "uploads="},
+		{"POST", "/maps-data/layers/day.tif?uploads=&x-id=CreateMultipartUpload", "uploads=&x-id=CreateMultipartUpload"},
+		{"PUT", "/maps-data/night.tif?uploadId=a%2Bb%2Fc%3D&partNumber=10000&x-id=UploadPart", "partNumber=10000&uploadId=a%2Bb%2Fc%3D&x-id=UploadPart"},
+		{"PUT", "/maps-data/day.tif?partNumber=1&uploadId=first", "partNumber=1&uploadId=first"},
+		{"POST", "/maps-data/day.tif?uploadId=first", "uploadId=first"},
+		{"DELETE", "/maps-data/day.tif?uploadId=first&x-id=AbortMultipartUpload", "uploadId=first&x-id=AbortMultipartUpload"},
+	} {
+		r := httptest.NewRequest(tc.method, tc.path, nil)
+		if q, ok := routedRequest(r, "s3"); !ok || q != tc.query {
+			t.Errorf("%s %s: %q %t", tc.method, tc.path, q, ok)
+		}
+	}
+	for _, tc := range []struct{ method, path string }{
+		{"PUT", "/maps-data?encryption"}, {"GET", "/maps-data?encryption=on"}, {"GET", "/maps-data/day.tif?encryption"},
+		{"GET", "/maps-data?encryption&versioning"}, {"GET", "/maps-data?encryption&encryption"},
+		{"POST", "/maps-data?uploads"}, {"POST", "/maps-data/?uploads"}, {"GET", "/maps-data/day?uploads"},
+		{"POST", "/maps-data/day"}, {"POST", "/maps-data/day?x-id=CreateMultipartUpload"},
+		{"POST", "/maps-data/day?uploads=yes"}, {"POST", "/maps-data/day?uploads&uploadId=u"},
+		{"POST", "/maps-data/day?uploads&tagging"}, {"POST", "/maps-data/day?uploads&x-id=PutObject"},
+		{"POST", "/maps-data/day?uploads&x-id=CreateMultipartUpload&x-id=CreateMultipartUpload"},
+		{"POST", "/maps-data/day?uploadId="}, {"POST", "/maps-data/day?uploadId=x&partNumber=1"},
+		{"GET", "/maps-data/day?uploadId=x"}, {"DELETE", "/maps-data/day?uploadId=x&partNumber=1"},
+		{"PUT", "/maps-data/day?partNumber=1"}, {"PUT", "/maps-data/day?uploadId=x"},
+		{"PUT", "/maps-data/day?uploadId=x&partNumber=0"}, {"PUT", "/maps-data/day?uploadId=x&partNumber=10001"},
+		{"PUT", "/maps-data/day?uploadId=x&partNumber=1&partNumber=2"}, {"PUT", "/maps-data/day?uploadId=x&partNumber=1&versionId=y"},
+		{"DELETE", "/maps-data/day?uploadId=x&uploadId=y"}, {"DELETE", "/maps-data/day?uploadId=x&x-id=CompleteMultipartUpload"},
+	} {
+		r := httptest.NewRequest(tc.method, tc.path, nil)
+		if _, ok := routedRequest(r, "s3"); ok {
+			t.Errorf("unexpectedly accepted %s %s", tc.method, tc.path)
 		}
 	}
 }

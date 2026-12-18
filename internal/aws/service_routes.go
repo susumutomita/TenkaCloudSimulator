@@ -28,6 +28,7 @@ type ServiceRoutes struct {
 	emulator *localEmulator
 	stacks   *routedStacks
 	roles    *emulatorRoleGrants
+	viewers  bool
 }
 
 // Groups keep related reads and mutations together. Callers cannot supply
@@ -45,16 +46,18 @@ var routeGroups = map[string]routeGroup{
 type routedSignatureKey struct{}
 
 var routeTargets = map[string]string{
-	"codebuild":      "CodeBuild_20161006.",
-	"cognito-idp":    "AWSCognitoIdentityProviderService.",
-	"dynamodb":       "DynamoDB_20120810.",
-	"ecr":            "AmazonEC2ContainerRegistry_V20150921.",
-	"events":         "AWSEvents.",
-	"logs":           "Logs_20140328.",
-	"secretsmanager": "secretsmanager.",
-	"ssm":            "AmazonSSM.",
-	"sqs":            "AmazonSQS.",
-	"wafv2":          "AWSWAF_20190729.",
+	"application-autoscaling": "AnyScaleFrontendService.",
+	"codepipeline":            "CodePipeline_20150709.",
+	"codebuild":               "CodeBuild_20161006.",
+	"cognito-idp":             "AWSCognitoIdentityProviderService.",
+	"dynamodb":                "DynamoDB_20120810.",
+	"ecr":                     "AmazonEC2ContainerRegistry_V20150921.",
+	"events":                  "AWSEvents.",
+	"logs":                    "Logs_20140328.",
+	"secretsmanager":          "secretsmanager.",
+	"ssm":                     "AmazonSSM.",
+	"sqs":                     "AmazonSQS.",
+	"wafv2":                   "AWSWAF_20190729.",
 }
 var routeVersions = map[string]string{
 	"iam": "2010-05-08", "sts": "2011-06-15", "cloudformation": "2010-05-15", "ec2": "2016-11-15",
@@ -76,6 +79,13 @@ func NewServiceRoutes(flags []string, dir string) (*ServiceRoutes, error) {
 	edge := false
 	for _, flag := range flags {
 		service, backend, ok := strings.Cut(flag, "=")
+		if service == "cloudfront.viewers" {
+			if backend != "aws-emulator" || r.viewers {
+				return nil, errors.New("expected one cloudfront.viewers=aws-emulator route")
+			}
+			r.viewers = true
+			continue
+		}
 		if service == "sts.assumed-roles" {
 			if backend != "aws-emulator" || r.roles != nil {
 				return nil, errors.New("expected a single sts.assumed-roles=aws-emulator route")
@@ -125,6 +135,9 @@ func NewServiceRoutes(flags []string, dir string) (*ServiceRoutes, error) {
 		}
 		add("s3")
 		add("lambda")
+	}
+	if r.viewers && !r.external["s3"] {
+		return nil, errors.New("CloudFront viewers require S3 in the same AWS Emulator")
 	}
 	if r.roles != nil && (!r.external["sts"] || !r.external["iam"]) {
 		return nil, errors.New("delegated role requests require STS and IAM in the same AWS Emulator")
@@ -189,6 +202,49 @@ func routedLimit(service string) int64 {
 var plainObjectPath = regexp.MustCompile(`^/([a-z0-9][a-z0-9.-]{1,61}[a-z0-9](/[a-zA-Z0-9._/-]*)?)?$`)
 var routeAction = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9]{0,127}$`)
 
+// Only the exact bucket read and multipart write shapes are routable.
+// SDKs may append an operation ID. It must agree with the method and query.
+func routedS3Transfer(method, path string, q url.Values) bool {
+	bucket, key, object := strings.Cut(strings.TrimPrefix(path, "/"), "/")
+	if !ValidBucket(bucket) {
+		return false
+	}
+	for _, values := range q {
+		if len(values) != 1 {
+			return false
+		}
+	}
+	exact := func(action string, fields int) bool {
+		if q.Has("x-id") {
+			return len(q) == fields+1 && q.Get("x-id") == action
+		}
+		return len(q) == fields
+	}
+	if q.Has("encryption") {
+		return method == http.MethodGet && !object && q.Get("encryption") == "" && exact("GetBucketEncryption", 1)
+	}
+	if key == "" || len(key) > 1024 {
+		return false
+	}
+	if q.Has("uploads") {
+		return method == http.MethodPost && q.Get("uploads") == "" && exact("CreateMultipartUpload", 1)
+	}
+	if id := q.Get("uploadId"); id == "" || !validText(id) {
+		return false
+	}
+	switch method {
+	case http.MethodPut:
+		part := q.Get("partNumber")
+		n, err := strconv.Atoi(part)
+		return err == nil && n >= 1 && n <= 10000 && strconv.Itoa(n) == part && exact("UploadPart", 2)
+	case http.MethodPost:
+		return exact("CompleteMultipartUpload", 1)
+	case http.MethodDelete:
+		return exact("AbortMultipartUpload", 1)
+	}
+	return false
+}
+
 // Dispatch is authorized by both the signing scope and its wire protocol.
 // S3 is path-style, with an unambiguous, bounded subset of subresources.
 func routedRequest(r *http.Request, service string) (string, bool) {
@@ -209,11 +265,6 @@ func routedRequest(r *http.Request, service string) (string, bool) {
 			(media == "" || media == "application/json") && r.ContentLength == 0
 	}
 	if service == "s3" {
-		switch r.Method {
-		case "GET", "PUT", "HEAD", "DELETE":
-		default:
-			return "", false
-		}
 		if target != "" || !plainObjectPath.MatchString(r.URL.Path) || strings.Contains(r.URL.Path, "//") {
 			return "", false
 		}
@@ -224,6 +275,18 @@ func routedRequest(r *http.Request, service string) (string, bool) {
 		}
 		q, err := url.ParseQuery(r.URL.RawQuery)
 		if err != nil {
+			return "", false
+		}
+		if q.Has("encryption") || q.Has("uploads") || q.Has("uploadId") || q.Has("partNumber") {
+			// UploadPartCopy uses the same PUT query as UploadPart.
+			if len(r.Header.Values("X-Amz-Copy-Source")) != 0 || !routedS3Transfer(r.Method, r.URL.Path, q) {
+				return "", false
+			}
+			return strings.ReplaceAll(q.Encode(), "+", "%20"), true
+		}
+		switch r.Method {
+		case "GET", "PUT", "HEAD", "DELETE":
+		default:
 			return "", false
 		}
 		if values, ok := q["publicAccessBlock"]; ok {
