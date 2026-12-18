@@ -9937,6 +9937,7 @@ REQUIRED_SOURCE_SCOPES['GlueVisualJobRun'] = {
     'internal/server/server.go',
     'test/e2e/catalog_fixtures/glue.json',
     'test/e2e/glue_job_run.py',
+    'test/e2e/glue_teams.py',
     'formal/GlueVisualJobRun.tla',
     'formal/GlueVisualJobRun.cfg',
 }

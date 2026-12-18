@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "base_sha": "26f4ba4de228a9fb5c2e849105caffd63aeff477",
+  "base_sha": "af9fa0bc6bc27faeccbbdd22fac6c06d4c2c5928",
   "changes": [
     {
       "path": "README.md",
@@ -84,7 +84,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "cf1a9302e80fe2b7050499f3ab7ce3a3c5f1b41319c32b69da160b56c5e8a070",
+      "sha256": "7f694ed77647d4d1757d4c70466d938b843cfebd51e93ac3b96e057dc9568e06",
       "disposition": "formal-infrastructure",
       "reason": "#73: ManagedFlinkApplications gains three properties, three mutants (UpgradeAcrossFamilies, RewriteEarlierVersionRuntimes, UpgradeKeepsOldRuntime), runtimes in its bounds and the upgrade in its limits; no other model changes.",
       "models": []
@@ -2759,7 +2759,7 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "f58c34c17d54efaa4de8e9be918e484de30e9f73b212bdb751b5ebd27c8182fe",
+      "sha256": "22f0dd2f760b09854791ae12c90af32e81e84e561eb028c0fd896955cbe18913",
       "disposition": "formal-infrastructure",
       "reason": "#73: requires the three new ManagedFlinkApplications invariants and mutants; nothing else changes.",
       "models": []
