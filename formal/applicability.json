@@ -18,14 +18,14 @@
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "cd46d6c8ce43dc87b54000696d9adca6f9fffb55084cb66dbc64290d9bdd2760",
+      "sha256": "4bb28b729092fd655936ab012c7092e06bba5be54f2bfbee5f6d4434359a9a26",
       "disposition": "documentation",
       "reason": "#156: Documents AWS IoT FleetWise signal catalogs, manifests, vehicles, fleets, campaigns and their limits, including the missing telemetry ingestion operation.",
       "models": []
     },
     {
       "path": "docs/aws-iot-fleetwise.md",
-      "sha256": "0286a5fd4c410071f64a2391e001a3a66e2ddbfecb13fc791af1b3a919033101",
+      "sha256": "6ec571a3bf8d4ba3d4f2e5623d9d5fb2a8ddc8d5ea56f5fbfc52893a7026af87",
       "disposition": "documentation",
       "reason": "#156: Documents AWS IoT FleetWise signal catalogs, manifests, vehicles, fleets, campaigns and their limits, including the missing telemetry ingestion operation.",
       "models": []
@@ -39,7 +39,7 @@
     },
     {
       "path": "formal/FleetWiseVehicles.cfg",
-      "sha256": "e787c22eb890e26096227430df0386a1bf0416afe1c6f2c3eca1dff11e9b42fe",
+      "sha256": "68a89c7110a65a17f5ea8444c0eb78824b8428ee2d79ea0df4c386f1b19486c4",
       "disposition": "modeled",
       "reason": "#156: Implements, tests, generates, registers or presents the AWS IoT FleetWise signal catalogs, manifests, vehicles, fleets and campaigns checked by FleetWiseVehicles; shared files gain only the FleetWise lines, and the wire, SQLite and console are covered by native Go tests, the SDK fixture, the boto3 and browser script and the console unit tests.",
       "models": [
@@ -55,15 +55,16 @@
             "VehicleDecoded",
             "FleetMembersLive",
             "CampaignMovesOnly",
-            "CampaignSignalsKnown"
+            "CampaignSignalsKnown",
+            "CampaignTargetLive"
           ],
-          "limits": "The finite model checks that a refused or denied request changes nothing, that a vehicle model's nodes stay in its signal catalog, that a decoder manifest decodes only nodes of its live vehicle model, that a vehicle has an ACTIVE model and an ACTIVE decoder manifest that decodes every node of the model, that a fleet holds only a live vehicle and a deleted fleet held none, that a campaign moves only along APPROVE, SUSPEND and RESUME as documented, and that a new campaign collects only signals of the catalog. It abstracts node kinds (sensors and actuators versus attributes), network interfaces and decoder types, campaign destinations and iam:PassRole, the AWS IoT thing of a vehicle, Regions, quotas, pagination, timestamps, the HTTP wire, SQLite and the console; the Go tests, the SDK fixture, the boto3 script and the console unit tests exercise those."
+          "limits": "The finite model checks that a refused or denied request changes nothing, that a vehicle model's nodes stay in its signal catalog, that a decoder manifest decodes only nodes of its live vehicle model, that a vehicle has an ACTIVE model and an ACTIVE decoder manifest that decodes every node of the model, that a fleet holds only a live vehicle and a deleted fleet held none, that a campaign moves only along APPROVE, SUSPEND and RESUME as documented, and that a live campaign collects only signals of the catalog and its target vehicle stays live (catalog removals and vehicle deletion are refused while the campaign uses them). It abstracts node kinds (sensors and actuators versus attributes), network interfaces and decoder types, campaign destinations and iam:PassRole, the AWS IoT thing of a vehicle, Regions, quotas, pagination, timestamps, the HTTP wire, SQLite and the console; the Go tests, the SDK fixture, the boto3 script and the console unit tests exercise those."
         }
       ]
     },
     {
       "path": "formal/FleetWiseVehicles.tla",
-      "sha256": "6c834875c6be007479b6a709aa7f35e9e2d561a6cd313de4c0ceb96b4b969de8",
+      "sha256": "c8d81efb2451a6994bc14e290ab90a5d825fa8425dfd0518dacb17997d2e68db",
       "disposition": "modeled",
       "reason": "#156: Implements, tests, generates, registers or presents the AWS IoT FleetWise signal catalogs, manifests, vehicles, fleets and campaigns checked by FleetWiseVehicles; shared files gain only the FleetWise lines, and the wire, SQLite and console are covered by native Go tests, the SDK fixture, the boto3 and browser script and the console unit tests.",
       "models": [
@@ -79,15 +80,16 @@
             "VehicleDecoded",
             "FleetMembersLive",
             "CampaignMovesOnly",
-            "CampaignSignalsKnown"
+            "CampaignSignalsKnown",
+            "CampaignTargetLive"
           ],
-          "limits": "The finite model checks that a refused or denied request changes nothing, that a vehicle model's nodes stay in its signal catalog, that a decoder manifest decodes only nodes of its live vehicle model, that a vehicle has an ACTIVE model and an ACTIVE decoder manifest that decodes every node of the model, that a fleet holds only a live vehicle and a deleted fleet held none, that a campaign moves only along APPROVE, SUSPEND and RESUME as documented, and that a new campaign collects only signals of the catalog. It abstracts node kinds (sensors and actuators versus attributes), network interfaces and decoder types, campaign destinations and iam:PassRole, the AWS IoT thing of a vehicle, Regions, quotas, pagination, timestamps, the HTTP wire, SQLite and the console; the Go tests, the SDK fixture, the boto3 script and the console unit tests exercise those."
+          "limits": "The finite model checks that a refused or denied request changes nothing, that a vehicle model's nodes stay in its signal catalog, that a decoder manifest decodes only nodes of its live vehicle model, that a vehicle has an ACTIVE model and an ACTIVE decoder manifest that decodes every node of the model, that a fleet holds only a live vehicle and a deleted fleet held none, that a campaign moves only along APPROVE, SUSPEND and RESUME as documented, and that a live campaign collects only signals of the catalog and its target vehicle stays live (catalog removals and vehicle deletion are refused while the campaign uses them). It abstracts node kinds (sensors and actuators versus attributes), network interfaces and decoder types, campaign destinations and iam:PassRole, the AWS IoT thing of a vehicle, Regions, quotas, pagination, timestamps, the HTTP wire, SQLite and the console; the Go tests, the SDK fixture, the boto3 script and the console unit tests exercise those."
         }
       ]
     },
     {
       "path": "formal/models.json",
-      "sha256": "4ed3cc03a3b564cecd63aee3a1cd156e29379775b22fc2e6ae074ce27ee9fc1a",
+      "sha256": "894ef446397af441d6be0ac11051e467bcd42e275f4d26a1d5576429fd9ed902",
       "disposition": "formal-infrastructure",
       "reason": "#156: Registers the FleetWiseVehicles model and its mutants in the registry and the gate, or appends the FleetWise campaign console helper test to the existing native catalog service panels step; nothing else changes.",
       "models": []
@@ -1294,15 +1296,16 @@
             "VehicleDecoded",
             "FleetMembersLive",
             "CampaignMovesOnly",
-            "CampaignSignalsKnown"
+            "CampaignSignalsKnown",
+            "CampaignTargetLive"
           ],
-          "limits": "The finite model checks that a refused or denied request changes nothing, that a vehicle model's nodes stay in its signal catalog, that a decoder manifest decodes only nodes of its live vehicle model, that a vehicle has an ACTIVE model and an ACTIVE decoder manifest that decodes every node of the model, that a fleet holds only a live vehicle and a deleted fleet held none, that a campaign moves only along APPROVE, SUSPEND and RESUME as documented, and that a new campaign collects only signals of the catalog. It abstracts node kinds (sensors and actuators versus attributes), network interfaces and decoder types, campaign destinations and iam:PassRole, the AWS IoT thing of a vehicle, Regions, quotas, pagination, timestamps, the HTTP wire, SQLite and the console; the Go tests, the SDK fixture, the boto3 script and the console unit tests exercise those."
+          "limits": "The finite model checks that a refused or denied request changes nothing, that a vehicle model's nodes stay in its signal catalog, that a decoder manifest decodes only nodes of its live vehicle model, that a vehicle has an ACTIVE model and an ACTIVE decoder manifest that decodes every node of the model, that a fleet holds only a live vehicle and a deleted fleet held none, that a campaign moves only along APPROVE, SUSPEND and RESUME as documented, and that a live campaign collects only signals of the catalog and its target vehicle stays live (catalog removals and vehicle deletion are refused while the campaign uses them). It abstracts node kinds (sensors and actuators versus attributes), network interfaces and decoder types, campaign destinations and iam:PassRole, the AWS IoT thing of a vehicle, Regions, quotas, pagination, timestamps, the HTTP wire, SQLite and the console; the Go tests, the SDK fixture, the boto3 script and the console unit tests exercise those."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/fleetwise.go",
-      "sha256": "073dd7aad9033f8642fd14b13e70993cb1d72396f097c43f37434ca32d8534ef",
+      "sha256": "9c18c64bcb6544e9a333b5a4d19faf792a8c4c2808f639e02f78660d0c32def1",
       "disposition": "modeled",
       "reason": "#156: Implements, tests, generates, registers or presents the AWS IoT FleetWise signal catalogs, manifests, vehicles, fleets and campaigns checked by FleetWiseVehicles; shared files gain only the FleetWise lines, and the wire, SQLite and console are covered by native Go tests, the SDK fixture, the boto3 and browser script and the console unit tests.",
       "models": [
@@ -1318,15 +1321,16 @@
             "VehicleDecoded",
             "FleetMembersLive",
             "CampaignMovesOnly",
-            "CampaignSignalsKnown"
+            "CampaignSignalsKnown",
+            "CampaignTargetLive"
           ],
-          "limits": "The finite model checks that a refused or denied request changes nothing, that a vehicle model's nodes stay in its signal catalog, that a decoder manifest decodes only nodes of its live vehicle model, that a vehicle has an ACTIVE model and an ACTIVE decoder manifest that decodes every node of the model, that a fleet holds only a live vehicle and a deleted fleet held none, that a campaign moves only along APPROVE, SUSPEND and RESUME as documented, and that a new campaign collects only signals of the catalog. It abstracts node kinds (sensors and actuators versus attributes), network interfaces and decoder types, campaign destinations and iam:PassRole, the AWS IoT thing of a vehicle, Regions, quotas, pagination, timestamps, the HTTP wire, SQLite and the console; the Go tests, the SDK fixture, the boto3 script and the console unit tests exercise those."
+          "limits": "The finite model checks that a refused or denied request changes nothing, that a vehicle model's nodes stay in its signal catalog, that a decoder manifest decodes only nodes of its live vehicle model, that a vehicle has an ACTIVE model and an ACTIVE decoder manifest that decodes every node of the model, that a fleet holds only a live vehicle and a deleted fleet held none, that a campaign moves only along APPROVE, SUSPEND and RESUME as documented, and that a live campaign collects only signals of the catalog and its target vehicle stays live (catalog removals and vehicle deletion are refused while the campaign uses them). It abstracts node kinds (sensors and actuators versus attributes), network interfaces and decoder types, campaign destinations and iam:PassRole, the AWS IoT thing of a vehicle, Regions, quotas, pagination, timestamps, the HTTP wire, SQLite and the console; the Go tests, the SDK fixture, the boto3 script and the console unit tests exercise those."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/fleetwise_test.go",
-      "sha256": "78218b48fc8adfdd92b5265cc6b1732e724a69ef6ee35011b1e751b2e521b775",
+      "sha256": "fdf297cc82d65eaaaf1d269b6a3359629891f1c5d7f6434193a53a6238530b58",
       "disposition": "modeled",
       "reason": "#156: Implements, tests, generates, registers or presents the AWS IoT FleetWise signal catalogs, manifests, vehicles, fleets and campaigns checked by FleetWiseVehicles; shared files gain only the FleetWise lines, and the wire, SQLite and console are covered by native Go tests, the SDK fixture, the boto3 and browser script and the console unit tests.",
       "models": [
@@ -1342,9 +1346,10 @@
             "VehicleDecoded",
             "FleetMembersLive",
             "CampaignMovesOnly",
-            "CampaignSignalsKnown"
+            "CampaignSignalsKnown",
+            "CampaignTargetLive"
           ],
-          "limits": "The finite model checks that a refused or denied request changes nothing, that a vehicle model's nodes stay in its signal catalog, that a decoder manifest decodes only nodes of its live vehicle model, that a vehicle has an ACTIVE model and an ACTIVE decoder manifest that decodes every node of the model, that a fleet holds only a live vehicle and a deleted fleet held none, that a campaign moves only along APPROVE, SUSPEND and RESUME as documented, and that a new campaign collects only signals of the catalog. It abstracts node kinds (sensors and actuators versus attributes), network interfaces and decoder types, campaign destinations and iam:PassRole, the AWS IoT thing of a vehicle, Regions, quotas, pagination, timestamps, the HTTP wire, SQLite and the console; the Go tests, the SDK fixture, the boto3 script and the console unit tests exercise those."
+          "limits": "The finite model checks that a refused or denied request changes nothing, that a vehicle model's nodes stay in its signal catalog, that a decoder manifest decodes only nodes of its live vehicle model, that a vehicle has an ACTIVE model and an ACTIVE decoder manifest that decodes every node of the model, that a fleet holds only a live vehicle and a deleted fleet held none, that a campaign moves only along APPROVE, SUSPEND and RESUME as documented, and that a live campaign collects only signals of the catalog and its target vehicle stays live (catalog removals and vehicle deletion are refused while the campaign uses them). It abstracts node kinds (sensors and actuators versus attributes), network interfaces and decoder types, campaign destinations and iam:PassRole, the AWS IoT thing of a vehicle, Regions, quotas, pagination, timestamps, the HTTP wire, SQLite and the console; the Go tests, the SDK fixture, the boto3 script and the console unit tests exercise those."
         }
       ]
     },
@@ -1385,9 +1390,10 @@
             "VehicleDecoded",
             "FleetMembersLive",
             "CampaignMovesOnly",
-            "CampaignSignalsKnown"
+            "CampaignSignalsKnown",
+            "CampaignTargetLive"
           ],
-          "limits": "The finite model checks that a refused or denied request changes nothing, that a vehicle model's nodes stay in its signal catalog, that a decoder manifest decodes only nodes of its live vehicle model, that a vehicle has an ACTIVE model and an ACTIVE decoder manifest that decodes every node of the model, that a fleet holds only a live vehicle and a deleted fleet held none, that a campaign moves only along APPROVE, SUSPEND and RESUME as documented, and that a new campaign collects only signals of the catalog. It abstracts node kinds (sensors and actuators versus attributes), network interfaces and decoder types, campaign destinations and iam:PassRole, the AWS IoT thing of a vehicle, Regions, quotas, pagination, timestamps, the HTTP wire, SQLite and the console; the Go tests, the SDK fixture, the boto3 script and the console unit tests exercise those."
+          "limits": "The finite model checks that a refused or denied request changes nothing, that a vehicle model's nodes stay in its signal catalog, that a decoder manifest decodes only nodes of its live vehicle model, that a vehicle has an ACTIVE model and an ACTIVE decoder manifest that decodes every node of the model, that a fleet holds only a live vehicle and a deleted fleet held none, that a campaign moves only along APPROVE, SUSPEND and RESUME as documented, and that a live campaign collects only signals of the catalog and its target vehicle stays live (catalog removals and vehicle deletion are refused while the campaign uses them). It abstracts node kinds (sensors and actuators versus attributes), network interfaces and decoder types, campaign destinations and iam:PassRole, the AWS IoT thing of a vehicle, Regions, quotas, pagination, timestamps, the HTTP wire, SQLite and the console; the Go tests, the SDK fixture, the boto3 script and the console unit tests exercise those."
         }
       ]
     },
@@ -1409,9 +1415,10 @@
             "VehicleDecoded",
             "FleetMembersLive",
             "CampaignMovesOnly",
-            "CampaignSignalsKnown"
+            "CampaignSignalsKnown",
+            "CampaignTargetLive"
           ],
-          "limits": "The finite model checks that a refused or denied request changes nothing, that a vehicle model's nodes stay in its signal catalog, that a decoder manifest decodes only nodes of its live vehicle model, that a vehicle has an ACTIVE model and an ACTIVE decoder manifest that decodes every node of the model, that a fleet holds only a live vehicle and a deleted fleet held none, that a campaign moves only along APPROVE, SUSPEND and RESUME as documented, and that a new campaign collects only signals of the catalog. It abstracts node kinds (sensors and actuators versus attributes), network interfaces and decoder types, campaign destinations and iam:PassRole, the AWS IoT thing of a vehicle, Regions, quotas, pagination, timestamps, the HTTP wire, SQLite and the console; the Go tests, the SDK fixture, the boto3 script and the console unit tests exercise those."
+          "limits": "The finite model checks that a refused or denied request changes nothing, that a vehicle model's nodes stay in its signal catalog, that a decoder manifest decodes only nodes of its live vehicle model, that a vehicle has an ACTIVE model and an ACTIVE decoder manifest that decodes every node of the model, that a fleet holds only a live vehicle and a deleted fleet held none, that a campaign moves only along APPROVE, SUSPEND and RESUME as documented, and that a live campaign collects only signals of the catalog and its target vehicle stays live (catalog removals and vehicle deletion are refused while the campaign uses them). It abstracts node kinds (sensors and actuators versus attributes), network interfaces and decoder types, campaign destinations and iam:PassRole, the AWS IoT thing of a vehicle, Regions, quotas, pagination, timestamps, the HTTP wire, SQLite and the console; the Go tests, the SDK fixture, the boto3 script and the console unit tests exercise those."
         }
       ]
     },
@@ -1489,9 +1496,10 @@
             "VehicleDecoded",
             "FleetMembersLive",
             "CampaignMovesOnly",
-            "CampaignSignalsKnown"
+            "CampaignSignalsKnown",
+            "CampaignTargetLive"
           ],
-          "limits": "The finite model checks that a refused or denied request changes nothing, that a vehicle model's nodes stay in its signal catalog, that a decoder manifest decodes only nodes of its live vehicle model, that a vehicle has an ACTIVE model and an ACTIVE decoder manifest that decodes every node of the model, that a fleet holds only a live vehicle and a deleted fleet held none, that a campaign moves only along APPROVE, SUSPEND and RESUME as documented, and that a new campaign collects only signals of the catalog. It abstracts node kinds (sensors and actuators versus attributes), network interfaces and decoder types, campaign destinations and iam:PassRole, the AWS IoT thing of a vehicle, Regions, quotas, pagination, timestamps, the HTTP wire, SQLite and the console; the Go tests, the SDK fixture, the boto3 script and the console unit tests exercise those."
+          "limits": "The finite model checks that a refused or denied request changes nothing, that a vehicle model's nodes stay in its signal catalog, that a decoder manifest decodes only nodes of its live vehicle model, that a vehicle has an ACTIVE model and an ACTIVE decoder manifest that decodes every node of the model, that a fleet holds only a live vehicle and a deleted fleet held none, that a campaign moves only along APPROVE, SUSPEND and RESUME as documented, and that a live campaign collects only signals of the catalog and its target vehicle stays live (catalog removals and vehicle deletion are refused while the campaign uses them). It abstracts node kinds (sensors and actuators versus attributes), network interfaces and decoder types, campaign destinations and iam:PassRole, the AWS IoT thing of a vehicle, Regions, quotas, pagination, timestamps, the HTTP wire, SQLite and the console; the Go tests, the SDK fixture, the boto3 script and the console unit tests exercise those."
         }
       ]
     },
@@ -2520,9 +2528,10 @@
             "VehicleDecoded",
             "FleetMembersLive",
             "CampaignMovesOnly",
-            "CampaignSignalsKnown"
+            "CampaignSignalsKnown",
+            "CampaignTargetLive"
           ],
-          "limits": "The finite model checks that a refused or denied request changes nothing, that a vehicle model's nodes stay in its signal catalog, that a decoder manifest decodes only nodes of its live vehicle model, that a vehicle has an ACTIVE model and an ACTIVE decoder manifest that decodes every node of the model, that a fleet holds only a live vehicle and a deleted fleet held none, that a campaign moves only along APPROVE, SUSPEND and RESUME as documented, and that a new campaign collects only signals of the catalog. It abstracts node kinds (sensors and actuators versus attributes), network interfaces and decoder types, campaign destinations and iam:PassRole, the AWS IoT thing of a vehicle, Regions, quotas, pagination, timestamps, the HTTP wire, SQLite and the console; the Go tests, the SDK fixture, the boto3 script and the console unit tests exercise those."
+          "limits": "The finite model checks that a refused or denied request changes nothing, that a vehicle model's nodes stay in its signal catalog, that a decoder manifest decodes only nodes of its live vehicle model, that a vehicle has an ACTIVE model and an ACTIVE decoder manifest that decodes every node of the model, that a fleet holds only a live vehicle and a deleted fleet held none, that a campaign moves only along APPROVE, SUSPEND and RESUME as documented, and that a live campaign collects only signals of the catalog and its target vehicle stays live (catalog removals and vehicle deletion are refused while the campaign uses them). It abstracts node kinds (sensors and actuators versus attributes), network interfaces and decoder types, campaign destinations and iam:PassRole, the AWS IoT thing of a vehicle, Regions, quotas, pagination, timestamps, the HTTP wire, SQLite and the console; the Go tests, the SDK fixture, the boto3 script and the console unit tests exercise those."
         }
       ]
     },
@@ -2563,9 +2572,10 @@
             "VehicleDecoded",
             "FleetMembersLive",
             "CampaignMovesOnly",
-            "CampaignSignalsKnown"
+            "CampaignSignalsKnown",
+            "CampaignTargetLive"
           ],
-          "limits": "The finite model checks that a refused or denied request changes nothing, that a vehicle model's nodes stay in its signal catalog, that a decoder manifest decodes only nodes of its live vehicle model, that a vehicle has an ACTIVE model and an ACTIVE decoder manifest that decodes every node of the model, that a fleet holds only a live vehicle and a deleted fleet held none, that a campaign moves only along APPROVE, SUSPEND and RESUME as documented, and that a new campaign collects only signals of the catalog. It abstracts node kinds (sensors and actuators versus attributes), network interfaces and decoder types, campaign destinations and iam:PassRole, the AWS IoT thing of a vehicle, Regions, quotas, pagination, timestamps, the HTTP wire, SQLite and the console; the Go tests, the SDK fixture, the boto3 script and the console unit tests exercise those."
+          "limits": "The finite model checks that a refused or denied request changes nothing, that a vehicle model's nodes stay in its signal catalog, that a decoder manifest decodes only nodes of its live vehicle model, that a vehicle has an ACTIVE model and an ACTIVE decoder manifest that decodes every node of the model, that a fleet holds only a live vehicle and a deleted fleet held none, that a campaign moves only along APPROVE, SUSPEND and RESUME as documented, and that a live campaign collects only signals of the catalog and its target vehicle stays live (catalog removals and vehicle deletion are refused while the campaign uses them). It abstracts node kinds (sensors and actuators versus attributes), network interfaces and decoder types, campaign destinations and iam:PassRole, the AWS IoT thing of a vehicle, Regions, quotas, pagination, timestamps, the HTTP wire, SQLite and the console; the Go tests, the SDK fixture, the boto3 script and the console unit tests exercise those."
         }
       ]
     },
@@ -2845,7 +2855,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/iotfleetwise.json",
-      "sha256": "51f6d591fd54e6e99466623972c7a48ea297e06a3209bf0e32b68d01e10351b0",
+      "sha256": "c7cff0e9d9c9e2e2f48c89f7c217f37b8afefaa66831d64c041338673fe7b01d",
       "disposition": "presentation",
       "reason": "#156: Console panel, generated API reference or bundle for the AWS IoT FleetWise operations; it presents the native API and holds no state.",
       "models": []
@@ -4379,15 +4389,16 @@
             "VehicleDecoded",
             "FleetMembersLive",
             "CampaignMovesOnly",
-            "CampaignSignalsKnown"
+            "CampaignSignalsKnown",
+            "CampaignTargetLive"
           ],
-          "limits": "The finite model checks that a refused or denied request changes nothing, that a vehicle model's nodes stay in its signal catalog, that a decoder manifest decodes only nodes of its live vehicle model, that a vehicle has an ACTIVE model and an ACTIVE decoder manifest that decodes every node of the model, that a fleet holds only a live vehicle and a deleted fleet held none, that a campaign moves only along APPROVE, SUSPEND and RESUME as documented, and that a new campaign collects only signals of the catalog. It abstracts node kinds (sensors and actuators versus attributes), network interfaces and decoder types, campaign destinations and iam:PassRole, the AWS IoT thing of a vehicle, Regions, quotas, pagination, timestamps, the HTTP wire, SQLite and the console; the Go tests, the SDK fixture, the boto3 script and the console unit tests exercise those."
+          "limits": "The finite model checks that a refused or denied request changes nothing, that a vehicle model's nodes stay in its signal catalog, that a decoder manifest decodes only nodes of its live vehicle model, that a vehicle has an ACTIVE model and an ACTIVE decoder manifest that decodes every node of the model, that a fleet holds only a live vehicle and a deleted fleet held none, that a campaign moves only along APPROVE, SUSPEND and RESUME as documented, and that a live campaign collects only signals of the catalog and its target vehicle stays live (catalog removals and vehicle deletion are refused while the campaign uses them). It abstracts node kinds (sensors and actuators versus attributes), network interfaces and decoder types, campaign destinations and iam:PassRole, the AWS IoT thing of a vehicle, Regions, quotas, pagination, timestamps, the HTTP wire, SQLite and the console; the Go tests, the SDK fixture, the boto3 script and the console unit tests exercise those."
         }
       ]
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "409a893b50ec811b2235deb4b5ef5145f30b87ab737735e9332d64b5f0dfe8e8",
+      "sha256": "c4afeb45b41d464f2bcaad0736a718c0a24534dde88f2d980e6b7cce01420cb8",
       "disposition": "formal-infrastructure",
       "reason": "#156: Registers the FleetWiseVehicles model and its mutants in the registry and the gate, or appends the FleetWise campaign console helper test to the existing native catalog service panels step; nothing else changes.",
       "models": []
@@ -4417,9 +4428,10 @@
             "VehicleDecoded",
             "FleetMembersLive",
             "CampaignMovesOnly",
-            "CampaignSignalsKnown"
+            "CampaignSignalsKnown",
+            "CampaignTargetLive"
           ],
-          "limits": "The finite model checks that a refused or denied request changes nothing, that a vehicle model's nodes stay in its signal catalog, that a decoder manifest decodes only nodes of its live vehicle model, that a vehicle has an ACTIVE model and an ACTIVE decoder manifest that decodes every node of the model, that a fleet holds only a live vehicle and a deleted fleet held none, that a campaign moves only along APPROVE, SUSPEND and RESUME as documented, and that a new campaign collects only signals of the catalog. It abstracts node kinds (sensors and actuators versus attributes), network interfaces and decoder types, campaign destinations and iam:PassRole, the AWS IoT thing of a vehicle, Regions, quotas, pagination, timestamps, the HTTP wire, SQLite and the console; the Go tests, the SDK fixture, the boto3 script and the console unit tests exercise those."
+          "limits": "The finite model checks that a refused or denied request changes nothing, that a vehicle model's nodes stay in its signal catalog, that a decoder manifest decodes only nodes of its live vehicle model, that a vehicle has an ACTIVE model and an ACTIVE decoder manifest that decodes every node of the model, that a fleet holds only a live vehicle and a deleted fleet held none, that a campaign moves only along APPROVE, SUSPEND and RESUME as documented, and that a live campaign collects only signals of the catalog and its target vehicle stays live (catalog removals and vehicle deletion are refused while the campaign uses them). It abstracts node kinds (sensors and actuators versus attributes), network interfaces and decoder types, campaign destinations and iam:PassRole, the AWS IoT thing of a vehicle, Regions, quotas, pagination, timestamps, the HTTP wire, SQLite and the console; the Go tests, the SDK fixture, the boto3 script and the console unit tests exercise those."
         }
       ]
     },
@@ -4441,9 +4453,10 @@
             "VehicleDecoded",
             "FleetMembersLive",
             "CampaignMovesOnly",
-            "CampaignSignalsKnown"
+            "CampaignSignalsKnown",
+            "CampaignTargetLive"
           ],
-          "limits": "The finite model checks that a refused or denied request changes nothing, that a vehicle model's nodes stay in its signal catalog, that a decoder manifest decodes only nodes of its live vehicle model, that a vehicle has an ACTIVE model and an ACTIVE decoder manifest that decodes every node of the model, that a fleet holds only a live vehicle and a deleted fleet held none, that a campaign moves only along APPROVE, SUSPEND and RESUME as documented, and that a new campaign collects only signals of the catalog. It abstracts node kinds (sensors and actuators versus attributes), network interfaces and decoder types, campaign destinations and iam:PassRole, the AWS IoT thing of a vehicle, Regions, quotas, pagination, timestamps, the HTTP wire, SQLite and the console; the Go tests, the SDK fixture, the boto3 script and the console unit tests exercise those."
+          "limits": "The finite model checks that a refused or denied request changes nothing, that a vehicle model's nodes stay in its signal catalog, that a decoder manifest decodes only nodes of its live vehicle model, that a vehicle has an ACTIVE model and an ACTIVE decoder manifest that decodes every node of the model, that a fleet holds only a live vehicle and a deleted fleet held none, that a campaign moves only along APPROVE, SUSPEND and RESUME as documented, and that a live campaign collects only signals of the catalog and its target vehicle stays live (catalog removals and vehicle deletion are refused while the campaign uses them). It abstracts node kinds (sensors and actuators versus attributes), network interfaces and decoder types, campaign destinations and iam:PassRole, the AWS IoT thing of a vehicle, Regions, quotas, pagination, timestamps, the HTTP wire, SQLite and the console; the Go tests, the SDK fixture, the boto3 script and the console unit tests exercise those."
         }
       ]
     },
@@ -5247,9 +5260,10 @@
             "VehicleDecoded",
             "FleetMembersLive",
             "CampaignMovesOnly",
-            "CampaignSignalsKnown"
+            "CampaignSignalsKnown",
+            "CampaignTargetLive"
           ],
-          "limits": "The finite model checks that a refused or denied request changes nothing, that a vehicle model's nodes stay in its signal catalog, that a decoder manifest decodes only nodes of its live vehicle model, that a vehicle has an ACTIVE model and an ACTIVE decoder manifest that decodes every node of the model, that a fleet holds only a live vehicle and a deleted fleet held none, that a campaign moves only along APPROVE, SUSPEND and RESUME as documented, and that a new campaign collects only signals of the catalog. It abstracts node kinds (sensors and actuators versus attributes), network interfaces and decoder types, campaign destinations and iam:PassRole, the AWS IoT thing of a vehicle, Regions, quotas, pagination, timestamps, the HTTP wire, SQLite and the console; the Go tests, the SDK fixture, the boto3 script and the console unit tests exercise those."
+          "limits": "The finite model checks that a refused or denied request changes nothing, that a vehicle model's nodes stay in its signal catalog, that a decoder manifest decodes only nodes of its live vehicle model, that a vehicle has an ACTIVE model and an ACTIVE decoder manifest that decodes every node of the model, that a fleet holds only a live vehicle and a deleted fleet held none, that a campaign moves only along APPROVE, SUSPEND and RESUME as documented, and that a live campaign collects only signals of the catalog and its target vehicle stays live (catalog removals and vehicle deletion are refused while the campaign uses them). It abstracts node kinds (sensors and actuators versus attributes), network interfaces and decoder types, campaign destinations and iam:PassRole, the AWS IoT thing of a vehicle, Regions, quotas, pagination, timestamps, the HTTP wire, SQLite and the console; the Go tests, the SDK fixture, the boto3 script and the console unit tests exercise those."
         }
       ]
     },
@@ -6053,9 +6067,10 @@
             "VehicleDecoded",
             "FleetMembersLive",
             "CampaignMovesOnly",
-            "CampaignSignalsKnown"
+            "CampaignSignalsKnown",
+            "CampaignTargetLive"
           ],
-          "limits": "The finite model checks that a refused or denied request changes nothing, that a vehicle model's nodes stay in its signal catalog, that a decoder manifest decodes only nodes of its live vehicle model, that a vehicle has an ACTIVE model and an ACTIVE decoder manifest that decodes every node of the model, that a fleet holds only a live vehicle and a deleted fleet held none, that a campaign moves only along APPROVE, SUSPEND and RESUME as documented, and that a new campaign collects only signals of the catalog. It abstracts node kinds (sensors and actuators versus attributes), network interfaces and decoder types, campaign destinations and iam:PassRole, the AWS IoT thing of a vehicle, Regions, quotas, pagination, timestamps, the HTTP wire, SQLite and the console; the Go tests, the SDK fixture, the boto3 script and the console unit tests exercise those."
+          "limits": "The finite model checks that a refused or denied request changes nothing, that a vehicle model's nodes stay in its signal catalog, that a decoder manifest decodes only nodes of its live vehicle model, that a vehicle has an ACTIVE model and an ACTIVE decoder manifest that decodes every node of the model, that a fleet holds only a live vehicle and a deleted fleet held none, that a campaign moves only along APPROVE, SUSPEND and RESUME as documented, and that a live campaign collects only signals of the catalog and its target vehicle stays live (catalog removals and vehicle deletion are refused while the campaign uses them). It abstracts node kinds (sensors and actuators versus attributes), network interfaces and decoder types, campaign destinations and iam:PassRole, the AWS IoT thing of a vehicle, Regions, quotas, pagination, timestamps, the HTTP wire, SQLite and the console; the Go tests, the SDK fixture, the boto3 script and the console unit tests exercise those."
         }
       ]
     },
@@ -6945,9 +6960,10 @@
             "VehicleDecoded",
             "FleetMembersLive",
             "CampaignMovesOnly",
-            "CampaignSignalsKnown"
+            "CampaignSignalsKnown",
+            "CampaignTargetLive"
           ],
-          "limits": "The finite model checks that a refused or denied request changes nothing, that a vehicle model's nodes stay in its signal catalog, that a decoder manifest decodes only nodes of its live vehicle model, that a vehicle has an ACTIVE model and an ACTIVE decoder manifest that decodes every node of the model, that a fleet holds only a live vehicle and a deleted fleet held none, that a campaign moves only along APPROVE, SUSPEND and RESUME as documented, and that a new campaign collects only signals of the catalog. It abstracts node kinds (sensors and actuators versus attributes), network interfaces and decoder types, campaign destinations and iam:PassRole, the AWS IoT thing of a vehicle, Regions, quotas, pagination, timestamps, the HTTP wire, SQLite and the console; the Go tests, the SDK fixture, the boto3 script and the console unit tests exercise those."
+          "limits": "The finite model checks that a refused or denied request changes nothing, that a vehicle model's nodes stay in its signal catalog, that a decoder manifest decodes only nodes of its live vehicle model, that a vehicle has an ACTIVE model and an ACTIVE decoder manifest that decodes every node of the model, that a fleet holds only a live vehicle and a deleted fleet held none, that a campaign moves only along APPROVE, SUSPEND and RESUME as documented, and that a live campaign collects only signals of the catalog and its target vehicle stays live (catalog removals and vehicle deletion are refused while the campaign uses them). It abstracts node kinds (sensors and actuators versus attributes), network interfaces and decoder types, campaign destinations and iam:PassRole, the AWS IoT thing of a vehicle, Regions, quotas, pagination, timestamps, the HTTP wire, SQLite and the console; the Go tests, the SDK fixture, the boto3 script and the console unit tests exercise those."
         }
       ]
     },
@@ -6969,9 +6985,10 @@
             "VehicleDecoded",
             "FleetMembersLive",
             "CampaignMovesOnly",
-            "CampaignSignalsKnown"
+            "CampaignSignalsKnown",
+            "CampaignTargetLive"
           ],
-          "limits": "The finite model checks that a refused or denied request changes nothing, that a vehicle model's nodes stay in its signal catalog, that a decoder manifest decodes only nodes of its live vehicle model, that a vehicle has an ACTIVE model and an ACTIVE decoder manifest that decodes every node of the model, that a fleet holds only a live vehicle and a deleted fleet held none, that a campaign moves only along APPROVE, SUSPEND and RESUME as documented, and that a new campaign collects only signals of the catalog. It abstracts node kinds (sensors and actuators versus attributes), network interfaces and decoder types, campaign destinations and iam:PassRole, the AWS IoT thing of a vehicle, Regions, quotas, pagination, timestamps, the HTTP wire, SQLite and the console; the Go tests, the SDK fixture, the boto3 script and the console unit tests exercise those."
+          "limits": "The finite model checks that a refused or denied request changes nothing, that a vehicle model's nodes stay in its signal catalog, that a decoder manifest decodes only nodes of its live vehicle model, that a vehicle has an ACTIVE model and an ACTIVE decoder manifest that decodes every node of the model, that a fleet holds only a live vehicle and a deleted fleet held none, that a campaign moves only along APPROVE, SUSPEND and RESUME as documented, and that a live campaign collects only signals of the catalog and its target vehicle stays live (catalog removals and vehicle deletion are refused while the campaign uses them). It abstracts node kinds (sensors and actuators versus attributes), network interfaces and decoder types, campaign destinations and iam:PassRole, the AWS IoT thing of a vehicle, Regions, quotas, pagination, timestamps, the HTTP wire, SQLite and the console; the Go tests, the SDK fixture, the boto3 script and the console unit tests exercise those."
         }
       ]
     },
@@ -6993,9 +7010,10 @@
             "VehicleDecoded",
             "FleetMembersLive",
             "CampaignMovesOnly",
-            "CampaignSignalsKnown"
+            "CampaignSignalsKnown",
+            "CampaignTargetLive"
           ],
-          "limits": "The finite model checks that a refused or denied request changes nothing, that a vehicle model's nodes stay in its signal catalog, that a decoder manifest decodes only nodes of its live vehicle model, that a vehicle has an ACTIVE model and an ACTIVE decoder manifest that decodes every node of the model, that a fleet holds only a live vehicle and a deleted fleet held none, that a campaign moves only along APPROVE, SUSPEND and RESUME as documented, and that a new campaign collects only signals of the catalog. It abstracts node kinds (sensors and actuators versus attributes), network interfaces and decoder types, campaign destinations and iam:PassRole, the AWS IoT thing of a vehicle, Regions, quotas, pagination, timestamps, the HTTP wire, SQLite and the console; the Go tests, the SDK fixture, the boto3 script and the console unit tests exercise those."
+          "limits": "The finite model checks that a refused or denied request changes nothing, that a vehicle model's nodes stay in its signal catalog, that a decoder manifest decodes only nodes of its live vehicle model, that a vehicle has an ACTIVE model and an ACTIVE decoder manifest that decodes every node of the model, that a fleet holds only a live vehicle and a deleted fleet held none, that a campaign moves only along APPROVE, SUSPEND and RESUME as documented, and that a live campaign collects only signals of the catalog and its target vehicle stays live (catalog removals and vehicle deletion are refused while the campaign uses them). It abstracts node kinds (sensors and actuators versus attributes), network interfaces and decoder types, campaign destinations and iam:PassRole, the AWS IoT thing of a vehicle, Regions, quotas, pagination, timestamps, the HTTP wire, SQLite and the console; the Go tests, the SDK fixture, the boto3 script and the console unit tests exercise those."
         }
       ]
     },
@@ -7017,9 +7035,10 @@
             "VehicleDecoded",
             "FleetMembersLive",
             "CampaignMovesOnly",
-            "CampaignSignalsKnown"
+            "CampaignSignalsKnown",
+            "CampaignTargetLive"
           ],
-          "limits": "The finite model checks that a refused or denied request changes nothing, that a vehicle model's nodes stay in its signal catalog, that a decoder manifest decodes only nodes of its live vehicle model, that a vehicle has an ACTIVE model and an ACTIVE decoder manifest that decodes every node of the model, that a fleet holds only a live vehicle and a deleted fleet held none, that a campaign moves only along APPROVE, SUSPEND and RESUME as documented, and that a new campaign collects only signals of the catalog. It abstracts node kinds (sensors and actuators versus attributes), network interfaces and decoder types, campaign destinations and iam:PassRole, the AWS IoT thing of a vehicle, Regions, quotas, pagination, timestamps, the HTTP wire, SQLite and the console; the Go tests, the SDK fixture, the boto3 script and the console unit tests exercise those."
+          "limits": "The finite model checks that a refused or denied request changes nothing, that a vehicle model's nodes stay in its signal catalog, that a decoder manifest decodes only nodes of its live vehicle model, that a vehicle has an ACTIVE model and an ACTIVE decoder manifest that decodes every node of the model, that a fleet holds only a live vehicle and a deleted fleet held none, that a campaign moves only along APPROVE, SUSPEND and RESUME as documented, and that a live campaign collects only signals of the catalog and its target vehicle stays live (catalog removals and vehicle deletion are refused while the campaign uses them). It abstracts node kinds (sensors and actuators versus attributes), network interfaces and decoder types, campaign destinations and iam:PassRole, the AWS IoT thing of a vehicle, Regions, quotas, pagination, timestamps, the HTTP wire, SQLite and the console; the Go tests, the SDK fixture, the boto3 script and the console unit tests exercise those."
         }
       ]
     }

@@ -11459,6 +11459,7 @@ BASE_INVARIANTS['FleetWiseVehicles'] = {
     'FleetMembersLive',
     'CampaignMovesOnly',
     'CampaignSignalsKnown',
+    'CampaignTargetLive',
 }
 REQUIRED_MUTANTS['FleetWiseVehicles'] = {
     'RefusalChangesCatalog',
@@ -11474,6 +11475,8 @@ REQUIRED_MUTANTS['FleetWiseVehicles'] = {
     'VehicleDeleteKeepsMembership',
     'UndocumentedCampaignMove',
     'CampaignUnknownSignal',
+    'RemoveCampaignSignal',
+    'DeleteTargetedVehicle',
 }
 REQUIRED_SOURCE_SCOPES['FleetWiseVehicles'] = {
     'internal/aws/catalog/engine.go',

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -494,9 +495,8 @@ func TestFleetWiseCampaignRulesAndStates(t *testing.T) {
 	}
 	fwCode(t, h.fw("CreateCampaign", fwCampaignInput("c20", target)), 400, "LimitExceededException", "resourceId", "resourceType")
 	expect(t, h.fw("DeleteCampaign", map[string]any{"name": "c"}), 200, "")
-	if got := h.fw("DeleteCampaign", map[string]any{"name": "c"}); got.status != 200 || got.body["arn"] != nil {
-		t.Fatalf("missing campaign delete %s", got.raw)
-	}
+	// DeleteCampaign models ResourceNotFoundException, unlike the other deletes.
+	fwCode(t, h.fw("DeleteCampaign", map[string]any{"name": "c"}), 400, "ResourceNotFoundException", "resourceId", "resourceType")
 }
 
 func TestFleetWiseAuthorizesEveryDocumentedResource(t *testing.T) {
@@ -893,4 +893,91 @@ func TestFleetWiseDependentActionsRefuseOnImplicitAndExplicitDeny(t *testing.T) 
 			expect(t, c.remove(), 200, "")
 		}
 	}
+}
+
+// A campaign keeps the vehicle or fleet it targets and the catalog nodes it
+// names: deleting the target, or removing or retyping a named node, is
+// refused until the campaign is gone; wildcard names hold no node.
+func TestFleetWiseCampaignsHoldTheirTargetsAndSignals(t *testing.T) {
+	h := fwHarness(t)
+	_, model, decoder := h.fwVehicleSetup()
+	expect(t, h.fw("CreateVehicle", map[string]any{"vehicleName": "car-1", "modelManifestArn": model, "decoderManifestArn": decoder}), 200, "")
+	expect(t, h.fw("CreateFleet", map[string]any{"fleetId": "north", "signalCatalogArn": fwPrefix + "signal-catalog/cat"}), 200, "")
+	expect(t, h.fw("UpdateSignalCatalog", map[string]any{"name": "cat", "nodesToAdd": []any{fwSensor("Vehicle.Brake"), fwAttribute("Vehicle.Trim"), fwSensor("Vehicle.Spare")}}), 200, "")
+	only := func(name, target string, signals []any, dims []any) map[string]any {
+		return fwCampaignInput(name, target, "signalsToCollect", signals, "dataExtraDimensions", dims)
+	}
+	expect(t, h.fw("CreateCampaign", only("fleet-c", fwPrefix+"fleet/north", []any{map[string]any{"name": "Vehicle.Brake"}, map[string]any{"name": "Vehicle.*"}}, []any{"Vehicle.Trim"})), 200, "")
+	expect(t, h.fw("CreateCampaign", only("car-c", fwPrefix+"vehicle/car-1", []any{map[string]any{"name": "Vehicle.Brake"}}, []any{})), 200, "")
+
+	for _, target := range []struct{ op, member, id string }{{"DeleteFleet", "fleetId", "north"}, {"DeleteVehicle", "vehicleName", "car-1"}} {
+		expect(t, h.fw(target.op, map[string]any{target.member: target.id}), 400, "ValidationException")
+	}
+	expect(t, h.fw("GetFleet", map[string]any{"fleetId": "north"}), 200, "")
+	expect(t, h.fw("GetVehicle", map[string]any{"vehicleName": "car-1"}), 200, "")
+
+	refused := []map[string]any{
+		{"name": "cat", "nodesToRemove": []any{"Vehicle.Brake"}},
+		{"name": "cat", "nodesToRemove": []any{"Vehicle.Trim"}},
+		{"name": "cat", "nodesToUpdate": []any{fwBranch("Vehicle.Brake")}},
+	}
+	for _, in := range refused {
+		got := h.fw("UpdateSignalCatalog", in)
+		expect(t, got, 400, "InvalidNodeException")
+		if !strings.Contains(str(got.body["message"]), "campaign") {
+			t.Fatalf("message %s", got.raw)
+		}
+	}
+	// The wildcard Vehicle.* holds no single node, so an unnamed node goes.
+	expect(t, h.fw("UpdateSignalCatalog", map[string]any{"name": "cat", "nodesToRemove": []any{"Vehicle.Spare"}}), 200, "")
+
+	expect(t, h.fw("DeleteCampaign", map[string]any{"name": "fleet-c"}), 200, "")
+	expect(t, h.fw("DeleteFleet", map[string]any{"fleetId": "north"}), 200, "")
+	expect(t, h.fw("UpdateSignalCatalog", map[string]any{"name": "cat", "nodesToRemove": []any{"Vehicle.Trim"}}), 200, "")
+	expect(t, h.fw("UpdateSignalCatalog", map[string]any{"name": "cat", "nodesToRemove": []any{"Vehicle.Brake"}}), 400, "InvalidNodeException")
+	expect(t, h.fw("DeleteCampaign", map[string]any{"name": "car-c"}), 200, "")
+	expect(t, h.fw("UpdateSignalCatalog", map[string]any{"name": "cat", "nodesToRemove": []any{"Vehicle.Brake"}}), 200, "")
+	expect(t, h.fw("DeleteVehicle", map[string]any{"vehicleName": "car-1"}), 200, "")
+}
+
+// A reference resolves only within the request's Region: another Region's
+// catalog cannot back a model or fleet there.
+func TestFleetWiseReferencesStayInTheirRegion(t *testing.T) {
+	h := fwHarness(t)
+	catalog, _, _ := h.fwVehicleSetup()
+	tokyo := func(op string, in map[string]any) reply {
+		data, _ := json.Marshal(in)
+		req := httptest.NewRequest("POST", "/", bytes.NewReader(data))
+		req.Header.Set("X-Amz-Target", "IoTAutobahnControlPlane."+op)
+		req.Header.Set("Content-Type", "application/x-amz-json-1.0")
+		sign(req, "iotfleetwise", "ap-northeast-1")
+		return h.do(req)
+	}
+	fwCode(t, tokyo("CreateModelManifest", map[string]any{"name": "car", "signalCatalogArn": catalog, "nodes": []any{"Vehicle.Speed"}}), 400, "ResourceNotFoundException", "resourceId", "resourceType")
+	fwCode(t, tokyo("CreateFleet", map[string]any{"fleetId": "north", "signalCatalogArn": catalog}), 400, "ResourceNotFoundException", "resourceId", "resourceType")
+	if got := tokyo("ListModelManifests", map[string]any{}); len(got.body["summaries"].([]any)) != 0 {
+		t.Fatalf("Tokyo models %s", got.raw)
+	}
+}
+
+// UpdateSignalCatalog is the catalog's update operation in the console
+// descriptors, so the console can edit the description again; the node
+// lists it also offers go through the same validated handler.
+func TestFleetWiseConsoleEditsTheCatalogDescription(t *testing.T) {
+	h := fwHarness(t)
+	for _, d := range h.engine.Describe() {
+		if d.Model != fwModel {
+			continue
+		}
+		for _, r := range d.Resources {
+			if r.Kind == "signalCatalog" {
+				op, ok := r.Ops["update"]
+				if !ok || op.Name != "UpdateSignalCatalog" || !slices.Contains(op.Editable, "description") {
+					t.Fatalf("signal catalog operations %v", r.Ops)
+				}
+				return
+			}
+		}
+	}
+	t.Fatal("no signal catalog descriptor")
 }

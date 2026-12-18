@@ -364,7 +364,7 @@ func fwUpdateCatalog(q *request) (map[string]any, error) {
 				return invalidNodes(fmt.Sprintf("The node %s is not in the signal catalog.", fqn))
 			}
 			if owner := used[fqn]; owner != "" {
-				return invalidNodes(fmt.Sprintf("The node %s is used by the vehicle model %s.", fqn, owner))
+				return invalidNodes(fmt.Sprintf("The node %s is used by %s.", fqn, owner))
 			}
 			if _, err := tx.Exec("DELETE FROM aws_fleetwise_nodes WHERE owner=? AND fqn=?", r.ID, fqn); err != nil {
 				return err
@@ -378,7 +378,7 @@ func fwUpdateCatalog(q *request) (map[string]any, error) {
 				return invalidNodes(fmt.Sprintf("The node %s is not in the signal catalog.", fqn), value)
 			}
 			if existing[fqn] != kind && used[fqn] != "" {
-				return invalidNodes(fmt.Sprintf("The node %s is used by the vehicle model %s and cannot change from %s to %s.", fqn, used[fqn], existing[fqn], kind), value)
+				return invalidNodes(fmt.Sprintf("The node %s is used by %s and cannot change from %s to %s.", fqn, used[fqn], existing[fqn], kind), value)
 			}
 			if err := fwPutNode(tx, r.ID, value, true); err != nil {
 				return err
@@ -415,9 +415,51 @@ func fwUpdateCatalog(q *request) (map[string]any, error) {
 	return fwNameARN(q, r, "name")
 }
 
-// fwUsedNodes maps each node a model manifest of the catalog uses to that
-// manifest's name.
+// fwUsedNodes maps each node that a model manifest of the catalog uses, or
+// that a campaign of the catalog names as a signal to collect or an extra
+// dimension, to a description of that user. Wildcard signal names match no
+// single node and are not counted.
 func fwUsedNodes(tx querier, region, catalogARN string) (map[string]string, error) {
+	used, err := fwModelUsedNodes(tx, region, catalogARN)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := tx.Query(`SELECT name, document FROM aws_catalog_resources WHERE service='iotfleetwise' AND kind='campaign' AND region=?
+		AND json_extract(document, '$.signalCatalogArn')=? ORDER BY name`, region, catalogARN)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var name, text string
+		if err := rows.Scan(&name, &text); err != nil {
+			return nil, err
+		}
+		var doc map[string]any
+		if err := json.Unmarshal([]byte(text), &doc); err != nil {
+			return nil, err
+		}
+		names := []string{}
+		signals, _ := doc["signalsToCollect"].([]any)
+		for _, signal := range signals {
+			if entry, ok := signal.(map[string]any); ok && !strings.Contains(dataText(entry["name"]), "*") {
+				names = append(names, dataText(entry["name"]))
+			}
+		}
+		dimensions, _ := doc["dataExtraDimensions"].([]any)
+		for _, dimension := range dimensions {
+			names = append(names, dataText(dimension))
+		}
+		for _, fqn := range names {
+			if used[fqn] == "" {
+				used[fqn] = "the campaign " + name
+			}
+		}
+	}
+	return used, rows.Err()
+}
+
+func fwModelUsedNodes(tx querier, region, catalogARN string) (map[string]string, error) {
 	rows, err := tx.Query(`SELECT m.fqn, r.name FROM aws_fleetwise_model_nodes m JOIN aws_catalog_resources r ON r.service='iotfleetwise' AND r.kind='modelManifest' AND r.id=m.owner
 		WHERE r.region=? AND json_extract(r.document, '$.signalCatalogArn')=?`, region, catalogARN)
 	if err != nil {
@@ -430,9 +472,36 @@ func fwUsedNodes(tx querier, region, catalogARN string) (map[string]string, erro
 		if err := rows.Scan(&fqn, &name); err != nil {
 			return nil, err
 		}
-		used[fqn] = name
+		used[fqn] = "the vehicle model " + name
 	}
 	return used, rows.Err()
+}
+
+// fwSameRegion is the CheckRef of every FleetWise resource: a reference
+// resolves only to a resource of the request's Region, as each Region's
+// resources are separate; another Region's ARN answers as missing.
+func fwSameRegion(region, _ string, _ map[string]any, target row) error {
+	if target.Region != region {
+		return fwNotFound(target.Kind, target.ARN)
+	}
+	return nil
+}
+
+// fwCheckTargetDelete is the CheckDelete of DeleteVehicle and DeleteFleet: a
+// vehicle or fleet that a campaign targets cannot be deleted, so a campaign
+// never follows a deleted target to a new resource of the same name (a
+// simulator choice; the operations model only ValidationException).
+func fwCheckTargetDelete(tx querier, r row) error {
+	var campaign string
+	err := tx.QueryRow(`SELECT name FROM aws_catalog_resources WHERE service='iotfleetwise' AND kind='campaign' AND region=?
+		AND json_extract(document, '$.targetArn')=? ORDER BY name LIMIT 1`, r.Region, r.ARN).Scan(&campaign)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return fwInvalid("The %s %s is the target of the campaign %s; delete the campaign first.", r.Kind, r.Name, campaign)
 }
 
 // fwPage slices items by a signed position token.
@@ -653,16 +722,18 @@ func fwListModelNodes(q *request) (map[string]any, error) {
 		return nil, err
 	}
 	nodes := map[string]fwStoredNode{}
-	if catalog, err := findARN(db, fwModel, dataText(r.Document["signalCatalogArn"])); err == nil {
-		all, err := fwCatalogNodes(db, catalog.ID)
-		if err != nil {
-			return nil, err
-		}
-		for _, n := range all {
-			nodes[n.fqn] = n
-		}
-	} else if !errors.Is(err, sql.ErrNoRows) {
+	// Only the catalog of the model's own Region is read; a model never
+	// outlives its catalog, which refuses deletion while models use it.
+	catalog, err := fwByARN(db, r.Region, "signalCatalog", dataText(r.Document["signalCatalogArn"]))
+	if err != nil {
 		return nil, err
+	}
+	all, err := fwCatalogNodes(db, catalog.ID)
+	if err != nil {
+		return nil, err
+	}
+	for _, n := range all {
+		nodes[n.fqn] = n
 	}
 	items := []any{}
 	for _, fqn := range paths {
@@ -1609,27 +1680,27 @@ var iotFleetWise = &Service{
 		{Kind: "fleet", Shape: "GetFleetResponse", Summary: "FleetSummary", ID: "name",
 			ARN:       "arn:{partition}:iotfleetwise:{region}:{account}:fleet/{name}",
 			ARNMember: "arn", NameMember: "id", Unique: true, Limit: 100, TagOnCreate: "TagResource", InUse: "ValidationException",
-			Aliases: map[string]string{"fleetId": "id"}, Refs: map[string]string{"signalCatalogArn": "signalCatalog"},
+			Aliases: map[string]string{"fleetId": "id"}, CheckRef: fwSameRegion, Refs: map[string]string{"signalCatalogArn": "signalCatalog"},
 			Generate: fwGenerate(nil)},
 		{Kind: "modelManifest", Shape: "GetModelManifestResponse", Summary: "ModelManifestSummary", ID: "uuid",
 			ARN:       "arn:{partition}:iotfleetwise:{region}:{account}:model-manifest/{name}",
 			ARNMember: "arn", NameMember: "name", Unique: true, Limit: 150, Beside: []string{"nodes"}, TagOnCreate: "TagResource",
-			InUse: "ConflictException", Refs: map[string]string{"signalCatalogArn": "signalCatalog"}, CheckCreate: fwCreateModel,
+			InUse: "ConflictException", CheckRef: fwSameRegion, Refs: map[string]string{"signalCatalogArn": "signalCatalog"}, CheckCreate: fwCreateModel,
 			Generate: fwGenerate(map[string]any{"status": "DRAFT"})},
 		{Kind: "decoderManifest", Shape: "GetDecoderManifestResponse", Summary: "DecoderManifestSummary", ID: "uuid",
 			ARN:       "arn:{partition}:iotfleetwise:{region}:{account}:decoder-manifest/{name}",
 			ARNMember: "arn", NameMember: "name", Unique: true, Beside: []string{"signalDecoders", "networkInterfaces"}, TagOnCreate: "TagResource",
-			InUse: "ConflictException", Refs: map[string]string{"modelManifestArn": "modelManifest"}, CheckCreate: fwCreateDecoder,
+			InUse: "ConflictException", CheckRef: fwSameRegion, Refs: map[string]string{"modelManifestArn": "modelManifest"}, CheckCreate: fwCreateDecoder,
 			Generate: fwGenerate(map[string]any{"status": "DRAFT"})},
 		{Kind: "vehicle", Shape: "GetVehicleResponse", Summary: "VehicleSummary", ID: "name",
 			ARN:       "arn:{partition}:iotfleetwise:{region}:{account}:vehicle/{name}",
 			ARNMember: "arn", NameMember: "vehicleName", Unique: true, Limit: fwMaxVehicles, Beside: []string{"associationBehavior", "fleetArns"}, TagOnCreate: "TagResource",
-			Refs:        map[string]string{"modelManifestArn": "modelManifest", "decoderManifestArn": "decoderManifest", "fleetArns[]": "fleet"},
+			CheckRef: fwSameRegion, Refs: map[string]string{"modelManifestArn": "modelManifest", "decoderManifestArn": "decoderManifest", "fleetArns[]": "fleet"},
 			CheckCreate: fwCreateVehicle, Generate: fwGenerate(map[string]any{"attributes": map[string]any{}})},
 		{Kind: "campaign", Shape: "GetCampaignResponse", Summary: "CampaignSummary", ID: "name",
 			ARN:       "arn:{partition}:iotfleetwise:{region}:{account}:campaign/{name}",
 			ARNMember: "arn", NameMember: "name", Unique: true, Limit: 20, TagOnCreate: "TagResource",
-			Refs: map[string]string{"signalCatalogArn": "signalCatalog"}, CheckCreate: fwCampaignChecks,
+			CheckRef: fwSameRegion, Refs: map[string]string{"signalCatalogArn": "signalCatalog"}, CheckCreate: fwCampaignChecks,
 			// Defaults of the CreateCampaign API reference.
 			Generate: fwGenerate(map[string]any{"status": "WAITING_FOR_APPROVAL", "startTime": "1970-01-01T00:00:00Z", "expiryTime": "9999-12-31T00:00:00Z",
 				"postTriggerCollectionDuration": 0, "diagnosticsMode": "OFF", "spoolingMode": "OFF", "compression": "SNAPPY", "priority": 0, "dataExtraDimensions": []any{}})},
@@ -1638,14 +1709,14 @@ var iotFleetWise = &Service{
 		{Name: "CreateSignalCatalog", Kind: Create, Resource: "signalCatalog", Handle: fwCreate, Described: true, Check: func(in map[string]any) error { return fwCheckNodes(in, "nodes") }},
 		{Name: "GetSignalCatalog", Kind: Read, Resource: "signalCatalog", Lookup: "name", By: "name", Handle: fwRead, Described: true},
 		{Name: "ListSignalCatalogs", Kind: List, Resource: "signalCatalog", Handle: fwList, Described: true},
-		{Name: "UpdateSignalCatalog", Kind: Native, Handle: fwUpdateCatalog, Check: fwCheckUpdateCatalog},
+		{Name: "UpdateSignalCatalog", Kind: Update, Resource: "signalCatalog", Lookup: "name", By: "name", Fields: []string{"description"}, Handle: fwUpdateCatalog, Check: fwCheckUpdateCatalog, Described: true},
 		{Name: "DeleteSignalCatalog", Kind: Delete, Resource: "signalCatalog", Lookup: "name", By: "name", IdempotentDelete: true, Handle: fwDelete, Described: true},
 		{Name: "ListSignalCatalogNodes", Kind: Native, Handle: fwListCatalogNodes},
 		{Name: "CreateFleet", Kind: Create, Resource: "fleet", Handle: fwCreate, Described: true},
 		{Name: "GetFleet", Kind: Read, Resource: "fleet", Lookup: "fleetId", By: "name", Handle: fwRead, Described: true},
 		{Name: "ListFleets", Kind: List, Resource: "fleet", Handle: fwList, Described: true, Check: fwRefuseScope},
 		{Name: "UpdateFleet", Kind: Update, Resource: "fleet", Lookup: "fleetId", By: "name", Fields: []string{"description"}, Touch: []string{"lastModificationTime"}, Handle: fwUpdate, Described: true},
-		{Name: "DeleteFleet", Kind: Delete, Resource: "fleet", Lookup: "fleetId", By: "name", IdempotentDelete: true, Handle: fwDelete, Described: true},
+		{Name: "DeleteFleet", Kind: Delete, Resource: "fleet", Lookup: "fleetId", By: "name", IdempotentDelete: true, CheckDelete: fwCheckTargetDelete, Handle: fwDelete, Described: true},
 		{Name: "AssociateVehicleFleet", Kind: Native, Handle: fwMembership},
 		{Name: "DisassociateVehicleFleet", Kind: Native, Handle: fwMembership},
 		{Name: "ListVehiclesInFleet", Kind: Native, Handle: fwListMembership},
@@ -1667,25 +1738,25 @@ var iotFleetWise = &Service{
 		{Name: "GetVehicle", Kind: Read, Resource: "vehicle", Lookup: "vehicleName", By: "name", Handle: fwRead, Described: true},
 		{Name: "ListVehicles", Kind: List, Resource: "vehicle", Filters: map[string]string{"modelManifestArn": "modelManifestArn"}, Handle: fwList, Described: true, Check: fwRefuseScope},
 		{Name: "UpdateVehicle", Kind: Native, Handle: fwUpdateVehicle, Check: fwCheckUpdateVehicle},
-		{Name: "DeleteVehicle", Kind: Delete, Resource: "vehicle", Lookup: "vehicleName", By: "name", IdempotentDelete: true, Handle: fwDelete, Described: true},
+		{Name: "DeleteVehicle", Kind: Delete, Resource: "vehicle", Lookup: "vehicleName", By: "name", IdempotentDelete: true, CheckDelete: fwCheckTargetDelete, Handle: fwDelete, Described: true},
 		{Name: "GetVehicleStatus", Kind: Native, Handle: fwVehicleStatus},
 		{Name: "CreateCampaign", Kind: Create, Resource: "campaign", Handle: fwCreateCampaign, Described: true, Check: fwCheckCampaign},
 		{Name: "GetCampaign", Kind: Read, Resource: "campaign", Lookup: "name", By: "name", Handle: fwRead, Described: true},
 		{Name: "ListCampaigns", Kind: List, Resource: "campaign", Filters: map[string]string{"status": "status"}, Handle: fwList, Described: true, Check: fwRefuseScope},
 		{Name: "UpdateCampaign", Kind: Native, Handle: fwUpdateCampaign},
-		{Name: "DeleteCampaign", Kind: Delete, Resource: "campaign", Lookup: "name", By: "name", IdempotentDelete: true, Handle: fwDelete, Described: true},
+		{Name: "DeleteCampaign", Kind: Delete, Resource: "campaign", Lookup: "name", By: "name", Handle: fwDelete, Described: true},
 		{Name: "TagResource", Kind: Tag, Lookup: "ResourceARN"},
 		{Name: "UntagResource", Kind: Untag, Lookup: "ResourceARN"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "ResourceARN"},
 	},
 	Bounds: []string{
 		"AWS IoT FleetWise is no longer open to new customers and gives no shutdown date (the availability notice on each API reference page); the simulator answers as for an existing customer, so creation works where a new AWS account would be refused. Signal catalogs, vehicle models (model manifests), decoder manifests, vehicles, fleets and campaigns are stored and checked against each other, but nothing is collected: telemetry reaches AWS only through the Edge Agent over MQTT, the pinned model has no ingestion operation, no Edge Agent checks in, campaigns are never deployed and no data reaches Amazon S3 or Amazon Timestream. RegisterAccount, encryption and logging settings, state templates, ImportSignalCatalog, ImportDecoderManifest, BatchCreateVehicle and BatchUpdateVehicle return UnknownOperationException with HTTP 501. AccessDeniedException is HTTP 400, as the API reference's Errors sections give it.",
-		"Signal catalog nodes are branches, sensors, actuators and attributes; custom structs, custom properties, STRUCT data types and structFullyQualifiedName (vision system data) are refused with ValidationException, and parent branches are not required. A Region holds one signal catalog and a catalog at most 5000 nodes (documented quotas). UpdateSignalCatalog adds, updates and removes nodes in one transaction and refuses with InvalidNodeException a node that is missing, already present, or used by a vehicle model (a simulator choice). Deleting a signal catalog, vehicle model or decoder manifest that another resource references answers ConflictException; deleting a fleet that has vehicles answers ValidationException (the operation models no ConflictException). Deleting a missing resource of these kinds succeeds, as their delete operations model no not-found error.",
+		"Signal catalog nodes are branches, sensors, actuators and attributes; custom structs, custom properties, STRUCT data types and structFullyQualifiedName (vision system data) are refused with ValidationException, and parent branches are not required. A Region holds one signal catalog and a catalog at most 5000 nodes (documented quotas). UpdateSignalCatalog adds, updates and removes nodes in one transaction and refuses with InvalidNodeException a node that is missing, already present, used by a vehicle model, or named (not through a wildcard) as a signal to collect or an extra dimension of a campaign; such a node also cannot change its kind (simulator choices). Deleting a signal catalog, vehicle model or decoder manifest that another resource references answers ConflictException; deleting a fleet that has vehicles answers ValidationException (the operation models no ConflictException). Deleting a missing resource of these kinds succeeds, as their delete operations model no not-found error. A vehicle or fleet that a campaign targets cannot be deleted until the campaign is (ValidationException, a simulator choice); deleting a missing campaign answers ResourceNotFoundException, which DeleteCampaign models.",
 		"A vehicle model starts DRAFT; its nodes must be nodes of its signal catalog (else InvalidSignalsException). UpdateModelManifest edits a DRAFT model, ACTIVE models cannot be edited (ValidationException), a model that vehicles use cannot be updated (ConflictException), a node that a decoder manifest of the model decodes cannot be removed (InvalidSignalsException, a simulator choice), and status INVALID and VALIDATING are refused. A Region holds at most 150 vehicle models (documented quota).",
 		"Decoder manifests hold CAN and OBD II signal decoders and network interfaces; vehicle middleware, custom decoding and defaultForUnmappedSignals are refused. Each decoder must name a node of the vehicle model and a network interface of the matching type, names are unique, and a model has at most 100 decoder manifests (documented quota); failures answer DecoderManifestValidationException with the modeled reason. A decoder manifest becomes ACTIVE only when every sensor and actuator of its vehicle model has a decoder, ACTIVE decoder manifests cannot be edited, and one that vehicles use cannot be updated.",
 		"CreateVehicle needs an ACTIVE vehicle model and an ACTIVE decoder manifest of that model that decodes every sensor and actuator of the model (the model may have gained nodes after the decoder manifest became ACTIVE), and attributes that are attribute nodes of the model. associationBehavior CreateIotThing (the default here) creates the AWS IoT thing of the same name in the iot model, within its thing limit, and answers ConflictException when that thing exists; ValidateIotThingExists requires it. DeleteVehicle leaves the thing. UpdateVehicle replaces or merges attributes as attributeUpdateMode says (required with attributes) and checks the manifests again. State templates and ListVehicles attribute filters are refused.",
 		"AssociateVehicleFleet and DisassociateVehicleFleet are authorized on the fleet and vehicle ARNs; a fleet holds at most 2000 vehicles (documented quota), and associating twice or disassociating a vehicle that is not a member succeeds without change (a simulator choice). ListVehiclesInFleet and ListFleetsForVehicle list in creation order.",
 		"CreateCampaign targets a vehicle or fleet of the Region and collects signals that are sensors, actuators or attributes of its signal catalog (wildcard names are stored unchecked); at most 500 signals per campaign and 20 campaigns per Region (documented quotas). Destinations are Amazon S3 buckets, which are not checked, or Amazon Timestream tables, whose execution role needs iam:PassRole; MQTT destinations, data partitions and signal fetching (gated features) are refused. Omitted members take the API reference defaults (compression SNAPPY, diagnosticsMode and spoolingMode OFF, priority 0, postTriggerCollectionDuration 0, startTime 0 and expiryTime 9999-12-31). A campaign is WAITING_FOR_APPROVAL at once (CREATING is never reported); UpdateCampaign APPROVE moves it to RUNNING, SUSPEND from RUNNING to SUSPENDED, RESUME back to RUNNING, and UPDATE changes description and dataExtraDimensions in any status; other moves answer ValidationException (a simulator choice). Expiry is not evaluated. GetVehicleStatus reports CREATED for a campaign awaiting approval, READY for a RUNNING one (no vehicle checks in) and SUSPENDED.",
-		"Lists return 100 entries when maxResults is absent (a simulator choice) and signed nextToken values; listResponseScope is refused. Requests whose strings carry control characters are refused with ValidationException.",
+		"Lists return 100 entries when maxResults is absent (a simulator choice) and signed nextToken values; listResponseScope is refused. Requests whose strings carry control characters are refused with ValidationException. A referenced signal catalog, vehicle model, decoder manifest or fleet must be in the request's Region; another Region's ARN answers ResourceNotFoundException.",
 	},
 }

@@ -25,9 +25,10 @@ Refuse(k) == /\ Keep /\ lastOp' = Op("refused", FALSE, k, "-")
              /\ UNCHANGED <<catalog, model, decoder, vehicle, fleet, campaign>>
 Done(k, a) == Keep /\ lastOp' = Op(k, a, "-", "-")
 
-\* UpdateSignalCatalog removes a signal only when the vehicle model does not use it.
+\* UpdateSignalCatalog removes a signal only when neither the campaign nor
+\* the vehicle model uses it.
 RemoveSignal(s, a) ==
-  IF ~a \/ s \notin catalog \/ (model.live /\ s \in model.nodes) THEN Refuse("removeSignal")
+  IF ~a \/ s \notin catalog \/ (campaign.live /\ s \in campaign.signals) \/ (model.live /\ s \in model.nodes) THEN Refuse("removeSignal")
   ELSE /\ Done("removeSignal", a) /\ catalog' = catalog \ {s}
        /\ UNCHANGED <<model, decoder, vehicle, fleet, campaign>>
 AddSignal(s, a) ==
@@ -74,9 +75,10 @@ CreateVehicle(a) ==
   IF ~a \/ vehicle \/ ~model.live \/ ~decoder.live \/ model.status # "ACTIVE" \/ decoder.status # "ACTIVE" \/ ~(model.nodes \subseteq decoder.decoded) THEN Refuse("createVehicle")
   ELSE /\ Done("createVehicle", a) /\ vehicle' = TRUE
        /\ UNCHANGED <<catalog, model, decoder, fleet, campaign>>
-\* Deleting the vehicle also removes it from the fleet.
+\* Deleting the vehicle also removes it from the fleet; a vehicle that the
+\* campaign targets cannot be deleted.
 DeleteVehicle(a) ==
-  IF ~a \/ ~vehicle THEN Refuse("deleteVehicle")
+  IF ~a \/ ~vehicle \/ campaign.live THEN Refuse("deleteVehicle")
   ELSE /\ Done("deleteVehicle", a) /\ vehicle' = FALSE /\ fleet' = [fleet EXCEPT !.members = {}]
        /\ UNCHANGED <<catalog, model, decoder, campaign>>
 DeleteDecoder(a) ==
@@ -143,6 +145,8 @@ VehicleDecoded == vehicle => model.nodes \subseteq decoder.decoded
 FleetMembersLive == fleet.members # {} => vehicle /\ fleet.live
 \* A campaign moves only along the documented actions.
 CampaignMovesOnly == lastOp.k = "updateCampaign" => \E x \in Moves : x[2] = lastOp.from /\ x[3] = lastOp.to
-\* A new campaign collects only signals of the catalog.
-CampaignSignalsKnown == lastOp.k = "createCampaign" => campaign.signals \subseteq catalog
+\* A campaign collects only signals of the catalog, for as long as it lives.
+CampaignSignalsKnown == campaign.live => campaign.signals \subseteq catalog
+\* A campaign's target stays live while the campaign does.
+CampaignTargetLive == campaign.live => vehicle
 ==============================================================================

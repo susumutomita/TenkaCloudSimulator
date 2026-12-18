@@ -61123,9 +61123,10 @@
         "VehicleDecoded",
         "FleetMembersLive",
         "CampaignMovesOnly",
-        "CampaignSignalsKnown"
+        "CampaignSignalsKnown",
+        "CampaignTargetLive"
       ],
-      "limits": "The finite model checks that a refused or denied request changes nothing, that a vehicle model's nodes stay in its signal catalog, that a decoder manifest decodes only nodes of its live vehicle model, that a vehicle has an ACTIVE model and an ACTIVE decoder manifest that decodes every node of the model, that a fleet holds only a live vehicle and a deleted fleet held none, that a campaign moves only along APPROVE, SUSPEND and RESUME as documented, and that a new campaign collects only signals of the catalog. It abstracts node kinds (sensors and actuators versus attributes), network interfaces and decoder types, campaign destinations and iam:PassRole, the AWS IoT thing of a vehicle, Regions, quotas, pagination, timestamps, the HTTP wire, SQLite and the console; the Go tests, the SDK fixture, the boto3 script and the console unit tests exercise those.",
+      "limits": "The finite model checks that a refused or denied request changes nothing, that a vehicle model's nodes stay in its signal catalog, that a decoder manifest decodes only nodes of its live vehicle model, that a vehicle has an ACTIVE model and an ACTIVE decoder manifest that decodes every node of the model, that a fleet holds only a live vehicle and a deleted fleet held none, that a campaign moves only along APPROVE, SUSPEND and RESUME as documented, and that a live campaign collects only signals of the catalog and its target vehicle stays live (catalog removals and vehicle deletion are refused while the campaign uses them). It abstracts node kinds (sensors and actuators versus attributes), network interfaces and decoder types, campaign destinations and iam:PassRole, the AWS IoT thing of a vehicle, Regions, quotas, pagination, timestamps, the HTTP wire, SQLite and the console; the Go tests, the SDK fixture, the boto3 script and the console unit tests exercise those.",
       "source_scope": [
         "internal/aws/catalog/engine.go",
         "internal/aws/catalog/fleetwise.go",
@@ -61288,6 +61289,28 @@
             }
           ],
           "expect_invariant": "CampaignSignalsKnown"
+        },
+        {
+          "id": "RemoveCampaignSignal",
+          "edits": [
+            {
+              "old": " \\/ (campaign.live /\\ s \\in campaign.signals) \\/ (model.live",
+              "new": " \\/ (model.live",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CampaignSignalsKnown"
+        },
+        {
+          "id": "DeleteTargetedVehicle",
+          "edits": [
+            {
+              "old": "IF ~a \\/ ~vehicle \\/ campaign.live THEN Refuse(\"deleteVehicle\")",
+              "new": "IF ~a \\/ ~vehicle THEN Refuse(\"deleteVehicle\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CampaignTargetLive"
         }
       ]
     }
