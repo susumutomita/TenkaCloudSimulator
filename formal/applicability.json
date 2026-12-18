@@ -1,45 +1,5 @@
 {
   "version": 1,
-  "base_sha": "47aac7fea2d97dd28b93e8970f1c032fbe5ffcbc",
-  "changes": [
-    {
-      "path": "internal/aws/routed_edge_test.go",
-      "sha256": "e0bfc429c04d4a7b90cdce414226f2767afcc3a522cdd2b54abb8b4be3ff64fe",
-      "disposition": "test-support",
-      "reason": "Regress partial HTTP 206 snapshots and refuse to return any members.",
-      "models": []
-    },
-    {
-      "path": "internal/aws/routed_stacks.go",
-      "sha256": "e24df3ea4552137bd7b678c235c07498a8ab5ea9b44c261bbddf3c4444bedc26",
-      "disposition": "modeled",
-      "reason": "Publish a composite snapshot only for a complete HTTP 200 response. The status guard enforces completeness before ownership validation.",
-      "models": [
-        {
-          "id": "RoutedStackOwnership",
-          "properties": [
-            "SnapshotOwnership",
-            "AtomicPublication"
-          ],
-          "limits": "Checks one member of a serialized snapshot with symbolic readiness and uniqueness. Excludes XML parsing, transport, multiple plans and Go refinement."
-        }
-      ]
-    },
-    {
-      "path": "tools/aws-emulator-provider/check-stack.sh",
-      "sha256": "534a2f1a0a0e42bdeeff3fc30963f02118d7d608de180282ef193e55cc63dc28",
-      "disposition": "modeled",
-      "reason": "Require a two-second callback declaration to fail well before the generic 90-second window, with allowance for CLI latency.",
-      "models": [
-        {
-          "id": "DelegatedProviderLifecycle",
-          "properties": [
-            "CallbackDeadline",
-            "DeferredDeadline"
-          ],
-          "limits": "Finite timeout policy samples assume parsed seconds. Excludes clocks, concurrent scheduling, network behavior, actual guest execution and implementation refinement."
-        }
-      ]
-    }
-  ]
+  "base_sha": "54ae852a09ade94317d1248febdc7b6025472173",
+  "changes": []
 }
