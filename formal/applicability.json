@@ -114,7 +114,7 @@
     },
     {
       "path": "docs/aws-service-routing.md",
-      "sha256": "2f19fcbd3a47f97a03b23d3d3053d661852323b2ccbd7a1ce10cae6b75e1932a",
+      "sha256": "bede7c913fea7b3e4f22bdf1bdb757e6b714ea767717c723444681461c7ca5bd",
       "disposition": "documentation",
       "reason": "Documents the opt-in loopback viewer lifecycle, supported request shapes and the service owner for delegated operations.",
       "models": []
@@ -135,7 +135,7 @@
     },
     {
       "path": "docs/local-saml-setup.md",
-      "sha256": "cc83bc7c5fd56a2a6bdca2779dd061cfb6be97e9a8254e724f27049acad4541d",
+      "sha256": "715dead52823949e973b588859cac1fda304b1dba7a06c398453eaeb62e2c025",
       "disposition": "documentation",
       "reason": "Documents scoped access to public signing keys from registered callbacks. Explains optional interactive SAML provider selection.",
       "models": []
@@ -225,7 +225,7 @@
     },
     {
       "path": "internal/aws/cognitoidp/hosted_browser.go",
-      "sha256": "45b742df3c14b569f55840278a90be9246171789f93ad78ddc43e9548e50d770",
+      "sha256": "5957f765fc79b5fc6d0345189eea0dbe198cc5ed905b2a07da129fbff6e43caa",
       "disposition": "modeled",
       "reason": "Read public signing keys for an active registered callback origin using the existing client binding. This read does not mint credentials or change state. Interactive selection uses current bindings again before signed federation starts.",
       "models": [
@@ -250,7 +250,7 @@
     },
     {
       "path": "internal/aws/cognitoidp/hosted_browser_test.go",
-      "sha256": "a95e1c257661c2996bd9e90f5bf4235695b368f1fbfe55b6af9a92dfe3cb03f7",
+      "sha256": "2d52475fd8a85c9ebc813a191095d0f555024111d34ddb76ad1a6ebb5b914a48",
       "disposition": "test-support",
       "reason": "Exercise callback key access and deny foreign, stale and noncanonical requests.",
       "models": []
@@ -281,7 +281,7 @@
     },
     {
       "path": "internal/aws/service_routes.go",
-      "sha256": "ca853ee32a64d07304759a0de3c57e0d2db879f2630a16a8894ac69cda510aa1",
+      "sha256": "d7760bcc35ca58d9bf201beed1b6f8604a6d2cd1af0762f20d85641391a9ddda",
       "disposition": "modeled",
       "reason": "Route signed S3 multipart and encryption operations and AWS JSON calls to one configured backend. Require a separate viewer opt-in and a matching S3 owner.",
       "models": [
@@ -306,7 +306,7 @@
     },
     {
       "path": "internal/aws/service_routes_test.go",
-      "sha256": "d2a3de6f185363305bb531f0fab48327204afe48c009806e4bf99a57b9834ce6",
+      "sha256": "17484e6afe2e898f6f015d7825dc8924f348a8505acfbe99e10f03b15bcbb4fb",
       "disposition": "modeled",
       "reason": "Route signed S3 multipart and encryption operations and AWS JSON calls to one configured backend. Require a separate viewer opt-in and a matching S3 owner.",
       "models": [

@@ -196,6 +196,13 @@ func TestServiceRoutesLambdaKeepsNativeScope(t *testing.T) {
 }
 
 func TestServiceRoutesS3TransferOperations(t *testing.T) {
+	for _, suffix := range []string{"", "&x-id=UploadPart", "&x-id=UploadPartCopy"} {
+		r := httptest.NewRequest("PUT", "/maps-data/day.tif?partNumber=1&uploadId=first"+suffix, nil)
+		r.Header.Set("X-Amz-Copy-Source", "/maps-data/previous.tif")
+		if _, ok := routedRequest(r, "s3"); ok {
+			t.Errorf("accepted UploadPartCopy as UploadPart with suffix %q", suffix)
+		}
+	}
 	for _, tc := range []struct{ method, path, query string }{
 		{"GET", "/maps-data?encryption", "encryption="},
 		{"GET", "/maps-data?x-id=GetBucketEncryption&encryption=", "encryption=&x-id=GetBucketEncryption"},

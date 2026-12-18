@@ -278,7 +278,8 @@ func routedRequest(r *http.Request, service string) (string, bool) {
 			return "", false
 		}
 		if q.Has("encryption") || q.Has("uploads") || q.Has("uploadId") || q.Has("partNumber") {
-			if !routedS3Transfer(r.Method, r.URL.Path, q) {
+			// UploadPartCopy uses the same PUT query as UploadPart.
+			if len(r.Header.Values("X-Amz-Copy-Source")) != 0 || !routedS3Transfer(r.Method, r.URL.Path, q) {
 				return "", false
 			}
 			return strings.ReplaceAll(q.Encode(), "+", "%20"), true

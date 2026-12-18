@@ -53,8 +53,10 @@ test app brings its own trusted HTTPS listener at the selected callback.
 The default client allows `openid email`. An active registered
 callback origin can fetch `<issuer>/.well-known/jwks.json` over HTTPS
 using CORS with credentials omitted. The hosted listener checks the
-current client and provider binding on each request. A different port,
-a removed registration or a cross-site request cannot read this document.
+current client and provider binding on each request. Providers can map
+different optional claims. Authorization and token exchange check the
+requested scopes. A different port, a removed registration or a cross-site
+request cannot read this document.
 This permission applies only to the public keys.
 
 To set a different scope list on

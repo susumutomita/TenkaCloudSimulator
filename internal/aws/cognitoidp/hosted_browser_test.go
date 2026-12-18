@@ -347,3 +347,36 @@ func TestHostedJWKSFromRegisteredCallbackOrigin(t *testing.T) {
 	deny(read(hostedJWKS, origin, "same-site", "cors"))
 	hostedFixturePublicKeys(t, b, pool)
 }
+
+func TestHostedJWKSForRequestedScopeSubset(t *testing.T) {
+	provider := hostedFederationUpdateProvider(t, "Entra")
+	delete(provider.Mapping, "name")
+	b, pub, _, pool, client := newHostedFixture(t, provider)
+	if _, err := pub.updateClient(t.Context(), pool, client, federationClientInput{
+		Name: "subset client", Callbacks: []string{hostedFixtureCallback},
+		Providers: []string{provider.Name}, Scopes: []string{"openid", "email", "profile"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	root := hostedPrefix + pool + "/"
+	authorize := func(scopes string) int {
+		q := url.Values{
+			"response_type": {"code"}, "client_id": {client}, "redirect_uri": {hostedFixtureCallback},
+			"scope": {scopes}, "identity_provider": {provider.Name}, "state": {"subset-test"},
+			"code_challenge": {hostedDigest(strings.Repeat("v", 43))}, "code_challenge_method": {"S256"},
+		}
+		return hostedServe(b, hostedFixtureRequest(http.MethodGet, root+hostedAuthorize+"?"+q.Encode(), nil)).Code
+	}
+	if authorize("openid email profile") != http.StatusBadRequest || authorize("openid email") != http.StatusFound {
+		t.Fatal("authorization must check the requested claims against the identity provider")
+	}
+	const origin = "https://127.0.0.1:18447"
+	r := hostedFixtureRequest(http.MethodGet, root+hostedJWKS, nil)
+	r.Header.Set("Origin", origin)
+	r.Header.Set("Sec-Fetch-Site", "same-site")
+	r.Header.Set("Sec-Fetch-Mode", "cors")
+	w := hostedServe(b, r)
+	if w.Code != http.StatusOK || w.Header().Get("Access-Control-Allow-Origin") != origin {
+		t.Fatal("the callback could not read public keys for a valid scope subset", w.Code)
+	}
+}

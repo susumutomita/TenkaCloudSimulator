@@ -179,9 +179,9 @@ The optional SDK `x-id` must match the operation. Send each part to the
 same backend and keep it within the request limit. The backend evaluates
 IAM policy, returns part ETags and owns completion and cleanup. A client
 that cancels an upload should abort it with the original upload ID.
-The delegated subset excludes listing parts or open uploads, streaming
-signatures, presigned URLs and paths requiring escaping. No operation
-falls back to real AWS.
+The delegated subset excludes `UploadPartCopy`, listing parts or open
+uploads, streaming signatures, presigned URLs and paths requiring
+escaping. No operation falls back to real AWS.
 
 
 Bucket public access block requests support GET, PUT and DELETE on the

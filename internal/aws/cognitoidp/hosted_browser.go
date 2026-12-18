@@ -606,7 +606,9 @@ func (b *hostedBrowser) allowKeyOrigin(r *http.Request, scope Scope, id string) 
 					continue
 				}
 				for _, provider := range c.Providers {
-					if _, _, _, err := b.binding(cfg, c.ID, provider, callback, c.Scopes, now); err == nil {
+					// Every valid request includes openid. Optional claims vary by
+					// provider and are checked at authorization and token exchange.
+					if _, _, _, err := b.binding(cfg, c.ID, provider, callback, []string{"openid"}, now); err == nil {
 						return false, nil
 					}
 				}
