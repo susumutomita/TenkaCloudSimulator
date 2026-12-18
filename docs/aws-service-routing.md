@@ -60,6 +60,31 @@ Use a clean client configuration without pre-existing service endpoint overrides
 An SDK that does not support `AWS_ENDPOINT_URL` can use that same URL as an
 explicit client endpoint. For S3 select path-style addressing.
 
+## Loopback CloudFront viewers
+
+AWS Emulator can report a distribution address that only listens inside
+its container. To serve that address on the host, add these flags to a
+standalone invocation with `--aws-emulator-dir` and a new `--aws-sdk-dir`.
+
+```sh
+--state :memory: --aws-route s3=aws-emulator --aws-route cloudfront.viewers=aws-emulator
+```
+
+A wildcard route alone leaves viewers off. The simulator polls the local emulator with
+[`ListDistributions`](https://docs.aws.amazon.com/cloudfront/latest/APIReference/API_ListDistributions.html)
+once a second. It binds available `127.0.0.1` ports above 1023 reported by
+enabled distributions with S3 origins only. Aliases, custom origins and
+stack outputs cannot select a listener. A deleted or disabled distribution
+loses its listener. An unavailable, truncated, conflicting or oversized
+inventory (more than 64 distributions or 2 MiB) closes all listeners.
+
+Use the temporary SDK directory's `ca.pem` to verify HTTPS. Any local
+process can access the viewer. Use synthetic data in an isolated session.
+Each listener forwards GET and HEAD to one distribution's data plane.
+AWS Emulator enforces origin access. The simulator drops cookies, does
+not attach SDK credentials, refuses redirects and limits responses to
+16 MiB. No DNS settings or system trust stores are changed.
+
 ## Temporary HTTPS SDK profile
 
 To launch an authenticated listener with its own local CA, choose a fresh
@@ -131,16 +156,32 @@ Only the selected native backend uses the key.
 
 | Protocol | Supported signing names |
 | --- | --- |
-| AWS JSON | `codebuild`, `cognito-idp`, `dynamodb`, `ecr`, `events`, `logs`, `secretsmanager`, `sqs`, `ssm`, `wafv2` |
+| AWS JSON | `application-autoscaling`, `codebuild`, `codepipeline`, `cognito-idp`, `dynamodb`, `ecr`, `events`, `logs`, `secretsmanager`, `sqs`, `ssm`, `wafv2` |
 | AWS Query | `cloudformation`, `ec2`, `iam`, `sts` |
-| Lambda REST | `lambda` for GET /2016-08-19/account-settings |
-| S3 REST | `s3` with GET, PUT, HEAD and DELETE, simple path-style bucket and key paths |
+| Lambda REST | `lambda` for GET /2016-08-19/account-settings and synchronous POST /2015-03-31/functions/{name}/invocations (unqualified name, up to 384 KiB, no invocation options) |
+| S3 REST | `s3` with GET, PUT, HEAD, DELETE and multipart POST, simple path-style bucket and key paths |
 
 Use header SigV4 and a hashed payload in a simulator-supported region.
 Delegation limits are 1 MiB per control request and 16 MiB per S3 request
 or response. Native operations retain their own size and operation limits.
-The S3 subset excludes multipart uploads, streaming signatures, presigned
-URLs and paths requiring escaping. No operation falls back to real AWS.
+When S3 is delegated, the same endpoint supports
+[GetBucketEncryption](https://docs.aws.amazon.com/AmazonS3/latest/API/API_GetBucketEncryption.html)
+on a bucket and four operations on an object.
+
+| Operation | Method | Required query |
+| --- | --- | --- |
+| [CreateMultipartUpload](https://docs.aws.amazon.com/AmazonS3/latest/API/API_CreateMultipartUpload.html) | POST | `uploads` |
+| [UploadPart](https://docs.aws.amazon.com/AmazonS3/latest/API/API_UploadPart.html) | PUT | `uploadId` and `partNumber` from 1 through 10,000 |
+| [CompleteMultipartUpload](https://docs.aws.amazon.com/AmazonS3/latest/API/API_CompleteMultipartUpload.html) | POST | `uploadId` |
+| [AbortMultipartUpload](https://docs.aws.amazon.com/AmazonS3/latest/API/API_AbortMultipartUpload.html) | DELETE | `uploadId` |
+
+The optional SDK `x-id` must match the operation. Send each part to the
+same backend and keep it within the request limit. The backend evaluates
+IAM policy, returns part ETags and owns completion and cleanup. A client
+that cancels an upload should abort it with the original upload ID.
+The delegated subset excludes `UploadPartCopy`, listing parts or open
+uploads, streaming signatures, presigned URLs and paths requiring
+escaping. No operation falls back to real AWS.
 
 
 Bucket public access block requests support GET, PUT and DELETE on the
@@ -228,7 +269,12 @@ the same signed endpoint. The owner rejects direct WAF changes. This tests
 control-plane configuration only. No CloudFront request processing, managed
 inspection engine or log delivery is provided.
 
-Use a named stack with DescribeStacks, DescribeChangeSet, GetTemplate,
+An unfiltered DescribeStacks can return a single complete inventory.
+Every composite stack in the region must have finished provisioning and
+match its backend ID, name and status exactly once. The router adds outputs
+only to their owner. Missing or conflicting records, pending cleanup and
+pagination fail the aggregate read. Individual DescribeStacks calls remain
+available by name or ID. Use a named stack with DescribeChangeSet, GetTemplate,
 DescribeStackResources, ListStackResources and DescribeStackEvents.
 The resource group uses backend-issued identities for mutations. Unsupported
 policies, references and updates fail. A provisioning error initiates cleanup
@@ -236,3 +282,32 @@ of owned resources. Template retention policies still apply to the delegated
 stack. Inspect the owning backend if cleanup fails. Delete stacks before
 stopping the simulator. Change-set ownership and local policy state expire
 with the process.
+
+## Isolated browser endpoints
+
+Add `--aws-route=browser.endpoints=aws-emulator` alongside delegated
+Cognito and [CloudFront viewers](#loopback-cloudfront-viewers) on an
+in-memory deployment. Only the local provider is contacted. The optional
+listener binds to numeric loopback on a random port. It uses the local
+REST API, HTTP API and user pool inventories for us-east-1. Missing, incomplete
+or oversized inventories disable routing. The initial implementation
+supports up to 32 pools and 32 APIs in total, with one page per inventory.
+Only REST and HTTP APIs with an enabled default endpoint are mapped.
+A duplicate API ID across inventories invalidates the snapshot. WebSocket
+endpoints are excluded.
+
+Use the private SDK directory as CURL_HOME and its `browser.pem` as
+CURL_CA_BUNDLE in a disposable test process. Wait for the resource names
+in `browser-rules`. For Chromium use an empty temporary user data directory,
+disable background networking and proxies, and pass `browser-rules` as
+the value of `--host-resolver-rules` and `browser-pins` as the value of
+`--ignore-certificate-errors-spki-list`. Use the contents of the files.
+Do not use real accounts, a shared browser profile, system trust changes
+or system DNS changes. Delete the temporary browser directory on exit.
+Use a separate application-level network allowlist for automated tests.
+
+The listener supports anonymous GET and preflight on inventoried REST
+and HTTP APIs, a GET of discovery metadata for an existing pool and navigation
+from the authorization endpoint to the local hosted service. No credential
+or cookie forwarding is enabled. This does not add federation to a
+delegated provider or establish a complete authenticated browser session.

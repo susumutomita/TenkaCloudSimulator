@@ -161,3 +161,19 @@ func TestLocalSDKListenerLifecycle(t *testing.T) {
 		t.Fatal("service key must survive shutdown")
 	}
 }
+
+func TestLocalSDKViewersRequireEphemeralProfile(t *testing.T) {
+	dir := t.TempDir()
+	for _, flags := range [][]string{
+		{"--state=:memory:"},
+		{"--state", dir + "/persistent", "--aws-sdk-dir", dir + "/sdk"},
+	} {
+		args := append([]string{"--listen=127.0.0.1:0", "--token-file", dir + "/operator", "--aws-route=cloudfront.viewers=aws-emulator"}, flags...)
+		if err := run(t.Context(), args, io.Discard); err == nil || !strings.Contains(err.Error(), "ephemeral simulator with --aws-sdk-dir") {
+			t.Fatalf("expected viewer profile rejection, got %v", err)
+		}
+	}
+	if files, err := os.ReadDir(dir); err != nil || len(files) != 0 {
+		t.Fatal("invalid viewer flags created state")
+	}
+}

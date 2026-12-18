@@ -40721,12 +40721,12 @@
       "format": "esm"
     },
     "src/entity-resolution.mjs": {
-      "bytes": 2576,
+      "bytes": 4554,
       "imports": [],
       "format": "esm"
     },
     "src/entity-resolution.jsx": {
-      "bytes": 6882,
+      "bytes": 11990,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -41514,12 +41514,12 @@
       "format": "esm"
     },
     "src/flink-applications.mjs": {
-      "bytes": 5353,
+      "bytes": 6812,
       "imports": [],
       "format": "esm"
     },
     "src/flink-applications.jsx": {
-      "bytes": 7606,
+      "bytes": 9262,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -42596,12 +42596,12 @@
       "format": "esm"
     },
     "src/serverlessrepo-versions.mjs": {
-      "bytes": 3424,
+      "bytes": 5291,
       "imports": [],
       "format": "esm"
     },
     "src/serverlessrepo-versions.jsx": {
-      "bytes": 2891,
+      "bytes": 5510,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -43272,6 +43272,67 @@
           "path": "src/appflow-runs.mjs",
           "kind": "import-statement",
           "original": "./appflow-runs.mjs"
+        }
+      ],
+      "format": "esm"
+    },
+    "src/fleetwise-campaigns.mjs": {
+      "bytes": 3585,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/fleetwise-campaigns.jsx": {
+      "bytes": 4256,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/key-value-pairs/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/key-value-pairs"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/status-indicator/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/status-indicator"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/fleetwise-campaigns.mjs",
+          "kind": "import-statement",
+          "original": "./fleetwise-campaigns.mjs"
         }
       ],
       "format": "esm"
@@ -43963,7 +44024,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 98798,
+      "bytes": 99559,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -44524,6 +44585,16 @@
           "path": "src/appflow-runs.jsx",
           "kind": "import-statement",
           "original": "./appflow-runs.jsx"
+        },
+        {
+          "path": "src/fleetwise-campaigns.jsx",
+          "kind": "import-statement",
+          "original": "./fleetwise-campaigns.jsx"
+        },
+        {
+          "path": "src/fleetwise-campaigns.mjs",
+          "kind": "import-statement",
+          "original": "./fleetwise-campaigns.mjs"
         },
         {
           "path": "src/acm-certificate.mjs",
@@ -49749,7 +49820,7 @@
           "bytesInOutput": 3263
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 65932
+          "bytesInOutput": 66309
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10340
@@ -49869,16 +49940,16 @@
           "bytesInOutput": 1289
         },
         "src/social-messaging.jsx": {
-          "bytesInOutput": 4446
+          "bytesInOutput": 4449
         },
         "src/social-messaging.mjs": {
-          "bytesInOutput": 1286
+          "bytesInOutput": 1287
         },
         "src/lightsail-records.jsx": {
-          "bytesInOutput": 7324
+          "bytesInOutput": 7328
         },
         "src/lightsail-records.mjs": {
-          "bytesInOutput": 1048
+          "bytesInOutput": 1050
         },
         "src/emr-clusters.jsx": {
           "bytesInOutput": 8080
@@ -50019,10 +50090,10 @@
           "bytesInOutput": 2268
         },
         "src/entity-resolution.jsx": {
-          "bytesInOutput": 5129
+          "bytesInOutput": 8885
         },
         "src/entity-resolution.mjs": {
-          "bytesInOutput": 1181
+          "bytesInOutput": 2038
         },
         "src/polly-lexicons.jsx": {
           "bytesInOutput": 4634
@@ -50088,10 +50159,10 @@
           "bytesInOutput": 2459
         },
         "src/flink-applications.jsx": {
-          "bytesInOutput": 5680
+          "bytesInOutput": 7346
         },
         "src/flink-applications.mjs": {
-          "bytesInOutput": 2650
+          "bytesInOutput": 3303
         },
         "src/comprehendmedical-jobs.jsx": {
           "bytesInOutput": 6276
@@ -50172,10 +50243,10 @@
           "bytesInOutput": 2270
         },
         "src/serverlessrepo-versions.jsx": {
-          "bytesInOutput": 2215
+          "bytesInOutput": 4551
         },
         "src/serverlessrepo-versions.mjs": {
-          "bytesInOutput": 1809
+          "bytesInOutput": 2855
         },
         "src/resiliencehub-versions.jsx": {
           "bytesInOutput": 7897
@@ -50236,6 +50307,12 @@
         },
         "src/appflow-runs.mjs": {
           "bytesInOutput": 1858
+        },
+        "src/fleetwise-campaigns.jsx": {
+          "bytesInOutput": 2683
+        },
+        "src/fleetwise-campaigns.mjs": {
+          "bytesInOutput": 1825
         },
         "src/migration-hub.jsx": {
           "bytesInOutput": 10118
@@ -50397,7 +50474,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 4056819
+      "bytes": 4072028
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

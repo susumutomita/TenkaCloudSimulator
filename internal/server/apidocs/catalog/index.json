@@ -534,7 +534,7 @@
  {
   "model": "entityresolution",
   "official": 38,
-  "operations": 14,
+  "operations": 19,
   "protocol": "rest-json",
   "title": "AWS Entity Resolution"
  },
@@ -695,7 +695,7 @@
  {
   "model": "iotfleetwise",
   "official": 57,
-  "operations": 13,
+  "operations": 42,
   "protocol": "json",
   "title": "AWS IoT FleetWise"
  },
@@ -1185,7 +1185,7 @@
  {
   "model": "serverlessrepo",
   "official": 14,
-  "operations": 9,
+  "operations": 11,
   "protocol": "rest-json",
   "title": "AWS Serverless Application Repository"
  },
