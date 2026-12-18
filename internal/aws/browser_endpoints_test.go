@@ -68,6 +68,8 @@ func TestBrowserEndpointInventoryCompleteness(t *testing.T) {
 					io.WriteString(w, inventoryFixture)
 				case "/restapis":
 					io.WriteString(w, tc.rest)
+				case "/v2/apis":
+					io.WriteString(w, `{"items":[]}`)
 				case "/":
 					if !strings.HasSuffix(r.Header.Get("X-Amz-Target"), ".ListUserPools") {
 						t.Error("unexpected pool lookup")
@@ -84,6 +86,73 @@ func TestBrowserEndpointInventoryCompleteness(t *testing.T) {
 			inv, err := routes.BrowserInventory(t.Context())
 			if tc.valid && (err != nil || inv == nil) || !tc.valid && (err != errInventory || inv != nil) {
 				t.Errorf("valid=%v, inventory present=%v, error=%v", tc.valid, inv != nil, err)
+			}
+		})
+	}
+}
+
+func TestBrowserHTTPAPIInventory(t *testing.T) {
+	const httpAPI = `{"apiId":"http123","protocolType":"HTTP"}`
+	for _, tc := range []struct {
+		name, v2      string
+		valid, mapped bool
+	}{
+		{"mixed", `{"items":[` + httpAPI + `]}`, true, true},
+		{"disabled", `{"items":[{"apiId":"http123","protocolType":"HTTP","disableExecuteApiEndpoint":true}]}`, true, false},
+		{"websocket", `{"items":[{"apiId":"http123","protocolType":"WEBSOCKET"}]}`, true, false},
+		{"missing", `{}`, false, false},
+		{"paged", `{"items":[],"nextToken":"more"}`, false, false},
+		{"collision", `{"items":[{"apiId":"rest123","protocolType":"HTTP"}]}`, false, false},
+		{"unknown protocol", `{"items":[{"apiId":"http123","protocolType":"other"}]}`, false, false},
+		{"invalid id", `{"items":[{"apiId":"other.example","protocolType":"HTTP"}]}`, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			backend := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case viewerListPath:
+					io.WriteString(w, inventoryFixture)
+				case "/restapis":
+					io.WriteString(w, `{"item":[{"id":"rest123"}]}`)
+				case "/v2/apis":
+					if r.Method != http.MethodGet || !strings.Contains(r.Header.Get("Authorization"), "/apigateway/") {
+						t.Error("expected signed API Gateway read")
+					}
+					io.WriteString(w, tc.v2)
+				case "/":
+					io.WriteString(w, `{"UserPools":[]}`)
+				case "/_aws/execute-api/http123/books":
+					w.WriteHeader(401)
+				default:
+					t.Error("unexpected API request")
+					w.WriteHeader(404)
+				}
+			}))
+			defer backend.Close()
+			emu := &localEmulator{host: backend.Listener.Addr().String(), key: "example", secret: "synthetic", transport: backend.Client().Transport.(*http.Transport)}
+			routes := &ServiceRoutes{emulator: emu, viewers: true, browser: true}
+			inv, err := routes.BrowserInventory(t.Context())
+			if !tc.valid {
+				if err != errInventory || inv != nil {
+					t.Fatal("accepted ambiguous inventory")
+				}
+				return
+			}
+			if err != nil || inv.apis["rest123.execute-api.us-east-1.amazonaws.com"] != "rest123" {
+				t.Fatal("lost REST mapping")
+			}
+			const host = "http123.execute-api.us-east-1.amazonaws.com"
+			if (inv.apis[host] != "") != tc.mapped {
+				t.Fatal("wrong HTTP API visibility")
+			}
+			if tc.mapped {
+				req := httptest.NewRequest("GET", "/books", nil)
+				req.Host = host
+				req.TLS = &tls.ConnectionState{ServerName: host}
+				w := httptest.NewRecorder()
+				inv.ServeHTTP(w, req)
+				if w.Code != 401 {
+					t.Fatalf("lost delegated status %d", w.Code)
+				}
 			}
 		})
 	}

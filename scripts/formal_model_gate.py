@@ -11227,6 +11227,7 @@ REQUIRED_SOURCE_SCOPES['AWSServiceRouting'] = {
 
 BASE_MODELS.add('RoutedStackOwnership')
 BASE_INVARIANTS['RoutedStackOwnership'] = {
+    'SnapshotOwnership',
     'TypeOK',
     'BoundChangeIdentity',
     'ReadyPhysicalBindings',
@@ -11238,6 +11239,9 @@ BASE_INVARIANTS['RoutedStackOwnership'] = {
     'FencedStackDeletion',
 }
 REQUIRED_MUTANTS['RoutedStackOwnership'] = {
+    'PublishForeignMember',
+    'PublishAmbiguousMember',
+    'PublishStaleMember',
     'AcceptForeignChangeSet',
     'ExecuteForeignStack',
     'SkipPhysicalBinding',
@@ -11381,12 +11385,16 @@ REQUIRED_SOURCE_SCOPES['RoutedPoolMFA'] = {
 
 BASE_MODELS.add('LocalBrowserAdmission')
 BASE_INVARIANTS['LocalBrowserAdmission'] = {
+    'GatewayInventory',
     'TypeOK',
     'OneBinding',
     'ScopedNavigation',
     'EnrolledSigner',
 }
 REQUIRED_MUTANTS['LocalBrowserAdmission'] = {
+    'AllowAmbiguousGateway',
+    'AllowDisabledGateway',
+    'DropHTTPGateway',
     'ReplaceBinding',
     'IgnoreOptIn',
     'AcceptOffsiteReturn',
@@ -11410,18 +11418,25 @@ REQUIRED_SOURCE_SCOPES['LocalBrowserAdmission'] = {
 
 BASE_MODELS.add('DelegatedProviderLifecycle')
 BASE_INVARIANTS['DelegatedProviderLifecycle'] = {
+    'DeferredDeadline',
     'TypeOK',
     'ExactLayer',
     'VerifiedReply',
     'SingleDelivery',
     'FunctionDeadline',
+    'CallbackDeadline',
 }
 REQUIRED_MUTANTS['DelegatedProviderLifecycle'] = {
+    'ChargeDependencyWait',
+    'RenewDeferredClaim',
     'SubstituteLayer',
     'AcceptUnverified',
     'SkipBarrier',
     'Redeliver',
     'IgnoreTimeout',
+    'UseGenericWait',
+    'IgnoreShortWait',
+    'AcceptExcessiveWait',
 }
 REQUIRED_SOURCE_SCOPES['DelegatedProviderLifecycle'] = {
     'tools/aws-emulator-provider/Cargo.toml',
@@ -11441,6 +11456,7 @@ REQUIRED_SOURCE_SCOPES['DelegatedProviderLifecycle'] = {
     'tools/aws-emulator-provider/prepare.py',
     'tools/aws-emulator-provider/provider-details.patch',
     'tools/aws-emulator-provider/provider-responses.patch',
+    'tools/aws-emulator-provider/provider-timeout.patch',
     'tools/aws-emulator-provider/python-timers.patch',
     'tools/aws-emulator-provider/scalable-target-tags.patch',
     'tools/aws-emulator-provider/software-mfa.patch',

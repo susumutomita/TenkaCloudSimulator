@@ -37,4 +37,12 @@ TypeOK ==
 OneBinding == bound = first
 ScopedNavigation == routed => (enabled /\ request \in Reads)
 EnrolledSigner == started => (first \in SPs /\ signer = first)
+
+\* A host is eligible only when the two inventories bind it uniquely.
+Routable(kind, single, active) ==
+    enabled /\ single /\ active /\ kind \in {"rest", "http"}
+GatewayInventory ==
+    \A kind \in {"rest", "http", "ws", "unknown"}, single \in BOOLEAN, active \in BOOLEAN :
+        Routable(kind, single, active) =
+            (enabled /\ active /\ single /\ (kind = "rest" \/ kind = "http"))
 =============================================================================

@@ -118,3 +118,40 @@ sdk_call cloudformation describe-stack-events --stack-name unknown |
   jq -e 'any(.StackEvents[]; .ResourceType=="AWS::Lambda::Function" and .ResourceStatus=="CREATE_FAILED"
     and (.ResourceStatusReason|contains("does not exist")))' >/dev/null
 echo "Unknown layer rejected"
+
+# The function returns normally but deliberately never sends a provider
+# callback. Only the CloudFormation deadline can complete these operations.
+check_callback_wait() {
+  local name=$1 seconds=$2
+  jq --arg seconds "$seconds" '
+    {Resources:{Execution:.Resources.Execution,Lookup:.Resources.Lookup,
+      Receipt:{Type:"Custom::Receipt",Properties:{ServiceToken:{"Fn::GetAtt":["Lookup","Arn"]}}}}}
+    | if $seconds == "" then . else .Resources.Receipt.Properties.ServiceTimeout=$seconds end
+  ' example.json > "$name.json"
+  sdk_call s3api put-object --bucket "$bucket" --key "$name.json" --body "$name.json" >/dev/null
+  sdk_call cloudformation create-stack --stack-name "$name" --disable-rollback --capabilities CAPABILITY_IAM \
+    --template-url "https://$bucket.s3.$region.amazonaws.com/$name.json" >/dev/null
+}
+check_callback_wait ordinary ""
+check_callback_wait brief 2
+check_callback_wait excessive 3601
+for _ in {1..45}; do
+  sdk_call cloudformation describe-stack-events --stack-name ordinary > ordinary-events.json
+  if jq -e 'any(.StackEvents[]; .LogicalResourceId=="Receipt" and .ResourceStatus=="CREATE_IN_PROGRESS")' ordinary-events.json >/dev/null; then break; fi
+  sleep 1
+done
+jq -e 'any(.StackEvents[]; .LogicalResourceId=="Receipt" and .ResourceStatus=="CREATE_IN_PROGRESS")' ordinary-events.json >/dev/null
+# Cross the generic 90-second stabilisation window. The explicit timeout
+# still fails, while a provider without a declared timeout is still pending.
+sleep 95
+for stack in ordinary brief excessive; do
+  sdk_call cloudformation describe-stacks --stack-name "$stack" > "$stack-status.json"
+  sdk_call cloudformation describe-stack-events --stack-name "$stack" > "$stack-events.json"
+done
+jq -e '.Stacks[0].StackStatus=="CREATE_IN_PROGRESS"' ordinary-status.json >/dev/null
+jq -e '.Stacks[0].StackStatus=="CREATE_FAILED"' brief-status.json >/dev/null
+jq -e 'any(.StackEvents[]; .LogicalResourceId=="Receipt" and .ResourceStatus=="CREATE_FAILED"
+  and (.ResourceStatusReason|contains("did not receive a response")))' brief-events.json >/dev/null
+jq -e 'any(.StackEvents[]; .ResourceStatus=="CREATE_FAILED"
+  and (.ResourceStatusReason|contains("ServiceTimeout")))' excessive-events.json >/dev/null
+echo "Default callback wait, explicit timeout and out-of-range rejection passed"
