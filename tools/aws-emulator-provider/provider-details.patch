@@ -1,0 +1,28 @@
+diff --git a/services/service-com-amazonaws-cloudformation-cloudformation/src/state/provisioning/cognito_user_pool.rs b/services/service-com-amazonaws-cloudformation-cloudformation/src/state/provisioning/cognito_user_pool.rs
+index a30fd5bf564049b1fa60b93e91d86342a6715fea..a0a217013df4f7fe2a9f90ecc1e91cb4673509cd 100644
+--- a/services/service-com-amazonaws-cloudformation-cloudformation/src/state/provisioning/cognito_user_pool.rs
++++ b/services/service-com-amazonaws-cloudformation-cloudformation/src/state/provisioning/cognito_user_pool.rs
+@@ -599,0 +600,17 @@
++// CloudFormation accepts JSON in ProviderDetails. The user-pool service
++// models a string map. Only coerce Boolean switches, never stringify
++// arbitrary objects, missing values or malformed metadata.
++fn provider_members(properties: &Value, members: &[&str]) -> Map<String, Value> {
++    let mut request = declared_members(properties, members);
++    if let Some(Value::Object(details)) = request.get_mut("ProviderDetails") {
++        for key in ["IDPInit", "IDPSignout", "EncryptedResponses"] {
++            if let Some(value) = details.get_mut(key) {
++                if let Some(flag) = value.as_bool() {
++                    *value = Value::String(flag.to_string());
++                }
++            }
++        }
++    }
++    request
++}
++
+@@ -612 +629 @@
+-    let mut request = declared_members(&resource.properties, IDENTITY_PROVIDER_MEMBERS);
++    let mut request = provider_members(&resource.properties, IDENTITY_PROVIDER_MEMBERS);
+@@ -917 +934 @@
+-            let mut request = declared_members(declared, IDENTITY_PROVIDER_UPDATE_MEMBERS);
++            let mut request = provider_members(declared, IDENTITY_PROVIDER_UPDATE_MEMBERS);

@@ -32,7 +32,7 @@ AWS App Runner のサービスは、チームごとの SQLite に設定と操作
 
 Amazon CloudSearch は、ドメインのテキスト索引フィールド（最大 8 個）とその配備済みコピー、文書（最大 1,024 件）をチームごとの SQLite に保存する。索引設定は IndexDocuments で配備されるまで保留され、文書の追加と検索は配備済みフィールドだけを対象とする。DocService と SearchService は、接続を受け付けた数値ループバックのソケットとリージョン・ドメイン・作成世代・用途を含むローカルパスで返し、削除・再作成されたドメインや別リージョン、用途違いのエンドポイントは拒否する。文書操作は `cloudsearch:document`、検索は `cloudsearch:search` を、ドメインの検索より前に評価する。text 以外のフィールド、構造化検索などの検索構文、XML バッチ、Suggest は 501 または明示エラーとする。[仕様](../aws-cloudsearch.md)
 
-AWS Entity Resolution は、スキーママッピングとルールベースのマッチングワークフローをチームごとの SQLite に保存する。`GenerateMatchId` は送信された 1 件のレコードを、同じワークフローが保持済みのレコードとマッチングキーの完全一致で照合し、グループ化と併合の結果とレコードをワークフローと共に保存する。Glue テーブルと S3 は存在しないため、マッチングジョブ、`GetMatchId`、ID マッピング、ML・プロバイダーのワークフローは 501 または検証エラーで拒否する。[仕様と制限](../aws-entityresolution.md)
+AWS Entity Resolution は、ワークフロー作成・更新とジョブ開始時にロールへの `iam:PassRole` を検証する。スキーママッピングとルールベースのマッチングワークフローをチームごとの SQLite に保存する。`GenerateMatchId` は送信された 1 件のレコードを、同じワークフローが保持済みのレコードとマッチングキーの完全一致で照合し、グループ化と併合の結果とレコードをワークフローと共に保存する。マッチングジョブ（`StartMatchingJob`）は、ワークフローのロールでローカル S3 から入力ソースの CSV 形式の Glue テーブルを読み込み、ワークフローの全レコードを再グループ化して、出力パスの下に CSV の結果を 1 つ書き込む。ジョブは呼び出しが戻る前に SUCCEEDED または FAILED になり、失敗時はレコードと S3 を元に戻す。`GetMatchId` はレコードを保存せずにマッチ ID を返し、`BatchDeleteUniqueId` はレコードを削除して残りを再グループ化する。ID マッピング、ML・プロバイダーのワークフローは 501 または検証エラーで拒否する。[仕様と制限](../aws-entityresolution.md)
 
 AWS Data Exchange は、所有する S3_SNAPSHOT データセットのリビジョンにアセットを保持し、IMPORT_ASSETS_FROM_S3 と EXPORT_ASSETS_TO_S3 のジョブで同一チーム・同一リージョンのローカル S3 とバイトをコピーする。ジョブは StartJob で完了する。転送元・転送先の不備や S3 オブジェクトへの権限拒否ではアセットや S3 に書かず ERROR を記録する。Data Exchange 操作自体の権限拒否は HTTP 403 で、ジョブを変更しない。転送中、コミット前にサーバーが要求の中断を検知したときは書き込みをロールバックし、ジョブは WAITING のままになる。確定済みリビジョンは de-finalize（Finalized=false）するまで読み取り専用で、ジョブは公式どおり作成から 90 日で参照できなくなる。AWS の上限（1 ジョブ 100 アセット等）とは別に、1 ジョブ 1〜4 アセット、1 アセット 1 MiB、1 リビジョン 32 アセット・64 ジョブ、リージョンごとにアセットとジョブ記録の合計 32 MiB をシミュレーター固有の上限とする。署名 URL、暗号化指定、他のジョブ種別、商品・購読・データ付与は未対応で HTTP 501 または ValidationException を返す。署名のない要求は X-Simulator-Service がないとローカル S3 に振り分けられ、`v1` はバケット名として不正なため InvalidBucketName になる。そのため組込 API リファレンスは X-Simulator-Service を必須・既定値 dataexchange として送り、Scalar の Send で SDK と同じ状態を読み書きする。[仕様と上限](../aws-data-exchange.md)
 
@@ -86,7 +86,7 @@ AWS Global Accelerator は、AWS と同じく全操作を us-west-2 で署名さ
 
 AWS Elemental MediaTailor は、再生設定の読み取り時にシミュレーター自身のオリジン上の HLS エンドポイントプレフィックスを返し、サーバー側 (GET /v1/master) とクライアント側 (POST /v1/session) の広告挿入セッションをチームごとの SQLite に保存する。オリジンのマニフェストは、呼び出し元に s3:GetObject を評価したうえで、同じリージョンのシミュレーター自身の S3 オブジェクトからだけ読み取り、他のホストには接続しない。マニフェストは決定的に書き換え、バリアントをセッションのプレイリストへ、セグメントなどの URI を絶対 URL か CDN のコンテンツプレフィックスへ置き換え、広告マーカーはパススルーが有効な場合を除いて取り除く。シミュレーターは何もトランスコードしないため、広告判定サーバーには要求を送らず、広告もスレートも挿入せず、ブレークには元のコンテンツが残る。セッションは削除された設定や作り直された同名の設定では使えず、最後に配信したメディアプレイリストの長さの 10 倍で期限切れになり、読み取り時に評価して HTTP 400 を返す。DASH とチャネルアセンブリの再生は提供しない。[仕様と制限](../aws-mediatailor.md)
 
-Amazon Managed Service for Apache Flink は、アプリケーション・バージョン・タグを制御プレーンのメタデータとしてチームごとの SQLite に保存する。Flink エンジンは組み込まず、ジョブも実行しないため、アプリケーションは常に READY のままで、StartApplication・StopApplication・RollbackApplication とスナップショット系操作（Flink のセーブポイントが必要）は HTTP 501 の UnknownOperationException を返す。ApplicationConfiguration と CloudWatchLoggingOptions は読む処理がないため UnsupportedOperationException で拒否し、UpdateApplication は CurrentApplicationVersionId を要求して実行ロールの置換のみを新しいバージョンとして記録する（ランタイム変更は公式のアップグレード経路を実装していないため拒否）。SQL-1_0 と FLINK-1_6/1_8/1_11 は AWS が新規作成を終了した日付（2025-10-15、2024-11-05）を根拠に拒否し、SQL アプリケーションへのバージョン操作も公式モデルどおり拒否する。DeleteApplication は SDK が秒単位で送る CreateTimestamp との一致を要求し、バージョンとタグをまとめて削除する。1 アプリケーションのタグは公式どおり 50 まで、1 リージョン 100 アプリケーションは公式 quota 記載どおりの上限、1 アプリケーション 1000 バージョンは公式に記載がないシミュレーター独自の上限で、公式 quota や状態遷移表で確認できなかった点は docs/aws-managed-flink.md に列挙している。有限モデル ManagedFlinkApplications は拒否時の無変更・リージョン分離・古いバージョンの拒否・バージョン番号の連続・削除時の整合を検査するが、実装の証明ではない。
+Amazon Managed Service for Apache Flink は、アプリケーション・バージョン・タグを制御プレーンのメタデータとしてチームごとの SQLite に保存する。Flink エンジンは組み込まず、ジョブも実行しないため、アプリケーションは常に READY のままで、StartApplication・StopApplication・RollbackApplication とスナップショット系操作（Flink のセーブポイントが必要）は HTTP 501 の UnknownOperationException を返す。ApplicationConfiguration と CloudWatchLoggingOptions は読む処理がないため UnsupportedOperationException で拒否し、UpdateApplication は CurrentApplicationVersionId を要求し、実行ロールの置換とランタイムのインプレースアップグレードを新しいバージョンとして記録する。ランタイムは公式ガイドの「READY のアプリケーションは任意の Flink バージョンへ更新できる」に従い Flink ランタイム間でのみ変更でき、Studio と SQL のアプリケーション、Studio・SQL・提供終了した Flink への変更は拒否する。各バージョンは作成時のランタイムを保持する。SQL-1_0 と FLINK-1_6/1_8/1_11 は AWS が新規作成を終了した日付（2025-10-15、2024-11-05）を根拠に拒否し、SQL アプリケーションへのバージョン操作も公式モデルどおり拒否する。DeleteApplication は SDK が秒単位で送る CreateTimestamp との一致を要求し、バージョンとタグをまとめて削除する。1 アプリケーションのタグは公式どおり 50 まで、1 リージョン 100 アプリケーションは公式 quota 記載どおりの上限、1 アプリケーション 1000 バージョンは公式に記載がないシミュレーター独自の上限で、公式 quota や状態遷移表で確認できなかった点は docs/aws-managed-flink.md に列挙している。有限モデル ManagedFlinkApplications は拒否時の無変更・リージョン分離・古いバージョンの拒否・バージョン番号の連続・削除時の整合・アップグレードでランタイムの種別が変わらず過去バージョンのランタイムが書き換わらないことを検査するが、実装の証明ではない。
 
 AWS Data Pipeline は、Default・S3DataNode 二つ・CopyActivity 一つだけの定義を検証し、有効化するとローカル S3 の一つのテキストオブジェクトを同じ Region の別キーへコピーする。パイプライン、定義、実行履歴はチームごとの SQLite に保存し、プロセスの外へは何も送らない。コピーは有効化の 2 秒後に、そのパイプラインを読む最初の操作がエンジンの時計で評価して SQLite の同一トランザクションで実行し、バックグラウンドの処理は持たない。実行はパイプラインのロール（datapipeline.amazonaws.com を信頼するネイティブ IAM ロール）自身の s3:GetObject と s3:PutObject の許可で行い、権限・ロール・入力・Region・容量のどれかが満たされない実行は出力を変えずに FAILED となる。定義の保存と有効化では、呼び出し主体が定義の role に対して iam:PassRole を持つことを書き込みの前に確認する（Developer Guide に基づくこのシミュレーターの解釈）。コピーが拒否された実行は SQLite のセーブポイントを巻き戻し、出力オブジェクトを一切変えない。タスクランナー、EC2/EMR、スケジュール、パラメーター、タグは InvalidRequestException または検証エラーで拒否し、公式のその他の操作は HTTP 501 UnknownOperationException で拒否する。
 
@@ -114,7 +114,7 @@ Amazon Data Lifecycle Manager は、ポリシーをリージョンごとにカ�
 
 Amazon Comprehend Medical は、5種類の非同期分析ジョブ（EntitiesDetectionV2、PHIDetection、ICD10CMInference、RxNormInference、SNOMEDCTInference）の Start、Describe、List だけをチームごとの SQLite の専用テーブルにリージョン別に保存する。臨床言語モデルを持たないため、開始したジョブは理由を Message に記録した FAILED として保存し、S3 の読み書き、ロールの引き受け、出力やマニフェストの作成は行わない。実行中のジョブが存在しないため Stop は常に拒否し、DetectEntitiesV2、DetectPHI、InferICD10CM などの同期抽出は HTTP 501 のままにする。Start は comprehendmedical の操作と DataAccessRoleArn への iam:PassRole を状態を読む前に評価し、ClientRequestToken の再送は同じジョブを返す。エンドポイントのないリージョンへの要求は拒否する。抽出結果を一切返さないため Issue #167 の一部にとどまる。[仕様](../aws-comprehend-medical.md)
 
-[CloudFormation のリソース委譲](../aws-service-routing.md#cloudformation-resource-providers) は使い捨ての環境で明示的に有効にする。変更セットの ARN とスタックの ARN を照合する。委譲先が作成した物理リソースに対してログ設定を登録し、読み戻してから完了を返す。CloudFront 用の Web ACL を Tenka が管理する構成では、ルールとログ設定を同じ所有者に置く。管理 API の検証範囲にリクエストの遮断は含まない。
+[CloudFormation のリソース委譲](../aws-service-routing.md#cloudformation-resource-providers) は使い捨ての環境で明示的に有効にする。変更セットの ARN とスタックの ARN を照合する。委譲先が作成した物理リソースに対してログ設定を登録し、読み戻してから完了を返す。CloudFront 用の Web ACL を Tenka が管理する構成では、ルールとログ設定を同じ所有者に置く。管理 API の検証範囲にリクエストの遮断は含まない。 一覧取得では対象リージョンの委譲スタックがすべて確定し、1 回の応答で各 ARN と名前が一意に一致した場合に限り、それぞれの出力を対応するスタックに加える。
 
 AWS Emulator の CloudFormation が作成したプロジェクトには、明示指定の `--aws-route codebuild=tenka --aws-route codebuild.projects=aws-emulator --aws-route iam=aws-emulator` を使う。プロジェクトと IAM は AWS Emulator が管理し、実行とビルド履歴は Tenka が管理する。組み込みコマンドはどちらのプロジェクトでも通常のバイナリで実行できる。ソースを保管する S3 は独立して選べる。新規実行時に署名付きでプロジェクトを取得し、ロールの信頼と権限を確認する。履歴は ARN と作成時刻で世代を区別する。取得失敗時には別のストアに切り替えない。
 
@@ -207,6 +207,8 @@ AWS Resource Groups のタグクエリは、同じリージョンの ECR reposit
 
 AWS カタログの AppFlow は S3 間のフロー設定を保持し、`OnDemand` のフローだけを同期的に 1 回実行できる。[トリガー設定](https://docs.aws.amazon.com/appflow/1.0/APIReference/API_TriggerConfig.html)に従い、`CreateFlow` と `UpdateFlow` は、`OnDemand` に付けたスケジュール設定と、実行間隔の式がない（空白のみも含む）`Scheduled` の定義を `ValidationException` で拒否する。検証は保存前に行うため、拒否された要求で既存の設定は変わらない。`StartFlow` は `OnDemand` のフローだけを、同じリージョンのローカル S3 バケット間で 1 回、同期的に 1 トランザクションとして実行する。実行できるのは、`Map_all` タスク 1 つ、等しい CSV または JSON の入出力形式を明示した定義だけで、それ以外は `ConflictException` で拒否し、何も変更しない。送信元プレフィックス以下の現行オブジェクトを、最大 100 個・16 MiB まで、バイト単位でそのままコピーし、ネイティブ S3 のバージョニングと容量規則に従って書き込む。呼び出し元には `appflow:StartFlow` に加えて、送信元バケットへの `s3:ListBucket`、各送信元オブジェクトへの `s3:GetObject`、各書き込み先キーへの `s3:PutObject` を要求する（シミュレーター独自の規則）。実行記録はフローごとに新しい 100 件を SQLite に保持し、フローの削除で消える。`DescribeFlowExecutionRecords` は新しい順に返し、`clientToken` の再送は、AWS の API リファレンスが定める 8 時間は新しい実行を作らず、`UpdateFlow` の `clientToken` も同じ 8 時間は 1 回だけ適用する。ネイティブ S3 の容量が尽きた場合は `ServiceQuotaExceededException` でロールバックする。スケジューラ、コネクタープロファイル、`StopFlow`、`CancelFlowExecutions`、レコード単位の変換は実装せず、HTTP 501 を返す。[実装範囲](../aws-appflow.md)
 
+AWS IoT FleetWise は、シグナルカタログ、車両モデル、デコーダーマニフェスト、車両、フリート、キャンペーンをリージョンごとにカタログの SQLite に保存し、相互の参照を同じトランザクションで検証する。車両の作成には、`ACTIVE` の車両モデルと、そのモデルのセンサーとアクチュエーターをすべてデコードする `ACTIVE` のデコーダーマニフェストが必要になる。既定の `CreateIotThing` では、同名の AWS IoT のモノを同じトランザクションで作成する。作成と `UpdateVehicle` は、サービス認可リファレンスに従い、操作対象の ARN に加えて、要求が参照するリソース（シグナルカタログ、車両モデル、デコーダーマニフェスト、キャンペーンの対象の車両またはフリート）の ARN でも同じアクションを認可する。キャンペーンは `WAITING_FOR_APPROVAL` で作られ、`UpdateCampaign` の `APPROVE`、`SUSPEND`、`RESUME` で状態が移る。それ以外の遷移は `ValidationException` で拒否する。IAM 拒否は API リファレンスの Errors に従い HTTP 400 の `AccessDeniedException` で返す。公式 API にはテレメトリーの取り込み操作がないため、データの収集と取り込みは実装しない。新規顧客の受付は終了しているが終了日の告知はないため、既存の顧客として応答する。[実装範囲](../aws-iot-fleetwise.md)
+
 AWS Budgets は USAGE・MONTHLY・Bytes の予算を作成・更新するときに、チームの S3 の現行オブジェクトから実サイズを測定する。予算権限と各バケットの一覧権限を確認し、実測値、しきい値の状態、当月の通知記録、手動提案の承認待ち履歴を同じ SQLite トランザクションで保存する。各提案は実在の IAM ロール・ポリシーの世代と結び付き、審査中の提案による権限変更や外部への送信は行わない。[予算の操作と制限](../aws-budgets.md)
 
 Amazon MSK のカスタム設定は、リージョンごとにカタログの SQLite に保存する。設定の作成時刻、説明、Kafka バージョンとリビジョン1のプロパティを一つのレコードに収め、リビジョンの取得時だけ元のバイト列を返す。クラスター作成時は同じアカウント・リージョンの互換設定を参照できる。クラスター・参照設定の作成権限とタグ付き作成のタグ権限は、同じ時点の呼出元ポリシーで照合する。作成・削除は要求の取消・期限切れを SQLite トランザクションに伝える。関連付けを保存するトランザクションで設定を再確認し、参照元のクラスターが残る間は設定を削除できない。MSK の API リファレンスは `X-Simulator-Service: kafka` とログイン Cookie を使い、SDK と同じローカル状態を参照する。設定の更新とブローカーでの適用は対象外。[MSK の操作と制限](../aws-catalog.md#msk-custom-configurations)
@@ -246,7 +248,13 @@ Cognito の ID トークンにメールを載せるのは、属性マッピン�
 
 [`entra-graph`](../azure-entra-graph.md) は専用 CA と有効期限のある管理権限を持つ合成ディレクトリを提供する。起動直後は空の状態とする。登録操作は管理 API、クライアント資格情報によるトークン取得、アプリの照会を順に行う。SAML ログインと権限を共有しない。
 
+既存のサービスプロバイダーに対しては [`entra-saml`](../azure-entra-local-saml.md#run-with-an-existing-service-provider) が合成 Entra IdP だけを起動する。呼び出し元はエンティティ ID、数値ループバックの HTTPS 応答先、公開署名証明書を明示する。サービスプロバイダー側でメタデータを登録し、鍵と利用者の割り当てを管理する。既存の署名検証、一回限りのコード、実行ごとの CA と終了時の削除を共用する。
+
 別サブコマンド [`local-saml-setup`](../local-saml-setup.md) は、署名付き管理 API、Cognito の認証フロー、Entra SAML のテスト用 IdP を、それぞれ別の `127.0.0.1` HTTPS オリジンで起動する。Cognito の管理 API と認証フローは使い捨ての SQLite を共有する。起動時に新規プールと IdP 未割当のアプリクライアントを作る。管理リスナーは準備完了後も稼働し、運用者は署名付き API で IdP を登録して同じクライアント ID に紐づける。IdP の再保存は現行の同一設定を確認するだけで、保存内容や信頼は変更しない。管理トークンと合成ユーザーの一度限りのログインコードは別の資格情報で、どちらも起動出力には含めない。アプリは起動せず、指定されたコールバックにも接続しない。既定では 10 分で終了し、通常終了時はこの実行の状態を削除する。通常起動と `local-sso` は変更しない。任意の `--logout-url` を指定すると、同じアプリの HTTPS オリジンへの戻り先を払い出し時に固定し、合成 Entra IdP との署名付き Cognito シングルログアウトを検証できる。実 Entra との相互運用や発行済み JWT の失効は対象外。
+
+対話モードで認可要求に `identity_provider` がない場合は Cognito の `/login` を開く。アプリクライアントに割り当てられた有効な IdP のうち、コールバックと要求スコープを許可するものだけを表示する。表示時に Cookie や認証要求は発行しない。利用者の選択後、通常の認可処理がその時点の登録と署名用証明書を再検査する。
+
+ローカル Cognito は、同一サイトからの公開鍵取得のたびに、有効なアプリクライアントとプロバイダーの組み合わせを確認する。登録済みの HTTPS コールバックとオリジンが一致した場合だけ、そのオリジンに JWKS の読み取りを許可する。メタデータ、管理 API、資格情報付きの共有には適用しない。
 
 認可要求の `lang` は Cognito 側で検証し、署名付き SAML 要求には転送しない。ログアウト先は明示登録した同一オリジンの `/` も選べる。ログインのコールバックには引き続きルート以外のパスを指定する。
 
@@ -393,11 +401,19 @@ CFNの[native IAM role/profile構成](../cloudformation-iam-profiles.md)はactiv
 
 [サービス別ルーティング](../aws-service-routing.md)は認証付きの単独起動で明示的に有効にする。AWS プロバイダーがローカルの SigV4 署名とプロトコルを検証し、署名対象サービスごとに起動時の設定を適用する。未指定時の動作は従来どおり。既定ではローカル運営者の要求だけを別プロセスの AWS Emulator に委譲できる。転送先は専用ディレクトリのポート番号から決まる `127.0.0.1` の HTTPS に固定し、そこで生成された CA とテスト用認証情報を使う。転送エラー時は処理を終了する。データの複製やフォールバック、別プロセス内部の呼び出しの転送は行わない。
 
+委譲先の CloudFormation が S3 のテンプレートから他サービスを直接呼ぶ場合、[専用ビルド手順](../../tools/aws-emulator-provider/)で同じ AWS Emulator プロセスに IAM の管理ポリシー、ソフトウェア MFA 設定、版とハッシュを固定した公開 Lambda レイヤーを追加できる。このビルドは任意で、通常の Go バイナリにビルドツールや追加プロセスへの依存を加えない。SDK 署名、スタック、作成したリソースの所有者は変更しない。
+
+S3 の委譲経路はバケットの暗号化設定の読み取りとオブジェクトの分割アップロードを扱う。HTTP メソッド、パス、クエリと省略可能な操作名を照合する。開始、各パートの転送、完了、中止には同じサービス設定とリクエスト単位の上限を適用する。アップロード ID、パート、完成したオブジェクトは委譲先が一貫して管理する。
+
+Application Auto Scaling と CodePipeline は署名のサービス名と AWS JSON 1.1 の操作名を照合して委譲する。CloudFormation と同じ委譲先を指定すると、スタックが作成した対象を同じ SDK 接続先から照会できる。
+
 CloudFormation のリソース拡張は、新規ユーザープールだけを含むインラインテンプレートでソフトウェアトークンの MFA を扱う。委譲先で作成したスタックとプールの対応を検証し、クライアントがまだ存在しない場合に限り、同じ委譲先の Cognito へ設定を書き込む。MFA モードと有効な要素の読み戻しが完了するまで、同じルーターの Cognito 要求は待機する。検証に失敗した場合は、作成したスタックの ID を使って削除を要求する。管理範囲は単一プロセスの生存期間に限られる。
 
 `sts.assumed-roles=aws-emulator` は STS と IAM の委譲先が同じ場合に利用できる。発行を確認した一時認証情報のダイジェストと有効期限だけを記録する。ロールの署名付き要求をそのまま発行元に渡し、発行元で署名と権限を検証する。運営者への切り替えや別のサービス所有者への転送は許可しない。
 
 `--aws-sdk-dir` が生成する一時プロファイルは S3 のパス形式とペイロード署名を有効にする。任意のチェックサムによるストリーミングを避けるため `request_checksum_calculation = when_required` を指定する。利用者が指定したチェックサムと必須のチェックサムは維持する。
+
+[CloudFront の閲覧用ポート](../aws-service-routing.md#loopback-cloudfront-viewers) はコンテナ内で発行した配信先をホストから開くための機能である。使い捨ての SDK プロファイルで明示的に有効化し、署名付きの配信一覧取得と閲覧用の HTTPS 通信を分離する。対象は S3 オリジンだけを持つ有効な配信の数値ループバックに限定する。オリジンへのアクセスを判定するのは委譲先の CloudFront であり、一覧取得に失敗したら閲覧用ポートを閉じる。
 
 ### Detached native EC2 security group rule configuration
 
@@ -479,6 +495,8 @@ Resource Explorer の `Search` と `ListResources` は、リクエスト時に�
 
 AWS catalog は SAR のアプリケーション行に加え、SQLite の `aws_sar_versions` にアプリケーションごとのバージョンを保存する。`CreateApplication` は最初のバージョンを同じトランザクションで作成し、`CreateApplicationVersion` は SemVer と JSON/YAML の `TemplateBody` を検証してから `ParameterDefinitions` と `RequiredCapabilities` を導出して保存する（本文は保持しない）。解釈できないテンプレート、S3 URL、重複バージョン、上限超過は何も保存せず拒否する。アプリケーション削除はバージョンを連鎖削除する。シミュレーターの CloudFormation には change set もテンプレート URL もないため、`CreateCloudFormationChangeSet` / `CreateCloudFormationTemplate` / `GetCloudFormationTemplate` は 501 のままで、実在しない識別子は返さない。[範囲と制限](../aws-serverlessrepo.md)
 
+SAR のバージョンは、テンプレートの `AWS::Serverless::Application` のうち `Location` が `ApplicationId` と `SemanticVersion` だけを持つものを、作成時にネストされたアプリケーションとして `aws_sar_versions.dependencies` に保存する（論理 ID 順、重複は 1 件）。`ListApplicationDependencies` はこれを読み取り、`Location` が読めない形（組み込み関数を含む）のテンプレートはバージョン作成時に拒否する。旧リリースが保存したバージョンには記録がないため、空一覧ではなく `BadRequestException` を返す。`UnshareApplication` は、チームの Organizations 台帳でそのアカウントが対象組織の有効な管理アカウントである場合だけ、保存済みポリシーの `PrincipalOrgIDs` から組織を外し（組織がなくなった文は削除する）、`aws_sar_unshared` に記録する。記録した組織を含むポリシーはその後 `PutApplicationPolicy` で拒否する（AWS の文書のとおり再共有できない）。どちらもアプリケーションの削除で消える。CloudFormation への引き渡しは引き続き 501 である。[範囲と制限](../aws-serverlessrepo.md)
+
 ### Resilience Hub のアプリケーションバージョン
 
 AWS catalog は Resilience Hub のポリシー行とアプリケーション行に加え、SQLite の `aws_resiliencehub_versions` にアプリケーションごとのドラフト（identifier 0）と公開済みバージョン（1 から連番）を保存する。`PutDraftAppVersionTemplate` は API リファレンスが列挙するメンバーだけを持つ JSON のトポロジーテンプレートを検証してそのまま保存し、`PublishAppVersion` は同じ書き込みトランザクションの中でドラフトと次の番号を読んで不変のコピーを作る。認可はアプリケーション ARN に対して参照より先に行い、認可後に削除・置換されたアプリケーションへは書き込まない。アプリケーション削除はバージョンを連鎖削除する。評価（assessment）は実リソースの構成と非公開の規則から RTO/RPO を推定する処理であり、ローカルで結果を作ると架空のデータになるため、`StartAppAssessment` などは 501 のままにしている。[操作と制限](../aws-resilience-hub.md)
@@ -506,3 +524,9 @@ Amazon GuardDuty の検出結果とメンバーアカウントは、検出器の
 ### Optional console artifact
 
 The optional browser embedding build reuses the same console source but writes a separate ES module, stylesheet and legal inventory. It runs in a dedicated browsing context with an injected authenticated request function. It does not change standalone routing or authentication and does not register a cross-origin route or proxy in the Simulator binary. Capability projection is a host presentation concern, not authorization; the backend must check every operation independently.
+
+### 配布時の接続設定
+
+`entra-saml --wait-for-sp` はメタデータを先に発行する。専用の非公開ディレクトリで明示した SP の証明書と応答先を一度だけ受け付ける。登録が終わるまでサインインを拒否する。
+
+[ブラウザー用の接続先](../aws-service-routing.md#isolated-browser-endpoints) は使い捨てのローカル環境で明示的に有効にする。エミュレーターが管理するリソース名に限ってループバックに対応付ける。システムの DNS と信頼ストアを変更しない。API Gateway の REST API と HTTP API は、両方の一覧で ID が一意で、既定のエンドポイントが有効な場合だけ登録する。

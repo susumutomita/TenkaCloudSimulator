@@ -1,0 +1,66 @@
+diff --git a/services/service-com-amazonaws-cloudformation-cloudformation/src/state/provisioning/custom_resource.rs b/services/service-com-amazonaws-cloudformation-cloudformation/src/state/provisioning/custom_resource.rs
+index fded78b3a02afe1211358feb559b66e900259bf4..a4e448ef0718f66f57c35c3e32a6988201bb43de 100644
+--- a/services/service-com-amazonaws-cloudformation-cloudformation/src/state/provisioning/custom_resource.rs
++++ b/services/service-com-amazonaws-cloudformation-cloudformation/src/state/provisioning/custom_resource.rs
+@@ -71 +71 @@ pub const SERVICE_TIMEOUT: &str = "ServiceTimeout";
+-/// 14400".
++/// 3600".
+@@ -73 +73 @@ const MIN_SERVICE_TIMEOUT: i64 = 1;
+-const MAX_SERVICE_TIMEOUT: i64 = 14_400;
++const MAX_SERVICE_TIMEOUT: i64 = 3_600;
+@@ -79 +79 @@ pub const SERVICE_TIMEOUT_OUT_OF_RANGE: &str =
+-    "ServiceTimeout must be an integer between 1 and 14400 seconds";
++    "ServiceTimeout must be an integer between 1 and 3600 seconds";
+@@ -114,10 +114,3 @@ fn stated_service_timeout(properties: &Value) -> Option<i64> {
+-/// How long the wait for this provider's answer runs, for a declaration that ASKED for a span:
+-/// `ServiceTimeout` is "the maximum time, in seconds, that can elapse before a custom resource
+-/// operation times out", so that span is the window — the same reading every other duration a
+-/// template declares gets ([`crate::state::wait_conditions`]).
+-///
+-/// `None` for a declaration that states none, which has asked for no particular span, and for
+-/// one outside the documented range, which is refused before any provider is sent anything
+-/// ([`service_timeout_refusal`]) and so opens no wait at all. What bounds the wait in either
+-/// case is this emulator's own ceiling on an open wait, which is where this is read
+-/// ([`crate::state::stabilising::StabilisationBarrier::deadline`]).
++/// Only provider callbacks use the CloudFormation default. Other resource
++/// waits still use the emulator's stabilisation window. Invalid declarations
++/// are rejected by service_timeout_refusal before dispatch.
+@@ -124,0 +118,3 @@ pub fn declared_service_timeout(properties: &Value) -> Option<::std::time::Durat
++    if properties.get(SERVICE_TIMEOUT).is_none_or(Value::is_null) {
++        return Some(::std::time::Duration::from_secs(3_600));
++    }
+diff --git a/services/service-com-amazonaws-cloudformation-cloudformation/src/state/stabilising.rs b/services/service-com-amazonaws-cloudformation-cloudformation/src/state/stabilising.rs
+index 37422ce4bc2316527442019be9d1a78a68456162..a7d654ed6e620358c9cd9042fe731db4f5035b27 100644
+--- a/services/service-com-amazonaws-cloudformation-cloudformation/src/state/stabilising.rs
++++ b/services/service-com-amazonaws-cloudformation-cloudformation/src/state/stabilising.rs
+@@ -279,5 +279,2 @@ impl StabilisationBarrier {
+-    /// ([`super::wait_conditions::WaitConditionBarrier::deadline`]). A declaration that states
+-    /// none has asked for no particular span, and is held to this emulator's own ceiling on an
+-    /// open wait like every other wait for another component of it, rather than to the one-hour
+-    /// default the property documents: a provider that never answers then fails the stack
+-    /// inside a client's poll loop instead of outliving it.
++    /// ([`super::wait_conditions::WaitConditionBarrier::deadline`]). Providers
++    /// without a declared timeout use the one-hour CloudFormation default.
+diff --git a/services/service-com-amazonaws-cloudformation-cloudformation/src/state/provisioning/deferred.rs b/services/service-com-amazonaws-cloudformation-cloudformation/src/state/provisioning/deferred.rs
+index 52f60db698bf229cdbbbb96315084d0dd92a42d4..decc77c8ece0b55bfcf37c56082603088674a663 100644
+--- a/services/service-com-amazonaws-cloudformation-cloudformation/src/state/provisioning/deferred.rs
++++ b/services/service-com-amazonaws-cloudformation-cloudformation/src/state/provisioning/deferred.rs
+@@ -298,9 +298,9 @@ fn resumption_of(
+-        if barrier.has_expired(now) {
+-            let reason = barrier.not_stabilised_reason(&barrier.reported_state);
+-            expired.push((barrier, reason));
+-            continue;
+-        }
+-        // A withheld resource ANOTHER PASS is already creating is not this one's to create:
+-        // the two passes would send its provider two requests, and the stack would hold a
+-        // wait nothing answers ([`crate::state::stabilising::StabilisationBarrier::resumed_at`]).
+-        if barrier.resumed_at.is_some() {
++        // Dependency time belongs to the predecessor. Charge the existing
++        // creation window only from the first claim, without ever renewing it
++        // on a later pass or dispatching a second create.
++        if let Some(claimed) = barrier.resumed_at {
++            let window = super::super::stabilising::CREATE_STABILISATION_WINDOW;
++            if claimed.checked_add(window).is_none_or(|end| now >= end) {
++                let reason = barrier.not_stabilised_reason(&barrier.reported_state);
++                expired.push((barrier, reason));
++            }
