@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "base_sha": "679b26adb2faf05a0db1e2a53c9090f8fb03fec8",
+  "base_sha": "54ae852a09ade94317d1248febdc7b6025472173",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "46b51e31386d3c029e884420062df70d78ee124e4f101f9177adbadd49d75b0d",
+      "sha256": "d6eeda3f1f4a257b748cf352b3f3c10c74224329e53c3f4c5b945b8ca00dd8be",
       "disposition": "formal-infrastructure",
       "reason": "Populate the Go module cache before the existing release-tag/manual offline acceptance step without changing runtime code, models, or the validation scope.",
       "models": []

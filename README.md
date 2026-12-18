@@ -24,6 +24,7 @@ A CloudFormation instance must use a subnet and security groups declared by that
 [Timestream for LiveAnalytics](docs/timestream-records.md) stores versioned measurements in local tables. Use the native ingest and query clients or the Cloudscape table view to write and read timestamped values.
 
 AWS Serverless Application Repository can publish, read and list application versions from a SAM template and report the derived parameters and capabilities; it deploys nothing and does not hand templates to CloudFormation. [Versions and limits](docs/aws-serverlessrepo.md)
+AWS Serverless Application Repository also lists the nested applications a version's template names and unshares an application from the team's own organization, which then cannot be shared with it again. [Nested applications and unsharing](docs/aws-serverlessrepo.md#nested-applications)
 
 AWS Resilience Hub stores resiliency policies and applications, takes a topology template as the draft of an application, and publishes and lists numbered versions of it; it resolves no resources and runs no assessment. [Operations and limits](docs/aws-resilience-hub.md)
 
@@ -93,6 +94,8 @@ with an existing SP entity ID, exact HTTPS assertion consumer URL and public
 request-signing certificate. This command runs one isolated synthetic Entra
 identity provider. The SP administrator registers the returned metadata.
 No directory, client or application is created on the SP.
+Use [deferred enrollment](docs/azure-entra-local-saml.md#publish-metadata-before-the-service-provider-exists)
+to publish metadata before the SP has issued its request-signing certificate.
 
 ### Optional: set up local SAML for your own test app
 
@@ -140,9 +143,14 @@ The selected S3 backend owns the upload ID, parts and final object.
 You can also delegate Application Auto Scaling and CodePipeline to inspect
 resources created by the same backend's CloudFormation service.
 
+For S3-backed mixed stacks, the optional [delegated provider build](tools/aws-emulator-provider/)
+adds an IAM policy, software-token MFA provisioning and operator-supplied
+Lambda layers inside the process that creates the resources.
+
 The optional [CloudFormation resource providers](docs/aws-service-routing.md#cloudformation-resource-providers)
 support WAF control-plane resources and software-token MFA on new,
-pool-only stacks. The separate
+pool-only stacks. Unfiltered `DescribeStacks` includes composite outputs when
+all routed stacks in the region are ready and fit in one response. The separate
 [Entra application directory](docs/azure-entra-graph.md) supports explicit
 application registration and read-only client credentials on loopback.
 
@@ -303,7 +311,7 @@ console, CloudFormation adapter or Challenge integration.
 - **AWS Resource Access Manager.** The console and SDK can create resource shares, associate and disassociate account principals, and accept or reject the invitations addressed to the local account. Resources are not shared. Each team keeps its own state. [RAM operations](docs/aws-resource-access-manager.md)
 - **AWS License Manager.** The console and SDK can associate license configurations with named EC2 instances and AMIs, read consumption and usage, and have an enforced license count refuse one more instance association. Associations are synthetic: nothing is discovered or launched, and they are not connected to EC2 instance launches. [License associations](docs/aws-license-manager.md)
 - **Amazon CloudSearch.** The SDK defines text index fields, deploys them with IndexDocuments, uploads JSON document batches and runs simple one-word searches through local endpoints; the console manages the index fields. Each team keeps its own domains and documents. [CloudSearch operations](docs/aws-cloudsearch.md)
-- **AWS Entity Resolution.** Schema mappings, rule-based matching workflows and deterministic local record matching through `GenerateMatchId`; no Glue table is read and no matching job runs. [Entity Resolution](docs/aws-entityresolution.md)
+- **AWS Entity Resolution.** Workflow creation, updates and job starts require `iam:PassRole` on the workflow role. Schema mappings, rule-based matching workflows, matching jobs that read CSV Glue tables from the local S3 store with the workflow role and write CSV results, and deterministic local record matching through `GenerateMatchId`, `GetMatchId` and `BatchDeleteUniqueId`. [Entity Resolution](docs/aws-entityresolution.md)
 - **AWS Data Exchange.** The console and SDK import local S3 objects into owned data set revisions as assets, list and rename them, and export them to another local bucket; jobs complete when started. The embedded API reference reads and changes the same state. Each team keeps its own data. [Asset jobs](docs/aws-data-exchange.md)
 - **AWS Savings Plans (part of the service).** Record plans from synthetic offerings that you supply in a file with `--savingsplans-offerings-file` (they are not AWS prices; without the file there are none), queue, delete and return them, and tag them. No payment or utilization report exists. [Savings Plans](docs/aws-savings-plans.md)
 - **AWS Launch Wizard (part of the service).** Validate deployment specifications against local workload definitions that you supply in a file with `--launchwizard-workloads-file` (they are not AWS content; without the file there are none), dry-run, record, list, tag and delete deployments with their events. Nothing is provisioned, so every recorded deployment is `FAILED`. [Launch Wizard](docs/aws-launch-wizard.md)
@@ -331,7 +339,7 @@ console, CloudFormation adapter or Challenge integration.
 - **AWS App Runner services.** The console and SDK can create image-based services and pause, resume, deploy and delete them (UpdateService is available through the SDK) with an operation history. The state is control-plane only: no image is pulled or run. [Service lifecycle](docs/aws-apprunner.md)
 - **Amazon SageMaker projects and domains.** Create, list, describe, update and delete project and domain metadata, including a domain's VPC and subnet connection settings. Nothing is provisioned and no Studio application or compute runs; those operations are refused. [Projects and domains](docs/aws-sagemaker.md)
 - **AWS AppFabric.** The console and SDK can manage app bundles, app authorizations, ingestions and ingestion destinations as stored configuration. No application is contacted, no audit log is collected and nothing is delivered. [AppFabric operations and limits](docs/aws-appfabric.md)
-- **Amazon Managed Service for Apache Flink.** Create, read, list, update and delete applications with their versions and tags as validated control-plane metadata. No Flink job runs, so applications stay `READY` and start, stop, rollback and snapshot operations return HTTP 501. [Flink applications](docs/aws-managed-flink.md)
+- **Amazon Managed Service for Apache Flink.** Create, read, list, update and delete applications with their versions and tags as validated control-plane metadata. No Flink job runs, so applications stay `READY`, a runtime can be upgraded in place to another Flink runtime as AWS documents for `READY` applications, and start, stop, rollback and snapshot operations return HTTP 501. [Flink applications](docs/aws-managed-flink.md)
 - **AWS Data Pipeline.** Define a pipeline of one Default object, two S3DataNodes and one CopyActivity, validate and activate it, and the simulator copies one local S3 text object to another key under the pipeline role's permissions, with runs, attempts, cancellation and deletion. No EC2, EMR, task runner or schedule exists. [AWS Data Pipeline](docs/aws-datapipeline.md)
 - **AWS Security Incident Response.** Create, update, move through the documented statuses and close self-managed cases from the console or SDK. AWS responders and AWS-supported cases are not simulated. [Case workflow and limits](docs/aws-security-incident-response.md)
 - **AWS X-Ray.** `PutTraceSegments` stores segment documents locally, and `BatchGetTraces` and `GetTraceSummaries` read them back for up to 30 days. Sampling rules are stored but never applied. Service maps, insights and sampling targets return HTTP 501. [Trace workflow and limits](docs/aws-xray.md)
@@ -384,6 +392,13 @@ console, CloudFormation adapter or Challenge integration.
   schedule expression. `StartFlow` runs an `OnDemand` flow once, between two
   local S3 buckets, and `DescribeFlowExecutionRecords` lists its runs; there is
   no scheduler, connector profile or other transfer. [AppFlow](docs/aws-appflow.md)
+  AWS IoT FleetWise stores signal catalogs, vehicle models, decoder manifests,
+  vehicles with their AWS IoT things, fleets and campaigns, and checks each
+  against the others; campaigns move between approval, running and suspended,
+  but nothing is collected because the API has no ingestion operation.
+  Creating a resource, and UpdateVehicle, also check the action on every
+  resource the request references, as the service authorization reference lists.
+  [IoT FleetWise](docs/aws-iot-fleetwise.md)
   AWS Batch validates job-queue time-limit actions against the queue family
   and allows time limits from 600 to 86,400 seconds; it does not execute them.
   A scheduling policy cannot be deleted while a saved job queue references it.
@@ -468,3 +483,5 @@ cleanup must target only a disposable domain owned by the caller.
 AWS Cloud Map supports regional HTTP namespaces, services, instance registration, native discovery with attribute and health filters, and deregistration. The service detail shows the instances returned by the same discovery API. See [Cloud Map HTTP discovery](docs/cloud-map.md).
 
 The normal browser console is built into the standalone binary. An opt-in [embedding build](tools/console/README.md#optional-browser-embedding-build) is also available for hosts that provide their own scoped authenticated transport.
+
+[Isolated browser endpoints](docs/aws-service-routing.md#isolated-browser-endpoints) support read-only local service discovery and navigation in a disposable test profile. API Gateway REST and HTTP APIs share the same endpoint inventory.

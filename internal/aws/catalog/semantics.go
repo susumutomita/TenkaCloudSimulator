@@ -371,6 +371,9 @@ func (q *request) checkRefs(res *Resource, document map[string]any) error {
 }
 
 func (q *request) checkRefsIn(db querier, res *Resource, document map[string]any) error {
+	if err := q.sarRefuseUnsharedOrganizations(db, res, document); err != nil {
+		return err
+	}
 	if err := q.checkPCSLifecycle(db, res, document); err != nil {
 		return err
 	}
@@ -483,7 +486,13 @@ func (q *request) authorize(resource string) error {
 	if q.op.AuthorizeResource != nil {
 		resource = q.op.AuthorizeResource(q, resource)
 	}
-	return q.authorizeAction(q.b.spec.IAMPrefix+":"+q.op.action(), resource)
+	if err := q.authorizeAction(q.b.spec.IAMPrefix+":"+q.op.action(), resource); err != nil {
+		return err
+	}
+	if q.b.spec.Model == erModel && (q.op.Name == "CreateMatchingWorkflow" || q.op.Name == "UpdateMatchingWorkflow") {
+		return q.authorizeAction("iam:PassRole", erText(q.input["roleArn"]))
+	}
+	return nil
 }
 
 // authorizeChain authorizes the Ancestor row, the parent and then the target,

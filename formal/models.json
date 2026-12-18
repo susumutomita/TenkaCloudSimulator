@@ -52552,7 +52552,7 @@
       "id": "ServerlessRepoVersions",
       "model": "formal/ServerlessRepoVersions.tla",
       "config": "formal/ServerlessRepoVersions.cfg",
-      "bounds": "One application in one Region, three semantic versions, a limit of two versions, create with or without a first version, add, delete, read of the latest version and reopen, each with an independent validation and authorization outcome.",
+      "bounds": "One application in one Region, three semantic versions, a limit of two versions, two organizations, create with or without a first version, add, delete, sharing with an organization (PutApplicationPolicy naming it in PrincipalOrgIDs), UnshareApplication with or without the management account, read of the latest version and reopen, each with an independent validation and authorization outcome.",
       "properties": [
         "TypeOK",
         "FailedWriteFrame",
@@ -52560,9 +52560,11 @@
         "NoDuplicates",
         "BoundedVersions",
         "NoOrphans",
-        "LatestIsNewest"
+        "LatestIsNewest",
+        "UnshareRecorded",
+        "NoReshare"
       ],
-      "limits": "The finite model checks refusal frames, atomic creation of an application with its first version, version uniqueness and limit, cascade on deletion and the latest-version read. It abstracts template parsing, the derived parameter definitions and capabilities, HTTP, SQLite, pagination, Region isolation and the console, which native tests, the SDK script and the panel unit test exercise. It is bounded model checking, not a proof of the implementation.",
+      "limits": "The finite model checks refusal frames, atomic creation of an application with its first version, version uniqueness and limit, cascade on deletion (versions, sharing and unshare records), the latest-version read, UnshareApplication only by the management account of a shared organization, and that an unshared organization is never shared again. It abstracts template parsing, the derived parameter definitions, capabilities and nested applications (ListApplicationDependencies), statement-level policy editing, the Organizations ledger, HTTP, SQLite, pagination, Region isolation and the console, which native tests, the SDK scripts and the panel unit test exercise. It is bounded model checking, not a proof of the implementation.",
       "source_scope": [
         "internal/aws/catalog/serverlessrepo_versions.go",
         "internal/aws/catalog/serverlessrepo_versions_test.go",
@@ -52582,7 +52584,10 @@
         "tools/console/test/serverlessrepo-versions.test.mjs",
         "internal/server/web/app.js",
         "tools/console/bundle-digests.json",
-        "tools/console/bundle-inputs.json"
+        "tools/console/bundle-inputs.json",
+        "internal/aws/catalog/serverlessrepo_sharing.go",
+        "internal/aws/catalog/serverlessrepo_sharing_test.go",
+        "test/e2e/serverlessrepo_teams.py"
       ],
       "mutants": [
         {
@@ -52672,6 +52677,72 @@
             }
           ],
           "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "UnshareWithoutManagement",
+          "edits": [
+            {
+              "old": "LET ok == UnshareOk(o, allowed, manages)",
+              "new": "LET ok == UnshareOk(o, allowed, TRUE)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "ReshareAfterUnshare",
+          "edits": [
+            {
+              "old": "ShareOk(o, allowed) == allowed /\\ app /\\ o \\notin gone",
+              "new": "ShareOk(o, allowed) == allowed /\\ app",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoReshare"
+        },
+        {
+          "id": "ForgetUnshare",
+          "edits": [
+            {
+              "old": "gone'=IF ok THEN gone \\cup {o} ELSE gone",
+              "new": "gone'=gone",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UnshareRecorded"
+        },
+        {
+          "id": "KeepOrganizationAfterUnshare",
+          "edits": [
+            {
+              "old": "shared'=IF ok THEN shared \\ {o} ELSE shared",
+              "new": "shared'=shared",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UnshareRecorded"
+        },
+        {
+          "id": "UnshareWhenNotShared",
+          "edits": [
+            {
+              "old": "allowed /\\ manages /\\ app /\\ o \\in shared",
+              "new": "allowed /\\ manages /\\ app",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UnshareRecorded"
+        },
+        {
+          "id": "KeepSharingAfterDelete",
+          "edits": [
+            {
+              "old": "shared'=IF ok THEN {} ELSE shared",
+              "new": "shared'=shared",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoOrphans"
         }
       ]
     },
@@ -53879,20 +53950,20 @@
       "id": "EntityResolutionMatching",
       "model": "formal/EntityResolutionMatching.tla",
       "config": "formal/EntityResolutionMatching.cfg",
-      "bounds": "One schema mapping and one matching workflow in one Region, a peer Region, five record identifiers submitted in order, two email values and two phone values or none, a four-record cap, an authorization and validation outcome per submission, creation and deletion of the schema mapping and the workflow.",
+      "bounds": "One schema mapping and one matching workflow in one Region, four record identifiers created in order, two email values and two phone values (one value or none each), a three-record cap, an authorization and validation outcome per submission, job and deletion, record submission (GenerateMatchId), matching jobs that add or re-read one record and regroup every record, unique ID deletion that regroups the rest, and creation and deletion of the schema mapping and the workflow.",
       "properties": [
         "TypeOK",
+        "RefusalFrame",
+        "ResubmitFrame",
         "SameKeySameGroup",
         "IsolatedStaysAlone",
         "GroupIsEarliest",
-        "RefusalFrame",
-        "ResubmitFrame",
         "RecordCap",
         "NoDanglingSchema",
         "DeleteClears",
         "PeerFrame"
       ],
-      "limits": "The finite model checks transitive grouping by equal matching keys, the earliest founder keeping a merged group, refusals and resubmissions leaving records unchanged, the record cap, schema mapping protection while a workflow names it, record removal with the workflow, and that a submission leaves a peer Region's records untouched (a frame property only: no action reads or writes a peer, so actual isolation is covered by the Go tests). It abstracts the HTTP wire, normalization, IAM evaluation, SQLite and the console, which are exercised by native tests and SDK clients.",
+      "limits": "The finite model checks that records sharing a matching key share a group and that a group holds only records connected by shared keys, after submissions, jobs that change a record's attributes, and deletions that split groups; that a group's ID belongs to a record no later than any member, and that a split never gives two groups one ID; that refused submissions, failed jobs and refused deletions leave records unchanged; that a resubmission changes nothing; the record cap; schema mapping protection while a workflow names it; record removal with the workflow, and that a step leaves a peer Region's records untouched (a frame property only: no action reads or writes a peer Region, so isolation itself is covered by the Go tests). It abstracts the HTTP wire, CSV parsing, the S3 store, the role checks, normalization, IAM evaluation, Regions, SQLite and the console, which the native tests, the SDK script and the console tests exercise. It is not a proof of the Go implementation.",
       "source_scope": [
         "internal/aws/catalog/entityresolution.go",
         "internal/aws/catalog/entityresolution_test.go",
@@ -53908,15 +53979,22 @@
         "internal/server/web/app.js",
         "tools/console/bundle-digests.json",
         "tools/console/bundle-inputs.json",
-        "test/e2e/catalog_fixtures/entityresolution.json"
+        "test/e2e/catalog_fixtures/entityresolution.json",
+        "internal/aws/catalog/entityresolution_jobs.go",
+        "internal/aws/catalog/entityresolution_jobs_test.go",
+        "internal/aws/entityresolution_s3.go",
+        "internal/aws/entityresolution_s3_test.go",
+        "internal/server/server.go",
+        "test/e2e/entityresolution_match.py",
+        "tools/console/test/entity-resolution.test.mjs"
       ],
       "mutants": [
         {
           "id": "IgnoreSharedPhone",
           "edits": [
             {
-              "old": "(e # 0 /\\ attr[s].e = e) \\/ (p # 0 /\\ attr[s].p = p)}",
-              "new": "(e # 0 /\\ attr[s].e = e)}",
+              "old": "\\/ (p # 0 /\\ attr[s].p = p)",
+              "new": "",
               "count": 1
             }
           ],
@@ -53926,8 +54004,8 @@
           "id": "LeaveGroupsUnmerged",
           "edits": [
             {
-              "old": "IF s \\in stored /\\ grp[s] \\in G THEN newg ELSE grp[s]",
-              "new": "grp[s]",
+              "old": "IF s=i \\/ s \\in Members THEN newg",
+              "new": "IF s=i THEN newg",
               "count": 1
             }
           ],
@@ -53937,8 +54015,8 @@
           "id": "JoinWithoutSharedKey",
           "edits": [
             {
-              "old": "LET M == {s \\in stored : (e # 0 /\\ attr[s].e = e) \\/ (p # 0 /\\ attr[s].p = p)}",
-              "new": "LET M == {s \\in stored : (e # 0 /\\ attr[s].e = e) \\/ (p # 0 /\\ attr[s].p = p) \\/ (e = 0 /\\ p = 0)}",
+              "old": "newg == IF M = {} THEN i ELSE",
+              "new": "newg == IF M = {} /\\ stored = {} THEN i ELSE IF M = {} THEN grp[First(stored,born)] ELSE",
               "count": 1
             }
           ],
@@ -53948,8 +54026,8 @@
           "id": "LatestFounderWins",
           "edits": [
             {
-              "old": "CHOOSE g \\in G : \\A h \\in G : born[g] <= born[h]",
-              "new": "CHOOSE g \\in G : \\A h \\in G : born[g] >= born[h]",
+              "old": "grp[First(Members,born)]",
+              "new": "grp[CHOOSE x \\in Members : \\A y \\in Members : born[x] >= born[y]]",
               "count": 1
             }
           ],
@@ -53959,8 +54037,30 @@
           "id": "StoreRefusedRecord",
           "edits": [
             {
-              "old": "ELSE /\\ op'=\"refused\" /\\ ok'=FALSE /\\ UNCHANGED <<stored,attr,grp,born,clock,peer,schema,wf>>",
-              "new": "ELSE /\\ op'=\"refused\" /\\ ok'=FALSE /\\ attr'=[attr EXCEPT ![i]=[e |-> e, p |-> p]] /\\ UNCHANGED <<stored,grp,born,clock,peer,schema,wf>>",
+              "old": "ELSE Refuse(\"refused\")",
+              "new": "ELSE /\\ op'=\"refused\" /\\ stored'=stored \\cup {i} /\\ UNCHANGED <<attr,grp,born,clock,schema,wf,peer>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalFrame"
+        },
+        {
+          "id": "FailedJobKeepsAttributes",
+          "edits": [
+            {
+              "old": "ELSE Refuse(\"jobFailed\")",
+              "new": "ELSE /\\ op'=\"jobFailed\" /\\ attr'=at /\\ UNCHANGED <<stored,grp,born,clock,schema,wf,peer>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalFrame"
+        },
+        {
+          "id": "RefusedDeleteRemovesRecord",
+          "edits": [
+            {
+              "old": "ELSE Refuse(\"deleteRefused\")",
+              "new": "ELSE /\\ op'=\"deleteRefused\" /\\ stored'=stored \\ {i} /\\ UNCHANGED <<attr,grp,born,clock,schema,wf,peer>>",
               "count": 1
             }
           ],
@@ -53970,8 +54070,8 @@
           "id": "ResubmitOverwritesAttributes",
           "edits": [
             {
-              "old": "THEN /\\ op'=\"resubmit\" /\\ ok'=TRUE /\\ UNCHANGED <<stored,attr,grp,born,clock,peer,schema,wf>>",
-              "new": "THEN /\\ op'=\"resubmit\" /\\ ok'=TRUE /\\ attr'=[attr EXCEPT ![i]=[e |-> e, p |-> p]] /\\ UNCHANGED <<stored,grp,born,clock,peer,schema,wf>>",
+              "old": "THEN Refuse(\"resubmit\")",
+              "new": "THEN /\\ op'=\"resubmit\" /\\ attr'=[attr EXCEPT ![i]=[e |-> e, p |-> p]] /\\ UNCHANGED <<stored,grp,born,clock,schema,wf,peer>>",
               "count": 1
             }
           ],
@@ -53981,19 +54081,63 @@
           "id": "IgnoreRecordCap",
           "edits": [
             {
-              "old": " /\\ wf /\\ Cardinality(stored) < Cap",
-              "new": " /\\ wf",
+              "old": "ELSE IF allowed /\\ wf /\\ Cardinality(stored) < Cap",
+              "new": "ELSE IF allowed /\\ wf",
               "count": 1
             }
           ],
           "expect_invariant": "RecordCap"
         },
         {
+          "id": "JobIgnoresRecordCap",
+          "edits": [
+            {
+              "old": "IF ok /\\ wf /\\ Cardinality(st) <= Cap",
+              "new": "IF ok /\\ wf",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RecordCap"
+        },
+        {
+          "id": "JobSkipsRegroup",
+          "edits": [
+            {
+              "old": "grp'=Regroup(st,at,bn,grp)",
+              "new": "grp'=[grp EXCEPT ![i]=IF i \\in stored THEN grp[i] ELSE i]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SameKeySameGroup"
+        },
+        {
+          "id": "DeleteSkipsRegroup",
+          "edits": [
+            {
+              "old": "grp'=Regroup(st,at,born,grp)",
+              "new": "grp'=[grp EXCEPT ![i]=0]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "IsolatedStaysAlone"
+        },
+        {
+          "id": "SplitReusesTakenID",
+          "edits": [
+            {
+              "old": "IF g[e] # 0 /\\ \\A f \\in {x \\in Firsts(st,at,bn) : bn[x] < bn[e]} : IdOf(f,st,at,bn,g) # g[e]",
+              "new": "IF g[e] # 0",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "IsolatedStaysAlone"
+        },
+        {
           "id": "DeleteSchemaInUse",
           "edits": [
             {
-              "old": "DeleteSchema == /\\ schema /\\ ~wf /\\ schema'=FALSE",
-              "new": "DeleteSchema == /\\ schema /\\ schema'=FALSE",
+              "old": "DeleteSchema == /\\ schema /\\ ~wf",
+              "new": "DeleteSchema == /\\ schema",
               "count": 1
             }
           ],
@@ -54003,8 +54147,8 @@
           "id": "KeepRecordsAfterWorkflowDelete",
           "edits": [
             {
-              "old": "/\\ wf /\\ wf'=FALSE /\\ stored'={} /\\ attr'=[i \\in Ids |-> Blank] /\\ grp'=Zero\n                  /\\ born'=Zero /\\ clock'=0",
-              "new": "/\\ wf /\\ wf'=FALSE /\\ UNCHANGED <<stored,attr,grp,born,clock>>",
+              "old": "stored'={} /\\ attr'=[i \\in Ids |-> Blank] /\\ grp'=Zero",
+              "new": "stored'=stored /\\ attr'=attr /\\ grp'=grp",
               "count": 1
             }
           ],
@@ -54014,23 +54158,12 @@
           "id": "WriteToPeerRegion",
           "edits": [
             {
-              "old": "/\\ born'=[born EXCEPT ![i]=clock+1] /\\ clock'=clock+1\n                  /\\ UNCHANGED <<schema,wf,peer>>",
-              "new": "/\\ born'=[born EXCEPT ![i]=clock+1] /\\ clock'=clock+1\n                  /\\ peer'=peer \\cup {i} /\\ UNCHANGED <<schema,wf>>",
+              "old": "          /\\ grp'=Regroup(st,at,bn,grp)\n          /\\ UNCHANGED <<schema,wf,peer>>",
+              "new": "          /\\ grp'=Regroup(st,at,bn,grp)\n          /\\ UNCHANGED <<schema,wf>> /\\ peer'={i}",
               "count": 1
             }
           ],
           "expect_invariant": "PeerFrame"
-        },
-        {
-          "id": "EarliestMatchedWins",
-          "edits": [
-            {
-              "old": "newg == IF M = {} THEN i ELSE Earliest(G)",
-              "new": "newg == IF M = {} THEN i ELSE grp[CHOOSE s \\in M : \\A t \\in M : born[s] <= born[t]]",
-              "count": 1
-            }
-          ],
-          "expect_invariant": "GroupIsEarliest"
         }
       ]
     },
@@ -54618,7 +54751,7 @@
       "id": "ManagedFlinkApplications",
       "model": "formal/ManagedFlinkApplications.tla",
       "config": "formal/ManagedFlinkApplications.cfg",
-      "bounds": "Two Regions, one application name per Region, version numbers 0 to 3, three operations (create, update, delete), an allow or deny decision, a version the caller names (0 to 3), a delete timestamp that matches or not, and a reopen step.",
+      "bounds": "Two Regions, one application name per Region, version numbers 0 to 3, three operations (create, update, delete), an allow or deny decision, a version the caller names (0 to 3), a delete timestamp that matches or not, three runtimes (two Apache Flink runtimes and one Studio runtime) named by a create or an update, and a reopen step.",
       "properties": [
         "TypeOK",
         "FailedWriteFrame",
@@ -54628,9 +54761,12 @@
         "UpdateAdvancesByOne",
         "DeleteNeedsMatchingStamp",
         "DeleteRemovesVersions",
-        "VersionsContiguous"
+        "VersionsContiguous",
+        "UpgradeKeepsFamily",
+        "CurrentVersionRuntime",
+        "EarlierVersionsKeepRuntime"
       ],
-      "limits": "The finite model checks that a refused request changes nothing, that a request changes only its own Region, that a stale version never commits, that a version number advances by one with no gap, that a delete needs the matching create timestamp and removes every version, and that a duplicate create is refused. It abstracts the HTTP wire, SQLite, tags, pagination and the console, which are exercised by native tests and SDK clients, and models no Flink job because the simulator runs none.",
+      "limits": "The finite model checks that a refused request changes nothing (runtimes included), that a request changes only its own Region, that a stale version never commits, that a version number advances by one with no gap, that a delete needs the matching create timestamp and removes every version, that a duplicate create is refused, and that an in-place runtime upgrade of a READY application keeps the application within Apache Flink (a Studio application never changes its runtime), sets the current version's runtime and never rewrites an earlier version's runtime. It abstracts the HTTP wire, SQLite, tags, pagination, the concrete runtime names and closed Flink versions, the migration of version rows of the previous release and the console, which are exercised by native tests and SDK clients, and models no Flink job because the simulator runs none.",
       "source_scope": [
         "formal/ManagedFlinkApplications.tla",
         "formal/ManagedFlinkApplications.cfg",
@@ -54737,6 +54873,39 @@
             }
           ],
           "expect_invariant": "DeleteNeedsMatchingStamp"
+        },
+        {
+          "id": "UpgradeAcrossFamilies",
+          "edits": [
+            {
+              "old": "Upgradable(from,to) == to=from \\/ (from \\in Flink /\\ to \\in Flink)",
+              "new": "Upgradable(from,to) == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UpgradeKeepsFamily"
+        },
+        {
+          "id": "RewriteEarlierVersionRuntimes",
+          "edits": [
+            {
+              "old": "[] k=\"update\" -> [vrt[r] EXCEPT ![ver[r]+1]=t]",
+              "new": "[] k=\"update\" -> [v \\in 1..MaxVersion |-> IF v<=ver[r]+1 THEN t ELSE \"none\"]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "EarlierVersionsKeepRuntime"
+        },
+        {
+          "id": "UpgradeKeepsOldRuntime",
+          "edits": [
+            {
+              "old": "nextRt == IF k=\"delete\" THEN \"none\" ELSE t",
+              "new": "nextRt == IF k=\"delete\" THEN \"none\" ELSE IF k=\"update\" THEN rt[r] ELSE t",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CurrentVersionRuntime"
         }
       ]
     },
@@ -55341,6 +55510,7 @@
         "internal/server/server.go",
         "test/e2e/catalog_fixtures/glue.json",
         "test/e2e/glue_job_run.py",
+        "test/e2e/glue_teams.py",
         "formal/GlueVisualJobRun.tla",
         "formal/GlueVisualJobRun.cfg"
       ],
@@ -59911,7 +60081,7 @@
       "id": "RoutedStackOwnership",
       "model": "formal/RoutedStackOwnership.tla",
       "config": "formal/RoutedStackOwnership.cfg",
-      "bounds": "One opted-in inline CREATE, two same-name stack and change generations, one composite delegated readiness and physical binding check, one edge policy, one external logging receipt, and four publication facets. Checks include an invalid version, name conflict, bad destination or output, later provider failure, and replacement or disappearance of a logging configuration.",
+      "bounds": "One opted-in inline CREATE, two same-name stack and change generations, one composite delegated readiness and physical binding check, one edge policy, one external logging receipt, and four publication facets. Checks include an invalid version, name conflict, bad destination or output, later provider failure, and replacement or disappearance of a logging configuration. Snapshot membership checks both stack generations with symbolic uniqueness and readiness.",
       "properties": [
         "TypeOK",
         "BoundChangeIdentity",
@@ -59921,7 +60091,8 @@
         "VerifiedLoggingOwner",
         "AtomicPublication",
         "OwnLogRemoval",
-        "FencedStackDeletion"
+        "FencedStackDeletion",
+        "SnapshotOwnership"
       ],
       "limits": "A bounded safety model of serialized router decisions. Backend replies, policy validation and exact configuration matching are symbolic. It assumes a single router and distinguishes observable conflicting replacements. It does not prove parsing, HTTP or signing, provider consistency, atomicity against an independent writer between a fresh read and a mutation, indistinguishable replacements, crash recovery, progress, multiple concurrent plans or refinement of the Go implementation.",
       "source_scope": [
@@ -60051,6 +60222,39 @@
             {
               "old": "/\\ ~s.owned\n    /\\ s' = [s EXCEPT !.phase = \"deleted\"",
               "new": "/\\ TRUE\n    /\\ s' = [s EXCEPT !.phase = \"deleted\"",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "id": "PublishForeignMember",
+          "expect_invariant": "SnapshotOwnership",
+          "edits": [
+            {
+              "old": "IF s.phase = \"live\" /\\ id = s.plan.stack /\\ unique /\\ ready",
+              "new": "IF s.phase = \"live\" /\\ TRUE /\\ unique /\\ ready",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "id": "PublishAmbiguousMember",
+          "expect_invariant": "SnapshotOwnership",
+          "edits": [
+            {
+              "old": "IF s.phase = \"live\" /\\ id = s.plan.stack /\\ unique /\\ ready",
+              "new": "IF s.phase = \"live\" /\\ id = s.plan.stack /\\ TRUE /\\ ready",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "id": "PublishStaleMember",
+          "expect_invariant": "SnapshotOwnership",
+          "edits": [
+            {
+              "old": "IF s.phase = \"live\" /\\ id = s.plan.stack /\\ unique /\\ ready",
+              "new": "IF s.phase = \"live\" /\\ id = s.plan.stack /\\ unique /\\ TRUE",
               "count": 1
             }
           ]
@@ -60756,6 +60960,483 @@
             }
           ],
           "expect_invariant": "NoViewerCredentials"
+        }
+      ]
+    },
+    {
+      "id": "LocalBrowserAdmission",
+      "model": "formal/LocalBrowserAdmission.tla",
+      "config": "formal/LocalBrowserAdmission.cfg",
+      "bounds": "Two eligible service providers, one deferred enrollment, eight classified requests and two opt-in states. One gateway host with four protocol classes, two uniqueness and two endpoint status values.",
+      "properties": [
+        "TypeOK",
+        "OneBinding",
+        "ScopedNavigation",
+        "EnrolledSigner",
+        "GatewayInventory"
+      ],
+      "limits": "Assumes validated signatures, canonical endpoint inventory and request classification. Excludes parsing, TLS, file races, concurrency, session issuance and implementation refinement.",
+      "source_scope": [
+        "cmd/simulator/entra_saml.go",
+        "cmd/simulator/entra_saml_test.go",
+        "cmd/simulator/local_browser.go",
+        "cmd/simulator/local_browser_test.go",
+        "cmd/simulator/local_sdk.go",
+        "internal/aws/browser_endpoints.go",
+        "internal/aws/browser_endpoints_test.go",
+        "internal/aws/service_routes.go",
+        "internal/azure/entraidp/fixture.go",
+        "internal/azure/entraidp/interactive.go",
+        "internal/azure/entraidp/interactive_test.go",
+        "internal/azure/entraidp/saml.go"
+      ],
+      "mutants": [
+        {
+          "id": "ReplaceBinding",
+          "edits": [
+            {
+              "old": "/\\ bound = \"none\"\n    /\\ bound'",
+              "new": "/\\ TRUE\n    /\\ bound'",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OneBinding"
+        },
+        {
+          "id": "IgnoreOptIn",
+          "edits": [
+            {
+              "old": "enabled /\\ request' \\in Reads",
+              "new": "request' \\in Reads",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ScopedNavigation"
+        },
+        {
+          "id": "AcceptOffsiteReturn",
+          "edits": [
+            {
+              "old": "request' \\in Reads",
+              "new": "request' \\in (Reads \\cup {\"offsiteReturn\"})",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ScopedNavigation"
+        },
+        {
+          "id": "AllowUnbound",
+          "edits": [
+            {
+              "old": "bound # \"none\" /\\ signer",
+              "new": "TRUE /\\ signer",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "EnrolledSigner"
+        },
+        {
+          "id": "IgnoreSigner",
+          "edits": [
+            {
+              "old": "signer' = bound",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "EnrolledSigner"
+        },
+        {
+          "id": "AllowAmbiguousGateway",
+          "expect_invariant": "GatewayInventory",
+          "edits": [
+            {
+              "old": "enabled /\\ single /\\ active",
+              "new": "enabled /\\ TRUE /\\ active",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "id": "AllowDisabledGateway",
+          "expect_invariant": "GatewayInventory",
+          "edits": [
+            {
+              "old": "enabled /\\ single /\\ active",
+              "new": "enabled /\\ single /\\ TRUE",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "id": "DropHTTPGateway",
+          "expect_invariant": "GatewayInventory",
+          "edits": [
+            {
+              "old": "kind \\in {\"rest\", \"http\"}",
+              "new": "kind \\in {\"rest\"}",
+              "count": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "DelegatedProviderLifecycle",
+      "model": "formal/DelegatedProviderLifecycle.tla",
+      "config": "formal/DelegatedProviderLifecycle.cfg",
+      "bounds": "One optional versioned layer, one invocation, two deadline classes, three response classes, one provisioning barrier and up to two deliveries. Provider wait policy samples an omitted value and nine numeric boundary cases. Deferred starts and in-flight claims at sampled dependency ages and the 90-second dispatch boundary.",
+      "properties": [
+        "TypeOK",
+        "ExactLayer",
+        "VerifiedReply",
+        "SingleDelivery",
+        "FunctionDeadline",
+        "CallbackDeadline",
+        "DeferredDeadline"
+      ],
+      "limits": "Abstracts the optional provider build as a pinned layer invocation with a pending response. Excludes dependency resolution, guest execution, clocks, transport, IAM catalog contents, MFA and other CloudFormation property conversions, and Rust refinement.",
+      "source_scope": [
+        "tools/aws-emulator-provider/Cargo.toml",
+        "tools/aws-emulator-provider/Dockerfile",
+        "tools/aws-emulator-provider/README.md",
+        "tools/aws-emulator-provider/check-stack.sh",
+        "tools/aws-emulator-provider/dependencies.txt",
+        "tools/aws-emulator-provider/guest/compiler.patch",
+        "tools/aws-emulator-provider/guest/guest-waiters.patch",
+        "tools/aws-emulator-provider/guest/host-budget.patch",
+        "tools/aws-emulator-provider/guest/origin-transport.patch",
+        "tools/aws-emulator-provider/guest/python-guest.patch",
+        "tools/aws-emulator-provider/guest/worker-limits.patch",
+        "tools/aws-emulator-provider/insights-policy.patch",
+        "tools/aws-emulator-provider/layers.patch",
+        "tools/aws-emulator-provider/node-invocation.patch",
+        "tools/aws-emulator-provider/prepare.py",
+        "tools/aws-emulator-provider/provider-details.patch",
+        "tools/aws-emulator-provider/provider-responses.patch",
+        "tools/aws-emulator-provider/provider-timeout.patch",
+        "tools/aws-emulator-provider/python-timers.patch",
+        "tools/aws-emulator-provider/scalable-target-tags.patch",
+        "tools/aws-emulator-provider/software-mfa.patch",
+        "tools/aws-emulator-provider/test_prepare.py",
+        "tools/aws-emulator-provider/verify-lock.py"
+      ],
+      "mutants": [
+        {
+          "id": "SubstituteLayer",
+          "edits": [
+            {
+              "old": "published = FALSE /\\ selection = \"pinned\"",
+              "new": "published = FALSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExactLayer"
+        },
+        {
+          "id": "AcceptUnverified",
+          "edits": [
+            {
+              "old": "IF input = \"verified\"",
+              "new": "IF TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "VerifiedReply"
+        },
+        {
+          "id": "SkipBarrier",
+          "edits": [
+            {
+              "old": "    /\\ barrier /\\ reply =",
+              "new": "    /\\ TRUE /\\ reply =",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SingleDelivery"
+        },
+        {
+          "id": "Redeliver",
+          "edits": [
+            {
+              "old": "/\\ delivered = 0\n    /\\ delivered",
+              "new": "/\\ delivered < 2\n    /\\ delivered",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SingleDelivery"
+        },
+        {
+          "id": "IgnoreTimeout",
+          "edits": [
+            {
+              "old": "elapsed' < limit",
+              "new": "elapsed' <= limit",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FunctionDeadline"
+        },
+        {
+          "id": "UseGenericWait",
+          "edits": [
+            {
+              "old": "THEN 3600",
+              "new": "THEN 90",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CallbackDeadline"
+        },
+        {
+          "id": "IgnoreShortWait",
+          "edits": [
+            {
+              "old": "THEN declared ELSE 0",
+              "new": "THEN 3600 ELSE 0",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CallbackDeadline"
+        },
+        {
+          "id": "AcceptExcessiveWait",
+          "edits": [
+            {
+              "old": "declared \\in 1..3600",
+              "new": "declared \\in 1..14400",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CallbackDeadline"
+        },
+        {
+          "id": "ChargeDependencyWait",
+          "expect_invariant": "DeferredDeadline",
+          "edits": [
+            {
+              "old": "IF ~claimed THEN \"start\"",
+              "new": "IF ~claimed THEN (IF waited >= 90 THEN \"expire\" ELSE \"start\")",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "id": "RenewDeferredClaim",
+          "expect_invariant": "DeferredDeadline",
+          "edits": [
+            {
+              "old": "ELSE IF age >= 90 THEN \"expire\"",
+              "new": "ELSE IF age >= 91 THEN \"expire\"",
+              "count": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "FleetWiseVehicles",
+      "model": "formal/FleetWiseVehicles.tla",
+      "config": "formal/FleetWiseVehicles.cfg",
+      "bounds": "One signal catalog over two signals, one vehicle model, one decoder manifest of that model, one vehicle, one fleet and one campaign targeting the vehicle, with independent authorization outcomes, model and decoder edits in DRAFT, activation, deletion with references, fleet membership and the three campaign actions.",
+      "properties": [
+        "TypeOK",
+        "RefusedFrame",
+        "AuthorizedOnly",
+        "ModelInCatalog",
+        "DecoderInModel",
+        "VehicleNeedsActive",
+        "VehicleDecoded",
+        "FleetMembersLive",
+        "CampaignMovesOnly",
+        "CampaignSignalsKnown",
+        "CampaignTargetLive"
+      ],
+      "limits": "The finite model checks that a refused or denied request changes nothing, that a vehicle model's nodes stay in its signal catalog, that a decoder manifest decodes only nodes of its live vehicle model, that a vehicle has an ACTIVE model and an ACTIVE decoder manifest that decodes every node of the model, that a fleet holds only a live vehicle and a deleted fleet held none, that a campaign moves only along APPROVE, SUSPEND and RESUME as documented, and that a live campaign collects only signals of the catalog and its target vehicle stays live (catalog removals and vehicle deletion are refused while the campaign uses them). It abstracts node kinds (sensors and actuators versus attributes), network interfaces and decoder types, campaign destinations and iam:PassRole, the AWS IoT thing of a vehicle, Regions, quotas, pagination, timestamps, the HTTP wire, SQLite and the console; the Go tests, the SDK fixture, the boto3 script and the console unit tests exercise those.",
+      "source_scope": [
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/fleetwise.go",
+        "internal/aws/catalog/fleetwise_test.go",
+        "internal/aws/catalog/models/iotfleetwise.json",
+        "internal/aws/catalog/openapi_test.go",
+        "internal/aws/catalog/securityir.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/services_edge.go",
+        "internal/server/web/app.js",
+        "test/e2e/catalog_fixtures/iotfleetwise.json",
+        "test/e2e/iotfleetwise_campaigns.py",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json",
+        "tools/console/src/catalog.jsx",
+        "tools/console/src/fleetwise-campaigns.jsx",
+        "tools/console/src/fleetwise-campaigns.mjs",
+        "tools/console/test/fleetwise-campaigns.test.mjs"
+      ],
+      "mutants": [
+        {
+          "id": "RefusalChangesCatalog",
+          "edits": [
+            {
+              "old": "Refuse(k) == /\\ Keep /\\ lastOp' = Op(\"refused\", FALSE, k, \"-\")\n             /\\ UNCHANGED <<catalog, model, decoder, vehicle, fleet, campaign>>",
+              "new": "Refuse(k) == /\\ Keep /\\ lastOp' = Op(\"refused\", FALSE, k, \"-\")\n             /\\ catalog' = {} /\\ UNCHANGED <<model, decoder, vehicle, fleet, campaign>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedFrame"
+        },
+        {
+          "id": "IgnoreVehicleDeny",
+          "edits": [
+            {
+              "old": "IF ~a \\/ vehicle \\/ ~model.live",
+              "new": "IF vehicle \\/ ~model.live",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AuthorizedOnly"
+        },
+        {
+          "id": "RemoveUsedSignal",
+          "edits": [
+            {
+              "old": " \\/ (model.live /\\ s \\in model.nodes) THEN Refuse(\"removeSignal\")",
+              "new": " THEN Refuse(\"removeSignal\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ModelInCatalog"
+        },
+        {
+          "id": "ModelNodeOutsideCatalog",
+          "edits": [
+            {
+              "old": "model.status = \"ACTIVE\" \\/ vehicle \\/ s \\notin catalog THEN Refuse(\"editModel\")",
+              "new": "model.status = \"ACTIVE\" \\/ vehicle THEN Refuse(\"editModel\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ModelInCatalog"
+        },
+        {
+          "id": "DecodeOutsideModel",
+          "edits": [
+            {
+              "old": " \\/ vehicle \\/ s \\notin model.nodes THEN Refuse(\"decode\")",
+              "new": " \\/ vehicle THEN Refuse(\"decode\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DecoderInModel"
+        },
+        {
+          "id": "DropDecodedNode",
+          "edits": [
+            {
+              "old": " \\/ (decoder.live /\\ s \\in decoder.decoded) THEN Refuse(\"dropModelNode\")",
+              "new": " THEN Refuse(\"dropModelNode\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DecoderInModel"
+        },
+        {
+          "id": "VehicleWithDraftModel",
+          "edits": [
+            {
+              "old": " \\/ model.status # \"ACTIVE\" \\/ decoder.status # \"ACTIVE\"",
+              "new": " \\/ decoder.status # \"ACTIVE\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "VehicleNeedsActive"
+        },
+        {
+          "id": "VehicleWithUndecodedSignal",
+          "edits": [
+            {
+              "old": " \\/ ~(model.nodes \\subseteq decoder.decoded) THEN Refuse(\"createVehicle\")",
+              "new": " THEN Refuse(\"createVehicle\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "VehicleDecoded"
+        },
+        {
+          "id": "DeleteDecoderInUse",
+          "edits": [
+            {
+              "old": "IF ~a \\/ ~decoder.live \\/ vehicle THEN Refuse(\"deleteDecoder\")",
+              "new": "IF ~a \\/ ~decoder.live THEN Refuse(\"deleteDecoder\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "VehicleNeedsActive"
+        },
+        {
+          "id": "DeleteFleetWithVehicles",
+          "edits": [
+            {
+              "old": "IF ~a \\/ ~fleet.live \\/ fleet.members # {} THEN",
+              "new": "IF ~a \\/ ~fleet.live THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FleetMembersLive"
+        },
+        {
+          "id": "VehicleDeleteKeepsMembership",
+          "edits": [
+            {
+              "old": "/\\ vehicle' = FALSE /\\ fleet' = [fleet EXCEPT !.members = {}]",
+              "new": "/\\ vehicle' = FALSE /\\ fleet' = fleet",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FleetMembersLive"
+        },
+        {
+          "id": "UndocumentedCampaignMove",
+          "edits": [
+            {
+              "old": "LET m == {x \\in Moves : x[1] = act}",
+              "new": "LET m == {<<act, campaign.status, \"RUNNING\">>}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CampaignMovesOnly"
+        },
+        {
+          "id": "CampaignUnknownSignal",
+          "edits": [
+            {
+              "old": " \\/ ~(ss \\subseteq catalog) THEN Refuse(\"createCampaign\")",
+              "new": " THEN Refuse(\"createCampaign\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CampaignSignalsKnown"
+        },
+        {
+          "id": "RemoveCampaignSignal",
+          "edits": [
+            {
+              "old": " \\/ (campaign.live /\\ s \\in campaign.signals) \\/ (model.live",
+              "new": " \\/ (model.live",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CampaignSignalsKnown"
+        },
+        {
+          "id": "DeleteTargetedVehicle",
+          "edits": [
+            {
+              "old": "IF ~a \\/ ~vehicle \\/ campaign.live THEN Refuse(\"deleteVehicle\")",
+              "new": "IF ~a \\/ ~vehicle THEN Refuse(\"deleteVehicle\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CampaignTargetLive"
         }
       ]
     }
