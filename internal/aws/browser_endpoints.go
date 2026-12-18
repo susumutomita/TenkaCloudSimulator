@@ -33,6 +33,19 @@ var errInventory = errors.New("incomplete local service inventory")
 
 func (r *ServiceRoutes) BrowserEnabled() bool { return r != nil && r.browser }
 
+func (e *localEmulator) browserAPIs(ctx context.Context, endpoint string, result any) error {
+	resp, err := e.invoke(ctx, browserRegion, "apigateway", http.MethodGet, endpoint, "", "", nil)
+	if err != nil {
+		return errInventory
+	}
+	defer resp.Body.Close()
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil || resp.StatusCode != http.StatusOK || len(data) == 1<<20 || json.Unmarshal(data, result) != nil {
+		return errInventory
+	}
+	return nil
+}
+
 func (r *ServiceRoutes) BrowserInventory(ctx context.Context) (*BrowserEndpoints, error) {
 	if !r.BrowserEnabled() {
 		return nil, errInventory
@@ -43,24 +56,47 @@ func (r *ServiceRoutes) BrowserInventory(ctx context.Context) (*BrowserEndpoints
 		return nil, errInventory
 	}
 	b := &BrowserEndpoints{e, map[string]string{}, map[string]string{}, map[string]string{}, viewers}
-	resp, err := e.invoke(ctx, browserRegion, "apigateway", "GET", "/restapis", "", "", nil)
-	if err != nil {
-		return nil, errInventory
-	}
-	defer resp.Body.Close()
 	var rest struct {
-		Item     []struct{ ID string }
+		Item []struct {
+			ID                        string
+			DisableExecuteApiEndpoint bool
+		}
 		Position string
 	}
-	data, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-	if err != nil || resp.StatusCode != 200 || len(data) == 1<<20 || json.Unmarshal(data, &rest) != nil || rest.Position != "" || rest.Item == nil || len(rest.Item) > 32 {
+	var v2 struct {
+		Items []struct {
+			ApiID                     string
+			ProtocolType              string
+			DisableExecuteApiEndpoint bool
+		}
+		NextToken string
+	}
+	if e.browserAPIs(ctx, "/restapis", &rest) != nil || rest.Position != "" || rest.Item == nil || len(rest.Item) > 32 ||
+		e.browserAPIs(ctx, "/v2/apis", &v2) != nil || v2.NextToken != "" || v2.Items == nil || len(v2.Items)+len(rest.Item) > 32 {
 		return nil, errInventory
 	}
-	for _, v := range rest.Item {
-		if !apiIDPattern.MatchString(v.ID) {
+	// The two inventories share a hostname namespace. Reject collisions
+	// even if one entry is disabled or uses a different protocol.
+	seen := make(map[string]bool)
+	register := func(id string, enabled bool) bool {
+		if !apiIDPattern.MatchString(id) || seen[id] {
+			return false
+		}
+		seen[id] = true
+		if enabled {
+			b.apis[id+".execute-api."+browserRegion+".amazonaws.com"] = id
+		}
+		return true
+	}
+	for _, api := range rest.Item {
+		if !register(api.ID, !api.DisableExecuteApiEndpoint) {
 			return nil, errInventory
 		}
-		b.apis[v.ID+".execute-api."+browserRegion+".amazonaws.com"] = v.ID
+	}
+	for _, api := range v2.Items {
+		if (api.ProtocolType != "HTTP" && api.ProtocolType != "WEBSOCKET") || !register(api.ApiID, api.ProtocolType == "HTTP" && !api.DisableExecuteApiEndpoint) {
+			return nil, errInventory
+		}
 	}
 	pools, err := e.poolOperation(ctx, browserRegion, "ListUserPools", map[string]any{"MaxResults": 32})
 	if err != nil || pools["NextToken"] != nil {

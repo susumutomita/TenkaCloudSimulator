@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"testing"
 )
 
@@ -419,4 +420,65 @@ func TestRoutedEdgeRefusesUnsupportedReads(t *testing.T) {
 			t.Errorf("%s in %s was not refused by the edge owner", tc.operation, tc.region)
 		}
 	}
+}
+
+func TestRoutedStackSnapshot(t *testing.T) {
+	const region = "us-east-1"
+	const root = "arn:aws:cloudformation:us-east-1:123456789012:stack/"
+	const prefix = "<DescribeStacksResponse><DescribeStacksResult><Stacks>"
+	const suffix = "</Stacks></DescribeStacksResult><ResponseMetadata><RequestId>kept</RequestId></ResponseMetadata></DescribeStacksResponse>"
+	member := func(name string) string {
+		return "<member><StackName>" + name + "</StackName><StackId>" + root + name + "/abc</StackId><StackStatus>CREATE_COMPLETE</StackStatus><Outputs><member><OutputKey>Existing</OutputKey></member></Outputs></member>"
+	}
+	plain, first, second := member("Plain"), member("First"), member("Second")
+	original := prefix + plain + first + second + suffix
+	var response atomic.Value
+	response.Store(original)
+	backend := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := r.ParseForm(); err != nil || r.Form.Get("Action") != "DescribeStacks" || len(r.Form) != 2 || !strings.Contains(r.Header.Get("Authorization"), "/cloudformation/") {
+			t.Error("expected unfiltered signed DescribeStacks")
+			w.WriteHeader(403)
+			return
+		}
+		io.WriteString(w, response.Load().(string))
+	}))
+	defer backend.Close()
+	e := &localEmulator{host: strings.TrimPrefix(backend.URL, "https://"), key: "synth", secret: "test signing key", transport: backend.Client().Transport.(*http.Transport)}
+	a := &routedPlan{region: region, name: "First", id: root + "First/abc", created: "ready", outputs: map[string]string{"Extra": "local & scoped"}}
+	b := &routedPlan{region: region, name: "Second", id: root + "Second/abc", created: "ready"}
+	rs := &routedStacks{plans: map[string]*routedPlan{a.id: a, b.id: b, "other": {region: "us-west-2", failed: true}}}
+	call := func(query string) *httptest.ResponseRecorder {
+		t.Helper()
+		w := httptest.NewRecorder()
+		if !rs.serve(t.Context(), w, e, region, []byte("Action=DescribeStacks&Version=2010-05-15"+query)) {
+			t.Fatal("bypassed composite ownership")
+		}
+		return w
+	}
+	want := prefix + plain + strings.Replace(first, "</Outputs>", "<member><OutputKey>Extra</OutputKey><OutputValue>local &amp; scoped</OutputValue></member></Outputs>", 1) + second + suffix
+	if w := call(""); w.Code != 200 || w.Body.String() != want {
+		t.Fatalf("aggregate response %d %s", w.Code, w.Body.String())
+	}
+	reject := func(query string) {
+		t.Helper()
+		if w := call(query); w.Code < 400 || strings.Contains(w.Body.String(), "OutputValue") {
+			t.Errorf("published inconsistent snapshot %d", w.Code)
+		}
+	}
+	reject("&NextToken=next")
+	for _, bad := range []string{
+		plain + second, first + first + second, first + second + strings.Replace(first, "/abc", "/new", 1),
+		strings.Replace(first, "<StackName>First", "<StackName>Changed", 1) + second,
+		strings.Replace(first, "CREATE_COMPLETE", "CREATE_IN_PROGRESS", 1) + second,
+		strings.Replace(first, "Existing", "Extra", 1) + second,
+	} {
+		response.Store(prefix + bad + suffix)
+		reject("")
+	}
+	response.Store(original)
+	a.failed = true
+	reject("")
+	a.failed = false
+	a.created = ""
+	reject("")
 }

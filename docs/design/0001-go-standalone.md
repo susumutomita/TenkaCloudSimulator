@@ -114,7 +114,7 @@ Amazon Data Lifecycle Manager は、ポリシーをリージョンごとにカ�
 
 Amazon Comprehend Medical は、5種類の非同期分析ジョブ（EntitiesDetectionV2、PHIDetection、ICD10CMInference、RxNormInference、SNOMEDCTInference）の Start、Describe、List だけをチームごとの SQLite の専用テーブルにリージョン別に保存する。臨床言語モデルを持たないため、開始したジョブは理由を Message に記録した FAILED として保存し、S3 の読み書き、ロールの引き受け、出力やマニフェストの作成は行わない。実行中のジョブが存在しないため Stop は常に拒否し、DetectEntitiesV2、DetectPHI、InferICD10CM などの同期抽出は HTTP 501 のままにする。Start は comprehendmedical の操作と DataAccessRoleArn への iam:PassRole を状態を読む前に評価し、ClientRequestToken の再送は同じジョブを返す。エンドポイントのないリージョンへの要求は拒否する。抽出結果を一切返さないため Issue #167 の一部にとどまる。[仕様](../aws-comprehend-medical.md)
 
-[CloudFormation のリソース委譲](../aws-service-routing.md#cloudformation-resource-providers) は使い捨ての環境で明示的に有効にする。変更セットの ARN とスタックの ARN を照合する。委譲先が作成した物理リソースに対してログ設定を登録し、読み戻してから完了を返す。CloudFront 用の Web ACL を Tenka が管理する構成では、ルールとログ設定を同じ所有者に置く。管理 API の検証範囲にリクエストの遮断は含まない。
+[CloudFormation のリソース委譲](../aws-service-routing.md#cloudformation-resource-providers) は使い捨ての環境で明示的に有効にする。変更セットの ARN とスタックの ARN を照合する。委譲先が作成した物理リソースに対してログ設定を登録し、読み戻してから完了を返す。CloudFront 用の Web ACL を Tenka が管理する構成では、ルールとログ設定を同じ所有者に置く。管理 API の検証範囲にリクエストの遮断は含まない。 一覧取得では対象リージョンの委譲スタックがすべて確定し、1 回の応答で各 ARN と名前が一意に一致した場合に限り、それぞれの出力を対応するスタックに加える。
 
 AWS Emulator の CloudFormation が作成したプロジェクトには、明示指定の `--aws-route codebuild=tenka --aws-route codebuild.projects=aws-emulator --aws-route iam=aws-emulator` を使う。プロジェクトと IAM は AWS Emulator が管理し、実行とビルド履歴は Tenka が管理する。組み込みコマンドはどちらのプロジェクトでも通常のバイナリで実行できる。ソースを保管する S3 は独立して選べる。新規実行時に署名付きでプロジェクトを取得し、ロールの信頼と権限を確認する。履歴は ARN と作成時刻で世代を区別する。取得失敗時には別のストアに切り替えない。
 
@@ -529,4 +529,4 @@ The optional browser embedding build reuses the same console source but writes a
 
 `entra-saml --wait-for-sp` はメタデータを先に発行する。専用の非公開ディレクトリで明示した SP の証明書と応答先を一度だけ受け付ける。登録が終わるまでサインインを拒否する。
 
-[ブラウザー用の接続先](../aws-service-routing.md#isolated-browser-endpoints) は使い捨てのローカル環境で明示的に有効にする。エミュレーターが管理するリソース名に限ってループバックに対応付ける。システムの DNS と信頼ストアを変更しない。
+[ブラウザー用の接続先](../aws-service-routing.md#isolated-browser-endpoints) は使い捨てのローカル環境で明示的に有効にする。エミュレーターが管理するリソース名に限ってループバックに対応付ける。システムの DNS と信頼ストアを変更しない。API Gateway の REST API と HTTP API は、両方の一覧で ID が一意で、既定のエンドポイントが有効な場合だけ登録する。

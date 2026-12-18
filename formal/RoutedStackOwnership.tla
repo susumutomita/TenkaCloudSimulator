@@ -147,6 +147,15 @@ VerifiedLoggingOwner ==
 AtomicPublication ==
     s.visible = (IF s.phase = "live" THEN Facets ELSE {})
 
+SnapshotMember(id, unique, ready) ==
+    IF s.phase = "live" /\ id = s.plan.stack /\ unique /\ ready
+    THEN s.visible ELSE {}
+
+SnapshotOwnership ==
+    \A id \in Stacks, unique \in BOOLEAN, ready \in BOOLEAN :
+        SnapshotMember(id, unique, ready) =
+            (IF id = Local.stack /\ unique /\ ready THEN s.visible ELSE {})
+
 OwnLogRemoval ==
     s.removed # None => s.removed = "ours" /\ s.observed = "ours" /\ s.wrote
 

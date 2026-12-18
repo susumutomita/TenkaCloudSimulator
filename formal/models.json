@@ -60081,7 +60081,7 @@
       "id": "RoutedStackOwnership",
       "model": "formal/RoutedStackOwnership.tla",
       "config": "formal/RoutedStackOwnership.cfg",
-      "bounds": "One opted-in inline CREATE, two same-name stack and change generations, one composite delegated readiness and physical binding check, one edge policy, one external logging receipt, and four publication facets. Checks include an invalid version, name conflict, bad destination or output, later provider failure, and replacement or disappearance of a logging configuration.",
+      "bounds": "One opted-in inline CREATE, two same-name stack and change generations, one composite delegated readiness and physical binding check, one edge policy, one external logging receipt, and four publication facets. Checks include an invalid version, name conflict, bad destination or output, later provider failure, and replacement or disappearance of a logging configuration. Snapshot membership checks both stack generations with symbolic uniqueness and readiness.",
       "properties": [
         "TypeOK",
         "BoundChangeIdentity",
@@ -60091,7 +60091,8 @@
         "VerifiedLoggingOwner",
         "AtomicPublication",
         "OwnLogRemoval",
-        "FencedStackDeletion"
+        "FencedStackDeletion",
+        "SnapshotOwnership"
       ],
       "limits": "A bounded safety model of serialized router decisions. Backend replies, policy validation and exact configuration matching are symbolic. It assumes a single router and distinguishes observable conflicting replacements. It does not prove parsing, HTTP or signing, provider consistency, atomicity against an independent writer between a fresh read and a mutation, indistinguishable replacements, crash recovery, progress, multiple concurrent plans or refinement of the Go implementation.",
       "source_scope": [
@@ -60221,6 +60222,39 @@
             {
               "old": "/\\ ~s.owned\n    /\\ s' = [s EXCEPT !.phase = \"deleted\"",
               "new": "/\\ TRUE\n    /\\ s' = [s EXCEPT !.phase = \"deleted\"",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "id": "PublishForeignMember",
+          "expect_invariant": "SnapshotOwnership",
+          "edits": [
+            {
+              "old": "IF s.phase = \"live\" /\\ id = s.plan.stack /\\ unique /\\ ready",
+              "new": "IF s.phase = \"live\" /\\ TRUE /\\ unique /\\ ready",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "id": "PublishAmbiguousMember",
+          "expect_invariant": "SnapshotOwnership",
+          "edits": [
+            {
+              "old": "IF s.phase = \"live\" /\\ id = s.plan.stack /\\ unique /\\ ready",
+              "new": "IF s.phase = \"live\" /\\ id = s.plan.stack /\\ TRUE /\\ ready",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "id": "PublishStaleMember",
+          "expect_invariant": "SnapshotOwnership",
+          "edits": [
+            {
+              "old": "IF s.phase = \"live\" /\\ id = s.plan.stack /\\ unique /\\ ready",
+              "new": "IF s.phase = \"live\" /\\ id = s.plan.stack /\\ unique /\\ TRUE",
               "count": 1
             }
           ]
@@ -60933,12 +60967,13 @@
       "id": "LocalBrowserAdmission",
       "model": "formal/LocalBrowserAdmission.tla",
       "config": "formal/LocalBrowserAdmission.cfg",
-      "bounds": "Two eligible service providers, one deferred enrollment, eight classified requests and two opt-in states.",
+      "bounds": "Two eligible service providers, one deferred enrollment, eight classified requests and two opt-in states. One gateway host with four protocol classes, two uniqueness and two endpoint status values.",
       "properties": [
         "TypeOK",
         "OneBinding",
         "ScopedNavigation",
-        "EnrolledSigner"
+        "EnrolledSigner",
+        "GatewayInventory"
       ],
       "limits": "Assumes validated signatures, canonical endpoint inventory and request classification. Excludes parsing, TLS, file races, concurrency, session issuance and implementation refinement.",
       "source_scope": [
@@ -61010,6 +61045,39 @@
             }
           ],
           "expect_invariant": "EnrolledSigner"
+        },
+        {
+          "id": "AllowAmbiguousGateway",
+          "expect_invariant": "GatewayInventory",
+          "edits": [
+            {
+              "old": "enabled /\\ single /\\ active",
+              "new": "enabled /\\ TRUE /\\ active",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "id": "AllowDisabledGateway",
+          "expect_invariant": "GatewayInventory",
+          "edits": [
+            {
+              "old": "enabled /\\ single /\\ active",
+              "new": "enabled /\\ single /\\ TRUE",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "id": "DropHTTPGateway",
+          "expect_invariant": "GatewayInventory",
+          "edits": [
+            {
+              "old": "kind \\in {\"rest\", \"http\"}",
+              "new": "kind \\in {\"rest\"}",
+              "count": 1
+            }
+          ]
         }
       ]
     },
@@ -61017,13 +61085,15 @@
       "id": "DelegatedProviderLifecycle",
       "model": "formal/DelegatedProviderLifecycle.tla",
       "config": "formal/DelegatedProviderLifecycle.cfg",
-      "bounds": "One optional versioned layer, one invocation, two deadline classes, three response classes, one provisioning barrier and up to two deliveries.",
+      "bounds": "One optional versioned layer, one invocation, two deadline classes, three response classes, one provisioning barrier and up to two deliveries. Provider wait policy samples an omitted value and nine numeric boundary cases. Deferred starts and in-flight claims at sampled dependency ages and the 90-second dispatch boundary.",
       "properties": [
         "TypeOK",
         "ExactLayer",
         "VerifiedReply",
         "SingleDelivery",
-        "FunctionDeadline"
+        "FunctionDeadline",
+        "CallbackDeadline",
+        "DeferredDeadline"
       ],
       "limits": "Abstracts the optional provider build as a pinned layer invocation with a pending response. Excludes dependency resolution, guest execution, clocks, transport, IAM catalog contents, MFA and other CloudFormation property conversions, and Rust refinement.",
       "source_scope": [
@@ -61044,6 +61114,7 @@
         "tools/aws-emulator-provider/prepare.py",
         "tools/aws-emulator-provider/provider-details.patch",
         "tools/aws-emulator-provider/provider-responses.patch",
+        "tools/aws-emulator-provider/provider-timeout.patch",
         "tools/aws-emulator-provider/python-timers.patch",
         "tools/aws-emulator-provider/scalable-target-tags.patch",
         "tools/aws-emulator-provider/software-mfa.patch",
@@ -61105,6 +61176,61 @@
             }
           ],
           "expect_invariant": "FunctionDeadline"
+        },
+        {
+          "id": "UseGenericWait",
+          "edits": [
+            {
+              "old": "THEN 3600",
+              "new": "THEN 90",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CallbackDeadline"
+        },
+        {
+          "id": "IgnoreShortWait",
+          "edits": [
+            {
+              "old": "THEN declared ELSE 0",
+              "new": "THEN 3600 ELSE 0",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CallbackDeadline"
+        },
+        {
+          "id": "AcceptExcessiveWait",
+          "edits": [
+            {
+              "old": "declared \\in 1..3600",
+              "new": "declared \\in 1..14400",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CallbackDeadline"
+        },
+        {
+          "id": "ChargeDependencyWait",
+          "expect_invariant": "DeferredDeadline",
+          "edits": [
+            {
+              "old": "IF ~claimed THEN \"start\"",
+              "new": "IF ~claimed THEN (IF waited >= 90 THEN \"expire\" ELSE \"start\")",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "id": "RenewDeferredClaim",
+          "expect_invariant": "DeferredDeadline",
+          "edits": [
+            {
+              "old": "ELSE IF age >= 90 THEN \"expire\"",
+              "new": "ELSE IF age >= 91 THEN \"expire\"",
+              "count": 1
+            }
+          ]
         }
       ]
     },

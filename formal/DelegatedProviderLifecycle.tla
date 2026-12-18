@@ -46,4 +46,23 @@ ExactLayer == mounted => selection = "pinned"
 VerifiedReply == reply # "empty" => (published /\ reply = "verified")
 SingleDelivery == delivered > 0 => (delivered = 1 /\ barrier /\ reply = "verified")
 FunctionDeadline == running => elapsed < limit
+\* Compare provider wait policy at the generic deadline and range boundaries.
+CallbackLimit(present, declared) ==
+    IF ~present THEN 3600
+    ELSE IF declared \in 1..3600 THEN declared ELSE 0
+CallbackDeadline == published =>
+    /\ CallbackLimit(FALSE, 0) = 3600
+    /\ \A seconds \in {1, 2, 90, 91, 3599, 3600}: CallbackLimit(TRUE, seconds) = seconds
+    /\ \A invalid \in {0, 3601, 14400}: CallbackLimit(TRUE, invalid) = 0
+
+\* Queue age belongs to the predecessor. A claim is never renewed.
+DeferredAction(waited, claimed, age) ==
+    IF ~claimed THEN "start"
+    ELSE IF age >= 90 THEN "expire" ELSE "hold"
+
+DeferredDeadline == published =>
+    \A waited \in {0, 90, 135}, age \in {0, 89, 90, 91} :
+        /\ DeferredAction(waited, FALSE, age) = "start"
+        /\ (DeferredAction(waited, TRUE, age) = "hold") = (age < 90)
+        /\ (DeferredAction(waited, TRUE, age) = "expire") = (age >= 90)
 =========================================================================

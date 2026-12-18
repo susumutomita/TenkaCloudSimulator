@@ -113,6 +113,10 @@ func (rs *routedStacks) serve(ctx context.Context, w http.ResponseWriter, e *loc
 	}
 	if p == nil {
 		if rs.partialRead(region, fields) {
+			if action == "DescribeStacks" && len(fields) == 2 {
+				rs.describeAll(ctx, w, e, region, fields)
+				return true
+			}
 			return reject("Specify the owning stack for composite reads.")
 		}
 		template := fields.Get("TemplateBody")
@@ -275,6 +279,76 @@ func (rs *routedStacks) serve(ctx context.Context, w http.ResponseWriter, e *loc
 	w.WriteHeader(status)
 	_, _ = w.Write(data)
 	return true
+}
+
+// Called under the same lock as named reads and lifecycle changes. Only
+// publish a complete snapshot; a missing or recycled name cannot be used to
+// attach local outputs to a different backend stack.
+func (rs *routedStacks) describeAll(ctx context.Context, w http.ResponseWriter, e *localEmulator, region string, fields url.Values) {
+	w.Header().Set("X-Simulator-AWS-Backend", "tenka+aws-emulator")
+	pending := make(map[string]*routedPlan)
+	for _, plan := range rs.plans {
+		if plan.region != region {
+			continue
+		}
+		if plan.failed || plan.id == "" || plan.created == "" || pending[plan.id] != nil {
+			cfnError(w, ssmFailure{"ValidationError", "Composite stack snapshot is unavailable."})
+			return
+		}
+		pending[plan.id] = plan
+	}
+	data, status, err := e.stackQuery(ctx, region, fields)
+	if err == nil && status == http.StatusOK {
+		data, err = includeStackSnapshot(data, pending)
+	}
+	if err != nil {
+		cfnError(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "text/xml")
+	w.WriteHeader(status)
+	_, _ = w.Write(data)
+}
+
+func includeStackSnapshot(data []byte, pending map[string]*routedPlan) ([]byte, error) {
+	result, err := routedResponse("DescribeStacks", data)
+	if err != nil {
+		return nil, err
+	}
+	invalid := errors.New("inconsistent delegated stack snapshot")
+	var out bytes.Buffer
+	var offset int64
+	names := make(map[string]bool)
+	ids := make(map[string]bool)
+	for _, stack := range result.Stacks {
+		if stack.Name == "" || stack.ID == "" || ids[stack.ID] || names[stack.Name] {
+			return nil, invalid
+		}
+		ids[stack.ID], names[stack.Name] = true, true
+		plan := pending[stack.ID]
+		if plan == nil {
+			continue
+		}
+		if stack.Name != plan.name {
+			return nil, invalid
+		}
+		member, err := plan.include("DescribeStacks", data[stack.start:stack.end], &routedResult{Stacks: []routedStackMember{stack}})
+		if err != nil {
+			return nil, err
+		}
+		out.Write(data[offset:stack.start])
+		out.Write(member)
+		offset = stack.end
+		if out.Len()+len(data)-int(offset) > routeObjectLimit {
+			return nil, invalid
+		}
+		delete(pending, stack.ID)
+	}
+	if len(pending) != 0 {
+		return nil, invalid
+	}
+	out.Write(data[offset:])
+	return out.Bytes(), nil
 }
 
 func (p *routedPlan) accept(stack, change string) bool {
