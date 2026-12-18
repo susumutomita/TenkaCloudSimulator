@@ -40721,12 +40721,12 @@
       "format": "esm"
     },
     "src/entity-resolution.mjs": {
-      "bytes": 2576,
+      "bytes": 4554,
       "imports": [],
       "format": "esm"
     },
     "src/entity-resolution.jsx": {
-      "bytes": 6882,
+      "bytes": 11990,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -49820,7 +49820,7 @@
           "bytesInOutput": 3263
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 66308
+          "bytesInOutput": 66309
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10340
@@ -49940,16 +49940,16 @@
           "bytesInOutput": 1289
         },
         "src/social-messaging.jsx": {
-          "bytesInOutput": 4446
+          "bytesInOutput": 4449
         },
         "src/social-messaging.mjs": {
-          "bytesInOutput": 1286
+          "bytesInOutput": 1287
         },
         "src/lightsail-records.jsx": {
-          "bytesInOutput": 7326
+          "bytesInOutput": 7328
         },
         "src/lightsail-records.mjs": {
-          "bytesInOutput": 1049
+          "bytesInOutput": 1050
         },
         "src/emr-clusters.jsx": {
           "bytesInOutput": 8080
@@ -50090,10 +50090,10 @@
           "bytesInOutput": 2268
         },
         "src/entity-resolution.jsx": {
-          "bytesInOutput": 5129
+          "bytesInOutput": 8885
         },
         "src/entity-resolution.mjs": {
-          "bytesInOutput": 1181
+          "bytesInOutput": 2038
         },
         "src/polly-lexicons.jsx": {
           "bytesInOutput": 4634
@@ -50474,7 +50474,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 4067407
+      "bytes": 4072028
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

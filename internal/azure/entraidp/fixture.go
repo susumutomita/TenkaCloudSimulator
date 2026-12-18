@@ -106,22 +106,45 @@ func New(config Config) (*Fixture, string, error) {
 }
 
 func newFixture(config Config, interactive *interactiveLogin) (*Fixture, string, error) {
-	origin, err := exactLoopbackURL(config.Origin, false)
+	f, code, err := prepareFixture(config.Origin, config.IncludeName, config.ServiceProvider.LogoutACS != "", interactive)
 	if err != nil {
 		return nil, "", err
 	}
-	acs, err := exactLoopbackURL(config.ServiceProvider.ACS, true)
-	if err != nil || acs.Host == origin.Host {
-		return nil, "", errors.New("a separate exact local HTTPS ACS is required")
+	if err := f.bind(config.ServiceProvider); err != nil {
+		return nil, "", err
 	}
-	if config.ServiceProvider.LogoutACS != "" {
-		logout, err := exactLoopbackURL(config.ServiceProvider.LogoutACS, true)
+	return f, code, nil
+}
+
+func (f *Fixture) bind(sp ServiceProvider) error {
+	origin, err := exactLoopbackURL(f.origin, false)
+	if err != nil {
+		return err
+	}
+	acs, err := exactLoopbackURL(sp.ACS, true)
+	if err != nil || acs.Host == origin.Host {
+		return errors.New("a separate exact local HTTPS ACS is required")
+	}
+	if sp.LogoutACS != "" {
+		logout, err := exactLoopbackURL(sp.LogoutACS, true)
 		if err != nil || logout.Host != acs.Host || logout.Path == acs.Path {
-			return nil, "", errors.New("logout requires a distinct exact HTTPS path on the local ACS origin")
+			return errors.New("logout requires a distinct exact HTTPS path on the local ACS origin")
 		}
 	}
-	if !validEntityID(config.ServiceProvider.EntityID) {
-		return nil, "", errors.New("an exact local or opaque URN service-provider entity ID is required")
+	if !validEntityID(sp.EntityID) {
+		return errors.New("an exact local or opaque URN service-provider entity ID is required")
+	}
+
+	if err := f.enrollSP(sp, time.Now()); err != nil {
+		return err
+	}
+	f.acs, f.acsOrigin, f.logoutACS = sp.ACS, "https://"+acs.Host, sp.LogoutACS
+	return nil
+}
+
+func prepareFixture(address string, includeName, logout bool, interactive *interactiveLogin) (*Fixture, string, error) {
+	if _, err := exactLoopbackURL(address, false); err != nil {
+		return nil, "", err
 	}
 	dir, err := newDirectory()
 	if err != nil {
@@ -135,16 +158,16 @@ func newFixture(config Config, interactive *interactiveLogin) (*Fixture, string,
 	} else {
 		code = randomOpaque()
 	}
-	f := &Fixture{includeName: config.IncludeName, origin: config.Origin, acs: config.ServiceProvider.ACS, acsOrigin: "https://" + acs.Host, logoutACS: config.ServiceProvider.LogoutACS,
+	f := &Fixture{includeName: includeName, origin: address,
 		expires: now.Add(lifetime), interactive: interactive, cookie: "__Host-tcsim-entra-" + dir.TenantID,
 		pending: make(map[string]pending), bootstrapDigest: sha256.Sum256([]byte(code))}
 	f.public = Publication{Directory: dir, SSOURL: f.origin + "/" + dir.TenantID + "/saml2",
 		MetadataURL: f.origin + "/" + dir.TenantID + "/federationmetadata/2007-06/federationmetadata.xml"}
 	f.public.Issuer = f.public.MetadataURL
-	if f.logoutACS != "" {
+	if logout {
 		f.public.LogoutURL = f.public.SSOURL + "/logout"
 	}
-	if err := f.configureSAML(config.ServiceProvider, now); err != nil {
+	if err := f.issueMetadata(now); err != nil {
 		return nil, "", err
 	}
 	return f, code, nil
@@ -262,12 +285,17 @@ func (f *Fixture) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	f.mu.Lock()
 	active := f.current(time.Now())
+	enrolled := f.acs != ""
 	f.mu.Unlock()
 	if !active {
 		refused(w, http.StatusGone)
 		return
 	}
-	if f.view != nil && "https://"+r.Host+r.URL.Path == f.view.SettingsURL {
+	if !enrolled && "https://"+r.Host+r.URL.Path != f.public.MetadataURL {
+		refused(w, http.StatusForbidden)
+		return
+	}
+	if enrolled && f.view != nil && "https://"+r.Host+r.URL.Path == f.view.SettingsURL {
 		if r.Method != http.MethodGet || r.ContentLength != 0 || len(r.TransferEncoding) != 0 || r.URL.RawQuery != "" {
 			refused(w, http.StatusBadRequest)
 			return

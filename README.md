@@ -94,6 +94,8 @@ with an existing SP entity ID, exact HTTPS assertion consumer URL and public
 request-signing certificate. This command runs one isolated synthetic Entra
 identity provider. The SP administrator registers the returned metadata.
 No directory, client or application is created on the SP.
+Use [deferred enrollment](docs/azure-entra-local-saml.md#publish-metadata-before-the-service-provider-exists)
+to publish metadata before the SP has issued its request-signing certificate.
 
 ### Optional: set up local SAML for your own test app
 
@@ -140,6 +142,10 @@ large objects in parts. Each request and response is limited to 16 MiB.
 The selected S3 backend owns the upload ID, parts and final object.
 You can also delegate Application Auto Scaling and CodePipeline to inspect
 resources created by the same backend's CloudFormation service.
+
+For S3-backed mixed stacks, the optional [delegated provider build](tools/aws-emulator-provider/)
+adds an IAM policy, software-token MFA provisioning and operator-supplied
+Lambda layers inside the process that creates the resources.
 
 The optional [CloudFormation resource providers](docs/aws-service-routing.md#cloudformation-resource-providers)
 support WAF control-plane resources and software-token MFA on new,
@@ -304,7 +310,7 @@ console, CloudFormation adapter or Challenge integration.
 - **AWS Resource Access Manager.** The console and SDK can create resource shares, associate and disassociate account principals, and accept or reject the invitations addressed to the local account. Resources are not shared. Each team keeps its own state. [RAM operations](docs/aws-resource-access-manager.md)
 - **AWS License Manager.** The console and SDK can associate license configurations with named EC2 instances and AMIs, read consumption and usage, and have an enforced license count refuse one more instance association. Associations are synthetic: nothing is discovered or launched, and they are not connected to EC2 instance launches. [License associations](docs/aws-license-manager.md)
 - **Amazon CloudSearch.** The SDK defines text index fields, deploys them with IndexDocuments, uploads JSON document batches and runs simple one-word searches through local endpoints; the console manages the index fields. Each team keeps its own domains and documents. [CloudSearch operations](docs/aws-cloudsearch.md)
-- **AWS Entity Resolution.** Schema mappings, rule-based matching workflows and deterministic local record matching through `GenerateMatchId`; no Glue table is read and no matching job runs. [Entity Resolution](docs/aws-entityresolution.md)
+- **AWS Entity Resolution.** Workflow creation, updates and job starts require `iam:PassRole` on the workflow role. Schema mappings, rule-based matching workflows, matching jobs that read CSV Glue tables from the local S3 store with the workflow role and write CSV results, and deterministic local record matching through `GenerateMatchId`, `GetMatchId` and `BatchDeleteUniqueId`. [Entity Resolution](docs/aws-entityresolution.md)
 - **AWS Data Exchange.** The console and SDK import local S3 objects into owned data set revisions as assets, list and rename them, and export them to another local bucket; jobs complete when started. The embedded API reference reads and changes the same state. Each team keeps its own data. [Asset jobs](docs/aws-data-exchange.md)
 - **AWS Savings Plans (part of the service).** Record plans from synthetic offerings that you supply in a file with `--savingsplans-offerings-file` (they are not AWS prices; without the file there are none), queue, delete and return them, and tag them. No payment or utilization report exists. [Savings Plans](docs/aws-savings-plans.md)
 - **AWS Launch Wizard (part of the service).** Validate deployment specifications against local workload definitions that you supply in a file with `--launchwizard-workloads-file` (they are not AWS content; without the file there are none), dry-run, record, list, tag and delete deployments with their events. Nothing is provisioned, so every recorded deployment is `FAILED`. [Launch Wizard](docs/aws-launch-wizard.md)
@@ -474,3 +480,5 @@ cleanup must target only a disposable domain owned by the caller.
 AWS Cloud Map supports regional HTTP namespaces, services, instance registration, native discovery with attribute and health filters, and deregistration. The service detail shows the instances returned by the same discovery API. See [Cloud Map HTTP discovery](docs/cloud-map.md).
 
 The normal browser console is built into the standalone binary. An opt-in [embedding build](tools/console/README.md#optional-browser-embedding-build) is also available for hosts that provide their own scoped authenticated transport.
+
+[Isolated browser endpoints](docs/aws-service-routing.md#isolated-browser-endpoints) support read-only local service discovery and navigation in a disposable test profile.

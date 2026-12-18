@@ -486,7 +486,13 @@ func (q *request) authorize(resource string) error {
 	if q.op.AuthorizeResource != nil {
 		resource = q.op.AuthorizeResource(q, resource)
 	}
-	return q.authorizeAction(q.b.spec.IAMPrefix+":"+q.op.action(), resource)
+	if err := q.authorizeAction(q.b.spec.IAMPrefix+":"+q.op.action(), resource); err != nil {
+		return err
+	}
+	if q.b.spec.Model == erModel && (q.op.Name == "CreateMatchingWorkflow" || q.op.Name == "UpdateMatchingWorkflow") {
+		return q.authorizeAction("iam:PassRole", erText(q.input["roleArn"]))
+	}
+	return nil
 }
 
 // authorizeChain authorizes the Ancestor row, the parent and then the target,

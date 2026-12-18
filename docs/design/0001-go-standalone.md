@@ -32,7 +32,7 @@ AWS App Runner のサービスは、チームごとの SQLite に設定と操作
 
 Amazon CloudSearch は、ドメインのテキスト索引フィールド（最大 8 個）とその配備済みコピー、文書（最大 1,024 件）をチームごとの SQLite に保存する。索引設定は IndexDocuments で配備されるまで保留され、文書の追加と検索は配備済みフィールドだけを対象とする。DocService と SearchService は、接続を受け付けた数値ループバックのソケットとリージョン・ドメイン・作成世代・用途を含むローカルパスで返し、削除・再作成されたドメインや別リージョン、用途違いのエンドポイントは拒否する。文書操作は `cloudsearch:document`、検索は `cloudsearch:search` を、ドメインの検索より前に評価する。text 以外のフィールド、構造化検索などの検索構文、XML バッチ、Suggest は 501 または明示エラーとする。[仕様](../aws-cloudsearch.md)
 
-AWS Entity Resolution は、スキーママッピングとルールベースのマッチングワークフローをチームごとの SQLite に保存する。`GenerateMatchId` は送信された 1 件のレコードを、同じワークフローが保持済みのレコードとマッチングキーの完全一致で照合し、グループ化と併合の結果とレコードをワークフローと共に保存する。Glue テーブルと S3 は存在しないため、マッチングジョブ、`GetMatchId`、ID マッピング、ML・プロバイダーのワークフローは 501 または検証エラーで拒否する。[仕様と制限](../aws-entityresolution.md)
+AWS Entity Resolution は、ワークフロー作成・更新とジョブ開始時にロールへの `iam:PassRole` を検証する。スキーママッピングとルールベースのマッチングワークフローをチームごとの SQLite に保存する。`GenerateMatchId` は送信された 1 件のレコードを、同じワークフローが保持済みのレコードとマッチングキーの完全一致で照合し、グループ化と併合の結果とレコードをワークフローと共に保存する。マッチングジョブ（`StartMatchingJob`）は、ワークフローのロールでローカル S3 から入力ソースの CSV 形式の Glue テーブルを読み込み、ワークフローの全レコードを再グループ化して、出力パスの下に CSV の結果を 1 つ書き込む。ジョブは呼び出しが戻る前に SUCCEEDED または FAILED になり、失敗時はレコードと S3 を元に戻す。`GetMatchId` はレコードを保存せずにマッチ ID を返し、`BatchDeleteUniqueId` はレコードを削除して残りを再グループ化する。ID マッピング、ML・プロバイダーのワークフローは 501 または検証エラーで拒否する。[仕様と制限](../aws-entityresolution.md)
 
 AWS Data Exchange は、所有する S3_SNAPSHOT データセットのリビジョンにアセットを保持し、IMPORT_ASSETS_FROM_S3 と EXPORT_ASSETS_TO_S3 のジョブで同一チーム・同一リージョンのローカル S3 とバイトをコピーする。ジョブは StartJob で完了する。転送元・転送先の不備や S3 オブジェクトへの権限拒否ではアセットや S3 に書かず ERROR を記録する。Data Exchange 操作自体の権限拒否は HTTP 403 で、ジョブを変更しない。転送中、コミット前にサーバーが要求の中断を検知したときは書き込みをロールバックし、ジョブは WAITING のままになる。確定済みリビジョンは de-finalize（Finalized=false）するまで読み取り専用で、ジョブは公式どおり作成から 90 日で参照できなくなる。AWS の上限（1 ジョブ 100 アセット等）とは別に、1 ジョブ 1〜4 アセット、1 アセット 1 MiB、1 リビジョン 32 アセット・64 ジョブ、リージョンごとにアセットとジョブ記録の合計 32 MiB をシミュレーター固有の上限とする。署名 URL、暗号化指定、他のジョブ種別、商品・購読・データ付与は未対応で HTTP 501 または ValidationException を返す。署名のない要求は X-Simulator-Service がないとローカル S3 に振り分けられ、`v1` はバケット名として不正なため InvalidBucketName になる。そのため組込 API リファレンスは X-Simulator-Service を必須・既定値 dataexchange として送り、Scalar の Send で SDK と同じ状態を読み書きする。[仕様と上限](../aws-data-exchange.md)
 
@@ -401,6 +401,8 @@ CFNの[native IAM role/profile構成](../cloudformation-iam-profiles.md)はactiv
 
 [サービス別ルーティング](../aws-service-routing.md)は認証付きの単独起動で明示的に有効にする。AWS プロバイダーがローカルの SigV4 署名とプロトコルを検証し、署名対象サービスごとに起動時の設定を適用する。未指定時の動作は従来どおり。既定ではローカル運営者の要求だけを別プロセスの AWS Emulator に委譲できる。転送先は専用ディレクトリのポート番号から決まる `127.0.0.1` の HTTPS に固定し、そこで生成された CA とテスト用認証情報を使う。転送エラー時は処理を終了する。データの複製やフォールバック、別プロセス内部の呼び出しの転送は行わない。
 
+委譲先の CloudFormation が S3 のテンプレートから他サービスを直接呼ぶ場合、[専用ビルド手順](../../tools/aws-emulator-provider/)で同じ AWS Emulator プロセスに IAM の管理ポリシー、ソフトウェア MFA 設定、版とハッシュを固定した公開 Lambda レイヤーを追加できる。このビルドは任意で、通常の Go バイナリにビルドツールや追加プロセスへの依存を加えない。SDK 署名、スタック、作成したリソースの所有者は変更しない。
+
 S3 の委譲経路はバケットの暗号化設定の読み取りとオブジェクトの分割アップロードを扱う。HTTP メソッド、パス、クエリと省略可能な操作名を照合する。開始、各パートの転送、完了、中止には同じサービス設定とリクエスト単位の上限を適用する。アップロード ID、パート、完成したオブジェクトは委譲先が一貫して管理する。
 
 Application Auto Scaling と CodePipeline は署名のサービス名と AWS JSON 1.1 の操作名を照合して委譲する。CloudFormation と同じ委譲先を指定すると、スタックが作成した対象を同じ SDK 接続先から照会できる。
@@ -522,3 +524,9 @@ Amazon GuardDuty の検出結果とメンバーアカウントは、検出器の
 ### Optional console artifact
 
 The optional browser embedding build reuses the same console source but writes a separate ES module, stylesheet and legal inventory. It runs in a dedicated browsing context with an injected authenticated request function. It does not change standalone routing or authentication and does not register a cross-origin route or proxy in the Simulator binary. Capability projection is a host presentation concern, not authorization; the backend must check every operation independently.
+
+### 配布時の接続設定
+
+`entra-saml --wait-for-sp` はメタデータを先に発行する。専用の非公開ディレクトリで明示した SP の証明書と応答先を一度だけ受け付ける。登録が終わるまでサインインを拒否する。
+
+[ブラウザー用の接続先](../aws-service-routing.md#isolated-browser-endpoints) は使い捨てのローカル環境で明示的に有効にする。エミュレーターが管理するリソース名に限ってループバックに対応付ける。システムの DNS と信頼ストアを変更しない。

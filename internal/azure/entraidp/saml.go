@@ -60,7 +60,7 @@ func (s singleProvider) GetServiceProvider(_ *http.Request, entityID string) (*s
 	return s.metadata, nil
 }
 
-func (f *Fixture) configureSAML(provider ServiceProvider, now time.Time) error {
+func (f *Fixture) enrollSP(provider ServiceProvider, now time.Time) error {
 	der := provider.SigningCertificateDER
 	if len(der) == 0 || len(der) > 4096 {
 		return errors.New("one bounded SP signing certificate is required")
@@ -74,6 +74,28 @@ func (f *Fixture) configureSAML(provider ServiceProvider, now time.Time) error {
 	if !ok || key.N.BitLen() < 2048 || key.N.BitLen() > 4096 || key.E != 65537 {
 		return errors.New("the SP pin must be RSA 2048–4096 with exponent 65537")
 	}
+	flag := true
+	desc := &saml.EntityDescriptor{EntityID: provider.EntityID, SPSSODescriptors: []saml.SPSSODescriptor{{
+		SSODescriptor: saml.SSODescriptor{RoleDescriptor: saml.RoleDescriptor{
+			ProtocolSupportEnumeration: protocolNamespace,
+			KeyDescriptors:             []saml.KeyDescriptor{signingDescriptor(cert.Raw)},
+		}},
+		AuthnRequestsSigned:  &flag,
+		WantAssertionsSigned: &flag,
+		AssertionConsumerServices: []saml.IndexedEndpoint{{
+			Binding: saml.HTTPPostBinding, Location: provider.ACS, IsDefault: &flag,
+		}},
+	}}}
+	if provider.LogoutACS != "" {
+		f.logoutPinFrom, f.logoutPinUntil = cert.NotBefore, cert.NotAfter
+		desc.SPSSODescriptors[0].SingleLogoutServices = []saml.Endpoint{{Binding: saml.HTTPPostBinding, Location: provider.LogoutACS}}
+	}
+
+	f.idp.ServiceProviderProvider = singleProvider{desc}
+	return nil
+}
+
+func (f *Fixture) issueMetadata(now time.Time) error {
 	signingKey, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
 		return err
@@ -97,29 +119,15 @@ func (f *Fixture) configureSAML(provider ServiceProvider, now time.Time) error {
 	f.public.SigningCertificateDER = signed
 	meta, _ := url.Parse(f.public.MetadataURL)
 	sso, _ := url.Parse(f.public.SSOURL)
-	flag := true
-	desc := &saml.EntityDescriptor{EntityID: provider.EntityID, SPSSODescriptors: []saml.SPSSODescriptor{{
-		SSODescriptor: saml.SSODescriptor{RoleDescriptor: saml.RoleDescriptor{
-			ProtocolSupportEnumeration: protocolNamespace,
-			KeyDescriptors:             []saml.KeyDescriptor{signingDescriptor(cert.Raw)},
-		}},
-		AuthnRequestsSigned:  &flag,
-		WantAssertionsSigned: &flag,
-		AssertionConsumerServices: []saml.IndexedEndpoint{{
-			Binding: saml.HTTPPostBinding, Location: provider.ACS, IsDefault: &flag,
-		}},
-	}}}
 	f.idp = &saml.IdentityProvider{
 		MetadataURL: *meta, SSOURL: *sso, Signer: signingKey, Certificate: signingCert,
 		SignatureMethod: dsig.RSASHA256SignatureMethod, RejectSHA1Signatures: true,
-		WantAuthnRequestsSigned: true, StrictACSBinding: true, ServiceProviderProvider: singleProvider{desc},
+		WantAuthnRequestsSigned: true, StrictACSBinding: true,
 		NameIDFormats: []saml.NameIDFormat{saml.PersistentNameIDFormat},
 	}
-	if f.logoutACS != "" {
+	if f.public.LogoutURL != "" {
 		logout, _ := url.Parse(f.public.LogoutURL)
 		f.idp.LogoutURL = *logout
-		f.logoutPinFrom, f.logoutPinUntil = cert.NotBefore, cert.NotAfter
-		desc.SPSSODescriptors[0].SingleLogoutServices = []saml.Endpoint{{Binding: saml.HTTPPostBinding, Location: f.logoutACS}}
 	}
 	// Publish only the implemented binding and the public signing pin, not the
 	// library's other useful defaults such as encryption or POST initiation.
@@ -130,7 +138,7 @@ func (f *Fixture) configureSAML(provider ServiceProvider, now time.Time) error {
 	role.KeyDescriptors = []saml.KeyDescriptor{signingDescriptor(signed)}
 	role.SingleSignOnServices = []saml.Endpoint{{Binding: saml.HTTPRedirectBinding, Location: f.public.SSOURL}}
 	role.SingleLogoutServices = nil
-	if f.logoutACS != "" {
+	if f.public.LogoutURL != "" {
 		role.SingleLogoutServices = []saml.Endpoint{{Binding: saml.HTTPRedirectBinding, Location: f.public.LogoutURL}}
 	}
 	f.metadata, err = xml.Marshal(published)

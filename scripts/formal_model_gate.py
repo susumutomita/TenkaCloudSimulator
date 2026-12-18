@@ -9475,27 +9475,32 @@ REQUIRED_SOURCE_SCOPES['CloudSearchIndex'] = {
 BASE_MODELS.add('EntityResolutionMatching')
 BASE_INVARIANTS['EntityResolutionMatching'] = {
     'TypeOK',
+    'RefusalFrame',
+    'ResubmitFrame',
     'SameKeySameGroup',
     'IsolatedStaysAlone',
     'GroupIsEarliest',
-    'RefusalFrame',
-    'ResubmitFrame',
     'RecordCap',
     'NoDanglingSchema',
     'DeleteClears',
     'PeerFrame',
 }
 REQUIRED_MUTANTS['EntityResolutionMatching'] = {
-    'EarliestMatchedWins',
-    'IgnoreSharedPhone',
-    'LeaveGroupsUnmerged',
-    'JoinWithoutSharedKey',
-    'LatestFounderWins',
-    'StoreRefusedRecord',
-    'ResubmitOverwritesAttributes',
-    'IgnoreRecordCap',
     'DeleteSchemaInUse',
+    'DeleteSkipsRegroup',
+    'FailedJobKeepsAttributes',
+    'IgnoreRecordCap',
+    'IgnoreSharedPhone',
+    'JobIgnoresRecordCap',
+    'JobSkipsRegroup',
+    'JoinWithoutSharedKey',
     'KeepRecordsAfterWorkflowDelete',
+    'LatestFounderWins',
+    'LeaveGroupsUnmerged',
+    'RefusedDeleteRemovesRecord',
+    'ResubmitOverwritesAttributes',
+    'SplitReusesTakenID',
+    'StoreRefusedRecord',
     'WriteToPeerRegion',
 }
 REQUIRED_SOURCE_SCOPES['EntityResolutionMatching'] = {
@@ -9514,6 +9519,13 @@ REQUIRED_SOURCE_SCOPES['EntityResolutionMatching'] = {
     'tools/console/bundle-digests.json',
     'tools/console/bundle-inputs.json',
     'test/e2e/catalog_fixtures/entityresolution.json',
+    'internal/aws/catalog/entityresolution_jobs.go',
+    'internal/aws/catalog/entityresolution_jobs_test.go',
+    'internal/aws/entityresolution_s3.go',
+    'internal/aws/entityresolution_s3_test.go',
+    'internal/server/server.go',
+    'test/e2e/entityresolution_match.py',
+    'tools/console/test/entity-resolution.test.mjs',
 }
 BASE_MODELS.add('AppFabricResources')
 BASE_INVARIANTS['AppFabricResources'] = {
@@ -11365,6 +11377,75 @@ REQUIRED_SOURCE_SCOPES['RoutedPoolMFA'] = {
     'internal/aws/routed_stacks.go',
     'internal/aws/routed_stack_resources.go',
     'internal/aws/service_routes.go',
+}
+
+BASE_MODELS.add('LocalBrowserAdmission')
+BASE_INVARIANTS['LocalBrowserAdmission'] = {
+    'TypeOK',
+    'OneBinding',
+    'ScopedNavigation',
+    'EnrolledSigner',
+}
+REQUIRED_MUTANTS['LocalBrowserAdmission'] = {
+    'ReplaceBinding',
+    'IgnoreOptIn',
+    'AcceptOffsiteReturn',
+    'AllowUnbound',
+    'IgnoreSigner',
+}
+REQUIRED_SOURCE_SCOPES['LocalBrowserAdmission'] = {
+    'cmd/simulator/entra_saml.go',
+    'cmd/simulator/entra_saml_test.go',
+    'cmd/simulator/local_browser.go',
+    'cmd/simulator/local_browser_test.go',
+    'cmd/simulator/local_sdk.go',
+    'internal/aws/browser_endpoints.go',
+    'internal/aws/browser_endpoints_test.go',
+    'internal/aws/service_routes.go',
+    'internal/azure/entraidp/fixture.go',
+    'internal/azure/entraidp/interactive.go',
+    'internal/azure/entraidp/interactive_test.go',
+    'internal/azure/entraidp/saml.go',
+}
+
+BASE_MODELS.add('DelegatedProviderLifecycle')
+BASE_INVARIANTS['DelegatedProviderLifecycle'] = {
+    'TypeOK',
+    'ExactLayer',
+    'VerifiedReply',
+    'SingleDelivery',
+    'FunctionDeadline',
+}
+REQUIRED_MUTANTS['DelegatedProviderLifecycle'] = {
+    'SubstituteLayer',
+    'AcceptUnverified',
+    'SkipBarrier',
+    'Redeliver',
+    'IgnoreTimeout',
+}
+REQUIRED_SOURCE_SCOPES['DelegatedProviderLifecycle'] = {
+    'tools/aws-emulator-provider/Cargo.toml',
+    'tools/aws-emulator-provider/Dockerfile',
+    'tools/aws-emulator-provider/README.md',
+    'tools/aws-emulator-provider/check-stack.sh',
+    'tools/aws-emulator-provider/dependencies.txt',
+    'tools/aws-emulator-provider/guest/compiler.patch',
+    'tools/aws-emulator-provider/guest/guest-waiters.patch',
+    'tools/aws-emulator-provider/guest/host-budget.patch',
+    'tools/aws-emulator-provider/guest/origin-transport.patch',
+    'tools/aws-emulator-provider/guest/python-guest.patch',
+    'tools/aws-emulator-provider/guest/worker-limits.patch',
+    'tools/aws-emulator-provider/insights-policy.patch',
+    'tools/aws-emulator-provider/layers.patch',
+    'tools/aws-emulator-provider/node-invocation.patch',
+    'tools/aws-emulator-provider/prepare.py',
+    'tools/aws-emulator-provider/provider-details.patch',
+    'tools/aws-emulator-provider/provider-responses.patch',
+    'tools/aws-emulator-provider/python-timers.patch',
+    'tools/aws-emulator-provider/scalable-target-tags.patch',
+    'tools/aws-emulator-provider/software-mfa.patch',
+    'tools/aws-emulator-provider/test_prepare.py',
+    'tools/aws-emulator-provider/verify-lock.py',
 }
 BASE_MODELS.add('FleetWiseVehicles')
 BASE_INVARIANTS['FleetWiseVehicles'] = {
