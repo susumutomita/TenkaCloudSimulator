@@ -1,17 +1,17 @@
 {
   "version": 1,
-  "base_sha": "c16c843ad83b1c602150ad72c9c359a99f7de385",
+  "base_sha": "c6d4ca09cb73c20542c9eaf4a40b41b7926a084f",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "389b87f89781303c40104bb0ab8bcd0c72f80ac763582a44ff725dc043c17be9",
+      "sha256": "2779a0eb802e60733e5d5c70e0089c213803b1621ecd3f5fa85e8e9da2b50854",
       "disposition": "formal-infrastructure",
       "reason": "Appends the Athena query panel unit test to the existing step \"Check native catalog service panels\"; nothing else changes.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "2644f829f0abb3bb44278c38de9ed3cb688adb64411a20e33fa68e87cb0e6669",
+      "sha256": "e000bd707491b65bf193b77d0fc98b6180c65b664bd1ed0395383b43fd6b4177",
       "disposition": "documentation",
       "reason": "Adds one bullet for Amazon Athena query executions linking docs/aws-athena.md.",
       "models": []
@@ -25,7 +25,7 @@
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "0e76cf6a39085464bbc632fded7270464b660b58fafffd2ffb5525f0ac3100d0",
+      "sha256": "4b1220cf3e100461254e9b20c3945fd7832daa8b026839dbc42a46f5fc4e996a",
       "disposition": "documentation",
       "reason": "Generated service table: the Athena row lists the five query operations and the rewritten Bounds.",
       "models": []
@@ -39,7 +39,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "8e38561d20b215ba729ab1946358a1f87e037a52985fbd8c366f29935bf876b3",
+      "sha256": "537433902d684c224fca404f0b052f5759193b553cab104729ff69d671254f84",
       "disposition": "documentation",
       "reason": "Adds one paragraph on Athena query executions against the built-in table.",
       "models": []
@@ -94,7 +94,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "e6b5382df8472269e9529ada61e2b2ed27da1f43a919ca6cf04b143c487af700",
+      "sha256": "635829aec82d8d5247e5f8341a78aa308ce03fd2b77628fe61970a50fa3240e5",
       "disposition": "formal-infrastructure",
       "reason": "Registers AthenaQueryExecutions with its properties, limits, source scope and thirteen mutants; no other entry changes.",
       "models": []
@@ -221,7 +221,7 @@
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "840a1f365994938345b311fe4cb5918bf177cf58c43188069edb8325d1e71078",
+      "sha256": "4646577af5a59be17f3b758783be07865edc01d83af9f6c9420ea2215c528e91",
       "disposition": "modeled",
       "reason": "#61: Implements, tests, generates or registers the Amazon Athena query execution workflow checked by AthenaQueryExecutions (admission of a start, the active-query quota, result visibility, terminal states and workgroup deletion). SQL evaluation, authorization of reads, idempotency, pagination, lifetimes, the wire, SQLite and the console are covered by native tests and boto3 flows, not by the model. For a shared file the change only adds the Athena lines.",
       "models": [
@@ -815,6 +815,23 @@
             "ComplianceOnRead"
           ],
           "limits": "The finite model checks that refused administrator and policy writes change nothing, that an association does not carry policies into a later organization, that disassociation removes the policy and keeps protections, that only an in-scope remediation policy creates protections and then covers every local resource, and that a compliance read reports every resource while the subscription is not in force. It abstracts the HTTP wire, SQLite, Regions, tags, pagination, the Shield Advanced protection quota and the console, which are exercised by native tests and SDK clients. It is not a proof of the Go code."
+        },
+        {
+          "id": "FleetWiseVehicles",
+          "properties": [
+            "TypeOK",
+            "RefusedFrame",
+            "AuthorizedOnly",
+            "ModelInCatalog",
+            "DecoderInModel",
+            "VehicleNeedsActive",
+            "VehicleDecoded",
+            "FleetMembersLive",
+            "CampaignMovesOnly",
+            "CampaignSignalsKnown",
+            "CampaignTargetLive"
+          ],
+          "limits": "The finite model checks that a refused or denied request changes nothing, that a vehicle model's nodes stay in its signal catalog, that a decoder manifest decodes only nodes of its live vehicle model, that a vehicle has an ACTIVE model and an ACTIVE decoder manifest that decodes every node of the model, that a fleet holds only a live vehicle and a deleted fleet held none, that a campaign moves only along APPROVE, SUSPEND and RESUME as documented, and that a live campaign collects only signals of the catalog and its target vehicle stays live (catalog removals and vehicle deletion are refused while the campaign uses them). It abstracts node kinds (sensors and actuators versus attributes), network interfaces and decoder types, campaign destinations and iam:PassRole, the AWS IoT thing of a vehicle, Regions, quotas, pagination, timestamps, the HTTP wire, SQLite and the console; the Go tests, the SDK fixture, the boto3 script and the console unit tests exercise those."
         },
         {
           "id": "GlacierArchiveJobs",
@@ -1517,7 +1534,7 @@
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "de75b5f45b5e1de5d1129fe7bbae0746f2815ebb6226a253032830636a124be2",
+      "sha256": "3a4e2266a83f0218b96f5f2f781dd95ec7f00491fdd30c137be8884e11c15871",
       "disposition": "modeled",
       "reason": "#61: Implements, tests, generates or registers the Amazon Athena query execution workflow checked by AthenaQueryExecutions (admission of a start, the active-query quota, result visibility, terminal states and workgroup deletion). SQL evaluation, authorization of reads, idempotency, pagination, lifetimes, the wire, SQLite and the console are covered by native tests and boto3 flows, not by the model. For a shared file the change only adds the Athena lines.",
       "models": [
@@ -2024,6 +2041,23 @@
             "ComplianceOnRead"
           ],
           "limits": "The finite model checks that refused administrator and policy writes change nothing, that an association does not carry policies into a later organization, that disassociation removes the policy and keeps protections, that only an in-scope remediation policy creates protections and then covers every local resource, and that a compliance read reports every resource while the subscription is not in force. It abstracts the HTTP wire, SQLite, Regions, tags, pagination, the Shield Advanced protection quota and the console, which are exercised by native tests and SDK clients. It is not a proof of the Go code."
+        },
+        {
+          "id": "FleetWiseVehicles",
+          "properties": [
+            "TypeOK",
+            "RefusedFrame",
+            "AuthorizedOnly",
+            "ModelInCatalog",
+            "DecoderInModel",
+            "VehicleNeedsActive",
+            "VehicleDecoded",
+            "FleetMembersLive",
+            "CampaignMovesOnly",
+            "CampaignSignalsKnown",
+            "CampaignTargetLive"
+          ],
+          "limits": "The finite model checks that a refused or denied request changes nothing, that a vehicle model's nodes stay in its signal catalog, that a decoder manifest decodes only nodes of its live vehicle model, that a vehicle has an ACTIVE model and an ACTIVE decoder manifest that decodes every node of the model, that a fleet holds only a live vehicle and a deleted fleet held none, that a campaign moves only along APPROVE, SUSPEND and RESUME as documented, and that a live campaign collects only signals of the catalog and its target vehicle stays live (catalog removals and vehicle deletion are refused while the campaign uses them). It abstracts node kinds (sensors and actuators versus attributes), network interfaces and decoder types, campaign destinations and iam:PassRole, the AWS IoT thing of a vehicle, Regions, quotas, pagination, timestamps, the HTTP wire, SQLite and the console; the Go tests, the SDK fixture, the boto3 script and the console unit tests exercise those."
         },
         {
           "id": "GlacierArchiveJobs",
@@ -2675,7 +2709,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "b15d1e1a4faaca8595aa2a364eca5f6b6d4e2996d2e7f0dab8b3c952d124a439",
+      "sha256": "fce3c5bb4dcabdc04bb7204642d5d34791e51c0f35baddd82e6f76c65279804d",
       "disposition": "modeled",
       "reason": "#61: Generated or shared file in the scope of other models; the change adds the Athena query panel, its registration or the Athena entry and alters no behaviour those models describe.",
       "models": [
@@ -2951,7 +2985,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "b5392950c9b2fa06c65250ebd2266c72991a7396d64767d2541b32fe3b813e21",
+      "sha256": "d57bf515f5279a13b8b16e1ae9df43756b7c16333b16ac2df8c9d8eedd60f6aa",
       "disposition": "modeled",
       "reason": "#61: Generated or shared file in the scope of other models; the change adds the Athena query panel, its registration or the Athena entry and alters no behaviour those models describe.",
       "models": [
@@ -3824,6 +3858,23 @@
           "limits": "The finite model checks that a rule with targets cannot be deleted, the per-rule target limit, that only enabled rules whose pattern matches route an event, that every message in a queue has exactly one DELIVERED record, and that every attempt is recorded exactly once as delivered or failed, and that a target whose queue is missing is recorded as failed and never as delivered. It abstracts the event-pattern matcher itself (covered by native tests of each operator), input transformation, event bus targets, authorization, the transaction, the history bound, SQLite and the console, which are exercised by native tests and SDK clients. It is bounded model checking, not a proof of the Go implementation."
         },
         {
+          "id": "FleetWiseVehicles",
+          "properties": [
+            "TypeOK",
+            "RefusedFrame",
+            "AuthorizedOnly",
+            "ModelInCatalog",
+            "DecoderInModel",
+            "VehicleNeedsActive",
+            "VehicleDecoded",
+            "FleetMembersLive",
+            "CampaignMovesOnly",
+            "CampaignSignalsKnown",
+            "CampaignTargetLive"
+          ],
+          "limits": "The finite model checks that a refused or denied request changes nothing, that a vehicle model's nodes stay in its signal catalog, that a decoder manifest decodes only nodes of its live vehicle model, that a vehicle has an ACTIVE model and an ACTIVE decoder manifest that decodes every node of the model, that a fleet holds only a live vehicle and a deleted fleet held none, that a campaign moves only along APPROVE, SUSPEND and RESUME as documented, and that a live campaign collects only signals of the catalog and its target vehicle stays live (catalog removals and vehicle deletion are refused while the campaign uses them). It abstracts node kinds (sensors and actuators versus attributes), network interfaces and decoder types, campaign destinations and iam:PassRole, the AWS IoT thing of a vehicle, Regions, quotas, pagination, timestamps, the HTTP wire, SQLite and the console; the Go tests, the SDK fixture, the boto3 script and the console unit tests exercise those."
+        },
+        {
           "id": "GCPErrorReportingView",
           "properties": [
             "TypeOK",
@@ -4526,14 +4577,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "3e574b164cf23b7bc0bd8cc4470d19ef1d912a300c616a5638243c6dfd6470e0",
+      "sha256": "b3c99fcc2b710f8aca12e2cc0cfab7bb552616b2215655b3692021fbf451b253",
       "disposition": "formal-infrastructure",
       "reason": "Inventories the AthenaQueryExecutions invariants, mutants and source scope; no existing model changes.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "7725532ff3773e018bebc22dbbb0c214e3890227212cb174387d0927e79bee8d",
+      "sha256": "17b6e4b5b677757dbf1f79d1638bc4c3bed915b7a9f407be429e4bd247a433ea",
       "disposition": "formal-infrastructure",
       "reason": "Adds AthenaQueryExecutions to the expected set of registry ids.",
       "models": []
@@ -4588,7 +4639,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "29987c72b505be4ba4234606b0bc2b7eaca2b3750583ec0c80ec7c5b6a112f4b",
+      "sha256": "e6ea28e9eb59b5fa4664169f72a5d64e8a1c638d4af2d5897bba3e1c668e97ba",
       "disposition": "modeled",
       "reason": "#61: Generated or shared file in the scope of other models; the change adds the Athena query panel, its registration or the Athena entry and alters no behaviour those models describe.",
       "models": [
@@ -4945,6 +4996,23 @@
             "OnlyMatchingRoutes"
           ],
           "limits": "The finite model checks that a rule with targets cannot be deleted, the per-rule target limit, that only enabled rules whose pattern matches route an event, that every message in a queue has exactly one DELIVERED record, and that every attempt is recorded exactly once as delivered or failed, and that a target whose queue is missing is recorded as failed and never as delivered. It abstracts the event-pattern matcher itself (covered by native tests of each operator), input transformation, event bus targets, authorization, the transaction, the history bound, SQLite and the console, which are exercised by native tests and SDK clients. It is bounded model checking, not a proof of the Go implementation."
+        },
+        {
+          "id": "FleetWiseVehicles",
+          "properties": [
+            "TypeOK",
+            "RefusedFrame",
+            "AuthorizedOnly",
+            "ModelInCatalog",
+            "DecoderInModel",
+            "VehicleNeedsActive",
+            "VehicleDecoded",
+            "FleetMembersLive",
+            "CampaignMovesOnly",
+            "CampaignSignalsKnown",
+            "CampaignTargetLive"
+          ],
+          "limits": "The finite model checks that a refused or denied request changes nothing, that a vehicle model's nodes stay in its signal catalog, that a decoder manifest decodes only nodes of its live vehicle model, that a vehicle has an ACTIVE model and an ACTIVE decoder manifest that decodes every node of the model, that a fleet holds only a live vehicle and a deleted fleet held none, that a campaign moves only along APPROVE, SUSPEND and RESUME as documented, and that a live campaign collects only signals of the catalog and its target vehicle stays live (catalog removals and vehicle deletion are refused while the campaign uses them). It abstracts node kinds (sensors and actuators versus attributes), network interfaces and decoder types, campaign destinations and iam:PassRole, the AWS IoT thing of a vehicle, Regions, quotas, pagination, timestamps, the HTTP wire, SQLite and the console; the Go tests, the SDK fixture, the boto3 script and the console unit tests exercise those."
         },
         {
           "id": "GCPErrorReportingView",
@@ -5420,7 +5488,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "5588878815cc943ce453b9011906b88754b48a8895519ffe45008a475bf95efe",
+      "sha256": "41210ef9cf440b18c9904a5688c0927060aaf4d8143cc050e534c076ec759921",
       "disposition": "modeled",
       "reason": "#61: Generated or shared file in the scope of other models; the change adds the Athena query panel, its registration or the Athena entry and alters no behaviour those models describe.",
       "models": [
@@ -5777,6 +5845,23 @@
             "OnlyMatchingRoutes"
           ],
           "limits": "The finite model checks that a rule with targets cannot be deleted, the per-rule target limit, that only enabled rules whose pattern matches route an event, that every message in a queue has exactly one DELIVERED record, and that every attempt is recorded exactly once as delivered or failed, and that a target whose queue is missing is recorded as failed and never as delivered. It abstracts the event-pattern matcher itself (covered by native tests of each operator), input transformation, event bus targets, authorization, the transaction, the history bound, SQLite and the console, which are exercised by native tests and SDK clients. It is bounded model checking, not a proof of the Go implementation."
+        },
+        {
+          "id": "FleetWiseVehicles",
+          "properties": [
+            "TypeOK",
+            "RefusedFrame",
+            "AuthorizedOnly",
+            "ModelInCatalog",
+            "DecoderInModel",
+            "VehicleNeedsActive",
+            "VehicleDecoded",
+            "FleetMembersLive",
+            "CampaignMovesOnly",
+            "CampaignSignalsKnown",
+            "CampaignTargetLive"
+          ],
+          "limits": "The finite model checks that a refused or denied request changes nothing, that a vehicle model's nodes stay in its signal catalog, that a decoder manifest decodes only nodes of its live vehicle model, that a vehicle has an ACTIVE model and an ACTIVE decoder manifest that decodes every node of the model, that a fleet holds only a live vehicle and a deleted fleet held none, that a campaign moves only along APPROVE, SUSPEND and RESUME as documented, and that a live campaign collects only signals of the catalog and its target vehicle stays live (catalog removals and vehicle deletion are refused while the campaign uses them). It abstracts node kinds (sensors and actuators versus attributes), network interfaces and decoder types, campaign destinations and iam:PassRole, the AWS IoT thing of a vehicle, Regions, quotas, pagination, timestamps, the HTTP wire, SQLite and the console; the Go tests, the SDK fixture, the boto3 script and the console unit tests exercise those."
         },
         {
           "id": "GCPErrorReportingView",
@@ -6342,7 +6427,7 @@
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "2b10390df4c30136898f5ddef6b306ca5c8f70c943a7a4f08063d47dd70eab9d",
+      "sha256": "7a6baaa6cce30863c8bbc4f4290355646e01d314a63a008e1051fe5aa74560f4",
       "disposition": "modeled",
       "reason": "#61: Generated or shared file in the scope of other models; the change adds the Athena query panel, its registration or the Athena entry and alters no behaviour those models describe.",
       "models": [
@@ -6780,6 +6865,23 @@
             "OnlyMatchingRoutes"
           ],
           "limits": "The finite model checks that a rule with targets cannot be deleted, the per-rule target limit, that only enabled rules whose pattern matches route an event, that every message in a queue has exactly one DELIVERED record, and that every attempt is recorded exactly once as delivered or failed, and that a target whose queue is missing is recorded as failed and never as delivered. It abstracts the event-pattern matcher itself (covered by native tests of each operator), input transformation, event bus targets, authorization, the transaction, the history bound, SQLite and the console, which are exercised by native tests and SDK clients. It is bounded model checking, not a proof of the Go implementation."
+        },
+        {
+          "id": "FleetWiseVehicles",
+          "properties": [
+            "TypeOK",
+            "RefusedFrame",
+            "AuthorizedOnly",
+            "ModelInCatalog",
+            "DecoderInModel",
+            "VehicleNeedsActive",
+            "VehicleDecoded",
+            "FleetMembersLive",
+            "CampaignMovesOnly",
+            "CampaignSignalsKnown",
+            "CampaignTargetLive"
+          ],
+          "limits": "The finite model checks that a refused or denied request changes nothing, that a vehicle model's nodes stay in its signal catalog, that a decoder manifest decodes only nodes of its live vehicle model, that a vehicle has an ACTIVE model and an ACTIVE decoder manifest that decodes every node of the model, that a fleet holds only a live vehicle and a deleted fleet held none, that a campaign moves only along APPROVE, SUSPEND and RESUME as documented, and that a live campaign collects only signals of the catalog and its target vehicle stays live (catalog removals and vehicle deletion are refused while the campaign uses them). It abstracts node kinds (sensors and actuators versus attributes), network interfaces and decoder types, campaign destinations and iam:PassRole, the AWS IoT thing of a vehicle, Regions, quotas, pagination, timestamps, the HTTP wire, SQLite and the console; the Go tests, the SDK fixture, the boto3 script and the console unit tests exercise those."
         },
         {
           "id": "GlacierArchiveJobs",
