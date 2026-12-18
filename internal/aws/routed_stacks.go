@@ -300,6 +300,8 @@ func (rs *routedStacks) describeAll(ctx context.Context, w http.ResponseWriter, 
 	data, status, err := e.stackQuery(ctx, region, fields)
 	if err == nil && status == http.StatusOK {
 		data, err = includeStackSnapshot(data, pending)
+	} else if err == nil && status < http.StatusBadRequest {
+		err = errors.New("unexpected delegated stack inventory status")
 	}
 	if err != nil {
 		cfnError(w, err)

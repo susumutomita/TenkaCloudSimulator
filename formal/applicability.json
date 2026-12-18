@@ -1,191 +1,19 @@
 {
   "version": 1,
-  "base_sha": "c6d4ca09cb73c20542c9eaf4a40b41b7926a084f",
+  "base_sha": "47aac7fea2d97dd28b93e8970f1c032fbe5ffcbc",
   "changes": [
     {
-      "path": "README.md",
-      "sha256": "e05e0c8b4a6e1e1f77929ebd4ef20aabaf8ebdf636b57708598ac15a63a1776e",
-      "disposition": "documentation",
-      "reason": "Summarize the limits on unfiltered aggregate reads for optional composite stack routes. Include bounded REST and HTTP API inventory admission.",
-      "models": []
-    },
-    {
-      "path": "docs/aws-service-routing.md",
-      "sha256": "fe455109b33379a53ab74ce567714fc75c29d7d58e7d53fd73c044fa238a6672",
-      "disposition": "documentation",
-      "reason": "Document aggregate read scope, complete ownership checks and unsupported pagination. Include bounded REST and HTTP API inventory admission.",
-      "models": []
-    },
-    {
-      "path": "docs/design/0001-go-standalone.md",
-      "sha256": "86b2c776f52571fd472c49ce74c58fab18106f3cddf46c110e41de6668297c71",
-      "disposition": "documentation",
-      "reason": "Explain owner-bound output visibility in a complete regional snapshot. Include bounded REST and HTTP API inventory admission.",
-      "models": []
-    },
-    {
-      "path": "formal/DelegatedProviderLifecycle.cfg",
-      "sha256": "4b1ef7095f532427bb495e0314af7b3f446b3a07edcaf12b487e2d1c95b8f442",
-      "disposition": "modeled",
-      "reason": "Run the callback and deferred deadline invariants with the existing guest deadline and single delivery checks.",
-      "models": [
-        {
-          "id": "DelegatedProviderLifecycle",
-          "properties": [
-            "CallbackDeadline",
-            "DeferredDeadline"
-          ],
-          "limits": "Finite timeout policy samples assume parsed seconds. Excludes clocks, concurrent scheduling, network behavior, actual guest execution and implementation refinement."
-        }
-      ]
-    },
-    {
-      "path": "formal/DelegatedProviderLifecycle.tla",
-      "sha256": "7e24ff41f673ee5a12a0d1121ae45780d8f165c5b5f982950103034ac97b87b2",
-      "disposition": "modeled",
-      "reason": "Check omitted and explicit callback deadlines as well as deferred creation before a claim and at its deadline.",
-      "models": [
-        {
-          "id": "DelegatedProviderLifecycle",
-          "properties": [
-            "CallbackDeadline",
-            "DeferredDeadline"
-          ],
-          "limits": "Finite timeout policy samples assume parsed seconds. Excludes clocks, concurrent scheduling, network behavior, actual guest execution and implementation refinement."
-        }
-      ]
-    },
-    {
-      "path": "formal/LocalBrowserAdmission.cfg",
-      "sha256": "a46daef2e7c3d701616bf8a194badfb491c5c357f77ae851819592238d29ac7a",
-      "disposition": "modeled",
-      "reason": "Check the gateway inventory predicate alongside existing admission properties.",
-      "models": [
-        {
-          "id": "LocalBrowserAdmission",
-          "properties": [
-            "GatewayInventory",
-            "ScopedNavigation"
-          ],
-          "limits": "A single classified hostname and read scope. Assumes correctly decoded inventory and excludes DNS, TLS, SDK wire behavior and browser execution."
-        }
-      ]
-    },
-    {
-      "path": "formal/LocalBrowserAdmission.tla",
-      "sha256": "62e907f082b8c8619a671861f6b9f5545d400cfb0d357a373a2f3d060313a957",
-      "disposition": "modeled",
-      "reason": "Model opt-in, protocol class, uniqueness and active endpoint conditions for a single name.",
-      "models": [
-        {
-          "id": "LocalBrowserAdmission",
-          "properties": [
-            "GatewayInventory",
-            "ScopedNavigation"
-          ],
-          "limits": "A single classified hostname and read scope. Assumes correctly decoded inventory and excludes DNS, TLS, SDK wire behavior and browser execution."
-        }
-      ]
-    },
-    {
-      "path": "formal/RoutedStackOwnership.cfg",
-      "sha256": "9388f3750f5a69495b9a810b793ba9efe2ee7285ce1488d0560ee663f3134a7f",
-      "disposition": "modeled",
-      "reason": "Check stack member ownership along with the existing publication barrier.",
-      "models": [
-        {
-          "id": "RoutedStackOwnership",
-          "properties": [
-            "SnapshotOwnership",
-            "AtomicPublication"
-          ],
-          "limits": "Checks one member of a serialized snapshot with symbolic readiness and uniqueness. Excludes XML parsing, transport, multiple plans and Go refinement."
-        }
-      ]
-    },
-    {
-      "path": "formal/RoutedStackOwnership.tla",
-      "sha256": "af564d0ebf730c3007857699494c938715202544e49174e9893e25e92691bd56",
-      "disposition": "modeled",
-      "reason": "Bound output visibility by the committed stack identity and a unique ready member.",
-      "models": [
-        {
-          "id": "RoutedStackOwnership",
-          "properties": [
-            "SnapshotOwnership",
-            "AtomicPublication"
-          ],
-          "limits": "Checks one member of a serialized snapshot with symbolic readiness and uniqueness. Excludes XML parsing, transport, multiple plans and Go refinement."
-        }
-      ]
-    },
-    {
-      "path": "formal/models.json",
-      "sha256": "4d79aac67a5515d29a23e2e6d7e9298d72b40e196982c40536d94cc5f9bc6f2c",
-      "disposition": "formal-infrastructure",
-      "reason": "Pin callback, deferred deadline and stack snapshot ownership invariants and eight sensitivity controls alongside existing obligations. Include bounded REST and HTTP API inventory admission.",
-      "models": []
-    },
-    {
-      "path": "internal/aws/browser_endpoints.go",
-      "sha256": "8f41cbaec015c4c995247737bf69ab563f12002497e2d11548f7a8a887133af1",
-      "disposition": "modeled",
-      "reason": "Include HTTP APIs alongside REST APIs and reject ambiguous or incomplete hostname inventories.",
-      "models": [
-        {
-          "id": "LocalBrowserAdmission",
-          "properties": [
-            "GatewayInventory",
-            "ScopedNavigation"
-          ],
-          "limits": "A single classified hostname and read scope. Assumes correctly decoded inventory and excludes DNS, TLS, SDK wire behavior and browser execution."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/browser_endpoints_test.go",
-      "sha256": "870d1c92e16c2049836827c35d677200fcd979f06e8114cd7967a694eb43d3f1",
-      "disposition": "modeled",
-      "reason": "Exercise signed mixed gateway reads, collision, disabled hosts, WebSocket exclusion and delegated denial.",
-      "models": [
-        {
-          "id": "LocalBrowserAdmission",
-          "properties": [
-            "GatewayInventory",
-            "ScopedNavigation"
-          ],
-          "limits": "A single classified hostname and read scope. Assumes correctly decoded inventory and excludes DNS, TLS, SDK wire behavior and browser execution."
-        }
-      ]
-    },
-    {
       "path": "internal/aws/routed_edge_test.go",
-      "sha256": "e6243c099fad0af6c6d45d94b883cddf55ffdac93ed6a286139ca16086d9e713",
+      "sha256": "e0bfc429c04d4a7b90cdce414226f2767afcc3a522cdd2b54abb8b4be3ff64fe",
       "disposition": "test-support",
-      "reason": "Check signed aggregate queries, sibling preservation, missing or ambiguous records and failed or pending plans.",
+      "reason": "Regress partial HTTP 206 snapshots and refuse to return any members.",
       "models": []
-    },
-    {
-      "path": "internal/aws/routed_stack_resources.go",
-      "sha256": "cd6f5f5c1cd5293a8e8f051db622c98bd6c35103e392f93f77de3a1727dbdbb8",
-      "disposition": "modeled",
-      "reason": "Capture the exact XML member bounds for each stack so a merged output cannot land on a sibling.",
-      "models": [
-        {
-          "id": "RoutedStackOwnership",
-          "properties": [
-            "SnapshotOwnership",
-            "AtomicPublication"
-          ],
-          "limits": "Checks one member of a serialized snapshot with symbolic readiness and uniqueness. Excludes XML parsing, transport, multiple plans and Go refinement."
-        }
-      ]
     },
     {
       "path": "internal/aws/routed_stacks.go",
-      "sha256": "becdc76c8b911c652036e3094f005f4f86f44aa9e2e4778c18b5c8b9f3e9cbcc",
+      "sha256": "e24df3ea4552137bd7b678c235c07498a8ab5ea9b44c261bbddf3c4444bedc26",
       "disposition": "modeled",
-      "reason": "Return aggregate outputs only after binding each published stack by ID, name, uniqueness, ownership and readiness.",
+      "reason": "Publish a composite snapshot only for a complete HTTP 200 response. The status guard enforces completeness before ownership validation.",
       "models": [
         {
           "id": "RoutedStackOwnership",
@@ -194,69 +22,14 @@
             "AtomicPublication"
           ],
           "limits": "Checks one member of a serialized snapshot with symbolic readiness and uniqueness. Excludes XML parsing, transport, multiple plans and Go refinement."
-        }
-      ]
-    },
-    {
-      "path": "scripts/formal_model_gate.py",
-      "sha256": "43d53ec23c7cab77c6df130c636fbaad415b86fc414a51063f2548740c591acd",
-      "disposition": "formal-infrastructure",
-      "reason": "Pin callback, deferred deadline and stack snapshot ownership invariants and eight sensitivity controls alongside existing obligations. Include bounded REST and HTTP API inventory admission.",
-      "models": []
-    },
-    {
-      "path": "tools/aws-emulator-provider/README.md",
-      "sha256": "af40fae5753f5813d1bc42ad914ea9e35963d55be75f16a20694570239589fe9",
-      "disposition": "modeled",
-      "reason": "Document callback deadlines, deferred creation and the separate host memory limit for concurrent deployments.",
-      "models": [
-        {
-          "id": "DelegatedProviderLifecycle",
-          "properties": [
-            "CallbackDeadline",
-            "DeferredDeadline"
-          ],
-          "limits": "Finite timeout policy samples assume parsed seconds. Excludes clocks, concurrent scheduling, network behavior, actual guest execution and implementation refinement."
         }
       ]
     },
     {
       "path": "tools/aws-emulator-provider/check-stack.sh",
-      "sha256": "f15d0e07403a6644f164922e2f5f34c1d9f706c528df18ae25297e0aa33487aa",
+      "sha256": "534a2f1a0a0e42bdeeff3fc30963f02118d7d608de180282ef193e55cc63dc28",
       "disposition": "modeled",
-      "reason": "Tests the default wait past 90 seconds, an explicit two-second failure and an invalid 3601-second declaration in a disposable provider.",
-      "models": [
-        {
-          "id": "DelegatedProviderLifecycle",
-          "properties": [
-            "CallbackDeadline",
-            "DeferredDeadline"
-          ],
-          "limits": "Finite timeout policy samples assume parsed seconds. Excludes clocks, concurrent scheduling, network behavior, actual guest execution and implementation refinement."
-        }
-      ]
-    },
-    {
-      "path": "tools/aws-emulator-provider/prepare.py",
-      "sha256": "bad475e2e8d079ca68446710413041867a1a8260550cc59c2b7a6e7aaca3a77d",
-      "disposition": "modeled",
-      "reason": "Applies the hash-checked provider timeout patch to the pinned source export for both build profiles.",
-      "models": [
-        {
-          "id": "DelegatedProviderLifecycle",
-          "properties": [
-            "CallbackDeadline",
-            "DeferredDeadline"
-          ],
-          "limits": "Finite timeout policy samples assume parsed seconds. Excludes clocks, concurrent scheduling, network behavior, actual guest execution and implementation refinement."
-        }
-      ]
-    },
-    {
-      "path": "tools/aws-emulator-provider/provider-timeout.patch",
-      "sha256": "fec7c5e526f8125f7836f088cdd317331bb7a9882e1a40bd69bd7926995cfb50",
-      "disposition": "modeled",
-      "reason": "Use the CloudFormation provider wait when ServiceTimeout is omitted and preserve explicit in-range values. Deferred creates use a non-renewing window from the first claim.",
+      "reason": "Require a two-second callback declaration to fail well before the generic 90-second window, with allowance for CLI latency.",
       "models": [
         {
           "id": "DelegatedProviderLifecycle",
