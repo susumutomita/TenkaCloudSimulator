@@ -18,7 +18,7 @@
     },
     {
       "path": "docs/aws-athena.md",
-      "sha256": "9d76822df921cfa2f6e463e086a7d01e0a4d8ee9211eb40ef68b19cfa4849be3",
+      "sha256": "d4e52777f4d099e519720625d9bf5b8838e9f8fa14d64c4d7de52fdbc4c8590c",
       "disposition": "documentation",
       "reason": "New contract page for Amazon Athena: sources read, operations, the built-in table, the SQL subset, lifecycle, limits, errors and authorization.",
       "models": []
@@ -101,7 +101,7 @@
     },
     {
       "path": "internal/aws/catalog/athena_auth_test.go",
-      "sha256": "b4505f1667cf44bb669877dfa41fb25ae85a42ce8f561d761de1505eac88d234",
+      "sha256": "3b01f55c2b7f2db8f0cf023a71d8adf78d3bd4e5087aa02bee7887c4e3be3a6a",
       "disposition": "modeled",
       "reason": "#61: Implements, tests, generates or registers the Amazon Athena query execution workflow checked by AthenaQueryExecutions (admission of a start, the active-query quota, result visibility, terminal states and workgroup deletion). SQL evaluation, authorization of reads, idempotency, pagination, lifetimes, the wire, SQLite and the console are covered by native tests and boto3 flows, not by the model. For a shared file the change only adds the Athena lines.",
       "models": [
@@ -125,7 +125,7 @@
     },
     {
       "path": "internal/aws/catalog/athena_queries.go",
-      "sha256": "9078420e92a6639969d3f0d899bc0290d6d4eeb03bbe3028cf7f45e853e54065",
+      "sha256": "afea4555ab11fe9fceae3f938cf055e8deaedf6813e568e9f0ad3a2e0c5f16bf",
       "disposition": "modeled",
       "reason": "#61: Implements, tests, generates or registers the Amazon Athena query execution workflow checked by AthenaQueryExecutions (admission of a start, the active-query quota, result visibility, terminal states and workgroup deletion). SQL evaluation, authorization of reads, idempotency, pagination, lifetimes, the wire, SQLite and the console are covered by native tests and boto3 flows, not by the model. For a shared file the change only adds the Athena lines.",
       "models": [

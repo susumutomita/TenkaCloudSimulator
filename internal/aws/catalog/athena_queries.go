@@ -365,26 +365,31 @@ func athenaNotFound(id string) error {
 	return invalid("QueryExecution %s was not found", id)
 }
 
-// athenaAuthorized reads the execution an operation names and authorizes the
-// caller on its workgroup. A caller is told an execution is missing only when
-// allowed to act on every workgroup of the Region.
+// An unknown ID and an execution outside the caller's workgroup scope
+// must have the same response, including the IAM decision header.
 func (q *request) athenaAuthorized(nowMS int64) (athenaExecution, error) {
 	id := q.input["QueryExecutionId"].(string)
 	x, err := athenaLoad(q.ctx, q.e.store.db, q.region, "id=?", nowMS, id)
+	if err == nil {
+		err = q.authorize(x.WorkGroup)
+		if err == nil {
+			return x, nil
+		}
+		var refusal *fault
+		if !errors.As(err, &refusal) || refusal.kind != "denied" {
+			return athenaExecution{}, err
+		}
+		err = sql.ErrNoRows
+	}
+	// The wildcard decision only selects the error response. It cannot
+	// override a specific deny or grant access to the execution.
+	if denied := q.authorize(q.athenaWorkGroupARN("*")); denied != nil {
+		return athenaExecution{}, denied
+	}
 	if errors.Is(err, sql.ErrNoRows) {
-		if err := q.authorize(q.athenaWorkGroupARN("*")); err != nil {
-			return x, err
-		}
-		return x, athenaNotFound(id)
+		return athenaExecution{}, athenaNotFound(id)
 	}
-	if err != nil {
-		// Do not disclose a damaged row to a caller without access to any workgroup.
-		if denied := q.authorize(q.athenaWorkGroupARN("*")); denied != nil {
-			return x, denied
-		}
-		return x, err
-	}
-	return x, q.authorize(x.WorkGroup)
+	return athenaExecution{}, err
 }
 
 func (x athenaExecution) describe(nowMS int64) map[string]any {

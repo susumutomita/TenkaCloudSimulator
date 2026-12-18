@@ -34,9 +34,18 @@ func TestAthenaEveryQueryOperationIsAuthorizedOnItsWorkGroup(t *testing.T) {
 		before := athenaStored(t, h.db)
 		h.policy.deny["athena:"+op+" "+athenaTestWG+"wg"] = true
 		denied := h.athena(op, input)
-		expect(t, denied, 403, "AccessDeniedException")
-		if denied.header.Get("X-Simulator-IAM-Decision") != "explicit-deny" {
-			t.Fatalf("%s decision header %q", op, denied.header.Get("X-Simulator-IAM-Decision"))
+		if _, byGroup := input["WorkGroup"]; byGroup {
+			expect(t, denied, 403, "AccessDeniedException")
+			if denied.header.Get("X-Simulator-IAM-Decision") != "explicit-deny" {
+				t.Fatalf("%s decision header %q", op, denied.header.Get("X-Simulator-IAM-Decision"))
+			}
+		} else {
+			expect(t, denied, 400, "InvalidRequestException")
+			unknown := h.athena(op, map[string]any{"QueryExecutionId": missing})
+			expect(t, unknown, 400, "InvalidRequestException")
+			if denied.header.Get("X-Simulator-IAM-Decision") != unknown.header.Get("X-Simulator-IAM-Decision") {
+				t.Fatalf("%s exposed the denied execution through its decision header", op)
+			}
 		}
 		if after := athenaStored(t, h.db); after != before {
 			t.Fatalf("a denied %s changed the store", op)
