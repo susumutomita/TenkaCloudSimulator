@@ -75,11 +75,15 @@ func localSDKListener(l net.Listener, dir, token string, routes *aws.ServiceRout
 	if err = os.Mkdir(dir, 0700); err != nil {
 		return nil, nil, err
 	}
+	stopBrowser, err := startBrowserEndpoints(dir, routes, ca, leaves[1])
+	if err != nil {
+		return nil, nil, errors.Join(err, os.Remove(dir))
+	}
 	stopViewers := routes.StartCloudFrontViewers(leaves[1])
 	var files []string
 	cleanup := func() error {
 		stopViewers()
-		var failure error
+		failure := stopBrowser()
 		for i := len(files) - 1; i >= 0; i-- {
 			if e := os.Remove(files[i]); e != nil && !errors.Is(e, os.ErrNotExist) {
 				failure = errors.Join(failure, e)

@@ -239,3 +239,30 @@ func TestServiceRoutesS3TransferOperations(t *testing.T) {
 		}
 	}
 }
+
+func TestServiceRoutesLambdaSynchronousInvocation(t *testing.T) {
+	const path = "/2015-03-31/functions/library-index/invocations"
+	a := NewSTSAuthority(strings.Repeat("l", 40))
+	external := &ServiceRoutes{external: map[string]bool{"lambda": true}}
+	signed := func(path string, body []byte) *http.Request {
+		r := signedLambdaRequest("TCSIMOPERATOR", a.operator, "", "POST", path, "application/json", body, time.Now())
+		r.URL.Scheme, r.URL.Host, r.RequestURI = "", "", path
+		return r
+	}
+	if _, _, err := a.AuthenticateRouted(signed(path, []byte("{}")), external); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []string{path + "/", path + "?Qualifier=live", "/2015-03-31/functions/", "/2015-03-31/functions/library-index/code"} {
+		if _, ok := routedRequest(httptest.NewRequest("POST", bad, nil), "lambda"); ok {
+			t.Errorf("accepted %s", bad)
+		}
+	}
+	async := signed(path, nil)
+	async.Header.Set("X-Amz-Invocation-Type", "Event")
+	if _, ok := routedRequest(async, "lambda"); ok {
+		t.Fatal("accepted asynchronous invocation")
+	}
+	if _, _, err := a.AuthenticateRouted(signed(path, make([]byte, routedLimit("lambda")+1)), external); err == nil {
+		t.Fatal("accepted oversized invocation")
+	}
+}

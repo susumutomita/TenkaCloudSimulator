@@ -65,7 +65,10 @@ func LocalEntityResolutionObject(ctx context.Context, tx *sql.Tx, req catalog.En
 			return deny("Access denied: role %s may not list bucket %s.", name, req.Bucket)
 		}
 		// One key more than Max shows the caller that the prefix holds too many.
-		rows, err := tx.QueryContext(ctx, "SELECT key FROM objects WHERE bucket=? AND substr(key,1,length(?))=? AND substr(key,-1) <> '/' ORDER BY key LIMIT ?", req.Bucket, req.Key, req.Key, req.Max+1)
+		prefix := req.ListPrefix()
+		rows, err := tx.QueryContext(ctx, `SELECT key FROM objects
+ WHERE bucket=? AND (key=? OR substr(key,1,length(?))=?)
+ AND substr(key,-1) <> '/' ORDER BY key LIMIT ?`, req.Bucket, req.Key, prefix, prefix, req.Max+1)
 		if err != nil {
 			return none, err
 		}

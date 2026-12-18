@@ -35,7 +35,7 @@ func (s *erS3) hook(_ context.Context, _ *sql.Tx, r EntityResolutionObjectReques
 		}
 		var keys []string
 		for path := range s.objects {
-			if bucket, key, _ := strings.Cut(path, "/"); bucket == r.Bucket && strings.HasPrefix(key, r.Key) {
+			if bucket, key, _ := strings.Cut(path, "/"); bucket == r.Bucket && !strings.HasSuffix(key, "/") && (key == r.Key || strings.HasPrefix(key, r.ListPrefix())) {
 				keys = append(keys, key)
 			}
 		}

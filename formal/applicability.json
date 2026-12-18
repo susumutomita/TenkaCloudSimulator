@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "base_sha": "84c2b5cbab586b4a0747c56c7d5bef138fa0b549",
+  "base_sha": "4df8a8606fa0c960789c3b92450612d27ea74476",
   "changes": [
     {
       "path": "README.md",
-      "sha256": "667fd1c1bf21a21d5d07f470d4a91afbc28ea1de226f9cf3f6b48130ae111589",
+      "sha256": "426b5eba34f8e8f9f6dcf8ac099d85d56ed5d8dd104c54a9e95c06394298688b",
       "disposition": "documentation",
       "reason": "Entity Resolution (#69): the README bullet now names matching jobs, GetMatchId and BatchDeleteUniqueId.",
       "models": []
@@ -25,7 +25,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "0c294d1219c0c319f17b1c71ecee617e6519eec6034bd3d0cf3814f2335bbdac",
+      "sha256": "eebe6b806db27e6a237f8167533fc1797a745feac13242414bcbb714f6e3930a",
       "disposition": "documentation",
       "reason": "Entity Resolution (#69): the Japanese paragraph now describes matching jobs, GetMatchId and BatchDeleteUniqueId.",
       "models": []
@@ -80,7 +80,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "594cb189736ab57b5bc460986ef269102c0aa7916d6e25837b21977142f0c87c",
+      "sha256": "d1da48b91d0d28f1ce86833d25f0a74128df1678199d2a217c05deca6fb53cf3",
       "disposition": "formal-infrastructure",
       "reason": "Entity Resolution (#69): the EntityResolutionMatching entry gains the job and deletion mutants and source scope and keeps every registered property; no other entry changes.",
       "models": []
@@ -1193,7 +1193,7 @@
     },
     {
       "path": "internal/aws/catalog/entityresolution_jobs.go",
-      "sha256": "5f09c86334c682045d4048017a1c58d06ce3a1cb0d3640710c362e22439760e9",
+      "sha256": "67dcbcf90a78818a23e8d316c463b747c27bef8c1b0e3c144f28a4a3c39e1afe",
       "disposition": "modeled",
       "reason": "Entity Resolution (#69): StartMatchingJob, GetMatchingJob, ListMatchingJobs, GetMatchId and BatchDeleteUniqueId, and the regrouping of a workflow's records.",
       "models": [
@@ -1217,7 +1217,7 @@
     },
     {
       "path": "internal/aws/catalog/entityresolution_jobs_test.go",
-      "sha256": "192a993802e901a2e1a769b59bb5e4d3c01cff7883dfca3c67ca9107b7321a90",
+      "sha256": "07d59e9b35f337f4542e945ea5b19bc1345a9a18b55611da42d8e26e44de7628",
       "disposition": "modeled",
       "reason": "Entity Resolution (#69): wire shapes, failed jobs leaving no change, table formats, unique ID rules, paging and retention, Region and workflow scoping, authorization before disclosure, rows of the previous release, concurrency and storage faults.",
       "models": [
@@ -2308,7 +2308,7 @@
     },
     {
       "path": "internal/aws/entityresolution_s3.go",
-      "sha256": "76abfa3a7e0c25fc9ce478692dc3c0d417db84e3f3d2b2f526ad25a6bb64fbaf",
+      "sha256": "590244422b53ad2f7f3f07c020dbbac7ea0e7eff911c85f5e080a63825004a30",
       "disposition": "modeled",
       "reason": "Entity Resolution (#69): the workflow role's local S3 access for matching jobs (list, read, write), checked against the role's trust and identity policy.",
       "models": [
@@ -2332,7 +2332,7 @@
     },
     {
       "path": "internal/aws/entityresolution_s3_test.go",
-      "sha256": "bf40a71cb9758094d9eeb4de627a467f40de4b6f13cb07a06ac8e9c43f5e083e",
+      "sha256": "1c6f9abf10468d9d7bb9e25e4783326693d2245732d2e2a2bbb5e78fcefa1461",
       "disposition": "modeled",
       "reason": "Entity Resolution (#69): role, trust, policy, bucket Region, listing, size and write refusals of the job's S3 access.",
       "models": [
@@ -5534,7 +5534,7 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "d2cbeb8d7499eeac53cea1909d32306051eb4b1d88a86411f211f77612d3fc9e",
+      "sha256": "637f39a6832cb7ed4b6b4a3d63f38c0e4afdcd07acabc2cd75c85d4cae89b1aa",
       "disposition": "formal-infrastructure",
       "reason": "Entity Resolution (#69): the EntityResolutionMatching invariants, mutants and source scope follow the registry; no other model changes.",
       "models": []

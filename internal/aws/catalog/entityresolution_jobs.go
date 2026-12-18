@@ -49,13 +49,21 @@ const (
 var erUniqueIDPattern = regexp.MustCompile(`^[a-zA-Z0-9_-]+$`)
 
 // EntityResolutionObjectRequest is one S3 access made for a matching job with
-// the workflow's role: List returns the keys under Key (a prefix), a read
+// the workflow's role: List returns the exact key and its descendants, a read
 // returns the object, and Write stores Data under Key.
 type EntityResolutionObjectRequest struct {
 	Region, Role, Bucket, Key string
 	List, Write               bool
 	Data                      []byte
 	Max                       int
+}
+
+// ListPrefix bounds a Glue location to its folder. An empty key covers the bucket.
+func (r EntityResolutionObjectRequest) ListPrefix() string {
+	if r.Key == "" || strings.HasSuffix(r.Key, "/") {
+		return r.Key
+	}
+	return r.Key + "/"
 }
 
 // EntityResolutionObjectResult is the answer of one S3 access.
@@ -283,9 +291,6 @@ func (q *request) erReadTable(db querier, arn string) (erTable, error) {
 	var ok bool
 	if out.bucket, out.prefix, ok = erS3Path(erText(descriptor["Location"])); !ok {
 		return erTable{}, erJobFailure("The AWS Glue table %s has no s3:// location.", arn)
-	}
-	if out.prefix != "" && !strings.HasSuffix(out.prefix, "/") {
-		out.prefix += "/"
 	}
 	return out, nil
 }

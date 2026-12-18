@@ -29,6 +29,7 @@ type ServiceRoutes struct {
 	stacks   *routedStacks
 	roles    *emulatorRoleGrants
 	viewers  bool
+	browser  bool
 }
 
 // Groups keep related reads and mutations together. Callers cannot supply
@@ -79,6 +80,13 @@ func NewServiceRoutes(flags []string, dir string) (*ServiceRoutes, error) {
 	edge := false
 	for _, flag := range flags {
 		service, backend, ok := strings.Cut(flag, "=")
+		if service == "browser.endpoints" {
+			if backend != "aws-emulator" || r.browser {
+				return nil, errors.New("expected one browser.endpoints=aws-emulator route")
+			}
+			r.browser = true
+			continue
+		}
 		if service == "cloudfront.viewers" {
 			if backend != "aws-emulator" || r.viewers {
 				return nil, errors.New("expected one cloudfront.viewers=aws-emulator route")
@@ -135,6 +143,9 @@ func NewServiceRoutes(flags []string, dir string) (*ServiceRoutes, error) {
 		}
 		add("s3")
 		add("lambda")
+	}
+	if r.browser && (!r.viewers || !r.external["cognito-idp"]) {
+		return nil, errors.New("browser endpoints require delegated viewers and Cognito")
 	}
 	if r.viewers && !r.external["s3"] {
 		return nil, errors.New("CloudFront viewers require S3 in the same AWS Emulator")
@@ -194,7 +205,7 @@ func routedLimit(service string) int64 {
 	case "s3":
 		return routeObjectLimit
 	case "lambda":
-		return 0 // GetAccountSettings has no request body.
+		return 384 << 10 // Match the local Lambda request budget.
 	}
 	return 1 << 20
 }
@@ -260,6 +271,14 @@ func routedRequest(r *http.Request, service string) (string, bool) {
 	target := r.Header.Get("X-Amz-Target")
 	if service == "lambda" {
 		media := r.Header.Get("Content-Type")
+		if r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/invocations") && lambdaSDKPath(r.Method, r.URL.Path) {
+			// Only synchronous, unqualified invocations of a named local function.
+			return "", r.URL.RawQuery == "" && len(r.Header.Values("X-Amz-Target")) == 0 &&
+				len(r.Header.Values("X-Amz-Invocation-Type")) == 0 && len(r.Header.Values("X-Amz-Client-Context")) == 0 &&
+				len(r.Header.Values("X-Amz-Log-Type")) == 0 && len(r.Header.Values("Content-Type")) <= 1 &&
+				(media == "" || media == "application/json" || media == "application/octet-stream" || media == "binary/octet-stream") &&
+				r.ContentLength >= 0 && r.ContentLength <= routedLimit(service)
+		}
 		return "", r.Method == http.MethodGet && r.URL.Path == "/2016-08-19/account-settings" &&
 			r.URL.RawQuery == "" && len(r.Header.Values("X-Amz-Target")) == 0 &&
 			(media == "" || media == "application/json") && r.ContentLength == 0

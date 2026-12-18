@@ -75,6 +75,11 @@ func TestLocalEntityResolutionObjectUsesTheWorkflowRole(t *testing.T) {
 	if out, err := call(list); err != nil || !slices.Equal(out.Keys, []string{"in/a.csv", "in/b.csv", "in/big.csv"}) {
 		t.Fatalf("list %v %v", out.Keys, err)
 	}
+	list.Key = "in/a.csv"
+	if out, err := call(list); err != nil || !slices.Equal(out.Keys, []string{"in/a.csv"}) {
+		t.Fatalf("exact location %v %v", out.Keys, err)
+	}
+	list.Key = "in"
 	list.Max = 1
 	if out, err := call(list); err != nil || len(out.Keys) != 2 {
 		t.Fatalf("a list stops one key past Max: %v %v", out.Keys, err)
