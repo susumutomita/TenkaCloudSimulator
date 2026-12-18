@@ -310,3 +310,73 @@ func TestHostedAuthorizeOptionalNonce(t *testing.T) {
 		}
 	}
 }
+
+func TestHostedJWKSFromRegisteredCallbackOrigin(t *testing.T) {
+	b, pub, _, pool, client := newHostedFixture(t)
+	const origin = "https://127.0.0.1:18447"
+	read := func(path, source, site, mode string) *httptest.ResponseRecorder {
+		t.Helper()
+		r := hostedFixtureRequest(http.MethodGet, hostedPrefix+pool+"/"+path, nil)
+		r.Header.Set("Origin", source)
+		r.Header.Set("Sec-Fetch-Site", site)
+		r.Header.Set("Sec-Fetch-Mode", mode)
+		return hostedServe(b, r)
+	}
+	deny := func(w *httptest.ResponseRecorder) {
+		t.Helper()
+		if w.Code < 400 || w.Header().Get("Access-Control-Allow-Origin") != "" || strings.Contains(w.Body.String(), "keys") {
+			t.Fatal("unexpected document access", w.Code)
+		}
+	}
+	w := read(hostedJWKS, origin, "same-site", "cors")
+	if w.Code != http.StatusOK || w.Header().Get("Access-Control-Allow-Origin") != origin ||
+		w.Header().Get("Vary") != "Origin" || w.Header().Get("Access-Control-Allow-Credentials") != "" ||
+		w.Header().Get("Set-Cookie") != "" || !strings.Contains(w.Body.String(), "\"keys\"") {
+		t.Fatal("registered public client could not read pool verification keys", w.Code)
+	}
+	for _, source := range []string{"null", "http://127.0.0.1:18447", "https://127.0.0.1:18449", origin + "/", "https://localhost:18447"} {
+		deny(read(hostedJWKS, source, "same-site", "cors"))
+	}
+	deny(read(hostedMetadata, origin, "same-site", "cors"))
+	deny(read(hostedJWKS+"?v=1", origin, "same-site", "cors"))
+	deny(read(hostedJWKS, origin, "cross-site", "cors"))
+	deny(read(hostedJWKS, origin, "same-site", "navigate"))
+	if err := pub.removeClient(t.Context(), pool, client); err != nil {
+		t.Fatal(err)
+	}
+	deny(read(hostedJWKS, origin, "same-site", "cors"))
+	hostedFixturePublicKeys(t, b, pool)
+}
+
+func TestHostedJWKSForRequestedScopeSubset(t *testing.T) {
+	provider := hostedFederationUpdateProvider(t, "Entra")
+	delete(provider.Mapping, "name")
+	b, pub, _, pool, client := newHostedFixture(t, provider)
+	if _, err := pub.updateClient(t.Context(), pool, client, federationClientInput{
+		Name: "subset client", Callbacks: []string{hostedFixtureCallback},
+		Providers: []string{provider.Name}, Scopes: []string{"openid", "email", "profile"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	root := hostedPrefix + pool + "/"
+	authorize := func(scopes string) int {
+		q := url.Values{
+			"response_type": {"code"}, "client_id": {client}, "redirect_uri": {hostedFixtureCallback},
+			"scope": {scopes}, "identity_provider": {provider.Name}, "state": {"subset-test"},
+			"code_challenge": {hostedDigest(strings.Repeat("v", 43))}, "code_challenge_method": {"S256"},
+		}
+		return hostedServe(b, hostedFixtureRequest(http.MethodGet, root+hostedAuthorize+"?"+q.Encode(), nil)).Code
+	}
+	if authorize("openid email profile") != http.StatusBadRequest || authorize("openid email") != http.StatusFound {
+		t.Fatal("authorization must check the requested claims against the identity provider")
+	}
+	const origin = "https://127.0.0.1:18447"
+	r := hostedFixtureRequest(http.MethodGet, root+hostedJWKS, nil)
+	r.Header.Set("Origin", origin)
+	r.Header.Set("Sec-Fetch-Site", "same-site")
+	r.Header.Set("Sec-Fetch-Mode", "cors")
+	w := hostedServe(b, r)
+	if w.Code != http.StatusOK || w.Header().Get("Access-Control-Allow-Origin") != origin {
+		t.Fatal("the callback could not read public keys for a valid scope subset", w.Code)
+	}
+}

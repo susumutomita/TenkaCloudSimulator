@@ -86,6 +86,14 @@ attaches a registered provider in the same pool.
 Retrying an exact signed SAML provider save returns its existing settings
 without changing trust. Certificate rotation is not supported by this API.
 
+### Sign in to an existing loopback SAML service provider
+
+Use [`entra-saml`](docs/azure-entra-local-saml.md#run-with-an-existing-service-provider)
+with an existing SP entity ID, exact HTTPS assertion consumer URL and public
+request-signing certificate. This command runs one isolated synthetic Entra
+identity provider. The SP administrator registers the returned metadata.
+No directory, client or application is created on the SP.
+
 ### Optional: set up local SAML for your own test app
 
 Use [`local-saml-setup`](docs/local-saml-setup.md) with your own local HTTPS
@@ -94,6 +102,11 @@ new Cognito pool and an inactive app client. Use the signed management API
 to register the built-in Entra fixture and attach it to that client.
 The optional `--client-scopes` argument sets the client's allowed scopes
 at creation. The client stays inactive until the caller completes both steps.
+In `--interactive` mode a request without `identity_provider` opens the
+Cognito login page. It offers the currently assigned SAML providers that
+support the requested callback and scopes. Direct SAML sign-in is unchanged.
+An active client's registered HTTPS callback origin can read the pool's
+public verification keys from a same-site browser fetch without credentials.
 Ordinary Simulator startup is unchanged. Add an explicit
 `--logout-url` on the callback's HTTPS origin to test the synthetic Entra
 fixture's signed Cognito single logout. Existing JWTs retain their own expiry.
@@ -121,11 +134,21 @@ separately started local AWS Emulator. An explicit `--aws-emulator-dir`
 supplies the local port and TLS configuration. Clients keep one
 `AWS_ENDPOINT_URL`. The default startup requires no second process.
 
+With S3 delegated, a client can read bucket encryption settings and upload
+large objects in parts. Each request and response is limited to 16 MiB.
+The selected S3 backend owns the upload ID, parts and final object.
+You can also delegate Application Auto Scaling and CodePipeline to inspect
+resources created by the same backend's CloudFormation service.
+
 The optional [CloudFormation resource providers](docs/aws-service-routing.md#cloudformation-resource-providers)
 support WAF control-plane resources and software-token MFA on new,
 pool-only stacks. The separate
 [Entra application directory](docs/azure-entra-graph.md) supports explicit
 application registration and read-only client credentials on loopback.
+
+When AWS Emulator runs in a container, opt in to
+[loopback CloudFront viewers](docs/aws-service-routing.md#loopback-cloudfront-viewers)
+to read objects from S3-backed distributions on the host.
 
 For an isolated [HTTPS SDK profile](docs/aws-service-routing.md#temporary-https-sdk-profile),
 add `--aws-sdk-dir` with a new directory path. The generated profile uses
