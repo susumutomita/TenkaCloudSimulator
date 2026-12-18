@@ -94,6 +94,8 @@ with an existing SP entity ID, exact HTTPS assertion consumer URL and public
 request-signing certificate. This command runs one isolated synthetic Entra
 identity provider. The SP administrator registers the returned metadata.
 No directory, client or application is created on the SP.
+Use [deferred enrollment](docs/azure-entra-local-saml.md#publish-metadata-before-the-service-provider-exists)
+to publish metadata before the SP has issued its request-signing certificate.
 
 ### Optional: set up local SAML for your own test app
 
@@ -140,6 +142,10 @@ large objects in parts. Each request and response is limited to 16 MiB.
 The selected S3 backend owns the upload ID, parts and final object.
 You can also delegate Application Auto Scaling and CodePipeline to inspect
 resources created by the same backend's CloudFormation service.
+
+For S3-backed mixed stacks, the optional [delegated provider build](tools/aws-emulator-provider/)
+adds an IAM policy, software-token MFA provisioning and operator-supplied
+Lambda layers inside the process that creates the resources.
 
 The optional [CloudFormation resource providers](docs/aws-service-routing.md#cloudformation-resource-providers)
 support WAF control-plane resources and software-token MFA on new,
@@ -469,3 +475,5 @@ cleanup must target only a disposable domain owned by the caller.
 AWS Cloud Map supports regional HTTP namespaces, services, instance registration, native discovery with attribute and health filters, and deregistration. The service detail shows the instances returned by the same discovery API. See [Cloud Map HTTP discovery](docs/cloud-map.md).
 
 The normal browser console is built into the standalone binary. An opt-in [embedding build](tools/console/README.md#optional-browser-embedding-build) is also available for hosts that provide their own scoped authenticated transport.
+
+[Isolated browser endpoints](docs/aws-service-routing.md#isolated-browser-endpoints) support read-only local service discovery and navigation in a disposable test profile.
