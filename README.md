@@ -24,6 +24,7 @@ A CloudFormation instance must use a subnet and security groups declared by that
 [Timestream for LiveAnalytics](docs/timestream-records.md) stores versioned measurements in local tables. Use the native ingest and query clients or the Cloudscape table view to write and read timestamped values.
 
 AWS Serverless Application Repository can publish, read and list application versions from a SAM template and report the derived parameters and capabilities; it deploys nothing and does not hand templates to CloudFormation. [Versions and limits](docs/aws-serverlessrepo.md)
+AWS Serverless Application Repository also lists the nested applications a version's template names and unshares an application from the team's own organization, which then cannot be shared with it again. [Nested applications and unsharing](docs/aws-serverlessrepo.md#nested-applications)
 
 AWS Resilience Hub stores resiliency policies and applications, takes a topology template as the draft of an application, and publishes and lists numbered versions of it; it resolves no resources and runs no assessment. [Operations and limits](docs/aws-resilience-hub.md)
 

@@ -371,6 +371,9 @@ func (q *request) checkRefs(res *Resource, document map[string]any) error {
 }
 
 func (q *request) checkRefsIn(db querier, res *Resource, document map[string]any) error {
+	if err := q.sarRefuseUnsharedOrganizations(db, res, document); err != nil {
+		return err
+	}
 	if err := q.checkPCSLifecycle(db, res, document); err != nil {
 		return err
 	}

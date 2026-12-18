@@ -1185,7 +1185,7 @@
  {
   "model": "serverlessrepo",
   "official": 14,
-  "operations": 9,
+  "operations": 11,
   "protocol": "rest-json",
   "title": "AWS Serverless Application Repository"
  },

@@ -52552,7 +52552,7 @@
       "id": "ServerlessRepoVersions",
       "model": "formal/ServerlessRepoVersions.tla",
       "config": "formal/ServerlessRepoVersions.cfg",
-      "bounds": "One application in one Region, three semantic versions, a limit of two versions, create with or without a first version, add, delete, read of the latest version and reopen, each with an independent validation and authorization outcome.",
+      "bounds": "One application in one Region, three semantic versions, a limit of two versions, two organizations, create with or without a first version, add, delete, sharing with an organization (PutApplicationPolicy naming it in PrincipalOrgIDs), UnshareApplication with or without the management account, read of the latest version and reopen, each with an independent validation and authorization outcome.",
       "properties": [
         "TypeOK",
         "FailedWriteFrame",
@@ -52560,9 +52560,11 @@
         "NoDuplicates",
         "BoundedVersions",
         "NoOrphans",
-        "LatestIsNewest"
+        "LatestIsNewest",
+        "UnshareRecorded",
+        "NoReshare"
       ],
-      "limits": "The finite model checks refusal frames, atomic creation of an application with its first version, version uniqueness and limit, cascade on deletion and the latest-version read. It abstracts template parsing, the derived parameter definitions and capabilities, HTTP, SQLite, pagination, Region isolation and the console, which native tests, the SDK script and the panel unit test exercise. It is bounded model checking, not a proof of the implementation.",
+      "limits": "The finite model checks refusal frames, atomic creation of an application with its first version, version uniqueness and limit, cascade on deletion (versions, sharing and unshare records), the latest-version read, UnshareApplication only by the management account of a shared organization, and that an unshared organization is never shared again. It abstracts template parsing, the derived parameter definitions, capabilities and nested applications (ListApplicationDependencies), statement-level policy editing, the Organizations ledger, HTTP, SQLite, pagination, Region isolation and the console, which native tests, the SDK scripts and the panel unit test exercise. It is bounded model checking, not a proof of the implementation.",
       "source_scope": [
         "internal/aws/catalog/serverlessrepo_versions.go",
         "internal/aws/catalog/serverlessrepo_versions_test.go",
@@ -52582,7 +52584,10 @@
         "tools/console/test/serverlessrepo-versions.test.mjs",
         "internal/server/web/app.js",
         "tools/console/bundle-digests.json",
-        "tools/console/bundle-inputs.json"
+        "tools/console/bundle-inputs.json",
+        "internal/aws/catalog/serverlessrepo_sharing.go",
+        "internal/aws/catalog/serverlessrepo_sharing_test.go",
+        "test/e2e/serverlessrepo_teams.py"
       ],
       "mutants": [
         {
@@ -52672,6 +52677,72 @@
             }
           ],
           "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "UnshareWithoutManagement",
+          "edits": [
+            {
+              "old": "LET ok == UnshareOk(o, allowed, manages)",
+              "new": "LET ok == UnshareOk(o, allowed, TRUE)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "ReshareAfterUnshare",
+          "edits": [
+            {
+              "old": "ShareOk(o, allowed) == allowed /\\ app /\\ o \\notin gone",
+              "new": "ShareOk(o, allowed) == allowed /\\ app",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoReshare"
+        },
+        {
+          "id": "ForgetUnshare",
+          "edits": [
+            {
+              "old": "gone'=IF ok THEN gone \\cup {o} ELSE gone",
+              "new": "gone'=gone",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UnshareRecorded"
+        },
+        {
+          "id": "KeepOrganizationAfterUnshare",
+          "edits": [
+            {
+              "old": "shared'=IF ok THEN shared \\ {o} ELSE shared",
+              "new": "shared'=shared",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UnshareRecorded"
+        },
+        {
+          "id": "UnshareWhenNotShared",
+          "edits": [
+            {
+              "old": "allowed /\\ manages /\\ app /\\ o \\in shared",
+              "new": "allowed /\\ manages /\\ app",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UnshareRecorded"
+        },
+        {
+          "id": "KeepSharingAfterDelete",
+          "edits": [
+            {
+              "old": "shared'=IF ok THEN {} ELSE shared",
+              "new": "shared'=shared",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoOrphans"
         }
       ]
     },

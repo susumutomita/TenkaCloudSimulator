@@ -449,7 +449,7 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 			}
 		}
 		if spec.Model == "serverlessrepo" {
-			if _, err := db.Exec(sarSchema); err != nil {
+			if err := sarMigrate(db); err != nil {
 				return nil, err
 			}
 		}

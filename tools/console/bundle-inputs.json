@@ -42596,12 +42596,12 @@
       "format": "esm"
     },
     "src/serverlessrepo-versions.mjs": {
-      "bytes": 3424,
+      "bytes": 5291,
       "imports": [],
       "format": "esm"
     },
     "src/serverlessrepo-versions.jsx": {
-      "bytes": 2891,
+      "bytes": 5510,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -43963,7 +43963,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 98798,
+      "bytes": 98830,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -49749,7 +49749,7 @@
           "bytesInOutput": 3263
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 65932
+          "bytesInOutput": 65957
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10340
@@ -50172,10 +50172,10 @@
           "bytesInOutput": 2270
         },
         "src/serverlessrepo-versions.jsx": {
-          "bytesInOutput": 2215
+          "bytesInOutput": 4551
         },
         "src/serverlessrepo-versions.mjs": {
-          "bytesInOutput": 1809
+          "bytesInOutput": 2855
         },
         "src/resiliencehub-versions.jsx": {
           "bytesInOutput": 7897
@@ -50397,7 +50397,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 4056819
+      "bytes": 4060226
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
