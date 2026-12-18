@@ -395,6 +395,7 @@ console, CloudFormation adapter or Challenge integration.
   vehicles with their AWS IoT things, fleets and campaigns, and checks each
   against the others; campaigns move between approval, running and suspended,
   but nothing is collected because the API has no ingestion operation.
+  Campaign creation checks permissions on the campaign, its target and its signal catalog.
   [IoT FleetWise](docs/aws-iot-fleetwise.md)
   AWS Batch validates job-queue time-limit actions against the queue family
   and allows time limits from 600 to 86,400 seconds; it does not execute them.

@@ -512,9 +512,20 @@ func TestFleetWiseAuthorizesEveryDocumentedResource(t *testing.T) {
 		got = append(got, strings.SplitN(call, " ", 2)[1])
 	}
 	want := []string{"iotfleetwise:AssociateVehicleFleet " + fwPrefix + "fleet/f1", "iotfleetwise:AssociateVehicleFleet " + fwPrefix + "vehicle/car-1",
+		"iotfleetwise:CreateCampaign " + fwPrefix + "vehicle/car-1", "iotfleetwise:CreateCampaign " + catalog,
 		"iam:PassRole arn:aws:iam::000000000000:role/fleetwise", "iotfleetwise:CreateCampaign " + fwPrefix + "campaign/c", "iotfleetwise:TagResource " + fwPrefix + "campaign/c"}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("IAM calls\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	// A campaign may only bind resources authorized for CreateCampaign.
+	for _, arn := range []string{fwPrefix + "vehicle/car-1", fwPrefix + "fleet/f1", catalog} {
+		target := arn
+		if arn == catalog {
+			target = fwPrefix + "fleet/f1"
+		}
+		h.policy.deny = map[string]bool{"iotfleetwise:CreateCampaign " + arn: true}
+		fwCode(t, h.fw("CreateCampaign", fwCampaignInput("blocked", target)), 400, "AccessDeniedException")
+		fwCode(t, h.fw("GetCampaign", map[string]any{"name": "blocked"}), 400, "ResourceNotFoundException")
 	}
 	// Each one decides; a denial is HTTP 400 and changes nothing.
 	for _, deny := range []string{"iam:PassRole arn:aws:iam::000000000000:role/fleetwise", "iotfleetwise:TagResource " + fwPrefix + "campaign/d", "iotfleetwise:CreateCampaign"} {

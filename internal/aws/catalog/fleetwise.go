@@ -1549,6 +1549,13 @@ func fwDimensions(known map[string]bool, dimensions []any) error {
 }
 
 func fwCreateCampaign(q *request) (map[string]any, error) {
+	// The FleetWise service authorization reference lists the target
+	// and signal catalog alongside the campaign authorized by fwCreate.
+	for _, field := range []string{"targetArn", "signalCatalogArn"} {
+		if err := q.authorize(dataText(q.input[field])); err != nil {
+			return nil, err
+		}
+	}
 	// iam:PassRole is a dependent action of CreateCampaign (service
 	// authorization reference); the Timestream destination names the role.
 	destinations, _ := q.input["dataDestinationConfigs"].([]any)
