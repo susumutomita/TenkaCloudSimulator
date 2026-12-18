@@ -1,5 +1,20 @@
 {
   "version": 1,
-  "base_sha": "1805474f0ff20a7dd8afddde29c1f8c795dd74c6",
-  "changes": []
+  "base_sha": "2730a3d88e8e11243b8b3061971cccd0cd95aaaa",
+  "changes": [
+    {
+      "path": ".github/workflows/ci.yml",
+      "sha256": "d6eeda3f1f4a257b748cf352b3f3c10c74224329e53c3f4c5b945b8ca00dd8be",
+      "disposition": "formal-infrastructure",
+      "reason": "Populate the Go module cache before the existing release-tag/manual offline acceptance step without changing runtime code, models, or the validation scope.",
+      "models": []
+    },
+    {
+      "path": "test/ci/release_pipeline.py",
+      "sha256": "73cb389c563a1bb293f0767ed9795cfb47c5b1cfc23ce18424eb1840ae71a5f4",
+      "disposition": "test-support",
+      "reason": "Assert the dependency hydration order and existing release-only condition without changing runtime behavior.",
+      "models": []
+    }
+  ]
 }
