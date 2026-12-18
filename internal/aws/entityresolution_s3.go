@@ -65,7 +65,7 @@ func LocalEntityResolutionObject(ctx context.Context, tx *sql.Tx, req catalog.En
 			return deny("Access denied: role %s may not list bucket %s.", name, req.Bucket)
 		}
 		// One key more than Max shows the caller that the prefix holds too many.
-		rows, err := tx.QueryContext(ctx, "SELECT key FROM objects WHERE bucket=? AND substr(key,1,length(?))=? ORDER BY key LIMIT ?", req.Bucket, req.Key, req.Key, req.Max+1)
+		rows, err := tx.QueryContext(ctx, "SELECT key FROM objects WHERE bucket=? AND substr(key,1,length(?))=? AND substr(key,-1) <> '/' ORDER BY key LIMIT ?", req.Bucket, req.Key, req.Key, req.Max+1)
 		if err != nil {
 			return none, err
 		}
@@ -76,10 +76,7 @@ func LocalEntityResolutionObject(ctx context.Context, tx *sql.Tx, req catalog.En
 			if err := rows.Scan(&key); err != nil {
 				return none, err
 			}
-			// A folder marker holds no rows.
-			if !strings.HasSuffix(key, "/") {
-				out.Keys = append(out.Keys, key)
-			}
+			out.Keys = append(out.Keys, key)
 		}
 		return out, rows.Err()
 	}

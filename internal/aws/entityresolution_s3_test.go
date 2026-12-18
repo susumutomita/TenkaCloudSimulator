@@ -40,7 +40,7 @@ func TestLocalEntityResolutionObjectUsesTheWorkflowRole(t *testing.T) {
 			}
 		}
 	}
-	for key, body := range map[string]string{"in/a.csv": "id\n1\n", "in/b.csv": "id\n2\n", "in/folder/": "", "inside.csv": "x", "secret/c.csv": "x"} {
+	for key, body := range map[string]string{"in/a.csv": "id\n1\n", "in/b.csv": "id\n2\n", "in/": "", "in/0/": "", "in/folder/": "", "inside.csv": "x", "secret/c.csv": "x"} {
 		if _, err := s3.Put("versions-test", key, "text/csv", []byte(body), "", ""); err != nil {
 			t.Fatal(err)
 		}

@@ -4,7 +4,7 @@
   "changes": [
     {
       "path": "README.md",
-      "sha256": "32c4f6f01281aa31fb9107ee581fe8257690e5d564b6005c7a79096ec0b5f1fa",
+      "sha256": "667fd1c1bf21a21d5d07f470d4a91afbc28ea1de226f9cf3f6b48130ae111589",
       "disposition": "documentation",
       "reason": "Entity Resolution (#69): the README bullet now names matching jobs, GetMatchId and BatchDeleteUniqueId.",
       "models": []
@@ -18,14 +18,14 @@
     },
     {
       "path": "docs/aws-entityresolution.md",
-      "sha256": "776feb56bedf34b018f533aa234f21db189e5d222ad01671a91a9dc1ca11b256",
+      "sha256": "411f70c9b10a6cff95c335bc2a923681dfc8f4ca57f3125d309945f2ea0d1bd9",
       "disposition": "documentation",
       "reason": "Entity Resolution (#69): documents matching jobs, GetMatchId, BatchDeleteUniqueId, the sources read, the simulator's choices and the limits.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "3eea15f4e14622eca738db11f20d294a6839e9d123bf9e411f4e6206c7a60c2c",
+      "sha256": "0c294d1219c0c319f17b1c71ecee617e6519eec6034bd3d0cf3814f2335bbdac",
       "disposition": "documentation",
       "reason": "Entity Resolution (#69): the Japanese paragraph now describes matching jobs, GetMatchId and BatchDeleteUniqueId.",
       "models": []
@@ -1168,8 +1168,32 @@
       ]
     },
     {
+      "path": "internal/aws/catalog/entityresolution.go",
+      "sha256": "6d32c2595d1564efe0ee6f6688cb4fa1bb6549b77403c0fb36e3f480657b60ba",
+      "disposition": "modeled",
+      "reason": "Entity Resolution (#69): allocate a distinct ID for a new group when its original ID is still in use.",
+      "models": [
+        {
+          "id": "EntityResolutionMatching",
+          "properties": [
+            "TypeOK",
+            "RefusalFrame",
+            "ResubmitFrame",
+            "SameKeySameGroup",
+            "IsolatedStaysAlone",
+            "GroupIsEarliest",
+            "RecordCap",
+            "NoDanglingSchema",
+            "DeleteClears",
+            "PeerFrame"
+          ],
+          "limits": "The finite model checks that records sharing a matching key share a group and that a group holds only records connected by shared keys, after submissions, jobs that change a record's attributes, and deletions that split groups; that a group's ID belongs to a record no later than any member, and that a split never gives two groups one ID; that refused submissions, failed jobs and refused deletions leave records unchanged; that a resubmission changes nothing; the record cap; schema mapping protection while a workflow names it; record removal with the workflow, and that a step leaves a peer Region's records untouched (a frame property only: no action reads or writes a peer Region, so isolation itself is covered by the Go tests). It abstracts the HTTP wire, CSV parsing, the S3 store, the role checks, normalization, IAM evaluation, Regions, SQLite and the console, which the native tests, the SDK script and the console tests exercise. It is not a proof of the Go implementation. The model does not simulate IAM policy evaluation or digest allocation."
+        }
+      ]
+    },
+    {
       "path": "internal/aws/catalog/entityresolution_jobs.go",
-      "sha256": "1b8d6e176cf143612d6caa380d042bbee3b129d442b2d70d1044eb11cd1a7689",
+      "sha256": "5f09c86334c682045d4048017a1c58d06ce3a1cb0d3640710c362e22439760e9",
       "disposition": "modeled",
       "reason": "Entity Resolution (#69): StartMatchingJob, GetMatchingJob, ListMatchingJobs, GetMatchId and BatchDeleteUniqueId, and the regrouping of a workflow's records.",
       "models": [
@@ -1193,7 +1217,7 @@
     },
     {
       "path": "internal/aws/catalog/entityresolution_jobs_test.go",
-      "sha256": "2cb4d57c36c7db35dc0032dac3ec921e6b63046653badeda7525c0ac566ec4cf",
+      "sha256": "192a993802e901a2e1a769b59bb5e4d3c01cff7883dfca3c67ca9107b7321a90",
       "disposition": "modeled",
       "reason": "Entity Resolution (#69): wire shapes, failed jobs leaving no change, table formats, unique ID rules, paging and retention, Region and workflow scoping, authorization before disclosure, rows of the previous release, concurrency and storage faults.",
       "models": [
@@ -1217,7 +1241,7 @@
     },
     {
       "path": "internal/aws/catalog/entityresolution_test.go",
-      "sha256": "7c28be7adee4c7d43f4d7651c32e8ebefc36ad0d2a94fdc1bab0b6d91da297b1",
+      "sha256": "f0502bd20162d0cdde760dbb481fe423cc32dc90dcf63dd7d107be548ba4daee",
       "disposition": "modeled",
       "reason": "Entity Resolution (#69): the unbound-operation test no longer lists the five operations that are now implemented.",
       "models": [
@@ -2175,6 +2199,30 @@
       ]
     },
     {
+      "path": "internal/aws/catalog/semantics.go",
+      "sha256": "519f9a26953f86e960805898c622d30190a4878e296405515110c64b44878cff",
+      "disposition": "modeled",
+      "reason": "Entity Resolution (#69): require role delegation for workflow creation and updates.",
+      "models": [
+        {
+          "id": "EntityResolutionMatching",
+          "properties": [
+            "TypeOK",
+            "RefusalFrame",
+            "ResubmitFrame",
+            "SameKeySameGroup",
+            "IsolatedStaysAlone",
+            "GroupIsEarliest",
+            "RecordCap",
+            "NoDanglingSchema",
+            "DeleteClears",
+            "PeerFrame"
+          ],
+          "limits": "The finite model checks that records sharing a matching key share a group and that a group holds only records connected by shared keys, after submissions, jobs that change a record's attributes, and deletions that split groups; that a group's ID belongs to a record no later than any member, and that a split never gives two groups one ID; that refused submissions, failed jobs and refused deletions leave records unchanged; that a resubmission changes nothing; the record cap; schema mapping protection while a workflow names it; record removal with the workflow, and that a step leaves a peer Region's records untouched (a frame property only: no action reads or writes a peer Region, so isolation itself is covered by the Go tests). It abstracts the HTTP wire, CSV parsing, the S3 store, the role checks, normalization, IAM evaluation, Regions, SQLite and the console, which the native tests, the SDK script and the console tests exercise. It is not a proof of the Go implementation. The model does not simulate IAM policy evaluation or digest allocation."
+        }
+      ]
+    },
+    {
       "path": "internal/aws/catalog/services_analytics.go",
       "sha256": "fb996a43a5adb6218fb84a2e9c19ba8b46e3fa69ab6d49ee4654448c3f352eb2",
       "disposition": "modeled",
@@ -2260,7 +2308,7 @@
     },
     {
       "path": "internal/aws/entityresolution_s3.go",
-      "sha256": "717648bd0a6b2a07f6a86dcb57dd591757daaa253648ad90d852a160322b7ddb",
+      "sha256": "76abfa3a7e0c25fc9ce478692dc3c0d417db84e3f3d2b2f526ad25a6bb64fbaf",
       "disposition": "modeled",
       "reason": "Entity Resolution (#69): the workflow role's local S3 access for matching jobs (list, read, write), checked against the role's trust and identity policy.",
       "models": [
@@ -2284,7 +2332,7 @@
     },
     {
       "path": "internal/aws/entityresolution_s3_test.go",
-      "sha256": "e7a70323fdde771d4736a7b3eeb20c5ddffcbc0c10aa936e5bbf95fc5d5ceb43",
+      "sha256": "bf40a71cb9758094d9eeb4de627a467f40de4b6f13cb07a06ac8e9c43f5e083e",
       "disposition": "modeled",
       "reason": "Entity Resolution (#69): role, trust, policy, bucket Region, listing, size and write refusals of the job's S3 access.",
       "models": [

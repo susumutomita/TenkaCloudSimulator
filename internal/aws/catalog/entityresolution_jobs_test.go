@@ -93,7 +93,8 @@ func newERJobs(t *testing.T) erJobTest {
 	h.now = time.Date(2026, 11, 6, 12, 0, 0, 123_000_000, time.UTC)
 	h.engine.cfg.EntityResolutionObject = h.s3.hook
 	h.s3.objects["data/customers/part-1.csv"] = []byte(erCustomers)
-	h.table("crm", "customers", "s3://data/customers/", map[string]any{"skip.header.line.count": "1"}, nil, "id", "email", "phone", "name")
+	h.s3.objects["data/customers-archive/old.csv"] = []byte("invalid")
+	h.table("crm", "customers", "s3://data/customers", map[string]any{"skip.header.line.count": "1"}, nil, "id", "email", "phone", "name")
 	return h
 }
 
@@ -614,6 +615,18 @@ func TestEntityResolutionBatchDeleteUniqueIDRegroupsTheRest(t *testing.T) {
 	}
 }
 
+func TestEntityResolutionRequiresPassRole(t *testing.T) {
+	h := newERJobs(t)
+	h.people(false)
+	h.policy.deny["iam:PassRole "+erRole] = true
+	expect(t, h.rest("POST", "/matchingworkflows", erWorkflowInput("another", erTableA)), 403, "AccessDeniedException")
+	expect(t, h.rest("PUT", "/matchingworkflows/people", erWorkflowInput("people", erTableA)), 403, "AccessDeniedException")
+	expect(t, h.rest("POST", "/matchingworkflows/people/jobs", nil), 403, "AccessDeniedException")
+	if h.count("aws_er_jobs") != 0 {
+		t.Fatal("denied job persisted")
+	}
+}
+
 func TestEntityResolutionJobOperationsAuthorizeTheWorkflowFirst(t *testing.T) {
 	h := newERJobs(t)
 	h.people(false)
@@ -775,6 +788,11 @@ func TestEntityResolutionRegroupHelpers(t *testing.T) {
 	out := erRegroup("wf", sources, rules, records)
 	if out[0].matchID == out[1].matchID || out[2].matchID == out[0].matchID {
 		t.Fatalf("regroup %v", out)
+	}
+	records[0].matchID = erMatchID("wf", erTableA, "b")
+	out = erRegroup("wf", sources, rules, records)
+	if out[0].matchID != records[0].matchID || out[0].matchID == out[1].matchID {
+		t.Fatal("reused a surviving group ID")
 	}
 	if _, _, ok := erS3Path("results"); ok {
 		t.Fatal("a path without s3:// was accepted")

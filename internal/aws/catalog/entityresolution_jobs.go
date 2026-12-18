@@ -174,7 +174,7 @@ func erRegroup(workflow string, sources []erSource, rules []map[string]any, reco
 		if !ok {
 			id = record.matchID
 			if id == "" || used[id] {
-				id = erMatchID(workflow, record.source, record.id)
+				id = erUnusedMatchID(workflow, record.source, record.id, used)
 			}
 			ids[top], used[id] = id, true
 		}
@@ -284,6 +284,9 @@ func (q *request) erReadTable(db querier, arn string) (erTable, error) {
 	if out.bucket, out.prefix, ok = erS3Path(erText(descriptor["Location"])); !ok {
 		return erTable{}, erJobFailure("The AWS Glue table %s has no s3:// location.", arn)
 	}
+	if out.prefix != "" && !strings.HasSuffix(out.prefix, "/") {
+		out.prefix += "/"
+	}
 	return out, nil
 }
 
@@ -310,7 +313,7 @@ func (r *erJobRun) object(req EntityResolutionObjectRequest) (EntityResolutionOb
 // readSource reads the rows of one input source as records keyed by the
 // schema mapping's field names. A row without a valid unique ID, or with a
 // unique ID already read from the same table, is not processed.
-func (r *erJobRun) readSource(source erSource) ([]erRecord, error) {
+func (r *erJobRun) readSource(source erSource, remaining int) ([]erRecord, error) {
 	table, err := r.q.erReadTable(r.tx, source.arn)
 	if err != nil {
 		return nil, err
@@ -379,6 +382,9 @@ func (r *erJobRun) readSource(source erSource) ([]erRecord, error) {
 				r.skipped++
 				continue
 			}
+			if len(out) >= remaining {
+				return nil, erJobFailure("The job would hold more than %d records in the workflow, the simulator's limit.", erMaxRecords)
+			}
 			seen[id] = true
 			out = append(out, erRecord{source: source.arn, id: id, attrs: attrs})
 		}
@@ -413,7 +419,7 @@ func (r *erJobRun) run(jobID string) (map[string]any, error) {
 	}
 	var read []erRecord
 	for _, source := range sources {
-		records, err := r.readSource(source)
+		records, err := r.readSource(source, erMaxRecords-len(read))
 		if err != nil {
 			return nil, err
 		}
@@ -516,6 +522,16 @@ func erStartMatchingJob(q *request) (map[string]any, error) {
 	if err := q.authorize(arn); err != nil {
 		return nil, err
 	}
+	// Older workflows predate delegation checks. Authorize outside the write
+	// transaction, then verify the role again before using the workflow.
+	current, err := q.erWorkflow(q.e.store.db, arn, name)
+	if err != nil {
+		return nil, err
+	}
+	role := erText(current.Document["roleArn"])
+	if err := q.authorizeAction("iam:PassRole", role); err != nil {
+		return nil, err
+	}
 	jobID, err := erNewJobID()
 	if err != nil {
 		return nil, err
@@ -529,6 +545,9 @@ func erStartMatchingJob(q *request) (map[string]any, error) {
 		props, _ := techniques["ruleBasedProperties"].(map[string]any)
 		if erText(props["matchPurpose"]) == "INDEXING" {
 			return erRefuse("The workflow indexes records without generating IDs; the simulator runs matching jobs for IDENTIFIER_GENERATION only.")
+		}
+		if erText(workflow.Document["roleArn"]) != role {
+			return erRefuse("The workflow role changed. Retry the matching job.")
 		}
 		// Only the newest jobs are kept; the oldest go first.
 		if _, err := tx.ExecContext(q.ctx, `DELETE FROM aws_er_jobs WHERE workflow=? AND job_id NOT IN
