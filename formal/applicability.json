@@ -88,7 +88,7 @@
     },
     {
       "path": "docs/aws-service-routing.md",
-      "sha256": "78471cda39d233f890d1068f289c4c5ba03ccd2bea3b92dcc19a651457c27338",
+      "sha256": "5b813c7fe895943d5c67727d3ee3db35c9c256f23a668f3fd5fc14e8d2ba2ea8",
       "disposition": "documentation",
       "reason": "Describes local endpoint isolation, deferred registration or the separate provider build. No executable routing behavior.",
       "models": []
@@ -216,9 +216,9 @@
     },
     {
       "path": "internal/aws/service_routes.go",
-      "sha256": "96c58131a918d93dad0603d133787fa6557ab78a4c1c93712f13c519e5feb96a",
+      "sha256": "1545cf7cf4cd5fd5d1e191dc87a04d0037cc2b7fc7e99baa980b71213259d978",
       "disposition": "modeled",
-      "reason": "Maps eligible local inventory into an opt-in profile. Only classified anonymous reads, preflight and local authorization redirects are admitted.",
+      "reason": "Browser admission is opt-in. The selected Lambda backend accepts verified synchronous named invocations with the local size bound. Tests cover unsupported paths, options and payloads.",
       "models": [
         {
           "id": "LocalBrowserAdmission",
@@ -226,8 +226,32 @@
             "ScopedNavigation"
           ],
           "limits": "Assumes validated signatures, canonical endpoint inventory and request classification. Excludes parsing, TLS, file races, concurrency, session issuance and implementation refinement."
+        },
+        {
+          "id": "AWSServiceRouting",
+          "properties": [
+            "Authenticated",
+            "SelectedOnce"
+          ],
+          "limits": "Assumes a classified signed request. Method, path, payload bounds and provider response propagation are validated by concrete tests."
         }
       ]
+    },
+    {
+      "path": "internal/aws/service_routes_test.go",
+      "disposition": "modeled",
+      "models": [
+        {
+          "id": "AWSServiceRouting",
+          "properties": [
+            "Authenticated",
+            "SelectedOnce"
+          ],
+          "limits": "Assumes a classified signed request. Method, path, payload bounds and provider response propagation are validated by concrete tests."
+        }
+      ],
+      "sha256": "62dda1033bde11af10cca0ecc217a08f210fbbec47fe5f8cc3f6c14bb999777d",
+      "reason": "The selected Lambda backend accepts verified synchronous named invocations with the local size bound. Tests cover unsupported paths, options and payloads."
     },
     {
       "path": "internal/azure/entraidp/fixture.go",

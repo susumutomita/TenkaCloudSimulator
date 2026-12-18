@@ -205,7 +205,7 @@ func routedLimit(service string) int64 {
 	case "s3":
 		return routeObjectLimit
 	case "lambda":
-		return 0 // GetAccountSettings has no request body.
+		return 384 << 10 // Match the local Lambda request budget.
 	}
 	return 1 << 20
 }
@@ -271,6 +271,14 @@ func routedRequest(r *http.Request, service string) (string, bool) {
 	target := r.Header.Get("X-Amz-Target")
 	if service == "lambda" {
 		media := r.Header.Get("Content-Type")
+		if r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/invocations") && lambdaSDKPath(r.Method, r.URL.Path) {
+			// Only synchronous, unqualified invocations of a named local function.
+			return "", r.URL.RawQuery == "" && len(r.Header.Values("X-Amz-Target")) == 0 &&
+				len(r.Header.Values("X-Amz-Invocation-Type")) == 0 && len(r.Header.Values("X-Amz-Client-Context")) == 0 &&
+				len(r.Header.Values("X-Amz-Log-Type")) == 0 && len(r.Header.Values("Content-Type")) <= 1 &&
+				(media == "" || media == "application/json" || media == "application/octet-stream" || media == "binary/octet-stream") &&
+				r.ContentLength >= 0 && r.ContentLength <= routedLimit(service)
+		}
 		return "", r.Method == http.MethodGet && r.URL.Path == "/2016-08-19/account-settings" &&
 			r.URL.RawQuery == "" && len(r.Header.Values("X-Amz-Target")) == 0 &&
 			(media == "" || media == "application/json") && r.ContentLength == 0

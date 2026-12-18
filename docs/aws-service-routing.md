@@ -158,7 +158,7 @@ Only the selected native backend uses the key.
 | --- | --- |
 | AWS JSON | `application-autoscaling`, `codebuild`, `codepipeline`, `cognito-idp`, `dynamodb`, `ecr`, `events`, `logs`, `secretsmanager`, `sqs`, `ssm`, `wafv2` |
 | AWS Query | `cloudformation`, `ec2`, `iam`, `sts` |
-| Lambda REST | `lambda` for GET /2016-08-19/account-settings |
+| Lambda REST | `lambda` for GET /2016-08-19/account-settings and synchronous POST /2015-03-31/functions/{name}/invocations (unqualified name, up to 384 KiB, no invocation options) |
 | S3 REST | `s3` with GET, PUT, HEAD, DELETE and multipart POST, simple path-style bucket and key paths |
 
 Use header SigV4 and a hashed payload in a simulator-supported region.
