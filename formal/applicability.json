@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "base_sha": "af9fa0bc6bc27faeccbbdd22fac6c06d4c2c5928",
+  "base_sha": "84c2b5cbab586b4a0747c56c7d5bef138fa0b549",
   "changes": [
     {
       "path": "README.md",
-      "sha256": "4c579e2412c8695df9633f653f2c7e2a2c37ce73a3dcd38a93ffa9c737d98ad4",
+      "sha256": "86847612392769e1a95fe77e5fef0a04dfe54c653283501064d17f8d1e68b3bf",
       "disposition": "documentation",
       "reason": "Describes local endpoint isolation, deferred registration or the separate provider build. No executable routing behavior.",
       "models": []
@@ -102,7 +102,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "86dbf90f88eeda6fc44da9ebe7be7c396b6053adbf6305ba33a2a7b6f3187c45",
+      "sha256": "67ef1827c74cc7dfc9f75b8ccac200183f5db9dbf79cfa003e99db33c39fc8d5",
       "disposition": "documentation",
       "reason": "Describes local endpoint isolation, deferred registration or the separate provider build. No executable routing behavior.",
       "models": []
@@ -179,7 +179,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "fc81a7b5d88377863b4657ae9399b11a3470367210bde440e862ad40fa77b34b",
+      "sha256": "7b275d23be032619c48e9f3cb19d701bb622229f9c8673bc88a2f3c3e85aa879",
       "disposition": "formal-infrastructure",
       "reason": "Registers and pins both new model contracts, exact source scopes and negative controls without changing prior obligations.",
       "models": []
@@ -295,7 +295,7 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "596acb4cacb1533ec4c4508416741201d32f9090a6d276dfa546891fd318748c",
+      "sha256": "e89477a612aab92c2d8e8e75da13c78cf2ecba6c7176216ad980891341bd2786",
       "disposition": "formal-infrastructure",
       "reason": "Registers and pins both new model contracts, exact source scopes and negative controls without changing prior obligations.",
       "models": []
