@@ -38921,6 +38921,77 @@
       ],
       "format": "esm"
     },
+    "src/gamelift-hosting.mjs": {
+      "bytes": 6147,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/gamelift-hosting.jsx": {
+      "bytes": 16748,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/form-field/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/form-field"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/input/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/input"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/select/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/select"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/gamelift-hosting.mjs",
+          "kind": "import-statement",
+          "original": "./gamelift-hosting.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/savings-plans.mjs": {
       "bytes": 3046,
       "imports": [],
@@ -48158,7 +48229,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 115297,
+      "bytes": 115549,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -48284,6 +48355,11 @@
           "path": "src/service-catalog.jsx",
           "kind": "import-statement",
           "original": "./service-catalog.jsx"
+        },
+        {
+          "path": "src/gamelift-hosting.jsx",
+          "kind": "import-statement",
+          "original": "./gamelift-hosting.jsx"
         },
         {
           "path": "src/savings-plans.jsx",
@@ -52706,7 +52782,7 @@
           "bytesInOutput": 0
         },
         "src/main.jsx": {
-          "bytesInOutput": 62803
+          "bytesInOutput": 62804
         },
         "node_modules/@cloudscape-design/global-styles/index.css": {
           "bytesInOutput": 0
@@ -53705,7 +53781,7 @@
           "bytesInOutput": 234
         },
         "src/ec2-readonly.jsx": {
-          "bytesInOutput": 19809
+          "bytesInOutput": 19815
         },
         "src/ec2-vpc-create.jsx": {
           "bytesInOutput": 7192
@@ -53837,7 +53913,7 @@
           "bytesInOutput": 10603
         },
         "src/ec2-vpc-delete-review.jsx": {
-          "bytesInOutput": 9734
+          "bytesInOutput": 9735
         },
         "src/elb.mjs": {
           "bytesInOutput": 4308
@@ -53846,16 +53922,16 @@
           "bytesInOutput": 7178
         },
         "src/ec2-vpc-resource-view.jsx": {
-          "bytesInOutput": 1790
+          "bytesInOutput": 1791
         },
         "src/ec2-subnets-console.jsx": {
-          "bytesInOutput": 17836
+          "bytesInOutput": 17846
         },
         "src/ec2-subnet-network-acl-panel.jsx": {
-          "bytesInOutput": 7685
+          "bytesInOutput": 7686
         },
         "node_modules/@cloudscape-design/components/button-dropdown/index.js": {
-          "bytesInOutput": 1767
+          "bytesInOutput": 1770
         },
         "src/ec2-subnet-console-route.mjs": {
           "bytesInOutput": 807
@@ -54335,7 +54411,7 @@
           "bytesInOutput": 3262
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 74862
+          "bytesInOutput": 75036
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10354
@@ -54447,6 +54523,12 @@
         },
         "src/service-catalog.mjs": {
           "bytesInOutput": 2948
+        },
+        "src/gamelift-hosting.jsx": {
+          "bytesInOutput": 12274
+        },
+        "src/gamelift-hosting.mjs": {
+          "bytesInOutput": 3347
         },
         "src/savings-plans.jsx": {
           "bytesInOutput": 7701
@@ -55307,7 +55389,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 4653157
+      "bytes": 4668975
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

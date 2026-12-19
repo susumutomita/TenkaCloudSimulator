@@ -3057,6 +3057,7 @@ class FormalGateTests(unittest.TestCase):
             'RedshiftDataStatements',
             'EKSClusterLifecycle',
             'CloudWANPolicyAttachments',
+            'GameLiftAnywhereHosting',
         })
 
         for model in registry['models']:

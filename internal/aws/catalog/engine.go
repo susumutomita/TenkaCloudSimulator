@@ -174,6 +174,10 @@ type Config struct {
 	// A2IOutput writes one Augmented AI output.json to local S3 with the flow
 	// definition's role, inside the caller's transaction. Refusals are *A2IProblem.
 	A2IOutput func(context.Context, *sql.Tx, A2IOutput) error
+	// GameLiftBuildObject checks, inside the caller's transaction, that Amazon
+	// GameLift Servers can read a build zip file in the local S3 store with
+	// the build's IAM role. A refusal is a *GameLiftBuildObjectError.
+	GameLiftBuildObject func(context.Context, *sql.Tx, GameLiftBuildObjectRequest) error
 }
 
 // binding joins one reviewed specification with its official model.
@@ -682,6 +686,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == "connect" {
 			if _, err := db.Exec(connectContactSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == glModel {
+			if _, err := db.Exec(gameLiftComputeSchema); err != nil {
 				return nil, err
 			}
 		}
