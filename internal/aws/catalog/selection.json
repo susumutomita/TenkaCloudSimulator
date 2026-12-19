@@ -2019,6 +2019,9 @@
     "UntagResource"
   ],
   "kendra": [
+    "BatchDeleteDocument",
+    "BatchGetDocumentStatus",
+    "BatchPutDocument",
     "CreateDataSource",
     "CreateIndex",
     "DeleteDataSource",
@@ -2028,6 +2031,8 @@
     "ListDataSources",
     "ListIndices",
     "ListTagsForResource",
+    "Query",
+    "Retrieve",
     "TagResource",
     "UntagResource",
     "UpdateDataSource",
