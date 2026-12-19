@@ -247,6 +247,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	catalogConfig.CloudTrailEventHistory = true
 	catalogConfig.ShieldResource = aws.LocalShieldResource
 	catalogConfig.FirewallManagerResources = aws.LocalFirewallManagerResources
+	catalogConfig.ResourceExplorerInventory = aws.LocalResourceExplorerInventory
 	catalogConfig.ValidatePCS = aws.ValidatePCSReferences
 	catalogConfig.ServiceCatalogStacks = aws.ServiceCatalogStacks(stacks)
 	catalogConfig.EFSNetwork = aws.EFSNetwork

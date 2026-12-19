@@ -12440,3 +12440,115 @@ REQUIRED_SOURCE_SCOPES['FleetWiseVehicles'] = {
     'tools/console/src/fleetwise-campaigns.mjs',
     'tools/console/test/fleetwise-campaigns.test.mjs',
 }
+
+BASE_MODELS.add('IdentityCenterAssignments')
+BASE_INVARIANTS['IdentityCenterAssignments'] = {
+    'TypeOK',
+    'RefusedWriteFrame',
+    'OutstandingBound',
+    'HiddenUntilCreated',
+    'DeleteAfterCreate',
+    'ListedUntilDeleted',
+    'NoAssignmentWithoutSet',
+}
+REQUIRED_MUTANTS['IdentityCenterAssignments'] = {
+    'UnboundedClock',
+    'CreateIgnoresDeny',
+    'CreateOverExistingAssignment',
+    'CreateInDeletedPermissionSet',
+    'DeleteIgnoresDeny',
+    'DeleteTwice',
+    'DeletePermissionSetIgnoresDeny',
+    'DropOutstandingLimit',
+    'ListBeforeCreationSucceeds',
+    'DeleteWhileCreating',
+    'UnlistBeforeDeletionSucceeds',
+    'DeletePermissionSetWithAssignments',
+}
+REQUIRED_SOURCE_SCOPES['IdentityCenterAssignments'] = {
+    'internal/aws/catalog/identitycenter_assignments.go',
+    'internal/aws/catalog/identitycenter_assignments_test.go',
+    'internal/aws/catalog/services_security2.go',
+    'internal/aws/catalog/services_security2_test.go',
+    'internal/aws/catalog/models/sso-admin.json',
+    'test/e2e/catalog_fixtures/sso-admin.json',
+    'test/e2e/identitycenter_assignments.py',
+    'formal/IdentityCenterAssignments.tla',
+    'formal/IdentityCenterAssignments.cfg',
+}
+
+BASE_MODELS.add('ResourceExplorerNativeInventory')
+BASE_INVARIANTS['ResourceExplorerNativeInventory'] = {
+    'TypeOK',
+    'Stored',
+    'RegionIsolation',
+    'NoRepeat',
+    'NoGap',
+}
+REQUIRED_MUTANTS['ResourceExplorerNativeInventory'] = {
+    'SkipNativeStores',
+    'NativeIgnoresRegion',
+    'NativeTokenLosesPosition',
+    'InventNativeResource',
+}
+REQUIRED_SOURCE_SCOPES['ResourceExplorerNativeInventory'] = {
+    'internal/aws/resource_explorer_inventory.go',
+    'internal/aws/resource_explorer_inventory_test.go',
+    'internal/aws/catalog/resource_explorer.go',
+    'internal/aws/catalog/resource_explorer_native_test.go',
+    'internal/server/resource_explorer_inventory_test.go',
+    'formal/ResourceExplorerNativeInventory.tla',
+    'formal/ResourceExplorerNativeInventory.cfg',
+    'test/e2e/resource_explorer_teams.py',
+}
+
+BASE_MODELS.add('ManagedBlockchainProposals')
+BASE_INVARIANTS['ManagedBlockchainProposals'] = {
+    'TypeOK',
+    'MemberLimit',
+    'NetworkHasMember',
+    'NoOrphans',
+    'VotersAreSnapshot',
+    'DecisionFollowsPolicy',
+    'InvitationNeedsApproval',
+    'FailedWriteFrame',
+    'PeerFrame',
+}
+REQUIRED_MUTANTS['ManagedBlockchainProposals'] = {
+    'IgnoreMemberLimit',
+    'CommitDeniedVote',
+    'LateMemberVotes',
+    'ApproveOnTie',
+    'SkipRejection',
+    'InviteWithoutApproval',
+    'RemoveLastMember',
+    'DeleteLastMemberKeepsNetwork',
+    'DeleteLastMemberKeepsProposal',
+    'CommitDeniedMember',
+    'CommitDeniedProposal',
+    'RejectIgnoresDenial',
+    'VoteTouchesPeerRegion',
+}
+REQUIRED_SOURCE_SCOPES['ManagedBlockchainProposals'] = {
+    'internal/aws/catalog/managedblockchain.go',
+    'internal/aws/catalog/managedblockchain_node.go',
+    'internal/aws/catalog/managedblockchain_proposal.go',
+    'internal/aws/catalog/managedblockchain_test.go',
+    'internal/aws/catalog/managedblockchain_proposal_test.go',
+    'internal/aws/catalog/models/managedblockchain.json',
+    'internal/aws/catalog/services_integration.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/selection.json',
+    'test/e2e/catalog_fixtures/managedblockchain.json',
+    'test/e2e/managedblockchain_fabric.py',
+    'test/e2e/managedblockchain_teams.py',
+    'test/e2e/managedblockchain_browser.cjs',
+    'tools/console/src/managedblockchain-fabric.jsx',
+    'tools/console/src/managedblockchain-fabric.mjs',
+    'tools/console/src/managedblockchain-invitations.jsx',
+    'tools/console/test/managedblockchain-fabric.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}

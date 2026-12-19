@@ -24,6 +24,8 @@ Amazon Fraud Detector は、変数、イベントタイプ、ディテクター�
 
 AWS CloudTrail は、カタログエンジンが実行した各リクエストを管理イベントとしてチームごとの SQLite に 1 件ずつ保存し、LookupEvents がリージョン単位で過去 90 日分を返す。リクエストとレスポンスの本文は保存しない。証跡は設定とログ記録状態だけを保存し、ログファイルは配信しない。カタログエンジン外のサービスへのリクエストは記録しない。[イベント履歴と制限](../aws-cloudtrail.md)
 
+AWS IAM Identity Center は、インスタンス、許可セット、アカウント割り当て、その作成・削除リクエストをチームごとの SQLite に保存する。割り当て先はシミュレーターのアカウントだけで、リクエストはエンジン時刻で固定 2 秒間 IN_PROGRESS となり、読み取り時に SUCCEEDED と判定する。ID ストア、IAM ロール、ポータル、SSO トークンは作らないため、割り当ては記録にとどまる。[操作と制限](../aws-iam-identity-center.md)
+
 AWS Account Management は、チームごとの SQLite に単一のアカウント名と主要連絡先を保存する。代替連絡先は既存の種類別レコードを引き継ぎ、組織メンバーのアカウントを扱わない。[保存と認可の仕様](../aws-account-management.md)
 
 AWS Resource Access Manager は、シミュレーターのアカウントが所有するリソース共有に、12 桁のアカウント ID のプリンシパルを関連付ける。新しいプリンシパルごとに保留中の招待を 1 件作り、承諾と拒否はそのアカウント宛ての招待にだけ働く。リソース ARN、権限、組織のプリンシパルは拒否し、実際には何も共有しない。共有の削除はプリンシパルと招待を同じトランザクションで消す。[仕様と制限](../aws-resource-access-manager.md)
@@ -58,7 +60,7 @@ AWS Compute Optimizer は、リージョンごとの登録状態（オプトイ�
 
 AWS Artifact は、AWS が公開するコンプライアンスレポートと、アカウントが承諾して初めて存在するカスタマー契約を扱うが、固定した公式モデル（botocore 1.41.6）にはどちらも作成する操作がない。そのため本体は何も持たず、オペレーターが `--artifact-documents-file` で渡す合成データの JSON だけを起動時に公式の `ReportDetail` と `CustomerAgreementSummary` の形に照らして全体検証し、読み取り専用で保持する（不正なファイルは起動を止め、SQLite には書かない）。`ListReports`、`GetReportMetadata`、`ListCustomerAgreements` はこのファイルをファイル順で返し、ページトークンは操作とファイル内容に結び付ける。認可は応答より先に行い、`GetReportMetadata` はレポート ARN（`arn:aws:artifact:us-east-1::report/<id>:<version>`）で評価する。`reportVersion` を指定した場合は、保持の有無にかかわらずそのバージョンの ARN で評価する。省略した場合は、保持しているバージョンの ARN が許可されたときだけメタデータを返し、それ以外の呼び出し元と、保持していないレポートへのすべての呼び出し元には、バージョンを `*` とした ARN の評価結果（許可なら 404、そうでなければ 403）で答える。この ARN は保持内容に依存しないので、読めない呼び出し元への応答はレポートの有無で変わらない（保持しているが読めないレポートが 404 になることがある）。バージョン省略時にどの ARN で評価するかは AWS の文書に記載がなく、この規則はシミュレーターの選択である。`GetTermForReport` は条項文書への署名付き S3 URL と条項トークンを、`GetReport` はそのトークンを受け取ってレポート文書への署名付き S3 URL だけを返すが、本体は署名付き URL を提供せず、条項トークンの有効期間や再利用の規則も公式に記載がないため、どちらも HTTP 501 のままとする。契約の承諾・終了、レポートのバージョン一覧などは現行の API リファレンスにはあるが固定モデルにないため提供しない。保存するのは通知設定だけで、通知は送らない。詳細は [AWS Artifact](../aws-artifact.md)。
 
-Amazon Managed Blockchain は、Hyperledger Fabric のネットワーク、最初のメンバー、ピアノードのコントロールプレーンだけをチームごとの SQLite に保存する。台帳・ピア・認証局は動作しないためトランザクションは存在せず、台帳照会を担う別サービスは実装しない。メンバー追加、提案、投票、招待は（同一アカウントでの自己招待・自己投票も可能だが）今回の範囲外として 501 を返し、最後のメンバーの削除がネットワークの削除を兼ねる。[仕様と制限](../aws-managed-blockchain.md)
+Amazon Managed Blockchain は、Hyperledger Fabric のネットワーク、最初のメンバー、ピアノードのコントロールプレーンだけをチームごとの SQLite に保存する。台帳・ピア・認証局は動作しないためトランザクションは存在せず、台帳照会を担う別サービスは実装しない。メンバーの追加と削除は提案と投票で行い、提案作成時のメンバーが一度ずつ投票し、ネットワークの ApprovalThresholdPolicy（閾値と比較演算子）を投票のたびに評価して承認・否決を決め、期限切れはエンジン時計で読み取り時に判定する。承認された招待は同じアカウントの招待として CreateMember で受諾または RejectInvitation で拒否でき、他アカウントへの招待は提案の記録にだけ残る。最後のメンバーの削除がネットワークと提案・招待の削除を兼ねる。[仕様と制限](../aws-managed-blockchain.md)
 
 Amazon Simple Workflow Service は、ドメイン、ワークフロー／アクティビティタイプ、実行、履歴イベント、決定タスクとアクティビティタスクをチームごとの SQLite にリージョン別に保存する。デシジョン（ScheduleActivityTask、RecordMarker、実行の完了・失敗・キャンセル）のみ実行し、それ以外の決定は全体を ValidationException で拒否する。バックグラウンドワーカーは持たず、タイムアウトと保持期間は次に読み書きされた時点の注入時計で確定する。ポーリングは接続を保持せず即座に空の結果を返す。[操作と制限](../aws-swf.md)
 
@@ -525,7 +527,7 @@ Firehose の `--firehose-s3-delivery` は、ストリーム作成時に同一チ
 
 ### Resource Explorer の検索
 
-Resource Explorer の `Search` と `ListResources` は、リクエスト時に同じ SQLite の読み取りトランザクションで保存済みのカタログリソースを読み、インデックスの Region と種別（LOCAL は自 Region、AGGREGATOR はインデックスを持つ全 Region、グローバルリソースはどちらにも含む）とビューのフィルターを適用して返す。バックグラウンドの索引付けはなく、存在しないリソースは返さない。クエリは文書化した部分集合（`service:`、`region:`、`resourcetype:`、`accountid:`、`id:`、`tag:`、`tag.key:`、`tag.value:`、否定、前方一致）だけを受け付け、自由入力のキーワードなど範囲外は `ValidationException` で拒否し、空や部分的な結果を返さない。S3・DynamoDB・IAM・EC2 など独自ストアを持つサービスは索引対象外である。認可はビューに対する `resource-explorer-2:Search` を読み取り前に評価する。[範囲と構文](../aws-resource-explorer.md)
+Resource Explorer の `Search` と `ListResources` は、リクエスト時に同じ SQLite の読み取りトランザクションで保存済みのカタログリソースを読み、インデックスの Region と種別（LOCAL は自 Region、AGGREGATOR はインデックスを持つ全 Region、グローバルリソースはどちらにも含む）とビューのフィルターを適用して返す。バックグラウンドの索引付けはなく、存在しないリソースは返さない。クエリは文書化した部分集合（`service:`、`region:`、`resourcetype:`、`accountid:`、`id:`、`tag:`、`tag.key:`、`tag.value:`、否定、前方一致）だけを受け付け、自由入力のキーワードなど範囲外は `ValidationException` で拒否し、空や部分的な結果を返さない。S3 バケット、DynamoDB テーブル、IAM ロール・カスタマー管理ポリシー・インスタンスプロファイル、EC2 のネットワークリソース、Lambda 関数、SQS、SNS、KMS、Secrets Manager、CloudWatch Logs、Systems Manager、ALB、Route 53、CloudFront、API Gateway、CloudFormation、Cognito、CloudWatch アラーム、WAF など独自ストアを持つサービスのリソースも、同じ読み取りトランザクションで各サービスのテーブルから読み、公式のサポート対象リソースタイプ名で返す。結果はカタログ行の作成順、続いてネイティブリソースの ARN 順で、ページトークンはカタログ行のシーケンスまたはネイティブリソースの ARN の後から続ける。EC2 インスタンスや子オブジェクトなどは対象外である。認可はビューに対する `resource-explorer-2:Search` を読み取り前に評価する。[範囲と構文](../aws-resource-explorer.md)
 
 ### Serverless Application Repository のバージョン
 

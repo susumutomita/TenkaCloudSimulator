@@ -849,7 +849,7 @@
  {
   "model": "managedblockchain",
   "official": 27,
-  "operations": 19,
+  "operations": 27,
   "protocol": "rest-json",
   "title": "Amazon Managed Blockchain"
  },
@@ -1255,7 +1255,7 @@
  {
   "model": "sso-admin",
   "official": 75,
-  "operations": 13,
+  "operations": 23,
   "protocol": "json",
   "title": "AWS IAM Identity Center"
  },
