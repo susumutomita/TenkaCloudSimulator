@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "base_sha": "fcb977e0e8dfa4a6a231a4e587077a43f24fd358",
+  "base_sha": "ddc087f441f297f143a99fe88162f9914cfd3109",
   "changes": [
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "edb4bc843f821ad0ff88384816faf9f98336e3cff6fc1f7c08927dba33b01926",
+      "sha256": "75721f500e279f0fd73da6b4182a6d079b923e2204e58535b2d617620682e59b",
       "disposition": "documentation",
       "reason": "#189: Regenerated service table with the new Chatbot Bounds.",
       "models": []
@@ -18,7 +18,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "9135992f4c83311f0ca0c9b1a0e334cba24a1c97ab3f7bf0463012231216de54",
+      "sha256": "87b236f602df7a1583d866cb1ddf7565ba232bac471c6340bc7655e990105037",
       "disposition": "documentation",
       "reason": "#189: Updates the Japanese paragraph on the local chat notification sink with the copy and the bounds.",
       "models": []
@@ -44,7 +44,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "e8b1a426aa59513a1b4898ed3cf91a50dfd386b83c8f8f8304fd2620a52d8149",
+      "sha256": "e6955bc47b6770ed59ea7f236b36ac8ec7f9e8425c69b01646940ee549f6c551",
       "disposition": "formal-infrastructure",
       "reason": "#189: Updates the limits text of ChatbotNotificationSink; no property, scope or mutant changes.",
       "models": []
@@ -89,7 +89,7 @@
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "daa2d530874697cac7951a27b121604ad46a1ad802ba795221427504dd77031d",
+      "sha256": "cd775eaf4e4c77f9b984afb50709aae4bc725e467a77cb8724574290fa9a291d",
       "disposition": "modeled",
       "reason": "#189: Runs the first-release sink upgrade before the sink schema when Chatbot is served.",
       "models": [
@@ -2300,6 +2300,61 @@
             "RefusedRequestChangesNothing"
           ],
           "limits": "The finite model checks the link rules of nodes and leaf nodes (one parent per node, no children of a leaf, no parent of the root, no cycle, unique link names per parent, a bounded path depth), that only live objects are linked, that the graph changes only in an enabled directory, that a directory is deleted only when disabled and is then empty, and that a denied or refused request changes nothing. It abstracts facets, attributes, schemas, pagination, Regions, the HTTP wire and SQLite, which the Go tests, the console unit test and the SDK fixture exercise; it is not a proof of the Go code."
+        },
+        {
+          "id": "QuickSightSharing",
+          "properties": [
+            "TypeOK",
+            "GrantsAreGroups",
+            "SearchReflectsGrants",
+            "PublishedExists",
+            "DeniedChangesNothing",
+            "FailedKeepsRows",
+            "NoStaleImport"
+          ],
+          "limits": "The finite model checks that refused writes change nothing, grants name existing groups (also after a group is deleted), a group search answers from the stored grants, the published version is never deleted or missing, a failed ingestion keeps the row count, and an ingestion whose source changed after it was read is never recorded as completed. It abstracts the HTTP wire, SQLite, the definition validation, CSV parsing, pagination, Regions and the console, which the Go tests (quicksight_test.go, quicksight_boundaries_test.go, quicksight_faults_test.go) and the boto3 script exercise."
+        },
+        {
+          "id": "DeadlineTaskLifecycle",
+          "properties": [
+            "TypeOK",
+            "RefusedFrame",
+            "AuthorizedChange",
+            "ArchivedFrozen",
+            "ArchiveSettled",
+            "CancelKeepsFinished",
+            "FailKeepsSucceeded",
+            "SuspendKeepsFinished",
+            "RequeueHoldsDependents",
+            "ReleasedWhenSatisfied",
+            "CanceledWhenDependencyFails"
+          ],
+          "limits": "The finite model checks that denied calls and changes to an archived job change no task, that every change is authorized, that an archived job is frozen and was archived only from FAILED, CANCELED, SUCCEEDED or SUSPENDED, that job and step cancel, fail and suspend keep the tasks the Modify a job page names, that a job requeue holds the dependent step PENDING, that a dependent step is released when its dependency succeeded and canceled when the dependency newly fails or is canceled. It abstracts the REST wire, SQLite, template parsing, parameters, quotas, retention, pagination, Regions, client tokens, farms, queues and fleets and the console, which the Go tests, the catalog fixture, the SDK script and the console tests exercise."
+        },
+        {
+          "id": "ThinClientEnvironments",
+          "properties": [
+            "TypeOK",
+            "CodedEnvironments",
+            "CreateReplayAnswersFirst",
+            "RefusalFrame",
+            "RecordedDeleteIsGone",
+            "PeerRegionFrame"
+          ],
+          "limits": "The finite model checks that every live environment has an activation code, that a replayed create answers the environment its token created, that refused, replayed and not-found requests change nothing, that a recorded delete token names an environment that is gone, and that a request changes only its own Region. It does not model updates, validation of names and tag keys, list pagination or the Region guard, which native Go tests cover, and it abstracts the HTTP wire, SQLite, IAM evaluation, the console and the 24-hour token lifetime (expiry is a free action). No device or software set exists in the model or in the simulator."
+        },
+        {
+          "id": "ChimeSDKSessions",
+          "properties": [
+            "TypeOK",
+            "AttendeeLimit",
+            "NoOrphanAttendees",
+            "NoOrphanMemberships",
+            "ModeratorIsLive",
+            "RestrictedInvites",
+            "RefusedRequestFrame"
+          ],
+          "limits": "The finite model checks the attendee limit, cascade removal of attendees and memberships, that the moderator role ends with its user, the restricted-channel invitation rule and that a refused request writes nothing. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination, Regions, privacy visibility and the console, which the Go tests in chime_meetings_test.go and chime_messaging_test.go and the boto3 script exercise. It is a bounded model, not a proof of the implementation."
         }
       ]
     },
