@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"encoding/xml"
 	"fmt"
 	"net/url"
 	"strings"
@@ -20,7 +21,7 @@ func TestNativeIAMReferenceExamplesAndLegacyOwnershipBoundary(t *testing.T) {
 	if err = json.Unmarshal(document, &paths); err != nil {
 		t.Fatal(err)
 	}
-	for _, endpoint := range []string{"/", "/_simulator/providers/aws/"} {
+	for route, endpoint := range []string{"/", "/_simulator/providers/aws/"} {
 		var post struct {
 			RequestBody struct {
 				Content map[string]struct {
@@ -64,6 +65,45 @@ func TestNativeIAMReferenceExamplesAndLegacyOwnershipBoundary(t *testing.T) {
 		}
 		status(t, s, "PUT", "/_simulator/v1/iam/principals/practice-executor/policy", `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"*","Resource":"*"}]}`, 409, nil)
 		status(t, s, "POST", endpoint, "Action=GetRole&Version=2010-05-08&RoleName=practice-executor", 404, headers)
+		var keyID string
+		userName := fmt.Sprintf("inventory-user-%d", route)
+		for _, action := range []string{"CreateUser", "ListUsers", "CreateAccessKey", "ListAccessKeys", "UpdateAccessKey"} {
+			input := url.Values{"Action": {action}, "Version": {"2010-05-08"}}
+			if action == "UpdateAccessKey" {
+				input.Set("UserName", userName)
+				input.Set("AccessKeyId", keyID)
+				input.Set("Status", "Inactive")
+			} else {
+				fields, exists := examples[action]
+				if !exists {
+					t.Fatal("Missing advertised IAM example", action)
+				}
+				for name, value := range fields.Value {
+					input.Set(name, fmt.Sprint(value))
+				}
+				if input.Has("UserName") {
+					input.Set("UserName", userName)
+				}
+			}
+			body := status(t, s, "POST", endpoint, input.Encode(), 200, headers)
+			if !strings.Contains(string(body), "<"+action+"Response") {
+				t.Fatal(action, string(body))
+			}
+			executed[action] = true
+			if action == "CreateAccessKey" {
+				var response struct {
+					ID string `xml:"CreateAccessKeyResult>AccessKey>AccessKeyId"`
+				}
+				if err := xml.Unmarshal(body, &response); err != nil || !strings.HasPrefix(response.ID, "SIMK") {
+					t.Fatal("Expected inert simulator key identifier", err)
+				}
+				keyID = response.ID
+			}
+		}
+		body := status(t, s, "POST", endpoint, url.Values{"Action": {"ListAccessKeys"}, "Version": {"2010-05-08"}, "UserName": {userName}}.Encode(), 200, headers)
+		if !strings.Contains(string(body), "<Status>Inactive</Status>") || !strings.Contains(string(body), keyID) {
+			t.Fatal("ListAccessKeys did not read back the saved change")
+		}
 		var capabilities struct {
 			Services map[string]struct {
 				Operations []string `json:"operations"`
@@ -72,7 +112,7 @@ func TestNativeIAMReferenceExamplesAndLegacyOwnershipBoundary(t *testing.T) {
 		if err = json.Unmarshal(status(t, s, "GET", "/_simulator/v1/capabilities", "", 200, nil), &capabilities); err != nil {
 			t.Fatal(err)
 		}
-		if len(capabilities.Services["iam"].Operations) != 28 {
+		if len(capabilities.Services["iam"].Operations) != 33 {
 			t.Fatal(capabilities)
 		}
 		for _, action := range capabilities.Services["iam"].Operations {

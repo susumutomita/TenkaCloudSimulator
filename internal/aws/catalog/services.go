@@ -8,14 +8,14 @@ func Services() []*Service {
 		// Analytics.
 		athena, dataExchange, entityResolution, glue, kinesis, managedFlink, openSearch,
 		// Application integration and messaging.
-		appFabric, eventBridge, managedBlockchain, mwaa, pinpoint, sesV2, smsVoice,
+		appFabric, eventBridge, managedBlockchain, mwaa, pinpoint, sesV2, smsVoice, socialMessaging,
 		// Compute, containers and developer tools.
 		appRunner, applicationScaling, autoScaling, codeArtifact, codeBuild, codeCommit, codeDeploy, codePipeline, ecs, eks, elasticBeanstalk, imageBuilder,
 		// Management and governance.
 		appConfig, awsConfig, cloudControl, cloudTrail, dataLifecycleManager, managedPrometheus, resourceGroups, serviceCatalog, serviceQuotas,
 		// Security, identity and compliance.
 		acm, acmPCA, detective, ram, securityHub, shield, signer, verifiedPermissions,
-		auditManager, cloudDirectory, firewallManager, guardDuty, identityCenter, inspector, macie, paymentCryptography,
+		auditManager, cloudDirectory, firewallManager, guardDuty, identityCenter, inspector, macie, paymentCryptography, paymentCryptographyData,
 		securityIncidentResponse, securityLake,
 		// Networking and content delivery, front-end web and mobile, and location.
 		appMesh, appSync, cloudMap, deviceFarm, globalAccelerator, location, networkManager, recoveryControl, recoveryCluster, rtbFabric, vpcLattice,
@@ -28,7 +28,7 @@ func Services() []*Service {
 		secureBrowser, thinClient, workSpaces,
 		// Operations, governance, billing configuration and resilience.
 		awsOrganizations, accountManagement, controlTower, controlCatalog, billingConductor, budgets, chatbot, health, cloud9, costUsageReports, faultInjection, incidentManager, licenseManager,
-		proton, resilienceHub, resourceExplorer, savingsPlans, telcoNetworkBuilder, trustedAdvisor, userNotifications, wellArchitected, xray,
+		proton, resilienceHub, resourceExplorer, savingsPlans, computeOptimizer, telcoNetworkBuilder, trustedAdvisor, userNotifications, wellArchitected, xray,
 		// Further services from the per-service backlog.
 		directConnect, groundStation, kinesisVideo, forecast, fraudDetector, personalize, codeGuruProfiler,
 		mainframeModernization, migrationHub, discoveryImport, transferFamily, applicationMigration, elasticDisasterRecovery,
@@ -39,6 +39,6 @@ func Services() []*Service {
 		batch, outposts, pcs, serverlessRepo,
 		healthImaging, healthLake, omics, keyspaces, grafana,
 		b2bi, qBusiness, connect, chimeVoice, chimeIdentity, chimeMediaPipelines, workMail, rePostPrivate,
-		networkFirewall, simpleWorkflow, lightsail, dataPipeline, launchWizard, marketplaceCatalog,
+		networkFirewall, simpleWorkflow, lightsail, dataPipeline, launchWizard, marketplaceCatalog, elasticVMware, devopsGuru,
 	}
 }

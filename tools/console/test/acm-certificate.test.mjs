@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {acmCertificateRead, acmListInput, acmListKeyTypes, certificateValidity, pemBlockCount} from '../src/acm-certificate.mjs';
+import {acmCertificateAction, acmCertificateOperations, acmCertificateRead, acmListInput, acmListKeyTypes, acmRevocationReasons, certificateValidity, pemBlockCount} from '../src/acm-certificate.mjs';
 
 const arn = 'arn:aws:acm:us-east-1:000000000000:certificate/0f8d2c1a-3b4e-4c5d-8e9f-a1b2c3d4e5f6';
 const service = {jsonVersion: '1.1', targetPrefix: 'CertificateManager'};
@@ -101,4 +101,60 @@ test('the catalog list request sends the ACM list input', () => {
   const source = readFileSync(new URL('../src/catalog.jsx', import.meta.url), 'utf8');
   const load = source.slice(source.indexOf(' async function load('), source.indexOf(' async function load(') + 4000);
   assert.match(load, /const page=await call\(list,\{\.\.\.acmListInput\(service,list\),/);
+});
+
+function scripted(answers) {
+  const calls = [];
+  const request = async (path, options) => {
+    const operation = options.headers['X-Amz-Target'].split('.')[1];
+    calls.push({operation, input: JSON.parse(options.body)});
+    const answer = answers[operation](calls.length);
+    return {ok: answer.status < 300, status: answer.status, text: async () => answer.text};
+  };
+  return {request, calls};
+}
+
+test('the panel needs every operation it calls', () => {
+  assert.deepEqual(acmCertificateOperations, ['GetCertificate', 'DescribeCertificate', 'RenewCertificate', 'RevokeCertificate']);
+});
+
+test('renew accepts the empty answer of RenewCertificate and reads the certificate again', async () => {
+  for (const text of ['', '{}']) {
+    const {request, calls} = scripted({
+      RenewCertificate: () => ({status: 200, text}),
+      DescribeCertificate: () => ({status: 200, text: JSON.stringify({Certificate: {CertificateArn: arn, Serial: '02', Status: 'ISSUED'}})}),
+    });
+    const detail = await acmCertificateAction(request, service, 'us-east-1', arn, 'renew');
+    assert.equal(detail.Serial, '02');
+    assert.deepEqual(calls.map(call => call.operation), ['RenewCertificate', 'DescribeCertificate']);
+    assert.deepEqual(calls[0].input, {CertificateArn: arn});
+  }
+});
+
+test('revoke sends one of the documented reasons and reports a refusal', async () => {
+  assert.deepEqual(acmRevocationReasons, ['UNSPECIFIED', 'AFFILIATION_CHANGED', 'SUPERSEDED', 'CESSATION_OF_OPERATION']);
+  const ok = scripted({
+    RevokeCertificate: () => ({status: 200, text: JSON.stringify({CertificateArn: arn})}),
+    DescribeCertificate: () => ({status: 200, text: JSON.stringify({Certificate: {CertificateArn: arn, Status: 'REVOKED', RevocationReason: 'SUPERSEDED'}})}),
+  });
+  assert.equal((await acmCertificateAction(ok.request, service, 'us-east-1', arn, 'revoke', 'SUPERSEDED')).Status, 'REVOKED');
+  assert.deepEqual(ok.calls[0].input, {CertificateArn: arn, RevocationReason: 'SUPERSEDED'});
+  const none = scripted({});
+  await assert.rejects(acmCertificateAction(none.request, service, 'us-east-1', arn, 'revoke', 'KEY_COMPROMISE'), /Choose a revocation reason/);
+  await assert.rejects(acmCertificateAction(none.request, service, 'us-east-1', arn, 'revoke', null), /Choose a revocation reason/);
+  assert.equal(none.calls.length, 0);
+  const refused = scripted({RevokeCertificate: () => ({status: 400, text: JSON.stringify({__type: 'ConflictException', message: 'Only a certificate that was exported can be revoked; delete it instead.'})})});
+  await assert.rejects(acmCertificateAction(refused.request, service, 'us-east-1', arn, 'revoke', 'UNSPECIFIED'), /was exported/);
+  const garbled = scripted({RenewCertificate: () => ({status: 502, text: '<html>'})});
+  await assert.rejects(acmCertificateAction(garbled.request, service, 'us-east-1', arn, 'renew'), /HTTP 502/);
+});
+
+test('an action never trusts a detail of another certificate or an unknown action', async () => {
+  const other = scripted({
+    RenewCertificate: () => ({status: 200, text: ''}),
+    DescribeCertificate: () => ({status: 200, text: JSON.stringify({Certificate: {CertificateArn: arn.replace('a1b2', 'ffff')}})}),
+  });
+  await assert.rejects(acmCertificateAction(other.request, service, 'us-east-1', arn, 'renew'), /Invalid AWS Certificate Manager response/);
+  await assert.rejects(acmCertificateAction(other.request, service, 'us-east-1', 'arn:aws:acm:us-east-1:000000000000:certificate/x', 'renew'), /Unknown AWS Certificate Manager certificate/);
+  await assert.rejects(acmCertificateAction(other.request, service, 'us-east-1', arn, 'delete'), /Unknown AWS Certificate Manager action/);
 });

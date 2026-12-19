@@ -1,24 +1,24 @@
 {
   "version": 1,
-  "base_sha": "93cc32aa1797fdad240f7648053fab5a9efe9f81",
+  "base_sha": "ed2feb1672b70746938a4128606bc39a43d7d1b1",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "02e76b431c24024c8df3692236961369ce8514ab40176fcd87d7224701a3da8b",
+      "sha256": "ba8b06e057d78c2a62bd7cd56c9356ade82faebf1b31944dfd7c24eee0148b21",
       "disposition": "formal-infrastructure",
       "reason": "#77: Registers the RedshiftDataStatements model and its mutants in the registry and the gate, or appends the Redshift Data API console helper test to the existing native catalog service panels step; nothing else changes.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "12e179d1131210df007be102c6d63b1c90aad07a7089b43e5ef72fab0a13ac9c",
+      "sha256": "8e05700b3f127ba1bb719645c07bf0d1c117c2606eef86ca4804c2960859ae58",
       "disposition": "documentation",
       "reason": "#77: Documents the Redshift Data API statement lifecycle, its bounded SQL form, limits and the cluster availability rule.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "b2380d0244f8f40a200eb42d65820c8e084ba3621cdc0eee862356fd11899a74",
+      "sha256": "fd6c1641a9cf2d4b0d0a2f39c5c485eaf2535647aa6ed87408f3ee0bcaa3bc4f",
       "disposition": "documentation",
       "reason": "#77: Documents the Redshift Data API statement lifecycle, its bounded SQL form, limits and the cluster availability rule.",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "87a44be52f77e0332b7449bee731697e211bf963b9789de4dd9d20eb19179733",
+      "sha256": "4ced7182c6cba1f8a2cff3fd0b56148b06017e0d3bd8c7cad49952b6d38cff55",
       "disposition": "documentation",
       "reason": "#77: Documents the Redshift Data API statement lifecycle, its bounded SQL form, limits and the cluster availability rule.",
       "models": []
@@ -83,14 +83,14 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "a688884a458b4afe3a545ffdc753e1c9bb0b048335d047b13c48b20b64e352a4",
+      "sha256": "f4f903b840796eeb75e50c6733240a94da12e88d4916a1d82947581ff7228196",
       "disposition": "formal-infrastructure",
       "reason": "#77: Registers the RedshiftDataStatements model and its mutants in the registry and the gate, or appends the Redshift Data API console helper test to the existing native catalog service panels step; nothing else changes.",
       "models": []
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "6c0a8e17ab7ad9e28a2d52ab53f55bf706da154209483873a15084f83ea28202",
+      "sha256": "d025f9bc02081e81e8122510550a81ac6cfbec0dcdeab0ffea9e390a1a6ea480",
       "disposition": "modeled",
       "reason": "#77: Implements, tests, generates, registers or presents the Redshift Data API statement lifecycle and the cluster availability rule checked by RedshiftDataStatements; the SQL grammar, wire, SQLite and console are covered by native Go tests, SDK fixtures and console tests. The shared file is also in the scope of CatalogResourceLifecycle, SARPolicyAuthorizationTarget, RDSPrivatePostgresTopology, RDSOwnedGenerationFence, ServiceQuotaDiscovery, ServiceQuotaRequests, CodeCommitGitReferences, CodeStarBranchNotificationDelivery, SESLocalDomainProof, SESLocalMailbox, KinesisVideoRetention, Cloud9Memberships, BedrockFoundationCatalog, CURReportDelivery, CostExplorerMeasuredQueries, BudgetUsageThreshold, MigrationHubTracking, TimestreamRecordLifecycle, CloudMapHTTPRegistry, CloudControlParameterRequest, PCSQueueAssociations, StandaloneAccountProfile, OrganizationsMembership, OrganizationsSCP, FirehoseS3Delivery, KinesisStreamRecords, ApplicationScalingWorker, ConductorPricingMembership, WellArchitectedMilestones, XRayTraceStore, GlacierArchiveJobs, PrivateCALifecycle, DSQLClusterPeering, SecurityIRCases, ARCSafetyRules, CodeArtifactPackages, VerifiedPermissionsDecision, PollyLexicons, ShieldProtectionGroups, ACMCertificates, ResourceExplorerSearch, SignerRevocation, ServerlessRepoVersions, EventBridgeRouting, PCSClusterLifecycle, MQBrokerLifecycle, AppRunnerServiceLifecycle, CloudSearchIndex, EntityResolutionMatching, AppFabricResources, DataExchangeAssets, B2BITransformerJob, SavingsPlanPurchase, ManagedFlinkApplications, BeanstalkEnvironmentDeployments, ManagedBlockchainFabric, SimpleWorkflowExecution, LightsailRecords, GlueVisualJobRun, DataPipelineCopyRun, ResourceShareInvitations, GlobalAcceleratorListeners, GuardDutyFindings, AWSLicenseManagerAssociations, UserNotificationsDelivery, BackupRecoveryPoints, LaunchWizardDeployments, ControlTowerEnabledControls, HealthEventVisibility, MarketplaceChangeSets, TrustedAdvisorAuthoredState, DataSyncExecutions, ComprehendMedicalJobs; this change only adds Redshift Data API lines and leaves their behaviour unchanged.",
       "models": [
@@ -1252,7 +1252,7 @@
     },
     {
       "path": "internal/aws/catalog/securityir.go",
-      "sha256": "b023f49ea97768b8421ad2a105465a15050a296d3b578384d29bcc48f420af1c",
+      "sha256": "e40ed8700d55a3fcc42df0bbd8acc88f5502080fc42c4e2c2fd99d4ddab21088",
       "disposition": "modeled",
       "reason": "#77: Implements, tests, generates, registers or presents the Redshift Data API statement lifecycle and the cluster availability rule checked by RedshiftDataStatements; the SQL grammar, wire, SQLite and console are covered by native Go tests, SDK fixtures and console tests. The shared file is also in the scope of SecurityIRCases, OutpostsSiteInventory, EntityResolutionMatching, DataExchangeAssets; this change only adds Redshift Data API lines and leaves their behaviour unchanged.",
       "models": [
@@ -1330,7 +1330,7 @@
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "85aa1c5d77ddf0111b5b584a99ecfd64fc703ac5252fda840fe4251ffbd85371",
+      "sha256": "19b752aad2561417550ca3c5df5f49e42fb7464494a1cff352161c8eb6242057",
       "disposition": "modeled",
       "reason": "#77: Implements, tests, generates, registers or presents the Redshift Data API statement lifecycle and the cluster availability rule checked by RedshiftDataStatements; the SQL grammar, wire, SQLite and console are covered by native Go tests, SDK fixtures and console tests. The shared file is also in the scope of CatalogResourceLifecycle, SESLocalDomainProof, Cloud9Memberships, BedrockFoundationCatalog, BudgetUsageThreshold, MigrationHubTracking, TimestreamRecordLifecycle, CloudMapHTTPRegistry, CloudControlParameterRequest, OrganizationsMembership, OrganizationsSCP, KinesisStreamRecords, ApplicationScalingWorker, ConductorPricingMembership, WellArchitectedMilestones, XRayTraceStore, GlacierArchiveJobs, PrivateCALifecycle, DSQLClusterPeering, SecurityIRCases, ARCSafetyRules, RePostAccessBoundary, CodeArtifactPackages, IncidentManagerRecords, ShieldProtectionGroups, ACMCertificates, ResourceExplorerSearch, SignerRevocation, ServerlessRepoVersions, EventBridgeRouting, PCSClusterLifecycle, OutpostsSiteInventory, MQBrokerLifecycle, AppRunnerServiceLifecycle, SageMakerStudio, ImageBuilderLifecycle, CloudSearchIndex, EntityResolutionMatching, AppFabricResources, DataExchangeAssets, B2BITransformerJob, SavingsPlanPurchase, ManagedFlinkApplications, BeanstalkEnvironmentDeployments, ManagedBlockchainFabric, SimpleWorkflowExecution, GlueVisualJobRun, DataPipelineCopyRun, ResourceShareInvitations, GlobalAcceleratorListeners, GuardDutyFindings, AWSLicenseManagerAssociations, UserNotificationsDelivery, BackupRecoveryPoints, LaunchWizardDeployments, ControlTowerEnabledControls, HealthEventVisibility, MarketplaceChangeSets, TrustedAdvisorAuthoredState, DataSyncExecutions, ComprehendMedicalJobs; this change only adds Redshift Data API lines and leaves their behaviour unchanged.",
       "models": [
@@ -2236,7 +2236,7 @@
     },
     {
       "path": "internal/aws/catalog/semantics.go",
-      "sha256": "6b1ec57b280efb24e8fb947cbd74f735391f2a6b8ad15a82cdf6541b6d232f3c",
+      "sha256": "01e6b060d18b225c7cd14f7b033c9b4109e42f08c3ff4aaf587f819a7a3e175c",
       "disposition": "modeled",
       "reason": "#77: Implements, tests, generates, registers or presents the Redshift Data API statement lifecycle and the cluster availability rule checked by RedshiftDataStatements; the SQL grammar, wire, SQLite and console are covered by native Go tests, SDK fixtures and console tests. The shared file is also in the scope of CatalogResourceLifecycle, ECSTaskRevisionLifecycle, SARPolicyAuthorizationTarget, RDSPrivatePostgresTopology, RDSOwnedGenerationFence, ServiceQuotaDiscovery, ServiceQuotaRequests, CodeCommitGitReferences, SESLocalDomainProof, SESLocalMailbox, KinesisVideoRetention, Cloud9Memberships, BedrockFoundationCatalog, CURReportDelivery, BudgetUsageThreshold, MigrationHubTracking, TimestreamRecordLifecycle, CloudMapHTTPRegistry, PCSQueueAssociations, StandaloneAccountProfile, FirehoseS3Delivery, KinesisStreamRecords, ConductorPricingMembership, ConductorGroupBilling, WellArchitectedMilestones, XRayTraceStore, GlacierArchiveJobs, PrivateCALifecycle, DSQLClusterPeering, SecurityIRCases, ARCSafetyRules, VerifiedPermissionsDecision, ACMCertificates, ResourceExplorerSearch, ServerlessRepoVersions, EventBridgeRouting, PCSClusterLifecycle, OutpostsSiteInventory, MQBrokerLifecycle, MWAAEnvironmentRules, AppRunnerServiceLifecycle, CloudSearchIndex, EntityResolutionMatching, AppFabricResources, DataExchangeAssets, B2BITransformerJob, SavingsPlanPurchase, ManagedFlinkApplications, BeanstalkEnvironmentDeployments, ManagedBlockchainFabric, LightsailRecords, DataPipelineCopyRun, ResourceShareInvitations, AWSLicenseManagerAssociations, UserNotificationsDelivery, BackupRecoveryPoints, LaunchWizardDeployments, MarketplaceChangeSets, DataSyncExecutions; this change only adds Redshift Data API lines and leaves their behaviour unchanged.",
       "models": [
@@ -3117,7 +3117,7 @@
     },
     {
       "path": "internal/aws/catalog/services.go",
-      "sha256": "22b1425333cac6205bfbed4f367663bcd45694f48a654e7cb57b6689c157319b",
+      "sha256": "9801a5c1620f66d9163b987fcdba4fc1bd18863e149a32815dc1a04044ea417d",
       "disposition": "modeled",
       "reason": "#77: Implements, tests, generates, registers or presents the Redshift Data API statement lifecycle and the cluster availability rule checked by RedshiftDataStatements; the SQL grammar, wire, SQLite and console are covered by native Go tests, SDK fixtures and console tests. The shared file is also in the scope of CatalogResourceLifecycle, MigrationHubTracking, TimestreamRecordLifecycle, CloudControlParameterRequest, OrganizationsMembership, OrganizationsSCP, ApplicationScalingWorker, ARCSafetyRules, SavingsPlanPurchase, ManagedFlinkApplications, SimpleWorkflowExecution, DataPipelineCopyRun, LaunchWizardDeployments, ControlTowerEnabledControls, HealthEventVisibility, MarketplaceChangeSets, TrustedAdvisorAuthoredState, DataSyncExecutions, ComprehendMedicalJobs; this change only adds Redshift Data API lines and leaves their behaviour unchanged.",
       "models": [
@@ -3415,7 +3415,7 @@
     },
     {
       "path": "internal/aws/catalog/services_data2.go",
-      "sha256": "1525434b00e22682c951134078c56ad9a35f1992ae9d14fa62dbe30ae27de60a",
+      "sha256": "4973832069489725c45a7163dd7b8d55b11fa709246eff5aa98679372d091d68",
       "disposition": "modeled",
       "reason": "#77: Implements, tests, generates, registers or presents the Redshift Data API statement lifecycle and the cluster availability rule checked by RedshiftDataStatements; the SQL grammar, wire, SQLite and console are covered by native Go tests, SDK fixtures and console tests. The shared file is also in the scope of CatalogResourceLifecycle; this change only adds Redshift Data API lines and leaves their behaviour unchanged.",
       "models": [
@@ -3456,7 +3456,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "5c60ae2ad643acbe2bd7f7890820690464bb3c5aef46dcd482330ee2cf366f88",
+      "sha256": "a4e4a03c8c9bc7cab31cd39e0d59ff71318fc7c02846a503919dd0984b4a3715",
       "disposition": "modeled",
       "reason": "#77: Adds only the Redshift Data API entry to this shared generated or registration file (descriptor fixture, API reference index or console bundle); the behaviour checked by the bound models is unchanged.",
       "models": [
@@ -3731,7 +3731,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "e4fe5f253124b50065e3d3e638660116a094ba425de747ccb21908801be89ad6",
+      "sha256": "d999df0cf99d2a99e43619d011ac22ac038301c2cfde70a3193c3bd2ad583edd",
       "disposition": "modeled",
       "reason": "#77: Implements, tests, generates, registers or presents the Redshift Data API statement lifecycle and the cluster availability rule checked by RedshiftDataStatements; the SQL grammar, wire, SQLite and console are covered by native Go tests, SDK fixtures and console tests. The shared file is also in the scope of SecretsRevealEpoch, SakuraDisksViewEpoch, DynamoDBConsoleEpoch, SecretMetadataViewEpoch, KMSAliasesViewEpoch, CatalogConsoleEpoch, LoginInputIntent, S3MultipartConsolePaging, S3MultipartPartReceipt, LambdaLogTailDisclosure, TerminalClientEpoch, EC2SecurityGroupConsoleEpoch, CloudDNSConsoleScope, SakuraServerReadEpoch, AzureBlobRowDownload, AzureQueueOwnerAccess, SNSConsoleResponseAdmission, SimpleDBConsoleEpoch, EC2RouteTableConsoleEpoch, SimpleDBSelectConsoleEpoch, EC2NativeSubnetLifecycle, EC2TemplatePreviewEpoch, EC2DetachedNetworkConsole, EC2InternetGatewayLifecycle, EC2InternetGatewayInventoryPages, EC2InternetGatewayAttachment, EC2NativeDefaultRouteLifecycle, EC2NativeIPv4RouteSet, EC2RouteTableInventoryPages, EC2NativeRouteAssociationReplacement, EC2NativeSubnetPublicIPv4, EC2DetachedSecurityGroupRules, EC2NativeVPCMainRoute, EC2InstanceStackConsole, EC2VPCCreateForm, EC2RegionalSubnetConsole, EC2VpcConsoleNavigation, EC2VpcResourceMap, EC2DetachedNetworkACLRules, EC2NativeVPCTags, EC2NativeSubnetTags, ScalingPlanConsole, CloudFrontConsoleEpoch, ServiceQuotaRequestConsole, ALBConsoleWorkflow, CodeCommitConsoleIntent, NotificationRuleConsole, CognitoParticipantConsole, GCPInterconnectLocationDirectory, BedrockFoundationCatalog, CURReportDelivery, BudgetUsageThreshold, MigrationHubInventoryView, CloudMapHTTPRegistry, CloudControlParameterRequest, ECRTagMutabilitySetting, StandaloneAccountProfile, KinesisStreamRecords, ApplicationScalingWorker, RegionalLicenseView, GCPErrorReportingView, WellArchitectedReviewView, EC2NativeVPCDeleteReview, XRayTraceStore, GlacierArchiveJobs, PrivateCALifecycle, DSQLClusterPeering, SecurityIRCases, DlmScheduleEvaluation, CodeArtifactPackages, VerifiedPermissionsDecision, PollyLexicons, IncidentManagerRecords, ShieldProtectionGroups, ACMCertificates, SignerRevocation, ServerlessRepoVersions, EventBridgeRouting, PCSClusterLifecycle, OutpostsSiteInventory, MQBrokerLifecycle, CloudSearchIndex, EntityResolutionMatching, AppFabricResources, DataExchangeAssets, B2BITransformerJob, SavingsPlanPurchase, BeanstalkEnvironmentDeployments, ManagedBlockchainFabric, LightsailRecords, DataPipelineCopyRun, ResourceShareInvitations, GlobalAcceleratorListeners, GuardDutyFindings, AWSLicenseManagerAssociations, UserNotificationsDelivery, BackupRecoveryPoints, LaunchWizardDeployments, ControlTowerEnabledControls, HealthEventVisibility, TrustedAdvisorAuthoredState, DataSyncExecutions; this change only adds Redshift Data API lines and leaves their behaviour unchanged.",
       "models": [
@@ -5197,14 +5197,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "2560b61562a69568e264449196f8bee50e97b18e0d4a7928497a5aa88e3b7ec9",
+      "sha256": "4c99b5be9068ad562f2de535584ec813e1f603545132f8508e672b544d33f069",
       "disposition": "formal-infrastructure",
       "reason": "#77: Registers the RedshiftDataStatements model and its mutants in the registry and the gate, or appends the Redshift Data API console helper test to the existing native catalog service panels step; nothing else changes.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "2d5e52464081a4709fae6ba7eef7e35ba852851e303c0c97b2bd78bf7ab9b4c0",
+      "sha256": "ab23bd08824cd34163db14be4f358c5a1ca616e308549f111df254536ffb5ecd",
       "disposition": "formal-infrastructure",
       "reason": "#77: Registers the RedshiftDataStatements model and its mutants in the registry and the gate, or appends the Redshift Data API console helper test to the existing native catalog service panels step; nothing else changes.",
       "models": []
@@ -5277,7 +5277,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "acf614f020b17d1d17de033d9e8c50101850f3b58530cbba49b6db15ab51c256",
+      "sha256": "43685575b0d3750536f4856cafcaa717f8ea67069ce2a8a56e2a9cef375c9826",
       "disposition": "modeled",
       "reason": "#77: Implements, tests, generates, registers or presents the Redshift Data API statement lifecycle and the cluster availability rule checked by RedshiftDataStatements; the SQL grammar, wire, SQLite and console are covered by native Go tests, SDK fixtures and console tests. The shared file is also in the scope of CatalogConsoleEpoch, GCPInterconnectLocationDirectory, BedrockFoundationCatalog, MigrationHubInventoryView, CloudMapHTTPRegistry, ECRTagMutabilitySetting, StandaloneAccountProfile, KinesisStreamRecords, RegionalLicenseView, GCPErrorReportingView, WellArchitectedReviewView, EC2NativeVPCDeleteReview, XRayTraceStore, GlacierArchiveJobs, PrivateCALifecycle, DSQLClusterPeering, SecurityIRCases, DlmScheduleEvaluation, CodeArtifactPackages, VerifiedPermissionsDecision, PollyLexicons, IncidentManagerRecords, ShieldProtectionGroups, ACMCertificates, SignerRevocation, ServerlessRepoVersions, EventBridgeRouting, PCSClusterLifecycle, OutpostsSiteInventory, MQBrokerLifecycle, CloudSearchIndex, EntityResolutionMatching, AppFabricResources, DataExchangeAssets, B2BITransformerJob, SavingsPlanPurchase, BeanstalkEnvironmentDeployments, ManagedBlockchainFabric, LightsailRecords, DataPipelineCopyRun, ResourceShareInvitations, GlobalAcceleratorListeners, GuardDutyFindings, AWSLicenseManagerAssociations, UserNotificationsDelivery, BackupRecoveryPoints, LaunchWizardDeployments, ControlTowerEnabledControls, HealthEventVisibility, TrustedAdvisorAuthoredState, DataSyncExecutions; this change only adds Redshift Data API lines and leaves their behaviour unchanged.",
       "models": [
@@ -6014,7 +6014,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "c54353a83c02ef86128f00e2f0f170cb1c7d26f4fe70fdb52a040afbb3e4e178",
+      "sha256": "983cd34e7418da1b76750c25e5c35abffb5bcbe0f97666883af0afa60d95b6ee",
       "disposition": "modeled",
       "reason": "#77: Implements, tests, generates, registers or presents the Redshift Data API statement lifecycle and the cluster availability rule checked by RedshiftDataStatements; the SQL grammar, wire, SQLite and console are covered by native Go tests, SDK fixtures and console tests. The shared file is also in the scope of CatalogConsoleEpoch, GCPInterconnectLocationDirectory, BedrockFoundationCatalog, MigrationHubInventoryView, CloudMapHTTPRegistry, ECRTagMutabilitySetting, StandaloneAccountProfile, KinesisStreamRecords, RegionalLicenseView, GCPErrorReportingView, WellArchitectedReviewView, EC2NativeVPCDeleteReview, XRayTraceStore, GlacierArchiveJobs, PrivateCALifecycle, DSQLClusterPeering, SecurityIRCases, DlmScheduleEvaluation, CodeArtifactPackages, VerifiedPermissionsDecision, PollyLexicons, IncidentManagerRecords, ShieldProtectionGroups, ACMCertificates, SignerRevocation, ServerlessRepoVersions, EventBridgeRouting, PCSClusterLifecycle, OutpostsSiteInventory, MQBrokerLifecycle, CloudSearchIndex, EntityResolutionMatching, AppFabricResources, DataExchangeAssets, B2BITransformerJob, SavingsPlanPurchase, BeanstalkEnvironmentDeployments, ManagedBlockchainFabric, LightsailRecords, DataPipelineCopyRun, ResourceShareInvitations, GlobalAcceleratorListeners, GuardDutyFindings, AWSLicenseManagerAssociations, UserNotificationsDelivery, BackupRecoveryPoints, LaunchWizardDeployments, ControlTowerEnabledControls, HealthEventVisibility, TrustedAdvisorAuthoredState, DataSyncExecutions; this change only adds Redshift Data API lines and leaves their behaviour unchanged.",
       "models": [
@@ -6751,7 +6751,7 @@
     },
     {
       "path": "tools/console/src/aws-navigation-coverage.mjs",
-      "sha256": "dfeac922350ab12b9e36967e6ede474d190abf906155ff1abd1acedbe03f4492",
+      "sha256": "41436e77ad2f012d6f9e228e872792dc7702d8ed9c2634fd75bd7eca60c082e7",
       "disposition": "modeled",
       "reason": "#77: Adds only the Redshift Data API entry to this shared generated or registration file (descriptor fixture, API reference index or console bundle); the behaviour checked by the bound models is unchanged.",
       "models": [
@@ -6799,7 +6799,7 @@
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "d8c9dd265757d66299eaa11fa159eeaa52d0e54828b078a956ace709df4b5c9d",
+      "sha256": "f4ee77ef38c1d5c157e59e6ea5386a97a3c4371b0ecfc554f53bfff908201b37",
       "disposition": "modeled",
       "reason": "#77: Implements, tests, generates, registers or presents the Redshift Data API statement lifecycle and the cluster availability rule checked by RedshiftDataStatements; the SQL grammar, wire, SQLite and console are covered by native Go tests, SDK fixtures and console tests. The shared file is also in the scope of CatalogConsoleEpoch, ServiceQuotaRequestConsole, CodeCommitConsoleIntent, KinesisVideoConsole, BedrockFoundationCatalog, CURReportDelivery, BudgetUsageThreshold, MigrationHubInventoryView, CloudMapHTTPRegistry, CloudControlParameterRequest, ECRTagMutabilitySetting, StandaloneAccountProfile, KinesisStreamRecords, ApplicationScalingWorker, WellArchitectedReviewView, XRayTraceStore, GlacierArchiveJobs, PrivateCALifecycle, DSQLClusterPeering, SecurityIRCases, DlmScheduleEvaluation, CodeArtifactPackages, VerifiedPermissionsDecision, PollyLexicons, IncidentManagerRecords, ShieldProtectionGroups, ACMCertificates, SignerRevocation, ServerlessRepoVersions, EventBridgeRouting, PCSClusterLifecycle, OutpostsSiteInventory, MQBrokerLifecycle, CloudSearchIndex, EntityResolutionMatching, AppFabricResources, DataExchangeAssets, B2BITransformerJob, SavingsPlanPurchase, BeanstalkEnvironmentDeployments, ManagedBlockchainFabric, LightsailRecords, DataPipelineCopyRun, ResourceShareInvitations, GlobalAcceleratorListeners, GuardDutyFindings, AWSLicenseManagerAssociations, UserNotificationsDelivery, BackupRecoveryPoints, LaunchWizardDeployments, ControlTowerEnabledControls, HealthEventVisibility, TrustedAdvisorAuthoredState, DataSyncExecutions; this change only adds Redshift Data API lines and leaves their behaviour unchanged.",
       "models": [
@@ -7688,7 +7688,7 @@
     },
     {
       "path": "tools/console/tests/fixtures/catalog-descriptors.json",
-      "sha256": "501182c5d2a832264075a67ab4d044b41aeb9c5e699c498730763b29a04bf3be",
+      "sha256": "a766916d60769b660545764aa7614a6cc38ea6773369402ee69ff9cacea55b72",
       "disposition": "modeled",
       "reason": "#77: Adds only the Redshift Data API entry to this shared generated or registration file (descriptor fixture, API reference index or console bundle); the behaviour checked by the bound models is unchanged.",
       "models": [

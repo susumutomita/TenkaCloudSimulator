@@ -117,7 +117,7 @@ func TestNativeIAMQueryRejectsUnsupportedAndMalformedInputs(t *testing.T) {
 		{"session", "POST", "/", valid, "", "session", 403, "AccessDenied"},
 		{"bad-form", "POST", "/", "%zz", "", "", 400, "ValidationError"},
 		{"version", "POST", "/", "Action=ListRoles&Version=wrong", "", "", 400, "ValidationError"},
-		{"unknown", "POST", "/", "Action=CreateUser&Version=2010-05-08", "", "", 501, "NotImplemented"},
+		{"unknown", "POST", "/", "Action=DeleteUser&Version=2010-05-08", "", "", 501, "NotImplemented"},
 		{"duplicate", "POST", "/", valid + "&Action=ListRoles", "", "", 400, "ValidationError"},
 		{"unknown-field", "POST", "/", valid + "&Tags.member.1.Key=x", "", "", 501, "NotImplemented"},
 		{"invalid-name", "POST", "/", "Action=GetRole&Version=2010-05-08&RoleName=bad%2Fpath", "", "", 400, "ValidationError"},
