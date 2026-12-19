@@ -27,8 +27,11 @@ import HealthEvents from './health-events.jsx';
 import TrustedAdvisor from './trusted-advisor.jsx';
 import ComputeOptimizer from './compute-optimizer.jsx';
 import ManagedBlockchainFabric from './managedblockchain-fabric.jsx';
-import {fabricOperations} from './managedblockchain-fabric.mjs';
+import ManagedBlockchainInvitations from './managedblockchain-invitations.jsx';
+import {fabricOperations, invitationOperations} from './managedblockchain-fabric.mjs';
 import SimpleWorkflow from './swf-workflows.jsx';
+import ConfigRecording from './config-recording.jsx';
+import {configPanel} from './config-recording.mjs';
 import LaunchWizard from './launch-wizard.jsx';
 import {lwPanel} from './launch-wizard.mjs';
 import MarketplaceCatalog from './marketplace-catalog.jsx';
@@ -85,6 +88,7 @@ import DetectiveMembers from './detective-members.jsx';
 import PaymentCryptography, {PaymentCryptographyData} from './payment-cryptography.jsx';
 import {PAYMENT_OPERATIONS} from './payment-cryptography.mjs';
 import KeyspacesSchema from './keyspaces-schema.jsx';
+import IdentityCenterAssignments from './identitycenter-assignments.jsx';
 import SageMakerStudio from './sagemaker-studio.jsx';
 import CodeBuildBuilds from './codebuild-builds.jsx';
 import {codeBuildPanel} from './codebuild-builds.mjs';
@@ -1023,6 +1027,7 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
    {auditManagerAvailable(service) && <AuditManager key={region} region={region} request={request}/>}
    {service.model==='athena' && ['StartQueryExecution','GetQueryExecution','StopQueryExecution','GetQueryResults','ListQueryExecutions'].every(op=>service.operations.includes(op)) && <AthenaQueries key={region} region={region} request={request}/>}
    {service.model==='managedblockchain' && fabricOperations.every(op=>service.operations.includes(op)) && <ManagedBlockchainFabric key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
+   {service.model==='managedblockchain' && invitationOperations.every(op=>service.operations.includes(op)) && <ManagedBlockchainInvitations key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='dlm' && <DlmSchedules key={region} region={region} request={request}/>}
    {service.model==='autoscaling' && autoScalingGroupOperations.every(op=>service.operations.includes(op)) && <AutoScalingGroups key={region} region={region} request={request}/>}
    {maciePanel(service) && <MacieJobs key={region} region={region} request={request} t={t}/>}
@@ -1030,6 +1035,7 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
    {service.model==='license-manager' && ['UpdateLicenseSpecificationsForResource','ListAssociationsForLicenseConfiguration','ListUsageForLicenseConfiguration','ListLicenseSpecificationsForResource'].every(op=>service.operations.includes(op)) &&
     <LicenseAssociations key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='keyspaces' && ['ListKeyspaces','ListTables','ListTypes','GetTable','GetType','UpdateTable','CreateKeyspace'].every(op=>service.operations.includes(op)) && <KeyspacesSchema key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
+   {service.model==='sso-admin' && ['ListInstances','ListPermissionSets','CreateAccountAssignment','DeleteAccountAssignment','ListAccountAssignments','ListAccountAssignmentCreationStatus','ListAccountAssignmentDeletionStatus'].every(op=>service.operations.includes(op)) && <IdentityCenterAssignments key={region} region={region} request={request}/>}
    {service.model==='outposts' && ['GetSiteAddress','UpdateSiteAddress'].every(op=>service.operations.includes(op)) && <OutpostsSites key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='detective' && ['CreateMembers','ListMembers','DeleteMembers'].every(op=>service.operations.includes(op)) && <DetectiveMembers key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
    {service.model==='apprunner'&&appRunnerOperations.every(op=>service.operations.includes(op))&&
@@ -1068,6 +1074,7 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
    {alerts}
    {service.model==='route53-recovery-cluster'&&arcOperations.every(op=>service.operations.includes(op))&&
     <ArcRoutingControls key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/>}
+   {configPanel(service)&&<ConfigRecording key={region} region={region} request={request} t={t}/>}
    {service.model==='account' && service.operations.includes('GetAccountInformation') ?
     <AccountProfile key={region} region={region} request={request} onPending={value=>{setBusy(value);onSaving(value)}}/> :
     service.model==='savingsplans' && ['DescribeSavingsPlans','DescribeSavingsPlansOfferings','CreateSavingsPlan','ReturnSavingsPlan','DeleteQueuedSavingsPlan'].every(op=>service.operations.includes(op)) ?

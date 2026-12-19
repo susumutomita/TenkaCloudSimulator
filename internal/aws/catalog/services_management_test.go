@@ -136,7 +136,7 @@ func TestConfigStoredQueriesAndDefaultRetention(t *testing.T) {
 	expect(t, h.json1("config", "PutRetentionConfiguration", map[string]any{"RetentionPeriodInDays": 7}), 400, "InvalidParameterValueException")
 	expect(t, h.json1("config", "DeleteRetentionConfiguration", map[string]any{"RetentionConfigurationName": "other"}), 400, "NoSuchRetentionConfigurationException")
 	expect(t, h.json1("config", "DeleteRetentionConfiguration", map[string]any{"RetentionConfigurationName": "default"}), 200, "")
-	expect(t, h.json1("config", "PutConfigurationRecorder", map[string]any{"ConfigurationRecorder": map[string]any{"name": "default"}}), 501, "UnknownOperationException")
+	expect(t, h.json1("config", "PutConformancePack", map[string]any{"ConformancePackName": "pack"}), 501, "UnknownOperationException")
 }
 
 func TestLifecyclePoliciesPrometheusGroupsAndPortfolios(t *testing.T) {
