@@ -90,6 +90,8 @@ Amazon Keyspaces (for Apache Cassandra) は、キースペース、テーブル�
 
 Amazon MQ は、ブローカーの設定とライフサイクルだけをチームごとの SQLite に保存する。設定のリビジョン、ブローカー、ActiveMQ ユーザーを扱い、ブローカーの状態は保存せず読み取り時のエンジン時計から評価する。ブローカーのエンドポイント、Web コンソール URL、メッセージ転送は提供せず、パスワードは検証後に破棄する。メッセージ配送は未実装で、LDAP、CloudWatch ログ、データレプリケーションは拒否する。[仕様](../aws-mq.md)
 
+AWS IoT SiteWise は、アセットモデル、アセット、アセットの関連付け、アセットプロパティ値をチームごとの SQLite に保存する。モデルとアセットの状態は保存せず、読み取り時のエンジン時計から CREATING を経て ACTIVE と評価する。BatchPutAssetPropertyValue はエントリごとに認可し、[-7 日, +10 分] の時刻範囲、データ型、品質、同一時刻の上書き、文書化された 1 秒あたりの上限を検査して保存し、GetAssetPropertyValue と GetAssetPropertyValueHistory は保存した値から答える。変換やメトリクスの数式、複合モデル、外部 ID、プロパティエイリアス、集計、他の AWS サービスへの転送は提供せず拒否する。[仕様](../aws-iot-sitewise.md)
+
 Amazon MemoryDB は、クラスター、ACL、ユーザー、サブネットグループ、パラメータグループをチームごとの SQLite に保存する。クラスターと ACL の状態は保存せず、読み取り時のエンジン時計から creating、updating、modifying を経て available または active と評価する。アカウントの default ユーザーと変更できない open-access ACL はコードから提供し、保存しない。ノード数の上限、エンジンのアップグレード経路、TLS を無効にしたクラスターは open-access ACL を使う規則は公式文書に従う。シャード、ノード、エンドポイント、Redis OSS や Valkey のデータプレーンは提供せず、スナップショット、マルチリージョンクラスター、KMS、SNS 通知は拒否する。[仕様](../aws-memorydb.md)
 
 Amazon Lightsail は、ブロックストレージのディスクと静的 IP だけをチームごとの SQLite に保存する。作成・参照・一覧・削除とディスクのタグを扱い、変更は即座に完了して `Succeeded` の操作レコードを返す。インスタンス、アタッチ、ポート、スナップショットなど他の操作は HTTP 501 を返し、ワークロードは実行されないため Issue #104 は一部のみを満たす。静的 IP は文書用ブロック 203.0.113.0/24 から払い出し、ルーティングされない。リージョンごとに分離され、起動時に行は書き込まない。[仕様と制限](../aws-lightsail.md)

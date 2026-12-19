@@ -243,6 +243,10 @@ def run_group(fixtures, owner_flags=()):
                 saved, called = {}, set()
                 if model in ("timestream-write", "timestream-query", "backup"):
                     saved["sample_millis"] = str(time.time_ns() // 1_000_000)
+                if model == "iotsitewise":
+                    # Timestamps inside the documented ingestion window, and one outside it.
+                    now = int(time.time())
+                    saved.update(now_seconds=now - 120, next_seconds=now - 60, stale_seconds=now - 8 * 24 * 3600)
                 first = fixture['steps'][0]
                 # Query services answer AccessDenied; JSON and REST services
                 # AccessDeniedException. A fixture names its code in "denied".

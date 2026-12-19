@@ -64757,6 +64757,228 @@
           "expect_invariant": "AuthorizedChange"
         }
       ]
+    },
+    {
+      "id": "SiteWiseAssets",
+      "model": "formal/SiteWiseAssets.tla",
+      "config": "formal/SiteWiseAssets.cfg",
+      "bounds": "Two Regions (the peer runs model operations), two asset models with fixed hierarchies (m1 over m2, m2 over itself), two assets, ingestion timestamps from two steps before to two steps after the documented window, three IAM decisions, a validation and a storage outcome per request, and a clock step that makes resources ACTIVE.",
+      "properties": [
+        "TypeOK",
+        "FailedWriteFrame",
+        "AssetModelExists",
+        "HierarchyChildExists",
+        "AssociationValid",
+        "Acyclic",
+        "ValuesOfLiveAssets",
+        "TimestampWindow",
+        "ActiveOnly",
+        "RegionFrame"
+      ],
+      "limits": "The finite model checks atomic refusal, model and asset deletion guards, hierarchy references, valid and acyclic associations, removal of a deleted asset's values, the ingestion timestamp window, the ACTIVE-state rules and Region isolation. It abstracts the HTTP wire, SQLite, value types and ranges, duplicate timestamps, per-second and per-property quotas, per-entry authorization, pagination, client tokens, tags and the console, which are exercised by the native Go tests, the storage-fault sweep and the boto3 fixture and workflow. Bounded model checking is not an implementation proof.",
+      "source_scope": [
+        "formal/SiteWiseAssets.cfg",
+        "formal/SiteWiseAssets.tla",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/models/iotsitewise.json",
+        "internal/aws/catalog/securityir.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/services_edge.go",
+        "internal/aws/catalog/sitewise.go",
+        "internal/aws/catalog/sitewise_faults_test.go",
+        "internal/aws/catalog/sitewise_test.go",
+        "internal/aws/catalog/sitewise_values.go",
+        "internal/aws/catalog/store.go",
+        "internal/server/web/app.js",
+        "test/e2e/aws_catalog_fixtures.py",
+        "test/e2e/catalog_fixtures/iotsitewise.json",
+        "test/e2e/iot_sitewise_workflow.py",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json",
+        "tools/console/src/catalog.jsx",
+        "tools/console/src/sitewise-assets.jsx",
+        "tools/console/src/sitewise-assets.mjs",
+        "tools/console/test/sitewise-assets.test.mjs"
+      ],
+      "mutants": [
+        {
+          "id": "CorruptAssetModel",
+          "edits": [
+            {
+              "old": "[st EXCEPT !.model[r][a] = m,",
+              "new": "[st EXCEPT !.model[r][a] = \"x\",",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        },
+        {
+          "id": "IgnoreExplicitDeny",
+          "edits": [
+            {
+              "old": "LET ok == decision = \"allow\" /\\ valid /\\ durable",
+              "new": "LET ok == TRUE /\\ valid /\\ durable",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "AcceptImplicitDeny",
+          "edits": [
+            {
+              "old": "LET ok == decision = \"allow\" /\\ valid /\\ durable",
+              "new": "LET ok == decision # \"deny\" /\\ valid /\\ durable",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "CommitInvalidInput",
+          "edits": [
+            {
+              "old": "LET ok == decision = \"allow\" /\\ valid /\\ durable",
+              "new": "LET ok == decision = \"allow\" /\\ TRUE /\\ durable",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "CommitAfterStorageFailure",
+          "edits": [
+            {
+              "old": "LET ok == decision = \"allow\" /\\ valid /\\ durable",
+              "new": "LET ok == decision = \"allow\" /\\ valid /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedWriteFrame"
+        },
+        {
+          "id": "DeleteModelWithAssets",
+          "edits": [
+            {
+              "old": "m \\in st.models[r] /\\ \\A a \\in Assets : st.model[r][a] # m",
+              "new": "m \\in st.models[r]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AssetModelExists"
+        },
+        {
+          "id": "DeleteReferencedModel",
+          "edits": [
+            {
+              "old": "/\\ \\A o \\in st.models[r] \\ {m} : m \\notin Children(o), d, w,",
+              "new": ", d, w,",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "HierarchyChildExists"
+        },
+        {
+          "id": "CreateModelWithoutChild",
+          "edits": [
+            {
+              "old": "\\A c \\in Children(m) : c = m \\/ c \\in st.models[r]",
+              "new": "TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "HierarchyChildExists"
+        },
+        {
+          "id": "AssociateWrongModel",
+          "edits": [
+            {
+              "old": "/\\ Accepts(st.model[r][p], st.model[r][c]) ",
+              "new": "",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AssociationValid"
+        },
+        {
+          "id": "DeleteLinkedAsset",
+          "edits": [
+            {
+              "old": "Live(r, a) /\\ st.parent[r][a] = NONE /\\ \\A c \\in Assets : st.parent[r][c] # a, d, w,",
+              "new": "Live(r, a), d, w,",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AssociationValid"
+        },
+        {
+          "id": "AllowCycle",
+          "edits": [
+            {
+              "old": "/\\ c # p /\\ st.parent[r][p] # c, d, w,",
+              "new": ", d, w,",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "Acyclic"
+        },
+        {
+          "id": "KeepValuesOfDeletedAsset",
+          "edits": [
+            {
+              "old": ", !.values[r] = @ \\ {a}]",
+              "new": "]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ValuesOfLiveAssets"
+        },
+        {
+          "id": "IgnoreTimestampWindow",
+          "edits": [
+            {
+              "old": "/\\ delta \\in -1..1, d, w,",
+              "new": ", d, w,",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TimestampWindow"
+        },
+        {
+          "id": "CreateFromCreatingModel",
+          "edits": [
+            {
+              "old": "~Live(r, a) /\\ m \\in st.mactive[r]",
+              "new": "~Live(r, a) /\\ m \\in st.models[r]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ActiveOnly"
+        },
+        {
+          "id": "IngestIntoCreatingAsset",
+          "edits": [
+            {
+              "old": "Live(r, a) /\\ a \\in st.aactive[r] /\\ delta",
+              "new": "Live(r, a) /\\ delta",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ActiveOnly"
+        },
+        {
+          "id": "CreateModelInEveryRegion",
+          "edits": [
+            {
+              "old": "[st EXCEPT !.models[r] = @ \\cup {m}, !.mactive[r] = @ \\ {m}]",
+              "new": "[st EXCEPT !.models = [x \\in Regions |-> st.models[x] \\cup {m}], !.mactive[r] = @ \\ {m}]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionFrame"
+        }
+      ]
     }
   ]
 }

@@ -40304,6 +40304,72 @@
       ],
       "format": "esm"
     },
+    "src/sitewise-assets.mjs": {
+      "bytes": 5355,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/sitewise-assets.jsx": {
+      "bytes": 6478,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/box/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/box"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/status-indicator/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/status-indicator"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/sitewise-assets.mjs",
+          "kind": "import-statement",
+          "original": "./sitewise-assets.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/catalog-input.mjs": {
       "bytes": 11782,
       "imports": [],
@@ -45703,7 +45769,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 105167,
+      "bytes": 105441,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -45919,6 +45985,11 @@
           "path": "src/mq-brokers.jsx",
           "kind": "import-statement",
           "original": "./mq-brokers.jsx"
+        },
+        {
+          "path": "src/sitewise-assets.jsx",
+          "kind": "import-statement",
+          "original": "./sitewise-assets.jsx"
         },
         {
           "path": "src/elasticache-caches.jsx",
@@ -51601,7 +51672,7 @@
           "bytesInOutput": 64
         },
         "src/cognito-password.mjs": {
-          "bytesInOutput": 3061
+          "bytesInOutput": 3063
         },
         "src/support-client.mjs": {
           "bytesInOutput": 3653
@@ -51640,7 +51711,7 @@
           "bytesInOutput": 3265
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 69198
+          "bytesInOutput": 69393
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10338
@@ -51860,6 +51931,12 @@
         },
         "src/mq-brokers.mjs": {
           "bytesInOutput": 1000
+        },
+        "src/sitewise-assets.jsx": {
+          "bytesInOutput": 5001
+        },
+        "src/sitewise-assets.mjs": {
+          "bytesInOutput": 2723
         },
         "src/elasticache-caches.jsx": {
           "bytesInOutput": 3922
@@ -52402,7 +52479,7 @@
           "bytesInOutput": 14853
         },
         "src/cognito-password.jsx": {
-          "bytesInOutput": 8545
+          "bytesInOutput": 8546
         },
         "src/simpledb.jsx": {
           "bytesInOutput": 18922
@@ -52417,7 +52494,7 @@
           "bytesInOutput": 10096
         }
       },
-      "bytes": 4299197
+      "bytes": 4307119
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
