@@ -1,22 +1,5 @@
 {
   "version": 1,
-  "base_sha": "bb05dbafbd3dbf7d76d3efb619d803f7d872f3dd",
-  "changes": [
-    {
-      "path": "internal/aws/catalog/acm_certificates_test.go",
-      "sha256": "1a66c5e4af0a9dc383fa24d801e61a4170b8104f23127696da9c77741d57899c",
-      "disposition": "modeled",
-      "reason": "Runs RenewCertificate before RevokeCertificate in TestACMRenewAndRevokeAuthorizeBeforeLookup. The test iterated a map, so in about half of the runs the certificate was revoked first and the later renewal correctly answered ValidationException, failing the test. No implementation change.",
-      "models": [
-        {
-          "id": "ACMCertificates",
-          "properties": [
-            "NoRenewAfterRevoke",
-            "RefusalFrame"
-          ],
-          "limits": "Test ordering only; the failing order was the modeled rule that a revoked certificate is not renewed. The model is not a proof of the Go code."
-        }
-      ]
-    }
-  ]
+  "base_sha": "dbf8772756747139d72bf3ff01ebb08714e76dea",
+  "changes": []
 }
