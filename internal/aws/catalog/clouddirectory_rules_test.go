@@ -580,6 +580,17 @@ func TestCloudDirectoryOptionalMembersAndMissingTargets(t *testing.T) {
 	if got := c.ok("ListFacetAttributes", map[string]any{"SchemaArn": w.dev, "Name": "user"})["Attributes"].([]any); fmt.Sprint(got[2]) != "map[AttributeDefinition:map[Type:STRING] Name:age RequiredBehavior:NOT_REQUIRED]" {
 		t.Fatalf("replaced attribute %v", got)
 	}
+	// Deleting a facet's last attribute leaves a facet without attributes.
+	c.ok("CreateFacet", map[string]any{"SchemaArn": w.dev, "Name": "one", "ObjectType": "NODE", "Attributes": []any{dirAttr("only", "STRING", nil)}})
+	c.ok("UpdateFacet", map[string]any{"SchemaArn": w.dev, "Name": "one", "AttributeUpdates": []any{map[string]any{"Action": "DELETE", "Attribute": map[string]any{"Name": "only"}}}})
+	if got := c.ok("ListFacetAttributes", map[string]any{"SchemaArn": w.dev, "Name": "one"})["Attributes"].([]any); len(got) != 0 {
+		t.Fatalf("attributes after the last delete %v", got)
+	}
+	var document string
+	_ = c.db.QueryRow("SELECT document FROM aws_catalog_resources WHERE name='one'").Scan(&document)
+	if strings.Contains(document, "Attributes") {
+		t.Fatalf("an empty attribute list is stored: %s", document)
+	}
 	// A leaf under a detached node has no path through it.
 	c.ok("AttachObject", map[string]any{"DirectoryArn": w.dir, "ParentReference": map[string]any{"Selector": "$" + loose}, "ChildReference": map[string]any{"Selector": "$" + user}, "LinkName": "u"})
 	if got := c.ok("ListObjectParentPaths", w.ref("ObjectReference", "$"+user, nil))["PathToObjectIdentifiersList"].([]any); len(got) != 1 || got[0].(map[string]any)["Path"] != "/x" {

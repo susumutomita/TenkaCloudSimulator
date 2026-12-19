@@ -371,6 +371,7 @@ func TestCloudDirectoryWorkflowOverTheWire(t *testing.T) {
 	}
 	expect(t, c.call("ListObjectChildren", w.ref("ObjectReference", "/", nil)), 404, "ResourceNotFoundException")
 	expect(t, c.call("ListTagsForResource", map[string]any{"ResourceArn": w.dir}), 404, "ResourceNotFoundException")
+	c.refused("TagResource", map[string]any{"ResourceArn": w.dir, "Tags": []any{map[string]any{"Key": "k", "Value": "v"}}}, 404, "ResourceNotFoundException")
 	expect(t, c.call("GetFacet", map[string]any{"SchemaArn": w.applied, "Name": "user"}), 404, "ResourceNotFoundException")
 	for _, table := range []string{"aws_cd_objects", "aws_cd_attributes", "aws_cd_links"} {
 		var n int
