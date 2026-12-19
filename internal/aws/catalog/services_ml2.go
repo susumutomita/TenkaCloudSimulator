@@ -137,67 +137,124 @@ func fraudNamed(kind, shape, path string) *Resource {
 		Generate: map[string]any{"createdTime": "$now", "lastUpdatedTime": "$now"}}
 }
 
-// fraudDetector serves entity types, labels, outcomes, variables and list
-// metadata. Resources that other resources reference by name (event types
-// and detectors), everything that is trained and everything that evaluates
-// an event stay unbound.
+// fraudQuota sets the documented per-Region quota of a resource kind.
+func fraudQuota(res *Resource, limit int) *Resource {
+	res.Limit = limit
+	return res
+}
+
+// fraudDetector serves entity types, labels, outcomes, variables, list
+// metadata, event types, detectors, rules, detector versions and model
+// metadata, and evaluates rules locally. Everything that is trained or that
+// stores events stays unbound.
 var fraudDetector = &Service{
 	Model: "frauddetector", Title: "Amazon Fraud Detector", IAMPrefix: "frauddetector", Issues: []int{170},
 	Resources: []*Resource{
 		fraudNamed("entityType", "EntityType", "entity-type"),
 		fraudNamed("label", "Label", "label"),
-		fraudNamed("outcome", "Outcome", "outcome"),
+		fraudQuota(fraudNamed("outcome", "Outcome", "outcome"), 5000),
 		{Kind: "variable", Shape: "Variable", ID: "name", ARN: "arn:{partition}:frauddetector:{region}:{account}:variable/{name}",
-			ARNMember: "arn", NameMember: "name", Unique: true, Limit: 100,
+			ARNMember: "arn", NameMember: "name", Unique: true, Limit: 5000,
 			Generate: map[string]any{"createdTime": "$now", "lastUpdatedTime": "$now"}},
 		{Kind: "list", Shape: "AllowDenyList", ID: "name", ARN: "arn:{partition}:frauddetector:{region}:{account}:list/{name}",
 			ARNMember: "arn", NameMember: "name", Unique: true, Limit: 100,
 			Generate: map[string]any{"createdTime": "$now", "updatedTime": "$now"}},
+		// Event types and detectors are written by native handlers; the generic
+		// list and delete operations serve the rows those handlers store.
+		{Kind: fraudEventTypeKind, Shape: "EventType", ID: "name", ARN: "arn:{partition}:frauddetector:{region}:{account}:event-type/{name}",
+			ARNMember: "arn", NameMember: "name", Unique: true},
+		{Kind: fraudDetectorKind, Shape: "Detector", ID: "name", ARN: "arn:{partition}:frauddetector:{region}:{account}:detector/{name}",
+			ARNMember: "arn", NameMember: "detectorId", Unique: true},
 	},
 	Ops: []Op{
-		{Name: "PutEntityType", Kind: Put, Resource: "entityType", Lookup: "name", Touch: []string{"lastUpdatedTime"}},
+		{Name: "PutEntityType", Kind: Put, Resource: "entityType", Lookup: "name", Touch: []string{"lastUpdatedTime"}, Check: fraudReservedTags},
 		{Name: "GetEntityTypes", Kind: List, Resource: "entityType", Names: "name"},
-		{Name: "DeleteEntityType", Kind: Delete, Resource: "entityType", Lookup: "name"},
-		{Name: "PutLabel", Kind: Put, Resource: "label", Lookup: "name", Touch: []string{"lastUpdatedTime"}},
+		{Name: "DeleteEntityType", Kind: Delete, Resource: "entityType", Lookup: "name", By: "id",
+			CheckInUse: fraudNamedInUse(fraudEventTypeKind, "event type", "entityTypes", "entity type")},
+		{Name: "PutLabel", Kind: Put, Resource: "label", Lookup: "name", Touch: []string{"lastUpdatedTime"}, Check: fraudReservedTags},
 		{Name: "GetLabels", Kind: List, Resource: "label", Names: "name"},
-		{Name: "DeleteLabel", Kind: Delete, Resource: "label", Lookup: "name"},
-		{Name: "PutOutcome", Kind: Put, Resource: "outcome", Lookup: "name", Touch: []string{"lastUpdatedTime"}},
+		{Name: "DeleteLabel", Kind: Delete, Resource: "label", Lookup: "name", By: "id",
+			CheckInUse: fraudNamedInUse(fraudEventTypeKind, "event type", "labels", "label")},
+		{Name: "PutOutcome", Kind: Put, Resource: "outcome", Lookup: "name", Touch: []string{"lastUpdatedTime"}, Check: fraudReservedTags},
 		{Name: "GetOutcomes", Kind: List, Resource: "outcome", Names: "name"},
-		{Name: "DeleteOutcome", Kind: Delete, Resource: "outcome", Lookup: "name"},
+		{Name: "DeleteOutcome", Kind: Delete, Resource: "outcome", Lookup: "name", By: "id",
+			CheckInUse: fraudNamedInUse(fraudRuleKind, "rule version", "outcomes", "outcome")},
 		{Name: "CreateVariable", Kind: Create, Resource: "variable", Check: fraudVariable},
 		{Name: "UpdateVariable", Kind: Update, Resource: "variable", Lookup: "name", Fields: []string{"defaultValue", "description", "variableType"},
-			Touch: []string{"lastUpdatedTime"}, Check: fraudVariable},
+			Touch: []string{"lastUpdatedTime"}, Check: fraudVariable, Merged: fraudMergedVariable},
 		{Name: "GetVariables", Kind: List, Resource: "variable", Names: "name"},
-		{Name: "DeleteVariable", Kind: Delete, Resource: "variable", Lookup: "name"},
+		{Name: "DeleteVariable", Kind: Delete, Resource: "variable", Lookup: "name", By: "id",
+			CheckInUse: fraudNamedInUse(fraudEventTypeKind, "event type", "eventVariables", "variable")},
+		{Name: "PutEventType", Kind: Native, Handle: fraudPutEventType, Check: fraudEventTypeInput},
+		{Name: "GetEventTypes", Kind: List, Resource: fraudEventTypeKind, Names: "name"},
+		{Name: "DeleteEventType", Kind: Delete, Resource: fraudEventTypeKind, Lookup: "name", By: "id", CheckInUse: fraudEventTypeUsed},
+		{Name: "PutDetector", Kind: Native, Handle: fraudPutDetector, Check: fraudReservedTags},
+		{Name: "GetDetectors", Kind: List, Resource: fraudDetectorKind, Names: "detectorId"},
+		{Name: "DescribeDetector", Kind: Native, Handle: fraudDescribeDetector},
+		{Name: "DeleteDetector", Kind: Delete, Resource: fraudDetectorKind, Lookup: "detectorId", By: "id", CheckInUse: fraudDetectorUsed},
+		{Name: "CreateRule", Kind: Native, Handle: fraudCreateRule, Check: fraudRuleInput},
+		{Name: "GetRules", Kind: Native, Handle: fraudGetRules, Check: fraudGetRulesInput},
+		{Name: "UpdateRuleMetadata", Kind: Native, Handle: fraudUpdateRuleMetadata},
+		{Name: "UpdateRuleVersion", Kind: Native, Handle: fraudUpdateRuleVersion, Check: fraudRuleInput},
+		{Name: "DeleteRule", Kind: Native, Handle: fraudDeleteRule},
+		{Name: "CreateDetectorVersion", Kind: Native, Handle: fraudCreateDetectorVersion, Check: fraudVersionInput},
+		{Name: "GetDetectorVersion", Kind: Native, Handle: fraudGetDetectorVersion},
+		{Name: "UpdateDetectorVersion", Kind: Native, Handle: fraudUpdateDetectorVersion, Check: fraudVersionInput},
+		{Name: "UpdateDetectorVersionMetadata", Kind: Native, Handle: fraudUpdateDetectorVersionMetadata},
+		{Name: "UpdateDetectorVersionStatus", Kind: Native, Handle: fraudUpdateDetectorVersionStatus, Check: fraudStatusInput},
+		{Name: "DeleteDetectorVersion", Kind: Native, Handle: fraudDeleteDetectorVersion},
+		{Name: "CreateModel", Kind: Native, Handle: fraudCreateModel, Check: fraudModelInput},
+		{Name: "GetModels", Kind: Native, Handle: fraudGetModels, Check: fraudModelInput},
+		{Name: "UpdateModel", Kind: Native, Handle: fraudUpdateModel},
+		{Name: "DeleteModel", Kind: Native, Handle: fraudDeleteModel},
+		{Name: "GetEventPrediction", Kind: Native, Handle: fraudGetEventPrediction, Check: fraudPredictionInput},
 		{Name: "CreateList", Kind: Create, Resource: "list", Check: fraudList},
 		{Name: "UpdateList", Kind: Update, Resource: "list", Lookup: "name", Fields: []string{"description"}, Touch: []string{"updatedTime"}, Check: fraudList},
 		{Name: "GetListsMetadata", Kind: List, Resource: "list", Names: "name"},
 		{Name: "DeleteList", Kind: Delete, Resource: "list", Lookup: "name"},
-		{Name: "TagResource", Kind: Tag, Lookup: "resourceARN"},
+		{Name: "TagResource", Kind: Tag, Lookup: "resourceARN", Check: fraudReservedTags},
 		{Name: "UntagResource", Kind: Untag, Lookup: "resourceARN"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceARN"},
 	},
 	Bounds: []string{
-		"Entity types, labels, outcomes, variables and list metadata are stored configuration records: nothing is trained, no event is received, scored or stored, and no rule or detector version is evaluated. Models, model versions, external models, batch import and prediction jobs, GetEventPrediction, SendEvent, GetEvent and every other data-plane operation return UnknownOperationException with HTTP 501.",
-		"Event types, detectors, rules, detector versions and the KMS encryption key are not implemented. An event type and a detector reference variables, labels, entity types and event types by name, not by ARN, so the stored model can neither check that they exist nor refuse the deletion of one that is in use (ConflictException in AWS); because none of them can reference a record, deleting an entity type, label, outcome, variable or list never fails with ConflictException.",
-		"Entity types, labels and outcomes are written with PutEntityType, PutLabel and PutOutcome, which create the record or replace its description and add tags, and are read with the matching Get operation, which returns one record by name or all of them. Names are 1 to 64 lowercase letters, digits, underscores or hyphens as the official shapes state; a Get with an unknown name fails with ResourceNotFoundException, and a Delete of a missing record fails with ValidationException because the delete operations model no not-found fault. Resource counts per Region (100 of each kind) are local limits.",
-		"Variables must use the EVENT data source because model output variables are created by models, which do not exist here; the data type is checked against the documented enumeration and the default value is stored as a string without checking it against the data type. The variable type must be one of the documented values. UpdateVariable changes the default value, description and variable type; a variable is never reported as used by an event type.",
-		"Lists are stored as metadata only: CreateList and UpdateList accept no elements (an empty list is ignored, so UpdateList with REPLACE and no elements clears nothing because nothing is stored), GetListElements is not implemented and a list is never used in a rule. A list variable type is assigned only by CreateList, because UpdateList cannot compare it with the stored one and is limited to the description.",
-		"Tags apply to the five resource kinds by ARN (arn:aws:frauddetector:region:account:entity-type/name, label/name, outcome/name, variable/name and list/name). ListTagsForResource returns all tags without pagination, and tags given to a Put of an existing record are added to its tags.",
+		"Amazon Fraud Detector stopped accepting new customers on November 7, 2025 (\"Amazon Fraud Detector availability change\" in the user guide); the simulator behaves like the account of an existing customer. AWS lists endpoints in us-east-1, us-east-2, us-west-2, ap-southeast-1, ap-southeast-2 and eu-west-1; the simulator serves the service in each of its own Regions, including ap-northeast-1 where AWS has no endpoint, and keeps every Region's resources apart.",
+		"Entity types, labels, outcomes, variables, list metadata, event types, detectors, rule versions, detector versions and models are stored records, and GetEventPrediction evaluates the rules of one detector version locally. Nothing is trained and no event is stored: model versions, external (SageMaker) models, SendEvent, GetEvent, DeleteEvent, UpdateEventLabel, event statistics, batch import and prediction jobs, GetEventPredictionMetadata, ListEventPredictions, BatchCreateVariable, BatchGetVariable, GetListElements and the KMS encryption key are not bound and return UnknownOperationException with HTTP 501.",
+		"PutEventType creates an event type or replaces the members it sends; its variables, labels and entity types must exist, eventVariables and entityTypes need at least one entry, and a name may appear once per list (the simulator refuses a repeated name). The user guide states that variables and labels cannot be removed from an event type, so a PutEventType that leaves one out fails with ValidationException. eventIngestion must be sent as DISABLED, because AWS stores the events of GetEventPrediction unless ingestion is disabled and the simulator stores none; eventOrchestration.eventBridgeEnabled must be false or absent, because nothing is sent to EventBridge. ingestedEventStatistics is never returned. A Region holds at most 100 event types (documented quota). DeleteEventType fails with ConflictException while a detector or a model uses the event type.",
+		"PutDetector creates a detector for an existing event type or replaces its description and adds tags; the simulator refuses to move an existing detector to another event type (ValidationException; the AWS behavior was not verified). A Region holds at most 100 detectors (documented quota). DeleteDetector fails with ConflictException while the detector has detector versions or rule versions. DescribeDetector lists the versions of a detector in creation order; AWS documents no default page size for it, and the simulator returns up to 1000 summaries per page, the smallest maxResults the model accepts.",
+		"CreateRule stores version 1 of a rule and UpdateRuleVersion stores the version after the rule's newest stored one (at most 99999, the five digits of the version member), each with its own tags, so the number of a deleted newest version is used again (a simulator choice; the AWS behavior was not verified); a description that is not sent is not copied from the earlier version. The detector and every outcome must exist, language is DETECTORPL, and the expression must be shorter than 4,000 characters (user guide, \"Rules\") and valid for the variables of the detector's event type. A Region holds at most 5,000 rules (documented quota \"Rules per account\"; the simulator counts rules, not rule versions). UpdateRuleMetadata replaces the description of one rule version. DeleteRule fails with ConflictException while an ACTIVE or INACTIVE detector version uses the rule version; a DRAFT version does not hold it and can then be neither activated nor evaluated. GetRules returns one rule version, the versions of one rule or every rule version of a detector, 100 per page by default.",
+		"Rule expressions follow the \"Rule language reference\" page and nothing else: $variable, numbers, double-quoted strings, null, the comparisons == != > >= < <=, in and not in with a bracketed list of numbers or strings, + - * / %, !, and, or, parentheses, # comments, regex_match(pattern, string) as a match of the whole string with Go's RE2 syntax, uppercase, lowercase, getcurrentdatetime, isbefore, isafter and getepochmilliseconds. Lists (@name) are refused because the simulator stores no list entries; single-quoted strings, true/false literals, if-else and any other function are refused with ValidationException when the rule is written. Choices the reference does not settle are the simulator's own: > >= < <= compare numbers only; / always yields a Float; a Boolean is compared with the strings \"True\" and \"False\" as in the reference's examples; a DateTime is compared with a string literal in the form 2019-11-30T13:01:01Z; getcurrentdatetime() is the engine clock; getepochmilliseconds returns milliseconds as its description says (the page's example value is not in milliseconds); an Integer overflow, a division by zero, a Float that is not finite or a null operand of anything but == and != fails the prediction with ValidationException.",
+		"CreateDetectorVersion stores a DRAFT version with the number after the newest stored one (at most 99999; the number of a deleted newest version is used again, a simulator choice) of at least one existing rule version of the same detector, one version per rule; ruleExecutionMode defaults to FIRST_MATCHED. modelVersions and externalModelEndpoints must be empty or absent, because no model version or external model can exist. A detector holds at most 100 DRAFT versions (documented quota); a refused quota answers ValidationException because the operations model no limit exception. UpdateDetectorVersion changes only a DRAFT version, sets ruleExecutionMode to FIRST_MATCHED when it is not sent and keeps a description that is not sent. UpdateDetectorVersionMetadata changes the description in any status. UpdateDetectorVersionStatus performs the documented changes DRAFT to ACTIVE, ACTIVE to INACTIVE and INACTIVE to ACTIVE and refuses every other one with ValidationException; activation requires every rule version to exist. AWS documents that only one detector version can be ACTIVE at a time; the simulator moves the previously ACTIVE version to INACTIVE in the same transaction, which was not verified against AWS. DeleteDetectorVersion fails with ConflictException for an ACTIVE version.",
+		"GetEventPrediction evaluates the named detector version in any status, or the ACTIVE version when none is named (ResourceNotFoundException when the detector does not exist, or when it has no ACTIVE version and the caller may call GetEventPrediction on arn:aws:frauddetector:<region>:<account>:detector-version/<detectorId>/*; otherwise AccessDeniedException, so a refused caller cannot tell whether a version is ACTIVE), and returns ruleResults with empty modelScores and externalModelOutputs. FIRST_MATCHED returns the first rule, in the version's order, whose expression is true; ALL_MATCHED returns every such rule in that order. eventTypeName must be the detector's event type, each entity type must belong to it, eventTimestamp must have the form 2020-07-13T23:18:21Z with optional fractional seconds, every sent variable must belong to the event type and match its data type (INTEGER as a 64-bit whole number, FLOAT as a finite decimal, BOOLEAN as true or false in any letter case, DATETIME like eventTimestamp); these checks and the timestamp form are the simulator's reading of the API reference. A variable that is not sent takes its default value; a DATETIME variable with an empty default is null. eventId, entity IDs and eventTimestamp are validated and not stored, externalModelEndpointDataBlobs must be empty, and no MODEL_SCORE variable exists. The request body is limited to 256 KiB, the documented size of a prediction request.",
+		"CreateModel, GetModels, UpdateModel and DeleteModel keep model metadata (ID, type, description, event type); a model is identified by its type and ID, the event type must exist, and a Region holds at most 50 models (documented quota). The requirements a model type places on the event type are not checked, no model can be trained (CreateModelVersion is not bound), and no model score variable is created.",
+		"Entity types, labels and outcomes are written with PutEntityType, PutLabel and PutOutcome, which create the record or replace its description and add tags, and are read with the matching Get operation, which returns one record by name or all of them. Names are 1 to 64 lowercase letters, digits, underscores or hyphens as the official shapes state. A Region holds at most 100 entity types, 100 labels, 5,000 outcomes and 5,000 variables (documented quotas). DeleteEntityType, DeleteLabel and DeleteVariable fail with ConflictException while an event type names the record, and DeleteOutcome while a rule version names it.",
+		"Variables must use the EVENT data source because model output variables are created by models, which do not exist here; the variable type must be one of the documented values and is not compared with the data type. The default value must match the data type as the user guide requires (an empty default is accepted for STRING and DATETIME). A variable stored by an earlier release with a default that does not match is listed unchanged; UpdateVariable refuses to change it until a matching defaultValue is sent, and a prediction that needs the default fails with ValidationException. UpdateVariable changes the default value, description and variable type.",
+		"Lists are stored as metadata only: CreateList and UpdateList accept no elements (an empty list is ignored, so UpdateList with REPLACE and no elements clears nothing because nothing is stored), GetListElements is not implemented and a list cannot be used in a rule. A list variable type is assigned only by CreateList, because UpdateList cannot compare it with the stored one and is limited to the description. A Region holds at most 100 lists (documented quota).",
+		"A Get of an unknown name fails with ResourceNotFoundException. Operations that model no not-found fault (the Delete operations other than DeleteDetectorVersion, UpdateDetectorVersionMetadata, CreateRule, PutDetector, CreateModel) answer ValidationException for a missing resource. Every modeled client error, AccessDeniedException included, is HTTP 400 as the Errors section of each operation in the API reference states.",
+		"Authorization checks the operation's own action on the resource types the service authorization reference lists: for example PutDetector on the detector and its event type, CreateRule, CreateDetectorVersion and UpdateDetectorVersion on the detector, CreateModel on the model and its event type, and GetEventPrediction on the detector, the event type and the detector version. A list is authorized on the type's ARN with a * path. The reference documents only the prefix of each ARN; the paths rule/detectorId/ruleId/version, detector-version/detectorId/version and model/modelType/modelId are the simulator's and were not verified against AWS.",
+		"Tags apply to every stored kind by ARN (entity-type, label, outcome, variable, list, event-type, detector, rule, detector-version and model). ListTagsForResource returns all tags without pagination, tags given to a Put of an existing record are added to its tags, and a resource holds at most 50 tags, a simulator limit below the 200 of the official tag list. A tag key that begins with aws:, in any letter case, is refused with ValidationException by every operation that takes tags, as in other catalog services; the model's pattern allows it and the AWS behavior was not verified.",
 	},
 }
 
 func fraudVariable(input map[string]any) error {
+	if err := fraudReservedTags(input); err != nil {
+		return err
+	}
 	if source, ok := input["dataSource"].(string); ok && source != "EVENT" {
 		return Failure("ValidationException", "dataSource must be EVENT: model and external model score variables are created by models, which the simulator does not run.")
 	}
 	if kind, ok := input["variableType"].(string); ok && !slices.Contains(fraudVariableTypes, kind) {
 		return Failure("ValidationException", "variableType must be one of "+strings.Join(fraudVariableTypes, ", ")+".")
 	}
+	if _, creating := input["dataType"]; creating {
+		return fraudVariableDefault(input["dataType"], input["defaultValue"])
+	}
 	return nil
 }
 
 func fraudList(input map[string]any) error {
+	if err := fraudReservedTags(input); err != nil {
+		return err
+	}
 	if err := ml2RefuseNonEmpty(input, "ValidationException",
 		"List elements are not supported: the simulator stores list metadata only.", "elements"); err != nil {
 		return err
@@ -211,8 +268,9 @@ func fraudList(input map[string]any) error {
 
 var personalizeDatasetTypes = []string{"interactions", "items", "users", "actions", "action_interactions"}
 
-// personalize serves schemas, dataset groups, empty datasets and filters.
-// Nothing is imported, trained, deployed or queried.
+// personalize serves schemas, dataset groups, datasets and filters, bulk
+// interaction imports from local S3, Popularity-Count solutions and versions,
+// and campaigns (personalize.go). personalizeRuntime serves GetRecommendations.
 var personalize = &Service{
 	Model: "personalize", Title: "Amazon Personalize", IAMPrefix: "personalize", Issues: []int{179},
 	Resources: []*Resource{
@@ -222,18 +280,31 @@ var personalize = &Service{
 			Generate: map[string]any{"creationDateTime": "$now", "lastUpdatedDateTime": "$now"}},
 		{Kind: "datasetGroup", Shape: "DatasetGroup", Summary: "DatasetGroupSummary", ID: "name",
 			ARN:       "arn:{partition}:personalize:{region}:{account}:dataset-group/{name}",
-			ARNMember: "datasetGroupArn", NameMember: "name", Unique: true, Limit: 100, InUse: "ResourceInUseException",
+			ARNMember: "datasetGroupArn", NameMember: "name", Unique: true, Limit: 100, InUse: "ResourceInUseException", TagOnCreate: "TagResource",
 			Generate: map[string]any{"status": "ACTIVE", "creationDateTime": "$now", "lastUpdatedDateTime": "$now"}},
 		{Kind: "dataset", Shape: "Dataset", Summary: "DatasetSummary", ID: "uuid",
 			ARN:       "arn:{partition}:personalize:{region}:{account}:dataset/{id}",
-			ARNMember: "datasetArn", NameMember: "name", Limit: 500,
+			ARNMember: "datasetArn", NameMember: "name", Limit: 500, TagOnCreate: "TagResource",
 			Refs:     map[string]string{"schemaArn": "schema", "datasetGroupArn": "datasetGroup"},
 			Generate: map[string]any{"status": "ACTIVE", "creationDateTime": "$now", "lastUpdatedDateTime": "$now"}},
 		{Kind: "filter", Shape: "Filter", Summary: "FilterSummary", ID: "name",
 			ARN:       "arn:{partition}:personalize:{region}:{account}:filter/{name}",
-			ARNMember: "filterArn", NameMember: "name", Unique: true, Limit: 100,
+			ARNMember: "filterArn", NameMember: "name", Unique: true, Limit: 100, TagOnCreate: "TagResource",
 			Refs:     map[string]string{"datasetGroupArn": "datasetGroup"},
 			Generate: map[string]any{"status": "ACTIVE", "creationDateTime": "$now", "lastUpdatedDateTime": "$now"}},
+		{Kind: "datasetImportJob", Shape: "DatasetImportJob", Summary: "DatasetImportJobSummary", ID: "name",
+			ARN:       "arn:{partition}:personalize:{region}:{account}:dataset-import-job/{name}",
+			ARNMember: "datasetImportJobArn", NameMember: "jobName", Unique: true, Limit: personalizeMaxImportJobs},
+		{Kind: "solution", Shape: "Solution", Summary: "SolutionSummary", ID: "name",
+			ARN:       "arn:{partition}:personalize:{region}:{account}:solution/{name}",
+			ARNMember: "solutionArn", NameMember: "name", Unique: true, Limit: 100,
+			Refs: map[string]string{"datasetGroupArn": "datasetGroup"}},
+		{Kind: "solutionVersion", Shape: "SolutionVersion", Summary: "SolutionVersionSummary", ID: "hex:8",
+			ARN:       "arn:{partition}:personalize:{region}:{account}:solution/{parentName}/{id}",
+			ARNMember: "solutionVersionArn", Limit: personalizeMaxVersionsTotal},
+		{Kind: "campaign", Shape: "Campaign", Summary: "CampaignSummary", ID: "name",
+			ARN:       "arn:{partition}:personalize:{region}:{account}:campaign/{name}",
+			ARNMember: "campaignArn", NameMember: "name", Unique: true, Limit: 100},
 	},
 	Ops: []Op{
 		{Name: "CreateSchema", Kind: Create, Resource: "schema", Check: personalizeSchema},
@@ -253,17 +324,37 @@ var personalize = &Service{
 		{Name: "DescribeFilter", Kind: Read, Resource: "filter", Lookup: "filterArn"},
 		{Name: "ListFilters", Kind: List, Resource: "filter", Filters: map[string]string{"datasetGroupArn": "datasetGroupArn"}},
 		{Name: "DeleteFilter", Kind: Delete, Resource: "filter", Lookup: "filterArn"},
+		{Name: "CreateDatasetImportJob", Kind: Native, Check: personalizeImportCheck, Handle: personalizeCreateImportJob},
+		{Name: "DescribeDatasetImportJob", Kind: Read, Resource: "datasetImportJob", Lookup: "datasetImportJobArn"},
+		{Name: "ListDatasetImportJobs", Kind: List, Resource: "datasetImportJob", Filters: map[string]string{"datasetArn": "datasetArn"}, ListRequiresWildcard: true},
+		{Name: "CreateSolution", Kind: Native, Check: personalizeSolutionCheck, Handle: personalizeCreateSolution},
+		{Name: "DescribeSolution", Kind: Read, Resource: "solution", Lookup: "solutionArn"},
+		{Name: "ListSolutions", Kind: List, Resource: "solution", Filters: map[string]string{"datasetGroupArn": "datasetGroupArn"}, ListRequiresWildcard: true},
+		{Name: "DeleteSolution", Kind: Native, Handle: personalizeDeleteSolution},
+		{Name: "CreateSolutionVersion", Kind: Native, Check: personalizeVersionCheck, Handle: personalizeCreateVersion},
+		{Name: "DescribeSolutionVersion", Kind: Read, Resource: "solutionVersion", Lookup: "solutionVersionArn"},
+		{Name: "ListSolutionVersions", Kind: List, Resource: "solutionVersion", Filters: map[string]string{"solutionArn": "solutionArn"}, ListRequiresWildcard: true},
+		{Name: "CreateCampaign", Kind: Native, Check: personalizeCampaignConfig, Handle: personalizeCreateCampaign},
+		{Name: "DescribeCampaign", Kind: Read, Resource: "campaign", Lookup: "campaignArn"},
+		{Name: "ListCampaigns", Kind: List, Resource: "campaign", Filters: map[string]string{"solutionArn": "solutionArn"}, ListRequiresWildcard: true},
+		{Name: "UpdateCampaign", Kind: Native, Check: personalizeCampaignConfig, Handle: personalizeUpdateCampaign},
+		{Name: "DeleteCampaign", Kind: Delete, Resource: "campaign", Lookup: "campaignArn"},
 		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn"},
 		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn"},
 	},
 	Bounds: []string{
-		"Schemas, dataset groups, empty datasets and filters are stored ACTIVE configuration records: no data is imported into a dataset, nothing is trained or deployed, and no recommendation is made. Dataset import, export, batch inference, batch segment and data deletion jobs, solutions, solution versions, campaigns, recommenders, metric attributions, event trackers and the AWS-owned recipe, algorithm and feature transformation catalogs return UnknownOperationException with HTTP 501; personalize-runtime and personalize-events are separate services and are not served.",
-		"Solutions are not bound because creating one starts automatic training by default, and event trackers are not bound because their tracking ID exists only to send events to a dataset group.",
-		"A schema must be a JSON object in Avro record form with a name and a non-empty list of fields that each have a name and a type; the field names and types the dataset type requires, and the schema domain against the dataset group domain, are not checked. A dataset group may carry a role only together with a KMS key and a KMS key only together with a role; neither is used because no data is encrypted.",
-		"A dataset is stored with the dataset type as given (Interactions, Items, Users, Actions or Action_Interactions, in any letter case), and its ARN is arn:aws:personalize:region:account:dataset/id with a generated identifier, unlike the AWS form that holds the dataset group name and dataset type; a dataset group holds at most one dataset of each type in AWS, which is not enforced. A dataset and a filter must reference an existing dataset group and a dataset an existing schema; UpdateDataset replaces the schema ARN and never reports a latestDatasetUpdate or a trackingId.",
-		"Deleting a schema that a dataset uses, or a dataset group that a dataset or filter uses, fails with ResourceInUseException and changes nothing. Filters keep their expression without evaluating it.",
-		"Schema, dataset group and filter names are unique per Region and Personalize limits are local: 100 schemas, 100 dataset groups, 500 datasets and 100 filters per Region. Tags apply to the four resource kinds by ARN and keep the official key and value shapes.",
+		"Schemas, dataset groups, datasets and filters are stored ACTIVE records. Dataset import jobs, solutions, solution versions and campaigns run locally and synchronously: each is ACTIVE (or CREATE FAILED with failureReason) when its create call returns, never CREATE PENDING or IN_PROGRESS, so DescribeX needs no waiting. Dataset export, batch inference, batch segment and data deletion jobs, recommenders, metric attributions, event trackers, UpdateSolution, StopSolutionVersionCreation, GetSolutionMetrics, ListMetricAttributionMetrics and the AWS-owned recipe, algorithm and feature transformation catalogs (DescribeRecipe, ListRecipes, DescribeAlgorithm, DescribeFeatureTransformation) return UnknownOperationException with HTTP 501. GetRecommendations is served by personalize-runtime; personalize-events is not served.",
+		"CreateDatasetImportJob imports one CSV object from the simulator's own S3 (s3://bucket/key in the job's Region; http(s) locations and folder imports are refused with InvalidInputException) into an Interactions dataset only (other dataset types are refused). The job's roleArn must be a local IAM role that trusts personalize.amazonaws.com and whose identity policy allows s3:GetObject on the object and s3:ListBucket on the bucket; the simulator's S3 has no bucket policies, so the bucket policy the Personalize guide also requires is not evaluated. Without roleArn, or when the role, bucket or object is missing or access is denied, the job is stored CREATE FAILED with the reason. importMode defaults to FULL, which replaces the dataset's bulk interactions; INCREMENTAL appends and is refused with InvalidInputException until a FULL import of the dataset has succeeded. publishAttributionMetricsToS3 true is refused (no metric attributions).",
+		"The CSV must be UTF-8 (a leading byte-order mark is ignored) with an unquoted header of unique schema field names; every non-nullable schema field needs a column. The dataset schema must have USER_ID and ITEM_ID of type string and TIMESTAMP of type long, and EVENT_TYPE, when present, of type string; every field must be a primitive or a union of null and one primitive. Values are checked against their field type (TIMESTAMP is Unix epoch seconds from 0 to 253402300799; booleans are True, False, true, false, 1 or 0; USER_ID and ITEM_ID are non-empty and at most 256 characters); control characters are refused. Any problem fails the whole job and leaves the dataset's interactions as they were. Only USER_ID, ITEM_ID, EVENT_TYPE and TIMESTAMP are kept, because Popularity-Count uses nothing else. Simulator limits: an object of at most 8 MiB and at most 100,000 interactions per dataset. Deleting a dataset deletes its interactions; its import jobs stay listed (at most 1,000 import jobs per Region, a simulator limit).",
+		"A solution must use the Popularity-Count recipe (arn:aws:personalize:::recipe/aws-popularity-count) with performAutoTraining false: automatic training (the documented default of true), AutoML, HPO, incremental updates, a non-empty solutionConfig and any other recipe are refused with InvalidInputException. performHPO and performAutoML are reported false. eventType restricts training to that event type. A dataset group holds at most 10 solutions (the limits page value; the General Reference lists 20) and 5 campaigns (LimitExceededException); a Region holds at most 100 solutions and 100 campaigns (simulator limits).",
+		"CreateSolutionVersion trains synchronously: it counts, per item, the distinct users of the dataset group's one Interactions dataset (after the eventType filter) and keeps the 500 most popular items, ordered by that count and then by item ID in byte order (the tie order is the simulator's choice). Training needs the documented minimums of 1,000 interactions, 25 users with at least 2 interactions each and 1 percent of all users with at least 2 interactions; otherwise, or when the group has no or more than one Interactions dataset, the version is CREATE FAILED with the reason. trainingMode defaults to FULL; UPDATE and AUTOTRAIN are refused. A version ARN is the solution ARN followed by / and 8 generated hexadecimal characters (the simulator's form). latestSolutionVersion of the solution reports the newest version. At most 100 versions per solution and 1,000 per Region are kept (simulator limits; LimitExceededException).",
+		"CreateCampaign deploys an ACTIVE solution version (another status is InvalidInputException); minProvisionedTPS defaults to 1 and is stored without effect. SolutionArn/$LATEST, syncWithLatestSolutionVersion true, enableMetadataWithRecommendations true, itemExplorationConfig and rankingInfluence are refused with InvalidInputException. UpdateCampaign replaces the version, minProvisionedTPS or campaignConfig at once and reports latestCampaignUpdate ACTIVE; moving a campaign into a dataset group that already has 5 campaigns is InvalidInputException (UpdateCampaign models no LimitExceededException). DeleteSolution is ResourceInUseException while a campaign uses one of its versions, and otherwise deletes the solution and its versions; DeleteDatasetGroup is ResourceInUseException while a solution uses the group.",
+		"IAM follows the service authorization reference: CreateDatasetImportJob on the dataset and the job ARN plus iam:PassRole on roleArn; CreateSolution on the dataset group and the solution; CreateSolutionVersion on the solution; CreateCampaign on the campaign and the solution; CreateDatasetGroup adds iam:PassRole on roleArn; CreateDataset and CreateFilter add the dataset group; every create with tags adds personalize:TagResource on the new resource; List operations are authorized on *. Authorization precedes every read, so a denied caller learns nothing about a missing resource.",
+		"A schema must be a JSON object in Avro record form with a name and a non-empty list of fields that each have a name and a type; the field names and types the dataset type requires, and the schema domain against the dataset group domain, are not checked when the schema or dataset is created. A dataset group may carry a role only together with a KMS key and a KMS key only together with a role; neither is used because no data is encrypted.",
+		"A dataset is stored with the dataset type as given (Interactions, Items, Users, Actions or Action_Interactions, in any letter case), and its ARN is arn:aws:personalize:region:account:dataset/id with a generated identifier, unlike the AWS form that holds the dataset group name and dataset type; a dataset group holds at most one dataset of each type in AWS, which is not enforced (training refuses a group with two Interactions datasets). A dataset and a filter must reference an existing dataset group and a dataset an existing schema; UpdateDataset replaces the schema ARN and never reports a latestDatasetUpdate or a trackingId.",
+		"Deleting a schema that a dataset uses, or a dataset group that a dataset, filter or solution uses, fails with ResourceInUseException and changes nothing. Filters keep their expression without evaluating it, and GetRecommendations refuses filterArn.",
+		"Schema, dataset group, filter, import job, solution and campaign names are unique per Region. Local limits: 100 schemas, 100 dataset groups, 500 datasets and 100 filters per Region (the documented quotas of 500 schemas and 5 dataset groups are not applied). At most 50 tags per resource (a simulator limit; TooManyTagsException); tags apply to every stored kind by ARN and keep the official key and value shapes. List operations return creation order with a page of at most maxResults and 100 by default (the simulator's choice).",
 	},
 }
 
@@ -304,14 +395,15 @@ func personalizeDataset(input map[string]any) error {
 	return nil
 }
 
-// codeGuruProfiler serves profiling groups. No agent configuration, profile
-// or finding is produced.
+// codeGuruProfiler serves profiling groups and the agent data path: agents
+// read their configuration, post JSON profiles, and callers list and read the
+// UTC-aligned aggregated profiles built from them. No finding is produced.
 var codeGuruProfiler = &Service{
 	Model: "codeguruprofiler", Title: "Amazon CodeGuru Profiler", IAMPrefix: "codeguru-profiler", Issues: []int{165},
 	Resources: []*Resource{
 		{Kind: "profilingGroup", Shape: "ProfilingGroupDescription", ID: "name",
 			ARN:       "arn:{partition}:codeguru-profiler:{region}:{account}:profilingGroup/{name}",
-			ARNMember: "arn", NameMember: "name", Unique: true, Limit: 100,
+			ARNMember: "arn", NameMember: "name", Unique: true, Limit: 500,
 			Aliases:  map[string]string{"profilingGroupName": "name"},
 			Generate: map[string]any{"computePlatform": "Default", "createdAt": "$now", "updatedAt": "$now"}},
 	},
@@ -322,15 +414,24 @@ var codeGuruProfiler = &Service{
 		{Name: "UpdateProfilingGroup", Kind: Update, Resource: "profilingGroup", Lookup: "profilingGroupName",
 			Fields: []string{"agentOrchestrationConfig"}, Touch: []string{"updatedAt"}},
 		{Name: "DeleteProfilingGroup", Kind: Delete, Resource: "profilingGroup", Lookup: "profilingGroupName"},
+		{Name: "ConfigureAgent", Kind: Native, Handle: cgpConfigureAgent},
+		{Name: "PostAgentProfile", Kind: Native, Handle: cgpPostAgentProfile},
+		{Name: "ListProfileTimes", Kind: Native, Handle: cgpListProfileTimes},
+		{Name: "GetProfile", Kind: Native, Handle: cgpGetProfile},
 		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn"},
 		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn"},
 	},
 	Bounds: []string{
-		"Profiling groups are stored configuration records: no agent ever connects, so ConfigureAgent, PostAgentProfile, GetProfile, ListProfileTimes, BatchGetFrameMetricData, GetRecommendations, ListFindingsReports, GetFindingsReportAccountSummary and SubmitFeedback return UnknownOperationException with HTTP 501, and a group never reports a profilingStatus. The agent orchestration setting is stored without any agent reading it.",
-		"Notification channels (AddNotificationChannels, GetNotificationConfiguration, RemoveNotificationChannel) and resource-based permissions (PutPermission, GetPolicy, RemovePermission) are not implemented: they are stored beside the group with revision tokens the engine does not model, so those operations return UnknownOperationException with HTTP 501.",
-		"ListProfilingGroups returns both profilingGroupNames and profilingGroups in every response, whatever includeDescription says, where AWS returns only the one that matches it. The compute platform defaults to Default, the agent orchestration setting is absent unless supplied, and the local limit is 100 profiling groups per Region.",
-		"Tags apply to profiling groups by ARN (arn:aws:codeguru-profiler:region:account:profilingGroup/name). CodeGuru Reviewer and CodeGuru Security are separate services and are not served.",
+		"ConfigureAgent answers shouldProfile from the group's agentOrchestrationConfig.profilingEnabled (true when it was never set) and periodInSeconds 300, a simulator choice; it returns no agentParameters. It records profilingStatus.latestAgentOrchestratedAt beside the group, without rewriting the group record, so agent traffic never makes UpdateProfilingGroup, DeleteProfilingGroup or the tag operations conflict; DescribeProfilingGroup, ListProfilingGroups and UpdateProfilingGroup report the status, and CreateProfilingGroup, including a client-token replay, never does. fleetInstanceId and metadata are validated against the official model and not stored, because no served operation reads them.",
+		"PostAgentProfile reads the JSON agent profile format of the AWS CodeGuru Profiler Python agent (start, end, callgraph, agentMetadata, debugInfo; call-graph nodes with counts, file, line and children). It refuses Content-Type application/x-amzn-ion, gzip bodies, unknown members, control characters and non-integer counts with ValidationException. agentMetadata and debugInfo are accepted and not aggregated. The profile is merged into one stored aggregate for the UTC-aligned five-minute bucket of the time it is received (not the start and end it reports), and profilingStatus.latestAgentProfileReportedAt is recorded; latestAggregatedProfile is never reported. A profileToken seen in the last 24 hours with the same body is accepted without storing the profile again, and with a different body is refused with ValidationException.",
+		"Simulator limits, not AWS quotas: a posted profile has at most 5,000 call-graph nodes and 1,000 levels and fits the 256 KiB catalog request bound; one five-minute aggregate has at most 20,000 nodes; stored aggregates use at most 64 MiB per team; a group keeps at most 10,000 profile tokens from the last 24 hours. Each refusal is a ValidationException that stores nothing.",
+		"Hourly and daily aggregates are computed from the stored five-minute aggregates on read. The retention documented in the GetProfile API reference (5 minutes: 15 days, 1 hour: 60 days, 1 day: 3 years) is evaluated against the engine clock on every read; five-minute aggregates older than the daily retention are deleted on the group's next PostAgentProfile.",
+		"ListProfileTimes lists, for the requested period, the start of every retained aggregate that starts at or after startTime and before endTime, in TimestampDescending order unless orderBy is TimestampAscending. Without maxResults every match is returned; with it, an opaque nextToken bound to the request and caller names the last time returned, and the next page continues after that time, so an aggregate created between pages neither repeats nor shifts a row.",
+		"GetProfile needs Accept: application/json and returns the aggregate as JSON with start, end (epoch milliseconds of the first and last aggregate used) and callgraph, in the format the agent posts; this output format is the simulator's, and Amazon Ion is refused with ValidationException. The range comes from 1 or 2 of startTime, endTime and period (period alone ends now; an ISO 8601 duration of weeks, days, hours, minutes and seconds) and is at most 7 days. Each five-minute aggregate is added once, through the finest period whose aggregate is still retained and lies wholly inside the range; counts are summed per type, file and line come from the first profile that reported the frame, and frames deeper than maxDepth are dropped with their counts. A range with no retained aggregate returns an empty callgraph with the requested start and end, a simulator choice.",
+		"Recommendations, anomalies and findings are not computed: GetRecommendations, ListFindingsReports, GetFindingsReportAccountSummary, BatchGetFrameMetricData and SubmitFeedback return UnknownOperationException with HTTP 501. Notification channels (AddNotificationChannels, GetNotificationConfiguration, RemoveNotificationChannel) and resource-based permissions (PutPermission, GetPolicy, RemovePermission) are not implemented and return UnknownOperationException with HTTP 501.",
+		"ListProfilingGroups returns both profilingGroupNames and profilingGroups in every response, whatever includeDescription says, where AWS returns only the one that matches it. The compute platform defaults to Default and the agent orchestration setting is absent unless supplied. A Region holds at most 500 profiling groups, the default quota on the CodeGuru Profiler endpoints and quotas page; the 501st CreateProfilingGroup is refused with ServiceQuotaExceededException. Deleting a group deletes its aggregates and profile tokens.",
+		"Tags apply to profiling groups by ARN (arn:aws:codeguru-profiler:region:account:profilingGroup/name). CodeGuru Reviewer (no new repository associations since November 7, 2025) and CodeGuru Security (discontinued on November 20, 2025) are not served.",
 	},
 }
 

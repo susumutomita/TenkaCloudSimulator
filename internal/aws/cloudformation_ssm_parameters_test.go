@@ -157,7 +157,12 @@ func TestStackSSMParameterAdmissionAndAuthorizationFrames(t *testing.T) {
 			t.Fatal("denial leaked value or changed native frame")
 		}
 	}
-	for _, bad := range []struct{ kind, value string }{{"StringList", "a,b"}, {"SecureString", "dummy"}, {"String", ""}, {"String", strings.Repeat("x", 4097)}, {"String", string([]byte{0xff})}, {"String", "value\x00"}, {"String", "value\uffff"}} {
+	secure, err := NewParameterStoreWithKey(g.Store.Database(), make([]byte, 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	g.Parameters = secure
+	for _, bad := range []struct{ kind, value string }{{"StringList", "a,b"}, {"String", ""}, {"String", strings.Repeat("x", 4097)}, {"String", string([]byte{0xff})}, {"String", "value\x00"}, {"String", "value\uffff"}, {"SecureString", "dummy"}} {
 		ssmValuePut(t, g, "ap-northeast-1", "/practice/message", bad.kind, bad.value)
 		before := stackConditionalDBFrame(t, g.Store.Database())
 		w := conditionBoundarySend(g, "CreateStack", ssmValueTemplate, "", nil)

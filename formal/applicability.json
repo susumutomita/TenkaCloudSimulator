@@ -1,24 +1,24 @@
 {
   "version": 1,
-  "base_sha": "2abf609ffe33c31cce73c9b9ab632376c306b2c6",
+  "base_sha": "6e9d862a852b377054968d532b711a80c4934899",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "444bcf0e60c431e5311d473c221f10e09c29b6a472b4d86887c25e292b257920",
+      "sha256": "f114251780b5b9f7d9e43c3a83294f4f751092a2cc8cfcae7ef72096b106b2ef",
       "disposition": "formal-infrastructure",
       "reason": "Appends the HealthOmics reference panel test to the existing step \"Check native catalog service panels\"; no other step changes.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "c4097e760f3b5c80bf5e7ebdbc1008dcce6a2b6469e32290f179411223dcd9e7",
+      "sha256": "f6d169eee6b8c76f55f591b38d2d62b0f64f0511b5171fba02efd2c3fd0491d1",
       "disposition": "documentation",
       "reason": "Adds one line linking the AWS HealthOmics document.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "4882a532e73b124a130a0060243eaff31caae21d183d7584f88234a84e721625",
+      "sha256": "3fb900fcae766d0fd8eb0a4a8165bb8e76e36184a53673fd4b89dbbd44599243",
       "disposition": "documentation",
       "reason": "Regenerated catalog service table with the HealthOmics operations and bounds.",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "e9ebadffc8ba5bc749bb764ab2fad8e34cc20266fcb088d3497a68b758b8c335",
+      "sha256": "b8f798fdc34efecd7a6d1ee69daea10e23a218f7c81adb54e91dfc5e464883af",
       "disposition": "documentation",
       "reason": "Adds one Japanese paragraph on HealthOmics reference genome imports.",
       "models": []
@@ -83,14 +83,14 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "70dc0c578fd6424ce702ea02a9a31182f8843a058314d0b26aa440f2dbe715af",
+      "sha256": "db044758e04a808607853790914e23f68f391607ba4d9bdcc9fd1217d3c37e16",
       "disposition": "formal-infrastructure",
       "reason": "Registers the OmicsReferenceImport model, its properties, limits, source scope and mutants.",
       "models": []
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "87d3e81e79f95cd44e0583656912224296a377a67de9d8d2703ecc7e3659ba37",
+      "sha256": "fcaa3c0d051c0fdf536e92577716344ce7219b1fb0745382d6c65c502e6f5ea5",
       "disposition": "modeled",
       "reason": "#173: HealthOmics reference genome import from the local S3 store, reference store quotas and deletion rules, with their tests, bridge, console panel, fixture and SDK workflow.",
       "models": [
@@ -1381,7 +1381,7 @@
     },
     {
       "path": "internal/aws/catalog/openapi.go",
-      "sha256": "8e9b2d370b0e77dddd111dc6414f303b910eff08e619dbd2a9b26c39bc00f3eb",
+      "sha256": "468e655f65b0e2e3bb7e4c699551526b0fda11b91bbe85cec18acf6ac57ab4e1",
       "disposition": "modeled",
       "reason": "#173: HealthOmics reference genome import from the local S3 store, reference store quotas and deletion rules, with their tests, bridge, console panel, fixture and SDK workflow.",
       "models": [
@@ -1572,7 +1572,7 @@
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "644bbfb0162ea20d7cf03f4ae813206cc90babf1a759e72f3d2627c2ccb9ee98",
+      "sha256": "a291b6babac1dbb35ce5192efe3bae3abc0788d31413aaf50e5df920bf7ecbc4",
       "disposition": "modeled",
       "reason": "#173: HealthOmics reference genome import from the local S3 store, reference store quotas and deletion rules, with their tests, bridge, console panel, fixture and SDK workflow.",
       "models": [
@@ -2601,7 +2601,7 @@
     },
     {
       "path": "internal/aws/catalog/services_health.go",
-      "sha256": "9e3445c24e7a15cdcc41ad4659aa5a2895b3bdf63e5d54611394a26ecd92b24e",
+      "sha256": "3c9a307f6e633996c7124a37154a058bee922e2e5b5af4cbfe9b55ee0ba392e3",
       "disposition": "modeled",
       "reason": "#173: HealthOmics reference genome import from the local S3 store, reference store quotas and deletion rules, with their tests, bridge, console panel, fixture and SDK workflow.",
       "models": [
@@ -2656,7 +2656,7 @@
     },
     {
       "path": "internal/aws/catalog/services_health_test.go",
-      "sha256": "7c7f33e6c131c9e10d5e3f8420d82dc81a2e2b5ee48e4c8594ac70be96219b38",
+      "sha256": "06bc6d9e79dd1a9420add6c96840f26fb43ff2f35aa1575f3cc8bfb66056e701",
       "disposition": "modeled",
       "reason": "#173: HealthOmics reference genome import from the local S3 store, reference store quotas and deletion rules, with their tests, bridge, console panel, fixture and SDK workflow.",
       "models": [
@@ -2736,7 +2736,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "dc40ac1aa7ad07bb384cf0e3ba940fe2ad220b6c39aedd7483f7d68bdd2d337a",
+      "sha256": "1573707eea84b6677d9af8f1556ce38e64e6436135d9e83844bf8c302960a234",
       "disposition": "modeled",
       "reason": "#173: HealthOmics reference genome import from the local S3 store, reference store quotas and deletion rules, with their tests, bridge, console panel, fixture and SDK workflow.",
       "models": [
@@ -3017,7 +3017,7 @@
     },
     {
       "path": "internal/server/server.go",
-      "sha256": "1b5a67d41f650af4c532f93c84e4ca70790962a9a38e47e0f24534c745bbae59",
+      "sha256": "f15745ceda4c2a27e471da8a24ebfa84cbc8f9eb9dd4dfd10b94502619c9676e",
       "disposition": "modeled",
       "reason": "#173: HealthOmics reference genome import from the local S3 store, reference store quotas and deletion rules, with their tests, bridge, console panel, fixture and SDK workflow.",
       "models": [
@@ -4513,7 +4513,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "6e1e153cbbe27447fa49522b97dfee1545ede263cb97aed7767efeb833929625",
+      "sha256": "a9642df6df9b2f08215ef492622f65fa130f97a1c3654d06a79aeb47fdafd7d2",
       "disposition": "modeled",
       "reason": "#173: HealthOmics reference genome import from the local S3 store, reference store quotas and deletion rules, with their tests, bridge, console panel, fixture and SDK workflow.",
       "models": [
@@ -6046,14 +6046,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "461606c2aa5e1ccc101a98e3f8ff7e686f835f48117c7c245548ced23e84896a",
+      "sha256": "6294e38f41f786eff971d673078a2ff13b49b5705a3a93e5d046ec7ad6ac02f7",
       "disposition": "formal-infrastructure",
       "reason": "Registers OmicsReferenceImport invariants, required mutants and source scope in the gate.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "b9c76ec3a0dcc97552902ffb03c41c29cac288b2bd10871d4ed99ddda4328a26",
+      "sha256": "28d9d40e7f6fdf82fa6a6ca94bc6e8ecace9412f8320b465c00e14b79e04a25b",
       "disposition": "formal-infrastructure",
       "reason": "Adds OmicsReferenceImport to the expected registry ids.",
       "models": []
@@ -6104,7 +6104,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "8b10a7f9ca52fa5bca974e75e34a6f00b7ad5c3d3d71217b3a252b05e1215fb8",
+      "sha256": "64f762ff493272695c9a19733407a14e78222b8c6650ea3a0cb8837a38f48803",
       "disposition": "modeled",
       "reason": "#173: HealthOmics reference genome import from the local S3 store, reference store quotas and deletion rules, with their tests, bridge, console panel, fixture and SDK workflow.",
       "models": [
@@ -6908,7 +6908,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "283ed268106ef42e73b0ad3fc74364fb0ed37af94dbcfea41d3c0e310fa2eb63",
+      "sha256": "1f0843b4c45e489416937ddc9e6a164567d45690044d17e0f14d695d5fbba23a",
       "disposition": "modeled",
       "reason": "#173: HealthOmics reference genome import from the local S3 store, reference store quotas and deletion rules, with their tests, bridge, console panel, fixture and SDK workflow.",
       "models": [
@@ -7712,7 +7712,7 @@
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "dbbac2288ba72b5ef7bc791dd3a534c66c7a8a453c2be5e019639d54d6317507",
+      "sha256": "ac9fc6f939cb3bb189b8cf81d32a623a0872910bff4acc8dcaba39c2912f3680",
       "disposition": "modeled",
       "reason": "#173: HealthOmics reference genome import from the local S3 store, reference store quotas and deletion rules, with their tests, bridge, console panel, fixture and SDK workflow.",
       "models": [
