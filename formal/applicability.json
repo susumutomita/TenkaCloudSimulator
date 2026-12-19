@@ -1,17 +1,17 @@
 {
   "version": 1,
-  "base_sha": "842c285ea1636dbb002e9f1f53f8410bd5214eca",
+  "base_sha": "055e12c890f49cb04c2f7d9b9f302cb110a50cc6",
   "changes": [
     {
       "path": "README.md",
-      "sha256": "f8f8f4fb7c00364d569866f37702ad4cad32b98c3897f47e614efde655141480",
+      "sha256": "f370839cd4e6a7d1f22086a83d2128edd21d54ccbdd2afbaa7b6161d33a8bfc8",
       "disposition": "documentation",
       "reason": "#211: The Incident Manager line names the availability change of November 7, 2025.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "a51fb10c3e3cea43ade67a0ed8b5c3a06323d18841d39cee239cd5ce3412405f",
+      "sha256": "a918233291bc83132c101cafbcf89f9e6cd983c97e75f94c2c6539ce001bf573",
       "disposition": "documentation",
       "reason": "#211: Regenerated service table with the Incident Manager bound that names the TagResource and iam:PassRole checks on response plans.",
       "models": []
@@ -25,21 +25,21 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "69a31c2be33052401cb1be67c9e5635fe95f689ab20e9247610a57d126d587a1",
+      "sha256": "ee5862bd1b07f9045ba2818995df038453c885fbc738ccc5b2abcdf4eaf28d9b",
       "disposition": "documentation",
       "reason": "#211: The Incident Manager paragraph records the availability change, the unenforced monthly quota and the routed Scalar Send.",
       "models": []
     },
     {
       "path": "formal/models.json",
-      "sha256": "0fceee1ecffc1cea65a1bf7d9f0da28349ad781f3e45a34d5928e71e63ac1177",
+      "sha256": "49a977c1d5101ea3479bb3c15a7a61146dc16b57187024bd70c0c449661ed820",
       "disposition": "formal-infrastructure",
       "reason": "#211: Adds openapi.go and the two Incident Manager e2e scripts to the IncidentManagerRecords source_scope and names the by-hand script in its limits; the model, properties and mutants are unchanged.",
       "models": []
     },
     {
       "path": "internal/aws/catalog/openapi.go",
-      "sha256": "02897be4b2a1f1b4d6e3fbf0a9d869fb4e33756d1d787adffddf270e86d6d05b",
+      "sha256": "664928d31a6f5413f9ce00d66d6b4807a8d2501c5e519e1eac83a81a170dbbc0",
       "disposition": "modeled",
       "reason": "#211: The served reference requires X-Simulator-Service with the ssm-incidents default, so an unsigned Scalar Send reaches Incident Manager instead of the S3 router. Only the reference document changes.",
       "models": [
@@ -204,7 +204,7 @@
     },
     {
       "path": "internal/aws/catalog/semantics.go",
-      "sha256": "32d935834cf8361c3b15019545ddf4a79b28155ef546cf6eeec29190812fda59",
+      "sha256": "907fa8c3beec6f751be897aed741f293cfdfb282dff33c9ff59dd3f1e62f69cf",
       "disposition": "modeled",
       "reason": "#211: Before an Incident Manager CreateResponsePlan or UpdateResponsePlan, iam:PassRole is evaluated on the Automation role of its actions, as the service authorization reference lists; other services are not affected. A denied request stores and changes nothing, the refused-request frame of IncidentManagerRecords and CatalogResourceLifecycle.",
       "models": [
@@ -1071,7 +1071,7 @@
     },
     {
       "path": "internal/aws/catalog/services_ops.go",
-      "sha256": "c50a695a21fbc8407e564472df6ffe54454752c7a3a501e484ca35dad8238696",
+      "sha256": "c99bfefe3b0825b9a328c7f72554ee5f2a4bc05c7a1127894387bb8b65f74092",
       "disposition": "modeled",
       "reason": "#211: The response plan resource sets TagOnCreate to TagResource, so tags sent with CreateResponsePlan are authorized on the new plan, and the last bound names both dependent actions.",
       "models": [
@@ -1361,7 +1361,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "67f7aa23edd3d680040a5699f55b52b441a88a58191604025b81c52169f9bd6c",
+      "sha256": "5b95151ae5603780ae2c1e72cf4234ef4b0b442091f2c49ad5cf1c68fc49d9d9",
       "disposition": "modeled",
       "reason": "#211: Rebuilt bundle on the merged main with the Incident Manager status cell kept on one line.",
       "models": [
@@ -2813,7 +2813,7 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "695a28f1f5936090ad82ebff17483ff92021b8b927b904776c8185e4749dc330",
+      "sha256": "72a9dacca1e79790eee05f54bc87a596f20a113f6f0f9750900d9ac25b378711",
       "disposition": "formal-infrastructure",
       "reason": "#211: REQUIRED_SOURCE_SCOPES for IncidentManagerRecords gains the same three paths as the registry.",
       "models": []
@@ -2866,7 +2866,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "4c3fbe9debe000d91513e0de4990b1333b7b31fb8e5f45b36c824be3a2934f88",
+      "sha256": "47d3b60962ce30fe5b5550d13329b5e69ef6ded3b000641ac48f5720cdf53e91",
       "disposition": "modeled",
       "reason": "#211: Digests of the rebuilt bundle.",
       "models": [
@@ -3589,7 +3589,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "6a205900796ea375318ab5cae0b3e90c501bad4c8e2c0012aca04668ccb33c43",
+      "sha256": "cc7f769e3c90f41b8402d3d6846a8f0dc908813e561dfa74fc406b9d255bc489",
       "disposition": "modeled",
       "reason": "#211: Inputs of the rebuilt bundle.",
       "models": [
