@@ -233,7 +233,10 @@ func TestFlinkRefusalsLeaveNoTrace(t *testing.T) {
 		{"update run configuration", f.call("UpdateApplication", map[string]any{"ApplicationName": "keep", "CurrentApplicationVersionId": 1, "RunConfigurationUpdate": map[string]any{}}), "InvalidArgumentException"},
 		{"update logging", f.call("UpdateApplication", map[string]any{"ApplicationName": "keep", "CurrentApplicationVersionId": 1, "CloudWatchLoggingOptionUpdates": []any{}}), "InvalidArgumentException"},
 		{"stale version", f.call("UpdateApplication", map[string]any{"ApplicationName": "keep", "CurrentApplicationVersionId": 7}), "ConcurrentModificationException"},
-		{"runtime change", f.call("UpdateApplication", map[string]any{"ApplicationName": "keep", "CurrentApplicationVersionId": 1, "RuntimeEnvironmentUpdate": "FLINK-1_19"}), "InvalidArgumentException"},
+		{"runtime to Studio", f.call("UpdateApplication", map[string]any{"ApplicationName": "keep", "CurrentApplicationVersionId": 1, "RuntimeEnvironmentUpdate": "ZEPPELIN-FLINK-3_0"}), "InvalidArgumentException"},
+		{"runtime to SQL", f.call("UpdateApplication", map[string]any{"ApplicationName": "keep", "CurrentApplicationVersionId": 1, "RuntimeEnvironmentUpdate": "SQL-1_0"}), "InvalidArgumentException"},
+		{"runtime to a closed Flink version", f.call("UpdateApplication", map[string]any{"ApplicationName": "keep", "CurrentApplicationVersionId": 1, "RuntimeEnvironmentUpdate": "FLINK-1_11"}), "InvalidArgumentException"},
+		{"runtime not in the model", f.call("UpdateApplication", map[string]any{"ApplicationName": "keep", "CurrentApplicationVersionId": 1, "RuntimeEnvironmentUpdate": "FLINK-2_2"}), "InvalidRequestException"},
 		{"update missing", f.call("UpdateApplication", map[string]any{"ApplicationName": "ghost", "CurrentApplicationVersionId": 1}), "ResourceNotFoundException"},
 		{"delete stamp", f.call("DeleteApplication", map[string]any{"ApplicationName": "keep", "CreateTimestamp": 1}), "ConcurrentModificationException"},
 		{"delete missing", f.call("DeleteApplication", map[string]any{"ApplicationName": "ghost", "CreateTimestamp": 1}), "ResourceNotFoundException"},
@@ -819,4 +822,159 @@ func TestFlinkDeleteMatchesTheCreateTimestampAtSecondResolution(t *testing.T) {
 	expect(t, f.call("DeleteApplication", map[string]any{"ApplicationName": "millis", "CreateTimestamp": whole}), 200, "")
 	d = f.detail(f.create("millis", nil))
 	expect(t, f.call("DeleteApplication", map[string]any{"ApplicationName": "millis", "CreateTimestamp": d["CreateTimestamp"]}), 200, "")
+}
+
+// The page "Upgrade your application to a new Apache Flink version" says "You
+// can update the runtime of your applications in READY state to any Flink
+// version"; every simulated application is READY. Each version keeps the
+// runtime it was created with.
+func TestFlinkInPlaceRuntimeUpgradeOfAReadyApplication(t *testing.T) {
+	f := newFlinkTest(t)
+	f.now = f.now.Add(123 * time.Millisecond)
+	expect(t, f.create("upgrade", map[string]any{"RuntimeEnvironment": "FLINK-1_15"}), 200, "")
+	f.now = f.now.Add(time.Minute)
+	up := f.call("UpdateApplication", map[string]any{"ApplicationName": "upgrade", "CurrentApplicationVersionId": 1, "RuntimeEnvironmentUpdate": "FLINK-1_20"})
+	expect(t, up, 200, "")
+	if d := f.detail(up); d["RuntimeEnvironment"] != "FLINK-1_20" || d["ApplicationVersionId"] != json.Number("2") || d["ApplicationStatus"] != "READY" || d["ServiceExecutionRole"] != flinkRole {
+		t.Fatalf("upgraded detail %v", d)
+	}
+	// Any Flink version, older ones included, is documented for a READY application.
+	expect(t, f.call("UpdateApplication", map[string]any{"ApplicationName": "upgrade", "CurrentApplicationVersionId": 2, "RuntimeEnvironmentUpdate": "FLINK-1_13"}), 200, "")
+	f.restart()
+	if d := f.detail(f.call("DescribeApplication", map[string]any{"ApplicationName": "upgrade"})); d["RuntimeEnvironment"] != "FLINK-1_13" || d["ApplicationVersionId"] != json.Number("3") {
+		t.Fatalf("after restart %v", d)
+	}
+	list := f.call("ListApplications", map[string]any{})
+	if s := list.body["ApplicationSummaries"].([]any)[0].(map[string]any); s["RuntimeEnvironment"] != "FLINK-1_13" {
+		t.Fatalf("summary %v", s)
+	}
+	for version, runtime := range map[int]string{1: "FLINK-1_15", 2: "FLINK-1_20", 3: "FLINK-1_13"} {
+		r := f.call("DescribeApplicationVersion", map[string]any{"ApplicationName": "upgrade", "ApplicationVersionId": version})
+		if got := r.body["ApplicationVersionDetail"].(map[string]any)["RuntimeEnvironment"]; got != runtime {
+			t.Fatalf("version %d reports %v, want %s", version, got, runtime)
+		}
+	}
+	// A refused upgrade changes nothing and creates no version.
+	before := f.dump()
+	for _, target := range []string{"ZEPPELIN-FLINK-2_0", "SQL-1_0", "FLINK-1_6", "FLINK-1_8", "FLINK-1_11"} {
+		expect(t, f.call("UpdateApplication", map[string]any{"ApplicationName": "upgrade", "CurrentApplicationVersionId": 3, "RuntimeEnvironmentUpdate": target}), 400, "InvalidArgumentException")
+	}
+	// A stale version is refused before the runtime rule is applied.
+	expect(t, f.call("UpdateApplication", map[string]any{"ApplicationName": "upgrade", "CurrentApplicationVersionId": 2, "RuntimeEnvironmentUpdate": "FLINK-1_19"}), 400, "ConcurrentModificationException")
+	if f.dump() != before {
+		t.Fatal("a refused upgrade changed state")
+	}
+	// A Studio application cannot use in-place version upgrades, even between Studio runtimes.
+	expect(t, f.create("studio", map[string]any{"RuntimeEnvironment": "ZEPPELIN-FLINK-3_0", "ApplicationMode": "INTERACTIVE"}), 200, "")
+	before = f.dump()
+	for _, target := range []string{"ZEPPELIN-FLINK-2_0", "FLINK-1_20"} {
+		expect(t, f.call("UpdateApplication", map[string]any{"ApplicationName": "studio", "CurrentApplicationVersionId": 1, "RuntimeEnvironmentUpdate": target}), 400, "InvalidArgumentException")
+	}
+	if f.dump() != before {
+		t.Fatal("a refused Studio upgrade changed state")
+	}
+	// Naming the runtime it already has is an ordinary update.
+	expect(t, f.call("UpdateApplication", map[string]any{"ApplicationName": "studio", "CurrentApplicationVersionId": 1, "RuntimeEnvironmentUpdate": "ZEPPELIN-FLINK-3_0"}), 200, "")
+}
+
+// Versions written by the previous release have no runtime column value. They
+// keep reporting the application's runtime, and an upgrade fixes their
+// runtime before the application's runtime changes.
+func TestFlinkVersionsOfThePreviousReleaseKeepTheirRuntime(t *testing.T) {
+	f := newFlinkTest(t)
+	arn := f.arn("old")
+	inject(t, f.db,
+		`INSERT INTO aws_flink_applications(arn,region,name,description,runtime,mode,version,created_ms,tags,seq) VALUES('`+arn+`','us-east-1','old',NULL,'FLINK-1_18',NULL,2,1000,'{}',900)`,
+		`INSERT INTO aws_flink_versions(arn,version,role,created_ms) VALUES('`+arn+`',1,'`+flinkRole+`',1000)`,
+		`INSERT INTO aws_flink_versions(arn,version,role,created_ms) VALUES('`+arn+`',2,'`+flinkRole2+`',2000)`)
+	f.restart()
+	before := f.dump()
+	if d := f.detail(f.call("DescribeApplication", map[string]any{"ApplicationName": "old"})); d["RuntimeEnvironment"] != "FLINK-1_18" {
+		t.Fatalf("old row %v", d)
+	}
+	v1 := f.call("DescribeApplicationVersion", map[string]any{"ApplicationName": "old", "ApplicationVersionId": 1})
+	if got := v1.body["ApplicationVersionDetail"].(map[string]any)["RuntimeEnvironment"]; got != "FLINK-1_18" {
+		t.Fatalf("an old version without a stored runtime reports %v", got)
+	}
+	if f.dump() != before {
+		t.Fatal("reading an old row rewrote it")
+	}
+	expect(t, f.call("UpdateApplication", map[string]any{"ApplicationName": "old", "CurrentApplicationVersionId": 2, "RuntimeEnvironmentUpdate": "FLINK-1_20"}), 200, "")
+	for version, runtime := range map[int]string{1: "FLINK-1_18", 2: "FLINK-1_18", 3: "FLINK-1_20"} {
+		r := f.call("DescribeApplicationVersion", map[string]any{"ApplicationName": "old", "ApplicationVersionId": version})
+		if got := r.body["ApplicationVersionDetail"].(map[string]any)["RuntimeEnvironment"]; got != runtime {
+			t.Fatalf("version %d reports %v, want %s", version, got, runtime)
+		}
+	}
+	expect(t, f.call("DeleteApplication", map[string]any{"ApplicationName": "old", "CreateTimestamp": 1}), 200, "")
+}
+
+// A database of the previous release has no runtime column; start-up adds it
+// and writes no row.
+func TestFlinkStartUpAddsTheRuntimeColumnToAnOlderDatabase(t *testing.T) {
+	f := newFlinkTest(t)
+	arn := f.arn("before")
+	inject(t, f.db,
+		`DROP TABLE aws_flink_versions`,
+		`CREATE TABLE aws_flink_versions(arn TEXT NOT NULL REFERENCES aws_flink_applications(arn) ON DELETE CASCADE, version INTEGER NOT NULL CHECK(version>=1), role TEXT NOT NULL, created_ms INTEGER NOT NULL, PRIMARY KEY(arn,version))`,
+		`INSERT INTO aws_flink_applications(arn,region,name,description,runtime,mode,version,created_ms,tags,seq) VALUES('`+arn+`','us-east-1','before',NULL,'FLINK-1_19',NULL,1,1000,'{}',900)`,
+		`INSERT INTO aws_flink_versions(arn,version,role,created_ms) VALUES('`+arn+`',1,'`+flinkRole+`',1000)`)
+	f.restart()
+	f.restart()
+	var runtime sql.NullString
+	if err := f.db.QueryRow("SELECT runtime FROM aws_flink_versions WHERE arn=?", arn).Scan(&runtime); err != nil || runtime.Valid {
+		t.Fatalf("start-up must add the column and write nothing: %v %v", runtime, err)
+	}
+	expect(t, f.call("UpdateApplication", map[string]any{"ApplicationName": "before", "CurrentApplicationVersionId": 1, "RuntimeEnvironmentUpdate": "FLINK-1_20"}), 200, "")
+	v1 := f.call("DescribeApplicationVersion", map[string]any{"ApplicationName": "before", "ApplicationVersionId": 1})
+	if got := v1.body["ApplicationVersionDetail"].(map[string]any)["RuntimeEnvironment"]; got != "FLINK-1_19" {
+		t.Fatalf("version 1 %v", got)
+	}
+}
+
+// Concurrent upgrades of one version: exactly one commits, the others answer
+// ConcurrentModificationException, and the stored runtime matches the winner.
+func TestFlinkConcurrentRuntimeUpgradesCommitOnce(t *testing.T) {
+	f := newFlinkTest(t)
+	expect(t, f.create("race", map[string]any{"RuntimeEnvironment": "FLINK-1_15"}), 200, "")
+	targets := []string{"FLINK-1_18", "FLINK-1_19", "FLINK-1_20", "FLINK-1_13"}
+	replies := make([]reply, 16)
+	var wg sync.WaitGroup
+	for i := range replies {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			replies[i] = f.send("us-east-1", "UpdateApplication", map[string]any{"ApplicationName": "race", "CurrentApplicationVersionId": 1, "RuntimeEnvironmentUpdate": targets[i%len(targets)]})
+		}()
+	}
+	wg.Wait()
+	winner := ""
+	for _, r := range replies {
+		switch {
+		case r.status == 200:
+			if winner != "" {
+				t.Fatal("two upgrades of version 1 committed")
+			}
+			winner = r.body["ApplicationDetail"].(map[string]any)["RuntimeEnvironment"].(string)
+		case r.status == 400 && r.code() == "ConcurrentModificationException":
+		default:
+			t.Fatalf("unexpected reply %d %s", r.status, r.raw)
+		}
+	}
+	if d := f.detail(f.call("DescribeApplication", map[string]any{"ApplicationName": "race"})); d["RuntimeEnvironment"] != winner || d["ApplicationVersionId"] != json.Number("2") {
+		t.Fatalf("stored %v, winner %s", d, winner)
+	}
+}
+
+// A stored application whose runtime disagrees with its current version is
+// damaged: it is reported, never repaired silently.
+func TestFlinkRuntimeDisagreementIsReported(t *testing.T) {
+	f := newFlinkTest(t)
+	expect(t, f.create("split", nil), 200, "")
+	inject(t, f.db, `UPDATE aws_flink_versions SET runtime='FLINK-1_13'`)
+	before := f.dump()
+	expect(t, f.call("DescribeApplication", map[string]any{"ApplicationName": "split"}), 500, "InternalFailure")
+	if f.dump() != before {
+		t.Fatal("a damaged row was changed")
+	}
 }

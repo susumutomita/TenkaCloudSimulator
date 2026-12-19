@@ -2,7 +2,8 @@
 
 Run by hand (no CI step runs it): make build, then
   <venv>/bin/python -B test/e2e/kinesisanalyticsv2_application.py
-It covers create, describe, paginated list, versions, tags, documented refusals,
+It covers create, describe, paginated list, versions, an in-place runtime
+upgrade, tags, documented refusals,
 the unbound execution operations, a participant policy, a restart, a second
 team and cleanup. test/e2e/aws_catalog_fixtures.py kinesisanalyticsv2 runs the
 fixture form of the same operations in CI.
@@ -48,7 +49,15 @@ def main():
             refused('ResourceInUseException', lambda: sdk.create_application(**application('orders')), 400)
             refused('UnsupportedOperationException', lambda: sdk.create_application(**application('x', ApplicationConfiguration={})), 400)
             refused('ConcurrentModificationException', lambda: sdk.update_application(ApplicationName='orders', CurrentApplicationVersionId=1), 400)
-            refused('InvalidArgumentException', lambda: sdk.update_application(ApplicationName='orders', CurrentApplicationVersionId=2, RuntimeEnvironmentUpdate='FLINK-1_19'), 400)
+            # The documented in-place upgrade of a READY application to another Flink runtime.
+            upgraded = sdk.update_application(ApplicationName='orders', CurrentApplicationVersionId=2, RuntimeEnvironmentUpdate='FLINK-1_19')['ApplicationDetail']
+            assert upgraded['RuntimeEnvironment'] == 'FLINK-1_19' and upgraded['ApplicationVersionId'] == 3 and upgraded['ApplicationStatus'] == 'READY', upgraded
+            assert sdk.describe_application_version(ApplicationName='orders', ApplicationVersionId=2)['ApplicationVersionDetail']['RuntimeEnvironment'] == 'FLINK-1_20'
+            for target in ('ZEPPELIN-FLINK-3_0', 'SQL-1_0', 'FLINK-1_11'):
+                refused('InvalidArgumentException', lambda: sdk.update_application(ApplicationName='orders', CurrentApplicationVersionId=3, RuntimeEnvironmentUpdate=target), 400)
+            sdk.create_application(**application('studio', RuntimeEnvironment='ZEPPELIN-FLINK-3_0', ApplicationMode='INTERACTIVE'))
+            refused('InvalidArgumentException', lambda: sdk.update_application(ApplicationName='studio', CurrentApplicationVersionId=1, RuntimeEnvironmentUpdate='FLINK-1_20'), 400)
+            sdk.delete_application(ApplicationName='studio', CreateTimestamp=sdk.describe_application(ApplicationName='studio')['ApplicationDetail']['CreateTimestamp'])
             refused('ConcurrentModificationException', lambda: sdk.delete_application(ApplicationName='orders', CreateTimestamp=detail['CreateTimestamp'].replace(year=2001)), 400)
             refused('UnknownOperationException', lambda: sdk.start_application(ApplicationName='orders'), 501)
             refused('UnknownOperationException', lambda: sdk.stop_application(ApplicationName='orders', Force=True), 501)
@@ -74,7 +83,9 @@ def main():
             a.start()
             sdk = a.client('kinesisanalyticsv2')
             again = sdk.describe_application(ApplicationName='orders')['ApplicationDetail']
-            assert again['ApplicationVersionId'] == 2 and again['CreateTimestamp'] == detail['CreateTimestamp'], again
+            assert again['ApplicationVersionId'] == 3 and again['RuntimeEnvironment'] == 'FLINK-1_19' and again['CreateTimestamp'] == detail['CreateTimestamp'], again
+            assert sdk.describe_application_version(ApplicationName='orders', ApplicationVersionId=1)['ApplicationVersionDetail']['RuntimeEnvironment'] == 'FLINK-1_20'
+            assert [v['ApplicationVersionId'] for v in sdk.list_application_versions(ApplicationName='orders')['ApplicationVersionSummaries']] == [1, 2, 3]
             for name in ('b', 'c', 'd', 'orders'):
                 stamp = sdk.describe_application(ApplicationName=name)['ApplicationDetail']['CreateTimestamp']
                 sdk.delete_application(ApplicationName=name, CreateTimestamp=stamp)
@@ -87,4 +98,4 @@ def main():
 
 if __name__ == '__main__':
     main()
-    print('Flink application create, paginated list, versions, tags, documented refusals, participant policy, team isolation, restart and cleanup passed.')
+    print('Flink application create, paginated list, versions, runtime upgrade, tags, documented refusals, participant policy, team isolation, restart and cleanup passed.')

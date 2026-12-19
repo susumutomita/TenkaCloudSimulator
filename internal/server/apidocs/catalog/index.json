@@ -9,7 +9,7 @@
  {
   "model": "acm",
   "official": 16,
-  "operations": 13,
+  "operations": 15,
   "protocol": "json",
   "title": "AWS Certificate Manager"
  },
@@ -58,7 +58,7 @@
  {
   "model": "appflow",
   "official": 25,
-  "operations": 8,
+  "operations": 10,
   "protocol": "rest-json",
   "title": "Amazon AppFlow"
  },
@@ -93,35 +93,35 @@
  {
   "model": "appsync",
   "official": 74,
-  "operations": 22,
+  "operations": 31,
   "protocol": "rest-json",
   "title": "AWS AppSync"
  },
  {
   "model": "artifact",
   "official": 7,
-  "operations": 2,
+  "operations": 5,
   "protocol": "rest-json",
   "title": "AWS Artifact"
  },
  {
   "model": "athena",
   "official": 70,
-  "operations": 13,
+  "operations": 18,
   "protocol": "json",
   "title": "Amazon Athena"
  },
  {
   "model": "auditmanager",
   "official": 62,
-  "operations": 10,
+  "operations": 34,
   "protocol": "rest-json",
   "title": "AWS Audit Manager"
  },
  {
   "model": "autoscaling",
   "official": 66,
-  "operations": 3,
+  "operations": 12,
   "protocol": "query",
   "title": "Amazon EC2 Auto Scaling"
  },
@@ -268,7 +268,7 @@
  {
   "model": "cloudtrail",
   "official": 60,
-  "operations": 6,
+  "operations": 10,
   "protocol": "json",
   "title": "AWS CloudTrail"
  },
@@ -282,7 +282,7 @@
  {
   "model": "codebuild",
   "official": 59,
-  "operations": 10,
+  "operations": 16,
   "protocol": "json",
   "title": "AWS CodeBuild"
  },
@@ -303,7 +303,7 @@
  {
   "model": "codedeploy",
   "official": 47,
-  "operations": 11,
+  "operations": 20,
   "protocol": "json",
   "title": "AWS CodeDeploy"
  },
@@ -317,7 +317,7 @@
  {
   "model": "codepipeline",
   "official": 44,
-  "operations": 7,
+  "operations": 15,
   "protocol": "json",
   "title": "AWS CodePipeline"
  },
@@ -334,6 +334,13 @@
   "operations": 20,
   "protocol": "json",
   "title": "Amazon Comprehend Medical"
+ },
+ {
+  "model": "compute-optimizer",
+  "official": 28,
+  "operations": 3,
+  "protocol": "json",
+  "title": "AWS Compute Optimizer"
  },
  {
   "model": "config",
@@ -408,7 +415,7 @@
  {
   "model": "detective",
   "official": 29,
-  "operations": 6,
+  "operations": 10,
   "protocol": "rest-json",
   "title": "Amazon Detective"
  },
@@ -418,6 +425,13 @@
   "operations": 23,
   "protocol": "json",
   "title": "AWS Device Farm"
+ },
+ {
+  "model": "devops-guru",
+  "official": 31,
+  "operations": 10,
+  "protocol": "rest-json",
+  "title": "Amazon DevOps Guru"
  },
  {
   "model": "directconnect",
@@ -478,7 +492,7 @@
  {
   "model": "efs",
   "official": 31,
-  "operations": 9,
+  "operations": 18,
   "protocol": "rest-json",
   "title": "Amazon Elastic File System"
  },
@@ -492,7 +506,7 @@
  {
   "model": "elasticache",
   "official": 75,
-  "operations": 26,
+  "operations": 29,
   "protocol": "query",
   "title": "Amazon ElastiCache"
  },
@@ -527,7 +541,7 @@
  {
   "model": "entityresolution",
   "official": 38,
-  "operations": 14,
+  "operations": 19,
   "protocol": "rest-json",
   "title": "AWS Entity Resolution"
  },
@@ -537,6 +551,13 @@
   "operations": 30,
   "protocol": "json",
   "title": "Amazon EventBridge"
+ },
+ {
+  "model": "evs",
+  "official": 13,
+  "operations": 10,
+  "protocol": "json",
+  "title": "Amazon Elastic VMware Service"
  },
  {
   "model": "firehose",
@@ -555,7 +576,7 @@
  {
   "model": "fms",
   "official": 42,
-  "operations": 15,
+  "operations": 24,
   "protocol": "json",
   "title": "AWS Firewall Manager"
  },
@@ -569,7 +590,7 @@
  {
   "model": "frauddetector",
   "official": 73,
-  "operations": 20,
+  "operations": 43,
   "protocol": "json",
   "title": "Amazon Fraud Detector"
  },
@@ -618,7 +639,7 @@
  {
   "model": "grafana",
   "official": 25,
-  "operations": 8,
+  "operations": 13,
   "protocol": "rest-json",
   "title": "Amazon Managed Grafana"
  },
@@ -660,7 +681,7 @@
  {
   "model": "imagebuilder",
   "official": 77,
-  "operations": 38,
+  "operations": 40,
   "protocol": "rest-json",
   "title": "EC2 Image Builder"
  },
@@ -681,7 +702,7 @@
  {
   "model": "iotfleetwise",
   "official": 57,
-  "operations": 13,
+  "operations": 42,
   "protocol": "json",
   "title": "AWS IoT FleetWise"
  },
@@ -744,7 +765,7 @@
  {
   "model": "keyspaces",
   "official": 19,
-  "operations": 15,
+  "operations": 16,
   "protocol": "json",
   "title": "Amazon Keyspaces (for Apache Cassandra)"
  },
@@ -821,7 +842,7 @@
  {
   "model": "macie2",
   "official": 81,
-  "operations": 17,
+  "operations": 24,
   "protocol": "rest-json",
   "title": "Amazon Macie"
  },
@@ -898,7 +919,7 @@
  {
   "model": "memorydb",
   "official": 45,
-  "operations": 14,
+  "operations": 22,
   "protocol": "json",
   "title": "Amazon MemoryDB"
  },
@@ -989,9 +1010,16 @@
  {
   "model": "payment-cryptography",
   "official": 26,
-  "operations": 5,
+  "operations": 15,
   "protocol": "json",
   "title": "AWS Payment Cryptography"
+ },
+ {
+  "model": "payment-cryptography-data",
+  "official": 13,
+  "operations": 6,
+  "protocol": "rest-json",
+  "title": "AWS Payment Cryptography Data"
  },
  {
   "model": "pcs",
@@ -1017,7 +1045,7 @@
  {
   "model": "pinpoint-sms-voice-v2",
   "official": 91,
-  "operations": 9,
+  "operations": 20,
   "protocol": "json",
   "title": "AWS End User Messaging SMS"
  },
@@ -1087,7 +1115,7 @@
  {
   "model": "resiliencehub",
   "official": 63,
-  "operations": 13,
+  "operations": 17,
   "protocol": "rest-json",
   "title": "AWS Resilience Hub"
  },
@@ -1150,7 +1178,7 @@
  {
   "model": "securityhub",
   "official": 107,
-  "operations": 8,
+  "operations": 27,
   "protocol": "rest-json",
   "title": "AWS Security Hub"
  },
@@ -1164,7 +1192,7 @@
  {
   "model": "serverlessrepo",
   "official": 14,
-  "operations": 9,
+  "operations": 11,
   "protocol": "rest-json",
   "title": "AWS Serverless Application Repository"
  },
@@ -1178,7 +1206,7 @@
  {
   "model": "servicecatalog",
   "official": 90,
-  "operations": 5,
+  "operations": 28,
   "protocol": "json",
   "title": "AWS Service Catalog"
  },
@@ -1209,6 +1237,13 @@
   "operations": 13,
   "protocol": "rest-json",
   "title": "AWS Signer"
+ },
+ {
+  "model": "socialmessaging",
+  "official": 21,
+  "operations": 9,
+  "protocol": "rest-json",
+  "title": "AWS End User Messaging Social"
  },
  {
   "model": "ssm-incidents",
@@ -1283,7 +1318,7 @@
  {
   "model": "transfer",
   "official": 71,
-  "operations": 22,
+  "operations": 34,
   "protocol": "json",
   "title": "AWS Transfer Family"
  },
@@ -1311,7 +1346,7 @@
  {
   "model": "vpc-lattice",
   "official": 73,
-  "operations": 22,
+  "operations": 34,
   "protocol": "rest-json",
   "title": "Amazon VPC Lattice"
  },
