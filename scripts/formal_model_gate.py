@@ -12511,6 +12511,7 @@ REQUIRED_SOURCE_SCOPES['DelegatedProviderLifecycle'] = {
     'tools/aws-emulator-provider/Dockerfile',
     'tools/aws-emulator-provider/README.md',
     'tools/aws-emulator-provider/check-stack.sh',
+    'tools/aws-emulator-provider/codebuild-scalar-commands.patch',
     'tools/aws-emulator-provider/dependencies.txt',
     'tools/aws-emulator-provider/guest/compiler.patch',
     'tools/aws-emulator-provider/guest/guest-waiters.patch',

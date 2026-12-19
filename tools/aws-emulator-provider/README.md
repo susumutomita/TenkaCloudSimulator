@@ -42,6 +42,12 @@ table of stack results or additional operator credentials is required.
 * Scalable targets receive the tag map on registration. Updates reconcile
   managed keys on the target ARN, preserving unrelated tags.
 
+* A scalar CodeBuild phase command emitted by a generator is treated as one
+  shell block rather than silently becoming an empty phase. The acceptance
+  check asserts both an exported value and a nonzero exit on a later line.
+  The existing bounded shell and service-role authorization are unchanged.
+  This does not add support for new shell commands or complete provisioning.
+
 ## Build outside the source tree
 
 Use Python 3.12+, Git, the pinned upstream checkout, an offline Cargo cache

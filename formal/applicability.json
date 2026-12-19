@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "base_sha": "bd6ccc610ff6ab33ba663d0b69e5cb43e252dc6a",
+  "base_sha": "85824a961b42904405492170a2583e6692e740ba",
   "changes": [
     {
       "path": "docs/aws-catalog-services.md",
@@ -18,7 +18,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "0adf31b8374b65905315bd07d17541fe82c326cdd1507d6a6bcbdab1c0fed800",
+      "sha256": "208e1d7cc85cc6d8bf30771afb4f63250e044e05d2395d5a8b8ef5675c9ee17d",
       "disposition": "formal-infrastructure",
       "reason": "#76: Adds internal/aws/catalog/openapi.go to the source_scope of QuickSightSharing; no property, limit or mutant changes.",
       "models": []
@@ -2837,7 +2837,7 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "987439f128550579db9d999d6d35cd45dbb4ecc87c76e8be045f69514b3f1d6a",
+      "sha256": "f6c416c2da6cc897bcaf13b11dd12a90f540604936269561895110afadea2835",
       "disposition": "formal-infrastructure",
       "reason": "#76: Adds internal/aws/catalog/openapi.go to the required source scope of QuickSightSharing.",
       "models": []
