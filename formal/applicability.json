@@ -1,24 +1,24 @@
 {
   "version": 1,
-  "base_sha": "6cdcb21941b350804ee6eddb65b8234d652c39b9",
+  "base_sha": "8dd76c90754ab5dfb36d178fda1ff444759f4633",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "c20fb2fe00dede3f4c6b788b258130bf7f82bef8dd258c368ed4c0933acccebd",
+      "sha256": "fda77ef81f732e02a18cd99d9fe9fff5fbed7f3b017e279c3cb46ea2c0758b30",
       "disposition": "formal-infrastructure",
       "reason": "#144: appends the WorkSpaces Instances panel unit test to the existing step \"Check native catalog service panels\"; no other step changes.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "b35ecf023053819d155bb7d65b8a939483c850998f7248c9312215bc4464e74f",
+      "sha256": "1dca703cd54c9d4fe4c7688b18381cd2b21ca5f8a171a03b20324c59d68bb96d",
       "disposition": "documentation",
       "reason": "#144: adds one bullet that links the WorkSpaces Instances page.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "738e284423f6c304d1fe5ee32ee25dcfcd7c8145d65b7d863cfa60101bf87478",
+      "sha256": "ed88540640e3b6b1881bcc62a1d7cbe7ad7e23ebe8515d4dc4fd8a73a9046b8e",
       "disposition": "documentation",
       "reason": "#144: regenerated service table with the WorkSpaces Instances operations and Bounds.",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "5d8093f3b8b05f7d529afddd89523b63e197ccfa46b68d6dbbb00b2e3442c372",
+      "sha256": "399ab4c5a1384c54548f131c2137a1aa01a60523b0ed868b4fb5ac0d7208c2cd",
       "disposition": "documentation",
       "reason": "#144: adds one Japanese paragraph on WorkSpaces Core Managed Instances.",
       "models": []
@@ -81,14 +81,14 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "e561717edd1a8662d15a062c3c90f05cd5a0d08e679da82dfda030ca9ed3d8d0",
+      "sha256": "f09cc1b1c424b999cb00d0cf147011fae5d492f1e57347335cab670ffef2f203",
       "disposition": "formal-infrastructure",
       "reason": "#144: appends the WorkspacesInstancesLifecycle entry with its properties, limits, source scope and 12 mutants; other entries are unchanged.",
       "models": []
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "ffa4cff14d074ef24582695dca9219dfdfd82e909a8bae0d26c3cd58bb67970f",
+      "sha256": "9abc53a70e2b40a3771ee652fe63051233fa9c17bbd45aa05f5fcbea00e3300c",
       "disposition": "modeled",
       "reason": "#144: adds the WorkSpaces Instances schema creation and the status override from the API reference Errors sections; existing services are unchanged.",
       "models": [
@@ -1301,7 +1301,7 @@
     },
     {
       "path": "internal/aws/catalog/openapi.go",
-      "sha256": "461be25d43bcb37e3e33d188edc00ae9ab492c3776e0c404818afb6e6ab7cd70",
+      "sha256": "2e57d87ccfc6ad0d2cda012a55240cd82136bec8a6cf9e5591cbb160e5d89089",
       "disposition": "modeled",
       "reason": "#144: adds the 404, 409 and 402 responses of WorkSpaces Instances to its served reference; other services unchanged.",
       "models": [
@@ -1478,7 +1478,7 @@
     },
     {
       "path": "internal/aws/catalog/securityir.go",
-      "sha256": "80f9d71108a08a049a83601415294df02e6ffbfc5bfae954f4320e5ac669eaad",
+      "sha256": "f793f3914bb8f43730aeb37e7ee896a58aabdea8564788dd15a725a293f677f0",
       "disposition": "modeled",
       "reason": "#144: routes WorkSpaces Instances errors to the members its model requires; other services unchanged.",
       "models": [
@@ -1542,7 +1542,7 @@
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "0161f42cd7b0ea62c840785847a499ac6ceef44aae7471fa76917e655e7f2ce9",
+      "sha256": "e62ece003fd3ed0b167134d70ad0ff5dc4c2141c32fa3c650dcfe00caa35cb2d",
       "disposition": "modeled",
       "reason": "#144: regenerated selection with the bound WorkSpaces Instances operations; other services unchanged.",
       "models": [
@@ -2557,7 +2557,7 @@
     },
     {
       "path": "internal/aws/catalog/services.go",
-      "sha256": "79220a501d5247cf53fa3fc2ecf31a091c84ea62bcd69807a08784c05c6e268c",
+      "sha256": "20faa9d6e39ed6880e5df32fc0de83e66042628895400097ff709f3169b14042",
       "disposition": "modeled",
       "reason": "#144: adds workspacesInstances to the service list.",
       "models": [
@@ -2924,7 +2924,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "ea0326e26cb796ef3c6036a1f4843c6a52668c75d9333223a5a88c8222f1e331",
+      "sha256": "f7a66d3e991dfdb5f8c8a5f908ef9ad0c87f64ec44427397aea575c5c535f0ff",
       "disposition": "modeled",
       "reason": "#144: implements, binds, tests, generates or presents the Amazon WorkSpaces Instances control plane checked by WorkspacesInstancesLifecycle (provisioning states that only move forward, the Region quotas, volume association with ALLOCATED instances on free devices, delete detaching volumes, refused requests changing nothing).",
       "models": [
@@ -3205,7 +3205,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "968c273117bd154aad8999a84a7efd57de2be276a801eba7202a525710aa38e5",
+      "sha256": "d5777c8cdfd136074da193944c64dd3ceb6278cc4b33dc88da36bc9a4688aa4a",
       "disposition": "modeled",
       "reason": "#144: rebuilt console bundle with the WorkSpaces Instances panel.",
       "models": [
@@ -4724,14 +4724,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "c3c9eb048a552f4c466676c99e21608fb6f378f893fb2de8df426c09718a2846",
+      "sha256": "4b58746eebccd4a0986e20f5be90c877f58e15cfce580ef3f9ec25a4e3344d81",
       "disposition": "formal-infrastructure",
       "reason": "#144: appends the base model, invariants, required mutants and source scope of WorkspacesInstancesLifecycle.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "3e81f6d633dfafb26811cc984e426aa71d2df5fcf7d370a0c1047e908cfec65b",
+      "sha256": "93f7725589691e41f69e83b0fcfb787647293d86a41282ae2b6b94dbf3d126f5",
       "disposition": "formal-infrastructure",
       "reason": "#144: adds WorkspacesInstancesLifecycle to the expected set of registry ids.",
       "models": []
@@ -4780,7 +4780,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "069b3bca69d410ca892b414ad53c48354b6fe89e63bed76f01952eb57e89624f",
+      "sha256": "179b7c7f46d5a63ccabed573777f87ee90e154cce01de4c2c41c94eb4556b043",
       "disposition": "modeled",
       "reason": "#144: bundle digests after the rebuild.",
       "models": [
@@ -5570,7 +5570,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "b3f7452a4a288965b1a797cb99608b5884eef092be9a2cd85d8fbe20b023d97b",
+      "sha256": "cc85a35f745d97db5c8b1f9bb00fa271daed00046862d3a240c7423c408737dc",
       "disposition": "modeled",
       "reason": "#144: bundle inputs after adding the WorkSpaces Instances panel.",
       "models": [
@@ -6360,7 +6360,7 @@
     },
     {
       "path": "tools/console/src/aws-navigation-coverage.mjs",
-      "sha256": "996b69db0039f4139da95b666ca3c2dc0b3f6bec29d19ebe9a51b00f19b6dcda",
+      "sha256": "b2e7b60846a18167c4f563f59f55906e335664e301740d9283289bd8ade83d62",
       "disposition": "modeled",
       "reason": "#144: adds the Amazon WorkSpaces Core product with the workspaces-instances model and its catalog panel.",
       "models": [
@@ -6436,7 +6436,7 @@
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "b8877da0394f5ee5e9e1f7125ca948b6f15b00777366d6b3f18e32f3357e7042",
+      "sha256": "f2e37473abf6752e9d8e3dae46b97b375c5287e2b0ce4508e7a51702f16cd88d",
       "disposition": "modeled",
       "reason": "#144: imports and selects the WorkSpaces Instances panel; other panels unchanged.",
       "models": [

@@ -126,10 +126,195 @@
    }
   },
   {
+   "op": "create_component_type",
+   "args": {
+    "workspaceId": "factory",
+    "componentTypeId": "com.example.pump",
+    "propertyDefinitions": {
+     "serial": {
+      "dataType": {
+       "type": "STRING"
+      },
+      "isRequiredInEntity": true
+     },
+     "rpm": {
+      "dataType": {
+       "type": "INTEGER"
+      },
+      "defaultValue": {
+       "integerValue": 1200
+      }
+     }
+    },
+    "tags": {
+     "team": "a"
+    }
+   },
+   "save": {
+    "ctype": "arn"
+   },
+   "expect": {
+    "state": "CREATING"
+   }
+  },
+  {
+   "op": "get_component_type",
+   "args": {
+    "workspaceId": "factory",
+    "componentTypeId": "com.example.pump"
+   },
+   "expect": {
+    "isAbstract": false,
+    "propertyDefinitions.rpm.defaultValue.integerValue": 1200
+   }
+  },
+  {
+   "op": "update_component_type",
+   "args": {
+    "workspaceId": "factory",
+    "componentTypeId": "com.example.pump",
+    "description": "Pumps"
+   },
+   "expect": {
+    "state": "UPDATING"
+   }
+  },
+  {
+   "op": "list_component_types",
+   "args": {
+    "workspaceId": "factory"
+   },
+   "expect": {
+    "componentTypeSummaries#count": 1
+   }
+  },
+  {
    "op": "create_entity",
    "args": {
     "workspaceId": "factory",
-    "entityName": "pump"
+    "entityId": "pump-1",
+    "entityName": "Pump 1",
+    "components": {
+     "pump": {
+      "componentTypeId": "com.example.pump",
+      "properties": {
+       "serial": {
+        "value": {
+         "stringValue": "SN-1"
+        }
+       }
+      }
+     }
+    }
+   },
+   "save": {
+    "entity": "arn"
+   },
+   "expect": {
+    "state": "CREATING"
+   }
+  },
+  {
+   "op": "get_entity",
+   "args": {
+    "workspaceId": "factory",
+    "entityId": "pump-1"
+   },
+   "expect": {
+    "parentEntityId": "$ROOT",
+    "components.pump.properties.serial.value.stringValue": "SN-1"
+   }
+  },
+  {
+   "op": "update_entity",
+   "args": {
+    "workspaceId": "factory",
+    "entityId": "pump-1",
+    "entityName": "Pump one"
+   },
+   "expect": {
+    "state": "UPDATING"
+   }
+  },
+  {
+   "op": "list_entities",
+   "args": {
+    "workspaceId": "factory"
+   },
+   "expect": {
+    "entitySummaries#count": 1
+   }
+  },
+  {
+   "op": "list_components",
+   "args": {
+    "workspaceId": "factory",
+    "entityId": "pump-1"
+   },
+   "expect": {
+    "componentSummaries#count": 1
+   }
+  },
+  {
+   "op": "list_properties",
+   "args": {
+    "workspaceId": "factory",
+    "entityId": "pump-1",
+    "componentName": "pump"
+   },
+   "expect": {
+    "propertySummaries#count": 2
+   }
+  },
+  {
+   "op": "get_property_value",
+   "args": {
+    "workspaceId": "factory",
+    "entityId": "pump-1",
+    "componentName": "pump",
+    "selectedProperties": [
+     "rpm"
+    ]
+   },
+   "expect": {
+    "propertyValues.rpm.propertyValue.integerValue": 1200
+   }
+  },
+  {
+   "op": "create_entity",
+   "args": {
+    "workspaceId": "factory",
+    "entityName": "broken",
+    "components": {
+     "pump": {
+      "componentTypeId": "com.example.pump"
+     }
+    }
+   },
+   "error": "ValidationException",
+   "status": 400
+  },
+  {
+   "op": "batch_put_property_values",
+   "args": {
+    "workspaceId": "factory",
+    "entries": [
+     {
+      "entityPropertyReference": {
+       "propertyName": "rpm",
+       "entityId": "pump-1",
+       "componentName": "pump"
+      },
+      "propertyValues": [
+       {
+        "value": {
+         "integerValue": 1
+        },
+        "time": "2026-11-06T12:00:00Z"
+       }
+      ]
+     }
+    ]
    },
    "error": "UnknownOperationException",
    "status": 501
@@ -171,9 +356,39 @@
    "expect": {
     "description": "Factory digital twin"
    }
+  },
+  {
+   "op": "get_entity",
+   "args": {
+    "workspaceId": "factory",
+    "entityId": "pump-1"
+   },
+   "expect": {
+    "entityName": "Pump one"
+   }
   }
  ],
  "cleanup": [
+  {
+   "op": "delete_entity",
+   "args": {
+    "workspaceId": "factory",
+    "entityId": "pump-1"
+   },
+   "expect": {
+    "state": "DELETING"
+   }
+  },
+  {
+   "op": "delete_component_type",
+   "args": {
+    "workspaceId": "factory",
+    "componentTypeId": "com.example.pump"
+   },
+   "expect": {
+    "state": "DELETING"
+   }
+  },
   {
    "op": "delete_scene",
    "args": {
