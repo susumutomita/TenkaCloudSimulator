@@ -1,0 +1,108 @@
+diff --git a/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/async_invocation.rs b/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/async_invocation.rs
+index 3d4c55b3e272b3eb242cabd1622d0fe104479842..3aeef685a5904e87f55b87129deddfd297e7b8ec 100644
+--- a/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/async_invocation.rs
++++ b/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/async_invocation.rs
+@@ -150,0 +151,33 @@ pub const MAX_IN_FLIGHT_DELIVERIES: usize = 256;
++/// Capacity to run queued events. Synchronous calls, including a
++/// function invoked by another function, never need a queue worker.
++/// All of them still claim the usual memory and package permits.
++#[must_use]
++pub fn max_async_workers() -> usize {
++    static LIMIT: ::std::sync::OnceLock<usize> = ::std::sync::OnceLock::new();
++    *LIMIT.get_or_init(|| {
++        super::execution::host_pool_size(
++            "AWS_EMULATOR_LAMBDA_MAX_ASYNC_WORKERS",
++            MAX_IN_FLIGHT_DELIVERIES,
++        )
++    })
++}
++
++/// Only a queued event may wait here. The accepting task already holds
++/// one of MAX_IN_FLIGHT_DELIVERIES, so without a smaller host limit
++/// every caller takes the fast path.
++async fn worker_before(
++    remaining: impl Fn() -> Duration,
++) -> Option<::tokio::sync::SemaphorePermit<'static>> {
++    static WORKERS: ::std::sync::OnceLock<::tokio::sync::Semaphore> = ::std::sync::OnceLock::new();
++    let workers = WORKERS.get_or_init(|| ::tokio::sync::Semaphore::new(max_async_workers()));
++    if let Ok(worker) = workers.try_acquire() {
++        return Some(worker);
++    }
++    let wait = remaining().min(super::execution::PERMIT_WAIT);
++    let worker = ::tokio::time::timeout(wait, workers.acquire())
++        .await
++        .ok()?
++        .ok()?;
++    (!remaining().is_zero()).then_some(worker)
++}
++
+@@ -259,0 +293,7 @@ pub fn deliver(
++            // Queue before claiming capacity on the function. Neither
++            // retries nor the delay for a destination tie up a worker.
++            let worker = worker_before(|| {
++                event_retention_of(&state, &function_name, &request_id)
++                    .saturating_sub(accepted.elapsed())
++            })
++            .await;
+@@ -274,6 +314,14 @@ pub fn deliver(
+-            let run = match super::execution_slot::admit_invocation(
+-                &state,
+-                &function_name,
+-                &claimed.qualifier,
+-                SystemTime::now(),
+-            ) {
++            let admission = if worker.is_some() {
++                super::execution_slot::admit_invocation(
++                    &state,
++                    &function_name,
++                    &claimed.qualifier,
++                    SystemTime::now(),
++                )
++            } else {
++                Err(super::execution_slot::Throttled {
++                    reason: super::execution_slot::ACCOUNT_CONCURRENCY_REASON,
++                    message: super::execution_slot::THROTTLED_INVOCATION_MESSAGE.to_string(),
++                })
++            };
++            let run = match admission {
+@@ -306,0 +355 @@ pub fn deliver(
++            drop(worker);
+diff --git a/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/execution.rs b/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/execution.rs
+index a1e597a7fb5dc14fbee8d57625916dc4d3be6a79..054830e32c9dde4d72393ee627c506a03ad3184e 100644
+--- a/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/execution.rs
++++ b/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/execution.rs
+@@ -556,0 +557,15 @@ pub fn max_concurrent_mount_reads() -> usize {
++/// A setting on the emulator process may reduce its local resource
++/// pools. Neither request data nor a function's environment sets it.
++pub(super) fn host_pool_size(name: &str, ceiling: usize) -> usize {
++    let Some(setting) = ::std::env::var_os(name) else {
++        return ceiling;
++    };
++    match setting.to_str().and_then(|s| s.parse::<usize>().ok()) {
++        Some(n) if n > 0 => n.min(ceiling),
++        _ => {
++            ::tracing::warn!(setting = name, "invalid host pool size, using one worker");
++            1
++        }
++    }
++}
++
+diff --git a/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/execution/warm_pool.rs b/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/execution/warm_pool.rs
+index 85893e294a185985d9b038c2176d593fa7a49e8d..c82b3e9f66f1da701bc286efd26d35f9d5bb7936 100644
+--- a/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/execution/warm_pool.rs
++++ b/services/service-com-amazonaws-lambda-awsgirapiservice/src/state/execution/warm_pool.rs
+@@ -1000,0 +1001,14 @@ fn give_back(key: &EnvironmentKey, standing: Standing, grown: u64) {
++    // Bound the number of retained interpreters independently of the
++    // running handlers. Their byte and age limits still apply.
++    static LIMIT: ::std::sync::OnceLock<usize> = ::std::sync::OnceLock::new();
++    let limit = *LIMIT.get_or_init(|| {
++        super::host_pool_size(
++            "AWS_EMULATOR_LAMBDA_MAX_IDLE_ENVIRONMENTS",
++            MAX_IDLE_ENVIRONMENTS,
++        )
++    });
++    while pool.held >= limit {
++        if !retire_longest_idle(&mut pool) {
++            return;
++        }
++    }

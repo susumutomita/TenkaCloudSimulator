@@ -13,22 +13,26 @@ import (
 // A public, read-only projection of one enrolled application. The template
 // is never given a fixture, raw request, identity, session or certificate.
 type interactiveView struct {
-	TenantID, SettingsURL, Application      string
-	EntityID, ACS, LogoutACS                string
-	Issuer, SSO, Logout, Metadata           string
-	Fingerprint, CertificateUntil, RunUntil string
-	EmailClaim, ObjectClaim, TenantClaim    string
-	Parallel                                bool
+	TenantID, SettingsURL, Application              string
+	EntityID, ACS, LogoutACS                        string
+	Issuer, SSO, Logout, Metadata                   string
+	Fingerprint, CertificateUntil, RunUntil         string
+	EmailClaim, ObjectClaim, TenantClaim, NameClaim string
+	Parallel                                        bool
 }
 
 func (f *Fixture) newInteractiveView(sp ServiceProvider, opts InteractiveOptions) *interactiveView {
+	var nameClaim string
+	if f.includeName {
+		nameClaim = NameClaimURI
+	}
 	return &interactiveView{
 		TenantID: f.public.TenantID, SettingsURL: f.public.SSOURL + "/settings",
 		Application: opts.ApplicationOrigin, EntityID: sp.EntityID, ACS: f.acs, LogoutACS: f.logoutACS,
 		Issuer: f.public.Issuer, SSO: f.public.SSOURL, Logout: f.public.LogoutURL, Metadata: f.public.MetadataURL,
 		Fingerprint:      fmt.Sprintf("%X", sha256.Sum256(f.public.SigningCertificateDER)),
 		CertificateUntil: f.idp.Certificate.NotAfter.UTC().Format(time.RFC3339), RunUntil: f.expires.UTC().Format(time.RFC3339),
-		EmailClaim: EmailClaimURI, ObjectClaim: oidClaim, TenantClaim: tenantClaim, Parallel: opts.ParallelSignIns,
+		EmailClaim: EmailClaimURI, NameClaim: nameClaim, ObjectClaim: oidClaim, TenantClaim: tenantClaim, Parallel: opts.ParallelSignIns,
 	}
 }
 

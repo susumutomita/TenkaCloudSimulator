@@ -1,17 +1,17 @@
 {
   "version": 1,
-  "base_sha": "2abf609ffe33c31cce73c9b9ab632376c306b2c6",
+  "base_sha": "5ca9a673dcaf668e64bbbd8882c4cd71b07f9a26",
   "changes": [
     {
       "path": "README.md",
-      "sha256": "8f32daf7317a973a8dfff1abac48d9f8c05962d5f5486369cc77aafb06681237",
+      "sha256": "efe71b43cc59908de0f04da95c24c3054f02c1299c7a3e25b1c0f43a464a776f",
       "disposition": "documentation",
       "reason": "Documents that Managed Blockchain members join and leave through proposals decided by the voting policy.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "4a5b758e80b46909300c513f71ae5dcee04f24e470d67f7dbb45374fa4cbbe0f",
+      "sha256": "f59319c71c78b36a16b0e4d17382bc8d4146f817ae4694b1158a68ae3fba75e9",
       "disposition": "documentation",
       "reason": "Regenerated service table with the new Managed Blockchain bounds.",
       "models": []
@@ -25,7 +25,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "dbbdb95f0ae98a0a91ebd4046c2a9b82602f5eaaf903073da9c2f8b0fc8795f5",
+      "sha256": "86ec050e916045cd4673785d4db4a8fef8f7d02ef53d65af349979ca7f516a50",
       "disposition": "documentation",
       "reason": "Japanese design paragraph for the Managed Blockchain proposal and invitation workflow.",
       "models": []
@@ -78,14 +78,14 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "ae47311caf3ab6955f849788275a2f35f7a2bc93f06b6dccf6f020fc5888e092",
+      "sha256": "7a782ce6d4b9abbeeeb0fcecfb2fb4316071f3acafab36a5d949f68aff905f3c",
       "disposition": "formal-infrastructure",
       "reason": "Registers ManagedBlockchainProposals with its properties, limits, source scope and thirteen mutants, and notes in the ManagedBlockchainFabric bounds that multi-member networks are in the new model. No other model changes.",
       "models": []
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "10da141163b26d39084ec9d5b86c92855c282142460fce2db0c360e9745b31fb",
+      "sha256": "8f446730cd1a2f629ed526d23d8c3bef7aa6624b0ac36d8a8d18dd0871f3e13c",
       "disposition": "modeled",
       "reason": "#85: Creates the Managed Blockchain proposal, vote and invitation tables at start-up beside the existing ones; no other service changes.",
       "models": [
@@ -1497,7 +1497,7 @@
     },
     {
       "path": "internal/aws/catalog/openapi.go",
-      "sha256": "2726c5ae82db497bbb0b350fd0c1a962618d6938f43784f92a2bfd1ffae49d11",
+      "sha256": "266d48c39cc17e718b07e12360c20600bad99d88b35aee3fb43f28a17dd2f08a",
       "disposition": "modeled",
       "reason": "#85: The served reference marks X-Simulator-Service as required with the managedblockchain default so an unsigned Scalar Send reaches this service; the other services bound here are unchanged.",
       "models": [
@@ -1674,7 +1674,7 @@
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "c0dfe6db697903d435fd2ca97082fb1f1dd71b5aaa190d6e116d5b153fc433cf",
+      "sha256": "9df0e1ff146c67db3c52221ea81478bfc5a8366ee4e6e007260de0f4a4ff8fce",
       "disposition": "modeled",
       "reason": "#85: Binds the eight remaining Managed Blockchain operations; no other service changes.",
       "models": [
@@ -2704,7 +2704,7 @@
     },
     {
       "path": "internal/aws/catalog/services_integration.go",
-      "sha256": "3fd17d7c7f5f30b290a84f24b6638de135047a1fd5dfb0d6d4cd8dcb3d075d09",
+      "sha256": "09bd41d7d577422beaa73caef555e23c1c8657bf8642a098b1d0aecb49b16ce6",
       "disposition": "modeled",
       "reason": "#85: Implements, tests, presents or models the Managed Blockchain members, proposals, votes and invitations checked by ManagedBlockchainProposals and the network and node rules checked by ManagedBlockchainFabric; the wire, SQLite, tags, pagination, authorization and console are covered by native, fixture, e2e and console tests.",
       "models": [
@@ -2818,7 +2818,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "ef870185cbf01e944505d4a52a0371a66c2f8d4274087127026b1b512506114a",
+      "sha256": "e4f62e489d92475143f736769db61efa0434f35cfb4093a7193842813751ac39",
       "disposition": "modeled",
       "reason": "#85: Regenerated reference index: the Managed Blockchain entry now counts 27 bound operations; other entries are unchanged.",
       "models": [
@@ -3099,7 +3099,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "9ddab4ea6e8c10904acbfb4e7eb4b021e1bc8959e2913e7f2bcf9042a1e44c06",
+      "sha256": "73b7b5bb41ad515dc80305945119f0ddfeb77573d0af97bd378c7920b1113470",
       "disposition": "modeled",
       "reason": "#85: Registers and bundles the Managed Blockchain invitations panel and the extended Fabric panel; other panels are unchanged.",
       "models": [
@@ -4633,14 +4633,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "02e7eb2bbae2cb1687f0e6cc467504658bc1b2c81643dcc597890e0a749f6139",
+      "sha256": "eeee0d4bc3d6f6eebb160aada37beb30774a65082b4a801f706d109d115d517c",
       "disposition": "formal-infrastructure",
       "reason": "Adds the base, invariants, mutants and source scope of ManagedBlockchainProposals.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "2f98d229f115373137c28754dc7447cf54d43bd8ef9203ae12e3e7d778bf790d",
+      "sha256": "ef9881118d860597bcb34c5e578aca84be4d38ae942907ef46b68c875b964491",
       "disposition": "formal-infrastructure",
       "reason": "Adds ManagedBlockchainProposals to the expected registry ids.",
       "models": []
@@ -4763,7 +4763,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "f5ea6cdf839dfd5631fea03eecadba92caa9046e7fcc66aa0d794d6e928776ae",
+      "sha256": "5c3daea53318d7597b29d5cf76cfa4eece6c97a2f79f0ee74b32589f797cf195",
       "disposition": "modeled",
       "reason": "#85: Registers and bundles the Managed Blockchain invitations panel and the extended Fabric panel; other panels are unchanged.",
       "models": [
@@ -5568,7 +5568,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "1d3af12a82d0a2f1b7445f50da2c3bd543af70541d1e87965b7a8432badd27f0",
+      "sha256": "adc4dbc27617d9533644adb07d455b1c9c66122c45ef4754651c98772f4cdda9",
       "disposition": "modeled",
       "reason": "#85: Registers and bundles the Managed Blockchain invitations panel and the extended Fabric panel; other panels are unchanged.",
       "models": [
@@ -6373,7 +6373,7 @@
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "f977b4264f73e9697d02298504bdab88ed3b9bab0e953f6ee4e24ade564d638b",
+      "sha256": "62431fc5d016fc68af46b487c3a02c35c8dadd26a1b2c70993851bfe4f77c3fd",
       "disposition": "modeled",
       "reason": "#85: Registers and bundles the Managed Blockchain invitations panel and the extended Fabric panel; other panels are unchanged.",
       "models": [
