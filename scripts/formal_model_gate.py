@@ -10237,6 +10237,51 @@ REQUIRED_SOURCE_SCOPES['MediaTailorSessions'] = {
     'tools/console/bundle-inputs.json',
 }
 
+# AWS Cloud WAN policy versions and VPC attachments: numbering, LIVE execution, edges in use and refusal frames.
+BASE_MODELS.add('CloudWANPolicyAttachments')
+BASE_INVARIANTS['CloudWANPolicyAttachments'] = {
+    'TypeOK',
+    'Numbering',
+    'DeletedStaysDeleted',
+    'LiveExecuted',
+    'ReadyNewerThanLive',
+    'EdgesInUse',
+    'AttachmentTransitions',
+    'FailedWriteFrame',
+}
+REQUIRED_MUTANTS['CloudWANPolicyAttachments'] = {
+    'UnknownOutcome',
+    'VersionOverQuota',
+    'ReuseVersionNumber',
+    'ExecuteAnyVersion',
+    'KeepOlderReady',
+    'DeleteLiveVersion',
+    'ExecuteDropsUsedEdge',
+    'AttachWithoutEdge',
+    'AcceptAnyAttachment',
+    'WriteWithoutPermission',
+}
+REQUIRED_SOURCE_SCOPES['CloudWANPolicyAttachments'] = {
+    'internal/aws/catalog/cloudwan.go',
+    'internal/aws/catalog/cloudwan_policy.go',
+    'internal/aws/catalog/cloudwan_test.go',
+    'internal/aws/catalog/services_network.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/securityir.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/networkmanager.json',
+    'internal/server/apidocs/catalog/networkmanager.json',
+    'test/e2e/catalog_fixtures/networkmanager.json',
+    'test/e2e/cloudwan_core_network.py',
+    'tools/console/src/cloud-wan.jsx',
+    'tools/console/src/cloud-wan.mjs',
+    'tools/console/test/cloud-wan.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}
+
 BASE_MODELS.add('GuardDutyFindings')
 BASE_INVARIANTS['GuardDutyFindings'] = {
     'TypeOK',

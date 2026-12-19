@@ -3056,6 +3056,7 @@ class FormalGateTests(unittest.TestCase):
             'A2IHumanLoops',
             'RedshiftDataStatements',
             'EKSClusterLifecycle',
+            'CloudWANPolicyAttachments',
         })
 
         for model in registry['models']:

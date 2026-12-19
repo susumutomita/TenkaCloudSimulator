@@ -1,234 +1,164 @@
 {
   "version": 1,
-  "base_sha": "43cc92863e941ff90b2fd4b10c4ac6fd6783b75d",
+  "base_sha": "7336f09911be4c220edb2fcb8a36f7df843510df",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "5de55ddc7e77704c9cc8be4fea6abcbaec1bf80cb035f512621986874f249c6c",
+      "sha256": "d7757653800d2f5a25bcc25b2764eef25ffa5a2ea041b14c5cc6725be0ea4103",
       "disposition": "formal-infrastructure",
-      "reason": "#113: Appends tools/console/test/eks-clusters.test.mjs to the existing step that runs the native catalog service panel tests; no other change.",
+      "reason": "Adds the Cloud WAN console unit test to the existing native catalog panel step; no state transition.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "365d5bba12ee44ed1051f4aff6c1ae69b24aa685797adbdb2fec791de4dea555",
+      "sha256": "baffca4019f00d8dea043e925f75bd70eda50dc0bdc3724c072dab87283416f0",
       "disposition": "documentation",
-      "reason": "#113: One line that summarizes the Amazon EKS cluster, node group and access entry workflow and links its limits.",
+      "reason": "One documentation line for Cloud WAN; no state transition.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "a06b0b0291d85eda9124f44327cdd614b025f74ecd2d64be44ce48979905f5e7",
+      "sha256": "5848ea577fc2f264d1b14149eefa2c8863c62af3addf278e1ef06398be379aad",
       "disposition": "documentation",
-      "reason": "#113: Regenerated catalog table row for Amazon EKS with its new operations and Bounds.",
+      "reason": "Regenerated service table text from the Network Manager bounds; no state transition.",
       "models": []
     },
     {
-      "path": "docs/aws-eks.md",
-      "sha256": "a02d070999271b032aa7f21e2f960af78761a70008ef827417247e1a6d430b76",
+      "path": "docs/aws-cloud-wan.md",
+      "sha256": "9f7690b5ebdecd451d0a31846da4e329b345ac519e02584245be50b3d62a798a",
       "disposition": "documentation",
-      "reason": "#113: Documents the EKS operations, the official sources read, quotas, refusals, authorization, upgrade behaviour, console panel and tests.",
+      "reason": "Cloud WAN guide describing the implemented behaviour and limits; no state transition.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "b18bf7c85eb46db9040aaefc4fe3899e89d876ceaa4d4e4900426263bce3430d",
+      "sha256": "7604f9bca9fca073b79e085c2a3ea6b1cf6c8ad8a91b3d26dcd4698f38aa635e",
       "disposition": "documentation",
-      "reason": "#113: One Japanese paragraph on the EKS storage, lifecycle, limits and authorization.",
+      "reason": "One design paragraph for Cloud WAN; no state transition.",
       "models": []
     },
     {
-      "path": "formal/EKSClusterLifecycle.cfg",
-      "sha256": "dfa9247b442549cd938a484d0b91d5d884bb314905a7406964bdcdd174b254e9",
+      "path": "formal/CloudWANPolicyAttachments.cfg",
+      "sha256": "3c462129d7f16259b548cc36000dcc17758875bb9fe9eac9437062733ae8970e",
       "disposition": "modeled",
-      "reason": "#113: The configuration of the EKS finite model.",
+      "reason": "Configuration of the new Cloud WAN model.",
       "models": [
         {
-          "id": "EKSClusterLifecycle",
+          "id": "CloudWANPolicyAttachments",
           "properties": [
             "TypeOK",
-            "NodegroupNeedsActiveCluster",
-            "EntriesNeedAPIModeCluster",
-            "NoOrphanAssociation",
-            "AuthorizedWrites",
-            "RegionIsolation"
+            "Numbering",
+            "DeletedStaysDeleted",
+            "LiveExecuted",
+            "ReadyNewerThanLive",
+            "EdgesInUse",
+            "AttachmentTransitions",
+            "FailedWriteFrame"
           ],
-          "limits": "The finite model checks the cluster, node group and access entry lifecycle on the engine clock, the node group and authentication mode guards, cascading removal of access entries and associations, authorization before every change and Region isolation. It abstracts names, quotas, client tokens, validation, tags, paging, the HTTP wire, SQLite and the console, which the Go tests in eks_test.go, eks_nodegroup_test.go and eks_access_test.go and the boto3 fixture exercise."
+          "limits": "The finite model checks that version numbers are handed out in order and never reused, that a deleted version stays deleted, that LIVE is an executed version that still exists, that executing makes older ready versions OUT_OF_DATE, that every attachment sits on an edge location of the LIVE policy (attach and execute both guard it), that only a pending attachment is accepted or rejected, and that a refused request changes nothing. It abstracts segments, attachment policies, shares, static routes and route evaluation, client tokens, quotas other than the version count, tags, paging, the HTTP wire and SQLite, which the native Go tests and the boto3 script exercise. It is not a proof of the implementation."
         }
       ]
     },
     {
-      "path": "formal/EKSClusterLifecycle.tla",
-      "sha256": "d6ffaa8f5d145f566119bc229a8a2633e73dd6f00bd68c45f02c9bdcddef53ed",
+      "path": "formal/CloudWANPolicyAttachments.tla",
+      "sha256": "13daf2b49b16afb83a685c6bf9738d24f47106e449c17d418b04253529190c07",
       "disposition": "modeled",
-      "reason": "#113: The finite model of the EKS lifecycle.",
+      "reason": "The new Cloud WAN finite model of version numbering, LIVE execution, edges in use and attachment states.",
       "models": [
         {
-          "id": "EKSClusterLifecycle",
+          "id": "CloudWANPolicyAttachments",
           "properties": [
             "TypeOK",
-            "NodegroupNeedsActiveCluster",
-            "EntriesNeedAPIModeCluster",
-            "NoOrphanAssociation",
-            "AuthorizedWrites",
-            "RegionIsolation"
+            "Numbering",
+            "DeletedStaysDeleted",
+            "LiveExecuted",
+            "ReadyNewerThanLive",
+            "EdgesInUse",
+            "AttachmentTransitions",
+            "FailedWriteFrame"
           ],
-          "limits": "The finite model checks the cluster, node group and access entry lifecycle on the engine clock, the node group and authentication mode guards, cascading removal of access entries and associations, authorization before every change and Region isolation. It abstracts names, quotas, client tokens, validation, tags, paging, the HTTP wire, SQLite and the console, which the Go tests in eks_test.go, eks_nodegroup_test.go and eks_access_test.go and the boto3 fixture exercise."
+          "limits": "The finite model checks that version numbers are handed out in order and never reused, that a deleted version stays deleted, that LIVE is an executed version that still exists, that executing makes older ready versions OUT_OF_DATE, that every attachment sits on an edge location of the LIVE policy (attach and execute both guard it), that only a pending attachment is accepted or rejected, and that a refused request changes nothing. It abstracts segments, attachment policies, shares, static routes and route evaluation, client tokens, quotas other than the version count, tags, paging, the HTTP wire and SQLite, which the native Go tests and the boto3 script exercise. It is not a proof of the implementation."
         }
       ]
     },
     {
       "path": "formal/models.json",
-      "sha256": "1e32b037f16b1fc1a701abd39b08ecab0ee905e3223cb8fc1390feab2f98b53f",
+      "sha256": "65dfeb5b77741c26efdbf4936bff403699d00c85baf7c8c5b9a0d32d039c26a6",
       "disposition": "formal-infrastructure",
-      "reason": "#113: Registers EKSClusterLifecycle with its properties, limits, source scope and ten mutants; no other model changes.",
+      "reason": "Registers the Cloud WAN model, its properties, limits, source scope and mutants.",
       "models": []
     },
     {
-      "path": "internal/aws/catalog/eks.go",
-      "sha256": "fa7feb869fb6d19eef150419d1f1d58a869f9e8c777a3d09a4cbb96afca630be",
+      "path": "internal/aws/catalog/cloudwan.go",
+      "sha256": "782180976ec236eea17be8a0636114c9757fe8222b26660fbc4079a8ddc67ed7",
       "disposition": "modeled",
-      "reason": "#113: Shared EKS lifecycle evaluation on the engine clock, purge of finished deletions, client tokens, paging, reserved tag prefixes and error members.",
+      "reason": "Native Cloud WAN handlers whose version, execution, attachment and refusal transitions the Cloud WAN model abstracts.",
       "models": [
         {
-          "id": "EKSClusterLifecycle",
+          "id": "CloudWANPolicyAttachments",
           "properties": [
             "TypeOK",
-            "NodegroupNeedsActiveCluster",
-            "EntriesNeedAPIModeCluster",
-            "NoOrphanAssociation",
-            "AuthorizedWrites",
-            "RegionIsolation"
+            "Numbering",
+            "DeletedStaysDeleted",
+            "LiveExecuted",
+            "ReadyNewerThanLive",
+            "EdgesInUse",
+            "AttachmentTransitions",
+            "FailedWriteFrame"
           ],
-          "limits": "The finite model checks the cluster, node group and access entry lifecycle on the engine clock, the node group and authentication mode guards, cascading removal of access entries and associations, authorization before every change and Region isolation. It abstracts names, quotas, client tokens, validation, tags, paging, the HTTP wire, SQLite and the console, which the Go tests in eks_test.go, eks_nodegroup_test.go and eks_access_test.go and the boto3 fixture exercise."
+          "limits": "The finite model checks that version numbers are handed out in order and never reused, that a deleted version stays deleted, that LIVE is an executed version that still exists, that executing makes older ready versions OUT_OF_DATE, that every attachment sits on an edge location of the LIVE policy (attach and execute both guard it), that only a pending attachment is accepted or rejected, and that a refused request changes nothing. It abstracts segments, attachment policies, shares, static routes and route evaluation, client tokens, quotas other than the version count, tags, paging, the HTTP wire and SQLite, which the native Go tests and the boto3 script exercise. It is not a proof of the implementation."
         }
       ]
     },
     {
-      "path": "internal/aws/catalog/eks_access.go",
-      "sha256": "393a53acda9e45d9246fd0a32a71d45f002b7c0172a31bdfad3d60d1122ff24b",
+      "path": "internal/aws/catalog/cloudwan_policy.go",
+      "sha256": "02d868efe675a34ec76573f941520f7b4b048b6c3374b18a509bee827d52ea60",
       "disposition": "modeled",
-      "reason": "#113: Access entries only on API-mode ACTIVE clusters, access policy associations removed with their entry, and authorization before disclosure.",
+      "reason": "Policy parser and attachment mapping; the model abstracts documents to sets of edge locations.",
       "models": [
         {
-          "id": "EKSClusterLifecycle",
+          "id": "CloudWANPolicyAttachments",
           "properties": [
             "TypeOK",
-            "NodegroupNeedsActiveCluster",
-            "EntriesNeedAPIModeCluster",
-            "NoOrphanAssociation",
-            "AuthorizedWrites",
-            "RegionIsolation"
+            "Numbering",
+            "DeletedStaysDeleted",
+            "LiveExecuted",
+            "ReadyNewerThanLive",
+            "EdgesInUse",
+            "AttachmentTransitions",
+            "FailedWriteFrame"
           ],
-          "limits": "The finite model checks the cluster, node group and access entry lifecycle on the engine clock, the node group and authentication mode guards, cascading removal of access entries and associations, authorization before every change and Region isolation. It abstracts names, quotas, client tokens, validation, tags, paging, the HTTP wire, SQLite and the console, which the Go tests in eks_test.go, eks_nodegroup_test.go and eks_access_test.go and the boto3 fixture exercise."
+          "limits": "The finite model checks that version numbers are handed out in order and never reused, that a deleted version stays deleted, that LIVE is an executed version that still exists, that executing makes older ready versions OUT_OF_DATE, that every attachment sits on an edge location of the LIVE policy (attach and execute both guard it), that only a pending attachment is accepted or rejected, and that a refused request changes nothing. It abstracts segments, attachment policies, shares, static routes and route evaluation, client tokens, quotas other than the version count, tags, paging, the HTTP wire and SQLite, which the native Go tests and the boto3 script exercise. It is not a proof of the implementation."
         }
       ]
     },
     {
-      "path": "internal/aws/catalog/eks_access_test.go",
-      "sha256": "865cfd3b83308d9f6a8254fda29ef31964d8498baec2893f5ee8b3009d6887bf",
+      "path": "internal/aws/catalog/cloudwan_test.go",
+      "sha256": "131dd0d0b564d395c4319f9aeb13d3d7eca7f6e3a618912f1c50ff7449cce665",
       "disposition": "modeled",
-      "reason": "#113: Access entry lifecycle, CONFIG_MAP refusal, policy associations and their cascade, paging, reserved tag prefixes, storage faults, IAM decisions and the replaced-row check.",
+      "reason": "Go tests of the Cloud WAN transitions and refusals the model abstracts.",
       "models": [
         {
-          "id": "EKSClusterLifecycle",
+          "id": "CloudWANPolicyAttachments",
           "properties": [
             "TypeOK",
-            "NodegroupNeedsActiveCluster",
-            "EntriesNeedAPIModeCluster",
-            "NoOrphanAssociation",
-            "AuthorizedWrites",
-            "RegionIsolation"
+            "Numbering",
+            "DeletedStaysDeleted",
+            "LiveExecuted",
+            "ReadyNewerThanLive",
+            "EdgesInUse",
+            "AttachmentTransitions",
+            "FailedWriteFrame"
           ],
-          "limits": "The finite model checks the cluster, node group and access entry lifecycle on the engine clock, the node group and authentication mode guards, cascading removal of access entries and associations, authorization before every change and Region isolation. It abstracts names, quotas, client tokens, validation, tags, paging, the HTTP wire, SQLite and the console, which the Go tests in eks_test.go, eks_nodegroup_test.go and eks_access_test.go and the boto3 fixture exercise."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/catalog/eks_cluster.go",
-      "sha256": "f67a938e6157574cb0153d0d8e34edf68a0e8c4dc2a9a478eed2f69364ca4fa7",
-      "disposition": "modeled",
-      "reason": "#113: CreateCluster validation and refusals, DescribeCluster, ListClusters and DeleteCluster with the node group guard and the access entry cascade.",
-      "models": [
-        {
-          "id": "EKSClusterLifecycle",
-          "properties": [
-            "TypeOK",
-            "NodegroupNeedsActiveCluster",
-            "EntriesNeedAPIModeCluster",
-            "NoOrphanAssociation",
-            "AuthorizedWrites",
-            "RegionIsolation"
-          ],
-          "limits": "The finite model checks the cluster, node group and access entry lifecycle on the engine clock, the node group and authentication mode guards, cascading removal of access entries and associations, authorization before every change and Region isolation. It abstracts names, quotas, client tokens, validation, tags, paging, the HTTP wire, SQLite and the console, which the Go tests in eks_test.go, eks_nodegroup_test.go and eks_access_test.go and the boto3 fixture exercise."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/catalog/eks_nodegroup.go",
-      "sha256": "735cf45b56b604b30a6fdc75fb1a45d7e8c27eaee932031cb6971b5e7ab8c56c",
-      "disposition": "modeled",
-      "reason": "#113: Managed node group create on ACTIVE clusters only, describe, list and delete with the replaced-row check.",
-      "models": [
-        {
-          "id": "EKSClusterLifecycle",
-          "properties": [
-            "TypeOK",
-            "NodegroupNeedsActiveCluster",
-            "EntriesNeedAPIModeCluster",
-            "NoOrphanAssociation",
-            "AuthorizedWrites",
-            "RegionIsolation"
-          ],
-          "limits": "The finite model checks the cluster, node group and access entry lifecycle on the engine clock, the node group and authentication mode guards, cascading removal of access entries and associations, authorization before every change and Region isolation. It abstracts names, quotas, client tokens, validation, tags, paging, the HTTP wire, SQLite and the console, which the Go tests in eks_test.go, eks_nodegroup_test.go and eks_access_test.go and the boto3 fixture exercise."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/catalog/eks_nodegroup_test.go",
-      "sha256": "127e94b73f94a697f7a3daaf15ed8a1953cca9f14a8baf66da046076d097a184",
-      "disposition": "modeled",
-      "reason": "#113: Node group lifecycle, refusals, quota, paging, IAM decisions and the replaced-row check.",
-      "models": [
-        {
-          "id": "EKSClusterLifecycle",
-          "properties": [
-            "TypeOK",
-            "NodegroupNeedsActiveCluster",
-            "EntriesNeedAPIModeCluster",
-            "NoOrphanAssociation",
-            "AuthorizedWrites",
-            "RegionIsolation"
-          ],
-          "limits": "The finite model checks the cluster, node group and access entry lifecycle on the engine clock, the node group and authentication mode guards, cascading removal of access entries and associations, authorization before every change and Region isolation. It abstracts names, quotas, client tokens, validation, tags, paging, the HTTP wire, SQLite and the console, which the Go tests in eks_test.go, eks_nodegroup_test.go and eks_access_test.go and the boto3 fixture exercise."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/catalog/eks_test.go",
-      "sha256": "80ccd73ee729b51e8c53b0b29130a88526bb8498effffc8090ae47c5c2833de9",
-      "disposition": "modeled",
-      "reason": "#113: Cluster lifecycle, refusals without side effects, quotas, tokens, IAM decisions, Region isolation, restart and legacy rows.",
-      "models": [
-        {
-          "id": "EKSClusterLifecycle",
-          "properties": [
-            "TypeOK",
-            "NodegroupNeedsActiveCluster",
-            "EntriesNeedAPIModeCluster",
-            "NoOrphanAssociation",
-            "AuthorizedWrites",
-            "RegionIsolation"
-          ],
-          "limits": "The finite model checks the cluster, node group and access entry lifecycle on the engine clock, the node group and authentication mode guards, cascading removal of access entries and associations, authorization before every change and Region isolation. It abstracts names, quotas, client tokens, validation, tags, paging, the HTTP wire, SQLite and the console, which the Go tests in eks_test.go, eks_nodegroup_test.go and eks_access_test.go and the boto3 fixture exercise."
+          "limits": "The finite model checks that version numbers are handed out in order and never reused, that a deleted version stays deleted, that LIVE is an executed version that still exists, that executing makes older ready versions OUT_OF_DATE, that every attachment sits on an edge location of the LIVE policy (attach and execute both guard it), that only a pending attachment is accepted or rejected, and that a refused request changes nothing. It abstracts segments, attachment policies, shares, static routes and route evaluation, client tokens, quotas other than the version count, tags, paging, the HTTP wire and SQLite, which the native Go tests and the boto3 script exercise. It is not a proof of the implementation."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "cedc47529767e43439713e9b7544cf65e37c6985f3f84d8ef465215490a67ca3",
+      "sha256": "dadcb7164004177a2292f8f3a027864c9a4426018f8ab7c95542918e638b6bf2",
       "disposition": "modeled",
-      "reason": "#113: Creates the EKS access policy association table when EKS is served.",
+      "reason": "Creates the Cloud WAN tables at start-up; no change to existing transitions.",
       "models": [
         {
           "id": "CatalogResourceLifecycle",
@@ -1150,6 +1080,20 @@
           "limits": "The finite model checks parent existence for listeners and endpoint groups, one endpoint group per listener and Region, port uniqueness per accelerator, the endpoint quota, endpoint ports of port overrides outside listener ports, and that a refused request changes nothing. It does not model the ListenerPort of a port override: the rule that it is a port of the group's listener, and the refusal of a listener update that would drop it, are checked by the Go tests only. It abstracts port ranges to single ports, the listener quota, health check settings, weights, traffic dials, idempotency tokens, paging, the HTTP wire and SQLite, which the native Go tests and the boto3 script exercise. No health check or route selection exists to model."
         },
         {
+          "id": "CloudWANPolicyAttachments",
+          "properties": [
+            "TypeOK",
+            "Numbering",
+            "DeletedStaysDeleted",
+            "LiveExecuted",
+            "ReadyNewerThanLive",
+            "EdgesInUse",
+            "AttachmentTransitions",
+            "FailedWriteFrame"
+          ],
+          "limits": "The finite model checks that version numbers are handed out in order and never reused, that a deleted version stays deleted, that LIVE is an executed version that still exists, that executing makes older ready versions OUT_OF_DATE, that every attachment sits on an edge location of the LIVE policy (attach and execute both guard it), that only a pending attachment is accepted or rejected, and that a refused request changes nothing. It abstracts segments, attachment policies, shares, static routes and route evaluation, client tokens, quotas other than the version count, tags, paging, the HTTP wire and SQLite, which the native Go tests and the boto3 script exercise. It is not a proof of the implementation."
+        },
+        {
           "id": "GuardDutyFindings",
           "properties": [
             "TypeOK",
@@ -1303,26 +1247,14 @@
             "RegionIsolation"
           ],
           "limits": "The finite model checks that every stored job is FAILED, that refused, conflicting and over-limit starts change nothing, that a job is stored only after both authorization decisions allow it and only in a Region with an endpoint, token replay, the per-Region limit and Region-scoped reads. It abstracts the HTTP wire, SQLite, pagination, filters, the five job types and the console, which the Go tests and the SDK script exercise."
-        },
-        {
-          "id": "EKSClusterLifecycle",
-          "properties": [
-            "TypeOK",
-            "NodegroupNeedsActiveCluster",
-            "EntriesNeedAPIModeCluster",
-            "NoOrphanAssociation",
-            "AuthorizedWrites",
-            "RegionIsolation"
-          ],
-          "limits": "The finite model checks the cluster, node group and access entry lifecycle on the engine clock, the node group and authentication mode guards, cascading removal of access entries and associations, authorization before every change and Region isolation. It abstracts names, quotas, client tokens, validation, tags, paging, the HTTP wire, SQLite and the console, which the Go tests in eks_test.go, eks_nodegroup_test.go and eks_access_test.go and the boto3 fixture exercise."
         }
       ]
     },
     {
-      "path": "internal/aws/catalog/models/eks.json",
-      "sha256": "0c2345de94f57ff02e3ed0d7a2ae3b2dff7e402d93fd82e5fa86996b0e0e0f7b",
+      "path": "internal/aws/catalog/models/networkmanager.json",
+      "sha256": "da53fb51beba09835194b4b6b05903ad706e2e4b0ba583f7b77f0443ea49319b",
       "disposition": "modeled",
-      "reason": "#113: Regenerated official shapes of the bound EKS operations.",
+      "reason": "Pinned botocore model extract regenerated for the newly bound operations.",
       "models": [
         {
           "id": "CatalogResourceLifecycle",
@@ -1344,24 +1276,26 @@
           "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
         },
         {
-          "id": "EKSClusterLifecycle",
+          "id": "CloudWANPolicyAttachments",
           "properties": [
             "TypeOK",
-            "NodegroupNeedsActiveCluster",
-            "EntriesNeedAPIModeCluster",
-            "NoOrphanAssociation",
-            "AuthorizedWrites",
-            "RegionIsolation"
+            "Numbering",
+            "DeletedStaysDeleted",
+            "LiveExecuted",
+            "ReadyNewerThanLive",
+            "EdgesInUse",
+            "AttachmentTransitions",
+            "FailedWriteFrame"
           ],
-          "limits": "The finite model checks the cluster, node group and access entry lifecycle on the engine clock, the node group and authentication mode guards, cascading removal of access entries and associations, authorization before every change and Region isolation. It abstracts names, quotas, client tokens, validation, tags, paging, the HTTP wire, SQLite and the console, which the Go tests in eks_test.go, eks_nodegroup_test.go and eks_access_test.go and the boto3 fixture exercise."
+          "limits": "The finite model checks that version numbers are handed out in order and never reused, that a deleted version stays deleted, that LIVE is an executed version that still exists, that executing makes older ready versions OUT_OF_DATE, that every attachment sits on an edge location of the LIVE policy (attach and execute both guard it), that only a pending attachment is accepted or rejected, and that a refused request changes nothing. It abstracts segments, attachment policies, shares, static routes and route evaluation, client tokens, quotas other than the version count, tags, paging, the HTTP wire and SQLite, which the native Go tests and the boto3 script exercise. It is not a proof of the implementation."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/securityir.go",
-      "sha256": "e2c049f00147ec546c42e7c8096a61088cc78f0fcbb15d86728e13437555c218",
+      "sha256": "8b722e6b26820a897a7ee8ac0dccfa5bca1831f44c59b533c333b32387b8527d",
       "disposition": "modeled",
-      "reason": "#113: Adds EKS to the services whose error bodies carry the modeled clusterName and nodegroupName members.",
+      "reason": "Adds networkmanager to the models whose modeled error members are written; no state transition.",
       "models": [
         {
           "id": "SecurityIRCases",
@@ -1420,24 +1354,26 @@
           "limits": "The finite model checks that a failed or refused job stores nothing, that an import copies the bytes read once and keeps them when the source changes, that a finalized revision's assets do not change until it is de-finalized, and that an export writes every destination or none and only the asset's bytes. It abstracts the HTTP wire, SQLite, Regions and teams, pagination, retention, byte budgets and the console, which native tests, the SDK fixture and the boto3 round trip exercise; bounded model checking is not a proof of the implementation."
         },
         {
-          "id": "EKSClusterLifecycle",
+          "id": "CloudWANPolicyAttachments",
           "properties": [
             "TypeOK",
-            "NodegroupNeedsActiveCluster",
-            "EntriesNeedAPIModeCluster",
-            "NoOrphanAssociation",
-            "AuthorizedWrites",
-            "RegionIsolation"
+            "Numbering",
+            "DeletedStaysDeleted",
+            "LiveExecuted",
+            "ReadyNewerThanLive",
+            "EdgesInUse",
+            "AttachmentTransitions",
+            "FailedWriteFrame"
           ],
-          "limits": "The finite model checks the cluster, node group and access entry lifecycle on the engine clock, the node group and authentication mode guards, cascading removal of access entries and associations, authorization before every change and Region isolation. It abstracts names, quotas, client tokens, validation, tags, paging, the HTTP wire, SQLite and the console, which the Go tests in eks_test.go, eks_nodegroup_test.go and eks_access_test.go and the boto3 fixture exercise."
+          "limits": "The finite model checks that version numbers are handed out in order and never reused, that a deleted version stays deleted, that LIVE is an executed version that still exists, that executing makes older ready versions OUT_OF_DATE, that every attachment sits on an edge location of the LIVE policy (attach and execute both guard it), that only a pending attachment is accepted or rejected, and that a refused request changes nothing. It abstracts segments, attachment policies, shares, static routes and route evaluation, client tokens, quotas other than the version count, tags, paging, the HTTP wire and SQLite, which the native Go tests and the boto3 script exercise. It is not a proof of the implementation."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "674c2874e43868c73726a6af796707f50cc8677a3c970b7dcaf1d2b864d21805",
+      "sha256": "e0980a12607ffcf65c92ee040cc95407882b9ca3ca528912b70b37ba57c71f2e",
       "disposition": "modeled",
-      "reason": "#113: Regenerated list of bound EKS operations.",
+      "reason": "Binds the 19 Cloud WAN operations of networkmanager.",
       "models": [
         {
           "id": "CatalogResourceLifecycle",
@@ -2169,6 +2105,20 @@
           "limits": "The finite model checks parent existence for listeners and endpoint groups, one endpoint group per listener and Region, port uniqueness per accelerator, the endpoint quota, endpoint ports of port overrides outside listener ports, and that a refused request changes nothing. It does not model the ListenerPort of a port override: the rule that it is a port of the group's listener, and the refusal of a listener update that would drop it, are checked by the Go tests only. It abstracts port ranges to single ports, the listener quota, health check settings, weights, traffic dials, idempotency tokens, paging, the HTTP wire and SQLite, which the native Go tests and the boto3 script exercise. No health check or route selection exists to model."
         },
         {
+          "id": "CloudWANPolicyAttachments",
+          "properties": [
+            "TypeOK",
+            "Numbering",
+            "DeletedStaysDeleted",
+            "LiveExecuted",
+            "ReadyNewerThanLive",
+            "EdgesInUse",
+            "AttachmentTransitions",
+            "FailedWriteFrame"
+          ],
+          "limits": "The finite model checks that version numbers are handed out in order and never reused, that a deleted version stays deleted, that LIVE is an executed version that still exists, that executing makes older ready versions OUT_OF_DATE, that every attachment sits on an edge location of the LIVE policy (attach and execute both guard it), that only a pending attachment is accepted or rejected, and that a refused request changes nothing. It abstracts segments, attachment policies, shares, static routes and route evaluation, client tokens, quotas other than the version count, tags, paging, the HTTP wire and SQLite, which the native Go tests and the boto3 script exercise. It is not a proof of the implementation."
+        },
+        {
           "id": "GuardDutyFindings",
           "properties": [
             "TypeOK",
@@ -2322,26 +2272,14 @@
             "RegionIsolation"
           ],
           "limits": "The finite model checks that every stored job is FAILED, that refused, conflicting and over-limit starts change nothing, that a job is stored only after both authorization decisions allow it and only in a Region with an endpoint, token replay, the per-Region limit and Region-scoped reads. It abstracts the HTTP wire, SQLite, pagination, filters, the five job types and the console, which the Go tests and the SDK script exercise."
-        },
-        {
-          "id": "EKSClusterLifecycle",
-          "properties": [
-            "TypeOK",
-            "NodegroupNeedsActiveCluster",
-            "EntriesNeedAPIModeCluster",
-            "NoOrphanAssociation",
-            "AuthorizedWrites",
-            "RegionIsolation"
-          ],
-          "limits": "The finite model checks the cluster, node group and access entry lifecycle on the engine clock, the node group and authentication mode guards, cascading removal of access entries and associations, authorization before every change and Region isolation. It abstracts names, quotas, client tokens, validation, tags, paging, the HTTP wire, SQLite and the console, which the Go tests in eks_test.go, eks_nodegroup_test.go and eks_access_test.go and the boto3 fixture exercise."
         }
       ]
     },
     {
-      "path": "internal/aws/catalog/services_compute.go",
-      "sha256": "d1ae48c1aa3b176792707d2acf65497807607bae0888710ebdc0b6c59cd48d25",
+      "path": "internal/aws/catalog/services_network.go",
+      "sha256": "7943a6e74d6317d6f92a4e9fd8c65651a58632abb94a2b2c0f8a17edf894e75f",
       "disposition": "modeled",
-      "reason": "#113: Binds the EKS operations to native handlers and states their Bounds.",
+      "reason": "Routes the Cloud WAN operations and tags to native handlers and refuses deleting a global network with a core network.",
       "models": [
         {
           "id": "CatalogResourceLifecycle",
@@ -2363,119 +2301,67 @@
           "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
         },
         {
-          "id": "ECSTaskRevisionLifecycle",
-          "properties": [
-            "CommitRequiresAdmission",
-            "HistoryImmutable",
-            "RevisionIdentity",
-            "CleanupExact",
-            "TypeOK"
-          ],
-          "limits": "Checks serializable family transitions with an intervening native registration. IAM/SQL evaluation, JSON projection, HTTP serialization and container execution are outside this model."
-        },
-        {
-          "id": "CodeCommitGitReferences",
+          "id": "CloudMapHTTPRegistry",
           "properties": [
             "TypeOK",
-            "AtomicVisibility",
-            "PeerFrame",
-            "LegacyMetadataPreserved",
-            "CASExpectedParent",
-            "DefaultBranchCorrect",
-            "ForkIsolation",
-            "HistoryRetained",
-            "LifetimeIsolation",
-            "ReferenceIntegrity",
-            "ReadExact"
+            "InvisibleStage",
+            "PeerIdentity",
+            "RegisteredState",
+            "AtomicReceipt",
+            "DiscoveryRevision",
+            "ScopedDiscovery",
+            "ParentDeletion",
+            "DelayedHealth"
           ],
-          "limits": "A scoped transaction/reference model, not an exhaustive exploration of arbitrary mutating schedules. written is ghost per-repository/per-lifetime authorship evidence, not a retained physical object table. The same object ID may be independently authored in both scopes; distinct commits may retain the same observed file/blob while unmodeled tree/metadata differs. Models metadata-row preservation, atomic object/ref publication, CAS expected tip and incarnation, fork isolation, historical observed-file projection, error frames and purge/recreation. Does not prove canonical Git object encoding, SHA1, real content/tree parsing, arbitrary file graphs, IAM actions/policy, quotas, SQLite isolation/locking/crashes, HTTP/SDK/CLI, notification outbox, Go refinement or whole service readiness; native tests cover those separately."
+          "limits": "Models service membership, namespace/service grants, cancellation, delayed custom health, revision and atomic operation records. SDK serialization, SQL execution, real-time scheduling, IAM parsing, UI and DNS are outside the abstraction."
         },
         {
-          "id": "CodeArtifactPackages",
-          "properties": [
-            "TypeOK",
-            "ServedExactlyStored",
-            "PublishFrame",
-            "DisposedHasNoAssets",
-            "DisposedStays",
-            "UnfinishedOnlyPublishes",
-            "NeverBackToUnfinished",
-            "RevisionTracksChange"
-          ],
-          "limits": "The finite model checks which statuses accept assets, that a stored asset never changes, that a disposed version keeps no asset, which statuses serve their bytes, that an Unfinished version only becomes Published and that the revision changes exactly when the set of assets does. It abstracts domains, repositories, several versions and packages, expectedStatus and revision arguments, per-version failure codes, SHA-256 and size checks, simulator limits, authorization, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script and the console helper test exercise."
-        },
-        {
-          "id": "AppRunnerServiceLifecycle",
+          "id": "ARCSafetyRules",
           "properties": [
             "TypeOK",
             "RefusedFrame",
-            "DeleteIsFinal",
-            "DocumentedTransitions",
-            "WindowRespected",
-            "ConfigInUseProtected",
-            "PeerFrame"
+            "AtomicApply",
+            "AssertionGuard",
+            "GateGuard",
+            "WaitGuard"
           ],
-          "limits": "The finite model checks that a status derives from the newest operation and the engine clock, that an operation outside the documented statuses changes nothing, that nothing follows a delete, that a configuration used by a live service cannot be deleted and that an operation on one Region never changes the other (and the reverse). It abstracts the wire, configuration values, quotas, pagination, authorization and SQLite, which native tests and SDK clients exercise. It does not model running source code, because the simulator runs none."
+          "limits": "Finite single-request abstraction of the safety rule decision, not Go or SQLite refinement. It models an ATLEAST-1 assertion rule, a gate read before the request, the shared wait period and override; it does not model AND, OR, Inverted, thresholds above 1, multi-entry batches (including the gate-before-request rule across entries), IAM, pagination, quotas, tags, the wire, crash recovery or concurrent requests. Native Go, SDK and storage-fault tests provide separate implementation evidence."
         },
         {
-          "id": "ImageBuilderLifecycle",
+          "id": "GlobalAcceleratorListeners",
           "properties": [
             "TypeOK",
-            "PeerFrame",
-            "StatusMonotone",
-            "CancelledIsFinal",
-            "AvailableIsFinal",
-            "DeleteNeedsTerminal",
-            "TestsOffNeverTesting"
+            "ListenerParent",
+            "GroupParent",
+            "OneGroupPerRegion",
+            "UniquePorts",
+            "EndpointQuota",
+            "OverridesOutsideListeners",
+            "FailedWriteFrame"
           ],
-          "limits": "The finite model checks that the lifecycle status is computed from the clock and never regresses, that cancellation is final and refused for a finished image, that deletion needs a finished image, that disabled tests are skipped and that a cancel or delete changes only the image it addressed. It does not model output resources: that no AMI or container is ever reported is covered by native tests, not by this model. It abstracts the HTTP wire, the component document check, SQLite, IAM and the console, which native tests, SDK clients and the e2e script exercise."
+          "limits": "The finite model checks parent existence for listeners and endpoint groups, one endpoint group per listener and Region, port uniqueness per accelerator, the endpoint quota, endpoint ports of port overrides outside listener ports, and that a refused request changes nothing. It does not model the ListenerPort of a port override: the rule that it is a port of the group's listener, and the refusal of a listener update that would drop it, are checked by the Go tests only. It abstracts port ranges to single ports, the listener quota, health check settings, weights, traffic dials, idempotency tokens, paging, the HTTP wire and SQLite, which the native Go tests and the boto3 script exercise. No health check or route selection exists to model."
         },
         {
-          "id": "EKSClusterLifecycle",
+          "id": "CloudWANPolicyAttachments",
           "properties": [
             "TypeOK",
-            "NodegroupNeedsActiveCluster",
-            "EntriesNeedAPIModeCluster",
-            "NoOrphanAssociation",
-            "AuthorizedWrites",
-            "RegionIsolation"
+            "Numbering",
+            "DeletedStaysDeleted",
+            "LiveExecuted",
+            "ReadyNewerThanLive",
+            "EdgesInUse",
+            "AttachmentTransitions",
+            "FailedWriteFrame"
           ],
-          "limits": "The finite model checks the cluster, node group and access entry lifecycle on the engine clock, the node group and authentication mode guards, cascading removal of access entries and associations, authorization before every change and Region isolation. It abstracts names, quotas, client tokens, validation, tags, paging, the HTTP wire, SQLite and the console, which the Go tests in eks_test.go, eks_nodegroup_test.go and eks_access_test.go and the boto3 fixture exercise."
+          "limits": "The finite model checks that version numbers are handed out in order and never reused, that a deleted version stays deleted, that LIVE is an executed version that still exists, that executing makes older ready versions OUT_OF_DATE, that every attachment sits on an edge location of the LIVE policy (attach and execute both guard it), that only a pending attachment is accepted or rejected, and that a refused request changes nothing. It abstracts segments, attachment policies, shares, static routes and route evaluation, client tokens, quotas other than the version count, tags, paging, the HTTP wire and SQLite, which the native Go tests and the boto3 script exercise. It is not a proof of the implementation."
         }
       ]
-    },
-    {
-      "path": "internal/aws/catalog/services_compute_test.go",
-      "sha256": "d0618bfc6067a12f6074adc6ea50021d3921dcf51212e0db3646b68c333160c0",
-      "disposition": "modeled",
-      "reason": "#113: Removes the cases of the retired generic EKS create hook.",
-      "models": [
-        {
-          "id": "EKSClusterLifecycle",
-          "properties": [
-            "TypeOK",
-            "NodegroupNeedsActiveCluster",
-            "EntriesNeedAPIModeCluster",
-            "NoOrphanAssociation",
-            "AuthorizedWrites",
-            "RegionIsolation"
-          ],
-          "limits": "The finite model checks the cluster, node group and access entry lifecycle on the engine clock, the node group and authentication mode guards, cascading removal of access entries and associations, authorization before every change and Region isolation. It abstracts names, quotas, client tokens, validation, tags, paging, the HTTP wire, SQLite and the console, which the Go tests in eks_test.go, eks_nodegroup_test.go and eks_access_test.go and the boto3 fixture exercise."
-        }
-      ]
-    },
-    {
-      "path": "internal/server/apidocs/catalog/eks.json",
-      "sha256": "92b85cb93d80db10d891acddb3d8812dd982ba4adb2f86171d3e993a1393ae84",
-      "disposition": "presentation",
-      "reason": "#113: Regenerated served API reference for the bound EKS operations.",
-      "models": []
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "e9eb8b164c3cf04405b164801580373f95a983ce3f63974f4df64930c2106da2",
+      "sha256": "8990032174c4fcd0965b780feacb2a86b6c1060416a65bb82de6873a85e65ef5",
       "disposition": "modeled",
-      "reason": "#113: Regenerated API reference index digest.",
+      "reason": "Regenerated API reference index; no state transition.",
       "models": [
         {
           "id": "BedrockFoundationCatalog",
@@ -2733,10 +2619,32 @@
       ]
     },
     {
-      "path": "internal/server/web/app.js",
-      "sha256": "b923304868fd5041b94f3eec0858659ac7d30d41d3ad998c6a77a831f1bdf844",
+      "path": "internal/server/apidocs/catalog/networkmanager.json",
+      "sha256": "f954d9c90eda9d019bbd92d94c42c61fa84c1f32b14aa8670f0fd402b8b70be2",
       "disposition": "modeled",
-      "reason": "#113: Rebuilt console bundle with the EKS panel.",
+      "reason": "Regenerated Network Manager API reference; no state transition.",
+      "models": [
+        {
+          "id": "CloudWANPolicyAttachments",
+          "properties": [
+            "TypeOK",
+            "Numbering",
+            "DeletedStaysDeleted",
+            "LiveExecuted",
+            "ReadyNewerThanLive",
+            "EdgesInUse",
+            "AttachmentTransitions",
+            "FailedWriteFrame"
+          ],
+          "limits": "The finite model checks that version numbers are handed out in order and never reused, that a deleted version stays deleted, that LIVE is an executed version that still exists, that executing makes older ready versions OUT_OF_DATE, that every attachment sits on an edge location of the LIVE policy (attach and execute both guard it), that only a pending attachment is accepted or rejected, and that a refused request changes nothing. It abstracts segments, attachment policies, shares, static routes and route evaluation, client tokens, quotas other than the version count, tags, paging, the HTTP wire and SQLite, which the native Go tests and the boto3 script exercise. It is not a proof of the implementation."
+        }
+      ]
+    },
+    {
+      "path": "internal/server/web/app.js",
+      "sha256": "6f201a1eb5256c43f204e4c065fad8bbc4bd191df33a0e9dd538d53ecdb7a099",
+      "disposition": "modeled",
+      "reason": "Rebuilt console bundle including the Cloud WAN panel.",
       "models": [
         {
           "id": "SecretsRevealEpoch",
@@ -4055,6 +3963,20 @@
           "limits": "The finite model checks parent existence for listeners and endpoint groups, one endpoint group per listener and Region, port uniqueness per accelerator, the endpoint quota, endpoint ports of port overrides outside listener ports, and that a refused request changes nothing. It does not model the ListenerPort of a port override: the rule that it is a port of the group's listener, and the refusal of a listener update that would drop it, are checked by the Go tests only. It abstracts port ranges to single ports, the listener quota, health check settings, weights, traffic dials, idempotency tokens, paging, the HTTP wire and SQLite, which the native Go tests and the boto3 script exercise. No health check or route selection exists to model."
         },
         {
+          "id": "CloudWANPolicyAttachments",
+          "properties": [
+            "TypeOK",
+            "Numbering",
+            "DeletedStaysDeleted",
+            "LiveExecuted",
+            "ReadyNewerThanLive",
+            "EdgesInUse",
+            "AttachmentTransitions",
+            "FailedWriteFrame"
+          ],
+          "limits": "The finite model checks that version numbers are handed out in order and never reused, that a deleted version stays deleted, that LIVE is an executed version that still exists, that executing makes older ready versions OUT_OF_DATE, that every attachment sits on an edge location of the LIVE policy (attach and execute both guard it), that only a pending attachment is accepted or rejected, and that a refused request changes nothing. It abstracts segments, attachment policies, shares, static routes and route evaluation, client tokens, quotas other than the version count, tags, paging, the HTTP wire and SQLite, which the native Go tests and the boto3 script exercise. It is not a proof of the implementation."
+        },
+        {
           "id": "GuardDutyFindings",
           "properties": [
             "TypeOK",
@@ -4181,80 +4103,72 @@
             "QueueingDisabledNeverQueued"
           ],
           "limits": "The finite model checks that a task has at most one launching execution, that only successful runs leave writes in the destination (a failed or cancelled run leaves none), that a run happens only after its launch delay on the engine clock, the queue bound, first-in first-out launching and the TaskQueueing DISABLED refusal. It abstracts objects, filters, verification, IAM evaluation, the HTTP wire, SQLite and the console, which are exercised by native Go tests, the boto3 fixture and the e2e script; it is not a proof of the Go code."
-        },
-        {
-          "id": "EKSClusterLifecycle",
-          "properties": [
-            "TypeOK",
-            "NodegroupNeedsActiveCluster",
-            "EntriesNeedAPIModeCluster",
-            "NoOrphanAssociation",
-            "AuthorizedWrites",
-            "RegionIsolation"
-          ],
-          "limits": "The finite model checks the cluster, node group and access entry lifecycle on the engine clock, the node group and authentication mode guards, cascading removal of access entries and associations, authorization before every change and Region isolation. It abstracts names, quotas, client tokens, validation, tags, paging, the HTTP wire, SQLite and the console, which the Go tests in eks_test.go, eks_nodegroup_test.go and eks_access_test.go and the boto3 fixture exercise."
         }
       ]
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "0a4d484004ad31c610dfcd85fde40f33bab409f27f3fb2a21b0cd3d24152739e",
+      "sha256": "970f4dff3ff2ea445c2f5399890fd178d442094b10051c472eef66e31b5b6754",
       "disposition": "formal-infrastructure",
-      "reason": "#113: Adds the base invariants, required mutants and source scope of EKSClusterLifecycle.",
+      "reason": "Registers the Cloud WAN model in the base models, invariants, mutants and source scopes.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "b9ee9e5a0321eb878846d9979d80d22c43a21aa2c58cd9b82e52ef5da3939480",
+      "sha256": "9184aaef9d8239f004ae8d6ec219b4e3cbf8f5be1fccb9d6d9b86a9793c5694a",
       "disposition": "formal-infrastructure",
-      "reason": "#113: Adds EKSClusterLifecycle to the expected set of registry ids.",
+      "reason": "Adds the Cloud WAN model id to the expected registry set.",
       "models": []
     },
     {
-      "path": "test/e2e/catalog_fixtures/eks.json",
-      "sha256": "6f5ce800b4190196a1036484c4de5bae9a68ca93d75178c15eb803093bd77d12",
+      "path": "test/e2e/catalog_fixtures/networkmanager.json",
+      "sha256": "6afe690895850f004ca336999124f9cb059e4902c9ed92a9b51f33c72fa25a4b",
       "disposition": "modeled",
-      "reason": "#113: boto3 fixture of the cluster, node group and access entry lifecycle, isolation, restart and cleanup.",
+      "reason": "Catalog fixture steps exercising every bound Cloud WAN operation.",
       "models": [
         {
-          "id": "EKSClusterLifecycle",
+          "id": "CloudWANPolicyAttachments",
           "properties": [
             "TypeOK",
-            "NodegroupNeedsActiveCluster",
-            "EntriesNeedAPIModeCluster",
-            "NoOrphanAssociation",
-            "AuthorizedWrites",
-            "RegionIsolation"
+            "Numbering",
+            "DeletedStaysDeleted",
+            "LiveExecuted",
+            "ReadyNewerThanLive",
+            "EdgesInUse",
+            "AttachmentTransitions",
+            "FailedWriteFrame"
           ],
-          "limits": "The finite model checks the cluster, node group and access entry lifecycle on the engine clock, the node group and authentication mode guards, cascading removal of access entries and associations, authorization before every change and Region isolation. It abstracts names, quotas, client tokens, validation, tags, paging, the HTTP wire, SQLite and the console, which the Go tests in eks_test.go, eks_nodegroup_test.go and eks_access_test.go and the boto3 fixture exercise."
+          "limits": "The finite model checks that version numbers are handed out in order and never reused, that a deleted version stays deleted, that LIVE is an executed version that still exists, that executing makes older ready versions OUT_OF_DATE, that every attachment sits on an edge location of the LIVE policy (attach and execute both guard it), that only a pending attachment is accepted or rejected, and that a refused request changes nothing. It abstracts segments, attachment policies, shares, static routes and route evaluation, client tokens, quotas other than the version count, tags, paging, the HTTP wire and SQLite, which the native Go tests and the boto3 script exercise. It is not a proof of the implementation."
         }
       ]
     },
     {
-      "path": "test/e2e/eks_lifecycle.py",
-      "sha256": "a3c6e00038a82329b29c04a6a84d1403c30a0eb2f5532b0bd2fb796612b50e6b",
+      "path": "test/e2e/cloudwan_core_network.py",
+      "sha256": "a6223fd08140a099c48b185655bc9730132bdb72e17f4523715dd64ae58909fd",
       "disposition": "modeled",
-      "reason": "#113: boto3 run of the lifecycle across a restart with Region and team isolation; run by hand.",
+      "reason": "boto3 workflow of the Cloud WAN transitions with a restart and a second team.",
       "models": [
         {
-          "id": "EKSClusterLifecycle",
+          "id": "CloudWANPolicyAttachments",
           "properties": [
             "TypeOK",
-            "NodegroupNeedsActiveCluster",
-            "EntriesNeedAPIModeCluster",
-            "NoOrphanAssociation",
-            "AuthorizedWrites",
-            "RegionIsolation"
+            "Numbering",
+            "DeletedStaysDeleted",
+            "LiveExecuted",
+            "ReadyNewerThanLive",
+            "EdgesInUse",
+            "AttachmentTransitions",
+            "FailedWriteFrame"
           ],
-          "limits": "The finite model checks the cluster, node group and access entry lifecycle on the engine clock, the node group and authentication mode guards, cascading removal of access entries and associations, authorization before every change and Region isolation. It abstracts names, quotas, client tokens, validation, tags, paging, the HTTP wire, SQLite and the console, which the Go tests in eks_test.go, eks_nodegroup_test.go and eks_access_test.go and the boto3 fixture exercise."
+          "limits": "The finite model checks that version numbers are handed out in order and never reused, that a deleted version stays deleted, that LIVE is an executed version that still exists, that executing makes older ready versions OUT_OF_DATE, that every attachment sits on an edge location of the LIVE policy (attach and execute both guard it), that only a pending attachment is accepted or rejected, and that a refused request changes nothing. It abstracts segments, attachment policies, shares, static routes and route evaluation, client tokens, quotas other than the version count, tags, paging, the HTTP wire and SQLite, which the native Go tests and the boto3 script exercise. It is not a proof of the implementation."
         }
       ]
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "132ff0a60be038a3603407fbeca1b1d1338255a9493d6eb433c0fceaef0a90f3",
+      "sha256": "c3d743880a420d519d638acb08313bfe16a894d9df7bc9b17c7d4ff68d627f06",
       "disposition": "modeled",
-      "reason": "#113: Rebuilt console bundle digest.",
+      "reason": "Digests of the rebuilt console bundle.",
       "models": [
         {
           "id": "CatalogConsoleEpoch",
@@ -4844,6 +4758,20 @@
           "limits": "The finite model checks parent existence for listeners and endpoint groups, one endpoint group per listener and Region, port uniqueness per accelerator, the endpoint quota, endpoint ports of port overrides outside listener ports, and that a refused request changes nothing. It does not model the ListenerPort of a port override: the rule that it is a port of the group's listener, and the refusal of a listener update that would drop it, are checked by the Go tests only. It abstracts port ranges to single ports, the listener quota, health check settings, weights, traffic dials, idempotency tokens, paging, the HTTP wire and SQLite, which the native Go tests and the boto3 script exercise. No health check or route selection exists to model."
         },
         {
+          "id": "CloudWANPolicyAttachments",
+          "properties": [
+            "TypeOK",
+            "Numbering",
+            "DeletedStaysDeleted",
+            "LiveExecuted",
+            "ReadyNewerThanLive",
+            "EdgesInUse",
+            "AttachmentTransitions",
+            "FailedWriteFrame"
+          ],
+          "limits": "The finite model checks that version numbers are handed out in order and never reused, that a deleted version stays deleted, that LIVE is an executed version that still exists, that executing makes older ready versions OUT_OF_DATE, that every attachment sits on an edge location of the LIVE policy (attach and execute both guard it), that only a pending attachment is accepted or rejected, and that a refused request changes nothing. It abstracts segments, attachment policies, shares, static routes and route evaluation, client tokens, quotas other than the version count, tags, paging, the HTTP wire and SQLite, which the native Go tests and the boto3 script exercise. It is not a proof of the implementation."
+        },
+        {
           "id": "GuardDutyFindings",
           "properties": [
             "TypeOK",
@@ -4970,26 +4898,14 @@
             "QueueingDisabledNeverQueued"
           ],
           "limits": "The finite model checks that a task has at most one launching execution, that only successful runs leave writes in the destination (a failed or cancelled run leaves none), that a run happens only after its launch delay on the engine clock, the queue bound, first-in first-out launching and the TaskQueueing DISABLED refusal. It abstracts objects, filters, verification, IAM evaluation, the HTTP wire, SQLite and the console, which are exercised by native Go tests, the boto3 fixture and the e2e script; it is not a proof of the Go code."
-        },
-        {
-          "id": "EKSClusterLifecycle",
-          "properties": [
-            "TypeOK",
-            "NodegroupNeedsActiveCluster",
-            "EntriesNeedAPIModeCluster",
-            "NoOrphanAssociation",
-            "AuthorizedWrites",
-            "RegionIsolation"
-          ],
-          "limits": "The finite model checks the cluster, node group and access entry lifecycle on the engine clock, the node group and authentication mode guards, cascading removal of access entries and associations, authorization before every change and Region isolation. It abstracts names, quotas, client tokens, validation, tags, paging, the HTTP wire, SQLite and the console, which the Go tests in eks_test.go, eks_nodegroup_test.go and eks_access_test.go and the boto3 fixture exercise."
         }
       ]
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "5c22563673c9be09f702c9305789677c2a6d448681c47742d999436e2c61cb3f",
+      "sha256": "ebb861ab2e1a7e5e8409d69163caba29cc98066e217bdabfe5123b4fd37031e8",
       "disposition": "modeled",
-      "reason": "#113: Rebuilt console bundle inputs.",
+      "reason": "Inputs of the rebuilt console bundle.",
       "models": [
         {
           "id": "CatalogConsoleEpoch",
@@ -5579,6 +5495,20 @@
           "limits": "The finite model checks parent existence for listeners and endpoint groups, one endpoint group per listener and Region, port uniqueness per accelerator, the endpoint quota, endpoint ports of port overrides outside listener ports, and that a refused request changes nothing. It does not model the ListenerPort of a port override: the rule that it is a port of the group's listener, and the refusal of a listener update that would drop it, are checked by the Go tests only. It abstracts port ranges to single ports, the listener quota, health check settings, weights, traffic dials, idempotency tokens, paging, the HTTP wire and SQLite, which the native Go tests and the boto3 script exercise. No health check or route selection exists to model."
         },
         {
+          "id": "CloudWANPolicyAttachments",
+          "properties": [
+            "TypeOK",
+            "Numbering",
+            "DeletedStaysDeleted",
+            "LiveExecuted",
+            "ReadyNewerThanLive",
+            "EdgesInUse",
+            "AttachmentTransitions",
+            "FailedWriteFrame"
+          ],
+          "limits": "The finite model checks that version numbers are handed out in order and never reused, that a deleted version stays deleted, that LIVE is an executed version that still exists, that executing makes older ready versions OUT_OF_DATE, that every attachment sits on an edge location of the LIVE policy (attach and execute both guard it), that only a pending attachment is accepted or rejected, and that a refused request changes nothing. It abstracts segments, attachment policies, shares, static routes and route evaluation, client tokens, quotas other than the version count, tags, paging, the HTTP wire and SQLite, which the native Go tests and the boto3 script exercise. It is not a proof of the implementation."
+        },
+        {
           "id": "GuardDutyFindings",
           "properties": [
             "TypeOK",
@@ -5705,26 +5635,14 @@
             "QueueingDisabledNeverQueued"
           ],
           "limits": "The finite model checks that a task has at most one launching execution, that only successful runs leave writes in the destination (a failed or cancelled run leaves none), that a run happens only after its launch delay on the engine clock, the queue bound, first-in first-out launching and the TaskQueueing DISABLED refusal. It abstracts objects, filters, verification, IAM evaluation, the HTTP wire, SQLite and the console, which are exercised by native Go tests, the boto3 fixture and the e2e script; it is not a proof of the Go code."
-        },
-        {
-          "id": "EKSClusterLifecycle",
-          "properties": [
-            "TypeOK",
-            "NodegroupNeedsActiveCluster",
-            "EntriesNeedAPIModeCluster",
-            "NoOrphanAssociation",
-            "AuthorizedWrites",
-            "RegionIsolation"
-          ],
-          "limits": "The finite model checks the cluster, node group and access entry lifecycle on the engine clock, the node group and authentication mode guards, cascading removal of access entries and associations, authorization before every change and Region isolation. It abstracts names, quotas, client tokens, validation, tags, paging, the HTTP wire, SQLite and the console, which the Go tests in eks_test.go, eks_nodegroup_test.go and eks_access_test.go and the boto3 fixture exercise."
         }
       ]
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "ad1a09d891a2335ff7d8e85c8fe2fe5b8cc95ecbea5f3fd228a9488f93e61286",
+      "sha256": "3f817a78ad4dc4dc4be81ddbee69764c00878126fd735f6b90f853361b1a4034",
       "disposition": "modeled",
-      "reason": "#113: Registers the EKS panel and keeps the generic resource view off for EKS.",
+      "reason": "Registers the Cloud WAN panel for the networkmanager catalog service.",
       "models": [
         {
           "id": "CatalogConsoleEpoch",
@@ -6400,6 +6318,20 @@
           "limits": "The finite model checks parent existence for listeners and endpoint groups, one endpoint group per listener and Region, port uniqueness per accelerator, the endpoint quota, endpoint ports of port overrides outside listener ports, and that a refused request changes nothing. It does not model the ListenerPort of a port override: the rule that it is a port of the group's listener, and the refusal of a listener update that would drop it, are checked by the Go tests only. It abstracts port ranges to single ports, the listener quota, health check settings, weights, traffic dials, idempotency tokens, paging, the HTTP wire and SQLite, which the native Go tests and the boto3 script exercise. No health check or route selection exists to model."
         },
         {
+          "id": "CloudWANPolicyAttachments",
+          "properties": [
+            "TypeOK",
+            "Numbering",
+            "DeletedStaysDeleted",
+            "LiveExecuted",
+            "ReadyNewerThanLive",
+            "EdgesInUse",
+            "AttachmentTransitions",
+            "FailedWriteFrame"
+          ],
+          "limits": "The finite model checks that version numbers are handed out in order and never reused, that a deleted version stays deleted, that LIVE is an executed version that still exists, that executing makes older ready versions OUT_OF_DATE, that every attachment sits on an edge location of the LIVE policy (attach and execute both guard it), that only a pending attachment is accepted or rejected, and that a refused request changes nothing. It abstracts segments, attachment policies, shares, static routes and route evaluation, client tokens, quotas other than the version count, tags, paging, the HTTP wire and SQLite, which the native Go tests and the boto3 script exercise. It is not a proof of the implementation."
+        },
+        {
           "id": "GuardDutyFindings",
           "properties": [
             "TypeOK",
@@ -6526,78 +6458,72 @@
             "QueueingDisabledNeverQueued"
           ],
           "limits": "The finite model checks that a task has at most one launching execution, that only successful runs leave writes in the destination (a failed or cancelled run leaves none), that a run happens only after its launch delay on the engine clock, the queue bound, first-in first-out launching and the TaskQueueing DISABLED refusal. It abstracts objects, filters, verification, IAM evaluation, the HTTP wire, SQLite and the console, which are exercised by native Go tests, the boto3 fixture and the e2e script; it is not a proof of the Go code."
-        },
-        {
-          "id": "EKSClusterLifecycle",
-          "properties": [
-            "TypeOK",
-            "NodegroupNeedsActiveCluster",
-            "EntriesNeedAPIModeCluster",
-            "NoOrphanAssociation",
-            "AuthorizedWrites",
-            "RegionIsolation"
-          ],
-          "limits": "The finite model checks the cluster, node group and access entry lifecycle on the engine clock, the node group and authentication mode guards, cascading removal of access entries and associations, authorization before every change and Region isolation. It abstracts names, quotas, client tokens, validation, tags, paging, the HTTP wire, SQLite and the console, which the Go tests in eks_test.go, eks_nodegroup_test.go and eks_access_test.go and the boto3 fixture exercise."
         }
       ]
     },
     {
-      "path": "tools/console/src/eks-clusters.jsx",
-      "sha256": "2818318f8a1cd194557adb639f099ba5481507cc1b165ce1356363fc89a6715a",
+      "path": "tools/console/src/cloud-wan.jsx",
+      "sha256": "049d2b91dc1ba1da49cf59eef2bd5351669d0aa6e402d31229bf3001119ff2ea",
       "disposition": "modeled",
-      "reason": "#113: Console panel that lists clusters, node groups, access entries and associated policies.",
+      "reason": "Cloud WAN console panel that calls the native API; it adds no state of its own.",
       "models": [
         {
-          "id": "EKSClusterLifecycle",
+          "id": "CloudWANPolicyAttachments",
           "properties": [
             "TypeOK",
-            "NodegroupNeedsActiveCluster",
-            "EntriesNeedAPIModeCluster",
-            "NoOrphanAssociation",
-            "AuthorizedWrites",
-            "RegionIsolation"
+            "Numbering",
+            "DeletedStaysDeleted",
+            "LiveExecuted",
+            "ReadyNewerThanLive",
+            "EdgesInUse",
+            "AttachmentTransitions",
+            "FailedWriteFrame"
           ],
-          "limits": "The finite model checks the cluster, node group and access entry lifecycle on the engine clock, the node group and authentication mode guards, cascading removal of access entries and associations, authorization before every change and Region isolation. It abstracts names, quotas, client tokens, validation, tags, paging, the HTTP wire, SQLite and the console, which the Go tests in eks_test.go, eks_nodegroup_test.go and eks_access_test.go and the boto3 fixture exercise."
+          "limits": "The finite model checks that version numbers are handed out in order and never reused, that a deleted version stays deleted, that LIVE is an executed version that still exists, that executing makes older ready versions OUT_OF_DATE, that every attachment sits on an edge location of the LIVE policy (attach and execute both guard it), that only a pending attachment is accepted or rejected, and that a refused request changes nothing. It abstracts segments, attachment policies, shares, static routes and route evaluation, client tokens, quotas other than the version count, tags, paging, the HTTP wire and SQLite, which the native Go tests and the boto3 script exercise. It is not a proof of the implementation."
         }
       ]
     },
     {
-      "path": "tools/console/src/eks-clusters.mjs",
-      "sha256": "2645eb0076f3d7574bfe868b01a28eff6e51bf8180a4a4f4482b1e1820fe8931",
+      "path": "tools/console/src/cloud-wan.mjs",
+      "sha256": "44eb6fab1f5aad34010dba8897e9adaa42818cb66b9a4aa01da2654f2380af6d",
       "disposition": "modeled",
-      "reason": "#113: Panel requests, paging and the latest-selection loader.",
+      "reason": "Pure helpers of the Cloud WAN panel.",
       "models": [
         {
-          "id": "EKSClusterLifecycle",
+          "id": "CloudWANPolicyAttachments",
           "properties": [
             "TypeOK",
-            "NodegroupNeedsActiveCluster",
-            "EntriesNeedAPIModeCluster",
-            "NoOrphanAssociation",
-            "AuthorizedWrites",
-            "RegionIsolation"
+            "Numbering",
+            "DeletedStaysDeleted",
+            "LiveExecuted",
+            "ReadyNewerThanLive",
+            "EdgesInUse",
+            "AttachmentTransitions",
+            "FailedWriteFrame"
           ],
-          "limits": "The finite model checks the cluster, node group and access entry lifecycle on the engine clock, the node group and authentication mode guards, cascading removal of access entries and associations, authorization before every change and Region isolation. It abstracts names, quotas, client tokens, validation, tags, paging, the HTTP wire, SQLite and the console, which the Go tests in eks_test.go, eks_nodegroup_test.go and eks_access_test.go and the boto3 fixture exercise."
+          "limits": "The finite model checks that version numbers are handed out in order and never reused, that a deleted version stays deleted, that LIVE is an executed version that still exists, that executing makes older ready versions OUT_OF_DATE, that every attachment sits on an edge location of the LIVE policy (attach and execute both guard it), that only a pending attachment is accepted or rejected, and that a refused request changes nothing. It abstracts segments, attachment policies, shares, static routes and route evaluation, client tokens, quotas other than the version count, tags, paging, the HTTP wire and SQLite, which the native Go tests and the boto3 script exercise. It is not a proof of the implementation."
         }
       ]
     },
     {
-      "path": "tools/console/test/eks-clusters.test.mjs",
-      "sha256": "2e5ee58f1e897843ec429b79b6e49461d11b339af757f89bbd6994e48180a0f4",
+      "path": "tools/console/test/cloud-wan.test.mjs",
+      "sha256": "f08585b6b076301cd22387d0d2e43677bfdd5e761bca11a17ac33382e28160a6",
       "disposition": "modeled",
-      "reason": "#113: Unit tests of the panel requests, paging and stale-selection handling.",
+      "reason": "Unit tests of the Cloud WAN panel helpers and cancellation.",
       "models": [
         {
-          "id": "EKSClusterLifecycle",
+          "id": "CloudWANPolicyAttachments",
           "properties": [
             "TypeOK",
-            "NodegroupNeedsActiveCluster",
-            "EntriesNeedAPIModeCluster",
-            "NoOrphanAssociation",
-            "AuthorizedWrites",
-            "RegionIsolation"
+            "Numbering",
+            "DeletedStaysDeleted",
+            "LiveExecuted",
+            "ReadyNewerThanLive",
+            "EdgesInUse",
+            "AttachmentTransitions",
+            "FailedWriteFrame"
           ],
-          "limits": "The finite model checks the cluster, node group and access entry lifecycle on the engine clock, the node group and authentication mode guards, cascading removal of access entries and associations, authorization before every change and Region isolation. It abstracts names, quotas, client tokens, validation, tags, paging, the HTTP wire, SQLite and the console, which the Go tests in eks_test.go, eks_nodegroup_test.go and eks_access_test.go and the boto3 fixture exercise."
+          "limits": "The finite model checks that version numbers are handed out in order and never reused, that a deleted version stays deleted, that LIVE is an executed version that still exists, that executing makes older ready versions OUT_OF_DATE, that every attachment sits on an edge location of the LIVE policy (attach and execute both guard it), that only a pending attachment is accepted or rejected, and that a refused request changes nothing. It abstracts segments, attachment policies, shares, static routes and route evaluation, client tokens, quotas other than the version count, tags, paging, the HTTP wire and SQLite, which the native Go tests and the boto3 script exercise. It is not a proof of the implementation."
         }
       ]
     }

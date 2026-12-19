@@ -43018,6 +43018,82 @@
       ],
       "format": "esm"
     },
+    "src/cloud-wan.mjs": {
+      "bytes": 7120,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/cloud-wan.jsx": {
+      "bytes": 10217,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/box/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/box"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/form-field/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/form-field"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/select/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/select"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/status-indicator/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/status-indicator"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/cloud-wan.mjs",
+          "kind": "import-statement",
+          "original": "./cloud-wan.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/event-deliveries.mjs": {
       "bytes": 1134,
       "imports": [],
@@ -48082,7 +48158,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 114986,
+      "bytes": 115297,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -48563,6 +48639,16 @@
           "path": "src/securityhub-findings.jsx",
           "kind": "import-statement",
           "original": "./securityhub-findings.jsx"
+        },
+        {
+          "path": "src/cloud-wan.jsx",
+          "kind": "import-statement",
+          "original": "./cloud-wan.jsx"
+        },
+        {
+          "path": "src/cloud-wan.mjs",
+          "kind": "import-statement",
+          "original": "./cloud-wan.mjs"
         },
         {
           "path": "src/event-deliveries.jsx",
@@ -53760,7 +53846,7 @@
           "bytesInOutput": 7178
         },
         "src/ec2-vpc-resource-view.jsx": {
-          "bytesInOutput": 1789
+          "bytesInOutput": 1790
         },
         "src/ec2-subnets-console.jsx": {
           "bytesInOutput": 17836
@@ -53775,10 +53861,10 @@
           "bytesInOutput": 807
         },
         "src/ec2-route-table-console.jsx": {
-          "bytesInOutput": 18537
+          "bytesInOutput": 18542
         },
         "src/ec2-network-acl-inventory.jsx": {
-          "bytesInOutput": 20987
+          "bytesInOutput": 20991
         },
         "src/ec2-security-groups-console.jsx": {
           "bytesInOutput": 4286
@@ -54249,7 +54335,7 @@
           "bytesInOutput": 3262
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 74704
+          "bytesInOutput": 74862
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10354
@@ -54688,6 +54774,12 @@
         },
         "src/securityhub-findings.mjs": {
           "bytesInOutput": 3335
+        },
+        "src/cloud-wan.jsx": {
+          "bytesInOutput": 7615
+        },
+        "src/cloud-wan.mjs": {
+          "bytesInOutput": 3997
         },
         "src/event-deliveries.jsx": {
           "bytesInOutput": 3258
@@ -55215,7 +55307,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 4641377
+      "bytes": 4653157
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
