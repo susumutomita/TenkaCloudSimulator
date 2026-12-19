@@ -1,24 +1,24 @@
 {
   "version": 1,
-  "base_sha": "46b68f37c6d750e10868500f104fb3041c7f6bf3",
+  "base_sha": "6e9d862a852b377054968d532b711a80c4934899",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "909e9f373d7db58745adb9d3f3a0294e2481ebf4639c66eff6404b4aa59136be",
+      "sha256": "2ff8c7958bd777813d8ac639113ecfa7966cc2e9f1403e6624e276a3369e94d4",
       "disposition": "formal-infrastructure",
       "reason": "#145: Appends tools/console/test/thinclient-environments.test.mjs to the existing step \"Check native catalog service panels\"; no step is added and nothing else changes.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "f53bd1af330e58619a1ef0f8bf0d108aea802115afcfb84d8e91be0d05021901",
+      "sha256": "0f3f3242eb11a61e0d2e32e38548296ae1e1f5839507061efaca695cf13a917a",
       "disposition": "documentation",
       "reason": "#145: One bullet for the WorkSpaces Thin Client environments contract.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "7e4b630ccd9ab6fc14045986f6368bd784ff54ea7c056727ee5fe9bc8804e04e",
+      "sha256": "289d439a0f6c1aff34acf0f26da405a227d0c056e5b23ee8ab79e1a2c62093e9",
       "disposition": "documentation",
       "reason": "#145: Regenerated service table with the new WorkSpaces Thin Client bounds. thinclient:TagResource is checked when CreateEnvironment or UpdateEnvironment sets tags, and resource tag keys beginning with aws: are refused.",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "470d7cc46c991fef5c0a647e65fd1e572da266b0007cedee22acf5da48854e79",
+      "sha256": "076749e716f5a527d43393a3be5e45380cc1ba03f9dcc344c5b0d9805471e9c6",
       "disposition": "documentation",
       "reason": "#145: One Japanese paragraph for the WorkSpaces Thin Client environments contract.",
       "models": []
@@ -79,14 +79,14 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "a92669425943f325793b61ad24af8b577ef53501e648a4fcc8ba3f8440cb25e4",
+      "sha256": "5a26504b1a2c4a071b3d91a1f4ec49084db6108e35aaf506d103dab1811b6caf",
       "disposition": "formal-infrastructure",
       "reason": "#145: Registers the ThinClientEnvironments model, its properties, mutants and source scope in the registry and the gate.",
       "models": []
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "b48fa87aead3bf236e164a6c53dfb4346c1e08bcbd3e5ef22c17743d979f3d4e",
+      "sha256": "c7d755f646bc7ec92dccc241e08e37f7a860a8293dbc53cc53f37d070655ba28",
       "disposition": "modeled",
       "reason": "#145: WorkSpaces Thin Client environments issue activation codes, check names and device creation tag keys against the official patterns, refuse U+0000, record delete client tokens, authorize CreateEnvironment and ListEnvironments on *, and refuse Regions without an endpoint; devices and software sets stay 501. Native tests, fixture, e2e script, console panel and regenerated files. thinclient:TagResource is checked when CreateEnvironment or UpdateEnvironment sets tags, and resource tag keys beginning with aws: are refused.",
       "models": [
@@ -372,6 +372,22 @@
           "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
         },
         {
+          "id": "CleanRoomsProtectedQuery",
+          "properties": [
+            "TypeOK",
+            "AuthorizedWrites",
+            "QueryNeedsActiveMembership",
+            "SuccessNeedsRuleAndAssociation",
+            "SuppressedGroupsNeverReleased",
+            "FailedQueryReleasesNothing",
+            "RefusalFrame",
+            "NoDanglingAssociation",
+            "RuleNeedsTable",
+            "CreatorLeavesOnlyAfterDeletion"
+          ],
+          "limits": "The finite model checks authorization before writes, that queries need an ACTIVE membership, that a successful query needs the rule, the association, a permitted query and readable data, that only groups meeting the minimum are released and none on failure, that refusals change nothing, and the delete order of tables, associations and the creator's membership. It abstracts SQL parsing, Hive text parsing, aggregation arithmetic, S3 and IAM, Region isolation, restart and the HTTP wire, which the Go tests in internal/aws/catalog/cleanrooms_*_test.go and internal/aws/cleanrooms_s3_test.go and the boto3 scripts exercise."
+        },
+        {
           "id": "Cloud9Memberships",
           "properties": [
             "TypeOK",
@@ -501,6 +517,19 @@
             "StopRequestRecorded"
           ],
           "limits": "The finite model checks that a refused call changes nothing, that a deployment group has at most one deployment that is not completed, that deleting a group removes its deployments and a recreated group does not inherit them, that a Failed or Stopped deployment keeps its status as the clock advances, and that a stop records the rollback flag of the accepted request. It abstracts the HTTP wire, SQLite, input validation, the separate IAM actions and resources of each call, pagination, Regions, applications, deployment configurations, the account concurrency quota, the rollback message and the console; those are exercised by the native tests and the SDK flows. It is not a proof of the Go code."
+        },
+        {
+          "id": "CodeGuruProfilerAggregates",
+          "properties": [
+            "TypeOK",
+            "RefusedPostFrame",
+            "TokenOnce",
+            "DeleteCascade",
+            "PeerFrame",
+            "RetainedRead",
+            "DeniedRead"
+          ],
+          "limits": "The finite model checks that refused posts change nothing, that a profile token stores a profile at most once while it is held, that deleting a group removes its aggregates and token, that a post in one Region leaves the other unchanged, and that reads sum only retained aggregates and disclose nothing when denied. It abstracts call-graph merging, the three aggregation periods, the HTTP wire, SQLite and the console, which are exercised by the Go tests in internal/aws/catalog/codeguruprofiler_profiles_test.go and the boto3 script test/e2e/codeguruprofiler_agent.py."
         },
         {
           "id": "CodePipelineExecutions",
@@ -637,6 +666,22 @@
             "ForecastValue"
           ],
           "limits": "Finite publication, value routing, authorization projections and cursor binding. Quantities are small integers and forecasts use twice the daily mean. The model does not implement SQLite, real clocks, the SDK protocol, cryptographic tokens, arbitrary input grammar, or browser rendering. Those paths have executable tests."
+        },
+        {
+          "id": "DMSFullLoadCheckpoint",
+          "properties": [
+            "TypeOK",
+            "RefusedChangesNothing",
+            "DeniedNeverRuns",
+            "StartOnce",
+            "FirstRunStarts",
+            "ErrorKeepsTarget",
+            "CompletedHoldsSource",
+            "ResumeSkipsCompleted",
+            "FullRunTriesAll",
+            "StatusMatchesCheckpoint"
+          ],
+          "limits": "The finite model checks that a refused start (IAM denial or a repeated start-replication) changes nothing, that start-replication is accepted only once and is the only type accepted for the first run, that a failed table keeps the target as it was while a completed table holds the data the run read, that resume-processing never reloads a table the checkpoint records as completed while start-replication and reload-target load every table, and that the task status matches the checkpoint. It abstracts the HTTP wire, SQLite transactions and savepoints, CSV parsing and type validation, selection rules, IAM and S3 policy evaluation of the service access role, serverless replications, Region isolation and the console, which are exercised by native Go tests, the bridge tests over the native S3 and IAM stores, SDK clients and the e2e script. Bounded model checking is not an implementation proof."
         },
         {
           "id": "DSQLClusterPeering",
@@ -1144,6 +1189,36 @@
           "limits": "Models row visibility, source membership, historical reports and independent cleanup. CSV parsing, S3 snapshot isolation, SQLite trigger/commit behavior, timestamps, IAM names and policy evaluation, cursor encoding, team process authentication, SDK wire shapes and browser behavior require separate checks."
         },
         {
+          "id": "NeptuneGraphLifecycle",
+          "properties": [
+            "TypeOK",
+            "GraphQuota",
+            "SnapshotQuota",
+            "WritesNeedCompute",
+            "ProtectedNotDeleted",
+            "StopStartFollowDocs",
+            "SnapshotIsPointInTime",
+            "RestoreCopiesSnapshot",
+            "DeniedChangesNothing"
+          ],
+          "limits": "The finite model checks the documented quotas, the stop and start transitions, writes only on an AVAILABLE or SNAPSHOTTING graph, deletion protection, point-in-time snapshots, restores that copy the snapshot and refused writes and deletes that change nothing. It abstracts graph data to two contents and does not model the openCypher grammar, pagination, tags, Regions, restart or the HTTP wire, which are exercised by native Go tests, the console unit test and the boto3 fixture."
+        },
+        {
+          "id": "OpenSearchDocumentStore",
+          "properties": [
+            "TypeOK",
+            "IndexNeedsDomain",
+            "DocsNeedIndex",
+            "EndpointNeverReused",
+            "DeniedChangesNothing",
+            "StaleEndpointServesNothing",
+            "StrictMapping",
+            "RegionFrame",
+            "SearchShowsStored"
+          ],
+          "limits": "The finite model checks that an index exists only in a live domain and documents only in an index, that a recreated domain gets a new endpoint, that a denied request, a request to the endpoint of another creation and a document with an unmapped field change nothing, that a request leaves the other Region as it was, and that a search shows the stored documents of its own index. It abstracts the HTTP wire, SQLite transactions and triggers, the mapping contents, field types, text analysis, query matching, paging, limits, IAM policy evaluation and the console, which are exercised by native tests and the e2e script. Bounded model checking is not an implementation proof."
+        },
+        {
           "id": "OrganizationsMembership",
           "properties": [
             "TypeOK",
@@ -1193,6 +1268,22 @@
             "RejectedUnchanged"
           ],
           "limits": "Abstract committed metadata references and atomic admission only. No Go, SQLite isolation, HTTP/SDK codec, IAM ARN matching, cancellation timing, real PCS lifecycle, Slurm or implementation refinement proof. The availability bridge covers only preservation after an abstract rejected outcome, not selection of PCS provisioning states or modeled error fields."
+        },
+        {
+          "id": "PersonalizePopularity",
+          "properties": [
+            "TypeOK",
+            "DistinctUserRanking",
+            "TrainingMinimum",
+            "FailedTrainingKeepsNoRanking",
+            "RefusalFrame",
+            "IncrementalAfterFull",
+            "RowCap",
+            "CampaignNeedsSolution",
+            "DeployedIsActive",
+            "AnswerFromDeployedVersion"
+          ],
+          "limits": "The finite model checks that a trained version ranks items by distinct users rather than raw interaction counts, that training below the minimum fails and keeps no ranking, that denied, refused and failed imports and an in-use solution delete change nothing, that INCREMENTAL needs an earlier successful import, the record cap, that a campaign deploys only an ACTIVE version, that recommendations come from the deployed version and not from the live data, and that a solution with a campaign cannot be deleted. It abstracts the HTTP wire, CSV parsing, IAM evaluation, the S3 bridge, SQLite, Regions, pagination and the console, which the Go tests, the boto3 fixtures and the e2e script exercise."
         },
         {
           "id": "PollyLexicons",
@@ -1544,6 +1635,22 @@
           "limits": "The finite model checks saved history, replacement, alternate-contact scoping, authorization, rollback and peer isolation. It abstracts the HTTP wire, SQLite and frontend, which are exercised by native tests and SDK clients."
         },
         {
+          "id": "StorageGatewayAppliance",
+          "properties": [
+            "TypeOK",
+            "KeySingleUse",
+            "KeyFreshAndRegional",
+            "TapesNeedCachedVTL",
+            "TapeRegion",
+            "BarcodeOnce",
+            "NoOrphanTapes",
+            "ShutdownTakesNoWrite",
+            "FileGatewayNeverShutDown",
+            "DeniedChangesNothing"
+          ],
+          "limits": "The finite model checks single-use, unexpired, same-Region activation keys, the cache, gateway-type and Region preconditions of tapes, barcode non-reuse, removal of tapes with their gateway, the shutdown and file-gateway rules and that a denied call changes nothing. It abstracts the HTTP wire, SQLite, client tokens, pagination, volumes, file shares and the console, which the Go tests and the SDK script exercise; it is bounded model checking, not an implementation proof."
+        },
+        {
           "id": "ThinClientEnvironments",
           "properties": [
             "TypeOK",
@@ -1665,7 +1772,7 @@
     },
     {
       "path": "internal/aws/catalog/semantics.go",
-      "sha256": "9f4aa3a0fe8900086d8d54a511c8dd4f91194999041f52161f5cc5e40926b743",
+      "sha256": "5f91a0039abdc1694b46cdd5cf39715a30c454621bc95d8f461e35976648b214",
       "disposition": "modeled",
       "reason": "#145: WorkSpaces Thin Client environments issue activation codes, check names and device creation tag keys against the official patterns, refuse U+0000, record delete client tokens, authorize CreateEnvironment and ListEnvironments on *, and refuse Regions without an endpoint; devices and software sets stay 501. Native tests, fixture, e2e script, console panel and regenerated files. thinclient:TagResource is checked when CreateEnvironment or UpdateEnvironment sets tags, and resource tag keys beginning with aws: are refused.",
       "models": [
@@ -2033,6 +2140,22 @@
           "limits": "The finite model checks that a task has at most one launching execution, that only successful runs leave writes in the destination (a failed or cancelled run leaves none), that a run happens only after its launch delay on the engine clock, the queue bound, first-in first-out launching and the TaskQueueing DISABLED refusal. It abstracts objects, filters, verification, IAM evaluation, the HTTP wire, SQLite and the console, which are exercised by native Go tests, the boto3 fixture and the e2e script; it is not a proof of the Go code."
         },
         {
+          "id": "DocDBClusterLifecycle",
+          "properties": [
+            "TypeOK",
+            "DeniedFrame",
+            "GuardedChange",
+            "SnapshotQuota",
+            "InstanceCap",
+            "AutoStart",
+            "StopHolds",
+            "SnapshotsOutlive",
+            "FinalWithDelete",
+            "PeerIsolation"
+          ],
+          "limits": "The finite model checks that only allowed attempts whose documented guard held change state (stop needs an available cluster with an instance, start a stopped cluster, delete an available cluster without instances, snapshots an available cluster, nothing changes instances of a stopping, stopped or starting cluster, only available snapshots are deleted), the snapshot quota and instance cap, the clock-evaluated stop span and automatic start, that snapshots outlive their cluster and that a final snapshot commits with its delete, and that a request for the peer Region changes nothing. It abstracts the RDS Query wire, SQLite, the instance status of a creating instance, tags, identifiers, the console and records stored by earlier releases; the Go tests in internal/aws/catalog/docdb_lifecycle_test.go and the boto3 fixtures exercise those. A finite model is not a proof of the implementation."
+        },
+        {
           "id": "ECSTaskRevisionLifecycle",
           "properties": [
             "CommitRequiresAdmission",
@@ -2369,6 +2492,22 @@
             "RejectedUnchanged"
           ],
           "limits": "Abstract committed metadata references and atomic admission only. No Go, SQLite isolation, HTTP/SDK codec, IAM ARN matching, cancellation timing, real PCS lifecycle, Slurm or implementation refinement proof. The availability bridge covers only preservation after an abstract rejected outcome, not selection of PCS provisioning states or modeled error fields."
+        },
+        {
+          "id": "PersonalizePopularity",
+          "properties": [
+            "TypeOK",
+            "DistinctUserRanking",
+            "TrainingMinimum",
+            "FailedTrainingKeepsNoRanking",
+            "RefusalFrame",
+            "IncrementalAfterFull",
+            "RowCap",
+            "CampaignNeedsSolution",
+            "DeployedIsActive",
+            "AnswerFromDeployedVersion"
+          ],
+          "limits": "The finite model checks that a trained version ranks items by distinct users rather than raw interaction counts, that training below the minimum fails and keeps no ranking, that denied, refused and failed imports and an in-use solution delete change nothing, that INCREMENTAL needs an earlier successful import, the record cap, that a campaign deploys only an ACTIVE version, that recommendations come from the deployed version and not from the live data, and that a solution with a campaign cannot be deleted. It abstracts the HTTP wire, CSV parsing, IAM evaluation, the S3 bridge, SQLite, Regions, pagination and the console, which the Go tests, the boto3 fixtures and the e2e script exercise."
         },
         {
           "id": "PrivateCALifecycle",
@@ -2796,7 +2935,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "6be0b504159aca348b05f7aeac6f11baa9aa632729e6606e2144edf3a8c562ab",
+      "sha256": "16d3bcc9739742d652d3252043e47561b5bd71a4896597fa258d7f1c8aaad7be",
       "disposition": "modeled",
       "reason": "#145: WorkSpaces Thin Client environments issue activation codes, check names and device creation tag keys against the official patterns, refuse U+0000, record delete client tokens, authorize CreateEnvironment and ListEnvironments on *, and refuse Regions without an endpoint; devices and software sets stay 501. Native tests, fixture, e2e script, console panel and regenerated files.",
       "models": [
@@ -3233,6 +3372,22 @@
           "limits": "The finite model checks that a control is enabled only when the operator's catalog defines it and the target is a live organizational unit, that a Region holds at most one enabled control per control and target and at most the per-Region limit, that a disable removes only an enabled control of its own Region, and that the operation listing of a Region, read from records that later writes purge, holds exactly the records of that Region made within the retention period. It abstracts the HTTP wire, SQLite, IAM, tags, parameters, paging, the 10,000-record cap and the operator file parser, which the native Go tests and the SDK script exercise, and it does not prove the Go implementation."
         },
         {
+          "id": "DMSFullLoadCheckpoint",
+          "properties": [
+            "TypeOK",
+            "RefusedChangesNothing",
+            "DeniedNeverRuns",
+            "StartOnce",
+            "FirstRunStarts",
+            "ErrorKeepsTarget",
+            "CompletedHoldsSource",
+            "ResumeSkipsCompleted",
+            "FullRunTriesAll",
+            "StatusMatchesCheckpoint"
+          ],
+          "limits": "The finite model checks that a refused start (IAM denial or a repeated start-replication) changes nothing, that start-replication is accepted only once and is the only type accepted for the first run, that a failed table keeps the target as it was while a completed table holds the data the run read, that resume-processing never reloads a table the checkpoint records as completed while start-replication and reload-target load every table, and that the task status matches the checkpoint. It abstracts the HTTP wire, SQLite transactions and savepoints, CSV parsing and type validation, selection rules, IAM and S3 policy evaluation of the service access role, serverless replications, Region isolation and the console, which are exercised by native Go tests, the bridge tests over the native S3 and IAM stores, SDK clients and the e2e script. Bounded model checking is not an implementation proof."
+        },
+        {
           "id": "DSQLClusterPeering",
           "properties": [
             "TypeOK",
@@ -3316,6 +3471,22 @@
             "StepExpansion"
           ],
           "limits": "The finite model checks that a schedule read lists only times strictly after the clock, only for an enabled policy, completely, that a refused call stores nothing, that deletion leaves no row, and that a cron step a/n runs to the end of the field range. The expansion is modelled on a three-value field only; the Go tests cover real fields, interval slots and calendar search. That no snapshot is created is not modelled: it holds because no code path creates one, and is stated in the documentation. The model abstracts the HTTP wire, authorization, Regions and SQLite."
+        },
+        {
+          "id": "DocDBClusterLifecycle",
+          "properties": [
+            "TypeOK",
+            "DeniedFrame",
+            "GuardedChange",
+            "SnapshotQuota",
+            "InstanceCap",
+            "AutoStart",
+            "StopHolds",
+            "SnapshotsOutlive",
+            "FinalWithDelete",
+            "PeerIsolation"
+          ],
+          "limits": "The finite model checks that only allowed attempts whose documented guard held change state (stop needs an available cluster with an instance, start a stopped cluster, delete an available cluster without instances, snapshots an available cluster, nothing changes instances of a stopping, stopped or starting cluster, only available snapshots are deleted), the snapshot quota and instance cap, the clock-evaluated stop span and automatic start, that snapshots outlive their cluster and that a final snapshot commits with its delete, and that a request for the peer Region changes nothing. It abstracts the RDS Query wire, SQLite, the instance status of a creating instance, tags, identifiers, the console and records stored by earlier releases; the Go tests in internal/aws/catalog/docdb_lifecycle_test.go and the boto3 fixtures exercise those. A finite model is not a proof of the implementation."
         },
         {
           "id": "DynamoDBConsoleEpoch",
@@ -4044,6 +4215,21 @@
           "limits": "Models a single outstanding read, publication and writable selection. Actual browser DOM, accessibility, fetch cancellation, AbortController, AWS request signing, pagination and persistence are verified outside the model."
         },
         {
+          "id": "NeptuneGraphLifecycle",
+          "properties": [
+            "TypeOK",
+            "GraphQuota",
+            "SnapshotQuota",
+            "WritesNeedCompute",
+            "ProtectedNotDeleted",
+            "StopStartFollowDocs",
+            "SnapshotIsPointInTime",
+            "RestoreCopiesSnapshot",
+            "DeniedChangesNothing"
+          ],
+          "limits": "The finite model checks the documented quotas, the stop and start transitions, writes only on an AVAILABLE or SNAPSHOTTING graph, deletion protection, point-in-time snapshots, restores that copy the snapshot and refused writes and deletes that change nothing. It abstracts graph data to two contents and does not model the openCypher grammar, pagination, tags, Regions, restart or the HTTP wire, which are exercised by native Go tests, the console unit test and the boto3 fixture."
+        },
+        {
           "id": "NotificationRuleConsole",
           "properties": [
             "TypeOK",
@@ -4058,6 +4244,21 @@
             "ExactReplay"
           ],
           "limits": "Read and mutation trials separately check the shared component control rules; they do not enumerate concurrent browser tasks. Unknown Create can use only explicit replay with the original inputs in the same mount. An exact refresh of a known ARN resolves current state without proving the original write committed. Current denial on a list continuation clears both the previously visible page and its continuation. A retryable failure may retain the acknowledged page; a retired request cannot clear current state. A known-ARN read or definitive response unlocks a new user command; a new Create uses a fresh symbolic token. Accepted response shapes and matching fields represent the native client decoder and Describe readback; a native Update acknowledgement is empty and retains the submitted ARN. Tokens and ARNs are symbolic: no proof of token generation, idempotent server storage, exact HTTP/React execution, CSS/keyboard accessibility, SDK interoperability, native queue delivery or wall-clock behavior. Navigation/capability and embedded bundle bindings cover only entry into and retirement of a scoped view."
+        },
+        {
+          "id": "OpenSearchDocumentStore",
+          "properties": [
+            "TypeOK",
+            "IndexNeedsDomain",
+            "DocsNeedIndex",
+            "EndpointNeverReused",
+            "DeniedChangesNothing",
+            "StaleEndpointServesNothing",
+            "StrictMapping",
+            "RegionFrame",
+            "SearchShowsStored"
+          ],
+          "limits": "The finite model checks that an index exists only in a live domain and documents only in an index, that a recreated domain gets a new endpoint, that a denied request, a request to the endpoint of another creation and a document with an unmapped field change nothing, that a request leaves the other Region as it was, and that a search shows the stored documents of its own index. It abstracts the HTTP wire, SQLite transactions and triggers, the mapping contents, field types, text analysis, query matching, paging, limits, IAM policy evaluation and the console, which are exercised by native tests and the e2e script. Bounded model checking is not an implementation proof."
         },
         {
           "id": "OutpostsSiteInventory",
@@ -4083,6 +4284,22 @@
             "RefusedFrame"
           ],
           "limits": "The finite model checks that only one cluster stored by the current release is CREATING at a time, that groups are admitted into an ACTIVE cluster only, that the sum of maximum instance counts stays within the node limit, that UpdateCluster needs an ACTIVE cluster whose groups are all ACTIVE, that a cluster with a group is not deleted (a CREATING cluster or group can be deleted; queues are not modeled), and that a refused request changes nothing. Rows stored by an earlier release are not modeled: such a cluster reads CREATING, admits nothing and does not count against that limit, so it coexists with a new CREATING cluster (TestPCSEarlierReleaseClusterDoesNotBlockCreation). It abstracts queues, names, Slurm settings, native EC2 and IAM reference checks, tags, client tokens, IAM, the length of the creation interval, the HTTP wire, SQLite and the console. It does not model a scheduler, node or job, because none exists. Native tests and the SDK script exercise the wire and storage."
+        },
+        {
+          "id": "PersonalizePopularity",
+          "properties": [
+            "TypeOK",
+            "DistinctUserRanking",
+            "TrainingMinimum",
+            "FailedTrainingKeepsNoRanking",
+            "RefusalFrame",
+            "IncrementalAfterFull",
+            "RowCap",
+            "CampaignNeedsSolution",
+            "DeployedIsActive",
+            "AnswerFromDeployedVersion"
+          ],
+          "limits": "The finite model checks that a trained version ranks items by distinct users rather than raw interaction counts, that training below the minimum fails and keeps no ranking, that denied, refused and failed imports and an in-use solution delete change nothing, that INCREMENTAL needs an earlier successful import, the record cap, that a campaign deploys only an ACTIVE version, that recommendations come from the deployed version and not from the live data, and that a solution with a campaign cannot be deleted. It abstracts the HTTP wire, CSV parsing, IAM evaluation, the S3 bridge, SQLite, Regions, pagination and the console, which the Go tests, the boto3 fixtures and the e2e script exercise."
         },
         {
           "id": "PollyLexicons",
@@ -4461,6 +4678,22 @@
           "limits": "The finite model checks saved history, replacement, alternate-contact scoping, authorization, rollback and peer isolation. It abstracts the HTTP wire, SQLite and frontend, which are exercised by native tests and SDK clients."
         },
         {
+          "id": "StorageGatewayAppliance",
+          "properties": [
+            "TypeOK",
+            "KeySingleUse",
+            "KeyFreshAndRegional",
+            "TapesNeedCachedVTL",
+            "TapeRegion",
+            "BarcodeOnce",
+            "NoOrphanTapes",
+            "ShutdownTakesNoWrite",
+            "FileGatewayNeverShutDown",
+            "DeniedChangesNothing"
+          ],
+          "limits": "The finite model checks single-use, unexpired, same-Region activation keys, the cache, gateway-type and Region preconditions of tapes, barcode non-reuse, removal of tapes with their gateway, the shutdown and file-gateway rules and that a denied call changes nothing. It abstracts the HTTP wire, SQLite, client tokens, pagination, volumes, file shares and the console, which the Go tests and the SDK script exercise; it is bounded model checking, not an implementation proof."
+        },
+        {
           "id": "TerminalClientEpoch",
           "properties": [
             "TypeOK",
@@ -4580,14 +4813,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "78b60b277100a7a0821045b571bad944b5eed9d5b50064b7455a9437b38d521c",
+      "sha256": "19f8868e20cf83d3864fe01d5303c1f3ab9920931f57e2c71e28db69cf4596ab",
       "disposition": "formal-infrastructure",
       "reason": "#145: Registers the ThinClientEnvironments model, its properties, mutants and source scope in the registry and the gate.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "93d0d0b7b892b6458e127563e60cb8c8830ca8f137247249cee0a1fa4e94d963",
+      "sha256": "ce53c91eefd3b6391542fe723686bad6a1837e01deb848f0e3d1a0559480f5e6",
       "disposition": "formal-infrastructure",
       "reason": "#145: Registers the ThinClientEnvironments model, its properties, mutants and source scope in the registry and the gate.",
       "models": []
@@ -4634,7 +4867,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "f9881df407b2aac40bf892abd5eda3b07818de5b3f56a1320158da171c81d684",
+      "sha256": "2040a19c1710db9f28eefd88f0d848ad2fe5799bbd69e4c9a1d4a9fe7e06d807",
       "disposition": "modeled",
       "reason": "#145: WorkSpaces Thin Client environments issue activation codes, check names and device creation tag keys against the official patterns, refuse U+0000, record delete client tokens, authorize CreateEnvironment and ListEnvironments on *, and refuse Regions without an endpoint; devices and software sets stay 501. Native tests, fixture, e2e script, console panel and regenerated files.",
       "models": [
@@ -4894,6 +5127,22 @@
           "limits": "The finite model checks that a control is enabled only when the operator's catalog defines it and the target is a live organizational unit, that a Region holds at most one enabled control per control and target and at most the per-Region limit, that a disable removes only an enabled control of its own Region, and that the operation listing of a Region, read from records that later writes purge, holds exactly the records of that Region made within the retention period. It abstracts the HTTP wire, SQLite, IAM, tags, parameters, paging, the 10,000-record cap and the operator file parser, which the native Go tests and the SDK script exercise, and it does not prove the Go implementation."
         },
         {
+          "id": "DMSFullLoadCheckpoint",
+          "properties": [
+            "TypeOK",
+            "RefusedChangesNothing",
+            "DeniedNeverRuns",
+            "StartOnce",
+            "FirstRunStarts",
+            "ErrorKeepsTarget",
+            "CompletedHoldsSource",
+            "ResumeSkipsCompleted",
+            "FullRunTriesAll",
+            "StatusMatchesCheckpoint"
+          ],
+          "limits": "The finite model checks that a refused start (IAM denial or a repeated start-replication) changes nothing, that start-replication is accepted only once and is the only type accepted for the first run, that a failed table keeps the target as it was while a completed table holds the data the run read, that resume-processing never reloads a table the checkpoint records as completed while start-replication and reload-target load every table, and that the task status matches the checkpoint. It abstracts the HTTP wire, SQLite transactions and savepoints, CSV parsing and type validation, selection rules, IAM and S3 policy evaluation of the service access role, serverless replications, Region isolation and the console, which are exercised by native Go tests, the bridge tests over the native S3 and IAM stores, SDK clients and the e2e script. Bounded model checking is not an implementation proof."
+        },
+        {
           "id": "DSQLClusterPeering",
           "properties": [
             "TypeOK",
@@ -4977,6 +5226,22 @@
             "StepExpansion"
           ],
           "limits": "The finite model checks that a schedule read lists only times strictly after the clock, only for an enabled policy, completely, that a refused call stores nothing, that deletion leaves no row, and that a cron step a/n runs to the end of the field range. The expansion is modelled on a three-value field only; the Go tests cover real fields, interval slots and calendar search. That no snapshot is created is not modelled: it holds because no code path creates one, and is stated in the documentation. The model abstracts the HTTP wire, authorization, Regions and SQLite."
+        },
+        {
+          "id": "DocDBClusterLifecycle",
+          "properties": [
+            "TypeOK",
+            "DeniedFrame",
+            "GuardedChange",
+            "SnapshotQuota",
+            "InstanceCap",
+            "AutoStart",
+            "StopHolds",
+            "SnapshotsOutlive",
+            "FinalWithDelete",
+            "PeerIsolation"
+          ],
+          "limits": "The finite model checks that only allowed attempts whose documented guard held change state (stop needs an available cluster with an instance, start a stopped cluster, delete an available cluster without instances, snapshots an available cluster, nothing changes instances of a stopping, stopped or starting cluster, only available snapshots are deleted), the snapshot quota and instance cap, the clock-evaluated stop span and automatic start, that snapshots outlive their cluster and that a final snapshot commits with its delete, and that a request for the peer Region changes nothing. It abstracts the RDS Query wire, SQLite, the instance status of a creating instance, tags, identifiers, the console and records stored by earlier releases; the Go tests in internal/aws/catalog/docdb_lifecycle_test.go and the boto3 fixtures exercise those. A finite model is not a proof of the implementation."
         },
         {
           "id": "EC2NativeVPCDeleteReview",
@@ -5324,6 +5589,36 @@
           "limits": "Models a single outstanding read, publication and writable selection. Actual browser DOM, accessibility, fetch cancellation, AbortController, AWS request signing, pagination and persistence are verified outside the model."
         },
         {
+          "id": "NeptuneGraphLifecycle",
+          "properties": [
+            "TypeOK",
+            "GraphQuota",
+            "SnapshotQuota",
+            "WritesNeedCompute",
+            "ProtectedNotDeleted",
+            "StopStartFollowDocs",
+            "SnapshotIsPointInTime",
+            "RestoreCopiesSnapshot",
+            "DeniedChangesNothing"
+          ],
+          "limits": "The finite model checks the documented quotas, the stop and start transitions, writes only on an AVAILABLE or SNAPSHOTTING graph, deletion protection, point-in-time snapshots, restores that copy the snapshot and refused writes and deletes that change nothing. It abstracts graph data to two contents and does not model the openCypher grammar, pagination, tags, Regions, restart or the HTTP wire, which are exercised by native Go tests, the console unit test and the boto3 fixture."
+        },
+        {
+          "id": "OpenSearchDocumentStore",
+          "properties": [
+            "TypeOK",
+            "IndexNeedsDomain",
+            "DocsNeedIndex",
+            "EndpointNeverReused",
+            "DeniedChangesNothing",
+            "StaleEndpointServesNothing",
+            "StrictMapping",
+            "RegionFrame",
+            "SearchShowsStored"
+          ],
+          "limits": "The finite model checks that an index exists only in a live domain and documents only in an index, that a recreated domain gets a new endpoint, that a denied request, a request to the endpoint of another creation and a document with an unmapped field change nothing, that a request leaves the other Region as it was, and that a search shows the stored documents of its own index. It abstracts the HTTP wire, SQLite transactions and triggers, the mapping contents, field types, text analysis, query matching, paging, limits, IAM policy evaluation and the console, which are exercised by native tests and the e2e script. Bounded model checking is not an implementation proof."
+        },
+        {
           "id": "OutpostsSiteInventory",
           "properties": [
             "TypeOK",
@@ -5347,6 +5642,22 @@
             "RefusedFrame"
           ],
           "limits": "The finite model checks that only one cluster stored by the current release is CREATING at a time, that groups are admitted into an ACTIVE cluster only, that the sum of maximum instance counts stays within the node limit, that UpdateCluster needs an ACTIVE cluster whose groups are all ACTIVE, that a cluster with a group is not deleted (a CREATING cluster or group can be deleted; queues are not modeled), and that a refused request changes nothing. Rows stored by an earlier release are not modeled: such a cluster reads CREATING, admits nothing and does not count against that limit, so it coexists with a new CREATING cluster (TestPCSEarlierReleaseClusterDoesNotBlockCreation). It abstracts queues, names, Slurm settings, native EC2 and IAM reference checks, tags, client tokens, IAM, the length of the creation interval, the HTTP wire, SQLite and the console. It does not model a scheduler, node or job, because none exists. Native tests and the SDK script exercise the wire and storage."
+        },
+        {
+          "id": "PersonalizePopularity",
+          "properties": [
+            "TypeOK",
+            "DistinctUserRanking",
+            "TrainingMinimum",
+            "FailedTrainingKeepsNoRanking",
+            "RefusalFrame",
+            "IncrementalAfterFull",
+            "RowCap",
+            "CampaignNeedsSolution",
+            "DeployedIsActive",
+            "AnswerFromDeployedVersion"
+          ],
+          "limits": "The finite model checks that a trained version ranks items by distinct users rather than raw interaction counts, that training below the minimum fails and keeps no ranking, that denied, refused and failed imports and an in-use solution delete change nothing, that INCREMENTAL needs an earlier successful import, the record cap, that a campaign deploys only an ACTIVE version, that recommendations come from the deployed version and not from the live data, and that a solution with a campaign cannot be deleted. It abstracts the HTTP wire, CSV parsing, IAM evaluation, the S3 bridge, SQLite, Regions, pagination and the console, which the Go tests, the boto3 fixtures and the e2e script exercise."
         },
         {
           "id": "PollyLexicons",
@@ -5568,6 +5879,22 @@
             "PeerFrame"
           ],
           "limits": "The finite model checks saved history, replacement, alternate-contact scoping, authorization, rollback and peer isolation. It abstracts the HTTP wire, SQLite and frontend, which are exercised by native tests and SDK clients."
+        },
+        {
+          "id": "StorageGatewayAppliance",
+          "properties": [
+            "TypeOK",
+            "KeySingleUse",
+            "KeyFreshAndRegional",
+            "TapesNeedCachedVTL",
+            "TapeRegion",
+            "BarcodeOnce",
+            "NoOrphanTapes",
+            "ShutdownTakesNoWrite",
+            "FileGatewayNeverShutDown",
+            "DeniedChangesNothing"
+          ],
+          "limits": "The finite model checks single-use, unexpired, same-Region activation keys, the cache, gateway-type and Region preconditions of tapes, barcode non-reuse, removal of tapes with their gateway, the shutdown and file-gateway rules and that a denied call changes nothing. It abstracts the HTTP wire, SQLite, client tokens, pagination, volumes, file shares and the console, which the Go tests and the SDK script exercise; it is bounded model checking, not an implementation proof."
         },
         {
           "id": "ThinClientEnvironments",
@@ -5675,7 +6002,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "e59cfd47106d67b7f737e691678d09577fdd995bf5e1bf12e70938dc61c78ee9",
+      "sha256": "26ce69c627fa535fa273dd02a3207f39fb5458e3dbdf34e12b03e243b75d9fad",
       "disposition": "modeled",
       "reason": "#145: WorkSpaces Thin Client environments issue activation codes, check names and device creation tag keys against the official patterns, refuse U+0000, record delete client tokens, authorize CreateEnvironment and ListEnvironments on *, and refuse Regions without an endpoint; devices and software sets stay 501. Native tests, fixture, e2e script, console panel and regenerated files.",
       "models": [
@@ -5935,6 +6262,22 @@
           "limits": "The finite model checks that a control is enabled only when the operator's catalog defines it and the target is a live organizational unit, that a Region holds at most one enabled control per control and target and at most the per-Region limit, that a disable removes only an enabled control of its own Region, and that the operation listing of a Region, read from records that later writes purge, holds exactly the records of that Region made within the retention period. It abstracts the HTTP wire, SQLite, IAM, tags, parameters, paging, the 10,000-record cap and the operator file parser, which the native Go tests and the SDK script exercise, and it does not prove the Go implementation."
         },
         {
+          "id": "DMSFullLoadCheckpoint",
+          "properties": [
+            "TypeOK",
+            "RefusedChangesNothing",
+            "DeniedNeverRuns",
+            "StartOnce",
+            "FirstRunStarts",
+            "ErrorKeepsTarget",
+            "CompletedHoldsSource",
+            "ResumeSkipsCompleted",
+            "FullRunTriesAll",
+            "StatusMatchesCheckpoint"
+          ],
+          "limits": "The finite model checks that a refused start (IAM denial or a repeated start-replication) changes nothing, that start-replication is accepted only once and is the only type accepted for the first run, that a failed table keeps the target as it was while a completed table holds the data the run read, that resume-processing never reloads a table the checkpoint records as completed while start-replication and reload-target load every table, and that the task status matches the checkpoint. It abstracts the HTTP wire, SQLite transactions and savepoints, CSV parsing and type validation, selection rules, IAM and S3 policy evaluation of the service access role, serverless replications, Region isolation and the console, which are exercised by native Go tests, the bridge tests over the native S3 and IAM stores, SDK clients and the e2e script. Bounded model checking is not an implementation proof."
+        },
+        {
           "id": "DSQLClusterPeering",
           "properties": [
             "TypeOK",
@@ -6018,6 +6361,22 @@
             "StepExpansion"
           ],
           "limits": "The finite model checks that a schedule read lists only times strictly after the clock, only for an enabled policy, completely, that a refused call stores nothing, that deletion leaves no row, and that a cron step a/n runs to the end of the field range. The expansion is modelled on a three-value field only; the Go tests cover real fields, interval slots and calendar search. That no snapshot is created is not modelled: it holds because no code path creates one, and is stated in the documentation. The model abstracts the HTTP wire, authorization, Regions and SQLite."
+        },
+        {
+          "id": "DocDBClusterLifecycle",
+          "properties": [
+            "TypeOK",
+            "DeniedFrame",
+            "GuardedChange",
+            "SnapshotQuota",
+            "InstanceCap",
+            "AutoStart",
+            "StopHolds",
+            "SnapshotsOutlive",
+            "FinalWithDelete",
+            "PeerIsolation"
+          ],
+          "limits": "The finite model checks that only allowed attempts whose documented guard held change state (stop needs an available cluster with an instance, start a stopped cluster, delete an available cluster without instances, snapshots an available cluster, nothing changes instances of a stopping, stopped or starting cluster, only available snapshots are deleted), the snapshot quota and instance cap, the clock-evaluated stop span and automatic start, that snapshots outlive their cluster and that a final snapshot commits with its delete, and that a request for the peer Region changes nothing. It abstracts the RDS Query wire, SQLite, the instance status of a creating instance, tags, identifiers, the console and records stored by earlier releases; the Go tests in internal/aws/catalog/docdb_lifecycle_test.go and the boto3 fixtures exercise those. A finite model is not a proof of the implementation."
         },
         {
           "id": "EC2NativeVPCDeleteReview",
@@ -6365,6 +6724,36 @@
           "limits": "Models a single outstanding read, publication and writable selection. Actual browser DOM, accessibility, fetch cancellation, AbortController, AWS request signing, pagination and persistence are verified outside the model."
         },
         {
+          "id": "NeptuneGraphLifecycle",
+          "properties": [
+            "TypeOK",
+            "GraphQuota",
+            "SnapshotQuota",
+            "WritesNeedCompute",
+            "ProtectedNotDeleted",
+            "StopStartFollowDocs",
+            "SnapshotIsPointInTime",
+            "RestoreCopiesSnapshot",
+            "DeniedChangesNothing"
+          ],
+          "limits": "The finite model checks the documented quotas, the stop and start transitions, writes only on an AVAILABLE or SNAPSHOTTING graph, deletion protection, point-in-time snapshots, restores that copy the snapshot and refused writes and deletes that change nothing. It abstracts graph data to two contents and does not model the openCypher grammar, pagination, tags, Regions, restart or the HTTP wire, which are exercised by native Go tests, the console unit test and the boto3 fixture."
+        },
+        {
+          "id": "OpenSearchDocumentStore",
+          "properties": [
+            "TypeOK",
+            "IndexNeedsDomain",
+            "DocsNeedIndex",
+            "EndpointNeverReused",
+            "DeniedChangesNothing",
+            "StaleEndpointServesNothing",
+            "StrictMapping",
+            "RegionFrame",
+            "SearchShowsStored"
+          ],
+          "limits": "The finite model checks that an index exists only in a live domain and documents only in an index, that a recreated domain gets a new endpoint, that a denied request, a request to the endpoint of another creation and a document with an unmapped field change nothing, that a request leaves the other Region as it was, and that a search shows the stored documents of its own index. It abstracts the HTTP wire, SQLite transactions and triggers, the mapping contents, field types, text analysis, query matching, paging, limits, IAM policy evaluation and the console, which are exercised by native tests and the e2e script. Bounded model checking is not an implementation proof."
+        },
+        {
           "id": "OutpostsSiteInventory",
           "properties": [
             "TypeOK",
@@ -6388,6 +6777,22 @@
             "RefusedFrame"
           ],
           "limits": "The finite model checks that only one cluster stored by the current release is CREATING at a time, that groups are admitted into an ACTIVE cluster only, that the sum of maximum instance counts stays within the node limit, that UpdateCluster needs an ACTIVE cluster whose groups are all ACTIVE, that a cluster with a group is not deleted (a CREATING cluster or group can be deleted; queues are not modeled), and that a refused request changes nothing. Rows stored by an earlier release are not modeled: such a cluster reads CREATING, admits nothing and does not count against that limit, so it coexists with a new CREATING cluster (TestPCSEarlierReleaseClusterDoesNotBlockCreation). It abstracts queues, names, Slurm settings, native EC2 and IAM reference checks, tags, client tokens, IAM, the length of the creation interval, the HTTP wire, SQLite and the console. It does not model a scheduler, node or job, because none exists. Native tests and the SDK script exercise the wire and storage."
+        },
+        {
+          "id": "PersonalizePopularity",
+          "properties": [
+            "TypeOK",
+            "DistinctUserRanking",
+            "TrainingMinimum",
+            "FailedTrainingKeepsNoRanking",
+            "RefusalFrame",
+            "IncrementalAfterFull",
+            "RowCap",
+            "CampaignNeedsSolution",
+            "DeployedIsActive",
+            "AnswerFromDeployedVersion"
+          ],
+          "limits": "The finite model checks that a trained version ranks items by distinct users rather than raw interaction counts, that training below the minimum fails and keeps no ranking, that denied, refused and failed imports and an in-use solution delete change nothing, that INCREMENTAL needs an earlier successful import, the record cap, that a campaign deploys only an ACTIVE version, that recommendations come from the deployed version and not from the live data, and that a solution with a campaign cannot be deleted. It abstracts the HTTP wire, CSV parsing, IAM evaluation, the S3 bridge, SQLite, Regions, pagination and the console, which the Go tests, the boto3 fixtures and the e2e script exercise."
         },
         {
           "id": "PollyLexicons",
@@ -6611,6 +7016,22 @@
           "limits": "The finite model checks saved history, replacement, alternate-contact scoping, authorization, rollback and peer isolation. It abstracts the HTTP wire, SQLite and frontend, which are exercised by native tests and SDK clients."
         },
         {
+          "id": "StorageGatewayAppliance",
+          "properties": [
+            "TypeOK",
+            "KeySingleUse",
+            "KeyFreshAndRegional",
+            "TapesNeedCachedVTL",
+            "TapeRegion",
+            "BarcodeOnce",
+            "NoOrphanTapes",
+            "ShutdownTakesNoWrite",
+            "FileGatewayNeverShutDown",
+            "DeniedChangesNothing"
+          ],
+          "limits": "The finite model checks single-use, unexpired, same-Region activation keys, the cache, gateway-type and Region preconditions of tapes, barcode non-reuse, removal of tapes with their gateway, the shutdown and file-gateway rules and that a denied call changes nothing. It abstracts the HTTP wire, SQLite, client tokens, pagination, volumes, file shares and the console, which the Go tests and the SDK script exercise; it is bounded model checking, not an implementation proof."
+        },
+        {
           "id": "ThinClientEnvironments",
           "properties": [
             "TypeOK",
@@ -6716,7 +7137,7 @@
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "ed25715d3aecd6dfd7c5ba8d1b1788090d02ee8a165f5b2ae7f4ecd36c681d8f",
+      "sha256": "53995f3f7e3e719ce6e08c0ef3e4dccf85eac98956fffb1e5ed7eb29c26d8b9b",
       "disposition": "modeled",
       "reason": "#145: WorkSpaces Thin Client environments issue activation codes, check names and device creation tag keys against the official patterns, refuse U+0000, record delete client tokens, authorize CreateEnvironment and ListEnvironments on *, and refuse Regions without an endpoint; devices and software sets stay 501. Native tests, fixture, e2e script, console panel and regenerated files.",
       "models": [
@@ -7071,6 +7492,22 @@
           "limits": "The finite model checks that a control is enabled only when the operator's catalog defines it and the target is a live organizational unit, that a Region holds at most one enabled control per control and target and at most the per-Region limit, that a disable removes only an enabled control of its own Region, and that the operation listing of a Region, read from records that later writes purge, holds exactly the records of that Region made within the retention period. It abstracts the HTTP wire, SQLite, IAM, tags, parameters, paging, the 10,000-record cap and the operator file parser, which the native Go tests and the SDK script exercise, and it does not prove the Go implementation."
         },
         {
+          "id": "DMSFullLoadCheckpoint",
+          "properties": [
+            "TypeOK",
+            "RefusedChangesNothing",
+            "DeniedNeverRuns",
+            "StartOnce",
+            "FirstRunStarts",
+            "ErrorKeepsTarget",
+            "CompletedHoldsSource",
+            "ResumeSkipsCompleted",
+            "FullRunTriesAll",
+            "StatusMatchesCheckpoint"
+          ],
+          "limits": "The finite model checks that a refused start (IAM denial or a repeated start-replication) changes nothing, that start-replication is accepted only once and is the only type accepted for the first run, that a failed table keeps the target as it was while a completed table holds the data the run read, that resume-processing never reloads a table the checkpoint records as completed while start-replication and reload-target load every table, and that the task status matches the checkpoint. It abstracts the HTTP wire, SQLite transactions and savepoints, CSV parsing and type validation, selection rules, IAM and S3 policy evaluation of the service access role, serverless replications, Region isolation and the console, which are exercised by native Go tests, the bridge tests over the native S3 and IAM stores, SDK clients and the e2e script. Bounded model checking is not an implementation proof."
+        },
+        {
           "id": "DSQLClusterPeering",
           "properties": [
             "TypeOK",
@@ -7154,6 +7591,22 @@
             "StepExpansion"
           ],
           "limits": "The finite model checks that a schedule read lists only times strictly after the clock, only for an enabled policy, completely, that a refused call stores nothing, that deletion leaves no row, and that a cron step a/n runs to the end of the field range. The expansion is modelled on a three-value field only; the Go tests cover real fields, interval slots and calendar search. That no snapshot is created is not modelled: it holds because no code path creates one, and is stated in the documentation. The model abstracts the HTTP wire, authorization, Regions and SQLite."
+        },
+        {
+          "id": "DocDBClusterLifecycle",
+          "properties": [
+            "TypeOK",
+            "DeniedFrame",
+            "GuardedChange",
+            "SnapshotQuota",
+            "InstanceCap",
+            "AutoStart",
+            "StopHolds",
+            "SnapshotsOutlive",
+            "FinalWithDelete",
+            "PeerIsolation"
+          ],
+          "limits": "The finite model checks that only allowed attempts whose documented guard held change state (stop needs an available cluster with an instance, start a stopped cluster, delete an available cluster without instances, snapshots an available cluster, nothing changes instances of a stopping, stopped or starting cluster, only available snapshots are deleted), the snapshot quota and instance cap, the clock-evaluated stop span and automatic start, that snapshots outlive their cluster and that a final snapshot commits with its delete, and that a request for the peer Region changes nothing. It abstracts the RDS Query wire, SQLite, the instance status of a creating instance, tags, identifiers, the console and records stored by earlier releases; the Go tests in internal/aws/catalog/docdb_lifecycle_test.go and the boto3 fixtures exercise those. A finite model is not a proof of the implementation."
         },
         {
           "id": "ECRTagMutabilitySetting",
@@ -7471,6 +7924,36 @@
           "limits": "Models a single outstanding read, publication and writable selection. Actual browser DOM, accessibility, fetch cancellation, AbortController, AWS request signing, pagination and persistence are verified outside the model."
         },
         {
+          "id": "NeptuneGraphLifecycle",
+          "properties": [
+            "TypeOK",
+            "GraphQuota",
+            "SnapshotQuota",
+            "WritesNeedCompute",
+            "ProtectedNotDeleted",
+            "StopStartFollowDocs",
+            "SnapshotIsPointInTime",
+            "RestoreCopiesSnapshot",
+            "DeniedChangesNothing"
+          ],
+          "limits": "The finite model checks the documented quotas, the stop and start transitions, writes only on an AVAILABLE or SNAPSHOTTING graph, deletion protection, point-in-time snapshots, restores that copy the snapshot and refused writes and deletes that change nothing. It abstracts graph data to two contents and does not model the openCypher grammar, pagination, tags, Regions, restart or the HTTP wire, which are exercised by native Go tests, the console unit test and the boto3 fixture."
+        },
+        {
+          "id": "OpenSearchDocumentStore",
+          "properties": [
+            "TypeOK",
+            "IndexNeedsDomain",
+            "DocsNeedIndex",
+            "EndpointNeverReused",
+            "DeniedChangesNothing",
+            "StaleEndpointServesNothing",
+            "StrictMapping",
+            "RegionFrame",
+            "SearchShowsStored"
+          ],
+          "limits": "The finite model checks that an index exists only in a live domain and documents only in an index, that a recreated domain gets a new endpoint, that a denied request, a request to the endpoint of another creation and a document with an unmapped field change nothing, that a request leaves the other Region as it was, and that a search shows the stored documents of its own index. It abstracts the HTTP wire, SQLite transactions and triggers, the mapping contents, field types, text analysis, query matching, paging, limits, IAM policy evaluation and the console, which are exercised by native tests and the e2e script. Bounded model checking is not an implementation proof."
+        },
+        {
           "id": "OutpostsSiteInventory",
           "properties": [
             "TypeOK",
@@ -7494,6 +7977,22 @@
             "RefusedFrame"
           ],
           "limits": "The finite model checks that only one cluster stored by the current release is CREATING at a time, that groups are admitted into an ACTIVE cluster only, that the sum of maximum instance counts stays within the node limit, that UpdateCluster needs an ACTIVE cluster whose groups are all ACTIVE, that a cluster with a group is not deleted (a CREATING cluster or group can be deleted; queues are not modeled), and that a refused request changes nothing. Rows stored by an earlier release are not modeled: such a cluster reads CREATING, admits nothing and does not count against that limit, so it coexists with a new CREATING cluster (TestPCSEarlierReleaseClusterDoesNotBlockCreation). It abstracts queues, names, Slurm settings, native EC2 and IAM reference checks, tags, client tokens, IAM, the length of the creation interval, the HTTP wire, SQLite and the console. It does not model a scheduler, node or job, because none exists. Native tests and the SDK script exercise the wire and storage."
+        },
+        {
+          "id": "PersonalizePopularity",
+          "properties": [
+            "TypeOK",
+            "DistinctUserRanking",
+            "TrainingMinimum",
+            "FailedTrainingKeepsNoRanking",
+            "RefusalFrame",
+            "IncrementalAfterFull",
+            "RowCap",
+            "CampaignNeedsSolution",
+            "DeployedIsActive",
+            "AnswerFromDeployedVersion"
+          ],
+          "limits": "The finite model checks that a trained version ranks items by distinct users rather than raw interaction counts, that training below the minimum fails and keeps no ranking, that denied, refused and failed imports and an in-use solution delete change nothing, that INCREMENTAL needs an earlier successful import, the record cap, that a campaign deploys only an ACTIVE version, that recommendations come from the deployed version and not from the live data, and that a solution with a campaign cannot be deleted. It abstracts the HTTP wire, CSV parsing, IAM evaluation, the S3 bridge, SQLite, Regions, pagination and the console, which the Go tests, the boto3 fixtures and the e2e script exercise."
         },
         {
           "id": "PollyLexicons",
@@ -7708,6 +8207,22 @@
             "PeerFrame"
           ],
           "limits": "The finite model checks saved history, replacement, alternate-contact scoping, authorization, rollback and peer isolation. It abstracts the HTTP wire, SQLite and frontend, which are exercised by native tests and SDK clients."
+        },
+        {
+          "id": "StorageGatewayAppliance",
+          "properties": [
+            "TypeOK",
+            "KeySingleUse",
+            "KeyFreshAndRegional",
+            "TapesNeedCachedVTL",
+            "TapeRegion",
+            "BarcodeOnce",
+            "NoOrphanTapes",
+            "ShutdownTakesNoWrite",
+            "FileGatewayNeverShutDown",
+            "DeniedChangesNothing"
+          ],
+          "limits": "The finite model checks single-use, unexpired, same-Region activation keys, the cache, gateway-type and Region preconditions of tapes, barcode non-reuse, removal of tapes with their gateway, the shutdown and file-gateway rules and that a denied call changes nothing. It abstracts the HTTP wire, SQLite, client tokens, pagination, volumes, file shares and the console, which the Go tests and the SDK script exercise; it is bounded model checking, not an implementation proof."
         },
         {
           "id": "ThinClientEnvironments",

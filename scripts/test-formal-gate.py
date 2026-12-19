@@ -3033,6 +3033,14 @@ class FormalGateTests(unittest.TestCase):
             'FISExperimentFault',
             'ComprehendClassification',
             'SecurityLakeSubscribers',
+            'DMSFullLoadCheckpoint',
+            'OpenSearchDocumentStore',
+            'PersonalizePopularity',
+            'StorageGatewayAppliance',
+            'CodeGuruProfilerAggregates',
+            'DocDBClusterLifecycle',
+            'CleanRoomsProtectedQuery',
+            'NeptuneGraphLifecycle',
             'ThinClientEnvironments',
         })
 

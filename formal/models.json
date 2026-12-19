@@ -65919,6 +65919,1387 @@
       ]
     },
     {
+      "id": "DMSFullLoadCheckpoint",
+      "model": "formal/DMSFullLoadCheckpoint.tla",
+      "config": "formal/DMSFullLoadCheckpoint.cfg",
+      "bounds": "One full-load task over two source tables, two source data versions, at most three start requests of the three documented start types, an independent IAM decision per start and an independent load outcome per table per run.",
+      "properties": [
+        "TypeOK",
+        "RefusedChangesNothing",
+        "DeniedNeverRuns",
+        "StartOnce",
+        "FirstRunStarts",
+        "ErrorKeepsTarget",
+        "CompletedHoldsSource",
+        "ResumeSkipsCompleted",
+        "FullRunTriesAll",
+        "StatusMatchesCheckpoint"
+      ],
+      "limits": "The finite model checks that a refused start (IAM denial or a repeated start-replication) changes nothing, that start-replication is accepted only once and is the only type accepted for the first run, that a failed table keeps the target as it was while a completed table holds the data the run read, that resume-processing never reloads a table the checkpoint records as completed while start-replication and reload-target load every table, and that the task status matches the checkpoint. It abstracts the HTTP wire, SQLite transactions and savepoints, CSV parsing and type validation, selection rules, IAM and S3 policy evaluation of the service access role, serverless replications, Region isolation and the console, which are exercised by native Go tests, the bridge tests over the native S3 and IAM stores, SDK clients and the e2e script. Bounded model checking is not an implementation proof.",
+      "source_scope": [
+        "internal/aws/catalog/dms_replication.go",
+        "internal/aws/catalog/dms_endpoints.go",
+        "internal/aws/catalog/dms_migrate.go",
+        "internal/aws/catalog/dms_tasks.go",
+        "internal/aws/catalog/dms_replication_test.go",
+        "internal/aws/catalog/dms_lifecycle_test.go",
+        "internal/aws/catalog/services_ops2.go",
+        "internal/aws/catalog/services_ops2_test.go",
+        "internal/aws/catalog/models/dms.json",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/dms_bridge.go",
+        "internal/aws/dms_bridge_test.go",
+        "internal/server/server.go",
+        "test/e2e/catalog_fixtures/dms.json",
+        "test/e2e/dms_full_load.py",
+        "tools/console/src/dms-replication.jsx",
+        "tools/console/src/dms-replication.mjs",
+        "tools/console/src/catalog.jsx",
+        "tools/console/test/dms-replication.test.mjs",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "MarkTablesOnRefusal",
+          "edits": [
+            {
+              "old": "ELSE UNCHANGED <<state,target,started,starts,status>>",
+              "new": "ELSE /\\ state'=[t \\in Tables |-> \"error\"] /\\ UNCHANGED <<target,started,starts,status>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedChangesNothing"
+        },
+        {
+          "id": "IgnoreIAMDecision",
+          "edits": [
+            {
+              "old": "accepted == allowed /\\",
+              "new": "accepted == TRUE /\\",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedNeverRuns"
+        },
+        {
+          "id": "RepeatStartReplication",
+          "edits": [
+            {
+              "old": "(kind # \"start\" \\/ ~started)",
+              "new": "(kind # \"start\" \\/ TRUE)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StartOnce"
+        },
+        {
+          "id": "WriteErroredTable",
+          "edits": [
+            {
+              "old": "IF tried[t] /\\ ok[t] THEN src[t] ELSE target[t]",
+              "new": "IF tried[t] THEN src[t] ELSE target[t]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ErrorKeepsTarget"
+        },
+        {
+          "id": "CompleteWithoutWriting",
+          "edits": [
+            {
+              "old": "IF tried[t] /\\ ok[t] THEN src[t] ELSE target[t]",
+              "new": "IF tried[t] /\\ ok[t] THEN target[t] ELSE target[t]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CompletedHoldsSource"
+        },
+        {
+          "id": "ResumeReloadsCompleted",
+          "edits": [
+            {
+              "old": "(kind # \"resume\" \\/ state[t] # \"completed\")",
+              "new": "(kind # \"resume\" \\/ TRUE)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ResumeSkipsCompleted"
+        },
+        {
+          "id": "ReloadSkipsCompleted",
+          "edits": [
+            {
+              "old": "(kind # \"resume\" \\/ state[t] # \"completed\")",
+              "new": "(kind = \"start\" \\/ state[t] # \"completed\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FullRunTriesAll"
+        },
+        {
+          "id": "FailWhenAnyTableErrors",
+          "edits": [
+            {
+              "old": "IF \\E t \\in Tables : newState[t]=\"completed\"",
+              "new": "IF \\A t \\in Tables : newState[t]=\"completed\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StatusMatchesCheckpoint"
+        },
+        {
+          "id": "ResumeOnFirstRun",
+          "edits": [
+            {
+              "old": "/\\ (kind = \"start\" \\/ started)",
+              "new": "/\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FirstRunStarts"
+        }
+      ]
+    },
+    {
+      "id": "OpenSearchDocumentStore",
+      "model": "formal/OpenSearchDocumentStore.tla",
+      "config": "formal/OpenSearchDocumentStore.cfg",
+      "bounds": "One domain name in each of two Regions with at most two creations each, one index per domain, two document ids, an allow or deny decision on every request, a mapped or unmapped document, and endpoint requests that name any creation.",
+      "properties": [
+        "TypeOK",
+        "IndexNeedsDomain",
+        "DocsNeedIndex",
+        "EndpointNeverReused",
+        "DeniedChangesNothing",
+        "StaleEndpointServesNothing",
+        "StrictMapping",
+        "RegionFrame",
+        "SearchShowsStored"
+      ],
+      "limits": "The finite model checks that an index exists only in a live domain and documents only in an index, that a recreated domain gets a new endpoint, that a denied request, a request to the endpoint of another creation and a document with an unmapped field change nothing, that a request leaves the other Region as it was, and that a search shows the stored documents of its own index. It abstracts the HTTP wire, SQLite transactions and triggers, the mapping contents, field types, text analysis, query matching, paging, limits, IAM policy evaluation and the console, which are exercised by native tests and the e2e script. Bounded model checking is not an implementation proof.",
+      "source_scope": [
+        "internal/aws/catalog/opensearch.go",
+        "internal/aws/catalog/opensearch_domain.go",
+        "internal/aws/catalog/opensearch_test.go",
+        "internal/aws/catalog/services_analytics.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/models/opensearch.json",
+        "internal/aws/catalog/selection.json",
+        "test/e2e/catalog_fixtures/opensearch.json",
+        "test/e2e/opensearch_documents.py",
+        "tools/console/src/opensearch.jsx",
+        "tools/console/src/opensearch.mjs",
+        "tools/console/src/catalog.jsx",
+        "tools/console/test/opensearch.test.mjs",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json",
+        "formal/OpenSearchDocumentStore.tla",
+        "formal/OpenSearchDocumentStore.cfg"
+      ],
+      "mutants": [
+        {
+          "id": "DeleteDomainKeepsIndex",
+          "edits": [
+            {
+              "old": "/\\ idx'=IF ok THEN [idx EXCEPT ![r]=FALSE] ELSE idx\n     /\\ docs'=IF ok THEN [docs EXCEPT ![r]={}] ELSE docs\n     /\\ Record(\"deleteDomain\"",
+              "new": "/\\ idx'=idx\n     /\\ docs'=IF ok THEN [docs EXCEPT ![r]={}] ELSE docs\n     /\\ Record(\"deleteDomain\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "IndexNeedsDomain"
+        },
+        {
+          "id": "DeleteIndexKeepsDocuments",
+          "edits": [
+            {
+              "old": "/\\ docs'=IF ok THEN [docs EXCEPT ![r]={}] ELSE docs\n     /\\ Record(\"deleteIndex\"",
+              "new": "/\\ docs'=docs\n     /\\ Record(\"deleteIndex\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DocsNeedIndex"
+        },
+        {
+          "id": "CreateIndexWithoutDomain",
+          "edits": [
+            {
+              "old": "LET ok == allow /\\ dom[r]#0 /\\ ~idx[r]",
+              "new": "LET ok == allow /\\ ~idx[r]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "IndexNeedsDomain"
+        },
+        {
+          "id": "ReuseEndpointOnRecreation",
+          "edits": [
+            {
+              "old": "dom'=IF ok THEN [dom EXCEPT ![r]=cnt[r]+1] ELSE dom",
+              "new": "dom'=IF ok THEN [dom EXCEPT ![r]=1] ELSE dom",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "EndpointNeverReused"
+        },
+        {
+          "id": "PutIgnoresDenial",
+          "edits": [
+            {
+              "old": "LET ok == allow /\\ Served(r,ep) /\\ mapped",
+              "new": "LET ok == Served(r,ep) /\\ mapped",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedChangesNothing"
+        },
+        {
+          "id": "SearchIgnoresDenial",
+          "edits": [
+            {
+              "old": "LET ok == allow /\\ Served(r,ep)\n  IN /\\ shown'",
+              "new": "LET ok == Served(r,ep)\n  IN /\\ shown'",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedChangesNothing"
+        },
+        {
+          "id": "DeleteDomainIgnoresDenial",
+          "edits": [
+            {
+              "old": "LET ok == allow /\\ dom[r]#0\n",
+              "new": "LET ok == dom[r]#0\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedChangesNothing"
+        },
+        {
+          "id": "ServeAnyCreation",
+          "edits": [
+            {
+              "old": "Served(r,ep) == ep#0 /\\ ep=dom[r] /\\ idx[r]",
+              "new": "Served(r,ep) == ep#0 /\\ dom[r]#0 /\\ idx[r]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StaleEndpointServesNothing"
+        },
+        {
+          "id": "StoreUnmappedField",
+          "edits": [
+            {
+              "old": "LET ok == allow /\\ Served(r,ep) /\\ mapped",
+              "new": "LET ok == allow /\\ Served(r,ep)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StrictMapping"
+        },
+        {
+          "id": "DeleteDomainInEveryRegion",
+          "edits": [
+            {
+              "old": "/\\ docs'=IF ok THEN [docs EXCEPT ![r]={}] ELSE docs\n     /\\ Record(\"deleteDomain\"",
+              "new": "/\\ docs'=IF ok THEN [x \\in R |-> {}] ELSE docs\n     /\\ Record(\"deleteDomain\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RegionFrame"
+        },
+        {
+          "id": "SearchAcrossRegions",
+          "edits": [
+            {
+              "old": "shown'=IF ok THEN docs[r] ELSE {}",
+              "new": "shown'=IF ok THEN docs[1] \\cup docs[2] ELSE {}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SearchShowsStored"
+        }
+      ]
+    },
+    {
+      "id": "PersonalizePopularity",
+      "model": "formal/PersonalizePopularity.tla",
+      "config": "formal/PersonalizePopularity.cfg",
+      "bounds": "One Region, one Interactions dataset of two users and two items, three import files (one with repeated interactions, one too small to train, one malformed) imported FULL or INCREMENTAL with an authorization outcome, an eight-record cap, a four-record training minimum, one solution with two versions, one campaign, recommendations, and deletion of the campaign and the solution.",
+      "properties": [
+        "TypeOK",
+        "DistinctUserRanking",
+        "TrainingMinimum",
+        "FailedTrainingKeepsNoRanking",
+        "RefusalFrame",
+        "IncrementalAfterFull",
+        "RowCap",
+        "CampaignNeedsSolution",
+        "DeployedIsActive",
+        "AnswerFromDeployedVersion"
+      ],
+      "limits": "The finite model checks that a trained version ranks items by distinct users rather than raw interaction counts, that training below the minimum fails and keeps no ranking, that denied, refused and failed imports and an in-use solution delete change nothing, that INCREMENTAL needs an earlier successful import, the record cap, that a campaign deploys only an ACTIVE version, that recommendations come from the deployed version and not from the live data, and that a solution with a campaign cannot be deleted. It abstracts the HTTP wire, CSV parsing, IAM evaluation, the S3 bridge, SQLite, Regions, pagination and the console, which the Go tests, the boto3 fixtures and the e2e script exercise.",
+      "source_scope": [
+        "internal/aws/catalog/personalize.go",
+        "internal/aws/catalog/personalize_test.go",
+        "internal/aws/catalog/services_ml2.go",
+        "internal/aws/catalog/services_ml2_test.go",
+        "internal/aws/catalog/services.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/personalize.json",
+        "internal/aws/catalog/models/personalize-runtime.json",
+        "internal/aws/personalize_s3.go",
+        "internal/aws/personalize_s3_test.go",
+        "internal/server/server.go",
+        "test/e2e/catalog_fixtures/personalize.json",
+        "test/e2e/catalog_fixtures/personalize-runtime.json",
+        "test/e2e/personalize_popularity.py",
+        "test/e2e/aws_catalog_fixtures.py",
+        "tools/console/src/personalize.jsx",
+        "tools/console/src/personalize.mjs",
+        "tools/console/test/personalize.test.mjs",
+        "tools/console/src/catalog.jsx",
+        "internal/server/web/app.js",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json"
+      ],
+      "mutants": [
+        {
+          "id": "CountRawInteractions",
+          "edits": [
+            {
+              "old": "Cardinality({u \\in Users : data[<<u, i>>] > 0})",
+              "new": "SumOver(data, {<<u, i>> : u \\in Users})",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DistinctUserRanking"
+        },
+        {
+          "id": "TrainBelowMinimum",
+          "edits": [
+            {
+              "old": "IF Total(data) >= MinRecords",
+              "new": "IF TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TrainingMinimum"
+        },
+        {
+          "id": "KeepRankingOfFailedTraining",
+          "edits": [
+            {
+              "old": "ELSE /\\ vst' = [vst EXCEPT ![v] = \"FAILED\"] /\\ op' = \"trainFailed\" /\\ UNCHANGED snap",
+              "new": "ELSE /\\ vst' = [vst EXCEPT ![v] = \"FAILED\"] /\\ op' = \"trainFailed\" /\\ snap' = [snap EXCEPT ![v] = [i \\in Items |-> 1]]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedTrainingKeepsNoRanking"
+        },
+        {
+          "id": "FailedImportWritesData",
+          "edits": [
+            {
+              "old": "ELSE IF f = \"Bad\" \\/ Total(new) > Cap THEN op' = \"importFailed\" /\\ UNCHANGED <<data, imported>>",
+              "new": "ELSE IF f = \"Bad\" THEN op' = \"importFailed\" /\\ data' = F2 /\\ UNCHANGED imported ELSE IF Total(new) > Cap THEN op' = \"importFailed\" /\\ UNCHANGED <<data, imported>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalFrame"
+        },
+        {
+          "id": "DeniedImportWritesData",
+          "edits": [
+            {
+              "old": "IF ~allowed THEN op' = \"denied\" /\\ UNCHANGED <<data, imported>>",
+              "new": "IF ~allowed THEN op' = \"denied\" /\\ data' = File(f) /\\ imported' = TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalFrame"
+        },
+        {
+          "id": "IncrementalBeforeFull",
+          "edits": [
+            {
+              "old": "ELSE IF ~full /\\ ~imported THEN",
+              "new": "ELSE IF FALSE THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "IncrementalAfterFull"
+        },
+        {
+          "id": "IgnoreRowCap",
+          "edits": [
+            {
+              "old": "f = \"Bad\" \\/ Total(new) > Cap",
+              "new": "f = \"Bad\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RowCap"
+        },
+        {
+          "id": "DeployFailedVersion",
+          "edits": [
+            {
+              "old": "IF vst[v] = \"ACTIVE\" THEN campaign' = v",
+              "new": "IF vst[v] # \"none\" THEN campaign' = v",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeployedIsActive"
+        },
+        {
+          "id": "RecommendFromLiveData",
+          "edits": [
+            {
+              "old": "answer' = Top(snap[campaign])",
+              "new": "answer' = Top([i \\in Items |-> DistinctUsers(data, i)])",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AnswerFromDeployedVersion"
+        },
+        {
+          "id": "DeleteSolutionWithCampaign",
+          "edits": [
+            {
+              "old": "/\\ IF campaign = 0\n",
+              "new": "/\\ IF TRUE\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CampaignNeedsSolution"
+        }
+      ]
+    },
+    {
+      "id": "StorageGatewayAppliance",
+      "model": "formal/StorageGatewayAppliance.tla",
+      "config": "formal/StorageGatewayAppliance.cfg",
+      "bounds": "Three activation keys (two in one Region, one in a peer Region), two gateways of a VTL or file type, two Regions, two barcodes, issue and expiry of keys, activation, cache, tape create and delete, shutdown, start and gateway deletion, each write allowed or denied.",
+      "properties": [
+        "TypeOK",
+        "KeySingleUse",
+        "KeyFreshAndRegional",
+        "TapesNeedCachedVTL",
+        "TapeRegion",
+        "BarcodeOnce",
+        "NoOrphanTapes",
+        "ShutdownTakesNoWrite",
+        "FileGatewayNeverShutDown",
+        "DeniedChangesNothing"
+      ],
+      "limits": "The finite model checks single-use, unexpired, same-Region activation keys, the cache, gateway-type and Region preconditions of tapes, barcode non-reuse, removal of tapes with their gateway, the shutdown and file-gateway rules and that a denied call changes nothing. It abstracts the HTTP wire, SQLite, client tokens, pagination, volumes, file shares and the console, which the Go tests and the SDK script exercise; it is bounded model checking, not an implementation proof.",
+      "source_scope": [
+        "formal/StorageGatewayAppliance.cfg",
+        "formal/StorageGatewayAppliance.tla",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/models/storagegateway.json",
+        "internal/aws/catalog/securityir.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/services_data.go",
+        "internal/aws/catalog/storagegateway.go",
+        "internal/aws/catalog/storagegateway_faults_test.go",
+        "internal/aws/catalog/storagegateway_media.go",
+        "internal/aws/catalog/storagegateway_media_test.go",
+        "internal/aws/catalog/storagegateway_review_test.go",
+        "internal/aws/catalog/storagegateway_test.go",
+        "internal/server/server.go",
+        "internal/server/storagegateway_activation.go",
+        "internal/server/storagegateway_activation_test.go",
+        "internal/server/web/app.js",
+        "test/e2e/aws_catalog_fixtures.py",
+        "test/e2e/catalog_fixtures/storagegateway.json",
+        "test/e2e/storagegateway_appliance.py",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json",
+        "tools/console/src/catalog.jsx",
+        "tools/console/src/storagegateway.jsx",
+        "tools/console/src/storagegateway.mjs",
+        "tools/console/test/storagegateway.test.mjs"
+      ],
+      "mutants": [
+        {
+          "id": "AddTapeOutsideRegionSet",
+          "edits": [
+            {
+              "old": "tapes \\cup {<<b, g, r>>}",
+              "new": "tapes \\cup {<<b, g, \"r3\">>}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        },
+        {
+          "id": "ReuseUsedKey",
+          "edits": [
+            {
+              "old": "gw[g] = \"absent\" /\\ keyState[k] = \"issued\"",
+              "new": "gw[g] = \"absent\" /\\ keyState[k] \\in {\"issued\", \"used\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "KeySingleUse"
+        },
+        {
+          "id": "AcceptExpiredKey",
+          "edits": [
+            {
+              "old": "gw[g] = \"absent\" /\\ keyState[k] = \"issued\"",
+              "new": "gw[g] = \"absent\" /\\ keyState[k] \\in {\"issued\", \"expired\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "KeyFreshAndRegional"
+        },
+        {
+          "id": "AcceptKeyOfOtherRegion",
+          "edits": [
+            {
+              "old": "keyState[k] = \"issued\" /\\ KeyRegion[k] = r\n  IN",
+              "new": "keyState[k] = \"issued\"\n  IN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "KeyFreshAndRegional"
+        },
+        {
+          "id": "CreateTapeWithoutCache",
+          "edits": [
+            {
+              "old": "gwType[g] = \"VTL\" /\\ cache[g] /\\ made",
+              "new": "gwType[g] = \"VTL\" /\\ made",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TapesNeedCachedVTL"
+        },
+        {
+          "id": "CreateTapeOnFileGateway",
+          "edits": [
+            {
+              "old": "/\\ gwType[g] = \"VTL\" /\\ cache[g]",
+              "new": "/\\ cache[g]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TapesNeedCachedVTL"
+        },
+        {
+          "id": "CreateTapeAcrossRegions",
+          "edits": [
+            {
+              "old": "gw[g] = \"running\" /\\ gwRegion[g] = r /\\ gwType[g] = \"VTL\" /\\ cache[g]",
+              "new": "gw[g] = \"running\" /\\ gwType[g] = \"VTL\" /\\ cache[g]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TapeRegion"
+        },
+        {
+          "id": "ReuseDeletedBarcode",
+          "edits": [
+            {
+              "old": "made[<<r, b>>] = 0",
+              "new": "~\\E x \\in tapes : x[1] = b /\\ x[3] = r",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "BarcodeOnce"
+        },
+        {
+          "id": "DeleteGatewayKeepsTapes",
+          "edits": [
+            {
+              "old": "{t \\in tapes : t[2] # g}",
+              "new": "tapes",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoOrphanTapes"
+        },
+        {
+          "id": "WriteToShutdownGateway",
+          "edits": [
+            {
+              "old": "gw[g] = \"running\" /\\ gwRegion[g] = r /\\ gwType[g] = \"VTL\" /\\ cache[g]",
+              "new": "gw[g] \\in {\"running\", \"shutdown\"} /\\ gwRegion[g] = r /\\ gwType[g] = \"VTL\" /\\ cache[g]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ShutdownTakesNoWrite"
+        },
+        {
+          "id": "ShutDownFileGateway",
+          "edits": [
+            {
+              "old": "gwRegion[g] = r /\\ gwType[g] = \"VTL\"\n  IN /\\ gw' = IF ok THEN [gw EXCEPT ![g] = \"shutdown\"]",
+              "new": "gwRegion[g] = r\n  IN /\\ gw' = IF ok THEN [gw EXCEPT ![g] = \"shutdown\"]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FileGatewayNeverShutDown"
+        },
+        {
+          "id": "IgnoreDenial",
+          "edits": [
+            {
+              "old": "ok == allow /\\ gw[g] = \"running\" /\\ gwRegion[g] = r /\\ gwType[g] = \"VTL\" /\\ cache[g]",
+              "new": "ok == TRUE /\\ gw[g] = \"running\" /\\ gwRegion[g] = r /\\ gwType[g] = \"VTL\" /\\ cache[g]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedChangesNothing"
+        }
+      ]
+    },
+    {
+      "id": "CodeGuruProfilerAggregates",
+      "model": "formal/CodeGuruProfilerAggregates.tla",
+      "config": "formal/CodeGuruProfilerAggregates.cfg",
+      "bounds": "Two Regions with one profiling group name, two five-minute buckets with at most two profiles each, one profile token with expiry, three authorization decisions, valid and invalid posts, group delete and recreate, and a five-step clock across both buckets' retention.",
+      "properties": [
+        "TypeOK",
+        "RefusedPostFrame",
+        "TokenOnce",
+        "DeleteCascade",
+        "PeerFrame",
+        "RetainedRead",
+        "DeniedRead"
+      ],
+      "limits": "The finite model checks that refused posts change nothing, that a profile token stores a profile at most once while it is held, that deleting a group removes its aggregates and token, that a post in one Region leaves the other unchanged, and that reads sum only retained aggregates and disclose nothing when denied. It abstracts call-graph merging, the three aggregation periods, the HTTP wire, SQLite and the console, which are exercised by the Go tests in internal/aws/catalog/codeguruprofiler_profiles_test.go and the boto3 script test/e2e/codeguruprofiler_agent.py.",
+      "source_scope": [
+        "internal/aws/catalog/codeguruprofiler_profiles.go",
+        "internal/aws/catalog/codeguruprofiler_profiles_test.go",
+        "internal/aws/catalog/services_ml2.go",
+        "internal/aws/catalog/services_ml2_test.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/codeguruprofiler.json",
+        "test/e2e/catalog_fixtures/codeguruprofiler.json",
+        "test/e2e/codeguruprofiler_agent.py",
+        "formal/CodeGuruProfilerAggregates.tla",
+        "formal/CodeGuruProfilerAggregates.cfg"
+      ],
+      "mutants": [
+        {
+          "id": "ClockPastBound",
+          "edits": [
+            {
+              "old": "Tick == /\\ now < 4",
+              "new": "Tick == /\\ now < 5",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        },
+        {
+          "id": "IgnoreDeny",
+          "edits": [
+            {
+              "old": "LET ok == decision = \"allow\"",
+              "new": "LET ok == decision # \"deny\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedPostFrame"
+        },
+        {
+          "id": "CommitInvalidPost",
+          "edits": [
+            {
+              "old": "LET ok == decision = \"allow\" /\\ valid",
+              "new": "LET ok == decision = \"allow\" /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedPostFrame"
+        },
+        {
+          "id": "PostWithoutGroup",
+          "edits": [
+            {
+              "old": "LET ok == decision = \"allow\" /\\ valid /\\ exists[r]",
+              "new": "LET ok == decision = \"allow\" /\\ valid /\\ TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedPostFrame"
+        },
+        {
+          "id": "IgnoreProfileToken",
+          "edits": [
+            {
+              "old": "dup == withToken /\\ tok[r]",
+              "new": "dup == FALSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TokenOnce"
+        },
+        {
+          "id": "KeepAggregatesOnDelete",
+          "edits": [
+            {
+              "old": "/\\ agg' = [agg EXCEPT ![r] = Zero]",
+              "new": "/\\ agg' = agg",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeleteCascade"
+        },
+        {
+          "id": "WriteToPeerRegion",
+          "edits": [
+            {
+              "old": "IF write THEN [agg EXCEPT ![r][b] = @ + 1] ELSE agg",
+              "new": "IF write THEN [s \\in Regions |-> IF s = r \\/ (exists[s] /\\ agg[s][b] < Max) THEN [agg[s] EXCEPT ![b] = @ + 1] ELSE agg[s]] ELSE agg",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PeerFrame"
+        },
+        {
+          "id": "ReadExpiredAggregates",
+          "edits": [
+            {
+              "old": "(IF now < 2 THEN agg[r][0] ELSE 0)",
+              "new": "agg[r][0]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RetainedRead"
+        },
+        {
+          "id": "LeakDeniedRead",
+          "edits": [
+            {
+              "old": "ELSE Max * 3\n",
+              "new": "ELSE agg[r][0] + agg[r][1]\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedRead"
+        }
+      ]
+    },
+    {
+      "id": "DocDBClusterLifecycle",
+      "model": "formal/DocDBClusterLifecycle.tla",
+      "config": "formal/DocDBClusterLifecycle.cfg",
+      "bounds": "One tracked docdb cluster in one Region and a peer Region, at most two instances, two snapshot names with a quota of one, a transition of 1 and a stop span of 2 time units, a clock from 0 to 6, and an allow, explicit or implicit deny on every attempt.",
+      "properties": [
+        "TypeOK",
+        "DeniedFrame",
+        "GuardedChange",
+        "SnapshotQuota",
+        "InstanceCap",
+        "AutoStart",
+        "StopHolds",
+        "SnapshotsOutlive",
+        "FinalWithDelete",
+        "PeerIsolation"
+      ],
+      "limits": "The finite model checks that only allowed attempts whose documented guard held change state (stop needs an available cluster with an instance, start a stopped cluster, delete an available cluster without instances, snapshots an available cluster, nothing changes instances of a stopping, stopped or starting cluster, only available snapshots are deleted), the snapshot quota and instance cap, the clock-evaluated stop span and automatic start, that snapshots outlive their cluster and that a final snapshot commits with its delete, and that a request for the peer Region changes nothing. It abstracts the RDS Query wire, SQLite, the instance status of a creating instance, tags, identifiers, the console and records stored by earlier releases; the Go tests in internal/aws/catalog/docdb_lifecycle_test.go and the boto3 fixtures exercise those. A finite model is not a proof of the implementation.",
+      "source_scope": [
+        "internal/aws/catalog/docdb_lifecycle.go",
+        "internal/aws/catalog/docdb_lifecycle_test.go",
+        "internal/aws/catalog/models/rds.json",
+        "internal/aws/catalog/rds_instance_groups_test.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/services_data.go",
+        "internal/aws/catalog/services_records_test.go",
+        "internal/server/web/app.js",
+        "test/e2e/catalog_fixtures/docdb.json",
+        "test/e2e/catalog_fixtures/rds.json",
+        "test/e2e/docdb_lifecycle.py",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json",
+        "tools/console/src/catalog.jsx",
+        "tools/console/src/docdb-lifecycle.jsx",
+        "tools/console/src/docdb-lifecycle.mjs",
+        "tools/console/test/docdb-lifecycle.test.mjs"
+      ],
+      "mutants": [
+        {
+          "id": "ClockEscapesBound",
+          "edits": [
+            {
+              "old": "now < MaxTime /\\ now' = now + 1",
+              "new": "now <= MaxTime /\\ now' = now + 1",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        },
+        {
+          "id": "IgnoreDenial",
+          "edits": [
+            {
+              "old": "LET ok == ~denied /\\ admit IN",
+              "new": "LET ok == admit IN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedFrame"
+        },
+        {
+          "id": "StopWithoutAvailableInstance",
+          "edits": [
+            {
+              "old": "Attempt(\"stop\", members > 0 /\\ ClusterStatus = \"available\"",
+              "new": "Attempt(\"stop\", ClusterStatus = \"available\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "GuardedChange"
+        },
+        {
+          "id": "StartWhenNotStopped",
+          "edits": [
+            {
+              "old": "Attempt(\"start\", \"stopped\" = ClusterStatus",
+              "new": "Attempt(\"start\", exists",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "GuardedChange"
+        },
+        {
+          "id": "DeleteWithInstances",
+          "edits": [
+            {
+              "old": "Attempt(\"delete\", members = 0 /\\ \"available\" = ClusterStatus",
+              "new": "Attempt(\"delete\", \"available\" = ClusterStatus",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "GuardedChange"
+        },
+        {
+          "id": "SnapshotStoppedCluster",
+          "edits": [
+            {
+              "old": "snaps[n] = NoSnap /\\ \"available\" = ClusterStatus, SnapGuard(n)",
+              "new": "snaps[n] = NoSnap /\\ exists, SnapGuard(n)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "GuardedChange"
+        },
+        {
+          "id": "AddToStoppedCluster",
+          "edits": [
+            {
+              "old": "Attempt(\"add\", members < Cap /\\ exists /\\ ClusterStatus \\notin StopPhases",
+              "new": "Attempt(\"add\", members < Cap /\\ exists",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "GuardedChange"
+        },
+        {
+          "id": "RemoveFromStoppedCluster",
+          "edits": [
+            {
+              "old": "Attempt(\"remove\", ClusterStatus \\notin StopPhases /\\ members > 0",
+              "new": "Attempt(\"remove\", members > 0",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "GuardedChange"
+        },
+        {
+          "id": "DeleteCreatingSnapshot",
+          "edits": [
+            {
+              "old": "Attempt(\"deleteSnapshot\", now - snaps[n] >= T /\\ snaps[n] # NoSnap",
+              "new": "Attempt(\"deleteSnapshot\", snaps[n] # NoSnap",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "GuardedChange"
+        },
+        {
+          "id": "IgnoreSnapshotQuota",
+          "edits": [
+            {
+              "old": "Attempt(\"snapshot\", Cardinality(Live) < Limit /\\ snaps[n] = NoSnap",
+              "new": "Attempt(\"snapshot\", snaps[n] = NoSnap",
+              "count": 1
+            },
+            {
+              "old": "SnapGuard(n) == ClusterStatus = \"available\" /\\ snaps[n] = NoSnap /\\ Cardinality(Live) < Limit",
+              "new": "SnapGuard(n) == ClusterStatus = \"available\" /\\ snaps[n] = NoSnap",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SnapshotQuota"
+        },
+        {
+          "id": "IgnoreInstanceCap",
+          "edits": [
+            {
+              "old": "Attempt(\"add\", members < Cap /\\ exists",
+              "new": "Attempt(\"add\", members <= Cap /\\ exists",
+              "count": 1
+            },
+            {
+              "old": "AddGuard == exists /\\ ClusterStatus \\notin StopPhases /\\ members < Cap",
+              "new": "AddGuard == exists /\\ ClusterStatus \\notin StopPhases /\\ members <= Cap",
+              "count": 1
+            },
+            {
+              "old": "members \\in 0..Cap /\\ snaps",
+              "new": "members \\in 0..Cap + 1 /\\ snaps",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "InstanceCap"
+        },
+        {
+          "id": "NeverAutoStart",
+          "edits": [
+            {
+              "old": "ELSE IF e < T + Auto THEN \"stopped\"",
+              "new": "ELSE IF TRUE THEN \"stopped\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AutoStart"
+        },
+        {
+          "id": "AutoStartEarly",
+          "edits": [
+            {
+              "old": "ELSE IF e < T + Auto THEN \"stopped\"",
+              "new": "ELSE IF e < T THEN \"stopped\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StopHolds"
+        },
+        {
+          "id": "CascadeSnapshotsOnDelete",
+          "edits": [
+            {
+              "old": "/\\ exists' = FALSE /\\ UNCHANGED <<st, since, members, snaps, peer>>",
+              "new": "/\\ exists' = FALSE /\\ snaps' = [m \\in Names |-> NoSnap] /\\ UNCHANGED <<st, since, members, peer>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SnapshotsOutlive"
+        },
+        {
+          "id": "DropFinalSnapshot",
+          "edits": [
+            {
+              "old": "/\\ exists' = FALSE /\\ snaps' = [snaps EXCEPT ![n] = now] /\\ UNCHANGED <<st, since, members, peer>>",
+              "new": "/\\ exists' = FALSE /\\ UNCHANGED <<st, since, members, snaps, peer>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FinalWithDelete"
+        },
+        {
+          "id": "ReachPeerRegion",
+          "edits": [
+            {
+              "old": "Attempt(\"peerStop\", peer, peer,",
+              "new": "Attempt(\"peerStop\", TRUE, TRUE,",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PeerIsolation"
+        }
+      ]
+    },
+    {
+      "id": "CleanRoomsProtectedQuery",
+      "model": "formal/CleanRoomsProtectedQuery.tla",
+      "config": "formal/CleanRoomsProtectedQuery.cfg",
+      "bounds": "One collaboration of the simulator account, its creator's membership, one configured table with one aggregation rule, one association, two groups with one and three distinct values against a minimum of two, independent IAM, rule and data-access outcomes for each query, and a flag that records whether any result was written.",
+      "properties": [
+        "TypeOK",
+        "AuthorizedWrites",
+        "QueryNeedsActiveMembership",
+        "SuccessNeedsRuleAndAssociation",
+        "SuppressedGroupsNeverReleased",
+        "FailedQueryReleasesNothing",
+        "RefusalFrame",
+        "NoDanglingAssociation",
+        "RuleNeedsTable",
+        "CreatorLeavesOnlyAfterDeletion"
+      ],
+      "limits": "The finite model checks authorization before writes, that queries need an ACTIVE membership, that a successful query needs the rule, the association, a permitted query and readable data, that only groups meeting the minimum are released and none on failure, that refusals change nothing, and the delete order of tables, associations and the creator's membership. It abstracts SQL parsing, Hive text parsing, aggregation arithmetic, S3 and IAM, Region isolation, restart and the HTTP wire, which the Go tests in internal/aws/catalog/cleanrooms_*_test.go and internal/aws/cleanrooms_s3_test.go and the boto3 scripts exercise.",
+      "source_scope": [
+        "internal/aws/catalog/cleanrooms.go",
+        "internal/aws/catalog/cleanrooms_tables.go",
+        "internal/aws/catalog/cleanrooms_sql.go",
+        "internal/aws/catalog/cleanrooms_query.go",
+        "internal/aws/catalog/cleanrooms_test.go",
+        "internal/aws/catalog/cleanrooms_boundaries_test.go",
+        "internal/aws/catalog/cleanrooms_faults_test.go",
+        "internal/aws/catalog/cleanrooms_sql_test.go",
+        "internal/aws/catalog/services_analytics2.go",
+        "internal/aws/catalog/services_analytics2_test.go",
+        "internal/aws/catalog/models/cleanrooms.json",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/cleanrooms_s3.go",
+        "internal/aws/cleanrooms_s3_test.go",
+        "internal/server/server.go",
+        "test/e2e/catalog_fixtures/cleanrooms.json",
+        "test/e2e/cleanrooms_query.py",
+        "formal/CleanRoomsProtectedQuery.tla",
+        "formal/CleanRoomsProtectedQuery.cfg",
+        "internal/aws/catalog/cleanrooms_review_test.go",
+        "internal/aws/catalog/cleanrooms_methods_contract_test.go"
+      ],
+      "mutants": [
+        {
+          "id": "JoinWithoutAuthorization",
+          "edits": [
+            {
+              "old": "IF allowed /\\ collab=\"exists\"",
+              "new": "IF collab=\"exists\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AuthorizedWrites"
+        },
+        {
+          "id": "AssociateWithoutAuthorization",
+          "edits": [
+            {
+              "old": "IF allowed /\\ membership=\"active\" /\\ table",
+              "new": "IF membership=\"active\" /\\ table",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AuthorizedWrites"
+        },
+        {
+          "id": "QueryWithoutAuthorization",
+          "edits": [
+            {
+              "old": "IF allowed /\\ membership=\"active\"\n  THEN LET",
+              "new": "IF membership=\"active\"\n  THEN LET",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AuthorizedWrites"
+        },
+        {
+          "id": "QueryWithoutActiveMembership",
+          "edits": [
+            {
+              "old": "IF allowed /\\ membership=\"active\"\n  THEN LET",
+              "new": "IF allowed\n  THEN LET",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "QueryNeedsActiveMembership"
+        },
+        {
+          "id": "SucceedWithoutRule",
+          "edits": [
+            {
+              "old": "ok == rule /\\ assoc",
+              "new": "ok == TRUE /\\ assoc",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SuccessNeedsRuleAndAssociation"
+        },
+        {
+          "id": "SucceedWithoutAssociation",
+          "edits": [
+            {
+              "old": "ok == rule /\\ assoc /\\ table",
+              "new": "ok == rule /\\ TRUE /\\ table",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SuccessNeedsRuleAndAssociation"
+        },
+        {
+          "id": "SucceedOutsideTheRule",
+          "edits": [
+            {
+              "old": "/\\ permitted /\\ readable IN",
+              "new": "/\\ TRUE /\\ readable IN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SuccessNeedsRuleAndAssociation"
+        },
+        {
+          "id": "SucceedWithoutReadableData",
+          "edits": [
+            {
+              "old": "/\\ permitted /\\ readable IN",
+              "new": "/\\ permitted /\\ TRUE IN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SuccessNeedsRuleAndAssociation"
+        },
+        {
+          "id": "ReleaseSuppressedGroups",
+          "edits": [
+            {
+              "old": "IF ok THEN {g \\in Groups : Distinct[g] >= Min} ELSE {}",
+              "new": "IF ok THEN Groups ELSE {}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SuppressedGroupsNeverReleased"
+        },
+        {
+          "id": "ReleaseOnFailure",
+          "edits": [
+            {
+              "old": "IF ok THEN {g \\in Groups : Distinct[g] >= Min} ELSE {}",
+              "new": "IF ok THEN {g \\in Groups : Distinct[g] >= Min} ELSE {g \\in Groups : Distinct[g] >= Min}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedQueryReleasesNothing"
+        },
+        {
+          "id": "RefusalDropsAssociation",
+          "edits": [
+            {
+              "old": "Refuse(name) == /\\ op'=name /\\ prior'=State /\\ UNCHANGED <<collab,member,membership,table,rule,assoc>>",
+              "new": "Refuse(name) == /\\ op'=name /\\ prior'=State /\\ assoc'=FALSE /\\ UNCHANGED <<collab,member,membership,table,rule>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusalFrame"
+        },
+        {
+          "id": "DeleteTableWhileAssociated",
+          "edits": [
+            {
+              "old": "IF table /\\ ~assoc",
+              "new": "IF table",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoDanglingAssociation"
+        },
+        {
+          "id": "AssociateWithoutActiveMembership",
+          "edits": [
+            {
+              "old": "IF allowed /\\ membership=\"active\" /\\ table",
+              "new": "IF allowed /\\ TRUE /\\ table",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoDanglingAssociation"
+        },
+        {
+          "id": "KeepRuleOfDeletedTable",
+          "edits": [
+            {
+              "old": "table'=FALSE /\\ rule'=FALSE",
+              "new": "table'=FALSE /\\ rule'=rule",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RuleNeedsTable"
+        },
+        {
+          "id": "CreatorLeavesEarly",
+          "edits": [
+            {
+              "old": "IF membership=\"collabDeleted\" /\\ ~assoc",
+              "new": "IF membership # \"none\" /\\ ~assoc",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CreatorLeavesOnlyAfterDeletion"
+        }
+      ]
+    },
+    {
+      "id": "NeptuneGraphLifecycle",
+      "model": "formal/NeptuneGraphLifecycle.tla",
+      "config": "formal/NeptuneGraphLifecycle.cfg",
+      "bounds": "Two graph identifiers with at most one live graph, two snapshot identifiers with at most one kept snapshot, two data contents, every graph status the simulator produces, an engine-clock step that settles each transitional status, and an allow or deny decision for openCypher writes and deletes.",
+      "properties": [
+        "TypeOK",
+        "GraphQuota",
+        "SnapshotQuota",
+        "WritesNeedCompute",
+        "ProtectedNotDeleted",
+        "StopStartFollowDocs",
+        "SnapshotIsPointInTime",
+        "RestoreCopiesSnapshot",
+        "DeniedChangesNothing"
+      ],
+      "limits": "The finite model checks the documented quotas, the stop and start transitions, writes only on an AVAILABLE or SNAPSHOTTING graph, deletion protection, point-in-time snapshots, restores that copy the snapshot and refused writes and deletes that change nothing. It abstracts graph data to two contents and does not model the openCypher grammar, pagination, tags, Regions, restart or the HTTP wire, which are exercised by native Go tests, the console unit test and the boto3 fixture.",
+      "source_scope": [
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/models/neptune-graph.json",
+        "internal/aws/catalog/neptunegraph.go",
+        "internal/aws/catalog/neptunegraph_boundaries_test.go",
+        "internal/aws/catalog/neptunegraph_cypher.go",
+        "internal/aws/catalog/neptunegraph_cypher_test.go",
+        "internal/aws/catalog/neptunegraph_eval.go",
+        "internal/aws/catalog/neptunegraph_snapshot.go",
+        "internal/aws/catalog/neptunegraph_test.go",
+        "internal/aws/catalog/securityir.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/services.go",
+        "internal/aws/catalog/services_neptunegraph.go",
+        "internal/server/web/app.js",
+        "test/e2e/catalog_fixtures/neptune-graph.json",
+        "test/e2e/neptune_graph.py",
+        "tools/console/bundle-digests.json",
+        "tools/console/bundle-inputs.json",
+        "tools/console/src/catalog.jsx",
+        "tools/console/src/neptune-graphs.jsx",
+        "tools/console/src/neptune-graphs.mjs",
+        "tools/console/test/neptune-graphs.test.mjs"
+      ],
+      "mutants": [
+        {
+          "id": "WriteOutsideDomain",
+          "edits": [
+            {
+              "old": "1 - gdata[g]",
+              "new": "gdata[g] + 1",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TypeOK"
+        },
+        {
+          "id": "CreateBeyondQuota",
+          "edits": [
+            {
+              "old": "  /\\ gstatus[g] = \"NONE\" /\\ Cardinality(Live) < MaxGraphs",
+              "new": "  /\\ gstatus[g] = \"NONE\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "GraphQuota"
+        },
+        {
+          "id": "SnapshotBeyondQuota",
+          "edits": [
+            {
+              "old": " /\\ Cardinality(Kept) < MaxSnapshots",
+              "new": "",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SnapshotQuota"
+        },
+        {
+          "id": "WriteWithoutCompute",
+          "edits": [
+            {
+              "old": "LET ok == allowed /\\ gstatus[g] \\in Queryable IN",
+              "new": "LET ok == allowed IN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "WritesNeedCompute"
+        },
+        {
+          "id": "WriteWithoutAuthorization",
+          "edits": [
+            {
+              "old": "LET ok == allowed /\\ gstatus[g] \\in Queryable IN",
+              "new": "LET ok == TRUE /\\ gstatus[g] \\in Queryable IN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedChangesNothing"
+        },
+        {
+          "id": "DeleteProtectedGraph",
+          "edits": [
+            {
+              "old": "LET ok == allowed /\\ ~protect[g] IN",
+              "new": "LET ok == allowed IN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ProtectedNotDeleted"
+        },
+        {
+          "id": "DeleteWithoutAuthorization",
+          "edits": [
+            {
+              "old": "LET ok == allowed /\\ ~protect[g] IN",
+              "new": "LET ok == TRUE /\\ ~protect[g] IN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeniedChangesNothing"
+        },
+        {
+          "id": "StopFromStopped",
+          "edits": [
+            {
+              "old": "  /\\ gstatus[g] = \"AVAILABLE\"\n  /\\ gstatus' = [gstatus EXCEPT ![g] = \"STOPPING\"]",
+              "new": "  /\\ gstatus[g] \\in {\"AVAILABLE\", \"STOPPED\"}\n  /\\ gstatus' = [gstatus EXCEPT ![g] = \"STOPPING\"]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StopStartFollowDocs"
+        },
+        {
+          "id": "StartFromAvailable",
+          "edits": [
+            {
+              "old": "  /\\ gstatus[g] = \"STOPPED\"\n  /\\ gstatus' = [gstatus EXCEPT ![g] = \"STARTING\"]",
+              "new": "  /\\ gstatus[g] \\in {\"AVAILABLE\", \"STOPPED\"}\n  /\\ gstatus' = [gstatus EXCEPT ![g] = \"STARTING\"]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "StopStartFollowDocs"
+        },
+        {
+          "id": "SnapshotFollowsWrites",
+          "edits": [
+            {
+              "old": "       /\\ sdata' = sdata\n",
+              "new": "       /\\ sdata' = [s \\in Snaps |-> IF sstatus[s] # \"NONE\" THEN gdata'[g] ELSE sdata[s]]\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SnapshotIsPointInTime"
+        },
+        {
+          "id": "RestoreEmptyGraph",
+          "edits": [
+            {
+              "old": "gdata' = [gdata EXCEPT ![g] = sdata[s]]",
+              "new": "gdata' = [gdata EXCEPT ![g] = 0]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RestoreCopiesSnapshot"
+        }
+      ]
+    },
+    {
       "id": "ThinClientEnvironments",
       "model": "formal/ThinClientEnvironments.tla",
       "config": "formal/ThinClientEnvironments.cfg",
