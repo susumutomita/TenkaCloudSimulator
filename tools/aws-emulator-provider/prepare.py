@@ -66,7 +66,7 @@ def extract(repo, dest, guest=False):
             raise RuntimeError("Could not export pinned upstream sources")
 
     patches = ["insights-policy", "software-mfa", "layers", "node-invocation",
-               "provider-responses", "provider-timeout", "scalable-target-tags", "python-timers", "provider-details"]
+               "provider-responses", "provider-timeout", "scalable-target-tags", "python-timers", "provider-details", "codebuild-scalar-commands"]
     if guest:
         patches.extend(["guest/python-guest", "guest/worker-limits", "guest/guest-waiters",
                         "guest/origin-transport", "guest/host-budget"])
