@@ -74306,6 +74306,77 @@
           "expect_invariant": "LiveIsSettledTarget"
         }
       ]
+    },
+    {
+      "id": "ChatbotNotificationSink",
+      "model": "formal/ChatbotNotificationSink.tla",
+      "config": "formal/ChatbotNotificationSink.cfg",
+      "bounds": "Two Amazon Chime webhook configurations that can be created, updated with any subset of two SNS topics and deleted, and three messages each published once on one topic, with a publication that succeeds or fails.",
+      "properties": [
+        "TypeOK",
+        "DeliveredHasMessage",
+        "ExactFanout",
+        "NoFailedRecord",
+        "OnlyLiveConfigs"
+      ],
+      "limits": "Checks that a recorded publication delivers to exactly the configurations naming its topic at that instant, that a failed publication records nothing, that no delivery exists without its message and that a deleted configuration keeps none. It does not model the 100-delivery page, the operator endpoint, authorization, Regions or the SQL of the SNS and catalog stores; the Go tests in internal/aws, internal/aws/catalog and internal/server cover those and do not prove refinement of this model.",
+      "source_scope": [
+        "internal/aws/catalog/chatbot_sink.go",
+        "internal/aws/catalog/chatbot_sink_test.go",
+        "internal/aws/sns_store.go",
+        "internal/aws/sns_chatbot_test.go",
+        "internal/server/chatbot_sink.go",
+        "internal/server/chatbot_sink_test.go",
+        "formal/ChatbotNotificationSink.tla",
+        "formal/ChatbotNotificationSink.cfg",
+        "test/e2e/chatbot_sink.py"
+      ],
+      "mutants": [
+        {
+          "id": "FanoutIgnoresTopic",
+          "edits": [
+            {
+              "old": "Subscribers(t) == {c \\in live : t \\in topicsOf[c]}",
+              "new": "Subscribers(t) == {c \\in live : TRUE}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExactFanout"
+        },
+        {
+          "id": "DeliveryWithoutMessage",
+          "edits": [
+            {
+              "old": "     ELSE /\\ published' = published\n          /\\ deliveries' = deliveries",
+              "new": "     ELSE /\\ published' = published\n          /\\ deliveries' = deliveries \\cup {<<c, m>> : c \\in Subscribers(t)}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeliveredHasMessage"
+        },
+        {
+          "id": "FailedPublishStoresMessage",
+          "edits": [
+            {
+              "old": "     ELSE /\\ published' = published\n",
+              "new": "     ELSE /\\ published' = published \\cup {<<m, t>>}\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoFailedRecord"
+        },
+        {
+          "id": "KeepDeliveriesOnDelete",
+          "edits": [
+            {
+              "old": "/\\ deliveries' = {d \\in deliveries : d[1] # c}",
+              "new": "/\\ deliveries' = deliveries",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OnlyLiveConfigs"
+        }
+      ]
     }
   ]
 }

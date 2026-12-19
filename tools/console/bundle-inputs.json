@@ -42155,6 +42155,77 @@
       ],
       "format": "esm"
     },
+    "src/chatbot-notifications.mjs": {
+      "bytes": 3190,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/chatbot-notifications.jsx": {
+      "bytes": 3459,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/box/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/box"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/form-field/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/form-field"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/input/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/input"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/chatbot-notifications.mjs",
+          "kind": "import-statement",
+          "original": "./chatbot-notifications.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/mq-brokers.mjs": {
       "bytes": 1894,
       "imports": [],
@@ -50065,7 +50136,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 123701,
+      "bytes": 123839,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -50471,6 +50542,11 @@
           "path": "src/resource-explorer-search.jsx",
           "kind": "import-statement",
           "original": "./resource-explorer-search.jsx"
+        },
+        {
+          "path": "src/chatbot-notifications.jsx",
+          "kind": "import-statement",
+          "original": "./chatbot-notifications.jsx"
         },
         {
           "path": "src/mq-brokers.jsx",
@@ -55814,7 +55890,7 @@
           "bytesInOutput": 38162
         },
         "node_modules/@codemirror/lang-python/dist/index.js": {
-          "bytesInOutput": 7051
+          "bytesInOutput": 7055
         },
         "src/python-editor.css": {
           "bytesInOutput": 0
@@ -56462,7 +56538,7 @@
           "bytesInOutput": 3262
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 79314
+          "bytesInOutput": 79378
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10304
@@ -56829,6 +56905,12 @@
         },
         "src/resource-explorer-search.mjs": {
           "bytesInOutput": 1357
+        },
+        "src/chatbot-notifications.jsx": {
+          "bytesInOutput": 2794
+        },
+        "src/chatbot-notifications.mjs": {
+          "bytesInOutput": 1617
         },
         "src/mq-brokers.jsx": {
           "bytesInOutput": 4564
@@ -57590,7 +57672,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 4947946
+      "bytes": 4952425
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

@@ -82,6 +82,7 @@ import {a2iOperations} from './a2i-human-loops.mjs';
 import RedshiftStatements,{redshiftDataOperations} from './redshift-data.jsx';
 import DataZoneCatalog from './datazone-catalog.jsx';
 import ResourceSearch from './resource-explorer-search.jsx';
+import ChatbotNotifications from './chatbot-notifications.jsx';
 import MQBrokers from './mq-brokers.jsx';
 import SiteWiseAssets from './sitewise-assets.jsx';
 import ElastiCacheCaches from './elasticache-caches.jsx';
@@ -1271,6 +1272,7 @@ function CatalogViewBody({region,request,mediaRequest,ecrNativeRequest,ecrSettin
      ?<FormField key={m.name} controlId={'catalog-scope-'+m.name} label={humanize(m.name)} description={official(m.name)}><Select selectedOption={{value:scope[m.name],label:scope[m.name]}} disabled={busy||loading} onChange={e=>{const values={...scope,[m.name]:e.detail.selectedOption.value};setScope(values);load('',parent,values)}} options={m.enum.map(v=>({value:v,label:v}))}/></FormField>
      :<FormField key={m.name} controlId={'catalog-scope-'+m.name} label={humanize(m.name)} description={official(m.name)} secondaryControl={<Button disabled={busy||loading||!scope[m.name]} onClick={()=>load('',parent,scope)}>{t('List','一覧表示')}</Button>}><Input value={scope[m.name]??''} onChange={e=>setScope(v=>({...v,[m.name]:e.detail.value}))}/></FormField>)}</ColumnLayout>}
    {service.model==='resource-explorer-2'&&service.operations.includes('Search')&&<ResourceSearch key={region} request={request} region={region}/>}
+   {service.model==='chatbot'&&<ChatbotNotifications request={request}/>}
    {service.model==='mediapackage'&&service.operations.includes('ListOriginEndpoints')&&<MediaPackageOrigins key={'mp'+region} kind="endpoints" region={region} request={request}/>}
    {service.model==='mediapackage-vod'&&service.operations.includes('ListPackagingConfigurations')&&<MediaPackageOrigins key={'vod'+region} kind="configurations" region={region} request={request}/>}
    {service.model==='gamelift'&&['ListBuilds','DescribeFleetAttributes','ListCompute'].every(op=>service.operations.includes(op))&&<GameLiftHosting key={region} region={region} request={request}/>}

@@ -15097,3 +15097,29 @@ REQUIRED_SOURCE_SCOPES['DataZoneSubscriptions'] = {
     'tools/console/src/datazone-catalog.mjs',
     'tools/console/test/datazone-catalog.test.mjs',
 }
+
+BASE_MODELS.add('ChatbotNotificationSink')
+BASE_INVARIANTS['ChatbotNotificationSink'] = {
+    'TypeOK',
+    'DeliveredHasMessage',
+    'ExactFanout',
+    'NoFailedRecord',
+    'OnlyLiveConfigs',
+}
+REQUIRED_MUTANTS['ChatbotNotificationSink'] = {
+    'FanoutIgnoresTopic',
+    'DeliveryWithoutMessage',
+    'FailedPublishStoresMessage',
+    'KeepDeliveriesOnDelete',
+}
+REQUIRED_SOURCE_SCOPES['ChatbotNotificationSink'] = {
+    'internal/aws/catalog/chatbot_sink.go',
+    'internal/aws/catalog/chatbot_sink_test.go',
+    'internal/aws/sns_store.go',
+    'internal/aws/sns_chatbot_test.go',
+    'internal/server/chatbot_sink.go',
+    'internal/server/chatbot_sink_test.go',
+    'formal/ChatbotNotificationSink.tla',
+    'formal/ChatbotNotificationSink.cfg',
+    'test/e2e/chatbot_sink.py',
+}
