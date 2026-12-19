@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"strconv"
 	"time"
 )
 
@@ -48,6 +49,19 @@ type hostedGrant struct {
 	Client, Provider, Redirect, Challenge, Scope, Nonce, Subject string
 	Attributes                                                   map[string]string
 	AuthTime, Until                                              time.Time
+	NameID, Issuer                                               string `json:",omitempty"`
+}
+
+// Each disposable link starts with the verified SAML sign-in. No local
+// directory user or durable account link is created by this flow.
+func (g hostedGrant) identities() []map[string]string {
+	if g.NameID == "" || g.Issuer == "" {
+		return nil
+	}
+	return []map[string]string{{
+		"userId": g.NameID, "providerName": g.Provider, "providerType": "SAML",
+		"issuer": g.Issuer, "primary": "true", "dateCreated": strconv.FormatInt(g.AuthTime.UnixMilli(), 10),
+	}}
 }
 
 func (s *Store) openHostedState(ctx context.Context) error {

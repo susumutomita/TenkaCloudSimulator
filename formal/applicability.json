@@ -1,24 +1,24 @@
 {
   "version": 1,
-  "base_sha": "842c285ea1636dbb002e9f1f53f8410bd5214eca",
+  "base_sha": "274a437114de73fb4debb392e27a7370270be591",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "35f9a37b79ed6b72a10d105335c951ad6d97e244f04a43c7c55513be5199d87e",
+      "sha256": "d17eefe2c76caf21b2b8ec99d16a6956f25040167dd2ed483416e08d1a3f012b",
       "disposition": "formal-infrastructure",
       "reason": "#113: Appends tools/console/test/eks-clusters.test.mjs to the existing step that runs the native catalog service panel tests; no other change.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "00e4d117b8313b5235ce215d7f8b1c28b385430a42bd40f02dc77b1879920a52",
+      "sha256": "721382eb89b78e528e182d81cd54d07f9743ac7b66ff8b00f0c7cfec80de649a",
       "disposition": "documentation",
       "reason": "#113: One line that summarizes the Amazon EKS cluster, node group and access entry workflow and links its limits.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "b77e77db8edb32e1844a3671d93e6d5a7936cf2987252b2785134acc477a5be5",
+      "sha256": "adc4dd1618691639622c66d45892a59e87354658b0473bc1f76fb821f39adc88",
       "disposition": "documentation",
       "reason": "#113: Regenerated catalog table row for Amazon EKS with its new operations and Bounds.",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "a2d8e2fc59c64194026b111a92aa7652c3597a6ccd01925a4c7aaf644b0c9244",
+      "sha256": "6d1e2929c23120424502e575b759d33314d92f02c1c890dc42f5bda09cd81f57",
       "disposition": "documentation",
       "reason": "#113: One Japanese paragraph on the EKS storage, lifecycle, limits and authorization.",
       "models": []
@@ -79,7 +79,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "041bfe97e9af3190e663c35dfcce8d0d99b6bbc8ce986dc0003bf879faa1cbaf",
+      "sha256": "c98bc42b5eec40f2edfb020523703468df40999ffa1a186a94ecb42add9e2e6d",
       "disposition": "formal-infrastructure",
       "reason": "#113: Registers EKSClusterLifecycle with its properties, limits, source scope and ten mutants; no other model changes.",
       "models": []
@@ -226,7 +226,7 @@
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "bb8db9bfcc943361e8198548597d1792c8db1c254c5c4623afdf3895c4cffe23",
+      "sha256": "a26f23b7f1d0af94da971346ad98fd9386ccf59f0f28746be4ba70a98133d3ed",
       "disposition": "modeled",
       "reason": "#113: Creates the EKS access policy association table when EKS is served.",
       "models": [
@@ -1359,7 +1359,7 @@
     },
     {
       "path": "internal/aws/catalog/securityir.go",
-      "sha256": "6dcf875d38388f56236478307e282497a64ad4be0b806c42dbee366d54747100",
+      "sha256": "c200f5babae90aaeae09e0c3070aea9e5e19a27422d0f595c0f820ff66c16b40",
       "disposition": "modeled",
       "reason": "#113: Adds EKS to the services whose error bodies carry the modeled clusterName and nodegroupName members.",
       "models": [
@@ -1435,7 +1435,7 @@
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "26ce42400395444f7c44739fe64f04d893ceb47bcc0b042a502d0b48e964af61",
+      "sha256": "d9f5ec0c11285a73710453ad748f2402ee77f0ae612f4729e576792f0d06e584",
       "disposition": "modeled",
       "reason": "#113: Regenerated list of bound EKS operations.",
       "models": [
@@ -2339,7 +2339,7 @@
     },
     {
       "path": "internal/aws/catalog/services_compute.go",
-      "sha256": "849dbb1a83ff4b2d47bac18e29d86c163352fc7043e8a7720e6397cfc2aa52d3",
+      "sha256": "d1ae48c1aa3b176792707d2acf65497807607bae0888710ebdc0b6c59cd48d25",
       "disposition": "modeled",
       "reason": "#113: Binds the EKS operations to native handlers and states their Bounds.",
       "models": [
@@ -2446,7 +2446,7 @@
     },
     {
       "path": "internal/aws/catalog/services_compute_test.go",
-      "sha256": "5ee7c909f245f8628b895b3af2d04659318f3afae80c02f31fd497b06ac09c14",
+      "sha256": "d0618bfc6067a12f6074adc6ea50021d3921dcf51212e0db3646b68c333160c0",
       "disposition": "modeled",
       "reason": "#113: Removes the cases of the retired generic EKS create hook.",
       "models": [
@@ -2473,7 +2473,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "7f453ee944bde99c952e709ca93c8df8a9872a15bd2e1cfa249231044bebf0c7",
+      "sha256": "8012ce555e1a5f6371bdf444d5f39fc3e80889de230fdaf7a480b7aae07e6222",
       "disposition": "modeled",
       "reason": "#113: Regenerated API reference index digest.",
       "models": [
@@ -2734,7 +2734,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "e7b4f7d5dc65157706289d5c2112606500dbfa665a87ea794c2fd94f0fab7da9",
+      "sha256": "0cc6d45a329858930df554ddb681d5f1dcdf012ddce39dbef938204648cdcec3",
       "disposition": "modeled",
       "reason": "#113: Rebuilt console bundle with the EKS panel.",
       "models": [
@@ -4198,14 +4198,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "1a9e9fda96bc173e8bf0e6f4e991dfcb7068dd7be71f7cfbf73550fd7957f917",
+      "sha256": "e4d1681a89ba14134cfaddfcdfecedd0e9349155a7b6089e296bb60c8efeb473",
       "disposition": "formal-infrastructure",
       "reason": "#113: Adds the base invariants, required mutants and source scope of EKSClusterLifecycle.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "173ecc4b25bf2c2e188c10f78707ad32bf68998aac2918c225bf3651f69243b2",
+      "sha256": "f9de23017eacfa63a01b67c5254c560171e19c29a4f815b5b6b5eb0cdf3cc45d",
       "disposition": "formal-infrastructure",
       "reason": "#113: Adds EKSClusterLifecycle to the expected set of registry ids.",
       "models": []
@@ -4252,7 +4252,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "a77a901b97df9a91be81a7bc587802ef6e071137474c350769f90c6ed606efde",
+      "sha256": "6e8d59fd71569c71f8d565305d8b2278603ef06e9923b3e2103b8f4f3cbcdbba",
       "disposition": "modeled",
       "reason": "#113: Rebuilt console bundle digest.",
       "models": [
@@ -4987,7 +4987,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "27edb16792b39a69c0e707a8177fd6de410c026016ee6fb69bed5c45529f1b36",
+      "sha256": "08030a4eda11f97dc8318e4ae135be4e6a462e28925dc32f7256bcb012b025e2",
       "disposition": "modeled",
       "reason": "#113: Rebuilt console bundle inputs.",
       "models": [
@@ -5722,7 +5722,7 @@
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "7de1a77e272ecc8e3d2d5440ce59dc305462b7775200ddebb2c3a385428dd623",
+      "sha256": "efc0671139709e3c9375fca328b60358d96650974f6430430f7639107d68ac3d",
       "disposition": "modeled",
       "reason": "#113: Registers the EKS panel and keeps the generic resource view off for EKS.",
       "models": [

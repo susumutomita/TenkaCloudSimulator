@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {listVersions,serverlessRepoApplication,serverlessRepoVersionOperations,versionRow} from '../src/serverlessrepo-versions.mjs';
+import {dependencyRow,listDependencies,listVersions,serverlessRepoApplication,serverlessRepoVersionOperations,versionRow} from '../src/serverlessrepo-versions.mjs';
 
 const region='us-east-1';
 const id='arn:aws:serverlessrepo:us-east-1:000000000000:applications/my-app';
@@ -65,4 +65,38 @@ test('an API error is reported as the service sent it and an empty 204 body is n
   await assert.rejects(listVersions(recorder({status:404,body:{}}).request,region,application),/HTTP 404/);
   await assert.rejects(listVersions(recorder({status:500,raw:'not json'}).request,region,application),/HTTP 500/);
   await assert.rejects(listVersions(recorder({status:204,raw:''}).request,region,application),/Invalid application version list/);
+});
+
+const nested=(name,version)=>({applicationId:'arn:aws:serverlessrepo:us-east-1:111111111111:applications/'+name,semanticVersion:version});
+
+test('nested application rows keep only checked members',()=>{
+  assert.deepEqual(dependencyRow(nested('n','1.0.0')),{key:'arn:aws:serverlessrepo:us-east-1:111111111111:applications/n@1.0.0',
+    application:'arn:aws:serverlessrepo:us-east-1:111111111111:applications/n',version:'1.0.0'});
+  assert.equal(dependencyRow({applicationId:'arn:aws-cn:serverlessrepo:cn-north-1:111111111111:applications/n',semanticVersion:'x'}).version,'x');
+  for(const changed of [{applicationId:'n'},{applicationId:'arn:aws:lambda:us-east-1:111111111111:applications/n'},{semanticVersion:''},{semanticVersion:'1'.repeat(256)},{semanticVersion:1}])
+    assert.throws(()=>dependencyRow({...nested('n','1.0.0'),...changed}),/Invalid nested application/,JSON.stringify(changed));
+  assert.throws(()=>dependencyRow(null),/Invalid nested application/);
+});
+
+test('every page of ListApplicationDependencies is read once, the first without a token',async()=>{
+  const {request,calls}=recorder({dependencies:[nested('a','1.0.0')],nextToken:'t 1'},{dependencies:[nested('b','2.0.0')],nextToken:'t2'},{dependencies:[nested('c','3.0.0')]});
+  const rows=await listDependencies(request,region,application);
+  assert.deepEqual(rows.map(row=>row.version),['1.0.0','2.0.0','3.0.0']);
+  const path='/applications/'+encodeURIComponent(id)+'/dependencies';
+  assert.deepEqual(calls.map(call=>call.path),[path,path+'?nextToken=t%201',path+'?nextToken=t2']);
+  assert.equal(calls[0].headers['X-Simulator-Service'],'serverlessrepo');
+  assert.equal(calls[0].method,'GET');
+});
+
+test('a dependency page chain that repeats, is empty, malformed or too long is refused',async()=>{
+  await assert.rejects(listDependencies(recorder({dependencies:[nested('a','1')],nextToken:'t'},{dependencies:[nested('b','1')],nextToken:'t'}).request,region,application),/page token/);
+  await assert.rejects(listDependencies(recorder({dependencies:[],nextToken:'t'}).request,region,application),/page token/);
+  await assert.rejects(listDependencies(recorder({}).request,region,application),/Invalid nested application list/);
+  const endless=[];for(let i=0;i<8;i++)endless.push({dependencies:[nested('a',String(i))],nextToken:'t'+i});
+  await assert.rejects(listDependencies(recorder(...endless).request,region,application),/more pages/);
+});
+
+test('a refused dependency list reports the service message, and an empty 204 body is not a list',async()=>{
+  await assert.rejects(listDependencies(recorder({status:400,body:{message:'Version 1.0.0 was stored by an earlier release'}}).request,region,application),/earlier release/);
+  await assert.rejects(listDependencies(recorder({status:204,raw:''}).request,region,application),/Invalid nested application list/);
 });
