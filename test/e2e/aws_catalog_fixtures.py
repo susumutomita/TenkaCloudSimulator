@@ -154,6 +154,7 @@ def main(selected=None):
     borrowed = [f for f in fixtures if 'model' in json.loads(f.read_text())]
     metered = [f for f in fixtures if f.stem in ('ce', 'billingconductor')]
     savings = [f for f in fixtures if f.stem == 'savingsplans']
+    guru = [f for f in fixtures if f.stem == 'devops-guru']
     wizard = [f for f in fixtures if f.stem == 'launch-wizard']
     controls = [f for f in fixtures if f.stem in ('controltower', 'controlcatalog')]
     health = [f for f in fixtures if f.stem == 'health']
@@ -166,7 +167,10 @@ def main(selected=None):
     # A Bytes usage budget measures every visible S3 object of the team, so the
     # objects other fixtures keep until their cleanup would change its spend.
     budgets = [f for f in fixtures if f.stem == 'budgets']
-    own = [f for f in fixtures if f not in borrowed and f not in metered and f not in savings and f not in wizard and f not in controls and f not in health and f not in advisor and f not in optimizer and f not in firewall and f not in artifact and f not in budgets]
+    # ACM creates its own Private CA in the shared team before the Private CA
+    # fixture verifies its cleanup. Isolate ACM when both fixtures are selected.
+    acm = [f for f in fixtures if f.stem == 'acm' and any(p.stem == 'acm-pca' for p in fixtures)]
+    own = [f for f in fixtures if f not in borrowed and f not in metered and f not in savings and f not in wizard and f not in controls and f not in health and f not in advisor and f not in optimizer and f not in firewall and f not in artifact and f not in budgets and f not in guru and f not in acm]
     if firewall:
         run_group(firewall)
     if budgets:
@@ -179,6 +183,10 @@ def main(selected=None):
         from savings_plans import offerings_flags
         with offerings_flags() as flags:
             run_group(savings, flags)
+    if guru:
+        from devops_guru import insights_flags
+        with insights_flags() as flags:
+            run_group(guru, flags)
     if wizard:
         from launch_wizard import workloads_flags
         with workloads_flags() as flags:
@@ -207,7 +215,7 @@ def main(selected=None):
         with documents_flags() as flags:
             run_group(artifact, flags)
     bedrock = [p for p in own if p.stem == 'bedrock']
-    for group in ([p for p in own if p not in bedrock], borrowed):
+    for group in ([p for p in own if p not in bedrock], borrowed, acm):
         if group:
             run_group(group)
     if bedrock:
@@ -275,9 +283,18 @@ def run_group(fixtures, owner_flags=()):
                     # Meta's embedded signup is replaced by the local fixture token.
                     from social_messaging import fixture_values as social_values
                     saved.update(social_values(a))
+                if model == 'efs':
+                    from efs_mount_targets import native_network
+                    saved.update(native_network(a))
+                if model == 'comprehend':
+                    from comprehend_classification import fixture_values
+                    saved.update(fixture_values(a))
                 if model == 'managedblockchain':
                     # Generated per run so no literal password sits in the fixture.
                     saved['admin_password'] = 'Aa1' + secrets.token_hex(6)
+                if model == 'servicecatalog':
+                    from servicecatalog_provision import stage_template
+                    saved.update(stage_template(a))
                 run_steps(a, fixture, fixture['steps'], saved, called)
                 if model == 'application-autoscaling':
                     observe_target_tracking(a, saved['table'], saved['table_id'], saved['metric_namespace'], saved['metric_name'])

@@ -1,24 +1,24 @@
 {
   "version": 1,
-  "base_sha": "2abf609ffe33c31cce73c9b9ab632376c306b2c6",
+  "base_sha": "ed2feb1672b70746938a4128606bc39a43d7d1b1",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "c6832def965ed4b4775bd910015f0e30b6609af4df36b8d8498e93b4104aaa1d",
+      "sha256": "46636ff1012820f4627046d08bc109c1839d27f71b6d6a50a4ee3dec65dada91",
       "disposition": "formal-infrastructure",
       "reason": "#86: Adds tools/console/test/connect-tasks.test.mjs to the existing console panel test step.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "4e10658834914669aaa5ee3951780a0d4024254e090fe93b4c3033fc2324d3cb",
+      "sha256": "cdbaed3489b64d7f699f317c22a80781b29df267fd423caa4aa6aee2dab19946",
       "disposition": "documentation",
       "reason": "#86: One line on Amazon Connect flows and task contacts.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "93bfd7b1aea4566b4b1c4828ea7a2435c5bd53a2dbd791688a02b855a8eeb99b",
+      "sha256": "130c5995dc515e7a7f7ab3f704eddd21f522c2a0b18a73564be274c4f2be800b",
       "disposition": "documentation",
       "reason": "#86: Regenerated service table with the new Connect Bounds.",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "93920bfef7cefb9995de34865d6d74862741055627bc2806b53a32658f87e63e",
+      "sha256": "f061f1606d4e247ffad4a04f0e5f682524b5a89fedffb6af5a492f95a249c2cb",
       "disposition": "documentation",
       "reason": "#86: One paragraph on Amazon Connect task contacts.",
       "models": []
@@ -81,7 +81,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "1efee7b2eea006540bb382260ee9771d952e367fc7eb8da5ffb77e15ed332a72",
+      "sha256": "6424042e3f6c26d80148a987cf2432af25d49e555c306927ff6c955b9d321f77",
       "disposition": "formal-infrastructure",
       "reason": "#86: Registers ConnectTaskContacts with properties, limits, scope and mutants.",
       "models": []
@@ -151,7 +151,7 @@
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "5d22ef1cce4c52b7d48788038c3b8618111376203940c071670f54b33d783807",
+      "sha256": "c542967f8963922840accab8a2875379f15ee8d90361b8316a96462f36db4e5d",
       "disposition": "modeled",
       "reason": "#86: Creates the Amazon Connect contact table when the connect service is bound.",
       "models": [
@@ -1396,7 +1396,7 @@
     },
     {
       "path": "internal/aws/catalog/securityir.go",
-      "sha256": "51284b8f992a74f1eb8c2f5f066fcd9655af27a328a79fb2351591ba326a81e2",
+      "sha256": "fa7035b5c0a142281083a716a5b761090c65fdce749234c07a25654ff4ad7aa2",
       "disposition": "modeled",
       "reason": "#86: Lets connect faults carry the modeled problems member of InvalidContactFlowException.",
       "models": [
@@ -1473,7 +1473,7 @@
     },
     {
       "path": "internal/aws/catalog/selection.json",
-      "sha256": "4c7895ae56d336df196e1b71310dbcbdfb15411febe138395be50ebe9b4b92ec",
+      "sha256": "6cc306ad7b04c2705c603aa283546093d76d2c94436687ded0c4e9207eebca6e",
       "disposition": "modeled",
       "reason": "#86: Selects the newly bound Amazon Connect flow and contact operations.",
       "models": [
@@ -2501,7 +2501,7 @@
     },
     {
       "path": "internal/aws/catalog/semantics.go",
-      "sha256": "e203adea08c8e9aca539a0c5c3a20fc10b5177c5644add7075434e03e0b484be",
+      "sha256": "eb721b83e0517cf61f002ea0a816864e5bfdde85601f5d2c0b86424a8384cc56",
       "disposition": "modeled",
       "reason": "#86: Adds the ContactFlowTypes filter of ListContactFlows to the generic list.",
       "models": [
@@ -3546,7 +3546,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "7d221a6dc5d7e2e273dfd29e5737b3644ffc7da56030913dea63772d7a8c6d54",
+      "sha256": "8259fc7be25dbbc5fbad38b6a000a29af62354ff80e5ce300971ad8142e6218f",
       "disposition": "modeled",
       "reason": "#86: Regenerated API reference index.",
       "models": [
@@ -3820,7 +3820,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "2f9efe8e128a41a6e6129e7aac07f90b5fb07ed114c1844bd9140456fb8ff5dc",
+      "sha256": "c749f25045503fceb54d140b50e8ffad05510fd327128f43d23e74b98a6577c5",
       "disposition": "modeled",
       "reason": "#86: Rebuilt console bundle with the Amazon Connect panel.",
       "models": [
@@ -5352,14 +5352,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "a0572a07a540b39588af8314c0520d96eb77308a773a3624eb883b4de4210206",
+      "sha256": "8f2d96658c3ab5e496c451a4e0e2fa52ff466bf22b85fc3d6544aa6dbce0735a",
       "disposition": "formal-infrastructure",
       "reason": "#86: Registers the ConnectTaskContacts invariants, mutants and source scope in the gate.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "3e2e1622dc37e9f29e8015ded7f55051534e29ef1b90000623f24e4bd50985f0",
+      "sha256": "0f3e2432e0a8d14a38cec3e46f10b29458de12120d6ab9565fa6a9a0b64b4abf",
       "disposition": "formal-infrastructure",
       "reason": "#86: Adds ConnectTaskContacts to the expected registry ids.",
       "models": []
@@ -5408,7 +5408,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "1eef47ae2addd4d22ac9f068c3270eddd09871d96a5e1160bde7d42a1627a93f",
+      "sha256": "d1faf1dedb3befd83c4a3b69f3094bd7aa074486852bb19eb9962c26123f5608",
       "disposition": "modeled",
       "reason": "#86: Rebuilt bundle digests.",
       "models": [
@@ -6211,7 +6211,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "7278493fdd12283a9f62f71964e8d24eba501c28c2290b33093672502d7a04b0",
+      "sha256": "e9684d7c04abb956f36ff6c0b47823a4b9df9bc7b836a9749121f96bbae899aa",
       "disposition": "modeled",
       "reason": "#86: Rebuilt bundle inputs.",
       "models": [
@@ -7014,7 +7014,7 @@
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "25e058f13c9562b03a37f9eb2082f243ea61a69a19d0e94e47e75f4fba067b4b",
+      "sha256": "60272ba7edb2bd9ef7e386746193d1331e4added2086c2ef02099edd351c63e5",
       "disposition": "modeled",
       "reason": "#86: Registers the Amazon Connect task contact panel.",
       "models": [

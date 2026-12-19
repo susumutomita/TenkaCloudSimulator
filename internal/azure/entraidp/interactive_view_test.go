@@ -39,7 +39,7 @@ func TestInteractiveSettingsMatchOnlyTheEnrolledPair(t *testing.T) {
 			t.Fatal("missing configured SAML setting")
 		}
 	}
-	for _, unexpected := range []string{code, flow, p.ObjectID, p.Email(), "test-relay", "SAMLRequest", "<script", "<input", "<form", "SAMLResponse", "PRIVATE KEY"} {
+	for _, unexpected := range []string{code, flow, p.ObjectID, p.Email(), NameClaimURI, "test-relay", "SAMLRequest", "<script", "<input", "<form", "SAMLResponse", "PRIVATE KEY"} {
 		if strings.Contains(body, unexpected) {
 			t.Fatal("settings exposed private sign-in data or active content")
 		}
@@ -157,5 +157,22 @@ func TestInteractiveParallelSignInsKeepTheirOwnSignedLogouts(t *testing.T) {
 	login()
 	if len(f.interactive.sessions) != maxInteractiveSessions {
 		t.Fatal("expired session was not replaced within the limit")
+	}
+}
+
+func TestInteractiveSettingsShowSignedProfileMapping(t *testing.T) {
+	_, cert := temporarySP(t)
+	cfg := Config{
+		Origin: origin, IncludeName: true,
+		ServiceProvider: ServiceProvider{EntityID: entity, ACS: acs, LogoutACS: logoutACS, SigningCertificateDER: cert.Raw},
+	}
+	f, err := NewInteractiveWithOptions(cfg, func(string) error { return nil }, InteractiveOptions{ApplicationOrigin: localTestApplication})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(f.Close)
+	w := serve(f, incoming(t, http.MethodGet, f.Public().SSOURL+"/settings", nil))
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `data-setting="name">`+NameClaimURI+`</code>`) {
+		t.Fatal("the enrolled profile must show the display-name claim URI")
 	}
 }

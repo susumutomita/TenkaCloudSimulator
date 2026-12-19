@@ -122,6 +122,9 @@ func (g *Gateway) serveIAM(w http.ResponseWriter, r *http.Request) {
 	for operation, operationFields := range iamInstanceProfileQueryFields {
 		fields[operation] = operationFields
 	}
+	for operation, operationFields := range iamAccessFields {
+		fields[operation] = operationFields
+	}
 	allowed, ok := fields[action]
 	if !ok {
 		iamError(w, ssmFailure{"NotImplemented", "Only the declared native role and inline-policy Query operations are implemented."})
@@ -140,6 +143,10 @@ func (g *Gateway) serveIAM(w http.ResponseWriter, r *http.Request) {
 			iamError(w, ssmFailure{"NotImplemented", "Unsupported IAM field: " + name})
 			return
 		}
+	}
+	if _, access := iamAccessFields[action]; access {
+		g.serveIAMAccess(w, r, action, input)
+		return
 	}
 	if _, profile := iamInstanceProfileQueryFields[action]; profile {
 		g.serveIAMInstanceProfiles(w, r, action, input)
