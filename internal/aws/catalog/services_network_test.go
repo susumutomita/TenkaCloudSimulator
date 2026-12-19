@@ -234,11 +234,12 @@ func TestLocationAndDeviceFarmBounds(t *testing.T) {
 	}
 	expect(t, h.rest("location", "PATCH", "/maps/v0/maps/m", map[string]any{"ConfigurationUpdate": map[string]any{"PoliticalView": "JPN"}}), 400, "ValidationException")
 	expect(t, h.rest("location", "POST", "/metadata/v0/keys", map[string]any{"KeyName": "k", "Restrictions": map[string]any{"AllowActions": []any{"geo:GetMap*"}, "AllowResources": []any{"*"}}}), 501, "UnknownOperationException")
-	project := h.json1("devicefarm", "CreateProject", map[string]any{"name": "p"})
+	h.engine.cfg.Regions = append(h.engine.cfg.Regions, dfRegion)
+	project := df(h, "CreateProject", map[string]any{"name": "p"})
 	expect(t, project, 200, "")
-	if p := project.body["project"].(map[string]any); asText(p["defaultJobTimeoutMinutes"]) != "150" || !strings.HasPrefix(str(p["arn"]), "arn:aws:devicefarm:us-east-1:000000000000:project:") {
+	if p := project.body["project"].(map[string]any); asText(p["defaultJobTimeoutMinutes"]) != "150" || !strings.HasPrefix(str(p["arn"]), "arn:aws:devicefarm:us-west-2:000000000000:project:") {
 		t.Fatalf("project %v", p)
 	}
-	expect(t, h.json1("devicefarm", "ListTestGridProjects", map[string]any{"maxResult": 5}), 400, "")
-	expect(t, h.json1("devicefarm", "ScheduleRun", map[string]any{}), 501, "UnknownOperationException")
+	expect(t, df(h, "ListTestGridProjects", map[string]any{"maxResult": 5}), 400, "")
+	expect(t, df(h, "ScheduleRun", map[string]any{}), 501, "UnknownOperationException")
 }

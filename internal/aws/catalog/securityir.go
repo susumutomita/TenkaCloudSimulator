@@ -164,7 +164,7 @@ func (b *binding) errorMembers(code string, f *fault) map[string]any {
 	if b.spec.Model == efsModel && shape != nil {
 		return efsErrorMembers(shape, code, f)
 	}
-	if b.spec.Model != "security-ir" && b.spec.Model != "outposts" && b.spec.Model != erModel && b.spec.Model != "dataexchange" && b.spec.Model != "transfer" && b.spec.Model != smsModel && b.spec.Model != amModel && b.spec.Model != pcModel && b.spec.Model != pcDataModel && b.spec.Model != evsModel && b.spec.Model != "notifications" && b.spec.Model != ngModel && b.spec.Model != sgwModel && b.spec.Model != "securitylake" && b.spec.Model != devopsGuruModel && b.spec.Model != fwModel || shape == nil {
+	if b.spec.Model != "security-ir" && b.spec.Model != "outposts" && b.spec.Model != erModel && b.spec.Model != "dataexchange" && b.spec.Model != "transfer" && b.spec.Model != smsModel && b.spec.Model != amModel && b.spec.Model != pcModel && b.spec.Model != pcDataModel && b.spec.Model != evsModel && b.spec.Model != "notifications" && b.spec.Model != cwanModel && b.spec.Model != rsdModel && b.spec.Model != "connect" && b.spec.Model != ngModel && b.spec.Model != sgwModel && b.spec.Model != "securitylake" && b.spec.Model != devopsGuruModel && b.spec.Model != fwModel && b.spec.Model != "eks" || shape == nil {
 		return nil
 	}
 	out := map[string]any{}
